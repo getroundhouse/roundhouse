@@ -1,6 +1,5 @@
-//! What a hub tells a worker to make a workspace's worktrees from, in each request that names it, as its `source`: a
-//! checkout or an address to clone, which a worker of protocol 5 reads too. The checkout's form, beside the rest of
-//! each request, is spelled out with the rest in `worker_calls.rs`.
+//! A worker of protocol 5 reads a request's `source` too. The checkout's form, beside the rest of each request, is
+//! spelled out in `worker_calls.rs`.
 
 use protocol::frame;
 use protocol::model::BranchName;
@@ -14,7 +13,6 @@ use super::worker_calls::asked;
 
 const URL: &str = "https://github.com/ada/rails.git";
 
-/// Every request that names a source, made from `source`, each with what the rest of its form is, after its method.
 fn every_request(source: &RepoSource) -> Vec<(WorkerRequest, &'static str, &'static str)> {
     let source = || source.clone();
     let branch = BranchName::from("birch");
@@ -58,7 +56,6 @@ fn every_request(source: &RepoSource) -> Vec<(WorkerRequest, &'static str, &'sta
     ]
 }
 
-/// What follows each request's source, which is the same whatever its source is.
 fn after_source(method: &str) -> &'static str {
     match method {
         "names_git_has" | "capture_archive" => "",
@@ -70,7 +67,6 @@ fn after_source(method: &str) -> &'static str {
     }
 }
 
-/// Each source is written as `source` alone, and read back as it was written.
 #[test]
 fn every_request_names_its_source_alone() {
     let sources = [
@@ -85,8 +81,7 @@ fn every_request_names_its_source_alone() {
     }
 }
 
-/// What a worker of protocol 5 reads of a request's source: `source`, or `repo_path` where that's missing, as a hub
-/// from before sources sent it.
+/// `repo_path` where `source` is missing, as a hub from before sources sent it.
 #[derive(Deserialize)]
 struct Protocol5 {
     #[serde(default)]
@@ -95,7 +90,6 @@ struct Protocol5 {
     source: Option<RepoSource>,
 }
 
-/// A worker of protocol 5 reads each request's source from `source`, so it needs no `repo_path` beside it.
 #[test]
 fn a_worker_of_protocol_5_reads_each_requests_source() {
     for source in [RepoSource::Checkout { path: "/r".into() }, RepoSource::Clone { url: URL.into() }] {
@@ -109,9 +103,7 @@ fn a_worker_of_protocol_5_reads_each_requests_source() {
     }
 }
 
-/// A source of a kind this build doesn't know makes the request unreadable, so the worker refuses it, rather than make
-/// the worktree some other way. So does a request that names no source, such as one that names only a checkout's
-/// `repo_path`.
+/// So the worker refuses it, rather than make the worktree some other way.
 #[test]
 fn a_source_of_a_kind_this_build_doesnt_know_or_none_at_all_isnt_read() {
     let newer = br#"{"id":7,"request":{"method":"prepare_workspace","repo_name":"r","source":{"kind":"mirror","url":"x"},"workspace_name":"b","branch":"b","base_ref":null}}"#;

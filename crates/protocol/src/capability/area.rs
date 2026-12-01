@@ -1,8 +1,5 @@
-//! Declaring an area's capabilities and its claims.
-
-/// Declares an area's `Capability`, whose variants' docs are their contracts, and its `Claims`, with a claim of each,
-/// so a capability can't be added without a place to claim it, or be claimed in another's place. `$what` names the
-/// area in their docs.
+/// Declares an area's `Capability` and its `Claims`, with a claim of each, so a capability can't be added without a
+/// place to claim it, or be claimed in another's place.
 macro_rules! area {
     ($what:literal; $($(#[$doc:meta])* $variant:ident => $field:ident: $claim:ty,)+) => {
         #[doc = concat!("What ", $what, " can do.")]

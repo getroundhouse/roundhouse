@@ -79,8 +79,7 @@ fn a_model_offered_is_called_by_its_label_and_any_other_has_none() {
     assert_eq!(agent.label(&ModelName::named("claude-opus-5-5")), None);
 }
 
-/// A chat starts on the model the claims name, at its own default, in the first mode, or on the first model offered
-/// when they name none.
+/// Or on the first model offered when they name none.
 #[test]
 fn a_chat_starts_on_the_model_its_claims_name_at_its_default_effort() {
     let agent = described();
@@ -99,8 +98,6 @@ fn a_chat_starts_on_the_model_its_claims_name_at_its_default_effort() {
     assert_eq!((unnamed.defaults().model, unnamed.defaults().effort), (Some(HAIKU), Some(Effort::Low)), "the first");
 }
 
-/// One that discovers its models starts a chat only in its first mode until they're said, and then on the catalog's
-/// default.
 #[test]
 fn a_kind_that_discovers_its_models_starts_a_chat_on_the_catalogs_default() {
     let mut discovers = described();
@@ -122,8 +119,6 @@ fn a_kind_that_discovers_its_models_starts_a_chat_on_the_catalogs_default() {
     );
 }
 
-/// A model named by its full ID takes any level an offered one takes, and starts at the default of the model a chat
-/// starts on, since what it takes is the agent's CLI's to say.
 #[test]
 fn a_model_that_isnt_offered_takes_every_level_an_offered_one_does() {
     let agent = described();

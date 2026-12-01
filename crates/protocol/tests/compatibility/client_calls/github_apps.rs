@@ -1,6 +1,3 @@
-//! Apps of your own, and the GitHub accounts of their installations, as the requests, replies, feed and lists carry
-//! them, spelled out.
-
 use protocol::client::github_apps::{
     GithubAppInstallationsConnect, GithubAppMake, GithubAppManifest, GithubAppManifestWrite, GithubAppRemove,
     GithubManifestCode,
@@ -68,7 +65,6 @@ fn a_notice_of_an_app_reads_as_its_record_and_its_removal_by_its_key() {
     assert_eq!(removal, HubNotice::Removed { record: key, rev: Rev::new(4) });
 }
 
-/// Its user is the app's bot, and its login says it's an app's, with no end.
 #[test]
 fn an_installations_account_keeps_its_form() {
     let account = GithubAccount {

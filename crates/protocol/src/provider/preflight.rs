@@ -1,5 +1,3 @@
-//! A route to where an agent in a project would run, before any workspace there does.
-
 use super::{Command, ProviderRequest, Request};
 use crate::model::{AgentKind, RepoOrigin};
 use serde::{Deserialize, Serialize};

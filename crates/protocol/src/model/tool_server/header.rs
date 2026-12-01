@@ -3,16 +3,13 @@ use std::fmt;
 use http::HeaderName;
 use serde::{Deserialize, Serialize};
 
-/// The HTTP header a tool server's key is sent in, such as `Authorization`, spelled as the person spelled it, though
-/// HTTP reads any case as the same.
-///
-/// Only [`ToolServerHeader::typed`] checks it, as [`ToolServerName`](super::ToolServerName) says of a name.
+/// Spelled as the person spelled it, though HTTP reads any case as the same. Only [`ToolServerHeader::typed`] checks
+/// it, as [`ToolServerName`](super::ToolServerName) says of a name.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct ToolServerHeader(String);
 
-/// Why what a person typed can't be the header a key is sent in. It never holds the text, since that can be the key,
-/// pasted in the wrong field.
+/// It never holds the text, since that can be the key, pasted in the wrong field.
 #[derive(thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolServerHeaderError {
     #[error("a key needs a header to be sent in, such as Authorization")]
@@ -25,9 +22,9 @@ pub enum ToolServerHeaderError {
     Reserved,
 }
 
-/// The headers whoever sends a request to a tool server sets itself, so a key in one would break the request, or be
-/// written over: HTTP's, for the connection and for what it carries, and those of MCP's Streamable HTTP transport. In
-/// lowercase. *Unconfirmed:* any but `Host`, `Content-Length`, `Connection`, `Transfer-Encoding` and MCP's.
+/// Set by whoever sends a request, so a key in one would break the request, or be written over: HTTP's, and those of
+/// MCP's Streamable HTTP transport. *Unconfirmed:* any but `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`
+/// and MCP's.
 const RESERVED: [&str; 18] = [
     "accept",
     "accept-encoding",
@@ -49,19 +46,16 @@ const RESERVED: [&str; 18] = [
     "upgrade",
 ];
 
-/// What the headers that are only for a proxy on the way start with, which it doesn't pass on to the server. In
-/// lowercase.
+/// A proxy doesn't pass these on to the server.
 const FOR_A_PROXY: &str = "proxy-";
 
 const AUTHORIZATION: &str = "Authorization";
 
 impl ToolServerHeader {
-    /// `Authorization`, which a signed-in server's access token is sent in.
     pub fn authorization() -> Self {
         Self(AUTHORIZATION.into())
     }
 
-    /// Whether it's that one, however it's spelled, whose value is a scheme, a space, and what the scheme is given.
     pub fn is_authorization(&self) -> bool {
         self.0.eq_ignore_ascii_case(AUTHORIZATION)
     }
@@ -69,7 +63,6 @@ impl ToolServerHeader {
     /// Longer than the name of any header a server reads a key from.
     pub const MOST_BYTES: usize = 128;
 
-    /// The name of a header as a person typed it, trimmed.
     pub fn typed(text: &str) -> Result<Self, ToolServerHeaderError> {
         let header = text.trim();
         if header.is_empty() {

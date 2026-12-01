@@ -1,5 +1,3 @@
-//! What has to stay readable between a hub and its workers.
-
 use super::every_facet::{EVERY_FACET, every_facet};
 use protocol::frame;
 use protocol::model::{Local, OwnPullRequest};
@@ -11,7 +9,6 @@ use protocol::worker::{
     WorkerOutcome, WorkerRequest, WorkerResponse, WorkspaceReady, WorktreeThere, WorktreeThereReply,
 };
 
-/// What the worker asks for its tools and the hub's answers, spelled out, since they cross between processes.
 #[test]
 fn what_a_worker_asks_and_what_its_hub_answers_keep_their_form() {
     let ask = WorkerFrame::Ask { id: AskId::new(3), session_id: "s".into(), ask: WorkerAsk::PullRequest };
@@ -56,14 +53,12 @@ fn what_a_worker_asks_and_what_its_hub_answers_keep_their_form() {
     );
 }
 
-/// An ask with no fields reads with fields a newer worker added to it, as a request with none does.
 #[test]
 fn an_ask_with_no_fields_reads_with_fields_it_doesnt_know() {
     let newer: WorkerAsk = serde_json::from_str(r#"{"method":"pull_request","newer":1}"#).unwrap();
     assert_eq!(newer, WorkerAsk::PullRequest);
 }
 
-/// A worker's asks for a wait, and the hub's answer with one, spelled out.
 #[test]
 fn what_a_worker_asks_of_a_wait_and_its_hubs_answer_keep_their_form() {
     let keeps_its_form = |ask: WorkerAsk, wire: &str| {
@@ -98,7 +93,6 @@ fn what_a_worker_asks_of_a_wait_and_its_hubs_answer_keep_their_form() {
     assert_eq!(serde_json::to_vec(&answered).unwrap(), answer, "and it's written the way it's read");
 }
 
-/// A branch is a type of its own, and a plain string on the wire, as it was before it had one.
 #[test]
 fn a_branch_keeps_its_form_in_what_a_hub_and_its_worker_send() {
     let keeps_its_form = |call: WorkerCall, line: &str| {

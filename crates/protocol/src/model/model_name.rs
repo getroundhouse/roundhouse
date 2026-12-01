@@ -1,17 +1,13 @@
-//! Which model an agent runs, by the name its CLI takes.
-
 use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
 
-/// A model, by the name an agent's CLI takes for it: an alias such as `opus`, which stays the newest of its kind, or a
-/// full ID. What a name means is the CLI's to say. It's never `default`, the Claude CLI's name for whatever it picks for
-/// the account, so a session always says which model it runs.
+/// An alias such as `opus`, or a full ID, as the CLI takes it. Never `default`, the Claude CLI's name for whatever it
+/// picks for the account, so a session always says which model it runs.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(try_from = "String", into = "String")]
 pub struct ModelName(Cow<'static, str>);
 
-/// Why a name names no model.
 #[derive(thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModelNameError {
     #[error("a model's name can't be empty")]
@@ -24,7 +20,7 @@ pub enum ModelNameError {
 }
 
 impl ModelName {
-    /// A name written into this build. It's checked as it's built, so a constant that names no model doesn't compile.
+    /// A constant that names no model doesn't compile.
     pub const fn named(name: &'static str) -> ModelName {
         assert!(check(name).is_ok(), "that names no model");
         ModelName(Cow::Borrowed(name))
@@ -50,8 +46,7 @@ impl From<ModelName> for String {
     }
 }
 
-/// Whether `name` names a model, as [`ModelName`] says. It's `const`, so [`ModelName::named`] can check a constant as
-/// it compiles, which is why it goes byte by byte.
+/// `const`, so [`ModelName::named`] can check a constant as it compiles, which is why it goes byte by byte.
 const fn check(name: &str) -> Result<(), ModelNameError> {
     let bytes = name.as_bytes();
     if bytes.is_empty() {

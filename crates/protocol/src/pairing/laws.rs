@@ -1,6 +1,3 @@
-//! What has to hold for any pairing link: a phone reads back exactly what the hub wrote, and nothing it's given can
-//! make it panic.
-
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};

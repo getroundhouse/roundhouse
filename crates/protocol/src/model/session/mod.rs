@@ -1,5 +1,3 @@
-//! A chat's record: which agent it runs, where that agent has got to, and what the person has read.
-
 #[cfg(test)]
 use super::Seq;
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! An effort identifier supplied by an adapter. A newer CLI can add a level without a protocol change.
+//! So a newer CLI can add an effort level without a protocol change.
 
 use serde::{Deserialize, Serialize};
 

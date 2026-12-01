@@ -21,7 +21,6 @@ proptest! {
         prop_assert!(!name.contains('"'));
     }
 
-    /// Whatever a file starts with, reading which kind it is ends, as one cut short or made up does.
     #[test]
     fn any_bytes_are_some_kind(start in proptest::collection::vec(any::<u8>(), 0..64), cut in 0..WEBM.len()) {
         MediaType::sniff(&start);
@@ -42,8 +41,6 @@ fn a_file_is_known_by_what_it_starts_with() {
     assert_eq!(MediaType::sniff(b"RIFF\x10\0\0\0WAVEfmt "), MediaType::Other, "a RIFF that isn't WebP");
 }
 
-/// A video is known by its container: WebM by the doc type its header names, and MP4 or QuickTime by the brand its
-/// `ftyp` box starts with. The same containers hold images and other kinds of video, which aren't these.
 #[test]
 fn a_video_is_known_by_its_container() {
     let matroska = [&WEBM[..23], b"\x88matroska"].concat();
@@ -61,8 +58,6 @@ fn a_video_is_known_by_its_container() {
     assert!(!MediaType::Mp4.is_shown_in_transcript() && MediaType::Mp4.is_video() && !MediaType::Png.is_video());
 }
 
-/// A drawing is text whose first element is `<svg`, whatever comes before it that isn't an element, so text that only
-/// mentions one, or an element that only starts the same, is text.
 #[test]
 fn a_drawing_is_known_by_its_first_element() {
     let drawings: [&[u8]; 5] = [
@@ -82,7 +77,6 @@ fn a_drawing_is_known_by_its_first_element() {
     }
 }
 
-/// A drawing is an image the transcript draws, which the hub keeps, but it's text to a model and to a file's tab.
 #[test]
 fn a_drawing_is_an_image_that_goes_to_a_model_as_text() {
     assert!(MediaType::Svg.is_image() && MediaType::Png.is_image());

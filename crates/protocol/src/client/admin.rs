@@ -1,13 +1,10 @@
-//! What a client asks of the hub itself: how it stands, stopping, restarting or updating it, its own settings, and what
-//! each kind of agent it runs offers.
-
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::{AgentDescription, HubSettings, HubSettingsChange};
 
-/// How the hub stands. Works without a hello, and so does [`HubShutdown`], so a client of any version can see a hub
-/// and stop it. Neither can change form, even in a real break.
+/// Works without a hello, as [`HubShutdown`] does, so a client of any version can see a hub and stop it. Neither can
+/// change form, even in a real break.
 #[derive(Clone, Copy, Debug)]
 pub struct HubStatus;
 
@@ -26,7 +23,7 @@ impl Reply for super::HubStatus {
     }
 }
 
-/// Stops the hub and its workers. Agents are stopped and resume on the next prompt.
+/// Stops its workers too. Agents resume on the next prompt.
 #[derive(Clone, Copy, Debug)]
 pub struct HubShutdown;
 
@@ -38,9 +35,9 @@ impl Request for HubShutdown {
     }
 }
 
-/// Stops the hub as [`HubShutdown`] does, but only if that cuts nothing off, as [`HubStatus::is_idle`] says of the one
-/// asking. The hub decides as it stops, so nothing can start between a client seeing it idle and stopping it. One
-/// that's busy refuses with `Conflict`, and carries on. Needs a hello, unlike `HubShutdown`.
+/// Only if that cuts nothing off, as [`HubStatus::is_idle`] says. The hub decides as it stops, so nothing can start
+/// between a client seeing it idle and stopping it. A busy hub refuses with `Conflict`. Needs a hello, unlike
+/// `HubShutdown`.
 ///
 /// [`HubStatus::is_idle`]: super::HubStatus::is_idle
 #[derive(Clone, Copy, Debug)]
@@ -54,9 +51,9 @@ impl Request for HubShutdownIfIdle {
     }
 }
 
-/// Stops the hub without stopping its workers, whose agents carry on, for the next hub to connect to again. It waits
-/// for setup scripts that are running and requests under way to finish first. Works without a hello, as
-/// [`HubShutdown`] does. Only a hub whose status says [`keeps_workers`](super::HubStatus::keeps_workers) knows it.
+/// Leaves the workers running, for the next hub to connect to again, after waiting for running setup scripts and
+/// requests under way. Works without a hello, as [`HubShutdown`] does. Only a hub whose status says
+/// [`keeps_workers`](super::HubStatus::keeps_workers) knows it.
 #[derive(Clone, Copy, Debug)]
 pub struct HubRestart;
 
@@ -68,13 +65,10 @@ impl Request for HubRestart {
     }
 }
 
-/// Updates a hub installed as a service to `version`, the release its [`HubUpdate`] says it would update to, so it
-/// takes the one the client showed. The hub answers once it has taken the request, and then downloads the release,
-/// checks it against the feed's signature, places it beside the one it runs, and restarts on it, which stops no agent
-/// whose worker outlives the hub. Its record says how that's going, and why it failed if it does. Any paired device can
-/// ask, as `docs/spec/hubs.md` says. A hub that doesn't read the feed, as any but a release of one installed as a
-/// service, refuses with `InvalidRequest`. Another version, or a request while it's updating, is refused with
-/// `Conflict`, so sending it again changes nothing. *Unconfirmed.*
+/// `version` is the release the hub's [`HubUpdate`] says, so it takes the one the client showed. The hub answers once
+/// it has taken the request, then downloads, checks and restarts on the release, which stops no agent whose worker
+/// outlives the hub. A hub that doesn't read the feed refuses with `InvalidRequest`, and another version, or a request
+/// while it's updating, is refused with `Conflict`. *Unconfirmed.*
 ///
 /// [`HubUpdate`]: crate::model::HubUpdate
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -90,8 +84,7 @@ impl Request for HubUpdateTo {
     }
 }
 
-/// Changes the hub's own settings, which it keeps and every client shows, and answers with them as they are now. A
-/// setting left out is left as it is. Sent again, it sets the same again.
+/// A setting left out is left as it is.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct HubConfigure {
     #[serde(flatten)]
@@ -113,8 +106,7 @@ impl Reply for HubSettings {
     }
 }
 
-/// What each kind of agent the hub runs is called and offers, as [`AgentDescription`] says. It doesn't change while
-/// the hub runs, so a client asks once a connection.
+/// It doesn't change while the hub runs, so a client asks once a connection.
 #[derive(Clone, Copy, Debug)]
 pub struct AgentList;
 
@@ -128,7 +120,6 @@ impl Request for AgentList {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Agents {
-    /// Each kind of agent the hub runs, in the order a client offers them.
     pub agents: Vec<AgentDescription>,
 }
 
@@ -139,7 +130,6 @@ impl Reply for Agents {
     }
 }
 
-/// Where a chat would run, for the hub to work out which provider, project and login that is.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelTarget {
@@ -149,16 +139,12 @@ pub enum ModelTarget {
     Session(crate::model::SessionId),
 }
 
-/// Which [`ModelList`](crate::model::ModelList) applies to `target`, for an agent that discovers its own models. The
-/// reply is the record as it is now, and the hub starts asking the agent if it has no list there yet, or if `again`,
-/// unless it's asking already. Each change after that comes on the feed, so a client follows the record the reply
-/// names rather than asking again. An agent that doesn't discover its models is refused, since its description says
-/// what it offers.
+/// The hub starts asking the agent if it has no list there yet, or if `again`, unless it's asking already. Each change
+/// after that comes on the feed. An agent that doesn't discover its models is refused.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ModelsFor {
     pub agent: crate::model::AgentKind,
     pub target: ModelTarget,
-    /// Asks the agent again, as Retry does, even though the hub has a list.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
 }

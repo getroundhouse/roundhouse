@@ -3,7 +3,6 @@ use proptest::test_runner::{Config, RngSeed};
 
 use super::*;
 
-/// Checks that are `passed`, `failed` and `pending`, in that order, read at 1.
 fn checks(passed: u32, failed: u32, pending: u32) -> Read<Checks> {
     let check = |state: CheckState| ObservedCheck {
         name: format!("{state:?}"),
@@ -18,7 +17,6 @@ fn checks(passed: u32, failed: u32, pending: u32) -> Read<Checks> {
     Read { said, read_at_ms: 1 }
 }
 
-/// An open pull request with three checks passed and nothing in the way, here and on GitHub.
 fn open() -> OwnPullRequest {
     let pull_request = PullRequest { checks: Some(checks(3, 0, 0)), ..crate::fixtures::pull_request(7) };
     OwnPullRequest { pull_request, local: Local::default() }
@@ -30,12 +28,10 @@ fn standing(change: impl FnOnce(&mut OwnPullRequest)) -> Standing {
     of(&own)
 }
 
-/// Where `own` stands, from the parts of it [`Standing::of`] reads.
 fn of(own: &OwnPullRequest) -> Standing {
     Standing::of(own.pull_request.said(), own.local, own.pull_request.checks_said())
 }
 
-/// What GitHub says of it, to change.
 fn said(own: &mut OwnPullRequest) -> &mut Summary {
     &mut own.pull_request.summary.said
 }
@@ -45,8 +41,7 @@ fn an_open_pull_request_with_nothing_in_the_way_is_ready() {
     assert_eq!(of(&open()), Standing::Ready);
 }
 
-/// A wait goes by GitHub alone, so the worktree's files and commits don't stand in its way, while merged, closed and
-/// the queue still come first, as they do for the bar.
+/// Merged, closed and the queue still come first.
 #[test]
 fn on_github_alone_leaves_out_the_worktree() {
     let with = |change: fn(&mut Summary)| {
@@ -113,8 +108,7 @@ fn what_github_can_merge_with_comes_after_what_it_cant() {
     assert_eq!(standing(|own| said(own).merge_state = MergeState::Computing), Standing::Checking);
 }
 
-/// Before its checks are read, as when only a chip's read has found it, what GitHub says of what its summary has
-/// still comes first, and nothing after it is guessed at.
+/// What the summary says still comes first, and nothing after it is guessed at.
 #[test]
 fn checks_not_read_yet_stand_in_the_way_of_saying_more() {
     let unread = |change: fn(&mut OwnPullRequest)| {
@@ -142,8 +136,6 @@ fn what_this_version_doesnt_know_stands_as_unknown() {
     assert_eq!(failing, Standing::ChecksFailed(CheckCounts { passed: 3, failed: 1, pending: 0 }));
 }
 
-/// GitHub's words for its state, merge state, review and place in the queue read by its own names, and words a newer
-/// GitHub says as unknown.
 #[test]
 fn what_github_reports_decodes_by_its_own_names_and_anything_new_as_unknown() {
     let summary = |state: &str, merge_state: &str, review: &str, queue: &str| {
@@ -168,8 +160,6 @@ fn what_github_reports_decodes_by_its_own_names_and_anything_new_as_unknown() {
     );
 }
 
-/// A draft is a draft whatever's in the way of merging it, and one in the merge queue is queued, as a merged or
-/// closed one is done whatever else is true.
 #[test]
 fn what_a_pull_request_is_comes_before_whats_in_its_way() {
     let phase = |change: &dyn Fn(&mut Summary)| {
@@ -223,8 +213,7 @@ fn any_pull_request() -> impl Strategy<Value = OwnPullRequest> {
     )
 }
 
-/// Not looked, looked and found none, and found one each read back as themselves on the record's link, as the
-/// whole pull request does.
+/// Not looked, looked and found none, and found one.
 #[test]
 fn which_pull_request_the_hub_found_reads_back_as_it_was() {
     use crate::model::{GithubRepositoryName, IssueNumber, PullRequestLink};
@@ -251,7 +240,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// Ready is only ever said of a pull request that could merge as it is here.
     #[test]
     fn ready_means_nothing_is_in_the_way(own in any_pull_request()) {
         let (pr, said) = (&own.pull_request, own.pull_request.said());
@@ -267,7 +255,6 @@ proptest! {
         prop_assert_eq!(of(&own) == Standing::Ready, nothing_in_the_way);
     }
 
-    /// A merged or closed pull request is done, whatever else is true of it.
     #[test]
     fn done_comes_first(own in any_pull_request()) {
         let standing = of(&own);
@@ -279,7 +266,6 @@ proptest! {
         }
     }
 
-    /// A pull request reads back as it was written, every facet and word in it.
     #[test]
     fn a_pull_request_reads_back_as_it_was(own in any_pull_request()) {
         let written = serde_json::to_string(&own).unwrap();

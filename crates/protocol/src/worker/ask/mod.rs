@@ -1,10 +1,5 @@
-//! What a worker asks its hub, for a tool its agent called or a call it passes on, and the hub's answers. The hub knows
-//! which workspace a worker is for, so an ask reaches that workspace, and the tool servers every worker has, and nothing
-//! else.
-//!
-//! Each ask is a type of its own, which says what the hub answers it with, as [`Ask`] does, so a worker reads each
-//! answer as that, and one of any other kind fails in one place, as a hub reads a worker's replies. On the wire, an
-//! ask's fields sit beside its `method`, and an answer's beside its `result`.
+//! The hub knows which workspace a worker is for, so an ask reaches that workspace, and the tool servers every worker
+//! has, and nothing else.
 
 mod comments;
 mod pr_watch;

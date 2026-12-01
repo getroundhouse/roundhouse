@@ -1,6 +1,3 @@
-//! What a chat runs with, which the person chooses: its model, effort, speed, persona and budget, and how a change
-//! reaches a running agent.
-
 mod budgets;
 mod chosen;
 mod claims;

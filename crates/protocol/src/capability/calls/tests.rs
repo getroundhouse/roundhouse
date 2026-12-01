@@ -1,5 +1,4 @@
-//! Every kind of call, and of what one sends back, read back as it was written, with each of its optional parts set,
-//! since a part named as its kind's tag would collide with it.
+//! Each optional part is set, since a part named as its kind's tag would collide with it.
 
 use std::collections::HashSet;
 

@@ -1,6 +1,3 @@
-//! What a terminal's rows and pictures say, as a worker writes them, and what a reader makes of a form a newer peer
-//! writes.
-
 use protocol::terminal::{
     CellAttributes, CellColor, CellStyle, CursorShape, Numbering, PaletteColor, RowJson, RowNumber, RowRun,
     ScreenState, Span, TerminalCursor, TerminalPicture, TerminalRow, TerminalSize, Underline, Wheel,
@@ -40,8 +37,6 @@ fn a_row_keeps_its_form() {
     keeps_its_form(&TerminalRow::default(), "{}");
 }
 
-/// So a row a newer worker writes, with a colour or a line under its text this build doesn't know, still draws, in the
-/// terminal's own colour and with a single line.
 #[test]
 fn a_colour_or_underline_from_a_newer_peer_reads_as_unknown() {
     let read = |style: &str| serde_json::from_str::<CellStyle>(style).unwrap();
@@ -99,7 +94,6 @@ fn a_picture_keeps_its_form() {
     );
 }
 
-/// A frame of a picture that isn't the last says only where its rows go.
 #[test]
 fn a_pictures_frame_before_its_last_says_only_its_rows() {
     let picture: TerminalPicture =
@@ -109,7 +103,6 @@ fn a_pictures_frame_before_its_last_says_only_its_rows() {
     assert!(!picture.whole && picture.rows.is_empty() && picture.cursor.is_none() && picture.state.is_none());
 }
 
-/// So a picture from a newer worker still draws, with a block for a cursor and the wheel scrolling the history.
 #[test]
 fn a_cursor_shape_or_wheel_from_a_newer_peer_reads_as_unknown() {
     let cursor: TerminalCursor = serde_json::from_str(r#"{"col":0,"row":0,"shape":"beam"}"#).unwrap();

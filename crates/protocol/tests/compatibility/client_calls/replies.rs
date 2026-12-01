@@ -1,6 +1,5 @@
-//! Every reply, as a hub writes it and a client reads it, each with at least its `result`. Most that hold a model type
-//! are spelled out whole. The rest, such as a session's record or a git status, are that type's form beside their
-//! `result`, so only their `result` is pinned here, and the type's form is left to its own pins, where it has any.
+//! A reply that's a model type's form beside its `result`, such as a session's record, is pinned here by its `result`
+//! alone, and the type's form is left to its own pins.
 
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::new_workspace::UnsentPrompt;
@@ -20,7 +19,6 @@ use protocol::model::{
 
 use super::answered;
 
-/// One of the agent's own events, which is where it sits in a reply's `events`.
 const EVENT: &str =
     r#"{"session_id":"s","seq":4,"ts_ms":1,"place":3,"body":{"type":"tool_call_dropped","tool_use_id":"toolu_1"}}"#;
 
@@ -112,7 +110,6 @@ fn who_gh_on_the_hubs_machine_is_keeps_its_form() {
     answered(ClientResponse::GhLogin(GhLogin::NotInstalled), r#"{"result":"gh_login","state":"not_installed"}"#);
 }
 
-/// From a newer hub, which may say who `gh` is, or whether its token works, in a way this build has no word for.
 #[test]
 fn who_gh_is_in_a_newer_way_reads_as_unknown() {
     let read = |line: &str| frame::decode::<ClientResponse>(line.as_bytes()).unwrap();
@@ -125,7 +122,7 @@ fn who_gh_is_in_a_newer_way_reads_as_unknown() {
     assert_eq!(works, ClientResponse::GhLogin(ada));
 }
 
-/// Who `gh` and the SSH key on the hub's machine are, with `gh` left out when the hub couldn't tell.
+/// `gh` is left out when the hub couldn't tell.
 #[test]
 fn who_gh_and_the_ssh_key_on_the_hubs_machine_are_keeps_its_form() {
     let gh = GhLogin::LoggedIn { username: "ada".into(), works: GhLoginWorks::Yes };
@@ -186,8 +183,7 @@ fn every_reply_of_the_hub_itself_or_listing_its_records_keeps_its_form() {
     );
 }
 
-/// What a client reads of a hub across a break, to see it and stop or restart it, as `docs/principles/versions.md`
-/// says.
+/// A client reads it across a break, to see a hub and stop or restart it.
 #[test]
 fn the_hub_s_status_keeps_its_form() {
     let status = HubStatus {
@@ -215,8 +211,6 @@ fn the_hub_s_status_keeps_its_form() {
     );
 }
 
-/// Its workspace and session are written by today's types, and this module leaves their form to those types' own
-/// pins, where they have any.
 #[test]
 fn what_making_a_workspace_from_the_dialog_made_keeps_its_form() {
     let (workspace, session) = (fixtures::workspace("w"), fixtures::session("s"));

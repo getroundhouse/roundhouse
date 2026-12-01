@@ -1,6 +1,5 @@
-//! What a prompt is on the wire and in stored rows: what it says beside the request, record or event that carries it,
-//! with its files as `attachments`, as it was before a prompt had a type of its own. Each form is kept as it is, since
-//! stored rows hold it and every peer reads and writes it so.
+//! A prompt's fields are those of the request, record or event that carries it, with its files as `attachments`, as
+//! stored rows hold it and every peer reads and writes it.
 
 use protocol::attachment::{Attachment, MediaType};
 use protocol::client::{ClientFrame, ClientRequest, agent, queue::SessionQueue};
@@ -12,7 +11,6 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-/// `form` reads as `value`, and `value` writes as `form`.
 fn keeps_its_json_form<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(form: &Value, value: &T) {
     assert_eq!(&serde_json::from_value::<T>(form.clone()).unwrap(), value, "{form} reads as it did");
     assert_eq!(&serde_json::to_value(value).unwrap(), form, "{value:?} writes as it did");
@@ -71,7 +69,7 @@ fn a_prompt_queued_keeps_its_form() {
     keeps_its_json_form(&bare, &ClientFrame { id: 1, request });
 }
 
-/// Spelled out, since a session's stored row holds its queue in this form.
+/// A session's stored row holds its queue in this form.
 #[test]
 fn a_queued_prompt_on_its_session_s_record_keeps_its_form() {
     let with_files = json!({"client_msg_id": "m", "text": "why?", "attachments": [log_form()]});
@@ -98,7 +96,6 @@ fn a_queued_prompt_on_its_session_s_record_keeps_its_form() {
     );
 }
 
-/// Spelled out, since the log holds this form for good.
 #[test]
 fn a_recorded_prompt_keeps_its_form() {
     let recorded = json!({"type": "user_prompt", "client_msg_id": "m", "text": "", "attachments": [log_form()]});
@@ -137,8 +134,7 @@ fn a_recorded_prompt_keeps_its_form() {
     );
 }
 
-/// Spelled out, since a hub lists a chat's prompts as these lines, and says who wrote one only when it wasn't the
-/// person, so a line that doesn't say reads as the person's.
+/// A line that doesn't say who wrote it reads as the person's.
 #[test]
 fn a_prompt_line_says_who_wrote_it_but_for_the_person() {
     let line = |text: &str, from| PromptLine::new(Seq::new(7), text, 0).placed(Place::new(6)).written_by(from);

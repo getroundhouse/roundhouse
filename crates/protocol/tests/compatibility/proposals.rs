@@ -1,7 +1,3 @@
-//! What a worker asks its hub to propose for its agent, and to read back, the hub's answer, and the notice that says
-//! a chat has one, and a client's answer to one, or request for another round, and its read of one's revisions, which
-//! every peer from now on reads as they were first written.
-
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
 use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer, ProposalRevisions, ProposalRevisionsRead};
 use protocol::client::{ClientRequest, ClientResponse, HubNotice};
@@ -88,8 +84,6 @@ fn proposing_and_reading_a_proposal_back_keep_their_form() {
     );
 }
 
-/// The images what the agent wrote points to: named on the ask, with their bytes beside them, and on the revision the
-/// hub keeps, by the address the agent gave each, as a reply's text names them.
 #[test]
 fn the_images_a_proposal_points_to_keep_their_form() {
     let attachment = Attachment { id: "a1".into(), name: "flow.svg".into(), media_type: MediaType::Svg, size_bytes: 6 };
@@ -173,7 +167,6 @@ fn reading_a_proposals_revisions_and_the_revisions_keep_their_form() {
     );
 }
 
-/// Asking for another round, the response the hub keeps for it, and the record's summary of it.
 #[test]
 fn another_round_and_its_response_keep_their_form() {
     let round = ProposalAnotherRound {
@@ -196,8 +189,6 @@ fn another_round_and_its_response_keep_their_form() {
     );
 }
 
-/// The agent's withdrawal: the ask, and the record that says it's withdrawn, which a record of one not withdrawn leaves
-/// out.
 #[test]
 fn withdrawing_a_proposal_and_its_record_keep_their_form() {
     let withdraw = Withdraw { id: "p".into(), why: "Decided".into(), call: Some("toolu_3".into()) };
@@ -222,8 +213,6 @@ fn a_kind_of_response_from_a_newer_hub_reads_as_unknown() {
     assert_eq!(serde_json::from_str::<Response>(newer).unwrap(), Response::Unknown);
 }
 
-/// A revision: the ask that writes one, with what changed and an option that keeps its letter, the revision the hub
-/// keeps, and the record's summary of each revision, with the start of a note.
 #[test]
 fn revising_a_proposal_and_its_revisions_in_short_keep_their_form() {
     let mut proposed = proposed();
@@ -283,7 +272,6 @@ fn revising_a_proposal_and_its_revisions_in_short_keep_their_form() {
     );
 }
 
-/// A letter is one from A to Z, so a peer can't name an option by anything else.
 #[test]
 fn an_options_letter_is_one_from_a_to_z() {
     let read = |letter: &str| serde_json::from_str::<OptionLetter>(&format!("{letter:?}")).ok();

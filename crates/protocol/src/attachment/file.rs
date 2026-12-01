@@ -9,9 +9,8 @@ pub const MAX_PER_PROMPT: usize = 10;
 /// under [`crate::frame::MAX_FRAME_BYTES`] once it's base64.
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
-/// What kind of file an attachment is. The kinds named are the ones an agent can be given in a prompt, the transcript
-/// draws or plays, or a client opens in the system's player, and anything else is `Other`, which an agent opens from
-/// the worktree. Each is sent as its MIME type.
+/// The kinds an agent can be given in a prompt, the transcript draws or plays, or a client opens in the system's
+/// player. Anything else is `Other`, which an agent opens from the worktree.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MediaType {
     #[serde(rename = "image/png")]
@@ -26,17 +25,13 @@ pub enum MediaType {
     /// points to it, as it does a bitmap.
     #[serde(rename = "image/svg+xml")]
     Svg,
-    /// UTF-8 text, such as a log or a source file.
     #[serde(rename = "text/plain")]
     Text,
-    /// A video the app plays: VP8 or VP9 in WebM, which is what agents are told to record, as
-    /// `docs/decisions/webm-through-libvpx.md` says.
+    /// VP8 or VP9, which the app plays.
     #[serde(rename = "video/webm")]
     Webm,
-    /// A video a client opens in the system's player.
     #[serde(rename = "video/mp4")]
     Mp4,
-    /// A QuickTime movie, which a client opens in the system's player.
     #[serde(rename = "video/quicktime")]
     Mov,
     #[serde(rename = "application/octet-stream")]
@@ -61,7 +56,7 @@ impl MediaType {
         }
     }
 
-    /// An image the transcript draws, which is what the hub keeps.
+    /// An image the transcript draws, which the hub keeps.
     pub const fn is_image(self) -> bool {
         match self {
             MediaType::Png | MediaType::Jpeg | MediaType::Gif | MediaType::Webp | MediaType::Svg => true,
@@ -74,8 +69,7 @@ impl MediaType {
         }
     }
 
-    /// An image made of pixels, which an agent's model takes as an image, and a file's tab and a prompt draw as one.
-    /// A drawing isn't, since a model takes it as the text it is.
+    /// Which a model takes as an image. A drawing isn't, since a model takes it as the text it is.
     pub const fn is_bitmap(self) -> bool {
         match self {
             MediaType::Png | MediaType::Jpeg | MediaType::Gif | MediaType::Webp => true,
@@ -89,7 +83,6 @@ impl MediaType {
         }
     }
 
-    /// A video, which the app plays if it's WebM, and otherwise opens in the system's player.
     pub const fn is_video(self) -> bool {
         match self {
             MediaType::Webm | MediaType::Mp4 | MediaType::Mov => true,
@@ -104,13 +97,11 @@ impl MediaType {
         }
     }
 
-    /// What the transcript shows where an agent's text points to it, which the hub keeps: an image, or a video the app
-    /// plays.
+    /// The hub keeps these.
     pub const fn is_shown_in_transcript(self) -> bool {
         self.is_image() || matches!(self, MediaType::Webm)
     }
 
-    /// Text, which an agent can be given as it's written: plain text, or a drawing.
     pub const fn is_text(self) -> bool {
         match self {
             MediaType::Text | MediaType::Svg => true,
@@ -126,9 +117,7 @@ impl MediaType {
         }
     }
 
-    /// What `bytes` are, from what they start with rather than from a file's name, which can say anything. Text is
-    /// UTF-8 with no NUL in it, a drawing is text whose first element is `<svg`, and a video is known by its container,
-    /// as [`containers`] says.
+    /// From what `bytes` start with rather than a file's name, which can say anything.
     pub fn sniff(bytes: &[u8]) -> MediaType {
         if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
             MediaType::Png
@@ -149,8 +138,7 @@ impl MediaType {
         }
     }
 
-    /// Whether a session takes `bytes` as a file of this kind. The hub refuses anything this refuses, and a client
-    /// asks first so it can say so before sending.
+    /// The hub refuses anything this refuses, and a client asks first so it can say so before sending.
     pub fn check(self, bytes: &[u8]) -> Result<(), AttachmentProblem> {
         if self == MediaType::Unknown {
             return Err(AttachmentProblem::Unsupported);
@@ -170,8 +158,6 @@ impl MediaType {
     }
 }
 
-/// Whether `text`'s first element is an `<svg>`, after any byte-order mark, XML declaration, comment, doctype or space
-/// before it.
 fn starts_svg(text: &str) -> bool {
     let mut rest = text.trim_start_matches('\u{feff}');
     loop {
@@ -198,8 +184,7 @@ pub enum AttachmentProblem {
     TooLarge {
         limit_bytes: u64,
     },
-    /// Its bytes are another kind, so a file named `.png` that's really a JPEG can't reach the agent labelled as a
-    /// PNG. Anything can go as `Other`.
+    /// So a file named `.png` that's really a JPEG can't reach the agent labelled as a PNG. Anything can go as `Other`.
     NotWhatItSays {
         said: MediaType,
         found: MediaType,
@@ -225,7 +210,6 @@ impl std::fmt::Display for AttachmentProblem {
 
 impl std::error::Error for AttachmentProblem {}
 
-/// A size the way a person reads it, such as "256 KB" or "1.5 MB".
 pub fn describe_size(bytes: u64) -> String {
     const KB: u64 = 1024;
     const MB: u64 = 1024 * KB;
@@ -243,12 +227,11 @@ pub fn describe_size(bytes: u64) -> String {
     }
 }
 
-/// What a prompt says it carries, or a tool's result says it sent back. An image's bytes are kept apart, and read with
-/// `AttachmentRead`.
+/// An image's bytes are kept apart, and read with `AttachmentRead`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Attachment {
     pub id: AttachmentId,
-    /// The file's name, without where it was. People see it, and so does the agent.
+    /// Without its folder.
     pub name: String,
     pub media_type: MediaType,
     pub size_bytes: u64,
@@ -260,31 +243,28 @@ crate::base64_bytes::base64_bytes!(
 );
 
 impl AttachmentBytes {
-    /// The base64 an agent's API takes an image as.
     pub fn to_base64(&self) -> String {
         crate::base64_bytes::encode(self.as_slice())
     }
 
-    /// Bytes an agent sent as base64, such as an image a tool returned. `None` if it isn't base64.
+    /// `None` if it isn't base64.
     pub fn from_base64(text: &str) -> Option<Self> {
         crate::base64_bytes::decode(text).ok().map(Self::new)
     }
 }
 
-/// An attachment and its bytes. It's an image a tool sent the agent, for the hub to keep, which the worker sends beside
-/// the event that names it, under a new ID, as a client gives a file it adds. Or it's an image a prompt carried, for a
-/// call that reads it beside the prompt's words, such as one for a title.
+/// An image a tool sent the agent, which the worker sends beside the event that names it, under a new ID. Or an image
+/// a prompt carried, for a call that reads it beside the prompt's words, such as one for a title.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct NewAttachment {
     pub attachment: Attachment,
     pub data: AttachmentBytes,
 }
 
-/// An attachment once its worker has written it into the worktree, as an agent is given it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AttachmentFile {
     pub attachment: Attachment,
-    /// Where it is, in full, so the agent can open it without knowing where it's running.
+    /// In full, so the agent can open it without knowing where it's running.
     pub path: String,
 }
 

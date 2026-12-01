@@ -1,13 +1,9 @@
-//! A client's request for one page of one changed file's diff, and the hub's reply, as a client writes the one and
-//! reads the other.
-
 use protocol::client::{ClientRequest, ClientResponse, workspaces};
 use protocol::frame;
 use protocol::model::{FileDiff, FileDiffBody, FileVersion};
 
 use super::{answered, asked};
 
-/// A request names the tracked file at its path, and leaves `untracked` out, unless it says it's the untracked one.
 #[test]
 fn the_request_for_one_file_s_diff_keeps_its_form_and_reads_from_its_first_page_without_a_rename() {
     let renamed = workspaces::WorkspaceFileDiff {

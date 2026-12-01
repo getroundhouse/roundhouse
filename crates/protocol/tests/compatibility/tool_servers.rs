@@ -1,5 +1,3 @@
-//! A tool server as a hub sends it to a worker, and what a worker asks about one that refused a call.
-
 use protocol::model::{ToolScopes, ToolServerName, ToolServerUrl};
 use protocol::worker::{
     Ask as _, AskForToolAccess, AskReply, ProxiedServer, RenewToolServer, ServerHeader, ServerSignIn, TokenNumber,

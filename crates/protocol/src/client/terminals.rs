@@ -1,5 +1,4 @@
-//! The requests about a workspace's terminals, whose shells its worker runs. A hub whose worker is from before
-//! terminals were sent as rows refuses those the worker doesn't know, as `is_unsupported` says.
+//! A hub whose worker is from before terminals were sent as rows refuses those the worker doesn't know.
 
 use serde::{Deserialize, Serialize};
 
@@ -10,10 +9,8 @@ use crate::terminal::{
     TerminalRowsReply, TerminalSize, TerminalTextReply, Typed,
 };
 
-/// Opens a terminal in the workspace: a shell in its worktree, of `size`, which the workspace's worker runs, starting
-/// the worker if none is. Answers with the terminal's record, which the feed also announces. Opening one with the same
-/// `id` again answers with the one open, so sending it again can't open two, and one that's another workspace's is
-/// refused with `Conflict`. Refused unless the workspace is ready.
+/// Opening one with the same `id` again answers with the one open, and one that's another workspace's is refused with
+/// `Conflict`. Refused unless the workspace is ready.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalOpen {
     pub workspace_id: WorkspaceId,
@@ -36,9 +33,7 @@ impl Reply for Terminal {
     }
 }
 
-/// Rows of the terminal's history, by their numbers in `numbering`, as its worker sends them, for a client scrolled
-/// back past the rows it holds. The hub keeps none, and asks the worker. In another numbering, the reply has no rows,
-/// and says which numbering the terminal's rows are in now.
+/// In another numbering, the reply has no rows, and says which numbering the terminal's rows are in now.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalRows {
     pub id: TerminalId,
@@ -62,8 +57,6 @@ impl Reply for TerminalRowsReply {
     }
 }
 
-/// The ends of the word or the line at a cell, by Ghostty's rules, as a double or a triple click selects. The hub
-/// asks the worker, which has the only copy of the terminal.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalBounds {
     pub id: TerminalId,
@@ -87,8 +80,8 @@ impl Reply for TerminalBoundsReply {
     }
 }
 
-/// The text of the cells in `range`, or of the columns between its two cells in each of its rows for a `rectangle`,
-/// as Ghostty copies it, a page at a time, as [`TerminalTextReply`] says. The hub asks the worker.
+/// For a `rectangle`, only the columns between `range`'s two cells in each of its rows. A page at a time, as
+/// [`TerminalTextReply`] says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalText {
     pub id: TerminalId,
@@ -113,10 +106,9 @@ impl Reply for TerminalTextReply {
     }
 }
 
-/// What's pressed in the terminal, which its worker turns into what the program reads, by the modes the program has
-/// set. Unlike other requests, it isn't safe to send again: a client sends what's pressed once, and drops what's
-/// pressed while it can't reach the hub, as a terminal over SSH does. A hub takes what one connection types in the
-/// order it was sent, unlike other requests, so a client needn't wait for each reply. Answers with nothing.
+/// Unlike other requests, it isn't safe to send again: a client sends what's pressed once, and drops what's pressed
+/// while it can't reach the hub, as a terminal over SSH does. A hub takes what one connection types in the order it was
+/// sent, so a client needn't wait for each reply.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalTyped {
     pub id: TerminalId,
@@ -131,11 +123,9 @@ impl Request for TerminalTyped {
     }
 }
 
-/// Gives the terminal a new size, keeping the cells in `keep`, which are in `numbering`, as [`TerminalFitReply`] says.
-/// Every client watching is sent what it shows at that size. A hub takes it in the order one connection sent it, with
-/// what's pressed, which the worker takes in the same order, so a key pressed after it reaches a program that has it.
-/// Sent again, it sets the same again, and starts no new numbering. Refused with more than
-/// [`MOST_KEPT_POINTS`](crate::terminal::MOST_KEPT_POINTS) cells to keep.
+/// Keeps the cells in `keep`, as [`TerminalFitReply`] says. A hub takes it in order with what's pressed, so a key
+/// pressed after it reaches a program that has the new size. Sent again, it starts no new numbering. Refused with more
+/// than [`MOST_KEPT_POINTS`](crate::terminal::MOST_KEPT_POINTS) cells to keep.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalFit {
     pub id: TerminalId,
@@ -160,9 +150,8 @@ impl Reply for TerminalFitReply {
     }
 }
 
-/// Ends the terminal's shell, and the job it runs in front, which closes the terminal. Answers with its record as it last
-/// was once its worker has been told, without waiting for the shell to end, and the feed says it's removed once the
-/// shell has ended. Closing one that's gone is refused with `NotFound`, which a client takes as its being gone.
+/// Ends the shell and its job in front. Answers once the worker has been told, without waiting for the shell to end,
+/// and the feed says it's removed once it has. Closing one that's gone is refused with `NotFound`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalClose {
     pub id: TerminalId,

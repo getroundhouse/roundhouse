@@ -1,6 +1,3 @@
-//! Every request a client sends its hub, spelled out, and every reply the hub sends back, with at least its `result`,
-//! since clients and hubs of different builds meet each other.
-
 mod devices;
 mod file_diffs;
 mod github_apps;

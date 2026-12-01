@@ -1,8 +1,5 @@
-//! The session event log, which is the record every client reads.
-//!
-//! Events are normalized so that clients don't parse agent formats. The worker also captures each
-//! agent's raw output line, and the hub stores it beside the event, so that this view can be
-//! rebuilt if the normalization turns out to be wrong.
+//! Events are normalized so clients don't parse agent formats. The hub stores each agent's raw line beside its event,
+//! so the events can be rebuilt if the normalization turns out wrong.
 
 pub use approving::ApprovalChange;
 pub use compaction::{CompactedBy, CompactionOutcome};

@@ -1,5 +1,4 @@
-//! What a worker sends its hub before the worker protocol's hello, and the ticket it dials with. A worker that outlives
-//! its hub dials the next one, which can be a newer build, so these keep their forms.
+//! A worker that outlives its hub dials the next one, which can be a newer build, so these keep their forms.
 
 use protocol::client::Outcome;
 use protocol::dialing::{Admission, Admitted, HubAddress, Ticket, TicketSecret, WorkerTicket};

@@ -1,7 +1,4 @@
-//! What a sender of a terminal's pictures keeps of what its receiver has, and the next frame it sends it. The worker
-//! is one, for its hub, and the hub is one for each client, with the same code, so the worker never hears of a client.
-//!
-//! There are no acknowledgements. A connection is in order and loses nothing, so what a receiver has is what was sent.
+//! There are no acknowledgements: a connection is in order and loses nothing, so what a receiver has is what was sent.
 
 use std::collections::VecDeque;
 
@@ -12,25 +9,20 @@ use super::size::TerminalSize;
 /// The rows a frame carries at most, as JSON, or one row if that's more, so what's sent behind it waits for little.
 pub const MOST_PICTURE_BYTES: usize = 64 * 1024;
 
-/// What a terminal shows now, as its sender reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub numbering: Numbering,
     pub size: TerminalSize,
     pub top: RowNumber,
     pub first: RowNumber,
-    /// The screen's rows, its first first.
     pub rows: Vec<RowJson>,
     pub cursor: Option<TerminalCursor>,
     pub state: ScreenState,
 }
 
-/// What a sender keeps for one receiver.
 #[derive(Debug, Default)]
 pub struct PictureSending {
-    /// What the receiver has, as of the last whole picture it was sent.
     has: Option<Has>,
-    /// The rest of a picture begun and not finished.
     begun: Option<Begun>,
 }
 
@@ -42,22 +34,19 @@ struct Has {
 
 #[derive(Debug)]
 struct Begun {
-    /// What each of its frames says, with no rows.
     frame: TerminalPicture,
     rest: VecDeque<(RowNumber, RowJson)>,
     cursor: Option<TerminalCursor>,
     state: Option<ScreenState>,
-    /// What the receiver has once the last frame is sent.
     then: Has,
 }
 
 impl PictureSending {
-    /// As for a receiver that has nothing, as one that has just begun to watch.
     pub fn reset(&mut self) {
         *self = Self::default();
     }
 
-    /// Whether it's partway through a picture, the rest of which it sends before it reads the terminal again.
+    /// Whether it's partway through a picture, which it finishes before it reads the terminal again.
     #[must_use]
     pub const fn sending(&self) -> bool {
         self.begun.is_some()
@@ -76,8 +65,7 @@ impl PictureSending {
         Some(frame)
     }
 
-    /// The first frame of a picture of what the terminal shows `now`, with the rows the receiver lacks, or `None` if it
-    /// has it all. `history` is a row of history by number, while the terminal keeps it.
+    /// `None` if the receiver has it all. `history` is a row of history by number, while the terminal keeps it.
     pub fn next(
         &mut self,
         now: Shown,
@@ -124,15 +112,13 @@ impl PictureSending {
     }
 }
 
-/// The receiver's copy of row `number`, if it was on the screen it was sent.
 fn held(shown: &Shown, number: RowNumber) -> Option<&RowJson> {
     let at = number.get().checked_sub(shown.top.get())?;
     shown.rows.get(usize::try_from(at).ok()?)
 }
 
-/// The first row from which the rows the receiver holds above the screen are as the terminal keeps them, now the
-/// screen's top is `top`. A row that left the screen since the receiver's copy is checked against history, and one the
-/// receiver never had moves it past.
+/// A row that left the screen since the receiver's copy is checked against history, and one the receiver never had
+/// moves it past.
 fn kept_from(has: &Has, top: RowNumber, history: &mut impl FnMut(RowNumber) -> Option<RowJson>) -> RowNumber {
     let held_to = has.shown.top.plus(has.shown.rows.len() as u64);
     if top > held_to {
@@ -149,7 +135,6 @@ fn kept_from(has: &Has, top: RowNumber, history: &mut impl FnMut(RowNumber) -> O
     kept_from
 }
 
-/// A frame of `frame`'s with the next rows of `rest`, at most [`MOST_PICTURE_BYTES`] of them, or one.
 fn take_frame(rest: &mut VecDeque<(RowNumber, RowJson)>, mut frame: TerminalPicture) -> TerminalPicture {
     let mut bytes = 0;
     while let Some((number, row)) = rest.front() {

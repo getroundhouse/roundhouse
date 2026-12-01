@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use worktrees::WorktreeRemoval;
 use worktrees::{CreateWorktree, RemoveWorktree, WorktreeCreated, WorktreeRemoved, Worktrees, WouldLose};
 
-/// Which of a worker's asks an answer is for. They're numbered by the worker, apart from the hub's calls.
+/// Numbered by the worker, apart from the hub's calls.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct AskId(pub(super) u64);
@@ -26,9 +26,8 @@ impl AskId {
         Self(id)
     }
 
-    /// The ask a worker's frame is, when the frame as a whole didn't decode, as one from a newer worker after a
-    /// rollback, so the hub can still refuse it rather than leave the agent's call waiting until the worker gives up.
-    /// Of the frames that name an `id`, only an ask says `"frame":"ask"`.
+    /// For a frame that didn't decode, as one from a newer worker after a rollback, so the hub can still refuse it
+    /// rather than leave the agent's call waiting. Of the frames that name an `id`, only an ask says `"frame":"ask"`.
     pub fn of_unreadable(line: &[u8]) -> Option<Self> {
         #[derive(Deserialize)]
         struct Ask {
@@ -39,8 +38,7 @@ impl AskId {
     }
 }
 
-/// A line from a hub to its worker: a call for the worker to answer, or the answer to something it asked. A call's
-/// request is unread when this build can't read it, for the worker to refuse, as [`frame::read_call`] says.
+/// A call's request is unread when this build can't read it, for the worker to refuse, as [`frame::read_call`] says.
 #[derive(Debug)]
 #[expect(clippy::large_enum_variant, reason = "a line is taken apart as it's read, so its size costs nothing")]
 pub enum ToWorker {
@@ -56,8 +54,7 @@ struct Answering {
 
 impl ToWorker {
     /// Reads a call as a call, once, and only a line that names no call as an answer. An untagged enum would read
-    /// every line twice, and the second time from a copy of it, which for a call carrying a file costs the file again.
-    /// A line that's neither fails with what's wrong with it as an answer if it names one, and as a call if not.
+    /// every line twice, which for a call carrying a file costs the file again.
     pub fn decode(line: &[u8]) -> serde_json::Result<Self> {
         let not_a_call = match frame::read_call(line) {
             Ok(call) => return Ok(Self::Call(call)),
@@ -70,7 +67,6 @@ impl ToWorker {
     }
 }
 
-/// The hub's answer to the worker's [`super::super::WorkerFrame::Ask`] that `answer` names.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AskAnswer {
     pub answer: AskId,
@@ -80,17 +76,13 @@ pub struct AskAnswer {
 
 pub type AskOutcome = Outcome<AskReply>;
 
-/// Something a worker asks its hub, which names what the hub answers it with.
 pub trait Ask {
     type Answer: Answer;
 
-    /// It among every other ask, as it goes on the wire.
     fn into_ask(self) -> WorkerAsk;
 }
 
-/// What a hub answers an ask with, read from the reply it came as.
 pub trait Answer: Sized {
-    /// Gives the reply back when it's of another kind, for whoever asked to say so.
     #[expect(
         clippy::result_large_err,
         reason = "an answer is moved once, as it's read, so boxing one of another kind would only add an allocation"
@@ -98,9 +90,8 @@ pub trait Answer: Sized {
     fn read(reply: AskReply) -> Result<Self, AskReply>;
 }
 
-/// Every ask. Each says on its type what it asks and what it's answered with. One with no fields is a variant with
-/// none, as [`WorkerRequest`] says of a request. A hub answers one it doesn't know with `Unsupported`, as it does a
-/// client's, and a worker gives up on one the hub doesn't answer within a while.
+/// One with no fields is a variant with none, as [`WorkerRequest`] says of a request. A hub answers one it doesn't know
+/// with `Unsupported`, and a worker gives up on one the hub doesn't answer within a while.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum WorkerAsk {
@@ -112,7 +103,6 @@ pub enum WorkerAsk {
     CancelWait(CancelWait),
     CreateWorktree(CreateWorktree),
     RemoveWorktree(RemoveWorktree),
-    /// See [`ListWorktrees`](super::ListWorktrees).
     ListWorktrees,
     /// See [`ReadDiffComments`](super::ReadDiffComments).
     DiffComments,
@@ -126,7 +116,6 @@ pub enum WorkerAsk {
     Unknown,
 }
 
-/// Every answer, each read as the type of its own that an ask names.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum AskReply {
@@ -144,7 +133,7 @@ pub enum AskReply {
 }
 
 impl AskReply {
-    /// Which kind it is, as a log says it, without what's in it, which can be what someone wrote.
+    /// Without what's in it, which can be what someone wrote.
     #[must_use]
     pub fn kind(&self) -> &'static str {
         match self {
@@ -224,7 +213,6 @@ mod tests {
         assert_eq!(AskId::of_unreadable(b"not json"), None);
     }
 
-    /// The rest are each the variant that holds them, which the compiler checks.
     #[test]
     fn an_ask_with_no_fields_is_sent_as_its_own_method() {
         assert_eq!(serde_json::to_string(&ReadPullRequest.into_ask()).unwrap(), r#"{"method":"pull_request"}"#);
@@ -238,7 +226,6 @@ mod tests {
         assert_eq!(WaitAnswer::read(pull_request.clone()), Err(pull_request));
     }
 
-    /// An agent told a worktree wasn't removed is told what it would lose, which is an answer of its own.
     #[test]
     fn a_removal_reads_either_of_its_answers_and_gives_any_other_back() {
         let removed = WorktreeRemoved { worktree: fixtures::child_worktree("c"), last: None };

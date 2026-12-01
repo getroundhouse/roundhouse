@@ -1,6 +1,3 @@
-//! Every message about a list of models, spelled out, since a client and its hub can each be a different build, and
-//! an agent's description says whether its models are discovered beside the models it offers, which every build reads.
-
 use protocol::capability::settings::Effort;
 use protocol::capability::settings::{EffortOffer, ModelCatalog, ModelOffer, Models, Stage};
 use protocol::client::{ClientResponse, HubFrame, HubNotice, ReplyOutcome};
@@ -20,7 +17,6 @@ fn key() -> ModelListKey {
     }
 }
 
-/// What Codex offers, as one model.
 fn catalog() -> ModelCatalog {
     let offer = ModelOffer {
         model: ModelName::named("orchard"),
@@ -64,8 +60,6 @@ fn a_list_keeps_its_form_as_a_reply_a_notice_and_a_removal() {
     assert_eq!(serde_json::from_str::<HubNotice>(&filled).unwrap(), HubNotice::ModelList(list()));
 }
 
-/// What an agent offers, which a hub sends at its own level to a client of a version that reads it so, as a notice and
-/// as its removal, keyed as its list is.
 #[test]
 fn a_catalog_keeps_its_form_as_an_observation_and_its_removal() {
     let catalog = Observed::AsOf { value: catalog(), as_of_ms: 1_795_230_000_000 };
@@ -88,8 +82,6 @@ fn a_catalog_keeps_its_form_as_an_observation_and_its_removal() {
     );
 }
 
-/// A hub with no lists leaves them out, and a newer hub's state of a lookup reads as unknown rather than failing the
-/// list.
 #[test]
 fn a_list_of_records_reads_without_them_and_a_newer_state_reads_as_unknown() {
     let before: Records =
@@ -102,8 +94,7 @@ fn a_list_of_records_reads_without_them_and_a_newer_state_reads_as_unknown() {
     assert_eq!(newer.lookup, ModelLookup::Unknown);
 }
 
-/// Both forms say the offered models, which is none before they're discovered, since `offered` has no default in any
-/// build, so every build needs it to read either form.
+/// `offered` has no default in any build, so every build needs it to read either form.
 #[test]
 fn an_agents_models_say_whether_theyre_discovered_beside_the_models_offered() {
     keeps_its_form(&Models::Discoverable, r#"{"discoverable":true,"offered":[]}"#);

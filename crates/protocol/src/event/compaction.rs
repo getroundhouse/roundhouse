@@ -1,9 +1,6 @@
-//! What became of a compaction, and who started it.
-
 use serde::{Deserialize, Serialize};
 
-/// How a compaction went. One this build doesn't know reads as `Unknown`, and so does one recorded before this was
-/// kept.
+/// One recorded before this was kept reads as `Unknown`.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum CompactionOutcome {
@@ -11,7 +8,6 @@ pub enum CompactionOutcome {
     Compacted {
         #[serde(default)]
         by: CompactedBy,
-        /// How much the context held before, and after, in tokens.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         before_tokens: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21,7 +17,7 @@ pub enum CompactionOutcome {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         summary: Option<String>,
     },
-    /// It couldn't, and why, when the agent said. The agent doesn't say who started it.
+    /// The agent doesn't say who started it.
     Failed {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
@@ -31,7 +27,7 @@ pub enum CompactionOutcome {
     Unknown,
 }
 
-/// Who started a compaction. One this build doesn't know reads as `Unknown`, and so does one the agent didn't say.
+/// `Unknown` too where the agent didn't say.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CompactedBy {

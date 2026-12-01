@@ -1,6 +1,3 @@
-//! What a hub asks of a workspace's worktree as a whole: which names git already has, before one is made, making it,
-//! putting it back from its branch and removing it, and running its setup and archive scripts.
-
 use serde::{Deserialize, Serialize};
 
 use super::archived::ArchivedGit;
@@ -8,15 +5,13 @@ use super::repo_source::RepoSource;
 use super::{Reply, Request, WorkerRequest, WorkerResponse};
 use crate::model::{BranchName, Branches};
 
-/// The names git already has in the repository, which a new workspace can't take, since its branches go in a folder of
-/// its name, which is its own: the first part of each local branch's name, and of each of `origin`'s as last fetched,
-/// each remote's name, `HEAD` where there's a remote, and each directory where the repository's workspaces go. As git
-/// and the file system spell them, for the hub to compare whatever their case, since git keeps a branch as a file, and
-/// a file system that doesn't tell case apart takes `Euston` for `euston`.
+/// The names a new workspace can't take, since its branches go in a folder of its name: the first part of each local
+/// branch's name, and of each of `origin`'s as last fetched, each remote's name, `HEAD` where there's a remote, and
+/// each directory where the repository's workspaces go. The hub compares them whatever their case, since git keeps a
+/// branch as a file.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct NamesGitHas {
     pub repo_name: String,
-    /// The repository, which a clone of is made first if the worker has none.
     pub source: RepoSource,
 }
 
@@ -40,9 +35,8 @@ impl Reply for NamesGitHasReply {
     }
 }
 
-/// Creates the worktree and its branch, from the repository's checkout, or its clone, made first if the worker has none.
-/// Fails with `NameTaken` if the worktree's directory exists, or the branch, or a branch git can't have beside it,
-/// whatever its case.
+/// From the repository's checkout, or its clone, made first if the worker has none. Fails with `NameTaken` if the
+/// worktree's directory exists, or the branch, or a branch git can't have beside it, whatever its case.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PrepareWorkspace {
     pub repo_name: String,
@@ -60,7 +54,6 @@ impl Request for PrepareWorkspace {
     }
 }
 
-/// The worktree a [`PrepareWorkspace`] made.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceReady {
     pub path: String,
@@ -68,7 +61,7 @@ pub struct WorkspaceReady {
     pub base_ref: String,
     #[serde(default)]
     pub warnings: Vec<String>,
-    /// The worktree's branches, as it was made, which a watch then starts from. `None` when they couldn't be read.
+    /// `None` when they couldn't be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branches: Option<Branches>,
 }
@@ -80,15 +73,13 @@ impl Reply for WorkspaceReady {
     }
 }
 
-/// Puts the worktree back from its kept branch, which is in the repository's checkout, or in its clone. When
-/// `archived` is given, the worker ensures the clone exists and imports the saved bundle and branch refs into it
-/// before recreating the worktree.
+/// From its kept branch, in the repository's checkout or its clone. With `archived`, the worker makes the clone and
+/// imports the saved bundle and branch refs before making the worktree.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct RestoreWorkspace {
     pub source: RepoSource,
     pub path: String,
     pub branch: BranchName,
-    /// Local branches and unpushed commits saved by the hub when an ephemeral workspace was archived.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<ArchivedGit>,
 }
@@ -108,9 +99,8 @@ pub struct RemoveWorkspace {
     pub source: RepoSource,
     pub path: String,
     pub force: bool,
-    /// The workspace's own worktree, when `path` is another made for it, which is then moved aside to be deleted
-    /// where the workspace's own would be, since every archive in the repository clears what waits there. Left out
-    /// for the workspace's own.
+    /// The workspace's own worktree, when `path` is another made for it, which is then moved aside to be deleted where
+    /// the workspace's own would be, since every archive in the repository clears what waits there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own: Option<String>,
 }
@@ -123,9 +113,8 @@ impl Request for RemoveWorkspace {
     }
 }
 
-/// Whether a worktree is at `path`, for a hub that finds a workspace an earlier one was archiving or restoring.
-/// Answered once any [`RemoveWorkspace`] or [`RestoreWorkspace`] this worker is still carrying out has ended, so it
-/// says where that left the worktree.
+/// Answered once any [`RemoveWorkspace`] or [`RestoreWorkspace`] still being carried out has ended, so it says where
+/// that left the worktree.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorktreeThere {
     pub path: String,
@@ -151,8 +140,7 @@ impl Reply for WorktreeThereReply {
     }
 }
 
-/// Copies local files and runs the setup script. Resolves when it's finished, however long that is. A worktree made from
-/// a clone has no local files to copy, nor local settings.
+/// Resolves when the setup script has finished, however long that is.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SetupWorkspace {
     pub source: RepoSource,
@@ -181,8 +169,7 @@ impl Reply for SetupDone {
     }
 }
 
-/// Stops the setup script, including one asked for just before this that hasn't started yet. Harmless if there isn't
-/// one.
+/// Including one asked for just before this that hasn't started yet. Harmless if there isn't one.
 #[derive(Clone, Copy, Debug)]
 pub struct CancelSetup;
 
@@ -196,9 +183,7 @@ impl Request for CancelSetup {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SetupLog {
-    /// The workspace's worktree, which a worker doesn't read, since it keeps one setup log, in its state directory.
-    /// Sent for a worker of protocol 5, which can't read the request without it. A worker of this protocol reads the
-    /// request without it, so it goes at the next break, when the hub no longer speaks protocol 5.
+    /// Unread, but sent for a worker of protocol 5, which can't read the request without it, until the next break.
     #[serde(default)]
     pub path: String,
 }
@@ -223,7 +208,6 @@ impl Reply for SetupLogReply {
     }
 }
 
-/// Runs the archive script, if there is one. Fails if the script does.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ArchiveScript {
     pub source: RepoSource,

@@ -1,5 +1,4 @@
-//! Pairing a device and reaching a hub over the network, as the requests and replies carry them, spelled out. A phone
-//! keeps its token and the hub it paired with updates apart from it, so they meet builds of any age.
+//! A phone keeps its token, and the hub it paired with updates apart from it, so they meet builds of any age.
 
 use protocol::client::devices::{Authenticate, DeviceRevoke, Devices, Pair, Paired, PairingWait};
 use protocol::client::{ClientRequest, ClientResponse};

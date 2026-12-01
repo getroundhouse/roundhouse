@@ -1,6 +1,3 @@
-//! How each reply said out loud ended: what the device that read it out says of it, the list a client reads of a
-//! session's, and the notice that says one changed, which every peer from now on reads as they were first written.
-
 use protocol::client::conversation::{SessionReplyHeard, SessionSpeaking};
 use protocol::client::{ClientRequest, HubNotice};
 use protocol::model::{Ending, RecordKey, ReplyHeard, ReplyPlace, Rev, SettledBy, SpokenThrough};
@@ -20,7 +17,6 @@ fn heard(ending: Ending) -> ReplyHeard {
     }
 }
 
-/// Each ending keeps its form, and one this build doesn't know reads as one, rather than failing the whole record.
 #[test]
 fn each_ending_keeps_its_form() {
     let place = r#""through":{"block":2,"through":140}"#;
@@ -42,7 +38,6 @@ fn what_a_device_says_of_a_reply_and_the_list_of_a_sessions_keep_their_form() {
     );
 }
 
-/// The feed's notice, and the key a record of one is held by, which no removal names yet.
 #[test]
 fn the_notice_of_a_reply_heard_keeps_its_form() {
     keeps_its_form(
@@ -55,8 +50,7 @@ fn the_notice_of_a_reply_heard_keeps_its_form() {
     );
 }
 
-/// What the hub settled says so, and what the device said leaves it out, as every record from before it was said does.
-/// One this build doesn't know reads as one.
+/// What the device settled leaves it out, as every record from before it was said does.
 #[test]
 fn who_settled_a_reply_keeps_its_form_and_the_device_is_left_out() {
     let settled = ReplyHeard { settled_by: SettledBy::Hub, ..heard(Ending::NotReadOut) };
@@ -71,7 +65,6 @@ fn who_settled_a_reply_keeps_its_form_and_the_device_is_left_out() {
     assert_eq!(newer.settled_by, SettledBy::Unknown);
 }
 
-/// How far a reply has been read out, as a device says it and as the tail carries it.
 #[test]
 fn how_far_a_reply_has_been_read_out_keeps_its_form() {
     let through = SpokenThrough { message: "msg_1".into(), through: PLACE };

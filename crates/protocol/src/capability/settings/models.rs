@@ -1,11 +1,9 @@
-//! The models a chat is offered, and what each takes.
-
 use serde::{Deserialize, Serialize};
 
 use super::Effort;
 use crate::model::ModelName;
 
-/// All models offered in one launch context. Reading the catalog never starts a turn.
+/// Reading it never starts a turn.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModelCatalog {
     pub offered: Vec<ModelOffer>,
@@ -14,14 +12,13 @@ pub struct ModelCatalog {
 }
 
 impl ModelCatalog {
-    /// The model a chat starts on: the default, if it's offered, or else the first offered.
     pub fn initial(&self) -> Option<&ModelOffer> {
         let default = self.default_model.as_ref().and_then(|id| self.offered.iter().find(|offer| offer.model == *id));
         default.or_else(|| self.offered.first())
     }
 }
 
-/// The adapter's level, with its display name when different from its usual label.
+/// With its display name when that isn't its usual label.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum EffortOffer {
@@ -44,16 +41,14 @@ impl EffortOffer {
     }
 }
 
-/// A model a chat is offered, and what it takes.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ModelOffer {
     /// The name the agent takes, such as an alias.
     pub model: ModelName,
-    /// What the interface calls it.
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Who serves it, for an agent that runs several model providers' models, as opencode's `providerID` says.
+    /// For an agent that runs several model providers' models.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_provider: Option<String>,
     /// Least first. Empty for a model with no choice of effort.
@@ -65,10 +60,9 @@ pub struct ModelOffer {
     /// Empty for a model with one speed.
     #[serde(default)]
     pub speeds: Vec<Speed>,
-    /// What a prompt can carry to it besides text.
     #[serde(default)]
     pub inputs: Vec<Input>,
-    /// The most its context holds, when the agent says before a conversation does.
+    /// When the agent says before a conversation does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -100,7 +94,7 @@ pub enum Input {
     Unknown,
 }
 
-/// What a model costs, in millionths of a US dollar for each million tokens, as its model provider lists it.
+/// In millionths of a US dollar for each million tokens.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Price {
     pub input_micro_usd: u64,
@@ -111,7 +105,6 @@ pub struct Price {
     pub cache_write_micro_usd: Option<u64>,
 }
 
-/// How settled a model is, as its model provider says.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
@@ -119,7 +112,6 @@ pub enum Stage {
     Current,
     /// Early, and may change or go.
     Preview,
-    /// On its way out.
     Deprecated,
     #[serde(other)]
     Unknown,

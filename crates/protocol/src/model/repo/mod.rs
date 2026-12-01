@@ -1,6 +1,3 @@
-//! A repository's record: where the repository is, by its checkout on the hub's machine, its address, or both, and its
-//! link to the repository on its host.
-
 mod github;
 mod link;
 mod origin;

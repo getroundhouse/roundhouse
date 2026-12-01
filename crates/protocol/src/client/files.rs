@@ -1,13 +1,10 @@
-//! The requests that read a workspace's worktree: what files it has, and what one holds, now or in a commit, whole
-//! or a page at a time.
-
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::{CommitId, FileContents, FileOpened, FilePages, FileRange, WorkspaceId, WorktreeFiles};
 
-/// The files in the workspace's worktree, for browsing them: tracked, new and ignored, apart from what's in a
-/// folder git ignores whole, or that's a repository of its own, which is listed as a folder for `WorkspaceFolderRead`.
+/// Tracked, new and ignored, apart from what's in a folder git ignores whole, or that's a repository of its own, which
+/// is listed as a folder for `WorkspaceFolderRead`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFiles {
     pub id: WorkspaceId,
@@ -21,8 +18,7 @@ impl Request for WorkspaceFiles {
     }
 }
 
-/// What's directly in the folder at `path` in the workspace's worktree, its files and its folders, for opening one
-/// that `WorkspaceFiles` lists as a folder. Refused unless it's a folder inside the worktree, links followed.
+/// Refused unless it's a folder inside the worktree, links followed.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFolderRead {
     pub id: WorkspaceId,
@@ -44,8 +40,7 @@ impl Reply for WorktreeFiles {
     }
 }
 
-/// What the file at `path` in the workspace's worktree holds, for showing it. `path` is relative to the worktree,
-/// as `WorkspaceFiles` gives it, and refused unless it's a file inside the worktree, links followed.
+/// `path` is as `WorkspaceFiles` gives it, and refused unless it's a file inside the worktree, links followed.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFileRead {
     pub id: WorkspaceId,
@@ -60,12 +55,9 @@ impl Request for WorkspaceFileRead {
     }
 }
 
-/// What the file at `path` held in `commit`, in the repository of the workspace's worktree, for showing what a
-/// change replaced: the diff's `base_commit`, so it's the side the diff was taken from. `path` is relative, as
-/// `WorkspaceFiles` gives it, and a link there isn't followed, so it reads as the path it leads to. Refused with
-/// `InvalidRequest` when `commit` isn't a full object ID, such as a short one or a branch's name, when `path`
-/// isn't written as a list gives it, and when the commit has a folder or a submodule there. Refused with
-/// `NotFound` when the repository has no commit by that ID, or the commit has nothing at `path`.
+/// A link at `path` isn't followed, so it reads as the path it leads to. Refused with `InvalidRequest` when `commit`
+/// isn't a full object ID, when `path` isn't written as a list gives it, and when the commit has a folder or a
+/// submodule there. Refused with `NotFound` when there's no such commit, or it has nothing at `path`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFileReadAt {
     pub id: WorkspaceId,
@@ -81,10 +73,8 @@ impl Request for WorkspaceFileReadAt {
     }
 }
 
-/// Part of the file at `path` in the workspace's worktree, as it is now: `length` bytes from `start`, for playing a
-/// video that `WorkspaceFileRead` says is one. Refused as `WorkspaceFileRead` is, and with `InvalidRequest` when
-/// `length` is 0 or more than [`crate::model::MAX_RANGE_BYTES`]. A hub whose worker is older than this refuses it as
-/// unsupported.
+/// For playing a video. Refused as `WorkspaceFileRead` is, and with `InvalidRequest` when `length` is 0 or more than
+/// [`crate::model::MAX_RANGE_BYTES`]. A hub whose worker is older than this refuses it as unsupported.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFileReadRange {
     pub id: WorkspaceId,
@@ -115,10 +105,8 @@ impl Reply for FileContents {
     }
 }
 
-/// Opens the file at `path` as `commit` held it, to be read a page of lines at a time with `WorkspaceFilePages`,
-/// for showing a file that can be too big for `WorkspaceFileReadAt` to send, such as the lines a diff leaves out
-/// of it. Answers with `FileOpened`, with every page when the file is small enough to send at once, and is refused
-/// as `WorkspaceFileReadAt` is.
+/// For a file that can be too big for `WorkspaceFileReadAt` to send, to be read with `WorkspaceFilePages`. Answers with
+/// every page when the file is small enough, and is refused as `WorkspaceFileReadAt` is.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFileOpenAt {
     pub id: WorkspaceId,
@@ -141,11 +129,9 @@ impl Reply for FileOpened {
     }
 }
 
-/// Pages of the lines of the file at `path` as `commit` held it, as `WorkspaceFileOpenAt` opened it, with
-/// `page_lines` lines a page, as the open said. Answers with `FilePages`: those asked for, in the order the file has
-/// them, as many as fit in what's sent at once and always the first, and none past the file's end. A line too long to
-/// send whole is cut short, and says so. Refused as `WorkspaceFileReadAt` is, and with `InvalidRequest` when
-/// `page_lines` is 0 or more than 4096.
+/// Answers with the pages asked for, in the file's order, as many as fit in what's sent at once and always the first,
+/// and none past the file's end. A line too long to send whole is cut short, and says so. Refused as
+/// `WorkspaceFileReadAt` is, and with `InvalidRequest` when `page_lines` is 0 or more than 4096.
 ///
 /// The request says how many lines a page has, rather than leaving it to the worker, so page `n` is the same lines
 /// whichever build of the worker reads it.

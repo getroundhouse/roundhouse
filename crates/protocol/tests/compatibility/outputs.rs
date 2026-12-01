@@ -1,5 +1,3 @@
-//! What a typed call sent back, in the forms a build writes, and a subagent's record of its typed calls.
-
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::{Found, McpContent, Paths};
 use protocol::event::ContentBlock;
@@ -46,7 +44,6 @@ fn an_encrypted_or_backgrounded_result_and_a_searchs_summary_keep_their_forms() 
     assert_eq!(before, CallOutput::WebResults { results: Vec::new(), summary: None }, "one from before summaries");
 }
 
-/// A search for files and a search for the files that hold a match share one shape, in the forms each had before.
 #[test]
 fn found_paths_keep_the_form_they_had() {
     let result = |output: Value| json!({"type":"call_result","tool_use_id":"c","is_error":false,"output":output});

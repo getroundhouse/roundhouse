@@ -1,5 +1,3 @@
-//! What a workspace or a chat is called on screen, and where that came from.
-
 #[cfg(test)]
 mod laws;
 

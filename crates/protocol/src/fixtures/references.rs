@@ -1,8 +1,6 @@
-//! Synthetic issues a chat's chips name, for the tests of the crates that draw them.
-
 use crate::model::{About, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, Read, Reference};
 
-/// Open issue `number` of `repository`, written as `owner/name`, titled `title`, read at 0, with nothing more to it.
+/// `repository` is written as `owner/name`.
 #[expect(clippy::unwrap_used, reason = "the synthetic numbers a test gives are valid")]
 pub fn issue(repository: &'static str, number: u64, title: &str) -> Reference {
     let about = About {

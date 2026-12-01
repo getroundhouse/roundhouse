@@ -8,8 +8,7 @@ use protocol::tail::{StreamDelta, Tail};
 
 use crate::keeps_its_form;
 
-/// Each of the agent's events that can be a subagent's names it under the name it was stored with, from when a
-/// subagent was named by the call that started it, so the logs hubs have kept still say whose each event is.
+/// Under the name it was stored with, from when a subagent was named by the call that started it.
 #[test]
 fn an_event_names_its_subagent_as_it_was_stored() {
     for stored in [
@@ -25,8 +24,6 @@ fn an_event_names_its_subagent_as_it_was_stored() {
     }
 }
 
-/// A subagent's background task names its subagent, and one in a list recorded before tasks named theirs says only its
-/// call.
 #[test]
 fn a_subagents_task_names_it_or_only_its_call() {
     let named = r#"{"id":"t1","description":null,"kind":"subagent","call":"toolu_2","subagent":"task_1"}"#;
@@ -39,8 +36,6 @@ fn a_subagents_task_names_it_or_only_its_call() {
     }
 }
 
-/// What a subagent is writing, and which subagents work in the background, name it as the tail was first sent, since
-/// those are the names every peer reads to tell whose each message is.
 #[test]
 fn what_a_subagent_is_writing_names_it_as_it_was_sent() {
     let sent = r#"{"messages":[{"message_id":"m","parent_tool_use_id":"toolu_1","blocks":[]}],"in_background":[{"call":"toolu_1"}]}"#;
@@ -56,8 +51,7 @@ fn what_a_subagent_is_writing_names_it_as_it_was_sent() {
     assert_eq!(serde_json::to_string(&streamed).unwrap(), delta);
 }
 
-/// A subagent's start names it by the ID its agent gives it, and one stored before subagents had IDs of their own names
-/// only its call, which is then its ID, so the logs hubs have kept still say which subagent each started.
+/// One stored before subagents had IDs of their own names only its call, which is then its ID.
 #[test]
 fn a_subagent_starts_by_its_own_id_or_by_its_call_as_it_was_stored() {
     let start = |subagent: &str| {
@@ -73,8 +67,6 @@ fn a_subagent_starts_by_its_own_id_or_by_its_call_as_it_was_stored() {
     }
 }
 
-/// A subagent's record says its ID beside the call that started it, which can be another, and its revision. One with
-/// either left out isn't a record, so it doesn't read.
 #[test]
 fn a_subagents_record_keeps_its_form_and_one_without_its_id_or_revision_doesnt_read() {
     let record = Subagent { id: "task_1".into(), rev: Rev::new(2), ..fixtures::subagent("toolu_1") };
@@ -90,7 +82,7 @@ fn a_subagents_record_keeps_its_form_and_one_without_its_id_or_revision_doesnt_r
     }
 }
 
-/// A request for approval says which subagent asks, and one recorded before adapters said reads as the agent's own.
+/// One recorded before adapters said reads as the agent's own.
 #[test]
 fn a_request_names_the_subagent_that_asks() {
     let asked = |by: &str| {
@@ -108,8 +100,6 @@ fn a_request_names_the_subagent_that_asks() {
     }
 }
 
-/// Which record a subagent's is names it as `call`, as it did when a subagent was named by the call that started it,
-/// since that's the name every client reads.
 #[test]
 fn a_subagents_record_key_names_it_as_it_was_first_sent() {
     let key = RecordKey::Subagent { session_id: SessionId::from("s"), subagent: SubagentId::from("task_1") };

@@ -12,7 +12,6 @@ fn explicit_wait_instructions_refuse_invalid_conditions_and_selections() {
     assert!(serde_json::from_value::<WorkerAsk>(input).is_err());
 }
 
-/// A wait's pull requests go out as `watching`, in their facets, and the store keeps them in that form.
 #[test]
 fn a_waits_pull_requests_go_out_as_watching_and_are_kept_in_their_facets() {
     let mut wait = protocol::fixtures::pull_request_wait("a");

@@ -1,9 +1,5 @@
-//! Reaching a hub over the network: the devices paired with it, the secrets they prove themselves with, and the
-//! link a phone opens to pair.
-//!
-//! A hub on a Mac serves its own user through a Unix socket, which is what authenticates them. A device on the
-//! network pairs once with a short-lived code it gets from a pairing link, and gets a token it keeps. Each
-//! connection after that authenticates with the token before its hello.
+//! A hub on a Mac authenticates its own user by its Unix socket. A device on the network pairs once with a short-lived
+//! code from a pairing link, and authenticates each connection after with the token it gets, before its hello.
 
 use serde::{Deserialize, Serialize};
 use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
@@ -16,9 +12,8 @@ use super::PairingLink;
 /// Enough for any name a phone or computer gives itself.
 pub const MAX_DEVICE_NAME_CHARS: usize = 100;
 
-/// Validates the name a device gave itself, trimmed. One with a control or format character is refused, because names
-/// are shown in a terminal and in lists, where an escape sequence or a bidi override could change what's shown, and a
-/// character with no width could make one name look like another.
+/// Trimmed. One with a control or format character is refused, since an escape sequence or a bidi override could
+/// change what a terminal or a list shows, and a character with no width could make one name look like another.
 pub fn device_name_from(name: &str) -> Result<&str, ApiError> {
     let name = name.trim();
     let invalid = |message: String| Err(ApiError::new(ErrorCode::InvalidRequest, message));
@@ -31,8 +26,7 @@ pub fn device_name_from(name: &str) -> Result<&str, ApiError> {
     Ok(name)
 }
 
-/// Cleans a host's reported name so [`device_name_from`] accepts it, or returns `fallback` when nothing printable
-/// remains.
+/// So [`device_name_from`] accepts it, or `fallback` when nothing printable remains.
 pub fn clean_device_name(raw: &str, fallback: &str) -> String {
     let filtered: String = raw
         .chars()
@@ -86,26 +80,21 @@ secrets!(
     DeviceToken,
 );
 
-/// A device paired with a hub, such as a phone. Only a client on the hub's own machine can list them.
+/// Only a client on the hub's own machine can list them.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     pub id: DeviceId,
-    /// What the device called itself when it paired, such as "Ada's iPhone".
     pub name: String,
     pub paired_at_ms: i64,
     /// When it last authenticated or disconnected.
     pub last_seen_ms: i64,
-    /// Connections it has open now.
     #[serde(default)]
     pub connections: u32,
 }
 
-/// A new pairing code, and the link that carries it to a phone.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Pairing {
-    /// Text on the wire, as in a QR code.
     pub link: PairingLink,
-    /// The code in the link, for waiting on it.
     pub code: PairingCode,
     pub expires_at_ms: i64,
 }

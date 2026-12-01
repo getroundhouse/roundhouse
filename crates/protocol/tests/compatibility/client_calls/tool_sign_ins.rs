@@ -1,5 +1,3 @@
-//! Signing in to a tool server, as the requests, their replies and the server's record carry it, spelled out.
-
 use protocol::client::tool_sign_ins::{
     NoToolSignIn, ToolSignInBegun, ToolSignInCancel, ToolSignInFinish, ToolSignInPage, ToolSignInReturned,
     ToolSignInStart, ToolSignInTo, redirect,
@@ -102,7 +100,6 @@ fn a_signed_in_servers_way_of_knowing_the_person_keeps_its_form() {
     }
 }
 
-/// From a newer hub, and a newer client.
 #[test]
 fn what_this_build_doesnt_know_of_a_sign_in_reads_as_unknown() {
     let start = r#"{"method":"tool_sign_in_start","id":"i","to":{"kind":"made_up","id":"t"},"redirect":"u"}"#;

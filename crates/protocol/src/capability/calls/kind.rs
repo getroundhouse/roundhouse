@@ -1,8 +1,5 @@
-//! A kind of call, without what it was given.
-
 use serde::{Deserialize, Serialize};
 
-/// A kind of call, without what it was given. [`Call::kind`](super::Call::kind) is a call's.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum CallKind {

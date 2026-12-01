@@ -1,8 +1,5 @@
-//! The platform API: what a desktop app, CLI or phone says to a hub.
-//!
-//! Each request is a type of its own, which says what the hub answers it with, as [`Request`] does, so a client reads
-//! each reply as that, and one of any other kind fails in one place. They're grouped by what they're about, each group
-//! a module of its own. On the wire, a request's fields sit beside its `method`, and a reply's beside its `result`.
+//! What a desktop app, CLI or phone says to a hub. Each request names the type the hub answers it with, as [`Request`]
+//! does, so a reply of any other kind fails in one place.
 
 pub mod accounts;
 pub mod admin;

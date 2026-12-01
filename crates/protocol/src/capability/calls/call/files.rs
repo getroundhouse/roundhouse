@@ -1,5 +1,3 @@
-//! Calls that read, write, change or look through files.
-
 use serde::{Deserialize, Serialize};
 
 use crate::event::HunkLine;
@@ -15,7 +13,7 @@ pub struct Read {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lines: Option<LineRange>,
-    /// Which pages of a document, as the agent wrote them, such as `1-5`.
+    /// As the agent wrote them, such as `1-5`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pages: Option<String>,
 }
@@ -52,7 +50,7 @@ pub struct Replace {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Replaces {
-    /// The one place `old` is, which has to be the only one.
+    /// `old` has to be in one place only.
     #[default]
     One,
     Every,
@@ -91,7 +89,7 @@ pub enum PatchChange {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PatchHunk {
-    /// The line the hunk's place is found after, such as a function's first line, when the patch gives one.
+    /// The line the hunk's place is found after, such as a function's first line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
     pub lines: Vec<HunkLine>,
@@ -118,18 +116,17 @@ pub enum CellEdit {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Search {
-    /// A regular expression, as ripgrep reads one.
+    /// As ripgrep reads one.
     pub pattern: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    /// Which files, by a glob, such as `*.rs`.
+    /// A glob, such as `*.rs`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<String>,
     #[serde(default)]
     pub shows: Shows,
 }
 
-/// What a search sends back.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Shows {

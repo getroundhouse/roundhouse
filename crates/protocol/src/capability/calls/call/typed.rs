@@ -1,5 +1,3 @@
-//! A call, typed by its kind.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -12,65 +10,49 @@ use crate::capability::calls::CallKind;
 use crate::capability::output::TodoList;
 use crate::capability::setup::ServerName;
 
-/// What a call does, as its adapter read it from the agent's tool and input. One of a kind this build doesn't know
-/// reads as `Unknown`, and a client draws it as a call it can say nothing more of.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Call {
     Command(Command),
-    /// Writing to a command that's still running in a terminal, as
-    /// [`Capability::Terminals`](crate::capability::calls::Capability::Terminals) allows.
+    /// Writing to a command that's still running in a terminal.
     WriteInput(WriteInput),
     Read(Read),
-    /// Writing a whole file, which may not exist yet.
     Write(Write),
-    /// Replacing parts of one file.
     Edit(Edit),
-    /// Changing several files at once, each added, removed, changed or moved, as Codex's and opencode's patches do.
+    /// Changing several files at once, each added, removed, changed or moved.
     Patch(Patch),
     NotebookEdit(NotebookEdit),
-    /// Looking through what files hold for a pattern.
     Search(Search),
-    /// Looking for files by their names.
     FindFiles(FindFiles),
     Fetch(Fetch),
     WebSearch(WebSearch),
     FindInPage(FindInPage),
-    /// Updating or reading the agent's todo list.
     Todos(TodoList),
-    /// Handing work to a subagent.
     Subagent(StartSubagent),
     MessageSubagent(MessageSubagent),
     WaitForSubagents(WaitForSubagents),
     StopSubagent(StopSubagent),
-    /// Looking at an image, which comes back as one.
     ViewImage(ViewImage),
     GenerateImage(GenerateImage),
     Skill(UseSkill),
-    /// Asking a language server about the code, as opencode's `lsp` does.
     Lsp(Lsp),
-    /// Asking the advisor, a stronger model that reads the whole conversation and advises the agent. It takes no input.
+    /// Asking a stronger model that reads the whole conversation and advises the agent. It takes no input.
     Advisor,
     Sleep(Sleep),
-    /// Watching a command's output in the background, and waking the agent each time it prints, as Claude's `Monitor`
-    /// does.
+    /// Watching a command's output in the background, and waking the agent each time it prints.
     Monitor(Monitor),
-    /// Setting a prompt to send itself later, as Claude's `ScheduleWakeup` and `CronCreate` do.
     Schedule(Schedule),
-    /// Running a workflow, a script that runs subagents of its own, in the background, as Claude's `Workflow` does.
     Workflow(Workflow),
-    /// Asking the person questions, which its request for approval carries.
+    /// The questions are in its request for approval.
     Questions,
-    /// Asking the person to approve a plan, which its request for approval carries.
+    /// The plan is in its request for approval.
     Plan,
-    /// A tool from an MCP server, by the server's name and the tool's own, and what it was given.
     Mcp {
         server: ServerName,
         tool: String,
         input: Value,
     },
-    /// A tool with no kind of its own, by the agent's name for it, or its title when the agent sends no separate tool
-    /// name, as generic ACP does, and what it was given.
+    /// `tool` is the agent's name for it, or its title when the agent sends no separate tool name, as generic ACP does.
     Other {
         tool: String,
         input: Value,

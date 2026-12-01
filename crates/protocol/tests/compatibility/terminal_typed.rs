@@ -1,6 +1,3 @@
-//! What's pressed in a terminal, as a client sends it its hub and the hub its worker, and what a reader makes of a
-//! form a newer peer writes.
-
 use protocol::client::terminals::TerminalTyped;
 use protocol::client::{ClientFrame, ClientRequest};
 use protocol::terminal::{Key, KeyPress, Mods, Typed};
@@ -30,8 +27,6 @@ fn what_a_client_and_a_hub_send_of_whats_pressed_keeps_its_form() {
     );
 }
 
-/// Every kind of thing pressed, with a key that types a character, a named key, a function key and every modifier,
-/// each modifier left out while it isn't held.
 #[test]
 fn everything_pressed_keeps_its_form() {
     let every = Mods { shift: true, ctrl: true, alt: true, super_key: true };
@@ -76,8 +71,6 @@ fn everything_pressed_keeps_its_form() {
     }
 }
 
-/// What a newer peer may press: a kind, a key and a modifier this build doesn't know, which the program is sent
-/// nothing for, or the text alone.
 #[test]
 fn what_a_newer_peer_presses_still_reads() {
     let read = |line: &str| serde_json::from_str::<Typed>(line).unwrap();
@@ -91,7 +84,6 @@ fn what_a_newer_peer_presses_still_reads() {
     );
 }
 
-/// What's typed may be a password, so it never shows in a log.
 #[test]
 fn whats_typed_is_left_out_of_debug() {
     let shown = format!(

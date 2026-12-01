@@ -1,7 +1,3 @@
-//! The requests that read what a session's log holds, without following it: its events by `seq`, or the agent's own or
-//! one subagent's by place, its prompts and its compactions a line each, and which events hold some text. Each only
-//! reads.
-
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
@@ -9,8 +5,7 @@ use crate::event::SessionEvent;
 use crate::find::Found;
 use crate::model::{CompactionLine, Place, PromptLine, Seq, SessionId, SubagentId};
 
-/// Reads events from `from_seq` on. Returns at least one event if any exist, and stops at `limit` events or about
-/// `max_bytes`, as [`ReadLimit::asked`] says, so a huge event can't produce an unbounded reply.
+/// Returns at least one event if any exist, and stops at `limit` events or about `max_bytes`, as [`ReadLimit`] says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionRead {
     pub id: SessionId,
@@ -32,7 +27,6 @@ impl Request for SessionRead {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Events {
     pub events: Vec<SessionEvent>,
-    /// The session's newest event, so a reader knows how far the log goes.
     pub last_seq: Seq,
 }
 
@@ -43,9 +37,8 @@ impl Reply for Events {
     }
 }
 
-/// How much one read of a session's events sends, by `seq` or by place: at most `events` of them, and none after the
-/// one that brings what they take to `bytes`, as their bodies, and the raw lines it sends, are written in the log. So it
-/// sends at least one, however large.
+/// At most `events`, and none after the one that brings their size in the log to `bytes`, so it sends at least one,
+/// however large.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadLimit {
     pub events: u32,
@@ -55,17 +48,14 @@ pub struct ReadLimit {
 impl ReadLimit {
     /// The most events a read sends, whatever it asks for.
     pub const MOST_EVENTS: u32 = 2000;
-    /// The bytes a read that names none stops at.
+    /// For a read that names none.
     pub const BYTES: u64 = 4 * 1024 * 1024;
 
-    /// What a read that asks for `limit` events and `max_bytes` is sent: at least one event, and at most
-    /// [`ReadLimit::MOST_EVENTS`], up to [`ReadLimit::BYTES`] if it names none.
     pub fn asked(limit: u32, max_bytes: Option<u64>) -> Self {
         ReadLimit { events: limit.clamp(1, Self::MOST_EVENTS), bytes: max_bytes.unwrap_or(Self::BYTES) }
     }
 
-    /// The events of `sized`, each with the bytes it takes, oldest first, that the read sends. It reads none after the
-    /// last it sends, and one it can't read fails it.
+    /// It reads none of `sized` after the last it sends, and one it can't read fails it.
     pub fn cut<T, E>(self, sized: impl IntoIterator<Item = Result<(T, u64), E>>) -> Result<Vec<T>, E> {
         let (mut sent, mut bytes) = (Vec::new(), 0);
         for event in sized.into_iter().take(usize::try_from(self.events).unwrap_or(usize::MAX)) {
@@ -80,8 +70,7 @@ impl ReadLimit {
     }
 }
 
-/// Reads the agent's own events, or those of the subagent `subagent`, from `from_place` on, as [`SessionRead`] reads
-/// every event, up to the same [`ReadLimit`].
+/// The agent's own events, or those of `subagent`, up to the same [`ReadLimit`] as [`SessionRead`].
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionReadPlaces {
     pub id: SessionId,
@@ -101,11 +90,10 @@ impl Request for SessionReadPlaces {
     }
 }
 
-/// The agent's own events, or one subagent's.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PlacedEvents {
     pub events: Vec<SessionEvent>,
-    /// The place of the newest of them, so a reader knows how far they go. 0 when there are none.
+    /// 0 when there are none.
     pub last_place: Place,
 }
 
@@ -116,8 +104,7 @@ impl Reply for PlacedEvents {
     }
 }
 
-/// Every prompt recorded in the session, oldest first, each as one line, for finding one in a long chat without
-/// reading the whole log.
+/// Oldest first, each as one line.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionPromptList {
     pub id: SessionId,
@@ -143,8 +130,7 @@ impl Reply for Prompts {
     }
 }
 
-/// Every compaction of the agent's own conversation that compacted, oldest first, each as one line, for marking them
-/// in a long chat without reading the whole log.
+/// Each compaction of the agent's own conversation that compacted, oldest first, as one line.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionCompactionList {
     pub id: SessionId,
@@ -170,9 +156,8 @@ impl Reply for Compactions {
     }
 }
 
-/// Which of the agent's own events, or those of the subagent `subagent`, hold `query`, by place, as
-/// [`crate::find::Needle::is_in_event`] says, for finding text in a long chat without reading the whole log. An empty
-/// query, or one longer than [`crate::find::Needle::MOST_CHARS`], is refused as invalid.
+/// As [`crate::find::Needle::is_in_event`] says. An empty query, or one longer than
+/// [`crate::find::Needle::MOST_CHARS`], is refused as invalid.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionFind {
     pub id: SessionId,
@@ -201,7 +186,6 @@ mod tests {
 
     use super::ReadLimit;
 
-    /// What a read of events of these sizes is sent, by their index.
     fn sent(limit: ReadLimit, sizes: &[u64]) -> Vec<usize> {
         let Ok(sent) = limit.cut(sizes.iter().copied().enumerate().map(Ok::<_, Infallible>));
         sent

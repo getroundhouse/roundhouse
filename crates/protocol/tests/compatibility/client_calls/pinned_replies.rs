@@ -1,6 +1,4 @@
-//! Where each reply's `result` is spelled out, as `pinned` has it for each request's `method`. The table is a `match`
-//! with no arm for any reply but those it lists, so a reply added to `ClientResponse` doesn't build until it's given a
-//! row, and its row fails until the file it names spells out the reply's `result`.
+//! As `pinned` does for each request's `method`, for each reply's `result`.
 
 use std::path::Path;
 
@@ -8,8 +6,6 @@ use protocol::client::ClientResponse;
 
 use super::pinned::method;
 
-/// Makes `listed`, the match, and `PINNED`, each reply's variant and the file under `tests/compatibility/` that spells
-/// out its `result`, from the same rows, so neither can leave out a reply the other has.
 macro_rules! pinned {
     ($($file:literal => [$($variant:ident $(($fields:tt))?),* $(,)?]),* $(,)?) => {
         #[expect(dead_code, reason = "only built, so that a reply with no row in it doesn't build")]

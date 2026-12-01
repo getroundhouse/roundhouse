@@ -7,8 +7,7 @@ use crate::model::{Lately, Seq, Subagent, SubagentId, SubagentStatus, TouchedSub
 
 use super::lately::{CALLS_KEPT, RESULT_KEPT, TEXT_KEPT, kept};
 
-/// By its ID first, then by its call, so one whose ID is another's call is the one found by it, and one named by neither
-/// is none.
+/// One whose ID is another's call is found by its ID.
 #[test]
 fn a_subagent_is_named_by_its_id_or_else_by_its_call() {
     let named = |id: &str, call: &str| Subagent { id: id.into(), ..fixtures::subagent(call) };
@@ -25,7 +24,6 @@ fn text(text: &str) -> ContentBlock {
     ContentBlock::Text { text: text.into(), images: Vec::new() }
 }
 
-/// A read of the file named `id`.
 fn call(id: &str) -> ContentBlock {
     fixtures::typed_call(id, Call::Read(Read { path: id.into(), lines: None, pages: None }))
 }
@@ -34,12 +32,10 @@ fn result(id: &str, text: &str) -> ContentBlock {
     fixtures::typed_result(id, CallOutput::Words { text: text.into() }, false)
 }
 
-/// Each call's id, and the text kept just before it.
 fn calls(work: &Lately) -> Vec<(&str, Option<&str>)> {
     work.calls.iter().map(|made| (made.id.as_str(), made.before.as_ref().map(|said| said.text.as_str()))).collect()
 }
 
-/// What came back for the call at `place`, which is words, and whether it was cut.
 fn came(work: &Lately, place: usize) -> (&str, bool) {
     let result = work.calls[place].result.as_ref().unwrap();
     let CallOutput::Words { text } = &result.output else { panic!("{result:?}") };
@@ -88,8 +84,6 @@ fn a_long_text_keeps_its_start_whole_characters_and_all() {
     assert!(since.text.chars().all(|c| c == '한'), "nothing more is added to a text that's cut");
 }
 
-/// Text in a `user` line was written to the subagent, such as the prompt the CLI sends one run in the foreground, so
-/// only what came back is taken from one.
 #[test]
 fn only_what_came_back_is_taken_from_a_user_line() {
     let mut work = Lately::default();
@@ -102,7 +96,6 @@ fn only_what_came_back_is_taken_from_a_user_line() {
     assert_eq!(came(&work, 0), ("one", false));
 }
 
-/// So a client says a subagent's denied call was denied, with what the person said, from its record.
 #[test]
 fn a_denied_calls_result_says_so() {
     let mut work = Lately::default();
@@ -113,8 +106,6 @@ fn a_denied_calls_result_says_so() {
     assert_eq!(work.calls[0].result.as_ref().unwrap().denied, Some(Denied { said: Some("Not that".into()) }));
 }
 
-/// What came back for a typed call keeps each text it holds, in order, as far as [`RESULT_KEPT`] characters go between
-/// them, saying it cut them, and never what it changed in a file. Everything else is as it came.
 #[test]
 fn a_typed_result_keeps_the_start_of_its_texts_between_them() {
     let read = CallOutput::Lines(Lines {
@@ -152,9 +143,7 @@ fn a_typed_result_keeps_the_start_of_its_texts_between_them() {
     assert_eq!(kept(&count), (count, false));
 }
 
-/// The hub reads only the records an event touches, as `Subagent::touched_by` says, notes the event over those, and
-/// writes back those it changed. So that has to change what noting it over every record would, and say the same
-/// changed.
+/// Noting an event over only the records it touches changes what noting it over every record would.
 #[test]
 fn an_event_changes_only_the_records_it_touches() {
     let start = |call: &str, id: &str| {
@@ -209,8 +198,6 @@ fn an_event_changes_only_the_records_it_touches() {
     assert_eq!(kept.len(), 3, "a call starts only one");
 }
 
-/// Notes `event` in `kept` as the hub does, reading only the records it touches and writing back those it changed, and
-/// says which changed.
 fn noted_as_the_hub_does(kept: &mut Vec<Subagent>, event: &SessionEvent) -> Vec<SubagentId> {
     let touches = |it: &&Subagent| match Subagent::touched_by(event) {
         Some(TouchedSubagents::One(id)) => it.id == id,

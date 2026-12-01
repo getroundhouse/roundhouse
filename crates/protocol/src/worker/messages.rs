@@ -38,24 +38,19 @@ use worktree::{
     FolderRead, GitDiff, GitStatus, ListChangedFiles, ListFiles, SummarizeChanges, WatchBranches, WatchChanges,
 };
 
-/// The worker protocol's version, apart from the client protocol's, so a break in one doesn't break the other. It
-/// changes only for a real break, as `docs/principles/versions.md` says.
+/// Apart from the client protocol's, so a break in one doesn't break the other.
 pub const WORKER_PROTOCOL_VERSION: u32 = 6;
 
-/// The versions of this protocol a hub of this build speaks: its own, and the one before it, for a worker of an older
-/// build, as `docs/principles/versions.md` says. The update feed says it of each release, so an app can take one whose
-/// hub speaks every worker at work.
+/// Its own, and the one before, for a worker of an older build. The update feed says it of each release, so an app can
+/// take one whose hub speaks every worker at work.
 pub const HUB_SPEAKS: Versions = Versions { oldest: previous::VERSION, newest: WORKER_PROTOCOL_VERSION };
 
-/// A request to a worker, which names what the worker answers it with.
 pub trait Request {
     type Reply: Reply;
 
-    /// It among every other request, as it goes on the wire.
     fn into_request(self) -> WorkerRequest;
 }
 
-/// What a worker answers a request with, read from the response it came as.
 pub trait Reply: Sized {
     /// Gives the response back when it's of another kind, for whoever asked to say so.
     #[expect(
@@ -65,7 +60,6 @@ pub trait Reply: Sized {
     fn read(response: WorkerResponse) -> Result<Self, WorkerResponse>;
 }
 
-/// What a request that only does something is answered with, once it's done.
 impl Reply for () {
     fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
         let WorkerResponse::Ok = response else { return Err(response) };
@@ -79,16 +73,13 @@ pub struct WorkerCall {
     pub request: WorkerRequest,
 }
 
-/// Every request. Each says on its type what it does and what it's answered with. One with no fields is a variant with
-/// none, rather than one holding its type, since serde would then refuse it with a field a newer hub added, and its
-/// type is only for saying what it's answered with.
+/// One with no fields is a variant with none, rather than one holding its type, since serde would then refuse it with a
+/// field a newer hub added, and its type is only for saying what it's answered with.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum WorkerRequest {
     Hello(Hello),
-    /// See [`Stop`](super::Stop).
     Stop,
-    /// See [`RunningAgents`](super::RunningAgents).
     RunningAgents,
     Received(Received),
     NamesGitHas(NamesGitHas),
@@ -107,7 +98,6 @@ pub enum WorkerRequest {
     WatchChanges(WatchChanges),
     WatchChildBranches(WatchChildBranches),
     SetupWorkspace(SetupWorkspace),
-    /// See [`CancelSetup`](super::CancelSetup).
     CancelSetup,
     SetupLog(SetupLog),
     ArchiveScript(ArchiveScript),
@@ -136,15 +126,12 @@ pub enum WorkerRequest {
     TerminalText(TerminalText),
     TerminalWatch(TerminalWatch),
     TerminalStop(TerminalStop),
-    /// See [`RunningTerminals`](super::RunningTerminals).
     RunningTerminals,
-    /// Any request this build doesn't know, from a hub newer than it. A worker answers with
-    /// [`ErrorCode::Unsupported`](crate::client::ErrorCode::Unsupported) and carries on, as a hub does a client's.
+    /// A worker answers with [`ErrorCode::Unsupported`](crate::client::ErrorCode::Unsupported) and carries on.
     #[serde(other)]
     Unknown,
 }
 
-/// Every reply, each read as the type of its own that a request names.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum WorkerResponse {
@@ -170,9 +157,7 @@ pub enum WorkerResponse {
     FilePages(model::FilePages),
     FileRange(model::FileRange),
     AgentStarted(AgentStarted),
-    /// The session has no running agent. The hub starts one and sends the request again.
     AgentNotRunning,
-    /// The agent won't take the prompt while its turn runs, so it took nothing, and the hub sends it once the turn ends.
     AfterTheTurn,
     Title(TitleReply),
     Account(AgentAccount),
@@ -191,7 +176,6 @@ pub type WorkerOutcome = Outcome<WorkerResponse>;
 mod tests {
     use super::*;
 
-    /// The rest are each the variant that holds them, which the compiler checks.
     #[test]
     fn a_request_with_no_fields_is_sent_as_its_own_method() {
         let sent = |request: WorkerRequest| serde_json::to_string(&request).unwrap();
@@ -202,7 +186,6 @@ mod tests {
         assert_eq!(sent(RunningTerminals.into_request()), r#"{"method":"running_terminals"}"#);
     }
 
-    /// The rest each read the variant that holds them, which the compiler checks.
     #[test]
     fn a_reply_with_no_fields_reads_as_what_it_says_and_any_other_is_given_back() {
         let title = WorkerResponse::Title(TitleReply { title: "Fix the login bug".into() });

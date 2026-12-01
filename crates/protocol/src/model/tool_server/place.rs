@@ -4,17 +4,15 @@ use serde::{Deserialize, Serialize};
 
 use super::ToolServerUrl;
 
-/// Which server a tool server's URL is of, which is all of it but the query: its scheme, host, port and path, as an
-/// address of its own. Two URLs are of one server where they have the same. A query only says what's asked of it, such
-/// as which of its tools to have.
+/// All of a URL but its query, which only says what's asked of the server, such as which of its tools to have.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct ToolServerPlace(String);
 
 impl ToolServerPlace {
     /// The scheme and the host are read in any case, and a port that's the scheme's own is as none. Every other
-    /// difference is another server's, such as a slash at the path's end, since a server is free to make one of it. A
-    /// URL that isn't one, which only a hub whose rule differs could have kept, is its own place.
+    /// difference is another server's, such as a slash at the path's end. A URL that isn't one, which only a hub whose
+    /// rule differs could have kept, is its own place.
     pub(super) fn of(url: &ToolServerUrl) -> Self {
         let place = url.as_str().parse::<Uri>().ok().and_then(|uri| place(&uri));
         Self(place.unwrap_or_else(|| url.as_str().to_owned()))

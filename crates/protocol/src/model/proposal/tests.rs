@@ -92,7 +92,6 @@ fn an_answer_chooses_one_of_each_questions_options() {
     assert_eq!(two.check_answer(&[OptionPlace(0), OptionPlace(0)], &long), Err(AnswerProblem::LongNote(long.len())));
 }
 
-/// Another round needs a note, which is what tells the agent what to change, and one that fits.
 #[test]
 fn another_round_needs_a_note_that_fits() {
     let round = |note: &str| Response::AnotherRound(Round { note: note.into(), at_ms: 0 });
@@ -124,8 +123,6 @@ fn what_was_chosen_names_each_option_by_its_question_when_there_are_several() {
     assert_eq!(ProposalRevision { response: None, ..answered(1, vec![]) }.chosen_in_words(), None);
 }
 
-/// An option keeps the letter the agent gave it, and one given none takes the first letter no option has, so a
-/// revision that drops B can keep C and D.
 #[test]
 fn an_option_can_name_its_letter_and_the_rest_take_what_is_free() {
     let named = |written: Option<&str>| ProposalOption { letter: written.map(letter), ..option("o") };
@@ -141,7 +138,6 @@ fn an_option_can_name_its_letter_and_the_rest_take_what_is_free() {
     assert_eq!(check, Err(ProposalProblem::SameLetter { question: 1, letter: letter("B") }));
 }
 
-/// The record carries the start of a note, which the timeline shows, and the options chosen as the person read them.
 #[test]
 fn a_revision_in_short_has_what_was_chosen_and_the_start_of_the_note() {
     let note = "é".repeat(NOTE_START_CHARS + 5);

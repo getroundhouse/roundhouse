@@ -1,5 +1,3 @@
-//! Valid GitHub PR numbers and a nonempty, unambiguous selection.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -42,7 +40,6 @@ impl PullRequestSelection {
     }
 }
 
-/// Just the one, which can't be empty or name one twice.
 impl From<PullRequestNumber> for PullRequestSelection {
     fn from(number: PullRequestNumber) -> Self {
         Self(vec![number])

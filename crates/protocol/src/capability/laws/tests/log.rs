@@ -9,22 +9,19 @@ use crate::model::{RunId, Seq};
 use crate::prompt::Prompt;
 use crate::prompt::PromptFrom;
 
-/// A call, `id`, to run a command.
 pub(super) fn call(id: &str) -> ContentBlock {
     typed_call(id, Call::Command(typed_command("ls")))
 }
 
-/// What came back for the call `id`.
 pub(super) fn result(id: &str) -> ContentBlock {
     typed_result(id, CallOutput::Words { text: "a.rs".into() }, false)
 }
 
-/// `body` at `seq`, from the agent's launch `run`, or about it, as its start and its exit are.
+/// From the agent's launch `run`, or about it, as its start and its exit are.
 pub(super) fn from_run(run: u64, seq: u64, body: EventBody) -> SessionEvent {
     SessionEvent { run: Some(RunId::new(run)), ..event(Seq::new(seq), body) }
 }
 
-/// `body` at `seq`, recorded by the hub, which gives it no run.
 pub(super) fn from_hub(seq: u64, body: EventBody) -> SessionEvent {
     event(Seq::new(seq), body)
 }
@@ -86,7 +83,6 @@ pub(super) fn claims() -> Capabilities {
     }
 }
 
-/// What `log` breaks, where every run claims `claims`.
 pub(super) fn breaches(log: &[SessionEvent], claims: &Capabilities) -> Vec<(Law, u64)> {
     by_run(log, |_| claims)
 }

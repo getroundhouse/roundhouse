@@ -1,6 +1,5 @@
-/// `text` as it reads on one line, at most `most` characters long: each run of whitespace, line breaks included, is one
-/// space, with none at either end, and control characters and those [`hides`] are gone. It stops at the limit rather
-/// than reading the rest, so a long text costs no more than its start.
+/// Each run of whitespace, line breaks included, is one space, with none at either end, and control characters and
+/// those [`hides`] are gone. It stops at the limit, so a long text costs no more than its start.
 pub fn one_line(text: &str, most: usize) -> String {
     let mut line = String::new();
     let (mut chars, mut gap) = (0, false);
@@ -26,8 +25,7 @@ pub fn one_line(text: &str, most: usize) -> String {
     line
 }
 
-/// The first `most` characters of `text`, in whole characters, and whether that's less than all of it. It stops at the
-/// limit, as [`one_line`] does.
+/// In whole characters, and whether that's less than all of `text`.
 pub fn start_of(text: &str, most: usize) -> (&str, bool) {
     match text.char_indices().nth(most) {
         Some((end, _)) => (&text[..end], true),

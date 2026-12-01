@@ -1,6 +1,3 @@
-//! A client's read of the issues and pull requests a chat links to, and the hub's answer, which every peer from now on
-//! reads as they were first written.
-
 use protocol::client::references::{References, ReferencesRead};
 use protocol::client::{ClientRequest, ClientResponse};
 use protocol::model::{
@@ -31,7 +28,6 @@ fn reading_references_keeps_its_form() {
     );
 }
 
-/// An issue, and a pull request read for a chip, with its summary alone.
 fn found() -> (Reference, Reference) {
     let about = About {
         url: "https://github.com/o/r/issues/1021".into(),
@@ -109,7 +105,6 @@ fn what_the_hub_found_keeps_its_form() {
     );
 }
 
-/// What a newer hub says that this version doesn't know reads as unknown, rather than failing the whole reply.
 #[test]
 fn a_newer_hubs_words_read_as_unknown() {
     let (issue, _) = found();

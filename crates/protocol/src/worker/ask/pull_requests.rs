@@ -1,11 +1,8 @@
-//! What a worker asks its hub about the workspace's pull request, and about an agent's waits on it.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Answer, Ask, AskReply, WorkerAsk};
 use crate::model::{OwnPullRequest, Wait, WaitId};
 
-/// The workspace's pull request, as the hub reads it for an agent.
 #[derive(Clone, Copy, Debug)]
 pub struct ReadPullRequest;
 
@@ -19,7 +16,7 @@ impl Ask for ReadPullRequest {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PullRequestAnswer {
-    /// What the hub knows of it, with how the worktree stands against it. `None` when the branch has none.
+    /// `None` when the branch has none.
     pub pull_request: Option<OwnPullRequest>,
 }
 
@@ -30,7 +27,6 @@ impl Answer for PullRequestAnswer {
     }
 }
 
-/// How one of the session's waits stands.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ReadWait {
     pub wait: WaitId,
@@ -58,12 +54,10 @@ impl Ask for CancelWait {
     }
 }
 
-/// A wait as it stands, and the pull request as the hub last read it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WaitAnswer {
     pub wait: Wait,
-    /// The workspace's own pull request, with how the worktree stands against it, for a wait on that. A wait on pull
-    /// requests it watches has none, since its watch carries what it read of them.
+    /// A wait on pull requests it watches has none, since its watch carries what it read of them.
     pub pull_request: Option<OwnPullRequest>,
 }
 

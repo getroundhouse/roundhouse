@@ -1,5 +1,3 @@
-//! Checking a tool server, as the request and its reply carry it, spelled out.
-
 use protocol::client::tool_server_checks::{
     NoToolList, ToolServerCheck, ToolServerChecked, ToolServerToCheck, ToolServerUnreached,
 };
@@ -13,7 +11,6 @@ fn check(of: ToolServerToCheck) -> ClientRequest {
     ClientRequest::ToolServerCheck(ToolServerCheck { of })
 }
 
-/// Each holds the request it's a check of as that request does.
 #[test]
 fn a_check_of_a_tool_server_holds_what_would_be_done_and_keeps_its_form() {
     let key = || ToolServerKey::new("made-up");
@@ -68,7 +65,6 @@ fn what_a_check_comes_to_keeps_its_form() {
     }
 }
 
-/// From a newer client, and a newer hub.
 #[test]
 fn what_a_check_holds_that_this_build_doesnt_know_reads_as_unknown() {
     let of = r#"{"kind":"try","made_up":1}"#;

@@ -1,5 +1,3 @@
-//! When the tail says the agent is trying a failed request again, and when it stops saying so.
-
 use super::tests::turn_ended;
 use super::*;
 use crate::event::{ExitReason, FailureKind, RequestFailure};
@@ -9,14 +7,12 @@ fn retry(attempt: u32) -> Retrying {
     Retrying { run: None, attempt, of: Some(10), status: Some(503), delay_ms: Some(1_200) }
 }
 
-/// A tail whose agent, of run 1, is trying a request a second time.
 fn retrying_in_run_1() -> Tail {
     let mut tail = Tail::default();
     tail.retrying(RunId::new(1), retry(2));
     tail
 }
 
-/// What the agent itself, or `call`'s subagent, writes.
 fn writes(call: Option<&str>) -> EventBody {
     EventBody::Assistant {
         message_id: Some("m1".into()),
@@ -27,7 +23,6 @@ fn writes(call: Option<&str>) -> EventBody {
     }
 }
 
-/// The first of what the agent itself, or `call`'s subagent, streams.
 fn streams(call: Option<&str>) -> StreamDelta {
     StreamDelta {
         run: Some(RunId::new(1)),
@@ -37,7 +32,6 @@ fn streams(call: Option<&str>) -> StreamDelta {
     }
 }
 
-/// A request of the agent's, or `call`'s subagent's, that failed for good.
 fn failed(call: Option<&str>) -> EventBody {
     let failure = RequestFailure { message: "Overloaded".into(), kind: FailureKind::Unknown, resets_at_ms: None };
     EventBody::RequestFailed { subagent: call.map(Into::into), failure, again: None }

@@ -1,17 +1,14 @@
-//! What a worktree's git says of its files: which have changed, and the diff of those changes.
-
 use serde::{Deserialize, Serialize};
 
 use super::{BranchName, CommitId};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct GitStatus {
-    /// The branch checked out, or `None` on a detached HEAD.
+    /// `None` on a detached HEAD.
     pub branch: Option<BranchName>,
-    /// The commit checked out, or `None` on a branch with no commit yet.
+    /// `None` on a branch with no commit yet.
     pub head: Option<CommitId>,
-    /// Against the branch's upstream. Workspace branches have none until they're pushed, so these
-    /// don't say how far a branch is from its base.
+    /// Against the branch's upstream, so not how far a branch is from its base.
     pub ahead: u32,
     pub behind: u32,
     pub files: Vec<GitFile>,
@@ -21,8 +18,7 @@ pub struct GitStatus {
 }
 
 impl GitStatus {
-    /// What removing this worktree would lose, in words for a person. Commits on a branch aren't at
-    /// risk, because a branch outlives its worktree.
+    /// Commits on a branch aren't at risk, since a branch outlives its worktree.
     pub fn loss_if_removed(&self) -> Option<String> {
         if !self.files.is_empty() {
             let count = self.files.len();
@@ -46,12 +42,10 @@ pub struct GitFile {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GitDiff {
-    /// The commit the diff is taken from, which holds each file as it was before the change: the merge base with the
-    /// workspace's base ref, or HEAD's commit when there's no base ref or git finds no merge base with it. Every diff
-    /// names it, since with no commit at HEAD there's no diff to take.
+    /// The merge base with the workspace's base ref, or HEAD's commit when there's no base ref or merge base.
     pub base_commit: CommitId,
-    /// git's diff of what it tracks, then each untracked file's against nothing. So a file taken out of git's index and
-    /// left in the worktree is in it twice, its deletion first, then the untracked file.
+    /// What git tracks, then each untracked file against nothing, so a file taken out of the index and left in the
+    /// worktree is in it twice.
     pub patch: String,
     /// True when untracked files were left out to keep the response bounded.
     pub truncated: bool,
@@ -61,8 +55,6 @@ pub struct GitDiff {
 mod tests {
     use super::*;
 
-    /// What would go with the worktree: changes not yet committed, and commits on no branch, which a branch would
-    /// otherwise outlive the worktree to keep.
     #[test]
     fn removing_a_worktree_would_lose_what_isnt_committed_and_commits_no_branch_holds() {
         let changed = GitFile { path: "a.txt".into(), orig_path: None, status: ".M".into() };

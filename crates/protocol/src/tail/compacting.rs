@@ -1,5 +1,3 @@
-//! When the tail says the agent is compacting, and when it stops saying so.
-
 use super::tests::turn_ended;
 use super::*;
 use crate::event::{CompactionOutcome, ExitReason};
@@ -12,7 +10,6 @@ fn compacted() -> EventBody {
     EventBody::AgentCompacted { asked: None, keeping: None, outcome: CompactionOutcome::Unknown }
 }
 
-/// What the agent itself, or `call`'s subagent, writes.
 fn writes(call: Option<&str>) -> EventBody {
     EventBody::Assistant {
         message_id: Some("m1".into()),
@@ -27,14 +24,12 @@ fn exited() -> EventBody {
     EventBody::AgentExited { code: None, signal: None, reason: ExitReason::Requested, stderr_tail: vec![] }
 }
 
-/// A tail that the agent of run 1 says is compacting.
 fn compacting_in_run_1() -> Tail {
     let mut tail = Tail::default();
     tail.on_event(Seq::new(1), Some(RunId::new(1)), &compacting(None));
     tail
 }
 
-/// A tail whose agent the hub has asked to compact, at 5, which it hasn't said it's doing yet.
 fn asked_at_5() -> Tail {
     let mut tail = Tail::default();
     tail.on_event(Seq::new(5), None, &EventBody::CompactionAsked { keeping: None });

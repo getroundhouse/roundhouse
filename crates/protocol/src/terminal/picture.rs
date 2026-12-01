@@ -1,6 +1,5 @@
-//! What a terminal shows at one moment, sent as the rows its receiver lacks, so a receiver that has most of the screen
-//! is sent only what changed, and one on a slow link is sent the newest of what the terminal shows rather than all that
-//! came between.
+//! Sent as the rows the receiver lacks, so one on a slow link is sent the newest screen rather than all that came
+//! between.
 
 use std::sync::Arc;
 
@@ -16,28 +15,22 @@ use super::size::TerminalSize;
 pub struct TerminalPicture {
     pub numbering: Numbering,
     pub size: TerminalSize,
-    /// The number of the screen's first row.
     pub top: RowNumber,
-    /// The number of the oldest row of history the terminal keeps.
+    /// The oldest row of history the terminal keeps.
     pub first: RowNumber,
-    /// The rows the receiver lacks, by number, in runs of neighbours.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rows: Vec<RowRun>,
-    /// The rows the receiver holds above `top` are the terminal's history as it is from this number on. One before it
-    /// left the screen after the receiver's copy of it, so the receiver lets go of it and those above. It speaks only
-    /// of rows its sender has sent it since it last showed another numbering, or connected. So a receiver lets go of
-    /// the rows that were on its screen when it was sent a picture of another numbering, or its connection went, since
-    /// they could have changed before they left the screen.
+    /// The rows the receiver holds above `top` are the terminal's history from this number on, and it lets go of those
+    /// before it. A receiver also lets go of the rows on its screen when it's sent another numbering or reconnects,
+    /// since they could have changed before they left the screen.
     pub kept_from: RowNumber,
-    /// With this frame, the receiver has the screen as it was at one moment.
     #[serde(default, skip_serializing_if = "is_false")]
     pub whole: bool,
-    /// Sent from nothing, as to a receiver that has just begun to watch, on each frame of the picture. The receiver
-    /// lets go of all it holds of the terminal first, and of any picture it was gathering, since what came before it
-    /// was for a watch that has ended, which the frames of a picture can't otherwise say.
+    /// Sent from nothing, on each frame of the picture. The receiver first lets go of all it holds of the terminal,
+    /// and of any picture it was gathering, since those were for a watch that has ended.
     #[serde(default, skip_serializing_if = "is_false")]
     pub fresh: bool,
-    /// Where the cursor is, on a whole picture while it shows.
+    /// On a whole picture, while the cursor shows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<TerminalCursor>,
     /// On a whole picture, when it changed since the receiver's last.
@@ -45,7 +38,6 @@ pub struct TerminalPicture {
     pub state: Option<ScreenState>,
 }
 
-/// Rows with numbers one after another.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RowRun {
     pub from: RowNumber,
@@ -62,13 +54,12 @@ impl RowJson {
         serde_json::value::to_raw_value(row).map(|json| Self(Arc::from(json)))
     }
 
-    /// What it says, or a blank row for one this build can't read.
+    /// A blank row for one this build can't read.
     #[must_use]
     pub fn row(&self) -> TerminalRow {
         serde_json::from_str(self.0.get()).unwrap_or_default()
     }
 
-    /// How long it is written.
     #[must_use]
     pub fn len(&self) -> usize {
         self.0.get().len()
@@ -104,12 +95,10 @@ impl<'de> Deserialize<'de> for RowJson {
     }
 }
 
-/// Where the cursor is on the screen, and how it's drawn.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TerminalCursor {
-    /// Its column, which is a wide character's first when it's on either of its cells.
+    /// A wide character's first column when it's on either of its cells.
     pub col: u16,
-    /// Its row on the screen, from 0 for the first.
     pub row: u16,
     pub shape: CursorShape,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -120,7 +109,6 @@ pub struct TerminalCursor {
 #[serde(rename_all = "snake_case")]
 pub enum CursorShape {
     Block,
-    /// A block's outline, as for a terminal that isn't focused.
     BlockHollow,
     Bar,
     Underline,
@@ -129,7 +117,7 @@ pub enum CursorShape {
     Unknown,
 }
 
-/// What a terminal is doing that isn't in its rows. Sent whole, whenever any of it changes.
+/// Sent whole, whenever any of it changes.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScreenState {
     /// Whether a full-screen program's screen shows, which has no history, rather than the shell's.
@@ -148,19 +136,16 @@ pub struct ScreenState {
     pub background: Option<CellColor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor_color: Option<CellColor>,
-    /// Whether the program asked for the whole screen's colours swapped.
     #[serde(default, skip_serializing_if = "is_false")]
     pub reverse: bool,
 }
 
-/// What a turn of the wheel does, which a client reads to decide at once whether it scrolls its own view.
+/// So a client decides at once whether a turn of the wheel scrolls its own view.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Wheel {
-    /// Scrolls the history.
     #[default]
     Scrolls,
-    /// Sent to the program as arrow keys, as a full-screen program's screen, with no history, asks.
     Arrows,
     /// Nothing, since the program asked for the mouse, until the mouse is sent to programs.
     Program,

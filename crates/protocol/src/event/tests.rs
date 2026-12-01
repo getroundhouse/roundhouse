@@ -5,8 +5,6 @@ use super::{AgentRunState, AgentTask, ApprovalChange, EndedTask, EventBody, Exit
 use crate::capability::turns::OwnTurn;
 use crate::model::{EndedWait, WaitEnd, WaitEnded, WaitUntil, Watching};
 
-/// What the agent runs in the background is the list it gives, and nothing once it starts or exits, since its work goes
-/// with it, whatever it listed. Anything else leaves it as it was, the turn's end and the agent's state included.
 #[test]
 fn what_runs_in_the_background_is_the_newest_list_until_the_agent_starts_or_exits() {
     let task = AgentTask::new("t", TaskKind::Command);
@@ -24,8 +22,6 @@ fn what_runs_in_the_background_is_the_newest_list_until_the_agent_starts_or_exit
     assert_eq!(crate::fixtures::turn_ended(super::TurnOutcome::Success).sets_background(), None);
 }
 
-/// A request opens its approval, with what it asks, and a resolution closes it, decided or cancelled. Nothing else
-/// opens or closes one, the turn's end and the agent's exit included.
 #[test]
 fn only_a_request_opens_an_approval_and_only_its_resolution_closes_it() {
     let request = crate::fixtures::approval_request("a", crate::fixtures::to_run("ls"));
@@ -82,7 +78,6 @@ fn ended_task() -> impl Strategy<Value = EndedTask> {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// A turn the agent started by itself reads back as itself, whatever it heard had ended.
     #[test]
     fn a_turn_the_agent_started_by_itself_reads_back_as_itself(ended in prop::collection::vec(ended_task(), 0..4)) {
         let own = EventBody::OwnTurn(OwnTurn::TaskEnded { ended });

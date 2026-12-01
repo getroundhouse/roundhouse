@@ -1,14 +1,11 @@
-//! What a hub asks a provider's adapter to do with its instances, and how the hub reaches each one's worker.
-
 use serde::{Deserialize, Serialize};
 
 use super::{ProviderRequest, ProviderResponse, Reply, Request};
 use crate::dialing::WorkerTicket;
 use crate::model::{InstanceId, WorkerTarget};
 
-/// Makes the instance, as a copy of the base image `from` or a plain one, or does nothing if it's there. Its ID is the
-/// only name it's given, so a provider's own tools call it by that, which is its workspace's ID: a workspace's name can
-/// change while it's being made, and its instance stays as it is.
+/// Does nothing if it's there. Its only name is its workspace's ID, since a workspace's name can change while it's
+/// being made.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Create {
     pub instance_id: InstanceId,
@@ -27,11 +24,9 @@ impl Request for Create {
     }
 }
 
-/// Starts it, or does nothing to one that's running, whatever runs there. First puts in place the one of `workers`
-/// built for the instance's target, if the instance holds a different one, so a worker always runs its hub's build.
-/// A worker it starts is given `ticket`, which it dials the hub with, as [`crate::dialing`] says, so the adapter is
-/// never in the worker's stream. A worker already running there dials with the ticket it was given, so this one goes
-/// unused.
+/// Does nothing to one that's running, whatever runs there. First puts in place the one of `workers` built for the
+/// instance's target, so a worker always runs its hub's build. A worker it starts dials the hub with `ticket`, so the
+/// adapter is never in its stream, and one already running uses the ticket it was given.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Start {
     pub instance_id: InstanceId,
@@ -47,10 +42,7 @@ impl Request for Start {
     }
 }
 
-/// Ends whatever runs on it, which can be a worker an earlier hub left, and leaves it awake, so it's never what an
-/// adapter's own tools call stopping an instance. Putting it to sleep is a request of its own, which is yet to come.
-/// Does nothing to one that's stopped or gone. The hub closes its own worker's stream and gives it time to stop first,
-/// since that's the same over any transport, so an adapter only ends what's left.
+/// Ends whatever runs on it, and leaves it awake. Does nothing to one that's stopped or gone.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct EndWorker {
     pub instance_id: InstanceId,
@@ -92,7 +84,6 @@ impl Request for Destroy {
     }
 }
 
-/// Every instance the adapter holds for this hub.
 #[derive(Clone, Copy, Debug)]
 pub struct List;
 
@@ -116,10 +107,8 @@ impl Reply for Instances {
     }
 }
 
-/// Whether the instance's worker is still running, which a hub that has just started asks of a worker an earlier hub
-/// left and that hasn't dialed it. Only a worker that has gone can't dial, so a hub waits for one that's running, and
-/// ends what's left of one that's gone. Optional: an adapter that can't say answers `Unsupported`, which the hub takes
-/// as [`WorkerLiveness::Unknown`].
+/// Asked by a hub that has just started, of a worker an earlier hub left that hasn't dialed it. Optional: an adapter
+/// that can't say answers `Unsupported`, which the hub takes as [`WorkerLiveness::Unknown`].
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkerState {
     pub instance_id: InstanceId,
@@ -145,11 +134,10 @@ impl Reply for WorkerStateReply {
     }
 }
 
-/// What a provider can say of an instance's worker.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkerLiveness {
-    /// The worker is alive, whether or not it has reached the hub.
+    /// Whether or not it has reached the hub.
     Running,
     /// Only when the provider is sure that no worker runs there. Anything less is `Unknown`.
     Gone,
@@ -181,7 +169,6 @@ pub struct Size {
     pub memory_mib: u32,
 }
 
-/// A worker binary of the hub's build, on the hub's machine, where the adapter runs too.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct WorkerBinary {
     pub target: WorkerTarget,
@@ -198,7 +185,6 @@ pub struct Instance {
     pub base_image: bool,
 }
 
-/// The instance's own state, such as whether its machine is on, whatever runs there.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum InstanceState {
@@ -210,7 +196,7 @@ pub enum InstanceState {
     Unknown,
 }
 
-/// A program and its arguments, so a command can't be empty, and what to add to its environment.
+/// A program apart from its arguments, so a command can't be empty.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Command {
     pub program: String,

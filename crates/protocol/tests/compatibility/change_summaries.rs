@@ -1,7 +1,3 @@
-//! What a hub asks its worker of what a worktree changes, and what the worker sends back, the summary or one file's
-//! diff, spelled out, since a worker can outlive the hub that started it, and the next hub can be of another build.
-//! And a client's read of a page of the files a summary leaves out, which the hub passes on to the worker.
-
 use protocol::frame;
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, ChangedFilesPage, FileDiff, FileDiffBody, FileVersion,
@@ -72,8 +68,7 @@ fn a_summary_of_changes_keeps_its_form() {
     );
 }
 
-/// A summary that leaves files out past the bound says how many, which a hub from before the bound skips, and one from a
-/// worker from before the bound reads as leaving none out.
+/// A hub from before the bound skips the count.
 #[test]
 fn a_summary_says_how_many_files_it_leaves_out_and_one_from_before_the_bound_leaves_none() {
     let summary = ChangeSummary { left_out: 12, ..ChangeSummary::new("c1".into(), Vec::new()) };
@@ -92,8 +87,6 @@ fn a_summary_says_how_many_files_it_leaves_out_and_one_from_before_the_bound_lea
     assert_eq!(read.left_out, 0);
 }
 
-/// A file whose name isn't UTF-8 says so, and one that's named in UTF-8 leaves the mark out, so a summary from a worker
-/// from before the mark, which names such a file the same, reads with every file unmarked.
 #[test]
 fn a_changed_file_whose_name_isn_t_utf_8_is_marked_and_one_from_before_the_mark_reads_as_unmarked() {
     let marked = ChangedFile {
@@ -125,12 +118,10 @@ fn a_changed_file_from_a_newer_worker_reads_with_what_this_build_knows() {
     assert_eq!((file.from, file.lines, file.version), (None, None, None), "fields it left out");
 }
 
-/// Where a page starts: after the file a summary or the page before ended with.
 fn after() -> ChangedFileAt {
     ChangedFileAt { untracked: true, path: "node_modules/a.js".into() }
 }
 
-/// A page of one file, which is the last.
 fn page() -> ChangedFilesPage {
     let file = ChangedFile {
         path: "node_modules/b.js".into(),
@@ -161,7 +152,7 @@ fn the_request_for_a_page_of_changed_files_and_its_reply_keep_their_form() {
 }
 
 /// A request names the tracked file at its path, as a hub from before `untracked` asked for one, unless it says it's the
-/// untracked one, so a worker of this build reads that hub's as it did.
+/// untracked one.
 #[test]
 fn the_request_for_one_file_s_diff_and_its_reply_keep_their_forms() {
     let asking = worker::DiffFile {

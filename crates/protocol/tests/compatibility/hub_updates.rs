@@ -1,6 +1,3 @@
-//! What a hub installed as a service found in the update feed, spelled out, since a client and its hub can each be a
-//! different build: as its record, and as the observation of the release offered.
-
 use protocol::client::HubNotice;
 use protocol::model::{HubUpdate, Observation, ObservationKey, Observed, Records, ReleaseOffer, Rev, UpdateAttempt};
 
@@ -20,8 +17,6 @@ fn what_a_hub_found_keeps_its_form_as_a_notice_and_in_a_list() {
     assert!(json.contains(&format!(r#""hub_update":{{{record}}}"#)), "{json}");
 }
 
-/// How an update a client asked for is going, as a client reads it. A record says none until a client asks for an
-/// update, and a state a newer hub adds reads as one this client doesn't know.
 #[test]
 fn an_update_under_way_or_failed_keeps_its_form_and_none_asked_for_reads_as_none() {
     let under_way = HubUpdate { attempt: Some(UpdateAttempt::UnderWay { to: "0.1.9".into() }), ..found() };
@@ -37,8 +32,7 @@ fn an_update_under_way_or_failed_keeps_its_form_and_none_asked_for_reads_as_none
     assert_eq!(newer, UpdateAttempt::Unknown);
 }
 
-/// A hub that doesn't read the feed, since it isn't installed as a service, lists none, and a client reads a notice a
-/// newer hub adds as one it doesn't know, rather than failing the feed.
+/// A hub that isn't installed as a service doesn't read the feed.
 #[test]
 fn a_list_reads_without_it_and_a_client_skips_a_newer_hub_s_notice() {
     let before: Records =
@@ -51,8 +45,6 @@ fn a_list_reads_without_it_and_a_client_skips_a_newer_hub_s_notice() {
     assert_eq!(unknown, HubNotice::Unknown);
 }
 
-/// The release the update feed offers, which a hub sends at its own level to a client of a version that reads it so,
-/// as a notice, of one offered and of none, and as its removal.
 #[test]
 fn the_release_offered_keeps_its_form_as_a_notice_and_a_removal() {
     let offered = |version: Option<&str>| {

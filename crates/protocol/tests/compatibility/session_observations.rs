@@ -1,6 +1,4 @@
-//! What a hub observes of a chat, spelled out: how full its context is and its to-do list, its tool servers, what the
-//! API's cache holds of it, and what each of its waits last read, as a hub sends each to a client of a version that reads
-//! it so.
+//! As a hub sends each to a client of a version that reads it so.
 
 use protocol::capability::output::TodoList;
 use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
@@ -12,8 +10,6 @@ use protocol::model::{
 
 use crate::keeps_its_form;
 
-/// How full a session's context is, and its to-do list, which a hub sends at the session's level to a client of a
-/// version that reads them so: as a notice, as a removal, and in the session's list.
 #[test]
 fn a_session_s_context_and_todos_keep_their_form_as_notices_and_in_its_list() {
     let context = ContextUsage {
@@ -73,8 +69,6 @@ fn a_session_s_context_and_todos_keep_their_form_as_notices_and_in_its_list() {
     );
 }
 
-/// A session's tool servers, which a hub sends at the session's level to a client of a version that reads them, as a
-/// notice and as a removal.
 #[test]
 fn a_session_s_tool_servers_keep_their_form_as_a_notice_and_a_removal() {
     let docs = ToolServerState {
@@ -128,8 +122,6 @@ fn a_session_s_tool_servers_keep_their_form_as_a_notice_and_a_removal() {
     assert_eq!(older, as_now, "where an older worker says it connected, and when an older hub says it connects");
 }
 
-/// What the API's cache holds of a session's conversation, which a hub sends at its own level to a client of a version
-/// that reads it so, as a notice, and as a cache that holds none of it.
 #[test]
 fn what_a_session_s_cache_holds_keeps_its_form_as_a_notice() {
     let held = PromptCache { used_at_ms: 1_795_230_000_000, ttl: CacheTtl::OneHour, model: None, tokens: 252_800 };
@@ -160,8 +152,6 @@ fn what_a_session_s_cache_holds_keeps_its_form_as_a_notice() {
     );
 }
 
-/// What a wait last read, which a hub sends at the wait's session's level to a client of a version that reads it so, as
-/// a notice and as its removal.
 #[test]
 fn what_a_wait_last_read_keeps_its_form_as_a_notice_and_a_removal() {
     let read = WaitRead {

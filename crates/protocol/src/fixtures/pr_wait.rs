@@ -1,5 +1,3 @@
-//! Synthetic remote PRs shared by tests of waits, storage and their transcript rows.
-
 use crate::model::{
     About, CheckState, Checks, GitHubRepository, GithubRepositoryName, History, MergeState, Mergeability,
     ObservedCheck, PrState, PullRequest, PullRequestNumber, PullRequestSelection, PullRequestWatch,

@@ -1,14 +1,10 @@
-//! The requests about a workspace: making, listing, archiving and restoring it, its title, its setup, and what git and
-//! GitHub say of its worktree.
-
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::{ClientRequestId, FileDiff, GitDiff, GitStatus, OwnPullRequest, RepoId, Workspace, WorkspaceId};
 
-/// Generates a name if none is given. Uses the repository's default branch if no base is given. Sending the same
-/// `client_request_id` again returns the workspace it made, in whatever state it has reached, rather than making
-/// another.
+/// Generates a name if none is given, and uses the repository's default branch if no base is. Sending the same
+/// `client_request_id` again returns the workspace it made, in whatever state it has reached.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceCreate {
     pub repo_id: RepoId,
@@ -26,9 +22,6 @@ impl Request for WorkspaceCreate {
     }
 }
 
-/// A workspace's record as it is then, which most requests that make a workspace or set something on it, such as
-/// whether it's archived, its title, its setup or its comment draft, are answered with. Looking for its pull request is
-/// answered with what was found.
 impl Reply for Workspace {
     fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
         let ClientResponse::Workspace(workspace) = response else { return Err(response) };
@@ -61,8 +54,7 @@ impl Reply for Workspaces {
     }
 }
 
-/// Fails if work would be lost or the archive script fails, unless `force` is set. The branch is kept. Archiving it
-/// again is refused, changing nothing.
+/// Fails if work would be lost or the archive script fails, unless `force` is set. The branch is kept.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceArchive {
     pub id: WorkspaceId,
@@ -77,7 +69,6 @@ impl Request for WorkspaceArchive {
     }
 }
 
-/// Restoring one that isn't archived is refused, changing nothing.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceRestore {
     pub id: WorkspaceId,
@@ -91,9 +82,8 @@ impl Request for WorkspaceRestore {
     }
 }
 
-/// Sets the title someone typed, which nothing generated replaces. It's tidied as
-/// [`Title::typed`](crate::model::Title::typed) says, and refused if that leaves nothing or too much. Sent again, it
-/// sets the same again.
+/// Nothing generated replaces the title typed. It's tidied as [`Title::typed`](crate::model::Title::typed) says, and
+/// refused if that leaves nothing or too much.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceRename {
     pub id: WorkspaceId,
@@ -108,11 +98,9 @@ impl Request for WorkspaceRename {
     }
 }
 
-/// Titles the workspace again from every prompt its chats have had, by a call of its own to a small model, and replies
-/// once that has answered. The new title replaces the one that was there when this was asked, one typed by hand
-/// included, since someone asked, and a title set meanwhile stays. Refused as a conflict unless the workspace is
-/// ready, and until a chat has had a prompt with something typed in it, since there's nothing to title it from. Sent
-/// again, it asks again, since it carries no ID.
+/// Titles the workspace from every prompt its chats have had, by a small model, and replies once that has answered.
+/// The new title replaces even one typed, but a title set meanwhile stays. Refused as a conflict unless the workspace
+/// is ready and a chat has had a prompt with something typed in it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceRegenerateTitle {
     pub id: WorkspaceId,
@@ -166,23 +154,19 @@ impl Reply for GitDiff {
     }
 }
 
-/// One page of the diff of one file the workspace changes, against the base its change summary is taken from, as
-/// [`FileDiff`] says. The hub reads it from the workspace's worker, starting the worker if need be, and keeps none of
-/// it. It's keyed by the file's path and whether it's untracked, as a summary's [`ChangedFileAt`] names it, since one
-/// path can be two entries, as a file taken out of git's index and left in the worktree is, and by where a rename
-/// moved it from. The reply says which version of the file, and which base, it's of, so a client can tell whether it
-/// matches the summary it holds. A hub whose worker is from before it refuses it as `Unsupported`.
+/// As [`FileDiff`] says. Keyed by the file's path and whether it's untracked, since one path can be two entries, as a
+/// file taken out of git's index and left in the worktree is, and by where a rename moved it from.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFileDiff {
     pub id: WorkspaceId,
     pub path: String,
-    /// Asks for the untracked entry at `path`. Otherwise it's the tracked one, or the untracked one where git tracks
-    /// nothing there, which is how a worker from before this field answers whatever's asked.
+    /// Otherwise it's the tracked entry, or the untracked one where git tracks nothing there, which is how a worker
+    /// from before this field answers whatever's asked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untracked: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
-    /// The patch's first line in this page: 0, or the `next_line` of the page before.
+    /// 0, or the `next_line` of the page before.
     #[serde(default)]
     pub first_line: u32,
 }
@@ -202,7 +186,6 @@ impl Reply for FileDiff {
     }
 }
 
-/// The end of the setup log, which the worker keeps.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceSetupLog {
     pub id: WorkspaceId,
@@ -228,8 +211,7 @@ impl Reply for SetupLog {
     }
 }
 
-/// Copies local files and runs the setup script again. Refused while setup is running. Sent again once it has
-/// finished, it runs setup again, since it carries no ID.
+/// Copies local files and runs the setup script again. Refused while setup is running.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceRerunSetup {
     pub id: WorkspaceId,
@@ -243,12 +225,9 @@ impl Request for WorkspaceRerunSetup {
     }
 }
 
-/// Reads the pull request for this workspace's branch now, and records it on the workspace, which every client then
-/// hears of. Safe to send again, since one asked for while another read waits shares the answer of the next. The reply
-/// is `None` if there isn't one, or if it can't be read here, such as without GitHub's CLI, a login to it or a GitHub
-/// remote, and none was known. When it can't be read just now, such as while GitHub can't be reached or its hourly
-/// limit is used up, the reply is what was known, and an error if nothing was. So it is when GitHub shows no repository
-/// where it would be, but for none known before, which that leaves no longer known.
+/// Reads it now, and every client hears of it. `None` if there isn't one, or if it can't be read here and none was
+/// known. When it can't be read just now, as while GitHub can't be reached, the reply is what was known, and an error
+/// if nothing was.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspacePullRequest {
     pub id: WorkspaceId,

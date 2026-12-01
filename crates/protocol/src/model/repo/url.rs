@@ -3,15 +3,13 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
-/// The address a repository lives at, as git names a remote's, such as `https://github.com/ada/roundhouse.git` or
-/// `git@github.com:ada/roundhouse.git`. It never holds a credential, so it's kept, sent and logged as it is: what git
-/// can carry in one, such as the token in `https://ada:<token>@github.com/ada/roundhouse.git`, is cut out by
+/// It never holds a credential, so it's kept, sent and logged as it is. One git can carry is cut out by
 /// [`RepoUrl::without_credential`], and refused everywhere else, including as it's read.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(try_from = "String", into = "String")]
 pub struct RepoUrl(String);
 
-/// Why text can't be a repository's address. It never holds the text, since that can be a credential.
+/// It never holds the text, since that can be a credential.
 #[derive(thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RepoUrlError {
     #[error("a repository's address can't be empty")]
@@ -21,8 +19,7 @@ pub enum RepoUrlError {
 }
 
 impl RepoUrl {
-    /// What git names a remote with, as `url`, without the credential it may hold, as a worker reads one from a
-    /// checkout. `None` for an empty one, which names nowhere.
+    /// `None` for an empty one, which names nowhere.
     pub fn without_credential(url: &str) -> Option<Self> {
         let url = match credential(url) {
             Some(credential) => [&url[..credential.start], &url[credential.end..]].concat(),
@@ -62,11 +59,9 @@ impl fmt::Display for RepoUrl {
     }
 }
 
-/// Where in `url` a credential is, to cut out: before the `@` of an address with a scheme, such as `https://`, which
-/// git hands its credential helpers whole, and a token can be alone, as GitHub takes one. Over SSH it's only a
-/// password, after the user's name and a `:`, since the name is who SSH logs in as, such as `git`. An address with no
-/// scheme has none: git reads `git@github.com:ada/roundhouse.git` as SSH's, where the name is SSH's too, and has no
-/// place for a password, and a path has no user.
+/// Before the `@` of an address with a scheme, which git hands its credential helpers whole, and a token can be alone,
+/// as GitHub takes one. Over SSH it's only a password, after the user's name and a `:`, since the name is who SSH logs
+/// in as. An address with no scheme has none: scp's form has no place for a password, and a path has no user.
 fn credential(url: &str) -> Option<Range<usize>> {
     let (scheme, rest) = url.split_once("://")?;
     let start = scheme.len() + "://".len();

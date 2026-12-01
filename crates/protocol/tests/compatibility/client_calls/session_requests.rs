@@ -1,6 +1,3 @@
-//! Every request about a session, as a client writes it and a hub reads it: its record, its log, its agent, and its
-//! files and drafts, with the new-workspace dialog's, and making a workspace from it.
-
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::capability::approvals::{AfterDenial, Decision};
 use protocol::capability::settings::{Effort, Settings};
@@ -87,8 +84,7 @@ fn moving_a_chat_to_an_account_keeps_its_form() {
     );
 }
 
-/// So a client that never stops an agent at work can leave `force` out, and one that leaves out where the chat goes
-/// isn't taken to mean anywhere.
+/// So a client that never stops an agent at work can leave `force` out.
 #[test]
 fn moving_a_chat_without_saying_to_force_it_doesnt_and_without_saying_where_is_refused() {
     let line = br#"{"id":7,"request":{"method":"session_assign_account","id":"s","account":"claude-1"}}"#;
@@ -137,7 +133,6 @@ fn every_request_that_reads_a_sessions_log_keeps_its_form() {
     );
 }
 
-/// A client that leaves `include_raw` out, as one from before it did, is sent no raw lines.
 #[test]
 fn a_read_of_a_sessions_log_without_include_raw_includes_none() {
     let read = |form: &str| frame::decode::<ClientRequest>(form.as_bytes()).unwrap();

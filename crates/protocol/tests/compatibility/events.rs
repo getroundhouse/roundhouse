@@ -4,8 +4,7 @@ use protocol::capability::turns::OwnTurn;
 use protocol::event::{Again, EventBody, FailureKind, RequestFailure, TaskChange, TaskKind, TaskOutcome};
 use protocol::model::{Seq, WaitEnd, Watching};
 
-/// A hub stores events in the form it sends, so an agent's start recorded before hubs said which build it ran on has to
-/// read as saying nothing of it, which a chat takes as not having been updated.
+/// Which a chat takes as not having been updated.
 #[test]
 fn an_agent_s_start_from_before_builds_were_recorded_says_nothing_of_them() {
     let before: EventBody = serde_json::from_str(r#"{"type":"agent_started","pid":7,"resumed":true}"#).unwrap();
@@ -39,9 +38,7 @@ fn an_agent_s_start_from_before_builds_were_recorded_says_nothing_of_them() {
     assert_eq!(serde_json::from_str::<EventBody>(stored).unwrap(), claimed);
 }
 
-/// A hub stores what an agent says its subagent's conversation holds as this and under this kind, so both have to stay
-/// as they are once one is recorded. A subagent's end recorded before ends counted says nothing of it, and one that
-/// counts none is stored as those were.
+/// A subagent's end recorded before ends counted says nothing of it, and one that counts none is stored as those were.
 #[test]
 fn what_a_subagents_conversation_holds_keeps_the_form_and_the_kind_its_stored_under() {
     let stored = r#"{"type":"subagent_context","call":"toolu_1","tokens":37386}"#;
@@ -61,8 +58,7 @@ fn what_a_subagents_conversation_holds_keeps_the_form_and_the_kind_its_stored_un
     };
 }
 
-/// A hub stores what the agent said of one of its background tasks in the form it sends, under this kind. A change a
-/// later agent names reads as one this build doesn't know, so the line is still kept.
+/// A change a later agent names reads as one this build doesn't know, so the line is still kept.
 #[test]
 fn a_change_to_a_task_keeps_the_form_and_the_kind_its_stored_under() {
     let stored = r#"{"type":"task_changed","task":"t1","change":"started"}"#;
@@ -83,8 +79,7 @@ fn a_change_to_a_task_keeps_the_form_and_the_kind_its_stored_under() {
     };
 }
 
-/// A hub stores a failed request in the form it sends, under this kind. A kind of failure a later agent names reads as
-/// one nobody named, so the card is still drawn.
+/// A kind of failure a later agent names reads as one nobody named, so the card is still drawn.
 #[test]
 fn a_failed_request_keeps_the_form_and_the_kind_its_stored_under() {
     let stored = r#"{"type":"request_failed","parent_tool_use_id":"toolu_1","failure":{"message":"You've reached your limit.","kind":"limit","resets_at_ms":1700000000000}}"#;
@@ -109,8 +104,7 @@ fn a_failed_request_keeps_the_form_and_the_kind_its_stored_under() {
     }
 }
 
-/// The hub stores what a failed request repeats beside it, and one stored without, as the agent sends it and as every
-/// failure was recorded before the hub said, repeats nothing.
+/// One stored without, as the agent sends it and as every failure was recorded before the hub said, repeats nothing.
 #[test]
 fn a_failed_request_that_repeats_the_one_before_keeps_the_form_its_stored_in() {
     let stored = r#"{"type":"request_failed","failure":{"message":"You've reached your limit.","kind":"limit"},"again":{"previous":12,"times":3}}"#;
@@ -124,8 +118,6 @@ fn a_failed_request_that_repeats_the_one_before_keeps_the_form_its_stored_in() {
     assert_eq!(serde_json::to_string(&failed).unwrap(), stored);
 }
 
-/// A notice from before notices could be a subagent's is the agent's own, and one that is says nothing of it, so it's
-/// stored as those were.
 #[test]
 fn a_notice_from_before_notices_were_a_subagents_is_the_agents_own() {
     let before = r#"{"type":"notice","level":"info","message":"Set model to `opus`"}"#;
@@ -136,8 +128,6 @@ fn a_notice_from_before_notices_were_a_subagents_is_the_agents_own() {
     assert_eq!(serde_json::to_string(&notice).unwrap(), before);
 }
 
-/// A turn's end from before an agent said it failed on a request didn't, so it says why itself, and one that didn't
-/// says nothing of it.
 #[test]
 fn a_turns_end_says_it_failed_on_a_request_only_when_it_did() {
     let older = r#"{"type":"turn_ended","outcome":"error","result":null}"#;
@@ -150,8 +140,7 @@ fn a_turns_end_says_it_failed_on_a_request_only_when_it_did() {
     assert!(matches!(failed, EventBody::TurnEnded { request_failed: true, .. }), "{failed:?}");
 }
 
-/// A hub stores a turn the agent started by itself in the form it sends, under this kind, with what it kept of a wait
-/// that ended. A reason a later agent gives, and what a later hub's wait watched, read as ones this build doesn't know.
+/// A reason a later agent gives, and what a later hub's wait watched, read as ones this build doesn't know.
 #[test]
 fn a_turn_the_agent_started_by_itself_keeps_the_form_and_the_kind_its_stored_under() {
     let stored = r#"{"type":"own_turn","why":"task_ended","ended":[{"task":{"id":"b1","description":"Run the tests","kind":"command"},"outcome":"failed"},{"task":{"id":"k2","description":null,"kind":"wait","call":"toolu_2"},"outcome":"finished","wait":{"id":"w","watching":{"on":"branch","number":12,"until":"all_checks"},"ended":{"at_ms":9,"how":"checks_passed"}}}]}"#;
@@ -174,7 +163,6 @@ fn a_turn_the_agent_started_by_itself_keeps_the_form_and_the_kind_its_stored_und
     assert_eq!(ended[1].wait.as_ref().map(|wait| &wait.watching), Some(&Watching::Unknown));
 }
 
-/// The hub keeps conversation mode's start in the form it sends.
 #[test]
 fn conversation_mode_turned_on_keeps_its_form() {
     let started = EventBody::ConversationStarted {

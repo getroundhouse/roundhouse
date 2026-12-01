@@ -5,17 +5,14 @@ use serde::{Deserialize, Serialize};
 use crate::capability::setup::ServerName;
 use crate::worker::TOOLS_SERVER;
 
-/// What a person calls a tool server, which is whatever they like, such as `Linear (Northwind)`, and what every client
-/// shows. Agents call it [`ToolServerName::for_agents`]. This file is the one home of which text can be a name, what
-/// agents make of one, and when two can't both be had.
+/// Whatever the person likes, such as `Linear (Northwind)`. Agents call it [`ToolServerName::for_agents`].
 ///
-/// Only [`ToolServerName::typed`] checks one. One that's read, from another process or the database, is as the hub that
-/// kept it took it, by the rule of its own build, so a change to the rule leaves every record readable.
+/// Only [`ToolServerName::typed`] checks one. One that's read is as the hub that kept it took it, by its own build's
+/// rule, so a change to the rule leaves every record readable.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct ToolServerName(String);
 
-/// Why what a person typed can't be a tool server's name.
 #[derive(thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolServerNameError {
     #[error("an MCP server needs a name")]
@@ -32,14 +29,13 @@ pub enum ToolServerNameError {
 /// tool's name from both.
 const MOST_FOR_AGENTS: usize = 32;
 
-/// What agents call a server whose name has nothing they can take, such as one in Japanese.
+/// For a name with nothing agents can take, such as one in Japanese.
 const NOTHING_TO_TAKE: &str = "server";
 
 impl ToolServerName {
     /// Room for what a server is and whose account it's for. Past this it's more likely a paste by mistake.
     pub const MOST_CHARS: usize = 64;
 
-    /// A name as a person typed it, trimmed, and otherwise as it was.
     pub fn typed(text: &str) -> Result<Self, ToolServerNameError> {
         let name = text.trim();
         if name.is_empty() {
@@ -58,17 +54,13 @@ impl ToolServerName {
         Ok(name)
     }
 
-    /// A name as the hub stored it. Only the hub's store calls this.
     pub fn stored(text: String) -> Self {
         Self(text)
     }
 
-    /// What every agent calls the server, such as `Linear_Northwind` for `Linear (Northwind)`: its ASCII letters,
-    /// digits and `-`, with their case, and one `_` for each run of anything else, with neither `_` nor `-` at an end.
-    /// A CLI makes a tool's name from its server's, `__` between them, so a name with no `__` can't be the start of
-    /// another server's tool's, and each CLI takes every character in it, as its reference in `docs/reference/` says.
-    /// It's made each time it's asked for and stored nowhere, so a server that's renamed has its new one from each
-    /// agent's next start.
+    /// Such as `Linear_Northwind` for `Linear (Northwind)`. A CLI makes a tool's name from its server's, `__` between
+    /// them, so a name with no `__` can't be the start of another server's tool's, and each CLI takes every character
+    /// in it. It's stored nowhere, so a renamed server has its new one from each agent's next start.
     pub fn for_agents(&self) -> ServerName {
         let mut taken = String::with_capacity(self.0.len());
         for c in self.0.chars() {
@@ -85,7 +77,6 @@ impl ToolServerName {
         ServerName::from(if taken.is_empty() { NOTHING_TO_TAKE } else { taken })
     }
 
-    /// Whether agents would call the two the same, in any case, so a hub can't have both.
     pub fn is_same_for_agents(&self, other: &ToolServerName) -> bool {
         self.for_agents().as_str().eq_ignore_ascii_case(other.for_agents().as_str())
     }

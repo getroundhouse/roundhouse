@@ -1,5 +1,3 @@
-//! What a device pins when it pairs with a hub.
-
 use std::fmt;
 use std::str::FromStr;
 
@@ -10,10 +8,8 @@ use serde::{Deserialize, Serialize};
 /// A SHA-256 hash in unpadded base64url.
 const CHARS: usize = 43;
 
-/// The SHA-256 of a hub certificate's `SubjectPublicKeyInfo`, in unpadded base64url. It's the key that's pinned
-/// rather than the whole certificate, so the same key could be certified again. The hub works it out from its
-/// certificate and a device from what a hub presents, and both hash the same bytes, so the two agree. Plain text on
-/// the wire.
+/// The SHA-256 of a hub certificate's `SubjectPublicKeyInfo`. The key is pinned rather than the whole certificate, so
+/// the same key could be certified again.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(try_from = "String", into = "String")]
 pub struct Fingerprint(String);
@@ -23,7 +19,6 @@ pub struct Fingerprint(String);
 pub struct InvalidFingerprint;
 
 impl Fingerprint {
-    /// The fingerprint with this SHA-256 of a `SubjectPublicKeyInfo`.
     pub fn of_sha256(digest: [u8; 32]) -> Fingerprint {
         Fingerprint(URL_SAFE_NO_PAD.encode(digest))
     }

@@ -41,13 +41,11 @@ fn a_needle_is_something_to_look_for_and_not_too_much() {
     assert_eq!(Needle::new(&"é".repeat(Needle::MOST_CHARS + 1)), Err(NeedleError::TooLong), "counted in characters");
 }
 
-/// A call to a tool that has no kind of its own, which keeps its input as the agent gave it.
 fn call(input: Value) -> EventBody {
     let block = fixtures::typed_call("t", Call::Other { tool: "shell".into(), input });
     EventBody::Assistant { message_id: None, subagent: None, model: None, blocks: vec![block], first_index: None }
 }
 
-/// What came back for a change to the file at `path`, which added `line`.
 fn changed(path: &str, line: &str) -> EventBody {
     let hunk = Hunk { old_start: 1, new_start: 1, lines: vec![HunkLine { mark: LineMark::Added, text: line.into() }] };
     let file = FileOutcome {
@@ -72,7 +70,6 @@ fn an_event_holds_what_it_records_of_a_call_and_its_result() {
     assert!(!needle("granted").is_in_event(&EventBody::PromptTaken { prompt: Seq::new(1) }));
 }
 
-/// A chat shows the prompt that tells the agent the answer to a proposal as the proposal's line, not its words.
 #[test]
 fn the_person_s_prompt_holds_its_words_and_the_one_telling_an_answer_doesnt() {
     let said = |from| EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("I chose B"), from };
@@ -154,8 +151,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// Every match is the needle in lower case, between characters, in order and apart, and none is missed between
-    /// them.
     #[test]
     fn matches_are_the_needle_ignoring_case_and_none_is_missed(text in text(), query in text()) {
         let Ok(needle) = Needle::new(&query) else { return Ok(()) };
@@ -174,7 +169,6 @@ proptest! {
         prop_assert!(text[from..].char_indices().all(|(at, _)| needle.matches_at(&text[from + at..]).is_none()));
     }
 
-    /// Looking past marks finds anything that's there as it is, so the hub never passes over what a client finds.
     #[test]
     fn looking_past_marks_misses_nothing_that_s_there(text in text(), query in text()) {
         let Ok(needle) = Needle::new(&query) else { return Ok(()) };
@@ -182,8 +176,6 @@ proptest! {
         prop_assert!(!needle.is_in(&text) || needle.may_be_in_markdown(&text));
     }
 
-    /// What the hub passes over in what it keeps never holds what it would find in the event, so it names every event
-    /// a client could find a match in.
     #[test]
     fn the_hub_passes_over_only_what_can_t_hold_the_needle(
         texts in proptest::collection::vec(text(), 4),
@@ -218,7 +210,6 @@ proptest! {
         }
     }
 
-    /// The quick way for ASCII finds what the slow way does.
     #[test]
     fn ascii_is_found_as_any_text_is(text in "[aAbB -]{0,24}", query in "[aAbB -]{1,4}") {
         let needle = Needle::new(&query).unwrap();

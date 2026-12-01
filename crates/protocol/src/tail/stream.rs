@@ -14,12 +14,11 @@ pub enum BlockKind {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct StreamDelta {
-    /// The launch of the agent that wrote it. The hub sets it, and only passes on the current run's.
+    /// The hub sets it, and passes on only the current run's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RunId>,
     pub message_id: MessageId,
-    /// The subagent writing it, or `None` for the agent itself. Sent as `parent_tool_use_id`, its name from when a
-    /// subagent was named by the call that started it.
+    /// `None` for the agent itself.
     #[serde(default, rename = "parent_tool_use_id")]
     pub subagent: Option<SubagentId>,
     pub change: DeltaChange,
@@ -52,28 +51,18 @@ pub enum DeltaChange {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct Tail {
-    /// More than one message can be open at once, because subagents stream alongside the main
-    /// thread.
     pub messages: Vec<TailMessage>,
-    /// The subagents working in the background, which carry on after the turn that started them ends, so its end
-    /// leaves what they're writing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub in_background: Vec<InBackground>,
-    /// The agent is compacting its conversation, as it last said, or has been asked to and hasn't said yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compacting: Option<Compacting>,
-    /// The agent is trying a request to its model again, which failed, as it last said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retrying: Option<Retrying>,
-    /// What the agent is doing, said for it while it can't answer what was said out loud, as its adapter last said.
-    /// Boxed, since it's there only in conversation mode, and every tail would otherwise carry room for its line, which
-    /// a client's subscription moves by value.
+    /// Boxed, since only conversation mode has one, and a client's subscription moves every tail by value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub covering: Option<Box<super::Covering>>,
-    /// How far the device that has the chat's conversation has read the agent's reply out loud, as it last said, while
-    /// it's reading one. It's the device's rather than the agent's, so it outlasts the message being recorded, the turn
-    /// and the agent, and it's in no run. Only the hub sets it, as a client sends it, so a worker's tail never holds it.
-    /// Only the agent's own replies are read out, so a subagent's tail never holds it either.
+    /// How far the device with the chat's conversation has read the agent's reply out loud. It's in no run, so it
+    /// outlasts the turn and the agent. Only the hub sets it, and never in a subagent's tail.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speaking: Option<SpokenThrough>,
 }
@@ -81,55 +70,47 @@ pub struct Tail {
 /// A compaction under way, or asked for.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct Compacting {
-    /// The run compacting, so the end of an earlier run's turn can't say it's over. None for one only asked for so
-    /// far, which the hub records itself.
+    /// `None` for one only asked for so far.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RunId>,
-    /// Where the request for it is recorded, until the agent says it has begun, so the request being dropped ends it.
+    /// Where the request for it is recorded, until the agent says it has begun, so dropping the request ends it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<Seq>,
-    /// How much of the summary is written so far, in characters, when the agent says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub written_chars: Option<u64>,
 }
 
-/// A request of the agent's to its model that failed and that it's trying again, as its CLI says before each try. It's
-/// over once the agent writes again, the request fails for good, or the turn or the agent ends.
+/// Over once the agent writes again, the request fails for good, or the turn or the agent ends.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Retrying {
-    /// The run retrying, so the end of an earlier run's turn can't say it's over. The hub sets it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RunId>,
-    /// Which try comes next, from 1.
+    /// The try that comes next, from 1.
     pub attempt: u32,
-    /// How many it tries before it gives up, when it says.
+    /// How many tries it makes before it gives up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub of: Option<u32>,
     /// The HTTP status the last try failed with, when it got one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<u16>,
-    /// How long it waits before the next try, in milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay_ms: Option<u64>,
 }
 
-/// A subagent working in the background, and the run that started it, whose end it goes with.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct InBackground {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RunId>,
-    /// Sent as `call`, its name from when a subagent was named by the call that started it.
     #[serde(rename = "call")]
     pub subagent: SubagentId,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct TailMessage {
-    /// The run writing it, so the end of an earlier run's turn can't clear it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RunId>,
     pub message_id: MessageId,
-    /// The subagent writing it, or `None` for the agent itself, sent as [`StreamDelta`]'s is.
+    /// `None` for the agent itself.
     #[serde(rename = "parent_tool_use_id")]
     pub subagent: Option<SubagentId>,
     pub blocks: Vec<TailBlock>,
@@ -180,21 +161,15 @@ impl Tail {
         }
     }
 
-    /// Updates the tail for a durable event from `run`, recorded at `seq`. Claude sends a finished block as an
-    /// `Assistant` event before starting the next block, so everything open for that message is now
-    /// in the log. The end of a turn clears what that run or an earlier one left open, but for what a
-    /// subagent in the background is writing, since it carries on. The end of the agent clears that
-    /// too, and a subagent's end clears what it was writing. Neither end clears what a later run is
-    /// writing: a replaced agent's last events can arrive after its replacement has started. An event
-    /// with no run, which the hub recorded itself, is taken to come after every run. A compaction starts when it's
-    /// asked for, so the wait for an agent to start isn't a bare wait, or when the agent says it has. It's over when it
-    /// says so, when its request is dropped, when its turn or its agent ends, or when the agent writes again, which it
-    /// can't while compacting.
+    /// Claude sends a finished block as an `Assistant` event before starting the next, so that event closes its
+    /// message. An end clears only what its run or an earlier one is writing, since a replaced agent's last events can
+    /// arrive after its replacement has started. A compaction starts when it's asked for, so the wait for an agent to
+    /// start isn't a bare wait, and the agent writing again ends it, since it can't write while compacting.
     pub fn on_event(&mut self, seq: Seq, run: Option<RunId>, body: &EventBody) {
         self.heard(Some(seq), run, body);
     }
 
-    /// What [`Tail::on_event`] does, for an event recorded at `seq`, or one no hub has recorded yet.
+    /// `seq` is `None` for an event no hub has recorded yet.
     pub(super) fn heard(&mut self, seq: Option<Seq>, run: Option<RunId>, body: &EventBody) {
         match body {
             EventBody::Assistant { message_id, subagent, .. } => {
@@ -253,8 +228,6 @@ impl Tail {
         }
     }
 
-    /// The turn of `run` ended, which ends what it was writing, but for what a subagent in the background is writing,
-    /// since it carries on.
     fn turn_ended(&mut self, run: Option<RunId>) {
         let in_background = &self.in_background;
         let carries_on = |subagent: &SubagentId| in_background.iter().any(|b| b.subagent == *subagent);
@@ -263,7 +236,6 @@ impl Tail {
         self.retried(run);
     }
 
-    /// The agent of `run` exited, which ends everything it and its subagents were writing.
     fn agent_exited(&mut self, run: Option<RunId>) {
         self.messages.retain(|m| later(run, m.run));
         self.in_background.retain(|b| later(run, b.run));
@@ -272,24 +244,20 @@ impl Tail {
         self.uncovered(run);
     }
 
-    /// `subagent`, which `run` started, works in the background, so the end of a turn leaves what it's writing.
     fn in_background(&mut self, run: Option<RunId>, subagent: SubagentId) {
         if !self.in_background.iter().any(|b| b.subagent == subagent) {
             self.in_background.push(InBackground { run, subagent });
         }
     }
 
-    /// `run`'s compaction is over, or an earlier run's.
     pub(super) fn compacted(&mut self, run: Option<RunId>) {
         self.compacting = self.compacting.take().filter(|compacting| later(run, compacting.run));
     }
 
-    /// The agent of `run` is trying a failed request again, as `retrying` says, with the run set.
     pub fn retrying(&mut self, run: RunId, retrying: Retrying) {
         self.retrying = Some(Retrying { run: Some(run), ..retrying });
     }
 
-    /// `run`'s retrying is over, or an earlier run's.
     fn retried(&mut self, run: Option<RunId>) {
         self.retrying = self.retrying.take().filter(|retrying| later(run, retrying.run));
     }
@@ -299,8 +267,7 @@ impl Tail {
         self.messages.is_empty() && self.compacting.is_none() && self.retrying.is_none()
     }
 
-    /// Whether it holds nothing of any run, not even a subagent in the background, which [`Tail::is_empty`] leaves out
-    /// since one writes nothing until it does.
+    /// Unlike [`Tail::is_empty`], a subagent in the background counts, though it writes nothing until it does.
     pub fn holds_nothing(&self) -> bool {
         // How far a reply has been read out is in no run.
         let Tail { messages, in_background, compacting, retrying, covering, speaking: _ } = self;
@@ -308,15 +275,15 @@ impl Tail {
         messages.is_empty() && in_background.is_empty() && unsaid
     }
 
-    /// Updates the tail for an event from `run` that no hub has recorded yet, as its worker sends it on, so it has
-    /// no seq. Only an event the hub records itself, a compaction being asked for, needs its place in the log, and no
-    /// agent sends one.
+    /// For an event a worker sends on before the hub records it. Only a compaction being asked for needs its seq, and
+    /// the hub records that itself.
     pub fn on_agent_event(&mut self, run: RunId, body: &EventBody) {
         self.heard(None, Some(run), body);
     }
 }
 
-/// Whether what `by` writes comes from a run after `ended`. Nothing comes after an event with no run.
+/// Whether what `by` writes comes from a run after `ended`. Nothing comes after an event with no run, which the hub
+/// recorded.
 pub(super) fn later(ended: Option<RunId>, by: Option<RunId>) -> bool {
     ended.is_some_and(|ended| by.is_some_and(|by| by > ended))
 }

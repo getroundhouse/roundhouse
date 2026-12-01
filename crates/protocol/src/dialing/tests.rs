@@ -11,7 +11,6 @@ fn ticket() -> Ticket {
     }
 }
 
-/// So an adapter can put it on a command line as it is, and the worker reads back what the hub made.
 #[test]
 fn a_ticket_is_one_word_that_reads_back_as_itself() {
     let given = WorkerTicket::from(&ticket());
@@ -27,7 +26,6 @@ fn what_isnt_a_ticket_says_so() {
     assert!(matches!(json_of_another.read(), Err(TicketError::NotATicket(_))), "{:?}", json_of_another.read());
 }
 
-/// So nothing that logs what holds one logs what admits a worker.
 #[test]
 fn a_ticket_and_its_secret_are_never_in_what_debug_writes() {
     let ticket = ticket();

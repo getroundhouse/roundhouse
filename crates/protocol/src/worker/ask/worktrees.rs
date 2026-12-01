@@ -1,6 +1,3 @@
-//! What a worker asks its hub about a workspace's other worktrees, the ones made for its work besides its own, which
-//! `docs/spec/workspaces.md` describes: making one, removing one, and listing them all.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Answer, Ask, AskReply, WorkerAsk};
@@ -23,13 +20,12 @@ impl Ask for CreateWorktree {
     }
 }
 
-/// What a new worktree checks out. A hub that doesn't know a kind can't read the ask, and refuses it, rather than make
-/// the worktree some other way.
+/// A hub that doesn't know a kind refuses the ask, rather than make the worktree some other way.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NewWorktreeOn {
-    /// A new branch in the workspace's folder, named for the work, as `euston/try-the-parser`, from `base`, a branch,
-    /// tag or commit, or from the commit the workspace's worktree has checked out.
+    /// Named for the work, as `euston/try-the-parser`, from `base` or the commit the workspace's worktree has checked
+    /// out.
     NewBranch {
         name: WorkName,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -39,15 +35,13 @@ pub enum NewWorktreeOn {
     Existing { branch: BranchName },
 }
 
-/// The worktree made, as the hub recorded it, and the commit it has checked out.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorktreeCreated {
     pub worktree: ChildWorktree,
     pub commit: CommitId,
-    /// The ignored files copied into it, as setup copies them, such as `.env`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copied: Vec<String>,
-    /// What went wrong copying them, which didn't stop it being made.
+    /// Which didn't stop it being made.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
@@ -59,9 +53,8 @@ impl Answer for WorktreeCreated {
     }
 }
 
-/// Removes one of the workspace's other worktrees, keeping its branch and its record. Not removed if it has changes
-/// that aren't committed or commits on no branch, unless `force`. Refused with `Conflict` for the workspace's own
-/// worktree, and `NotFound` for any other that isn't the workspace's.
+/// Keeps its branch and its record. Refused with `Conflict` for the workspace's own worktree, and `NotFound` for any
+/// other that isn't the workspace's.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct RemoveWorktree {
     pub path: String,
@@ -77,8 +70,8 @@ impl Ask for RemoveWorktree {
     }
 }
 
-/// What a [`RemoveWorktree`] is answered with: either of two kinds of answer, since not removing one for what it
-/// would lose says what that is, for the agent that asked to read, where an error has only a sentence.
+/// Two kinds of answer, since not removing one says what it would lose, for the agent to read, where an error has only
+/// a sentence.
 #[derive(Clone, Debug, PartialEq)]
 #[expect(
     clippy::large_enum_variant,
@@ -116,7 +109,6 @@ impl From<WorktreeRemoval> for AskReply {
     }
 }
 
-/// The worktree removed, as the hub recorded it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorktreeRemoved {
     pub worktree: ChildWorktree,
@@ -132,7 +124,6 @@ pub struct WouldLose {
     pub status: GitStatus,
 }
 
-/// The workspace's worktrees, its own and each other one that's there or being made, with what their git says now.
 #[derive(Clone, Copy, Debug)]
 pub struct ListWorktrees;
 
@@ -151,7 +142,6 @@ pub struct Worktrees {
     pub children: Vec<ListedChild>,
 }
 
-/// The workspace's own worktree, with what its git says now.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct OwnWorktree {
     pub path: String,
@@ -160,7 +150,6 @@ pub struct OwnWorktree {
     pub status: Option<GitStatus>,
 }
 
-/// One of the workspace's other worktrees, with what its git says now.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ListedChild {
     pub worktree: ChildWorktree,

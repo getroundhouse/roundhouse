@@ -1,7 +1,5 @@
-/// Declares token types: text that's all it takes to act as whoever it's for, so it's kept out of logs. Its `Debug`
-/// says only that it's there, it has no `Display`, and a request or a reply that carries one can be logged whole. It's
-/// a plain string on the wire, and in a file of the hub's. A crate that owns one declares it with `protocol::tokens!`, as
-/// the hub does its own, which never cross to another process but GitHub.
+/// Declares token types: text that's all it takes to act as whoever it's for. Its `Debug` says only that it's there and
+/// it has no `Display`, so a request or a reply that carries one can be logged whole.
 #[macro_export]
 macro_rules! tokens {
     ($($(#[$doc:meta])* $name:ident),+ $(,)?) => {$(
@@ -15,7 +13,7 @@ macro_rules! tokens {
                 Self(token.into())
             }
 
-            /// The token itself, for handing on or keeping, and nothing else.
+            /// For handing on or keeping, and nothing else.
             pub fn as_str(&self) -> &str {
                 &self.0
             }
@@ -72,7 +70,6 @@ mod tests {
 
     const SECRET: &str = "made-up-secret";
 
-    /// What carries the secret, by name, as it's written on the wire and as it's logged.
     struct Carrier {
         name: &'static str,
         wire: String,
@@ -112,8 +109,6 @@ mod tests {
         }
     }
 
-    /// What a client and a hub send each other that carries a token or a secret, each whole, as a request or a reply
-    /// is logged.
     fn between_a_client_and_a_hub() -> Vec<Carrier> {
         let connect = accounts::AccountConnect {
             agent: AgentKind::Claude,
@@ -158,7 +153,6 @@ mod tests {
         ]
     }
 
-    /// What a hub and its worker send each other that carries one.
     fn between_a_hub_and_a_worker() -> Vec<Carrier> {
         let title =
             worker::TitleFor { agent: AgentKind::Claude, prompt: "fix".into(), images: vec![], login: Some(login()) };
@@ -194,8 +188,6 @@ mod tests {
         ]
     }
 
-    /// Each holds it as a token's type, so it can't give it away, as one that held it as a `String`, or wrote its own
-    /// `Debug`, would.
     #[test]
     fn whatever_carries_a_token_or_a_secret_leaves_it_out_of_debug_output() {
         for Carrier { name, wire, logged } in

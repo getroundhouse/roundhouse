@@ -48,7 +48,6 @@ fn a_credential_is_cut_out_of_an_address_read_and_refused_anywhere_else() {
     assert_eq!((url(""), without_credential("")), (Err(RepoUrlError::Empty), None));
 }
 
-/// The text is a credential, so neither a refusal nor what serde says of it holds the text.
 #[test]
 fn a_refusal_never_says_what_it_refused() {
     let read = serde_json::from_str::<RepoUrl>(r#""https://ada:ghp_made_up@github.com/ada/roundhouse.git""#);
@@ -61,7 +60,6 @@ fn a_refusal_never_says_what_it_refused() {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// So what a worker reads, once it's cut, is always one the hub keeps.
     #[test]
     fn whatever_is_read_is_kept_once_its_credential_is_cut(
         scheme in "(https?|ssh|git\\+ssh|git|file|HTTPS|Ssh)?(://)?",
@@ -93,8 +91,6 @@ fn on_github(address: &str) -> Option<GithubRepositoryName> {
     RepoUrl::try_from(address.to_owned()).unwrap().on_github()
 }
 
-/// Every way git writes an address of github.com, with or without `.git`, a `/` at its end, a user or a port, whatever
-/// the host's case.
 #[test]
 fn an_address_of_github_names_its_owner_and_name() {
     let cli = GithubRepositoryName::named("cli/cli");
@@ -116,7 +112,6 @@ fn an_address_of_github_names_its_owner_and_name() {
     }
 }
 
-/// Another host, which the default isn't for, a path, and what has no owner and name.
 #[test]
 fn any_other_address_names_none() {
     for address in [
@@ -136,8 +131,6 @@ fn any_other_address_names_none() {
     }
 }
 
-/// An address over HTTP or HTTPS, or git's own, which has no login, is HTTPS's form, and every other that names a host
-/// is SSH's, as git reads it.
 #[test]
 fn an_address_is_in_the_form_git_reaches_it_by() {
     let form = |address: &str| AddressForm::of(&RepoUrl::try_from(address.to_owned()).unwrap());

@@ -1,6 +1,3 @@
-//! The requests about a session's record: making one, listing and reading them, what it runs with, closing and
-//! reopening it, how far it's been read, its title, whose account its agent runs under, and moving it to another.
-
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
@@ -14,8 +11,7 @@ use crate::model::{AccountId, AgentKind, ClientRequestId, Seq, Session, SessionI
 pub struct SessionCreate {
     pub workspace_id: WorkspaceId,
     pub agent: AgentKind,
-    /// What it starts with, in place of what the agent's description says a chat runs with until another is chosen.
-    /// One left out is that.
+    /// One left out is what the agent's description says a chat runs with.
     #[serde(default)]
     pub settings: Settings,
     #[serde(default)]
@@ -30,9 +26,6 @@ impl Request for SessionCreate {
     }
 }
 
-/// A session's record as it is then, which [`SessionGet`] reads, and which most requests that make a session or set
-/// something on it, such as its settings, title, draft or queue, are answered with. A prompt, or what's asked of the
-/// agent, is answered otherwise.
 impl Reply for Session {
     fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
         let ClientResponse::Session(session) = response else { return Err(response) };
@@ -40,8 +33,8 @@ impl Reply for Session {
     }
 }
 
-/// The workspace's newest open session, or a new one if it has none. Clients opening a workspace at the same moment
-/// end up in the same session, rather than one each.
+/// The workspace's newest open session, or a new one, so clients opening a workspace at the same moment end up in the
+/// same session.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionEnsure {
     pub workspace_id: WorkspaceId,
@@ -94,12 +87,9 @@ impl Request for SessionGet {
     }
 }
 
-/// Changes the model, approval mode or effort, on the running agent too if there is one. A setting left out is left as
-/// it is, and any other is refused, since a chat's record keeps only these. Fails if the agent refuses, saving nothing, though a running agent may already have taken the settings it was
-/// given before the one it refused. It's refused, changing nothing, for an effort or a mode a new chat would be
-/// refused, and, for an agent that discovers its models, for a model its [`ModelList`](crate::model::ModelList) for
-/// the chat doesn't list. With no agent running, a change of mode goes in the log as an `AgentMode`, as a running agent's report of
-/// one does. Sent again, it sets the same again.
+/// A setting left out is left as it is. Fails, saving nothing, if the running agent refuses, though it may already have
+/// taken the settings before the one it refused. Refused for what a new chat would be refused, or a model the chat's
+/// [`ModelList`](crate::model::ModelList) doesn't list. With no agent running, a change of mode is an `AgentMode`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionConfigure {
     pub id: SessionId,
@@ -114,10 +104,8 @@ impl Request for SessionConfigure {
     }
 }
 
-/// Stops its agent and hides it from the tabs. The history stays, and it can be reopened. Closing it again leaves it
-/// closed. A session nothing has been sent in, with nothing in its log and nothing queued, is deleted instead, with any
-/// files added to it, since there's nothing to reopen: the reply is the session as it was, the feed says it's removed,
-/// and closing it again is refused with `NotFound`.
+/// Stops its agent and hides it from the tabs. A session with nothing in its log and nothing queued is deleted instead,
+/// with its files, and the reply is the session as it was.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionClose {
     pub id: SessionId,
@@ -131,7 +119,6 @@ impl Request for SessionClose {
     }
 }
 
-/// Reopening an open session leaves it open.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionReopen {
     pub id: SessionId,
@@ -145,9 +132,8 @@ impl Request for SessionReopen {
     }
 }
 
-/// Marks the session read through `through_seq`, so only a reply after it is unread. It never reaches past the newest
-/// event, so a reply still to come stays unread. Marking read what already is changes nothing, so sending it again does
-/// nothing more.
+/// Only a reply after `through_seq` is unread. It never reaches past the newest event, so a reply still to come stays
+/// unread.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionMarkRead {
     pub id: SessionId,
@@ -162,8 +148,7 @@ impl Request for SessionMarkRead {
     }
 }
 
-/// Marks the newest reply unread again. With no reply, or one that's already unread, it changes nothing, so sending it
-/// again does nothing more.
+/// With no reply, or one that's already unread, it changes nothing.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionMarkUnread {
     pub id: SessionId,
@@ -192,29 +177,18 @@ impl Request for SessionRename {
     }
 }
 
-/// Moves the chat to `account`, an account the person added a login for, from another or from the ambient login, so
-/// every launch of its agent, resume and title call takes that login from then on, whatever its kind's default becomes,
-/// as [`Session::account_source`] says. Nothing moves a chat to the ambient login.
+/// From then on, every launch, resume and title call takes that login. Nothing moves a chat to the ambient login.
 ///
-/// A running agent can't change its login, so one running under another account is stopped, and the chat's next
-/// launch resumes the conversation under `account`. While that agent counts as running, as
-/// [`SessionStatus::counts_as_running`](crate::model::SessionStatus::counts_as_running) says, stopping it cuts its
-/// work short, so the move is refused with `NeedsForce`, changing nothing, unless `force` says to stop it anyway,
-/// which leaves the chat stopped short, as closing it would. One that's only waiting on pull requests doesn't count:
-/// it's started again at once under `account`, and goes on waiting, since the hub keeps its waits, unless the chat's
-/// queue is held for the person, as after a turn that failed, when it's started only once they send something, and
-/// hears how its wait ended then. An agent already running under `account` is left alone. The chat's record names
-/// `account` as the one its agent runs under from the move, as [`Session::account`] says.
-///
-/// Refused with `NotFound` when there's no such session or account, with `InvalidRequest` when the hub can hold no
-/// login for the chat's kind of agent or the account isn't a login added for that kind, and with `Conflict` when its
-/// login has ended or been disconnected, as choosing a default is, since the chat couldn't launch under it. The same
-/// again changes nothing more.
+/// A running agent can't change its login, so one under another account is stopped, and the next launch resumes under
+/// `account`. While it counts as running, as
+/// [`SessionStatus::counts_as_running`](crate::model::SessionStatus::counts_as_running) says, the move is refused with
+/// `NeedsForce` unless `force` is set. One only waiting on pull requests is started again at once under `account`,
+/// unless the chat's queue is held for the person. Refused with `Conflict` when the account's login has ended or been
+/// disconnected.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionAssignAccount {
     pub id: SessionId,
     pub account: AccountId,
-    /// Stops an agent that counts as running under another account, rather than refusing.
     #[serde(default)]
     pub force: bool,
 }

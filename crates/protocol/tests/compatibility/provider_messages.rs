@@ -1,6 +1,5 @@
-//! Every provider message, spelled out, because an adapter can be written in any language, against what goes over
-//! the wire rather than against these types, and how a newer side's messages read, since adapters don't ship with
-//! the app and can be older or newer than their hub.
+//! Spelled out, since an adapter can be written in any language against what goes over the wire, and can be older or
+//! newer than its hub.
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::frame;
@@ -175,7 +174,6 @@ fn the_provider_hellos_keep_their_form() {
     assert_eq!(environment, WorkerEnvironment::default(), "omitted environment defaults to separate ephemeral compute");
 }
 
-/// An adapter written in Rust answers a hello in the form a hub reads.
 #[test]
 fn an_adapters_hello_is_written_as_a_hub_reads_it() {
     let hello = ProviderResponse::Hello(HelloReply {
@@ -207,7 +205,6 @@ fn an_adapters_hello_is_written_as_a_hub_reads_it() {
     );
 }
 
-/// A request with no fields reads with fields a newer hub added to it, as any request does.
 #[test]
 fn a_list_reads_with_fields_it_doesnt_know() {
     let call: ProviderCall = frame::decode(br#"{"id":4,"request":{"method":"list","newer":1}}"#).unwrap();
@@ -215,8 +212,6 @@ fn a_list_reads_with_fields_it_doesnt_know() {
     assert_eq!(call, ProviderCall { id: 4, request: ProviderRequest::List });
 }
 
-/// What an adapter leaves out of its capabilities it can't do, and an instance it lists without saying it's a base
-/// image isn't one.
 #[test]
 fn what_an_adapter_leaves_out_it_doesnt_have() {
     let capabilities: Capabilities = frame::decode(b"{}").unwrap();

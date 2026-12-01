@@ -25,9 +25,8 @@ impl PullRequestsSnapshot {
     }
 }
 
-/// When a pull request last had changes requested, and last left the merge queue, as a wait on it started, each by
-/// GitHub's own timestamp. Only one later than that ends the wait, so a review or a removal from before the wait
-/// started doesn't.
+/// As a wait on the pull request started, by GitHub's own timestamps. Only a later request for changes, or a later
+/// removal from the queue, ends the wait.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct WaitBaseline {
     pub number: PullRequestNumber,
@@ -35,7 +34,7 @@ pub struct WaitBaseline {
     pub left_queue_at_ms: Option<i64>,
 }
 
-/// A wait's scope and observations. While open the snapshot advances; ending freezes it in the same transaction.
+/// While the wait is open the snapshot advances, and ending it freezes the snapshot in the same transaction.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PullRequestWatch {
     pub requested: PullRequestSelection,
@@ -49,8 +48,8 @@ pub struct PullRequestWatch {
 }
 
 impl PullRequestWatch {
-    /// The pull requests it watches: those its last reading had in its scope, or those it was asked for where it has
-    /// none, as after an update emptied what an older hub kept, until it's read again.
+    /// Those its last read had in its scope, or those it was asked for where it has none, as after an update emptied
+    /// what an older hub kept.
     pub fn numbers(&self) -> Vec<PullRequestNumber> {
         if self.snapshot.pull_requests.is_empty() {
             self.requested.numbers().to_vec()

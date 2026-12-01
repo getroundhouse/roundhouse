@@ -1,4 +1,4 @@
-//! Where a hub keeps its files. Takes the environment as a function, to stay free of IO.
+//! Takes the environment as a function, to stay free of IO.
 
 use std::path::{Path, PathBuf};
 
@@ -18,54 +18,40 @@ pub const ENV_CODEX_BIN: &str = "ROUNDHOUSE_CODEX_BIN";
 pub const ENV_ANTIGRAVITY_BIN: &str = "ROUNDHOUSE_ANTIGRAVITY_BIN";
 pub const ENV_LOG: &str = "ROUNDHOUSE_LOG";
 
-/// The binary that runs as a hub or a worker. It gives this name in `--version` too.
 pub const DAEMON_NAME: &str = "roundhoused";
 
-/// What a stamped build's copy of the daemon is called, and so what its hub and the workers that hub starts are called
-/// wherever a process is named for its file. `docs/decisions/hub-runs-from-its-own-copy.md` says why it's a plain file.
+/// Also what a stamped build's hub and its workers are called wherever a process is named for its file.
 pub(crate) const HUB_COPY_NAME: &str = "Roundhouse Hub";
 
-/// The directory in the data directory where the hub keeps the token of each login it holds for an agent's account,
-/// as [`Paths::logins_dir`].
 pub const LOGINS_DIR: &str = "logins";
 
-/// The directory in the data directory where the hub keeps the token of each login it holds for a GitHub account, apart
-/// from agents' logins, so tidying one kind's files never removes another's.
+/// Apart from agents' logins, so tidying one kind's files never removes another's.
 pub const GITHUB_LOGINS_DIR: &str = "github-logins";
 
-/// The directory in the data directory where the hub keeps what each tool server of its own knows the person by, such as
-/// a key, apart from every login, for the same reason.
+/// Apart from every login, for the same reason.
 pub const TOOL_SERVERS_DIR: &str = "tool-servers";
 
-/// What a worker locks in its state directory while it serves the instance, so the instance has one worker at a time.
+/// So an instance has one worker at a time.
 pub const WORKER_LOCK_FILE: &str = "worker.lock";
-/// Where a worker records itself in its state directory, so its provider can tell whether one runs there.
 pub const WORKER_RECORD_FILE: &str = "worker.pid";
-/// The folder in a worker's state directory where it records each process it runs that would outlive it, such as an
-/// agent, or a terminal's shell and the job it runs in front, beside that run's other files, such as the one that tells
-/// the agent's CLI where the worker's tools are. Everything in it is a run's, so the provider stops what's recorded and
-/// removes all of it after a killed worker.
+/// Where a worker records each process it runs that would outlive it, beside that run's other files. Everything in it
+/// is a run's, so the provider stops what's recorded and removes all of it after a killed worker.
 pub const AGENTS_DIR: &str = "agents";
-/// Where a local worker of an earlier build, which outlived its hub by listening rather than dialing, listens for it, in
-/// its state directory. That worker ran in that directory, and what connects to it names the socket relative to it,
-/// since the whole path can be longer than a socket's may be, which is 103 bytes on macOS. It goes at the next break of
-/// the worker protocol, as `docs/decisions/hub-speaks-previous-version.md` says.
+/// Where a local worker of an earlier build, which listened rather than dialed, listens. It's named relative to the
+/// state directory, since the whole path can be longer than a socket's may be. It goes at the next break of the worker
+/// protocol, as `docs/decisions/hub-speaks-previous-version.md` says.
 pub const WORKER_SOCKET_FILE: &str = "worker.sock";
-/// The key of the hub's endpoint that the workers on its own machine dial, on loopback, and the port it keeps, in its
-/// data directory.
+/// The key and port of the hub's loopback endpoint, which the workers on its own machine dial.
 pub const LOOPBACK_WORKER_ENDPOINT_FILE: &str = "loopback-worker-endpoint.json";
-/// Where that endpoint is now, which the hub writes each time it binds it, so a local worker whose dial fails finds a
-/// hub that came back on another port. Apart from the key's file, since it's what a worker reads, and holds no secret.
+/// Written each time the hub binds it, so a local worker whose dial fails finds a hub that came back on another port.
+/// Apart from the key's file, since a worker reads it, and it holds no secret.
 pub const LOOPBACK_WORKER_ADDRESS_FILE: &str = "loopback-worker-address.json";
-/// The public keys of the clients on the hub's machine that the hub admits when they dial its loopback endpoint, one on
-/// each line, in its data directory. A client adds its own, so the hub admits only clients of the user who can write
-/// there, as SSH's `authorized_keys` does.
+/// One public key a line. A client adds its own, so the hub admits only clients of the user who can write there, as
+/// SSH's `authorized_keys` does.
 pub const AUTHORIZED_CLIENTS_FILE: &str = "authorized-clients";
-/// The same of its endpoint on its relays, which the workers on other machines dial.
+/// As [`LOOPBACK_WORKER_ENDPOINT_FILE`], for the endpoint on its relays, which other machines' workers dial.
 pub const WORKER_ENDPOINT_FILE: &str = "worker-endpoint.json";
 
-/// The log of the instance's worker in `worker_logs_dir`, which is [`Paths::worker_logs_dir`]: what it writes to
-/// stderr when the hub reaches it by a command, and what it writes with `--log` when the local provider starts it.
 pub fn worker_log(worker_logs_dir: &Path, instance_id: &crate::model::InstanceId) -> PathBuf {
     worker_logs_dir.join(format!("{instance_id}.log"))
 }
@@ -73,17 +59,15 @@ pub fn worker_log(worker_logs_dir: &Path, instance_id: &crate::model::InstanceId
 /// Longer than any ID a client or worker makes, which is a UUID.
 const MAX_FILE_NAME_ID_CHARS: usize = 64;
 
-/// Whether an ID can name a file, as an attachment's does, and a terminal's its process records: only lowercase
-/// letters, digits, `-` and `_`, which a UUID is, so no ID can climb out of the directory, and no two name one file on a
-/// disk that ignores case, as a Mac's does. It lets through a name Windows keeps for a device, such as `nul`, so a file
-/// named by an ID alone can be one there.
+/// Only lowercase letters, digits, `-` and `_`, so no ID can climb out of the directory, and no two name one file on a
+/// disk that ignores case. It lets through a name Windows keeps for a device, such as `nul`, so a file named by an ID
+/// alone can be one there.
 pub fn can_name_a_file(id: &str) -> bool {
     let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
     !id.is_empty() && id.len() <= MAX_FILE_NAME_ID_CHARS && id.chars().all(allowed)
 }
 
-/// `id`, if it can name a file, as [`can_name_a_file`] says, and otherwise a refusal, saying it's `whose` ID, such as
-/// "a terminal's".
+/// `whose` is such as "a terminal's".
 pub fn file_name_id<'a>(whose: &str, id: &'a str) -> Result<&'a str, ApiError> {
     if can_name_a_file(id) {
         return Ok(id);
@@ -92,27 +76,24 @@ pub fn file_name_id<'a>(whose: &str, id: &'a str) -> Result<&'a str, ApiError> {
     Err(ApiError::new(ErrorCode::InvalidRequest, why))
 }
 
-/// What the daemon of `version` prints for `--version`, by which whatever is about to run it checks it's that build. A
-/// hub updating to a newer release reads it from that release, so every release has to print it the same way.
+/// A hub updating to a newer release checks it's that build by this line, so every release has to print it the same
+/// way.
 pub fn daemon_version_line(version: &str) -> String {
     format!("{DAEMON_NAME} {version}")
 }
 
-/// The daemon's file.
 pub fn daemon_file() -> String {
     program_file(DAEMON_NAME)
 }
 
-/// A program's file, which on Windows has the extension a program there needs.
 pub(crate) fn program_file(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
-/// The variable that names the user's home directory.
 pub const HOME_VAR: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 
-/// Which hub this is, and what it runs. Nothing a worker starts in a workspace gets these, because the code there can
-/// be another build of Roundhouse, and its commands would otherwise reach this hub.
+/// Nothing a worker starts in a workspace gets these, because the code there can be another build of Roundhouse, and
+/// its commands would otherwise reach this hub.
 pub const HUB_ONLY_ENV: [&str; 9] = [
     ENV_HOME,
     ENV_WORKSPACES,
@@ -149,16 +130,12 @@ pub struct Paths {
     /// The keys of the clients on this machine the hub admits over iroh, as [`AUTHORIZED_CLIENTS_FILE`] says.
     pub authorized_clients: PathBuf,
     pub log: PathBuf,
-    /// What the desktop app logs.
     pub app_log: PathBuf,
     pub instances_dir: PathBuf,
-    /// Where the local provider's workers keep their clones of the repositories they're told of by their address, one
-    /// for each address, which every one of them shares, and which outlives any instance. The hub only names it to its
-    /// workers, since a clone is theirs.
+    /// Shared by every local worker, and outlives any instance. The hub only names it to its workers, since a clone is
+    /// theirs.
     pub clones_dir: PathBuf,
-    /// What each workspace's worker writes to stderr, a file per instance, whichever provider runs it.
     pub worker_logs_dir: PathBuf,
-    /// The token of each login the hub holds for an agent's account, a file each, out of the database.
     pub logins_dir: PathBuf,
     /// The providers this hub runs workspaces on, besides the local one. *Not built:* naming them in the hub's settings.
     pub providers: PathBuf,
@@ -263,11 +240,9 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(OFFSET, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(PRIME))
 }
 
-/// The optional `ip:port` or port for connections from paired devices.
 pub const ENV_LISTEN: &str = "ROUNDHOUSE_LISTEN";
 
-/// The optional relays the hub's endpoint for other machines' workers uses, as comma-separated URLs, which `dialing`
-/// reads, in place of Roundhouse's own.
+/// Comma-separated URLs, in place of Roundhouse's own relays.
 pub const ENV_RELAYS: &str = "ROUNDHOUSE_RELAYS";
 pub fn listen_address(env: impl Fn(&str) -> Option<String>) -> Result<std::net::SocketAddr, String> {
     let port = if cfg!(debug_assertions) { 7868 } else { 7867 };
@@ -284,7 +259,6 @@ mod tests {
         move |name| vars.iter().find(|(k, _)| *k == name).map(|(_, v)| v.to_string())
     }
 
-    /// A whole path on the platform the test runs on.
     fn whole(path: &str) -> String {
         if cfg!(windows) { format!("C:{path}") } else { path.to_string() }
     }
@@ -348,7 +322,6 @@ mod tests {
 
     #[test]
     fn the_hash_is_fnv1a() {
-        // The reference values for it.
         assert_eq!(fnv1a(b""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(fnv1a(b"a"), 0xaf63_dc4c_8601_ec8c);
         assert_eq!(fnv1a(b"foobar"), 0x8594_4171_f739_67e8);
