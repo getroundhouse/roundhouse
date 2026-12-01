@@ -27,7 +27,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/standards/who-decides.md` | Which decisions are the owner's, how an owner doc changes, and how to propose a change to one |
 | `docs/standards/issues.md` | How an issue is written, labelled, scheduled and linked to others |
 | `docs/standards/writing.md` | How to word what a person reads: docs, issues, pull requests, commit messages and comments |
-| `docs/standards/comments.md` | What a comment in code says, and what goes in the PR instead |
+| `docs/standards/comments.md` | When code needs a comment, how short to keep it, and what goes in the PR instead |
 | `docs/standards/rust.md` | How Rust is written, whatever the crate |
 | `docs/standards/platforms.md` | How code is written so that it runs on macOS, Windows and Linux |
 | `docs/standards/gpui.md` | How code that uses GPUI is written |

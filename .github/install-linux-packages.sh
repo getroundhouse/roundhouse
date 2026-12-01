@@ -1,19 +1,12 @@
 #!/usr/bin/env bash
-# Installs the packages in $LINUX_PACKAGES on one of ci.yml's Ubuntu runners, GitHub's or RunsOn's.
-#
-# The runners fetch packages from Canonical's mirrors. When those can't be reached, every job that builds fails before
-# it starts, as on 2026-11-11, when the runners couldn't resolve *.ubuntu.com for hours
-# (actions/runner-images#15296). So if fetching the package lists from them fails, they come from mirrors that others
-# run instead. apt checks every list against Ubuntu's signing key, whichever mirror serves it, so a mirror can't change
-# what's installed.
+# Installs $LINUX_PACKAGES on an Ubuntu runner, from mirrors others run when Canonical's can't be reached, which can last
+# hours. apt checks every list against Ubuntu's signing key, so a mirror can't change what's installed.
 set -euo pipefail
 
-# Tried in this order, the fastest first. Since 26.04, arm64 is in the same archive as amd64, so each serves both.
-# Each had 26.04's arm64 packages on 2026-11-11.
+# The fastest first. Since 26.04, arm64 is in the same archive as amd64, so each serves both.
 fallbacks=(http://mirrors.ocf.berkeley.edu/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/ https://mirrors.mit.edu/ubuntu/)
 
-# Without `--error-on=any`, a list that can't be fetched is only a warning, and the install goes on to the mirror that
-# can't be reached. Fetching them all takes seconds, so the first try gives up after a minute.
+# Without `--error-on=any`, a list that can't be fetched is only a warning.
 update() { sudo timeout "$1" apt-get update -qq --error-on=any; }
 
 if ! update 60; then

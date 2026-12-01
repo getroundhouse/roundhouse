@@ -1,8 +1,7 @@
-//! Where the hub's loopback endpoint is now, which the hub writes to a file in its data directory each time it binds
-//! that endpoint, apart from the file that holds its secret key. A local worker reads it once a dial has failed, so it
-//! finds a hub that came back on another port, as the owner decided on 2026-11-27: other hubs on the machine draw from
-//! the same ports, and a local worker has no relay to fall back on. The file says where the hub is, not who it is, so a
-//! worker dials what it names only if it's the key its ticket names, as [`WorkerEndpoint::moved_to`] says.
+//! Where the hub's loopback endpoint is now, which the hub writes each time it binds it. A local worker reads it after a
+//! failed dial, to find a hub that came back on another port, since other hubs on the machine draw from the same ports.
+//! It says where the hub is, not who, so a worker dials it only if it's the key its ticket names, as
+//! [`WorkerEndpoint::moved_to`] says.
 //!
 //! [`WorkerEndpoint::moved_to`]: crate::WorkerEndpoint::moved_to
 

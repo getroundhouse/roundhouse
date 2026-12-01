@@ -1,10 +1,7 @@
-//! The item in Windows' system tray: the app's icon in the notification area, which `Shell_NotifyIconW` puts there,
-//! with a hidden window of the app's own, which Windows tells what's done with the icon. A click on the icon, or Enter
-//! on it, brings the window back, as Open Roundhouse does, and a right click, or the menu key, opens the menu, as the
-//! owner decided on 2026-11-28, as Windows apps have it. Windows' menu can't change once it's open, so it opens once
-//! this machine's hub's status has been read, as the item is told, or after [`READING_MS`]. Windows opens a second copy
-//! of an app that's running, so the item's window is named for the hub's data directory, and a second copy on it has
-//! this one bring its window back, in its place.
+//! The app's icon in Windows' notification area, with a hidden window Windows tells what's done with the icon. Windows'
+//! menu can't change once it's open, so it opens once this machine's hub's status has been read, or after
+//! [`READING_MS`]. Windows opens a second copy of an app that's running, so the window is named for the hub's data
+//! directory, and a second copy on it has this one bring its window back, in its place.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
