@@ -7,6 +7,7 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod composer_tray;
+pub mod dictation_model;
 pub mod dictation_status;
 mod model_lookup;
 mod model_picker;
