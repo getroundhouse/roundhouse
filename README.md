@@ -154,7 +154,7 @@ What's left is on GitHub: [issues](https://github.com/getroundhouse/roundhouse/i
 It needs Rust, through [rustup](https://rustup.rs), which installs the version `rust-toolchain.toml` pins, and [Zig](https://ziglang.org/download/) 0.17 on the PATH, which builds Ghostty's terminal core. Building for x86 needs [nasm](https://www.nasm.us) on the PATH too, which assembles the video decoder's fast paths. On a Mac, `brew install zig nasm` has both.
 
 ```sh
-cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, with your changes
+cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, and the hub it starts, with your changes
 cargo test                 # The backend, with a fake agent. Runs on Linux too
 cargo test --workspace     # Also the transcript and the desktop app's UI tests
 ```
