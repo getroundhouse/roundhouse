@@ -12,11 +12,7 @@ testing = ["github/testing", "process/testing", "protocol/testing", "tool-sign-i
 
 [dependencies]
 base64.workspace = true
-rcgen.workspace = true
 ring.workspace = true
-socket2.workspace = true
-tokio-rustls.workspace = true
-webpki.workspace = true
 async-trait.workspace = true
 fastrand.workspace = true
 fetching.workspace = true
@@ -44,6 +40,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 client-core = { workspace = true, features = ["testing"] }
+client-dial.workspace = true
 fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
 # For the relay a test runs on its own machine, which a device pairs and dials through.
@@ -66,4 +63,4 @@ workspace = true
 libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_System_WindowsProgramming"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_WindowsProgramming"] }

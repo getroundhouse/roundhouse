@@ -33,7 +33,10 @@ pub(crate) enum Waiting {
 }
 
 impl Codes {
+    /// Makes a code that works until `life` has passed, and lets go of those that have expired, which every question of
+    /// a code already answers as if they had.
     pub(crate) fn add(&mut self, code: PairingCode, now: Instant, life: Duration) -> Instant {
+        self.codes.retain(|_, code| now < code.expires_at);
         let expires_at = now + life;
         self.codes.insert(code, Code { expires_at, state: State::Live });
         expires_at
@@ -68,22 +71,14 @@ impl Codes {
 
     pub(crate) fn waiting(&self, code: &PairingCode, now: Instant) -> Waiting {
         match self.codes.get(code) {
-            Some(Code { state: State::Paired(device), .. }) => Waiting::Paired(device.clone()),
+            Some(Code { expires_at, state: State::Paired(device) }) if now < *expires_at => {
+                Waiting::Paired(device.clone())
+            }
             Some(Code { expires_at, state: State::Live | State::Claimed }) if now < *expires_at => {
                 Waiting::Until(*expires_at)
             }
             Some(_) | None => Waiting::Gone,
         }
-    }
-
-    /// One being paired counts until it expires, so the hub doesn't stop listening before the device it's pairing is
-    /// saved.
-    pub(crate) fn any_open(&self, now: Instant) -> bool {
-        self.codes.values().any(|code| now < code.expires_at && !matches!(code.state, State::Paired(_)))
-    }
-
-    pub(crate) fn forget_expired(&mut self, now: Instant) {
-        self.codes.retain(|_, code| now < code.expires_at);
     }
 }
 
@@ -129,8 +124,6 @@ mod tests {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
         let expires_at = codes.add(code.clone(), now, LIFE);
 
-        assert!(codes.any_open(expires_at.checked_sub(Duration::from_millis(1)).unwrap()));
-        assert!(!codes.any_open(expires_at));
         assert!(!codes.claim(&code, expires_at));
         assert_eq!(codes.waiting(&code, expires_at), Waiting::Gone);
     }
@@ -146,8 +139,9 @@ mod tests {
         codes.paired(&code, phone());
 
         assert_eq!(codes.waiting(&code, now), Waiting::Paired(phone()));
-        assert!(!codes.any_open(now), "a paired code keeps nothing listening");
-        codes.forget_expired(expires_at);
         assert_eq!(codes.waiting(&code, expires_at), Waiting::Gone);
+        assert_eq!(codes.codes.len(), 1);
+        codes.add(PairingCode::from("next"), expires_at, LIFE);
+        assert_eq!(codes.codes.len(), 1, "the expired code was let go of as the next was made");
     }
 }

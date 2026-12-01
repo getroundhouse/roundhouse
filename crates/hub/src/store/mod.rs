@@ -96,4 +96,3 @@ use database::{
 pub use migrated::give_a_migrated_database;
 
 mod devices;
-pub(crate) use devices::TokenHash;

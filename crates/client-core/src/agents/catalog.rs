@@ -14,12 +14,7 @@ impl Agents {
         match connection.agent_list() {
             Ok(described) => Ok(Agents { described }),
             Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => Ok(Agents::default()),
-            Err(
-                e @ (ClientError::Io(_)
-                | ClientError::Disconnected
-                | ClientError::FingerprintMismatch { .. }
-                | ClientError::Unreachable { .. }),
-            ) => Err(e),
+            Err(e @ (ClientError::Io(_) | ClientError::Disconnected)) => Err(e),
         }
     }
 

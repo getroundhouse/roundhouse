@@ -132,13 +132,8 @@ impl Keeper {
             }
             let Some(pending) = self.pending.remove(&key) else { continue };
             let answer = self.send(&pending);
-            let gone = matches!(
-                answer,
-                Err(ClientError::Io(_)
-                    | ClientError::Disconnected
-                    | ClientError::FingerprintMismatch { .. }
-                    | ClientError::Unreachable { .. })
-            );
+            let gone = matches!(answer, Err(ClientError::Io(_) | ClientError::Disconnected));
+            // For the next connection.
             if gone {
                 self.pending.insert(key, pending);
                 self.stalled = true;
@@ -189,12 +184,7 @@ impl Keeper {
                 Ok(()) | Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => {
                     self.reached(&key, None);
                 }
-                Err(
-                    ClientError::Io(_)
-                    | ClientError::Disconnected
-                    | ClientError::FingerprintMismatch { .. }
-                    | ClientError::Unreachable { .. },
-                ) => {
+                Err(ClientError::Io(_) | ClientError::Disconnected) => {
                     self.adding.push_front((to, file));
                     self.stalled = true;
                 }
@@ -231,12 +221,7 @@ impl Keeper {
             match removed {
                 // Let go of, or the hub keeps it, such as for a prompt that carries it.
                 Ok(()) | Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => {}
-                Err(
-                    ClientError::Io(_)
-                    | ClientError::Disconnected
-                    | ClientError::FingerprintMismatch { .. }
-                    | ClientError::Unreachable { .. },
-                ) => {
+                Err(ClientError::Io(_) | ClientError::Disconnected) => {
                     left.push((from, file));
                     self.stalled = true;
                 }

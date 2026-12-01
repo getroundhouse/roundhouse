@@ -33,8 +33,8 @@ impl Hub {
     }
 }
 
-/// Over iroh and never the socket, so it works only where the hub serves clients over iroh. The client lists its key
-/// under the name of the process it's in, `cli` or `desktop`, whatever the introduction names.
+/// Over iroh and never the socket, so it works only where the hub serves clients over iroh. The client lists its key under
+/// the name of the process it's in, `cli` or `desktop`, whatever the introduction names.
 pub fn connect_dialed(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
     let introduction = introduction.into();
     let connection = Connection::over(transport(paths)?)?;

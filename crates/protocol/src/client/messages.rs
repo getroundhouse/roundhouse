@@ -62,7 +62,6 @@ pub struct ClientFrame {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum ClientResponse {
-    Paired(super::devices::Paired),
     Devices(super::devices::Devices),
     Pairing(crate::pairing::Pairing),
     Device(crate::pairing::Device),

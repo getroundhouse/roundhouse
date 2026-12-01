@@ -135,7 +135,7 @@ impl AppView {
             self.linking(),
             Linking::Ready
                 | Linking::Connecting
-                | Linking::Failed(ConnectionFailure::Unreachable { .. })
+                | Linking::Failed(ConnectionFailure::Unreachable)
                 | Linking::Stopped(_)
         );
         self.selected().filter(|_| drawn).and_then(|id| self.panes.get(id).cloned())

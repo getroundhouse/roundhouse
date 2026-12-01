@@ -12,10 +12,6 @@ mod admit;
 mod counted;
 mod dispatch;
 mod hello;
-mod local_only;
-mod network;
-mod unsent;
-pub(crate) use network::accept_devices;
 
 #[cfg(test)]
 mod tests;
