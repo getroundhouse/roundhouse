@@ -29,7 +29,7 @@ impl ChatView {
     pub(crate) fn set_app_in_front(&mut self, in_front: bool, cx: &mut Context<Self>) {
         if self.read.app_in_front != in_front {
             self.read.app_in_front = in_front;
-            self.read_showing(cx);
+            self.showing_changed(cx);
         }
     }
 
@@ -41,9 +41,16 @@ impl ChatView {
         }
     }
 
+    /// For after anything that changes which chat shows, what it holds, what's over it, or whether the app's in
+    /// front: the chat showing is read, and the composer can be dictated into only while it shows.
+    pub(super) fn showing_changed(&mut self, cx: &mut Context<Self>) {
+        self.read_showing(cx);
+        self.dictation_follows_the_composer(cx);
+    }
+
     /// Marks the chat showing read, when it's being read with a reply that has just come, or that it hadn't been read
-    /// with yet. For after anything that changes which chat shows, what it holds, or whether it's in front.
-    pub(super) fn read_showing(&mut self, cx: &mut Context<Self>) {
+    /// with yet.
+    fn read_showing(&mut self, cx: &mut Context<Self>) {
         let in_front = self.read.app_in_front && !self.over.in_front();
         let showing = self.shown.as_ref().filter(|_| in_front).map(|shown| shown.session.clone());
         // Without a hub nothing is read, and a chat gone from in front meanwhile is read again once it's back.

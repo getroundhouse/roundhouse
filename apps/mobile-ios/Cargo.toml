@@ -15,7 +15,7 @@ name = "mobile"
 path = "src/lib.rs"
 
 [features]
-testing = ["client-core/testing", "transcript/testing", "dictation/testing"]
+testing = ["client-core/testing", "transcript/testing", "dictation/testing", "dictation-ui/testing"]
 
 [dependencies]
 anyhow.workspace = true
@@ -25,6 +25,8 @@ transcript.workspace = true
 client-ui.workspace = true
 # Dictation's model, which hears the person on the phone, and the language it hears, kept in Settings.
 dictation.workspace = true
+# Dictating into the composer, as the desktop's does.
+dictation-ui.workspace = true
 gpui-kit.workspace = true
 look.workspace = true
 flume.workspace = true
@@ -45,6 +47,7 @@ block2.workspace = true
 
 [dev-dependencies]
 dictation = { workspace = true, features = ["testing"] }
+fetching = { workspace = true, features = ["testing"] }
 models.workspace = true
 client-core = { workspace = true, features = ["testing"] }
 mobile-ios = { workspace = true, features = ["testing"] }

@@ -120,7 +120,7 @@ impl ChatView {
             self.over = Over::Behind(Screen::Subagent(SubagentScreen { subagent, title, transcript, _events: events }));
         }
         self.over.bring_in_front();
-        self.read_showing(cx);
+        self.showing_changed(cx);
         cx.notify();
     }
 
@@ -141,7 +141,7 @@ impl ChatView {
             self.over = Over::Behind(Screen::Proposal(ProposalScreen { view, _answers: answers }));
         }
         self.over.bring_in_front();
-        self.read_showing(cx);
+        self.showing_changed(cx);
         cx.notify();
     }
 
@@ -175,7 +175,7 @@ impl ChatView {
         let Over::InFront(screen) = &self.over else { return None };
         let back = chrome::back().on_click(cx.listener(|chat, _, _, cx| {
             chat.over.put_behind();
-            chat.read_showing(cx);
+            chat.showing_changed(cx);
             cx.notify();
         }));
         let (title, under, body) = match screen {

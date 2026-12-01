@@ -50,8 +50,8 @@ pub(crate) fn connection(state: &LinkState) -> SharedString {
 }
 
 /// What went wrong, across the screen under its bar.
-pub(crate) fn error(error: SharedString) -> AnyElement {
-    look::banner(look::BannerKind::Error).id("error").child(error).into_any_element()
+pub(crate) fn error(error: SharedString) -> look::Banner {
+    look::banner(look::BannerKind::Error).id("error").child(error)
 }
 
 /// A screen with nothing to show: what's missing, and what to do.

@@ -29,7 +29,7 @@ mod view;
 
 pub use about::{About, Within};
 pub use controls::{CANCEL, STOP};
-pub use dictating::NOTHING_HEARD;
+pub use dictating::{NOTHING_HEARD, allow_the_microphone};
 pub use dictation::{Hint, Hints};
 #[cfg(any(test, feature = "testing"))]
 pub use elsewhere::{

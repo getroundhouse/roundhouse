@@ -31,8 +31,8 @@ struct Following {
     network: Arc<dyn Network>,
     /// The app is in front, rather than in the background, where iOS soon suspends it.
     in_front: bool,
-    /// The person said to download the model on mobile data, which holds until dictation is off.
-    on_mobile_data: bool,
+    /// What the person said of downloading the model on mobile data.
+    mobile_data: MobileData,
     /// Dictation is on, and its model isn't here, but the phone is on mobile data, so it waits for Wi-Fi.
     waiting: bool,
     /// Why the model couldn't be deleted, until it's tried again.
@@ -43,6 +43,17 @@ struct Following {
 
 impl Global for Following {}
 
+/// What the person said of downloading the model on mobile data.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MobileData {
+    /// Nothing, so it waits for Wi-Fi.
+    NotSaid,
+    /// It's asked, over the screen, since dictation was just turned on.
+    Asking,
+    /// To download it, which holds until dictation is off.
+    Download,
+}
+
 /// Has dictation follow the person's choice, with the model kept in `data_dir`, downloading it only while `network`
 /// isn't mobile data, unless they say to. Once, as the app starts.
 pub fn start(data_dir: &Path, network: Arc<dyn Network>, cx: &mut App) {
@@ -51,7 +62,10 @@ pub fn start(data_dir: &Path, network: Arc<dyn Network>, cx: &mut App) {
 }
 
 fn begin(model: Model, audio: AudioIn, network: Arc<dyn Network>, cx: &mut App) {
+    // A recording of the model held before can't go on with this one.
+    dictation_ui::unavailable(cx);
     dictation_model::hold(model, audio, HERE, cx);
+    dictation_ui::install(source(), cx);
     let changed = network.changed();
     let on_another_network = cx.spawn(async move |cx: &mut AsyncApp| {
         while changed.recv_async().await.is_ok() {
@@ -62,7 +76,7 @@ fn begin(model: Model, audio: AudioIn, network: Arc<dyn Network>, cx: &mut App) 
     let following = Following {
         network,
         in_front: true,
-        on_mobile_data: false,
+        mobile_data: MobileData::NotSaid,
         waiting: false,
         not_deleted: None,
         _choice: choice,
@@ -70,6 +84,27 @@ fn begin(model: Model, audio: AudioIn, network: Arc<dyn Network>, cx: &mut App) 
     };
     cx.set_global(following);
     follow(cx);
+}
+
+/// What the composer dictates with: the phone's model, as it stands, in the language chosen. The phone keeps nothing
+/// of what's dictated, so there's nothing to keep or say was sent, and iOS quiets what's playing itself, as the
+/// recording's audio session asks, so there's no quieting to choose.
+fn source() -> dictation_ui::Source {
+    dictation_ui::Source {
+        ready: |cx| dictating(cx).model.is_ready(),
+        record,
+        uses_microphone: |cx| dictating(cx).audio == AudioIn::Microphone,
+        quiets: |_, _| false,
+        keep: |_, _| {},
+        sent: |_, _| {},
+    }
+}
+
+/// Starts a recording biased toward `hints`, in the language chosen, once the model is ready.
+fn record(hints: dictation::Hints, cx: &App) -> Option<dictation_ui::Listening> {
+    let dictation_model::Dictating { model, audio, .. } = dictating(cx);
+    let (recording, updates) = model.record(*audio, hints, settings::get(cx).dictation_language)?;
+    Some(dictation_ui::Listening { recording, updates, taken: None })
 }
 
 /// Whether the app holds dictation, which a phone running the app holds once it starts, and a test only once it says.
@@ -83,14 +118,21 @@ fn follow(cx: &mut App) {
     let on = settings::get(cx).dictation == Choice::On;
     let model = dictating(cx).model.clone();
     let following = cx.global_mut::<Following>();
-    following.on_mobile_data &= on;
+    if !on {
+        following.mobile_data = MobileData::NotSaid;
+    }
     let wanted = on && following.in_front;
     let needs_downloading = wanted && model.runs_here() && !model.files().is_here(model.dir());
-    let waiting = needs_downloading && following.network.on_mobile_data() && !following.on_mobile_data;
+    let allowed = following.mobile_data == MobileData::Download;
+    let waiting = needs_downloading && following.network.on_mobile_data() && !allowed;
     following.waiting = waiting;
     if wanted && !waiting {
         model.turn_on();
     } else {
+        // What's being dictated ends first, as the model it's heard with goes.
+        if !matches!(model.readiness(), dictation::Readiness::Off) {
+            dictation_ui::unavailable(cx);
+        }
         model.turn_off();
     }
     // What shows whether it's waiting draws again, as what shows the model does once the model changes.
@@ -106,18 +148,43 @@ pub(crate) fn in_front(in_front: bool, cx: &mut App) {
     follow(cx);
 }
 
+/// Turns dictation on, or off, or has it ask first, as the person chose, in Settings or with Turn on or Hide the
+/// microphone. On asks first whether to download the model on mobile data, when it would, and is on, waiting for
+/// Wi-Fi, until they answer.
+pub(crate) fn choose(choice: Choice, cx: &mut App) {
+    settings::change(cx, |chosen| chosen.dictation = choice);
+    if choice == Choice::On && would_wait_for_wifi(cx) {
+        cx.update_global::<Following, _>(|following, _| following.mobile_data = MobileData::Asking);
+    }
+}
+
+/// Whether to download the model on mobile data is asked, over whatever screen is in front.
+pub(crate) fn asking(cx: &App) -> bool {
+    cx.try_global::<Following>().is_some_and(|following| following.mobile_data == MobileData::Asking)
+}
+
+/// The person's answer to whether to download the model on mobile data: now, or wait for Wi-Fi, which putting the
+/// question away is too.
+pub(crate) fn answer(download_now: bool, cx: &mut App) {
+    if download_now {
+        download_on_mobile_data(cx);
+    } else {
+        cx.update_global::<Following, _>(|following, _| following.mobile_data = MobileData::NotSaid);
+    }
+}
+
 /// Whether turning dictation on now would wait for Wi-Fi, which the app asks about first. A phone that can't run the
 /// model never downloads it.
-pub(crate) fn would_wait_for_wifi(cx: &App) -> bool {
+fn would_wait_for_wifi(cx: &App) -> bool {
     let Some(following) = cx.try_global::<Following>() else { return false };
     let model = &dictating(cx).model;
     let needs_downloading = model.runs_here() && !model.files().is_here(model.dir());
-    needs_downloading && following.network.on_mobile_data() && !following.on_mobile_data
+    needs_downloading && following.network.on_mobile_data() && following.mobile_data != MobileData::Download
 }
 
 /// Downloads the model now, on mobile data, as the person said to.
-pub(crate) fn download_on_mobile_data(cx: &mut App) {
-    cx.global_mut::<Following>().on_mobile_data = true;
+fn download_on_mobile_data(cx: &mut App) {
+    cx.global_mut::<Following>().mobile_data = MobileData::Download;
     follow(cx);
 }
 
