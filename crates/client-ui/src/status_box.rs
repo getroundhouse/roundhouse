@@ -1,6 +1,6 @@
 //! A box that says how something stands, with an icon, a line of words, how far it has got, and what can be done
-//! about it, as a button. Settings draws one under a setting, and the composer's microphone opens one. It's a status,
-//! so a screen reader says it as it changes.
+//! about it, as a button, such as the one under a setting, or the one the microphone opens while dictation isn't
+//! ready. It's a status, so a screen reader says it as it changes.
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::progress::Progress;
@@ -12,23 +12,23 @@ use gpui_kit::{
 use look::{IconSizing as _, Shaped as _, Typeset as _};
 
 /// How something stands, to be drawn as a box.
-pub(crate) struct StatusBox {
+pub struct StatusBox {
     /// The box's, for tests and a screen reader to find it by.
-    pub(crate) id: &'static str,
-    pub(crate) icon: Lucide,
-    pub(crate) tone: Tone,
+    pub id: &'static str,
+    pub icon: Lucide,
+    pub tone: Tone,
     /// Said first, in the text's colour, such as "Ready.".
-    pub(crate) lead: Option<SharedString>,
+    pub lead: Option<SharedString>,
     /// The rest, quieter.
-    pub(crate) detail: SharedString,
+    pub detail: SharedString,
     /// How far it has got, from 0 to 1, as a bar under the words.
-    pub(crate) progress: Option<f32>,
-    pub(crate) action: Option<Action>,
+    pub progress: Option<f32>,
+    pub action: Option<Action>,
 }
 
 /// What the icon's colour says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Tone {
+pub enum Tone {
     /// Ready, or done.
     Done,
     /// Under way.
@@ -40,13 +40,13 @@ pub(crate) enum Tone {
 }
 
 /// A button in the box.
-pub(crate) struct Action {
+pub struct Action {
     /// The button's, for tests to find it by.
-    pub(crate) id: &'static str,
-    pub(crate) label: &'static str,
+    pub id: &'static str,
+    pub label: &'static str,
     /// It can't be pressed just now.
-    pub(crate) off: bool,
-    pub(crate) act: fn(&mut App),
+    pub off: bool,
+    pub act: fn(&mut App),
 }
 
 impl StatusBox {
@@ -59,7 +59,7 @@ impl StatusBox {
         }
     }
 
-    pub(crate) fn draw(self, cx: &App) -> AnyElement {
+    pub fn draw(self, cx: &App) -> AnyElement {
         let colors = look::colors(cx);
         let icon_color = match self.tone {
             Tone::Done => colors.done,

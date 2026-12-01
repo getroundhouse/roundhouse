@@ -4,7 +4,7 @@
 use gpui_kit::{App, AsyncApp};
 
 use super::readiness::{dictating, follow_the_choice};
-use crate::settings::Choice;
+use client_core::this_device::Choice;
 
 /// Deletes every revision of the model's files, turning dictation off first if it's on, as `dictation::Model::delete`
 /// says. If they can't all be deleted, the person is told why.

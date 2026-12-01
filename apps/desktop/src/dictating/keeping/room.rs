@@ -7,7 +7,7 @@ use gpui_kit::{App, AppContext as _};
 
 use super::kept::Recordings;
 use crate::asking::Question;
-use crate::status_box::{Action, StatusBox, Tone};
+use client_ui::{Action, StatusBox, Tone};
 
 /// The box's, and its button's, for tests and a screen reader to find them by.
 pub const STATUS: &str = "recordings-status";
@@ -34,7 +34,7 @@ fn room(bytes: u64) -> String {
     if bytes < 999_500_000 {
         return format!("{} MB", (bytes.max(1) + 500_000).max(1_000_000) / 1_000_000);
     }
-    format!("{} GB", crate::dictating::gigabytes(bytes))
+    format!("{} GB", client_ui::dictation_status::gigabytes(bytes))
 }
 
 /// Deletes them once the person says so, since they can't be had back.

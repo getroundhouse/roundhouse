@@ -18,7 +18,8 @@ use look::Region;
 use protocol::model::SessionId;
 
 use super::WorkspacePane;
-use crate::settings::{Choice, change};
+use crate::settings::change;
+use client_core::this_device::Choice;
 
 /// The card's buttons, for tests to find them by.
 pub const CONVERSATION_TURN_ON: &str = "conversation-turn-on";
@@ -164,7 +165,7 @@ fn row(part: Part, readiness: &Readiness, cx: &App) -> AnyElement {
         Readiness::NotOn => (Lucide::CircleDashed, colors.text_faint),
     };
     let size = match part {
-        Part::Dictation => crate::dictating::size(),
+        Part::Dictation => client_ui::dictation_status::model_size(),
         Part::Speech => crate::conversing::size(),
     };
     let says = SharedString::from(readiness.says());

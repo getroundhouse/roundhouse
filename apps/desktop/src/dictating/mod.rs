@@ -9,12 +9,12 @@ mod deleting;
 mod downloading;
 pub(crate) mod elsewhere;
 pub(crate) mod keeping;
-pub(crate) mod language;
 mod microphone;
 mod readiness;
 mod source;
 mod words;
 
+pub use client_ui::dictation_status::{DELETE, RETRY, STATUS};
 pub(crate) use downloading::observe_progress;
 pub use elsewhere::{FIX as ELSEWHERE_FIX, STATUS as ELSEWHERE_STATUS};
 pub use keeping::{DELETE as DELETE_RECORDINGS, STATUS as RECORDINGS_STATUS};
@@ -26,6 +26,4 @@ pub(crate) use readiness::{for_conversation, observe, observe_in, ready, retry, 
 #[cfg(any(test, feature = "testing"))]
 pub use readiness::{is_ready, set_on, use_engine, use_model};
 pub(crate) use source::source;
-pub(crate) use words::gigabytes;
-pub use words::{DELETE, RETRY, STATUS};
-pub(crate) use words::{size, status_box};
+pub(crate) use words::status_box;

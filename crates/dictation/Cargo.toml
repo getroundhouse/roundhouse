@@ -18,6 +18,8 @@ models = { workspace = true, features = ["download"] }
 parking_lot.workspace = true
 # The Fourier transform the model's features are made with.
 realfft.workspace = true
+# The language chosen, kept in an app's settings by its code.
+serde.workspace = true
 serde_json.workspace = true
 # The microphone a recording hears, and quieting what's playing while it does.
 sound.workspace = true
