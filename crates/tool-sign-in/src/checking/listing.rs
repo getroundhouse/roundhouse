@@ -14,20 +14,16 @@ use super::{Calls, said};
 use crate::ToolSignIn;
 use crate::messages::{Message, VERSION_HEADER, VERSION_WITH_HANDSHAKE, refuses_what_was_asked};
 
-/// The longest a server is asked for its tools, all that's asked of it together. One that's there answers in well under
-/// a second, and a person waits for it.
+/// For all that's asked of a server together. One that's there answers in well under a second, and a person waits.
 pub(super) const CHECK_WITHIN: Duration = Duration::from_secs(15);
 
-/// How much of [`CHECK_WITHIN`] is kept to end a session in, if the server gave one.
+/// Kept of [`CHECK_WITHIN`] to end a session in, if the server gave one.
 const END_WITHIN: Duration = Duration::from_secs(1);
 
-/// Which of a server's sessions a message is of.
 const SESSION_HEADER: HeaderName = HeaderName::from_static("mcp-session-id");
 
-/// A session a server gave, as the headers each of its messages has.
 type Session = Vec<(HeaderName, HeaderValue)>;
 
-/// What a server answered a message with.
 enum Answered {
     Result { result: Value, session: Option<HeaderValue> },
     Error,
@@ -35,8 +31,7 @@ enum Answered {
 }
 
 impl ToolSignIn {
-    /// Asks `server` for its tools, within [`CHECK_WITHIN`], with `header` in each request, and gives how many the
-    /// first page of them has, or why there's no saying.
+    /// How many tools the first page lists, with `header` in each request.
     pub async fn list_tools(&self, server: &ToolServerUrl, header: Option<&ServerHeader>) -> Result<u32, NoToolList> {
         let unusable = NoToolList::Unreached { why: None };
         let calls = self.calls_to(server, header).ok_or(unusable)?;
@@ -51,8 +46,7 @@ impl ToolSignIn {
     }
 }
 
-/// How many tools `calls`' server lists, as a client of this version asks, and, where it refuses that for what was
-/// asked, as one of the last version with a handshake does, with the session that gave.
+/// Falls back to the last version with a handshake, and puts the session that gave in `session`.
 async fn listed(calls: &Calls<'_>, session: &mut Option<Session>) -> Result<u32, NoToolList> {
     let listed = match ask(calls, &Message::discover(), &[]).await? {
         Answered::Result { .. } => ask(calls, &Message::list_tools(), &[]).await?,
@@ -68,7 +62,6 @@ async fn listed(calls: &Calls<'_>, session: &mut Option<Session>) -> Result<u32,
     Ok(u32::try_from(tools.len()).unwrap_or(u32::MAX))
 }
 
-/// What a server answers a request for its tools with, once it has been shaken hands with.
 async fn after_handshake(calls: &Calls<'_>, session: &mut Option<Session>) -> Result<Answered, NoToolList> {
     let (result, given) = match ask(calls, &Message::initialize(), &[]).await? {
         Answered::Result { result, session } => (result, session),
@@ -89,7 +82,6 @@ async fn after_handshake(calls: &Calls<'_>, session: &mut Option<Session>) -> Re
     ask(calls, &Message::list_tools_after_handshake(), &headers).await
 }
 
-/// What `calls`' server answers `message` with, unless its status says why it wouldn't.
 async fn ask(
     calls: &Calls<'_>,
     message: &Message,
@@ -110,7 +102,6 @@ async fn ask(
     }
 }
 
-/// Why its status says the server wouldn't answer, whatever it was asked.
 fn refused(calls: &Calls<'_>, response: &Response<Incoming>) -> Option<NoToolList> {
     let status = response.status();
     match (status, calls.keyed()) {

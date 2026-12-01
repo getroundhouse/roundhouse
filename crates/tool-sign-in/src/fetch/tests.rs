@@ -160,7 +160,6 @@ async fn an_answer_with_too_much_in_it_isnt_read_and_one_that_never_comes_isnt_w
     assert!(matches!(nowhere, Failure::Unanswered { .. }), "{nowhere:?}");
 }
 
-/// Time stands still once the call has connected, and moves only by tokio's paused clock, so nothing is waited out.
 #[tokio::test]
 async fn a_server_that_never_answers_fails_the_call_at_its_time_limit() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

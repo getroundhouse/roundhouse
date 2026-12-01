@@ -5,62 +5,46 @@ use protocol::client::{ApiError, ErrorCode, error_chain};
 
 use crate::NotFetched;
 
-/// Why a call came to nothing.
 #[derive(Debug, thiserror::Error)]
 pub enum Failure {
-    /// It couldn't be reached, or stopped part way, which may pass.
     #[error("couldn't reach {host}")]
     Unanswered {
         host: String,
         #[source]
         source: Box<dyn Error + Send + Sync>,
     },
-    /// It didn't answer in time, which may pass.
     #[error("{host} didn't answer in time")]
     TimedOut { host: String },
-    /// It answered with a 429 or a 5xx, which may pass.
+    /// A 429 or a 5xx, which may pass.
     #[error("{host} answered {status}")]
     Busy { host: String, status: u16 },
-    /// It answered with a status that gives neither what was asked for nor a reason OAuth has.
     #[error("{host} answered {status}")]
     Answered { host: String, status: u16 },
-    /// Its answer isn't what a sign-in needs.
     #[error("{host} answered with {what}")]
     Unreadable { host: String, what: &'static str },
-    /// It's at an address Roundhouse doesn't fetch.
     #[error("Roundhouse doesn't fetch from {host}, since {why}")]
     NotFetched { host: String, why: NotFetched },
-    /// What the authorization server at the host `asked` says of itself is said of another, at `host`, where what it
-    /// said is an address.
+    /// The authorization server at `asked` says it's another, whose host is `host` where it named an address.
     #[error("the authorization server {asked} says it's {}", .host.as_deref().unwrap_or("another"))]
     OtherIssuer { asked: String, host: Option<String> },
-    /// What came back from the browser isn't of this sign-in, which is still waiting.
     #[error("what came back isn't of this sign-in")]
     WrongState,
-    /// What came back from the browser isn't from the authorization server that was asked.
     #[error("what came back isn't from the authorization server that was asked")]
     WrongIssuer,
-    /// The person refused it on the authorization server's page.
     #[error("the sign-in was refused")]
     RefusedByPerson,
-    /// The authorization server refused the sign-in at its page.
     #[error("the authorization server refused the sign-in: {0}")]
     RefusedAtPage(OauthError),
-    /// The authorization server gave no tokens for the code, or, of a renewal, said `invalid_client` of the client
-    /// document, which may pass.
     #[error("the authorization server gave no tokens: {0}")]
     NoTokens(OauthError),
-    /// The system gave no randomness to make a sign-in's secrets from.
     #[error("the system gave no randomness")]
     NoRandomness,
 }
 
-/// The most shown of a host that a server names, longer than any is.
 const LONGEST_SHOWN: usize = 200;
 
-/// The host of the address a server `said`, with its port where it names one, as a person is told it. `None` where
-/// what it said isn't an address. A server's own text is never shown as Roundhouse's words, so only what an address
-/// is read as is: a host, which can't hold a sentence, and is written in ASCII.
+/// The host and port of the address a server `said`, or `None` if it isn't one. Only a host is shown, since it can't
+/// hold a sentence a server could pass off as Roundhouse's.
 pub(crate) fn host_of(said: &str) -> Option<String> {
     let url = url::Url::parse(said).ok()?;
     let host = url.host_str().filter(|host| !host.is_empty())?;
@@ -68,19 +52,18 @@ pub(crate) fn host_of(said: &str) -> Option<String> {
     Some(host.chars().take(LONGEST_SHOWN).collect())
 }
 
-/// What an authorization server said was wrong, as OAuth names it, such as `invalid_grant`. Its description is left
-/// out, since it's the server's own text, which could have a token in it.
+/// An OAuth error code, such as `invalid_grant`, without its description, which is the server's own text and could
+/// hold a token.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OauthError(String);
 
-/// What OAuth calls a client the authorization server doesn't know, by RFC 6749, section 5.2.
 const INVALID_CLIENT: &str = "invalid_client";
 
 /// Longer than any name OAuth has for an error.
 const LONGEST: usize = 64;
 
 impl OauthError {
-    /// What's `said`, where it could be one of OAuth's.
+    /// `said`, or a placeholder where it couldn't be one of OAuth's codes.
     pub fn new(said: &str) -> Self {
         let named = !said.is_empty() && said.len() <= LONGEST;
         let named = named && said.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
@@ -91,15 +74,12 @@ impl OauthError {
         &self.0
     }
 
-    /// Whether it's said of a client the authorization server doesn't know, such as one whose registration it has
-    /// forgotten.
     pub fn is_invalid_client(&self) -> bool {
         self.0 == INVALID_CLIENT
     }
 }
 
 impl Failure {
-    /// Whether it's that the authorization server doesn't know the client, as [`OauthError::is_invalid_client`] says.
     pub fn is_invalid_client(&self) -> bool {
         match self {
             Failure::NoTokens(error) | Failure::RefusedAtPage(error) => error.is_invalid_client(),
@@ -147,7 +127,6 @@ impl From<Failure> for ApiError {
 mod tests {
     use super::*;
 
-    /// Whatever a server says, only an address's host is shown of it, so no sentence of its own is.
     #[test]
     fn only_the_host_of_what_a_server_says_is_shown_and_nothing_of_what_isnt_an_address() {
         let cases = [

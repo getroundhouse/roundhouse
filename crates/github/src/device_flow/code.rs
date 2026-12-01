@@ -9,47 +9,37 @@ use super::super::Github;
 use super::super::client::{unavailable, within};
 use super::refusal;
 
-/// What a sign-in asks GitHub for: what an agent could need on GitHub, as it could with the person's own login on
-/// their machine. Without `workflow`, GitHub refuses a push that changes `.github/workflows/`. Left out are
-/// `delete_repo` and the `admin:` scopes, which `gh` asks for only when told to. Narrower access is a fine-grained
-/// token, connected as one. Space between, as GitHub's docs give them.
+/// What an agent could need on GitHub, as with the person's own login. Without `workflow`, GitHub refuses a push that
+/// changes `.github/workflows/`. `delete_repo` and the `admin:` scopes are left out, as `gh` asks for them only when
+/// told to.
 pub(crate) const SCOPES: &str = "repo workflow read:org gist project write:packages user:email";
 
-/// How long to wait between two asks after a sign-in's token when GitHub says nothing of it, as its docs give.
+/// GitHub's documented default, for when it gives none.
 pub(super) const DEFAULT_INTERVAL: Duration = Duration::from_secs(5);
 
 protocol::tokens!(
-    /// What the hub asks GitHub with how a sign-in stands, and takes its token with once it's approved. With the app's
-    /// client ID, which is no secret, it's all it takes, so the hub keeps it only in memory, and only while the
-    /// sign-in waits.
+    /// With the client ID it's all it takes to get the token, so the hub keeps it only in memory, while the sign-in
+    /// waits.
     GithubDeviceCode,
 );
 
-/// A sign-in's code, as GitHub gave it.
 #[derive(Debug)]
 pub struct DeviceCode {
     pub device: GithubDeviceCode,
-    /// What the person types to approve it.
     pub user_code: GithubUserCode,
-    /// Where they type it, such as `https://github.com/login/device`.
+    /// Where the person types `user_code`, such as `https://github.com/login/device`.
     pub address: String,
-    /// How long it lasts from when GitHub gave it.
     pub lasts: Duration,
-    /// When it ends, by tokio's clock, from when GitHub's answer came.
     pub(super) ends: Instant,
-    /// How long to wait between two asks after its token, as GitHub first said, or [`DEFAULT_INTERVAL`] when it said
-    /// nothing of it. Asking keeps to the hub's least all the same, as [`paced`](super::pacing::paced) says.
     pub(super) interval: Duration,
 }
 
-/// What `POST /login/device/code` is sent.
 #[derive(Serialize)]
 struct Asking<'a> {
     client_id: &'a str,
     scope: &'a str,
 }
 
-/// What `POST /login/device/code` answers with, as far as the hub reads it.
 #[derive(Deserialize)]
 struct Given {
     device_code: String,
@@ -61,10 +51,7 @@ struct Given {
 }
 
 impl Github {
-    /// A new code for a sign-in, through the OAuth App, for [`SCOPES`], as `POST /login/device/code` gives one, within
-    /// [`ASK_WITHIN`](super::super::ASK_WITHIN). Refused with `Unavailable` when GitHub can't be reached, doesn't
-    /// answer in time, or answers with anything but a code, as when it's limiting how often it's asked, or the app
-    /// doesn't let people sign in through the device flow.
+    /// Refused with `Unavailable` for anything but a code.
     pub async fn device_code(&self) -> Result<DeviceCode, ApiError> {
         let asking = Asking { client_id: self.config.client_id.as_str(), scope: SCOPES };
         let (status, body) = within(self.post_to_login("/login/device/code", &asking)).await?;

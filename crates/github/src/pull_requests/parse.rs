@@ -1,5 +1,3 @@
-//! Converts complete GitHub responses into revision-bound observations and effective check requirements.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use protocol::client::ApiError;
@@ -66,8 +64,7 @@ impl Metadata {
     }
 }
 
-/// A branch's rules for the checks a pull request into it needs: those its protection and its rulesets require, by
-/// name and the app that has to report them, if one does, and those GitHub shows of a protection it hides the rest of.
+/// `visible_contexts` are the names GitHub shows of a branch protection it hides the rest of.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Policy {
     required: BTreeSet<(String, Option<i64>)>,
@@ -155,11 +152,9 @@ impl Policy {
     }
 }
 
-/// `checks` without those of a workflow's runs that GitHub cancelled for another run of it on the same commit, such as
-/// one a push of the commit again started, as pushing the branches under a stack's pull request does. The cancelled
-/// run's summing-up job fails, while the other's may not have started, so no check of the same name replaces it.
-/// Either run can be the one cancelled, since both are made in the same second. A run counts as cancelled when one of
-/// its jobs, as it last ran, was, and all count when every run of the workflow was.
+/// Leaves out the runs GitHub cancelled for another run of the workflow on the same commit, since the cancelled run's
+/// summing-up job fails before the other's starts. Either can be the one cancelled, as both are made in the same
+/// second.
 fn current_runs(checks: Vec<ReportedCheck>) -> impl Iterator<Item = ReportedCheck> {
     let mut jobs: BTreeMap<(&str, u64, &str), &ReportedCheck> = BTreeMap::new();
     for check in &checks {
@@ -169,7 +164,6 @@ fn current_runs(checks: Vec<ReportedCheck>) -> impl Iterator<Item = ReportedChec
             *job = check;
         }
     }
-    // Whether each run of each workflow was cancelled.
     let mut runs: BTreeMap<(String, u64), bool> = BTreeMap::new();
     for ((source, run, _), job) in jobs {
         *runs.entry((source.to_owned(), run)).or_default() |= job.cancelled;
@@ -183,15 +177,13 @@ fn current_runs(checks: Vec<ReportedCheck>) -> impl Iterator<Item = ReportedChec
     })
 }
 
-/// A check GitHub reported, as read, before a branch's rules say whether it's required.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ReportedCheck {
     check: ObservedCheck,
     app: Option<i64>,
     started: String,
-    /// The number of the workflow's run it's in, for one from a workflow, which tells its runs apart. A rerun keeps it.
+    /// Tells a workflow's runs apart. A rerun keeps it.
     run_number: Option<u64>,
-    /// Whether it concluded as cancelled, which its state counts as failed.
     #[serde(default)]
     cancelled: bool,
 }
@@ -265,12 +257,11 @@ fn conclusion(conclusion: Option<&str>) -> CheckState {
     }
 }
 
-/// Where `pr`'s review stands, by its `reviewDecision`, which GitHub leaves empty where the repository asks for none.
+/// GitHub leaves `reviewDecision` empty where the repository asks for no review.
 pub(crate) fn review(pr: &Value) -> Result<Review, ApiError> {
     serde_json::from_value(pr["reviewDecision"].as_str().unwrap_or("").into()).map_err(|_| incomplete())
 }
 
-/// Where `pr` is in the merge queue, by its `mergeQueueEntry`, which GitHub leaves `null` when it isn't in one.
 pub(crate) fn queue(pr: &Value) -> Result<Option<QueueState>, ApiError> {
     let entry = pr.get("mergeQueueEntry").ok_or_else(incomplete)?;
     if entry.is_null() {
@@ -279,7 +270,7 @@ pub(crate) fn queue(pr: &Value) -> Result<Option<QueueState>, ApiError> {
     serde_json::from_value(entry["state"].clone()).map(Some).map_err(|_| incomplete())
 }
 
-/// When `value`, a time as GitHub writes one, such as `2026-01-01T00:00:00Z`, was, in milliseconds since the epoch.
+/// In milliseconds since the epoch, from a time such as `2026-01-01T00:00:00Z`.
 pub(crate) fn time(value: &Value) -> Result<i64, ApiError> {
     value.as_str().ok_or_else(incomplete)?.parse().map(jiff::Timestamp::as_millisecond).map_err(|_| incomplete())
 }

@@ -3,14 +3,12 @@ use protocol::client::{ApiError, ErrorCode};
 use super::{CLIENT, approved};
 use crate::{Granted, RefreshToken, Refreshing, Renewable, Renewal, Script, SignedIn, StandIn, ToolSignIn};
 
-/// A sign-in to a stand-in answering as `script` says, with what renews it and its refresh token.
 async fn signed_in(script: Script) -> (ToolSignIn, StandIn, Renewable, RefreshToken) {
     let (client, stand_in) = (ToolSignIn::new(CLIENT), StandIn::with(script).await);
     let SignedIn { renewable, granted, .. } = approved(&client, &stand_in).await;
     (client, stand_in, renewable, granted.refresh.unwrap())
 }
 
-/// What renewing gives.
 async fn renewed(client: &ToolSignIn, renewable: &Renewable, refresh: &RefreshToken) -> Granted {
     let renewal = client.renew(renewable, refresh).await.unwrap();
     let Renewal::Renewed(granted) = renewal else { panic!("{renewal:?}") };
@@ -46,9 +44,6 @@ async fn a_refresh_token_that_isnt_replaced_goes_on_renewing() {
     assert_eq!(renewed(&client, &renewable, &first).await.refresh, Some(first));
 }
 
-/// `invalid_client` is for good only of a registered client, whose registration the authorization server holds, as
-/// `registering`'s tests have it. Of the client document, it's what a service says that can't fetch the document for
-/// now.
 #[tokio::test]
 async fn a_refusal_for_good_means_signing_in_again_and_anything_else_may_pass() {
     let (client, stand_in, renewable, refresh) = signed_in(Script::default()).await;

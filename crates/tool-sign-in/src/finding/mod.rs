@@ -1,6 +1,5 @@
-//! Finding out whether an MCP server takes a sign-in, and where: an MCP message sent as nobody, what its 401 says, the
-//! server's metadata, and then its authorization server's, each from where MCP's spec says to look, in its order, and
-//! each taken only if it says it's of what was asked.
+//! Finding out whether an MCP server takes a sign-in, and where. Each piece of metadata is taken only if it says it's
+//! of what was asked.
 
 #[cfg(test)]
 mod tests;

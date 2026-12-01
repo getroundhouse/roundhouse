@@ -1,6 +1,5 @@
-//! What GitHub's GraphQL answers a read of pull requests with, for a test whose read needs only answering, not
-//! taking apart, which the hub's own tests of reading do: scripted answers in turn, or answers made from pull requests
-//! a test sets, for a hub that reads them when it likes, such as in the background, which a script can't follow.
+//! Answers made from pull requests a test sets, for a hub that reads them when it likes, which a script of answers in
+//! turn can't follow.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -10,34 +9,26 @@ use serde_json::{Value, json};
 
 use super::{Answer, Gate, Repositories};
 
-/// The pull requests of example/project the stand-in answers any read of, as a test sets them. One a test hasn't set
-/// isn't there, as GitHub answers for a number it has no pull request of.
+/// Of example/project. One a test hasn't set isn't there.
 #[derive(Clone, Default)]
 pub struct PullRequests(Arc<Mutex<Set>>);
 
 #[derive(Default)]
 struct Set {
     states: BTreeMap<u64, PullRequestState>,
-    /// The branch of example/project each is from, `branch` unless a test says another.
+    /// `branch` unless a test says another.
     from: BTreeMap<u64, String>,
-    /// The newest commit of each, `head-` and its number unless a test says another.
+    /// `head-` and the number unless a test says another.
     heads: BTreeMap<u64, String>,
     held: Option<Gate>,
-    /// Whether every read fails, as GitHub does when it can't answer.
     failing: bool,
-    /// Whether example/project is hidden from the token, as a private repository its account can't see is, so GitHub
-    /// answers for none.
     hidden: bool,
-    /// What each answer says is left of GitHub's limit, if a test says, and otherwise most of it.
+    /// `None` leaves most of it.
     remaining: Option<u32>,
-    /// What example/project is called now, if a test has renamed it, after which it's found by that name alone.
     renamed: Option<String>,
-    /// The branches that are gone from example/project, as GitHub can delete one as its pull request merges, so their
-    /// pull requests are found only by the branch's name.
     deleted: Vec<String>,
 }
 
-/// What a pull request the stand-in answers for is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PullRequestState {
     /// Open, with its one check, `checks`, which `main` requires, still running.
@@ -46,10 +37,8 @@ pub enum PullRequestState {
     Passed,
     /// Open, with that check failed.
     Failed,
-    /// Open, its commit pushed again while its checks ran, as a stack's are when the branches under it are pushed, so
-    /// two runs of its workflow, both created in the same second, are on it. The older, which GitHub cancelled, has
-    /// `checks` failed and `build` and `test` cancelled. The newer has `build` running, and no `checks` or `test` yet,
-    /// since each waits on `build`.
+    /// Open, with two runs of its workflow from the same second. The older, which GitHub cancelled, has `checks` failed
+    /// and `build` and `test` cancelled, and the newer only `build`, running.
     Replaced,
     /// A draft, with its check still running.
     Draft,
@@ -57,12 +46,10 @@ pub enum PullRequestState {
     Queued,
     /// Open, with its check passed, and conflicts with `main`.
     Conflicting,
-    /// Merged.
     Merged,
 }
 
 impl PullRequestState {
-    /// `number`, whose newest commit is `head`, as GitHub's GraphQL answers for it in this state.
     fn json(self, number: u64, head: &str) -> Value {
         let mut pr =
             pull_request(number, !matches!(self, Self::Open | Self::Failed | Self::Replaced | Self::Draft), head);
@@ -99,20 +86,16 @@ impl PullRequestState {
 }
 
 impl PullRequests {
-    /// `number` is `state` from now on.
     pub fn set(&self, number: u64, state: PullRequestState) {
         self.0.lock().states.insert(number, state);
     }
 
-    /// `number` is `state`, from `branch` of example/project, from now on.
     pub fn set_from(&self, number: u64, state: PullRequestState, branch: &str) {
         let mut set = self.0.lock();
         set.states.insert(number, state);
         set.from.insert(number, branch.to_string());
     }
 
-    /// `number` is `state`, from `branch` of example/project, with `head` its newest commit, as one pushed from a
-    /// worktree there has, from now on.
     pub fn set_at(&self, number: u64, state: PullRequestState, branch: &str, head: &str) {
         let mut set = self.0.lock();
         set.states.insert(number, state);
@@ -120,30 +103,26 @@ impl PullRequests {
         set.heads.insert(number, head.to_string());
     }
 
-    /// `branch` is gone from example/project from now on, as when GitHub deleted it as its pull request merged.
+    /// Its pull requests are then found only by its name, as once GitHub deletes it as its pull request merges.
     pub fn delete_branch(&self, branch: &str) {
         self.0.lock().deleted.push(branch.to_string());
     }
 
-    /// Every read fails from now on, with the 503 GitHub answers with when it can't, or answers again.
+    /// Every read fails with a 503 while `failing`.
     pub fn fail(&self, failing: bool) {
         self.0.lock().failing = failing;
     }
 
-    /// GitHub shows the token no example/project from now on, as for a private repository its account can't see, or
-    /// shows it again.
     pub fn hide(&self, hidden: bool) {
         self.0.lock().hidden = hidden;
     }
 
-    /// example/project is called `repository` from now on, as after it's renamed or moved to another owner, so it's
-    /// found by that name alone, and its pull requests say they're of it.
+    /// It's then found by that name alone, and its pull requests say they're of it.
     pub fn rename(&self, repository: &str) {
         self.0.lock().renamed = Some(repository.to_string());
     }
 
-    /// The repository they're of, as GitHub's ID for it is `R_project`, hidden while they are, as a read of
-    /// repositories is answered with when a test sets no repositories of its own.
+    /// With GitHub's ID `R_project`, hidden while they are, for a read of repositories when a test sets none.
     pub(super) fn repositories(&self) -> Repositories {
         let set = self.0.lock();
         let repositories = Repositories::default();
@@ -152,12 +131,12 @@ impl PullRequests {
         repositories
     }
 
-    /// Each answer says `remaining` of the limit's 5000 is left, from now on.
+    /// Each answer says `remaining` of 5,000 is left.
     pub fn leave(&self, remaining: u32) {
         self.0.lock().remaining = Some(remaining);
     }
 
-    /// Holds every read back, as they are when asked, until [`PullRequests::release`].
+    /// Holds every read back until [`PullRequests::release`], answering as they were when asked.
     pub fn hold(&self) {
         self.0.lock().held = Some(Gate::closed());
     }
@@ -168,9 +147,7 @@ impl PullRequests {
         }
     }
 
-    /// What GitHub would answer the query in `body` with, from the pull requests as they are, held back while reads
-    /// are. Each repository asked of is example/project, by whatever name until it's renamed, and each part of it is
-    /// answered by its alias, as the hub's queries name them.
+    /// Every repository asked of is example/project, by any name until it's renamed.
     pub(super) fn answer(&self, body: &str) -> Answer {
         let asked: Value = serde_json::from_str(body).unwrap_or_default();
         let query = asked["query"].as_str().unwrap_or_default();
@@ -237,15 +214,12 @@ impl PullRequests {
 }
 
 impl Set {
-    /// Whether GitHub shows the token the repository asked of as `asked`, what follows `repository(` in a query: not
-    /// while it's hidden, and once it's renamed, only by its new name.
     fn shows(&self, asked: &str) -> bool {
         let quoted: Vec<&str> = asked.split(')').next().unwrap_or_default().split('"').skip(1).step_by(2).collect();
         let asked_of = quoted.join("/");
         !self.hidden && self.renamed.as_ref().is_none_or(|renamed| asked_of.eq_ignore_ascii_case(renamed))
     }
 
-    /// What example/project is called now.
     fn named(&self) -> &str {
         self.renamed.as_deref().unwrap_or("example/project")
     }
@@ -254,7 +228,7 @@ impl Set {
         self.heads.get(&number).cloned().unwrap_or_else(|| format!("head-{number}"))
     }
 
-    /// The pull requests from `branch`, the newest first, as a branch's are asked for, by the branch or by its name.
+    /// Newest first.
     fn heads(&self, branch: &str) -> Value {
         let nodes: Vec<Value> = self
             .states
@@ -273,14 +247,13 @@ impl Set {
     }
 }
 
-/// The error GitHub gives about the repository asked of as `alias` when it doesn't show the token one.
 fn unseen(alias: &str) -> Value {
     let message = "Could not resolve to a Repository with the name asked for.";
     json!({"type": "NOT_FOUND", "path": [alias], "message": message})
 }
 
-/// Each alias in `query` before `marker`, with what follows it up to the next, as `r0: repository(` names the
-/// repository a query asks of first, and what it asks of it.
+/// Each alias before `marker` in `query`, with what follows it up to the next, as `r0: repository(` names a repository
+/// and what's asked of it.
 pub(super) fn aliased<'a>(query: &'a str, marker: &str) -> Vec<(&'a str, &'a str)> {
     let starts: Vec<usize> = query.match_indices(marker).map(|(at, _)| at).collect();
     starts
@@ -301,14 +274,13 @@ fn rules() -> Value {
 }
 
 impl Answer {
-    /// The two queries a read of one open pull request, `number` of example/project, makes when it's in no stack: it
-    /// with its checks, then it again, confirmed, with `main`'s rules, which require `checks` from the app numbered
-    /// 1. Its one check is `checks`, which has passed or is still running, as `passed` says.
+    /// A read of one open pull request in no stack: it with its checks, then it again with `main`'s rules, which
+    /// require `checks`. `passed` says whether `checks` passed or is still running.
     pub fn pull_request_read(number: u64, passed: bool) -> Vec<Answer> {
         Self::pull_requests_read(&[(number, passed)])
     }
 
-    /// The same, for a read of as many asks together, each of one pull request as `asked` has it, in turn.
+    /// The same, for as many asks read together.
     pub fn pull_requests_read(asked: &[(u64, bool)]) -> Vec<Answer> {
         let rules = rules();
         let (mut looked, mut confirmed) = (json!({}), json!({}));
@@ -322,7 +294,6 @@ impl Answer {
     }
 }
 
-/// The repository called `named`, with each of `parts` under its alias.
 fn repository(named: &str, parts: &[(String, Value)]) -> Value {
     let mut repository = json!({"nameWithOwner": named, "url": format!("https://github.com/{named}")});
     for (alias, part) in parts {
@@ -336,7 +307,6 @@ pub(super) fn answered(mut data: Value) -> Answer {
     Answer::json(&json!({ "data": data }))
 }
 
-/// `checks` on `head`, passed or running, as `passed` says, in the `run`th run of the one workflow.
 fn check(head: &str, passed: bool, run: u64) -> Value {
     json!({"__typename":"CheckRun","name":"checks","url":null,"isRequired":true,
         "status":if passed {"COMPLETED"} else {"IN_PROGRESS"},"conclusion":if passed {json!("SUCCESS")} else {Value::Null},

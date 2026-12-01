@@ -1,5 +1,3 @@
-//! What's made of GitHub's answers, part by part: checks, which of them are required, stacks and pages.
-
 use super::*;
 
 fn run(created: &str, conclusion: &str) -> Value {
@@ -38,7 +36,7 @@ fn a_queued_rerun_replaces_a_previous_success_without_needing_a_start_time() {
     assert_eq!(observed[0].state, CheckState::Pending);
 }
 
-/// `name` in the `number`th run of the workflow, `conclusion` or still running, started at `started`.
+/// A `conclusion` of `None` is still running.
 fn job(name: &str, number: u64, conclusion: Option<&str>, started: &str) -> Value {
     let mut job = run(started, conclusion.unwrap_or("SUCCESS"));
     job["name"] = json!(name);
@@ -49,8 +47,6 @@ fn job(name: &str, number: u64, conclusion: Option<&str>, started: &str) -> Valu
     job
 }
 
-/// Pushing a commit again starts its workflow again, as pushing a stack's branches together does, and GitHub cancels
-/// the run already going, whose `checks` fails before the newer's has started.
 #[test]
 fn a_cancelled_runs_checks_dont_count_while_another_run_of_its_workflow_goes_on() {
     let nodes =
@@ -87,7 +83,6 @@ fn the_run_kept_counts_whichever_was_made_first() {
     assert_eq!(states, [("build", CheckState::Passed), ("checks", CheckState::Passed)]);
 }
 
-/// A run cancelled with none beside it still counts, as cancelled.
 #[test]
 fn a_cancelled_run_with_none_beside_it_counts() {
     let nodes = [job("build", 1, Some("CANCELLED"), "1"), job("checks", 1, Some("FAILURE"), "2")];
@@ -99,8 +94,7 @@ fn a_cancelled_run_with_none_beside_it_counts() {
     assert!(observed.iter().all(|check| check.state == CheckState::Failed));
 }
 
-/// A rerun is the same run, so the jobs it didn't run again still count, and one cancelled and run again isn't
-/// cancelled any more.
+/// And a job cancelled and run again isn't cancelled any more.
 #[test]
 fn a_rerun_keeps_the_jobs_it_didnt_run_again() {
     let mut rerun = job("checks", 2, Some("SUCCESS"), "5");
@@ -120,8 +114,6 @@ fn a_rerun_keeps_the_jobs_it_didnt_run_again() {
     assert_eq!(states, [("build", CheckState::Passed), ("checks", CheckState::Passed)]);
 }
 
-/// Statuses and checks from an app's own suites aren't in a workflow's runs, and runs none of which was cancelled
-/// each count, so none of them is left out but by name.
 #[test]
 fn checks_outside_a_workflow_and_runs_not_cancelled_all_count() {
     let status = |context: &str, created: &str| {

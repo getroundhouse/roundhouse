@@ -1,15 +1,5 @@
-//! What the hub asks MCP servers itself. Signing in to one as an OAuth client, by MCP's authorization spec of
-//! 2026-07-28: finding out whether a server takes a sign-in and where, the page a person approves it on, the code for
-//! tokens, and renewing them. And asking one for its tools, with a key or with none, to see whether it's there and
-//! takes the key, as [`ToolSignIn::list_tools`] says. Both are here since both begin by asking a server something, as
-//! MCP has it asked.
-//!
-//! Roundhouse is the client that its document at [`CLIENT_DOCUMENT`] describes, or one it registers as where an
-//! authorization server doesn't take that, as [`ToolSignIn::client_for`] says. Each call is within a time limit, and of
-//! the addresses that servers name, fetches only what [`NotFetched`] leaves. It keeps nothing, and knows nothing of the
-//! hub, which is to keep what the calls return, as `docs/decisions/hub-holds-tool-servers.md` says. A server is sent a
-//! request, and what it answers of signing in and of where it sends a request on is read, by [`tool_server_http`], as a
-//! worker's are.
+//! The hub's calls to MCP servers: signing in to one as an OAuth client, by MCP's authorization spec of 2026-07-28,
+//! and listing its tools. It keeps nothing, since the hub keeps what the calls return.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

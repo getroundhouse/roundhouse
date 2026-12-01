@@ -1,11 +1,6 @@
-//! Registering Roundhouse with an authorization server that doesn't take its client document, by RFC 7591, for a sign-in
-//! the person has chosen to make. MCP's spec of 2026-07-28 deprecates it in favour of the document, so it's here only for
-//! services that don't take the document yet, and goes once they do: this module, what `Takes` says of it, the
-//! registration a `Pending` and a `SignedIn` have, and what the hub does with that, which is to keep it beside the
-//! sign-in, and its `InDoubt`.
-//!
-//! Roundhouse registers only as a client with no secret. A service may have no way to delete a registration, so one is
-//! kept and used again, until the service turns out to have forgotten it.
+//! Registering, by RFC 7591, with an authorization server that doesn't take the client document. MCP's spec of
+//! 2026-07-28 deprecates it, so it's here only until services take the document. A service may have no way to delete a
+//! registration, so one is kept and used again until the service has forgotten it.
 
 #[cfg(test)]
 mod tests;

@@ -14,27 +14,24 @@ use super::reach::{addresses, host};
 use crate::messages::Message;
 use crate::{Failure, ToolSignIn};
 
-/// How long a call has, from looking up where to ask to the end of its answer, redirects included. A server answers in
-/// well under a second, so this leaves room for a slow network, and doesn't leave a person waiting long on one that
-/// isn't there.
+/// For a whole call, redirects included. Room for a slow network, without leaving a person waiting long on a server
+/// that isn't there.
 const ANSWER_WITHIN: Duration = Duration::from_secs(15);
 
-/// The most read of an answer. Metadata and tokens are a few KB.
+/// Metadata and tokens are a few KB.
 pub(super) const LONGEST_ANSWER: usize = 256 * 1024;
 
-/// The most redirects followed from one address, where a site that has moved needs one or two.
+/// A site that has moved needs one or two.
 pub(super) const MOST_REDIRECTS: usize = 3;
 
 const JSON: &str = "application/json";
 
-/// The calls made for one server.
 pub(crate) struct Caller<'a> {
     reach: Reach,
     names: &'a Names,
     tls: &'a Tls,
 }
 
-/// What was answered, whatever it is.
 pub(crate) struct Answer {
     pub(crate) host: String,
     pub(crate) status: u16,
@@ -42,7 +39,6 @@ pub(crate) struct Answer {
     body: Bytes,
 }
 
-/// What's sent, beside where.
 struct Sent<'a> {
     method: Method,
     headers: &'a [(&'a str, &'a str)],
@@ -50,15 +46,13 @@ struct Sent<'a> {
     reading: Reading,
 }
 
-/// How much of an answer is read.
 enum Reading {
     Whole,
-    /// Its status and headers, since its body may be a stream that doesn't end.
+    /// Only its status and headers, since its body may be a stream that doesn't end.
     Head,
 }
 
 impl ToolSignIn {
-    /// Makes the calls for `server`.
     pub(crate) async fn calls_for(&self, server: &Url) -> Result<Caller<'_>, Failure> {
         let host = host(server);
         let reach = within(&host, async {
@@ -70,7 +64,6 @@ impl ToolSignIn {
 }
 
 impl Caller<'_> {
-    /// `text` as an address that's fetched, or that a browser is sent to.
     pub(crate) fn address(&self, text: &str) -> Result<Url, Failure> {
         let what = "an address that isn't one";
         let url = Url::parse(text).map_err(|_| Failure::Unreadable { host: self.reach.host().to_string(), what })?;
@@ -78,7 +71,7 @@ impl Caller<'_> {
         Ok(url)
     }
 
-    /// Asks for JSON at `url`, following redirects only to what it would have fetched at first.
+    /// Follows redirects only to addresses it would have fetched at first.
     pub(crate) async fn get(&self, url: &Url) -> Result<Answer, Failure> {
         let headers = [(ACCEPT.as_str(), JSON)];
         let sent = Sent { method: Method::GET, headers: &headers, body: Bytes::new(), reading: Reading::Whole };
@@ -95,7 +88,7 @@ impl Caller<'_> {
         within(&host(url), following).await
     }
 
-    /// Posts `form` to `url`. No redirect is followed, since it has secrets in it.
+    /// Follows no redirect, since the form has secrets in it.
     pub(crate) async fn post_form(&self, url: &Url, form: &[(&str, &str)]) -> Result<Answer, Failure> {
         let body = Serializer::new(String::new()).extend_pairs(form).finish().into();
         let headers = [(ACCEPT.as_str(), JSON), (CONTENT_TYPE.as_str(), "application/x-www-form-urlencoded")];
@@ -103,7 +96,7 @@ impl Caller<'_> {
         within(&host(url), self.ask(url, &sent)).await
     }
 
-    /// Posts `body` to `url`. No redirect is followed, as RFC 7591 has none.
+    /// Follows no redirect, as RFC 7591 has none.
     pub(crate) async fn post_json(&self, url: &Url, body: &serde_json::Value) -> Result<Answer, Failure> {
         let headers = [(ACCEPT.as_str(), JSON), (CONTENT_TYPE.as_str(), JSON)];
         let sent =
@@ -111,7 +104,6 @@ impl Caller<'_> {
         within(&host(url), self.ask(url, &sent)).await
     }
 
-    /// Posts an MCP message to `url`, with `headers`, and reads only the status and headers of the answer.
     pub(crate) async fn post_message(
         &self,
         url: &Url,
@@ -160,17 +152,15 @@ impl<'a> Caller<'a> {
 }
 
 impl Answer {
-    /// Whether it did as it was asked.
     pub(crate) fn succeeded(&self) -> bool {
         (200..300).contains(&self.status)
     }
 
-    /// Whether it was refused, for a reason that may be in its body, rather than only for now.
+    /// Whether it was refused for a reason that may be in its body, rather than only for now.
     pub(crate) fn refused(&self) -> bool {
         (400..500).contains(&self.status) && self.status != 429
     }
 
-    /// What its status comes to, where that's all it says.
     pub(crate) fn failure(self) -> Failure {
         let Answer { host, status, .. } = self;
         match status {
@@ -180,12 +170,10 @@ impl Answer {
     }
 }
 
-/// What `answer`'s body says, if it's JSON that says it.
 pub(crate) fn json<T: DeserializeOwned>(answer: &Answer) -> Option<T> {
     serde_json::from_slice(&answer.body).ok()
 }
 
-/// Where `answer`, which `url` gave, says to ask instead.
 fn moved(url: &Url, answer: &Answer) -> Option<Url> {
     if !matches!(answer.status, 301 | 302 | 303 | 307 | 308) {
         return None;
@@ -193,7 +181,6 @@ fn moved(url: &Url, answer: &Answer) -> Option<Url> {
     url.join(answer.headers.get(LOCATION)?.to_str().ok()?).ok()
 }
 
-/// What `call`, of `host`, comes to within [`ANSWER_WITHIN`], whatever stage it hangs at.
 async fn within<T>(host: &str, call: impl Future<Output = Result<T, Failure>>) -> Result<T, Failure> {
     let Ok(answer) = tokio::time::timeout(ANSWER_WITHIN, call).await else {
         return Err(Failure::TimedOut { host: host.to_string() });

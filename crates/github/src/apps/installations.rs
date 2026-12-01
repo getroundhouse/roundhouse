@@ -11,18 +11,15 @@ use super::super::client::{Answered, limited_now, unavailable, within};
 use super::GithubAppKey;
 use super::made::Account;
 
-/// How long an installation's token lasts, as GitHub's docs say every one does, which the hub takes when it can't read
-/// when GitHub says one ends.
+/// As GitHub's docs say every one lasts, for when its end can't be read.
 const INSTALLATION_TOKEN_LASTS: Duration = Duration::from_hours(1);
 
-/// How many installations GitHub lists a page, at most, which is the most it gives.
+/// The most GitHub gives.
 const PER_PAGE: usize = 100;
 
-/// How many pages of installations the hub reads at most, which is far more than one person installs an app on, so it
-/// stops at a GitHub that never stops listing.
+/// Far more than one person installs an app on, so the hub stops at a GitHub that never stops listing.
 const PAGES: usize = 10;
 
-/// One installation of an app, as GitHub lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installation {
     pub id: GithubInstallationId,
@@ -30,17 +27,13 @@ pub struct Installation {
     pub on: GithubUser,
 }
 
-/// What minting an installation's token came to.
 #[derive(Debug)]
 pub enum Minted {
-    /// A token that works as the app's bot where it's installed, until `ends_at_ms`, by the hub's clock.
     Token { token: GithubToken, ends_at_ms: i64 },
-    /// GitHub has no such installation, as once it's been uninstalled.
     Gone,
 }
 
-/// An installation, as `GET /app/installations` lists one, as far as the hub reads it. One on an enterprise names no
-/// user or organization, and isn't one an agent pushes through.
+/// One on an enterprise names no user or organization, and isn't one an agent pushes through.
 #[derive(Deserialize)]
 struct Listed {
     id: u64,
@@ -48,7 +41,6 @@ struct Listed {
     account: Option<serde_json::Value>,
 }
 
-/// What `POST /app/installations/{id}/access_tokens` answers that the hub reads.
 #[derive(Deserialize)]
 struct Given {
     token: String,
@@ -56,7 +48,6 @@ struct Given {
     expires_at: Option<String>,
 }
 
-/// What `GET /app` answers that the hub reads: what GitHub says of the app now, which its person can change on GitHub.
 #[derive(Deserialize)]
 struct Said {
     slug: String,
@@ -65,8 +56,7 @@ struct Said {
 }
 
 impl Github {
-    /// What GitHub says of `app` now, its slug, its name and its owner, as `GET /app` answers the app, asked with a JWT
-    /// signed with `key`, within [`ASK_WITHIN`](super::super::ASK_WITHIN). Refused as [`Github::installations`] is.
+    /// Refused as [`Github::installations`] is.
     pub async fn app(&self, app: GithubAppId, key: &GithubAppKey) -> Result<GithubAppSaid, ApiError> {
         let jwt = key.signed_as(app, Timestamp::now().as_millisecond())?;
         let answered = within(self.ask(http::Method::GET, "/app", Some(jwt.as_str()), None)).await?;
@@ -75,11 +65,8 @@ impl Github {
         Ok(GithubAppSaid { slug: said.slug.into(), name: said.name, owner: said.owner.user() })
     }
 
-    /// Every installation of `app`, as GitHub lists them to the app, asked with a JWT signed with `key`, a page at a
-    /// time, each within [`ASK_WITHIN`](super::super::ASK_WITHIN). Refused with `Conflict` for a key the hub can't
-    /// sign with, and with `Unavailable` when GitHub can't be reached, doesn't answer in time, refuses the JWT, as
-    /// when the app has been deleted or its key revoked, or lists more pages than [`PAGES`], so a list it answers with
-    /// is every installation there is.
+    /// Refused with `Conflict` for a key the hub can't sign with, and otherwise with `Unavailable`, including for more
+    /// than [`PAGES`] pages, so a list it returns is every installation there is.
     pub async fn installations(&self, app: GithubAppId, key: &GithubAppKey) -> Result<Vec<Installation>, ApiError> {
         let mut installations = Vec::new();
         for page in 1..=PAGES {
@@ -100,9 +87,7 @@ impl Github {
         Err(unavailable(format!("GitHub listed more than {PAGES} pages of the app's installations")))
     }
 
-    /// A new token for `installation` of `app`, asked with a JWT signed with `key`, within
-    /// [`ASK_WITHIN`](super::super::ASK_WITHIN), which GitHub has last an hour. One minted takes nothing from the
-    /// last, which works on until it ends. Refused as [`Github::installations`] is.
+    /// One minted takes nothing from the last, which works on until it ends. Refused as [`Github::installations`] is.
     pub async fn installation_token(
         &self,
         app: GithubAppId,
@@ -134,7 +119,6 @@ impl Github {
     }
 }
 
-/// `answered`, when GitHub did as the app asked it `what`, and otherwise `Unavailable`, saying why.
 fn as_app<'a>(answered: &'a Answered, what: &str) -> Result<&'a Answered, ApiError> {
     if answered.limited {
         return Err(limited_now());

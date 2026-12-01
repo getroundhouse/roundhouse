@@ -1,5 +1,3 @@
-//! Taking GitHub's answer apart, ask by ask, from canned answers to a query of example/project's numbers.
-
 use protocol::client::ApiError;
 use protocol::model::{MergeState, Mergeability, PrState, QueueState, REFERENCE_BODY_CHARS};
 
@@ -14,7 +12,6 @@ pub(super) fn number(number: u64) -> IssueNumber {
     IssueNumber::try_from(number).unwrap()
 }
 
-/// Issue `number`, in `state`, closed for `reason`, as GitHub answers for it.
 fn issue(number: u64, state: &str, reason: Option<&str>) -> Value {
     let url = format!("https://github.com/example/project/issues/{number}");
     json!({"__typename": "Issue", "number": number, "url": url,
@@ -23,8 +20,6 @@ fn issue(number: u64, state: &str, reason: Option<&str>) -> Value {
         "labels": {"nodes": [{"name": "bug", "color": "d73a4a"}]}})
 }
 
-/// Pull request `number`, in `state`, a draft or not, whose newest commit's checks are `rollup`, and whose review is
-/// `review`, out of the merge queue, as GitHub answers for it.
 fn pull_request(number: u64, state: &str, draft: bool, rollup: Option<&str>, review: Option<&str>) -> Value {
     let rollup = rollup.map(|state| json!({ "state": state }));
     let url = format!("https://github.com/example/project/pull/{number}");
@@ -37,8 +32,7 @@ fn pull_request(number: u64, state: &str, draft: bool, rollup: Option<&str>, rev
         "commits": {"nodes": [{"commit": {"statusCheckRollup": rollup}}]}})
 }
 
-/// What `taken` makes of an answer of `data`, with `errors`, to a query of `asked`, each of example/project's but for
-/// those of `r1`, which are example/gone's.
+/// The first of `asked` are example/project's, and the second example/gone's.
 fn read(data: &Value, errors: &[Value], asked: &[&[u64]]) -> Vec<Result<Option<Reference>, ApiError>> {
     let repositories = [named("example/project"), named("example/gone")];
     let batch: Vec<_> = asked
@@ -49,7 +43,7 @@ fn read(data: &Value, errors: &[Value], asked: &[&[u64]]) -> Vec<Result<Option<R
     taken(&json!({ "data": data, "errors": errors }), &batch, 9)
 }
 
-/// Whatever is asked of `nodes`, as example/project answers for them, as GitHub writes its name.
+/// With the repository's name as GitHub writes it, in its own case.
 fn project(nodes: &[(u64, Value)]) -> Value {
     let mut repository = json!({"nameWithOwner": "Example/Project"});
     for (number, node) in nodes {
@@ -58,7 +52,7 @@ fn project(nodes: &[(u64, Value)]) -> Value {
     json!({ "r0": repository })
 }
 
-/// Open, reopened, and closed as done, as not planned, as a duplicate, and from before GitHub said why, as done.
+/// One closed before GitHub said why counts as done.
 #[test]
 fn an_issue_is_read_whole_and_says_how_it_was_closed() {
     let cases = [
@@ -97,8 +91,6 @@ fn an_issue_is_read_whole_and_says_how_it_was_closed() {
     assert_eq!(states, cases.map(|(_, _, state)| state));
 }
 
-/// Open, a draft, merged and closed, with checks that passed, are running, failed or aren't there, each review, and
-/// in the merge queue or not.
 #[test]
 fn a_pull_request_says_where_it_its_checks_its_review_and_its_place_in_the_queue_stand() {
     let cases = [
@@ -151,8 +143,6 @@ fn a_pull_request_says_where_it_its_checks_its_review_and_its_place_in_the_queue
     assert_eq!(queues, [None, None, None, None, Some(QueueState::AwaitingChecks), None, None]);
 }
 
-/// #1 is there, #2 isn't, #3 the token is forbidden, #4 GitHub left out without saying why, and example/gone isn't
-/// there, so neither is its #5.
 #[test]
 fn one_that_isnt_there_is_missing_and_any_other_error_fails_only_its_own() {
     let not_found = |path: Value| json!({"type": "NOT_FOUND", "path": path, "message": "Could not resolve."});
@@ -170,7 +160,7 @@ fn one_that_isnt_there_is_missing_and_any_other_error_fails_only_its_own() {
     assert_eq!(left_out.unwrap_err().code, ErrorCode::Worker);
 }
 
-/// An error that names none of what was asked, as GitHub gives when the query is too big, fails every ask in it.
+/// As GitHub gives when the query is too big.
 #[test]
 fn an_error_about_the_whole_query_fails_every_ask_in_it() {
     let refused = json!({"type": "MAX_NODE_LIMIT_EXCEEDED", "message": "too many nodes"});
@@ -181,7 +171,7 @@ fn an_error_about_the_whole_query_fails_every_ask_in_it() {
     assert_eq!(codes, [ErrorCode::Worker; 3]);
 }
 
-/// What it says, past what's kept, in letters of two bytes each, so a cut by bytes would land inside one.
+/// In letters of two bytes each, so a cut by bytes would land inside one.
 #[test]
 fn what_it_says_is_cut_short_between_characters() {
     let mut long = issue(1, "OPEN", None);

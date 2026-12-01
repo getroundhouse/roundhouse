@@ -1,5 +1,3 @@
-//! Finding the pull requests of branches on GitHub, many in one query, each to its own answer.
-
 use super::super::heads::{HeadsAsk, HeadsRead, HeadsUnread};
 use super::reader::answer_with;
 use super::*;
@@ -10,20 +8,16 @@ fn name(name: &str) -> GithubRepositoryName {
     GithubRepositoryName::try_from(name.to_string()).unwrap()
 }
 
-/// `branch` of `from`, into `into`.
 fn heads(into: &str, from: &str, branch: &str) -> HeadsAsk {
     HeadsAsk { repository: name(into), from: name(from), branch: BranchName::from(branch) }
 }
 
-/// A pull request as a branch's are listed: its number, state, newest commit, the repository it's from and the one it
-/// merges into.
 fn node(number: u64, state: &str, from: Option<&str>, into: &str) -> Value {
     let from = from.map(|from| json!({ "nameWithOwner": from }));
     json!({"number": number, "url": format!("https://github.com/{into}/pull/{number}"), "state": state,
         "headRefOid": format!("head-{number}"), "headRepository": from, "baseRepository": {"nameWithOwner": into}})
 }
 
-/// What GitHub answers for a branch that's there, listing `nodes` as its own, and listing `by_name` by its name.
 fn there(nodes: &[Value], by_name: &[Value]) -> (Value, Value) {
     (json!({"h": {"associatedPullRequests": {"nodes": nodes}}}), json!({"h": {"nodes": by_name}}))
 }
@@ -37,13 +31,8 @@ async fn read(answers: Vec<Answer>, asks: &[HeadsAsk]) -> (HeadsRead, Vec<String
     (read, queries)
 }
 
-/// Five branches in one query. Two are there: one of example/project, whose own pull requests are those listed,
-/// however many forks' branches of the same name have one, and one of a clone of a fork, ada/project, whose own merge
-/// into the repository it was forked from. One is gone, as GitHub deletes one as its pull request merges, so its are
-/// those its name finds from its own repository, but for one from a fork since deleted. One was pushed to a fork
-/// that's been deleted since, so GitHub has no repository to ask of the branch in, and its name finds none. One is of
-/// example/gone, which isn't there, so neither can be asked. And one is of example/kept-out, whose organization keeps
-/// the token's app out, so GitHub forbids both.
+/// Six branches: two there, one of them pushed to a fork; one gone; one pushed to a fork deleted since; one of a
+/// repository that isn't there; and one whose organization keeps the token's app out.
 #[tokio::test]
 async fn a_branch_thats_there_has_its_own_pull_requests_and_one_thats_gone_those_its_name_finds() {
     let forks = || vec![node(10, "OPEN", Some("someone/project"), "example/project"); 5];
@@ -97,7 +86,6 @@ async fn a_branch_thats_there_has_its_own_pull_requests_and_one_thats_gone_those
     );
 }
 
-/// One about the query itself, rather than an ask, fails every ask in it.
 #[tokio::test]
 async fn an_error_about_the_whole_query_fails_every_branch_in_it() {
     let refused = json!({"type":"MAX_NODE_LIMIT_EXCEEDED","message":"too many nodes"});
@@ -109,8 +97,7 @@ async fn an_error_about_the_whole_query_fails_every_branch_in_it() {
     assert!(read.answers.iter().all(|answer| matches!(answer, Err(HeadsUnread::Failed(_)))), "{:?}", read.answers);
 }
 
-/// More than a query carries, so a second query asks after the rest, and none once GitHub says its limit is down to
-/// the part kept for others.
+/// 900 of 5,000 left is under the fifth kept for others.
 #[tokio::test]
 async fn branches_past_what_a_query_carries_go_in_the_next_until_githubs_limit_is_nearly_spent() {
     let asks: Vec<HeadsAsk> = (0..60).map(|n| heads("example/project", "example/project", &format!("b{n}"))).collect();

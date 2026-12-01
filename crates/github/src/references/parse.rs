@@ -1,6 +1,3 @@
-//! What GitHub answered for an issue or a pull request, as the hub keeps it, or why none of it can be taken: a part of
-//! it missing, or written otherwise than this reads, takes nothing.
-
 use protocol::client::ApiError;
 use protocol::model::{
     About, ChecksRollup, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, Mergeability, PullRequest,
@@ -10,8 +7,6 @@ use serde_json::Value;
 
 use crate::pull_requests::{array, incomplete, queue, review, string, time};
 
-/// The issue or pull request `node` is, in `repository`, as GitHub answered for them in a read that began at
-/// `read_at_ms`.
 pub(super) fn reference(repository: &Value, node: &Value, read_at_ms: i64) -> Result<Reference, ApiError> {
     let repository = GithubRepositoryName::try_from(string(repository, "nameWithOwner")?).map_err(|_| incomplete())?;
     match node["__typename"].as_str() {
@@ -25,8 +20,6 @@ pub(super) fn reference(repository: &Value, node: &Value, read_at_ms: i64) -> Re
     }
 }
 
-/// The pull request `node` is, in `repository`, with the summary GitHub answered for in a read that began at
-/// `read_at_ms`, as its [`pull_request_summary`](super::query::pull_request_summary) asks for it.
 pub(crate) fn pull_request_reference(
     repository: GithubRepositoryName,
     node: &Value,
@@ -43,8 +36,6 @@ pub(crate) fn pull_request_reference(
     }))
 }
 
-/// What a pull request says, where it stands, the commits it's at, what it changes, and where its newest commit's
-/// checks stand together.
 pub(crate) fn summary(node: &Value) -> Result<Summary, ApiError> {
     let newest = array(&node["commits"], "nodes")?.last();
     let rollup = newest.and_then(|newest| newest["commit"]["statusCheckRollup"]["state"].as_str());
@@ -70,7 +61,6 @@ pub(crate) fn summary(node: &Value) -> Result<Summary, ApiError> {
     })
 }
 
-/// What an issue or a pull request says of itself.
 fn about(node: &Value) -> Result<About, ApiError> {
     Ok(About {
         url: string(node, "url")?,
@@ -87,8 +77,7 @@ fn number(node: &Value) -> Option<u64> {
     node["number"].as_u64()
 }
 
-/// Where an issue stands: closed as done, which is how GitHub closes one unless it's told why, or as not planned,
-/// which a duplicate is too.
+/// GitHub closes an issue as done unless it's told why, and a duplicate counts as not planned.
 fn issue_state(node: &Value) -> Result<IssueState, ApiError> {
     Ok(match string(node, "state")?.as_str() {
         "OPEN" => IssueState::Open,

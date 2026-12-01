@@ -3,23 +3,17 @@ use crate::fetch::{json, url_of};
 use crate::token_endpoint::{Refusal, granted};
 use crate::{AuthorizationCode, Failure, Granted, Registration, Renewable, ToolSignIn};
 
-/// What OAuth calls the person's own refusal.
 const ACCESS_DENIED: &str = "access_denied";
 
-/// A sign-in the person approved.
 #[derive(Debug)]
 pub struct SignedIn {
-    /// What renews it, with its refresh token, which goes in a file of its own.
     pub renewable: Renewable,
     pub granted: Granted,
-    /// The registration it was made with, where it was with one, for signing in again.
     pub registration: Option<Registration>,
 }
 
 impl ToolSignIn {
-    /// Finishes `pending` with what the person was sent back with, for tokens, once it's seen to be of this sign-in and
-    /// from the authorization server that was asked. [`Failure::WrongState`] says nothing of this sign-in, which is
-    /// still waiting. Any other failure ends it, since a code is good once.
+    /// [`Failure::WrongState`] leaves this sign-in waiting. Any other failure ends it, since a code is good once.
     pub async fn finish(&self, pending: &Pending, returned: Returned) -> Result<SignedIn, Failure> {
         let code = pending.code(returned)?;
         let Pending { way, client, redirect, scopes, verifier, .. } = pending;
@@ -50,9 +44,8 @@ impl ToolSignIn {
 }
 
 impl Failure {
-    /// Of what [`ToolSignIn::finish`] failed with, whether the person was sent back from the authorization server's page
-    /// with the sign-in's own state, and from the authorization server that was asked, which its page does only for a
-    /// client it knows. That's each failure but those of what came back, since finishing checks that first.
+    /// Of a failure of [`ToolSignIn::finish`], whether the person was sent back with this sign-in's state, from the
+    /// authorization server that was asked, which its page does only for a client it knows.
     pub fn was_sent_back(&self) -> bool {
         match self {
             Failure::WrongState | Failure::WrongIssuer => false,
@@ -72,8 +65,8 @@ impl Failure {
 }
 
 impl Pending {
-    /// The code in `returned`, once its state and its issuer are right, before which nothing in it is believed, not
-    /// even that the sign-in was refused, as MCP has a client do.
+    /// Nothing in `returned` is believed, not even a refusal, until its state and issuer are checked, as MCP has a
+    /// client do.
     fn code(&self, returned: Returned) -> Result<AuthorizationCode, Failure> {
         let Returned { code, state, iss, error, repeated } = returned;
         if repeated || state.as_ref() != Some(&self.state) {

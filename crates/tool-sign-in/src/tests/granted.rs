@@ -1,12 +1,11 @@
-//! What an authorization server says it granted, for a code and for a renewal. Each sign-in here asks for `read write`.
+//! Each sign-in here asks for `read write`.
 
 use serde_json::{Value, json};
 
 use super::{CLIENT, approved};
 use crate::{Renewal, SaysAllowed, Script, StandIn, ToolSignIn};
 
-/// What's read as granted of a code's answer, and of a renewal's, from an authorization server that answers each as
-/// `script` says. Both give tokens all the same.
+/// What's read as granted of a code's answer and of a renewal's.
 async fn read(script: Script) -> [Option<String>; 2] {
     let (client, stand_in) = (ToolSignIn::new(CLIENT), StandIn::with(script).await);
     let signed_in = approved(&client, &stand_in).await;

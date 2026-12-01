@@ -1,5 +1,3 @@
-//! Asking GitHub's GraphQL API, as a token.
-
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::GithubToken;
 use serde_json::{Value, json};
@@ -9,9 +7,7 @@ use crate::Github;
 use crate::client::within;
 
 impl Github {
-    /// What GitHub answers `query` with, as `token`, within [`ASK_WITHIN`](crate::ASK_WITHIN): its data and
-    /// any errors, which GitHub gives beside the data it could read, so whoever asked can take what's there, or why
-    /// there's none to read.
+    /// The data and any errors, which GitHub gives beside the data it could read.
     pub(super) async fn graphql(&self, token: &GithubToken, query: &str) -> Result<Value, NoAnswer> {
         let failed = |message: String| NoAnswer::Failed(ApiError::new(ErrorCode::Worker, message));
         let body = json!({ "query": query });
@@ -33,12 +29,10 @@ impl Github {
     }
 }
 
-/// Why GitHub gave a query no answer to read.
 pub(super) enum NoAnswer {
-    /// It refused the token, which the read is then said to have had refused, so it's not used again.
+    /// The read then reports the token refused, so it isn't used again.
     Refused,
-    /// It couldn't be reached, didn't answer in time, limited the hub, or answered with what isn't GraphQL's, each
-    /// [`ErrorCode::Worker`], as what may pass.
+    /// [`ErrorCode::Worker`], since each may pass.
     Failed(ApiError),
 }
 

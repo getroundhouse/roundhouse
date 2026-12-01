@@ -1,5 +1,3 @@
-//! What's made of a server that lists no tools, none of which is what it says.
-
 use http::{Response, StatusCode};
 use http_body_util::{Either, Full};
 use protocol::client::tool_server_checks::NoToolList;

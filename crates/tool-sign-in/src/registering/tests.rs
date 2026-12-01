@@ -15,15 +15,12 @@ use crate::{
 /// Far longer than a stand-in takes to be asked, on a busy machine.
 const ASKED_WITHIN: Duration = Duration::from_secs(10);
 
-/// An authorization server that takes no client document, and registers any client that asks.
 fn registers(registers: Registers) -> Script {
     Script { client_documents: false, registers, ..Script::default() }
 }
 
-/// How an authorization server says a client can say who it is.
 type AuthMethods = Option<Vec<&'static str>>;
 
-/// Why its way to sign in is none, at the authorization server of the host given.
 type Why = fn(String) -> NoToolSignIn;
 
 const WITH_SECRETS: Why = |host| NoToolSignIn::OnlyClientsWithSecrets { host };
@@ -43,12 +40,10 @@ fn sent_back_to(redirect: &str) -> RedirectUri {
     RedirectUri::parse(redirect).unwrap()
 }
 
-/// What asking `stand_in` for a client comes to, with `before` from before.
 async fn asked(stand_in: &StandIn, redirect: &str, before: Option<&Registration>) -> Result<TakenAs, Failure> {
     ToolSignIn::new(CLIENT).client_for(&way(stand_in).await, &sent_back_to(redirect), before).await
 }
 
-/// The registration that `taken` is.
 fn registration(taken: Result<TakenAs, Failure>) -> Registration {
     let Ok(TakenAs::Client(Client::Registered(registration))) = taken else { panic!("{taken:?}") };
     registration
@@ -207,7 +202,6 @@ async fn a_client_thats_given_is_taken_only_with_an_id_that_can_be_one_and_witho
 
         assert!(matches!(failure, Failure::Unreadable { .. }), "{body}: {failure:?}");
     }
-    // A secret with no method is one with `client_secret_basic`, by RFC 7591, section 2.
     let methods = ["client_secret_basic", "client_secret_post", "private_key_jwt", ""].map(Value::from);
     for method in [methods.to_vec(), vec![Value::Null]].concat() {
         let stand_in = StandIn::with(registers(Registers::Says(201, with(method.clone())))).await;
@@ -225,7 +219,6 @@ async fn a_client_thats_given_is_taken_only_with_an_id_that_can_be_one_and_witho
     ));
 }
 
-/// Nothing of what it was answered is in what's said but one of OAuth's names.
 #[tokio::test]
 async fn a_refusal_to_register_says_so_with_oauths_name_for_why_and_what_may_pass_says_that() {
     let error = |error: &str| json!({"error": error, "error_description": "made up"});
@@ -296,7 +289,6 @@ fn a_client_the_authorization_server_doesnt_know_is_told_from_whatever_else_it_s
     assert!(!Failure::RefusedByPerson.is_invalid_client());
 }
 
-/// Time stands still once it has been asked, and moves only by tokio's paused clock, so nothing is waited out.
 #[tokio::test]
 async fn an_authorization_server_that_never_answers_whether_it_registers_fails_at_the_time_limit() {
     let stand_in = StandIn::with(registers(Registers::Anyone)).await;

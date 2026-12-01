@@ -5,7 +5,7 @@ use super::replies::{Reply, said};
 use super::script::{Registers, Script};
 use super::tokens::Tokens;
 
-/// What `POST /register` answers `asked`. Panics where that isn't what RFC 7591 has a client with no secret ask.
+/// Panics where `asked` isn't what RFC 7591 has a client with no secret ask.
 pub(super) fn answer(asked: &Asked, script: &Script, tokens: &mut Tokens) -> Reply {
     let client: Value = serde_json::from_str(&asked.body).unwrap();
     assert_eq!(asked.headers["content-type"], "application/json");

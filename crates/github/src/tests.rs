@@ -28,8 +28,7 @@ async fn a_token_is_whom_github_says_and_ends_when_github_says() {
     assert!(asked[0].contains("authorization: bearer ends\r\n"), "{}", asked[0]);
 }
 
-/// As GitHub gives them: `null` for a user who hasn't set a name, or shows no email, and left out, as from a GitHub
-/// that doesn't say. Blank is none too, and the rest is trimmed.
+/// `null`, left out and blank are all none, and the rest is trimmed.
 #[tokio::test]
 async fn a_tokens_user_has_the_name_and_public_email_github_gives_and_none_for_one_it_doesnt() {
     let github = StandIn::start(vec![
@@ -64,8 +63,6 @@ fn when_a_token_ends_reads_as_github_writes_it_or_with_an_offset_and_anything_el
     assert_eq!(read, [Some(NEW_YEARS_EVE_MS), Some(NEW_YEARS_EVE_MS), Some(NEW_YEARS_EVE_MS), None]);
 }
 
-/// A token GitHub doesn't know, one that isn't a user's, such as an app's, and a GitHub that limits the hub's calls,
-/// fails, or answers with something else.
 #[tokio::test]
 async fn a_token_github_refuses_is_refused_and_a_github_that_cant_say_whose_it_is_is_unavailable() {
     let limited = vec![("x-ratelimit-remaining", "0")];
@@ -95,7 +92,6 @@ async fn a_github_that_cant_be_reached_is_unavailable() {
     assert_eq!(refused.unwrap_err().code, ErrorCode::Unavailable);
 }
 
-/// Time stands still once GitHub has the request, and moves only by tokio's paused clock, so nothing is waited out.
 #[tokio::test]
 async fn a_github_that_never_answers_fails_the_call_at_its_time_limit() {
     let github = StandIn::start(vec![("a-token", Answer::Never)]).await;
@@ -116,8 +112,7 @@ fn ada(token: &str) -> GitCredential {
     GitCredential { username: "ada".into(), token: GithubToken::new(token), identity: None }
 }
 
-/// As GitHub answered for a repository a login could push to, one it couldn't, one that isn't there, and a token it
-/// doesn't take, in November 2026, as `docs/reference/github.md` says.
+/// GitHub's answers, as `docs/reference/github.md` records them.
 #[tokio::test]
 async fn a_push_meets_what_github_answers_git_as_it_asks_before_sending_anything() {
     let github = StandIn::with(Script {
@@ -141,11 +136,10 @@ async fn a_push_meets_what_github_answers_git_as_it_asks_before_sending_anything
     assert_eq!(answers, [PushAnswer::Takes, refused, PushAnswer::NotFound, PushAnswer::TokenRefused]);
     let asked = github.asked();
     assert!(asked[0].starts_with("get /ada/app.git/info/refs?service=git-receive-pack http/1.1\r\n"), "{}", asked[0]);
-    // `ada:a-token`, as git's credential helper gives them.
+    // `ada:a-token`, in base64.
     assert!(asked[0].contains("authorization: basic ywrhometdg9rzw4=\r\n"), "{}", asked[0]);
 }
 
-/// A network that answers with a page of its own, GitHub limiting how often it's asked, failing, or saying nothing.
 #[tokio::test]
 async fn a_push_github_doesnt_answer_for_is_unavailable_and_a_refusal_without_a_reason_says_so() {
     let page = Answer::With { status: 200, headers: vec![("content-type", "text/html")], body: "<html>".into() };
@@ -172,7 +166,6 @@ async fn a_push_github_doesnt_answer_for_is_unavailable_and_a_refusal_without_a_
     assert_eq!(quiet, PushAnswer::Refused("GitHub refused it, and said nothing more".to_string()));
 }
 
-/// Time stands still once GitHub has the request, and moves only by tokio's paused clock, so nothing is waited out.
 #[tokio::test]
 async fn a_github_that_never_answers_a_push_fails_the_check_at_its_time_limit() {
     let github = StandIn::with(Script { pushes: vec![("a/app", vec![Answer::Never])], ..Script::default() }).await;
@@ -190,8 +183,6 @@ async fn a_github_that_never_answers_a_push_fails_the_check_at_its_time_limit() 
     assert!(started.elapsed() >= ASK_WITHIN, "it ended after {:?}, before its limit", started.elapsed());
 }
 
-/// The page a person grants an organization access to the app on is the app's own, by its client ID, on GitHub itself
-/// or wherever a test's stand-in serves the device flow.
 #[test]
 fn the_app_s_page_is_its_connection_on_whichever_github_signs_people_in() {
     let own = GithubConfig::github();

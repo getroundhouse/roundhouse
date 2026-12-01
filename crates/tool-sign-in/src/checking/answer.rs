@@ -8,11 +8,9 @@ use serde_json::Value;
 
 use super::events::Events;
 
-/// The most read of an answer. A server's tools, with all they say of themselves, are some hundreds of KB where it has
-/// many.
+/// A server with many tools lists some hundreds of KB.
 pub(super) const LONGEST_ANSWER: usize = 4 * 1024 * 1024;
 
-/// What JSON-RPC answers a request with.
 pub(super) enum Said {
     Result(Value),
     Error,
@@ -20,7 +18,6 @@ pub(super) enum Said {
     Nothing,
 }
 
-/// A message, as far as it's an answer.
 #[derive(Deserialize)]
 struct Message {
     jsonrpc: String,
@@ -30,7 +27,7 @@ struct Message {
     error: Option<Value>,
 }
 
-/// What `response` says, as JSON or as an event of a stream, which is read no further than that.
+/// Reads a stream only as far as the answer.
 pub(super) async fn said(response: Response<Incoming>) -> Result<Said, NoToolList> {
     let (head, body) = response.into_parts();
     let body = Limited::new(body, LONGEST_ANSWER);
@@ -56,7 +53,7 @@ async fn in_stream(mut body: Limited<Incoming>) -> Result<Said, NoToolList> {
     Err(NoToolList::Lost)
 }
 
-/// What `body` says, if it's JSON-RPC's answer to the request, which is the only one on its connection.
+/// Takes any answer as the request's, since it's the only request on its connection.
 fn answer_in(body: &[u8]) -> Option<Said> {
     let Message { jsonrpc, result, error } = serde_json::from_slice(body).ok()?;
     if jsonrpc != "2.0" {

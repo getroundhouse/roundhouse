@@ -9,17 +9,14 @@ use crate::offline_access::{has_offline, offline};
 use crate::secrets::Verifier;
 use crate::{AuthorizationPage, Client, Failure, Registration, SignInState, ToolSignIn, Way};
 
-/// A sign-in the person hasn't approved yet.
 #[derive(Debug)]
 pub struct Started {
-    /// The page to open in their browser.
     pub page: AuthorizationPage,
-    /// What finishes it, kept in memory until it does.
+    /// Kept in memory until it finishes.
     pub pending: Pending,
 }
 
-/// What a sign-in is finished with, once the person is sent back. It has the issuer as its metadata had it, checked, as
-/// MCP has a client record it before the person is sent anywhere.
+/// Holds the issuer, checked, since MCP has a client record it before the person is sent anywhere.
 #[derive(Debug)]
 pub struct Pending {
     pub(super) way: Way,
@@ -31,17 +28,14 @@ pub struct Pending {
 }
 
 impl Pending {
-    /// The registration it's signing in with, where it's with one.
     pub fn registration(&self) -> Option<&Registration> {
         self.client.registration()
     }
 }
 
 impl ToolSignIn {
-    /// Starts signing in by `way` as `client`, which [`ToolSignIn::client_for`] gives, asking to be allowed `scopes`: the
-    /// way's own, and those asked for and granted before and wanted since where it's signing in again. What asks for a
-    /// refresh token is asked for as well, where the authorization server says it has that. The person is sent back to
-    /// `redirect`. Nothing is sent.
+    /// `scopes` are the way's own and, signing in again, those granted before and wanted since. What asks for a refresh
+    /// token is added where the authorization server has it. Sends nothing.
     pub fn begin(
         &self,
         way: Way,
@@ -74,13 +68,11 @@ impl ToolSignIn {
     }
 }
 
-/// What the authorization server is sent of the verifier, its hash, as RFC 7636, section 4.2, makes it with S256.
 pub(super) fn challenge_of(verifier: &Verifier) -> String {
     BASE64_URL_SAFE_NO_PAD.encode(digest(&SHA256, verifier.as_str().as_bytes()))
 }
 
-/// 256 bits from the system's source of randomness, in 43 characters that a URL takes, as RFC 7636, section 4.1, has a
-/// verifier.
+/// 256 bits, in 43 characters a URL takes, as RFC 7636, section 4.1, has a verifier.
 fn random() -> Result<String, Failure> {
     let mut bytes = [0_u8; 32];
     SystemRandom::new().fill(&mut bytes).map_err(|_| Failure::NoRandomness)?;

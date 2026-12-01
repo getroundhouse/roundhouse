@@ -1,11 +1,10 @@
 use protocol::model::ToolScopes;
 
-/// The scope that asks for a refresh token, as OIDC names it.
 const OFFLINE_ACCESS: &str = "offline_access";
 
-/// `scopes`, and the one that asks for a refresh token. Empty stays empty, since asking for that one alone would ask for
-/// nothing of what the authorization server gives when it's left to it. Where `scopes` are as many as are kept, it goes
-/// first, in place of the last of them, since a sign-in that can't be renewed costs more than one scope does.
+/// Empty stays empty, since asking for `offline_access` alone would ask for nothing of what the authorization server
+/// gives by default. Where `scopes` are as many as are kept, it goes first, in place of the last, since a sign-in that
+/// can't be renewed costs more than one scope.
 #[must_use]
 pub(crate) fn offline(scopes: ToolScopes) -> ToolScopes {
     if scopes.is_empty() {
@@ -17,7 +16,6 @@ pub(crate) fn offline(scopes: ToolScopes) -> ToolScopes {
     if asked.has(OFFLINE_ACCESS) { asked } else { in_front }
 }
 
-/// `scopes`, but for the one that asks for a refresh token.
 #[must_use]
 pub(crate) fn without_offline(scopes: ToolScopes) -> ToolScopes {
     scopes.without(&ToolScopes::of([OFFLINE_ACCESS]))
@@ -27,8 +25,7 @@ pub(crate) fn has_offline(scopes: &ToolScopes) -> bool {
     scopes.has(OFFLINE_ACCESS)
 }
 
-/// Whether an authorization server that says it supports `scopes` has the one that asks for a refresh token among
-/// them, however many it names, of which a [`ToolScopes`] keeps only some.
+/// Takes every scope named, of which a [`ToolScopes`] keeps only some.
 pub(crate) fn lists_offline(scopes: &[String]) -> bool {
     scopes.iter().any(|scope| scope == OFFLINE_ACCESS)
 }
@@ -39,7 +36,6 @@ mod tests {
 
     use super::*;
 
-    /// A sign-in that can't be renewed costs more than the last of a server's scopes.
     #[test]
     fn the_refresh_tokens_scope_is_asked_for_even_where_there_are_as_many_as_are_kept() {
         let of = |numbers: std::ops::Range<usize>| ToolScopes::of(numbers.map(|n| format!("scope:{n}")));

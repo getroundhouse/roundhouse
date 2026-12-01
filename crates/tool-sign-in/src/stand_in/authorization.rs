@@ -7,7 +7,6 @@ use super::script::{Iss, Person, Script};
 use super::serving::Addresses;
 use super::tokens::{Approved, Grant, Tokens};
 
-/// Whether the page at `page` sends the person back, rather than shows an error.
 pub(super) fn sends_back(page: &Url, script: &Script, tokens: &Tokens) -> bool {
     takes(&page.query_pairs().into_owned().collect(), script, tokens)
 }
@@ -16,8 +15,7 @@ fn takes(asked: &HashMap<String, String>, script: &Script, tokens: &Tokens) -> b
     tokens.sends_back(&asked["client_id"], &asked["redirect_uri"], script)
 }
 
-/// Has the person do on the page at `page` what `script` says, and gives the query of where they're sent back to.
-/// Panics where the page wasn't asked for as an authorization server has it, as one shows an error on.
+/// Panics where an authorization server would show an error.
 pub(super) fn visited(page: &Url, script: &Script, at: &Addresses, tokens: &mut Tokens) -> String {
     let asked: HashMap<String, String> = page.query_pairs().into_owned().collect();
     assert_eq!(page.path(), "/authorize");

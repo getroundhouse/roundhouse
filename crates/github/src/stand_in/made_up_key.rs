@@ -1,7 +1,6 @@
-//! A private key made up for the tests, with `openssl genrsa -traditional 2048`, in the form GitHub gives an app's,
-//! which no app on GitHub has, and which signs nothing anywhere but a test's stand-in.
+//! Made with `openssl genrsa -traditional 2048`, in the form GitHub gives an app's key, and signs nothing but a test's
+//! stand-in.
 
-/// The key of every app the stand-in makes, whose public half it checks what the hub signs as the app against.
 pub(crate) const MADE_UP_APP_KEY: &str = "\
 -----BEGIN RSA PRIVATE KEY-----\n\
 MIIEowIBAAKCAQEAosiHvJwtMwqUxnGs8toxuMayz2c4LZYduKGR2Hwd4IGdUVmU\n\

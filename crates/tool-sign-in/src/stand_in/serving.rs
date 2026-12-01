@@ -22,7 +22,7 @@ use super::{Asked, metadata, registering};
 use crate::AuthorizationPage;
 use crate::failure::host_of;
 
-/// The stand-in, serving until the runtime it was started on ends.
+/// Serves until the runtime it was started on ends.
 pub struct StandIn {
     state: Arc<State>,
 }
@@ -34,14 +34,11 @@ struct State {
     asked: Mutex<Vec<Asked>>,
 }
 
-/// Where the stand-in is.
 pub(super) struct Addresses {
-    /// Such as `http://127.0.0.1:51004`.
     pub(super) host: String,
 }
 
 impl Addresses {
-    /// Its MCP server.
     fn server(&self, script: &Script) -> String {
         match script.query {
             Query::None => format!("{}/mcp", self.host),
@@ -49,7 +46,6 @@ impl Addresses {
         }
     }
 
-    /// What its MCP server's metadata says it's of.
     pub(super) fn resource(&self, script: &Script) -> String {
         if matches!(script.server_metadata_at, ServerMetadataAt::ItsHost | ServerMetadataAt::SaidAtItsHost) {
             return self.host.clone();
@@ -60,14 +56,12 @@ impl Addresses {
         }
     }
 
-    /// Its authorization server's name.
     pub(super) fn issuer(&self, script: &Script) -> String {
         format!("{}{}", self.host, script.issuer_path)
     }
 }
 
 impl StandIn {
-    /// Serves on a port of its own, answering as `script` says.
     pub async fn with(script: Script) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let at = Addresses { host: format!("http://{}", listener.local_addr().unwrap()) };
@@ -89,56 +83,47 @@ impl StandIn {
         Self { state }
     }
 
-    /// Its MCP server's address.
     pub fn server(&self) -> ToolServerUrl {
         ToolServerUrl::typed(&self.state.at.server(&self.state.script.lock())).unwrap()
     }
 
-    /// Its authorization server's name.
     pub fn issuer(&self) -> String {
         self.state.at.issuer(&self.state.script.lock())
     }
 
-    /// Its authorization server's host and port, as why there's no sign-in names it.
     pub fn issuer_host(&self) -> String {
         host_of(&self.issuer()).unwrap()
     }
 
-    /// Answers otherwise from now on.
     pub fn change(&self, change: impl FnOnce(&mut Script)) {
         change(&mut self.state.script.lock());
     }
 
-    /// Takes no access token it has given so far, as once they've ended.
     pub fn end_access_tokens(&self) {
         self.state.tokens.lock().end_access();
     }
 
-    /// Knows none of the clients that were registered with it, as a service that has forgotten them.
     pub fn forget_clients(&self) {
         self.state.tokens.lock().forget_clients();
     }
 
-    /// Whether `page` sends the person back once they've done what they do there, rather than shows them an error.
     pub fn sends_back(&self, page: &AuthorizationPage) -> bool {
         let page = Url::parse(page.as_str()).unwrap();
         sends_back(&page, &self.state.script.lock(), &self.state.tokens.lock())
     }
 
-    /// Opens `page`, as the person's browser does, and has the person do there what the script says. Gives the query of
-    /// the address they're sent back to, as the app listening there gets it.
+    /// Has the person do on `page` what the script says, and gives the query of the address they're sent back to.
     pub fn visit(&self, page: &AuthorizationPage) -> String {
         let page = Url::parse(page.as_str()).unwrap();
         assert!(page.as_str().starts_with(&self.state.at.host), "the page is its own");
         visited(&page, &self.state.script.lock(), &self.state.at, &mut self.state.tokens.lock())
     }
 
-    /// Each request it was sent, in the order they came.
+    /// In the order they came.
     pub fn asked(&self) -> Vec<Asked> {
         self.state.asked.lock().clone()
     }
 
-    /// Each it was sent whose method and path is `line`, such as `POST /token`.
     pub fn asked_for(&self, line: &str) -> Vec<Asked> {
         self.asked().into_iter().filter(|asked| asked.line == line).collect()
     }
@@ -177,7 +162,6 @@ impl State {
         }
     }
 
-    /// What its MCP server, which has two tools, answers anyone it doesn't ask for a sign-in, and whoever has one.
     fn mcp(&self, asked: &Asked, script: &Script) -> Reply {
         let message: Value = serde_json::from_str(&asked.body).unwrap();
         if script.refuses_method.is_some_and(|refused| message["method"] == refused) {

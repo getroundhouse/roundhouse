@@ -1,5 +1,3 @@
-//! What a server is asked, as a client of each version of MCP, and how it may answer.
-
 use serde_json::{Value, json};
 
 use super::{Heard, KEY, Reply, StandIn, as_json, as_stream, listed, status, with_key, with_none};
@@ -16,8 +14,7 @@ fn discovered() -> Value {
     result(&json!({"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}}))
 }
 
-/// The answer of a server on `2025-06-18` that gives `session`, if it gives one, and refuses what comes before the
-/// handshake with `refuses`.
+/// A server on `2025-06-18` that gives `session`, if any, and refuses what comes before the handshake with `refuses`.
 fn shakes_hands(
     session: Option<&'static str>,
     answer: fn(&Value) -> Reply,
@@ -43,7 +40,6 @@ fn shakes_hands(
     }
 }
 
-/// Each with what that version has a client say of itself and of what it asks, and the key.
 #[tokio::test]
 async fn a_server_on_this_version_is_asked_what_it_is_and_then_for_its_tools_and_answers_either_way() {
     for answer in [as_json, as_stream] {

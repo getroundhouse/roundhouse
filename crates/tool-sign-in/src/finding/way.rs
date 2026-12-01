@@ -6,8 +6,7 @@ use url::Url;
 
 use protocol::model::ToolServerUrl;
 
-/// What an authorization server is called, by its own word and the server's, letter for letter, which is how it's told
-/// from another.
+/// Compared letter for letter, which is how one authorization server is told from another.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Issuer(String);
@@ -28,16 +27,13 @@ impl fmt::Display for Issuer {
     }
 }
 
-/// The clients an authorization server takes that Roundhouse could be, of which the first is the one MCP has it be.
+/// Where an authorization server takes both, MCP has Roundhouse be the first.
 #[derive(Clone, Debug)]
 pub(crate) enum Takes {
-    /// Those with a document that describes them.
     Documents,
-    /// Those that register at `endpoint`.
     Registered { endpoint: Url },
 }
 
-/// How a server is signed in to, as it and its authorization server say.
 #[derive(Clone, Debug)]
 pub struct Way {
     pub(crate) server: ToolServerUrl,
@@ -55,12 +51,10 @@ pub struct Way {
 }
 
 impl Way {
-    /// The authorization server, which a sign-in is good only with.
     pub fn issuer(&self) -> &Issuer {
         &self.issuer
     }
 
-    /// What to ask to be allowed: what the server said as it asked for a sign-in, or else what its metadata says.
     pub fn scopes(&self) -> &ToolScopes {
         &self.scopes
     }

@@ -1,23 +1,19 @@
-//! Reading what GitHub's GraphQL answered, and the errors a read of pull requests fails with, by what each means for
-//! whoever asked: [`ErrorCode::Conflict`] for pull requests that moved while they were read, which reading again can
-//! get past, [`ErrorCode::Unavailable`] and [`ErrorCode::Unsupported`] for what reading again won't change, and
-//! [`ErrorCode::Worker`] for what may pass, such as GitHub failing or limiting the hub for now.
+//! A read's errors, by what they mean to the caller: [`ErrorCode::Conflict`] for pull requests that moved while read,
+//! which reading again can get past, [`ErrorCode::Unavailable`] and [`ErrorCode::Unsupported`] for what reading again
+//! won't change, and [`ErrorCode::Worker`] for what may pass.
 
 use protocol::client::{ApiError, ErrorCode};
 use serde_json::Value;
 
-/// GitHub refusing the token a read went as. Reading again may get past it, once `gh` has logged in again, or the
-/// default has another token, so waits go on waiting.
+/// Reading again may get past it, once `gh` has logged in again or the default has another token, so waits go on.
 pub(super) fn token_refused() -> ApiError {
     ApiError::new(ErrorCode::Worker, "GitHub refused the token the pull requests are read with")
 }
 
-/// What GitHub left out or wrote otherwise than this reads, so nothing of what it answered is taken.
 pub(crate) fn incomplete() -> ApiError {
     ApiError::new(ErrorCode::Worker, "GitHub's answer was incomplete, so nothing of it was taken")
 }
 
-/// Pull requests that moved while they were read, as when a branch is pushed or the branch they go into moves.
 pub(super) fn changed() -> ApiError {
     ApiError::new(
         ErrorCode::Conflict,
@@ -43,17 +39,15 @@ pub(super) fn next(connection: &Value) -> Result<Option<String>, ApiError> {
     }
 }
 
-/// GitHub's hourly limit on GraphQL for a token, as GitHub counted it in an answer. It counts points, not calls: a
-/// query costs one, or more when it asks for lists within lists.
+/// GitHub's hourly GraphQL limit for a token. It counts points, not calls: a query costs one, or more when it asks for
+/// lists within lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RateLimit {
     pub limit: u32,
     pub remaining: u32,
-    /// When it's back to `limit`.
     pub resets_at_ms: i64,
 }
 
-/// What's left of GitHub's limit after a query, from its `rateLimit`.
 pub(super) fn usage(answer: &Value) -> Option<RateLimit> {
     let usage = answer.pointer("/data/rateLimit").filter(|usage| usage.is_object())?;
     let count = |key: &str| usage[key].as_u64().and_then(|n| u32::try_from(n).ok());
@@ -61,9 +55,7 @@ pub(super) fn usage(answer: &Value) -> Option<RateLimit> {
     Some(RateLimit { limit: count("limit")?, remaining: count("remaining")?, resets_at_ms: resets_at.as_millisecond() })
 }
 
-/// What an error GitHub gave means, by its `type` and what it says: GitHub's schema lacking what's asked, as on a
-/// GitHub Enterprise Server from before stacks, is unsupported, being refused access or nothing being there is
-/// unavailable, and anything else, such as GitHub limiting the hub, may pass.
+/// A schema lacking what's asked, as on a GitHub Enterprise Server from before stacks, is `Unsupported`.
 pub(crate) fn failed(error: &Value) -> ApiError {
     let kind = error["type"].as_str().unwrap_or_default();
     let message = error["message"].as_str().unwrap_or("GitHub said nothing more");

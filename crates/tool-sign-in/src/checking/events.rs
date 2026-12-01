@@ -1,17 +1,16 @@
 use std::mem;
 
-/// A stream of server-sent events, read for their data as its bytes come.
+/// Server-sent events, read for their data a byte at a time.
 #[derive(Default)]
 pub(super) struct Events {
     line: Vec<u8>,
     /// Whether the line before ended in a CR, so an LF is of its end.
     after_cr: bool,
-    /// The data of the event so far, if it has any.
     data: Option<Vec<u8>>,
 }
 
 impl Events {
-    /// Takes the next byte, and gives the data of the event that ends with it, if one does.
+    /// The data of the event `byte` ends, if it ends one.
     pub(super) fn take(&mut self, byte: u8) -> Option<Vec<u8>> {
         let after_cr = mem::replace(&mut self.after_cr, byte == b'\r');
         match byte {
@@ -24,7 +23,6 @@ impl Events {
         }
     }
 
-    /// An empty line ends an event. Of the rest, only its data is read, which each line of it adds a line to.
     fn end_line(&mut self) -> Option<Vec<u8>> {
         let line = mem::take(&mut self.line);
         if line.is_empty() {
