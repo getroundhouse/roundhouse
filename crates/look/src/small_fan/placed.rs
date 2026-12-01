@@ -4,17 +4,12 @@ use gpui_kit::{Bounds, Pixels, Point, point, px};
 
 use super::layout::{self, Layout};
 use crate::fan::{Dot, Turntable, as_f32};
-use crate::traits::Reach;
 use crate::whole_pixels::{in_pixels, in_points, on_whole_pixels, whole};
 
 const WIDEST: Pixels = px(32.);
 
-/// A handheld's marks keep the big fan's four rows, since how they're drawn there isn't decided.
-pub(crate) fn draws(width: Pixels, reach: Reach) -> bool {
-    match reach {
-        Reach::Desk => width <= WIDEST,
-        Reach::Handheld => false,
-    }
+pub(crate) fn draws(width: Pixels) -> bool {
+    width <= WIDEST
 }
 
 pub(crate) struct SmallFan {

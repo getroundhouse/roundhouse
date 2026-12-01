@@ -277,7 +277,6 @@ mod tests {
         let widths = [16., 26., 72., 100., 320.];
         let fans: Vec<Fan> = widths.iter().map(|w| fan(*w)).collect();
 
-        assert_eq!((fans[0].rows, fans[1].rows), (4, 4), "a handheld's status marks have four rows");
         assert!(fans.windows(2).all(|pair| pair[0].rows <= pair[1].rows), "rows only grow");
         let fineness: Vec<f32> = fans.iter().zip(widths).map(|(fan, w)| fan.dot / px(w)).collect();
         assert!(fineness.windows(2).all(|pair| pair[1] <= pair[0]), "{fineness:?}");

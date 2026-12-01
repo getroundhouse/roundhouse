@@ -151,7 +151,7 @@ fn paint(bounds: Bounds<Pixels>, signal: Signal, color: Hsla, hub: Hsla, light: 
             fan::disc(window, dot.at, radius, light.opacity(glow * LIGHT));
         }
     };
-    let (center, turntable) = if small_fan::draws(bounds.size.width, Reach::now()) {
+    let (center, turntable) = if small_fan::draws(bounds.size.width) {
         let fan = SmallFan::within(bounds, window.scale_factor());
         fan.dots().for_each(|at| dot(window, &at, fan.rows(), fan.dot()));
         (fan.center(), fan.turntable())
