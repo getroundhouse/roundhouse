@@ -1,5 +1,4 @@
-# nasm, on a Windows x64 runner, which hasn't got it, for the `video` crate's build script, which assembles libvpx's x86
-# assembly with it and fails without it, as docs/reference/commands.md says. Ubuntu's runners take it from apt instead.
+# For the `video` crate's build script, which assembles libvpx's x86 assembly with nasm. Windows runners lack it.
 name: nasm
 description: Installs nasm on Windows x64, from nasm's release, checked against its checksum
 runs:
@@ -9,7 +8,7 @@ runs:
       env:
         # renovate: datasource=github-tags depName=netwide-assembler/nasm
         NASM_VERSION: "3.02"
-        # Of nasm-$NASM_VERSION-win64.zip, which Renovate can't work out, as .github/renovate.json5 says.
+        # Of nasm-$NASM_VERSION-win64.zip, which Renovate can't update.
         NASM_SHA256: 161d0bfaff53c2f9e9f3e69fd0672323ebabafd1268976a5cec11be92a19aee7
       run: |
         zip="$RUNNER_TEMP/nasm.zip"

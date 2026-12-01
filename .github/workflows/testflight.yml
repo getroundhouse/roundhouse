@@ -1,11 +1,8 @@
-# Uploads the iPhone app from main to TestFlight, for the team's own testers: every four hours if what the app is built
-# from changed since the last run that passed, and whenever it's run by hand, as
-# docs/decisions/testflight-every-four-hours.md says. The app, and `tools/iphone`, which uploads it, compile in a job
-# with no keys, as release.yml's builds do, and the job that runs the tool to sign and upload it is in the `release`
-# environment, which only main can use.
+# Uploads the iPhone app from main to TestFlight for the team's testers, as
+# docs/decisions/testflight-every-four-hours.md says.
 #
-# The `release` environment's secrets for it, from the Apple Developer account the iPhone app is published under.
-# Secrets rather than variables, so the public logs never show them:
+# The `release` environment's secrets, rather than variables so the public logs never show them, from the Apple
+# Developer account the app is published under:
 #   IOS_TEAM_ID, IOS_BUNDLE_ID    The team, and the app's identifier, whose record in App Store Connect gets the build
 #   IOS_TEAM_NAME                 The team's name, which a certificate's name holds, only so a log never shows it
 #   IOS_API_KEY_P8, IOS_API_KEY_ID, IOS_API_ISSUER_ID
@@ -29,15 +26,13 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # The Xcode both jobs build with, whose iOS SDK App Store Connect checks. Pinned, so the image's default changing
-  # doesn't change it. GitHub's `xcode-27` image is the one with Xcode 27, and it's a preview.
+  # Pinned, since App Store Connect checks its iOS SDK. Only the `xcode-27` image, a preview, has Xcode 27.
   DEVELOPER_DIR: /Applications/Xcode_27.2.app
-  # Renovate updates these two pins together. The install step checks xcodegen.zip before unpacking it.
+  # Renovate updates these two pins together.
   XCODEGEN_VERSION: 2.49.0
   XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
 
 jobs:
-  # Builds the app's Rust binary and the tool that uploads it, where no key is.
   build:
     runs-on: xcode-27
     timeout-minutes: 60
@@ -62,11 +57,8 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          # Named as ci.yml's are. With no restore-keys, since it runs only on main, which rebuilds from nothing when
-          # the key changes, as in ci.yml.
+          # No restore-keys, since it runs only on main.
           key: testflight-ios-arm64-xcode-27-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
-      # A run by hand always uploads. A scheduled one uploads only if what the app is built from changed since the last
-      # run that passed, which either uploaded it or found it unchanged too.
       - id: changes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,8 +76,7 @@ jobs:
             esac
           fi
           { echo "changed=$changed"; echo "last=$last"; } >> "$GITHUB_OUTPUT"
-      # The app, the tool the upload job runs, and what TestFlight tells testers to try, which needs the crates fetched,
-      # as they are here.
+      # What TestFlight tells testers to try is written here, where the crates are fetched.
       - if: steps.changes.outputs.changed == 'true'
         env:
           LAST: ${{ steps.changes.outputs.last }}
@@ -102,8 +93,8 @@ jobs:
           path: ${{ runner.temp }}/app/
           if-no-files-found: error
           retention-days: 1
-      # Only the dependencies are worth keeping, as in ci.yml, and these are release builds for the phone. Only after
-      # a build, since a target/ saved without one would hold nothing for its key, and the key is never saved twice.
+      # Only after a build, since a target/ saved without one would hold nothing for its key, and a key is never saved
+      # twice.
       - if: >-
           steps.changes.outputs.changed == 'true' && github.ref == 'refs/heads/main' &&
           steps.cache.outputs.cache-hit != 'true'
@@ -122,14 +113,13 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Packages the binary as the app, signs it for the App Store, uploads it, and waits for App Store Connect to process
-  # it. The key is only in the step that uses it, which removes it.
+  # The key is only in the step that uses it, which removes it.
   upload:
     needs: build
     if: needs.build.outputs.changed == 'true'
     environment: release
     runs-on: xcode-27
-    # Processing has taken about five minutes, and the tool waits up to 30.
+    # The tool waits up to 30 minutes for App Store Connect to process the build.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,7 +152,6 @@ jobs:
           echo "::add-mask::$TEAM_NAME"
           export ASC_KEY_PATH="$RUNNER_TEMP/testflight.p8"
           trap 'rm -f "$ASC_KEY_PATH"' EXIT
-          # The .p8 file's text, ending in one newline either way.
           key="${KEY%$'\n'}"
           [[ "$key" == "-----BEGIN PRIVATE KEY-----"$'\n'* ]] \
             || { echo "::error::IOS_API_KEY_P8 isn't the text of a .p8 file"; exit 1; }

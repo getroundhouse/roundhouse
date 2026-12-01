@@ -1,5 +1,4 @@
-# What only Windows catches: code that no longer compiles there, a hub a client can't start, reach or stop, and a
-# worker that doesn't outlive its hub. It doesn't block merges.
+# What only Windows catches, for each PR that changes the code. It doesn't block merges.
 name: Windows
 
 on:
@@ -13,9 +12,8 @@ on:
       - .github/workflows/windows.yml
       - .github/actions/zig/**
       - .github/actions/nasm/**
-      # libvpx's pinned commit and configs, which MSVC compiles with nasm's assembly only here.
+      # On a PR, only this compiles libvpx with MSVC.
       - third_party/libvpx/**
-  # Only main saves caches, so PRs start warm.
   push:
     branches: [main]
     paths:
@@ -37,22 +35,19 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The free runner, since nothing waits for it. The lint took 14 minutes cold.
+  # The free runner, since nothing waits for it.
   windows:
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     defaults:
       run:
-        # Git's bash, as in the other workflows.
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The Zig that builds Ghostty's terminal core, and Zig's global cache, which the last step saves.
       - id: zig
         uses: ./.github/actions/zig
         with:
           cache-name: test-windows-amd64-windows-2025-vs2026
-      # What assembles libvpx's x86 assembly, which the video crate builds.
       - uses: ./.github/actions/nasm
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -62,31 +57,21 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          # Named as ci.yml's are, with `test` for a job that lints and tests.
           key: test-windows-amd64-windows-2025-vs2026-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
           restore-keys: test-windows-amd64-windows-2025-vs2026-
       # Not --all-targets, since most tests only build on Unix.
       - run: cargo clippy --workspace --locked -- -D warnings
-      # Tests of what Windows does differently below the hub, of Ghostty's terminal core, built by Zig for MSVC, which
-      # only a Windows machine can build, and of libvpx, built by MSVC with nasm's assembly.
       - run: cargo test --locked -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
-      # A local workspace's worker dialing its hub, its agent carrying on through the hub's restart and crash, a hub that
-      # has just started getting a new worker for one that was killed while it was gone and waiting for one that dials
-      # late, the hub getting past a worker that misbehaves once it has dialed, and a setup script running in Git's bash
-      # rather than WSL's. The fake agent's tools run in whichever sh comes first on the PATH, which is Git's, as Git's
-      # bash has it.
       - run: >-
           cargo test --locked -p daemon --test e2e --
           dialing:: carrying_on:: disconnected:: dropped:: misbehaving_worker:: worker_state:: environment::a_setup_script_on_windows_runs_in_gits_bash
       - run: cargo build --locked -p daemon -p cli --bins
-      # Short, since a hub a failed step left running could hold it open.
       - name: Run the CLI and a hub it starts
         timeout-minutes: 5
         run: |
           mkdir -p "$RUNNER_TEMP/smoke"
           export ROUNDHOUSE_HOME="$RUNNER_TEMP/smoke/home" ROUNDHOUSE_WORKSPACES="$RUNNER_TEMP/smoke/workspaces"
           cli=target/debug/roundhouse.exe
-          # Whatever fails, no hub is left behind.
           trap '"$cli" hub stop > /dev/null 2>&1 || true' EXIT
           # Needs a hub, so it starts one.
           "$cli" repo list
@@ -104,7 +89,6 @@ jobs:
       - name: Show the hub's log
         if: always()
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
-      # Only the dependencies are worth keeping, as in ci.yml.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -116,8 +100,6 @@ jobs:
             ~/.cargo/git/db/
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      # Zig's global cache, once Zig has built something, which it hasn't when target/ held Ghostty's build. What it
-      # built is then listed in h/.
       - if: >-
           github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
           hashFiles('.zig-cache/h/**') != ''

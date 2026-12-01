@@ -1,7 +1,4 @@
-# The Zig that builds Ghostty's terminal core, which libghostty-vt-sys's build script runs, and Zig's global cache, for
-# the jobs that build Ghostty. A composite action can't run a step when the job ends, so each job saves the cache
-# itself, with the key this gives. A job that names no cache gets Zig alone, as release.yml's do, whose target/ cache
-# holds Ghostty's build.
+# A composite action can't run a step when the job ends, so each job saves the cache itself, with the key this gives.
 name: Zig
 description: Installs Zig, and restores Zig's global cache
 inputs:
@@ -19,8 +16,8 @@ outputs:
 runs:
   using: composite
   steps:
-    # It points Zig's global cache at .zig-cache in the checkout. Its own cache of that is off, since it saves after
-    # every run, a PR's too.
+    # It points Zig's global cache at .zig-cache. Its own cache of that is off, since it saves after every run, a PR's
+    # too.
     - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
       with:
         # renovate: datasource=forgejo-tags depName=ziglang/zig registryUrl=https://codeberg.org
@@ -37,9 +34,6 @@ runs:
           exit 1
         fi
         echo "key=$(zig version)-$rev" >> "$GITHUB_OUTPUT"
-    # The packages Ghostty fetches, and what Zig builds besides Ghostty itself. Restored on a fresh runner, it halved
-    # building Ghostty when target/ held none of it. Only main saves it, and main starts from nothing when the key
-    # changes, so a cache holds what one Zig built for one Ghostty.
     - id: restore
       if: inputs.cache-name != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
