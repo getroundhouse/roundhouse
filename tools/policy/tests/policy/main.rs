@@ -14,5 +14,6 @@ mod icons;
 mod licenses;
 mod logs;
 mod rust_standards;
+mod ui_tests;
 mod waits;
 mod workspace;

@@ -13,7 +13,7 @@ What a test runs in, which is its clocks and its environment, and how a test is 
 ## Waiting
 
 - **A test waits with the `waiting` crate** until what it waits for holds, failing at a time limit, or, to see that something doesn't happen, for a bound in which it could. `clippy.toml` refuses a sleep anywhere else, so one the product, a stand-in or a paused clock needs `#[expect]`s the lint and says why.
-- **A window test waits for what it reads next.** A chat's record and its events reach the window apart, so a chat can be idle before the last of its turn is drawn. `Ui::wait_idle_with` waits for both, and `Ui::settle` plays only the frames the app asked for.
+- **A window test waits for what it reads next.** A chat's record and its events reach the window apart, so a chat can be `SessionStatus::Idle` before the transcript draws the turn's end, and a wait after sending a new prompt can match the previous turn's `Idle` status. Use `Ui::wait_idle_with`, `Ui::wait_for_the_turn`, or `Ui::wait_for_turn_after(before)` (capturing `ui.reply_seq()` before sending) instead of a bare `ui.session_status() == Some(SessionStatus::Idle)` wait, which `tools/policy` refuses in `apps/desktop/tests/ui/`. `Ui::settle` plays only the frames the app asked for.
 - **A process a test starts never stays up for a set time,** which a busy machine can outlast. It waits for a file the test makes, as the fake agent's `-until` commands and a `Gate` do. A script polls no more often than every 0.05 seconds, and one that runs until it's stopped sleeps 30 or more. `tools/policy` refuses a shell `sleep` between the two.
 
 ## Timers
