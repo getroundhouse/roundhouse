@@ -282,6 +282,15 @@
       dependencyDashboardApproval: true,
     },
     {
+      description: "The relay's image in infra/relay/iroh-relay.container, which reaches the relay only when someone applies infra/.",
+      matchPackageNames: [
+        'docker.io/n0computer/iroh-relay',
+      ],
+      prBodyNotes: [
+        '> [!NOTE]\n> Merging this changes only the file. The next `terraform apply` in `infra/` replaces each relay\'s machine with one on this image, as `infra/relay/README.md` says. Apply it once the iroh crate in `Cargo.toml` is on the same release.',
+      ],
+    },
+    {
       description: "rustup's installer is pinned by checksum too, which Renovate can't work out.",
       matchDepNames: [
         'rust-lang/rustup',

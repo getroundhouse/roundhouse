@@ -1,0 +1,10 @@
+# When the OS installs its updates: it downloads each new release as it comes, and reboots into it only in this hour,
+# 11:00 to 12:00 UTC, the early morning in the US. The reboot drops every connection through the relay for about a
+# minute, and iroh connects them again.
+[updates]
+strategy = "periodic"
+
+[[updates.periodic.window]]
+days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+start_time = "11:00"
+length_minutes = 60
