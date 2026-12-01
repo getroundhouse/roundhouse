@@ -112,7 +112,7 @@ Renovate opens a pull request for each new release, on its weekly schedule. It c
 Three crates the apps build from crates.io are kept here as copies, each at the release the app's `Cargo.toml` asks for, which it puts in place of the published one under `[patch.crates-io]`:
 
 - `gpui-pre-ios/`, the backend Zed publishes that runs GPUI on iOS. Only the iPhone app builds it.
-- `gpui-pre-apple/`, GPUI's text system for Apple's systems, which both apps build.
+- `gpui-pre-apple/`, GPUI's Metal renderer and its text system for Apple's systems, which both apps build.
 - `zed-font-kit/`, Zed's fork of Servo's font-kit, which that text system finds and loads fonts with.
 
 They're copied whole and changed in place, rather than patched as the kit is, since their changes are few and each goes once a release has it. Each is marked `Changed for Roundhouse` where it's made, with why, and each we'd offer upstream has an issue labelled `needs/upstream`, as the kit's do. Taking a new release, as `tools/kit-sync` moves GPUI with the kit, means replacing each GPUI copy with the release's crate, making again each change it doesn't have yet, and moving `gpui_ios` in `Cargo.toml` to the release, which the tool doesn't. The policy test fails while the app builds a release rather than a copy, which is what Cargo does, with only a warning, when the two versions differ.
@@ -126,6 +126,7 @@ They're copied whole and changed in place, rather than patched as the kit is, si
 | `core-text` 22 and the `core-graphics` 0.25 it takes, rather than 21 and 0.24 | `gpui-pre-apple`, `zed-font-kit` | `Cargo.toml` | CoreText gives a font's trait that's zero as a boolean on iOS, as macOS Ventura does for some fonts, and 21 panics reading it. 22 reads it as 0 or 1. It goes once Zed's crates are on 22 |
 | A trait CoreText gives as a boolean counts as read | `gpui-pre-apple` | `src/text_system.rs` | The text system skipped any face whose traits weren't all numbers, to avoid 21's panic. Every face of Menlo has one on iOS, so none loaded, and with no font found GPUI stopped the app |
 | Letters aren't thickened | `gpui-pre-apple` | `src/text_system.rs` | macOS thickens the letters it draws, and light ones most, so text was heavier than its weight, and by more the lighter its colour, as `docs/spec/look.md` says it isn't. It isn't for upstream, since Zed draws as a Mac's other apps do |
+| A picture is sampled only within its own tile of the atlas, the texture the renderer packs pictures into | `gpui-pre-apple` | `src/shaders.metal` | A picture drawn at another size than its own took the colour of its edge partly from beside its tile: the picture packed next to it, or memory nothing had written, which differs from run to run, so a gallery screen with a picture could differ between runs. It goes once a release keeps a sample to its tile |
 
 ## libvpx
 

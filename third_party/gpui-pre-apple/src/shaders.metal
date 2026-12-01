@@ -713,6 +713,9 @@ fragment float4 monochrome_sprite_fragment(
 struct PolychromeSpriteFragmentInput {
   float4 position [[position]];
   float2 tile_position;
+  // Changed for Roundhouse: the centres of the tile's outermost texels, which
+  // a sample is kept within.
+  float4 tile_inner [[flat]];
   uint sprite_id [[flat]];
   float opacity [[flat]];
 };
@@ -732,11 +735,21 @@ vertex PolychromeSpriteFragmentInput polychrome_sprite_vertex(
       to_device_position_impl(clipped.position, viewport_size);
   float2 tile_position =
       to_tile_position(clipped.unit_vertex, sprite.tile, atlas_size);
+  // Changed for Roundhouse: a sprite drawn at another size than its tile's is
+  // sampled between texels, so along its edges a sample took up to half its
+  // colour from whatever the atlas holds beside the tile: another sprite, or
+  // memory nothing has written, which differs from run to run. Kept within
+  // the centres of the tile's outermost texels, a sample reads only the tile.
+  float2 texel = 1. / float2((float)atlas_size->width, (float)atlas_size->height);
+  float4 tile_inner =
+      float4(to_tile_position(float2(0.), sprite.tile, atlas_size) + 0.5 * texel,
+             to_tile_position(float2(1.), sprite.tile, atlas_size) - 0.5 * texel);
   bool simple =
       !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u;
   return PolychromeSpriteFragmentInput{
       device_position,
       tile_position,
+      tile_inner,
       sprite_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u),
       sprite.opacity};
 }
@@ -747,8 +760,9 @@ fragment float4 polychrome_sprite_fragment(
     texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]]) {
   constexpr sampler atlas_texture_sampler(mag_filter::linear,
                                           min_filter::linear);
-  float4 color =
-      atlas_texture.sample(atlas_texture_sampler, input.tile_position);
+  float2 tile_position =
+      clamp(input.tile_position, input.tile_inner.xy, input.tile_inner.zw);
+  float4 color = atlas_texture.sample(atlas_texture_sampler, tile_position);
   if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
     return float4(color.rgb, color.a * input.opacity);
   }
