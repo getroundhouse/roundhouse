@@ -95,17 +95,25 @@ pub(super) enum Step {
     OnMobileData,
     /// Waits for dictation's model to be ready.
     UntilReady,
+    /// Says `said`, to what's being dictated, which [`SCRIPT`] has every word of, and waits for the line under what's
+    /// typed to show `shows`.
+    Dictate { said: &'static str, shows: &'static str },
 }
+
+/// Every word a screen dictates, which dictation's stand-in for the model hears.
+pub(super) const SCRIPT: &[&str] = &["let", "the", "name", "shrink", "and", "keep", "badge"];
 
 /// How much of dictation's made-up model is on the phone, or that the phone can't run it.
 pub(super) enum Model {
     Here,
     Half,
+    /// Half of it, with the rest from a server that sends none of it, so its download gets no further.
+    HalfStalled,
     NoneOfIt,
     CantRun,
 }
 
-const SPEC: &str = "mobile.md";
+pub(super) const SPEC: &str = "mobile.md";
 
 pub(super) const SCREENS: &[Screen] = &[
     Screen { name: "pairing", spec: SPEC, hub: Hub::Unpaired, steps: &[] },
@@ -238,89 +246,7 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::PressLongNumbered("codeblock")],
     },
     Screen { name: "hub", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[Step::Tap("hub")] },
-    Screen {
-        name: "settings",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::hub),
-        steps: &[Step::Model(Model::Here), Step::Tap("settings"), TURN_ON, Step::Choose("On"), Step::UntilReady],
-    },
-    Screen {
-        name: "settings-menu",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::hub),
-        steps: &[
-            Step::Model(Model::Here),
-            Step::Tap("settings"),
-            TURN_ON,
-            Step::Choose("On"),
-            Step::UntilReady,
-            TURN_ON,
-            Step::WaitFor("popup-menu"),
-        ],
-    },
-    Screen {
-        name: "settings-language",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::hub),
-        steps: &[
-            Step::Model(Model::Here),
-            Step::Tap("settings"),
-            TURN_ON,
-            Step::Choose("On"),
-            Step::UntilReady,
-            Step::Tap(mobile::LANGUAGE),
-            Step::WaitFor("popup-menu"),
-        ],
-    },
-    Screen {
-        name: "settings-off",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::hub),
-        steps: &[Step::Model(Model::Here), Step::Tap("settings"), TURN_ON, Step::Choose("Off")],
-    },
-    Screen {
-        name: "settings-cant",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::hub),
-        steps: &[Step::Model(Model::CantRun), Step::Tap("settings"), TURN_ON, Step::Choose("On")],
-    },
-    Screen {
-        name: "settings-asks",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::hub),
-        steps: &[Step::Model(Model::NoneOfIt), Step::Tap("settings")],
-    },
-    Screen {
-        name: "settings-mobile-data",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::hub),
-        steps: &[
-            Step::Model(Model::Half),
-            Step::OnMobileData,
-            Step::Tap("settings"),
-            TURN_ON,
-            Step::Choose("On"),
-            Step::WaitFor("action-sheet"),
-        ],
-    },
-    Screen {
-        name: "settings-waiting",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::hub),
-        steps: &[
-            Step::Model(Model::Half),
-            Step::OnMobileData,
-            Step::Tap("settings"),
-            TURN_ON,
-            Step::Choose("On"),
-            Step::Tap("action-sheet-cancel"),
-            Step::WaitFor(mobile::DOWNLOAD_ON_MOBILE_DATA),
-        ],
-    },
 ];
-
-/// Opens Dictation's choices in Settings.
-const TURN_ON: Step = Step::Tap(mobile::DICTATION);
 
 /// The screens drawn on an iPad, which shows the phone's at its own size.
 pub(super) const ON_AN_IPAD: &[Screen] = &[

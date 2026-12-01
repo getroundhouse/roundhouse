@@ -7610,6 +7610,8 @@ dependencies = [
  "client-core",
  "client-ui",
  "dictation",
+ "dictation-ui",
+ "fetching",
  "flume",
  "gpui-kit",
  "gpui-pre-apple",

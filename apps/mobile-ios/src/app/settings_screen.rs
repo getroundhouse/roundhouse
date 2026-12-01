@@ -40,36 +40,18 @@ impl MobileApp {
         v_flex().size_full().child(header).child(body).into_any_element()
     }
 
-    /// Dictation as the person chose it. On asks first whether to download the model on mobile data, when it would,
-    /// and is on, waiting for Wi-Fi, until they answer.
-    fn choose_dictation(&mut self, choice: Choice, cx: &mut Context<Self>) {
-        settings::change(cx, |chosen| chosen.dictation = choice);
-        if choice == Choice::On && dictating::would_wait_for_wifi(cx) {
-            self.asking_to_download = true;
-            cx.notify();
-        }
-    }
-
-    /// Asks whether to download the model on mobile data now, or wait for Wi-Fi, which leaving it unanswered does.
-    pub(super) fn download_sheet(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.asking_to_download {
+    /// Asks whether to download dictation's model on mobile data now, or wait for Wi-Fi, which leaving it unanswered
+    /// does, over whatever screen is in front, since the composer's sheet asks it as Settings does.
+    pub(super) fn download_sheet(window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !dictating::asking(cx) {
             return None;
         }
         let size = client_ui::dictation_status::model_size();
         let asks = format!("This iPhone is on mobile data. Download dictation's model, {size}, now?");
-        let wait = cx.listener(|app, _, _, cx| {
-            app.asking_to_download = false;
-            cx.notify();
-        });
-        let download = cx.listener(|app, _, _, cx| {
-            app.asking_to_download = false;
-            dictating::download_on_mobile_data(cx);
-            cx.notify();
-        });
         let sheet = look::action_sheet(asks)
-            .choice("download-now", "Download now", download)
+            .choice("download-now", "Download now", |_, _, cx| dictating::answer(true, cx))
             .cancel_says("Wait for Wi-Fi")
-            .on_cancel(wait)
+            .on_cancel(|_, _, cx| dictating::answer(false, cx))
             .clear(crate::safe_area::insets(window, cx).safe_area.bottom);
         Some(sheet.into_any_element())
     }
@@ -84,15 +66,10 @@ fn voice(cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
     let colors = look::colors(cx);
     let chosen = settings::get(cx).clone();
     let heading = div().typeset(Type::Detail).text_color(colors.text_faint).child("Voice");
-    let this = cx.weak_entity();
-    let choose = move |choice: Choice, cx: &mut App| {
-        let _ = this.update(cx, |app, cx| app.choose_dictation(choice, cx));
-    };
     let mut rows = vec![row("Dictation", DICTATION, chosen.dictation.label().into(), cx, move |menu, _, _| {
         Choice::ALL.into_iter().fold(menu, |menu, choice| {
-            let choose = choose.clone();
             let item = look::menu_row(choice.label()).chosen(choice == chosen.dictation);
-            menu.row(item.on_choose(move |_, cx| choose(choice, cx)))
+            menu.row(item.on_choose(move |_, cx| dictating::choose(choice, cx)))
         })
     })];
     let runs_here = dictating::runs_here(cx);
@@ -109,7 +86,7 @@ fn voice(cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
     let rows = rows.into_iter().enumerate().map(|(at, row)| div().when(at > 0, |d| d.line_over(cx)).child(row));
     let rows = v_flex().w_full().corners(look::Corner::Card).bg(colors.inset).children(rows);
     let status = dictating::status_box(cx).map(|status| status.draw(cx));
-    let not_deleted = dictating::not_deleted(cx).map(chrome::error);
+    let not_deleted = dictating::not_deleted(cx).map(|said| chrome::error(said).into_any_element());
     let footnote = div().typeset(Type::Detail).text_color(colors.text_faint).child(HEARS_YOU_HERE);
     [Some(heading.into_any_element()), Some(rows.into_any_element()), status, not_deleted]
         .into_iter()

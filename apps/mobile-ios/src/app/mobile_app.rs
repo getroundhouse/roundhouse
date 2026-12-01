@@ -122,8 +122,6 @@ pub struct MobileApp {
     pub(super) pairing: Pairing,
     pub(super) link_input: Entity<InputState>,
     pub(super) error: Option<SharedString>,
-    /// Whether to download dictation's model on mobile data is asked, over the screen.
-    pub(super) asking_to_download: bool,
     /// By the wall clock, since an `Instant` on Apple's platforms stops while the phone sleeps.
     left_at: Option<SystemTime>,
     _activation: Subscription,
@@ -166,7 +164,6 @@ impl MobileApp {
             pairing: Pairing::Idle,
             link_input,
             error: None,
-            asking_to_download: false,
             left_at: None,
             _activation: activation,
             _visibility: visibility,
@@ -377,7 +374,7 @@ impl Render for MobileApp {
             },
             Some(_) | None => self.pairing_screen(window, cx),
         };
-        let over = [self.asking_sheet(window, cx), self.renaming_sheet(window, cx), self.download_sheet(window, cx)];
+        let over = [self.asking_sheet(window, cx), self.renaming_sheet(window, cx), Self::download_sheet(window, cx)];
         div().relative().size_full().bg(pane).text_color(text).child(screen).children(over.into_iter().flatten())
     }
 }

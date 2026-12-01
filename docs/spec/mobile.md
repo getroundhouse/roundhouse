@@ -159,10 +159,26 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
 
   ![The model picker on a phone](screens/phone/model-menu.png)
 
-- **The composer has a microphone, which hears what's said with the app's own model, on the phone, as `chats.md` says of the desktop's: a tap starts it, and Finish dictation or Cancel stops it.** Only the composer has one, and an answer, a note on a proposal or a comment on the diff has the keyboard's own dictation. The model, 1.2 GB, is downloaded once dictation is turned on, and on mobile data the phone asks first. It's kept out of iCloud's backups, since it can be downloaded again. An iPhone or iPad has it only where iOS lets the app use at least 2.5 GB of memory, since the model takes 1.4 GB at its peak, and iOS counts what the Neural Engine holds for it against the app. While it records, the system silences what else is playing, and lets it go on once it stops, and a call ends the recording, as a microphone that stops working does on a Mac. *Unconfirmed:* the 2.5 GB, and silencing what's playing. *Not built.*
-- **The microphone is at the end of the row under the field, after the model, and while it records, Cancel and Finish dictation take that row's place, with Finish where the microphone was,** as the owner decided, so the same spot starts and finishes, as on the desktop's bar. The arrow stays while it records, and sends once the last words have gone in, as Enter does on the desktop, since the phone's Return types a new line, as the owner decided. What's heard shows dimmed under what's typed, over the fine copper line along the field's bottom, as on the desktop. *Not built.*
-- **Until dictation is ready, the microphone is dimmed, and a tap opens a sheet rather than dictating,** with what the desktop's card says: the offer, with Turn on and Hide the microphone, while it asks first, then how the model stands, with Retry after a failure. While it downloads, the sheet says to keep the app open, since the download stops once iOS suspends the app, and goes on from there once it's in front again. *Unconfirmed:* the sheet. *Not built.*
-- **On mobile data, turning dictation on, with Turn on or with On in Settings, asks in an action sheet whether to download the model now, with Download now, and Wait for Wi-Fi in Cancel's place.** Wait for Wi-Fi turns dictation on and waits, as the owner decided, as putting the sheet away does: the download starts once the phone is on Wi-Fi with the app open, and until then the sheet and Settings say it's waiting, with how much has come and Download on mobile data. Download now, or Download on mobile data, holds until dictation is off or the app quits. Nothing's asked once the model is here, since it needs no network. If the phone moves to mobile data while the model downloads, the download stops, keeping what's come, and waits for Wi-Fi again. Another phone's hotspot counts as mobile data, as iOS says it costs. *Unconfirmed:* the action sheet and its words, Wait for Wi-Fi in Cancel's place, putting the sheet away waiting, stopping when Wi-Fi goes, and the hotspot. *Not built:* the composer's sheet, its Turn on, and what it says while it waits.
+- **The composer has a microphone, which hears what's said with the app's own model, on the phone, as `chats.md` says of the desktop's: a tap starts it, and Finish dictation or Cancel stops it.** Only the composer has one, and an answer, a note on a proposal or a comment on the diff has the keyboard's own dictation. The model, 1.2 GB, is downloaded once dictation is turned on, and on mobile data the phone asks first. It's kept out of iCloud's backups, since it can be downloaded again. An iPhone or iPad has it only where iOS lets the app use at least 2.5 GB of memory, since the model takes 1.4 GB at its peak, and iOS counts what the Neural Engine holds for it against the app. While it records, the system silences what else is playing, and lets it go on once it stops, and a call ends the recording, as a microphone that stops working does on a Mac. *Unconfirmed:* the 2.5 GB, and silencing what's playing.
+- **The microphone is at the end of the row under the field, after the model, and while it records, Cancel and Finish dictation take that row's place, with Finish where the microphone was,** as the owner decided, so the same spot starts and finishes, as on the desktop's bar. The arrow stays while it records, and sends once the last words have gone in, as Enter does on the desktop, since the phone's Return types a new line, as the owner decided. What's heard shows dimmed under what's typed, over the fine copper line along the field's bottom, as on the desktop, and the field's edge is copper while it records.
+
+  **The microphone, while dictation asks first.** *Unconfirmed.*
+
+  ![A chat's composer with the microphone at the end of the row under it](screens/phone/dictation-microphone.png)
+
+  **Dictating, with what's heard under what's typed.** *Unconfirmed.*
+
+  ![A chat's composer while it's dictated into, with Cancel and Finish dictation under it](screens/phone/dictation.png)
+- **Until dictation is ready, a tap on the microphone opens a sheet rather than dictating,** with what the desktop's card says: the offer, with Turn on and Hide the microphone, while it asks first, then how the model stands, with Retry after a failure, while it's on, when the microphone is dimmed. While it downloads, the sheet says to keep the app open, since the download stops once iOS suspends the app, and goes on from there once it's in front again. The sheet goes once dictation is ready. *Unconfirmed:* the sheet.
+
+  **The offer, from the microphone.** *Unconfirmed.*
+
+  ![The sheet the microphone opens, offering to turn dictation on](screens/phone/dictation-offer.png)
+
+  **Downloading the model.** *Unconfirmed.*
+
+  ![The sheet the microphone opens while dictation's model downloads](screens/phone/dictation-downloading.png)
+- **On mobile data, turning dictation on, with Turn on or with On in Settings, asks in an action sheet whether to download the model now, with Download now, and Wait for Wi-Fi in Cancel's place.** Wait for Wi-Fi turns dictation on and waits, as the owner decided, as putting the sheet away does: the download starts once the phone is on Wi-Fi with the app open, and until then the sheet and Settings say it's waiting, with how much has come and Download on mobile data. Download now, or Download on mobile data, holds until dictation is off or the app quits. Nothing's asked once the model is here, since it needs no network. If the phone moves to mobile data while the model downloads, the download stops, keeping what's come, and waits for Wi-Fi again. Another phone's hotspot counts as mobile data, as iOS says it costs. *Unconfirmed:* the action sheet and its words, Wait for Wi-Fi in Cancel's place, putting the sheet away waiting, stopping when Wi-Fi goes, and the hotspot.
 
   **Choosing On in Settings on mobile data, before the model is here.** *Unconfirmed.*
 
@@ -171,7 +187,19 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
   **Waiting for Wi-Fi, with half the model here.** *Unconfirmed.*
 
   ![Settings with dictation waiting for Wi-Fi](screens/phone/settings-waiting.png)
-- **What goes wrong while dictating says so in the banner under the screen's bar, as the phone's other errors do,** in the desktop's words: that no speech was heard, that dictation stopped, such as for a call, or that the app may not use the microphone, with Open Settings, which opens the app's page in iOS's Settings. *Unconfirmed.* *Not built.*
+
+  **Turn on, from the microphone, on mobile data.** *Unconfirmed.*
+
+  ![A chat asking whether to download dictation's model on mobile data](screens/phone/dictation-mobile-data.png)
+
+  **The microphone's sheet while dictation waits for Wi-Fi.** *Unconfirmed.*
+
+  ![The sheet the microphone opens while dictation waits for Wi-Fi](screens/phone/dictation-waiting.png)
+- **What goes wrong while dictating says so in the banner under the screen's bar, as the phone's other errors do,** in the desktop's words: that no speech was heard, that dictation stopped, such as for a call, or that the app may not use the microphone, with Open Settings, which opens the app's page in iOS's Settings. It goes once the composer dictates again. *Unconfirmed.*
+
+  **Finishing with nothing said.** *Unconfirmed.*
+
+  ![A chat saying no speech was heard, in the banner under its bar](screens/phone/dictation-nothing-heard.png)
 - **A Settings screen, from a gear in the workspaces list's bar, holds what belongs to the phone rather than the hub,** as the owner decided. Its Voice section has Dictation, with Ask first, On and Off, and its language, while it isn't off, as `settings.md` says of the desktop's, then how the model stands, in the desktop's words with "this iPhone", in a box with its button, such as Delete the model or Retry, under it, as wide as it, where a thumb finds it. On a phone that can't run the model, the box says so, whatever's chosen, and the composer has no microphone. What's chosen is kept on the phone, and a choice a newer build saved that this one doesn't know is kept as it was. *Unconfirmed:* the box's button under it. *Not built:* Speech, which joins it with conversation mode.
 
   **Settings, as it first is, asking first, with no model here.** *Unconfirmed.*

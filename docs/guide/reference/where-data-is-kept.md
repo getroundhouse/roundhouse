@@ -40,6 +40,18 @@ In it:
 | `speaking/` | The voice conversation mode speaks with, about 65 MB, downloaded once speech is on, in a folder for the version it is. Time Machine leaves it out, since it can be fetched again |
 | `recordings/` | What you dictate, once you turn on Keep recordings in [Settings](settings.md): a folder for each recording, which only you can open, with its audio, about 4 MB a minute, and a file of what was written, the words it was heard with, and what those were picked from: what you'd typed, the question or proposal you were answering, and the names of your files, branches, workspace, repository and pull request. Beside them is what you sent from where you dictated, which what you only typed isn't in. What you dictate in another app says which app, and what went in. There's no limit on how much room they take, and backups copy them. Turning it off keeps them, and **Delete recordings** deletes them |
 
+## On an iPhone or iPad
+
+The app keeps what's its own in its Application Support folder, which only it can open:
+
+| | |
+|---|---|
+| `preferences.json` | The workspace it was left on, so it opens there again |
+| `settings.json` | What's chosen in its Settings, such as Dictation and its language |
+| `dictation/` | Dictation's model, 1.2 GB, downloaded once dictation is on. iCloud's backups leave it out, since it can be downloaded again. **Delete the model**, in Settings, deletes it |
+
+The token a hub gave it is in the Keychain. Nothing you dictate on it is kept.
+
 ## Worktrees
 
 Each workspace's worktree is in `~/roundhouse/workspaces`. It's an ordinary git worktree of your repository, so its branch is in your repository too.

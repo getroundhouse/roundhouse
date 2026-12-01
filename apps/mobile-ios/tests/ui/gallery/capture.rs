@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use client_core::{ClientError, Connection, RemoteHub, fake_hub, stand_in_hub};
 use dictation::empty_model;
 use dictation::fake::FakeEngine;
+use fetching::serving::{Reply, serve};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     AnyWindowHandle, Bounds, Edges, ElementId, Entity, GestureTuning, HeadlessAppContext, InputEvent as _, Pixels,
@@ -25,7 +26,7 @@ use protocol::pairing::Fingerprint;
 use protocol::versions::Versions;
 use spec_screens::Picture;
 
-use super::screens::{Device, Hub, Model, Screen, Step};
+use super::screens::{Device, Hub, Model, SCRIPT, Screen, Step};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -40,6 +41,11 @@ pub(super) const HUB_HOSTS: [&str; 2] = ["adas-mac-mini.local:7421", "192.168.1.
 /// The screen's picture, on `device`, of the whole window.
 pub(super) fn take(screen: &Screen, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut phone = Phone::open(&screen.hub, device, text_system);
+    // The app holds dictation, asking first, as it does once it starts, unless the screen gives it a model of its own.
+    let own_model = screen.steps.iter().any(|step| matches!(step, Step::Model(_)));
+    if matches!(screen.hub, Hub::Holds(_)) && !own_model {
+        phone.give_dictation(&Model::NoneOfIt);
+    }
     for step in screen.steps {
         phone.step(step);
     }
@@ -61,6 +67,18 @@ struct Phone {
     _serving: Option<fake_hub::Serving>,
     /// The screen's own directory, for its hub's socket, which goes with it.
     dir: tempfile::TempDir,
+}
+
+/// A window the size of `device`'s screen, which is never on screen.
+fn window_on(device: Device) -> WindowOptions {
+    let (width, height) = device.size();
+    let screen = Bounds::new(point(px(0.), px(0.)), size(px(width), px(height)));
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(screen)),
+        focus: false,
+        show: false,
+        ..Default::default()
+    }
 }
 
 impl Phone {
@@ -113,15 +131,8 @@ impl Phone {
         // The app loads the highlighter on a thread of its own, and draws code plain until it has.
         look::preload_highlighting();
         let (links, opened) = flume::unbounded();
-        let (width, height) = device.size();
-        let screen = Bounds::new(point(px(0.), px(0.)), size(px(width), px(height)));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(screen)),
-            focus: false,
-            show: false,
-            ..Default::default()
-        };
         let connect = connecting_to(socket, reachable.clone(), fails);
+        let options = window_on(device);
         let (handle, app) =
             cx.update(|cx| mobile::open_window_connecting(vault, opened, connect, options, cx)).unwrap();
         let network = mobile::Told::on_wifi();
@@ -174,6 +185,7 @@ impl Phone {
             Step::UntilReady => self.until("dictation to be ready", |phone| {
                 phone.cx.update(|cx| matches!(mobile::readiness(cx), dictation::Readiness::Ready))
             }),
+            Step::Dictate { said, shows } => self.dictate(said, shows),
             Step::LoseTheHub => {
                 self.reachable.store(false, Ordering::Relaxed);
                 let app = self.app.clone();
@@ -186,20 +198,42 @@ impl Phone {
     }
 
     /// Gives dictation a made-up model as big as the real one, with as much of it on the phone as `model` says, or one
-    /// the phone can't run. What isn't here can't be downloaded, since there's nowhere to download it from.
+    /// the phone can't run, which hears [`SCRIPT`]. What isn't here can't be downloaded, since there's nowhere to
+    /// download it from, but for a stalled download, whose server sends none of it.
     fn give_dictation(&mut self, model: &Model) {
         let models = self.dir.path().join("models");
         let (here, runs_here): (&[ModelFile], fn() -> bool) = match model {
             Model::Here => (empty_model::MODEL.files, || true),
-            Model::Half => (&[empty_model::HALF], || true),
+            Model::Half | Model::HalfStalled => (&[empty_model::HALF], || true),
             Model::NoneOfIt => (&[], || true),
             Model::CantRun => (&[], || false),
         };
         empty_model::put(&models, here).unwrap();
-        let load: dictation::Load = Arc::new(|_| Ok(Box::new(FakeEngine::new(&[])) as Box<dyn dictation::Engine>));
-        let setup = dictation::Setup { files: empty_model::MODEL, dir: models, from: String::new(), load, runs_here };
+        let from = match model {
+            Model::HalfStalled => {
+                // Says the file is all there, and sends none of it until the gallery ends.
+                let rest = usize::try_from(empty_model::OTHER_HALF.size_bytes).unwrap();
+                let (stalled, _never) = Reply::cut_off(Vec::new(), rest).held_after(0);
+                serve(vec![(empty_model::OTHER_HALF.path.to_string(), vec![stalled])]).unwrap().base
+            }
+            Model::Here | Model::Half | Model::NoneOfIt | Model::CantRun => String::new(),
+        };
+        let load: dictation::Load = Arc::new(|_| Ok(Box::new(FakeEngine::new(SCRIPT)) as Box<dyn dictation::Engine>));
+        let setup = dictation::Setup { files: empty_model::MODEL, dir: models, from, load, runs_here };
         let network = Arc::new(self.network.clone());
         self.cx.update(|cx| mobile::use_model(setup, network, cx));
+    }
+
+    /// Says `said` to what's being dictated, and waits for the line under what's typed to show `shows`.
+    fn dictate(&mut self, said: &str, shows: &str) {
+        let audio = FakeEngine::new(SCRIPT).saying(said);
+        self.cx.update(|cx| dictation_ui::hear(&audio, cx));
+        let live = |window: &gpui_kit::Window| {
+            window.try_find(dictation_ui::LIVE_LINE).and_then(|line| line.label().map(str::to_string))
+        };
+        self.until(&format!("the live text to be {shows:?}"), |phone| {
+            phone.cx.update_window(phone.handle, |_, window, _| live(window)).unwrap().as_deref() == Some(shows)
+        });
     }
 
     /// Holds a finger on `id` until its menu opens, then lets go.

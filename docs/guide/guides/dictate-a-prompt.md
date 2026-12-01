@@ -54,6 +54,16 @@ Focus the note at the foot of the proposal tab and use the same shortcuts. `Ente
 
 Focus a comment on a diff and use the same shortcuts. Finish dictation keeps the text in the box; `Enter` finishes the last words and saves the comment. Cancel dictation restores what you had before recording and leaves the comment open.
 
+## Dictate on an iPhone or iPad
+
+In a chat, the microphone is at the end of the row under the prompt. The phone has its own model, which hears you on it, so nothing you say leaves it, and only the composer has a microphone: answers, notes and comments use the keyboard's own dictation.
+
+Until you choose, tapping the microphone offers to turn dictation on, with **Turn on** and **Hide the microphone**, as on a Mac. You can choose in the phone's Settings too, from the gear in the workspaces list, where Dictation is Ask first, On or Off, with its language and **Delete the model**. On mobile data, turning it on asks whether to download the model now, or wait for Wi-Fi. The download stops while Roundhouse isn't open, and goes on from there when you're back, so keep it open until it's done. On an iPhone or iPad without enough memory for the model, there's no microphone.
+
+Tap the microphone and talk. What's heard shows under what you've typed, and Cancel and Finish dictation take the place of the row under the prompt. The arrow sends once the last of what you said has gone in. The first time, iOS asks whether Roundhouse may use the microphone. If you didn't allow it, a message says so, with **Open Settings**, where you can.
+
+![Dictating into a chat's composer on an iPhone](../../spec/screens/phone/dictation.png)
+
 ## Mute or pause what's playing
 
 Turn on **Mute sound while dictating**, under Dictation in Settings, and the Mac's sound is muted while you dictate, so music or a video doesn't drown you out. It's unmuted once you stop, before the last of what you said goes in. Held Space mutes only once it starts dictating, at half a second, so a press you let go of sooner doesn't cut what's playing. Sound you'd muted already stays muted. Outputs whose volume the Mac can't set, such as many displays' speakers and some USB speakers and amps, play on. If Roundhouse crashes while you dictate, the sound stays muted, so unmute it with your keyboard's mute key.

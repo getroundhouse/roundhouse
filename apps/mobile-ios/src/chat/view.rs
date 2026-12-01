@@ -2,26 +2,24 @@
 
 use client_core::records::Snapshot;
 use client_core::{Agents, Hub, RecordsFeed, Round};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::input::{InputEvent, TextareaState};
+use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, Render, SharedString, Styled as _, Subscription, Task, TestSupportExt as _, Window,
-    div,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, IntoElement, ParentElement as _, Pixels, Render,
+    SharedString, Styled as _, Subscription, Task, Window, div,
 };
-use look::{ButtonKind, ControlSize, Lined as _, Space, Type, Typeset as _};
 use protocol::capability::output::TodoList;
 use protocol::client::sessions::SessionEnsure;
 use protocol::model::{Session, SessionId, Workspace, WorkspaceId};
 use transcript::{Transcript, TranscriptEvent};
 
 use super::chats::chats_menu;
+use super::dictating::Dictation;
 use super::draft::Kept;
 use super::over::Over;
 use super::reading::ChatReading;
-use crate::chrome::{self, TAPPED};
+use crate::chrome;
 use crate::hub_link::Ready;
 
 /// How far apart the lines of what's read in the chat are, from one's top to the next's: body text's, where nothing
@@ -55,6 +53,8 @@ pub(crate) struct ChatView {
     pub(super) composer: Entity<TextareaState>,
     /// What has the hub keep what's typed in it.
     pub(super) kept: Kept,
+    /// Dictation into it.
+    pub(super) dictation: Dictation,
     /// Whether the chat shown is being read.
     pub(super) read: ChatReading,
     /// Which list of models the picker offers, for an agent that discovers its models.
@@ -99,6 +99,7 @@ impl ChatView {
         });
         let Ready { hub, feed } = hub;
         let kept = Kept::new(hub.drafts());
+        let dictation = Dictation::attach(&composer, window, cx);
         let agents = feed.snapshot().agents().clone();
         let mut chat = ChatView {
             workspace,
@@ -110,6 +111,7 @@ impl ChatView {
             over: Over::default(),
             composer,
             kept,
+            dictation,
             read: ChatReading::new(window),
             models: client_ui::FollowedModels::default(),
             error: None,
@@ -148,7 +150,7 @@ impl ChatView {
         }
         self.sync_steps(records, cx);
         self.take_draft_from_elsewhere(cx);
-        self.read_showing(cx);
+        self.showing_changed(cx);
         self.follow_models(false, cx);
         self.over_records_changed(records, cx);
         self.set_agents(records.agents(), cx);
@@ -224,6 +226,7 @@ impl ChatView {
     /// Shows `session`, with what the hub kept of its composer, but for the first chat shown, which keeps what was
     /// typed while it was being found, if the hub has nothing for it.
     pub(super) fn show(&mut self, session: Session, cx: &mut Context<Self>) {
+        self.end_dictation(cx);
         let typed = !self.composer.read(cx).value().trim().is_empty();
         let keep_typed = self.shown.is_none() && typed && session.draft.text.is_empty();
         if !keep_typed {
@@ -245,7 +248,7 @@ impl ChatView {
         if keep_typed {
             self.keep_typed(true, cx);
         }
-        self.read_showing(cx);
+        self.showing_changed(cx);
         self.models.reset();
         self.follow_models(false, cx);
         cx.notify();
@@ -265,8 +268,8 @@ impl ChatView {
                 self.error = Some(message.clone().into());
                 self.put_back = (self.composer.read(cx).value().is_empty()).then(|| prompt.text.clone());
             }
-            // Drawn in the composer's place, or gone from it.
-            TranscriptEvent::Asking { .. } => {}
+            // Drawn in the composer's place, or gone from it, which dictation follows.
+            TranscriptEvent::Asking { .. } => self.showing_changed(cx),
             TranscriptEvent::GoToWorkspace { workspace } => {
                 cx.emit(ChatEvent::GoToWorkspace(workspace.clone()));
                 return;
@@ -279,81 +282,6 @@ impl ChatView {
         }
         cx.notify();
     }
-
-    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Shown { transcript, .. }) = &self.shown else { return };
-        let text = self.composer.read(cx).value().trim().to_string();
-        if text.is_empty() {
-            return;
-        }
-        if transcript.update(cx, |transcript, cx| transcript.send_prompt(text, cx)) {
-            self.error = None;
-            self.composer.update(cx, |composer, cx| composer.set_value("", window, cx));
-            self.keep_typed(true, cx);
-        }
-    }
-
-    /// What's typed and the button that sends it, or while the agent asks something, that in their place, as on the
-    /// desktop.
-    fn composer_row(&self, bottom: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
-        let row = div().w_full().flex_none().px(Space::Medium).pt(Space::Small).pb(bottom + Space::Small.size());
-        if let Some(question) = self.shown.as_ref().and_then(|shown| shown.transcript.read(cx).question().cloned()) {
-            let has_steps = self.shown.as_ref().is_some_and(|shown| shown.todos.is_some());
-            return row.when(has_steps, |r| r.line_over(cx)).child(question);
-        }
-        let actions = self.actions(cx);
-        let settings = self.settings_row(cx);
-        let typed = h_flex()
-            .items_end()
-            .gap(Space::Small)
-            .child(
-                div()
-                    .id("composer")
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        // In the body's lines, and with one line as tall as the button beside it, so they line up.
-                        Textarea::new(&self.composer)
-                            .typeset(Type::Body)
-                            .min_h(ControlSize::Large.height())
-                            .aria_label("Message"),
-                    )
-                    .test_support(),
-            )
-            .children(actions);
-        // What the chat runs with goes under what's typed, as on the desktop.
-        let settings = (!settings.is_empty()).then(|| h_flex().items_center().gap(Space::XSmall).children(settings));
-        row.line_over(cx).child(v_flex().gap(Space::XSmall).child(typed).children(settings))
-    }
-}
-
-impl ChatView {
-    /// Send, and while the agent is in a turn, Stop at the end for the whole of it, as on the desktop, with Send before
-    /// it only once something's typed, which steers the agent with it, as the desktop's Enter does, since a phone's
-    /// Return only types a new line. So Stop doesn't move during a turn: once Send has sent, what's typed takes its
-    /// room, and a second tap lands there rather than on Stop, as the owner decided. Once the turn ends, Send takes the
-    /// end again.
-    fn actions(&self, cx: &mut Context<Self>) -> Vec<look::Button> {
-        let working = self.shown.as_ref().is_some_and(|shown| shown.session.status.in_turn());
-        let send = || {
-            look::icon_button("send", ButtonKind::Main, TAPPED, IconName::ArrowUp)
-                .accessibility_label("Send")
-                .off(self.shown.is_none())
-                .on_click(cx.listener(|chat, _, window, cx| chat.send(window, cx)))
-        };
-        if !working {
-            return vec![send()];
-        }
-        let typed = !self.composer.read(cx).value().trim().is_empty();
-        let stop = look::stop_button("stop", TAPPED, cx).on_click(cx.listener(|chat, _, _, cx| chat.stop(cx)));
-        if typed { vec![send(), stop] } else { vec![stop] }
-    }
-
-    fn stop(&mut self, cx: &mut Context<Self>) {
-        if let Some(shown) = &self.shown {
-            shown.transcript.update(cx, Transcript::cancel);
-        }
-    }
 }
 
 impl Render for ChatView {
@@ -364,6 +292,7 @@ impl Render for ChatView {
         if let Some(over) = self.over_screen(window, cx) {
             return over;
         }
+        let sheet = self.dictation_sheet(window, cx);
         let back = chrome::back().on_click(cx.listener(|_, _, _, cx| cx.emit(ChatEvent::Back)));
         let title = SharedString::from(self.title().to_string());
         let branch = chrome::branch_under_name(&self.workspace);
@@ -377,10 +306,18 @@ impl Render for ChatView {
                 chrome::header(title, branch, Some(back), Vec::new(), window, cx)
                     .when(self.shown.is_some(), |bar| bar.menu("chats", chats_menu(cx.weak_entity()))),
             )
-            .when_some(self.error.clone(), |d, error| d.child(chrome::error(error)))
+            .when_some(self.error.clone(), |d, error| {
+                let answer = Self::answer_to(&error);
+                let banner = chrome::error(error);
+                d.child(match answer {
+                    Some(answer) => banner.answer(answer),
+                    None => banner,
+                })
+            })
             .child(body)
             .children(self.steps_tray(cx))
-            .child(self.composer_row(crate::safe_area::insets(window, cx).effective().bottom, cx))
+            .child(self.composer_row(crate::safe_area::insets(window, cx).effective().bottom, window, cx))
+            .children(sheet)
             .into_any_element()
     }
 }
