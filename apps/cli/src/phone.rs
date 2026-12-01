@@ -55,7 +55,7 @@ fn pair(client: &Connection) -> anyhow::Result<()> {
             Ok(())
         }
         Err(ClientError::Api(e)) if e.code == ErrorCode::NotFound => bail!(
-            "the code expired before a device paired. The device has to be on the same network or tailnet as this machine, and a firewall has to let roundhoused accept connections. Run `roundhouse phone pair` for a new code"
+            "the code expired before a device paired. Both machines need the internet, to reach a relay. Run `roundhouse phone pair` for a new code"
         ),
         Err(e) => Err(e).context("waiting for a phone to pair"),
     }

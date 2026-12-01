@@ -15,8 +15,8 @@ A map for finding your way before reading code: the parts and what connects them
                      │  client protocol: JSON lines over iroh to a hub on the same
                      │  machine, which admits each client by its key, or over its Unix
                      │  socket, a named pipe on Windows, for a client or a hub of the
-                     │  build before, or TLS to a paired hub. Over iroh alone for every
-                     │  client (not built)
+                     │  build before. A paired device dials a hub over iroh through a
+                     │  relay, as a client on the hub's machine does
                      ▼
  HUBS: one client can connect to several
  ┌─────────────────────────────────────┐  ┌────────────────────────────┐
@@ -165,7 +165,7 @@ A table named here is in the hub's database, except `facets`, `observed_workspac
 | Sign-ins with GitHub | Roundhouse's, so every client shows the same code | `github_sign_ins` | The hub's level |
 | Tool servers: name, URL and how each knows the person | A person added each | `tool_servers`, and the files of their keys and sign-ins | The hub's level |
 | Clients the hub admits by their keys: each key and the name it's listed under | A person or the client listed each, a device by pairing | `authorized-clients`, in the hub's data directory, with `authorized-clients.lock`, which is held while it changes | `DeviceList` |
-| Paired devices: when each paired and was last seen, and a token's hash for one paired by token | Roundhouse's, and what it holds | `paired_devices` and `devices` | `DeviceList` |
+| Paired devices: when each paired and was last seen | Roundhouse's, and what it holds | `paired_devices` | `DeviceList` |
 | A workspace's open terminals | A person opened each. Kept while its shell runs | The hub's memory | The hub's level |
 | Whether the hub is asking an agent which models it offers, and how that went | The hub's own work, which lasts only as long as the hub | The hub's memory, on the list of models' `ModelList` record | The hub's level, and `ModelsFor` |
 | How an update a person asked for is going, on a hub installed as a service, and when the hub last read the update feed and why that failed | The hub's own work, which lasts only as long as the hub | The hub's memory, on its `HubUpdate` record | The hub's level |
@@ -218,7 +218,7 @@ The hub reads these from a worker, or from its own machine, each time a client a
 | The agent's own ID for a session's conversation, and how far the hub recorded each run's events | `sessions.agent_session_id`, `recorded_run` and `recorded_through` |
 | When a session's draft was typed, so the newest typing wins | `sessions.draft_typed_at_ms` |
 | Where each attachment was put in the worktree, and whether a client added it | `attachments.placed_at` and `by_client` |
-| Where each login, key and device token is | `login_file` of `accounts` and `github_accounts`, `github_apps.key_file` and `made_from`, `tool_servers.secret_file`, and `devices.token_sha256` |
+| Where each login and key is | `login_file` of `accounts` and `github_accounts`, `github_apps.key_file` and `made_from`, and `tool_servers.secret_file` |
 | The sign-ins to tool servers in progress, and how the last renewal of each went | The hub's memory |
 | What workers are sent for the tool servers, with their keys and access tokens, which each worker has in memory too | The hub's memory, worked out from `tool_servers` and the files of their keys and sign-ins |
 | How each run has had each of its tool servers, and which of them it has been asked to connect to again and hasn't answered for | The hub's memory |

@@ -47,16 +47,13 @@ pub(super) fn status(world: &World) -> HubStatus {
 }
 
 pub(super) fn fixed_pairing() -> Pairing {
-    let fingerprint = "q3B0ZWxsZXJzLWZpbmdlcnByaW50LXNoYTI1Ni1oYXN".parse().unwrap();
     let code = PairingCode::from("9f3k7m2p4q8w1x6z");
     Pairing {
         link: PairingLink {
             hub_name: "Ada’s MacBook Pro".to_string(),
-            hub_key: Some("ab".repeat(32)),
+            hub_key: "ab".repeat(32),
             relay: Some("https://usw1.relay.getroundhouse.dev/".to_string()),
             direct: Vec::new(),
-            hosts: vec!["Adas-MacBook-Pro.local:7867".to_string(), "100.64.0.4:7867".to_string()],
-            fingerprint,
             code: code.clone(),
         },
         code,

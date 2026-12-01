@@ -71,7 +71,6 @@ fn carried(response: &ClientResponse) -> Vec<Record> {
         | ClientResponse::TerminalBounds(_)
         | ClientResponse::TerminalText(_)
         | ClientResponse::TerminalFit(_)
-        | ClientResponse::Paired(_)
         | ClientResponse::Devices(_)
         | ClientResponse::Pairing(_)
         | ClientResponse::Device(_)

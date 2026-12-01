@@ -70,8 +70,8 @@ pub fn set_name(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
     crate::private_file::write(path, written.as_bytes()).map_err(|e| failed(e.to_string()))
 }
 
-/// Takes `key` off the list at `path`, and returns whether it was there. A client dialing from then on is refused in the
-/// handshake. Whoever removes a key closes what it has open, which the list doesn't do.
+/// Takes `key` off the list at `path`, and returns whether it was there. Whoever removes a key closes what it has open,
+/// which the list doesn't do.
 pub fn remove(path: &Path, key: &str) -> Result<bool, DialError> {
     let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
     let _locked = Locked::take(path).map_err(|e| failed(e.to_string()))?;
@@ -111,7 +111,7 @@ fn is_key(key: &str, line: &str) -> bool {
     !line.trim_start().starts_with('#') && line.split_whitespace().next() == Some(key)
 }
 
-/// Every client on the list at `path`, in the order they were listed. A list that isn't there has none.
+/// Every client on the list at `path`, in the order listed. A list that isn't there has none.
 pub fn read(path: &Path) -> Result<Vec<Listed>, DialError> {
     let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
     match std::fs::read_to_string(path) {

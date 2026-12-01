@@ -1,14 +1,14 @@
-//! A phone keeps its token, and the hub it paired with updates apart from it, so they meet builds of any age.
+//! Pairing a device, listing the clients a hub admits by their keys, and revoking one, as the requests and replies carry
+//! them, spelled out. A phone keeps the hub it paired with apart from the hub it updates, so they meet builds of any age.
 
-use protocol::client::devices::{Authenticate, DeviceRevoke, Devices, Pair, Paired, PairingWait};
+use protocol::client::devices::{DeviceRevoke, Devices, PairingWait};
 use protocol::client::{ClientRequest, ClientResponse};
 use protocol::frame;
-use protocol::pairing::{Device, DeviceToken, Pairing, PairingCode, PairingLink};
+use protocol::pairing::{Device, Pairing, PairingCode, PairingLink};
 
 use super::{answered, asked};
 
-const LINK: &str =
-    "roundhouse://pair?v=1&name=hub&fp=q3B0ZWxsZXJzLWZpbmdlcnByaW50LXNoYTI1Ni1oYXN&code=c0de&host=hub.local:7867";
+const LINK: &str = "roundhouse://pair?v=1&name=hub&key=ae58ff8833241ac82d6ff7611046ed67b5072d142c588d0063e942d9a75502b6&relay=https:%2F%2Frelay.example%2F&code=c0de";
 
 const DEVICE: &str = r#"{"id":"d","name":"Phone","paired_at_ms":1,"last_seen_ms":5,"connections":2}"#;
 
@@ -18,10 +18,6 @@ fn device() -> Device {
 
 #[test]
 fn every_request_about_pairing_a_device_keeps_its_form() {
-    let pair = Pair { code: PairingCode::from("c0de"), device_name: "Phone".into() };
-    asked(ClientRequest::Pair(pair), r#"{"method":"pair","code":"c0de","device_name":"Phone"}"#);
-    let authenticate = Authenticate { token: DeviceToken::from("a-made-up-token") };
-    asked(ClientRequest::Authenticate(authenticate), r#"{"method":"authenticate","token":"a-made-up-token"}"#);
     asked(ClientRequest::PairingStart, r#"{"method":"pairing_start"}"#);
     asked(
         ClientRequest::PairingWait(PairingWait { code: PairingCode::from("c0de") }),
@@ -33,8 +29,6 @@ fn every_request_about_pairing_a_device_keeps_its_form() {
 
 #[test]
 fn every_reply_about_pairing_a_device_keeps_its_form() {
-    let paired = Paired { device_id: "d".into(), token: DeviceToken::from("a-made-up-token") };
-    answered(ClientResponse::Paired(paired), r#"{"result":"paired","device_id":"d","token":"a-made-up-token"}"#);
     let pairing =
         Pairing { link: PairingLink::parse(LINK).unwrap(), code: PairingCode::from("c0de"), expires_at_ms: 9 };
     answered(

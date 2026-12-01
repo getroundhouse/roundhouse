@@ -135,7 +135,7 @@ impl Hub {
         let cache_file = Arc::new(CacheFile::open(&dirs.cache_file, &[&github_cache::PART, &observations::PART]));
         let observations = Arc::new(Observations::open(cache_file.clone(), &store));
         Self {
-            remote: crate::remote::Remote::new(dirs.remote()),
+            remote: crate::remote::Remote::new(),
             dial: WorkerDial::new(&dirs.data, dirs.relays.clone(), dirs.endpoint_ports.clone(), store.clone()),
             build,
             logins: Arc::new(Logins::new(store.clone(), &dirs.data)),

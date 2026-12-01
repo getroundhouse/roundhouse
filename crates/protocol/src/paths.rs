@@ -94,17 +94,8 @@ pub const HOME_VAR: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 
 /// Nothing a worker starts in a workspace gets these, because the code there can be another build of Roundhouse, and
 /// its commands would otherwise reach this hub.
-pub const HUB_ONLY_ENV: [&str; 9] = [
-    ENV_HOME,
-    ENV_WORKSPACES,
-    ENV_DAEMON_BIN,
-    ENV_CLAUDE_BIN,
-    ENV_CODEX_BIN,
-    ENV_ANTIGRAVITY_BIN,
-    ENV_LOG,
-    ENV_LISTEN,
-    ENV_RELAYS,
-];
+pub const HUB_ONLY_ENV: [&str; 8] =
+    [ENV_HOME, ENV_WORKSPACES, ENV_DAEMON_BIN, ENV_CLAUDE_BIN, ENV_CODEX_BIN, ENV_ANTIGRAVITY_BIN, ENV_LOG, ENV_RELAYS];
 
 const fn dir_name(debug_build: bool) -> &'static str {
     if debug_build { "roundhouse-dev" } else { "roundhouse" }
@@ -240,17 +231,9 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(OFFSET, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(PRIME))
 }
 
-pub const ENV_LISTEN: &str = "ROUNDHOUSE_LISTEN";
-
-/// Comma-separated URLs, in place of Roundhouse's own relays.
+/// The optional relays the hub's endpoint for other machines' workers uses, as comma-separated URLs, which `dialing`
+/// reads, in place of Roundhouse's own.
 pub const ENV_RELAYS: &str = "ROUNDHOUSE_RELAYS";
-pub fn listen_address(env: impl Fn(&str) -> Option<String>) -> Result<std::net::SocketAddr, String> {
-    let port = if cfg!(debug_assertions) { 7868 } else { 7867 };
-    let every = |port| std::net::SocketAddr::from(([0, 0, 0, 0], port));
-    let Some(value) = env(ENV_LISTEN).filter(|v| !v.is_empty()) else { return Ok(every(port)) };
-    value.parse().or_else(|_| value.parse().map(every)).map_err(|_| format!("{ENV_LISTEN} must be a port or IP:port"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

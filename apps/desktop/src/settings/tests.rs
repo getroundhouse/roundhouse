@@ -127,3 +127,23 @@ fn saving_leaves_nothing_else_in_the_directory() {
         std::fs::read_dir(file.path.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(names, ["settings.json"]);
 }
+
+/// A hub saved with a token can't be dialed, so it's left out, and the other settings are kept.
+#[test]
+fn a_hub_saved_with_a_token_is_left_out_without_resetting_the_other_settings() {
+    let (_dir, file) = file();
+    let key = "ab".repeat(32);
+    let saved = format!(
+        r#"{{"notify": false, "hubs": [
+            {{"name": "Studio", "hosts": ["studio.local:7867"], "fingerprint": "q3B0", "device": "d1"}},
+            {{"hub_name": "Den", "hub_key": "{key}"}}
+        ]}}"#
+    );
+    std::fs::create_dir_all(file.path.parent().unwrap()).unwrap();
+    std::fs::write(&file.path, saved).unwrap();
+
+    let read = file.read();
+
+    assert!(!read.notify, "the other settings are kept");
+    assert_eq!(read.hubs.iter().map(|hub| hub.hub_name.as_str()).collect::<Vec<_>>(), ["Den"]);
+}

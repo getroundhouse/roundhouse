@@ -3,7 +3,6 @@
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::AgentKind;
 use protocol::pairing::{PairingCode, PairingLink};
-use protocol::paths::ENV_LISTEN;
 
 use crate::support::{Stack, Ui, hub_environment, sidebar_row};
 
@@ -14,7 +13,7 @@ const CONNECT: &str = "Connect another hub…";
 #[gpui_kit::test]
 fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &mut TestAppContext) {
     let stack = Stack::new();
-    let _hub = stack.start_hub_ahead(hub_environment().set(ENV_LISTEN, "127.0.0.1:0"));
+    let _hub = stack.start_hub_ahead(&hub_environment());
     let mut ui = Ui::open(cx, &stack);
 
     ui.click("hub-switcher");
@@ -25,7 +24,10 @@ fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &m
     let copied = ui.cx.read(|cx| cx.read_from_clipboard().and_then(|item| item.text())).unwrap();
     let link = PairingLink::parse(&copied).unwrap();
 
-    let claimed = std::thread::spawn(move || client_core::pair(&link, "Ada’s iPhone").unwrap());
+    let claimed = std::thread::spawn(move || {
+        let key = client_endpoint::ClientKey::make();
+        client_dial::pair(&link, &key, "Ada’s iPhone").unwrap()
+    });
     ui.wait("the dialog to confirm the paired device", |ui| ui.has("paired-device-card") && ui.has("done-share-hub"));
     assert!(ui.shows_label("share-hub-dialog", "Ada’s iPhone, Connected"));
     claimed.join().unwrap();
@@ -39,12 +41,12 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     cx: &mut TestAppContext,
 ) {
     let local = Stack::new();
-    let _local_hub = local.start_hub_ahead(hub_environment().set(ENV_LISTEN, "127.0.0.1:0"));
+    let _local_hub = local.start_hub_ahead(&hub_environment());
     let local_repo = local.client().repo_add(local.repo().to_str().unwrap()).unwrap();
     let local_ws = local.client().workspace_create(&local_repo.id, None, None, None).unwrap();
 
     let remote = Stack::new();
-    let _remote_hub = remote.start_hub_ahead(hub_environment().set(ENV_LISTEN, "127.0.0.1:0"));
+    let _remote_hub = remote.start_hub_ahead(&hub_environment());
     let mut ui = Ui::open(cx, &local);
     ui.cx.update(|cx| desktop::app::the_device_name_is("Ada’s MacBook Air", cx));
 
@@ -72,7 +74,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
             // The start of its key, as a hub with no relay shows where it is.
             "{}, {}…, Pairs this computer as Ada’s MacBook Air",
             wrong_code.hub_name,
-            &wrong_code.hub_key.as_deref().unwrap()[..16]
+            &wrong_code.hub_key[..16]
         ))
         .len(),
         1
@@ -118,9 +120,9 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
 #[gpui_kit::test]
 fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(cx: &mut TestAppContext) {
     let local = Stack::new();
-    let _local_hub = local.start_hub_ahead(hub_environment().set(ENV_LISTEN, "127.0.0.1:0"));
+    let _local_hub = local.start_hub_ahead(&hub_environment());
     let remote = Stack::new();
-    let remote_hub = remote.start_hub_ahead(hub_environment().set(ENV_LISTEN, "127.0.0.1:0"));
+    let remote_hub = remote.start_hub_ahead(&hub_environment());
     let repo = remote.client().repo_add(remote.repo().to_str().unwrap()).unwrap();
     let ws = remote.client().workspace_create(&repo.id, None, None, None).unwrap();
     let pairing = remote.client().pairing_start().unwrap();

@@ -14,10 +14,6 @@ pub(super) fn parse_input(raw: &str) -> ParsedInput {
         return ParsedInput::Empty;
     }
     match PairingLink::parse(trimmed) {
-        Ok(link) if link.hub_key.is_none() => ParsedInput::Invalid(
-            "This link is from a hub that can’t pair by key. Update Roundhouse on that machine, then make a new link."
-                .to_string(),
-        ),
         Ok(link) => ParsedInput::Valid(link),
         Err(LinkError::Newer(version)) => ParsedInput::Invalid(format!(
             "This pairing link is from a newer version of Roundhouse (link version {version}). Update this app to use \
@@ -32,25 +28,18 @@ pub(super) fn parse_input(raw: &str) -> ParsedInput {
 
 /// Where a link's hub is, for a person: the start of its key and its relay's host.
 pub(super) fn where_it_is(link: &PairingLink) -> String {
-    client_dial::where_it_is(link.hub_key.as_deref().unwrap_or_default(), link.relay.as_deref()).join(" · ")
+    client_dial::where_it_is(&link.hub_key, link.relay.as_deref()).join(" · ")
 }
 
 /// Returns `(message, select_field_for_replacement)` for an unsuccessful `client_dial::pair` attempt.
 pub(super) fn connect_failure(link: &PairingLink, error: &ClientError) -> (String, bool) {
     let hub = &link.hub_name;
     match error {
-        ClientError::Unreachable { .. } | ClientError::Io(_) | ClientError::Disconnected => (
+        ClientError::Io(_) | ClientError::Disconnected => (
             format!(
                 "Couldn’t reach {hub}. Check that it’s awake and that both machines have the internet, then try again."
             ),
             false,
-        ),
-        ClientError::FingerprintMismatch { host } => (
-            format!(
-                "{host} answered with a different key than this link’s. Check that you’re reaching {hub}, or create \
-                 a new link there."
-            ),
-            true,
         ),
         ClientError::Api(_) if error.is_unauthorized() => (
             format!("That pairing link has expired or was already used. Create a new link on {hub} and paste it here."),
@@ -66,25 +55,22 @@ pub(super) fn connect_failure(link: &PairingLink, error: &ClientError) -> (Strin
 mod tests {
     use super::*;
 
-    const LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&fp=q3B0ZWxsZXJzLWZpbmdlcnByaW50LXNoYTI1Ni1oYXN&code=c0de&host=100.64.0.7:7867";
+    const LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&key=abababababababababababababababababababababababababababababababab&code=c0de";
 
     #[test]
     fn parse_input_distinguishes_empty_invalid_and_valid_links() {
         assert_eq!(parse_input("   "), ParsedInput::Empty);
         assert!(matches!(parse_input("https://example.com"), ParsedInput::Invalid(_)));
-        let key = "ab".repeat(32);
-        let valid = format!("{LINK}&key={key}");
-        let ParsedInput::Valid(parsed) = parse_input(&valid) else { panic!("expected valid link") };
+        let ParsedInput::Valid(parsed) = parse_input(LINK) else { panic!("expected valid link") };
         assert_eq!(parsed.hub_name, "Mac Studio");
-        // A hub of a build before pairing by key writes none, and can only be paired with over TLS, which this app doesn't.
-        assert!(matches!(parse_input(LINK), ParsedInput::Invalid(why) if why.contains("can’t pair by key")));
+        let keyless = LINK.replace("&key=abababababababababababababababababababababababababababababababab", "");
+        assert!(matches!(parse_input(&keyless), ParsedInput::Invalid(why) if why.contains("hub key")));
     }
 
     #[test]
     fn unreachable_errors_keep_the_link_while_unauthorized_asks_for_a_new_one() {
         let link = PairingLink::parse(LINK).unwrap();
-        let unreachable =
-            ClientError::Unreachable { hosts: vec!["100.64.0.7:7867".into()], last: None, not_pinned: Vec::new() };
+        let unreachable = ClientError::Io(std::io::ErrorKind::ConnectionRefused.into());
         let (msg, replace) = connect_failure(&link, &unreachable);
         assert!(!replace);
         assert!(msg.contains("Check that it’s awake"), "{msg}");

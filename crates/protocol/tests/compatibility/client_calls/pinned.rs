@@ -23,7 +23,7 @@ macro_rules! pinned {
 }
 
 pinned! {
-    "client_calls/devices.rs" => [Pair(_), Authenticate(_), PairingStart, PairingWait(_), DeviceList, DeviceRevoke(_)],
+    "client_calls/devices.rs" => [PairingStart, PairingWait(_), DeviceList, DeviceRevoke(_)],
     "client_calls/requests.rs" => [
         Hello(_), HubStatus, HubShutdown, HubShutdownIfIdle, HubRestart, HubUpdateTo(_), HubConfigure(_), RepoAdd(_),
         RepoList,
