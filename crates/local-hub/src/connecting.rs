@@ -1,5 +1,6 @@
 //! Connecting to this machine's hub, and starting one when none is running, unless a service is installed to run it.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, Introduction, Result, hub_is_missing};
@@ -70,6 +71,9 @@ pub fn connect(
     if starting == Starting::Never {
         return Err(ConnectError::NoneStarted);
     }
+    if let Some(client) = wait_while_locked(paths, &introduction)? {
+        return Ok(client);
+    }
     if let Err(couldnt) = start_hub(paths, daemon) {
         // Another client may have started one meanwhile, and removed the copy this one was about to start.
         return Connection::connect(&paths.socket, introduction).map_err(|_| ClientError::from(couldnt).into());
@@ -82,6 +86,47 @@ pub fn connect(
         crate::fixed::remove_leftovers(paths);
     }
     Ok(client)
+}
+
+/// Whether a hub currently holds `lock`: a dying or stopping hub still holds it briefly after its socket has gone,
+/// and a hub another client just started holds it while getting ready to listen. Never creates the file.
+fn hub_holds_lock(lock: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(lock) else {
+        return false;
+    };
+    matches!(file.try_lock_shared(), Err(std::fs::TryLockError::WouldBlock))
+}
+
+/// While `paths.lock` is held by another hub, waits for it to either start listening on `paths.socket` (returning that
+/// connection) or let go of its lock (returning `Ok(None)` so the caller can start a new hub cleanly, without racing
+/// the dying hub for its lock).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the pace connecting polls while another hub holds the lock before listening or exiting"
+)]
+fn wait_while_locked(
+    paths: &Paths,
+    introduction: &Introduction,
+) -> std::result::Result<Option<Connection>, ConnectError> {
+    if !hub_holds_lock(&paths.lock) {
+        return Ok(None);
+    }
+    let deadline = Instant::now() + STARTING;
+    loop {
+        std::thread::sleep(Duration::from_millis(25));
+        match Connection::connect(&paths.socket, introduction.clone()) {
+            Ok(client) => return Ok(Some(client)),
+            Err(e) if !hub_is_missing(&e) => return Err(e.into()),
+            Err(e) => {
+                if !hub_holds_lock(&paths.lock) {
+                    return Ok(None);
+                }
+                if Instant::now() >= deadline {
+                    return Err(e.into());
+                }
+            }
+        }
+    }
 }
 
 /// What `connect` makes once a hub just started begins to listen, trying again while it hasn't, for up to `for_up_to`.
@@ -159,5 +204,59 @@ mod tests {
         let service = daemon.with_service_defined_at(launch_daemon_at(&definition, &paths.data_dir));
         let refused = connect(&paths, &service, "test", Starting::Never).map(drop);
         assert!(matches!(refused, Err(ConnectError::ServiceStopped(Manager::Launchd))), "{refused:?}");
+    }
+
+    /// Another client may have just started a hub that holds the lock and hasn't bound its socket yet; joining it once
+    /// it listens avoids starting a second hub.
+    #[test]
+    fn a_client_joins_a_starting_hub_holding_the_lock_without_starting_another() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = crate::tests::paths_in(dir.path());
+        std::fs::create_dir_all(&paths.data_dir).unwrap();
+        let lock = std::fs::File::create(&paths.lock).unwrap();
+        lock.try_lock().unwrap();
+        let socket = paths.socket.clone();
+        let starting = std::thread::spawn(move || {
+            waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+            client_core::stand_in_hub::listen(&socket, |_| client_core::stand_in_hub::Does::Nothing);
+            lock
+        });
+        // No daemon exists here, so trying to start one would fail immediately.
+        let daemon = Daemon::in_place(dir.path().join("no-daemon-here")).in_environment(std::iter::empty());
+
+        let joined = connect_or_start(&paths, &daemon, "test").map(drop);
+
+        let _lock = starting.join().unwrap();
+        assert!(joined.is_ok(), "{joined:?}");
+    }
+
+    /// A dying or stopping hub can still hold its lock briefly after its socket closes; waiting for it to let go before
+    /// starting the next hub keeps that hub from exiting as if another were still running.
+    #[test]
+    fn a_client_waits_for_a_stopping_hub_to_let_go_of_its_lock_before_starting_another() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let dir = tempfile::tempdir().unwrap();
+        let paths = crate::tests::paths_in(dir.path());
+        std::fs::create_dir_all(&paths.data_dir).unwrap();
+        let lock = std::fs::File::create(&paths.lock).unwrap();
+        lock.try_lock().unwrap();
+        let released = Arc::new(AtomicBool::new(false));
+        let releasing = std::thread::spawn({
+            let released = released.clone();
+            move || {
+                waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+                released.store(true, Ordering::SeqCst);
+                drop(lock);
+            }
+        });
+        let daemon = Daemon::in_place(dir.path().join("no-daemon-here")).in_environment(std::iter::empty());
+
+        let tried = connect_or_start(&paths, &daemon, "test").map(drop);
+
+        assert!(released.load(Ordering::SeqCst), "tried to start a new hub while the old one still held its lock");
+        assert!(matches!(tried, Err(ConnectError::Client(_))), "{tried:?}");
+        releasing.join().unwrap();
     }
 }
