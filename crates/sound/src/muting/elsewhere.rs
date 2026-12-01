@@ -1,7 +1,7 @@
-//! Windows and Linux, which don't mute their sound output yet, so [`MUTES_OUTPUT`] is false and the app doesn't offer
-//! to.
+//! Windows, Linux, an iPhone and an iPad, which don't mute their sound output, so [`MUTES_OUTPUT`] is false and the app
+//! doesn't offer to. On an iPhone or an iPad, the audio session the microphone is heard in silences what's playing.
 
-/// Whether this platform can mute its sound output while something is heard. Windows and Linux can't yet.
+/// Whether this platform can mute its sound output while something is heard. Windows, Linux and iOS can't.
 pub(crate) const MUTES_OUTPUT: bool = false;
 
 /// Never made: nothing is muted here.

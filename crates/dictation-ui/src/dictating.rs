@@ -133,7 +133,7 @@ fn failure(error: &DictationError) -> String {
             "Dictate again, and allow Roundhouse to use the microphone when asked.".to_string()
         }
         DictationError::Microphone(MicrophoneError::Missing) => "There's no microphone to dictate with.".to_string(),
-        DictationError::Microphone(MicrophoneError::Failed(_))
+        DictationError::Microphone(MicrophoneError::Failed(_) | MicrophoneError::Interrupted)
         | DictationError::Engine(_)
         | DictationError::AudioBacklog => {
             format!("Dictation stopped: {error}.")
