@@ -281,7 +281,7 @@ pub(crate) fn hub_without_account(dir: &Path, api: String, timers: Timers) -> Ar
     let hub = hub_timed(dir, vec![described()], Github::new(GithubConfig::at(api)), timers);
     hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
     let address = protocol::model::RepoUrl::try_from("https://github.com/example/project".to_string()).unwrap();
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&address)).unwrap();
+    crate::hub::read_and_linked(&hub, &address);
     hub
 }
 

@@ -4,18 +4,24 @@
 #[cfg(any(test, feature = "testing"))]
 use protocol::testing::ENV_TEST_HUB_WATCHERS;
 
-/// Which background watchers a hub runs while it serves: its waits' deadlines, pull requests nobody asked for, whether
-/// the default GitHub account can push to each repository, its GitHub logins, and its sign-ins to tool servers.
+/// Which background watchers a hub runs while it serves: its waits' deadlines, pull requests nobody asked for, each
+/// repository's link to its repository on GitHub, whether the default GitHub account can push to each repository, its
+/// GitHub logins, and its sign-ins to tool servers.
 /// Event-driven work (such as deriving observations from GitHub reads) and the update feed (already gated by
 /// `update_feed`) aren't listed here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "testing"), derive(serde::Serialize, serde::Deserialize))]
-#[expect(clippy::struct_excessive_bools, reason = "five independent background watchers, each named for what it runs")]
+#[expect(clippy::struct_excessive_bools, reason = "six independent background watchers, each named for what it runs")]
 pub struct Watchers {
     /// Expiring remote waits past their deadline, as `Hub::watch_wait_deadlines` says.
     pub wait_deadlines: bool,
     /// Reading workspaces' pull requests and followed references in turn, as `Hub::watch_pull_requests` says.
     pub pull_requests: bool,
+    /// Looking for the links to GitHub the hub's repositories lack, and reading what GitHub says of each linked one, as
+    /// the hub starts and every half hour, as `Hub::watch_repo_links` says. It looks as a worker reads an address, and
+    /// as a GitHub account changes, whatever this says, since nothing of GitHub's works for a repository it hasn't
+    /// linked.
+    pub repo_links: bool,
     /// Checking whether the default GitHub account can push to each repository, as `Hub::watch_github_reach` says.
     pub github_reach: bool,
     /// Checking GitHub logins on startup and by the wall clock, as `Hub::watch_github_logins` says.
@@ -29,6 +35,7 @@ impl Watchers {
     pub const ALL: Self = Self {
         wait_deadlines: true,
         pull_requests: true,
+        repo_links: true,
         github_reach: true,
         github_logins: true,
         tool_sign_ins: true,
@@ -42,6 +49,7 @@ impl Watchers {
     pub const NONE: Self = Self {
         wait_deadlines: false,
         pull_requests: false,
+        repo_links: false,
         github_reach: false,
         github_logins: false,
         tool_sign_ins: false,
@@ -80,9 +88,10 @@ mod tests {
 
         #[test]
         fn a_hub_takes_the_watchers_a_test_gives_it(
-            [wait_deadlines, pull_requests, github_reach, github_logins, tool_sign_ins] in prop::array::uniform5(any::<bool>())
+            [wait_deadlines, pull_requests, repo_links, github_reach, github_logins, tool_sign_ins] in
+                prop::array::uniform6(any::<bool>())
         ) {
-            let given = Watchers { wait_deadlines, pull_requests, github_reach, github_logins, tool_sign_ins };
+            let given = Watchers { wait_deadlines, pull_requests, repo_links, github_reach, github_logins, tool_sign_ins };
             let (name, value) = given.env();
 
             let taken = Watchers::from_env(|asked| (asked == name).then(|| value.clone()));

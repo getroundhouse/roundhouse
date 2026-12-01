@@ -73,9 +73,11 @@ impl StandInGithub {
         self.pull_requests.leave(remaining);
     }
 
-    /// How many GraphQL queries it has been sent.
+    /// How many GraphQL queries it has been sent of pull requests, leaving out those of what a repository is, which the
+    /// hub reads to link its project.
     pub(crate) fn queries(&self) -> usize {
-        self.stand_in.asked().iter().filter(|asked| asked.starts_with("post /graphql ")).count()
+        let of_pull_requests = |asked: &&String| asked.starts_with("post /graphql ") && !asked.contains(" sshUrl ");
+        self.stand_in.asked().iter().filter(of_pull_requests).count()
     }
 
     /// Holds every read back until [`StandInGithub::release`].
@@ -104,17 +106,17 @@ impl StandInGithub {
     }
 }
 
-/// A workspace of `stack`'s, as [`Stack::workspace`] makes one, once its repository's record has the address its
+/// A workspace of `stack`'s, as [`Stack::workspace`] makes one, once its repository is linked by the address its
 /// worker read, so the hub knows which repository on GitHub its pull requests are of.
 pub(crate) fn workspace_on_github(stack: &Stack, client: &Connection) -> (Workspace, Session) {
     let made = stack.workspace(client);
-    wait_for_address(client);
+    wait_for_link(client);
     made
 }
 
-/// Once a repository's record has the address its worker read.
-pub(crate) fn wait_for_address(client: &Connection) {
-    wait_until("the repository's address", || {
-        client.records().unwrap().repos.iter().any(|repo| repo.origin.url().is_some())
+/// Once a repository is linked by the address its worker read.
+pub(crate) fn wait_for_link(client: &Connection) {
+    wait_until("the repository's link", || {
+        client.records().unwrap().repos.iter().any(|repo| repo.link.link().is_some())
     });
 }

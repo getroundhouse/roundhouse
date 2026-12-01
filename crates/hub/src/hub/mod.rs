@@ -35,6 +35,9 @@ mod proposals;
 mod pull_requests;
 mod queues;
 mod ready;
+mod repo_links;
+#[cfg(test)]
+pub(crate) use repo_links::{linked_on_github, read_and_linked};
 mod repo_source;
 mod repo_urls;
 mod repos;
@@ -70,8 +73,9 @@ pub(crate) use observations::{
     WorkspaceLines, WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen, WorkspaceWorkerBuild,
 };
 pub(crate) use observations::{
-    GithubAppBot, GithubAppSaid, GithubProfile, GithubUsername, InstalledOn, Keeper, Kind, Observations,
-    RepositoryReach, SessionCache, SessionContext, SessionKey, SessionTodos, SessionToolServers,
+    GithubAppBot, GithubAppSaid, GithubProfile, GithubRepository, GithubUsername, InstalledOn, Keeper, Kind,
+    Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionKey, SessionTodos,
+    SessionToolServers,
 };
 
 mod devices;

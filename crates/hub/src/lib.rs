@@ -48,8 +48,8 @@ pub use github::GithubConfig;
 #[cfg(any(test, feature = "testing"))]
 pub use github::{
     Answer as GithubAnswer, Gate as GithubGate, Installed as GithubInstalled,
-    PullRequestState as GithubPullRequestState, PullRequests as GithubPullRequests, Script as GithubScript,
-    StandIn as GithubStandIn,
+    PullRequestState as GithubPullRequestState, PullRequests as GithubPullRequests, Repositories as GithubRepositories,
+    Script as GithubScript, StandIn as GithubStandIn,
 };
 #[cfg(any(test, feature = "testing"))]
 pub use tool_sign_in::{

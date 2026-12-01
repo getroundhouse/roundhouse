@@ -14,7 +14,7 @@ use protocol::model::{Account, AgentKind, LoginToken, SessionId, SessionStatus};
 use crate::accounts::log_out;
 use hub::GithubPullRequestState::{Merged, Open};
 
-use crate::support::github::{StandInGithub, wait_for_address};
+use crate::support::github::{StandInGithub, wait_for_link};
 use crate::support::{Stack, assistant_text, read_all, wait_for_status, wait_for_turn_end, wait_until};
 
 const TOKEN: &str = "env:CLAUDE_CODE_OAUTH_TOKEN";
@@ -100,7 +100,7 @@ fn a_chat_only_waiting_on_a_pull_request_moves_without_asking_and_waits_on_under
     let (stack, _gh) = github.stack();
     let chat = TwoAccounts::on(stack);
     let client = chat.client();
-    wait_for_address(&client);
+    wait_for_link(&client);
     client.session_prompt(&chat.session, WAIT, None).unwrap();
     wait_for_status(&client, &chat.session, SessionStatus::Background);
 

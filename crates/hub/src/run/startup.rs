@@ -271,6 +271,8 @@ fn watch_while_serving(hub: &Arc<Hub>, watchers: Watchers, serving: &mut JoinSet
         serving.spawn(Arc::clone(hub).watch_pull_requests());
     }
     serving.spawn(Arc::clone(hub).observe_github());
+    // As workers read addresses and accounts change whatever it's given, since nothing of GitHub's works without it.
+    serving.spawn(Arc::clone(hub).watch_repo_links(watchers.repo_links));
     if watchers.github_reach {
         // What it would record is checked again as the next hub starts.
         serving.spawn(Arc::clone(hub).watch_github_reach());

@@ -70,6 +70,7 @@ fn hub_reading(dir: &Path, provider: &Arc<dyn Provider>, api: String) -> Arc<Hub
     ));
     hub.keep_branches_as_read(&"w".into(), pushed("head-7", "head-7", (0, 0)), 1_000);
     reading_as_ada(&hub);
+    crate::hub::linked_on_github(&hub, &address);
     hub
 }
 
