@@ -1,3 +1,4 @@
+use client_ui::plan_mode;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{ThemeStyled as _, h_flex, v_flex};
@@ -43,10 +44,12 @@ impl ChatView {
         let colors = look::colors(cx);
         let dictating = self.is_dictating(cx);
         let focused = !dictating && self.composer.read(cx).focus_handle(cx).contains_focused(window, cx);
+        let planning = self.shown.as_ref().is_some_and(|shown| shown.session.mode.plan);
+        let (surface, resting) = plan_mode::colors(planning, colors.control_edge, cx);
         let edge = match (dictating, focused) {
             (true, _) => Strength::Strong.of(colors.brand),
             (false, true) => colors.brand,
-            (false, false) => colors.control_edge,
+            (false, false) => resting,
         };
         let (live, fine_line) = self.dictation_in_the_field(cx);
         let field = div()
@@ -57,8 +60,9 @@ impl ChatView {
             .corners(Corner::Control)
             .border(EDGE)
             .border_color(edge)
-            .bg(colors.inset)
+            .bg(surface)
             .when(focused, |field| field.focus_ring_style(window, cx))
+            .when(planning, |field| field.child(plan_mode::texture(Corner::Control, cx)))
             .child(
                 // In the body's lines, and with one line as tall as the button beside it, so they line up.
                 Textarea::new(&self.composer)

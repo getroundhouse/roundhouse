@@ -8,6 +8,7 @@ pub mod dictation_status;
 mod model_lookup;
 mod model_picker;
 mod needs_updating;
+pub mod plan_mode;
 mod signal;
 mod status_box;
 mod workspace_menu;

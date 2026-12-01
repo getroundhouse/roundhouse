@@ -1,5 +1,5 @@
 use client_core::refusals::couldnt;
-use client_ui::{Picked, model_picker};
+use client_ui::{Picked, model_picker, plan_mode};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     Anchor, AnyElement, App, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
@@ -38,7 +38,7 @@ impl ChatView {
         row.push(picker);
         if session.mode.plan {
             let (_, copper) = look::plan_colors(look::colors(cx).inset, cx);
-            let said = div().id("planning").typeset(Type::Detail).text_color(copper).child("Plan mode");
+            let said = div().id("planning").typeset(Type::Detail).text_color(copper).child(plan_mode::LABEL);
             row.push(said.test_support().into_any_element());
         }
         row
@@ -48,12 +48,13 @@ impl ChatView {
         self.feed.snapshot().agents().of(session.agent)?.plan_mode()?;
         let (this, planning) = (cx.weak_entity(), session.mode.plan);
         let button = look::icon_button("composer-menu", ButtonKind::Borderless, TAPPED, IconName::Plus)
-            .accessibility_label("Plan mode")
+            .accessibility_label(plan_mode::LABEL)
             .menu(Anchor::BottomLeft, move |menu, _, _| {
                 let this = this.clone();
-                let row = look::menu_row("Plan mode").icon(IconName::Map).chosen(planning).on_choose(move |_, cx| {
-                    let _ = this.update(cx, |chat, cx| chat.plan(!planning, cx));
-                });
+                let row =
+                    look::menu_row(plan_mode::LABEL).icon(IconName::Map).chosen(planning).on_choose(move |_, cx| {
+                        let _ = this.update(cx, |chat, cx| chat.plan(!planning, cx));
+                    });
                 menu.row(row)
             });
         Some(button.into_any_element())

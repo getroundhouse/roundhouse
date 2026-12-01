@@ -61,6 +61,12 @@ pub(super) fn hub() -> World {
     world
 }
 
+pub(super) fn planning() -> World {
+    let mut world = hub();
+    world.sessions.last_mut().unwrap().mode = protocol::fixtures::plan_mode();
+    world
+}
+
 pub(super) fn working() -> World {
     let (mut world, focus) = workspaces();
     let chat = world.chat(&focus, SessionStatus::Running, chats::streaming());

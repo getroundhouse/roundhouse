@@ -203,6 +203,12 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("model-picker"), Step::WaitFor("popup-menu")],
     },
     Screen {
+        name: "plan-mode",
+        spec: SPEC,
+        hub: Hub::Holds(worlds::planning),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::WaitFor("plan-texture")],
+    },
+    Screen {
         name: "chats-menu",
         spec: SPEC,
         hub: Hub::Holds(worlds::several_chats),
