@@ -73,7 +73,7 @@ impl From<SessionStatus> for SessionChange {
     }
 }
 
-/// In the transaction that records the event.
+/// Applies `change` to the session's record, in the transaction that records the event.
 pub(super) fn change_session(
     tx: &Connection,
     session_id: &SessionId,

@@ -8,13 +8,13 @@ use crate::login_files::{Locked, Stored};
 use crate::store::{GithubAppMaking, StoreError};
 use github::{GithubAppKey, MadeApp};
 
-/// With whether it changed, so the hub announces only what did.
+/// An app after a change to it, with whether it changed, so the hub announces only what did.
 pub(crate) struct AppChange {
     pub(crate) app: GithubApp,
     pub(crate) changed: bool,
 }
 
-/// With the record of each of its installations' accounts whose login that forgot.
+/// An app removed, with the record of each of its installations' accounts whose login that forgot.
 pub(crate) struct AppRemoved {
     pub(crate) app: GithubApp,
     pub(crate) rev: Rev,

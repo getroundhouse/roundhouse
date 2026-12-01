@@ -1,4 +1,4 @@
-//! In the words git prints as it refuses a push, which every client shows too.
+//! Why a login can't be used, in the words git prints as it refuses a push, which every client shows too.
 
 use std::io;
 
@@ -71,7 +71,7 @@ pub(super) fn no_account(has_accounts: bool) -> String {
     )
 }
 
-/// For a default whose username the hub doesn't know yet. *Unconfirmed:* the words.
+/// The reason for a default whose username the hub doesn't know yet. *Unconfirmed:* the words.
 pub(super) fn unnamed() -> String {
     reason(
         "Roundhouse is asking GitHub who its default GitHub account is",

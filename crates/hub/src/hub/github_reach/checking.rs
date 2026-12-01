@@ -195,9 +195,10 @@ impl Checks {
         }
     }
 
-    /// Not after a newer check of its repository has started, or what workers are given has changed. Not when GitHub
-    /// didn't answer and the hub holds GitHub's answer for the same repository and account, since a failed ask says
-    /// nothing of it. With none held, it's that the hub couldn't tell, never that it can't push. *Unconfirmed.*
+    /// Keeps what `checked` found, unless a newer check of its repository has started, or what workers are given has
+    /// changed. Nor does it when GitHub didn't answer and the hub holds GitHub's answer for the same repository and
+    /// account, since a failed ask says nothing of it. With none held, it's that the hub couldn't tell, never that it
+    /// can't push. *Unconfirmed.*
     async fn keep(&self, checked: Checked) {
         let changed = self.credential.has_changed().unwrap_or(true);
         if changed || self.newest.get(&checked.repo) != Some(&checked.number) {

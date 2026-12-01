@@ -90,8 +90,9 @@ impl GithubLogins {
         })
     }
 
-    /// Only while it's still [`wanted`], [`on_its_owner`], and the app is still kept, and its owner is known. The first
-    /// account the hub has a record of becomes the default, as it does however it's connected.
+    /// Connects the installation only while it's still [`wanted`], [`on_its_owner`], and the app is still kept, and its
+    /// owner is known. The first account the hub has a record of becomes the default, as it does however it's
+    /// connected.
     pub(crate) fn connect_installation(
         &self,
         app: GithubAppId,

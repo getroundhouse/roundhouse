@@ -1,4 +1,5 @@
-//! Into the cache alone, recording nothing, so an archived workspace's record keeps its link whatever's read.
+//! Reads of pull requests the cache forgot, into the cache alone, recording nothing, so an archived workspace's record
+//! keeps its link whatever's read.
 
 use std::collections::HashMap;
 use std::sync::Arc;

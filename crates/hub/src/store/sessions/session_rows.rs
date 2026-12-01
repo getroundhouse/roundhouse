@@ -230,8 +230,8 @@ impl Store {
         Ok(Moved { account: named.account, forgot_cache })
     }
 
-    /// Without an event to say so, since what holds it is a stop kept for an agent the hub can't reach, which the
-    /// turn's own end may then outrun. Whether it wasn't held already.
+    /// Holds the session's queue without an event to say so, since what holds it is a stop kept for an agent the hub
+    /// can't reach, which the turn's own end may then outrun. Says whether it wasn't held already.
     pub fn hold_queue(&self, id: &SessionId) -> Result<bool, StoreError> {
         self.lasting(|tx| {
             let held = "UPDATE sessions SET queue_held = 1 WHERE id = ? AND NOT queue_held";
@@ -255,8 +255,9 @@ impl Store {
         Ok(let_go_of)
     }
 
-    /// With what it knows of any files added to it. `None`, leaving it be, once anything has been sent. One
-    /// transaction, so a prompt being recorded either comes first and keeps the session, or finds it gone.
+    /// Deletes the session if it's unused, with what it knows of any files added to it. `None`, leaving it be, once
+    /// anything has been sent. One transaction, so a prompt being recorded either comes first and keeps the session, or
+    /// finds it gone.
     pub fn delete_unused_session(&self, id: &SessionId) -> Result<Option<(Session, Rev)>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -311,7 +312,7 @@ pub(in super::super) fn forgets_cache(before: Option<&AccountId>, account: &Acco
     before != Some(account)
 }
 
-/// In one statement. One that's `None` is left as it is.
+/// Sets the session's model, mode and effort in one statement. One that's `None` is left as it is.
 pub(in super::super) fn set_settings(conn: &Connection, id: &SessionId, change: &Settings) -> Result<(), StoreError> {
     let Settings { model, mode, effort, .. } = change;
     conn.execute(

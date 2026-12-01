@@ -16,7 +16,7 @@ impl Hub {
         self.shutdown.notify_one();
     }
 
-    /// Even once it was asked to restart, since a stop says nothing carries on with the workers.
+    /// Asks the hub to stop, even once it was asked to restart, since a stop says nothing carries on with the workers.
     pub(crate) fn request_stop(&self) {
         self.stopping.store(true, Ordering::SeqCst);
         self.request_shutdown();

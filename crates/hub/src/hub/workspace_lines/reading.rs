@@ -17,7 +17,7 @@ use crate::worker_link::WorkerLink;
 const READ: Limits = Limits { work: Duration::from_secs(30), after: Duration::from_secs(10) };
 
 impl Hub {
-    /// Only from a worker the workspace has, since a read nobody waits on starts none.
+    /// Reads the workspace's lines after a turn, only from a worker it has, since a read nobody waits on starts none.
     pub(crate) fn read_lines_after_turn(self: &Arc<Self>, id: &WorkspaceId) {
         if let Some(link) = self.existing_worker(id) {
             self.read_lines(id, &link);

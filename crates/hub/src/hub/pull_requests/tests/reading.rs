@@ -1,4 +1,4 @@
-//! On the real clock, since a call to the stand-in for GitHub would race tokio's.
+//! These tests run on the real clock, since a call to the stand-in for GitHub would race tokio's.
 
 use protocol::model::{
     Branches, CheckCounts, GitFile, GitStatus, Head, Local, OwnPullRequest, PrState, PullRequestFound,

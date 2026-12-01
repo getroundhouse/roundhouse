@@ -46,8 +46,9 @@ impl Hub {
         (observed.pull_request.summary.about.url == url).then_some(observed.local)
     }
 
-    /// Only an open one found on the branch checked out, since which is the workspace's can't change while that's open,
-    /// and only where its head was where the branch or its upstream is, so a push since is read again for.
+    /// The workspace's own pull request from the cache, only an open one found on the branch checked out, since which
+    /// is the workspace's can't change while that's open, and only where its head was where the branch or its upstream
+    /// is, so a push since is read again for.
     pub(in crate::hub::pull_requests) async fn own_from_cache(&self, workspace: &Workspace) -> Option<Found> {
         let link = workspace.pull_request_linked()?;
         let branches = self.branches_of(&workspace.id)?;

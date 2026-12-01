@@ -162,7 +162,7 @@ fn what_nothing_asks_about_is_forgotten() {
     assert_eq!(again.summary(&item(3)), Some(found(3)));
 }
 
-/// Of a summary, a branch's rules and a pull request's facets alike, so what's shown never goes back.
+/// It holds for a summary, a branch's rules and a pull request's facets alike, so what's shown never goes back.
 #[test]
 fn a_read_that_lands_late_leaves_what_a_newer_one_kept() {
     let dir = tempfile::tempdir().unwrap();

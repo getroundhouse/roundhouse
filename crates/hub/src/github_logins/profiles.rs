@@ -16,7 +16,7 @@ use github::TokenOwner;
 /// each account. One the hub doesn't know is asked at the next check. *Unconfirmed.*
 pub(crate) const PROFILE_READ_EVERY: Duration = Duration::from_hours(24);
 
-/// With its record's user, to check an answer is the same user.
+/// An account whose profile is due to be read, with its record's user, to check an answer is the same user.
 #[derive(Debug)]
 pub(crate) struct ProfileDue {
     pub(crate) account: GithubAccountId,

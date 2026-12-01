@@ -29,8 +29,8 @@ impl Kind for RepositoryReach {
     }
 }
 
-/// Of no record, since two repositories can be linked to one on GitHub, so the hub lets go of each that none is linked
-/// to.
+/// What GitHub said of a repository. It's kept of no record, since two repositories can be linked to one on GitHub, so
+/// the hub lets go of each that none is linked to.
 pub(crate) struct GithubRepository;
 
 impl Kind for GithubRepository {

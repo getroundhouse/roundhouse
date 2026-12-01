@@ -159,8 +159,8 @@ impl Store {
         Ok(if changed > 0 { Some(account_or_missing(&conn, id)?) } else { None })
     }
 
-    /// For the hub to make the files and the rows agree as it starts. `None` for a row that names one but doesn't hold
-    /// it, which tidying clears.
+    /// The login file each account names, for the hub to make the files and the rows agree as it starts. `None` for a
+    /// row that names one but doesn't hold it, which tidying clears.
     pub(crate) fn login_files(&self) -> Result<Vec<(AccountId, Option<LoginFile>)>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn

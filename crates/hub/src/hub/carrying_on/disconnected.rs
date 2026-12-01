@@ -167,8 +167,8 @@ impl Hub {
         told
     }
 
-    /// Through the store as the hub starts, when no session is live, and through the session once a client following it
-    /// has made it live.
+    /// Interrupts the session through the store as the hub starts, when no session is live, and through the session
+    /// once a client following it has made it live.
     pub(super) async fn interrupt_session(&self, id: SessionId, untaken: Vec<Seq>) {
         let live = self.sessions.lock().live.get(&id).cloned();
         let Some(live) = live else {

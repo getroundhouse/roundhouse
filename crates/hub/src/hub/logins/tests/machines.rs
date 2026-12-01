@@ -38,8 +38,8 @@ async fn a_chat_on_the_ambient_login_stays_on_it_once_a_login_is_added_until_its
     assert_eq!(chats.found_expired(&chat.id), []);
 }
 
-/// Not put on the ambient login, since there's no account to show it under. Its first request under the login isn't
-/// taken for one that found the cache expired, since the record named no account.
+/// It isn't put on the ambient login, since there's no account to show it under. Its first request under the login
+/// isn't taken for one that found the cache expired, since the record named no account.
 #[tokio::test]
 async fn a_chat_whose_first_launch_found_nobody_logged_in_is_put_on_the_default_once_one_is_added() {
     let dir = tempfile::tempdir().unwrap();

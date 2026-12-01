@@ -20,7 +20,7 @@ pub(crate) struct ToolServers {
     pub(super) sent: watch::Sender<SentToolServers>,
 }
 
-/// With whether it changed, so the hub announces only what did.
+/// A tool server after a change to it, with whether it changed, so the hub announces only what did.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ToolServerChange {
     pub(crate) server: ToolServer,
@@ -47,7 +47,7 @@ pub(super) struct Adding {
 }
 
 impl ToolServers {
-    /// With what workers are to be sent, before any link can follow it.
+    /// Opens the tool servers with what workers are to be sent worked out, before any link can follow it.
     pub(crate) fn new(store: Arc<Store>, data_dir: &Path) -> Self {
         let servers =
             Self { store, files: LoginFiles::new(data_dir), sent: watch::Sender::new(SentToolServers::default()) };

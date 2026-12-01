@@ -72,8 +72,9 @@ impl Hub {
         theirs.by_ref().flatten().map(|waited| waited.selection.numbers().len()).sum()
     }
 
-    /// Not for a token whose read is under way, or whose limit is down to the part kept for everything else. A read
-    /// held back is told as its end, so what's worked out of it isn't said to be current.
+    /// Starts the reads of workspaces' own pull requests that are due, but not for a token whose read is under way, or
+    /// whose limit is down to the part kept for everything else. A read held back is told as its end, so what's worked
+    /// out of it isn't said to be current.
     async fn start_due_own_reads(self: &Arc<Self>) {
         let listed_at = Instant::now();
         let mut by_token: Vec<(ReadsAs, Vec<Workspace>)> = Vec::new();

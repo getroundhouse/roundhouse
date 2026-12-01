@@ -115,7 +115,7 @@ async fn the_machines_line_names_the_profiles_gh_token_and_connecting_still_take
     );
 }
 
-/// Not as "this Mac", since the person may be asking from another device.
+/// It doesn't say "this Mac", since the person may be asking from another device.
 #[tokio::test]
 async fn connecting_gh_with_no_login_that_works_says_what_to_run_on_the_hubs_machine() {
     let github = StandIn::start(vec![("ada-token", Answer::user(7, "ada", None))]).await;

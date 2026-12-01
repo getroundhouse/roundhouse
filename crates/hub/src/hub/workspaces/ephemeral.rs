@@ -57,8 +57,8 @@ impl Hub {
         self.destroy_instance_best_effort(provider, &workspace.instance_id).await;
     }
 
-    /// With no bundle and the instance still `Ready`, as one archived before bundles existed, restores in place, so the
-    /// only copy of its commits isn't destroyed.
+    /// Restores the archived workspace on an instance made afresh. With no bundle and the instance still `Ready`, as
+    /// one archived before bundles existed, it restores in place, so the only copy of its commits isn't destroyed.
     pub(super) async fn restore_ephemeral(
         self: &Arc<Self>,
         workspace: &Workspace,

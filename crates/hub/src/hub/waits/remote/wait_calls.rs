@@ -88,8 +88,8 @@ impl Hub {
         self.announce_remote_changes(changed).await;
     }
 
-    /// Of every pull request when `affected` is empty. An error that may pass leaves them waiting, and one that says
-    /// they're gone ends them.
+    /// Notes that reading failed with `error` on the waits watching any of `affected`, or every pull request when it's
+    /// empty. An error that may pass leaves them waiting, and one that says they're gone ends them.
     pub(in crate::hub) async fn remote_waits_failed(
         self: &Arc<Self>,
         id: &WorkspaceId,

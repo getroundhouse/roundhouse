@@ -71,7 +71,7 @@ impl Connect {
     }
 }
 
-/// With whether it changed, so the hub announces only what did.
+/// An account after a change to it, with whether it changed, so the hub announces only what did.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct AccountChange {
     pub(crate) account: Account,

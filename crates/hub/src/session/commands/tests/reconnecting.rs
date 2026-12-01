@@ -1,4 +1,4 @@
-//! On tokio's paused clock, so that nothing more is asked is known once the clock moves.
+//! These tests run on tokio's paused clock, so that nothing more is asked is known once the clock moves.
 
 use std::sync::Arc;
 use std::time::Duration;

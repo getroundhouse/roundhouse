@@ -109,8 +109,9 @@ pub(in crate::hub) fn local(head: &protocol::model::CommitId, branch: &Branch, u
     Local { uncommitted, ahead, behind }
 }
 
-/// Not when nothing's been found yet, when what's checked out isn't known or HEAD is detached, nor when none was found
-/// on no branch, which checking out another doesn't change.
+/// Whether the workspace's pull request was found on another branch than the one checked out. Not when nothing's been
+/// found yet, when what's checked out isn't known or HEAD is detached, nor when none was found on no branch, which
+/// checking out another doesn't change.
 pub(in crate::hub) fn found_on_another_branch(workspace: &Workspace, branches: Option<&Branches>) -> bool {
     let Some(Head::Branch { name }) = branches.map(|branches| &branches.head) else { return false };
     let found_on_a_branch = workspace.pull_request_link.is_some() && workspace.pull_request_branch.is_some();

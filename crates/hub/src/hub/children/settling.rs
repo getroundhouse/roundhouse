@@ -11,8 +11,8 @@ use crate::hub::Hub;
 use crate::worker_link::WorkerLink;
 
 impl Hub {
-    /// On a task of its own, since settling waits for the workspace's gate, which archiving holds while it starts a
-    /// worker.
+    /// Settles the workspace's child worktrees on a task of its own, since settling waits for the workspace's gate,
+    /// which archiving holds while it starts a worker.
     pub(in crate::hub) fn settle_children_later(self: &Arc<Self>, id: &WorkspaceId, link: &Arc<WorkerLink>) {
         let (hub, id, link) = (self.clone(), id.clone(), link.clone());
         let span = spans::workspace(&id);

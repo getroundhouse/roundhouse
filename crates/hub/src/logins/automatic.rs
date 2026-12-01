@@ -33,9 +33,9 @@ pub(crate) fn choose<'a>(agent: AgentKind, candidates: &[Candidate<'a>], now_ms:
     best.map(|(_, candidate)| &candidate.account.id)
 }
 
-/// In percent of the week for each hour until it starts again, shared among its chats and the one to put on it. `None`
-/// where its login isn't one added for the kind that works, or there's none to spare beyond what it reserves. A limit
-/// that has started again since it was heard is all there.
+/// What's spare of the account's limit, in percent of the week for each hour until it starts again, shared among its
+/// chats and the one to put on it. `None` where its login isn't one added for the kind that works, or there's none to
+/// spare beyond what it reserves. A limit that has started again since it was heard is all there.
 fn spare(agent: AgentKind, candidate: &Candidate<'_>, now_ms: i64) -> Option<f64> {
     let (account, limits) = (candidate.account, HeardLimits(candidate.limits));
     if !account.works_for(agent, now_ms) || limits.used_up(now_ms).next().is_some() {

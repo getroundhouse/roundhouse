@@ -8,7 +8,8 @@ use protocol::model::{
 
 use super::*;
 
-/// With its backups beside it. One that isn't there yet starts as a copy of one already migrated.
+/// Opens a store in `dir`, with its backups beside it. One that isn't there yet starts as a copy of one already
+/// migrated.
 pub(crate) fn open_in(dir: &Path) -> Store {
     let path = dir.join("hub.db");
     migrated::copy_to(&path);
@@ -25,8 +26,8 @@ pub(crate) fn store_with_session(dir: &Path) -> Store {
     store
 }
 
-/// Of the repository `r` that [`store_with_session`] adds, for a test of what's kept of another workspace, which the
-/// hub keeps only of one the database has.
+/// Adds the workspace `id` of the repository `r` that [`store_with_session`] adds, for a test of what's kept of another
+/// workspace, which the hub keeps only of one the database has.
 pub(crate) fn another_workspace(store: &Store, id: &str) {
     let placement = WorkspacePlacement::local_checkout("/repo");
     store.insert_workspace(&protocol::fixtures::workspace(id), &placement, None).unwrap();

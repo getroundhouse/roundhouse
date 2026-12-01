@@ -286,8 +286,8 @@ impl WorkerLink {
         self.calls.close();
     }
 
-    /// Without asking the worker to stop, so it carries on for the next hub, once it has let go of what this hub has
-    /// recorded, or `deadline` has passed.
+    /// Leaves the worker without asking it to stop, so it carries on for the next hub, once it has let go of what this
+    /// hub has recorded, or `deadline` has passed.
     pub(crate) async fn leave(self: &Arc<Self>, hub: &Arc<Hub>, deadline: Instant) {
         self.left.store(true, Ordering::SeqCst);
         self.stopping.store(true, Ordering::SeqCst);

@@ -3,7 +3,7 @@
 use protocol::model::{GitHubRepository, PullRequestNumber, PullRequestSelection, Wait, WorkspaceId};
 use std::collections::{BTreeSet, HashMap};
 
-/// Of one repository, every wait whose scope meets another's together.
+/// The pull requests waited for in one repository, with every wait whose scope meets another's taken together.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::hub::pull_requests) struct Waited {
     pub(in crate::hub::pull_requests) repository: GitHubRepository,

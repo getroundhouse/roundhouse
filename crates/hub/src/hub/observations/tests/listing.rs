@@ -53,7 +53,7 @@ async fn a_change_made_while_the_records_are_listed_is_told_after_the_list() {
     assert_eq!(changed, of_w(as_of(lines(4, 0), 2_000), changed.rev()));
 }
 
-/// For the hub's list, with the records, and a workspace's. The change is held where it takes its revision, by
+/// It holds for the hub's list, with the records, and a workspace's. The change is held where it takes its revision, by
 /// holding the database's writer.
 #[tokio::test]
 async fn a_list_asked_for_while_a_change_is_made_has_the_new_copy() {

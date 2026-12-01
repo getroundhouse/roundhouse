@@ -78,8 +78,8 @@ impl Hub {
         }
     }
 
-    /// On a task of its own, so nothing that asked for it cuts it off: the authorization server may take no refresh
-    /// token but the one it gives.
+    /// Starts renewing `due` on a task of its own, so nothing that asked for it cuts it off: the authorization server
+    /// may take no refresh token but the one it gives.
     fn start_renewal_of(self: &Arc<Self>, due: Due, under_way: UnderWay) {
         let hub = Arc::clone(self);
         tokio::spawn(async move { hub.renewal_of(due, under_way).await });

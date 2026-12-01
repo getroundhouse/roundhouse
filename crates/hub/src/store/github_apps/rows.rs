@@ -56,7 +56,7 @@ impl Store {
         found.ok_or_else(|| StoreError::NotFound { kind: "app of your own", id: id.to_string() })
     }
 
-    /// For the hub to make the files and the rows agree as it starts.
+    /// The key file each GitHub app names, for the hub to make the files and the rows agree as it starts.
     pub(crate) fn github_app_keys(&self) -> Result<Vec<(GithubAppId, Option<LoginFile>)>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!("SELECT {} FROM github_apps", AppColumns::LIST))?;

@@ -6,8 +6,8 @@ use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, text_of}
 use protocol::model::{AccountId, SessionStatus};
 
 impl Store {
-    /// Only open chats on the hub's login that are on a turn, working or waiting on the person. An account with none
-    /// isn't listed.
+    /// How many chats are at work on each account: only open chats on the hub's login that are on a turn, working or
+    /// waiting on the person. An account with none isn't listed.
     pub(crate) fn at_work_on_accounts(&self) -> Result<HashMap<AccountId, usize>, StoreError> {
         columns! {
             struct AtWork { account_id, chats = "count(*)" }

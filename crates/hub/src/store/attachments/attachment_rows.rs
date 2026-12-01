@@ -107,7 +107,7 @@ impl Store {
         Ok(images)
     }
 
-    /// In the same order. Fails on the first the session doesn't have.
+    /// The attachments `ids` names, in the same order. Fails on the first the session doesn't have.
     pub fn attachments(&self, session_id: &SessionId, ids: &[AttachmentId]) -> Result<Vec<Attachment>, StoreError> {
         let conn = lock(&self.reader);
         ids.iter().map(|id| read_attachment(&conn, session_id, id)?.ok_or_else(|| not_found(id))).collect()
@@ -144,7 +144,7 @@ impl Store {
         }
     }
 
-    /// Only one a client added. Says whether it did, so the caller lets go of its bytes too.
+    /// Lets go of the file `id` if a client added it. Says whether it did, so the caller lets go of its bytes too.
     pub(crate) fn let_go_of_file(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<bool, StoreError> {
         match kept_for {
             FileFor::Session(session_id) => self.let_go_of_attachment(session_id, id),

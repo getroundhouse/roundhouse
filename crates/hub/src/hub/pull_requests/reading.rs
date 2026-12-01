@@ -277,8 +277,8 @@ impl Hub {
         Ok(answer)
     }
 
-    /// For a workspace whose branch was only now taken from its base, so there's no pull request to find until an
-    /// agent's turn makes one.
+    /// Starts the workspace's schedule of reads from now, for a workspace whose branch was only now taken from its
+    /// base, so there's no pull request to find until an agent's turn makes one.
     pub(in super::super) fn nothing_to_read_yet(&self, id: &WorkspaceId) {
         self.pull_requests.schedules.lock().insert(id.clone(), Schedule::starting(Instant::now()));
     }
@@ -291,7 +291,7 @@ impl Hub {
         self.read_pull_request_soon(id, Asked::Agent, when);
     }
 
-    /// On its own task, so whatever saw the change doesn't wait on GitHub.
+    /// Reads the workspace's pull request on its own task, so whatever saw the change doesn't wait on GitHub.
     fn read_pull_request_soon(self: &Arc<Self>, id: &WorkspaceId, asked: Asked, when: When) {
         let (hub, id) = (self.clone(), id.clone());
         let span = spans::workspace(&id);

@@ -13,7 +13,7 @@ use crate::hub::stand_in_workers::{Asked, a_chat, a_turn, hub_with_stand_in_work
 use crate::hub::tests::hub_in;
 use crate::store::AddedBy;
 
-/// Only the signature, which is all the hub looks at.
+/// `len` bytes of which only the PNG signature is real, which is all the hub looks at.
 fn png(len: usize) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
     bytes.resize(len, 7);

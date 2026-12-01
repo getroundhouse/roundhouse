@@ -165,7 +165,8 @@ async fn it_gives_up_on_an_adapter_that_exits_again() {
     assert_eq!(opens.load(Ordering::SeqCst), 2, "the first, and one it was asked again of");
 }
 
-/// On tokio's paused clock. The limit isn't the product's, so a hello that went by another moves the clock elsewhere.
+/// It runs on tokio's paused clock. The limit isn't the product's, so a hello that went by another moves the clock
+/// elsewhere.
 #[tokio::test(start_paused = true)]
 async fn an_adapter_that_doesnt_say_hello_within_its_limit_isnt_used() {
     let open = opening(Arc::default(), |_, stdio| async move {
@@ -301,7 +302,7 @@ async fn an_adapter_that_exits_leaving_its_stdout_open_isnt_waited_for() {
     }
 }
 
-/// On tokio's paused clock, which a shut down that waited for the hello's time limit would move to it.
+/// It runs on tokio's paused clock, which a shut down that waited for the hello's time limit would move to it.
 #[tokio::test(start_paused = true)]
 async fn shutting_down_gives_up_on_a_hello_in_flight_and_starts_no_more_adapters() {
     let opens = Arc::new(AtomicUsize::new(0));

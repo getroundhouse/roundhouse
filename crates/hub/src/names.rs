@@ -131,7 +131,7 @@ pub(crate) const NAMES: &[&str] = &[
     "yoyogi",
 ];
 
-/// With a number after it, from 2 up, when the station alone is taken.
+/// A station's name picked for a workspace, with a number after it, from 2 up, when the station alone is taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Picked {
     station: &'static str,
@@ -139,8 +139,8 @@ pub(crate) struct Picked {
 }
 
 impl Picked {
-    /// Of the stations no workspace in `taken` has, so names picked one after another are seldom alike. Once every one
-    /// is taken, of them all, with the lowest number nobody has.
+    /// Picks one of the stations no workspace in `taken` has, by `random`, so names picked one after another are seldom
+    /// alike. Once every one is taken, it picks of them all, with the lowest number nobody has.
     pub(crate) fn new(taken: &[String], random: usize) -> Self {
         let free: Vec<&'static str> = NAMES.iter().copied().filter(|station| !is_taken(taken, station)).collect();
         if free.is_empty() {
@@ -189,8 +189,8 @@ pub(crate) fn is_valid(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
-/// In a folder of its name, so one prefix finds its agents' branches. Git can't have a branch `euston` beside a folder
-/// `euston/`, so the first has a name of its own in the folder.
+/// The branch of a workspace named `name`, in a folder of its name, so one prefix finds its agents' branches. Git can't
+/// have a branch `euston` beside a folder `euston/`, so the first has a name of its own in the folder.
 pub(crate) fn start_branch(name: &str) -> BranchName {
     BranchName::from(format!("{name}/start"))
 }

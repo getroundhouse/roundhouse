@@ -26,8 +26,8 @@ impl HubError {
     }
 }
 
-/// Without `serde_json`'s own words, which quote what the JSON holds, such as a prompt, so no log holds what a person
-/// or an agent wrote.
+/// A JSON error without `serde_json`'s own words, which quote what the JSON holds, such as a prompt, so no log holds
+/// what a person or an agent wrote.
 #[derive(Debug, thiserror::Error)]
 #[error("{:?} error at line {line}, column {column}", .category)]
 pub struct JsonProblem {

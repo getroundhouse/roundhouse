@@ -83,7 +83,7 @@ impl LiveSession {
         );
     }
 
-    /// By what it needs, since the report itself can hold what the agent said.
+    /// Logs a report this hub keeps nowhere, by what it needs, since the report itself can hold what the agent said.
     fn kept_nowhere(&self, report: &Report) {
         let needs = report.needs();
         debug!(

@@ -51,7 +51,7 @@ fn all_at_one(reads: Vec<ReferenceRead>) -> Vec<ReferenceRead> {
     reads.into_iter().map(at_one).collect()
 }
 
-/// In `example/project`, the repository the hub's test workspace is on.
+/// An ask for the reference `n` in `example/project`, the repository the hub's test workspace is on.
 fn own(n: u64) -> ReferenceAsk {
     ReferenceAsk { repository: GithubRepositoryName::named("example/project"), number: number(n) }
 }

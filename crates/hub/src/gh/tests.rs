@@ -147,8 +147,8 @@ async fn what_cant_be_read_is_refused_rather_than_taken_for_logged_out() {
     }
 }
 
-/// Not a token the hub was started with or the profile exports, which `gh` would use over its own login. Read as
-/// agents have it, the profile's token stays.
+/// `gh` is read without a token the hub was started with or the profile exports, which it would use over its own login.
+/// Read as agents have it, the profile's token stays.
 #[tokio::test]
 async fn gh_is_read_without_the_tokens_the_hub_was_started_with() {
     let dir = tempfile::tempdir().unwrap();

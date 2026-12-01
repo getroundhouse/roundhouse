@@ -53,8 +53,8 @@ pub(super) fn pull_request_links(tx: &Transaction<'_>) -> Result<(), StoreError>
     Ok(())
 }
 
-/// In the order this build writes it, so the first read after the update that finds the same doesn't count as a
-/// change. `None` for what isn't one.
+/// The pull request link `found` holds, in the order this build writes it, so the first read after the update that
+/// finds the same doesn't count as a change. `None` for what isn't one.
 fn link_of(found: &str) -> Option<String> {
     /// A pull request's link as this build wrote one, whatever later builds do.
     #[derive(serde::Serialize)]

@@ -113,7 +113,7 @@ impl Drop for Reading<'_> {
 }
 
 impl GithubCache {
-    /// With what it kept from before that's still to be kept.
+    /// Opens the cache with what it kept from before that's still to be kept.
     pub(crate) fn open(file: Arc<CacheFile>) -> Self {
         let file = GithubFile::new(file);
         let since_ms = now_ms().saturating_sub(millis(KEPT_FOR));
@@ -235,8 +235,8 @@ impl GithubCache {
         Some(judged(pull_request, past.checks?, rules.as_ref()))
     }
 
-    /// In whichever facets the cache has however old, but checks of another head than its summary's are left out, so a
-    /// push isn't taken for the commit before it. Counts as its being asked about.
+    /// The pull request, in whichever facets the cache has however old, but checks of another head than its summary's
+    /// are left out, so a push isn't taken for the commit before it. Counts as its being asked about.
     pub(crate) fn pull_request(&self, item: &Item) -> Option<PullRequest> {
         let now_ms = now_ms();
         let pull_request = self.pull_request_summary(item, now_ms)?;

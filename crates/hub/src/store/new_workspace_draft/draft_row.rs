@@ -39,8 +39,8 @@ impl Store {
         keep(&conn, draft)
     }
 
-    /// Only if what's there says what `now` does, so what's typed in it meanwhile, such as in another client, is never
-    /// replaced. Returns the draft, and whether it changed.
+    /// Replaces the new workspace draft with `then` only if what's there says what `now` does, so what's typed in it
+    /// meanwhile, such as in another client, is never replaced. Returns the draft, and whether it changed.
     pub fn replace_new_workspace_draft(
         &self,
         now: &NewWorkspaceDraftToKeep,

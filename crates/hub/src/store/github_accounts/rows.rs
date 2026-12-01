@@ -30,8 +30,8 @@ pub(crate) struct GithubConnecting<'a> {
     pub(crate) installation: Option<&'a GithubInstallation>,
 }
 
-/// With the file of the login it replaced, for the hub to let go of, and the settings when connecting made it the
-/// default.
+/// A GitHub account connected, with the file of the login it replaced, for the hub to let go of, and the settings when
+/// connecting made it the default.
 pub(crate) struct GithubConnected {
     pub(crate) account: GithubAccount,
     pub(crate) replaced: Option<LoginFile>,
@@ -144,8 +144,8 @@ impl Store {
         Ok(rows.into_iter().filter_map(|(account, file)| Some((account.id, file?))).collect())
     }
 
-    /// For the hub to make the files and the rows agree as it starts. `None` for a row that names one but doesn't hold
-    /// it, which tidying clears.
+    /// The login file each GitHub account names, for the hub to make the files and the rows agree as it starts. `None`
+    /// for a row that names one but doesn't hold it, which tidying clears.
     pub(crate) fn github_login_files(&self) -> Result<Vec<(GithubAccountId, Option<LoginFile>)>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(

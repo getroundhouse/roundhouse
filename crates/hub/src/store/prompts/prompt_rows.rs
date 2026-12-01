@@ -3,8 +3,8 @@ use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId};
 use rusqlite::{Connection, params};
 
-/// In the transaction that records it, and returns them if it changed them. A prompt waits until a `PromptTaken` or
-/// `PromptDropped` names it.
+/// Notes how `body` changes the session's waiting prompts, in the transaction that records it, and returns them if it
+/// changed them. A prompt waits until a `PromptTaken` or `PromptDropped` names it.
 pub(in super::super) fn note_prompts(
     conn: &Connection,
     id: &SessionId,

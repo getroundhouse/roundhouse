@@ -18,7 +18,7 @@ struct Servers {
 }
 
 impl Servers {
-    /// With a key, which can't be told apart from a sign-in here.
+    /// Holds one tool server with a key, which can't be told apart from a sign-in here.
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let servers = ToolServers::new(open_in(dir.path()).into(), dir.path());
@@ -114,8 +114,8 @@ fn a_run_is_asked_now_unless_its_on_a_turn() {
     }
 }
 
-/// Of a run that had it as it was added: whether it's asked once it's on no turn, which is what it waits for while
-/// it's on one.
+/// What changed, how the run stands and what it claims decide whether a run that had the server as it was added is
+/// asked once it's on no turn, which is what it waits for while it's on one.
 #[test]
 fn what_changed_how_the_run_stands_and_what_it_claims_decide_whether_its_asked() {
     const CLAUDE: (bool, bool) = (true, true);

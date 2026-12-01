@@ -67,7 +67,8 @@ async fn start_one(
     Ok(())
 }
 
-/// With, at a level whose list is queued before the reply to its `Subscribe`, what says that the list is queued.
+/// A feeding started, with what says that the list is queued, at a level whose list is queued before the reply to its
+/// `Subscribe`.
 struct Started {
     feeding: Feeding,
     listed: Option<oneshot::Receiver<()>>,

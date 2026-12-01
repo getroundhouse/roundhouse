@@ -34,7 +34,8 @@ fn create_dir_all(dir: &Path) -> Result<(), BackupError> {
     lasting::create_dir_all(dir).map_err(|e| BackupError::io("creating the directory", e))
 }
 
-/// Under [`UNFINISHED`] first, then named, and synced before anything migrates.
+/// Writes a copy of the database into `dir` under [`UNFINISHED`] first, then renamed to `name`, and synced before
+/// anything migrates.
 fn write(conn: &Connection, dir: &Path, name: Name) -> Result<(), BackupError> {
     let unfinished = dir.join(UNFINISHED);
     // Only a hub stopped part way through a copy leaves one, since a copy that fails removes its own. The
@@ -86,8 +87,8 @@ fn whole_file(conn: &Connection) -> Result<Option<&Path>, BackupError> {
     Ok((!blocked && in_wal == moved).then_some(Path::new(file)))
 }
 
-/// With a clone where the file system can make one, as APFS and btrfs can. Windows copies a file SQLite has open and
-/// locked, with the locks past 1 GiB inside it.
+/// Copies `file`, with a clone where the file system can make one, as APFS and btrfs can. Windows copies a file SQLite
+/// has open and locked, with the locks past 1 GiB inside it.
 fn copy_file(file: &Path, unfinished: &Path) -> Result<(), BackupError> {
     fs::copy(file, unfinished)
         .map_err(|e| BackupError::io(format!("copying {} to {UNFINISHED}", file.display()), e))?;
@@ -102,7 +103,8 @@ fn copy_file(file: &Path, unfinished: &Path) -> Result<(), BackupError> {
         .map_err(|e| BackupError::io(format!("syncing {UNFINISHED}"), e))
 }
 
-/// For a tool that reads what a hub holds. It only reads the database, whether or not a hub has it open.
+/// Copies the database at `path` into `into`, for a tool that reads what a hub holds. It only reads the database,
+/// whether or not a hub has it open.
 #[cfg(any(test, feature = "testing"))]
 pub fn copy(path: &Path, into: &Path) -> Result<(), BackupError> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(BackupError::Open)?;
@@ -182,7 +184,7 @@ impl fmt::Display for Name {
     }
 }
 
-/// By name, in order. Nothing, if `dir` isn't there.
+/// The names of the files in `dir`, in order. Nothing, if `dir` isn't there.
 #[cfg(test)]
 pub(crate) fn files_in(dir: &Path) -> Vec<String> {
     let entries = match fs::read_dir(dir) {

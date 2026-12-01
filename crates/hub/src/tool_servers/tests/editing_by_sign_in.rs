@@ -101,7 +101,8 @@ fn a_moved_servers_tokens_go_on_from_the_ones_before_and_none_of_those_is_renewe
     assert!(servers.wants_access(&asked).unwrap().change.is_none());
 }
 
-/// At one authorization server, which knows Roundhouse by one registration, whichever of its servers is signed in to.
+/// Both are at one authorization server, which knows Roundhouse by one registration, whichever of its servers is signed
+/// in to.
 #[test]
 fn a_moved_server_asks_for_nothing_the_one_before_was_asked_for_or_wanted_and_uses_its_registration() {
     let dir = tempfile::tempdir().unwrap();

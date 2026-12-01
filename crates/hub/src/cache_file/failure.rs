@@ -14,7 +14,7 @@ pub(super) enum Failure {
 }
 
 impl Failure {
-    /// By its primary code, which an extended code such as `SQLITE_BUSY_SNAPSHOT` shares.
+    /// Sorts an error by its primary code, which an extended code such as `SQLITE_BUSY_SNAPSHOT` shares.
     pub(super) fn of(error: &rusqlite::Error) -> Self {
         match error.sqlite_error_code() {
             Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Self::Busy,

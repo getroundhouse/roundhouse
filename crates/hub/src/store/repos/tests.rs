@@ -101,7 +101,7 @@ fn a_link_is_kept_for_the_address_it_was_found_by_until_the_checkout_is_added_ag
     assert_eq!(moved.link, Linking::Linked { link: RepoLink::Plain { url: elsewhere } });
 }
 
-/// In a database this build's migrations before links made.
+/// It starts from a database this build's migrations before links made.
 #[test]
 fn a_repository_from_before_links_is_linked_by_an_address_elsewhere_and_left_to_link_on_github() {
     let dir = tempfile::tempdir().unwrap();

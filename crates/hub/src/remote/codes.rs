@@ -46,7 +46,7 @@ impl Codes {
         matches!(self.codes.get(code), Some(Code { expires_at, state: State::Live }) if now < *expires_at)
     }
 
-    /// Only once, and only before it expires.
+    /// Claims `code`, which works only once, and only before it expires, and says whether it did.
     pub(crate) fn claim(&mut self, code: &PairingCode, now: Instant) -> bool {
         let live = self.is_live(code, now);
         if let Some(claimed) = self.codes.get_mut(code).filter(|_| live) {

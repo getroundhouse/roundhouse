@@ -14,7 +14,7 @@ pub(crate) enum Carrier {
 const ENDED: u32 = 0;
 
 impl Carrier {
-    /// Without waiting, which leaves its provider to end the worker.
+    /// Ends the worker's process or connection without waiting, which leaves its provider to end the worker.
     pub(crate) fn kill(&self) {
         match self {
             Self::Command(process) => process.kill(),

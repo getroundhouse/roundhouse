@@ -38,8 +38,8 @@ impl LiveSession {
     }
 }
 
-/// On a turn, or with a prompt it hasn't taken, since it would only compact once that's done, which may be long after
-/// it was wanted, or with no conversation yet.
+/// Refuses a compaction while the agent is on a turn, or has a prompt it hasn't taken, since it would only compact once
+/// that's done, which may be long after it was wanted, or has no conversation yet.
 fn refused_compaction(status: SessionStatus, untaken: bool, opened: bool) -> Option<ApiError> {
     let why = if status.in_turn() {
         "the agent can't compact until it's done with its turn"

@@ -92,7 +92,8 @@ fn nothing_is_kept_of_a_token_that_isnt_the_one_the_hub_has() {
     assert_eq!(status_of(&store, "t"), ToolSignInStatus::Works);
 }
 
-/// In one ask, of which no more is read than `ToolScopes` keeps, or in as many as a server likes to make.
+/// That holds whether what's wanted comes in one ask, of which no more is read than `ToolScopes` keeps, or in as many
+/// as a server likes to make.
 #[test]
 fn no_more_is_kept_than_a_sign_in_could_ask_for_and_nothing_of_a_server_that_names_none() {
     let dir = tempfile::tempdir().unwrap();
@@ -142,7 +143,7 @@ fn signing_in_again_asks_for_what_it_had_and_what_is_wanted_and_only_at_its_auth
     assert_eq!(status_of(&store, "t"), ToolSignInStatus::Works, "what one server wanted is nothing to another's");
 }
 
-/// Through renewals, after one that ends it too, since signing in again is what asks for it.
+/// It's kept through renewals, and after one that ends it too, since signing in again is what asks for it.
 #[test]
 fn what_is_wanted_is_kept_as_the_sign_in_is_renewed_and_once_its_gone() {
     let dir = tempfile::tempdir().unwrap();

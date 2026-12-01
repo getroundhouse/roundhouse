@@ -29,7 +29,8 @@ pub(in super::super) fn comment_from_row(row: &Row) -> rusqlite::Result<DiffComm
     })
 }
 
-/// In the same commit as the change to the comment being written, so no client sees one without the other.
+/// What was made, with the workspace if the comment being written changed in the same commit, so no client sees one
+/// without the other.
 #[derive(Debug, PartialEq)]
 pub struct Commented<T> {
     pub made: T,

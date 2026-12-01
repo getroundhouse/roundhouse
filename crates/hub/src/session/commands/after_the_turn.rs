@@ -31,7 +31,8 @@ impl LiveState {
         self.progress.status.in_turn()
     }
 
-    /// Not one kept for the turn's end it hasn't been given, nor one still waiting its turn to be handed over.
+    /// Whether the agent is on a turn, or has been handed a prompt it hasn't taken. One kept for the turn's end it
+    /// hasn't been given doesn't count, nor one still waiting its turn to be handed over.
     pub(in super::super) fn on_a_turn(&self) -> bool {
         let kept = |seq: &Seq| self.after_the_turn.iter().any(|prompt| prompt.seq == *seq);
         let handed = |seq: &Seq| self.handed_through.is_some_and(|through| *seq <= through);
@@ -96,7 +97,8 @@ impl LiveSession {
         Err(ApiError::new(ErrorCode::Worker, "the agent won't take the prompt, though its turn has ended"))
     }
 
-    /// Under the lock the turn's end is taken in under, so what was kept can't be sent unseen between the two.
+    /// Keeps `prompt` for the turn's end if any is kept already, and otherwise hands it back. It's under the lock the
+    /// turn's end is taken in under, so what was kept can't be sent unseen between the two.
     fn keep_behind_any(&self, prompt: Sendable) -> Option<Sendable> {
         let mut state = self.state.lock();
         if !state.keeps_any() {
@@ -106,7 +108,8 @@ impl LiveSession {
         None
     }
 
-    /// Under the lock the turn's end is taken in under, so the turn can't end unseen between the two.
+    /// Decides what becomes of a prompt the run refused, under the lock the turn's end is taken in under, so the turn
+    /// can't end unseen between the two.
     fn refused(&self, prompt: Sendable) -> Refused {
         let mut state = self.state.lock();
         if state.in_turn() {

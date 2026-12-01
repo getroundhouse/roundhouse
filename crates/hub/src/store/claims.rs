@@ -45,8 +45,8 @@ pub(super) fn set_claims(
 }
 
 impl Store {
-    /// For a run found running without a start to record them with, such as one a hub carries on with. Returns whether
-    /// the record didn't hold them already.
+    /// Records a run's claims, for a run found running without a start to record them with, such as one a hub carries
+    /// on with. Returns whether the record didn't hold them already.
     pub fn set_claims(&self, session_id: &SessionId, claims: &RunCapabilities) -> Result<bool, StoreError> {
         set_claims(&lock(&self.writer), session_id, claims)
     }

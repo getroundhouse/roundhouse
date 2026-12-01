@@ -1,7 +1,7 @@
 use protocol::model::{BranchName, GithubRepositoryName, IssueNumber};
 
-/// By its repository in lower case, since GitHub's names ignore case, and its number, which issues and pull requests
-/// share.
+/// An issue or pull request, by its repository in lower case, since GitHub's names ignore case, and its number, which
+/// issues and pull requests share.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Item {
     repository: String,
@@ -14,7 +14,7 @@ impl Item {
     }
 }
 
-/// By its repository, in lower case, and its name.
+/// A branch, by its repository, in lower case, and its name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct BranchOf {
     repository: String,

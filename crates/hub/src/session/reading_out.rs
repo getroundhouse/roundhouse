@@ -159,7 +159,7 @@ impl LiveSession {
         Ok(())
     }
 
-    /// For a caller holding `settling`.
+    /// Records how the reply `message` was heard, for a caller holding `settling`.
     async fn keep(&self, hub: &Hub, message: MessageId, ending: Ending, by: SettledBy) -> Result<(), ApiError> {
         let id = self.id.clone();
         if let Some(heard) = hub.blocking(move |store| store.keep_reply_heard(&id, &message, ending, by)).await? {

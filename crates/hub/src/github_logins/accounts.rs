@@ -69,7 +69,7 @@ impl Connect {
     }
 }
 
-/// With the settings when it changed the default, so the hub announces only what did.
+/// An account after a change to it, with the settings when it changed the default, so the hub announces only what did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GithubAccountChange {
     pub(crate) account: GithubAccount,
@@ -82,8 +82,8 @@ impl GithubAccountChange {
         Self { account, changed: false, settings: None }
     }
 
-    /// With the settings as they are once what workers are sent is recorded on them too, so the copy the hub announces
-    /// never names a default with what's sent for the one before it.
+    /// Rereads the settings once what workers are sent is recorded on them too, so the copy the hub announces never
+    /// names a default with what's sent for the one before it.
     pub(crate) fn settled(self, store: &Store) -> Result<Self, ApiError> {
         let settings = self.settings.map(|_| store.hub_settings()).transpose()?;
         Ok(Self { settings, ..self })
@@ -212,8 +212,9 @@ impl GithubLogins {
         }
     }
 
-    /// Under the same lock that connects and disconnects, so the login it checks is still there as it's chosen. Answers
-    /// with the settings as they are once what workers are sent for it is recorded too.
+    /// Sets the default GitHub account, under the same lock that connects and disconnects, so the login it checks is
+    /// still there as it's chosen. Answers with the settings as they are once what workers are sent for it is recorded
+    /// too.
     pub(crate) fn set_default(&self, account: Option<&GithubAccountId>, now_ms: i64) -> Result<HubSettings, ApiError> {
         self.changing(now_ms, |files| {
             if let Some(id) = account {

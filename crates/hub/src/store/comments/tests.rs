@@ -28,7 +28,8 @@ fn being_written(store: &Store) -> Option<CommentDraft> {
     store.get_workspace(&workspace()).unwrap().comment_draft
 }
 
-/// In the same commit, so one that stops between saving and clearing doesn't bring it back to be saved twice.
+/// It does so in the same commit, so one that stops between saving and clearing doesn't bring it back to be saved
+/// twice.
 #[test]
 fn saving_a_comment_takes_the_one_being_written_with_it() {
     let dir = tempfile::tempdir().unwrap();

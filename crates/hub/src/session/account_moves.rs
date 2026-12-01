@@ -61,9 +61,10 @@ impl LiveSession {
         stopped.map(|()| session)
     }
 
-    /// Under the lock events are recorded under, so a prompt is either recorded first, and finds the agent at work, or
-    /// after, and its launch runs under `target`. Refused with `NeedsForce`, changing nothing, when the agent counts as
-    /// running under another account and `force` doesn't say to stop it anyway.
+    /// Decides what moving the chat to `target` does to its agent, under the lock events are recorded under, so a
+    /// prompt is either recorded first, and finds the agent at work, or after, and its launch runs under `target`.
+    /// Refused with `NeedsForce`, changing nothing, when the agent counts as running under another account and `force`
+    /// doesn't say to stop it anyway.
     async fn decide_stopping(&self, hub: &Hub, target: &AccountId, force: bool) -> Result<Stopping, ApiError> {
         let _in_order = self.recording.lock().await;
         let Some(agent) = self.state.lock().agent else {
@@ -100,8 +101,8 @@ impl LiveSession {
         }
     }
 
-    /// Under the lock a lookup of its account files what it learnt under, so one already filing is done before the move
-    /// names the new account, rather than filed over it.
+    /// Stops filing what's learnt of the agent, under the lock a lookup of its account files what it learnt under, so
+    /// one already filing is done before the move names the new account, rather than filed over it.
     async fn stop_hearing(&self) {
         let _in_order = self.recording.lock().await;
         self.state.lock().hearing = None;

@@ -20,7 +20,8 @@ fn unreadable_reply(error: &serde_json::Error) -> ApiError {
     )
 }
 
-/// On a task of its own, since answering can take a call to the worker, whose reply comes the way the ask did.
+/// Answers the worker's ask on a task of its own, since answering can take a call to the worker, whose reply comes the
+/// way the ask did.
 fn start_answering(
     hub: &Arc<Hub>,
     link: &Arc<WorkerLink>,

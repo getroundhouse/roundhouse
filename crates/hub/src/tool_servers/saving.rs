@@ -32,7 +32,8 @@ pub(crate) enum Kept {
 }
 
 impl ToolServers {
-    /// At once where `when` says, or where there's nothing to ask its server, and otherwise says what it's to be asked.
+    /// Saves the server at once where `when` says, or where there's nothing to ask its server, and otherwise says what
+    /// it's to be asked.
     pub(crate) fn save_or_ask(
         &self,
         of: &ToolServerToCheck,

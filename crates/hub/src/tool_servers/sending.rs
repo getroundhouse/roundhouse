@@ -14,7 +14,7 @@ use super::{ServersAsSent, ToolServers};
 use crate::login_files::{Locked, LoginFile, Stored};
 use crate::store::StoreError;
 
-/// Not `Debug`, since nothing but a worker is told of the keys.
+/// It isn't `Debug`, since nothing but a worker is told of the keys.
 #[derive(Clone, Default)]
 pub(crate) struct SentToolServers {
     sent: Vec<ProxiedServer>,

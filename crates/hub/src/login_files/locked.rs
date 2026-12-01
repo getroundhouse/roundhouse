@@ -97,8 +97,9 @@ impl<S: LoginSecret> Locked<'_, S> {
         Ok(written)
     }
 
-    /// For a secret that takes the place of the only one that works, as a sign-in's renewed tokens do, since GitHub
-    /// revokes the old as it gives the new. A new file is renamed over it, so whatever stops the hub leaves one whole.
+    /// Replaces the secret in `file`, for one that takes the place of the only one that works, as a sign-in's renewed
+    /// tokens do, since GitHub revokes the old as it gives the new. A new file is renamed over it, so whatever stops
+    /// the hub leaves one whole.
     pub(crate) fn replace(&self, file: &LoginFile, secret: &S) -> io::Result<()> {
         let beside = self.dir().join(format!("{}.partial", file.as_str()));
         match fs::remove_file(&beside) {

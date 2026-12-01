@@ -11,7 +11,8 @@ use crate::hub::observations::{AccountIdentity, AccountLimits};
 use crate::store::Launched;
 
 impl Hub {
-    /// Only for a workspace that's ready, so asking never starts a worker for one that's archived or still being made.
+    /// Asks the workspace's worker for `agent`'s account, only for a workspace that's ready, so asking never starts a
+    /// worker for one that's archived or still being made.
     pub(crate) async fn account_of(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
