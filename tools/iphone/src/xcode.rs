@@ -137,7 +137,7 @@ pub(crate) fn export_and_upload(archive: &Path, team: &TeamId, key: &Key, work: 
 }
 
 /// For the team's own testers only, since anything further goes through Apple's review. Without symbols, since the
-/// archive's are the stub's, not the Rust binary's. With the build number the archive has, not one Xcode picks.
+/// archive has none, as `apps/mobile-ios/ios/project.yml` says. With the build number the archive has, not one Xcode picks.
 fn export_options(team: &TeamId) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>

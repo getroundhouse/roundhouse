@@ -25,6 +25,9 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         ENABLE_DEBUG_DYLIB: NO
+        # No dSYM. Xcode makes one from the executable while the last build phase copies the Rust binary over it,
+        # since nothing orders the two, so `dsymutil` reads the stub, or fails on a binary only partly copied.
+        DEBUG_INFORMATION_FORMAT: dwarf
         ARCHS: arm64
         ONLY_ACTIVE_ARCH: YES
         CODE_SIGN_STYLE: Automatic
