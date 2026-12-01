@@ -40,8 +40,7 @@ async fn reported(h: &mut Harness) -> Vec<ToolServerState> {
     }
 }
 
-/// Whole each time, and again as each of the agent's turns starts. Roundhouse's own is left out, and so is what a
-/// subagent's thread says of its own.
+/// Whole each time, and again as each of the agent's turns starts. What a subagent's thread says of its own is left out.
 #[tokio::test]
 async fn the_agents_servers_are_reported_as_codex_says_them_and_with_what_it_answers() {
     let child = json!({"type":"subAgentActivity","id":"call","kind":"started","agentThreadId":"child",
@@ -60,6 +59,7 @@ async fn the_agents_servers_are_reported_as_codex_says_them_and_with_what_it_ans
         {"on":"turn/start","at":2,"actions":turn_saying("second", Vec::new())},
         answers("docs", "connected", &json!({"find":{},"read":{}})),
         answers("gone", "failed", &json!({})),
+        answers("roundhouse", "connected", &json!({"propose":{}})),
         answers("tickets", "authenticationRequired", &json!({})),
     ]));
     let agent = h.started().await;
@@ -71,6 +71,7 @@ async fn the_agents_servers_are_reported_as_codex_says_them_and_with_what_it_ans
     let whole = [
         is("docs", ServerState::Connected, None, Some(2)),
         is("gone", ServerState::Failed, Some("sending to https://mcp.example.com"), None),
+        is("roundhouse", ServerState::Connected, None, Some(1)),
         is("tickets", ServerState::NeedsSignIn, None, None),
     ];
     while reported(&mut h).await != whole {}
@@ -87,7 +88,7 @@ async fn the_agents_servers_are_reported_as_codex_says_them_and_with_what_it_ans
         .map(|request| request["params"]["serverName"].as_str().unwrap().to_owned())
         .collect();
     asked.sort();
-    assert_eq!(asked, ["docs", "gone", "tickets"], "each once, in its own thread, and never Roundhouse's own");
+    assert_eq!(asked, ["docs", "gone", "roundhouse", "tickets"], "each once, in its own thread");
 }
 
 fn is(name: &str, state: ServerState, error: Option<&str>, tools: Option<u32>) -> ToolServerState {
@@ -109,7 +110,6 @@ async fn connecting_to_a_server_again_is_a_reload_which_says_only_what_changed()
         moved("thread", "tickets", "starting", None),
         moved("thread", "gone", "failed", refused),
         moved("thread", "tickets", "ready", None),
-        moved("thread", "roundhouse", "ready", None),
         moved("thread", "docs", "ready", None),
         json!({"method":"test/ready","params":{}}),
     ];

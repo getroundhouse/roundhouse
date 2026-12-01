@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use protocol::capability::Report;
 use protocol::capability::setup::{ServerName, ServerState, ToolServerState};
-use protocol::worker::TOOLS_SERVER;
 use serde_json::{Value, json};
 use tracing::debug;
 
@@ -155,7 +154,7 @@ pub(in crate::codex) const STARTUP_MOVED: &str = "mcpServer/startupStatus/update
 
 /// A subagent's thread starts the servers again for itself, which says nothing of the agent's.
 pub(in crate::codex) async fn moved(shared: &Arc<Shared>, params: &Value, scope: &Scope) {
-    let Some(name) = params["name"].as_str().filter(|name| scope.parent.is_none() && *name != TOOLS_SERVER) else {
+    let Some(name) = params["name"].as_str().filter(|_| scope.parent.is_none()) else {
         return;
     };
     let name = ServerName::from(name);

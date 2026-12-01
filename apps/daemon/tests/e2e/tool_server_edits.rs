@@ -21,13 +21,14 @@ fn give_another_key(client: &Connection, url: &str, moves: bool) {
         .unwrap();
 }
 
+/// Of the hub's one server.
 fn said(client: &Connection, chat: &SessionId) -> ToolServerState {
     let listed = session_records(client, chat).observations.into_iter();
     let servers = listed.filter_map(|observation| match observation {
         Observation::SessionToolServers { servers: Observed::AsOf { value, .. }, .. } => Some(value),
         _ => None,
     });
-    let servers: Vec<_> = servers.flatten().collect();
+    let servers: Vec<_> = servers.flatten().filter(|server| server.hubs.is_some()).collect();
     let [server] = &servers[..] else { panic!("{servers:?}") };
     server.clone()
 }

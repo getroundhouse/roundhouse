@@ -272,13 +272,15 @@ fn signed_in_again_for_more_access(script: ToolServerScript) -> [String; 2] {
     [first, again]
 }
 
+/// Of the hub's servers.
 pub(crate) fn states(client: &Connection, chat: &SessionId) -> Vec<(String, ServerState)> {
     let listed = session_records(client, chat).observations.into_iter();
     let servers = listed.filter_map(|observation| match observation {
         Observation::SessionToolServers { servers: Observed::AsOf { value, .. }, .. } => Some(value),
         _ => None,
     });
-    servers.flatten().map(|server| (server.name.to_string(), server.state)).collect()
+    let hubs = servers.flatten().filter(|server| server.hubs.is_some());
+    hubs.map(|server| (server.name.to_string(), server.state)).collect()
 }
 
 /// Each agent was given the server as it launched, the second needing a sign-in by then, so each CLI failed to connect.
