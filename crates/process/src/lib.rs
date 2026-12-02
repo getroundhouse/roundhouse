@@ -4,6 +4,7 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod busy;
+mod copying;
 mod environment;
 mod group;
 mod os_user;
@@ -27,6 +28,7 @@ use unix as sys;
 use windows as sys;
 
 pub use busy::{check_version, run_once_not_busy};
+pub use copying::{copy_folder, copy_program};
 pub use environment::{Environment, TakesEnvironment};
 #[cfg(unix)]
 pub use group::group_running;

@@ -1,3 +1,4 @@
+mod bundle;
 mod example;
 mod git;
 mod kept;
@@ -11,6 +12,7 @@ mod tmp_dir;
 mod whole_environment;
 mod workspace_build;
 
+pub use bundle::install_bundle;
 pub use example::Example;
 pub use git::{git, git_environment, git_in};
 pub use kept::kept;

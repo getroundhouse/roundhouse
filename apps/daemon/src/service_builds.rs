@@ -12,7 +12,7 @@ pub(crate) fn remove_unused(paths: &Paths, own: &StampedBuild) {
     let service = process::Builds {
         dir: &builds,
         is_build: StampedBuild::is_dir_name,
-        programs: &service_programs(),
+        programs: &service_programs().map(Into::into),
         // Each program goes in under a hidden name first, as placing a build does.
         temporary_prefix: ".",
     };
