@@ -13,7 +13,7 @@ use super::state::{Conversation, Ending};
 use super::{launch, supervise};
 use crate::jsonrpc::{Dialect, Rpc};
 use crate::run::Run;
-use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, acp};
+use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, ToolServers, acp};
 use tracing::Instrument as _;
 
 pub(super) struct LaunchContext {
@@ -34,6 +34,8 @@ pub(super) struct Shared {
     pub(super) child: Mutex<ChildSlot>,
     pub(super) context: LaunchContext,
     pub(super) state: Mutex<Conversation>,
+    /// Those the session was last given, by its launch or by a set, which a resume in a new process gives it again.
+    pub(super) tools: Mutex<Option<ToolServers>>,
     pub(super) controls: tokio::sync::Mutex<()>,
     /// Held while an idle prompt is written and taken, so nothing `notifications::read` handles can come before its
     /// `PromptTaken`.
@@ -161,11 +163,16 @@ async fn transport(
     let replacing = Arc::new(AtomicBool::new(false));
     let child_gone = Arc::new(AtomicBool::new(false));
     let (exited_tx, exited_rx) = watch::channel(false);
+    let tools = match context.purpose {
+        launch::Purpose::Agent => context.options.tools.clone(),
+        launch::Purpose::Title(_) => None,
+    };
     let shared = Arc::new(Shared {
         rpc_slot: Mutex::new(rpc.clone()),
         child: Mutex::new(ChildSlot { replacing: replacing.clone(), exited: exited_rx }),
         context,
         state: Mutex::new(Conversation::new(initial.0, initial.1, initial.2, initial.3)),
+        tools: Mutex::new(tools),
         controls: tokio::sync::Mutex::new(()),
         intake: tokio::sync::Mutex::new(()),
         run,

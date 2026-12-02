@@ -3,6 +3,7 @@ mod catalog;
 mod claims;
 mod control;
 mod description;
+mod given;
 mod items;
 mod launch;
 mod notices;

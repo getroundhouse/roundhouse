@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::running::Shared;
 use super::state::ThreadId;
 use crate::registry::Launch;
-use crate::{AgentError, AgentOptions};
+use crate::{AgentError, AgentOptions, ToolServers};
 
 pub(super) const ARGS: [&str; 10] = [
     "app-server",
@@ -37,6 +37,14 @@ pub(super) async fn initialize(shared: &Shared) -> Result<(), AgentError> {
     shared.rpc.write(&json!({"method":"initialized"})).await
 }
 
+/// What a thread is started or resumed with, but for its settings, which change as it runs.
+#[derive(Clone)]
+pub(super) struct Opened {
+    pub(super) cwd: String,
+    pub(super) instructions: Option<String>,
+    pub(super) tools: Option<ToolServers>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Purpose {
     Agent,
@@ -55,7 +63,8 @@ pub(super) async fn conversation(
         Purpose::Agent => options.instructions.as_ref().map(|told| told.text.as_str()),
         Purpose::Title(instructions) => Some(instructions),
     };
-    let mut params = configuration(spec, &settings, options, told);
+    let opened = Opened { cwd: spec.cwd.clone(), instructions: told.map(str::to_owned), tools: options.tools.clone() };
+    let mut params = configuration(&opened, &settings);
     let response = match &spec.start {
         Start::New { conversation: None } => {
             params["ephemeral"] = json!(matches!(purpose, Purpose::Title(_)));
@@ -74,7 +83,7 @@ pub(super) async fn conversation(
                 {
                     shared.run.event(EventBody::Notice { level: protocol::event::NoticeLevel::Warning,
                         message: "Codex could not find this conversation. Starting a new one without its previous context.".into(), subagent: None }, None).await;
-                    shared.rpc.ask("thread/start", configuration(spec, &settings, options, told)).await?
+                    shared.rpc.ask("thread/start", configuration(&opened, &settings)).await?
                 }
                 Err(error) => return Err(error),
             }
@@ -86,6 +95,7 @@ pub(super) async fn conversation(
     let id =
         response["thread"]["id"].as_str().ok_or_else(|| AgentError::Refused("Codex returned no thread ID".into()))?;
     shared.state.lock().thread = Some(ThreadId(id.into()));
+    *shared.opened.lock() = Some(opened);
     shared
         .run
         .event(
@@ -102,23 +112,23 @@ pub(super) async fn conversation(
     Ok(())
 }
 
-fn configuration(spec: &AgentSpec, settings: &Launch, options: &AgentOptions, instructions: Option<&str>) -> Value {
+pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
     let plan = settings.mode.plan;
     let mut config = json!({"features.memories":false,"features.goals":false,"features.default_mode_request_user_input":true,
         "model_reasoning_summary":"auto"});
     if let Some(level) = settings.effort.as_str() {
         config["model_reasoning_effort"] = json!(level);
     }
-    if let Some(tools) = &options.tools {
+    if let Some(tools) = &opened.tools {
         for (name, url) in tools.named() {
             config[format!("mcp_servers.{name}")] =
                 json!({"url":url,"http_headers":{"Authorization":tools.authorization()}});
         }
     }
-    json!({"cwd":spec.cwd,"model":settings.model.as_str(),
+    json!({"cwd":opened.cwd,"model":settings.model.as_str(),
         "approvalPolicy":if plan { "on-request" } else { "never" },
         "sandbox":if plan { "read-only" } else { "danger-full-access" },
-        "developerInstructions":instructions,"config":config,"experimentalRawEvents":false})
+        "developerInstructions":opened.instructions,"config":config,"experimentalRawEvents":false})
 }
 
 /// Codex merges config overrides into the person's tables, so an empty `mcp_servers` would leave their servers on, and

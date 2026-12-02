@@ -46,8 +46,11 @@ impl Tap {
         self.note(Entry::Launch { resume, session: session.cloned(), args: args.to_vec() });
     }
 
+    /// Without the value of any `Authorization` header, since the hub's servers are given the worker's token in one.
     pub(crate) fn wrote(&self, line: &Value) {
-        self.note(Entry::ToCli(line.clone()));
+        let mut line = line.clone();
+        hide_authorization(&mut line);
+        self.note(Entry::ToCli(line));
     }
 
     pub(crate) fn read(&self, line: &str) {
@@ -117,6 +120,28 @@ fn this_machine() -> Vec<(String, String)> {
     let full = String::from_utf8_lossy(&out.stdout).trim().to_string();
     let short = full.split('.').next().unwrap_or_default().to_string();
     [full, short].into_iter().filter(|name| name.len() > 2).map(|name| (name, "host".to_string())).collect()
+}
+
+const HIDDEN: &str = "<hidden>";
+
+/// A header is a key of its name in Claude's `headers` and Codex's `http_headers`, and a `name` beside its `value` in
+/// ACP's list of `headers`.
+fn hide_authorization(value: &mut Value) {
+    let is_authorization = |name: &str| name.eq_ignore_ascii_case("authorization");
+    match value {
+        Value::Object(map) => {
+            let named = map.get("name").and_then(Value::as_str).is_some_and(is_authorization);
+            for (key, item) in map.iter_mut() {
+                if is_authorization(key) || (named && key == "value") {
+                    *item = Value::from(HIDDEN);
+                } else {
+                    hide_authorization(item);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(hide_authorization),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
 }
 
 fn each_string(value: &mut Value, change: &mut impl FnMut(&mut String)) {
@@ -204,6 +229,29 @@ mod tests {
 
         fn answer(&self, _: Option<&Value>, _: &Value) -> Value {
             Value::Null
+        }
+    }
+
+    /// As each adapter gives the hub's servers: Claude's `mcp_set_servers`, Codex's `config` and ACP's `mcpServers`.
+    #[test]
+    fn a_capture_keeps_no_authorization_header_the_adapter_wrote() {
+        let (tap, mut captured) = super::Tap::new();
+        let claude = json!({"type":"control_request","request_id":"r","request":{"subtype":"mcp_set_servers",
+            "servers":{"Sentry":{"type":"http","url":"http://127.0.0.1:1/t-2","headers":{"Authorization":"Bearer sentinel"}}}}});
+        let codex = json!({"method":"thread/resume","params":{"threadId":"thread","config":{
+            "mcp_servers.Sentry":{"url":"http://127.0.0.1:1/t-2","http_headers":{"Authorization":"Bearer sentinel"}}}}});
+        let acp = json!({"method":"session/resume","params":{"sessionId":"s","mcpServers":[{"type":"http",
+            "name":"Sentry","url":"http://127.0.0.1:1/t-2","headers":[{"name":"Authorization","value":"Bearer sentinel"}]}]}});
+
+        for line in [&claude, &codex, &acp] {
+            tap.wrote(line);
+        }
+
+        for line in [claude, codex, acp] {
+            let Ok(Entry::ToCli(kept)) = captured.try_recv() else { panic!("a line written") };
+            let kept = kept.to_string();
+            assert!(!kept.contains("sentinel") && kept.contains("<hidden>"), "{kept}");
+            assert_eq!(kept.len() - "<hidden>".len(), line.to_string().len() - "Bearer sentinel".len(), "{kept}");
         }
     }
 

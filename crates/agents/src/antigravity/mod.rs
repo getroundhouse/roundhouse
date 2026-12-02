@@ -7,6 +7,7 @@ mod compact;
 mod control;
 mod description;
 mod files;
+mod given;
 mod launch;
 mod notifications;
 mod one_off;
