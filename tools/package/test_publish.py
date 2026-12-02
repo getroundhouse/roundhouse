@@ -144,7 +144,9 @@ class Signature(unittest.TestCase):
                 feed_signature("verify", str(FIXTURE / publish.FEED), other)
 
 
-class Publishing(unittest.TestCase):
+class Bucket(unittest.TestCase):
+    """A directory standing in for the bucket, and the release job's runs that publish to it."""
+
     def setUp(self) -> None:
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
@@ -201,7 +203,8 @@ class Publishing(unittest.TestCase):
     def serve(self) -> str:
         """The bucket's URL, served the way apps read it."""
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(self.bucket)))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        # Looking often for the shutdown below, which otherwise takes each test half a second.
+        threading.Thread(target=functools.partial(server.serve_forever, poll_interval=0.02), daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return f"http://127.0.0.1:{server.server_address[1]}"
@@ -223,6 +226,8 @@ class Publishing(unittest.TestCase):
         return next(entry for entry in assets if entry["Version"] == version and entry["Type"] == "Full").get(
             publish.HUB)
 
+
+class Publishing(Bucket):
     def test_the_first_release_publishes_a_signed_feed_with_its_package(self) -> None:
         work = self.release("0.1.1")
 

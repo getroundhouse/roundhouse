@@ -23,7 +23,7 @@ git rev-list --reverse main | sed -n 50p   # The commit a published version was 
 tools/package/package.sh          # Packages this commit as Roundhouse.app, unsigned, in target/package. Needs the .NET SDK
 tools/package/package-windows.sh --prebuilt DIR   # Packages Windows binaries, built on Windows by tools/build.sh, as the installer and its updates, unsigned. On a Mac or Linux, with the .NET SDK. `--arch arm64` for ARM64 ones
 tools/package/package-linux.sh --prebuilt DIR     # Packages Linux binaries, built in Ubuntu 22.04 by tools/build.sh, as the AppImage and its updates. On Linux, with the .NET SDK and squashfs-tools. `--arch arm64` for ARM64 ones
-python3 -m unittest discover -s tools/package   # The scripts that publish releases, against a directory for the bucket, and the one that makes the Windows icon
+python3 -m unittest discover -s tools/package   # The scripts that publish releases and the one that installs a hub, against a directory for the bucket, and the one that makes the Windows icon
 cargo run -p iphone -- install    # Builds the iPhone app, signs it for development, and installs and opens it on a phone. `-- upload` uploads it to TestFlight and waits for Apple to process it, as `apps/mobile-ios/README.md` says
 cargo run -p kit-sync             # Brings third_party/gpui-kit/vendor and its patches in third_party/gpui-kit/patches to the release it pins. `-- patch <name>` records a change, and `-- drop <name>` takes one out, as `third_party/README.md` says
 docker run --rm -v "$PWD":/src -w /src rust:1.100.0 tools/libvpx-sync.sh   # Makes third_party/libvpx again for the libvpx release it pins: the commit the build fetches, each target's config and the licenses, as third_party/README.md says

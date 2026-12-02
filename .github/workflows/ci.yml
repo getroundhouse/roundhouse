@@ -36,7 +36,7 @@ env:
 # The ruleset requires only `checks`, and `changes` skips the rest, since a required check whose workflow never runs
 # stays pending.
 jobs:
-  # site/oauth runs the checks, since a test reads it.
+  # site/oauth and site/hub run the checks, since a test reads each.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -83,7 +83,7 @@ jobs:
           fi
           if $based &&
             git diff --quiet FETCH_HEAD HEAD -- ':(exclude)*.md' ':(exclude)site' ':(exclude)tools/site' &&
-            git diff --quiet FETCH_HEAD HEAD -- site/oauth; then
+            git diff --quiet FETCH_HEAD HEAD -- site/oauth site/hub; then
             run=false
           # gh prints an error's body, so `passed` must be a run ID. A run that passed built the guide if it had to.
           elif [ "$GITHUB_EVENT_NAME" = merge_group ] &&
