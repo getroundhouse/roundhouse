@@ -27,6 +27,8 @@ source "$HERE/../build.sh"
 # shellcheck source=SCRIPTDIR/vpk.sh
 source "$HERE/vpk.sh"
 ICONSET="$ROOT/apps/desktop/icons/working.iconset"
+# The app's icon, which the hub's bundle holds too, each in its own Resources.
+ICON=AppIcon.icns
 # `publish.py` knows the feed and the downloads by this name.
 CHANNEL=macos-arm64
 # Apart from the one in Hub.Info.plist, which says why it can't change, so a change to one alone fails the check.
@@ -42,17 +44,18 @@ stage() {
       cp "$prebuilt/$bin" "$staging/bins/$bin"
     done
   fi
-  mkdir -p "$hub/Contents/MacOS"
+  mkdir -p "$hub/Contents/MacOS" "$hub/Contents/Resources"
   mv "$staging/bins/roundhoused" "$hub/Contents/MacOS/$HUB_PROGRAM"
   cp "$HERE/Hub.Info.plist" "$hub/Contents/Info.plist"
-  iconutil -c icns "$ICONSET" -o "$staging/AppIcon.icns"
+  # vpk puts the app's icon in its Resources under the name it's given. The hub's bundle gets its own here.
+  iconutil -c icns "$ICONSET" -o "$staging/$ICON"
+  cp "$staging/$ICON" "$hub/Contents/Resources/$ICON"
   cp "$HERE/Info.plist" "$staging/Info.plist"
   for plist in "$staging/Info.plist" "$hub/Contents/Info.plist"; do
     plutil -replace CFBundleShortVersionString -string "$VERSION" "$plist"
     plutil -replace CFBundleVersion -string "$VERSION" "$plist"
+    plutil -replace CFBundleIconFile -string "$ICON" "$plist"
   done
-  # vpk copies the icon into Resources under the name it's given.
-  plutil -replace CFBundleIconFile -string AppIcon.icns "$staging/Info.plist"
   # The daemon's own signature is for a file by itself, and vpk seals the bundle only when it signs.
   codesign --force --sign - "$hub"
 }
@@ -92,6 +95,8 @@ check_hub_bundle() {
   local hub=$1 signed=$2 program="$1/Contents/MacOS/$HUB_PROGRAM" value
   check_versions "$hub"
   check_arm64 "$program"
+  value="$(plutil -extract CFBundleIconFile raw "$hub/Contents/Info.plist")" || die "$HUB_BUNDLE names no icon"
+  [ -f "$hub/Contents/Resources/$value" ] || die "$HUB_BUNDLE doesn't hold its icon, $value"
   # Before its program runs, since macOS tells whoever is at the screen that a bundle it won't run is damaged.
   codesign --verify --strict "$hub" || die "$HUB_BUNDLE isn't as it was sealed"
   value="$(codesign -d --verbose=1 "$hub" 2>&1)"
@@ -197,7 +202,7 @@ package() {
   # then ask for an admin password. The entitlements go in even unsigned, so nothing else can choose them.
   dotnet_here vpk --skip-updates pack --packId "$PACK_ID" --packVersion "$VERSION" --packTitle Roundhouse \
     --runtime osx-arm64 --channel "$CHANNEL" --packDir "$staging/bins" --mainExe roundhouse-desktop \
-    --plist "$staging/Info.plist" --icon "$staging/AppIcon.icns" --signEntitlements "$HERE/Roundhouse.entitlements" \
+    --plist "$staging/Info.plist" --icon "$staging/$ICON" --signEntitlements "$HERE/Roundhouse.entitlements" \
     --noInst --outputDir "$out/releases" ${signing[@]+"${signing[@]}"}
   rm -rf "$out/Roundhouse.app"
   ditto -x -k "$out/releases/$PACK_ID-$CHANNEL-Portable.zip" "$out"

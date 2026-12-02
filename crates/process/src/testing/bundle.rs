@@ -18,7 +18,11 @@ pub fn install_bundle(source: &Path, bundle: &Path, program: &Path) -> io::Resul
         fs::create_dir_all(dir)?;
     }
     install_program(source, program)?;
-    fs::write(bundle.join("Contents").join("Info.plist"), info(name))?;
+    let contents = bundle.join("Contents");
+    fs::write(contents.join("Info.plist"), info(name))?;
+    // As a release's bundle holds its icon. The seal covers it, so a copy that left it out wouldn't be sealed.
+    fs::create_dir_all(contents.join("Resources"))?;
+    fs::write(contents.join("Resources").join("AppIcon.icns"), "an icon")?;
     seal(bundle)
 }
 
