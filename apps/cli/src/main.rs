@@ -6,6 +6,7 @@ mod render;
 mod run;
 mod service;
 mod session;
+mod whose_hub;
 mod workspace;
 
 use clap::Parser;

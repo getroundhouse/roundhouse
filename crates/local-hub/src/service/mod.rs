@@ -11,5 +11,5 @@ pub mod systemd;
 #[cfg(test)]
 use definition::escaping;
 pub use definition::{ARGUMENTS, Service};
-pub use definition_file::{Definition, installed_for};
+pub use definition_file::{Definition, Served, installed_for, installed_for_another};
 pub use manager::Manager;

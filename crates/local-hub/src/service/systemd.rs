@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use protocol::paths::ENV_HOME;
 
-use super::{ARGUMENTS, Service};
+use super::{ARGUMENTS, Served, Service};
 
 pub const UNIT: &str = "roundhouse-hub.service";
 pub const UNIT_FILE: &str = "/etc/systemd/system/roundhouse-hub.service";
@@ -53,11 +53,13 @@ fn unquoted(text: &str) -> String {
 }
 
 /// A later assignment counts over an earlier one, as with systemd.
-pub(super) fn data_dir(text: &[u8]) -> io::Result<Option<PathBuf>> {
+pub(super) fn served(text: &[u8]) -> io::Result<Option<Served>> {
     let text = std::str::from_utf8(text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    let assignments = text.lines().filter_map(|line| line.trim().strip_prefix("Environment=")).flat_map(words);
+    let settings = |name: &'static str| text.lines().filter_map(move |line| line.trim().strip_prefix(name));
+    let assignments = settings("Environment=").flat_map(words);
     let mut data_dir = assignments.filter_map(|word| word.strip_prefix(ENV_HOME)?.strip_prefix('=').map(str::to_owned));
-    Ok(data_dir.next_back().map(PathBuf::from))
+    let user = settings("User=").next_back().map(|user| user.replace("%%", "%"));
+    Ok(data_dir.next_back().map(|data_dir| Served { data_dir: PathBuf::from(data_dir), user }))
 }
 
 fn words(line: &str) -> Vec<String> {
@@ -115,9 +117,9 @@ mod tests {
         let unit =
             "[Service]\nEnvironment=HOME=/h ROUNDHOUSE_HOME=/first\nEnvironment=\"ROUNDHOUSE_HOME=/a b/100%%\"\n";
 
-        let data_dir = data_dir(unit.as_bytes()).unwrap();
+        let served = served(unit.as_bytes()).unwrap();
 
-        assert_eq!(data_dir, Some(PathBuf::from("/a b/100%")));
-        assert_eq!(super::data_dir(b"[Service]\nEnvironment=\"HOME=/h\"\n").unwrap(), None);
+        assert_eq!(served, Some(Served { data_dir: PathBuf::from("/a b/100%"), user: None }));
+        assert_eq!(super::served(b"[Service]\nEnvironment=\"HOME=/h\"\n").unwrap(), None);
     }
 }
