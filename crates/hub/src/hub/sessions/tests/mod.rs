@@ -10,6 +10,7 @@ mod observed;
 mod outbox;
 mod reading;
 mod reading_out;
+mod restarting;
 mod settings;
 mod subagents;
 mod taking_up;

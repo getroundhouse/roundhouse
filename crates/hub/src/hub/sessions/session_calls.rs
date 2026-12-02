@@ -13,7 +13,7 @@ use protocol::event::SessionEvent;
 use protocol::find::{Found, Needle};
 use protocol::model::{
     ApprovalId, AttachmentId, ClientDevice, ClientMessageId, CompactionLine, DecisionDraft, DraftToKeep, Ending, Level,
-    MessageId, Place, PromptLine, RecordKey, Seq, Session, SessionId, SpokenThrough, SubagentId, WorkspaceId,
+    MessageId, Place, PromptLine, RecordKey, RunId, Seq, Session, SessionId, SpokenThrough, SubagentId, WorkspaceId,
 };
 use protocol::prompt::Prompt;
 use std::collections::{HashMap, HashSet};
@@ -328,6 +328,15 @@ impl Hub {
         let (reply, done) = oneshot::channel();
         session.command(Command::ReloadToolServer { server, reply }).await?;
         done.await.map_err(|_| internal("the session has stopped"))?
+    }
+
+    pub(crate) async fn session_restart_agent(
+        self: &Arc<Self>,
+        id: SessionId,
+        run: RunId,
+        force: bool,
+    ) -> Result<Session, ApiError> {
+        self.live_session(&id).await?.restart_agent(run, force).await
     }
 
     pub(crate) async fn session_cancel(self: &Arc<Self>, id: SessionId) -> Result<(), ApiError> {

@@ -1,0 +1,195 @@
+use std::sync::Arc;
+
+use protocol::capability::conversation::Start;
+use protocol::client::{ApiError, ErrorCode};
+use protocol::event::{AgentTask, EventBody, ExitReason, TaskKind};
+use protocol::model::{AgentSessionId, RunId, Seq, Session, SessionId, SessionStatus, Workspace};
+use protocol::prompt::Prompt;
+use protocol::worker::WorkerRequest;
+use tokio::task::JoinHandle;
+
+use crate::hub::Hub;
+use crate::hub::carrying_on::Cause;
+use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
+use crate::hub::tests::flushed;
+use crate::session::Item;
+
+fn exited() -> EventBody {
+    EventBody::AgentExited { reason: ExitReason::Requested, code: None, signal: Some(15), stderr_tail: vec![] }
+}
+
+/// What the agent is doing as its chat is restarted.
+#[derive(Clone, Copy, Debug)]
+enum Doing {
+    Nothing,
+    OnlyWaiting,
+    Working,
+    InTheBackground,
+}
+
+impl Doing {
+    /// Whether restarting cuts it short, so the agent's exit has to be recorded before the next run starts.
+    fn cut_short(self) -> bool {
+        matches!(self, Doing::Working | Doing::InTheBackground)
+    }
+}
+
+struct Chat {
+    hub: Arc<Hub>,
+    asked: Arc<Asked>,
+    workspace: Workspace,
+    id: SessionId,
+    _dir: tempfile::TempDir,
+}
+
+impl Chat {
+    /// A chat whose agent hasn't been started.
+    async fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, asked) = hub_with_stand_in_workers(dir.path());
+        let (workspace, chat) = a_chat(&hub).await;
+        Self { hub, asked, workspace, id: chat.id, _dir: dir }
+    }
+
+    /// A chat whose agent has opened its conversation in a turn, and is then `doing` it.
+    async fn doing(doing: Doing) -> Self {
+        let chat = Self::new().await;
+        a_turn(&chat.hub, &chat.asked, &chat.id, Prompt::new("look around"), None).await;
+        match doing {
+            Doing::Nothing => {}
+            Doing::OnlyWaiting => chat.lists(TaskKind::Wait).await,
+            Doing::InTheBackground => chat.lists(TaskKind::Command).await,
+            Doing::Working => {
+                let (seq, _) = chat.hub.session_prompt(chat.id.clone(), None, Prompt::new("work"), None).await.unwrap();
+                chat.says([EventBody::PromptTaken { prompt: seq }]).await;
+            }
+        }
+        chat
+    }
+
+    async fn lists(&self, kind: TaskKind) {
+        self.says([EventBody::AgentTasks { tasks: vec![AgentTask::new("t", kind)], stopped: Vec::new() }]).await;
+    }
+
+    async fn says(&self, said: impl IntoIterator<Item = EventBody>) {
+        the_agent_says(&self.hub, &self.asked, &self.id, said).await;
+    }
+
+    fn record(&self) -> Session {
+        self.hub.store.get_session(&self.id).unwrap().session
+    }
+
+    /// As a client reads it from the chat's record.
+    fn run(&self) -> RunId {
+        self.record().agent_capabilities.expect("an agent that's running").run
+    }
+
+    fn restart(&self, run: RunId, force: bool) -> JoinHandle<Result<Session, ApiError>> {
+        let (hub, id) = (self.hub.clone(), self.id.clone());
+        tokio::spawn(async move { hub.session_restart_agent(id, run, force).await })
+    }
+
+    /// Restarts the run `run`, which exits once it's stopped: before the restart finishes if restarting cuts what it's
+    /// `doing` short, and otherwise after.
+    async fn restarted(&self, run: RunId, doing: Doing) -> Session {
+        let restarting = self.restart(run, true);
+        if doing.cut_short() {
+            waiting::task::until(TIMEOUT, "the agent to be stopped", || self.stops() == 1).await;
+            self.says([exited()]).await;
+        }
+        let restarted =
+            tokio::time::timeout(TIMEOUT, restarting).await.expect("the restart finished").unwrap().unwrap();
+        if !doing.cut_short() {
+            let body = Box::new(exited());
+            self.hub.route(&self.id, Item::Event { run, body, raw: None, attachments: Vec::new(), seq: None }).await;
+            flushed(&self.hub.live_session(&self.id).await.unwrap()).await;
+        }
+        restarted
+    }
+
+    /// The conversation the agent's first run opened.
+    fn opened(&self) -> AgentSessionId {
+        let log = self.hub.store.read_events(&self.id, Seq::FIRST, 1000, u64::MAX, false).unwrap();
+        let opened = log.into_iter().find_map(|event| {
+            let EventBody::AgentInit { agent_session_id, .. } = event.body else { return None };
+            agent_session_id
+        });
+        opened.expect("its first run opened a conversation")
+    }
+
+    fn stops(&self) -> usize {
+        let stop = |request: &WorkerRequest| {
+            let WorkerRequest::AgentStop(stop) = request else { return None };
+            (stop.session_id == self.id).then_some(())
+        };
+        self.asked.requests(stop).len()
+    }
+
+    fn starts(&self) -> Vec<(RunId, Start)> {
+        self.asked.launches(&self.id).into_iter().map(|spec| (spec.run, spec.start)).collect()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_stops_the_run_and_starts_another_on_the_same_conversation_and_the_chat_goes_on() {
+    let cases = [
+        (Doing::Nothing, SessionStatus::Idle, false),
+        (Doing::OnlyWaiting, SessionStatus::Background, false),
+        (Doing::Working, SessionStatus::Interrupted, true),
+        (Doing::InTheBackground, SessionStatus::Interrupted, true),
+    ];
+    for (doing, status, held) in cases {
+        let chat = Chat::doing(doing).await;
+        let run = chat.run();
+
+        let restarted = chat.restarted(run, doing).await;
+        let after_its_exit = chat.record();
+        let again = tokio::time::timeout(TIMEOUT, chat.restart(run, true)).await.unwrap().unwrap();
+        let went_on = a_turn(&chat.hub, &chat.asked, &chat.id, Prompt::new("carry on"), None).await;
+
+        let starts = chat.starts();
+        let [(first, _), (second, resumed)] = &starts[..] else { panic!("{doing:?}: started {starts:?}") };
+        assert_eq!((*first, chat.stops()), (run, 1), "{doing:?}: the run was stopped once");
+        assert_eq!(resumed, &Start::Resume { conversation: chat.opened() }, "{doing:?}");
+        let state = |session: &Session| {
+            let run = session.agent_capabilities.as_ref().map(|claims| claims.run);
+            (run, session.status, session.queue_held, session.background_tasks.clone())
+        };
+        let (run, status_now, held_now, _) = state(&restarted);
+        assert_eq!((run, status_now, held_now), (Some(*second), status, held), "{doing:?}: as a stop leaves it");
+        assert_eq!(state(&after_its_exit), state(&restarted), "{doing:?}: the stopped run's exit changed nothing");
+        assert_eq!(state(&again.unwrap()), state(&restarted), "{doing:?}: sent again, it did nothing");
+        assert_eq!(went_on.run, *second, "{doing:?}: the next prompt went to the new run");
+    }
+}
+
+#[tokio::test]
+async fn a_restart_does_nothing_without_its_run_and_is_refused_while_the_machine_cant_be_reached() {
+    let never_started = Chat::new().await;
+    let chat = Chat::doing(Doing::Nothing).await;
+    let run = chat.run();
+    let (hub, workspace) = (&chat.hub, &chat.workspace);
+    hub.disconnected.mark(&workspace.id, &workspace.instance_id, Cause::ConnectionDropped, true, None);
+
+    let nothing = tokio::time::timeout(TIMEOUT, never_started.restart(run, false)).await.unwrap().unwrap();
+    let refused = tokio::time::timeout(TIMEOUT, chat.restart(run, true)).await.unwrap().unwrap().unwrap_err();
+    let another_run = tokio::time::timeout(TIMEOUT, chat.restart(RunId::new(99), true)).await.unwrap().unwrap();
+
+    assert_eq!(nothing.unwrap().status, SessionStatus::Idle);
+    assert_eq!((never_started.stops(), never_started.starts().len()), (0, 0), "no agent was started or stopped");
+    assert_eq!(refused.code, ErrorCode::Conflict, "{refused}");
+    assert!(another_run.is_ok(), "a run that isn't the chat's is left alone, reached or not: {another_run:?}");
+    assert_eq!((chat.stops(), chat.starts().len(), chat.run()), (0, 1, run));
+}
+
+#[tokio::test]
+async fn restarting_an_agent_at_work_without_force_is_refused_and_stops_nothing() {
+    let chat = Chat::doing(Doing::Working).await;
+    let run = chat.run();
+
+    let refused = tokio::time::timeout(TIMEOUT, chat.restart(run, false)).await.unwrap().unwrap().unwrap_err();
+
+    assert_eq!(refused.code, ErrorCode::NeedsForce, "{refused}");
+    assert_eq!((chat.stops(), chat.starts().len()), (0, 1));
+    assert_eq!((chat.record().status, chat.run()), (SessionStatus::Running, run));
+}

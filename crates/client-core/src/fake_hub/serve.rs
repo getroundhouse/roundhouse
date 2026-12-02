@@ -300,6 +300,7 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         | R::AccountSetDefault(_)
         | R::AccountSetAutomatic(_)
         | R::SessionAssignAccount(_)
+        | R::SessionRestartAgent(_)
         | R::AccountDisconnect(_)
         | R::AccountSetReserve(_)
         | R::GithubAccountConnect(_)

@@ -72,6 +72,7 @@ pub enum ClientRequest {
     AttachmentReadRange(attachments::AttachmentReadRange),
     AttachmentRemove(attachments::AttachmentRemove),
     SessionAssignAccount(sessions::SessionAssignAccount),
+    SessionRestartAgent(sessions::SessionRestartAgent),
     AccountConnect(accounts::AccountConnect),
     AccountSetDefault(accounts::AccountSetDefault),
     AccountSetAutomatic(accounts::AccountSetAutomatic),

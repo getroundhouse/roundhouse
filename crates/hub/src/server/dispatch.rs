@@ -205,6 +205,9 @@ pub(super) async fn handle(
         R::AccountSetDefault(asked) => C::HubSettings(hub.account_set_default(asked).await?),
         R::AccountSetAutomatic(asked) => C::HubSettings(hub.account_set_automatic(asked).await?),
         R::SessionAssignAccount(asked) => C::Session(hub.session_assign_account(asked).await?),
+        R::SessionRestartAgent(sessions::SessionRestartAgent { id, run, force }) => {
+            C::Session(hub.session_restart_agent(id, run, force).await?)
+        }
         R::AccountConnect(asked) => C::Account(hub.account_connect(asked).await?),
         R::AccountDisconnect(accounts::AccountDisconnect { id }) => C::Account(hub.account_disconnect(id).await?),
         R::AccountSetReserve(asked) => C::Account(hub.account_set_reserve(asked).await?),
