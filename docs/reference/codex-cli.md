@@ -208,6 +208,14 @@ Observed on 0.171.0 with a scripted model, and a `HOME` and `CODEX_HOME` of the 
 - **`thread/resume` of a running thread ignores its `config`,** with no error. After `thread/unsubscribe`, between turns, it's applied, and the thread's background commands are killed.
 - **`notifications/tools/list_changed` is ignored** unless `features.mcp_tool_list_changed` is on, which is under development.
 
+Observed on 0.172.0 with a scripted model, a `HOME` and `CODEX_HOME` of the trial's own, and stand-in servers. Its app-server's methods and notifications are 0.171.0's.
+
+- **No method adds or removes a server on a running thread** but by writing the person's `config.toml`. `config/batchWrite` refuses any other file, with "Only writes to the user config are allowed". With `reloadUserConfig`, a server it writes there is connected at once, and `config/mcpServer/reload` drops one taken out of `config.toml`. A server only in the thread's `config` isn't added by the reload.
+- **Between turns, `thread/unsubscribe` and then `thread/resume` with another `config` adds and drops servers,** both sent at once, in about 0.04 s. A server left out of `config` is gone from `mcpServerStatus/list` and from the model's tools. Every server is connected again, the conversation and the thread's ID are kept, and the resume kills the thread's background commands. Without the unsubscribe, the resume of an idle thread is ignored.
+- **During a turn, neither resume changes anything,** with or without the unsubscribe, and the change isn't held for the next turn. Neither stops the turn or its background commands.
+- **`thread/fork` with another `config` is a new thread** with the history and the new servers, beside the old one as it was.
+- **Background commands end with the process,** even in a group of their own, as app-server exits once its stdin closes.
+
 Observed on 0.171.0 on macOS, with a real model, of a 2025 server that gives sessions, moved mid-turn to another URL that doesn't know them, as the worker's proxy moves a server the person edits:
 
 - **A call in the old session that's answered 404 is followed by `initialize` with no session, and the same call again in the new one.** The model got the new server's answer and saw no error. Codex didn't list the new server's tools.
