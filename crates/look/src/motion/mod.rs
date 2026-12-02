@@ -5,7 +5,9 @@ pub use edge::ScrollingOn;
 mod transitions;
 #[cfg(any(test, feature = "testing"))]
 pub use transitions::{ALL, written};
-pub use transitions::{FADE, PANEL, SCROLL, Scrolling, Sliding, fade};
+pub use transitions::{
+    CLOSES, DIALOG_CLOSES, DIALOG_OPENS, FADE, OPENS, PANEL, REST, SCROLL, Scrolling, Sliding, fade,
+};
 
 #[cfg(test)]
 mod tests;

@@ -1,20 +1,44 @@
 {
   "look::motion": {
-    "FADE": {
-      "x": 212,
-      "y": 143,
+    "CLOSES": {
+      "x": 292,
+      "y": 63,
+      "width": 200,
+      "height": 16
+    },
+    "DIALOG_CLOSES": {
+      "x": 292,
+      "y": 223,
+      "width": 300,
+      "height": 16
+    },
+    "DIALOG_OPENS": {
+      "x": 292,
+      "y": 463,
       "width": 400,
       "height": 16
     },
+    "FADE": {
+      "x": 292,
+      "y": 383,
+      "width": 400,
+      "height": 16
+    },
+    "OPENS": {
+      "x": 292,
+      "y": 143,
+      "width": 300,
+      "height": 16
+    },
     "PANEL": {
-      "x": 212,
-      "y": 63,
+      "x": 292,
+      "y": 303,
       "width": 400,
       "height": 16
     },
     "SCROLL": {
-      "x": 212,
-      "y": 223,
+      "x": 292,
+      "y": 543,
       "width": 600,
       "height": 16
     }
