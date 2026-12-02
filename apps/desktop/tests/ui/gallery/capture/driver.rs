@@ -112,6 +112,7 @@ impl Driver {
             }
             Step::RightClick(id) => self.right_click(id),
             Step::ClickItem(label) => self.click_item(label),
+            Step::PointItem(label) => self.point_item(label),
             Step::UpdateReady(version) => self.cx.update(|cx| desktop::updates::show_ready(version, cx)),
             Step::UpdateProblem(kind, detail) => self.show_problem(*kind, detail),
             Step::UpdateChecking => self.cx.update(desktop::updates::show_checking),
@@ -212,6 +213,12 @@ impl Driver {
         self.frame();
         let id = self.cx.update_window(self.handle, |_, window, _| menu_item(window, label)).unwrap();
         self.cx.update_window(self.handle, |_, window, cx| window.click(id, cx)).unwrap();
+    }
+
+    pub(super) fn point_item(&mut self, label: &str) {
+        self.frame();
+        let id = self.cx.update_window(self.handle, |_, window, _| menu_item(window, label)).unwrap();
+        self.cx.update_window(self.handle, |_, window, cx| window.hover(id, cx)).unwrap();
     }
 
     /// Something drawn from what's still loading, such as an image, can't be clicked until it's there.

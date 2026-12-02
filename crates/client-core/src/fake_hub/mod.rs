@@ -16,6 +16,7 @@ mod logs;
 mod model_lists;
 mod observing;
 mod parts;
+mod restarts;
 mod revisions;
 mod serve;
 mod stand_in;

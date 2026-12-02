@@ -6,6 +6,7 @@
 
 mod account_moves;
 mod add_project;
+mod agent_restarts;
 mod agent_selection;
 mod all_files;
 mod attachments;

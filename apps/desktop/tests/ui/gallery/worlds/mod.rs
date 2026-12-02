@@ -8,6 +8,7 @@ mod github_apps;
 mod github_gh;
 mod lines;
 mod providers;
+mod restarts;
 mod summarized;
 mod tool_servers;
 mod working;
@@ -18,7 +19,8 @@ pub(super) use accounts::{
 };
 pub(super) use add_project::{repositories_reading, repositories_seen, repositories_unread, repository_gone};
 pub(super) use chat_servers::{
-    chat_servers, chat_servers_edited, chat_servers_to_sign_in_to, chat_servers_wanting_more_access, chat_with_a_server,
+    chat_servers, chat_servers_background, chat_servers_edited, chat_servers_to_sign_in_to, chat_servers_turn_ends,
+    chat_servers_wanting_more_access, chat_with_a_server,
 };
 pub(super) use github::{
     ada, github_accounts, github_default_ended, github_no_default, github_signing_in, github_signing_in_to,
@@ -36,6 +38,7 @@ pub(super) use providers::{
     providers_gh_logged_out, providers_hub_is_a_bot, providers_key_differs, providers_managed, providers_no_gh,
     providers_no_key, providers_ssh,
 };
+pub(super) use restarts::{agent_in_the_background, agent_running, agent_working};
 pub(super) use summarized::summarized;
 pub(super) use tool_servers::{
     no_tool_sign_in, one_tool_server, open_tool_server, tool_server_asked, tool_server_key_refused,

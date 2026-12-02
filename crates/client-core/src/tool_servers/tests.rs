@@ -83,7 +83,7 @@ fn a_chat_has_the_hubs_servers_by_the_persons_names_and_its_clis_by_theirs() {
     assert_eq!(
         listed(&servers.hubs),
         [
-            ("Docs", Stands::FromItsNextStart),
+            ("Docs", Stands::NotConnected),
             ("Linear (Northwind)", Stands::Tools(1)),
             ("Mail", Stands::NotSaid),
             ("Notion", Stands::NeedsSignIn { server: "t-4".into(), wanted: SignInFor::Use, sign_in: None }),
@@ -92,6 +92,7 @@ fn a_chat_has_the_hubs_servers_by_the_persons_names_and_its_clis_by_theirs() {
         ],
         "by which they are, so one renamed since is itself, and a sign-in is the record's to say"
     );
+    assert_eq!(servers.hubs[0].said(), "Docs, Not connected, Connects once the agent is idle, or on reload");
     let OwnToolServers::Listed(own) = &servers.own else { panic!("{servers:?}") };
     assert_eq!(listed(own), [("Browser", Stands::Tools(3)), ("zebra", Stands::SignInFromItsCli)]);
     assert!(servers.needs_sign_in());
@@ -245,7 +246,7 @@ fn each_state_is_said_in_a_few_words_and_only_whats_in_the_way_is_a_problem() {
         (to_sign_in_to(None), Some("Needs you to sign in"), Tone::Problem),
         (to_sign_in_to(Some(SignInStands::UnderWay)), Some("Signing in"), Tone::Coming),
         (to_sign_in_to(Some(came_to_nothing())), Some("Needs you to sign in"), Tone::Problem),
-        (Stands::FromItsNextStart, Some("From its next start"), Tone::Coming),
+        (Stands::NotConnected, Some("Not connected"), Tone::Coming),
         (Stands::Removed, Some("Removed"), Tone::Plain),
     ];
 

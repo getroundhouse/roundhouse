@@ -31,8 +31,9 @@ pub enum Stands {
     WhenItsTurnEnds {
         connected: bool,
     },
-    /// One of the hub's that the agent wasn't launched with.
-    FromItsNextStart,
+    /// One of the hub's that the agent doesn't have yet, which the hub gives it once it can without stopping anything,
+    /// or which it has once it's restarted.
+    NotConnected,
     /// One the agent has that the hub no longer does.
     Removed,
 }
@@ -72,7 +73,7 @@ impl Stands {
             return Stands::NeedsSignIn { server: server.id.clone(), wanted, sign_in };
         }
         let Some(said) = said else {
-            return if agents_said { Stands::FromItsNextStart } else { Stands::NotSaid };
+            return if agents_said { Stands::NotConnected } else { Stands::NotSaid };
         };
         // As the hub decides it, which it does from more than its record and what the agent says. A newer hub's word
         // this build doesn't know leaves what the agent says.
@@ -111,7 +112,7 @@ impl Stands {
             Stands::CantBeReached { .. } => "Can't be reached",
             Stands::TurnedOff => "Turned off",
             Stands::WhenItsTurnEnds { .. } => "When its turn ends",
-            Stands::FromItsNextStart => "From its next start",
+            Stands::NotConnected => "Not connected",
             Stands::Removed => "Removed",
         };
         Some(words.to_string())
@@ -126,12 +127,17 @@ impl Stands {
             | Stands::TurnedOff
             | Stands::Removed => Tone::Plain,
             Stands::WhenItsTurnEnds { .. }
-            | Stands::FromItsNextStart
+            | Stands::NotConnected
             | Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay), .. } => Tone::Coming,
             Stands::NeedsSignIn { sign_in: None | Some(SignInStands::CameToNothing(_)), .. }
             | Stands::SignInFromItsCli
             | Stands::CantBeReached { .. } => Tone::Problem,
         }
+    }
+
+    /// Said on the line under it, of one the agent doesn't have yet.
+    pub fn when_it_connects(&self) -> Option<&'static str> {
+        matches!(self, Stands::NotConnected).then_some("Connects once the agent is idle, or on reload")
     }
 
     /// One of the hub's that needs it, with no sign-in under way.
@@ -147,7 +153,7 @@ impl Stands {
             | Stands::CantBeReached { .. }
             | Stands::TurnedOff
             | Stands::WhenItsTurnEnds { .. }
-            | Stands::FromItsNextStart
+            | Stands::NotConnected
             | Stands::Removed => None,
         }
     }
@@ -164,7 +170,7 @@ impl Stands {
             | Stands::CantBeReached { .. }
             | Stands::TurnedOff
             | Stands::WhenItsTurnEnds { .. }
-            | Stands::FromItsNextStart
+            | Stands::NotConnected
             | Stands::Removed => None,
         }
     }
@@ -185,7 +191,7 @@ impl Stands {
             | Stands::SignInFromItsCli
             | Stands::TurnedOff
             | Stands::WhenItsTurnEnds { .. }
-            | Stands::FromItsNextStart
+            | Stands::NotConnected
             | Stands::Removed => None,
         }
     }

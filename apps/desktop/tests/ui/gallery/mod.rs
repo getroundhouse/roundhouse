@@ -54,6 +54,7 @@ mod proposal_chats;
 mod provider_screens;
 mod pull_requests;
 mod reference_screens;
+mod restart_screens;
 mod screens;
 mod settings_screens;
 mod sidebar_screens;

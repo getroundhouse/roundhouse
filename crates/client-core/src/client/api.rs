@@ -8,7 +8,7 @@ use protocol::find::Found;
 use protocol::model::{
     AgentKind, ApprovalId, AttachmentId, ChangedFileAt, ClientMessageId, ClientRequestId, CommentId, DeviceId,
     DiffComment, DiffSide, Ending, FileDiff, GitDiff, GitStatus, HubSettings, HubSettingsChange, MessageId,
-    OwnPullRequest, Proposal, ReferenceAsk, ReferenceRead, Repo, RepoId, Seq, Session, SessionId, SpokenThrough,
+    OwnPullRequest, Proposal, ReferenceAsk, ReferenceRead, Repo, RepoId, RunId, Seq, Session, SessionId, SpokenThrough,
     SubagentId, TerminalId, WaitId, Workspace, WorkspaceId,
 };
 
@@ -253,6 +253,11 @@ impl Connection {
 
     pub fn session_reload_tool_server(&self, id: &SessionId, server: &ServerName) -> Result<()> {
         self.call(agent::SessionReloadToolServer { id: id.clone(), server: server.clone() })
+    }
+
+    /// With `force`, an agent at work is stopped rather than refused with `NeedsForce`.
+    pub fn session_restart_agent(&self, id: &SessionId, run: RunId, force: bool) -> Result<Session> {
+        self.call(sessions::SessionRestartAgent { id: id.clone(), run, force })
     }
 }
 
