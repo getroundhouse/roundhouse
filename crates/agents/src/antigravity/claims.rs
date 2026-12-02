@@ -1,9 +1,9 @@
 use protocol::capability::{
-    Capabilities, Claimed, approvals, background, context, conversation, output, settings, turns,
+    Capabilities, Claimed, approvals, background, context, conversation, output, settings, setup, turns,
 };
 
-/// None of the tool server claims, since `agy acp` says nothing of its servers, and tries one that failed again by
-/// itself at each prompt.
+/// None of the claims to report its tool servers or connect to one again, since `agy acp` says nothing of its servers,
+/// and tries one that failed again by itself at each prompt.
 pub(super) fn claims() -> Capabilities {
     let mut claims = Capabilities::default();
     claims.conversation.resume = Some(conversation::Resume { ids: conversation::ConversationIds::Chosen });
@@ -20,6 +20,7 @@ pub(super) fn claims() -> Capabilities {
     claims.turns.tokens = Some(Claimed {});
     claims.turns.own_turns = Some(Claimed {});
     claims.background.background_commands = Some(background::BackgroundCommands { hears: background::Hears::AtOnce });
+    claims.setup.tool_server_changes = Some(setup::ToolServerChanges { taken: setup::Taken::BetweenTurns });
     claims.approvals.modes = Some(approvals::Modes { default: full_access(), others: vec![plan()] });
     claims.approvals.requests = Some(approvals::Requests {
         parts: vec![approvals::DecisionPart::Stop, approvals::DecisionPart::ForConversation],

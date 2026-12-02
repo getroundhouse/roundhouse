@@ -82,8 +82,9 @@ fn seed_title_session_files(home: &Path, id: &str) -> PathBuf {
     cli_root
 }
 
+/// A server given at `session/new` would be saved with the conversation for good, so each is given by a resume.
 #[tokio::test]
-async fn agent_launch_passes_each_tool_server_in_session_new_with_bearer_header() {
+async fn agent_launch_gives_each_tool_server_by_a_resume_after_session_new_with_bearer_header() {
     let room = tempfile::tempdir().unwrap();
     let tools = ToolServers {
         tools_url: "http://127.0.0.1:50123/mcp".into(),
@@ -105,8 +106,13 @@ async fn agent_launch_passes_each_tool_server_in_session_new_with_bearer_header(
     );
     let agent = h.started().await;
     let session_new = h.request("session/new").await;
+    let resume = h.request("session/resume").await;
+
+    assert_eq!(session_new["params"]["mcpServers"], json!([]));
+    assert_eq!(resume["params"]["sessionId"], "session-1");
+    assert_eq!(resume["params"]["_meta"], session_new["params"]["_meta"], "it's told the same");
     assert_eq!(
-        session_new["params"]["mcpServers"],
+        resume["params"]["mcpServers"],
         json!([
             {
                 "type": "http",

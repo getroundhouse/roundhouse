@@ -1,4 +1,4 @@
-use protocol::capability::{Capabilities, Claimed, approvals, context, conversation, settings, turns};
+use protocol::capability::{Capabilities, Claimed, approvals, context, conversation, settings, setup, turns};
 
 pub(super) fn claims() -> Capabilities {
     let mut claims = Capabilities::default();
@@ -21,6 +21,8 @@ pub(super) fn claims() -> Capabilities {
     claims.setup.tool_servers = Some(Claimed {});
     // Not `tool_server_reload`, since its reload leaves a connected server as it is.
     claims.setup.tool_server_reconnect = Some(Claimed {});
+    // Taking them kills the thread's background commands.
+    claims.setup.tool_server_changes = Some(setup::ToolServerChanges { taken: setup::Taken::WhenIdle });
     claims.turns.cancel = Some(turns::Cancel { stops: turns::CancelStops::Nothing });
     claims.approvals.modes = Some(approvals::Modes { default: full_access(), others: vec![plan()] });
     claims.approvals.requests = Some(approvals::Requests {

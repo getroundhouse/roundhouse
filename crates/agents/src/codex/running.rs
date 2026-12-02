@@ -13,6 +13,8 @@ use tracing::Instrument as _;
 pub(super) struct Shared {
     pub(super) rpc: Rpc,
     pub(super) state: Mutex<Conversation>,
+    /// Set once the thread is, and opened with again as it's given other servers.
+    pub(super) opened: Mutex<Option<launch::Opened>>,
     pub(super) tool_servers: tokio::sync::Mutex<super::tool_servers::ToolServers>,
     pub(super) controls: tokio::sync::Mutex<()>,
     pub(super) run: Run,
@@ -103,6 +105,7 @@ pub(super) async fn transport(
     let shared = Arc::new(Shared {
         rpc: Rpc::new(launched.stdin, super::rpc::Dialect::Bare, "Codex", tap.clone()),
         state: Mutex::new(Conversation::new(settings)),
+        opened: Mutex::new(None),
         tool_servers: tokio::sync::Mutex::default(),
         controls: tokio::sync::Mutex::new(()),
         run: Run::new(launched.pid, options.pid_file.clone(), output),

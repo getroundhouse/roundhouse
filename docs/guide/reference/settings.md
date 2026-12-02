@@ -206,7 +206,7 @@ The MCP servers the hub has of its own, each signed in to, with a key or with ne
 
 ![Adding an MCP server with a key](../../spec/screens/settings-mcp-key.png)
 
-A Claude agent that's running has the server at once, even while it works. Codex and Antigravity have it from their next start.
+A Claude agent that's running has the server at once, even while it works. Codex and Antigravity have it once their turn ends, since taking it mid-turn would stop the turn. Taking it also stops the commands Codex left running in the background, so a Codex agent with one running has the server once a turn ends with none.
 
 In `Authorization`, a key on its own is sent as `Bearer` and the key. One that names its scheme, such as `Basic`, is sent as it is, and so is a key in any other header.
 

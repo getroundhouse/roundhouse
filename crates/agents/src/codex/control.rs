@@ -64,6 +64,10 @@ impl AgentProcess for CodexProcess {
         }
     }
 
+    async fn set_tool_servers(&self, hubs: Vec<crate::HubToolServer>) -> Result<(), AgentError> {
+        super::given::set(&self.shared, hubs).await
+    }
+
     async fn stop(&self) {
         self.shared.run.stop().await;
     }

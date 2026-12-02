@@ -27,6 +27,20 @@ pub(super) async fn stop(shared: &Shared, thread: Option<&ThreadId>) -> Result<(
 }
 
 async fn any_running(shared: &Shared, thread: Option<&ThreadId>, terminals: &[String]) -> Result<bool, AgentError> {
+    let ours = |id: &str| terminals.iter().any(|t| t == id);
+    any_listed(shared, thread, ours).await
+}
+
+/// Whether the thread has a command running in the background, whichever turn started it.
+pub(super) async fn any_at_all(shared: &Shared, thread: &ThreadId) -> Result<bool, AgentError> {
+    any_listed(shared, Some(thread), |_| true).await
+}
+
+async fn any_listed(
+    shared: &Shared,
+    thread: Option<&ThreadId>,
+    counts: impl Fn(&str) -> bool,
+) -> Result<bool, AgentError> {
     let mut cursor = None;
     loop {
         let mut params = json!({"threadId":thread});
@@ -36,7 +50,7 @@ async fn any_running(shared: &Shared, thread: Option<&ThreadId>, terminals: &[St
         let response = shared.rpc.ask("thread/backgroundTerminals/list", params).await?;
         let running =
             response["data"].as_array().ok_or_else(|| AgentError::Refused("Codex returned no terminal list".into()))?;
-        if running.iter().any(|p| p["processId"].as_str().is_some_and(|id| terminals.iter().any(|t| t == id))) {
+        if running.iter().any(|p| p["processId"].as_str().is_some_and(&counts)) {
             return Ok(true);
         }
         cursor = response["nextCursor"].as_str().map(str::to_owned);

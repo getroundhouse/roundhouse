@@ -1,14 +1,17 @@
+use std::collections::BTreeMap;
+
 use protocol::capability::setup::{ServerState, ToolServerState};
 use protocol::capability::{Control, Report};
 use protocol::event::EventBody;
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
+use protocol::worker::ToolsToken;
 use serde_json::{Value, json};
 
 use super::harness::Harness;
 use super::script::{item, turn};
 use crate::testing::Asking;
-use crate::{AgentOutput, AgentProcess};
+use crate::{AgentError, AgentOutput, AgentProcess, HubToolServer, ToolServers};
 
 fn moved(thread: &str, name: &str, status: &str, error: Option<&str>) -> Value {
     json!({"method":"mcpServer/startupStatus/updated",
@@ -171,4 +174,113 @@ async fn until_ready(h: &mut Harness, before: &[ToolServerState]) -> (Vec<Vec<To
             }
         }
     }
+}
+
+fn hub(id: &str, name: &str) -> HubToolServer {
+    HubToolServer { id: id.into(), name: name.into(), url: format!("http://127.0.0.1:1/{id}") }
+}
+
+fn launched_with(hubs: Vec<HubToolServer>) -> ToolServers {
+    let (tools_url, token) = ("http://127.0.0.1:1/mcp".into(), ToolsToken::new("the-token"));
+    ToolServers { tools_url, hubs, token, config: "mcp.json".into() }
+}
+
+fn sent(h: &Harness) -> Vec<Value> {
+    let sent = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
+    sent.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+}
+
+/// The thread is resumed with the servers in its `config`, as it was started. Codex says nothing of one it no longer
+/// has, so that one is left out of what's reported from then.
+#[tokio::test]
+async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is_no_longer_reported() {
+    let said = vec![moved("thread", "roundhouse", "ready", None), moved("thread", "Linear", "ready", None)];
+    let opened_again = [
+        json!({"result":{"thread":{"id":"thread"}}}),
+        moved("thread", "roundhouse", "starting", None),
+        moved("thread", "Sentry", "starting", None),
+        moved("thread", "roundhouse", "ready", None),
+        moved("thread", "Sentry", "ready", None),
+    ];
+    let rules = json!([
+        {"on":"turn/start","at":1,"actions":turn_saying("first", said)},
+        {"on":"thread/backgroundTerminals/list","actions":[{"result":{"data":[],"nextCursor":null}}]},
+        {"on":"thread/unsubscribe","actions":[{"result":{"status":"unsubscribed"}}]},
+        {"on":"thread/resume","actions":opened_again},
+        answers("roundhouse", "connected", &json!({"propose":{}})),
+        answers("Linear", "connected", &json!({"find":{},"read":{}})),
+        answers("Sentry", "connected", &json!({"issues":{},"events":{}})),
+    ]);
+    let mut h = Harness::with_tools(&rules, Some(launched_with(vec![hub("t-1", "Linear")])));
+    let agent = h.started().await;
+    agent.prompt(Seq::FIRST, &Prompt::new("Look it up")).await.unwrap();
+    let roundhouse = is("roundhouse", ServerState::Connected, None, Some(1));
+    let launched = [is("Linear", ServerState::Connected, None, Some(2)), roundhouse.clone()];
+    while reported(&mut h).await != launched {}
+
+    agent.set_tool_servers(vec![hub("t-2", "Sentry")]).await.unwrap();
+
+    let mut reports = Vec::new();
+    while reports.len() < 4 {
+        reports.push(reported(&mut h).await);
+    }
+    let with_sentry = |state, tools| vec![is("Sentry", state, None, tools), roundhouse.clone()];
+    let came_out = [
+        vec![roundhouse.clone()],
+        with_sentry(ServerState::Starting, None),
+        with_sentry(ServerState::Connected, None),
+        with_sentry(ServerState::Connected, Some(2)),
+    ];
+    assert_eq!(reports, came_out);
+    agent.stop().await;
+    let sent = sent(&h);
+    let asked: Vec<&str> = sent.iter().filter_map(|request| request["method"].as_str()).collect();
+    let resuming = ["thread/backgroundTerminals/list", "thread/unsubscribe", "thread/resume"];
+    let in_order: Vec<&str> = asked.iter().copied().filter(|method| resuming.contains(method)).collect();
+    assert_eq!(in_order, resuming);
+    let resume = &sent.iter().find(|request| request["method"] == "thread/resume").unwrap()["params"];
+    assert_eq!((&resume["threadId"], &resume["excludeTurns"]), (&json!("thread"), &json!(true)));
+    let config = resume["config"].as_object().unwrap();
+    let servers = config.iter().filter(|(key, _)| key.starts_with("mcp_servers."));
+    let server = |url: &str| json!({"url":url,"http_headers":{"Authorization":"Bearer the-token"}});
+    let given = [
+        ("mcp_servers.Sentry", server("http://127.0.0.1:1/t-2")),
+        ("mcp_servers.roundhouse", server("http://127.0.0.1:1/mcp")),
+    ];
+    let servers: BTreeMap<&str, Value> = servers.map(|(key, server)| (key.as_str(), server.clone())).collect();
+    assert_eq!(servers, BTreeMap::from(given));
+}
+
+/// Mid-turn Codex ignores the resume, and with a command in the background the resume would kill it, so neither asks
+/// for it.
+#[tokio::test]
+async fn a_set_waits_for_the_turn_to_end_and_for_nothing_to_run_in_the_background() {
+    let a_command = json!({"result":{"data":[{"processId":"1001"}],"nextCursor":null}});
+    let second = [
+        json!({"result":{"turn":{"id":"second"}}}),
+        turn("thread", "second", "inProgress"),
+        item("thread", "second", json!({"type":"userMessage"}), true),
+    ];
+    let rules = json!([
+        {"on":"turn/start","at":1,"actions":turn_saying("first", Vec::new())},
+        {"on":"turn/start","at":2,"actions":second},
+        {"on":"thread/backgroundTerminals/list","actions":[a_command]},
+    ]);
+    let mut h = Harness::with_tools(&rules, Some(launched_with(vec![hub("t-1", "Linear")])));
+    let agent = h.started().await;
+    agent.prompt(Seq::FIRST, &Prompt::new("Start the server")).await.unwrap();
+    while !matches!(h.next().await, AgentOutput::Event { body: EventBody::TurnEnded { .. }, .. }) {}
+
+    let in_the_background = agent.set_tool_servers(Vec::new()).await;
+    agent.prompt(Seq::new(2), &Prompt::new("And look it up")).await.unwrap();
+    let mid_turn = agent.set_tool_servers(Vec::new()).await;
+
+    assert!(matches!(in_the_background, Err(AgentError::AfterTheTurn)), "{in_the_background:?}");
+    assert!(matches!(mid_turn, Err(AgentError::AfterTheTurn)), "{mid_turn:?}");
+    agent.stop().await;
+    let sent = sent(&h);
+    let asked: Vec<&str> = sent.iter().filter_map(|request| request["method"].as_str()).collect();
+    let listed = asked.iter().filter(|method| **method == "thread/backgroundTerminals/list").count();
+    assert_eq!(listed, 1, "only once the turn had ended");
+    assert!(!asked.iter().any(|method| ["thread/unsubscribe", "thread/resume"].contains(method)), "{asked:?}");
 }

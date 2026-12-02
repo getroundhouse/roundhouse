@@ -44,7 +44,7 @@ pub(super) async fn conversation(
     purpose: Purpose,
     agent_version: Option<String>,
 ) -> Result<(), AgentError> {
-    let servers = session_servers(purpose, options);
+    let servers = session_servers(shared);
     let told = session_instructions(purpose, options);
     let home = effective_home(&spec.env, options);
     let response = open_session(shared, spec, &servers, told, home).await?;
@@ -93,14 +93,7 @@ pub(super) async fn resume_after_swap(
     id: &AgentSessionId,
     mode: ApprovalMode,
 ) -> Result<(), AgentError> {
-    let purpose = shared.context.purpose;
-    let options = &shared.context.options;
-    let mut params =
-        session_params(&shared.context.cwd, &session_servers(purpose, options), session_instructions(purpose, options));
-    params["sessionId"] = json!(id);
-    let response = shared.rpc().ask("session/resume", params).await?;
-    let parsed = acp::parse_session_response(&response)
-        .ok_or_else(|| AgentError::Failed("Antigravity returned no session ID".into()))?;
+    resume(shared, id).await?;
     let existing_transcript = shared.state.lock().transcript.clone();
     let updated_transcript = match existing_transcript {
         Some(prev) => {
@@ -114,16 +107,24 @@ pub(super) async fn resume_after_swap(
         let mut state = shared.state.lock();
         state.process_mode = mode;
         state.transcript = updated_transcript;
-        state.config_options = parsed.config_options;
     }
-    apply_initial_settings(shared, id, matches!(purpose, Purpose::Agent)).await
+    apply_initial_settings(shared, id, matches!(shared.context.purpose, Purpose::Agent)).await
 }
 
-fn session_servers(purpose: Purpose, options: &AgentOptions) -> Vec<Value> {
-    match (purpose, &options.tools) {
-        (Purpose::Agent, Some(tools)) => acp::mcp_http_servers(tools),
-        _ => Vec::new(),
-    }
+/// Resumes the session `id` in the process running now, with the hub's servers as [`Shared::tools`] has them.
+pub(super) async fn resume(shared: &Shared, id: &AgentSessionId) -> Result<(), AgentError> {
+    let told = session_instructions(shared.context.purpose, &shared.context.options);
+    let mut params = session_params(&shared.context.cwd, &session_servers(shared), told);
+    params["sessionId"] = json!(id);
+    let response = shared.rpc().ask("session/resume", params).await?;
+    let parsed = acp::parse_session_response(&response)
+        .ok_or_else(|| AgentError::Failed("Antigravity returned no session ID".into()))?;
+    shared.state.lock().config_options = parsed.config_options;
+    Ok(())
+}
+
+fn session_servers(shared: &Shared) -> Vec<Value> {
+    shared.tools.lock().as_ref().map_or_else(Vec::new, acp::mcp_http_servers)
 }
 
 fn session_instructions(purpose: Purpose, options: &AgentOptions) -> Option<&str> {
@@ -151,7 +152,7 @@ async fn open_session(
     let rpc = shared.rpc();
     let cwd = Path::new(&spec.cwd);
     match &spec.start {
-        Start::New { conversation: None } => rpc.ask("session/new", session_params(cwd, servers, told)).await,
+        Start::New { conversation: None } => new_session(shared, cwd, servers, told).await,
         Start::Resume { conversation } => {
             let mut params = session_params(cwd, servers, told);
             params["sessionId"] = json!(conversation);
@@ -172,7 +173,7 @@ async fn open_session(
                         None,
                     )
                     .await;
-                return rpc.ask("session/new", session_params(cwd, servers, told)).await;
+                return new_session(shared, cwd, servers, told).await;
             }
             resumed
         }
@@ -180,6 +181,17 @@ async fn open_session(
             Err(AgentError::Refused("Antigravity cannot start that conversation".into()))
         }
     }
+}
+
+/// A server given at `session/new` is saved with the conversation, and no resume drops it, while one a resume gives is
+/// dropped by the next resume that leaves it out. So a session starts with none, and a resume gives it `servers`.
+async fn new_session(shared: &Shared, cwd: &Path, servers: &[Value], told: Option<&str>) -> Result<Value, AgentError> {
+    let rpc = shared.rpc();
+    let created = rpc.ask("session/new", session_params(cwd, &[], told)).await?;
+    let Some(id) = created["sessionId"].as_str().filter(|_| !servers.is_empty()) else { return Ok(created) };
+    let mut params = session_params(cwd, servers, told);
+    params["sessionId"] = json!(id);
+    rpc.ask("session/resume", params).await
 }
 
 /// `agy` gives the same error whether the conversation's file is gone, unreadable or corrupt, so only the file being

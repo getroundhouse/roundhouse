@@ -136,6 +136,12 @@ impl ToolServers {
         }
     }
 
+    fn forget(&mut self, gone: &[ServerName]) -> bool {
+        let had = self.servers.len();
+        self.servers.retain(|name, _| !gone.contains(name));
+        self.servers.len() != had
+    }
+
     fn report(&self) -> AgentOutput {
         let servers = self.servers.iter().map(|(name, server)| ToolServerState {
             name: name.clone(),
@@ -189,6 +195,14 @@ pub(in crate::codex) async fn reload(shared: &Shared, server: &ServerName) -> Re
         }
     }
     reloaded.map(drop)
+}
+
+/// Codex says nothing of a server its thread is no longer given.
+pub(in crate::codex) async fn dropped(shared: &Shared, gone: &[ServerName]) {
+    let mut servers = shared.tool_servers.lock().await;
+    if servers.forget(gone) {
+        shared.run.emit(servers.report()).await;
+    }
 }
 
 /// Reported again at each turn, since the hub drops what a run says before its launch is answered, and Codex says each
