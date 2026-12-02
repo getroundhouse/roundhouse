@@ -64,7 +64,7 @@ sudo roundhouse-hub/roundhouse hub install
 
 The hub runs as you, with your files and credentials for its agents. To run it as someone else, such as an account kept for agents, add `--user <name>`. Installing puts `roundhouse` on the PATH for every user of the machine, so the download can go once it's done.
 
-It says how to pair a device with it once it's running. It looks for a newer release every 10 minutes, and the app on a device connected to it shows a card when it has found one, whose `Update hub` [updates it](../reference/updates.md#a-hub-on-a-machine-of-its-own). Agents at work keep going. On its machine, `roundhouse hub update`, run as its user, does the same. Installing a newer download the same way updates it too. [The command line](../reference/command-line.md#the-hub) says what else `roundhouse hub` does.
+It ends by showing a pairing link, with its QR code, and waits for a device: scan the code on a phone, or paste the link into another desktop's hub switcher. To pair later, press `Ctrl-C`, and run `roundhouse device pair` as the hub's user. It looks for a newer release every 10 minutes, and the app on a device connected to it shows a card when it has found one, whose `Update hub` [updates it](../reference/updates.md#a-hub-on-a-machine-of-its-own). Agents at work keep going. On its machine, `roundhouse hub update`, run as its user, does the same. Installing a newer download the same way updates it too. [The command line](../reference/command-line.md#the-hub) says what else `roundhouse hub` does.
 
 On a Mac, the download holds the hub's program as `Roundhouse Hub.app`, beside `roundhouse`, which installs it. It isn't an app to open.
 
