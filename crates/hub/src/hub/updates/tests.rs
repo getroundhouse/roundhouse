@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use fetching::serving::{Reply, serve};
+use process::testing::Shipped;
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::model::{HubUpdate, Observation, Observed, ReleaseOffer, Rev, UpdateAttempt};
 use ring::rand::SystemRandom;
@@ -12,6 +13,7 @@ use update_feed::UpdateFeedKey;
 
 use super::UpdateFeed;
 use super::looking::Source;
+use super::release_archive::{TAKEN_HERE, archive};
 use crate::hub::stand_in_workers::TIMEOUT;
 use crate::hub::tests::{hub_in, hub_in_again};
 use crate::versions::WORKERS;
@@ -147,22 +149,6 @@ fn release_of(version: &str, archive: &[u8]) -> String {
     format!(r#"{{"Version":"{version}","Type":"Full","WorkerVersions":{speaks},{hub}}}"#)
 }
 
-/// An archive of a release's hub holding stand-ins for its programs: a daemon that says it's `says`, and a command
-/// line that, asked to place its build, writes `placed`, where `roundhouse hub place` would place the build.
-fn archive(says: &str, placed: &std::path::Path) -> Vec<u8> {
-    let daemon = format!("#!/bin/sh\necho 'roundhoused {says}'\n");
-    let cli = format!("#!/bin/sh\n[ \"$1 $2\" = 'hub place' ] && echo placed > '{}'\n", placed.display());
-    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
-    for (name, script) in [("roundhoused", daemon), ("roundhouse", cli)] {
-        let mut header = tar::Header::new_gnu();
-        header.set_size(script.len() as u64);
-        header.set_mode(0o755);
-        header.set_cksum();
-        tar.append_data(&mut header, name, script.as_bytes()).unwrap();
-    }
-    tar.into_inner().unwrap().finish().unwrap()
-}
-
 fn on(feed: UpdateFeed, running: &'static str) -> Source {
     Source { feed, running }
 }
@@ -202,20 +188,22 @@ fn under_way() -> UpdateAttempt {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_hub_asked_to_update_places_the_release_and_restarts() {
-    let dir = tempfile::tempdir().unwrap();
-    let placed = dir.path().join("placed");
-    let archive = archive("0.1.9", &placed);
-    let (hub, _) = found_update(dir.path(), &archive, Reply::file(archive.clone())).await;
-    let mut notices = hub.subscribe_feed();
+    for &shipped in TAKEN_HERE {
+        let dir = tempfile::tempdir().unwrap();
+        let placed = dir.path().join("placed");
+        let archive = archive(shipped, "0.1.9", &placed);
+        let (hub, _) = found_update(dir.path(), &archive, Reply::file(archive.clone())).await;
+        let mut notices = hub.subscribe_feed();
 
-    hub.update_to("0.1.9".into()).await.unwrap();
+        hub.update_to("0.1.9".into()).await.unwrap();
 
-    let updating = told(&mut notices, |_| true).await;
-    assert_eq!(updating.attempt, Some(under_way()));
-    tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await.expect("the hub never went to restart");
-    assert!(hub.restarting());
-    assert_eq!(std::fs::read_to_string(&placed).unwrap(), "placed\n", "the release placed itself");
-    assert!(!dir.path().join("service/.update").exists(), "what it downloaded is gone");
+        let updating = told(&mut notices, |_| true).await;
+        assert_eq!(updating.attempt, Some(under_way()), "{shipped:?}");
+        let restarting = tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await;
+        assert!(restarting.is_ok() && hub.restarting(), "{shipped:?}: the hub never went to restart");
+        assert_eq!(std::fs::read_to_string(&placed).unwrap(), "placed\n", "{shipped:?}: the release placed itself");
+        assert!(!dir.path().join("service/.update").exists(), "{shipped:?}: what it downloaded is gone");
+    }
 }
 
 /// Its own request was answered as it started, so a request under way is another client's.
@@ -223,7 +211,7 @@ async fn a_hub_asked_to_update_places_the_release_and_restarts() {
 #[tokio::test]
 async fn an_update_restarts_only_once_no_request_is_under_way() {
     let dir = tempfile::tempdir().unwrap();
-    let archive = archive("0.1.9", &dir.path().join("placed"));
+    let archive = archive(Shipped::Program, "0.1.9", &dir.path().join("placed"));
     let (hub, _) = found_update(dir.path(), &archive, Reply::file(archive.clone())).await;
     hub.requests.store(1, Ordering::SeqCst);
 
@@ -241,7 +229,7 @@ async fn an_update_restarts_only_once_no_request_is_under_way() {
 #[tokio::test]
 async fn a_hub_updates_once_at_a_time_to_what_it_found_whatever_it_reads_meanwhile() {
     let dir = tempfile::tempdir().unwrap();
-    let archive = archive("0.1.9", &dir.path().join("placed"));
+    let archive = archive(Shipped::Program, "0.1.9", &dir.path().join("placed"));
     let (held, release) = Reply::file(archive.clone()).held_after(1);
     let (hub, source) = found_update(dir.path(), &archive, held).await;
 
@@ -272,7 +260,7 @@ async fn a_hub_that_doesnt_read_the_feed_refuses_to_update() {
 async fn an_archive_other_than_the_feeds_is_never_placed() {
     let dir = tempfile::tempdir().unwrap();
     let placed = dir.path().join("placed");
-    let archive = archive("0.1.9", &placed);
+    let archive = archive(Shipped::Program, "0.1.9", &placed);
     let mut tampered = archive.clone();
     let middle = tampered.len() / 2;
     tampered[middle] ^= 0xff;
@@ -293,15 +281,17 @@ async fn an_archive_other_than_the_feeds_is_never_placed() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_release_whose_daemon_is_another_build_is_never_placed() {
-    let dir = tempfile::tempdir().unwrap();
-    let placed = dir.path().join("placed");
-    let archive = archive("0.1.10", &placed);
-    let (hub, _) = found_update(dir.path(), &archive, Reply::file(archive.clone())).await;
-    let mut notices = hub.subscribe_feed();
+    for &shipped in TAKEN_HERE {
+        let dir = tempfile::tempdir().unwrap();
+        let placed = dir.path().join("placed");
+        let archive = archive(shipped, "0.1.10", &placed);
+        let (hub, _) = found_update(dir.path(), &archive, Reply::file(archive.clone())).await;
+        let mut notices = hub.subscribe_feed();
 
-    hub.update_to("0.1.9".into()).await.unwrap();
+        hub.update_to("0.1.9".into()).await.unwrap();
 
-    told(&mut notices, failed).await;
-    assert!(!placed.exists());
-    assert!(!hub.restarting());
+        told(&mut notices, failed).await;
+        assert!(!placed.exists(), "{shipped:?}");
+        assert!(!hub.restarting(), "{shipped:?}");
+    }
 }

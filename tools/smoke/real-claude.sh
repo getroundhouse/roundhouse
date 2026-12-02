@@ -300,7 +300,7 @@ cli hub stop >/dev/null
 check "the agent stops with the hub" 'wait_gone "$AGENT"'
 sleep 0.5
 env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin ROUNDHOUSE_HOME="$ROUNDHOUSE_HOME" ROUNDHOUSE_WORKSPACES="$ROUNDHOUSE_WORKSPACES" \
-  "$BIN/roundhoused" hub >>"$WORK/finder-hub.log" 2>&1 &
+  "$(daemon_in "$BIN")" hub >>"$WORK/finder-hub.log" 2>&1 &
 deadline=$((SECONDS + 10))
 until cli hub status 2>/dev/null | grep -q pid || [ $SECONDS -ge $deadline ]; do sleep 0.1; done
 OUT=$(cli send "$SID" "Reply with the single word FINDER." 2>&1)

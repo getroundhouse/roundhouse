@@ -9,9 +9,10 @@
 #   tools/package/package.sh --prebuilt DIR   Package the binaries in DIR, which `tools/build.sh --package` built
 #                                             from this commit
 #   tools/package/package.sh --print-version  Print the version this commit packages as, and stop
-#   tools/package/package.sh --sign IDENTITY [--keychain PATH] [--notary-profile NAME]
-#       Sign with a Developer ID, named as `codesign -s` takes it, or `-` for ad hoc, and given a notarytool profile,
-#       notarize and staple, then check Gatekeeper takes it
+#   tools/package/package.sh --sign -         Sign ad hoc
+#   tools/package/package.sh --sign IDENTITY [--keychain PATH] --notary-profile NAME
+#       Sign with a Developer ID, named as `codesign -s` takes it, notarize with a notarytool profile and staple, then
+#       check Gatekeeper takes it
 #
 # Writes `releases/` and `Roundhouse.app`, unzipped from the portable zip. The default directory's `releases/` starts
 # empty. Another directory's keeps what's there, and a package from an earlier version gets a delta to this one.
@@ -28,9 +29,11 @@ source "$HERE/vpk.sh"
 ICONSET="$ROOT/apps/desktop/icons/working.iconset"
 # `publish.py` knows the feed and the downloads by this name.
 CHANNEL=macos-arm64
+# Apart from the one in Hub.Info.plist, which says why it can't change, so a change to one alone fails the check.
+HUB_ID=dev.getroundhouse.hub
 
 stage() {
-  local staging=$1 prebuilt=$2 bin
+  local staging=$1 prebuilt=$2 bin plist hub="$1/bins/$HUB_BUNDLE"
   if [ -z "$prebuilt" ]; then
     build_release "$staging/bins"
   else
@@ -39,46 +42,87 @@ stage() {
       cp "$prebuilt/$bin" "$staging/bins/$bin"
     done
   fi
+  mkdir -p "$hub/Contents/MacOS"
+  mv "$staging/bins/roundhoused" "$hub/Contents/MacOS/$HUB_PROGRAM"
+  cp "$HERE/Hub.Info.plist" "$hub/Contents/Info.plist"
   iconutil -c icns "$ICONSET" -o "$staging/AppIcon.icns"
   cp "$HERE/Info.plist" "$staging/Info.plist"
-  plutil -replace CFBundleShortVersionString -string "$VERSION" "$staging/Info.plist"
-  plutil -replace CFBundleVersion -string "$VERSION" "$staging/Info.plist"
+  for plist in "$staging/Info.plist" "$hub/Contents/Info.plist"; do
+    plutil -replace CFBundleShortVersionString -string "$VERSION" "$plist"
+    plutil -replace CFBundleVersion -string "$VERSION" "$plist"
+  done
   # vpk copies the icon into Resources under the name it's given.
   plutil -replace CFBundleIconFile -string AppIcon.icns "$staging/Info.plist"
+  # The daemon's own signature is for a file by itself, and vpk seals the bundle only when it signs.
+  codesign --force --sign - "$hub"
 }
 
-# vpk changes the binaries when it signs them, so this checks the bundle it made.
-check() {
-  local app=$1 signed=$2 notarized=$3 bin key value file expected
+hardened() {
+  local value
+  # Read whole before grep, which stops reading at the first match, so pipefail would count codesign's SIGPIPE.
+  value="$(codesign -d --verbose=1 "$1" 2>&1)"
+  grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' <<< "$value"
+}
+
+# Dies unless a program or a bundle is signed as vpk signs it, which the seal `stage` gives the hub's bundle isn't.
+check_signed() {
+  local file=$1 value expected
+  hardened "$file" || die "$(basename "$file") isn't signed with the hardened runtime"
+  expected="$(plutil -convert json -o - "$HERE/Roundhouse.entitlements")"
+  value="$(codesign -d --entitlements - --xml "$file" 2> /dev/null | plutil -convert json -o - - 2> /dev/null || true)"
+  [ "$value" = "$expected" ] || die "$(basename "$file") is signed with entitlements other than Roundhouse.entitlements"
+}
+
+check_versions() {
+  local plist=$1/Contents/Info.plist key value
   for key in CFBundleShortVersionString CFBundleVersion; do
-    value="$(plutil -extract "$key" raw "$app/Contents/Info.plist")"
-    [ "$value" = "$VERSION" ] || die "the bundle's $key is $value, not $VERSION"
+    value="$(plutil -extract "$key" raw "$plist")"
+    [ "$value" = "$VERSION" ] || die "the $key of $(basename "$1") is $value, not $VERSION"
   done
-  for bin in "${BINARIES[@]}" "$NOW_PLAYING"; do
-    value="$(lipo -archs "$app/Contents/MacOS/$bin")"
-    [ "$value" = arm64 ] || die "$bin is built for $value, not arm64"
+}
+
+check_arm64() {
+  local value
+  value="$(lipo -archs "$1")"
+  [ "$value" = arm64 ] || die "$(basename "$1") is built for $value, not arm64"
+}
+
+# The daemon's bundle, in the app or out of the hub's archive.
+check_hub_bundle() {
+  local hub=$1 signed=$2 program="$1/Contents/MacOS/$HUB_PROGRAM" value
+  check_versions "$hub"
+  check_arm64 "$program"
+  # Before its program runs, since macOS tells whoever is at the screen that a bundle it won't run is damaged.
+  codesign --verify --strict "$hub" || die "$HUB_BUNDLE isn't as it was sealed"
+  value="$(codesign -d --verbose=1 "$hub" 2>&1)"
+  grep -qx "Identifier=$HUB_ID" <<< "$value" \
+    || die "$HUB_BUNDLE isn't sealed as $HUB_ID: $(grep '^Identifier=' <<< "$value")"
+  value="$("$program" --version)" || die "the program of $HUB_BUNDLE didn't run"
+  [ "$value" = "roundhoused $BUILD" ] || die "the daemon says it's \"$value\", not $BUILD"
+  [ "$signed" = yes ] || return 0
+  check_signed "$hub"
+}
+
+# vpk changes the binaries when it signs them, so this checks the app it made.
+check() {
+  local app=$1 signed=$2 notarized=$3 bins=$1/Contents/MacOS file value
+  check_versions "$app"
+  [ ! -e "$bins/roundhoused" ] || die "the app holds roundhoused beside $HUB_BUNDLE, which holds it too"
+  for file in roundhouse-desktop roundhouse "$NOW_PLAYING"; do
+    check_arm64 "$bins/$file"
   done
+  value="$("$bins/roundhouse" --version)"
+  [ "$value" = "roundhouse $BUILD" ] || die "roundhouse says it's \"$value\", not $BUILD"
   # The app has no --version, since it opens a window, so its build is looked for in the binary.
-  for bin in roundhoused roundhouse; do
-    value="$("$app/Contents/MacOS/$bin" --version)"
-    [ "$value" = "$bin $BUILD" ] || die "$bin says it's \"$value\", not $BUILD"
-  done
-  grep -qaF "$BUILD" "$app/Contents/MacOS/roundhouse-desktop" || die "roundhouse-desktop doesn't hold its build, $BUILD"
+  grep -qaF "$BUILD" "$bins/roundhouse-desktop" || die "roundhouse-desktop doesn't hold its build, $BUILD"
+  check_hub_bundle "$bins/$HUB_BUNDLE" "$signed"
   [ "$signed" = yes ] || return 0
   codesign --verify --deep --strict "$app"
-  expected="$(plutil -convert json -o - "$HERE/Roundhouse.entitlements")"
-  for file in "${BINARIES[@]/#/$app/Contents/MacOS/}" "$app/Contents/MacOS/UpdateMac"; do
-    # Read whole before grep, which stops reading at the first match, so pipefail would count codesign's SIGPIPE.
-    value="$(codesign -d --verbose=1 "$file" 2>&1)"
-    grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' <<< "$value" \
-      || die "$(basename "$file") isn't signed with the hardened runtime"
-    value="$(codesign -d --entitlements - --xml "$file" 2> /dev/null | plutil -convert json -o - - 2> /dev/null || true)"
-    [ "$value" = "$expected" ] || die "$(basename "$file") is signed with entitlements other than Roundhouse.entitlements"
+  for file in roundhouse-desktop roundhouse UpdateMac; do
+    check_signed "$bins/$file"
   done
   # A library only the linker signed has no hardened runtime, and notarization would refuse it.
-  value="$(codesign -d --verbose=1 "$app/Contents/MacOS/$NOW_PLAYING" 2>&1)"
-  grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' <<< "$value" \
-    || die "$NOW_PLAYING isn't signed with the rest of the bundle"
+  hardened "$bins/$NOW_PLAYING" || die "$NOW_PLAYING isn't signed with the rest of the app"
   [ "$notarized" = yes ] || return 0
   # The `origin=` line names whose certificate it is, so it's left out.
   value="$(spctl --assess --type execute -vv "$app" 2>&1)" \
@@ -88,18 +132,47 @@ check() {
   xcrun stapler validate "$app" > /dev/null || die "the app has no notarization ticket stapled to it"
 }
 
-# Notarizing the app notarizes each binary in it, so each stays notarized out of the bundle.
+# Dies unless the archive holds only what the hub's updater takes: nothing it refuses, and no `._` file, which it would
+# unpack into the bundle.
+check_hub_entries() {
+  local archive=$1 held file
+  # With `mac-ext` on, as it is on a Mac, tar lists no `._` file.
+  held="$(tar --options '!mac-ext' -tzf "$archive")"
+  ! grep -qE '(^|/)\._' <<< "$held" \
+    || die "$(basename "$archive") holds a file of extended attributes: $(grep -E '(^|/)\._' <<< "$held")"
+  ! grep -qvE "^(roundhouse\$|$HUB_BUNDLE/)" <<< "$held" || die "$(basename "$archive") holds more than the hub: $held"
+  held="$(tar --options '!mac-ext' -tvzf "$archive")"
+  ! grep -qv '^[d-]' <<< "$held" || die "$(basename "$archive") holds something other than files and folders: $held"
+  for file in roundhouse "$HUB_BUNDLE/Contents/MacOS/$HUB_PROGRAM"; do
+    grep -qE "^-rwxr-xr-x .* $file\$" <<< "$held" || die "$(basename "$archive") doesn't hold $file, executable"
+  done
+}
+
+# The hub's archive for a Mac: the daemon's bundle and the command line, as the app holds them.
+mac_hub_archive() {
+  local bins=$1 archive=$2
+  # Without this, macOS's tar adds a `._` file for each file and folder that has extended attributes, and a bundle with
+  # one in it isn't as it was sealed.
+  COPYFILE_DISABLE=1 tar -czf "$archive" -C "$bins" "$HUB_BUNDLE" roundhouse
+  check_hub_entries "$archive"
+}
+
+# Nothing notarizes the archive's files but notarizing the app, which holds the same ones.
 check_hub() {
-  local archive=$1 app=$2 signed=$3 notarized=$4 unpacked=$staging/hub bin
+  local archive=$1 app=$2 signed=$3 notarized=$4 unpacked=$staging/hub file
   mkdir "$unpacked"
   tar -xzf "$archive" -C "$unpacked"
-  for bin in roundhoused roundhouse; do
-    cmp -s "$unpacked/$bin" "$app/Contents/MacOS/$bin" || die "$bin in $(basename "$archive") isn't the bundle's"
-    [ "$signed" = yes ] || continue
-    codesign --verify --strict "$unpacked/$bin" || die "$bin out of the bundle isn't signed"
-    [ "$notarized" = yes ] || continue
-    codesign --verify --strict -R=notarized --check-notarization "$unpacked/$bin" \
-      || die "$bin out of the bundle isn't notarized"
+  for file in "$HUB_BUNDLE" roundhouse; do
+    diff -r "$unpacked/$file" "$app/Contents/MacOS/$file" > /dev/null \
+      || die "$file in $(basename "$archive") isn't the app's"
+  done
+  check_hub_bundle "$unpacked/$HUB_BUNDLE" "$signed"
+  [ "$signed" = yes ] || return 0
+  codesign --verify --strict "$unpacked/roundhouse" || die "roundhouse out of the app isn't signed"
+  [ "$notarized" = yes ] || return 0
+  for file in "$HUB_BUNDLE" roundhouse; do
+    codesign --verify --strict -R=notarized --check-notarization "$unpacked/$file" \
+      || die "$file out of the app isn't notarized"
   done
 }
 
@@ -131,7 +204,7 @@ package() {
   signed="$([ -n "$sign" ] && echo yes || echo no)" notarized="$([ -n "$notary" ] && echo yes || echo no)"
   check "$out/Roundhouse.app" "$signed" "$notarized"
   hub="$out/releases/$(hub_archive_name "$CHANNEL")"
-  hub_archive "$out/Roundhouse.app/Contents/MacOS" "$hub"
+  mac_hub_archive "$out/Roundhouse.app/Contents/MacOS" "$hub"
   check_hub "$hub" "$out/Roundhouse.app" "$signed" "$notarized"
   echo "Packaged $VERSION, build $BUILD:"
   echo "  $out/Roundhouse.app"
@@ -160,6 +233,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$sign" ] || [ -z "$keychain$notary" ] || die "--keychain and --notary-profile are for signing, so they need --sign"
+# `check` runs the hub's bundle, and a Mac won't run one signed with a Developer ID until it's notarized. It tells whoever
+# is at its screen so.
+[ -z "$sign" ] || [ "$sign" = - ] || [ -n "$notary" ] || die "--sign with a Developer ID needs --notary-profile too"
 # A dirty build's stamp is when it was built, which this run couldn't know.
 [ -z "$prebuilt" ] || [ "$allow_dirty" = no ] || die "--prebuilt is for a clean commit's binaries, not --allow-dirty"
 if [ -z "$out" ]; then

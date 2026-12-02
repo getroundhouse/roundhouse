@@ -1,6 +1,6 @@
 # A hub that a client starts runs from a copy of the daemon outside the app's install directory
 
-**Status:** Decided.
+**Status:** Decided. On a Mac, the copy is of [the bundle the daemon ships in](hub-bundle-on-a-mac.md).
 **First recorded:** 2026-11-09, in #215. The copy's name was added on 2026-11-13, in #981.
 
 When a client starts a hub, it copies the daemon out of the app's install directory, once for each build, and starts the hub from the copy. The copy is named `Roundhouse Hub`, which is what `ps`, Activity Monitor and 1Password's prompt to use an SSH key then call the hub.

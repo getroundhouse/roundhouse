@@ -4,7 +4,10 @@ mod looking;
 mod placing;
 mod reading;
 #[cfg(test)]
+mod release_archive;
+#[cfg(test)]
 mod tests;
+mod unpacking;
 mod updating;
 
 pub(crate) use looking::Updates;

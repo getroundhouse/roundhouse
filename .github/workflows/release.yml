@@ -249,6 +249,15 @@ jobs:
       - name: Remove the signing keychain
         if: always()
         run: security delete-keychain "$KEYCHAIN" 2> /dev/null || true
+      # Before the feed is signed, so a hub this Mac won't run stops the release rather than reaching installed apps.
+      # build-macos starts one only from a package signed ad hoc.
+      - name: Run the notarized CLI and a hub from the package
+        if: steps.feed.outputs.state == 'new'
+        timeout-minutes: 5
+        run: tools/package/smoke.sh "$PACKAGE/Roundhouse.app/Contents/MacOS" "$VERSION" "$RUNNER_TEMP/smoke"
+      - name: Show the hub's log
+        if: always()
+        run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
 
       - name: Sign the new feed
         if: steps.feed.outputs.state == 'new'

@@ -35,6 +35,12 @@ impl DaemonFiles {
         Self::Bundle(dir.join(bundle_name()))
     }
 
+    /// What a release for this platform calls the daemon it ships: the bundle on a Mac, and the plain program anywhere
+    /// else.
+    pub fn shipped_name() -> String {
+        if cfg!(target_os = "macos") { bundle_name() } else { daemon_file() }
+    }
+
     pub fn whole(&self) -> &Path {
         match self {
             Self::Program(path) | Self::Bundle(path) => path,
@@ -172,6 +178,7 @@ mod tests {
 
         assert_eq!(with_a_bundle, if cfg!(target_os = "macos") { bundle.clone() } else { plain.clone() });
         assert_eq!(without, plain);
+        assert_eq!(with_a_bundle.whole().file_name().unwrap(), DaemonFiles::shipped_name().as_str());
     }
 
     /// So what removes a build's copy looks for its program where the copy was put.
