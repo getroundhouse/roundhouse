@@ -132,9 +132,10 @@ fn an_agent_calls_a_server_the_person_added_with_their_key_which_neither_it_nor_
     assert_eq!(file.parent(), Some(stack.path("home/tool-servers").as_path()));
 }
 
-/// Its worker is set the rest while it runs, and the agent that was given the server is told why its calls fail.
+/// A Claude agent is given the hub's servers without it, so its calls fail as they do for any server it doesn't have.
+/// What its worker tells an agent that still has it is the worker's proxy's tests'.
 #[test]
-fn an_agent_that_has_a_server_the_person_removes_is_told_it_cant_be_used() {
+fn an_agent_that_has_a_server_the_person_removes_no_longer_has_it() {
     let (url, _) = stand_in();
     let stack = Stack::start();
     let client = stack.client();
@@ -150,7 +151,7 @@ fn an_agent_that_has_a_server_the_person_removes_is_told_it_cant_be_used() {
         answered = calls::run(&client, &chat.id, CALL, turn);
         answered.iter().any(|(_, is_error)| *is_error)
     });
-    assert!(answered[0].0.contains("Roundhouse can't use this MCP server now"), "{answered:?}");
+    assert_eq!(answered, [("no such MCP server was given".to_string(), true)]);
 }
 
 fn new(stand_in: &ToolServerStandIn) -> ToolSignInTo {

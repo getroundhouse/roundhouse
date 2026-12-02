@@ -29,6 +29,7 @@ pub(super) async fn apply(process: &ClaudeProcess, control: &Control) -> Result<
         | Control::StopTask { .. }
         | Control::ReadTaskOutput { .. }
         | Control::SignInToServer { .. }
+        | Control::SetToolServers { .. }
         | Control::SetGoal { .. }
         | Control::PauseGoal
         | Control::ClearGoal

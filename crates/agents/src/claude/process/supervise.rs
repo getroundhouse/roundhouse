@@ -26,7 +26,7 @@ pub(super) async fn supervise(
     bin: PathBuf,
     spec: AgentSpec,
     mode: ApprovalMode,
-    options: AgentOptions,
+    mut options: AgentOptions,
     files: RunFiles,
     mut recovery: super::recovery::Recovery,
     mut child: Child,
@@ -58,11 +58,7 @@ pub(super) async fn supervise(
             break (status, stderr_tail);
         }
         let Some(resume) = recovery.correct(&stderr_tail, &output).await else { break (status, stderr_tail) };
-        shared.held_output.lock().clear();
-        shared.pending_controls.lock().clear();
-        *shared.tool_servers.lock() = ToolServers::default();
-        shared.context.lock().relaunched();
-        shared.usage.lock().relaunched();
+        forget_the_launch(&shared, &mut options);
         if let Some(tap) = &shared.tap {
             let (code, signal) = status.as_ref().map_or((None, None), |s| (s.code(), signal_of(*s)));
             tap.exited(code, signal, false);
@@ -101,6 +97,18 @@ pub(super) async fn supervise(
     };
 
     finish(&shared, files, &output, status, stderr_tail).await;
+}
+
+/// What the launch it replaces said, and what it was given since, which the next launches with.
+fn forget_the_launch(shared: &Shared, options: &mut AgentOptions) {
+    shared.held_output.lock().clear();
+    shared.pending_controls.lock().clear();
+    *shared.tool_servers.lock() = ToolServers::default();
+    if let (Some(tools), Some(hubs)) = (&mut options.tools, shared.given.lock().relaunched()) {
+        tools.hubs = hubs;
+    }
+    shared.context.lock().relaunched();
+    shared.usage.lock().relaunched();
 }
 
 async fn replay(

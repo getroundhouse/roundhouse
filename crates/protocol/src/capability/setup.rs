@@ -22,6 +22,9 @@ area! { "the agent's setup";
     /// A tool server the agent is connected to can be connected to again, and its tools listed again. It ends the calls
     /// to it that are running, and one that fails is lost until it's connected to again.
     ToolServerReload => tool_server_reload: Claimed,
+    /// The agent can be given the hub's tool servers again as it runs, with any added or removed since, when
+    /// [`ToolServerChanges::taken`] says. Its report of them follows.
+    ToolServerChanges => tool_server_changes: ToolServerChanges,
     /// A tool server can be signed in to from a client: the page to open comes as the server's request, and the
     /// server's state says once it's done.
     ToolServerSignIn => tool_server_sign_in: Claimed,
@@ -29,6 +32,25 @@ area! { "the agent's setup";
     Hooks => hooks: Claimed,
     /// A one-off call answers a prompt with the reply alone, on a cheap model, with no tools, instructions or hooks.
     OneOff => one_off: Claimed,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToolServerChanges {
+    pub taken: Taken,
+}
+
+/// When an agent can be given a changed list of tool servers without stopping anything it does.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Taken {
+    /// Mid-turn too, as a call to another server goes on.
+    AtOnce,
+    /// Once its turn has ended, since taking it would end the turn. Its background work goes on.
+    BetweenTurns,
+    /// Once its turn has ended and nothing runs in the background, since taking it would end either.
+    WhenIdle,
+    #[serde(other)]
+    Unknown,
 }
 
 ids!(

@@ -206,7 +206,7 @@ The MCP servers the hub has of its own, each signed in to, with a key or with ne
 
 ![Adding an MCP server with a key](../../spec/screens/settings-mcp-key.png)
 
-An agent has the server from its next start, so one already running goes on without it.
+A Claude agent that's running has the server at once, even while it works. Codex and Antigravity have it from their next start.
 
 In `Authorization`, a key on its own is sent as `Bearer` and the key. One that names its scheme, such as `Basic`, is sent as it is, and so is a key in any other header.
 
@@ -289,7 +289,7 @@ A running agent that couldn't connect to the server tries again once you've save
 
 ### Remove
 
-**Remove,** in the row's **…** menu, has the hub forget the server with its sign-in or its key, and asks first. An agent already running can't use the server's tools from then on: each call fails, and says Roundhouse can't use the server now. It revokes neither: a key still works wherever else you've kept it, and the service may go on listing Roundhouse until you take it off there.
+**Remove,** in the row's **…** menu, has the hub forget the server with its sign-in or its key, and asks first. A Claude agent that's running loses the server at once. Until Codex and Antigravity do, each call fails, and says Roundhouse can't use the server now. It revokes neither: a key still works wherever else you've kept it, and the service may go on listing Roundhouse until you take it off there.
 
 ![An MCP server's menu, with Sign in again, Edit and Remove](../../spec/screens/settings-mcp-menu.png)
 

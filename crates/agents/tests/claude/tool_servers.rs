@@ -1,7 +1,9 @@
 #![cfg(test)]
 
 use agents::claude::spawn_at;
-use agents::{AgentOptions, AgentOutput};
+use agents::{AgentOptions, AgentOutput, HubToolServer, ToolServers};
+use protocol::worker::ToolsToken;
+use serde_json::{Value, json};
 use std::time::Duration;
 
 use protocol::capability::setup::{ServerState, ToolServerState};
@@ -95,4 +97,73 @@ async fn servers_said(output: &mut mpsc::Receiver<AgentOutput>) -> Vec<ToolServe
         }
     };
     timeout(Duration::from_secs(20), said).await.expect("a report")
+}
+
+/// A CLI that lists Linear, writes each set it's given to `asked`, and answers two, as the CLI does once it has tried
+/// what each adds.
+fn answering_two_sets(first: &str, second: &str) -> String {
+    let init = r#"{"type":"system","subtype":"init","session_id":"s","tools":["mcp__Linear__find"],"mcp_servers":[{"name":"Linear","status":"connected"}]}"#;
+    let answer = |id: &str, response: &str| {
+        format!(
+            r#"printf '{{"type":"control_response","response":{{"subtype":"success","request_id":"%s","response":{response}}}}}\n' "${id}""#
+        )
+    };
+    format!(
+        r#"printf '%s\n' '{init}'
+asked=0
+while read -r line; do
+  case "$line" in *mcp_set_servers*)
+    asked=$((asked + 1)); printf '%s\n' "$line" >> asked
+    id=$(printf '%s' "$line" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+    if [ "$asked" = 2 ]; then break; fi
+    first=$id;;
+  esac
+done
+{first}
+{second}"#,
+        first = answer("first", first),
+        second = answer("id", second),
+    )
+}
+
+/// A set replaces only the servers earlier sets named, so one the CLI was launched with is named once, and left out of
+/// the next, to go. What the CLI answers says how each it added came out.
+#[tokio::test]
+async fn the_hubs_servers_are_given_as_a_set_and_one_it_was_launched_with_goes_with_the_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, mut rx) = mpsc::channel(16);
+    let body = answering_two_sets(
+        r#"{"added":["Sentry","Linear"],"removed":[],"errors":{}}"#,
+        r#"{"added":[],"removed":["Linear"],"errors":{}}"#,
+    );
+    let hub = |id: &str, name: &str| HubToolServer {
+        id: id.into(),
+        name: name.into(),
+        url: format!("http://127.0.0.1:1/{id}"),
+    };
+    let tools = ToolServers {
+        tools_url: "http://127.0.0.1:1/tools".into(),
+        hubs: vec![hub("t-1", "Linear")],
+        token: ToolsToken::new("the-token"),
+        config: dir.path().join("mcp.json"),
+    };
+    let options = AgentOptions { tools: Some(tools), ..AgentOptions::default() };
+    let agent = spawn_at(script(dir.path(), &body), spec(dir.path()), tx, options).await.unwrap();
+
+    servers_said(&mut rx).await;
+    agent.set_tool_servers(vec![hub("t-2", "Sentry")]).await.unwrap();
+    let seen = until_exit(&mut rx).await;
+
+    let asked = std::fs::read_to_string(dir.path().join("asked")).unwrap();
+    let asked: Vec<Value> = asked.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    let server = |id: &str| json!({"type": "http", "url": format!("http://127.0.0.1:1/{id}"), "headers": {"Authorization": "Bearer the-token"}});
+    let sets: Vec<&Value> = asked.iter().map(|asked| &asked["request"]["servers"]).collect();
+    assert_eq!(sets, [&json!({"Sentry": server("t-2"), "Linear": server("t-1")}), &json!({"Sentry": server("t-2")})]);
+    let states = |servers: Vec<ToolServerState>| -> Vec<(String, ServerState)> {
+        servers.into_iter().map(|server| (server.name.to_string(), server.state)).collect()
+    };
+    let reported: Vec<_> = seen.into_iter().filter_map(servers_of).map(states).collect();
+    let sentry = |state| vec![("Sentry".to_owned(), state)];
+    let came_out = [sentry(ServerState::Starting), sentry(ServerState::Connected), sentry(ServerState::Connected)];
+    assert_eq!(reported, came_out);
 }

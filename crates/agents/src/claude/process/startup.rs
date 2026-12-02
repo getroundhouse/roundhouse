@@ -48,6 +48,7 @@ pub(super) async fn begin(
         waiting: Mutex::new(HashMap::new()),
         pending_controls: Mutex::new(HashMap::new()),
         tool_servers: Mutex::default(),
+        given: Mutex::new(super::given::Given::launched_with(options.tools.as_ref())),
         context: Mutex::new(ContextWatch::default()),
         usage: Mutex::new(UsageWatch::default()),
         entering_plan: AtomicBool::new(false),

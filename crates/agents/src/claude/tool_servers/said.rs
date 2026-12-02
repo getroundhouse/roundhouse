@@ -10,11 +10,13 @@ use serde_json::Value;
 
 use super::super::normalize::value_of;
 
-/// The servers being connected to again are by the id of the request that asked.
+/// The servers being connected to again are by the id of the request that asked, as are the sets being given.
 #[derive(Default)]
 pub(in crate::claude) struct ToolServers {
     last: Vec<ToolServerState>,
     reconnecting: HashMap<String, ServerName>,
+    /// With the servers each set adds.
+    setting: HashMap<String, Vec<ServerName>>,
 }
 
 impl ToolServers {
@@ -30,15 +32,57 @@ impl ToolServers {
         report
     }
 
+    /// Reports each server `added` starting, and leaves out each `gone`, as the sets asked by `asked` give them.
+    pub(in crate::claude) fn setting(&mut self, asked: &[String], added: &[ServerName], gone: &[ServerName]) -> Report {
+        self.setting.extend(asked.iter().map(|request_id| (request_id.clone(), added.to_vec())));
+        self.last.retain(|server| !gone.contains(&server.name));
+        for name in added {
+            if !self.last.iter().any(|server| server.name == *name) {
+                self.last.push(starting(name.clone()));
+            }
+        }
+        Report::ToolServers { servers: self.last.clone() }
+    }
+
     pub(in crate::claude) fn unasked(&mut self, request_id: &str) {
         self.reconnecting.remove(request_id);
+        self.setting.remove(request_id);
     }
 
     /// How many tools the server gives isn't known until the next `init` lists them. Why it failed isn't kept, since no
     /// `init` says it, and the CLI's words for it can hold what a server said.
-    pub(in crate::claude) fn answered(&mut self, request_id: &str, connected: bool) -> Option<Report> {
+    pub(in crate::claude) fn answered(&mut self, request_id: &str, answer: &Result<Value, String>) -> Option<Report> {
+        if let Some(added) = self.setting.remove(request_id) {
+            return Some(self.set(&added, answer));
+        }
         let name = self.reconnecting.remove(request_id)?;
-        self.came_to(name, if connected { ServerState::Connected } else { ServerState::Failed })
+        self.came_to(name, if answer.is_ok() { ServerState::Connected } else { ServerState::Failed })
+    }
+
+    /// A set is answered once the CLI has tried each server it adds: `added` names each, and `errors` has why one
+    /// couldn't be connected to. One the set named that it had already is in neither, and is left as it is.
+    fn set(&mut self, added: &[ServerName], answer: &Result<Value, String>) -> Report {
+        let names = |of: &Value| -> Vec<ServerName> {
+            of.as_array().into_iter().flatten().filter_map(Value::as_str).map(ServerName::from).collect()
+        };
+        match answer {
+            Ok(answer) => {
+                let failed: Vec<ServerName> =
+                    answer["errors"].as_object().into_iter().flatten().map(|(name, _)| name.as_str().into()).collect();
+                for name in names(&answer["added"]) {
+                    let state = if failed.contains(&name) { ServerState::Failed } else { ServerState::Connected };
+                    self.came_to(name, state);
+                }
+                let removed = names(&answer["removed"]);
+                self.last.retain(|server| !removed.contains(&server.name));
+            }
+            Err(_) => {
+                for name in added {
+                    self.came_to(name.clone(), ServerState::Failed);
+                }
+            }
+        }
+        Report::ToolServers { servers: self.last.clone() }
     }
 
     /// `None` for a server the CLI never listed.
@@ -49,6 +93,10 @@ impl ToolServers {
         }
         Some(Report::ToolServers { servers: self.last.clone() })
     }
+}
+
+fn starting(name: ServerName) -> ToolServerState {
+    ToolServerState { name, hubs: None, state: ServerState::Starting, error: None, tools: None, connects_again: None }
 }
 
 /// `None` unless `body` is an `init` that lists them.
@@ -209,9 +257,10 @@ mod tests {
         let mut servers = ToolServers::default();
         servers.listed(vec![is("docs", ServerState::Connected, Some(2)), is("linear", ServerState::Failed, None)]);
         let asked = servers.reconnecting("r".into(), server.into());
-        assert_eq!(servers.answered("another", connected), None, "an answer to something else");
-        let answered = servers.answered("r", connected);
-        assert_eq!(servers.answered("r", connected), None, "only once");
+        let answer = if connected { Ok(Value::Null) } else { Err("Sign in to it in Settings.".into()) };
+        assert_eq!(servers.answered("another", &answer), None, "an answer to something else");
+        let answered = servers.answered("r", &answer);
+        assert_eq!(servers.answered("r", &answer), None, "only once");
         [asked, answered].map(|report| {
             let Report::ToolServers { servers } = report? else { panic!("another report") };
             Some(servers)
@@ -236,7 +285,7 @@ mod tests {
         let mut servers = ToolServers::default();
         servers.listed(vec![is("docs", ServerState::Connected, Some(14))]);
         servers.reconnecting("r".into(), "docs".into());
-        servers.answered("r", true);
+        servers.answered("r", &Ok(Value::Null));
         assert_eq!(servers.last, [is("docs", ServerState::Connected, None)]);
 
         servers.listed(vec![is("docs", ServerState::Connected, Some(0))]);
@@ -244,7 +293,7 @@ mod tests {
         assert_eq!(servers.last, [is("docs", ServerState::Connected, Some(0))]);
         servers.reconnecting("again".into(), "docs".into());
         servers.listed(vec![is("docs", ServerState::Connected, Some(3))]);
-        servers.answered("again", true);
+        servers.answered("again", &Ok(Value::Null));
         assert_eq!(servers.last, [is("docs", ServerState::Connected, Some(3))]);
     }
 
@@ -252,5 +301,41 @@ mod tests {
     fn an_init_that_lists_none_says_there_are_none_and_one_with_no_list_says_nothing() {
         assert_eq!(reported(&init(&json!([]), &[])), Some(Vec::new()));
         assert_eq!(reported(&json!({"type": "system", "subtype": "init", "session_id": "c"})), None);
+    }
+
+    /// The CLI answers once it has tried each server it adds, and one it couldn't connect to is in `errors`.
+    #[test]
+    fn a_set_reports_what_it_adds_starting_and_then_how_each_came_out() {
+        let mut servers = ToolServers::default();
+        servers.listed(vec![
+            is("Linear", ServerState::Connected, Some(3)),
+            is("browser", ServerState::Connected, Some(2)),
+        ]);
+        let (asked, added) = (["set".to_owned()], ["Sentry".into(), "Runbooks".into()]);
+
+        let Report::ToolServers { servers: starting } = servers.setting(&asked, &added, &["Linear".into()]) else {
+            panic!()
+        };
+        let errors = json!({"Runbooks": "ECONNREFUSED: Unable to connect. Is the computer able to access the url?"});
+        let answer = Ok(json!({"added": ["Sentry", "Runbooks"], "removed": [], "errors": errors}));
+        let Some(Report::ToolServers { servers: answered }) = servers.answered("set", &answer) else { panic!() };
+
+        let browser = is("browser", ServerState::Connected, Some(2));
+        let starting_too =
+            [browser.clone(), is("Sentry", ServerState::Starting, None), is("Runbooks", ServerState::Starting, None)];
+        assert_eq!(starting, starting_too);
+        let came_out = [browser, is("Sentry", ServerState::Connected, None), is("Runbooks", ServerState::Failed, None)];
+        assert_eq!(answered, came_out);
+        assert_eq!(servers.answered("set", &answer), None, "answered once");
+    }
+
+    #[test]
+    fn a_set_the_cli_refused_leaves_what_it_adds_failed() {
+        let mut servers = ToolServers::default();
+        servers.setting(&["set".to_owned()], &["Sentry".into()], &[]);
+
+        let Some(Report::ToolServers { servers }) = servers.answered("set", &Err("no".into())) else { panic!() };
+
+        assert_eq!(servers, [is("Sentry", ServerState::Failed, None)]);
     }
 }

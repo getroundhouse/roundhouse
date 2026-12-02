@@ -50,6 +50,7 @@ impl AgentProcess for CodexProcess {
             | Control::StopTask { .. }
             | Control::ReadTaskOutput { .. }
             | Control::SignInToServer { .. }
+            | Control::SetToolServers { .. }
             | Control::SetGoal { .. }
             | Control::PauseGoal
             | Control::ClearGoal
