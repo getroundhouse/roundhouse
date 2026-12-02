@@ -7,7 +7,7 @@ use protocol::client::{
 use protocol::fixtures;
 use protocol::frame;
 use protocol::model::{
-    AgentKind, AnswerSoFar, DecisionDraft, DraftToKeep, ModelName, NewWorkspaceDraftToKeep, Place, Seq, SoFar,
+    AgentKind, AnswerSoFar, DecisionDraft, DraftToKeep, ModelName, NewWorkspaceDraftToKeep, Place, RunId, Seq, SoFar,
     UseChoice,
 };
 use protocol::prompt::Prompt;
@@ -75,26 +75,38 @@ fn every_request_about_a_session_keeps_its_form() {
 }
 
 #[test]
-fn moving_a_chat_to_an_account_keeps_its_form() {
+fn moving_a_chat_to_an_account_and_restarting_its_agent_keep_their_form() {
     let moving = sessions::SessionAssignAccount { id: "s".into(), account: "claude-1".into(), force: true };
+    let restarting = sessions::SessionRestartAgent { id: "s".into(), run: RunId::new(4), force: true };
 
     asked(
         ClientRequest::SessionAssignAccount(moving),
         r#"{"method":"session_assign_account","id":"s","account":"claude-1","force":true}"#,
     );
+    asked(
+        ClientRequest::SessionRestartAgent(restarting),
+        r#"{"method":"session_restart_agent","id":"s","run":4,"force":true}"#,
+    );
 }
 
-/// A move that leaves `force` out isn't forced, so a client that never stops an agent at work can leave it out.
+/// A move or a restart that leaves `force` out isn't forced, so a client that never stops an agent at work can leave
+/// it out.
 #[test]
-fn moving_a_chat_without_saying_to_force_it_doesnt_and_without_saying_where_is_refused() {
+fn stopping_an_agent_unforced_unless_told_and_refused_without_saying_where_or_which_run() {
     let line = br#"{"id":7,"request":{"method":"session_assign_account","id":"s","account":"claude-1"}}"#;
     let nowhere = br#"{"id":7,"request":{"method":"session_assign_account","id":"s"}}"#;
+    let restart = br#"{"id":7,"request":{"method":"session_restart_agent","id":"s","run":4}}"#;
+    let no_run = br#"{"id":7,"request":{"method":"session_restart_agent","id":"s"}}"#;
 
-    let frame: protocol::client::ClientFrame = frame::decode(line).unwrap();
+    let moving: protocol::client::ClientFrame = frame::decode(line).unwrap();
+    let restarting: protocol::client::ClientFrame = frame::decode(restart).unwrap();
 
-    let ClientRequest::SessionAssignAccount(moved) = frame.request else { panic!("{:?}", frame.request) };
+    let ClientRequest::SessionAssignAccount(moved) = moving.request else { panic!("{:?}", moving.request) };
     assert!(!moved.force);
     assert!(frame::decode::<protocol::client::ClientFrame>(nowhere).is_err());
+    let ClientRequest::SessionRestartAgent(restarted) = restarting.request else { panic!("{:?}", restarting.request) };
+    assert!(!restarted.force);
+    assert!(frame::decode::<protocol::client::ClientFrame>(no_run).is_err());
 }
 
 #[test]

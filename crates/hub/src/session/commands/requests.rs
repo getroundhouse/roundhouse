@@ -340,7 +340,7 @@ impl LiveSession {
         self.handle_stop_now().await
     }
 
-    fn worker_unreachable(&self) -> bool {
+    pub(super) fn worker_unreachable(&self) -> bool {
         self.hub().is_ok_and(|hub| hub.is_disconnected(&self.workspace_id))
     }
 

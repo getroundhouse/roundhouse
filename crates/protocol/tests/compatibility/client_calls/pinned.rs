@@ -43,7 +43,7 @@ pinned! {
         SessionCreate(_), SessionEnsure(_), SessionList(_), SessionGet(_), SessionConfigure(_), SessionClose(_),
         SessionReopen(_), SessionMarkRead(_), SessionMarkUnread(_), SessionConversationStart(_),
         SessionConversationEnd(_), SessionRename(_),
-        SessionCallOffWait(_), SessionAssignAccount(_), SessionRead(_), SessionPromptList(_), SessionCompactionList(_),
+        SessionCallOffWait(_), SessionAssignAccount(_), SessionRestartAgent(_), SessionRead(_), SessionPromptList(_), SessionCompactionList(_),
         SessionFind(_), SessionReadPlaces(_), SessionPrompt(_), SessionQueue(_), SessionChangeQueued(_), SessionUnqueue(_),
         SessionSendQueued(_), SessionDecide(_), SessionCancel(_), SessionCompact(_), SessionReloadToolServer(_), AttachmentAdd(_),
         AttachmentRead(_), AttachmentReadRange(_), AttachmentRemove(_), SessionDraft(_), SessionDecisionDraft(_), NewWorkspaceDraftKeep(_),

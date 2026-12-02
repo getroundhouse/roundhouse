@@ -8,9 +8,10 @@
 use std::sync::Arc;
 
 use protocol::capability::approvals::Decision;
+use protocol::client::ApiError;
 use protocol::event::EventBody;
 use protocol::model::{ApprovalId, RunId, Seq};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tracing::{error, warn};
 
 use super::super::{LiveSession, Origin, Stopping};
@@ -23,6 +24,8 @@ pub(in super::super) enum Outgoing {
     Deliver { seq: Seq },
     /// Starts the agent, if it's waiting on nothing but a wait, as [`LiveSession::handle_wake_agent`] says.
     WakeAgent,
+    /// Starts the agent a restart stopped, as [`LiveSession::start_again`] says.
+    StartAgain(oneshot::Sender<Result<(), ApiError>>),
     /// Tells the run how the person talks with the agent, if that changed.
     TellTheMode,
     /// Asks the run to connect again to each tool server that's due.
@@ -35,7 +38,7 @@ pub(in super::super) enum Outgoing {
     PendingStop,
     /// Resolves once everything handed on before it has been carried out, for a test to look at what that did.
     #[cfg(test)]
-    Flush(tokio::sync::oneshot::Sender<()>),
+    Flush(oneshot::Sender<()>),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -59,6 +62,7 @@ pub(crate) async fn run_delivery(session: Arc<LiveSession>, mut outgoing: mpsc::
             match next {
                 Outgoing::Deliver { seq } => session.deliver_recorded(seq).await,
                 Outgoing::WakeAgent => session.handle_wake_agent().await,
+                Outgoing::StartAgain(started) => drop(started.send(session.start_again().await)),
                 Outgoing::TellTheMode => session.tell_the_mode().await,
                 Outgoing::ReconnectToolServers => session.reconnect_tool_servers().await,
                 Outgoing::AfterTheTurn => {
@@ -112,7 +116,7 @@ impl LiveSession {
 
     #[cfg(test)]
     pub(crate) async fn delivered(&self) {
-        let (done, delivered) = tokio::sync::oneshot::channel();
+        let (done, delivered) = oneshot::channel();
         self.hand_over(Outgoing::Flush(done));
         let _ = delivered.await;
     }
@@ -241,14 +245,14 @@ impl LiveSession {
         }
     }
 
-    async fn read_asking(&self, hub: &Arc<Hub>, seq: Seq) -> Result<Asking, protocol::client::ApiError> {
+    async fn read_asking(&self, hub: &Arc<Hub>, seq: Seq) -> Result<Asking, ApiError> {
         let id = self.id.clone();
         let read = move |store: &Store| store.read_events(&id, seq, 1, u64::MAX, false);
         let events = hub.blocking(read).await?;
         match events.into_iter().find(|event| event.seq == seq).map(|event| event.body) {
             Some(EventBody::UserPrompt { prompt, .. }) => Ok(Asking::Prompt(prompt)),
             Some(EventBody::CompactionAsked { keeping }) => Ok(Asking::Compact { keeping }),
-            _ => Err(protocol::client::ApiError::new(
+            _ => Err(ApiError::new(
                 protocol::client::ErrorCode::Internal,
                 format!("event {seq} isn't something the agent is asked"),
             )),

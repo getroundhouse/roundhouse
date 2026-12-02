@@ -21,6 +21,7 @@ mod cover_lines;
 mod decisions;
 mod had_servers;
 mod ingest;
+mod letting_go;
 mod limits;
 mod messages;
 mod mode_told;

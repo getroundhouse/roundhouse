@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::capability::settings::Settings;
-use crate::model::{AccountId, AgentKind, ClientRequestId, Seq, Session, SessionId, WorkspaceId};
+use crate::model::{AccountId, AgentKind, ClientRequestId, RunId, Seq, Session, SessionId, WorkspaceId};
 
 /// Sending the same `client_request_id` again returns the session it made. It's refused for a kind of agent the hub
 /// doesn't run, and for an effort or an approval mode the agent isn't offered, as
@@ -199,5 +199,35 @@ impl Request for SessionAssignAccount {
 
     fn into_request(self) -> ClientRequest {
         ClientRequest::SessionAssignAccount(self)
+    }
+}
+
+/// Stops the chat's agent, the run `run`, and starts another that resumes its conversation, so the agent has the hub's
+/// tool servers as they are now, the chat's account and the CLI that's installed. Resolves once the new run has
+/// started, with the chat as it then is. A new run that can't be started fails it, and the chat's log says why, as it
+/// does of any agent that can't be started.
+///
+/// While the agent counts as running, as
+/// [`SessionStatus::counts_as_running`](crate::model::SessionStatus::counts_as_running) says, it's refused with
+/// `NeedsForce`, changing nothing, unless `force` is set. With `force`, its turn and its work in the background are cut
+/// short, as moving the chat to another account cuts them short, which leaves the chat `Interrupted` with its queue
+/// held. One only waiting on pull requests goes on waiting.
+///
+/// Does nothing, and returns the chat as it is, when `run` isn't running, as after an earlier restart, so sending it
+/// again after a lost reply restarts the agent once. The running run is the one
+/// [`Session::agent_capabilities`] names. Refused with `Conflict` while the hub can't reach the agent's machine.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionRestartAgent {
+    pub id: SessionId,
+    pub run: RunId,
+    #[serde(default)]
+    pub force: bool,
+}
+
+impl Request for SessionRestartAgent {
+    type Reply = Session;
+
+    fn into_request(self) -> ClientRequest {
+        ClientRequest::SessionRestartAgent(self)
     }
 }
