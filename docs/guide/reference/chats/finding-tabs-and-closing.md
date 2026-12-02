@@ -62,6 +62,10 @@ The file tab, the subagent tab and the proposal tab sit at the far left, before 
 
 Right-clicking a tab also marks its chat read, or unread again.
 
+While the chat's agent is running, the same menu has **Restart agent**. It stops the agent's CLI and starts it again on the same conversation, which then has the hub's MCP servers as they are now, the chat's account and the CLI that's installed. Use it for an agent that's stuck, a chat you've moved to another account, or a CLI you've updated. If the agent is working, or has commands running in the background, it asks first, since restarting stops them. An agent that's idle restarts at once.
+
+![A tab's menu, with Restart agent under Rename…](../../../spec/screens/chat-menu-restart.png)
+
 ## Closing and reopening
 
 - **Closing a chat stops its agent and keeps its history.**

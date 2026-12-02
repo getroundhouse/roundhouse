@@ -64,7 +64,7 @@ While the chat has an MCP server, a plug sits before the limits' bars. Rest the 
 | `Signing in` | Its page waits in your browser for you to approve it, as [Settings](settings.md#sign-in) says |
 | `Sign in from its CLI`, with **Reload** | It's one of the CLI's own, which you sign in to there, such as with `codex mcp login`, then reload here |
 | `When its turn ends`, with **Reload** | You've signed in to it or edited it, and the agent connects to it again once its turn ends. **Reload** has it connect now |
-| `From its next start` | It was added to the hub while a Codex agent worked, and the agent has it once its turn ends, as [Settings](settings.md#add-a-server) says |
+| `Not connected`, with a round arrow | It was added to the hub after the agent started, and a Codex or Antigravity agent connects to it once it's idle, as [Settings](settings.md#add-a-server) says. The arrow restarts the agent, so it connects now |
 | `Removed` | It was removed from the hub after the agent started |
 | `Turned off` | The CLI's own settings turn it off |
 | Nothing | The agent hasn't said |
@@ -72,6 +72,8 @@ While the chat has an MCP server, a plug sits before the limits' bars. Rest the 
 **Reload** has the running agent connect to the server again, in the middle of a turn too, once you've started the server, or fixed what kept it from being reached. Codex tries every server that failed, whichever one you reload.
 
 In a Claude chat, a server that works has a round arrow while you point at its row, or come to it with Tab, for when its tools have changed. A call the agent has made to it fails as it's reloaded. Claude takes nothing else while it connects, so **Stop** and what you send wait, for up to 30 seconds. If the server can't be reached by then, the agent loses it until you reload it again.
+
+The round arrow of a server that isn't connected yet asks first if restarting would stop the agent's turn, or commands it has running in the background. The conversation picks up where it was.
 
 There's no **Reload** while the agent isn't running, or in an Antigravity chat, where a server that failed is tried again at your next prompt.
 

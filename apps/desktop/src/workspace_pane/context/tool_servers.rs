@@ -1,19 +1,20 @@
 //! What's said of each server is `client_core::tool_servers`'s, and signing in to one is the hub's view's, so every
 //! chat's card says the same of it.
 
+use client_core::restarting::Restarting;
 use client_core::tool_servers::{
-    ChatToolServer, ChatToolServers, Offered, OwnToolServers, Reload, ReloadRequest, Tone,
+    ChatToolServer, ChatToolServers, Offered, OwnToolServers, Reload, ReloadBy, ReloadRequest, Stands, Tone,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, WeakEntity, div, px,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, WeakEntity, Window, div, px,
 };
 use look::{CardKind, IconSizing as _, Lined as _, Region, Typeset as _};
 use protocol::capability::setup::ServerName;
 use protocol::client::agent::SessionReloadToolServer;
-use protocol::model::ToolServerId;
+use protocol::model::{RunId, ToolServerId};
 
 use super::super::composer::{Hub, Slot, middle};
 use super::super::{PaneEvent, WorkspacePane};
@@ -77,6 +78,12 @@ impl WorkspacePane {
         })
         .detach();
     }
+
+    /// The new run has every server of the hub's.
+    fn restart_for(&mut self, server: String, run: RunId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.session().map(|session| session.id.clone()) else { return };
+        self.restart_agent(session, run, Restarting::ToReload(server), false, window, cx);
+    }
 }
 
 struct Offers {
@@ -97,18 +104,27 @@ impl Offers {
     }
 
     fn reload(&self, reload: &Reload, name: &str, row: &SharedString) -> look::Button {
-        let (pane, server) = (self.pane.clone(), reload.server.clone());
-        let id = SharedString::from(format!("mcp-reload-{server}"));
-        let button = match reload.offered {
-            Offered::Plainly => look::button(id, look::ButtonKind::Outlined, look::ControlSize::Small, "Reload"),
-            Offered::Quietly => {
-                look::icon_button(id, look::ButtonKind::Quiet, look::ControlSize::Small, IconName::RotateCw)
-                    .tooltip("Reload")
-                    .shown_while_over(row.clone())
-            }
+        let (pane, by, name) = (self.pane.clone(), reload.by.clone(), name.to_string());
+        let id = SharedString::from(match &by {
+            ReloadBy::Connecting(server) => format!("mcp-reload-{server}"),
+            ReloadBy::Restarting(_) => format!("mcp-reload-{name}"),
+        });
+        let arrow = || {
+            look::icon_button(id.clone(), look::ButtonKind::Quiet, look::ControlSize::Small, IconName::RotateCw)
+                .tooltip("Reload")
         };
-        button.accessibility_label(format!("Reload {name}")).off(self.off).on_click(move |_, _, cx| {
-            let _ = pane.update(cx, |pane, cx| pane.reload_tool_server(server.clone(), cx));
+        let button = match reload.offered {
+            Offered::Plainly => {
+                look::button(id.clone(), look::ButtonKind::Outlined, look::ControlSize::Small, "Reload")
+            }
+            Offered::Quietly => arrow().shown_while_over(row.clone()),
+            Offered::Always => arrow(),
+        };
+        button.accessibility_label(format!("Reload {name}")).off(self.off).on_click(move |_, window, cx| {
+            let _ = pane.update(cx, |pane, cx| match &by {
+                ReloadBy::Connecting(server) => pane.reload_tool_server(server.clone(), cx),
+                ReloadBy::Restarting(run) => pane.restart_for(name.clone(), *run, window, cx),
+            });
         })
     }
 }
@@ -162,26 +178,26 @@ fn row(id: SharedString, server: &ChatToolServer, offers: &Offers, cx: &App) -> 
         Tone::Coming => colors.text_muted,
         Tone::Problem => colors.warning,
     };
-    let words = server
-        .stands
-        .words()
-        .map(|words| div().flex_none().typeset(look::Type::Detail).text_color(color).child(words).into_any_element());
+    let said = |words| div().flex_none().typeset(look::Type::Detail).text_color(color).child(words).into_any_element();
+    let words = server.stands.words().map(said);
     let sign_in = server.stands.to_sign_in_to().map(|to| offers.sign_in(to, &server.name));
     let reload = server.reload.as_ref().map(|reload| (reload.offered, offers.reload(reload, &server.name, &id)));
     let (at_the_end, words_under) = match (sign_in, reload) {
         (Some(sign_in), _) => (vec![sign_in.into_any_element()], None),
         (None, Some((Offered::Plainly, reload))) => (vec![reload.into_any_element()], words),
-        (None, Some((Offered::Quietly, reload))) => {
+        (None, Some((Offered::Quietly | Offered::Always, reload))) => {
             (std::iter::once(reload.into_any_element()).chain(words).collect(), None)
         }
         (None, None) => (words.into_iter().collect(), None),
     };
+    let words_under = words_under.or_else(|| server.stands.when_it_connects().map(|when| said(when.to_string())));
+    let named = if server.stands == Stands::NotConnected { colors.text_faint } else { colors.text_muted };
     let line = h_flex()
         .justify_between()
         .items_center()
         .min_h(look::ControlSize::Small.height())
         .gap(look::Space::Medium)
-        .child(div().min_w_0().truncate().text_color(colors.text_muted).child(server.name.clone()))
+        .child(div().min_w_0().truncate().text_color(named).child(server.name.clone()))
         .child(h_flex().flex_none().items_center().gap(look::Space::Small).children(at_the_end));
     // Read out whole, since a screen reader would read its parts apart.
     v_flex()

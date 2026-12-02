@@ -22,7 +22,7 @@ impl ChatToolServer {
     /// Its name, how it stands and why, as they're read out.
     pub fn said(&self) -> String {
         let words = self.stands.words();
-        let said = [Some(self.name.as_str()), words.as_deref(), self.stands.why()];
+        let said = [Some(self.name.as_str()), words.as_deref(), self.stands.when_it_connects(), self.stands.why()];
         let said: Vec<&str> = said.into_iter().flatten().collect();
         said.join(", ")
     }
@@ -48,7 +48,7 @@ impl ChatToolServers {
     pub fn of(records: &Snapshot, session: &Session, sign_in: Option<&SignIn>, request: ReloadRequest) -> Option<Self> {
         let said = records.tool_servers_said(&session.id);
         let row = |name: String, agents: Option<&ToolServerState>, stands: Stands| {
-            let reload = agents.and_then(|said| Reload::of(session, &said.name, &stands, request));
+            let reload = Reload::of(session, agents.map(|said| &said.name), &stands, request);
             ChatToolServer { name, stands, reload }
         };
         let servers = Self { hubs: hubs(records, said, sign_in, &row), own: own(records, session, said, &row) };

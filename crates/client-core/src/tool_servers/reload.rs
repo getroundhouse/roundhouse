@@ -1,13 +1,21 @@
+use protocol::capability::Claimed;
 use protocol::capability::setup::ServerName;
-use protocol::model::Session;
+use protocol::model::{RunId, Session};
 
 use super::Stands;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reload {
-    /// As the agent has it, which the hub is asked by.
-    pub server: ServerName,
+    pub by: ReloadBy,
     pub offered: Offered,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReloadBy {
+    /// The hub has the agent connect to it again, asked by the name the agent has it under.
+    Connecting(ServerName),
+    /// The chat's agent, the run named, is restarted, and the new run has every server of the hub's.
+    Restarting(RunId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +24,8 @@ pub enum Offered {
     Quietly,
     /// In the place of how it stands, which then goes under it, since it doesn't.
     Plainly,
+    /// Beside how the server stands, at all times, since the agent doesn't have it yet.
+    Always,
 }
 
 /// A client finds out as the hub refuses the request, and keeps that for as long as it's connected to that hub.
@@ -26,23 +36,31 @@ pub enum ReloadRequest {
 }
 
 impl Reload {
-    pub(super) fn of(session: &Session, server: &ServerName, stands: &Stands, request: ReloadRequest) -> Option<Self> {
-        let ReloadRequest::Known = request else { return None };
-        let claims = &session.agent_capabilities.as_ref()?.claims.setup;
-        let offered = match stands {
-            Stands::Tools(_) | Stands::Connected => claims.tool_server_reload.map(|_| Offered::Quietly),
-            Stands::WhenItsTurnEnds { connected: true } => claims.tool_server_reload.map(|_| Offered::Plainly),
-            Stands::WhenItsTurnEnds { connected: false } | Stands::CantBeReached { .. } | Stands::SignInFromItsCli => {
-                claims.tool_server_reconnect.map(|_| Offered::Plainly)
-            }
-            Stands::NotSaid
-            | Stands::Starting
-            | Stands::NeedsSignIn { .. }
-            | Stands::TurnedOff
-            | Stands::FromItsNextStart
-            | Stands::Removed => None,
+    /// `server` is the name the agent has it under, where it has said.
+    pub(super) fn of(
+        session: &Session,
+        server: Option<&ServerName>,
+        stands: &Stands,
+        request: ReloadRequest,
+    ) -> Option<Self> {
+        let run = session.agent_capabilities.as_ref()?;
+        let claims = &run.claims.setup;
+        let connecting = |claim: Option<Claimed>, offered| {
+            let server = server.filter(|_| request == ReloadRequest::Known)?;
+            claim.map(|_| Self { by: ReloadBy::Connecting(server.clone()), offered })
         };
-        offered.map(|offered| Self { server: server.clone(), offered })
+        match stands {
+            Stands::Tools(_) | Stands::Connected => connecting(claims.tool_server_reload, Offered::Quietly),
+            Stands::WhenItsTurnEnds { connected: true } => connecting(claims.tool_server_reload, Offered::Plainly),
+            Stands::WhenItsTurnEnds { connected: false } | Stands::CantBeReached { .. } | Stands::SignInFromItsCli => {
+                connecting(claims.tool_server_reconnect, Offered::Plainly)
+            }
+            // Whenever the hub would give it the server by itself, since a restart gives it every one.
+            Stands::NotConnected => Some(Self { by: ReloadBy::Restarting(run.run), offered: Offered::Always }),
+            Stands::NotSaid | Stands::Starting | Stands::NeedsSignIn { .. } | Stands::TurnedOff | Stands::Removed => {
+                None
+            }
+        }
     }
 }
 
@@ -109,13 +127,18 @@ mod tests {
 
     fn offering(session: &Session, request: ReloadRequest) -> Vec<(String, Offered)> {
         let offered = of(&one_of_each(), session, request).into_iter().filter_map(|row| row.reload);
-        offered.map(|reload| (reload.server.to_string(), reload.offered)).collect()
+        let by_name = |reload: Reload| match reload.by {
+            ReloadBy::Connecting(server) => (server.to_string(), reload.offered),
+            ReloadBy::Restarting(run) => (format!("restarting run {run}"), reload.offered),
+        };
+        offered.map(by_name).collect()
     }
 
     #[test]
-    fn a_server_that_works_or_cant_be_used_is_offered_as_the_run_claims_and_one_with_nothing_to_reload_never_is() {
+    fn a_server_is_offered_as_the_run_claims_and_one_the_agent_doesnt_have_yet_always_is() {
         let quietly = |name: &str| (name.to_string(), Offered::Quietly);
         let plainly = |name: &str| (name.to_string(), Offered::Plainly);
+        let restarting = ("restarting run 1".to_string(), Offered::Always);
 
         let known = |session: &Session| offering(session, ReloadRequest::Known);
 
@@ -127,6 +150,7 @@ mod tests {
                 quietly("as-t-2"),
                 quietly("as-t-1"),
                 plainly("as-t-3"),
+                restarting.clone(),
                 quietly("own connected"),
                 plainly("own failed"),
                 plainly("own sign in"),
@@ -134,11 +158,13 @@ mod tests {
             "by the names the agent has them under, in the order they're listed"
         );
         let codex = known(&chat(true, false));
-        assert_eq!(codex, claude.into_iter().filter(|(_, how)| *how == Offered::Plainly).collect::<Vec<_>>());
-        assert_eq!(known(&chat(false, false)), [], "a run of an older build, or an agent that can't");
+        assert_eq!(codex, claude.into_iter().filter(|(_, how)| *how != Offered::Quietly).collect::<Vec<_>>());
+        let only_restarting = [restarting];
+        assert_eq!(known(&chat(false, false)), only_restarting, "a run of an older build, or an agent that can't");
         let none_said = Session { agent_capabilities: None, ..chat(true, true) };
         assert_eq!(known(&none_said), [], "whatever its kind can do");
-        assert_eq!(offering(&chat(true, true), ReloadRequest::UnknownToTheHub), [], "whatever the run claims");
+        let unknown = offering(&chat(true, true), ReloadRequest::UnknownToTheHub);
+        assert_eq!(unknown, only_restarting, "whatever the run claims, but for a restart, which is another request");
     }
 
     #[test]

@@ -20,6 +20,7 @@ gpui_kit::assets::icon_assets!(
         MessageSquarePlus,
         Paperclip,
         QrCode,
+        RotateCcw,
         RotateCcwClock,
         ScrollText,
         Server,

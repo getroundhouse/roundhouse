@@ -55,7 +55,9 @@ fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut Te
     feed.take_record(protocol::model::Record::ToolServer(t2));
     feed.take_record(protocol::model::Record::ToolServer(t1_renamed));
 
-    ui.wait("the server added", |ui| ui.shows_label("mcp-card", "Docs, From its next start"));
+    ui.wait("the server added", |ui| {
+        ui.shows_label("mcp-card", "Docs, Not connected, Connects once the agent is idle, or on reload")
+    });
     ui.wait("the server renamed", |ui| ui.shows_label("mcp-card", "Linear, Can't be reached"));
     ui.wait("the chat's calls to it", |ui| called(ui, "Linear_Northwind") == "Linear");
     assert_eq!(called(&ui, "Linear"), "Linear", "as agents are given it from now on");

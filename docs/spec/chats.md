@@ -930,7 +930,7 @@ Every call is drawn the same way, as the first rule below says, and each kind fi
 
 - **A plug before the limits' bars opens a card of the chat's MCP servers while the pointer rests on it:** the hub's, then the ones the agent's CLI has of its own, under a rule. Each says how many tools it has, where the agent says, or that it can't be reached. One of the hub's that needs you to sign in to it has a Sign in button, which signs in for every chat. One of the hub's that you sign in to or edit while the agent runs is connected to as `settings.md` says, and its line follows what the agent says of it. One you add or remove while the agent runs reaches it as `settings.md` says, and until it does, the card says so. One of the CLI's own that needs signing in to says to do it from its CLI.
 
-  **The card, where Codex was launched before Linear was added, and can't reach Runbooks.** *Unconfirmed.*
+  **The card, where Codex can't reach Runbooks.** *Unconfirmed.*
 
   ![The plug's card, with the hub's servers and then Codex's own](screens/mcp-servers.png)
 
@@ -958,7 +958,7 @@ Every call is drawn the same way, as the first rule below says, and each kind fi
 
   ![The amber plug's card, with Linear's Sign in button and Wants more access](screens/mcp-servers-more-access.png)
 
-- **A server that doesn't work has Reload, which has the chat's agent connect to it again, while it runs,** and in the middle of a turn too. It's an outlined button, as Sign in is, at the line's end of one that says `Can't be reached` or `Sign in from its CLI`, the hub's or the CLI's own. How the server stands is on the line under it then, in amber, with why after it in the faint colour, cut off if it's long, where the agent says. One of the hub's that needs you to sign in, or wants more access, has Sign in in its place, and there's none on a server that's starting, turned off, removed, or that the agent wasn't launched with or has said nothing of. *Unconfirmed:* the full stop between how it stands and why.
+- **A server that doesn't work has Reload, which has the chat's agent connect to it again, while it runs,** and in the middle of a turn too. It's an outlined button, as Sign in is, at the line's end of one that says `Can't be reached` or `Sign in from its CLI`, the hub's or the CLI's own. How the server stands is on the line under it then, in amber, with why after it in the faint colour, cut off if it's long, where the agent says. One of the hub's that needs you to sign in, or wants more access, has Sign in in its place, and there's none on a server that's starting, turned off, removed, or that the agent has said nothing of. *Unconfirmed:* the full stop between how it stands and why.
 - **One of the hub's that the agent is to connect to again once its turn ends, as `settings.md` says, says `When its turn ends`,** in the muted colour, in place of `Can't be reached` or of its tools. It's on the line under the server, with Reload in its place at the line's end, as on one that doesn't work, for connecting at once. It goes as the agent starts connecting to it, whichever of the two has it do so. One to sign in to has Sign in instead. *Unconfirmed.*
 
   **The card, where Linear was edited while Claude's turn runs.** *Unconfirmed.*
@@ -971,6 +971,20 @@ Every call is drawn the same way, as the first rule below says, and each kind fi
 
   ![The amber plug's card, with Notion's round arrow, and a Reload button on two servers that don't work](screens/mcp-servers-reload.png)
 
+- **One of the hub's that the agent doesn't have yet has its name faint, `Not connected` in the muted colour, and the round arrow before it at all times, with `Connects once the agent is idle, or on reload` on the line under it,** as the owner decided. It's one added in Settings since the agent started, which the hub gives it once it can without stopping anything, as `settings.md` says, so in a Claude chat it shows only for a moment. The arrow's tooltip is `Reload`, and assistive apps call it `Reload` and the server's name. Pressing it restarts the agent, as `Restart agent` does, so the new run has every server of the hub's. Where that stops something, it asks first, naming the server, as `Reloading Brilliant restarts the agent, which stops its turn. The conversation picks up where it was.`, or with the words `Restart agent` asks with about commands in the background, with `Keep working` and `Restart`. A Claude chat restarts too, rather than having an arrow that does nothing. An agent that never says how its servers stand, which is Antigravity, says nothing of it, as of every server. *Unconfirmed:* that a Claude chat's arrow restarts it, and that assistive apps read the line under it with the row.
+
+  **The card, where Brilliant was added while Codex works, and Runbooks removed.** *Unconfirmed.*
+
+  ![The plug's card, with Brilliant's faint name, Not connected and its round arrow, and Runbooks removed](screens/mcp-servers-turn-ends.png)
+
+  **The same, once Codex's turn has ended with a command still running.** *Unconfirmed.*
+
+  ![The plug's card, with Brilliant not connected while a command runs in the background](screens/mcp-servers-background.png)
+
+  **What Brilliant's round arrow asks while Codex works.** *Unconfirmed.*
+
+  ![Restart the agent?, saying reloading Brilliant stops its turn, with Keep working and Restart](screens/reload-question-working.png)
+
 - **Pressed, its server says `Starting`, then whatever the agent says of it,** so one that still can't be reached says so again, with Reload again. The agent can lose a server that worked, where the server can't be reached now. *Unconfirmed:* that the button is off with no hub to ask, and that one pressed in two windows is connected to once.
 - **There's no Reload where the agent isn't running or can't do it,** as Antigravity can't, or on a hub that doesn't know the request, which the first press finds out. *Unconfirmed:* that it's found out so.
 - **Codex tries every server that failed, whichever one's Reload is pressed,** and each says what came of it.
@@ -979,7 +993,7 @@ Every call is drawn the same way, as the first rule below says, and each kind fi
 - **There's a plug only in a chat with a server to list,** the hub's or the CLI's own.
 - **A card of more servers than fit in 360px scrolls,** about ten, so it stays in the window.
 - **The hub's are listed by the names you gave them, and the CLI's own by what the CLI calls them,** each by name, under whose they are, with where they're kept: in Roundhouse, or on the machine the agent runs on, as the workspace's card says it. *Unconfirmed:* the order.
-- **A server's words are at its line's end, but where a button is in their place.** Besides its tools, `Can't be reached` and `Sign in from its CLI`: `Connected`, where the agent doesn't say how many tools it has, `Starting`, as while the agent connects to one you've signed in to, edited or reloaded, `Turned off` for one the CLI's own settings turn off, `From its next start`, for one of the hub's the agent doesn't have, and `Removed`, for one it has that the hub has since removed, which is listed last, by what the agent calls it. Why one can't be reached is on a line under it, cut off if it's long, where the agent says: Codex does, and Claude doesn't. One of the hub's that only the agent says to sign in to says `Can't be reached`, since the hub's record is what says whether you need to. *Unconfirmed.*
+- **A server's words are at its line's end, but where a button is in their place.** Besides its tools, `Can't be reached` and `Sign in from its CLI`: `Connected`, where the agent doesn't say how many tools it has, `Starting`, as while the agent connects to one you've signed in to, edited or reloaded, `Turned off` for one the CLI's own settings turn off, `Not connected`, for one of the hub's the agent doesn't have yet, as above, and `Removed`, for one it has that the hub has since removed, which is listed last, by what the agent calls it. Why one can't be reached is on a line under it, cut off if it's long, where the agent says: Codex does, and Claude doesn't. One of the hub's that only the agent says to sign in to says `Can't be reached`, since the hub's record is what says whether you need to. *Unconfirmed.*
 - **Nothing is said of a server the agent has said nothing of.** Until the agent has said which servers it has, as before its first turn and while it isn't running, the hub's are listed with nothing said of them, but for one that needs you to sign in, and the CLI's own say `Not known yet`. An agent that never says, which is Antigravity, has only the hub's listed. *Unconfirmed:* that an agent that never says has only the hub's listed.
 
 ## Compacting
@@ -1076,7 +1090,19 @@ The API keeps what an agent's requests read and write for a while, so the next r
   ![Chat tabs](screens/chat-tabs.png)
 
 - **Every tab is 200px wide,** with its mark and as much of its title as fits, so the row doesn't shift when a chat gets its title. *Unconfirmed.*
-- **`Restart agent`, under `Rename…` in a chat's tab menu while its agent runs, stops the agent's CLI and starts it again on the same conversation,** which then has the hub's MCP servers as they are now, the chat's account and the CLI that's installed. It's for an agent that's stuck, a chat moved to another account, or a CLI that's been updated. Where restarting would stop something, it asks first, naming it, as `It's working, and restarting stops its turn. The conversation picks up where it was.` or `It has 2 commands running in the background, and restarting stops them.`, with `Keep working` and `Restart`. It then restarts at once rather than at the turn's end, as the owner decided, since waiting never restarts an agent that's stuck. An agent that's idle restarts without asking, and so does one only waiting on a pull request, which goes on waiting. The hub decides whether to ask, as it does for a move to another account, since it knows whether the agent is working. A turn the restart stops is cut short as a move's is: the chat shows it interrupted, with its queue held, and the new run waits for the next prompt. The hub restarts a run once however often it's asked, so a request sent again after a lost reply doesn't stop the new run. *Not built:* the menu item and its question. *Unconfirmed:* the hub deciding whether to ask, a stopped turn leaving the chat interrupted with its queue held, an agent only waiting on a pull request restarting without asking, and a run restarting once however often it's asked.
+- **`Restart agent`, under `Rename…` in a chat's tab menu while its agent runs, stops the agent's CLI and starts it again on the same conversation,** which then has the hub's MCP servers as they are now, the chat's account and the CLI that's installed. It's for an agent that's stuck, a chat moved to another account, or a CLI that's been updated. Where restarting would stop something, it asks first, naming it, as `It's working, and restarting stops its turn. The conversation picks up where it was.` or `It has 2 commands running in the background, and restarting stops them.`, with `Keep working` and `Restart`. It then restarts at once rather than at the turn's end, as the owner decided, since waiting never restarts an agent that's stuck. An agent that's idle restarts without asking, and so does one only waiting on a pull request, which goes on waiting. The hub decides whether to ask, as it does for a move to another account, since it knows whether the agent is working. A turn the restart stops is cut short as a move's is: the chat shows it interrupted, with its queue held, and the new run waits for the next prompt. The hub restarts a run once however often it's asked, so a request sent again after a lost reply doesn't stop the new run. The question counts what runs in the background but waits, and says `restarting stops it` of one command. *Unconfirmed:* the words for one command, that every task in the background but a wait counts as a command, the hub deciding whether to ask, a stopped turn leaving the chat interrupted with its queue held, an agent only waiting on a pull request restarting without asking, and a run restarting once however often it's asked.
+
+  **A tab's menu, while the chat's agent runs.** *Unconfirmed.*
+
+  ![A tab's menu, with Restart agent under Rename…](screens/chat-menu-restart.png)
+
+  **What Restart agent asks while the agent works.** *Unconfirmed.*
+
+  ![Restart the agent?, saying restarting stops its turn, with Keep working and Restart](screens/restart-question-working.png)
+
+  **What it asks while commands run in the background.** *Unconfirmed.*
+
+  ![Restart the agent?, saying it has 2 commands running in the background](screens/restart-question-background.png)
 
 - **The `+` after the tabs opens a menu of a new chat and a new terminal,** since a workspace's tabs hold both. Each item is New Chat's and New Terminal's own, so it shows their key, and does what the key does. When more than one kind of agent is offered, a chat with each takes New chat's place, without a key, since the key starts another of the current chat's kind. *Unconfirmed:* the menu.
 

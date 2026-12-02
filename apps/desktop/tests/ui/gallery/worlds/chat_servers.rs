@@ -2,7 +2,7 @@
 
 use client_core::fake_hub::World;
 use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
-use protocol::event::EventBody;
+use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
 use protocol::model::{
     AgentKind, ModelName, RunCapabilities, RunId, SessionStatus, ToolServer, ToolServerName, ToolServerUrl,
@@ -18,14 +18,47 @@ pub(in super::super) fn chat_servers() -> World {
         error: Some("Connection refused".into()),
         ..said("Runbooks", Some("runbooks"), ServerState::Failed)
     };
-    let mut world = with_servers(linear, vec![runbooks, with_tools("Notion", Some("notion"), 14)]);
+    let said = vec![with_tools("Linear", Some("linear"), 12), runbooks, with_tools("Notion", Some("notion"), 14)];
+    let mut world = with_servers(linear, said);
+    on_codex(&mut world);
+    world
+}
+
+/// A Codex agent at work, which has Linear, hasn't been given Brilliant yet, and still has Runbooks, which the hub has
+/// since removed.
+pub(in super::super) fn chat_servers_turn_ends() -> World {
+    let runbooks = with_tools("Runbooks", Some("runbooks"), 2);
+    let mut world = codex_given(vec![with_tools("Linear", Some("linear"), 14), runbooks]);
+    world.sessions.last_mut().unwrap().status = SessionStatus::Running;
+    world
+}
+
+/// The same, with its turn over and a command still running in the background.
+pub(in super::super) fn chat_servers_background() -> World {
+    let mut world = codex_given(vec![with_tools("Linear", Some("linear"), 14)]);
+    let chat = world.sessions.last_mut().unwrap();
+    chat.status = SessionStatus::Background;
+    chat.background_tasks = vec![AgentTask::new("task-1", TaskKind::Command)];
+    world
+}
+
+fn codex_given(mut said_of: Vec<ToolServerState>) -> World {
+    let mut world = context();
+    world.tool_servers = vec![named("Linear", tool_server("linear")), named("Brilliant", tool_server("brilliant"))];
+    said_of.push(with_tools("browser", None, 3));
+    on_codex(&mut world);
+    let chat = world.sessions.last().unwrap().id.clone();
+    world.observe(observed::tool_servers(chat, said_of));
+    world
+}
+
+fn on_codex(world: &mut World) {
     world.agents = Some(agents::descriptions());
     world.offer_models(AgentKind::Codex, &models());
     let chat = world.sessions.last_mut().unwrap();
     chat.agent = AgentKind::Codex;
     chat.agent_capabilities = running(AgentKind::Codex);
     chat.model = ModelName::named("gpt-6.1-sol");
-    world
 }
 
 pub(in super::super) fn chat_servers_to_sign_in_to() -> World {
@@ -83,7 +116,7 @@ fn with_servers(linear: ToolServer, mut said_of: Vec<ToolServerState>) -> World 
     world
 }
 
-fn running(agent: AgentKind) -> Option<RunCapabilities> {
+pub(super) fn running(agent: AgentKind) -> Option<RunCapabilities> {
     let description = agents::descriptions().into_iter().find(|description| description.kind == agent)?;
     Some(RunCapabilities::new(RunId::new(1), description.capabilities))
 }

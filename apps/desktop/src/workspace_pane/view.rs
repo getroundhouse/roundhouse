@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use client_core::marking::Mark;
+use client_core::restarting::Restarting;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::Tabs;
 use gpui_kit::component::{IconName, h_flex, v_flex};
@@ -58,20 +59,31 @@ impl WorkspacePane {
         // Renaming a chat with no title starts from nothing, so pressing Return doesn't make "Untitled" a title typed
         // by hand, which no generated one would ever replace.
         let title = session.title.as_deref().unwrap_or_default().to_string();
+        let run = session.agent_capabilities.as_ref().map(|agent| agent.run);
         let (this, session) = (cx.weak_entity(), session.clone());
-        let (to_mark, id) = (this.clone(), session.id.clone());
+        let (to_mark, to_restart, id) = (this.clone(), this.clone(), session.id.clone());
         let marking = marking.map(|marking| {
             let mark: client_ui::Choose = Rc::new(move |_, cx| {
                 let _ = to_mark.update(cx, |t, cx| t.mark(&session, marking, cx));
             });
             (marking, mark)
         });
-        client_ui::marking_and_renaming(
+        let to_rename = id.clone();
+        let shared = client_ui::marking_and_renaming(
             marking,
             Rc::new(move |window, cx| {
-                let _ = this.update(cx, |t, cx| t.start_renaming_chat(id.clone(), &title, window, cx));
+                let _ = this.update(cx, |t, cx| t.start_renaming_chat(to_rename.clone(), &title, window, cx));
             }),
-        )
+        );
+        move |menu, window, cx| {
+            let menu = shared(menu, window, cx);
+            let Some(run) = run else { return menu };
+            let (this, id) = (to_restart.clone(), id.clone());
+            menu.row(look::menu_row("Restart agent").icon(Lucide::RotateCcw).on_choose(move |window, cx| {
+                let (id, why) = (id.clone(), Restarting::TheAgent);
+                let _ = this.update(cx, |t, cx| t.restart_agent(id, run, why, false, window, cx));
+            }))
+        }
     }
 
     /// The tabs that are replaced rather than added to go at the far left, as such tabs usually are.

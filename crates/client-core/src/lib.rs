@@ -15,6 +15,7 @@ pub mod moving;
 pub mod prompt_cache;
 pub mod records;
 pub mod refusals;
+pub mod restarting;
 pub mod session_log;
 pub mod standing;
 pub mod tasks;

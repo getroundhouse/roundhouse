@@ -92,6 +92,8 @@ pub(crate) enum Step {
     AskToFinish,
     RightClick(&'static str),
     ClickItem(&'static str),
+    /// Moves the pointer over the item with this label in the menu that's open, and leaves it there.
+    PointItem(&'static str),
     /// Shows this version as ready, as if an update had come.
     UpdateReady(&'static str),
     /// Shows an update problem of this kind, with this detail for when the pointer rests on it.

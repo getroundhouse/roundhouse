@@ -6,9 +6,10 @@ use super::frame::{CONTEXT, Frame, Part, TOOL_SERVERS};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::{
-    chat_servers, chat_servers_edited, chat_servers_to_sign_in_to, chat_servers_wanting_more_access, context,
-    context_capped, context_held_login, context_in_reserve, context_placed_automatically, context_to_move,
-    context_with_a_models_limit, context_without_limits, every_account_out, needs_an_account, tool_sign_in_refused,
+    chat_servers, chat_servers_background, chat_servers_edited, chat_servers_to_sign_in_to, chat_servers_turn_ends,
+    chat_servers_wanting_more_access, context, context_capped, context_held_login, context_in_reserve,
+    context_placed_automatically, context_to_move, context_with_a_models_limit, context_without_limits,
+    every_account_out, needs_an_account, tool_sign_in_refused,
 };
 
 pub(crate) const SCREENS: &[Screen] = &[
@@ -16,6 +17,28 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "mcp-servers",
         spec: "chats.md",
         world: Some(chat_servers),
+        frame: TOOL_SERVERS,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WaitFor("usage"),
+            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
+        ],
+    },
+    Screen {
+        name: "mcp-servers-turn-ends",
+        spec: "chats.md",
+        world: Some(chat_servers_turn_ends),
+        frame: TOOL_SERVERS,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WaitFor("usage"),
+            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
+        ],
+    },
+    Screen {
+        name: "mcp-servers-background",
+        spec: "chats.md",
+        world: Some(chat_servers_background),
         frame: TOOL_SERVERS,
         steps: &[
             Step::Select(FOCUS),
