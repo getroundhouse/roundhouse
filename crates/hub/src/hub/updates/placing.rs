@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Component, Path};
 use std::process::{Command, Stdio};
 
-use protocol::paths::{cli_file, daemon_file, daemon_version_line, service_programs};
+use protocol::paths::{cli_file, daemon_file, daemon_version_line};
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum PlaceError {
@@ -47,7 +47,7 @@ fn unpack(archive: &Path, into: &Path) -> Result<(), PlaceError> {
     private_files::create_dir_all(into).map_err(PlaceError::Unpack)?;
     let file = File::open(archive).map_err(PlaceError::Unpack)?;
     let mut entries = tar::Archive::new(flate2::read::GzDecoder::new(file));
-    let programs = service_programs();
+    let programs = [daemon_file(), cli_file()];
     let mut unpacked = Vec::new();
     for entry in entries.entries().map_err(PlaceError::Unpack)? {
         let mut entry = entry.map_err(PlaceError::Unpack)?;

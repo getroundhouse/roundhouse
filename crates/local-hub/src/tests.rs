@@ -5,6 +5,7 @@ use std::path::Component;
 
 use super::*;
 use client_core::stand_in_hub::{self, Does};
+use process::testing::{Shipped, files_under};
 use protocol::paths::DaemonFiles;
 
 pub(super) const VERSION: &str = "abc123";
@@ -34,29 +35,11 @@ pub(super) fn install(dir: &Path, name: &str, script: &str) -> PathBuf {
     app.join(DAEMON_NAME)
 }
 
-/// How a build ships its daemon. Nothing in copying a bundle needs a Mac, so its case runs wherever the plain program's
-/// does, where a bundle is only a folder.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum Shipped {
-    Program,
-    Bundle,
-}
-
-impl Shipped {
-    pub(super) const EACH: [Self; 2] = [Self::Program, Self::Bundle];
-
-    /// A bundle is sealed, so a Mac runs its program from there and from a copy.
-    pub(super) fn install(self, dir: &Path, app: &str, script: &str) -> DaemonFiles {
-        match self {
-            Self::Program => DaemonFiles::at(install(dir, app, script)),
-            Self::Bundle => {
-                let bundle = DaemonFiles::bundle_in(&dir.join(app));
-                let program = install(dir, &format!("{app}-program"), script);
-                process::testing::install_bundle(&program, bundle.whole(), &bundle.program()).unwrap();
-                bundle
-            }
-        }
-    }
+/// The daemon `script`, shipped this way, in `dir`'s folder `app`.
+pub(super) fn ship(shipped: Shipped, dir: &Path, app: &str, script: &str) -> DaemonFiles {
+    let source = dir.join(format!("{app}-script"));
+    std::fs::write(&source, script).unwrap();
+    shipped.install(&source, &dir.join(app)).unwrap()
 }
 
 pub(super) fn build(number: u64) -> StampedBuild {
@@ -77,23 +60,6 @@ pub(super) fn copy_name(paths: &Paths) -> String {
 
 pub(super) fn name_of(copy: &DaemonFiles) -> String {
     copy.whole().file_name().unwrap().to_string_lossy().into_owned()
-}
-
-/// Each file under a folder, as a bundle is, by its path from there, and none for a file.
-pub(super) fn files_under(path: &Path) -> Vec<PathBuf> {
-    if path.is_file() {
-        return Vec::new();
-    }
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(path).unwrap().map(Result::unwrap) {
-        if entry.file_type().unwrap().is_dir() {
-            files.extend(files_under(&entry.path()).into_iter().map(|below| Path::new(&entry.file_name()).join(below)));
-        } else {
-            files.push(entry.file_name().into());
-        }
-    }
-    files.sort();
-    files
 }
 
 pub(super) fn files_in(dir: &Path) -> Vec<String> {
@@ -121,7 +87,7 @@ fn a_stamped_build_starts_its_hub_from_a_copy_of_its_own() {
         let dir = tempfile::tempdir().unwrap();
         let paths = paths_in(dir.path());
         let script = daemon_script(VERSION, SAYS_WHERE_IT_RAN);
-        let original = shipped.install(dir.path(), "app", &script);
+        let original = ship(shipped, dir.path(), "app", &script);
 
         start_hub(&paths, &stamped(original.whole(), 1)).unwrap();
 
@@ -138,7 +104,7 @@ fn any_other_build_starts_the_daemon_where_it_is() {
     for shipped in Shipped::EACH {
         let dir = tempfile::tempdir().unwrap();
         let paths = paths_in(dir.path());
-        let original = shipped.install(dir.path(), "app", &daemon_script(VERSION, SAYS_WHERE_IT_RAN));
+        let original = ship(shipped, dir.path(), "app", &daemon_script(VERSION, SAYS_WHERE_IT_RAN));
 
         start_hub(&paths, &Daemon::in_place(original.whole())).unwrap();
 

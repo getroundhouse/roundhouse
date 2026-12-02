@@ -6,7 +6,7 @@ use anyhow::Context;
 use client_core::hub_is_missing;
 use local_hub::service::Service;
 use protocol::client::{HubStart, HubStatus};
-use protocol::paths::{self, Paths};
+use protocol::paths::{self, DaemonFiles, Paths};
 
 use super::manager;
 use super::service_user::{self, ServiceUser};
@@ -21,15 +21,15 @@ pub(crate) fn install(user: &str) -> anyhow::Result<()> {
     anyhow::ensure!(service_user::is_administrator(), "registering a service takes an administrator. Run it with sudo");
     let build = crate::BUILD.stamped().context("only a build stamped with its version can be installed")?;
     let this = std::env::current_exe().context("finding this program")?;
-    let daemon = this.with_file_name(paths::daemon_file());
-    check_daemon(&daemon)?;
+    let daemon = DaemonFiles::beside(&this, Path::is_file);
+    check_daemon(&daemon.program())?;
     let paths = paths_of(&service_user)?;
     // Before anything changes, so one started by hand is refused with nothing left half done.
     if let Some(status) = running(&paths)? {
         handed_over(status.start(), status.pid)?;
     }
     place_as(&service_user, &this)?;
-    manager::define(&service_of(&service_user, &paths))?;
+    manager::define(&service_of(&service_user, &paths, &daemon))?;
     stop_the_apps_hub(&paths)?;
     manager::start()?;
     let status = answered(&paths).context("waiting for the service's hub to start")?;
@@ -81,7 +81,7 @@ fn place_as(service_user: &ServiceUser, this: &Path) -> anyhow::Result<()> {
 
 /// Gives the hub the user's home, name and shell, and this process's `PATH`, which the service manager would otherwise
 /// leave out or set its own way.
-fn service_of(service_user: &ServiceUser, paths: &Paths) -> Service {
+fn service_of(service_user: &ServiceUser, paths: &Paths, shipped: &DaemonFiles) -> Service {
     let text = |path: &Path| path.to_string_lossy().into_owned();
     let mut environment = vec![
         (paths::HOME_VAR, text(&service_user.home)),
@@ -94,7 +94,7 @@ fn service_of(service_user: &ServiceUser, paths: &Paths) -> Service {
     environment.extend(std::env::var("PATH").ok().map(|path| ("PATH", path)));
     Service {
         user: service_user.name.clone(),
-        program: paths.service_current().join(paths::daemon_file()),
+        program: shipped.in_service_build(&paths.service_current()).program(),
         working_dir: paths.data_dir.clone(),
         log: paths.log.clone(),
         environment,
@@ -159,6 +159,23 @@ mod tests {
         assert!(!handed_over(HubStart::AsService, 7).unwrap());
         let refused = handed_over(HubStart::ByHand, 7).unwrap_err().to_string();
         assert!(refused.contains("started by hand") && refused.contains("pid 7"), "{refused}");
+    }
+
+    /// Its user is one every Unix has.
+    #[cfg(unix)]
+    #[test]
+    fn a_service_runs_the_daemon_as_it_ships_through_the_link_to_its_build() {
+        let root = ServiceUser::named("root").unwrap();
+        let paths = paths_of(&root).unwrap();
+        let unpacked = Path::new("unpacked");
+        let plain = DaemonFiles::Program(unpacked.join(paths::daemon_file()));
+        let bundle = DaemonFiles::bundle_in(unpacked);
+
+        let runs = |shipped| service_of(&root, &paths, shipped).program;
+
+        let current = paths.service_current();
+        assert_eq!(runs(&plain), current.join("roundhoused"));
+        assert_eq!(runs(&bundle), current.join("Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub"));
     }
 
     #[test]

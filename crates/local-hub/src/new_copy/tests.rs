@@ -4,14 +4,14 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use process::testing::{Shipped, files_under};
 use protocol::Build;
 use protocol::paths::{DAEMON_NAME, DaemonFiles, Paths};
 
 use super::publish_copy;
 use crate::Daemon;
 use crate::tests::{
-    Shipped, VERSION, build, build_dir, copy_name, daemon_script, files_in, files_under, install, name_of, paths_in,
-    stamped, wait_for,
+    VERSION, build, build_dir, copy_name, daemon_script, files_in, install, name_of, paths_in, ship, stamped, wait_for,
 };
 
 /// Reads its original from a pipe, so it can be caught halfway.
@@ -55,7 +55,7 @@ fn a_daemon_that_is_not_this_build_is_not_copied() {
     for shipped in Shipped::EACH {
         let dir = tempfile::tempdir().unwrap();
         let paths = paths_in(dir.path());
-        let original = shipped.install(dir.path(), "app", &daemon_script("the-next-build", ""));
+        let original = ship(shipped, dir.path(), "app", &daemon_script("the-next-build", ""));
 
         let made = stamped(original.whole(), 1).to_start(&paths);
 
@@ -119,7 +119,7 @@ fn clients_copying_at_once_each_get_a_whole_copy() {
         let dir = tempfile::tempdir().unwrap();
         let paths = paths_in(dir.path());
         let script = daemon_script(VERSION, &"# padding\n".repeat(100_000));
-        let original = shipped.install(dir.path(), "app", &script);
+        let original = ship(shipped, dir.path(), "app", &script);
         let daemon = stamped(original.whole(), 1);
         let copy = paths.hub_copy_of(&build(1), &original);
         let whole = (script, files_under(original.whole()));
@@ -175,10 +175,10 @@ fn a_bundle_another_client_put_in_place_first_is_never_replaced() {
     let dir = tempfile::tempdir().unwrap();
     let paths = paths_in(dir.path());
     let first = daemon_script(VERSION, "# the first client's");
-    let original = Shipped::Bundle.install(dir.path(), "app", &first);
+    let original = ship(Shipped::Bundle, dir.path(), "app", &first);
     let program = stamped(original.whole(), 1).to_start(&paths).unwrap();
     let published = std::fs::metadata(&program).unwrap().ino();
-    let slower = Shipped::Bundle.install(dir.path(), "slower", &daemon_script(VERSION, "# the slower client's"));
+    let slower = ship(Shipped::Bundle, dir.path(), "slower", &daemon_script(VERSION, "# the slower client's"));
     let copy = paths.hub_copy_of(&build(1), &original);
 
     let also = publish_copy(&slower, &build(1), &copy);
