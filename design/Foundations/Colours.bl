@@ -2,13 +2,12 @@ bp:v1
 canvas:
   backgroundEnabled: false
   writer: 1
-  gen: 1795628756920
+  gen: 1796238739882
 ---
 8181376c5b80d13a al(v,g(24:$spacing.xl),pad(24:$spacing.xl)) p(0,0) s(1280,hug:4170.1) f[(feed5c188b184d4e,tok(color.surface.pane,#140F0C))] "Colours"
   5e2241c0cee6593a al(h,x(sb),y(c)) p(24,24) s(fill,hug:39) ext(1232,) f[] "Top"
     67c23ad7f364a4ec t("Colours",SF Pro Display,24,m,align(l),lh(1.625),ls(0.324px)) p(0,0) s(hug:82.92,hug:39) f[(6473a09ae17dd592,tok(color.text,#EEE6E1))] $typography.PageTitle "Heading"
-    f245f521455d7f6f inst("Status Ready for review",canvas(Board/Status),emb,al(h,x(c),y(c),pad(0:$spacing.none,8:$spacing.sm,0:$spacing.none,8:$spacing.sm))) mid(fcbac3605ea3f943) p(1121.73,9.5) s(hug:110.27,20) f[(652d763d84403e0e,tok(color.surface.raised,#26211E))] rd(4:$radius.InlineControl) "Status"
-      5fc10fcf0e51b3d9 t("Ready for review",SF Pro Text,12,r,align(l),lh(1.625),ls(0px)) mref(ec74c517cf3e99e0) p(8,0.25) s(hug:94.27,hug:19.5) f[(5619f92a23058092,tok(color.status.needs_you,#E9B24C))] $typography.Detail "Words"
+    eafc20c4078900af inst("Status Ready",canvas(Board/Status)) mid(5f4619443197c38a) p(1180.97,9.5) ext(51.03,20) "Status"
   eabaf02c8dca225c al(h,g(24:$spacing.xl)) p(24,87) s(fill,hug:4059.1) ext(1232,) f[] "Columns"
     e05ad196524051b5 al(v,g(32:$spacing.2xl)) p(0,0) s(fill,hug:4059.1) ext(888,) f[] "Main"
       b182041c0c91bf84 al(v,g(12:$spacing.md)) p(0,0) s(fill,hug:449) ext(888,) f[] "The approach"
