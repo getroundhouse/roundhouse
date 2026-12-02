@@ -94,11 +94,40 @@ pub(crate) enum Cmd {
     },
 }
 
+/// Whose hub a command acts on, and which build of `roundhouse` does it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Acts {
+    /// On a hub an administrator names, for its user: installing a service and removing one.
+    ForAnother,
+    /// On its caller's hub, as the build it was run from. An installer and a hub updating itself run these of the build
+    /// they're putting in place, which the hub's own build may be older than.
+    AsThisBuild,
+    /// On its caller's hub, as that hub's build where it's a service's, which updates itself and so gets ahead of the
+    /// `roundhouse` it was installed with.
+    AsTheHubsBuild,
+}
+
 impl Cmd {
-    /// Whether it acts on its caller's own hub and data directory. Installing a service and removing one are an
-    /// administrator's, for another user's.
-    pub(crate) fn is_its_caller_s(&self) -> bool {
-        !matches!(self, Self::Hub(HubCmd::Install { .. } | HubCmd::Uninstall))
+    /// Names every command, so that one added here is given a kind.
+    pub(crate) fn acts(&self) -> Acts {
+        match self {
+            Self::Hub(HubCmd::Install { .. } | HubCmd::Uninstall) => Acts::ForAnother,
+            // `hub stop` works on a hub of any version.
+            Self::Hub(HubCmd::Place | HubCmd::Running | HubCmd::Stop) => Acts::AsThisBuild,
+            Self::Hub(HubCmd::Status | HubCmd::Update)
+            | Self::Device(_)
+            | Self::Repo(_)
+            | Self::Workspace(_)
+            | Self::Session(_)
+            | Self::Agents
+            | Self::Send { .. }
+            | Self::Attach { .. }
+            | Self::Log { .. }
+            | Self::Approve { .. }
+            | Self::Answer { .. }
+            | Self::Cancel { .. }
+            | Self::Compact { .. } => Acts::AsTheHubsBuild,
+        }
     }
 }
 
@@ -266,6 +295,23 @@ mod tests {
 
         assert_eq!(from(&["roundhouse", "attach", "s", "--from", &printed]), Seq::new(7));
         assert_eq!(from(&["roundhouse", "attach", "s"]), Seq::FIRST);
+    }
+
+    /// `hub install` runs the first three as the hub's user, and a hub updating itself runs `hub place`, each of the
+    /// build being put in place.
+    #[test]
+    fn what_an_installer_runs_of_its_own_build_stays_that_build_s() {
+        let acts = |typed: &[&str]| Args::try_parse_from(typed).unwrap().command.acts();
+
+        for of_this_build in ["running", "place", "stop"] {
+            assert_eq!(acts(&["roundhouse", "hub", of_this_build]), Acts::AsThisBuild, "hub {of_this_build}");
+        }
+        assert_eq!(acts(&["roundhouse", "hub", "install", "--user", "agent"]), Acts::ForAnother);
+        assert_eq!(acts(&["roundhouse", "hub", "uninstall"]), Acts::ForAnother);
+        for of_the_hubs in [&["hub", "status"][..], &["hub", "update"], &["device", "pair"], &["agents"]] {
+            let typed = [&["roundhouse"][..], of_the_hubs].concat();
+            assert_eq!(acts(&typed), Acts::AsTheHubsBuild, "{of_the_hubs:?}");
+        }
     }
 
     #[test]

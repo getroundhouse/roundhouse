@@ -60,6 +60,13 @@ impl Who {
     }
 }
 
+/// The ID of the user this runs as.
+#[cfg(unix)]
+pub(crate) fn caller_id() -> u32 {
+    // SAFETY: geteuid takes nothing and can't fail.
+    unsafe { libc::geteuid() }
+}
+
 /// Refuses a data directory that's another user's, as an administrator's own is to root under `sudo`. A client lists
 /// its key there before it connects, and a hub it starts keeps everything there, so either would leave files the
 /// directory's own user can't open. One that isn't made yet is made as the caller's.
@@ -74,8 +81,7 @@ pub(crate) fn check_owner(paths: &Paths, typed: &Typed) -> anyhow::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e).with_context(|| format!("reading {}", paths.data_dir.display())),
     };
-    // SAFETY: geteuid takes nothing and can't fail.
-    let caller = unsafe { libc::geteuid() };
+    let caller = caller_id();
     let by_sudo = std::env::var("SUDO_UID").ok().and_then(|id| id.parse().ok());
     match anothers_directory(&paths.data_dir, &Who::with_id(owner), &Who::with_id(caller), by_sudo, typed) {
         Some(refusal) => Err(anyhow::anyhow!(refusal)),

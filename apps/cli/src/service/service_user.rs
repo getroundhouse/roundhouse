@@ -74,8 +74,7 @@ impl ServiceUser {
 
 #[cfg(unix)]
 pub(crate) fn is_administrator() -> bool {
-    // SAFETY: geteuid takes nothing and can't fail.
-    unsafe { libc::geteuid() == 0 }
+    crate::whose_hub::caller_id() == 0
 }
 
 #[cfg(windows)]

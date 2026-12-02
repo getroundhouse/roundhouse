@@ -15,7 +15,8 @@ use protocol::prompt::Prompt;
 use protocol::versions::Versions;
 
 use crate::agents::print_agents;
-use crate::args::{Args, Cmd, HubCmd, RepoCmd};
+use crate::args::{Acts, Args, Cmd, HubCmd, RepoCmd};
+use crate::hubs_build;
 use crate::session::{find_session, follow, print_log, session_command};
 use crate::whose_hub::{self, Typed};
 use crate::workspace::workspace_command;
@@ -35,25 +36,46 @@ fn connect(paths: &Paths) -> anyhow::Result<Connection> {
     local_hub::connect_or_start(paths, &daemon, "cli").context("connecting to the hub")
 }
 
-pub(crate) fn run(args: Args) -> anyhow::Result<()> {
-    let paths = protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)?;
-    if args.command.is_its_caller_s() {
-        whose_hub::check_owner(&paths, &Typed::here())?;
+/// `typed` is what was typed as this build takes it. What it can't take, the build its caller's hub is on may, as a
+/// command added since this build, so that build is handed it, and answers `--help` and `--version` as itself. This
+/// build says why it can't only where there's no such build.
+pub(crate) fn run(typed: Result<Args, clap::Error>) -> anyhow::Result<()> {
+    let paths = protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg);
+    let args = match typed {
+        Ok(args) => args,
+        Err(not_taken) => {
+            if let Ok(paths) = &paths {
+                hubs_build::hand_over(paths)?;
+            }
+            not_taken.exit()
+        }
+    };
+    let paths = paths?;
+    match args.command.acts() {
+        Acts::ForAnother => {}
+        Acts::AsThisBuild => whose_hub::check_owner(&paths, &Typed::here())?,
+        Acts::AsTheHubsBuild => {
+            whose_hub::check_owner(&paths, &Typed::here())?;
+            hubs_build::hand_over(&paths)?;
+        }
     }
     // Don't start a hub just to report that none is running, or to stop it.
     if let Cmd::Hub(command) = &args.command {
         return hub_command(&paths, command);
     }
-    let client = connect(&paths)?;
-    match args.command {
-        Cmd::Hub(_) => unreachable!("handled above"),
-        Cmd::Repo(command) => repo_command(&client, command)?,
-        Cmd::Workspace(command) => workspace_command(&client, command)?,
-        Cmd::Session(command) => session_command(&client, command)?,
-        Cmd::Agents => print_agents(&client)?,
-        Cmd::Device(command) => crate::device::device_command(&client, command)?,
+    client_command(&connect(&paths)?, args.command)
+}
+
+fn client_command(client: &Connection, command: Cmd) -> anyhow::Result<()> {
+    match command {
+        Cmd::Hub(_) => unreachable!("run without a client"),
+        Cmd::Repo(command) => repo_command(client, command)?,
+        Cmd::Workspace(command) => workspace_command(client, command)?,
+        Cmd::Session(command) => session_command(client, command)?,
+        Cmd::Agents => print_agents(client)?,
+        Cmd::Device(command) => crate::device::device_command(client, command)?,
         Cmd::Send { session, prompt, no_follow, client_msg_id, attach } => {
-            let session = find_session(&client, &session)?;
+            let session = find_session(client, &session)?;
             let files = attach.iter().map(|path| FileToSend::read(path)).collect::<Result<Vec<_>, _>>()?;
             // Generated here rather than left to the hub, so a retry of this exact send is safe.
             let msg_id = client_msg_id.unwrap_or_else(client_core::new_message_id);
@@ -63,22 +85,22 @@ pub(crate) fn run(args: Args) -> anyhow::Result<()> {
                 eprintln!("(already recorded as event {seq})");
             }
             if !no_follow {
-                follow(&client, &session.id, seq, true, false)?;
+                follow(client, &session.id, seq, true, false)?;
             }
         }
         Cmd::Attach { session, from, until_idle, json } => {
-            let session = find_session(&client, &session)?;
-            follow(&client, &session.id, from, until_idle, json)?;
+            let session = find_session(client, &session)?;
+            follow(client, &session.id, from, until_idle, json)?;
         }
-        Cmd::Log { session, from, limit, raw } => print_log(&client, &session, from, limit, raw)?,
+        Cmd::Log { session, from, limit, raw } => print_log(client, &session, from, limit, raw)?,
         Cmd::Approve { session, approval_id, deny } => {
-            let session = find_session(&client, &session)?;
-            let decision = approving(&client, &session, &approval_id, deny)?;
+            let session = find_session(client, &session)?;
+            let decision = approving(client, &session, &approval_id, deny)?;
             client.session_decide(&session.id, &approval_id, decision)?;
         }
         Cmd::Answer { session, approval_id, question, answer } => {
-            let session = find_session(&client, &session)?;
-            let asked = waiting(&client, &session, &approval_id)?;
+            let session = find_session(client, &session)?;
+            let asked = waiting(client, &session, &approval_id)?;
             let approval = Approval::of(&asked.body).context("not a request")?;
             let decision = approval
                 .answered_in_words(&question, &answer)
@@ -86,11 +108,11 @@ pub(crate) fn run(args: Args) -> anyhow::Result<()> {
             client.session_decide(&session.id, &approval_id, decision)?;
         }
         Cmd::Cancel { session } => {
-            let session = find_session(&client, &session)?;
+            let session = find_session(client, &session)?;
             client.session_cancel(&session.id)?;
         }
         Cmd::Compact { session, keep } => {
-            let session = find_session(&client, &session)?;
+            let session = find_session(client, &session)?;
             client.session_compact(&session.id, keep.as_deref())?;
         }
     }
