@@ -18,10 +18,19 @@ impl Typed {
         Self(std::env::args_os().collect())
     }
 
+    /// A command to tell someone to type.
+    pub(crate) fn of(words: &[&str]) -> Self {
+        Self(words.iter().map(OsString::from).collect())
+    }
+
+    /// As the caller types it themselves.
+    pub(crate) fn as_typed(&self) -> String {
+        self.0.iter().map(|argument| word(argument)).collect::<Vec<_>>().join(" ")
+    }
+
     /// With `-H`, since a Mac's `sudo` otherwise leaves the caller's home, where the command looks for its hub.
-    fn as_user(&self, user: &str) -> String {
-        let typed: Vec<_> = self.0.iter().map(|argument| word(argument)).collect();
-        format!("sudo -u {} -H {}", word(OsStr::new(user)), typed.join(" "))
+    pub(crate) fn as_user(&self, user: &str) -> String {
+        format!("sudo -u {} -H {}", word(OsStr::new(user)), self.as_typed())
     }
 }
 
@@ -162,20 +171,16 @@ mod tests {
 
     use super::*;
 
-    fn typed(words: &[&str]) -> Typed {
-        Typed(words.iter().map(OsString::from).collect())
-    }
-
     fn who(id: u32, name: &str) -> Who {
         Who { id, name: Some(name.to_owned()) }
     }
 
     #[test]
     fn a_command_is_said_as_a_shell_takes_it_to_run_as_another_user() {
-        let sent = typed(&["roundhouse", "send", "euston", "Fix the login's redirect", ""]);
+        let sent = Typed::of(&["roundhouse", "send", "euston", "Fix the login's redirect", ""]);
 
         assert_eq!(sent.as_user("agent"), r"sudo -u agent -H roundhouse send euston 'Fix the login'\''s redirect' ''");
-        let from_a_folder = typed(&["/Users/a b/roundhouse-hub/roundhouse", "device", "pair"]);
+        let from_a_folder = Typed::of(&["/Users/a b/roundhouse-hub/roundhouse", "device", "pair"]);
         assert_eq!(
             from_a_folder.as_user("agent"),
             "sudo -u agent -H '/Users/a b/roundhouse-hub/roundhouse' device pair"
@@ -185,7 +190,7 @@ mod tests {
     #[test]
     fn a_data_directory_is_refused_only_to_someone_who_does_not_own_it() {
         let dir = Path::new("/Users/ada/Library/Application Support/roundhouse");
-        let pair = typed(&["roundhouse", "device", "pair"]);
+        let pair = Typed::of(&["roundhouse", "device", "pair"]);
         let (ada, root, zach) = (who(502, "ada"), who(0, "root"), who(501, "zach"));
         let refused = |caller: &Who, by_sudo| anothers_directory(dir, &ada, caller, by_sudo, &pair);
 
@@ -207,7 +212,8 @@ mod tests {
         let dir = Path::new("/data");
         let nameless = Who { id: 1234, name: None };
 
-        let refused = anothers_directory(dir, &nameless, &who(501, "zach"), None, &typed(&["roundhouse", "agents"]));
+        let refused =
+            anothers_directory(dir, &nameless, &who(501, "zach"), None, &Typed::of(&["roundhouse", "agents"]));
 
         assert_eq!(
             refused.unwrap(),
@@ -229,7 +235,7 @@ mod tests {
             })
             .unwrap()
         };
-        let nothing = typed(&["roundhouse"]);
+        let nothing = Typed::of(&["roundhouse"]);
 
         assert!(check_owner(&paths_in(dir.path()), &nothing).is_ok());
         assert!(check_owner(&paths_in(&dir.path().join("not made")), &nothing).is_ok());
@@ -238,7 +244,7 @@ mod tests {
     #[test]
     fn someone_a_machine_s_hub_is_not_installed_for_is_told_who_it_runs_as() {
         let data_dir = PathBuf::from("/Users/agent/Library/Application Support/roundhouse");
-        let pair = typed(&["roundhouse", "device", "pair"]);
+        let pair = Typed::of(&["roundhouse", "device", "pair"]);
         let named = Served { data_dir: data_dir.clone(), user: Some("agent".to_owned()) };
 
         let for_someone_else = "no hub is running for you, and this machine's hub is installed as a service that runs \

@@ -20,9 +20,13 @@ pub(crate) fn start() -> anyhow::Result<()> {
     run("systemctl", &["restart", UNIT])
 }
 
-pub(crate) fn unregister() -> anyhow::Result<()> {
-    anyhow::ensure!(Path::new(UNIT_FILE).exists(), "no hub is installed as a service here");
+/// Says whether there was a service to remove.
+pub(crate) fn unregister() -> anyhow::Result<bool> {
+    if !Path::new(UNIT_FILE).exists() {
+        return Ok(false);
+    }
     run("systemctl", &["disable", "--now", UNIT])?;
     std::fs::remove_file(UNIT_FILE).with_context(|| format!("removing {UNIT_FILE}"))?;
-    run("systemctl", &["daemon-reload"])
+    run("systemctl", &["daemon-reload"])?;
+    Ok(true)
 }

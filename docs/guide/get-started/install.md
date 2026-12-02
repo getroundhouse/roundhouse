@@ -54,13 +54,15 @@ What differs from the Mac:
 
 ## A hub on a machine of its own
 
-A Mac or a Linux machine with no app on it, such as a server, can run a hub that starts at boot, with nobody logged in, for the app on your other machines to [connect to](../guides/connect-another-hub.md). Download the hub for a [Mac](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-macos-arm64-hub.tar.gz), or for Linux on [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-amd64-hub.tar.gz) or [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-arm64-hub.tar.gz), unpack it, and install it to run as the user whose files and credentials its agents should use:
+A Mac or a Linux machine with no app on it, such as a server, can run a hub that starts at boot, with nobody logged in, for the app on your other machines to [connect to](../guides/connect-another-hub.md). Download the hub for a [Mac](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-macos-arm64-hub.tar.gz), or for Linux on [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-amd64-hub.tar.gz) or [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-arm64-hub.tar.gz), unpack it, and install it:
 
 ```sh
 mkdir roundhouse-hub
 tar -xzf Roundhouse-macos-arm64-hub.tar.gz -C roundhouse-hub
-sudo roundhouse-hub/roundhouse hub install --user <name>
+sudo roundhouse-hub/roundhouse hub install
 ```
+
+The hub runs as you, with your files and credentials for its agents. To run it as someone else, such as an account kept for agents, add `--user <name>`. Installing puts `roundhouse` on the PATH for every user of the machine, so the download can go once it's done.
 
 It says how to pair a device with it once it's running. It looks for a newer release every 10 minutes, and the app on a device connected to it shows a card when it has found one, whose `Update hub` [updates it](../reference/updates.md#a-hub-on-a-machine-of-its-own). Agents at work keep going. On its machine, `roundhouse hub update`, run as its user, does the same. Installing a newer download the same way updates it too. [The command line](../reference/command-line.md#the-hub) says what else `roundhouse hub` does.
 

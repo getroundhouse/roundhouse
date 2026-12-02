@@ -169,7 +169,7 @@ fn hub_command(paths: &Paths, command: &HubCmd) -> anyhow::Result<()> {
         HubCmd::Status => admin_command(paths, Admin::Status),
         HubCmd::Stop => admin_command(paths, Admin::Stop),
         HubCmd::Update => admin_command(paths, Admin::Update),
-        HubCmd::Install { user } => crate::service::install(user),
+        HubCmd::Install { user } => crate::service::install(user.as_deref()),
         HubCmd::Uninstall => crate::service::uninstall(),
         HubCmd::Place => crate::service::place(paths),
         HubCmd::Running => crate::service::print_running(paths),

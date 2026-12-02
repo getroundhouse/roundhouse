@@ -32,9 +32,15 @@ impl StampedBuild {
     }
 
     pub fn is_dir_name(name: &str) -> bool {
-        name.rsplit_once('-').is_some_and(|(version, number)| {
-            !version.is_empty() && number.parse::<u64>().is_ok_and(|parsed| parsed.to_string() == number)
-        })
+        Self::number_in_dir_name(name).is_some()
+    }
+
+    /// The number of the build a directory named as [`Self::dir_name`] names is of, which puts it in order among
+    /// builds without the build itself.
+    pub fn number_in_dir_name(name: &str) -> Option<u64> {
+        let (version, number) = name.rsplit_once('-')?;
+        let parsed = number.parse::<u64>().ok()?;
+        (!version.is_empty() && parsed.to_string() == number).then_some(parsed)
     }
 }
 
@@ -130,6 +136,18 @@ mod tests {
         }
         for version in ["", ".", "..", "a/b", "/abc", "abc/", "../abc"] {
             assert_eq!(StampedBuild::new(version, 1), None, "{version}");
+        }
+    }
+
+    /// A version can have a `-` of its own, so the number is what follows the last.
+    #[test]
+    fn a_build_s_directory_says_its_number() {
+        for (version, number) in [("0.1.371", 1_794_519_400), ("abc123-dirty-20261108120000", 7), ("0.1.9", 0)] {
+            let name = StampedBuild::new(version, number).unwrap().dir_name();
+            assert_eq!(StampedBuild::number_in_dir_name(&name), Some(number), "{name}");
+        }
+        for other in ["current", ".update", "0.1.9", "0.1.9-", "-7", "0.1.9-07"] {
+            assert_eq!(StampedBuild::number_in_dir_name(other), None, "{other}");
         }
     }
 

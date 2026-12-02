@@ -43,12 +43,16 @@ fn bootstrap() -> anyhow::Result<()> {
     }
 }
 
-pub(crate) fn unregister() -> anyhow::Result<()> {
-    anyhow::ensure!(Path::new(PLIST).exists(), "no hub is installed as a service here");
+/// Says whether there was a service to remove.
+pub(crate) fn unregister() -> anyhow::Result<bool> {
+    if !Path::new(PLIST).exists() {
+        return Ok(false);
+    }
     if is_loaded()? {
         run("launchctl", &["bootout", TARGET])?;
     }
-    std::fs::remove_file(PLIST).with_context(|| format!("removing {PLIST}"))
+    std::fs::remove_file(PLIST).with_context(|| format!("removing {PLIST}"))?;
+    Ok(true)
 }
 
 fn is_loaded() -> anyhow::Result<bool> {

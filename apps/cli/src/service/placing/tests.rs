@@ -1,39 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use process::testing::{Shipped, files_under};
 use protocol::StampedBuild;
-use protocol::paths::{DaemonFiles, ENV_HOME, HOME_VAR, Paths, cli_file, resolve};
+use protocol::paths::{DaemonFiles, cli_file};
 
 use super::placed::place_build;
-
-fn paths_in(dir: &Path) -> Paths {
-    let home = dir.join("home").display().to_string();
-    let data = dir.join("data").display().to_string();
-    resolve(|name| match name {
-        HOME_VAR => Some(home.clone()),
-        ENV_HOME => Some(data.clone()),
-        _ => None,
-    })
-    .unwrap()
-}
-
-/// A release as its archive unpacks, in a folder `which` of `dir`, whose programs each hold `which`, to tell it by.
-fn unpacked(shipped: Shipped, dir: &Path, which: &str) -> (DaemonFiles, PathBuf) {
-    let from = dir.join(which);
-    std::fs::create_dir_all(&from).unwrap();
-    let cli = from.join(cli_file());
-    std::fs::write(&cli, which).unwrap();
-    (shipped.install(&cli, &from).unwrap(), cli)
-}
-
-fn names_in(dir: &Path) -> Vec<String> {
-    let mut names: Vec<_> = std::fs::read_dir(dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    names.sort();
-    names
-}
+use crate::service::testing::{names_in, paths_in, unpacked};
 
 /// The names a build's directory has once it's placed, with nothing left of the copying.
 fn placed_names(daemon: &DaemonFiles) -> Vec<String> {

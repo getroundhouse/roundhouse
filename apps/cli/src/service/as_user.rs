@@ -15,8 +15,9 @@ use super::service_user::ServiceUser;
 
 pub(super) struct AsUser<'a> {
     pub(super) user: &'a ServiceUser,
-    /// The `roundhouse` of the build being installed, never the one a service already runs, which may be an older
-    /// build's, without `hub running`.
+    /// The `roundhouse` of the build being installed, from its copy in the system folder, which the user can run
+    /// wherever the build was unpacked. Never the one a service already runs, which may be an older build's, without
+    /// `hub running`.
     pub(super) program: &'a Path,
 }
 

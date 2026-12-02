@@ -64,7 +64,7 @@ impl ServiceUser {
 #[cfg(windows)]
 impl ServiceUser {
     pub(crate) fn named(_name: &str) -> anyhow::Result<Self> {
-        anyhow::bail!("installing a hub as a service isn't built on Windows yet")
+        anyhow::bail!(super::installing::NOT_ON_WINDOWS)
     }
 
     fn runs(&self, _command: &mut Command) {

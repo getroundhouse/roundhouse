@@ -78,15 +78,11 @@ fn to_hand_over_to(
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink as link;
-    #[cfg(windows)]
-    use std::os::windows::fs::symlink_dir as link;
-
     use local_hub::service::{Manager, Service, launchd};
     use protocol::paths::{ENV_HOME, HOME_VAR, resolve};
 
     use super::*;
+    use crate::service::testing::link;
 
     const CALLER: u32 = 501;
 
