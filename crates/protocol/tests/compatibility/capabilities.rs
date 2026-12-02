@@ -137,13 +137,23 @@ fn every_control_a_run_of_this_build_claims_keeps_its_form() {
         ),
     ];
     for (control, form) in controls {
-        let mut sent = form.clone();
-        sent.as_object_mut().unwrap().insert("method".into(), json!("agent_control"));
-        sent.as_object_mut().unwrap().insert("session_id".into(), json!("s"));
-        let request = WorkerRequest::AgentControl(AgentControl { session_id: "s".into(), control });
-        assert_eq!(serde_json::to_value(&request).unwrap(), sent);
-        assert_eq!(serde_json::from_value::<WorkerRequest>(sent).unwrap(), request, "{form}");
+        keeps_its_form(control, &form);
     }
+}
+
+#[test]
+fn the_hubs_tool_servers_given_to_a_run_keep_their_form() {
+    let control = Control::SetToolServers { servers: vec!["t-1".into()] };
+    keeps_its_form(control, &json!({"control":"set_tool_servers","servers":["t-1"]}));
+}
+
+fn keeps_its_form(control: Control, form: &Value) {
+    let mut sent = form.clone();
+    sent.as_object_mut().unwrap().insert("method".into(), json!("agent_control"));
+    sent.as_object_mut().unwrap().insert("session_id".into(), json!("s"));
+    let request = WorkerRequest::AgentControl(AgentControl { session_id: "s".into(), control });
+    assert_eq!(serde_json::to_value(&request).unwrap(), sent);
+    assert_eq!(serde_json::from_value::<WorkerRequest>(sent).unwrap(), request, "{form}");
 }
 
 #[test]

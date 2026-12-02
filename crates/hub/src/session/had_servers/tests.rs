@@ -1,9 +1,12 @@
-use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
+use std::collections::BTreeSet;
+
+use protocol::capability::setup::{ConnectsAgain, ServerState, Taken, ToolServerChanges, ToolServerState};
 use protocol::capability::{Capabilities, Claimed};
 use protocol::client::tool_servers::ToolServerEdit;
 use protocol::model::{RunId, ToolServerAuthEdit, ToolServerId, ToolServerKey};
 
 use super::{HadServers, Running};
+use crate::session::commands::Stands;
 use crate::store::tests::open_in;
 use crate::tool_servers::tests::{again, edit, named, signed_in, with_key};
 use crate::tool_servers::{ServersAsSent, ToolServers};
@@ -67,12 +70,23 @@ fn claims(reconnects: bool, reloads: bool) -> Capabilities {
 }
 
 fn running(claims: Capabilities, on_a_turn: bool) -> Running {
-    Running { claims, on_a_turn }
+    Running { claims, stands: Stands { on_a_turn, in_the_background: false } }
 }
 
 /// Claude's between turns.
 fn idle() -> Running {
     running(claims(true, true), false)
+}
+
+fn taking(taken: Taken, on_a_turn: bool, in_the_background: bool) -> Running {
+    let mut claims = claims(true, true);
+    claims.setup.tool_server_changes = Some(ToolServerChanges { taken });
+    Running { claims, stands: Stands { on_a_turn, in_the_background } }
+}
+
+fn set_due(had: &mut HadServers, now: &ServersAsSent, running: &Running) -> Option<BTreeSet<ToolServerId>> {
+    let looked = had.look(now, &says(ServerState::Connected), running);
+    had.take(looked).set
 }
 
 fn says(state: ServerState) -> Vec<ToolServerState> {
@@ -95,7 +109,7 @@ fn undelivered(
     running: &Running,
 ) -> Vec<(ToolServerId, ToolServerState)> {
     let looked = had.look(now, said, running);
-    had.take(looked)
+    had.take(looked).reconnects
 }
 
 fn waits(had: &HadServers, now: &ServersAsSent, said: &[ToolServerState], running: &Running) -> usize {
@@ -147,7 +161,7 @@ fn what_changed_how_the_run_stands_and_what_it_claims_decide_whether_its_asked()
         for ((state, (reconnects, reloads)), expected) in runs.into_iter().zip(expected) {
             let case = format!("{edited}, {state:?}, reconnects: {reconnects}, reloads: {reloads}");
             let servers = Servers::new();
-            let mut had = HadServers::new(RUN, servers.now());
+            let mut had = HadServers::launched(RUN, servers.now());
             let said = says(state);
             let now = edit(&servers);
             let on_a_turn = running(claims(reconnects, reloads), true);
@@ -168,7 +182,7 @@ fn what_changed_how_the_run_stands_and_what_it_claims_decide_whether_its_asked()
 #[test]
 fn a_server_counts_as_had_only_once_its_ask_reaches_the_agent() {
     let servers = Servers::new();
-    let mut had = HadServers::new(RUN, servers.now());
+    let mut had = HadServers::launched(RUN, servers.now());
     let said = says(ServerState::Connected);
     let moved = servers.moved();
 
@@ -181,7 +195,7 @@ fn a_server_counts_as_had_only_once_its_ask_reaches_the_agent() {
 #[test]
 fn what_waits_for_a_turns_end_is_asked_once_then_whatever_else_changed_meanwhile() {
     let servers = Servers::new();
-    let mut had = HadServers::new(RUN, servers.now());
+    let mut had = HadServers::launched(RUN, servers.now());
     let said = says(ServerState::Connected);
     let on_a_turn = running(claims(true, true), true);
 
@@ -199,7 +213,7 @@ fn what_waits_for_a_turns_end_is_asked_once_then_whatever_else_changed_meanwhile
 #[test]
 fn what_a_connected_run_has_by_its_calls_isnt_asked_for_once_it_fails() {
     let servers = Servers::new();
-    let mut had = HadServers::new(RUN, servers.now());
+    let mut had = HadServers::launched(RUN, servers.now());
     let codex = running(claims(true, false), false);
 
     for now in [servers.another_key(), servers.queried(), servers.moved()] {
@@ -215,7 +229,7 @@ fn a_run_nothing_is_known_of_is_asked_for_a_failed_server_alone() {
     for (state, expected) in [(ServerState::Failed, 1), (ServerState::Connected, 0)] {
         let servers = Servers::new();
         let now = servers.moved();
-        let mut had = HadServers::new(RUN, ServersAsSent::default());
+        let mut had = HadServers::not_known(RUN);
         let said = says(state);
 
         assert_eq!(asks(&mut had, &now, &said, &idle()), expected, "{state:?}");
@@ -226,7 +240,7 @@ fn a_run_nothing_is_known_of_is_asked_for_a_failed_server_alone() {
 #[test]
 fn a_server_that_hasnt_settled_or_is_turned_off_waits_until_it_says_otherwise() {
     let servers = Servers::new();
-    let mut had = HadServers::new(RUN, servers.now());
+    let mut had = HadServers::launched(RUN, servers.now());
     let now = servers.queried();
 
     assert_eq!(asks(&mut had, &now, &[], &idle()), 0);
@@ -239,7 +253,7 @@ fn a_server_that_hasnt_settled_or_is_turned_off_waits_until_it_says_otherwise() 
 #[test]
 fn a_server_thats_the_clis_own_isnt_asked_for_whatever_its_called() {
     let servers = Servers::new();
-    let mut had = HadServers::new(RUN, servers.now());
+    let mut had = HadServers::launched(RUN, servers.now());
     let own = says(ServerState::Failed).into_iter().map(|said| ToolServerState { hubs: None, ..said });
     let own: Vec<_> = own.collect();
 
@@ -253,11 +267,72 @@ fn a_failed_server_is_asked_for_once_for_each_sign_in_and_not_while_it_needs_one
     let now = || servers.sent().borrow().as_sent().clone();
     let failed = says(ServerState::Failed);
     signed_in(&servers, "t", "Linear");
-    let mut had = HadServers::new(RUN, now());
+    let mut had = HadServers::launched(RUN, now());
 
     assert_eq!(asks(&mut had, &now(), &failed, &idle()), 0, "as it launched, and as it's renewed");
     assert_eq!(asks(&mut had, &ServersAsSent::default(), &failed, &idle()), 0, "it's removed, or needs signing in to");
     again(&servers, "t").unwrap();
     assert_eq!(asks(&mut had, &now(), &failed, &idle()), 1);
     assert_eq!(asks(&mut had, &now(), &failed, &idle()), 0, "asked once");
+}
+
+/// Taking a set can end a turn or what runs in the background, which each agent's claim says.
+#[test]
+fn a_run_is_given_the_hubs_servers_once_one_is_added_or_removed_when_its_claim_says_it_can_be() {
+    let cases = [
+        (Taken::AtOnce, [true, true, true]),
+        (Taken::BetweenTurns, [false, true, true]),
+        (Taken::WhenIdle, [false, false, true]),
+        (Taken::Unknown, [false, false, false]),
+    ];
+    for (taken, expected) in cases {
+        let stands = [taking(taken, true, false), taking(taken, false, true), taking(taken, false, false)];
+        for (running, expected) in stands.iter().zip(expected) {
+            let case = format!(
+                "{taken:?}, on a turn: {}, in the background: {}",
+                running.stands.on_a_turn, running.stands.in_the_background
+            );
+            let servers = Servers::new();
+            let mut had = HadServers::launched(RUN, servers.now());
+            assert_eq!(set_due(&mut had, &servers.now(), running), None, "as it launched: {case}");
+
+            servers.servers.add(with_key("u", "Sentry", "made-up")).unwrap();
+            let added = servers.now();
+            assert_eq!(set_due(&mut had, &added, running).is_some(), expected, "added: {case}");
+
+            servers.servers.remove(&"t".into()).unwrap();
+            let removed = servers.now();
+            let mut had = HadServers::launched(RUN, added);
+            let set = set_due(&mut had, &removed, running);
+            assert_eq!(set.clone().is_some(), expected, "removed: {case}");
+            assert_eq!(set.is_some_and(|set| set == BTreeSet::from(["u".into()])), expected, "{case}");
+        }
+    }
+}
+
+/// A set isn't given again while its worker hasn't answered, and once the agent was asked, the run has it.
+#[test]
+fn a_set_is_given_once_and_had_once_the_agent_is_asked() {
+    let servers = Servers::new();
+    let mut had = HadServers::launched(RUN, servers.now());
+    let claude = taking(Taken::AtOnce, true, false);
+    servers.servers.add(with_key("u", "Sentry", "made-up")).unwrap();
+    let now = servers.now();
+
+    let set = set_due(&mut had, &now, &claude).unwrap();
+    assert_eq!(set_due(&mut had, &now, &claude), None, "while it's being given");
+    had.given(&set, None);
+    assert_eq!(set_due(&mut had, &now, &claude), Some(set.clone()), "it didn't reach the agent");
+    had.given(&set, Some(&now));
+    assert_eq!(set_due(&mut had, &now, &claude), None, "it has it");
+    assert_eq!(undelivered(&mut had, &now, &says(ServerState::Connected), &claude).len(), 0, "as it is");
+}
+
+/// Some agents stop what they're doing to take a set, so a run whose servers aren't known isn't given one.
+#[test]
+fn a_run_nothing_is_known_of_isnt_given_a_set() {
+    let servers = Servers::new();
+    let mut had = HadServers::not_known(RUN);
+
+    assert_eq!(set_due(&mut had, &servers.now(), &taking(Taken::AtOnce, false, false)), None);
 }

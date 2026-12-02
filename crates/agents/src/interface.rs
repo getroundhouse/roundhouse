@@ -8,6 +8,13 @@ pub trait AgentProcess: Send + Sync {
     /// it, and only [`AgentProcess::is_gone`] permits starting another for it. A prompt can say nothing when it carries
     /// files.
     async fn control(&self, control: &protocol::capability::Control) -> Result<(), AgentError>;
+    /// Gives the agent every one of the hub's tool servers it's to have, as its worker serves each, in the place of those
+    /// it was given before. Asked of a run whose claims say it takes them, rather than through
+    /// [`AgentProcess::control`], since only the worker knows where it serves each.
+    async fn set_tool_servers(&self, hubs: Vec<crate::HubToolServer>) -> Result<(), AgentError> {
+        let _ = hubs;
+        Err(AgentError::UnknownRequest("the agent can't be given other tool servers as it runs".into()))
+    }
     /// The CLI's, which leads its process group, or 0 once it has been reaped, since its pid may be another process's
     /// by then.
     fn pid(&self) -> u32;

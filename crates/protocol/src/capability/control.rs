@@ -9,7 +9,7 @@ use super::setup::ServerName;
 use super::turns::{self, ReviewTarget};
 use super::{Capabilities, Capability, background, calls, context, conversation, prompts, setup};
 use crate::attachment::AttachmentFile;
-use crate::model::{ApprovalId, Seq, TaskId};
+use crate::model::{ApprovalId, Seq, TaskId, ToolServerId};
 use crate::prompt::Prompt;
 use crate::worker::TOOLS_SERVER;
 
@@ -80,6 +80,11 @@ pub enum Control {
     SignInToServer {
         server: ServerName,
     },
+    /// Every one of the hub's tool servers the agent is to have, by ID, each of which its worker gives as it serves it.
+    /// Roundhouse's own isn't one of them, and the agent keeps it.
+    SetToolServers {
+        servers: Vec<ToolServerId>,
+    },
     SetGoal {
         objective: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -127,6 +132,7 @@ impl Control {
             Control::Reconnect { .. } => one(setup::Capability::ToolServerReconnect.into()),
             Control::Reload { .. } => one(setup::Capability::ToolServerReload.into()),
             Control::SignInToServer { .. } => one(setup::Capability::ToolServerSignIn.into()),
+            Control::SetToolServers { .. } => one(setup::Capability::ToolServerChanges.into()),
             Control::SetGoal { .. } | Control::PauseGoal | Control::ClearGoal => one(turns::Capability::Goals.into()),
             Control::Review { .. } => one(turns::Capability::Reviews.into()),
             Control::ReadRules => one(approvals::Capability::Rules.into()),

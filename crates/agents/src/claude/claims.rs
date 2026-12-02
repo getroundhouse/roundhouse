@@ -1,4 +1,4 @@
-use protocol::capability::{Capabilities, Claimed, approvals, context, conversation, output, settings, turns};
+use protocol::capability::{Capabilities, Claimed, approvals, context, conversation, output, settings, setup, turns};
 use protocol::model::CacheTtl;
 
 pub(super) fn claims() -> Capabilities {
@@ -52,6 +52,7 @@ pub(super) fn claims() -> Capabilities {
     claims.setup.tool_servers = Some(Claimed {});
     claims.setup.tool_server_reconnect = Some(Claimed {});
     claims.setup.tool_server_reload = Some(Claimed {});
+    claims.setup.tool_server_changes = Some(setup::ToolServerChanges { taken: setup::Taken::AtOnce });
     claims.background.subagents = Some(Claimed {});
     claims.background.background_commands = Some(protocol::capability::background::BackgroundCommands {
         hears: protocol::capability::background::Hears::AtOnce,

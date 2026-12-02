@@ -7,7 +7,6 @@ use crate::error::internal;
 use crate::hub::Hub;
 use crate::store;
 use crate::store::SessionLogin;
-use crate::tool_servers::ServersAsSent;
 use crate::worker_link::WorkerLinkId;
 use commands::{Sendable, run_commands};
 use ingest::run_ingest;
@@ -223,7 +222,7 @@ impl LiveSession {
                 closed_at_ms: stored.session.closed_at_ms,
                 interaction: stored.session.interaction.clone(),
                 reading_out: super::reading_out::ReadingOut::default(),
-                had_servers: agent.map(|agent| HadServers::new(agent.run, ServersAsSent::default())),
+                had_servers: agent.map(|agent| HadServers::not_known(agent.run)),
                 reloading: None,
                 mode_told: None,
                 after_the_turn: Vec::new(),

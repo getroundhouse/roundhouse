@@ -1,7 +1,7 @@
 //! Reaches the MCP servers `--mcp-config` names as the real CLI does. `crates/worker/tests/serve/main.rs` writes the
 //! same request by hand, so a change to what the real CLI sends goes in both.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -79,6 +79,37 @@ pub(crate) fn reconnect(name: &str) -> Result<Value, String> {
     let answer = again.connected.clone().map(|_| Value::Null);
     SERVERS.lock().insert(name.to_string(), again);
     answer
+}
+
+/// The servers earlier sets named, which are all a set replaces, as the real CLI's are.
+static NAMED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// Answers once it has tried each server it adds, as the real CLI does. One named again as it was keeps its
+/// connection.
+pub(crate) fn set(servers: &Value) -> Result<Value, String> {
+    let servers = servers.as_object().ok_or("servers isn't an object")?;
+    let (mut added, mut errors) = (Vec::new(), serde_json::Map::new());
+    let mut given = SERVERS.lock();
+    let mut named = NAMED.lock();
+    for (name, spelled) in servers {
+        let same = given.get(name).is_some_and(|had| had.spelled == *spelled);
+        if !same {
+            let connecting = Given::connect(name, spelled);
+            if let Err(failed) = &connecting.connected {
+                errors.insert(name.clone(), json!(failed));
+            }
+            given.insert(name.clone(), connecting);
+        }
+        if !same || !named.contains(name) {
+            added.push(name.clone());
+        }
+    }
+    let removed: Vec<String> = named.iter().filter(|name| !servers.contains_key(*name)).cloned().collect();
+    for name in &removed {
+        given.remove(name);
+    }
+    *named = servers.keys().cloned().collect();
+    Ok(json!({ "added": added, "removed": removed, "errors": errors }))
 }
 
 /// `None` when only the worker's server was given, so only a test that gives another sees `init` list any.

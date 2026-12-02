@@ -135,7 +135,7 @@ impl LiveSession {
         let (ready, turn_ended, between_turns, left, mode_changed) = {
             let mut state = self.state.lock();
             let was_ready = state.ready_for_queue();
-            let (was_in_turn, was_on_a_turn) = (state.progress.status.in_turn(), state.on_a_turn());
+            let (was_in_turn, stood) = (state.progress.status.in_turn(), state.stands());
             let (had, was) = (state.interaction.device().map(|had| had.id.clone()), state.interaction.mode());
             take_all(&mut state, recorded);
             if let Some(settings) = &made.settings {
@@ -146,7 +146,7 @@ impl LiveSession {
             let mode_changed = state.interaction.mode() != was;
             let ready = !was_ready && state.ready_for_queue();
             let after_the_turn = turn_ended && !state.after_the_turn.is_empty();
-            (ready, after_the_turn, was_on_a_turn && !state.on_a_turn(), left, mode_changed)
+            (ready, after_the_turn, state.stands().between_turns_since(stood), left, mode_changed)
         };
         if mode_changed {
             self.wake_the_mode();
@@ -194,7 +194,8 @@ impl LiveSession {
     }
 
     /// Wakes what waits for the agent to be between turns, in the order it comes in: the tool servers to connect to
-    /// again, if the agent is on no turn any more, then what was kept for the turn's end, then what's queued.
+    /// again, if the agent is on no turn any more or has become idle, then what was kept for the turn's end, then
+    /// what's queued.
     fn wake_between_turns(&self, on_none: bool, turn_ended: bool, ready: bool) {
         if on_none {
             self.wake_reconnects();

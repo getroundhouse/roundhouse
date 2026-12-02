@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use agents::{AgentOptions, AgentOutput, BinaryLookup, DrainGrace, Instructions, ToolServers};
+use agents::{AgentOptions, AgentOutput, AgentProcess, BinaryLookup, DrainGrace, Instructions, ToolServers};
+use parking_lot::Mutex;
 use protocol::attachment::NewAttachment;
 use protocol::capability::{Control, Report};
 use protocol::client::{ApiError, ErrorCode};
@@ -15,7 +16,8 @@ use tokio::task::JoinSet;
 use tracing::{Instrument as _, error_span, info, warn};
 
 use super::holding::Holding;
-use super::{RunningAgent, State};
+use super::worker::Given;
+use super::{RunningAgent, State, given_servers};
 use crate::context_dir::Folder;
 use crate::instructions::instructions;
 
@@ -105,14 +107,15 @@ pub(crate) async fn start_agent(
         environment: (*state.credentials.given()).clone(),
         drain_grace: DrainGrace(state.config.timers.agent_drain),
     };
-    let tools = options.tools.clone();
+    let tools: Given = Arc::new(Mutex::new(options.tools.clone()));
     let span = error_span!(parent: None, "agent", %session_id, %run);
     let process = agents::spawn(spec, tx, options).instrument(span.clone()).await?;
     let (pid, capabilities) = (process.pid(), Box::new(process.capabilities()));
     info!(name: "agent.started", pid, %session_id, %run, "Started an agent");
     // Replaces an entry whose process has gone. Its forwarder finishes delivering its last output.
     let holding = Arc::new(Holding::default());
-    state.agents.lock().insert(session_id.clone(), RunningAgent { process, run, holding: holding.clone() });
+    let running = RunningAgent { process, run, holding: holding.clone(), tools: tools.clone() };
+    state.agents.lock().insert(session_id.clone(), running);
     let forwarding = forward_output(state.clone(), session_id, run, worktree, tools, holding, rx);
     forwarders.lock().await.spawn(forwarding.instrument(span));
     Ok(WorkerResponse::AgentStarted(AgentStarted { pid, run, already_running: false, capabilities }))
@@ -165,7 +168,7 @@ async fn forward_output(
     session_id: SessionId,
     run: RunId,
     worktree: PathBuf,
-    tools: Option<ToolServers>,
+    tools: Given,
     holding: Arc<Holding>,
     mut output: mpsc::Receiver<AgentOutput>,
 ) {
@@ -182,7 +185,7 @@ async fn forward_output(
                 WorkerFrame::AgentRetrying { session_id: session_id.clone(), run, retrying }
             }
             AgentOutput::Report(report) => {
-                let report = match (report, &tools) {
+                let report = match (report, &*tools.lock()) {
                     (Report::ToolServers { servers }, Some(tools)) => {
                         Report::ToolServers { servers: tools.saying_which_are_the_hubs(servers) }
                     }
@@ -246,6 +249,9 @@ pub(crate) async fn control_agent(state: &State, request: AgentControl) -> Resul
     if !request.control.allowed(&agent.capabilities()) {
         return Err(ApiError::new(ErrorCode::Unsupported, "the run does not offer this control"));
     }
+    if let Control::SetToolServers { servers } = &request.control {
+        return given_servers::set(state, &request.session_id, agent, servers).await;
+    }
     let holding = state.holding(&request.session_id);
     let line = request.control.line_seq();
     if let (Some(holding), Some(seq)) = (&holding, line) {
@@ -259,6 +265,13 @@ pub(crate) async fn control_agent(state: &State, request: AgentControl) -> Resul
             _ => {}
         }
     }
+    answered(handed, &*agent)
+}
+
+pub(super) fn answered(
+    handed: Result<(), agents::AgentError>,
+    agent: &dyn AgentProcess,
+) -> Result<WorkerResponse, ApiError> {
     match handed {
         Ok(()) => Ok(WorkerResponse::Ok),
         Err(_) if agent.is_gone() => Ok(WorkerResponse::AgentNotRunning),

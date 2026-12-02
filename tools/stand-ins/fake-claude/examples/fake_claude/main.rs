@@ -289,6 +289,7 @@ fn control(out: &Out, value: &Value, conversation: &Path) -> Option<Input> {
             let server = value["request"]["serverName"].as_str().unwrap_or_default();
             answer_control(out, &value["request_id"], mcp::reconnect(server));
         }
+        Some("mcp_set_servers") => answer_control(out, &value["request_id"], mcp::set(&value["request"]["servers"])),
         other => panic!("unexpected control request {other:?}"),
     }
     None

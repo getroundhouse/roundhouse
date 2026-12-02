@@ -30,7 +30,8 @@ type Held<T> = Arc<Mutex<Option<oneshot::Receiver<T>>>>;
 pub(super) struct Worker {
     pub(super) link: Arc<WorkerLink>,
     /// Each set of the tool servers, as `set`, each server its agent was asked to connect to again, by name, after
-    /// `reload` for one it's connected to, and each prompt, as `prompt`, with what a test said beside them, in order.
+    /// `reload` for one it's connected to, each set of servers it was given, as `give` and their IDs, and each prompt,
+    /// as `prompt`, with what a test said beside them, in order.
     told: Arc<Mutex<Vec<String>>>,
     running: Arc<Mutex<Option<RunId>>>,
     /// What the next set's answer, the next launch's, or the next of the agent's waits for.
@@ -67,6 +68,9 @@ impl Worker {
             if let WorkerRequest::AgentControl(AgentControl { control: asked, .. }) = &request {
                 if let Control::Prompt { .. } = asked {
                     telling.lock().push("prompt".into());
+                } else if let Control::SetToolServers { servers } = asked {
+                    let servers: Vec<String> = servers.iter().map(ToString::to_string).collect();
+                    telling.lock().push(format!("give {}", servers.join(" ")));
                 } else {
                     let reload = matches!(asked, Control::Reload { .. });
                     let (Control::Reconnect { server } | Control::Reload { server }) = asked else {

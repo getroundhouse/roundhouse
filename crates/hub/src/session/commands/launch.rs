@@ -225,9 +225,9 @@ impl LiveSession {
             // With it, so nothing is asked of it that its claims don't allow.
             state.capabilities = Some(claims.clone());
             if !already_running {
-                state.had_servers = Some(HadServers::new(run, has));
+                state.had_servers = Some(HadServers::launched(run, has));
             } else if !state.had_servers.as_ref().is_some_and(|had| had.is_of(run)) {
-                state.had_servers = Some(HadServers::new(run, ServersAsSent::default()));
+                state.had_servers = Some(HadServers::not_known(run));
             }
             state.mode_told = (!already_running).then_some((run, interaction));
         }

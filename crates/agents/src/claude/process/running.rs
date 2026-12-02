@@ -51,6 +51,7 @@ pub(super) struct Shared {
     /// Emptied when the process exits, which tells whoever's waiting.
     pub(super) pending_controls: Mutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>,
     pub(super) tool_servers: Mutex<ToolServers>,
+    pub(super) given: Mutex<super::given::Given>,
     pub(super) context: Mutex<ContextWatch>,
     pub(super) usage: Mutex<UsageWatch>,
     /// Set from asking a launch into plan mode until the CLI next reports its mode, starts a turn or refuses, as `plan`
@@ -292,6 +293,10 @@ impl AgentProcess for ClaudeProcess {
 
     async fn control(&self, control: &protocol::capability::Control) -> Result<(), AgentError> {
         super::super::controls::apply(self, control).await
+    }
+
+    async fn set_tool_servers(&self, hubs: Vec<crate::HubToolServer>) -> Result<(), AgentError> {
+        ClaudeProcess::set_tool_servers(self, hubs).await
     }
 
     fn pid(&self) -> u32 {

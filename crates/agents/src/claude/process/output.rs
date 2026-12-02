@@ -44,7 +44,7 @@ pub(super) async fn read_stdout(
                 continue;
             }
             Parsed::ControlReply { request_id, answer } => {
-                if !deliver_reconnected(&shared, &output, &request_id, answer.is_ok()).await {
+                if !deliver_servers(&shared, &output, &request_id, &answer).await {
                     return;
                 }
                 if let Some(waiting) = shared.pending_controls.lock().remove(&request_id) {
@@ -97,13 +97,13 @@ async fn event_item(
     Some(AgentOutput::event(body, Some(line)))
 }
 
-async fn deliver_reconnected(
+async fn deliver_servers(
     shared: &Shared,
     output: &mpsc::Sender<AgentOutput>,
     request_id: &str,
-    connected: bool,
+    answer: &Result<serde_json::Value, String>,
 ) -> bool {
-    let servers = shared.tool_servers.lock().answered(request_id, connected);
+    let servers = shared.tool_servers.lock().answered(request_id, answer);
     match servers {
         Some(servers) => deliver(shared, output, AgentOutput::Report(servers)).await,
         None => true,

@@ -1,12 +1,18 @@
 //! What's due is worked out from how things stand each time one of them changes, rather than from the sign-in or the
 //! edit happening, so one saved as the agent starts, or while its worker's connection is down, isn't missed. On a turn,
 //! what's due is only said of each server, for clients, and worked out again as the turn ends, and before each prompt.
+//! The same gives a run the hub's servers again once one is added or removed, as soon as its claims say it can take
+//! them.
 
+use std::collections::BTreeSet;
+
+use protocol::capability::Control;
 use protocol::capability::setup::ToolServerState;
 use protocol::model::{RunId, ToolServerId};
+use protocol::worker::Delivery;
 use tracing::{info, warn};
 
-use super::had_servers::{HadServers, Running};
+use super::had_servers::{Asks, HadServers, Running};
 use super::messages::Command;
 use super::{AgentRun, LiveSession, LiveState};
 use crate::hub::{Hub, SessionToolServers};
@@ -27,7 +33,9 @@ impl LiveSession {
     pub(crate) fn wake_reconnects(&self) {
         let Ok(hub) = self.hub() else { return };
         let Some(link) = hub.running_worker(&self.workspace_id) else { return };
-        let Some((run, Some(said))) = self.said_of_its_servers(&hub, &link) else { return };
+        // One that never says how its servers stand can still be given them.
+        let Some((run, said)) = self.said_of_its_servers(&hub, &link) else { return };
+        let said = said.unwrap_or_default();
         let finds = |had: &mut HadServers, now: &_, running: &_| had.look(now, &said, running).finds_anything(&said);
         if self.of_the_run(&link, run, finds) == Some(true) {
             self.ask_for_reconnects();
@@ -50,7 +58,11 @@ impl LiveSession {
     pub(super) async fn reconnect_tool_servers(&self) {
         let Ok(hub) = self.hub() else { return };
         let Some(link) = hub.running_worker(&self.workspace_id) else { return };
-        for (run, id, server) in self.take_due(&hub, &link) {
+        let Some((run, Asks { reconnects, set })) = self.take_due(&hub, &link) else { return };
+        if let Some(ids) = set {
+            self.give_servers(&link, run, ids).await;
+        }
+        for (id, server) in reconnects {
             info!(
                 name: "session.tool_server_reconnecting",
                 session_id = %self.id,
@@ -71,8 +83,9 @@ impl LiveSession {
         self.mark_what_waits().await;
     }
 
-    fn take_due(&self, hub: &Hub, link: &WorkerLink) -> Vec<(RunId, ToolServerId, ToolServerState)> {
-        let Some((run, Some(mut said))) = self.said_of_its_servers(hub, link) else { return Vec::new() };
+    fn take_due(&self, hub: &Hub, link: &WorkerLink) -> Option<(RunId, Asks)> {
+        let (run, said) = self.said_of_its_servers(hub, link)?;
+        let mut said = said.unwrap_or_default();
         if let Some(reloading) = &self.state.lock().reloading {
             reloading.starting(run, &mut said);
         }
@@ -80,7 +93,46 @@ impl LiveSession {
             let looked = had.look(now, &said, running);
             had.take(looked)
         });
-        due.into_iter().flatten().map(|(id, server)| (run, id, server)).collect()
+        Some((run, due?))
+    }
+
+    /// The set counts as given once the agent has been asked, whatever it made of it, as a server connected to again
+    /// does, so one it refuses isn't asked of it again until the hub's servers change. It isn't given again until its
+    /// worker answers.
+    async fn give_servers(&self, link: &WorkerLink, run: RunId, ids: BTreeSet<ToolServerId>) {
+        info!(
+            name: "session.tool_servers_giving",
+            session_id = %self.id,
+            servers = ids.len(),
+            "Giving an agent the hub's MCP servers again, since one was added or removed"
+        );
+        let now = link.tool_servers().borrow().clone();
+        let control = Control::SetToolServers { servers: ids.iter().cloned().collect() };
+        let asked = match self.run_claims() {
+            Some(claims) => self.control_claimed(link, control, &claims).await,
+            None => Ok(Delivery::AgentNotRunning),
+        };
+        // Its worker answered, so the agent was asked.
+        let took = matches!(asked, Ok(Delivery::Delivered)) || (asked.is_err() && link.is_open());
+        if let Some(had) = self.state.lock().had_servers.as_mut().filter(|had| had.is_of(run)) {
+            had.given(&ids, took.then_some(&now));
+        }
+        match asked {
+            Ok(Delivery::Delivered) => {}
+            Ok(delivery) => info!(
+                name: "session.tool_servers_not_given",
+                session_id = %self.id,
+                ?delivery,
+                "An agent wasn't given the hub's MCP servers"
+            ),
+            // Not its message, which can be the CLI's own, and quote the person's settings.
+            Err(e) => warn!(
+                name: "session.tool_servers_refused",
+                session_id = %self.id,
+                code = ?e.code,
+                "Couldn't give an agent the hub's MCP servers"
+            ),
+        }
     }
 
     pub(super) async fn mark_what_waits(&self) {
@@ -112,7 +164,7 @@ impl LiveSession {
         let now = link.tool_servers().borrow().clone();
         let mut state = self.state.lock();
         state.agent.filter(|agent| *agent == AgentRun { link: link.id, run })?;
-        let running = Running { claims: state.run_claims()?.clone(), on_a_turn: state.on_a_turn() };
+        let running = Running { claims: state.run_claims()?.clone(), stands: state.stands() };
         let had = state.had_servers.as_mut().filter(|had| had.is_of(run))?;
         Some(read(had, &now, &running))
     }

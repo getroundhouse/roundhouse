@@ -4,7 +4,6 @@ use protocol::model::RunId;
 
 use super::had_servers::HadServers;
 use super::live::{AgentRun, CarriedOver, LiveSession};
-use crate::tool_servers::ServersAsSent;
 
 impl LiveSession {
     /// Carries on with `carried`, for a session made before its agent's worker dialed, as one made after does. One
@@ -34,7 +33,7 @@ impl LiveSession {
             state.agent = Some(AgentRun { link, run });
             state.capabilities = capabilities;
             state.recorded = recorded;
-            state.had_servers = Some(HadServers::new(run, ServersAsSent::default()));
+            state.had_servers = Some(HadServers::not_known(run));
             for asked_by in state.progress.approvals.values_mut() {
                 asked_by.get_or_insert(run);
             }

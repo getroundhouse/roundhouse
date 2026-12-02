@@ -1,7 +1,7 @@
 //! What tells whether an agent has a server as it is now, with nothing of what it's known by but whether that's the
 //! same.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use protocol::model::{ToolServerId, ToolServerPlace, ToolSignInId};
 use protocol::worker::ProxiedServer;
@@ -43,6 +43,11 @@ impl ServersAsSent {
     /// `None` for one workers aren't sent, and one that needs signing in to.
     pub(crate) fn of(&self, id: &ToolServerId) -> Option<&ServerAsSent> {
         self.0.get(id).filter(|server| server.known_by != KnownBy::NeedsSignIn)
+    }
+
+    /// Every one workers are sent, one that needs signing in to too, since a worker serves it.
+    pub(crate) fn ids(&self) -> BTreeSet<ToolServerId> {
+        self.0.keys().cloned().collect()
     }
 
     pub(crate) fn set(&mut self, id: ToolServerId, server: ServerAsSent) {

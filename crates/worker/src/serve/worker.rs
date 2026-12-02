@@ -72,7 +72,11 @@ pub(super) struct RunningAgent {
     pub(super) process: Arc<dyn AgentProcess>,
     pub(super) run: RunId,
     pub(super) holding: Arc<Holding>,
+    /// The hub's tool servers as the agent was last given them, which say which of those it reports are the hub's.
+    pub(super) tools: Given,
 }
+
+pub(super) type Given = Arc<Mutex<Option<agents::ToolServers>>>;
 
 pub(super) struct State {
     pub(super) config: Config,

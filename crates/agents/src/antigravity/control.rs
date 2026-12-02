@@ -58,6 +58,7 @@ impl AgentProcess for AntigravityProcess {
             | Control::Reconnect { .. }
             | Control::Reload { .. }
             | Control::SignInToServer { .. }
+            | Control::SetToolServers { .. }
             | Control::SetGoal { .. }
             | Control::PauseGoal
             | Control::ClearGoal

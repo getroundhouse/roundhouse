@@ -39,6 +39,10 @@ impl LiveState {
         self.in_turn() || self.progress.queue.untaken().iter().any(|seq| handed(seq) && !kept(seq))
     }
 
+    pub(in super::super) fn stands(&self) -> Stands {
+        Stands { on_a_turn: self.on_a_turn(), in_the_background: !self.progress.background_tasks.is_empty() }
+    }
+
     /// Oldest first, which go with it if it's lost. The ones past them are still waiting in the line, for the next
     /// agent.
     pub(in super::super) fn handed_untaken(&self) -> Vec<Seq> {
@@ -54,6 +58,24 @@ impl LiveState {
     /// The turn was stopped or failed, so the queue waits for the person, or the chat has closed.
     fn drops_what_waited(&self) -> bool {
         self.progress.queue.is_held() || !self.is_open()
+    }
+}
+
+/// Whether the agent is on a turn, and whether anything of its runs in the background.
+#[derive(Clone, Copy)]
+pub(in super::super) struct Stands {
+    pub(in super::super) on_a_turn: bool,
+    pub(in super::super) in_the_background: bool,
+}
+
+impl Stands {
+    pub(in super::super) fn is_idle(self) -> bool {
+        !self.on_a_turn && !self.in_the_background
+    }
+
+    /// Whether it has come off a turn since it `stood`, or come to have nothing in the background either.
+    pub(in super::super) fn between_turns_since(self, stood: Stands) -> bool {
+        (stood.on_a_turn && !self.on_a_turn) || (!stood.is_idle() && self.is_idle())
     }
 }
 
