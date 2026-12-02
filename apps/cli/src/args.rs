@@ -115,6 +115,11 @@ pub(crate) enum HubCmd {
     /// the build from its environment, as `docs/principles/versions.md` says.
     #[command(hide = true)]
     Place,
+    /// `hub install` runs this as the hub's user, to learn which hub has their data directory without connecting to it
+    /// as the administrator. It prints that hub's status as JSON, or `null` where none is running. `hub install` runs
+    /// only its own build's, so what this prints can change.
+    #[command(hide = true)]
+    Running,
 }
 
 #[derive(Subcommand)]

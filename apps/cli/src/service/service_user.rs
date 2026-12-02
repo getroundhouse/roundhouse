@@ -1,5 +1,7 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use protocol::paths;
 
 pub(crate) struct ServiceUser {
     pub(crate) name: String,
@@ -17,6 +19,21 @@ struct Ids {
 #[cfg(windows)]
 enum Ids {}
 
+impl ServiceUser {
+    /// `program` as this user runs it: as them, in their home, with that as its home and this process's `PATH`, and
+    /// with nothing else of the administrator's environment. So it finds the user's files where their own commands
+    /// look, and what it makes is theirs.
+    pub(crate) fn command(&self, program: &Path) -> Command {
+        let mut command = Command::new(program);
+        command.env_clear().env(paths::HOME_VAR, &self.home).current_dir(&self.home);
+        if let Some(path) = std::env::var_os("PATH") {
+            command.env("PATH", path);
+        }
+        self.runs(&mut command);
+        command
+    }
+}
+
 #[cfg(unix)]
 impl ServiceUser {
     pub(crate) fn named(name: &str) -> anyhow::Result<Self> {
@@ -27,10 +44,20 @@ impl ServiceUser {
         Ok(Self { name: name.to_owned(), ids, home, shell: user.shell })
     }
 
-    pub(crate) fn runs(&self, command: &mut Command) {
+    fn runs(&self, command: &mut Command) {
         use std::os::unix::process::CommandExt as _;
 
         command.uid(self.ids.uid).gid(self.ids.gid);
+    }
+}
+
+/// The test's own process may run a program as this one without being an administrator.
+#[cfg(all(test, unix))]
+impl ServiceUser {
+    pub(crate) fn of_this_test(home: &Path) -> Self {
+        // SAFETY: getuid and getgid take nothing and can't fail.
+        let ids = unsafe { Ids { uid: libc::getuid(), gid: libc::getgid() } };
+        Self { name: "someone".to_owned(), ids, home: home.to_path_buf(), shell: None }
     }
 }
 
@@ -40,7 +67,7 @@ impl ServiceUser {
         anyhow::bail!("installing a hub as a service isn't built on Windows yet")
     }
 
-    pub(crate) fn runs(&self, _command: &mut Command) {
+    fn runs(&self, _command: &mut Command) {
         match self.ids {}
     }
 }
@@ -54,4 +81,31 @@ pub(crate) fn is_administrator() -> bool {
 #[cfg(windows)]
 pub(crate) fn is_administrator() -> bool {
     false
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use process::testing::Example;
+
+    use super::*;
+
+    static PRINTER: Example = Example::new("environment_printer");
+
+    /// The test's own environment holds what Cargo gives every test, which stands for the administrator's.
+    #[test]
+    fn what_a_user_runs_gets_their_home_and_this_process_s_path_and_nothing_else() {
+        let home = tempfile::tempdir().unwrap();
+        let user = ServiceUser::of_this_test(home.path());
+        assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
+
+        let mut command = user.command(&PRINTER.path());
+        let output = command.arg(process::PRINTS_ENVIRONMENT).output().unwrap();
+
+        let mut given = process::printed_environment(&output.stdout).unwrap();
+        given.sort();
+        let home_is = home.path().display().to_string();
+        let path = std::env::var("PATH").unwrap();
+        assert_eq!(given, [(paths::HOME_VAR.to_owned(), home_is), ("PATH".to_owned(), path)]);
+        assert_eq!(command.get_current_dir(), Some(home.path()));
+    }
 }
