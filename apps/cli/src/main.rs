@@ -1,6 +1,7 @@
 mod agents;
 mod args;
 mod device;
+mod hubs_build;
 mod modes;
 mod render;
 mod run;
@@ -18,7 +19,7 @@ const BUILD: protocol::Build = protocol::this_build!();
 const ERROR_PREFIX: &str = "error: ";
 
 fn main() {
-    if let Err(e) = run::run(args::Args::parse()) {
+    if let Err(e) = run::run(args::Args::try_parse()) {
         eprintln!("{ERROR_PREFIX}{e:#}");
         std::process::exit(1);
     }

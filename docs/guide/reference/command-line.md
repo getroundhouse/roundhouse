@@ -13,6 +13,8 @@ roundhouse --help
 
 The hub starts by itself when a command needs it, unless it's [installed as a service](#the-hub).
 
+A hub installed as a service updates itself, and a command its user types is run by the hub's own build of `roundhouse`, so the command keeps up with it. `roundhouse --version` then says the hub's version. `hub install`, `hub uninstall` and `hub stop` are run by the build you typed.
+
 A command acts on the hub of whoever runs it. Two cases are refused, each with what to type:
 
 - **With `sudo` on a Mac,** a command would act as root on your own hub and leave root's files in its data, so it says to run it without. `hub install` and `hub uninstall` are the two that need `sudo`.
