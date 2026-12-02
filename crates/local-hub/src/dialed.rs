@@ -175,7 +175,9 @@ mod tests {
         assert!(hub_runs(&lock));
 
         drop(held);
-        assert!(!hub_runs(&lock), "the hub let go of it");
+        // A child that another test's thread starts holds every file this process has open, and so the lock, until it
+        // runs its own program.
+        waiting::thread::until(Duration::from_secs(10), "the lock is still held", || !hub_runs(&lock));
     }
 
     /// A hub of the build before the client endpoint, whose loopback endpoint speaks no client protocol.
