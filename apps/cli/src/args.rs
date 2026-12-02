@@ -138,15 +138,18 @@ pub(crate) enum HubCmd {
     /// Update a hub installed as a service to the release `hub status` says it would update to. It downloads it, checks
     /// it, and restarts on it, and agents at work keep running.
     Update,
-    /// Make this build's hub a service that starts at boot as USER, with nobody logged in, and start it. Run it as an
-    /// administrator, with sudo, from where a hub's archive was unpacked. Run again, it moves the service to the build
-    /// it's run from.
+    /// Make this build's hub a service that starts at boot, with nobody logged in, and start it. Run it as an
+    /// administrator, with sudo. It keeps a copy of this build for every user of the machine, and puts `roundhouse` on
+    /// their PATH. Run again, it moves the service to the build it's run from, unless the hub has updated itself to a
+    /// newer one.
     Install {
-        /// Who the hub runs as. Its data, and the builds it runs, go in that user's data directory.
+        /// Who the hub runs as, which is whoever ran sudo if it's left out. Its data, and the builds it runs, go in
+        /// that user's data directory.
         #[arg(long)]
-        user: String,
+        user: Option<String>,
     },
-    /// Remove the service `hub install` made, which stops its hub. Its data and its builds stay where they are.
+    /// Remove the service `hub install` made, which stops its hub, and the `roundhouse` it put on the PATH. The hub's
+    /// data and its builds stay where they are.
     Uninstall,
     /// An older hub runs a newer release's to update to it, so it keeps taking no arguments and finding where to place
     /// the build from its environment, as `docs/principles/versions.md` says.

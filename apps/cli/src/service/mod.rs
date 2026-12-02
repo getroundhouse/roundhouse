@@ -5,6 +5,9 @@ mod installing;
 mod manager;
 mod placing;
 mod service_user;
+mod system_folder;
+#[cfg(test)]
+pub(crate) mod testing;
 
 pub(crate) use as_user::print_running;
 pub(crate) use installing::{install, uninstall};
