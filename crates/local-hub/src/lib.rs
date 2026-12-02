@@ -3,6 +3,7 @@
 
 #[cfg(any(windows, test))]
 mod fixed;
+mod new_copy;
 mod old_copies;
 
 #[cfg(test)]
@@ -10,9 +11,7 @@ use protocol::paths::{DAEMON_NAME, Paths};
 #[cfg(test)]
 use protocol::{Build, StampedBuild};
 #[cfg(test)]
-use std::fs::{File, OpenOptions};
-#[cfg(test)]
-use std::io;
+use std::fs::OpenOptions;
 #[cfg(test)]
 use std::path::{Path, PathBuf};
 #[cfg(test)]
@@ -36,7 +35,7 @@ pub use connecting::{ConnectError, Starting, connect, connect_or_start};
 pub use daemon::Daemon;
 #[cfg(test)]
 use daemon::start_hub;
-use daemon::temporary_prefix;
 pub use dialed::{admin, connect_dialed, connect_local, open_local, stop_hub, stop_hub_if_still};
+use new_copy::temporary_prefix;
 #[cfg(any(test, feature = "testing"))]
 pub use started::StartedHubs;

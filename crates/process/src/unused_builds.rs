@@ -7,21 +7,22 @@ use std::time::{Duration, SystemTime};
 /// build and starting from it take seconds.
 const KEEP_FOR: Duration = Duration::from_hours(24);
 
-/// Making a temporary file takes well under a second.
+/// Making a temporary file or folder takes well under a second.
 pub const ABANDONED_AFTER: Duration = Duration::from_mins(10);
 
 pub struct Builds<'a> {
     pub dir: &'a Path,
     pub is_build: fn(&str) -> bool,
-    /// The one processes run from comes first, since a build goes only once none is run from, and the rest stay once
-    /// one is.
-    pub programs: &'a [String],
+    /// Each as a path from a build's directory. One inside a folder there, as a Mac's bundle keeps its program, goes
+    /// with the whole folder. The one processes run from comes first, since a build goes only once none is run from,
+    /// and the rest stay once one is.
+    pub programs: &'a [PathBuf],
     pub temporary_prefix: &'a str,
 }
 
 impl Builds<'_> {
     /// Removes each build no process runs from, older than [`KEEP_FOR`] and not in `keep`, and every abandoned
-    /// temporary file.
+    /// temporary file or folder.
     pub fn remove_unused(&self, keep: &[PathBuf]) {
         let now = SystemTime::now();
         for dir in self.build_dirs() {
@@ -44,7 +45,7 @@ impl Builds<'_> {
     }
 
     fn remove_if_unused(&self, dir: &Path, now: SystemTime) {
-        if self.programs.iter().all(|program| gone_unless_used(&dir.join(program), now)) {
+        if self.programs.iter().all(|program| self.gone_unless_used(dir, program, now)) {
             // Only if it's empty, so not while a program is on its way in.
             let _ = std::fs::remove_dir(dir);
         }
@@ -52,22 +53,36 @@ impl Builds<'_> {
 
     fn remove_abandoned(&self, dir: &Path, now: SystemTime) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for path in entries.filter_map(|entry| Some(entry.ok()?.path())) {
-            let name = path.file_name().and_then(|name| name.to_str());
-            let temporary = name.is_some_and(|name| name.starts_with(self.temporary_prefix));
-            if temporary && !changed_within(&path, ABANDONED_AFTER, now) {
-                let _ = std::fs::remove_file(path);
+        for entry in entries.filter_map(Result::ok) {
+            let temporary = entry.file_name().to_str().is_some_and(|name| name.starts_with(self.temporary_prefix));
+            if temporary && !changed_within(&entry.path(), ABANDONED_AFTER, now) {
+                let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+                let _ = if folder { std::fs::remove_dir_all(entry.path()) } else { std::fs::remove_file(entry.path()) };
             }
         }
     }
-}
 
-/// Whether nothing is left at `program`. It's removed while claimed, so nothing starting from it can mark it first.
-fn gone_unless_used(program: &Path, now: SystemTime) -> bool {
-    match crate::claim_unused(program) {
-        Ok(Some(_claimed)) => !changed_within(program, KEEP_FOR, now) && std::fs::remove_file(program).is_ok(),
-        Ok(None) => false,
-        Err(e) => e.kind() == io::ErrorKind::NotFound,
+    /// Whether nothing is left at `program`, a path from `dir`. It's removed while claimed, so nothing starting from it
+    /// can mark it first.
+    fn gone_unless_used(&self, dir: &Path, program: &Path, now: SystemTime) -> bool {
+        let file = dir.join(program);
+        match crate::claim_unused(&file) {
+            Ok(Some(_claimed)) => !changed_within(&file, KEEP_FOR, now) && self.remove(dir, program).is_ok(),
+            Ok(None) => false,
+            Err(e) => e.kind() == io::ErrorKind::NotFound,
+        }
+    }
+
+    /// A folder that holds `program` is moved to a temporary name first, so whatever looks for the program finds all of
+    /// the folder or none of it, and one whose removal is cut short goes as an abandoned one does.
+    fn remove(&self, dir: &Path, program: &Path) -> io::Result<()> {
+        let mut parts = program.components();
+        let (Some(folder), Some(_)) = (parts.next(), parts.next()) else {
+            return std::fs::remove_file(dir.join(program));
+        };
+        let aside = dir.join(format!("{}{}.removing", self.temporary_prefix, std::process::id()));
+        std::fs::rename(dir.join(folder), &aside)?;
+        std::fs::remove_dir_all(aside)
     }
 }
 

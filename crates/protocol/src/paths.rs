@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::client::{ApiError, ErrorCode};
 pub use crate::client_key_files::{ENV_CLIENT_KEYS, client_key_file};
-pub use crate::hub_copies::{hub_copy_files, linking_hub_prefix};
+pub use crate::hub_copies::{DaemonFiles, hub_copy_files, linking_hub_prefix};
 pub use crate::service_builds::{SERVICE_UPDATE_DIR, cli_file, service_programs};
 
 /// A debug build keeps its data apart from a release build's, so one run from a checkout can't reach the

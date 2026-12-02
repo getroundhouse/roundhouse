@@ -1,19 +1,21 @@
 #[cfg(any(test, feature = "testing"))]
 use crate::StartedHubs;
+use crate::new_copy::publish_copy;
 use crate::service::{self, Definition, Manager};
-use protocol::paths::{DAEMON_NAME, Paths, daemon_file};
+use protocol::paths::{DaemonFiles, Paths};
 use protocol::{Build, StampedBuild};
 #[cfg(any(test, feature = "testing"))]
 use std::ffi::OsStr;
 use std::ffi::OsString;
-use std::fs::{File, OpenOptions};
+#[cfg(windows)]
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Daemon {
+    /// The daemon's program, or the bundle that holds it, as [`DaemonFiles::at`] tells them apart.
     pub path: PathBuf,
     /// Only the daemon beside a client is known to be the client's build, so one named any other way has none.
     pub build: Option<StampedBuild>,
@@ -47,7 +49,8 @@ impl Daemon {
 
     /// Follows symlinks first, so a hub started through an install's `current` link stays on that version.
     pub(super) fn beside(exe: &Path, build: Build) -> io::Result<Self> {
-        Ok(Self { build: build.stamped(), ..Self::in_place(exe.canonicalize()?.with_file_name(daemon_file())) })
+        let shipped = DaemonFiles::beside(&exe.canonicalize()?, Path::is_file);
+        Ok(Self { build: build.stamped(), ..Self::in_place(shipped.whole()) })
     }
 
     /// Every hub it starts runs in `vars` alone, and it looks for no service where this machine's service manager keeps
@@ -87,20 +90,23 @@ impl Daemon {
         command
     }
 
-    /// The build's own copy, made the first time it's needed, or else the daemon itself.
+    /// The program in the build's own copy, made the first time it's needed, or else the daemon's own.
     pub(super) fn to_start(&self, paths: &Paths) -> io::Result<PathBuf> {
+        let daemon = DaemonFiles::at(&self.path);
         let Some(build) = &self.build else {
-            return Ok(self.path.clone());
+            return Ok(daemon.program());
         };
-        let copy = paths.hub_copy(build);
+        let copy = paths.hub_copy_of(build, &daemon);
+        let program = copy.program();
         // A copy appears only once it's whole and checked, so one that's there is ready. Another client can still
         // remove it before it starts, which `connect_or_start` allows for.
-        if !copy.exists() {
-            publish_copy(&self.path, build, &copy).map_err(|e| {
-                io::Error::new(e.kind(), format!("copying {} to {}: {e}", self.path.display(), copy.display()))
+        if !program.exists() {
+            publish_copy(&daemon, build, &copy).map_err(|e| {
+                let (from, to) = (self.path.display(), copy.whole().display());
+                io::Error::new(e.kind(), format!("copying {from} to {to}: {e}"))
             })?;
         }
-        Ok(copy)
+        Ok(program)
     }
 }
 
@@ -171,66 +177,4 @@ fn whole(path: &Path) -> io::Result<PathBuf> {
     }
     std::path::absolute(path)
         .map_err(|e| io::Error::new(e.kind(), format!("finding {} from here: {e}", path.display())))
-}
-
-/// Links the copy in only once it's whole and checked, so a half-written or wrong copy never runs. A link won't
-/// replace a copy another client published first, which a hub may have just started from.
-fn publish_copy(original: &Path, build: &StampedBuild, copy: &Path) -> io::Result<()> {
-    if let Some(dir) = copy.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let (temporary, file) = create_temporary(copy)?;
-    let published = write_executable(original, file).and_then(|()| check_build(&temporary, build)).and_then(|()| {
-        match std::fs::hard_link(&temporary, copy) {
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-            linked => linked,
-        }
-    });
-    let _ = std::fs::remove_file(&temporary);
-    published
-}
-
-static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
-
-/// Never opens a file that's there already, as one a client killed mid-copy left, whose process ID this one now has.
-fn create_temporary(copy: &Path) -> io::Result<(PathBuf, File)> {
-    loop {
-        let n = NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed);
-        // Windows runs a file only with its extension, and `check_build` runs it.
-        let name = format!("{}{}.{n}{}", temporary_prefix(), std::process::id(), std::env::consts::EXE_SUFFIX);
-        let temporary = copy.with_file_name(name);
-        match OpenOptions::new().write(true).create_new(true).open(&temporary) {
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-            opened => return opened.map(|file| (temporary, file)),
-        }
-    }
-}
-
-pub(super) fn temporary_prefix() -> String {
-    format!(".{DAEMON_NAME}.")
-}
-
-/// Copies only the contents, which hold a Mach-O binary's signature, so a quarantine mark on the original doesn't
-/// follow. Closes the file, which Linux needs before it will run it.
-fn write_executable(original: &Path, mut file: File) -> io::Result<()> {
-    io::copy(&mut File::open(original)?, &mut file)?;
-    let_run(&file)?;
-    // Before it's linked in, so a crash can't leave a partial copy in place.
-    file.sync_all()
-}
-
-#[cfg(unix)]
-fn let_run(file: &File) -> io::Result<()> {
-    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o755))
-}
-
-#[cfg(windows)]
-#[expect(clippy::unnecessary_wraps, reason = "it takes the place of Unix's, which can fail")]
-fn let_run(_file: &File) -> io::Result<()> {
-    Ok(())
-}
-
-/// A client still running after an update replaced its install directory finds the new build's daemon beside it.
-fn check_build(file: &Path, build: &StampedBuild) -> io::Result<()> {
-    process::check_version(file, &protocol::paths::daemon_version_line(build.version()))
 }
