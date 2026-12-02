@@ -12,8 +12,8 @@ pub(crate) fn remove_unused(paths: &Paths, own: &StampedBuild) {
     let service = process::Builds {
         dir: &builds,
         is_build: StampedBuild::is_dir_name,
-        programs: &service_programs().map(Into::into),
-        // Each program goes in under a hidden name first, as placing a build does.
+        programs: &service_programs(),
+        // Each program, or the bundle that holds one, goes in under a hidden name first, as placing a build does.
         temporary_prefix: ".",
     };
     service.remove_unused(&keep);
@@ -21,8 +21,12 @@ pub(crate) fn remove_unused(paths: &Paths, own: &StampedBuild) {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
     use std::path::Path;
     use std::time::{Duration, SystemTime};
+
+    use process::testing::Shipped;
+    use protocol::paths::{DaemonFiles, cli_file};
 
     use super::*;
 
@@ -40,28 +44,34 @@ mod tests {
         .unwrap()
     }
 
-    fn placed(paths: &Paths, build: &StampedBuild, ago: Duration) {
+    fn placed(paths: &Paths, build: &StampedBuild, shipped: Shipped, ago: Duration) -> DaemonFiles {
         let dir = paths.service_build(build);
         std::fs::create_dir_all(&dir).unwrap();
-        for program in service_programs() {
-            let file = std::fs::File::create(dir.join(program)).unwrap();
-            file.set_modified(SystemTime::now() - ago).unwrap();
+        let cli = dir.join(cli_file());
+        File::create(&cli).unwrap();
+        let daemon = shipped.install(&cli, &dir).unwrap();
+        for program in [daemon.program(), cli] {
+            File::options().write(true).open(program).unwrap().set_modified(SystemTime::now() - ago).unwrap();
         }
+        daemon
     }
 
     fn build(number: u64) -> StampedBuild {
         StampedBuild::new("0.1.7", number).unwrap()
     }
 
+    #[cfg(unix)]
     fn link_current(paths: &Paths, build: &StampedBuild) {
-        #[cfg(unix)]
         std::os::unix::fs::symlink(build.dir_name(), paths.service_current()).unwrap();
-        #[cfg(windows)]
+    }
+
+    #[cfg(windows)]
+    fn link_current(paths: &Paths, build: &StampedBuild) {
         std::os::windows::fs::symlink_dir(build.dir_name(), paths.service_current()).unwrap();
     }
 
-    fn left(paths: &Paths) -> Vec<String> {
-        let mut names: Vec<_> = std::fs::read_dir(paths.service_builds_dir())
+    fn left(dir: &Path) -> Vec<String> {
+        let mut names: Vec<_> = std::fs::read_dir(dir)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
@@ -69,36 +79,38 @@ mod tests {
         names
     }
 
-    /// A worker of an earlier build marks the daemon it runs from, which keeps that build's command line too.
+    /// A worker of an earlier build marks the daemon it runs from, which keeps that build's command line too, and all
+    /// of a bundle.
     #[test]
     fn a_build_goes_once_nothing_runs_from_it_but_this_ones_and_the_one_the_service_names() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = paths_in(dir.path());
-        for number in 1..=5 {
-            placed(&paths, &build(number), LONG_AGO);
+        for shipped in Shipped::EACH {
+            let dir = tempfile::tempdir().unwrap();
+            let paths = paths_in(dir.path());
+            let [_, worker, ..] = [1, 2, 3, 4, 5].map(|number| placed(&paths, &build(number), shipped, LONG_AGO));
+            link_current(&paths, &build(5));
+            let whole = left(&paths.service_build(&build(2)));
+            let _running = process::RunningFrom::mark(&worker.program()).unwrap();
+
+            remove_unused(&paths, &build(4));
+
+            assert_eq!(left(&paths.service_builds_dir()), ["0.1.7-2", "0.1.7-4", "0.1.7-5", "current"], "{shipped:?}");
+            assert_eq!(left(&paths.service_build(&build(2))), whole, "{shipped:?}");
+            assert!(worker.program().exists(), "{shipped:?}");
         }
-        link_current(&paths, &build(5));
-        let worker = paths.service_build(&build(2)).join(protocol::paths::daemon_file());
-        let _running = process::RunningFrom::mark(&worker).unwrap();
-
-        remove_unused(&paths, &build(4));
-
-        assert_eq!(left(&paths), ["0.1.7-2", "0.1.7-4", "0.1.7-5", "current"]);
-        let kept: Vec<_> =
-            service_programs().iter().map(|program| paths.service_build(&build(2)).join(program)).collect();
-        assert!(kept.iter().all(|program| program.exists()), "{kept:?}");
     }
 
     #[test]
     fn a_build_placed_within_a_day_stays() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = paths_in(dir.path());
-        placed(&paths, &build(1), LONG_AGO);
-        placed(&paths, &build(2), Duration::from_hours(1));
-        placed(&paths, &build(3), LONG_AGO);
+        for shipped in Shipped::EACH {
+            let dir = tempfile::tempdir().unwrap();
+            let paths = paths_in(dir.path());
+            placed(&paths, &build(1), shipped, LONG_AGO);
+            placed(&paths, &build(2), shipped, Duration::from_hours(1));
+            placed(&paths, &build(3), shipped, LONG_AGO);
 
-        remove_unused(&paths, &build(3));
+            remove_unused(&paths, &build(3));
 
-        assert_eq!(left(&paths), ["0.1.7-2", "0.1.7-3"]);
+            assert_eq!(left(&paths.service_builds_dir()), ["0.1.7-2", "0.1.7-3"], "{shipped:?}");
+        }
     }
 }
