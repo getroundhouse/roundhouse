@@ -3,14 +3,34 @@ use gpui_kit::base::motion::Transition;
 use gpui_kit::{App, Window};
 use std::time::{Duration, Instant};
 
+/// What opens from something, such as a menu from its button, arrives quickly, since it's opened many times a day.
+pub const OPENS: Duration = Duration::from_millis(150);
+/// Quicker still, since once it's done its job the eye is already on what's next.
+pub const CLOSES: Duration = Duration::from_millis(100);
+/// Longer than a menu, since a dialog asks something and opens far less often.
+pub const DIALOG_OPENS: Duration = Duration::from_millis(200);
+pub const DIALOG_CLOSES: Duration = Duration::from_millis(150);
 /// Long enough to see where it went, and short enough not to wait for.
 pub const PANEL: Duration = Duration::from_millis(200);
 pub const FADE: Duration = Duration::from_millis(200);
 /// Longer than a slide, since a scroll goes further, and rows passed more quickly can't be followed by eye.
 pub const SCROLL: Duration = Duration::from_millis(300);
 
+/// How long the pointer rests on something before what it shows arrives, such as a tooltip or a hover card, so passing
+/// over it shows nothing. It's a wait rather than a motion.
+pub const REST: Duration = Duration::from_millis(500);
+
+/// From the shortest.
 #[cfg(any(test, feature = "testing"))]
-pub const ALL: [(&str, Duration); 3] = [("PANEL", PANEL), ("FADE", FADE), ("SCROLL", SCROLL)];
+pub const ALL: [(&str, Duration); 7] = [
+    ("CLOSES", CLOSES),
+    ("OPENS", OPENS),
+    ("DIALOG_CLOSES", DIALOG_CLOSES),
+    ("PANEL", PANEL),
+    ("FADE", FADE),
+    ("DIALOG_OPENS", DIALOG_OPENS),
+    ("SCROLL", SCROLL),
+];
 
 #[cfg(any(test, feature = "testing"))]
 pub fn written((name, time): (&str, Duration)) -> [String; 2] {

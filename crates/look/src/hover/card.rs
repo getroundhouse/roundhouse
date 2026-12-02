@@ -14,21 +14,19 @@ use gpui_kit::{
 
 use super::keys::{KEY_CONTEXT, TabBack, TabOn};
 use super::shown::{HoldOpen, Shown};
-use crate::{Input, Space};
+use crate::{Input, Space, motion};
 
-/// As long as GPUI waits before any other tooltip shows, so a card doesn't feel slower than one.
-const OPENS_AFTER: Duration = Duration::from_millis(500);
 const CLOSES_AFTER: Duration = Duration::ZERO;
 /// How long a card with a button waits to close, so the pointer can cross the gap to the button.
 const CROSSING: Duration = Duration::from_millis(300);
 
 /// It draws no card of its own, so what it shows draws one, such as `look::raised`. Where it opens is the caller's.
 pub fn hover_card(id: impl Into<ElementId>) -> HoverCard {
-    HoverCard::new(id, OPENS_AFTER, CLOSES_AFTER)
+    HoverCard::new(id, motion::REST, CLOSES_AFTER)
 }
 
 pub fn hover_card_with_a_button(id: impl Into<ElementId>) -> HoverCard {
-    HoverCard::new(id, OPENS_AFTER, CROSSING)
+    HoverCard::new(id, motion::REST, CROSSING)
 }
 
 type Content = Box<dyn FnOnce(&HoldOpen, &mut Window, &mut App) -> AnyElement>;

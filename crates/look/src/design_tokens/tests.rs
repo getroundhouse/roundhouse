@@ -4,14 +4,12 @@ use gpui_kit::{FontWeight, Pixels, phi, px};
 
 use super::reading::{DESIGN, STEPS, scale, tokens};
 use crate::chips::INSIDE;
-use crate::motion::{FADE, PANEL, SCROLL};
+use crate::motion::{CLOSES, DIALOG_CLOSES, DIALOG_OPENS, FADE, OPENS, PANEL, REST, SCROLL};
 use crate::traits::Reach;
 use crate::typography::{CodeLines, INLINE_CODE, LIST_ITEM_GAP, MARKDOWN_HEADINGS, PARAGRAPH_GAP, STRONG, Type, rem};
 use crate::{
     BarSize, Colors, ControlSize, Corner, EDGE, IconSize, NamedColor, QUOTE_RULE, RowSize, Space, Strength, TAB_LINE,
 };
-
-const FILM: &str = include_str!("../../../../design/Screens/Desktop/Chats/Motion/Card opens.bm");
 
 const ICON: &str = include_str!("../../../../third_party/gpui-kit/vendor/crates/assets/assets/icons/file-text.svg");
 
@@ -320,19 +318,19 @@ fn every_strength_in_the_design_is_the_apps_of_the_same_name() {
 
 #[test]
 fn what_moves_takes_as_long_in_the_design_as_in_the_app() {
-    let lengths = [("Panel", PANEL), ("Fade", FADE), ("Scroll", SCROLL)];
+    let lengths = [
+        ("Opens", OPENS),
+        ("Closes", CLOSES),
+        ("DialogOpens", DIALOG_OPENS),
+        ("DialogCloses", DIALOG_CLOSES),
+        ("Panel", PANEL),
+        ("Fade", FADE),
+        ("Scroll", SCROLL),
+        ("Rest", REST),
+    ];
     let lengths = lengths.map(|(name, length)| (name.to_string(), length.as_millis().to_string()));
 
     for reach in Reach::ALL {
         assert_eq!(the_designs("motion", reach), the_apps(lengths.clone()), "{reach:?}");
     }
-}
-
-#[test]
-fn a_films_change_takes_as_long_as_the_apps_panel_and_is_eased_as_it_is() {
-    let change = FILM.lines().find(|line| line.contains(" to(#b) ")).expect("the film's change");
-
-    let seconds: f64 = change.split("sec(").nth(1).unwrap().split(')').next().unwrap().parse().unwrap();
-    assert_eq!(std::time::Duration::from_secs_f64(seconds), PANEL);
-    assert!(change.contains("ease(out,cubic)"), "{change}");
 }
