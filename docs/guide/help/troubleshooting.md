@@ -80,6 +80,8 @@ The hub is the process that runs your agents, and the app starts it when it need
 1. Quit the app, from its item in the menu bar on a Mac or the system tray on Windows, and open it again.
 2. Look at `hub.log` and `app.log`, in the data directory. [Where data is kept](../reference/where-data-is-kept.md) says where that is.
 
+If it began with an update on a Mac, and trying again changes nothing, macOS may be refusing to run the hub, which the app starts from a copy of `Roundhouse Hub.app` inside it. The app goes on updating itself, so a version that fixes it arrives on its card as any other does. [Report it](#report-a-bug), with what the app and macOS each said.
+
 ## An update won't install
 
 The bottom of the sidebar says why, with the detail when you point at it. [Updates](../reference/updates.md#problems) lists what it can say.

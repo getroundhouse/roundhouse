@@ -19,6 +19,18 @@ case "$(uname -s)" in
   *) EXE="" ;;
 esac
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# A Mac's release ships the daemon as the program of this bundle, where `protocol::paths::DaemonFiles` looks for it.
+HUB_PROGRAM="Roundhouse Hub"
+HUB_BUNDLE="$HUB_PROGRAM.app"
+
+# The daemon among a build's programs in a directory.
+daemon_in() {
+  if [ -d "$1/$HUB_BUNDLE" ]; then
+    echo "$1/$HUB_BUNDLE/Contents/MacOS/$HUB_PROGRAM"
+  else
+    echo "$1/roundhoused$EXE"
+  fi
+}
 
 version() {
   [ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" = false ] || {

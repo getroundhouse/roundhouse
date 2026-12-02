@@ -1,32 +1,28 @@
-use std::fs::File;
 use std::io;
-use std::path::{Component, Path};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
-use protocol::paths::{cli_file, daemon_file, daemon_version_line};
+use protocol::paths::{cli_file, daemon_version_line};
+
+use super::unpacking::{UnpackError, unpack};
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum PlaceError {
-    #[error("couldn't unpack the archive: {0}")]
-    Unpack(io::Error),
-    #[error("the archive doesn't hold {0}")]
-    Missing(String),
-    #[error("the archive holds {name} as something other than a file")]
-    NotAFile { name: String },
+    #[error(transparent)]
+    Unpack(#[from] UnpackError),
     #[error("couldn't run the release's {program}: {source}")]
     Run { program: String, source: io::Error },
-    #[error("the release's daemon isn't that release: {0}")]
-    OtherBuild(io::Error),
+    #[error("the release's daemon didn't show it's that release: {0}")]
+    Daemon(io::Error),
     #[error("the release couldn't place itself: {0}")]
     NotPlaced(String),
 }
 
-/// `into` is made afresh, and holds only the service's programs, whatever else the archive has.
 pub(super) fn place(archive: &Path, version: &str, into: &Path) -> Result<(), PlaceError> {
-    unpack(archive, into)?;
-    process::check_version(&into.join(daemon_file()), &daemon_version_line(version)).map_err(PlaceError::OtherBuild)?;
+    let release = unpack(archive, into)?;
+    process::check_version(&release.daemon.program(), &daemon_version_line(version)).map_err(PlaceError::Daemon)?;
     // It finds where to place itself from the environment, which is this hub's, as the service gave it.
-    output_of(Command::new(into.join(cli_file())).args(["hub", "place"]), &cli_file())?;
+    output_of(Command::new(release.cli).args(["hub", "place"]), &cli_file())?;
     Ok(())
 }
 
@@ -40,39 +36,4 @@ fn output_of(command: &mut Command, program: &str) -> Result<String, PlaceError>
         return Err(PlaceError::NotPlaced(format!("{program} {}: {said}", output.status)));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-fn unpack(archive: &Path, into: &Path) -> Result<(), PlaceError> {
-    let _ = std::fs::remove_dir_all(into);
-    private_files::create_dir_all(into).map_err(PlaceError::Unpack)?;
-    let file = File::open(archive).map_err(PlaceError::Unpack)?;
-    let mut entries = tar::Archive::new(flate2::read::GzDecoder::new(file));
-    let programs = [daemon_file(), cli_file()];
-    let mut unpacked = Vec::new();
-    for entry in entries.entries().map_err(PlaceError::Unpack)? {
-        let mut entry = entry.map_err(PlaceError::Unpack)?;
-        let path = entry.path().map_err(PlaceError::Unpack)?.into_owned();
-        // As `tar` from inside the folder writes it, with or without a `./` first.
-        let mut parts = path.components().filter(|part| *part != Component::CurDir);
-        let (Some(Component::Normal(name)), None) = (parts.next(), parts.next()) else { continue };
-        let Some(program) = programs.iter().find(|program| name == program.as_str()) else { continue };
-        if !entry.header().entry_type().is_file() {
-            return Err(PlaceError::NotAFile { name: program.clone() });
-        }
-        let mut out = executable(&into.join(program)).map_err(PlaceError::Unpack)?;
-        io::copy(&mut entry, &mut out).map_err(PlaceError::Unpack)?;
-        unpacked.push(program.clone());
-    }
-    match programs.into_iter().find(|program| !unpacked.contains(program)) {
-        Some(missing) => Err(PlaceError::Missing(missing)),
-        None => Ok(()),
-    }
-}
-
-fn executable(path: &Path) -> io::Result<File> {
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o700);
-    options.open(path)
 }

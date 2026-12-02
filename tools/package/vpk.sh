@@ -55,11 +55,10 @@ hub_archive_name() {
   echo "$PACK_ID-$VERSION-$1-hub.tar.gz"
 }
 
-# Runs with macOS's tar and GNU's.
+# Linux's. A Mac's holds the daemon in a bundle, and package.sh makes it.
 hub_archive() {
   local bins=$1 archive=$2 held bin
-  # macOS's tar adds a `._` file for each file's extended attributes unless it's told not to.
-  COPYFILE_DISABLE=1 tar -czf "$archive" -C "$bins" roundhoused roundhouse
+  tar -czf "$archive" -C "$bins" roundhoused roundhouse
   held="$(tar -tzf "$archive" | sort)"
   [ "$held" = "$(printf '%s\n' roundhouse roundhoused)" ] || die "$(basename "$archive") holds more than the hub: $held"
   held="$(tar -tvzf "$archive")"

@@ -16,10 +16,13 @@ cli="$bins/roundhouse$EXE"
 mkdir -p "$work"
 export ROUNDHOUSE_HOME="$work/home" ROUNDHOUSE_WORKSPACES="$work/workspaces"
 trap '"$cli" hub stop > /dev/null 2>&1 || true' EXIT
-for bin in roundhoused roundhouse; do
-  said="$("$bins/$bin$EXE" --version)"
-  [ "$said" = "$bin $build" ] || { echo "error: $bin says it's \"$said\", not $build" >&2; exit 1; }
-done
+says_build() {
+  local name=$1 program=$2 said
+  said="$("$program" --version)"
+  [ "$said" = "$name $build" ] || { echo "error: $name says it's \"$said\", not $build" >&2; exit 1; }
+}
+says_build roundhoused "$(daemon_in "$bins")"
+says_build roundhouse "$cli"
 # Needs a hub, so it starts one.
 "$cli" repo list
 "$cli" hub status | tee "$work/status.txt"
