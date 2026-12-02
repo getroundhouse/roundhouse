@@ -137,6 +137,7 @@ fn hub_command(paths: &Paths, command: &HubCmd) -> anyhow::Result<()> {
         HubCmd::Install { user } => crate::service::install(user),
         HubCmd::Uninstall => crate::service::uninstall(),
         HubCmd::Place => crate::service::place(paths),
+        HubCmd::Running => crate::service::print_running(paths),
     }
 }
 
