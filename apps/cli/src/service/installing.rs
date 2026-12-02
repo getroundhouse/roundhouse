@@ -1,3 +1,4 @@
+use std::io::IsTerminal as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -69,8 +70,33 @@ pub(crate) fn install(named: Option<&str>) -> anyhow::Result<()> {
     println!("pid {}  version {}", status.pid, status.hub_version);
     println!("its log is {}", paths.log.display());
     println!("roundhouse is a command for every user here, at {}", command.display());
-    println!("pair a device with it: {}", to_pair(&user, by_sudo.as_deref()));
+    offer_pairing(&as_user, &to_pair(&user, by_sudo.as_deref()));
     Ok(())
+}
+
+/// Ends the install with a pairing link, since a hub on a machine of its own is only used from another device. The
+/// hub is installed by now, so pairing that fails, or that nobody waits for, doesn't fail the install. Off a terminal
+/// there's nobody to scan a code, so it only says how.
+fn offer_pairing(as_user: &AsUser, to_pair: &str) {
+    if !std::io::stdout().is_terminal() {
+        println!("pair a device with it: {to_pair}");
+        return;
+    }
+    println!("\npair a device with it now, or press Ctrl-C and pair one later with: {to_pair}\n");
+    if let Some(later) = unpaired(as_user.pair(), to_pair) {
+        println!("\n{later}");
+    }
+}
+
+/// What the install says where no device paired. `device pair` has said why itself, unless it couldn't be run.
+fn unpaired(paired: anyhow::Result<bool>, to_pair: &str) -> Option<String> {
+    match paired {
+        Ok(true) => None,
+        Ok(false) => Some(format!("the hub is installed. To pair a device later: {to_pair}")),
+        Err(e) => {
+            Some(format!("the hub is installed, but no pairing link was shown: {e:#}. To pair a device: {to_pair}"))
+        }
+    }
 }
 
 /// A first install that failed can leave the command with no service, so each is removed whether or not the other is
@@ -225,6 +251,20 @@ mod tests {
         assert_eq!(to_pair("ada", Some("ada")), "roundhouse device pair");
         assert_eq!(to_pair("agent", Some("ada")), "sudo -u agent -H roundhouse device pair");
         assert_eq!(to_pair("agent", None), "sudo -u agent -H roundhouse device pair");
+    }
+
+    #[test]
+    fn an_install_whose_pairing_fails_still_ends_well_and_says_how_to_pair_later() {
+        let to_pair = "roundhouse device pair";
+
+        assert_eq!(unpaired(Ok(true), to_pair), None);
+        assert_eq!(
+            unpaired(Ok(false), to_pair).unwrap(),
+            "the hub is installed. To pair a device later: roundhouse device pair"
+        );
+        let not_run = unpaired(Err(anyhow::anyhow!("no such file")), to_pair).unwrap();
+        assert!(not_run.contains("no pairing link was shown: no such file"), "{not_run}");
+        assert!(not_run.ends_with("To pair a device: roundhouse device pair"), "{not_run}");
     }
 
     /// As a hub that has updated itself is, when `hub install` is typed again from the command on the PATH.

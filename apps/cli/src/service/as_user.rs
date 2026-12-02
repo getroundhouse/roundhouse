@@ -36,6 +36,16 @@ impl AsUser<'_> {
         self.run(&["hub", "stop"]).map(drop)
     }
 
+    /// Shows a pairing link for the user's hub on this terminal and waits for a device, as `roundhouse device pair`
+    /// does, which says so itself, and why where none pairs. Returns whether one did.
+    pub(super) fn pair(&self) -> anyhow::Result<bool> {
+        let arguments = ["device", "pair"];
+        let doing = || format!("running {} {} as {}", self.program.display(), arguments.join(" "), self.user.name);
+        let ended =
+            self.user.command(self.program).args(arguments).stdin(Stdio::null()).status().with_context(doing)?;
+        Ok(ended.success())
+    }
+
     /// Returns what it printed. Where it failed, the error is its own words for why.
     fn run(&self, arguments: &[&str]) -> anyhow::Result<Vec<u8>> {
         let doing = || format!("running {} {} as {}", self.program.display(), arguments.join(" "), self.user.name);
@@ -128,10 +138,14 @@ mod tests {
 
         let printed = as_user.run(&[process::PRINTS_ENVIRONMENT]).unwrap();
         let refused = format!("{:#}", as_user.run(&["hub", "running"]).unwrap_err());
+        let paired = as_user.pair();
 
         assert!(process::printed_environment(&printed).is_some());
         let expected =
             format!("running {} hub running as {}: it ended with exit status: 9", program.display(), user.name);
         assert_eq!(refused, expected);
+        assert!(!paired.unwrap(), "a pairing that ends without success pairs no device, and isn't an error");
+        let missing = home.path().join("no such program");
+        assert!(AsUser { user: &user, program: &missing }.pair().is_err());
     }
 }
