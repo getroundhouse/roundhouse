@@ -36,7 +36,10 @@ impl OsUser {
     /// `None` if the system's database of users has no entry for it, as in some containers.
     pub fn of_this_process() -> io::Result<Option<Self>> {
         // SAFETY: getuid takes nothing and can't fail.
-        let uid = unsafe { libc::getuid() };
+        Self::with_id(unsafe { libc::getuid() })
+    }
+
+    pub fn with_id(uid: u32) -> io::Result<Option<Self>> {
         look_up(&Key::Id(uid))
     }
 }

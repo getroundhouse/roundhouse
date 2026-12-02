@@ -5,7 +5,7 @@ use anyhow::Context;
 use client_core::records::{HubRecords, Snapshot};
 use client_core::{Approval, Connection, FileToSend, Written};
 use local_hub::service::{self, Definition, Manager};
-use local_hub::{ConnectError, Daemon};
+use local_hub::{ConnectError, Daemon, Starting};
 use protocol::capability::approvals::Decision;
 use protocol::client::{HubStart, HubStatus, admin};
 use protocol::event::SessionEvent;
@@ -17,16 +17,29 @@ use protocol::versions::Versions;
 use crate::agents::print_agents;
 use crate::args::{Args, Cmd, HubCmd, RepoCmd};
 use crate::session::{find_session, follow, print_log, session_command};
+use crate::whose_hub::{self, Typed};
 use crate::workspace::workspace_command;
 
+/// Starts a hub where none runs, but not for someone other than the user this machine's hub is installed for, who is
+/// told whose it is.
 fn connect(paths: &Paths) -> anyhow::Result<Connection> {
     let named = std::env::var_os(protocol::paths::ENV_DAEMON_BIN).map(PathBuf::from);
     let daemon = Daemon::find(named, crate::BUILD).context("finding the daemon next to this binary")?;
+    match local_hub::connect(paths, &daemon, "cli", Starting::Never) {
+        Err(ConnectError::NoneStarted) => {}
+        connected => return connected.context("connecting to the hub"),
+    }
+    if let Some(served) = whose_hub::anothers_service(paths)? {
+        anyhow::bail!(whose_hub::anothers_hub(&served, &Typed::here(), whose_hub::by_sudo().as_deref()));
+    }
     local_hub::connect_or_start(paths, &daemon, "cli").context("connecting to the hub")
 }
 
 pub(crate) fn run(args: Args) -> anyhow::Result<()> {
     let paths = protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)?;
+    if args.command.is_its_caller_s() {
+        whose_hub::check_owner(&paths, &Typed::here())?;
+    }
     // Don't start a hub just to report that none is running, or to stop it.
     if let Cmd::Hub(command) = &args.command {
         return hub_command(&paths, command);
@@ -226,8 +239,11 @@ fn admin_command(paths: &Paths, command: Admin) -> anyhow::Result<()> {
 }
 
 fn no_hub(paths: &Paths) -> anyhow::Result<String> {
-    match service::installed_for(Definition::of_this_machine().as_ref(), &paths.data_dir)? {
-        Some(manager) => Ok(ConnectError::ServiceStopped(manager).to_string()),
+    if let Some(manager) = service::installed_for(Definition::of_this_machine().as_ref(), &paths.data_dir)? {
+        return Ok(ConnectError::ServiceStopped(manager).to_string());
+    }
+    match whose_hub::anothers_service(paths)? {
+        Some(served) => Ok(whose_hub::anothers_hub(&served, &Typed::here(), whose_hub::by_sudo().as_deref())),
         None => Ok("no hub is running".to_owned()),
     }
 }

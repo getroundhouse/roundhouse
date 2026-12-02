@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use protocol::paths::ENV_HOME;
 
-use super::{ARGUMENTS, Service};
+use super::{ARGUMENTS, Served, Service};
 
 pub const LABEL: &str = "dev.getroundhouse.hub";
 pub const TARGET: &str = "system/dev.getroundhouse.hub";
@@ -62,12 +62,14 @@ fn escaped(text: &str) -> String {
 }
 
 /// Reads any form launchd reads, such as one `plutil` has rewritten.
-pub(super) fn data_dir(text: &[u8]) -> io::Result<Option<PathBuf>> {
+pub(super) fn served(text: &[u8]) -> io::Result<Option<Served>> {
     let plist =
         plist::Value::from_reader(io::Cursor::new(text)).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    let environment = plist.as_dictionary().and_then(|plist| plist.get("EnvironmentVariables"));
-    let data_dir = environment.and_then(plist::Value::as_dictionary).and_then(|vars| vars.get(ENV_HOME));
-    Ok(data_dir.and_then(plist::Value::as_string).map(PathBuf::from))
+    let Some(job) = plist.as_dictionary() else { return Ok(None) };
+    let text_at = |key: &str, of: &plist::Dictionary| of.get(key).and_then(plist::Value::as_string).map(str::to_owned);
+    let environment = job.get("EnvironmentVariables").and_then(plist::Value::as_dictionary);
+    let data_dir = environment.and_then(|vars| text_at(ENV_HOME, vars));
+    Ok(data_dir.map(|data_dir| Served { data_dir: PathBuf::from(data_dir), user: text_at("UserName", job) }))
 }
 
 #[cfg(test)]

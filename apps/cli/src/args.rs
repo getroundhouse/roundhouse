@@ -94,6 +94,14 @@ pub(crate) enum Cmd {
     },
 }
 
+impl Cmd {
+    /// Whether it acts on its caller's own hub and data directory. Installing a service and removing one are an
+    /// administrator's, for another user's.
+    pub(crate) fn is_its_caller_s(&self) -> bool {
+        !matches!(self, Self::Hub(HubCmd::Install { .. } | HubCmd::Uninstall))
+    }
+}
+
 #[derive(Subcommand)]
 pub(crate) enum HubCmd {
     Status,
