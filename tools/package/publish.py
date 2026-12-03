@@ -31,14 +31,18 @@ has a feed of its own, `releases.<channel>.json`, and all are in the one bucket.
       For a channel that took over from an older one, writes the older channel's feed to sign, listing only the full
       package of VERSION the feed in DIR/feed has and the full packages that feed keeps for apps to step to, and prints
       its path. Prints nothing for any other channel.
+  publish.py record --version VERSION --work DIR
+      For a channel that publishes the hub as an archive, writes the record of VERSION's archive to sign, from the feed
+      in DIR/feed, and prints its path. Prints nothing for any other channel.
   publish.py upload --store STORE --key KEY --version VERSION --work DIR
-      Uploads the new packages, the hub's archive and what people download, then the signed feed, reads the feed
-      back, then the older channel's feed, if `bridge` wrote one, and then deletes the packages and archives that left
-      the feed.
+      Uploads the new packages, the hub's archive with its signed record, and what people download, then the signed
+      feed, reads the feed back, then the older channel's feed, if `bridge` wrote one, and then deletes the packages
+      that left the feed. A hub's archive and its record stay.
   publish.py check --url URL --key KEY --version VERSION --work DIR
       Checks that URL, where apps read the feed, serves the one in DIR/feed, VERSION's full package and hub archive,
-      and the older channel's feed, if this run published one, with each full package and hub archive it lists. A host
-      with a cache can take a while to, so it tries for a minute.
+      the record of that archive, if this run published one, and the older channel's feed, if this run published one,
+      with each full package and hub archive it lists. A host with a cache can take a while to, so it tries for a
+      minute.
 
 STORE is s3://BUCKET, with S3_ENDPOINT, S3_REGION and the AWS CLI's usual credentials, or a directory, to try it
 without a bucket. KEY is the app's public key, in the form `crates/update-feed/src/signature.rs` says.
@@ -280,10 +284,6 @@ def files_of(asset: dict) -> list[dict]:
     return [asset, *([asset[HUB]] if HUB in asset else [])]
 
 
-def names_of(assets: list[dict]) -> set[str]:
-    return {file["FileName"] for asset in assets for file in files_of(asset)}
-
-
 def write_pair(directory: Path, pair: tuple[bytes, bytes]) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / FEED).write_bytes(pair[0])
@@ -485,6 +485,46 @@ def full_of(feed: bytes, version: str) -> list[dict]:
     return [asset for asset in assets_of(feed) if asset["Version"] == version and asset["Type"] == "Full"]
 
 
+def record_name(archive: str) -> str:
+    """Where the record of a hub's archive is published, beside the archive."""
+    return archive.removesuffix(".tar.gz") + ".json"
+
+
+def recorded(feed: bytes, version: str) -> dict | None:
+    """What the record of `version`'s hub archive says: the release, and the archive as `feed` describes it. A hub
+    checks both, so one release's record can't stand in for another's. None if `feed` lists no archive for it."""
+    fulls = full_of(feed, version)
+    if len(fulls) != 1 or HUB not in fulls[0]:
+        return None
+    return {"Version": version, **fulls[0][HUB]}
+
+
+def record(version: str, work: Path) -> Path | None:
+    """Writes the record to sign. The feed stops listing a release long before the last hub on it has gone, and a
+    machine fetches its worker from the archive of its hub's version, so each archive has a signed record of its own."""
+    said = recorded((work / "feed" / FEED).read_bytes(), version)
+    if said is None:
+        return None
+    path = work / "feed" / record_name(said["FileName"])
+    path.write_text(json.dumps(said, separators=(",", ":")))
+    return path
+
+
+def signed_record(key: str, version: str, feed: bytes, work: Path) -> tuple[str, tuple[bytes, bytes]] | None:
+    """The name of the record that `record` wrote, and the record with its signature, once it's signed and says exactly
+    what `feed` says of `version`'s hub archive. None on a channel that publishes no archive."""
+    said = recorded(feed, version)
+    if said is None:
+        return None
+    name = record_name(said["FileName"])
+    pair = read_pair(work / "feed", name)
+    if pair is None or not signed(*pair, key):
+        raise Refused(f"{name}, the record of {version}'s hub archive, isn't signed with the app's key")
+    if json.loads(pair[0]) != said:
+        raise Refused(f"{name} should say what the signed feed says of {version}'s hub archive, and nothing else")
+    return name, pair
+
+
 def offered_on_older(feed: bytes, version: str) -> list[dict]:
     """What the older channel's feed offers, as `feed` has it: `version`'s full package and each release's that apps
     step to, which an app with older workers at work takes first. Only full packages, since a delta starts from the
@@ -536,6 +576,7 @@ def upload(store: DirStore | S3Store, key: str, version: str, work: Path) -> Non
         raise Refused(f"the feed to publish should add {version}'s packages to the published one, and change "
                       "nothing else")
     older = bridged(key, version, pair[0], work)
+    hub_record = signed_record(key, version, pair[0], work)
     for file in (file for asset in added for file in files_of(asset)):
         path = work / "releases" / file["FileName"]
         if not file_matches(path, file):
@@ -546,6 +587,8 @@ def upload(store: DirStore | S3Store, key: str, version: str, work: Path) -> Non
     for asset in added:
         if HUB in asset:
             store.put(hub_download(), work / "releases" / asset[HUB]["FileName"], "application/gzip")
+    if hub_record is not None:
+        put_pair(store, hub_record[0], work / "feed", hub_record[0])
     put_pair(store, STAGED_FEED, work / "feed")
     put_pair(store, FEED, work / "feed")
     if (store.get(FEED), store.get(FEED + ".sig")) != pair:
@@ -557,7 +600,8 @@ def upload(store: DirStore | S3Store, key: str, version: str, work: Path) -> Non
         put_pair(store, OLDER_FEED, work / "bridge", OLDER_FEED)
         if (store.get(OLDER_FEED), store.get(OLDER_FEED + ".sig")) != older:
             raise Refused(f"{OLDER_FEED} doesn't read back as what was signed")
-    for name in names_of(list(before.values())) - names_of(after):
+    # Only packages. A hub's archive and its record stay, for as long as a hub of that release may start a machine.
+    for name in before.keys() - {asset["FileName"] for asset in after}:
         store.delete(name)
 
 
@@ -587,6 +631,12 @@ def check(url: str, key: str, version: str, work: Path, attempts: int = 6, wait:
     fulls = full_of(pair[0], version)
     if not fulls:
         raise Refused(f"the published feed doesn't list {version}")
+    # Only once this run uploaded it, as with the older channel's feed.
+    said = recorded(pair[0], version)
+    if said is not None and (work / "feed" / record_name(said["FileName"])).exists():
+        hub_record = signed_record(key, version, pair[0], work)
+        assert hub_record is not None
+        wait_until_served(url, *hub_record, attempts, wait, "record of the hub's archive")
     # And each release the older channel's feed offers, which can be one this channel's first release took over.
     offered = {file["FileName"]: file for asset in fulls[:1] + (assets_of(older[0]) if older else [])
                for file in files_of(asset)}
@@ -607,6 +657,7 @@ def main() -> int:
         "prepare": ("--store", "--key", "--version", "--work"),
         "merge": ("--version", "--keep", "--worker-versions", "--work"),
         "bridge": ("--version", "--work"),
+        "record": ("--version", "--work"),
         "upload": ("--store", "--key", "--version", "--work"),
         "check": ("--url", "--key", "--version", "--work"),
     }.items():
@@ -625,6 +676,10 @@ def main() -> int:
             older = bridge(args.version, args.work)
             if older is not None:
                 print(older)
+        elif args.step == "record":
+            hub_record = record(args.version, args.work)
+            if hub_record is not None:
+                print(hub_record)
         elif args.step == "upload":
             upload(open_store(args.store), args.key, args.version, args.work)
         else:
