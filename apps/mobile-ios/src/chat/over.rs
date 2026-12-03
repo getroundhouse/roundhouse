@@ -153,11 +153,11 @@ impl ChatView {
 
     pub(super) fn over_screen(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let Over::InFront(screen) = &self.over else { return None };
-        let back = chrome::back().on_click(cx.listener(|chat, _, _, cx| {
+        let back = chrome::back(cx, |chat, _, cx| {
             chat.over.put_behind();
             chat.showing_changed(cx);
             cx.notify();
-        }));
+        });
         let (title, under, body) = match screen {
             Screen::Subagent(screen) => {
                 let records = self.feed.snapshot();
@@ -183,9 +183,9 @@ impl ChatView {
             }
         };
         let bottom = crate::safe_area::insets(window, cx).effective().bottom;
-        let header = chrome::header(title.into(), under.map(SharedString::from), Some(back), Vec::new(), window, cx);
-        let screen = v_flex()
-            .size_full()
+        let header = chrome::header(title.into(), under.map(SharedString::from), Some(&back), Vec::new(), window, cx);
+        let screen = back
+            .by_swiping(v_flex().size_full())
             .pb(bottom)
             .child(header)
             .when_some(self.error.clone(), |d, error| d.child(chrome::error(error)))

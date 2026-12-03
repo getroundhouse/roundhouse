@@ -21,7 +21,7 @@ impl MobileApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let back = chrome::back().on_click(cx.listener(|app, _, _, cx| app.show_panel(None, cx)));
+        let back = chrome::back(cx, |app, _, cx| app.show_panel(None, cx));
         let repos = followed.link.read(cx).snapshot().map_or_default(|records| records.repos().to_vec());
         let creating = followed.creating.as_ref().map(|creating| &creating.repo);
         let body = if repos.is_empty() {
@@ -33,9 +33,8 @@ impl MobileApp {
             div().id("repos").flex_1().min_h_0().overflow_y_scroll().child(list).into_any_element()
         };
         let error = self.error.clone().map(chrome::error);
-        v_flex()
-            .size_full()
-            .child(chrome::header("New workspace".into(), None, Some(back), Vec::new(), window, cx))
+        back.by_swiping(v_flex().size_full())
+            .child(chrome::header("New workspace".into(), None, Some(&back), Vec::new(), window, cx))
             .children(error)
             .child(body)
             .into_any_element()

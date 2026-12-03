@@ -8,7 +8,7 @@ use client_core::fake_hub::World;
 use dictation::empty_model::{self, HALF, MODEL};
 use dictation::fake::FakeEngine;
 use dictation::{Readiness, Setup};
-use gpui_kit::TestAppContext;
+use gpui_kit::{BackGesturePhase, TestAppContext};
 use models::ModelFile;
 
 use crate::support::{FakeHub, Phone, id};
@@ -67,8 +67,10 @@ fn on_mobile_data_on_asks_first_and_waiting_for_wifi_downloads_once_the_phone_is
 
     choose(&mut phone, "On");
     phone.wait("it to ask whether to download now", |phone| phone.has("action-sheet"));
+    assert!(!phone.swipe_back(BackGesturePhase::Committed), "Settings, under the sheet, takes no swipe");
     phone.tap(id(WAIT_FOR_WIFI));
     assert!(!phone.has("action-sheet"));
+    assert!(phone.swipe_back(BackGesturePhase::Cancelled), "which it takes once the sheet's gone");
     assert!(waiting(&phone), "it's on, and waits");
     assert!(phone.has(mobile::DOWNLOAD_ON_MOBILE_DATA), "with the button that downloads it anyway");
 

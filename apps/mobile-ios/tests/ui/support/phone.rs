@@ -5,8 +5,9 @@ use client_core::link::Waits;
 use client_core::this_device::Preferences;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Bounds, ElementId, Entity, GestureTuning, InputEvent as _, Pixels, Point,
-    SharedString, TestAppContext, TouchEvent, TouchId, TouchPhase, WindowBounds, WindowOptions, point, px, size,
+    AnyWindowHandle, App, AppContext as _, BackGestureEvent, BackGesturePhase, Bounds, ElementId, Entity,
+    GestureTuning, InputEvent as _, Pixels, Point, SharedString, TestAppContext, TouchEvent, TouchId, TouchPhase,
+    WindowBounds, WindowOptions, point, px, size,
 };
 use mobile::{MemoryVault, MobileApp, Vault};
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
@@ -140,6 +141,40 @@ impl<'a> Phone<'a> {
         self.frame();
         self.touch(TouchPhase::Ended, at);
         self.frame();
+    }
+
+    /// Swipes in from the screen's leading edge, halfway down, as iOS's back gesture does, and lets go as `ends`
+    /// says. Returns whether the screen took the swipe, which is all iOS asks of the app before it lets one go on.
+    pub(crate) fn swipe_back(&mut self, ends: BackGesturePhase) -> bool {
+        self.frame();
+        let start_position = self
+            .cx
+            .update_window(self.handle, |_, window, _| point(px(5.), window.viewport_size().height / 2.))
+            .unwrap();
+        let swipe = |phone: &mut Self, phase, progress| {
+            let step = BackGestureEvent { phase, start_position, progress };
+            phone
+                .cx
+                .update_window(phone.handle, |_, window, cx| window.dispatch_event(step.to_platform_input(), cx))
+                .unwrap()
+                .default_prevented
+        };
+        // UIKit gives the app the finger's touch before iOS asks whether the swipe may begin, and takes it back once it
+        // does, so what the app knows of the last input is the touch, even straight after typing.
+        self.touch(TouchPhase::Started, start_position);
+        let taken = swipe(self, BackGesturePhase::Started, 0.);
+        if taken {
+            self.touch(TouchPhase::Cancelled, start_position);
+            swipe(self, BackGesturePhase::Progressed, 0.6);
+            swipe(self, ends, 0.6);
+        } else {
+            // A swipe nothing takes is the finger's to carry across the screen, rather than a tap where it started.
+            let across = start_position + point(px(200.), px(0.));
+            self.touch(TouchPhase::Moved, across);
+            self.touch(TouchPhase::Ended, across);
+        }
+        self.frame();
+        taken
     }
 
     fn touch(&mut self, phase: TouchPhase, at: Point<Pixels>) {
