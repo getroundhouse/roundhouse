@@ -19,6 +19,11 @@ use crate::sandbox::{forwarded_port, free_udp_port, run, run_given, run_worker, 
 
 const DEFAULT_SIZE: Size = Size { cpus: 4, memory_mib: 4096 };
 
+/// The most space a sandbox's files can take on the hub's machine, rather than space each sandbox is given. A
+/// sandbox's disk takes space there only as it fills, and gives no space back until the sandbox is destroyed. About
+/// three times what building this repository and its tests takes, since a build's output grows as its branch changes.
+const ROOT_DISK_MIB: u32 = 100 * 1024;
+
 /// Booting a sandbox takes seconds, and putting a new worker in it a few more. It's also how long the hub waits for a
 /// worker started there to dial it.
 const STARTS_OR_STOPS_WITHIN: Duration = Duration::from_mins(2);
@@ -61,9 +66,19 @@ impl Microsandbox {
             warn!(name: "sandbox.cpus_cut", cpus, "Microsandbox gives a sandbox at most 255 CPUs, so it gets that many");
             u8::MAX
         });
-        info!(name: "sandbox.making", sandbox = %name, image = guest::IMAGE, vcpus, memory_mib, forwarded, "Making a sandbox");
+        info!(
+            name: "sandbox.making",
+            sandbox = %name,
+            image = guest::IMAGE,
+            vcpus,
+            memory_mib,
+            root_disk_mib = ROOT_DISK_MIB,
+            forwarded,
+            "Making a sandbox"
+        );
         Sandbox::builder(&name)
             .image(guest::IMAGE)
+            .root_disk(ROOT_DISK_MIB)
             .cpus(vcpus)
             .memory(memory_mib)
             .port_udp(forwarded, guest::WORKER_PORT)
