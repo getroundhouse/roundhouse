@@ -246,6 +246,15 @@ impl<'a> Ui<'a> {
         self.drawn_off(id) == Some(true)
     }
 
+    /// What `id` says to an assistive app, such as a button's words.
+    pub(crate) fn label(&mut self, id: impl Into<ElementId>) -> Option<String> {
+        let id = id.into();
+        self.frame();
+        self.cx
+            .update_window(self.handle, |_, window, _| window.try_find(id).and_then(|e| e.label().map(str::to_string)))
+            .unwrap()
+    }
+
     /// The kit says only that an element is off, so one it doesn't say that of is on.
     fn drawn_off(&mut self, id: impl Into<ElementId>) -> Option<bool> {
         let id = id.into();

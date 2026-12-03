@@ -67,18 +67,15 @@ impl Transcript {
         self.send(Prompt::new(RETRY.to_string()), refused, cx);
     }
 
-    /// `typed` is what was typed to ask, if it was, which [`TranscriptEvent::NotSent`] hands back if the hub refuses.
-    /// Otherwise a refusal is a [`TranscriptEvent::Error`].
-    pub fn compact(&mut self, keeping: Option<String>, typed: Option<String>, cx: &mut Context<Self>) {
+    /// What `Compact` asks. A refusal is a [`TranscriptEvent::Error`].
+    pub fn compact(&mut self, cx: &mut Context<Self>) {
         let id = self.session_id.clone();
-        let asking = self.hub.ask(SessionCompact { id, client_msg_id: Some(client_core::new_message_id()), keeping });
+        let asking =
+            self.hub.ask(SessionCompact { id, client_msg_id: Some(client_core::new_message_id()), keeping: None });
         cx.spawn(async move |this, cx| {
             let Err(e) = asking.recv().await else { return };
             let message = client_core::refusals::couldnt("compact", &e);
-            let _ = this.update(cx, |_, cx| match typed {
-                Some(text) => cx.emit(TranscriptEvent::NotSent { message, prompt: Prompt::new(text) }),
-                None => cx.emit(TranscriptEvent::Error(message)),
-            });
+            let _ = this.update(cx, |_, cx| cx.emit(TranscriptEvent::Error(message)));
         })
         .detach();
     }

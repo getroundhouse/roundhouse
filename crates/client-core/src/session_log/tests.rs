@@ -138,6 +138,24 @@ fn a_prompt_shows_at_once_with_the_tail_then_becomes_the_recorded_event() {
 }
 
 #[test]
+fn a_typed_compact_on_its_way_becomes_the_compaction_the_hub_records_it_as() {
+    let mut log = SessionLog::new(Place::new(5));
+    let typed = |id: &str| QueuedPrompt {
+        client_msg_id: id.into(),
+        prompt: Prompt::new("/compact keep the tests"),
+        from: PromptFrom::Person,
+        compaction: None,
+    };
+    log.add_pending(typed("m1"));
+    log.add_pending(typed("m2"));
+
+    let keeping = Some("keep the tests".to_string());
+    log.apply_event(event(Seq::new(6), EventBody::CompactionAsked { client_msg_id: Some("m1".into()), keeping }));
+
+    assert_eq!(log.pending().iter().map(|p| p.client_msg_id.as_str()).collect::<Vec<_>>(), ["m2"]);
+}
+
+#[test]
 fn a_prompt_that_could_not_be_sent_can_be_taken_back() {
     let mut log = SessionLog::new(Place::default());
     log.add_pending(QueuedPrompt {

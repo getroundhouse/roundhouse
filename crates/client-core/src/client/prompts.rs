@@ -27,15 +27,25 @@ impl Connection {
         self.prompt_carried(id, client_msg_id, prompt)
     }
 
-    /// For a test.
-    #[cfg(any(test, feature = "testing"))]
-    pub fn session_send(
+    /// Each of its files has to have been added to the session.
+    pub(crate) fn send_carried(
         &self,
         id: &SessionId,
         client_msg_id: ClientMessageId,
-        text: &str,
+        prompt: Prompt<AttachmentId>,
     ) -> Result<agent::PromptSent> {
-        self.call(agent::SessionSend { id: id.clone(), client_msg_id, prompt: Prompt::new(text) })
+        match self.call(agent::SessionSend {
+            id: id.clone(),
+            client_msg_id: client_msg_id.clone(),
+            prompt: prompt.clone(),
+        }) {
+            // Goes at client protocol 7: a hub from before `SessionSend` refuses it, and takes a `/compact` as a prompt.
+            Err(e) if e.is_unsupported() => {
+                let (seq, duplicate) = self.prompt_carried(id, Some(client_msg_id), prompt)?;
+                Ok(agent::PromptSent::Recorded { seq, duplicate })
+            }
+            sent => sent,
+        }
     }
 
     /// Each of its files has to have been added to the session.

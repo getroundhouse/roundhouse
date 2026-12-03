@@ -7,6 +7,7 @@ use client_core::{Approval, Connection, FileToSend, Written};
 use local_hub::service::{self, Definition, Manager};
 use local_hub::{ConnectError, Daemon, Starting};
 use protocol::capability::approvals::Decision;
+use protocol::client::agent::PromptSent;
 use protocol::client::{HubStart, HubStatus, admin};
 use protocol::event::SessionEvent;
 use protocol::model::{ApprovalId, Records, Repo, RepoOrigin, Session, UpdateAttempt};
@@ -80,12 +81,21 @@ fn client_command(client: &Connection, command: Cmd) -> anyhow::Result<()> {
             // Generated here rather than left to the hub, so a retry of this exact send is safe.
             let msg_id = client_msg_id.unwrap_or_else(client_core::new_message_id);
             let written = Written { client_msg_id: msg_id, prompt: Prompt::carrying(prompt, files) };
-            let (seq, duplicate) = client.send_prompt(&session.id, &written)?;
-            if duplicate {
-                eprintln!("(already recorded as event {seq})");
-            }
+            let from = match client.send_prompt(&session.id, &written)? {
+                PromptSent::Recorded { seq, duplicate } => {
+                    if duplicate {
+                        eprintln!("(already recorded as event {seq})");
+                    }
+                    seq
+                }
+                PromptSent::Queued { session: queued } => {
+                    eprintln!("(queued until the agent's turn ends)");
+                    queued.last_seq.next()
+                }
+                PromptSent::Unknown => anyhow::bail!("the hub answered in a form this client doesn't know"),
+            };
             if !no_follow {
-                follow(client, &session.id, seq, true, false)?;
+                follow(client, &session.id, from, true, false)?;
             }
         }
         Cmd::Attach { session, from, until_idle, json } => {

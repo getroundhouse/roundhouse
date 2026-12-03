@@ -16,8 +16,10 @@ A ring beside Send fills as the agent's context does. Rest the pointer on it for
 
 When a context fills, the agent compacts by itself: it swaps what it holds for a summary, and carries on. You can do that sooner, at a moment that suits the work:
 
-- **`Compact now`,** on the ring's card.
+- **`Compact`,** on the ring's card.
 - **`/compact`,** typed in the composer. What follows it says what to keep, such as `/compact keep the failing test's output`, for an agent that reads it, as Claude does.
+
+While the agent works, either one waits in the queue, and the agent compacts once its turn ends.
 
 A compaction shows in the chat as a rule, with how many tokens the context went from and to. Click it to read the summary the agent carries on from.
 

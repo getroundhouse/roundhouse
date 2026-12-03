@@ -6,7 +6,7 @@ use gpui_kit::{
     TestSupportExt as _, WeakEntity, div, px, relative,
 };
 use look::{HoldOpen, Region, Typeset as _};
-use protocol::model::{ContextPart, ContextPartKind, ContextUsage};
+use protocol::model::{AskingToCompact, ContextPart, ContextPartKind, ContextUsage};
 
 use super::moving;
 use super::usage::Chosen;
@@ -32,19 +32,22 @@ pub(super) fn context_card(
     hold: &HoldOpen,
     pane: &WeakEntity<WorkspacePane>,
     compacts: bool,
-    off: bool,
+    asking: Option<AskingToCompact>,
     cx: &App,
 ) -> AnyElement {
     let whose = usage.and_then(|usage| whose(usage, Plan::WithWhose, hold, cx));
-    let compact = compacts.then(|| compact(pane, off, cx));
+    let compact = compacts.then(|| compact(pane, asking, cx));
     let card = under_a_rule(surface(Region::ContextCard).child(room(context, cx)), compact);
     under_a_rule(card, whose).into_any_element()
 }
 
-fn compact(pane: &WeakEntity<WorkspacePane>, off: bool, cx: &App) -> Div {
+/// `asking` is `None` with no hub to ask.
+fn compact(pane: &WeakEntity<WorkspacePane>, asking: Option<AskingToCompact>, cx: &App) -> Div {
     let colors = look::colors(cx);
     let pane = pane.clone();
-    let button = look::button("context-compact", look::ButtonKind::Outlined, look::ControlSize::Small, "Compact now")
+    // Mid-turn the hub queues it, so it says the same then.
+    let off = !matches!(asking, Some(AskingToCompact::Now | AskingToCompact::AfterTheTurn));
+    let button = look::button("context-compact", look::ButtonKind::Outlined, look::ControlSize::Small, "Compact")
         .off(off)
         .on_click(move |_, _, cx| {
             let _ = pane.update(cx, WorkspacePane::compact);

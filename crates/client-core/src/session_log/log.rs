@@ -115,7 +115,9 @@ impl SessionLog {
         let position = Position::of(&event);
         // One at 0 has no row, and no hub sends one, since it places every event from 1.
         let Some(row) = position.row() else { return };
-        if let EventBody::UserPrompt { client_msg_id: Some(id), .. } = &event.body {
+        if let EventBody::UserPrompt { client_msg_id: Some(id), .. }
+        | EventBody::CompactionAsked { client_msg_id: Some(id), .. } = &event.body
+        {
             self.pending.retain(|prompt| prompt.client_msg_id != *id);
         }
         let waited = self.at_the_end();

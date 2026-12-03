@@ -2,7 +2,7 @@
 
 What fills up or runs out as a chat goes on, where each shows, and what each costs.
 
-Antigravity supplies context window usage without account limits or cache estimates, and Codex supplies context window usage and account limits without cache estimates; indicators an agent does not supply stay absent. `Compact now` is offered only for an agent that supports it.
+Antigravity supplies context window usage without account limits or cache estimates, and Codex supplies context window usage and account limits without cache estimates; indicators an agent does not supply stay absent. `Compact` is offered only for an agent that supports it.
 
 ## The context's ring
 
@@ -13,7 +13,7 @@ Rest the pointer on it for its card:
 - **How much is used,** as a share and a bar, such as `63% used`.
 - **How much more it can take,** such as `153k until it compacts`, and what's used of how much, such as `313k/500k`.
 - **What's in the context,** in the agent's own words, largest first, in tokens.
-- **`Compact now`.**
+- **`Compact`.**
 
 ![The context's card, open above its ring](../../../spec/screens/context.png)
 
@@ -24,7 +24,7 @@ When something has made the context smaller than its model holds, the card says 
 Compacting swaps what the agent holds for a summary, and the agent carries on from that.
 
 - **The agent compacts by itself** as its context fills.
-- **`Compact now`** on the ring's card compacts straight away.
+- **`Compact`** on the ring's card compacts straight away.
 - **`/compact`** typed in the composer does the same, with what follows it as what to keep, for an agent that reads it, as Claude does. Codex and Antigravity compact without it.
 
 A compaction is a rule across the chat: `Compacted`, or `Compacted automatically`, then how many tokens the context went from and to, such as `226k → 9k tokens`, and how long it took. Click it for the summary the agent carries on from.
@@ -33,7 +33,7 @@ A compaction is a rule across the chat: `Compacted`, or `Compacted automatically
 
 While the agent compacts, the working line says `Compacting the conversation`.
 
-Asked for while the agent is on a turn, it waits in the queue until the turn ends. It's refused before the agent has had a turn, when there's nothing to compact. One that failed is a red line saying why.
+Asked for while the agent is on a turn, it waits in the queue until the turn ends, and the button is off once one is queued. It's refused before the agent has had a turn, when there's nothing to compact. One that failed is a red line saying why.
 
 ## The account's limits
 

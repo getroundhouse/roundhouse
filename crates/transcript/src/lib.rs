@@ -39,6 +39,7 @@ pub use document::Document;
 pub use list::{Place, TranscriptList};
 pub use proposal::{ICON as PROPOSAL_ICON, ProposalEvent, ProposalView};
 pub use questions::QuestionPanel;
+pub use rows::compaction::ICON as COMPACTION_ICON;
 pub use rows::{
     ABOVE_THE_COMPOSER, ProposalResponseLine, around_column, in_column, proposal_response_line, subagent_standing,
 };

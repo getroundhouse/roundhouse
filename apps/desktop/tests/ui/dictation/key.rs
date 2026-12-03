@@ -24,7 +24,7 @@ fn holding_the_key_shows_what_is_heard_and_letting_go_puts_it_in_the_draft_witho
         asked.last("session_draft").and_then(|v| v.get("draft")?.get("text")?.as_str().map(str::to_owned)).as_deref()
             == Some("Please Fix the flaky test.")
     });
-    assert_eq!(asked.count("session_prompt"), 0, "dictation never sends");
+    assert_eq!(asked.count("session_send"), 0, "dictation never sends");
 }
 
 #[gpui_kit::test]

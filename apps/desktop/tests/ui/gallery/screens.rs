@@ -10,8 +10,8 @@ use super::frame::{
 use super::steps::{Screen, Step, Target};
 use super::worlds::{
     archiving, attachments, chat_tabs, chat_world, closed_chats, conversation, planning, queue_held, queued,
-    setup_failed, steered, streaming, titled, unread, unread_titled, waiting_on_checks, waiting_on_stacks, with_lines,
-    working_background,
+    queued_compaction, setup_failed, steered, streaming, titled, unread, unread_titled, waiting_on_checks,
+    waiting_on_stacks, with_lines, working_background,
 };
 use super::{long_chats, pictures};
 use client_core::fake_hub::World;
@@ -148,6 +148,13 @@ pub(crate) const SCREENS: &[Screen] = &[
         world: Some(queued),
         frame: QUEUE,
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id("queued-queued-2"), shows: "edit-queued-queued-2" }],
+    },
+    Screen {
+        name: "queued-compaction",
+        spec: "chats.md",
+        world: Some(queued_compaction),
+        frame: QUEUE,
+        steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "queue-held",

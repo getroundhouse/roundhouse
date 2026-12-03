@@ -61,13 +61,13 @@ impl WorkspacePane {
         // The whole slot is the ring's to point at, and what the card lines up with, so the ring's own square is as
         // big as the slot.
         let ring = middle().size(Slot::SIZE.height()).child(div().size(RING).child(ring(used, cx)));
-        // There's no asking while the record says the hub would refuse, such as while the agent is on a turn, or with no
-        // hub to ask, nor an agent that doesn't compact when asked.
-        let (pane, off, compacts) =
-            (cx.weak_entity(), session.compaction_waits() || self.hub == Hub::Away, self.compacts());
+        // Nor an agent that doesn't compact when asked.
+        let asking = (self.hub != Hub::Away).then(|| session.asking_to_compact());
+        let (pane, compacts) = (cx.weak_entity(), self.compacts());
         // It holds a button, so it waits a moment for the pointer to cross the gap between the ring and the card.
-        let hover = card_over(look::hover_card_with_a_button("context-hover"), ring)
-            .content(move |hold, _, cx| card::context_card(&context, usage.as_ref(), hold, &pane, compacts, off, cx));
+        let hover = card_over(look::hover_card_with_a_button("context-hover"), ring).content(move |hold, _, cx| {
+            card::context_card(&context, usage.as_ref(), hold, &pane, compacts, asking, cx)
+        });
         // Said in words too, since the ring alone says nothing to someone who can't see it.
         let said = format!("Context {} used", words::percent(used));
         Some(Slot::holding(div().id("context").role(Role::Status).aria_label(said).child(hover).test_support()))
@@ -103,7 +103,7 @@ impl WorkspacePane {
 impl WorkspacePane {
     pub(in super::super) fn compact(&mut self, cx: &mut Context<Self>) {
         if let Some(transcript) = self.transcript() {
-            transcript.update(cx, |t, cx| t.compact(None, None, cx));
+            transcript.update(cx, transcript::Transcript::compact);
         }
     }
 }

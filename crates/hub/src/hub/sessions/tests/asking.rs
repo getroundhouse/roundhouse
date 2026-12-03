@@ -4,7 +4,7 @@ use protocol::capability::settings::Settings;
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::fixtures::turn_ended;
-use protocol::model::{AgentKind, RecordKey, Seq, Session, SessionId, SessionStatus};
+use protocol::model::{AgentKind, AskingToCompact, RecordKey, Seq, Session, SessionId, SessionStatus};
 use protocol::prompt::Prompt;
 
 use crate::hub::Hub;
@@ -70,7 +70,7 @@ async fn the_feed_tells_of_a_prompt_sent_while_the_agent_works_until_the_agent_t
     the_agent_says(&hub, &asked, &chat.id, [EventBody::PromptTaken { prompt: steered }]).await;
     let taken = told(&mut feed, &chat.id, |told| told.untaken.as_deref() == Some(&[][..])).await;
 
-    assert!(waiting.compaction_waits());
+    assert_eq!(waiting.asking_to_compact(), AskingToCompact::AfterTheTurn);
     assert_eq!(taken.status, SessionStatus::Running, "before its turn has ended");
 }
 

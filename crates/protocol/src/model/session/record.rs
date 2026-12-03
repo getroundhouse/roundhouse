@@ -222,6 +222,18 @@ pub struct Session {
     pub title_source: TitleSource,
 }
 
+/// What asking the agent to compact would do, as [`Session::asking_to_compact`] reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskingToCompact {
+    Now,
+    /// Queues it, since the agent compacts only once its turn is done.
+    AfterTheTurn,
+    /// Nothing more, since a compaction is queued already.
+    QueuedAlready,
+    /// The hub refuses it, since the agent hasn't had a turn.
+    NothingToCompact,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct OpenApproval {
     pub seq: Seq,
@@ -229,10 +241,18 @@ pub struct OpenApproval {
 }
 
 impl Session {
-    /// Whether the hub would refuse a compaction, as far as the record says. The hub has the last word.
-    pub fn compaction_waits(&self) -> bool {
+    /// What asking the agent to compact would do, as far as the record says. The hub has the last word.
+    pub fn asking_to_compact(&self) -> AskingToCompact {
         let untaken = self.untaken.as_ref().is_some_and(|untaken| !untaken.is_empty());
-        self.status.in_turn() || untaken || self.agent_opened == Some(false)
+        if self.queued.iter().any(|queued| queued.compaction.is_some()) {
+            AskingToCompact::QueuedAlready
+        } else if self.status.in_turn() || untaken {
+            AskingToCompact::AfterTheTurn
+        } else if self.agent_opened == Some(false) {
+            AskingToCompact::NothingToCompact
+        } else {
+            AskingToCompact::Now
+        }
     }
 
     pub fn settings(&self) -> Settings {

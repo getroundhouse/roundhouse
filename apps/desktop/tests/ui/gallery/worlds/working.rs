@@ -1,8 +1,8 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::observed;
 use protocol::model::{
-    CheckState, PullRequest, PullRequestNumber, PullRequestSelection, QueueState, QueuedPrompt, SessionStatus, Wait,
-    WaitRead, WaitUntil,
+    CheckState, PullRequest, PullRequestNumber, PullRequestSelection, QueueState, QueuedCompaction, QueuedPrompt,
+    SessionStatus, Wait, WaitRead, WaitUntil,
 };
 use protocol::prompt::Prompt;
 
@@ -156,6 +156,25 @@ fn three_queued() -> Vec<QueuedPrompt> {
 pub(in crate::gallery) fn queued() -> World {
     let mut world = streaming();
     world.sessions.last_mut().unwrap().queued = three_queued();
+    world
+}
+
+/// A `/compact` typed with what to keep, between two prompts.
+pub(in crate::gallery) fn queued_compaction() -> World {
+    let mut world = streaming();
+    let mut queued = three_queued();
+    queued.truncate(2);
+    let keeping = "keep the failing test's output";
+    queued.insert(
+        1,
+        QueuedPrompt {
+            client_msg_id: "queued-compaction".into(),
+            prompt: Prompt::new(format!("/compact {keeping}")),
+            from: PromptFrom::Person,
+            compaction: Some(QueuedCompaction { keeping: Some(keeping.to_string()) }),
+        },
+    );
+    world.sessions.last_mut().unwrap().queued = queued;
     world
 }
 

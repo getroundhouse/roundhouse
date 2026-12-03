@@ -1,7 +1,8 @@
 use crate::Hub;
 use crate::attachments::FileToSend;
 use crate::client::{ClientError, Connection, OpenSession, Place, Reply, Result, Shown, new_message_id};
-use protocol::model::{AttachmentId, ClientMessageId, QueuedPrompt, Seq, Session, SessionId};
+use protocol::client::agent::PromptSent;
+use protocol::model::{AttachmentId, ClientMessageId, QueuedPrompt, Session, SessionId};
 use protocol::prompt::Prompt;
 use protocol::prompt::PromptFrom;
 
@@ -58,7 +59,7 @@ impl<T> Taking<T> {
 }
 
 /// Takes the prompt out of its chat when dropped, unless the hub recorded it, whose event takes it out instead. So a
-/// refused one stops showing though nothing waits to hear.
+/// refused one stops showing though nothing waits to hear, and so does one the hub queued, which the queue shows.
 struct OnItsWay {
     pub(super) shown_in: OpenSession,
     pub(super) client_msg_id: ClientMessageId,
@@ -84,7 +85,7 @@ impl OpenSession {
     /// Starts sending a prompt on the connection that has caught up, as [`crate::Hub::ask`] says, or hands it back at
     /// once without one. The chat shows it as [`crate::SessionLog::pending`] until the hub records it or it's handed
     /// back.
-    pub fn start_sending(&self, written: Written) -> Taking<(Seq, bool)> {
+    pub fn start_sending(&self, written: Written) -> Taking<PromptSent> {
         let connection = match self.hub.ready() {
             Ok(connection) => connection,
             Err(error) => {
@@ -98,7 +99,7 @@ impl OpenSession {
         let mut on_its_way = OnItsWay { shown_in: self.clone(), client_msg_id, recorded: false };
         connection.start_in_line(self.session_id(), written, move |connection, place, id, written| {
             let sent = connection.send_in_line(place, id, written);
-            on_its_way.ended(sent.is_ok());
+            on_its_way.ended(matches!(sent, Ok(PromptSent::Recorded { .. })));
             sent
         })
     }
@@ -128,7 +129,7 @@ impl Connection {
 
     /// A hub refuses a prompt naming a file it hasn't got, so the files go first, in order. The prompt is only
     /// borrowed, so a caller can offer it again if this fails, and its IDs mean nothing is recorded or added twice.
-    pub fn send_prompt(&self, id: &SessionId, written: &Written) -> Result<(Seq, bool)> {
+    pub fn send_prompt(&self, id: &SessionId, written: &Written) -> Result<PromptSent> {
         self.send_in_line(&self.line_up(id), id, written)
     }
 
@@ -147,9 +148,9 @@ impl Connection {
         Taking { reply, said, _shown: None }
     }
 
-    pub(super) fn send_in_line(&self, place: &Place, id: &SessionId, written: &Written) -> Result<(Seq, bool)> {
-        let client_msg_id = Some(written.client_msg_id.clone());
-        self.carrying(place, id, &written.prompt, |carried| self.prompt_carried(id, client_msg_id.clone(), carried))
+    pub(super) fn send_in_line(&self, place: &Place, id: &SessionId, written: &Written) -> Result<PromptSent> {
+        let client_msg_id = &written.client_msg_id;
+        self.carrying(place, id, &written.prompt, |carried| self.send_carried(id, client_msg_id.clone(), carried))
     }
 
     pub(super) fn queue_in_line(&self, place: &Place, id: &SessionId, written: &Written) -> Result<Session> {
