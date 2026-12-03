@@ -2,6 +2,7 @@ use crate::error::JsonProblem;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_link;
 use crate::provider_link::{ADAPTER_GRACE, AdapterCommand, AdapterProvider};
+use crate::published_workers::PublishedWorkers;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, error_chain};
 use protocol::model::{HubId, ProviderName};
@@ -108,6 +109,7 @@ impl ProviderSet {
         build: Build,
         adapter_hello_within: Duration,
         machine: &MachineEnvironment,
+        published: &Arc<PublishedWorkers>,
     ) -> Self {
         let local_name = ProviderName::from(local.name());
         let mut set = Self::only(local);
@@ -147,7 +149,8 @@ impl ProviderSet {
             let command = AdapterCommand { program: entry.program, args: entry.args };
             let open = provider_link::process(command, machine.clone());
             let (name, hub_id) = (entry.name.to_string(), hub_id.clone());
-            let adapter = Arc::new(AdapterProvider::new(name, hub_id, build, adapter_hello_within, open));
+            let published = Arc::clone(published);
+            let adapter = Arc::new(AdapterProvider::new(name, hub_id, build, adapter_hello_within, open, published));
             set.by_name.insert(entry.name, adapter.clone());
             set.adapters.push(adapter);
         }

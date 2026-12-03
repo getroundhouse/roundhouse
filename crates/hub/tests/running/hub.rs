@@ -33,6 +33,7 @@ fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::Joi
         path: None,
         start: protocol::client::HubStart::ByHand,
         update_feed: None,
+        released_hubs: hub::ReleasedHubs::published(),
         agents: Vec::new(),
         timers: hub::Timers::DEFAULT,
         watchers: hub::Watchers::NONE,
