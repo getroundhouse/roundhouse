@@ -12,6 +12,7 @@ pub use setting_up::{
     CONVERSATION_CARD, CONVERSATION_NOT_NOW, CONVERSATION_RETRY, CONVERSATION_TURN_ON, DICTATION_PROGRESS,
     SPEECH_PROGRESS,
 };
+pub(crate) use setting_up::{CardIds, SetUpCard};
 
 mod account_wait;
 mod agent;

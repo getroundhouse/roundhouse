@@ -80,6 +80,8 @@ pub(crate) enum Step {
     FailDictationDownload,
     /// Readies conversation mode with stand-ins for the model and the voice, so it starts at once.
     ConversationReady,
+    /// Readies speech with a voice that says nothing, so what's read aloud is still being read when the picture's taken.
+    SpeechReadySilently,
     /// The server sends 40% of the voice's files and then nothing more.
     StallVoiceDownload,
     /// The server doesn't have the voice's files.

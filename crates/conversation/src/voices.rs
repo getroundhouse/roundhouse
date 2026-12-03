@@ -130,9 +130,24 @@ impl Voices {
 
     /// Loads Phonon the first time it has something to read, once its files are here.
     pub fn voice(&self) -> Spoken {
-        let dir = MODEL.dir(&self.shared.model_dir);
-        let speaking = (!self.shared.silent).then(|| Speaking::start(move || Phonon::load(&dir)).ok()).flatten();
+        let speaking = (!self.shared.silent).then(|| self.speaking().ok()).flatten();
         Spoken { speaking, voices: self.clone(), speed: Speed::default(), never: flume::bounded(0) }
+    }
+
+    /// A voice of its own, which loads Phonon the first time it has something to read.
+    pub(crate) fn speaking(&self) -> std::io::Result<Speaking> {
+        let dir = MODEL.dir(&self.shared.model_dir);
+        Speaking::start(move || Phonon::load(&dir))
+    }
+
+    /// The files went, or never came, so they're fetched again.
+    pub(crate) fn couldnt_load(&self, e: &phonon::PhononError) {
+        self.set(Readiness::Failed(format!("it couldn't load: {e}.")));
+    }
+
+    /// Reads nothing out, as in a test.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.shared.silent
     }
 }
 
@@ -181,9 +196,8 @@ impl Voice for Spoken {
                 cut: cut.map(|(said, through)| (text(said), through)),
                 never_started: never_started.into_iter().map(text).collect(),
             }),
-            // The files went, or never came, so they're fetched again.
             Update::Failed(SpeakingError::Load(e)) => {
-                self.voices.set(Readiness::Failed(format!("it couldn't load: {e}.")));
+                self.voices.couldnt_load(&e);
                 None
             }
             // A phrase passed over, or speakers that stopped working, which open again for the next.

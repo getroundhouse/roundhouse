@@ -116,6 +116,18 @@
 
   ![A finished turn, a stopped one and a failed one](screens/turn-endings.png)
 
+- **Where speech can run, a finished turn's line has Read aloud just before its Copy, which reads the final message out on this Mac, and a second press stops it,** as the owner asked on 2026-12-02, so a reply can be heard without turning conversation mode on. It's a speaker, and while it reads it's Stop, a filled square, lit as a button that's on, as the owner chose on 2026-12-02, so it shows what a press does then. It reads as conversation mode reads a reply, with Markdown's marks taken out, at Speech speed. One message is read at a time, so pressing another turn's moves the voice there, and a conversation's voice starting on this Mac stops it, as pressing it stops a conversation's voice. It's this Mac's alone, so the hub isn't told, and the chat shows nothing of how far it got. A chat whose conversation is on this Mac has none, since its replies are read out already. Reading goes on while another chat shows, as a conversation does. *Unconfirmed:* reading at Speech speed, stopping a conversation's voice, none in a chat whose conversation is here, and reading going on in another chat. *Not built:* on Windows and Linux, where speech isn't.
+
+  **A turn's final message being read aloud, with Stop in Read aloud's place.** *Unconfirmed.*
+
+  ![Read aloud as Stop while the final message is read](screens/read-aloud-reading.png)
+
+- **Until speech is ready, Read aloud opens a card above it that asks first,** as the owner chose on 2026-12-02, since speech downloads a voice: `Read aloud`, that it needs speech, downloaded once, which runs on this Mac, then speech's row as conversation mode's card has it, with how far it's downloaded, and `Turn on speech`, or `Retry` after a download that failed, and `Not now`. `Turn on speech` turns Speech on in Settings, and the message is read once the voice is ready, as the card goes, even if another chat shows by then. With Speech Off, there's no Read aloud, as there's no conversation mode. *Unconfirmed:* the card's words, no Read aloud with Speech Off, and reading once the voice is ready even if the card is out of sight by then.
+
+  **Read aloud's card, asking to turn speech on.** *Unconfirmed.*
+
+  ![Read aloud's card above the turn's line, with Turn on speech and Not now](screens/read-aloud-card.png)
+
 - **How long a turn took is counted the way the working line counts it,** by the hub's clock from the turn's start to its end, so the time doesn't jump when the turn ends, and doesn't change later. A turn from a hub too old to say when it started shows the agent's own count instead.
 - **Resting the pointer on what a finished turn's line says, how long it took and when it ended, shows the turn's card, centred just above the line,** so it covers neither the line nor the composer, and it moves only as far as it must to stay in the window. It says what answered, such as "Opus 5.5 via Claude Code", with the day under it. Then rows say when the turn started and ended and how long it took, as its line does, and how many tokens the agent's own requests took: what they read fresh, what the models wrote, and what they read from the cache and wrote to it, each counted as the context's card counts, such as `412k`. The day is said once, under what answered, so the card is only as wide as its rows, and a turn that ran past midnight says each end's whole date in its row instead, such as "Oct 31, 2026, 11:57 PM". Its subagents' requests aren't counted. The hub records all of it with the turn's end, so every client shows the same, and a turn recorded before it did shows only its agent and its times. A stopped or failed turn has no card. *Unconfirmed.*
 

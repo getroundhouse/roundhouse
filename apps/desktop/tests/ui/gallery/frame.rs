@@ -113,6 +113,7 @@ fn region_in_the_column(region: Region) -> bool {
         | Region::UsageCard
         | Region::DictationCard
         | Region::ConversationCard
+        | Region::ReadAloudCard
         | Region::ReferenceCard => true,
         Region::LeftSidebar
         | Region::RightSidebar

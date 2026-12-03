@@ -102,6 +102,7 @@ impl Driver {
             Step::KeepRecordings { taking_bytes } => self.keep_recordings(*taking_bytes),
             Step::FailDictationDownload => self.fail_dictation_download(),
             Step::ConversationReady => self.conversation_ready(),
+            Step::SpeechReadySilently => self.speech_ready_silently(),
             Step::StallVoiceDownload => self.stall_voice_download(),
             Step::FailVoiceDownload => self.fail_voice_download(),
             Step::PasteImage(image) => self.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, image()))),

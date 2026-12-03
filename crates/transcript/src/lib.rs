@@ -21,6 +21,7 @@ mod model_names;
 mod parser_panics;
 mod proposal;
 mod questions;
+mod read_aloud;
 mod references;
 mod reveal;
 mod rows;
@@ -40,6 +41,7 @@ pub use linked_images::drawings;
 pub use list::{Place, TranscriptList};
 pub use proposal::{ICON as PROPOSAL_ICON, ProposalEvent, ProposalView};
 pub use questions::QuestionPanel;
+pub use read_aloud::{ReadAloud, TurnToRead};
 pub use rows::compaction::ICON as COMPACTION_ICON;
 pub use rows::{
     ABOVE_THE_COMPOSER, ProposalResponseLine, around_column, in_column, proposal_response_line, subagent_standing,

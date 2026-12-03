@@ -18,6 +18,7 @@ mod language;
 mod logged;
 mod proposals;
 mod quieting;
+mod reading_aloud;
 mod sent;
 mod support;
 mod turning_on;
