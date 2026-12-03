@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use gpui_kit::component::h_flex;
 use gpui_kit::{
-    AnyElement, App, AvailableSpace, Div, IntoElement, ObjectFit, ParentElement as _, Pixels, RenderImage, Styled,
-    StyledImage as _, canvas, checkerboard, div, img, px, size,
+    AnyElement, App, AvailableSpace, DevicePixels, Div, IntoElement, ObjectFit, ParentElement as _, Pixels,
+    RenderImage, Styled, StyledImage as _, SvgRenderer, SvgSize, canvas, checkerboard, div, img, px, size,
 };
 use image::{DynamicImage, Frame, ImageDecoder as _, ImageReader, RgbaImage};
 use look::{fit, pixels};
@@ -25,6 +25,15 @@ pub(crate) struct FileImage {
     bytes: u64,
     /// As [`crate::file_view::hash`] makes it, which tells an image read again that hasn't changed before it's decoded.
     pub(crate) hash: u64,
+    /// An SVG's, whose picture is drawn at twice its size so it's sharp on any screen.
+    drawing: Option<Drawing>,
+}
+
+#[derive(Clone)]
+struct Drawing {
+    /// As [`transcript::drawings::safe`] writes it.
+    svg: Arc<[u8]>,
+    renderer: SvgRenderer,
 }
 
 impl FileImage {
@@ -36,7 +45,7 @@ impl FileImage {
             MediaType::Jpeg => image::ImageFormat::Jpeg,
             MediaType::Gif => image::ImageFormat::Gif,
             MediaType::Webp => image::ImageFormat::WebP,
-            // The file tab shows a drawing as its text, which the worker sends it as.
+            // The worker sends a drawing as its text, which `drawn` draws.
             MediaType::Svg
             | MediaType::Text
             | MediaType::Webm
@@ -53,13 +62,26 @@ impl FileImage {
         let (width, height) = pixels.dimensions();
         swap_red_and_blue(&mut pixels);
         let picture = Arc::new(RenderImage::new(vec![Frame::new(pixels)]));
-        let bytes = u64::try_from(data.len()).unwrap_or(u64::MAX);
-        Some(FileImage { picture, media_type, width, height, bytes, hash })
+        Some(FileImage { picture, media_type, width, height, bytes: length(data), hash, drawing: None })
     }
 
-    /// Red first, as an image is read. Copying a big one takes a while, so it's for a background thread.
+    /// An SVG, at the size it says it is. Takes a while, since its words are laid out, so it's for a background thread.
+    /// `None` when it isn't one, or has no size.
+    pub(crate) fn drawn(svg: &[u8], hash: u64, renderer: SvgRenderer) -> Option<FileImage> {
+        let safe = transcript::drawings::safe(svg)?;
+        let picture = renderer.render_single_frame(&safe.svg, 1.).ok()?;
+        let (width, height) = safe.size;
+        let drawing = Some(Drawing { svg: safe.svg.into(), renderer });
+        Some(FileImage { picture, media_type: MediaType::Svg, width, height, bytes: length(svg), hash, drawing })
+    }
+
+    /// Red first, as an image is read, and for a drawing one pixel for each of its own. Copying a big one takes a
+    /// while, so it's for a background thread.
     pub(crate) fn pixels(&self) -> Option<RgbaImage> {
-        let mut pixels = RgbaImage::from_raw(self.width, self.height, self.picture.as_bytes(0)?.to_vec())?;
+        let mut pixels = match &self.drawing {
+            Some(drawing) => drawing.at_its_size(self.width, self.height)?,
+            None => RgbaImage::from_raw(self.width, self.height, self.picture.as_bytes(0)?.to_vec())?,
+        };
         swap_red_and_blue(&mut pixels);
         Some(pixels)
     }
@@ -67,6 +89,11 @@ impl FileImage {
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn picture(&self) -> Arc<RenderImage> {
         self.picture.clone()
+    }
+
+    /// The same picture, which releasing one would take from the other.
+    pub(crate) fn is(&self, other: &FileImage) -> bool {
+        Arc::ptr_eq(&self.picture, &other.picture)
     }
 
     pub(crate) fn release(&self, cx: &mut App) {
@@ -114,6 +141,22 @@ impl FileImage {
         let edged = |side: u32| px(pixels(side) * scale + 2. * f32::from(look::EDGE));
         div().flex_none().w(edged(width)).h(edged(height)).child(self.whole(scale, cx))
     }
+}
+
+impl Drawing {
+    /// In GPUI's order of channels, and smaller if it's too big for GPUI to draw.
+    fn at_its_size(&self, width: u32, height: u32) -> Option<RgbaImage> {
+        let side = |side: u32| i32::try_from(side).ok().map(DevicePixels);
+        let exact = SvgSize::ExactSize(size(side(width)?, side(height)?));
+        let picture = self.renderer.render_parsed(&self.renderer.parse_svg(&self.svg).ok()?, exact).ok()?;
+        let drawn = picture.size(0);
+        let side = |side: DevicePixels| u32::try_from(side.0).ok();
+        RgbaImage::from_raw(side(drawn.width)?, side(drawn.height)?, picture.as_bytes(0)?.to_vec())
+    }
+}
+
+fn length(data: &[u8]) -> u64 {
+    u64::try_from(data.len()).unwrap_or(u64::MAX)
 }
 
 /// Lets GPUI drop `picture` once the window being updated, which GPUI leaves out, is back among the rest.

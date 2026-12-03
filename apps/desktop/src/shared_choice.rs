@@ -28,13 +28,11 @@ pub trait OnASwitch: Copy + Default + PartialEq + 'static {
 }
 
 pub(crate) fn switch<T: OnASwitch>(cx: &App) -> AnyElement {
-    switch_of(T::ALL, chosen::<T>(cx))
+    switch_of(T::ALL, chosen::<T>(cx)).into_any_element()
 }
 
-pub(crate) fn switch_of<T: OnASwitch>(choices: &[T], showing: T) -> AnyElement {
-    (choices.iter().copied())
-        .fold(look::switch(look::SwitchKind::Tracked), |switch, choice| {
-            switch.icon(choice.id(), choice.icon(), choice.name(), choice == showing, move |_, cx| choose(choice, cx))
-        })
-        .into_any_element()
+pub(crate) fn switch_of<T: OnASwitch>(choices: &[T], showing: T) -> look::Switch {
+    (choices.iter().copied()).fold(look::switch(look::SwitchKind::Tracked), |switch, choice| {
+        switch.icon(choice.id(), choice.icon(), choice.name(), choice == showing, move |_, cx| choose(choice, cx))
+    })
 }

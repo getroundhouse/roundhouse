@@ -3,6 +3,7 @@
 
 mod difference;
 mod drawing;
+mod pictures;
 mod stacked;
 
 #[cfg(test)]
@@ -13,3 +14,4 @@ mod comparison;
 use comparison::side;
 pub use comparison::{Comparison, ImageDiff, KEY_CONTEXT, Shown, comparison};
 use comparison::{Outcome, Side};
+pub(crate) use pictures::{has_lines_too, has_pictures, shows_pictures};

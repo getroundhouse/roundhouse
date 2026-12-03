@@ -27,7 +27,7 @@ All files, the sidebar on the right's list of every file in a workspace's worktr
   ![A file opened from All files](screens/file-opened.png)
 
 - **Its lines are numbered and highlighted for its language, as a diff's are,** and scroll both ways, so a long line can be read to its end. A big file shows plain at once and in colour once it's highlighted, and one over 1 MB stays plain, since highlighting it would take seconds. *Unconfirmed.*
-- **A Markdown file shows rendered, in the chat's column, as the chat draws Markdown,** so a README or a doc the agent wrote reads as it will where it's published, and selects and copies as a reply does, each block a blank line apart. A switch at the right end of the bar above it, where a diff keeps its views, shows its source instead, its lines as any file's, and every workspace shares the choice until the app quits, as it does a diff's. A file is Markdown by its name, ending `.md` or `.markdown`. A link in it opens as one in a reply does, and an image it points to shows nothing. *Not built:* showing the worktree's images, and opening a link to another of its files in the file tab, which meanwhile is handed to the system as it's written, as one in a reply is. *Unconfirmed:* everything else in this rule.
+- **A Markdown file shows rendered, in the chat's column, as the chat draws Markdown,** so a README or a doc the agent wrote reads as it will where it's published, and selects and copies as a reply does, each block a blank line apart. A switch at the right end of the bar above it, where a diff keeps its views, shows its source instead, its lines as any file's, and every workspace shares the choice until the app quits, as it does a diff's. An SVG drawing shares it too, as the rule on images says. A file is Markdown by its name, ending `.md` or `.markdown`. A link in it opens as one in a reply does, and an image it points to shows nothing. *Not built:* showing the worktree's images, and opening a link to another of its files in the file tab, which meanwhile is handed to the system as it's written, as one in a reply is. *Unconfirmed:* everything else in this rule.
 
   **A Markdown file opened from All files, rendered.** *Unconfirmed.*
 
@@ -44,6 +44,12 @@ All files, the sidebar on the right's list of every file in a workspace's worktr
   **An image opened from All files.** *Unconfirmed.*
 
   ![An image opened from All files](screens/image-opened.png)
+
+- **An SVG drawing shows as its picture, as an image does, at the size it says it is, as sharp as the screen allows,** with the switch a Markdown file has beside what it is, which shows its source instead, as the owner asked, so a diagram or an icon an agent drew is seen as it's drawn. The two share the choice, and so does a drawing's diff, as the owner decided and `diff.md` says. A file is a drawing by its name, ending `.svg`, as a Markdown file is, since the worker sends it as the text it is. One that can't be drawn, or has no size, shows as its lines alone. It's made safe before it's drawn, as one a reply points to is, so it shows no other file it names. *Unconfirmed:* going by its name, and the lines of one that can't be drawn.
+
+  **An SVG drawing opened from All files.** *Unconfirmed.*
+
+  ![An SVG drawing opened from All files](screens/drawing-opened.png)
 
 - **A video plays in the tab if it's a WebM the app plays, as one in a reply does,** VP8 or VP9, from its first frame, as big as it is or smaller to fit the tab with its bar, never bigger, with what kind it is, how many pixels it has, how long it is and how big a file it is at the other end of its path, as `WebM · 800 × 500 · 0:02 · 14 KB`. It's read from the hub a part at a time as it plays, so a big one starts at once if it says at its start where what it holds is, as one ffmpeg writes does, and otherwise once it's been read through to find that. What it is goes by what the file starts with, as an image's does. *Unconfirmed.*
 

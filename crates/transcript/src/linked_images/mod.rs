@@ -5,7 +5,7 @@
 //! These are kept apart from the pictures a prompt carries because the kit asks for an image from any thread, by its
 //! address, so what answers has to be shared across threads.
 
-mod drawings;
+pub mod drawings;
 mod drawn;
 
 #[cfg(test)]

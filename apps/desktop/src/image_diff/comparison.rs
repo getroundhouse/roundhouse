@@ -1,17 +1,18 @@
 use super::difference;
+use super::has_pictures;
 use crate::file_image;
 use crate::file_image::FileImage;
-use crate::file_view::{Read, Unshown, hash, what_it_gives};
+use crate::file_view::{Read, Unshown, hash, is_drawing, what_it_gives};
 use crate::review::{Review, ReviewEvent};
 use crate::shared_choice::{Chosen, chosen};
 use client_core::ClientError;
 use difference::Difference;
-use gpui_kit::{App, AppContext as _, Context, Entity, SharedString, Subscription, Task};
+use gpui_kit::{App, AppContext as _, Context, Entity, SharedString, Subscription, SvgRenderer, Task};
 use protocol::client::files::{WorkspaceFileRead, WorkspaceFileReadAt};
 use protocol::model::{CommitId, FileContents};
 use std::rc::Rc;
 
-/// The file diff has it only while it shows a file that isn't text.
+/// The file diff has it only while it shows images.
 pub const KEY_CONTEXT: &str = "ImageDiff";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -119,7 +120,7 @@ impl ImageDiff {
         }
     }
 
-    /// Shows the images of the file at `path`. Only a file the diff says isn't text is read.
+    /// Shows the images of the file at `path`. Only a file the diff says isn't text, or an SVG, is read.
     pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
         if self.path == path {
             return;
@@ -241,8 +242,9 @@ impl ImageDiff {
     pub(super) fn read(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.path.as_ref() else { return };
         let review = self.review.read(cx);
-        let binary = review.file_against().filter(|(file, _)| file.is_binary() && file.path() == path);
-        let Some((file, base)) = binary else { return };
+        let images = review.file_against().filter(|(file, _)| has_pictures(file) && file.path() == path);
+        let Some((file, base)) = images else { return };
+        let drawn_with = is_drawing(path).then(|| cx.svg_renderer());
         let (before, after) = (file.old_path().map(ToString::to_string), file.new_path().map(ToString::to_string));
         let ((hub, id), base) = (review.source(), base.clone());
         let from = before.clone().map(|before| (base.clone(), before));
@@ -252,6 +254,7 @@ impl ImageDiff {
         let read = self.reads;
         cx.spawn(async move |this, cx| {
             let sides = cx.background_spawn(async move {
+                let side = |contents, shown| side(contents, shown, drawn_with.clone());
                 let before = match before {
                     _ if !read_before => None,
                     None => Some(Side::Absent),
@@ -280,20 +283,28 @@ impl ImageDiff {
     }
 }
 
-/// Decodes an image. `None` when what's shown stays: when the read was lost with the connection, and the side is read
-/// again with the diff on the next one, or when it's `shown`, the hash of the image shown, read again.
-pub(super) fn side(contents: Result<FileContents, ClientError>, shown: Option<u64>) -> Option<Side> {
+/// Decodes an image, or draws an SVG, which the worker sends as text, with `drawn_with`, which only an SVG's diff has.
+/// `None` when what's shown stays: when the read was lost with the connection, and the side is read again with the diff
+/// on the next one, or when it's `shown`, the hash of the image shown, read again.
+pub(super) fn side(
+    contents: Result<FileContents, ClientError>,
+    shown: Option<u64>,
+    drawn_with: Option<SvgRenderer>,
+) -> Option<Side> {
+    let read = |data: &[u8], image: &dyn Fn(u64) -> Option<FileImage>| {
+        let hash = hash(data);
+        let image = (shown != Some(hash)).then(|| image(hash))?;
+        Some(image.map_or_else(|| Side::Other(Unshown::Unreadable.said().into()), Side::Image))
+    };
     let why = match what_it_gives(contents) {
         Read::Lost => return None,
-        Read::Image(media_type, data) => {
-            let hash = hash(&data);
-            if shown == Some(hash) {
-                return None;
+        Read::Image(media_type, data) => return read(&data, &|hash| FileImage::read(media_type, &data, hash)),
+        Read::Text(text) => match drawn_with {
+            Some(renderer) => {
+                return read(text.as_bytes(), &|hash| FileImage::drawn(text.as_bytes(), hash, renderer.clone()));
             }
-            let image = FileImage::read(media_type, &data, hash);
-            return Some(image.map_or_else(|| Side::Other(Unshown::Unreadable.said().into()), Side::Image));
-        }
-        Read::Text(_) => Unshown::Text,
+            None => Unshown::Text,
+        },
         Read::Video(..) => Unshown::Video,
         Read::Instead(why) => why,
     };

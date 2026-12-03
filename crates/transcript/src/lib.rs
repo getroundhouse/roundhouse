@@ -36,6 +36,7 @@ mod videos;
 pub use attachments::{file_card, image_format};
 pub use client_core::calls::agent::shown_kind;
 pub use document::Document;
+pub use linked_images::drawings;
 pub use list::{Place, TranscriptList};
 pub use proposal::{ICON as PROPOSAL_ICON, ProposalEvent, ProposalView};
 pub use questions::QuestionPanel;

@@ -26,6 +26,7 @@ mod copied_questions;
 mod dialog_widths;
 mod dictation_screens;
 mod diff_screens;
+mod drawing_files;
 mod elsewhere_strip;
 mod empty_kinds;
 mod failure_chats;

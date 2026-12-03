@@ -23,6 +23,7 @@ mod core_loop;
 mod dictation;
 mod diff_lines;
 mod drafts;
+mod drawings;
 mod finding;
 #[cfg(target_os = "macos")]
 mod gallery;
