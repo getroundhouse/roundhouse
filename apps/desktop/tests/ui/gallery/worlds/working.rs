@@ -132,11 +132,13 @@ fn three_queued() -> Vec<QueuedPrompt> {
                 }],
             ),
             from: PromptFrom::Person,
+            compaction: None,
         },
         QueuedPrompt {
             client_msg_id: "queued-2".into(),
             prompt: Prompt::new("Then open a draft PR for all of it."),
             from: PromptFrom::Person,
+            compaction: None,
         },
         QueuedPrompt {
             client_msg_id: "queued-3".into(),
@@ -146,6 +148,7 @@ fn three_queued() -> Vec<QueuedPrompt> {
                     .to_string(),
             ),
             from: PromptFrom::Person,
+            compaction: None,
         },
     ]
 }

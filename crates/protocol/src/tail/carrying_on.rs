@@ -65,7 +65,7 @@ fn replacing_a_run_takes_its_subagents_in_the_background_so_its_turn_s_end_leave
 #[test]
 fn a_compaction_only_asked_for_stays_unless_the_run_says_it_s_compacting() {
     let mut asked = Tail::default();
-    asked.on_event(Seq::new(5), None, &EventBody::CompactionAsked { keeping: None });
+    asked.on_event(Seq::new(5), None, &EventBody::CompactionAsked { client_msg_id: None, keeping: None });
     let mut compacting = asked.clone();
 
     asked.replace_run(RunId::new(1), Tail::default());

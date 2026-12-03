@@ -27,6 +27,17 @@ impl Connection {
         self.prompt_carried(id, client_msg_id, prompt)
     }
 
+    /// For a test.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn session_send(
+        &self,
+        id: &SessionId,
+        client_msg_id: ClientMessageId,
+        text: &str,
+    ) -> Result<agent::PromptSent> {
+        self.call(agent::SessionSend { id: id.clone(), client_msg_id, prompt: Prompt::new(text) })
+    }
+
     /// Each of its files has to have been added to the session.
     pub(crate) fn prompt_carried(
         &self,

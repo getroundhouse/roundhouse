@@ -97,7 +97,8 @@ fn a_prompt_or_a_compaction_recorded_while_the_chat_shows_joins_its_outline(cx: 
     wait_out_the_list(&mut ui);
     assert!(!ui.has("outline-list"), "a compaction: the list has gone, so the ticks show");
 
-    let asked_compact = following.send_after(&mut last, EventBody::CompactionAsked { keeping: None });
+    let asked_compact =
+        following.send_after(&mut last, EventBody::CompactionAsked { client_msg_id: None, keeping: None });
     let outcome = CompactionOutcome::Compacted {
         by: CompactedBy::Asked,
         before_tokens: Some(226_869),

@@ -31,7 +31,7 @@ fn a_session_that_keeps_every_law_breaks_none() {
 
 #[test]
 fn a_prompt_is_settled_after_it_was_recorded_by_the_hub_before_the_agent_and_by_each_once() {
-    let asked_to_compact = EventBody::CompactionAsked { keeping: None };
+    let asked_to_compact = EventBody::CompactionAsked { client_msg_id: None, keeping: None };
     let log = [
         from_hub(1, prompt()),
         from_hub(2, prompt()),

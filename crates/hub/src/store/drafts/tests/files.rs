@@ -78,6 +78,7 @@ fn a_file_the_draft_a_queued_prompt_or_a_sent_one_names_is_kept() {
         client_msg_id: "q".into(),
         prompt: Prompt::carrying("", vec![log_file("queued", "build.log")]),
         from: PromptFrom::Person,
+        compaction: None,
     };
     assert!(matches!(store.queue_prompt(&id(), &waiting).unwrap(), Queued::Done(_)));
     store.append(&id(), None, &prompt_carrying("sent"), None, None, None).unwrap();

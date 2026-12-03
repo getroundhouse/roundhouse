@@ -144,14 +144,14 @@ async fn only_an_agent_that_compacts_when_asked_is_asked_to() {
     let doesnt = hub_describing(dir.path(), vec![doesnt]);
     ready(&doesnt);
 
-    let refused = doesnt.session_compact("s".into(), None).await;
+    let refused = doesnt.session_compact("s".into(), None, None).await;
 
     assert_eq!(code(&refused), Some(ErrorCode::InvalidRequest), "{refused:?}");
     let other = tempfile::tempdir().unwrap();
     let does = hub_in(other.path());
     ready(&does);
     // Past the description, to the session's own refusal, since its agent has had no turn.
-    let refused = does.session_compact("s".into(), None).await;
+    let refused = does.session_compact("s".into(), None, None).await;
     assert_eq!(code(&refused), Some(ErrorCode::Conflict), "{refused:?}");
 }
 

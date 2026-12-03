@@ -16,7 +16,7 @@ use protocol::model::{ApprovalId, AttachmentId, ClientDevice, ClientMessageId, S
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::{AgentStop, Delivery};
 use std::sync::Arc;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 use tracing::warn;
 
 pub(super) enum Asking {
@@ -33,8 +33,8 @@ pub(super) enum Sent {
 pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::Receiver<Command>) {
     while let Some(command) = commands.recv().await {
         match command {
-            Command::Prompt { client_msg_id, prompt, device, reply } => {
-                session.handle_prompt(client_msg_id, prompt, device, reply).await;
+            Command::Prompt { client_msg_id, prompt, device, unready, reply } => {
+                session.handle_prompt(client_msg_id, prompt, device, unready, reply).await;
             }
             Command::Decide { approval_id, decision, reply } => {
                 let _ = reply.send(session.handle_decide(approval_id, decision).await);
@@ -42,7 +42,9 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
             Command::Cancel { reply } => {
                 let _ = reply.send(session.handle_cancel().await);
             }
-            Command::Compact { keeping, reply } => session.handle_compact(keeping, reply).await,
+            Command::Compact { client_msg_id, keeping, reply } => {
+                session.handle_compact(client_msg_id, keeping, reply).await;
+            }
             Command::ReloadToolServer { server, reply } => {
                 let _ = reply.send(session.reload_tool_server(&server).await);
             }
@@ -166,35 +168,6 @@ impl LiveSession {
         let id = self.id.clone();
         let sent = hub.blocking(move |store| store.sent_at(&id, &client_msg_id)).await?;
         sent.map(|seq| (seq, None)).ok_or(refusal)
-    }
-
-    pub(super) async fn handle_prompt(
-        &self,
-        client_msg_id: Option<ClientMessageId>,
-        prompt: Prompt<AttachmentId>,
-        device: Option<ClientDevice>,
-        reply: oneshot::Sender<Result<(Seq, bool), ApiError>>,
-    ) {
-        let hub = match self.hub() {
-            Ok(hub) => hub,
-            Err(e) => {
-                let _ = reply.send(Err(e));
-                return;
-            }
-        };
-        let (seq, prompt) = match self.record_prompt(&hub, client_msg_id, prompt, device.as_ref()).await {
-            Ok(recorded) => recorded,
-            Err(e) => {
-                let _ = reply.send(Err(e));
-                return;
-            }
-        };
-        // Recorded, so the prompt is real and the client can stop retrying. From here, failures are
-        // reported in the log, where every client can see them.
-        let _ = reply.send(Ok((seq, prompt.is_none())));
-        if prompt.is_some() {
-            self.hand_over_line(seq).await;
-        }
     }
 
     /// What never reaches an agent goes in the log, since no agent will say so, but for what its worker is left to say.

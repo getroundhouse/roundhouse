@@ -118,7 +118,7 @@ impl Printer {
                 self.line(event.seq, &format!("the agent stopped before taking what was asked at {prompt}"));
             }
             EventBody::ToolCallDropped { .. } => self.line(event.seq, "the agent went on without a call's result"),
-            EventBody::CompactionAsked { keeping } => self.line(event.seq, &asked_to_compact(keeping.as_deref())),
+            EventBody::CompactionAsked { keeping, .. } => self.line(event.seq, &asked_to_compact(keeping.as_deref())),
             EventBody::AgentCompacting { written_chars } => self.line(event.seq, &compacting(*written_chars)),
             EventBody::AgentCompacted { outcome, .. } => self.line(event.seq, &compacted(outcome)),
             EventBody::CacheExpired { idle_ms, written_tokens, .. } => {

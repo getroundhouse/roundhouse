@@ -2,7 +2,7 @@ use super::Connection;
 use super::admit::Greeting;
 use crate::attachment_files::FileFor;
 use crate::hub::Hub;
-use crate::session::ReadingOn;
+use crate::session::{ReadingOn, Unready};
 use crate::store::AddedBy;
 use protocol::client::{
     ApiError, ClientRequest, ClientResponse, ErrorCode, accounts, admin, agent, attachments, comments, conversation,
@@ -169,6 +169,9 @@ pub(super) async fn handle(
             let (seq, duplicate) = hub.session_prompt(id, client_msg_id, prompt, device).await?;
             C::PromptRecorded(agent::PromptRecorded { seq, duplicate })
         }
+        R::SessionSend(agent::SessionSend { id, client_msg_id, prompt }) => {
+            C::PromptSent(hub.session_send(id, Some(client_msg_id), prompt, device, Unready::Queued).await?)
+        }
         R::AttachmentAdd(attachments::AttachmentAdd { session_id, id, name, media_type, data }) => {
             let kept_for = FileFor::Session(session_id);
             C::Attachment(hub.file_add(kept_for, id, name, media_type, data, AddedBy::Client).await?)
@@ -305,8 +308,8 @@ pub(super) async fn handle(
             hub.session_cancel(id).await?;
             C::Ok
         }
-        R::SessionCompact(agent::SessionCompact { id, keeping }) => {
-            hub.session_compact(id, keeping).await?;
+        R::SessionCompact(agent::SessionCompact { id, client_msg_id, keeping }) => {
+            hub.session_compact(id, client_msg_id, keeping).await?;
             C::Ok
         }
         R::SessionReloadToolServer(agent::SessionReloadToolServer { id, server }) => {

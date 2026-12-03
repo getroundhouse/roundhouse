@@ -259,6 +259,9 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         R::SessionPrompt(_) if world.accept_prompts => {
             reply(C::PromptRecorded(protocol::client::agent::PromptRecorded { seq: Seq::new(1), duplicate: false }))
         }
+        R::SessionSend(_) if world.accept_prompts => {
+            reply(C::PromptSent(protocol::client::agent::PromptSent::Recorded { seq: Seq::new(1), duplicate: false }))
+        }
         R::HubShutdown
         | R::HubRestart
         | R::HubUpdateTo(_)
@@ -274,6 +277,7 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         | R::CommentDelete(_)
         | R::SessionCreate(_)
         | R::SessionPrompt(_)
+        | R::SessionSend(_)
         | R::ProposalAnswer(_)
         | R::ProposalAnotherRound(_)
         | R::AttachmentAdd(_)

@@ -3,13 +3,23 @@ use protocol::capability::Report;
 use protocol::capability::approvals::Decision;
 use protocol::capability::setup::ServerName;
 use protocol::client::ApiError;
+use protocol::client::agent::PromptSent;
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::{ApprovalId, AttachmentId, ClientDevice, ClientMessageId, RunId, Seq, Session};
+use protocol::model::{ApprovalId, AttachmentId, ClientDevice, ClientMessageId, RunId, Session};
 use protocol::prompt::Prompt;
 use protocol::tail::{Retrying, StreamDelta, Tail};
 use tokio::sync::oneshot;
 
 use crate::worker_link::WorkerLinkId;
+
+/// What becomes of a `/compact` while the agent can't compact yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unready {
+    /// As `SessionSend` asks. Before any turn it's refused.
+    Queued,
+    /// As `SessionPrompt` has it, whose reply can't say it was queued.
+    AsAPrompt,
+}
 
 pub(crate) enum Item {
     Event {
@@ -68,7 +78,9 @@ pub(crate) enum Command {
         prompt: Prompt<AttachmentId>,
         /// The device the person sent it from, if their client said one in its hello.
         device: Option<ClientDevice>,
-        reply: oneshot::Sender<Result<(Seq, bool), ApiError>>,
+        /// What becomes of a `/compact` the hub reads as a compaction while the agent can't compact yet.
+        unready: Unready,
+        reply: oneshot::Sender<Result<PromptSent, ApiError>>,
     },
     Decide {
         approval_id: ApprovalId,
@@ -79,6 +91,7 @@ pub(crate) enum Command {
         reply: oneshot::Sender<Result<(), ApiError>>,
     },
     Compact {
+        client_msg_id: Option<ClientMessageId>,
         keeping: Option<String>,
         reply: oneshot::Sender<Result<(), ApiError>>,
     },

@@ -257,6 +257,7 @@ fn a_prompt_waits_for_the_agent_from_when_its_sent_until_its_taken() {
         client_msg_id: "m".into(),
         prompt: Prompt::new("steer"),
         from: PromptFrom::Person,
+        compaction: None,
     });
     assert!(log.has_prompts_waiting(), "on its way");
     log.apply_event(event(

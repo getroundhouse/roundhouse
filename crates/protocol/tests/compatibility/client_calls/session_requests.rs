@@ -179,11 +179,15 @@ fn every_request_for_a_sessions_agent_keeps_its_form() {
         r#"{"method":"session_cancel","id":"s"}"#,
     );
     asked(
-        ClientRequest::SessionCompact(agent::SessionCompact { id: "s".into(), keeping: None }),
+        ClientRequest::SessionCompact(agent::SessionCompact { id: "s".into(), client_msg_id: None, keeping: None }),
         r#"{"method":"session_compact","id":"s"}"#,
     );
     asked(
-        ClientRequest::SessionCompact(agent::SessionCompact { id: "s".into(), keeping: Some("The API".into()) }),
+        ClientRequest::SessionCompact(agent::SessionCompact {
+            id: "s".into(),
+            client_msg_id: None,
+            keeping: Some("The API".into()),
+        }),
         r#"{"method":"session_compact","id":"s","keeping":"The API"}"#,
     );
     asked(

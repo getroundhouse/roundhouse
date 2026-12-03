@@ -169,6 +169,7 @@ fn a_long_queue_scrolls_rather_than_pushing_the_composer_out_of_the_window(cx: &
         client_msg_id: format!("q{i}").into(),
         prompt: Prompt::new(format!("say:queued {i}")),
         from: PromptFrom::Person,
+        compaction: None,
     });
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
 

@@ -83,8 +83,9 @@ fn the_ring_and_the_limits_bars_follow_what_the_agent_says_even_while_another_ap
 
 fn compacted(ui: &Ui<'_>, keeping: Option<&str>) -> bool {
     let events = ui.events();
-    let asked =
-        events.iter().find(|e| matches!(&e.body, EventBody::CompactionAsked { keeping: k } if k.as_deref() == keeping));
+    let asked = events
+        .iter()
+        .find(|e| matches!(&e.body, EventBody::CompactionAsked { keeping: k, .. } if k.as_deref() == keeping));
     asked.is_some_and(|asked| {
         events
             .iter()
@@ -92,10 +93,12 @@ fn compacted(ui: &Ui<'_>, keeping: Option<&str>) -> bool {
     })
 }
 
-/// What follows `/compact` is what to keep. While the agent is on a turn, the button is off, and what's typed is
-/// refused and stays typed.
+/// What follows `/compact` is what to keep. While the agent is on a turn, the button is off, and what's typed waits in
+/// the queue for the turn to end.
 #[gpui_kit::test]
-fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_except_while_it_is_on_a_turn(cx: &mut TestAppContext) {
+fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_typing_it_queues_it(
+    cx: &mut TestAppContext,
+) {
     let stack = Stack::new();
     let mut ui = after_a_turn(cx, &stack);
     ui.hover("context");
@@ -126,8 +129,8 @@ fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_except_while_it_
     ui.input("/compact");
     ui.press("enter");
 
-    ui.wait("it to come back", |ui| ui.composer_text() == "/compact");
-    assert!(ui.view().error.as_deref().is_some_and(|error| error.starts_with("Couldn't compact")));
+    ui.wait("it to be queued", |ui| crate::queue::queued(ui).iter().any(|queued| queued.compaction.is_some()));
+    assert_eq!(ui.composer_text(), "");
     ui.hover("context");
     ui.wait_out_a_tooltip();
     assert!(ui.off("context-compact"), "the card's button is off while the agent is on a turn");

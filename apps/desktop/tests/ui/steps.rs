@@ -105,6 +105,7 @@ fn a_long_step_list_scrolls_without_pushing_the_composer_off_screen(cx: &mut Tes
         client_msg_id: "q1".into(),
         prompt: Prompt::new("Follow-up prompt"),
         from: PromptFrom::Person,
+        compaction: None,
     }];
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
 

@@ -84,7 +84,7 @@ fn every_compaction_that_compacted_is_listed_in_order_as_its_event_makes_it() {
     // A subagent's, which isn't among the agent's own, so the compaction after it isn't placed at its `seq`.
     append(&subagents_message());
     let by_itself = append(&compaction(CompactedBy::Agent, Some((467_499, 15_694))));
-    append(&EventBody::CompactionAsked { keeping: None });
+    append(&EventBody::CompactionAsked { client_msg_id: None, keeping: None });
     let failed = CompactionOutcome::Failed { error: Some("Not enough messages to compact.".to_string()) };
     append(&EventBody::AgentCompacted { asked: Some(Seq::new(4)), keeping: None, outcome: failed });
     let asked = append(&compaction(CompactedBy::Asked, None));

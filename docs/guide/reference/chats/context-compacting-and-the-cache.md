@@ -33,7 +33,7 @@ A compaction is a rule across the chat: `Compacted`, or `Compacted automatically
 
 While the agent compacts, the working line says `Compacting the conversation`.
 
-It's refused while the agent is on a turn, and before it has had one, when there's nothing to compact. One that failed is a red line saying why.
+Asked for while the agent is on a turn, it waits in the queue until the turn ends. It's refused before the agent has had a turn, when there's nothing to compact. One that failed is a red line saying why.
 
 ## The account's limits
 

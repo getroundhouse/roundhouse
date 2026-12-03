@@ -29,6 +29,7 @@ pinned! {
         Account(_), GithubAccount(_), GithubSignIn(_), GhLogin(_), MachineLogins(_), WorktreeFiles(_), FileContents(_),
         FileOpened(_), FilePages(_), FileRange(_),
     ],
+    "client_calls/sending.rs" => [PromptSent(_)],
     "client_calls/file_diffs.rs" => [FileDiff(_)],
     "client_calls/linked_repos.rs" => [GithubRepositories(_)],
     "client_calls/github_apps.rs" => [GithubApp(_), GithubAppManifest(_)],

@@ -32,7 +32,7 @@ fn compacting_in_run_1() -> Tail {
 
 fn asked_at_5() -> Tail {
     let mut tail = Tail::default();
-    tail.on_event(Seq::new(5), None, &EventBody::CompactionAsked { keeping: None });
+    tail.on_event(Seq::new(5), None, &EventBody::CompactionAsked { client_msg_id: None, keeping: None });
     tail
 }
 

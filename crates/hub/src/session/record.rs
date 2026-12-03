@@ -15,7 +15,9 @@ use crate::hub::{Hub, Keeper};
 use crate::store::{Appended, SessionChange, TurnEdge};
 
 fn sent_as(body: &EventBody) -> Option<&ClientMessageId> {
-    let EventBody::UserPrompt { client_msg_id, .. } = body else { return None };
+    let (EventBody::UserPrompt { client_msg_id, .. } | EventBody::CompactionAsked { client_msg_id, .. }) = body else {
+        return None;
+    };
     client_msg_id.as_ref()
 }
 

@@ -1,6 +1,6 @@
 use super::super::proposals::take_back_answer_on;
 use super::super::{OneValue, Reading, Store, StoreError, lock, required_json_at, seq_of};
-use protocol::model::{Account, ClientMessageId, Proposal, QueuedPrompt, Seq, SessionId};
+use protocol::model::{Account, ClientMessageId, Proposal, QueuedCompaction, QueuedPrompt, Seq, SessionId};
 use protocol::prompt::PromptFrom;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -66,13 +66,29 @@ impl Store {
         Ok(queued)
     }
 
-    /// It keeps its place and its files. One that's been sent or taken out is refused, so a late change isn't kept as
-    /// if it would be sent, and so is one the hub wrote, whatever a client offers.
+    /// Queues `prompt` unless a compaction is queued already.
+    pub fn queue_unless_compacting(&self, id: &SessionId, prompt: &QueuedPrompt) -> Result<Queued, StoreError> {
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        let queued = if read_queue(&tx, id)?.iter().any(|queued| queued.compaction.is_some()) {
+            let session = super::super::reading::session_on(&tx, id)?;
+            Queued::Done(Box::new(Queuing { reading: Reading { session, changed: false }, account: None }))
+        } else {
+            queue_on(&tx, id, prompt)?
+        };
+        tx.commit()?;
+        Ok(queued)
+    }
+
+    /// It keeps its place and its files, and whether it's a compaction is as `read` says of its new text. One that's
+    /// been sent or taken out is refused, so a late change isn't kept as if it would be sent, and so is one the hub
+    /// wrote, whatever a client offers.
     pub fn change_queued(
         &self,
         id: &SessionId,
         client_msg_id: &ClientMessageId,
         text: &str,
+        read: impl FnOnce(&QueuedPrompt) -> Option<QueuedCompaction>,
     ) -> Result<Changed, StoreError> {
         let conn = lock(&self.writer);
         if was_sent(&conn, id, client_msg_id)? {
@@ -90,6 +106,7 @@ impl Store {
         if !queued.prompt.says_or_carries() {
             return Ok(Changed::WouldBeEmpty);
         }
+        queued.compaction = read(queued);
         Ok(Changed::Done(Box::new(rewrite_queue(&conn, id, &queue)?)))
     }
 

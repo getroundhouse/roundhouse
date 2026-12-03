@@ -118,6 +118,7 @@ fn a_prompt_shows_at_once_with_the_tail_then_becomes_the_recorded_event() {
         client_msg_id: "m1".into(),
         prompt: Prompt::new("hello"),
         from: PromptFrom::Person,
+        compaction: None,
     });
     assert_eq!(log.row_count(), 5, "it has no row of its own until it's recorded");
     assert_eq!(log.pending()[0].prompt.text, "hello");
@@ -143,6 +144,7 @@ fn a_prompt_that_could_not_be_sent_can_be_taken_back() {
         client_msg_id: "m1".into(),
         prompt: Prompt::new("hello"),
         from: PromptFrom::Person,
+        compaction: None,
     });
     assert_eq!(log.remove_pending(&"m1".into()).unwrap().prompt.text, "hello");
     assert_eq!(log.row_count(), 0);
@@ -183,7 +185,12 @@ fn the_streaming_tail_follows_deltas_and_clears_with_the_finished_message() {
 #[test]
 fn changes_gather_into_one_range_until_a_view_looks() {
     let mut log = SessionLog::new(Place::default());
-    log.add_pending(QueuedPrompt { client_msg_id: "p".into(), prompt: Prompt::new("hi"), from: PromptFrom::Person });
+    log.add_pending(QueuedPrompt {
+        client_msg_id: "p".into(),
+        prompt: Prompt::new("hi"),
+        from: PromptFrom::Person,
+        compaction: None,
+    });
     log.apply_event(event(
         Seq::new(1),
         EventBody::UserPrompt { client_msg_id: Some("p".into()), prompt: Prompt::new("hi"), from: PromptFrom::Person },

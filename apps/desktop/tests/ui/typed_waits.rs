@@ -106,8 +106,12 @@ fn rename_goes_off_once_the_link_stops_being_caught_up_after_connecting_was_show
 #[gpui_kit::test]
 fn a_queued_prompt_s_edit_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let prompt =
-        QueuedPrompt { client_msg_id: "queued-1".into(), prompt: Prompt::new("say:first"), from: PromptFrom::Person };
+    let prompt = QueuedPrompt {
+        client_msg_id: "queued-1".into(),
+        prompt: Prompt::new("say:first"),
+        from: PromptFrom::Person,
+        compaction: None,
+    };
     world.sessions[0].queued = vec![prompt.clone()];
     let (held, asked) = (world.held_list.clone(), world.asked.clone());
     let (_hub, mut ui) = open_on_the_chat(cx, world, &chat);

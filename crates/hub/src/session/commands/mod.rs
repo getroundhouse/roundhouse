@@ -8,7 +8,9 @@ mod taking_up;
 mod tests;
 
 mod requests;
+mod sending;
 pub(super) use after_the_turn::{Sendable, Stands};
+pub(super) use compact::{Asked, Unable, read_as_compaction};
 pub(super) use delivery::Outgoing;
 pub(crate) use delivery::run_delivery;
 pub(crate) use requests::run_commands;

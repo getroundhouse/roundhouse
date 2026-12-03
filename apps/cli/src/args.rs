@@ -84,8 +84,8 @@ pub(crate) enum Cmd {
     Answer { session: String, approval_id: ApprovalId, question: String, answer: String },
     /// Stop the agent's current turn. The session stays usable.
     Cancel { session: String },
-    /// Ask the agent to compact its conversation now, rather than when its context fills. Refused while it's on a
-    /// turn.
+    /// Ask the agent to compact its conversation now, rather than when its context fills. Asked while it's on a turn,
+    /// it waits in the queue until the turn ends.
     Compact {
         session: String,
         /// What to keep, in your own words.
