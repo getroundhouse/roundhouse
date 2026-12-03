@@ -47,7 +47,7 @@ A hub from before agents could outlive a restart still has to wait for its agent
 
 ## A hub on a machine of its own
 
-A hub [installed as a service](../get-started/install.md#a-hub-on-a-machine-of-its-own) updates only when you say, since updating it ahead of your other devices could cut one off. It looks for a newer release as it starts, and every 10 minutes. Once it has found one, the card says `Hub update ready`, and `Update hub` updates it. The hub downloads the release, checks it, and restarts on it, and agents at work keep going. The card says `Updating hub` meanwhile, and the app connects again by itself.
+A hub [installed as a service](../get-started/install.md#a-hub-on-a-machine-of-its-own) updates only when you say, since updating it ahead of your other devices could cut one off. It looks for a newer release as it starts, and every 10 minutes. Where it runs workspaces on another provider's machines, it takes a release only once that release's worker is published for them, which can be some minutes after the release. Once it has found one, the card says `Hub update ready`, and `Update hub` updates it. The hub downloads the release, checks it, and restarts on it, and agents at work keep going. The card says `Updating hub` meanwhile, and the app connects again by itself.
 
 ![The card once a hub on another machine has found a newer release](../../spec/screens/hub-update-ready.png)
 

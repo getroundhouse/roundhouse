@@ -1,4 +1,5 @@
 use fetching::serving::{NOWHERE, Reply, Server, serve};
+use protocol::model::WorkerTarget;
 use providers::{PublishedWorker, WorkerBinary};
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
@@ -8,7 +9,7 @@ use super::reading::{NoPublishedWorker, PublishedWorkers, ReleasedHubs};
 
 pub(crate) const VERSION: &str = "0.1.7";
 pub(crate) const ARM: &str = "aarch64-unknown-linux-gnu";
-const AMD: &str = "x86_64-unknown-linux-gnu";
+pub(crate) const AMD: &str = "x86_64-unknown-linux-gnu";
 const MAC: &str = "aarch64-apple-darwin";
 const RECORD: &str = "Roundhouse-0.1.7-linux-arm64-hub.json";
 pub(crate) const ARCHIVE: &str = "Roundhouse-0.1.7-linux-arm64-hub.tar.gz";
@@ -83,4 +84,28 @@ async fn a_record_that_isnt_there_or_isnt_signed_fails_the_read_and_is_read_agai
     assert!(matches!(refused, Err(NoPublishedWorker::Refused { .. })), "{refused:?}");
     assert!(matches!(again, Err(NoPublishedWorker::Refused { .. })), "{again:?}");
     assert_eq!(server.asked().iter().filter(|asked| *asked == RECORD).count(), 2, "not kept as read");
+}
+
+#[test]
+fn a_release_lacks_the_first_machine_it_published_no_worker_for_of_those_that_fetch_one() {
+    let (_server, released) = release(None);
+    let (arm, amd): (WorkerTarget, WorkerTarget) = (ARM.into(), AMD.into());
+    let file = WorkerBinary { target: AMD.into(), path: "/workers/amd64".into(), sha256: "ab12".into() };
+
+    assert_eq!(released.lacking(VERSION, &[MAC.into(), arm.clone()], &[]).unwrap(), None);
+    assert_eq!(released.lacking(VERSION, &[arm.clone(), amd.clone()], &[]).unwrap(), Some(amd.clone()));
+    assert_eq!(released.lacking(VERSION, &[arm.clone(), amd], &[file]).unwrap(), None, "a file's target fetches none");
+    assert_eq!(released.lacking("0.1.8", std::slice::from_ref(&arm), &[]).unwrap(), Some(arm), "another release");
+}
+
+#[test]
+fn a_record_that_cant_be_read_or_trusted_isnt_taken_for_a_release_that_lacks_a_worker() {
+    let (_server, unsigned) = release(Some(vec![vec![0; 64]]));
+    let nowhere = ReleasedHubs { base: NOWHERE.to_owned(), key: UpdateFeedKey([0; 32]) };
+
+    let refused = unsigned.lacking(VERSION, &[ARM.into()], &[]);
+    let unread = nowhere.lacking(VERSION, &[ARM.into()], &[]);
+
+    assert!(matches!(refused, Err(NoPublishedWorker::Refused { .. })), "{refused:?}");
+    assert!(matches!(unread, Err(NoPublishedWorker::Unread { .. })), "{unread:?}");
 }

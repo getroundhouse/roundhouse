@@ -15,7 +15,9 @@ use super::UpdateFeed;
 use super::looking::Source;
 use super::release_archive::{TAKEN_HERE, archive};
 use crate::hub::stand_in_workers::TIMEOUT;
-use crate::hub::tests::{hub_in, hub_in_again};
+use crate::hub::tests::{hub_in, hub_in_again, hub_with_adapter};
+use crate::provider_link::tests::adapter_making;
+use crate::published_workers::tests::ARM;
 use crate::versions::WORKERS;
 
 fn release(version: &str, archive: bool) -> String {
@@ -33,6 +35,32 @@ fn served(releases: &[String], signed_by: Option<UpdateFeedKey>) -> UpdateFeed {
 /// The feed is the Mac's older channel's, `osx`, where a hub built before the Mac's was renamed `macos-arm64` reads,
 /// and the archives it lists are the newer channel's, as `bridge` in `tools/package/publish.py` lists them.
 fn served_beside(releases: &[String], signed_by: Option<UpdateFeedKey>, files: Vec<(String, Reply)>) -> UpdateFeed {
+    served_signing(releases, signed_by, |_| files)
+}
+
+/// With the record of the Linux ARM64 hub of each of `published` beside the feed, as `tools/package/publish.py`
+/// writes one, signed as the feed is.
+fn served_published(releases: &[String], published: &[&str]) -> UpdateFeed {
+    served_signing(releases, None, |pair| {
+        let record = |version: &&str| {
+            let name = format!("Roundhouse-{version}-linux-arm64-hub");
+            let sha256 = "AB".repeat(32);
+            let record = format!(
+                r#"{{"Version":"{version}","FileName":"{name}.tar.gz","Size":9,"SHA1":"A","SHA256":"{sha256}"}}"#
+            );
+            let signature = pair.sign(record.as_bytes()).as_ref().to_vec();
+            [(format!("{name}.json"), Reply::file(record)), (format!("{name}.json.sig"), Reply::file(signature))]
+        };
+        published.iter().flat_map(record).collect()
+    })
+}
+
+/// `files` are served beside the feed, and can be signed with the pair that signs it.
+fn served_signing(
+    releases: &[String],
+    signed_by: Option<UpdateFeedKey>,
+    files: impl FnOnce(&Ed25519KeyPair) -> Vec<(String, Reply)>,
+) -> UpdateFeed {
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
     let feed = format!(r#"{{"Assets":[{}]}}"#, releases.join(","));
@@ -41,7 +69,7 @@ fn served_beside(releases: &[String], signed_by: Option<UpdateFeedKey>, files: V
         ("releases.osx.json".to_owned(), vec![Reply::file(feed)]),
         ("releases.osx.json.sig".to_owned(), vec![Reply::file(signature)]),
     ];
-    paths.extend(files.into_iter().map(|(name, reply)| (name, vec![reply])));
+    paths.extend(files(&pair).into_iter().map(|(name, reply)| (name, vec![reply])));
     let server = serve(paths).unwrap();
     let key = UpdateFeedKey(pair.public_key().as_ref().try_into().unwrap());
     UpdateFeed { base: server.base.clone(), key: signed_by.unwrap_or(key), channel: "osx" }
@@ -84,6 +112,23 @@ async fn a_hub_tells_its_clients_the_release_it_would_update_to() {
     assert_eq!(listed(&hub).await, Some(told), "a client connecting later");
     let newest = Some(Observed::Current { value: offer(Some("0.1.9")) });
     assert_eq!(offered(&hub).await, newest, "the newest with an archive");
+}
+
+/// The adapter has said nothing when the hub first looks, as when a hub starts, so the look is what asks it.
+#[tokio::test]
+async fn a_hub_offers_the_newest_release_that_published_a_worker_for_its_adapters_machines() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_with_adapter(dir.path(), adapter_making("elsewhere", vec![ARM.into()]));
+    let releases = [release("0.1.9", true), release("0.1.10", true)];
+
+    hub.look_for_update(&on(served_published(&releases, &["0.1.9"]), "0.1.8"), Duration::ZERO).await;
+    let before = offered(&hub).await;
+    hub.look_for_update(&on(served_published(&releases, &["0.1.9", "0.1.10"]), "0.1.8"), Duration::ZERO).await;
+
+    let older = Some(Observed::Current { value: offer(Some("0.1.9")) });
+    assert_eq!(before, older, "0.1.10 wasn't published for Linux on ARM64");
+    assert_eq!(offered(&hub).await, Some(Observed::Current { value: offer(Some("0.1.10")) }), "once it is");
+    assert_eq!(listed(&hub).await.unwrap().problem, None);
 }
 
 #[tokio::test]

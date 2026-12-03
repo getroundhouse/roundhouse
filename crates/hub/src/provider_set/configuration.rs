@@ -5,7 +5,7 @@ use crate::provider_link::{ADAPTER_GRACE, AdapterCommand, AdapterProvider};
 use crate::published_workers::PublishedWorkers;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, error_chain};
-use protocol::model::{HubId, ProviderName};
+use protocol::model::{HubId, ProviderName, WorkerTarget};
 use providers::{Provider, WorkerBuilds};
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
@@ -151,8 +151,7 @@ impl ProviderSet {
             let (name, hub_id) = (entry.name.to_string(), hub_id.clone());
             let published = Arc::clone(published);
             let adapter = Arc::new(AdapterProvider::new(name, hub_id, build, adapter_hello_within, open, published));
-            set.by_name.insert(entry.name, adapter.clone());
-            set.adapters.push(adapter);
+            set.add(entry.name, adapter);
         }
         if let Some(default) = parsed.default {
             if !set.by_name.contains_key(&default) {
@@ -166,6 +165,25 @@ impl ProviderSet {
         }
         info!(name: "provider.default_set", default = ?set.default, "New workspaces go to this provider");
         set
+    }
+
+    pub(crate) fn add(&mut self, name: ProviderName, adapter: Arc<AdapterProvider>) {
+        self.by_name.insert(name, adapter.clone());
+        self.adapters.push(adapter);
+    }
+
+    /// The kinds of machine the adapters make. Each says which in its hello, so this has every adapter say one. An
+    /// adapter that doesn't answer counts for what it last said, which is nothing if it never has, since it can
+    /// start no machine either.
+    pub(crate) async fn machine_targets(&self) -> Vec<WorkerTarget> {
+        self.say_hello().await;
+        let mut targets = Vec::new();
+        for target in self.adapters.iter().flat_map(|adapter| adapter.capabilities().targets) {
+            if !targets.contains(&target) {
+                targets.push(target);
+            }
+        }
+        targets
     }
 
     /// Says hello to every adapter, so a problem with one is logged before anything needs it.

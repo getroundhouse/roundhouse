@@ -5,10 +5,11 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{HubUpdate, ReleaseOffer, Rev, UpdateAttempt};
+use protocol::model::{HubUpdate, ReleaseOffer, Rev, UpdateAttempt, WorkerTarget};
+use providers::WorkerBinary;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::MissedTickBehavior;
-use tracing::warn;
+use tracing::{info, warn};
 use update_feed::HubArchive;
 
 use super::reading::{UpdateFeed, read};
@@ -35,6 +36,34 @@ pub(crate) struct Source {
     pub(super) running: &'static str,
 }
 
+impl Source {
+    /// The newest release the hub can update to that published a worker for each of `targets` a machine would fetch
+    /// one for, since a platform doesn't publish every release, and a machine's worker is its hub's own build. A
+    /// release that's still being published for one of them is found by a later look.
+    fn newest_update(
+        &self,
+        oldest: u32,
+        retry_after: Duration,
+        targets: &[WorkerTarget],
+        files: &[WorkerBinary],
+    ) -> Result<Option<(String, HubArchive)>, String> {
+        let read = read(&self.feed, retry_after).map_err(|e| e.to_string())?;
+        let hubs = self.feed.hubs();
+        for (version, archive) in read.hub_updates(self.running, oldest).map_err(|e| e.to_string())? {
+            match hubs.lacking(version, targets, files).map_err(|e| e.to_string())? {
+                None => return Ok(Some((version.to_owned(), archive.clone()))),
+                Some(target) => info!(
+                    name: "update.passed_over",
+                    version,
+                    %target,
+                    "Passing over a release that published no worker for a kind of machine a provider makes"
+                ),
+            }
+        }
+        Ok(None)
+    }
+}
+
 #[derive(Default)]
 struct Found {
     look: Option<Look>,
@@ -43,7 +72,7 @@ struct Found {
 }
 
 struct Look {
-    /// `None` when no release is newer.
+    /// `None` when no newer release is one the hub can update to.
     archive: Option<(String, HubArchive)>,
     looked_at_ms: i64,
     /// Why the read failed, which left `archive` as the read before found it.
@@ -97,15 +126,13 @@ impl Hub {
 
     pub(crate) async fn look_for_update(&self, source: &Source, retry_after: Duration) {
         let (_, oldest) = self.workers_running();
-        let (feed, running) = (source.feed.clone(), source.running);
-        let read = tokio::task::spawn_blocking(move || {
-            let read = read(&feed, retry_after).map_err(|e| e.to_string())?;
-            let update = read.hub_update(running, oldest).map_err(|e| e.to_string())?;
-            // The release it picks always has an archive.
-            Ok::<_, String>(update.and_then(|release| Some((release.version.to_owned(), release.hub?.clone()))))
-        })
-        .await
-        .unwrap_or_else(|e| Err(format!("reading the update feed stopped: {e}")));
+        // Asked of the adapters each time, since the first look can come before any has said which machines it makes.
+        let targets = self.providers.machine_targets().await;
+        let files = self.providers.workers().files.clone();
+        let source = source.clone();
+        let read = tokio::task::spawn_blocking(move || source.newest_update(oldest, retry_after, &targets, &files))
+            .await
+            .unwrap_or_else(|e| Err(format!("reading the update feed stopped: {e}")));
         self.release_offered(&read).await;
         let recorded = self
             .change_update(|found| {
@@ -194,7 +221,7 @@ impl FoundNow<'_> {
         let found = match offered.map(|offered| offered.version.as_deref()) {
             None => return Err(refused("the hub hasn't read the update feed yet".to_owned())),
             Some(None) => {
-                return Err(refused(format!("the hub has found no release newer than it, such as {version}")));
+                return Err(refused(format!("the hub has found no newer release it can update to, such as {version}")));
             }
             Some(Some(found)) if found != version => {
                 return Err(refused(format!("the hub would update to {found}, not {version}")));

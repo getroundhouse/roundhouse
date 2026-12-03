@@ -125,20 +125,22 @@ impl Feed {
         self.releases().filter(move |release| release.takes_over(running))
     }
 
-    /// The newest release newer than `running` that takes over from it with workers of `oldest` at work, and has an
-    /// archive of its hub.
-    pub fn hub_update(&self, running: &str, oldest: u32) -> Result<Option<Release<'_>>, BadVersion> {
+    /// The releases newer than `running` that take over from it with workers of `oldest` at work, each with the archive
+    /// of its hub, newest first. A release with no archive is left out.
+    pub fn hub_updates(&self, running: &str, oldest: u32) -> Result<Vec<(&str, &HubArchive)>, BadVersion> {
         // Its database is from its own release, which it migrated as it started.
         let from = Running { version: running, hub: HubRelease::On(running), workers: Some(oldest) };
         let running = order_of(running)?;
-        let mut newest: Option<([u64; 3], Release<'_>)> = None;
-        for release in self.taking_over(from).filter(|release| release.hub.is_some()) {
+        let mut newer = Vec::new();
+        for release in self.taking_over(from) {
+            let Some(archive) = release.hub else { continue };
             let order = order_of(release.version)?;
-            if order > running && newest.is_none_or(|(at, _)| order > at) {
-                newest = Some((order, release));
+            if order > running {
+                newer.push((order, release.version, archive));
             }
         }
-        Ok(newest.map(|(_, release)| release))
+        newer.sort_unstable_by_key(|(order, ..)| std::cmp::Reverse(*order));
+        Ok(newer.into_iter().map(|(_, version, archive)| (version, archive)).collect())
     }
 
     /// Why a build with `floors` would leave an app on some release in this feed with no release to step to, if it

@@ -7,6 +7,8 @@ use std::time::Duration;
 use fetching::{CheckError, Expected, FetchError, Fetched, Fetcher, FolderLock};
 use update_feed::{BadChecksum, Feed, HubArchive, Unsigned, UpdateFeedKey};
 
+use crate::published_workers::ReleasedHubs;
+
 /// Long enough for a slow connection, short enough that a stalled one doesn't hold up the next read, as the app's.
 const FEED_TIMEOUT: Duration = Duration::from_secs(30);
 /// Far more than a feed of the releases the workflow keeps, so a broken host can't fill memory, as the app's.
@@ -30,6 +32,11 @@ impl UpdateFeed {
     pub fn published() -> Option<Self> {
         let channel = update_feed::HUB_CHANNEL?;
         Some(Self { base: update_feed::URL.to_owned(), key: update_feed::KEY, channel })
+    }
+
+    /// Every platform's hubs are published beside the feed, each with a record signed as the feed is.
+    pub(super) fn hubs(&self) -> ReleasedHubs {
+        ReleasedHubs { base: self.base.clone(), key: self.key }
     }
 }
 

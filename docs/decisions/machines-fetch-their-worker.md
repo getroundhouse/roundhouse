@@ -21,5 +21,5 @@ How long archives are kept isn't decided. Every one is kept until releases have 
 - **Storage that only grows,** until there's a rule for it: about 105 MB for each release, across a Mac and Linux on both processors.
 - **A machine has to reach where releases are published,** as it already has to reach a relay and its packages.
 - **Every new machine downloads its worker,** until a base image holds one.
-- **A release one platform never published has no worker for that platform's machines,** so a hub on it can't start one until it updates.
+- **A release one platform never published has no worker for that platform's machines,** so a hub on it can't start one until it updates. A hub installed as a service isn't offered such a release, as `docs/spec/updates.md` says.
 - **Each release signs a second file.**

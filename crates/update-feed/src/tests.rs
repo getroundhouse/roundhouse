@@ -131,31 +131,37 @@ fn a_floor_is_no_newer_than_the_last_release_before_the_build_s_oldest_workers()
     assert_eq!(none_before, Some(Stranded::PastTheWorkerStep(None)), "no release in the feed is before workers of 4");
 }
 
+/// The release a hub on `running` takes, with workers of `oldest` at work.
+fn newest_update<'a>(feed: &'a Feed, running: &str, oldest: u32) -> Option<&'a str> {
+    feed.hub_updates(running, oldest).unwrap().first().map(|(version, _)| *version)
+}
+
 #[test]
-fn a_hub_updates_to_the_newest_release_with_an_archive() {
+fn a_hub_s_updates_are_the_newer_releases_with_an_archive_newest_first() {
     let feed = assets(&[with_hub("0.1.9", 3, 4), with_hub("0.1.10", 3, 4), full("0.1.11", 3, 4)]);
 
-    let update = feed.hub_update("0.1.8", 3).unwrap().unwrap();
+    let updates = feed.hub_updates("0.1.8", 3).unwrap();
 
-    assert_eq!(update.version, "0.1.10", "the newest with an archive");
-    assert_eq!(update.hub.unwrap().file_name, "Roundhouse-0.1.10-macos-arm64-hub.tar.gz");
+    let versions: Vec<_> = updates.iter().map(|(version, _)| *version).collect();
+    assert_eq!(versions, ["0.1.10", "0.1.9"], "0.1.11 has no archive");
+    assert_eq!(updates[0].1.file_name, "Roundhouse-0.1.10-macos-arm64-hub.tar.gz");
 }
 
 #[test]
 fn a_hub_that_s_the_newest_has_no_update() {
     let feed = assets(&[with_hub("0.1.9", 3, 4), with_hub("0.1.10", 3, 4)]);
 
-    assert_eq!(feed.hub_update("0.1.10", 3).unwrap(), None);
-    assert_eq!(feed.hub_update("0.1.11", 3).unwrap(), None, "newer than any in the feed");
+    assert_eq!(newest_update(&feed, "0.1.10", 3), None);
+    assert_eq!(newest_update(&feed, "0.1.11", 3), None, "newer than any in the feed");
 }
 
 #[test]
 fn a_hub_updates_only_to_a_release_that_speaks_its_oldest_worker() {
     let feed = assets(&[with_hub("0.1.9", 3, 4), with_hub("0.1.10", 4, 5), with_hub("0.1.11", 5, 6)]);
 
-    assert_eq!(feed.hub_update("0.1.8", 3).unwrap().map(|release| release.version), Some("0.1.9"));
-    assert_eq!(feed.hub_update("0.1.9", 4).unwrap().map(|release| release.version), Some("0.1.10"));
-    assert_eq!(feed.hub_update("0.1.10", 4).unwrap(), None, "0.1.11 can't talk to workers of 4");
+    assert_eq!(newest_update(&feed, "0.1.8", 3), Some("0.1.9"));
+    assert_eq!(newest_update(&feed, "0.1.9", 4), Some("0.1.10"));
+    assert_eq!(newest_update(&feed, "0.1.10", 4), None, "0.1.11 can't talk to workers of 4");
 }
 
 #[test]
@@ -207,16 +213,16 @@ fn only_a_hub_on_the_same_release_or_a_newer_one_is_past_every_floor_of_another(
 fn a_hub_updates_only_to_a_release_that_updates_from_it() {
     let feed = assets(&[with_hub("0.1.9", 3, 4), with_hub_from("0.1.10", 3, 4, "0.1.9")]);
 
-    assert_eq!(feed.hub_update("0.1.8", 3).unwrap().map(|release| release.version), Some("0.1.9"));
-    assert_eq!(feed.hub_update("0.1.9", 3).unwrap().map(|release| release.version), Some("0.1.10"));
+    assert_eq!(newest_update(&feed, "0.1.8", 3), Some("0.1.9"));
+    assert_eq!(newest_update(&feed, "0.1.9", 3), Some("0.1.10"));
 }
 
 #[test]
 fn a_hub_whose_version_isnt_a_release_s_is_refused() {
     let feed = assets(&[with_hub("0.1.9", 3, 4)]);
 
-    assert!(feed.hub_update("4421741972d8", 3).is_err(), "a build of a commit, not a release");
-    assert!(feed.hub_update("0.1.8-dirty-20261120234543", 3).is_err());
+    assert!(feed.hub_updates("4421741972d8", 3).is_err(), "a build of a commit, not a release");
+    assert!(feed.hub_updates("0.1.8-dirty-20261120234543", 3).is_err());
 }
 
 #[test]
