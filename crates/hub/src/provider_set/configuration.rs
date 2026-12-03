@@ -5,7 +5,7 @@ use crate::provider_link::{ADAPTER_GRACE, AdapterCommand, AdapterProvider};
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, error_chain};
 use protocol::model::{HubId, ProviderName};
-use providers::{Provider, WorkerBinary};
+use providers::{Provider, WorkerBuilds};
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 use std::io;
@@ -22,7 +22,7 @@ pub(crate) struct ProviderSet {
     pub(super) adapters: Vec<Arc<AdapterProvider>>,
     pub(super) default: Result<ProviderName, String>,
     pub(super) left_to_machine: BTreeSet<ProviderName>,
-    pub(super) workers: Vec<WorkerBinary>,
+    pub(super) workers: WorkerBuilds,
 }
 
 #[derive(Deserialize)]
@@ -60,13 +60,13 @@ impl ProviderSet {
             adapters: Vec::new(),
             default: Ok(default),
             left_to_machine: BTreeSet::new(),
-            workers: Vec::new(),
+            workers: WorkerBuilds::default(),
         }
     }
 
     /// The worker builds for other machines, so the worker on an instance is the hub's build. The local provider runs
     /// the hub's own executable, so it takes none.
-    pub(crate) fn workers(&self) -> &[WorkerBinary] {
+    pub(crate) fn workers(&self) -> &WorkerBuilds {
         &self.workers
     }
 
@@ -131,7 +131,7 @@ impl ProviderSet {
                 return set;
             }
         };
-        set.workers = with_checksums(parsed.workers);
+        set.workers.files = with_checksums(parsed.workers);
         for entry in parsed.providers {
             if set.by_name.contains_key(&entry.name) {
                 error!(

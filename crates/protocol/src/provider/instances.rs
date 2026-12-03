@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ProviderRequest, ProviderResponse, Reply, Request};
+use super::{ProviderRequest, ProviderResponse, Reply, Request, WorkerBuilds};
 use crate::dialing::WorkerTicket;
-use crate::model::{InstanceId, WorkerTarget};
+use crate::model::InstanceId;
 
 /// Does nothing if it's there. Its only name is its workspace's ID, since a workspace's name can change while it's
 /// being made.
@@ -25,12 +25,14 @@ impl Request for Create {
 }
 
 /// Does nothing to one that's running, whatever runs there. First puts in place the one of `workers` built for the
-/// instance's target, so a worker always runs its hub's build. A worker it starts dials the hub with `ticket`, so the
-/// adapter is never in its stream, and one already running uses the ticket it was given.
+/// instance's target, so a worker always runs its hub's build: a file is copied in, and a published one the instance
+/// fetches. A worker it starts dials the hub with `ticket`, so the adapter is never in its stream, and one already
+/// running uses the ticket it was given.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Start {
     pub instance_id: InstanceId,
-    pub workers: Vec<WorkerBinary>,
+    #[serde(flatten)]
+    pub workers: WorkerBuilds,
     pub ticket: WorkerTicket,
 }
 
@@ -167,14 +169,6 @@ impl Request for MakeBaseImage {
 pub struct Size {
     pub cpus: u32,
     pub memory_mib: u32,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct WorkerBinary {
-    pub target: WorkerTarget,
-    pub path: String,
-    /// Of the file, in hex, so the adapter can tell whether an instance already holds it.
-    pub sha256: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

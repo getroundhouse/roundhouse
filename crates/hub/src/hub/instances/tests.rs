@@ -6,7 +6,7 @@ use protocol::Build;
 use protocol::client::{ApiError, HubStart};
 use protocol::dialing::WorkerTicket;
 use protocol::model::{Workspace, WorkspaceId, WorkspaceStatus};
-use providers::{Capabilities, Instance, ProviderError, Size, WorkerBinary};
+use providers::{Capabilities, Instance, ProviderError, Size, WorkerBuilds};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
@@ -58,7 +58,7 @@ impl Provider for Fake {
         if self.refuses_to_create { Err(refused("creating")) } else { Ok(()) }
     }
 
-    async fn start(&self, _: &InstanceId, _: &[WorkerBinary], _: Option<&WorkerTicket>) -> Result<(), ProviderError> {
+    async fn start(&self, _: &InstanceId, _: &WorkerBuilds, _: Option<&WorkerTicket>) -> Result<(), ProviderError> {
         if !self.holds_start.swap(false, Ordering::Relaxed) {
             return Ok(());
         }

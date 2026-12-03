@@ -1,6 +1,8 @@
 use std::net::{Ipv4Addr, SocketAddr};
+use std::time::Duration;
 
 use protocol::dialing::WorkerTicket;
+use protocol::provider::PublishedWorker;
 
 /// The image every sandbox starts from. It isn't one a person picks, since the setup script, the user and these paths
 /// assume it.
@@ -67,9 +69,114 @@ pub(crate) fn end_worker_script(now: bool) -> String {
 
 pub(crate) const WORKER_SHA256: &str = "sha256sum /opt/roundhouse/roundhoused 2> /dev/null | cut -d ' ' -f 1";
 
+/// Prints nothing where there's no worker to run.
+pub(crate) const WORKER_BUILD: &str =
+    "test -x /opt/roundhouse/roundhoused || exit 0; exec /opt/roundhouse/roundhoused --version";
+
+/// Run as root, with [`fetch_worker_env`].
+pub(crate) const FETCH_WORKER: &str = include_str!("fetch-worker.sh");
+
+/// What [`FETCH_WORKER`] reads: where the worker goes, where the hub's archive is, what the archive must hash to, as
+/// `sha256sum` prints it, and how many seconds the fetch has.
+pub(crate) fn fetch_worker_env(worker: &PublishedWorker, within: Duration) -> Vec<(String, String)> {
+    let env = [
+        ("WORKER", WORKER.to_owned()),
+        ("WORKER_URL", worker.url.clone()),
+        ("WORKER_SHA256", worker.sha256.to_string()),
+        ("WORKER_FETCHED_WITHIN", within.as_secs().to_string()),
+    ];
+    env.into_iter().map(|(key, value)| (key.to_owned(), value)).collect()
+}
+
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::Path;
+    use std::process::Output;
+
+    use fetching::serving::{Reply, serve};
+    use process::testing::WholeEnvironment;
+    use protocol::checksum::Sha256;
+
     use super::*;
+
+    fn ran(environment: &WholeEnvironment, program: &str, args: &[&str]) -> Output {
+        environment.command(program).args(args).output().unwrap()
+    }
+
+    /// A hub's archive as a release packs one, with `worker` as its `roundhoused`, and its SHA-256 as a release's
+    /// record writes one, in capitals.
+    fn hub_archive(environment: &WholeEnvironment, dir: &Path, worker: &str) -> (Vec<u8>, String) {
+        for (name, holds) in [("roundhoused", worker), ("roundhouse", "the command line")] {
+            std::fs::write(dir.join(name), holds).unwrap();
+        }
+        let (archive, dir) = (dir.join("hub.tar.gz"), dir.to_str().unwrap());
+        let packed =
+            ran(environment, "tar", &["-czf", archive.to_str().unwrap(), "-C", dir, "roundhoused", "roundhouse"]);
+        assert!(packed.status.success(), "{packed:?}");
+        let summed = ran(environment, "sha256sum", &[archive.to_str().unwrap()]);
+        let sha256 = String::from_utf8(summed.stdout).unwrap().split(' ').next().unwrap().to_uppercase();
+        (std::fs::read(archive).unwrap(), sha256)
+    }
+
+    /// Runs here what a sandbox runs, with the worker's place in a folder of the test's.
+    fn fetch(environment: &WholeEnvironment, worker: &Path, url: &str, sha256: &str) -> Output {
+        let published = PublishedWorker { target: "any".into(), url: url.to_owned(), sha256: sha256.parse().unwrap() };
+        let mut environment = environment.clone();
+        for (name, value) in fetch_worker_env(&published, Duration::from_secs(30)) {
+            environment.set(name, value);
+        }
+        environment.set("WORKER", worker);
+        ran(&environment, "/bin/sh", &["-c", FETCH_WORKER])
+    }
+
+    #[test]
+    fn a_fetched_worker_takes_its_place_only_once_its_archive_is_the_one_the_hub_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let environment = WholeEnvironment::for_a_test(dir.path());
+        let (packed, place) = (dir.path().join("packed"), dir.path().join("place"));
+        for made in [&packed, &place] {
+            std::fs::create_dir(made).unwrap();
+        }
+        let (archive, sha256) = hub_archive(&environment, &packed, "the hub's worker");
+        let server = serve(vec![("hub.tar.gz".to_owned(), vec![Reply::file(archive)])]).unwrap();
+        let url = format!("{}/hub.tar.gz", server.base);
+        let (worker, run_by_a_shell) = (place.join("roundhoused"), place.join("run"));
+        let another = Sha256::from([7; 32]).to_string();
+        let left = || {
+            let mut names: Vec<_> =
+                std::fs::read_dir(&place).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+            names.sort();
+            names
+        };
+
+        let refused = fetch(&environment, &worker, &url, &another);
+
+        assert!(!refused.status.success(), "{refused:?}");
+        assert!(String::from_utf8_lossy(&refused.stderr).contains(&sha256.to_lowercase()), "{refused:?}");
+        assert!(left().is_empty(), "nothing of what came is left: {:?}", left());
+
+        let not_fetched = fetch(&environment, &worker, &format!("file://{}/hub.tar.gz", packed.display()), &sha256);
+
+        assert!(!not_fetched.status.success(), "{not_fetched:?}");
+        assert!(left().is_empty(), "only http and https are fetched: {:?}", left());
+
+        // What the hub says is data, so a shell runs none of it.
+        let touch = format!("touch${{IFS}}{}", run_by_a_shell.display());
+        let hostile = format!("{url}?a=$({touch})&b=`{touch}`;{touch}");
+        let fetched = fetch(&environment, &worker, &hostile, &sha256);
+
+        assert!(fetched.status.success(), "{fetched:?}");
+        assert_eq!(std::fs::read_to_string(&worker).unwrap(), "the hub's worker");
+        assert_eq!(std::fs::metadata(&worker).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_eq!(left(), ["roundhoused"], "only the worker, and nothing a shell made of the address");
+
+        let refused = fetch(&environment, &worker, &url, &another);
+
+        assert!(!refused.status.success(), "{refused:?}");
+        assert_eq!(std::fs::read_to_string(&worker).unwrap(), "the hub's worker", "the one there stays");
+        assert_eq!(left(), ["roundhoused"]);
+    }
 
     #[test]
     fn the_worker_dials_from_the_forwarded_port_and_advertises_the_hosts_end_of_it() {

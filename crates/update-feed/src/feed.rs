@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use protocol::checksum::Sha256;
 use protocol::versions::Versions;
 use serde::Deserialize;
 
@@ -43,18 +44,7 @@ pub struct BadChecksum(String);
 
 impl HubArchive {
     pub fn sha256_bytes(&self) -> Result<[u8; 32], BadChecksum> {
-        let bad = || BadChecksum(self.sha256.clone());
-        let hex = self.sha256.as_bytes();
-        // `from_str_radix` would take a sign too.
-        if hex.len() != 64 || !hex.iter().all(u8::is_ascii_hexdigit) {
-            return Err(bad());
-        }
-        let mut bytes = [0; 32];
-        for (byte, pair) in bytes.iter_mut().zip(hex.as_chunks::<2>().0) {
-            let pair = std::str::from_utf8(pair).map_err(|_| bad())?;
-            *byte = u8::from_str_radix(pair, 16).map_err(|_| bad())?;
-        }
-        Ok(bytes)
+        self.sha256.parse().map(Sha256::bytes).map_err(|_| BadChecksum(self.sha256.clone()))
     }
 }
 

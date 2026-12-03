@@ -199,7 +199,7 @@ fn a_hub_gives_an_adapter_the_worker_builds_its_providers_file_names() {
         path: worker.to_string_lossy().into_owned(),
         sha256: "d9b8a662b18f6103eb2f4eae615868208ea5b44b00ab571fc8ad6582480597e2".into(),
     };
-    assert_eq!(stack.workers_started(), [vec![given]]);
+    assert_eq!(stack.workers_started(), [protocol::provider::WorkerBuilds { files: vec![given], published: vec![] }]);
 }
 
 #[test]
