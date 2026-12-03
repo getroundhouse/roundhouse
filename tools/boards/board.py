@@ -1,10 +1,11 @@
-"""Writes the rows of a foundation's board, as `docs/standards/design.md` has one, in Brilliant's Blueprint, for an agent
-to send with Brilliant's `edit`.
+"""Writes the rows of a foundation's or a component's board, as `docs/standards/design.md` has one, in Brilliant's
+Blueprint, for an agent to send with Brilliant's `edit`.
 
 A board is drawn in the design system's own tokens: text by its kind in `look::Type`, by its typography token, and
 frames by their tokens of space, size, corner and colour, nested by indentation. On top of the rows, it draws a board's
-parts: a section with its heading and what it's for, the approach's principles, the rail of To decide and the Decided
-log, and an open question, a board of its own beside the part's board, with its options side by side.
+parts: a section with its heading and what it's for, the approach's principles, a component's kinds in a grid, the
+gallery's picture beside them and what it's made of, the rail of To decide and the Decided log, and an open question, a
+board of its own beside the part's board, with its options side by side. `Components/Key` is a component's board.
 
 An option drawn to decide can show a value no token holds yet. The `default` design system refuses one, and the `none`
 design system refuses every token, as `docs/reference/brilliant.md` says. So such a value is drawn in a role and given a
@@ -22,6 +23,7 @@ with `edit`'s `designSystem` set to `none`.
 """
 
 EDGE = 'st[($color.edge,w($stroke.width.Edge),pos(i))]'
+LINE = 'r s(fill,1) f[($color.edge)] "Line"'
 CONTROL_EDGE = 'st[($color.edge.control_edge,w($stroke.width.Edge),pos(i))]'
 
 # An open question's board, laid out as a part's board is, and how wide what it says and each of its options are.
@@ -108,10 +110,10 @@ class Rows:
     def label(self, words, colour='color.text.faint', fill=False):
         self.add(t(words, 'Detail', colour, name='Name', fill=fill))
 
-    def section(self, title, purpose):
+    def section(self, title, purpose, place=''):
         """A section's frame, with its heading and what it's for, whose children follow at one more depth until
-        `end`."""
-        self('al(v,g($spacing.md)) s(fill,hug) f[] "' + title + '"')
+        `end`. `place` goes on its row, such as `before(#masters)` or a ref."""
+        self(f'al(v,g($spacing.md)) s(fill,hug) f[]{" " + place if place else ""} "{title}"')
         self.depth += 1
         # A rule over each section's heading, nearer it than the section before, so each reads as one.
         self.add('r s(fill,1) f[($color.edge)] "Rule"')
@@ -147,19 +149,70 @@ class Rows:
                     self.add(t(why, 'Body', 'color.text.muted', name='Why'))
         self.end()
 
-    def rail(self, decided, open_questions=()):
-        """To decide, which lists each open question, `(id, name)`, whose board is beside this one, and the Decided log,
-        a line for each question decided: `(id, name, choice, when)`."""
+    def grid(self, name, heads, rows, first=90, widths=None, height=48):
+        """A component's kinds, or its states, in a grid named `name`: a row of `heads`, then a row for each `(name,
+        cells)`, where each cell is a function that adds what's in that column, such as copies of the component.
+        `first` is how wide the rows' names are, and `widths` each column's, the last filling what's left by default.
+        Each row is `height` tall, as the gallery's sheet has its rows, so what's in it is centred on whole pixels, as
+        the app draws it, rather than on where its name's line puts it."""
+        widths = widths or ['fill'] * len(heads)
+        with self(f'al(v) s(fill,hug) f[] "{name}"'):
+            with self('al(h,y(c),pad($spacing.md,$spacing.none)) s(fill,hug) f[] "Heads"'):
+                self.add(f'fr s({first},1) f[] "Corner"')
+                for head, width in zip(heads, widths):
+                    self.add(t(head, 'Detail', 'color.text.faint', size=f'{width},hug', name=head))
+            for row, cells in rows:
+                self.add(LINE)
+                with self(f'al(h,y(c)) s(fill,{height}) f[] "{row}"'):
+                    self.add(t(row, 'Detail', 'color.text.muted', size=f'{first},hug', name='Name'))
+                    for head, cell, width in zip(heads, cells, widths):
+                        with self(f'al(h,y(c),g($spacing.lg)) s({width},hug) f[] "{head}"'):
+                            cell()
+
+    def picture(self, caption, asset, width, height):
+        """The gallery's picture of what's beside it, under its caption, at the size it's drawn in points, from its copy
+        in an `Assets/` folder, as `docs/reference/brilliant.md` says."""
+        with self('al(v,g($spacing.sm)) s(hug,hug) f[] "Gallery"'):
+            self.add(t(caption, 'Detail', 'color.text.faint', fill=False, name='Caption'))
+            self.add(f'r s({width},{height}) f[(img({asset}))] "{asset.rsplit("/", 1)[-1]}"')
+
+    def parts(self, listed):
+        """What a component is made of: each part's name beside what it's drawn with, `(part, made_of)`."""
+        with self('al(v) s(fill,hug) f[] "Parts"'):
+            for i, (part, made_of) in enumerate(listed):
+                if i:
+                    self.add(LINE)
+                with self('al(h,g($spacing.lg),pad($spacing.md,$spacing.none,$spacing.md,$spacing.none)) s(fill,hug) '
+                          'f[] "Part"'):
+                    self.add(t(part, 'Emphasis', size='160,hug', name='Part'))
+                    self.add(t(made_of, 'Body', 'color.text.muted', name='Made of'))
+
+    def rail(self, decided, open_questions=(), asked=(), confirm=None):
+        """To decide, which lists each open question, `(id, name)`, whose board is beside this one, each asked with the
+        foundations rather than here, `(id, name, words)`, and what the spec marks *Unconfirmed* to confirm, then the
+        Decided log, a line for each question decided: `(id, name, choice, when)`."""
         with self(f'al(v,g($spacing.xl),pad($spacing.lg)) s(320,hug) f[($color.surface.sidebar)] {EDGE} '
                   'rd($radius.Card) "Rail"'):
             with self('al(v,g($spacing.sm)) s(fill,hug) f[] "To decide"'):
                 self.add(t('To decide', 'Heading', name='Heading'))
-                if not open_questions:
+                if not (open_questions or asked or confirm):
                     self.add(t("Nothing is open. What's next is on #2724.", 'Body', 'color.text.muted', name='Open'))
-                else:
+                elif open_questions:
                     self.add(t('Each is a board of its own, beside this one.', 'Body', 'color.text.muted', name='Open'))
+                else:
+                    self.add(t('Nothing is open on this board.', 'Body', 'color.text.muted', name='Open'))
                 for qid, name in open_questions:
                     self.add(self.listed(qid, name))
+                for qid, name, words in asked:
+                    with self(f'al(v,g($spacing.xs),pad($spacing.sm,$spacing.none,$spacing.none,$spacing.none)) '
+                              f's(fill,hug) f[] "{qid}"'):
+                        self.add(t(f'{qid} · {name}', 'Emphasis', name='Question'))
+                        self.add(t(words, 'Body', 'color.text.muted', name='Asked'))
+                if confirm:
+                    with self('al(v,g($spacing.xs),pad($spacing.sm,$spacing.none,$spacing.none,$spacing.none)) '
+                              's(fill,hug) f[] "To confirm"'):
+                        self.add(t('To confirm', 'Emphasis', name='Question'))
+                        self.add(t(confirm, 'Body', 'color.text.muted', name='Marks'))
             with self('al(v,g($spacing.md)) s(fill,hug) f[] "Decided"'):
                 self.add(t('Decided', 'Heading', name='Heading'))
                 if not decided:

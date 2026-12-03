@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::{FontWeight, Pixels, phi, px};
 
+use super::components::{canvases, held_by_its_component, sources};
 use super::reading::{DESIGN, STEPS, scale, tokens};
 use crate::chips::INSIDE;
 use crate::motion::{CLOSES, DIALOG_CLOSES, DIALOG_OPENS, FADE, OPENS, PANEL, REST, SCROLL};
@@ -102,12 +103,16 @@ fn the_apps(named: impl IntoIterator<Item = (String, String)>) -> BTreeMap<Strin
     named.into_iter().collect()
 }
 
-/// A name with no dot is a palette, a colour of its own or a scale, which what's made from it holds.
+/// A name with no dot is a palette, a colour of its own or a scale, which what's made from it holds. A component's own
+/// values are held by its module's tests, so a component adds its group without a line here.
 #[test]
 fn every_token_but_the_fonts_is_in_a_group_that_is_held_to_the_apps() {
+    let (canvases, sources) = (canvases(), sources());
     let known = |name: &str| {
         let after = |group: &str| name.strip_prefix(group).map(|rest| rest.is_empty() || rest.starts_with('.'));
-        HELD.iter().chain(THE_FONTS).any(|group| after(group) == Some(true))
+        let a_components =
+            name.split('.').next().is_some_and(|group| held_by_its_component(group, &canvases, &sources));
+        HELD.iter().chain(THE_FONTS).any(|group| after(group) == Some(true)) || a_components
     };
     let palettes: BTreeSet<&str> = DESIGN.lines().filter_map(|line| Some(line.split_once(": boldness(")?.0)).collect();
     let named = DESIGN.lines().filter(|line| line.starts_with(|first: char| first.is_ascii_alphabetic()));
@@ -116,6 +121,19 @@ fn every_token_but_the_fonts_is_in_a_group_that_is_held_to_the_apps() {
     let a_step = |name: &str| name.split('.').next().is_some_and(|palette| palettes.contains(palette));
     let unknown: Vec<_> = tokens.filter(|name| !a_step(name) && !known(name)).collect();
     assert!(unknown.is_empty(), "held to nothing: {unknown:?}");
+}
+
+#[test]
+fn a_group_is_a_components_when_its_canvas_is_there_and_a_test_reads_it() {
+    let canvases = ["Key", "ListRow"].map(String::from);
+    let sources = [r#"of_component("key", reach)"#, r#"of_component("listRow", reach)"#].map(String::from);
+
+    assert!(held_by_its_component("key", &canvases, &sources));
+    assert!(held_by_its_component("listRow", &canvases, &sources));
+    assert!(!held_by_its_component("key", &canvases, &[]), "no test reads it");
+    assert!(!held_by_its_component("chip", &canvases, &[r#"of_component("chip", reach)"#.into()]), "no canvas");
+    assert!(!held_by_its_component("Key", &canvases, &[r#"of_component("Key", reach)"#.into()]), "a capital");
+    assert!(!held_by_its_component("", &canvases, &sources));
 }
 
 #[test]

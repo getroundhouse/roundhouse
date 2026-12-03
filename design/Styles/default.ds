@@ -243,3 +243,40 @@ typography.KeyHeld: { fontFamily: font.family, fontSize: font.size.KeyHeld, font
 typography.Emphasis: { fontFamily: font.family, fontSize: font.size.Body, fontWeight: font.weight.emphasis, letterSpacing: font.letterSpacing.Body, lineHeight: font.lineHeight.Body }
 typography.Strong: { fontFamily: font.family, fontSize: font.size.Body, fontWeight: font.weight.strong, letterSpacing: font.letterSpacing.Body, lineHeight: font.lineHeight.Body }
 typography.InlineCode: { fontFamily: font.family.code, fontSize: font.size.InlineCode, fontWeight: font.weight.regular }
+
+// Components: a value only one component has, named for its canvas with a small first letter, then as `look` names
+// the value, such as `key.Height` for Components/Key, or `listRow.` for Components/ListRow. Each goes under its
+// component's own line here, in the order of design/Index.bl, so components adding theirs at once change different
+// lines, and the tests in its module in `look` hold them, through `of_component`. Brilliant writes a new token at the
+// end of the file, so it's moved here.
+// ActionSheet
+// AppIcon
+// Badge
+// Banner
+// Bar
+// Button
+// CacheMark
+// Card
+// Chip
+// Count
+// Dialog
+// Empty
+// Field
+// Key
+key.Height: 16
+// Label
+// Line
+// LinesChanged
+// ListRow
+// Mark
+// Menu
+// NothingToShow
+// Pill
+// Sheet
+// Switch
+// Tab
+// TaskRing
+// Toggle
+// Tooltip
+// TopBar
+// Video

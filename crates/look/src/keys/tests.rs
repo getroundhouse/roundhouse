@@ -1,7 +1,12 @@
+use std::collections::BTreeMap;
+
 use gpui_kit::OperatingSystem;
 
+use super::key::HEIGHT;
 use super::{Key, KeyKind};
+use crate::design_tokens::of_component;
 use crate::spec_table;
+use crate::traits::Reach;
 
 #[test]
 fn the_specs_table_has_every_kind_of_key_in_order() {
@@ -9,6 +14,15 @@ fn the_specs_table_has_every_kind_of_key_in_order() {
 
     let kinds: Vec<[String; 1]> = KeyKind::ALL.iter().map(|kind| kind.written()).collect();
     assert_eq!(table, kinds, "docs/spec/components.md's table of kinds of key, against crates/look/src/keys/mod.rs");
+}
+
+#[test]
+fn a_keys_own_values_in_the_design_are_the_apps() {
+    let height = ("Height".to_string(), f32::from(HEIGHT).to_string());
+
+    for reach in Reach::ALL {
+        assert_eq!(of_component("key", reach), BTreeMap::from([height.clone()]), "{reach:?}");
+    }
 }
 
 #[test]

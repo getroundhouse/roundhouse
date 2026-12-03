@@ -1,8 +1,8 @@
 use gpui_kit::component::h_flex;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::{
-    App, IntoElement, Keystroke, OperatingSystem, ParentElement as _, RenderOnce, SharedString, Styled as _, Window,
-    div, prelude::FluentBuilder as _, px,
+    App, IntoElement, Keystroke, OperatingSystem, ParentElement as _, Pixels, RenderOnce, SharedString, Styled as _,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 
 use super::KeyKind;
@@ -13,6 +13,9 @@ use crate::{Corner, EDGE, Input, Shaped as _, Space, Type, Typeset as _, colors}
 pub fn key(kind: KeyKind, binding: impl Into<SharedString>) -> Key {
     Key { kind, binding: binding.into() }
 }
+
+/// How tall a capped key is, with its edge, at every reach.
+pub(super) const HEIGHT: Pixels = px(16.);
 
 /// In the order the kit writes them on a Mac.
 const HELD: [char; 4] = ['⌃', '⌥', '⇧', '⌘'];
@@ -62,7 +65,7 @@ impl RenderOnce for Key {
                     .map(|(ix, part)| div().when(ix < pressed, |held| held.typeset(Type::KeyHeld)).child(part));
                 h_flex()
                     .flex_none()
-                    .h(px(16.))
+                    .h(HEIGHT)
                     .px(Space::XSmall)
                     .gap(Space::XSmall)
                     .corners(Corner::InlineControl)
