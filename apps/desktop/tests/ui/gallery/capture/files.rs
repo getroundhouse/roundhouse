@@ -33,7 +33,7 @@ impl Driver {
                 let viewer = viewer.read(cx);
                 viewer.path.as_deref() == Some(path)
                     && (viewer.shown_text().is_some()
-                        || viewer.shown_image().is_some()
+                        || viewer.shown_image(cx).is_some()
                         || viewer.shown_video().is_some())
             })
         });

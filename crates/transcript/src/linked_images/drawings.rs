@@ -1,19 +1,19 @@
 //! GPUI draws an SVG with `usvg`'s default options, which read any file an `<image>` in it names, and read on and on
 //! from one such as `/dev/zero`. So each drawing is read here first, with any image it names by a path or an address
-//! left out, and written out again as the SVG GPUI draws.
+//! left out, and written out again as the SVG GPUI draws. The file tab and the diff draw the worktree's SVGs with it too.
 
 use std::sync::{Arc, LazyLock};
 use usvg::{ImageHrefResolver, Options, Tree, WriteOptions, fontdb};
 
 /// An SVG as GPUI draws it, with the size it says it is, in pixels, which GPUI keeps to itself.
-pub(super) struct Drawing {
-    pub(super) svg: Vec<u8>,
-    pub(super) size: (u32, u32),
+pub struct Drawing {
+    pub svg: Vec<u8>,
+    pub size: (u32, u32),
 }
 
 /// `None` if they aren't one, or it has no size. Slow, since its text is laid out with the machine's fonts, so it's for
 /// another thread.
-pub(super) fn safe(bytes: &[u8]) -> Option<Drawing> {
+pub fn safe(bytes: &[u8]) -> Option<Drawing> {
     let resolver = ImageHrefResolver {
         resolve_data: ImageHrefResolver::default_data_resolver(),
         // Anything but a `data:` address, such as a path, isn't read.

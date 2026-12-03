@@ -77,12 +77,15 @@ A changed image shows what it was and what it is. One bar above it chooses Side 
 
 ![A changed image, side by side](../../spec/screens/image-side-by-side.png)
 
+A changed SVG is compared the same way, as pictures. Source, at the end of its bar, shows its lines, where it takes comments, and Preview, at the end of the diff's views, shows its pictures again. It's the same switch an SVG or a Markdown file has in All files, so a choice in one place holds in the other.
+
 Any other file that isn't text says so, and takes no comments.
 
 ## A file opened from All files
 
 - **Its lines are numbered and highlighted for its language.** A file over 1 MB stays plain.
 - **A Markdown file shows rendered,** as the chat shows Markdown, and its text is selected as the chat's is, with `Shift` and an arrow too. The switch at the right end of the bar shows its source instead, and the choice holds for every Markdown file until the app quits.
+- **An SVG shows as its picture,** with the same switch to its source. Markdown files and changed SVGs in the diff share the choice.
 - **Text is shown up to 4 MB, and an image up to 64 MB.**
 - **A WebM video plays in the tab,** as one in a reply does, with what kind it is, its size and how long it is above it.
 - **Any other video, such as an MP4 or a QuickTime movie, says what it is, with Open in system player,** which opens it in the app your system plays it with. When the workspace is on another machine, the file is copied to this one first.

@@ -1,4 +1,4 @@
-use super::markdown::{MarkdownView, is_markdown};
+use super::preview::{FilePreview, is_markdown};
 use super::video::FileVideo;
 use super::{lines, reading};
 use crate::file_header::file_header;
@@ -28,8 +28,26 @@ pub(super) enum Contents {
     Loading,
     Lines(Lines),
     Image(FileImage),
+    /// An SVG, which shows as its picture or as its lines.
+    Drawing(FileImage, Lines),
     Video(FileVideo),
     Instead(Unshown),
+}
+
+impl Contents {
+    fn image(&self) -> Option<&FileImage> {
+        match self {
+            Contents::Image(image) | Contents::Drawing(image, _) => Some(image),
+            Contents::Loading | Contents::Lines(_) | Contents::Video(_) | Contents::Instead(_) => None,
+        }
+    }
+
+    fn lines(&self) -> Option<&Lines> {
+        match self {
+            Contents::Lines(lines) | Contents::Drawing(_, lines) => Some(lines),
+            Contents::Loading | Contents::Image(_) | Contents::Video(_) | Contents::Instead(_) => None,
+        }
+    }
 }
 
 pub struct FileView {
@@ -61,7 +79,7 @@ impl Focusable for FileView {
 impl FileView {
     pub fn new(hub: Hub, workspace_id: WorkspaceId, cx: &mut Context<Self>) -> Self {
         let releasing = cx.on_release(|t, cx| {
-            if let Contents::Image(image) = &t.contents {
+            if let Some(image) = t.contents.image() {
                 image.release(cx);
             }
         });
@@ -79,7 +97,7 @@ impl FileView {
             worktree_here: None,
             copy: None,
             _releasing: releasing,
-            _choosing: cx.observe_global::<Chosen<MarkdownView>>(|_, cx| cx.notify()),
+            _choosing: cx.observe_global::<Chosen<FilePreview>>(|_, cx| cx.notify()),
         }
     }
 
@@ -109,7 +127,7 @@ impl FileView {
 
     #[cfg(any(test, feature = "testing"))]
     pub fn shown_text(&self) -> Option<String> {
-        let Contents::Lines(lines) = &self.contents else { return None };
+        let lines = self.contents.lines()?;
         Some(lines.lines.iter().map(|line| line.text.as_ref()).collect::<Vec<_>>().join("\n"))
     }
 
@@ -130,10 +148,14 @@ impl FileView {
         video.player()
     }
 
+    /// What the picture shown says it is, while one is.
     #[cfg(any(test, feature = "testing"))]
-    pub fn shown_image(&self) -> Option<String> {
-        let Contents::Image(image) = &self.contents else { return None };
-        Some(image.describe())
+    pub fn shown_image(&self, cx: &App) -> Option<String> {
+        match &self.contents {
+            Contents::Image(image) => Some(image.describe()),
+            Contents::Drawing(image, _) if previewed(cx) => Some(image.describe()),
+            _ => None,
+        }
     }
 
     pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
@@ -165,7 +187,11 @@ impl FileView {
         if read != self.reads {
             return false;
         }
-        if let Contents::Image(image) = std::mem::replace(&mut self.contents, contents) {
+        let was = std::mem::replace(&mut self.contents, contents);
+        // A drawing highlighted once it's shown plain keeps its picture.
+        if let Some(image) = was.image()
+            && self.contents.image().is_none_or(|image_now| !image_now.is(image))
+        {
             image.release(cx);
         }
         self.shown = shown;
@@ -175,7 +201,7 @@ impl FileView {
 
     pub(super) fn draw_lines(&self, range: std::ops::Range<usize>, cx: &App) -> Vec<AnyElement> {
         let colors = look::colors(cx);
-        let Contents::Lines(lines) = &self.contents else { return Vec::new() };
+        let Some(lines) = self.contents.lines() else { return Vec::new() };
         let numbers = numbers_width(lines.lines.len());
         let foreground = colors.text;
         range
@@ -203,24 +229,44 @@ impl FileView {
 
     pub(super) fn header(&self, cx: &App) -> Option<AnyElement> {
         let path = self.path.as_ref()?;
-        let about = match &self.contents {
-            Contents::Image(image) => Some(
-                div().flex_none().text_color(look::colors(cx).text_muted).child(image.describe()).into_any_element(),
+        let about = |said: String| div().flex_none().text_color(look::colors(cx).text_muted).child(said);
+        let end = match &self.contents {
+            Contents::Image(image) => Some(about(image.describe()).into_any_element()),
+            Contents::Drawing(image, _) => Some(
+                h_flex()
+                    .gap(look::Space::Large)
+                    .child(about(image.describe()))
+                    .child(switch::<FilePreview>(cx))
+                    .into_any_element(),
             ),
-            Contents::Video(video) => Some(
-                div().flex_none().text_color(look::colors(cx).text_muted).child(video.describe()).into_any_element(),
-            ),
-            Contents::Lines(_) if is_markdown(path) => Some(switch::<MarkdownView>(cx)),
+            Contents::Video(video) => Some(about(video.describe()).into_any_element()),
+            Contents::Lines(_) if is_markdown(path) => Some(switch::<FilePreview>(cx)),
             _ => None,
         };
-        Some(file_header(path, None, about, cx))
+        Some(file_header(path, None, end, cx))
     }
 }
 
 impl FileView {
     fn shows_rendered(&self, cx: &App) -> bool {
-        self.path.as_deref().is_some_and(is_markdown) && chosen::<MarkdownView>(cx) == MarkdownView::Preview
+        self.path.as_deref().is_some_and(is_markdown) && previewed(cx)
     }
+
+    fn drawn_lines(&self, lines: &Lines, cx: &mut Context<Self>) -> AnyElement {
+        uniform_list("file-lines", lines.lines.len(), cx.processor(|t, range, _, cx| t.draw_lines(range, cx)))
+            .track_scroll(&self.scroll)
+            .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+            .with_width_from_item(Some(lines.widest))
+            .flex_1()
+            .w_full()
+            .py(look::Space::XSmall)
+            .typeset_code(cx)
+            .into_any_element()
+    }
+}
+
+fn previewed(cx: &App) -> bool {
+    chosen::<FilePreview>(cx) == FilePreview::Preview
 }
 
 #[expect(clippy::cast_precision_loss, reason = "a line number has a handful of digits")]
@@ -234,20 +280,11 @@ impl Render for FileView {
         let body = match &self.contents {
             Contents::Loading => look::nothing_to_show("Loading…").into_any_element(),
             Contents::Image(image) => picture(image),
+            Contents::Drawing(image, _) if previewed(cx) => picture(image),
             Contents::Video(video) => video.drawn(cx),
             Contents::Instead(why) => look::nothing_to_show(why.said()).into_any_element(),
             Contents::Lines(_) if self.shows_rendered(cx) => self.document.clone().into_any_element(),
-            Contents::Lines(lines) => {
-                uniform_list("file-lines", lines.lines.len(), cx.processor(|t, range, _, cx| t.draw_lines(range, cx)))
-                    .track_scroll(&self.scroll)
-                    .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-                    .with_width_from_item(Some(lines.widest))
-                    .flex_1()
-                    .w_full()
-                    .py(look::Space::XSmall)
-                    .typeset_code(cx)
-                    .into_any_element()
-            }
+            Contents::Lines(lines) | Contents::Drawing(_, lines) => self.drawn_lines(lines, cx),
         };
         v_flex().track_focus(&self.focus).size_full().children(self.header(cx)).child(body)
     }

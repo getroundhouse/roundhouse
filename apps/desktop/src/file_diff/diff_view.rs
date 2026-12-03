@@ -1,10 +1,10 @@
 use super::{draft, draw, layout, list, opened, selection, shown, sides, view};
 use crate::file_header::file_header;
-use crate::file_view::line_height;
-use crate::image_diff::ImageDiff;
+use crate::file_view::{FilePreview, line_height};
+use crate::image_diff::{ImageDiff, has_lines_too, shows_pictures};
 use crate::patch::FilePatch;
 use crate::review::{Diffed, Review, ReviewEvent};
-use crate::shared_choice::{Chosen, chosen, switch_of};
+use crate::shared_choice::{Chosen, OnASwitch as _, choose, chosen, switch_of};
 use crate::{FlipImage, image_diff};
 use draft::Draft;
 use draw::{Drawing, FOLD, SIGN, gutter};
@@ -64,7 +64,7 @@ pub struct FileDiff {
     pub(super) drawn: DrawnLines,
     /// Where keys go while the file tab shows, when no comment is being written, so the window's keys reach the app.
     pub(super) focus: FocusHandle,
-    pub(super) _subscriptions: [Subscription; 3],
+    pub(super) _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<FileDiffEvent> for FileDiff {}
@@ -86,6 +86,7 @@ impl FileDiff {
         });
         // Every workspace's diff shows as the one chosen last.
         let choosing = cx.observe_global::<Chosen<DiffView>>(Self::lay_out_again);
+        let previewing = cx.observe_global::<Chosen<FilePreview>>(Self::lay_out_again);
         let image = cx.new(|cx| ImageDiff::new(review.clone(), cx));
         Self {
             review,
@@ -105,7 +106,7 @@ impl FileDiff {
             selecting: false,
             drawn: DrawnLines::default(),
             focus: cx.focus_handle(),
-            _subscriptions: [observing, loading, choosing],
+            _subscriptions: [observing, loading, choosing, previewing],
         }
     }
 
@@ -157,7 +158,7 @@ impl FileDiff {
     fn drawn(&self, cx: &App) -> Result<FilePatch, &'static str> {
         let diffed = self.path.as_ref().map_or(Diffed::Loading, |_| self.review.read(cx).diffed());
         match diffed {
-            Diffed::Patch(file) if file.is_binary() || self.shown.is_some() => Ok(file.clone()),
+            Diffed::Patch(file) if shows_pictures(file, cx) || self.shown.is_some() => Ok(file.clone()),
             Diffed::Patch(_) | Diffed::Loading => Err("Loading…"),
             Diffed::Unchanged => Err("This file has no changes now"),
             Diffed::Failed => Err("Couldn't read this file's changes"),
@@ -322,22 +323,31 @@ fn count(characters: usize) -> f32 {
 
 impl Render for FileDiff {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // A retained draft can disappear on refresh. Keeping focus on its undrawn input would lose every shortcut,
-        // including the Space release that ends a held dictation key, so the visible file takes focus instead.
+        let shows = self.drawn(cx);
+        let pictured = shows.as_ref().is_ok_and(|file| shows_pictures(file, cx));
+        // A retained draft can disappear on refresh, or as an SVG shows as pictures. Keeping focus on its undrawn input
+        // would lose every shortcut, including the Space release that ends a held dictation key, so the visible file
+        // takes focus instead.
         if let Some(draft) = &self.draft
             && draft.input.focus_handle(cx).is_focused(window)
-            && self.shown.as_ref().is_none_or(|shown| shown.file.path() != &draft.position.path)
+            && (pictured || self.shown.as_ref().is_none_or(|shown| shown.file.path() != &draft.position.path))
         {
             window.focus(&self.focus, cx);
         }
-        let shows = self.drawn(cx);
-        let binary = shows.as_ref().is_ok_and(FilePatch::is_binary);
         let content = match shows {
-            Ok(_) if binary => self.image.clone().into_any_element(),
+            Ok(_) if pictured => self.image.clone().into_any_element(),
             Ok(file) => {
                 let renamed = file.old_path().filter(|old| *old != file.path()).map(|old| format!("from {old}"));
                 let view = self.view(cx);
-                let choices = switch_of(DiffView::for_file(file.path()), view);
+                let mut choices = switch_of(DiffView::for_file(file.path()), view);
+                // An SVG's lines show while the file tab's Source is chosen, and its Preview shows its pictures.
+                if has_lines_too(&file) {
+                    let preview = FilePreview::Preview;
+                    choices = choices.icon(preview.id(), preview.icon(), preview.name(), false, move |_, cx| {
+                        choose(preview, cx);
+                    });
+                }
+                let choices = choices.into_any_element();
                 let body = if view == DiffView::Rendered { self.rendered_file(cx) } else { self.lines(window, cx) };
                 v_flex()
                     .size_full()
@@ -347,15 +357,15 @@ impl Render for FileDiff {
             }
             Err(said) => look::nothing_to_show(said).into_any_element(),
         };
-        // Space flips a changed image, while it's flipped between its two sides. Only for a file that isn't text,
-        // which has no lines to comment on, since the binding would take Space from what a comment is typed in.
+        // Space flips a changed image, while it's flipped between its two sides. Only while it shows images, with no
+        // lines to comment on, since the binding would take Space from what a comment is typed in.
         div()
             .track_focus(&self.focus)
-            .when(binary, |root| {
+            .when(pictured, |root| {
                 root.key_context(image_diff::KEY_CONTEXT)
                     .on_action(cx.listener(|t, _: &FlipImage, _, cx| t.image.update(cx, ImageDiff::flip)))
             })
-            .when(!binary, |root| {
+            .when(!pictured, |root| {
                 root.key_context(KEY_CONTEXT)
                     .on_action(cx.listener(Self::copy))
                     .on_action(cx.listener(Self::select_all))

@@ -2,6 +2,7 @@
 
 use look::Region;
 
+use super::drawing_files::{DRAWING, changed_drawing};
 use super::frame::{CHANGES, FILE, Frame, Part, TABS};
 use super::image_files::{CHANGED, changed_images};
 use super::screens::FOCUS;
@@ -179,7 +180,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
             Step::Select(FOCUS),
             Step::AllFiles,
             Step::ViewFile(worktree::README),
-            Step::Click("markdown-source"),
+            Step::Click("file-source"),
             Step::MoveAway,
         ],
     },
@@ -215,5 +216,19 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
             Step::WaitFor("images-difference"),
             Step::MoveAway,
         ],
+    },
+    Screen {
+        name: "drawing-side-by-side",
+        spec: "diff.md",
+        world: Some(changed_drawing),
+        frame: FILE,
+        steps: &[Step::Select(FOCUS), Step::OpenFile(DRAWING), Step::WaitFor("images-side-by-side"), Step::MoveAway],
+    },
+    Screen {
+        name: "drawing-opened",
+        spec: "files.md",
+        world: Some(changed_drawing),
+        frame: FILE,
+        steps: &[Step::Select(FOCUS), Step::AllFiles, Step::ViewFile(DRAWING), Step::MoveAway],
     },
 ];

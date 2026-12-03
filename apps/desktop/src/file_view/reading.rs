@@ -3,7 +3,7 @@
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 use client_core::ClientError;
-use gpui_kit::{AppContext as _, AsyncApp, Context, SharedString, WeakEntity};
+use gpui_kit::{AppContext as _, AsyncApp, Context, SharedString, SvgRenderer, WeakEntity};
 use protocol::attachment::{MediaType, describe_size};
 use protocol::client::ErrorCode;
 use protocol::client::files::WorkspaceFileRead;
@@ -11,7 +11,7 @@ use protocol::model::FileContents;
 use transcript::{VideoPlayer, VideoSource};
 
 use super::lines::Lines;
-use super::markdown::is_markdown;
+use super::preview::{is_drawing, is_markdown};
 use super::video::FileVideo;
 use super::{Contents, FileView};
 use crate::file_image::FileImage;
@@ -62,6 +62,7 @@ impl FileView {
         let Some(path) = self.path.clone() else { return };
         self.reads += 1;
         let (read, hub, id, shown) = (self.reads, self.hub.clone(), self.workspace_id.clone(), self.shown);
+        let renderer = cx.svg_renderer();
         cx.spawn(async move |this, cx| {
             let asked = WorkspaceFileRead { id: id.clone(), path: path.to_string() };
             let reading = hub.clone();
@@ -76,7 +77,7 @@ impl FileView {
                     let source = VideoSource::Worktree { hub, workspace: id, path: path.to_string() };
                     show_video(&this, cx, read, shown, media_type, bytes, source).await;
                 }
-                Read::Text(text) => show_text(&this, cx, read, shown, &path, text).await,
+                Read::Text(text) => show_text(&this, cx, read, shown, &path, text, renderer).await,
             }
         })
         .detach();
@@ -152,11 +153,24 @@ async fn show_text(
     shown: Option<u64>,
     path: &SharedString,
     text: String,
+    drawn_with: SvgRenderer,
 ) {
-    let (hash, text) = cx.background_spawn(async move { (hash(text.as_bytes()), text) }).await;
+    let drawing = is_drawing(path);
+    let read_text = cx.background_spawn(async move {
+        let hash = hash(text.as_bytes());
+        let drawn =
+            if drawing && shown != Some(hash) { FileImage::drawn(text.as_bytes(), hash, drawn_with) } else { None };
+        (hash, text, drawn)
+    });
+    let (hash, text, drawn) = read_text.await;
     if shown == Some(hash) {
         return;
     }
+    // An SVG that can't be drawn shows as its lines alone.
+    let held = move |lines| match &drawn {
+        Some(image) => Contents::Drawing(image.clone(), lines),
+        None => Contents::Lines(lines),
+    };
     if is_markdown(path) {
         let (name, rendered) = (path.clone(), SharedString::from(text.clone()));
         let _ = this.update(cx, |t, cx| {
@@ -170,20 +184,20 @@ async fn show_text(
     // lines are.
     let Some(language) = language else {
         let lines = cx.background_spawn(async move { Lines::new(&text, None) }).await;
-        let _ = this.update(cx, |t, cx| t.set_contents(read, Contents::Lines(lines), Some(hash), cx));
+        let _ = this.update(cx, |t, cx| t.set_contents(read, held(lines), Some(hash), cx));
         return;
     };
     if text.len() > QUICK_BYTES && shown.is_none() {
         let plain = text.clone();
         let lines = cx.background_spawn(async move { Lines::new(&plain, None) }).await;
-        let current = this.update(cx, |t, cx| t.set_contents(read, Contents::Lines(lines), None, cx));
+        let current = this.update(cx, |t, cx| t.set_contents(read, held(lines), None, cx));
         // Not highlighted for nothing once another file, or another read, has taken its place.
         if !current.unwrap_or(false) {
             return;
         }
     }
     let lines = cx.background_spawn(async move { Lines::new(&text, Some(&language)) }).await;
-    let _ = this.update(cx, |t, cx| t.set_contents(read, Contents::Lines(lines), Some(hash), cx));
+    let _ = this.update(cx, |t, cx| t.set_contents(read, held(lines), Some(hash), cx));
 }
 
 pub(crate) fn hash(bytes: &[u8]) -> u64 {

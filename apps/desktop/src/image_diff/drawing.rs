@@ -10,10 +10,11 @@ use gpui_kit::{
 use look::Lined as _;
 use look::{Shaped as _, Typeset as _};
 
-use super::{Comparison, ImageDiff, Outcome, Shown, Side, comparison, stacked};
+use super::{Comparison, ImageDiff, Outcome, Shown, Side, comparison, has_lines_too, stacked};
 use crate::file_header::{bar, copy_path};
 use crate::file_image::{FileImage, Placed, fitted};
-use crate::shared_choice::choose;
+use crate::file_view::FilePreview;
+use crate::shared_choice::{OnASwitch as _, choose};
 
 impl Render for ImageDiff {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -29,7 +30,8 @@ impl Render for ImageDiff {
             Drawn::Why(why) => look::nothing_to_show(why.clone()).into_any_element(),
         };
         let strip = self.told(&drawn).map(|told| strip(told, cx));
-        let choices = self.images().is_some().then(|| choices(self.shown, &cx.weak_entity(), cx));
+        let lines_too = self.review.read(cx).file().is_some_and(has_lines_too);
+        let choices = choices(self.images().is_some(), lines_too, self.shown, &cx.weak_entity(), cx);
         v_flex().size_full().child(header(self.path.clone(), choices, cx)).children(strip).child(body)
     }
 }
@@ -173,11 +175,24 @@ fn header(path: Option<SharedString>, choices: Option<look::Switch>, cx: &App) -
     bar().child(path).children(copy).when_some(choices, look::Bar::end)
 }
 
-fn choices(shown: Shown, view: &WeakEntity<ImageDiff>, cx: &App) -> look::Switch {
+/// The ways to compare a pair of images, and the file tab's Source for a file with lines too. `None` when there's
+/// neither.
+fn choices(pair: bool, lines_too: bool, shown: Shown, view: &WeakEntity<ImageDiff>, cx: &App) -> Option<look::Switch> {
+    let switch = look::switch(look::SwitchKind::Trackless);
+    let switch = if pair { comparisons(switch, shown, view, cx) } else { switch };
+    let source = FilePreview::Source;
+    match (pair, lines_too) {
+        (_, true) => Some(switch.words(source.id(), source.name(), false, move |_, cx| choose(source, cx))),
+        (true, false) => Some(switch),
+        (false, false) => None,
+    }
+}
+
+fn comparisons(switch: look::Switch, shown: Shown, view: &WeakEntity<ImageDiff>, cx: &App) -> look::Switch {
     let chosen = comparison(cx);
     let flipped = |side: Shown| chosen == Comparison::Flip && shown == side;
     let flips = "Space flips between them";
-    look::switch(look::SwitchKind::Trackless)
+    switch
         .words(
             "image-side-by-side",
             "Side by side",

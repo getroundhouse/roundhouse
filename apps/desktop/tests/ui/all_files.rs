@@ -298,11 +298,11 @@ fn a_markdown_file_opens_rendered_and_source_shows_its_lines(cx: &mut TestAppCon
 
     ui.click("all-file-notes.md");
     ui.wait("the file, rendered", |ui| rendered(ui).as_deref() == Some("Notes\n\nThe sidebar lists them."));
-    ui.click("markdown-source");
+    ui.click("file-source");
 
     assert_eq!(rendered(&ui), None);
     assert_eq!(shown_text(&ui).as_deref(), Some("# Notes\n\nThe **sidebar** lists them."));
-    ui.click("markdown-preview");
+    ui.click("file-preview");
     ui.wait("the file, rendered again", |ui| rendered(ui).is_some());
 }
 

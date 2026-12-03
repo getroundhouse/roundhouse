@@ -78,7 +78,7 @@ fn read_as_image(data: &[u8]) -> FileContents {
     FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data.to_vec()) }
 }
 
-fn in_a_workspace(
+pub(crate) fn in_a_workspace(
     cx: &mut TestAppContext,
     world: impl FnOnce(&mut World, &protocol::model::WorkspaceId),
 ) -> (FakeHub, Ui<'_>) {
@@ -139,8 +139,8 @@ fn an_image_opened_from_all_files_says_what_kind_it_is_and_how_big(cx: &mut Test
 
     ui.click("all-file-shot");
 
-    ui.wait("the image", |ui| ui.cx.read_entity(&viewer, |v, _| v.shown_image().is_some()));
-    assert_eq!(ui.cx.read_entity(&viewer, |v, _| v.shown_image()), Some(described(&shot, 30, 20)));
+    ui.wait("the image", |ui| ui.cx.read_entity(&viewer, |v, cx| v.shown_image(cx).is_some()));
+    assert_eq!(ui.cx.read_entity(&viewer, desktop::file_view::FileView::shown_image), Some(described(&shot, 30, 20)));
 }
 
 #[gpui_kit::test]
