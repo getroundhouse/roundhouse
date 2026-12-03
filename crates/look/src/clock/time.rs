@@ -1,3 +1,4 @@
+use super::system_zone::system_zone;
 use gpui_kit::{App, Global};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -44,7 +45,7 @@ pub fn local_time(at_ms: i64, cx: &App) -> Option<ZonedDateTime> {
 }
 
 fn zone(cx: &App) -> TimeZone {
-    if cx.has_global::<Still>() { TimeZone::UTC } else { TimeZone::system() }
+    if cx.has_global::<Still>() { TimeZone::UTC } else { system_zone() }
 }
 
 /// By the calendar in the local time zone, so late one evening and early the next morning are a day apart. Less than
