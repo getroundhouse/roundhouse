@@ -112,3 +112,31 @@ fn a_day_whose_midnight_is_skipped_starts_as_the_clock_comes_back_and_one_gone_o
     assert_eq!(starts("2026-10-04", &zone), instant("2026-10-04T01:00:00-02:00"));
     assert_eq!(starts("2027-02-21", &zone), instant("2027-02-21T00:00:00-02:00"));
 }
+
+/// Each zone's offset from Foundation's rules, against jiff's from the zone files, every six hours from 1970 to 2040,
+/// through each change to daylight saving and each change to a zone's rules.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[test]
+fn foundation_s_rules_for_a_zone_give_the_offsets_the_zone_files_do() {
+    use objc2_foundation::{NSString, NSTimeZone};
+
+    // Daylight saving in each hemisphere, by half an hour on Lord Howe, none in Kolkata, and Samoa's skipped day.
+    for name in ["America/Los_Angeles", "Europe/London", "Australia/Lord_Howe", "Asia/Kolkata", "Pacific/Apia"] {
+        let foundation = NSTimeZone::timeZoneWithName(&NSString::from_str(name)).unwrap();
+        let read = super::system_zone::rules(&foundation).unwrap();
+        let files = TimeZone::get(name).unwrap();
+
+        assert_eq!(read.iana_name(), Some(name));
+        let mut at = instant("1970-01-01T00:00:00Z");
+        while at < instant("2040-01-01T00:00:00Z") {
+            assert_eq!(read.to_offset(at), files.to_offset(at), "{name} at {at}");
+            at = at.checked_add(jiff::SignedDuration::from_hours(6)).unwrap();
+        }
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[test]
+fn the_device_s_zone_is_the_one_the_system_is_set_to() {
+    assert_eq!(super::system_zone::system_zone().iana_name(), TimeZone::system().iana_name());
+}
