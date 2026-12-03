@@ -1,0 +1,10 @@
+bp:v1
+canvas:
+  backgroundEnabled: false
+  writer: 1
+---
+d7f8a3be1ed9469e al(v,g(24:$spacing.xl),pad(24:$spacing.xl)) p(0,0) s(1280,hug:87) f[(0b12bf9616171808,tok(color.surface.pane,#140F0C))] "ActionSheet"
+  ff3fafc12bebf8fb al(h,x(sb),y(c)) p(24,24) s(fill,hug:39) ext(1232,) f[] "Top"
+    86e86c4657d08826 t("ActionSheet",SF Pro Display,24,m,align(l),lh(1.625),ls(0.324px)) p(0,0) s(hug:131.43,hug:39) f[(2bb7006be33dd7ba,tok(color.text,#EEE6E1))] $typography.PageTitle "Heading"
+    f36fcbc74590538c inst("Status Exploring",canvas(Board/Status)) mid(c7a5b4f8f8055dc1) p(1163.25,9.5) ext(68.75,20) "Status"
+bp:end

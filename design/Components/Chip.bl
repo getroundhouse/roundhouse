@@ -1,0 +1,10 @@
+bp:v1
+canvas:
+  backgroundEnabled: false
+  writer: 1
+---
+c11d77b5889fbc82 al(v,g(24:$spacing.xl),pad(24:$spacing.xl)) p(0,0) s(1280,hug:87) f[(e2e92e53ea29bca9,tok(color.surface.pane,#140F0C))] "Chip"
+  f8a52dfdb7b2268e al(h,x(sb),y(c)) p(24,24) s(fill,hug:39) ext(1232,) f[] "Top"
+    c7592c09b9063fbe t("Chip",SF Pro Display,24,m,align(l),lh(1.625),ls(0.324px)) p(0,0) s(hug:50.12,hug:39) f[(b13ac7fdfe99ff63,tok(color.text,#EEE6E1))] $typography.PageTitle "Heading"
+    56a9e70f029549bf inst("Status Exploring",canvas(Board/Status)) mid(c7a5b4f8f8055dc1) p(1163.25,9.5) ext(68.75,20) "Status"
+bp:end
