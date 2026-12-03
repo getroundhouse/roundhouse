@@ -159,7 +159,8 @@ fn asked_as(keeping: Option<&str>) -> Vec<EventBody> {
 
 /// Adds a compaction someone asked for, as the hub and the adapter record it.
 fn compact_asked(events: &mut Vec<EventBody>, keeping: Option<&str>) {
-    let asked = start_turn(events, EventBody::CompactionAsked { keeping: keeping.map(str::to_string) });
+    let asked =
+        start_turn(events, EventBody::CompactionAsked { client_msg_id: None, keeping: keeping.map(str::to_string) });
     events.extend([
         asked_for(compacted(CompactedBy::Asked, 226_869, 9_009, 51_558), asked, keeping),
         only_compacted(51_797),
@@ -194,7 +195,7 @@ fn compacting_world() -> World {
 /// A compaction asked for that fails, with the error the CLI gives when there's too little to compact.
 fn failed() -> Vec<EventBody> {
     let mut events = finished();
-    let asked = start_turn(&mut events, EventBody::CompactionAsked { keeping: None });
+    let asked = start_turn(&mut events, EventBody::CompactionAsked { client_msg_id: None, keeping: None });
     let couldnt = EventBody::AgentCompacted {
         asked: Some(asked),
         keeping: None,

@@ -34,7 +34,9 @@ pub(super) fn note_sent(
     client_msg_id: Option<&ClientMessageId>,
 ) -> Result<Sent, StoreError> {
     let dequeued = match (body, client_msg_id) {
-        (EventBody::UserPrompt { .. }, Some(client_msg_id)) => take_out_recorded(tx, session_id, client_msg_id)?,
+        (EventBody::UserPrompt { .. } | EventBody::CompactionAsked { .. }, Some(client_msg_id)) => {
+            take_out_recorded(tx, session_id, client_msg_id)?
+        }
         _ => false,
     };
     let by_the_person = run.is_none() && !dequeued && sent_by_the_person(body);

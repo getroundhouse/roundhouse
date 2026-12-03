@@ -246,9 +246,10 @@ impl Connection {
         self.call(agent::SessionCancel { id: id.clone() })
     }
 
-    /// Refused while the agent is on a turn.
+    /// Queued while the agent is on a turn, for when it ends.
     pub fn session_compact(&self, id: &SessionId, keeping: Option<&str>) -> Result<()> {
-        self.call(agent::SessionCompact { id: id.clone(), keeping: keeping.map(str::to_string) })
+        let keeping = keeping.map(str::to_string);
+        self.call(agent::SessionCompact { id: id.clone(), client_msg_id: Some(new_message_id()), keeping })
     }
 
     pub fn session_reload_tool_server(&self, id: &SessionId, server: &ServerName) -> Result<()> {

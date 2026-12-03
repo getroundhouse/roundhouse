@@ -76,7 +76,15 @@ fn a_prompt_starts_running_from_any_state() {
 #[test]
 fn asking_to_compact_sets_running_as_a_prompt_does() {
     for from in [Idle, Interrupted, Background] {
-        assert_eq!(next_status(from, &EventBody::CompactionAsked { keeping: None }, NOTHING, NOTHING_KNOWN), Running);
+        assert_eq!(
+            next_status(
+                from,
+                &EventBody::CompactionAsked { client_msg_id: None, keeping: None },
+                NOTHING,
+                NOTHING_KNOWN
+            ),
+            Running
+        );
     }
 }
 

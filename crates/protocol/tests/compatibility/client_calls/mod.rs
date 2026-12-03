@@ -6,6 +6,7 @@ mod pinned;
 mod pinned_replies;
 mod replies;
 mod requests;
+mod sending;
 mod session_requests;
 mod tool_server_checks;
 mod tool_server_saves;

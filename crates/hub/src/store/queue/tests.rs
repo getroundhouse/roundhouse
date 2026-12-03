@@ -10,7 +10,7 @@ use crate::store::tests::store_with_session;
 use protocol::prompt::PromptFrom;
 
 fn queued(id: &str, text: &str) -> QueuedPrompt {
-    QueuedPrompt { client_msg_id: id.into(), prompt: Prompt::new(text), from: PromptFrom::Person }
+    QueuedPrompt { client_msg_id: id.into(), prompt: Prompt::new(text), from: PromptFrom::Person, compaction: None }
 }
 
 fn log(id: &str) -> Attachment {
@@ -27,7 +27,7 @@ fn queue(store: &Store, prompt: &QueuedPrompt) -> Reading {
 }
 
 fn change(store: &Store, id: &str, text: &str) -> Changed {
-    store.change_queued(&"s".into(), &id.into(), text).unwrap()
+    store.change_queued(&"s".into(), &id.into(), text, |_| None).unwrap()
 }
 
 fn changed(store: &Store, id: &str, text: &str) -> Reading {
@@ -70,6 +70,7 @@ fn a_change_keeps_the_files_it_was_queued_with_and_can_leave_only_them() {
         client_msg_id: "a".into(),
         prompt: Prompt::carrying("look at these", vec![log("a1"), log("a2")]),
         from: PromptFrom::Person,
+        compaction: None,
     };
     queue(&store, &carrying);
     queue(&store, &queued("b", "no files"));

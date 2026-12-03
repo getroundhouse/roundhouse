@@ -50,7 +50,7 @@ impl Turns {
         if let EventBody::TurnEnded { only_compacted, .. } = &mut ended {
             *only_compacted = true;
         }
-        let asked = start_turn(&mut self.0, EventBody::CompactionAsked { keeping: None });
+        let asked = start_turn(&mut self.0, EventBody::CompactionAsked { client_msg_id: None, keeping: None });
         self.0.extend([EventBody::AgentCompacted { asked: Some(asked), keeping: None, outcome }, ended]);
         self
     }

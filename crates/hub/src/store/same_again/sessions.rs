@@ -49,7 +49,12 @@ pub(super) fn no_draft(store: &Store) -> Said {
 }
 
 pub(super) fn queue(store: &Store) -> Said {
-    let prompt = QueuedPrompt { client_msg_id: "a".into(), prompt: Prompt::new("first"), from: PromptFrom::Person };
+    let prompt = QueuedPrompt {
+        client_msg_id: "a".into(),
+        prompt: Prompt::new("first"),
+        from: PromptFrom::Person,
+        compaction: None,
+    };
     let Queued::Done(queuing) = store.queue_prompt(&"s".into(), &prompt).unwrap() else { panic!("refused") };
     Said::Changed(queuing.reading.changed)
 }

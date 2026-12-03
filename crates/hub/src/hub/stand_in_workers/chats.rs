@@ -36,6 +36,14 @@ impl Asked {
         })
     }
 
+    pub(in super::super) fn compactions_given(&self, session: &SessionId) -> Vec<Seq> {
+        self.requests(|request| {
+            let WorkerRequest::AgentControl(asked) = request else { return None };
+            let Control::Compact { asked: seq, .. } = asked.control else { return None };
+            (asked.session_id == *session).then_some(seq)
+        })
+    }
+
     pub(in super::super) fn launches(&self, session: &SessionId) -> Vec<AgentSpec> {
         self.requests(|request| {
             let WorkerRequest::AgentStart(spec) = request else { return None };
@@ -97,7 +105,7 @@ pub(in super::super) async fn a_turn(
     spec
 }
 
-fn opened(start: &Start) -> EventBody {
+pub(in super::super) fn opened(start: &Start) -> EventBody {
     let conversation = match start {
         Start::New { conversation: Some(conversation) } | Start::Resume { conversation } => conversation.clone(),
         Start::New { conversation: None } | Start::Fork { .. } | Start::Import { .. } => {

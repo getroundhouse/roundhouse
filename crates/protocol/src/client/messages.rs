@@ -97,6 +97,7 @@ pub enum ClientResponse {
     Compactions(log::Compactions),
     Found(Found),
     PromptRecorded(agent::PromptRecorded),
+    PromptSent(agent::PromptSent),
     Attachment(Attachment),
     AttachmentData(attachments::AttachmentData),
     Account(Account),

@@ -251,7 +251,7 @@ impl LiveSession {
         let events = hub.blocking(read).await?;
         match events.into_iter().find(|event| event.seq == seq).map(|event| event.body) {
             Some(EventBody::UserPrompt { prompt, .. }) => Ok(Asking::Prompt(prompt)),
-            Some(EventBody::CompactionAsked { keeping }) => Ok(Asking::Compact { keeping }),
+            Some(EventBody::CompactionAsked { keeping, .. }) => Ok(Asking::Compact { keeping }),
             _ => Err(ApiError::new(
                 protocol::client::ErrorCode::Internal,
                 format!("event {seq} isn't something the agent is asked"),

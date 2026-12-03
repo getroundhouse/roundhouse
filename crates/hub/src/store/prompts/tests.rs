@@ -36,7 +36,10 @@ fn a_compaction_asked_for_waits_on_the_record_too() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
 
-    assert_eq!(append(&store, &EventBody::CompactionAsked { keeping: None }), Some(vec![Seq::new(1)]));
+    assert_eq!(
+        append(&store, &EventBody::CompactionAsked { client_msg_id: None, keeping: None }),
+        Some(vec![Seq::new(1)])
+    );
     assert_eq!(store.untaken_prompts().unwrap(), [(SessionId::from("s"), vec![Seq::new(1)])]);
     assert_eq!(append(&store, &EventBody::PromptTaken { prompt: Seq::new(1) }), Some(Vec::new()));
 }

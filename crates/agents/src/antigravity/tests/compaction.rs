@@ -52,8 +52,10 @@ async fn collect_until_idle(h: &mut Harness) -> (Vec<EventBody>, Vec<Value>, usi
 }
 
 fn check_laws(asked: Seq, agent_events: &[EventBody]) {
-    let mut log =
-        vec![SessionEvent { run: None, ..fixtures::event(asked, EventBody::CompactionAsked { keeping: None }) }];
+    let mut log = vec![SessionEvent {
+        run: None,
+        ..fixtures::event(asked, EventBody::CompactionAsked { client_msg_id: None, keeping: None })
+    }];
     for (idx, body) in agent_events.iter().enumerate() {
         let seq = Seq::new(asked.get() + 1 + u64::try_from(idx).unwrap());
         log.push(SessionEvent { run: Some(RUN), ..fixtures::event(seq, body.clone()) });
@@ -341,7 +343,8 @@ async fn real_agy_compact_obeys_laws_and_summarizes_context() {
     agent.prompt(p1, &Prompt::new("Remember ALPHA-99")).await.unwrap();
     record_until(&mut rx, &mut events, &mut next_seq, is_idle).await;
 
-    let c1 = push_event(&mut events, &mut next_seq, None, EventBody::CompactionAsked { keeping: None });
+    let c1 =
+        push_event(&mut events, &mut next_seq, None, EventBody::CompactionAsked { client_msg_id: None, keeping: None });
     agent.compact(c1, None).await.unwrap();
     record_until(&mut rx, &mut events, &mut next_seq, is_idle).await;
 

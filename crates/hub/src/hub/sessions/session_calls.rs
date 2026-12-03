@@ -1,11 +1,12 @@
 use super::super::Hub;
 use crate::error::internal;
 use crate::hub::SessionKey;
-use crate::session::{Command, LiveSession, ReadingOn};
+use crate::session::{Command, LiveSession, ReadingOn, Unready};
 use crate::store::{Places, Reading, Store, StoreError};
 use protocol::capability::approvals::Decision;
 use protocol::capability::settings::Settings;
 use protocol::capability::setup::ServerName;
+use protocol::client::agent::PromptSent;
 use protocol::client::listed::SessionRecords;
 use protocol::client::log::ReadLimit;
 use protocol::client::{ApiError, ErrorCode, HubNotice, log};
@@ -172,6 +173,7 @@ impl Hub {
         Ok(SessionRecords { observations, ..records? })
     }
 
+    /// Goes at client protocol 8: clients of protocol 6 from before `session_send` send it.
     pub(crate) async fn session_prompt(
         self: &Arc<Self>,
         id: SessionId,
@@ -179,11 +181,26 @@ impl Hub {
         prompt: Prompt<AttachmentId>,
         device: Option<ClientDevice>,
     ) -> Result<(Seq, bool), ApiError> {
+        let sent = self.session_send(id, client_msg_id, prompt, device, Unready::AsAPrompt).await?;
+        let PromptSent::Recorded { seq, duplicate } = sent else {
+            return Err(internal("a prompt sent with session_prompt wasn't recorded"));
+        };
+        Ok((seq, duplicate))
+    }
+
+    pub(crate) async fn session_send(
+        self: &Arc<Self>,
+        id: SessionId,
+        client_msg_id: Option<ClientMessageId>,
+        prompt: Prompt<AttachmentId>,
+        device: Option<ClientDevice>,
+        unready: Unready,
+    ) -> Result<PromptSent, ApiError> {
         prompt.check()?;
         let session = self.live_session(&id).await?;
-        let (reply, recorded) = oneshot::channel();
-        session.command(Command::Prompt { client_msg_id, prompt, device, reply }).await?;
-        recorded.await.map_err(|_| internal("the session has stopped"))?
+        let (reply, sent) = oneshot::channel();
+        session.command(Command::Prompt { client_msg_id, prompt, device, unready, reply }).await?;
+        sent.await.map_err(|_| internal("the session has stopped"))?
     }
 
     pub(crate) async fn session_decide(
@@ -310,12 +327,13 @@ impl Hub {
     pub(crate) async fn session_compact(
         self: &Arc<Self>,
         id: SessionId,
+        client_msg_id: Option<ClientMessageId>,
         keeping: Option<String>,
     ) -> Result<(), ApiError> {
         let session = self.live_session(&id).await?;
         self.compacts(session.agent())?;
         let (reply, done) = oneshot::channel();
-        session.command(Command::Compact { keeping, reply }).await?;
+        session.command(Command::Compact { client_msg_id, keeping, reply }).await?;
         done.await.map_err(|_| internal("the session has stopped"))?
     }
 

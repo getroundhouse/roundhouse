@@ -75,24 +75,6 @@ async fn the_feed_tells_of_a_prompt_sent_while_the_agent_works_until_the_agent_t
 }
 
 #[tokio::test]
-async fn compacting_before_any_conversation_or_while_the_agent_is_on_a_turn_is_refused_and_recorded_nowhere() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (_, chat) = a_chat(&hub).await;
-
-    let before_any = hub.session_compact(chat.id.clone(), None).await.map_err(|e| e.code);
-    let (working, _) = hub.session_prompt(chat.id.clone(), None, Prompt::new("work"), None).await.unwrap();
-    given(&asked, &chat.id, working).await;
-    the_agent_says(&hub, &asked, &chat.id, [EventBody::PromptTaken { prompt: working }]).await;
-    let on_a_turn = hub.session_compact(chat.id.clone(), None).await.map_err(|e| e.code);
-
-    assert_eq!(before_any.err(), Some(ErrorCode::Conflict));
-    assert_eq!(on_a_turn.err(), Some(ErrorCode::Conflict));
-    let asked_to = log(&hub, &chat.id).iter().any(|e| matches!(e.body, EventBody::CompactionAsked { .. }));
-    assert!(!asked_to, "a refused compaction was recorded");
-}
-
-#[tokio::test]
 async fn stopping_a_chat_with_nothing_running_is_harmless() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());

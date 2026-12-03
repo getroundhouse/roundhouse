@@ -1,10 +1,11 @@
 //! A client of version 5 takes a copy at no revision for one older than any it holds, so a hub that sent one would
 //! leave it showing what it held. Every frame a test's [`super::Connection`] reads goes through [`checked`].
 
+use protocol::client::agent::PromptSent;
 use protocol::client::listed::Listed;
 use protocol::client::tool_server_saves::ToolServerSaved;
 use protocol::client::{ClientResponse, HubFrame, HubNotice, ObservationNotice, RecordNotice, ReplyOutcome};
-use protocol::model::{Observation, Record, Records, Rev};
+use protocol::model::{Observation, Record, Records, Rev, Session};
 
 pub(super) fn checked(frame: HubFrame) -> HubFrame {
     let unrevised: Vec<String> =
@@ -109,6 +110,7 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         C::Comment(comment) => vec![Record::Comment(comment.clone())],
         C::Comments(comments) => comments.comments.iter().cloned().map(Record::Comment).collect(),
         C::Session(session) => vec![Record::Session(session.clone())],
+        C::PromptSent(PromptSent::Queued { session }) => vec![Record::Session(Session::clone(session))],
         C::Sessions(sessions) => sessions.sessions.iter().cloned().map(Record::Session).collect(),
         C::Proposal(proposal) => vec![Record::Proposal(proposal.clone())],
         C::Account(account) => vec![Record::Account(account.clone())],
@@ -146,6 +148,7 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::Compactions(_)
         | C::Found(_)
         | C::PromptRecorded(_)
+        | C::PromptSent(PromptSent::Recorded { .. } | PromptSent::Unknown)
         | C::Attachment(_)
         | C::AttachmentData(_)
         | C::GhLogin(_)

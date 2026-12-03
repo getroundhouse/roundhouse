@@ -28,6 +28,7 @@ fn a_version_stays_as_it_was_while_the_log_goes_on() {
         client_msg_id: "m1".into(),
         prompt: Prompt::new("next"),
         from: PromptFrom::Person,
+        compaction: None,
     });
 
     assert!(before.pending().is_empty(), "the version read before stays as it was");

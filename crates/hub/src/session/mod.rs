@@ -41,7 +41,7 @@ mod tests;
 mod waits;
 
 pub(crate) use chat_settings::ChatSettings;
-pub(crate) use messages::{Command, Item};
+pub(crate) use messages::{Command, Item, Unready};
 pub(crate) use progress::Progress;
 pub(crate) use reading_out::ReadingOn;
 pub(crate) use starting::Starting;

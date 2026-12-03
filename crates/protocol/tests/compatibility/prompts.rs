@@ -5,7 +5,7 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::client::{ClientFrame, ClientRequest, agent, queue::SessionQueue};
 use protocol::event::EventBody;
 use protocol::frame;
-use protocol::model::{AttachmentId, Place, PromptLine, QueuedPrompt, RevisionNumber, Seq};
+use protocol::model::{AttachmentId, Place, PromptLine, QueuedCompaction, QueuedPrompt, RevisionNumber, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -79,20 +79,37 @@ fn a_queued_prompt_on_its_session_s_record_keeps_its_form() {
             client_msg_id: "m".into(),
             prompt: Prompt::carrying("why?", vec![log()]),
             from: PromptFrom::Person,
+            compaction: None,
         },
     );
 
     let bare = json!({"client_msg_id": "m", "text": "go"});
     keeps_its_json_form(
         &bare,
-        &QueuedPrompt { client_msg_id: "m".into(), prompt: Prompt::new("go"), from: PromptFrom::Person },
+        &QueuedPrompt {
+            client_msg_id: "m".into(),
+            prompt: Prompt::new("go"),
+            from: PromptFrom::Person,
+            compaction: None,
+        },
     );
 
     let answering = json!({"client_msg_id": "m", "text": "I chose B", "from": {"from": "proposal_response", "proposal": "p", "revision": 1}});
     let from = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
     keeps_its_json_form(
         &answering,
-        &QueuedPrompt { client_msg_id: "m".into(), prompt: Prompt::new("I chose B"), from },
+        &QueuedPrompt { client_msg_id: "m".into(), prompt: Prompt::new("I chose B"), from, compaction: None },
+    );
+
+    let compacting = json!({"client_msg_id": "m", "text": "/compact The API", "compaction": {"keeping": "The API"}});
+    keeps_its_json_form(
+        &compacting,
+        &QueuedPrompt {
+            client_msg_id: "m".into(),
+            prompt: Prompt::new("/compact The API"),
+            from: PromptFrom::Person,
+            compaction: Some(QueuedCompaction { keeping: Some("The API".into()) }),
+        },
     );
 }
 

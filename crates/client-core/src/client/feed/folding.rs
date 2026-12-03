@@ -1,5 +1,6 @@
 use parking_lot::Mutex;
 use protocol::client::ClientResponse;
+use protocol::client::agent::PromptSent;
 use protocol::client::tool_server_saves::ToolServerSaved;
 use protocol::model::Record;
 
@@ -52,6 +53,7 @@ fn carried(response: &ClientResponse) -> Vec<Record> {
         ClientResponse::Workspace(workspace) => vec![Record::Workspace(workspace.clone())],
         ClientResponse::Comment(comment) => vec![Record::Comment(comment.clone())],
         ClientResponse::Session(session) => vec![Record::Session(session.clone())],
+        ClientResponse::PromptSent(PromptSent::Queued { session }) => vec![Record::Session((**session).clone())],
         ClientResponse::Account(account) => vec![Record::Account(account.clone())],
         ClientResponse::GithubAccount(account) => vec![Record::GithubAccount(account.clone())],
         ClientResponse::GithubSignIn(sign_in) => vec![Record::GithubSignIn(sign_in.clone())],
@@ -92,6 +94,7 @@ fn carried(response: &ClientResponse) -> Vec<Record> {
         | ClientResponse::Compactions(_)
         | ClientResponse::Found(_)
         | ClientResponse::PromptRecorded(_)
+        | ClientResponse::PromptSent(PromptSent::Recorded { .. } | PromptSent::Unknown)
         | ClientResponse::Attachment(_)
         | ClientResponse::AttachmentData(_)
         | ClientResponse::GithubAppManifest(_)

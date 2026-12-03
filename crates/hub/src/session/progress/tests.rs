@@ -180,7 +180,10 @@ fn a_turn_whose_prompt_the_hub_dropped_before_the_agent_said_anything_never_star
     let said = |by, body| vec![(by, body), (Origin::Hub, dropped())];
 
     assert_eq!(after(idle, &prompt, alone(), true), never_started);
-    assert_eq!(after(idle, &EventBody::CompactionAsked { keeping: None }, alone(), true), never_started);
+    assert_eq!(
+        after(idle, &EventBody::CompactionAsked { client_msg_id: None, keeping: None }, alone(), true),
+        never_started
+    );
     let started =
         EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities: None };
     assert_eq!(after(idle, &prompt, said(current(1), started), true), never_started, "its start isn't of the turn");

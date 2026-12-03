@@ -172,7 +172,7 @@ impl Store {
         )?;
         let proposal = proposal_on(&tx, id)?;
         let from = PromptFrom::ProposalResponse { proposal: id.clone(), revision: answer.revision };
-        let prompt = QueuedPrompt { client_msg_id: answer.message, prompt: told, from };
+        let prompt = QueuedPrompt { client_msg_id: answer.message, prompt: told, from, compaction: None };
         let queued = queue_on(&tx, &proposal.session_id, &prompt)?;
         tx.commit()?;
         Ok(Answering::Kept { proposal, queued })

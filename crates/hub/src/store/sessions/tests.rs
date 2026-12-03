@@ -134,7 +134,12 @@ fn a_session_anything_has_been_sent_in_is_kept() {
         store.append(&"s".into(), None, &notice("x"), None, None, None).unwrap();
     });
     kept_once("a queued prompt", |store| {
-        let later = QueuedPrompt { client_msg_id: "m".into(), prompt: Prompt::new("later"), from: PromptFrom::Person };
+        let later = QueuedPrompt {
+            client_msg_id: "m".into(),
+            prompt: Prompt::new("later"),
+            from: PromptFrom::Person,
+            compaction: None,
+        };
         store.queue_prompt(&"s".into(), &later).unwrap();
     });
 }

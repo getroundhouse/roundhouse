@@ -1,4 +1,5 @@
-//! The queue: prompts waiting for the agent to finish, each sent as a turn of its own.
+//! The queue: prompts waiting for the agent to finish, each sent as a turn of its own, and compactions asked for while
+//! it worked.
 //!
 //! The first is sent once the agent is idle and has taken every prompt it was sent, since one sent before then would
 //! fold into the turn it's about to start. It's held once the person stops a turn, and once the agent goes away
@@ -12,4 +13,4 @@ pub(super) mod tests;
 
 mod delivery;
 
-pub(super) use delivery::QueueWatch;
+pub(super) use delivery::{IfOneIsQueued, QueueWatch};

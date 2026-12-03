@@ -67,6 +67,7 @@ pub enum ClientRequest {
     SessionReadPlaces(log::SessionReadPlaces),
     Subscribe(subscriptions::Subscribe),
     SessionPrompt(agent::SessionPrompt),
+    SessionSend(agent::SessionSend),
     AttachmentAdd(attachments::AttachmentAdd),
     AttachmentRead(attachments::AttachmentRead),
     AttachmentReadRange(attachments::AttachmentReadRange),

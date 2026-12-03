@@ -1,3 +1,4 @@
+use super::super::commands::{Asked, Unable, read_as_compaction};
 use super::super::conversation::{Sending, has_the_conversation};
 use super::super::{Command, LiveSession, LiveState};
 use crate::hub::Hub;
@@ -12,6 +13,14 @@ use tokio::sync::oneshot;
 use tracing::{error, warn};
 
 type Delivery = Seq;
+
+/// What becomes of a compaction to queue when one is queued already.
+pub(in super::super) enum IfOneIsQueued {
+    /// As a typed one is, since what each says to keep may differ.
+    QueueAnother,
+    /// As `Compact` is, since a second would compact what the first just did.
+    Leave,
+}
 
 #[derive(Debug, Default)]
 pub(in super::super) struct QueueWatch {
@@ -77,15 +86,22 @@ impl QueueWatch {
 
 impl LiveSession {
     /// Each of its files has to be one of the session's. One said out loud has to come from the device that has the
-    /// conversation.
+    /// conversation. A `/compact` is refused before the agent has had a turn, since there's nothing to compact.
     pub(crate) async fn queue(
         &self,
         client_msg_id: ClientMessageId,
         prompt: Prompt<AttachmentId>,
         device: Option<&ClientDevice>,
     ) -> Result<Session, ApiError> {
-        let refused =
-            if prompt.spoken { has_the_conversation(&self.state.lock().interaction, device).err() } else { None };
+        let compaction =
+            read_as_compaction(&prompt, &PromptFrom::Person, self.compaction_claims(&*self.hub()?).as_ref());
+        let refused = if prompt.spoken {
+            has_the_conversation(&self.state.lock().interaction, device).err()
+        } else if compaction.is_some() && self.unable_to_compact() == Some(Unable::NothingYet) {
+            Some(Unable::NothingYet.error())
+        } else {
+            None
+        };
         if let Some(refusal) = refused {
             // Queued or sent already under its ID, so this is a retry, which gets what the first one got.
             let (id, retried) = (self.id.clone(), client_msg_id.clone());
@@ -98,12 +114,29 @@ impl LiveSession {
             .queue_with(move |store| {
                 let files = store.attachments(&id, &prompt.files)?;
                 let prompt = prompt.with_files(files);
-                let queued =
-                    store.queue_prompt(&id, &QueuedPrompt { client_msg_id, prompt, from: PromptFrom::Person })?;
-                Ok(((), queued.queuing()))
+                let prompt = QueuedPrompt { client_msg_id, prompt, from: PromptFrom::Person, compaction };
+                Ok(((), store.queue_prompt(&id, &prompt)?.queuing()))
             })
             .await?;
         queued.ok_or_else(|| ApiError::new(ErrorCode::Conflict, "that prompt has already been sent"))
+    }
+
+    pub(in super::super) async fn queue_compaction(
+        &self,
+        prompt: QueuedPrompt,
+        if_one_is_queued: IfOneIsQueued,
+    ) -> Result<Session, ApiError> {
+        let id = self.id.clone();
+        let ((), queued) = self
+            .queue_with(move |store| {
+                let queued = match if_one_is_queued {
+                    IfOneIsQueued::QueueAnother => store.queue_prompt(&id, &prompt)?,
+                    IfOneIsQueued::Leave => store.queue_unless_compacting(&id, &prompt)?,
+                };
+                Ok(((), queued.queuing()))
+            })
+            .await?;
+        queued.ok_or_else(|| ApiError::new(ErrorCode::Conflict, "that compaction has already been asked for"))
     }
 
     /// `write` keeps it in the store with whatever else it writes, such as the answer to a proposal. Returns what
@@ -141,10 +174,11 @@ impl LiveSession {
         text: String,
     ) -> Result<Session, ApiError> {
         let hub = self.hub()?;
-        let id = self.id.clone();
+        let (id, claims) = (self.id.clone(), self.compaction_claims(&hub));
+        let read = move |queued: &QueuedPrompt| read_as_compaction(&queued.prompt, &queued.from, claims.as_ref());
         let changed = {
             let _not_while_sending = self.queue_lock.lock().await;
-            hub.blocking(move |store| store.change_queued(&id, &client_msg_id, &text)).await?
+            hub.blocking(move |store| store.change_queued(&id, &client_msg_id, &text, read)).await?
         };
         match changed {
             Changed::Done(reading) => Ok(self.changed_queue(*reading)),
@@ -269,13 +303,29 @@ impl LiveSession {
     }
 
     /// The caller holds `queue_lock`, so a change can't land between reading the prompt and recording it, and be lost.
-    /// Returns nothing if the prompt was recorded already.
+    /// Returns nothing if the prompt was recorded already. A compaction is refused while the agent is on a turn, and
+    /// stays queued. One with nothing to compact, since the agent never opened a conversation, is taken out, so the
+    /// queue goes on past it.
     pub(super) async fn send_from_queue(
         &self,
         hub: &Arc<Hub>,
         prompt: QueuedPrompt,
     ) -> Result<Option<Delivery>, ApiError> {
-        let QueuedPrompt { client_msg_id, prompt, from } = prompt;
+        let QueuedPrompt { client_msg_id, prompt, from, compaction } = prompt;
+        if let Some(compaction) = compaction {
+            return match self.ask_to_compact(hub, Some(client_msg_id.clone()), &compaction).await? {
+                Asked::Recorded { seq, duplicate } => Ok((!duplicate).then_some(seq)),
+                Asked::Unable(Unable::Busy) => Err(Unable::Busy.error()),
+                Asked::Unable(Unable::NothingYet) => {
+                    let id = self.id.clone();
+                    let Unqueued { reading, .. } =
+                        hub.blocking(move |store| store.unqueue_prompt(&id, &client_msg_id)).await?;
+                    self.changed_queue(reading);
+                    self.wake_queue();
+                    Ok(None)
+                }
+            };
+        }
         let (seq, prompt) = self.record_carrying(hub, Some(client_msg_id), prompt, from, Sending::Queued).await?;
         Ok(prompt.map(|_| seq))
     }

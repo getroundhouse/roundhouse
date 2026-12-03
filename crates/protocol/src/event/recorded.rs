@@ -242,6 +242,9 @@ pub enum EventBody {
     /// The hub records it only while the agent isn't on a turn, and the agent takes or drops it as it does a prompt,
     /// with `PromptTaken` or `PromptDropped` naming it.
     CompactionAsked {
+        /// `None` for one asked for with `session_compact` from a client that sent no ID.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        client_msg_id: Option<ClientMessageId>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         keeping: Option<String>,
     },

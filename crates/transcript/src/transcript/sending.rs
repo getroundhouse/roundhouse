@@ -71,7 +71,7 @@ impl Transcript {
     /// Otherwise a refusal is a [`TranscriptEvent::Error`].
     pub fn compact(&mut self, keeping: Option<String>, typed: Option<String>, cx: &mut Context<Self>) {
         let id = self.session_id.clone();
-        let asking = self.hub.ask(SessionCompact { id, keeping });
+        let asking = self.hub.ask(SessionCompact { id, client_msg_id: Some(client_core::new_message_id()), keeping });
         cx.spawn(async move |this, cx| {
             let Err(e) = asking.recv().await else { return };
             let message = client_core::refusals::couldnt("compact", &e);

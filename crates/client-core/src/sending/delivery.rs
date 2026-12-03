@@ -21,6 +21,7 @@ impl Written {
             client_msg_id: self.client_msg_id.clone(),
             prompt: self.prompt.carrying_too(files),
             from: PromptFrom::Person,
+            compaction: None,
         }
     }
 }

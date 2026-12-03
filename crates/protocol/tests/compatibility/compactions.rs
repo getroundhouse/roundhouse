@@ -6,6 +6,7 @@ use protocol::tail::{Compacting, Tail};
 #[test]
 fn a_compaction_and_what_asked_for_it_keep_their_form_and_the_kinds_they_re_stored_under() {
     let asked: &[u8] = br#"{"type":"compaction_asked","keeping":"The API design"}"#;
+    let sent_as: &[u8] = br#"{"type":"compaction_asked","client_msg_id":"m"}"#;
     let compacting: &[u8] = br#"{"type":"agent_compacting","written_chars":8463}"#;
     let compacted: &[u8] = br#"{"type":"agent_compacted","asked":7,"keeping":"The API design","outcome":{"result":"compacted","by":"asked","before_tokens":75284,"after_tokens":15050,"took_ms":31747,"summary":"1. What was asked"}}"#;
     let read = |body: &[u8]| -> EventBody { serde_json::from_slice(body).unwrap() };
@@ -17,14 +18,15 @@ fn a_compaction_and_what_asked_for_it_keep_their_form_and_the_kinds_they_re_stor
         took_ms: Some(31_747),
         summary: Some("1. What was asked".into()),
     };
-    assert_eq!(read(asked), EventBody::CompactionAsked { keeping: Some("The API design".into()) });
+    assert_eq!(read(asked), EventBody::CompactionAsked { client_msg_id: None, keeping: Some("The API design".into()) });
     assert_eq!(read(compacting), EventBody::AgentCompacting { written_chars: Some(8_463) });
     assert_eq!(
         read(compacted),
         EventBody::AgentCompacted { asked: Some(Seq::new(7)), keeping: Some("The API design".into()), outcome }
     );
-    for (body, kind) in [(asked, "compaction_asked"), (compacting, "agent_compacting"), (compacted, "agent_compacted")]
-    {
+    assert_eq!(read(sent_as), EventBody::CompactionAsked { client_msg_id: Some("m".into()), keeping: None });
+    let forms = [(asked, "compaction_asked"), (sent_as, "compaction_asked"), (compacting, "agent_compacting")];
+    for (body, kind) in forms.into_iter().chain([(compacted, "agent_compacted")]) {
         assert_eq!(read(body).kind(), kind);
         assert_eq!(serde_json::to_vec(&read(body)).unwrap(), body, "{kind} keeps its form");
     }
