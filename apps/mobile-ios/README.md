@@ -23,7 +23,7 @@ It needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen), the iOS targe
 TEAM_ID=<team> BUNDLE_ID=<id> DEVICE=<udid> cargo run -p iphone -- install
 ```
 
-`TEAM_ID` is the Apple Developer team that signs it, `BUNDLE_ID` the app's identifier in that team, and `DEVICE` the phone's identifier from `xcrun devicectl list devices`. Each can be an option instead, such as `--team-id`. None of them are kept in the repo, since the product's name, domains and accounts are kept privately. It builds the binary in release, has Xcode sign it, and installs and opens it. Xcode manages the signing, so the first build can register the phone and the identifier in that team's account. A locked phone gets the app but doesn't open it. An iPad installs the same way, by its own identifier.
+`TEAM_ID` is the Apple Developer team that signs it, `BUNDLE_ID` the app's identifier in that team, and `DEVICE` the phone's identifier from `xcrun devicectl list devices`. Each can be an option instead, such as `--team-id`. The script has no default for any of them, since the product's name, domains and accounts are kept privately. It builds the binary in release, has Xcode sign it, and installs and opens it. Xcode manages the signing, so the first build can register the phone and the identifier in that team's account. A locked phone gets the app but doesn't open it. An iPad installs the same way, by its own identifier.
 
 It builds in release because the first layout of a debug build overflows the 1 MB stack iOS gives the main thread. `--debug` builds one anyway, and `--no-install` stops once it's signed.
 

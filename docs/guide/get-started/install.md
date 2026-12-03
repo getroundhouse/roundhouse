@@ -54,19 +54,25 @@ What differs from the Mac:
 
 ## A hub on a machine of its own
 
-A Mac or a Linux machine with no app on it, such as a server, can run a hub that starts at boot, with nobody logged in, for the app on your other machines to [connect to](../guides/connect-another-hub.md). Download the hub for a [Mac](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-macos-arm64-hub.tar.gz), or for Linux on [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-amd64-hub.tar.gz) or [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-arm64-hub.tar.gz), unpack it, and install it:
+A Mac or a Linux machine with no app on it, such as a server, can run a hub that starts at boot, with nobody logged in, for the app on your other machines to [connect to](../guides/connect-another-hub.md). On that machine, run:
 
 ```sh
-mkdir roundhouse-hub
-tar -xzf Roundhouse-macos-arm64-hub.tar.gz -C roundhouse-hub
-sudo roundhouse-hub/roundhouse hub install
+curl -fsSL https://getroundhouse.dev/hub/install.sh | sh
 ```
 
-The hub runs as you, with your files and credentials for its agents. To run it as someone else, such as an account kept for agents, add `--user <name>`. Installing puts `roundhouse` on the PATH for every user of the machine, so the download can go once it's done.
+It downloads the newest hub for the machine, checks that Roundhouse released it, and installs it, which takes an administrator, so `sudo` asks for your password. The machine is a Mac with Apple silicon, or Linux on amd64 or ARM64 with OpenSSL 3, which the check uses, as Ubuntu 22.04 and later have.
 
-It ends by showing a pairing link, with its QR code, and waits for a device: scan the code on a phone, or paste the link into another desktop's hub switcher. To pair later, press `Ctrl-C`, and run `roundhouse device pair` as the hub's user. It looks for a newer release every 10 minutes, and the app on a device connected to it shows a card when it has found one, whose `Update hub` [updates it](../reference/updates.md#a-hub-on-a-machine-of-its-own). Agents at work keep going. On its machine, `roundhouse hub update`, run as its user, does the same. Installing a newer download the same way updates it too. [The command line](../reference/command-line.md#the-hub) says what else `roundhouse hub` does.
+The hub runs as you, with your files and credentials for its agents. To run it as someone else, such as an account kept for agents, name them:
 
-On a Mac, the download holds the hub's program as `Roundhouse Hub.app`, beside `roundhouse`, which installs it. It isn't an app to open.
+```sh
+curl -fsSL https://getroundhouse.dev/hub/install.sh | sh -s -- --user agent
+```
+
+Installing puts `roundhouse` on the PATH for every user of the machine.
+
+It ends by showing a pairing link, with its QR code, and waits for a device: scan the code on a phone, or paste the link into another desktop's hub switcher. To pair later, press `Ctrl-C`, and run `roundhouse device pair` as the hub's user. It looks for a newer release every 10 minutes, and the app on a device connected to it shows a card when it has found one, whose `Update hub` [updates it](../reference/updates.md#a-hub-on-a-machine-of-its-own). Agents at work keep going. On its machine, `roundhouse hub update`, run as its user, does the same, and so does running the line above again. [The command line](../reference/command-line.md#the-hub) says what else `roundhouse hub` does.
+
+To install it without the script, download the hub for a [Mac](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-macos-arm64-hub.tar.gz), or for Linux on [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-amd64-hub.tar.gz) or [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-arm64-hub.tar.gz), unpack it, and run `sudo ./roundhouse hub install` where you unpacked it. On a Mac, the download holds the hub's program as `Roundhouse Hub.app`, beside `roundhouse`, which installs it. It isn't an app to open.
 
 The app on that machine, opened as the hub's user, uses the service's hub, with its workspaces and chats, and never starts one of its own. If someone stops the hub, the app says it's stopped, in a strip along the top of the window, and on a Mac its **Start** there, Start the hub in the hub switcher's menu, or Start Hub in its item in the menu bar, starts the service again.
 
