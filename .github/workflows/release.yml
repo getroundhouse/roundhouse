@@ -150,8 +150,8 @@ jobs:
       S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
       S3_REGION: ${{ vars.RELEASES_REGION }}
       NOTARY_PROFILE: roundhouse
-      # How many of the newest releases the feed and the bucket keep, besides the last before each break in the worker
-      # protocol.
+      # How many of the newest releases the feed keeps, with their packages in the bucket, besides the last before each
+      # break in the worker protocol. A hub's archive stays in the bucket whatever this is.
       KEEP: "10"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -268,10 +268,13 @@ jobs:
             --worker-versions "$RUNNER_TEMP/binaries/worker-versions.json" --work "$PACKAGE")"
           # The older channel's feed too, for an app or a hub still looking there, as TAKES_OVER in publish.py says.
           older="$(tools/package/publish.py bridge --version "$VERSION" --work "$PACKAGE")"
+          # The record of the hub's archive too, which a hub reads once the feed has stopped listing its release.
+          record="$(tools/package/publish.py record --version "$VERSION" --work "$PACKAGE")"
           trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
           (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
           # Against the app's key too, since apps refuse any other.
           tools/package/feed-signature.sh sign "$feed" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
+          tools/package/feed-signature.sh sign "$record" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
           if [ -n "$older" ]; then
             tools/package/feed-signature.sh sign "$older" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
           fi
@@ -722,9 +725,11 @@ jobs:
         run: |
           feed="$(tools/package/publish.py --channel "$CHANNEL" merge --version "$VERSION" --keep "$KEEP" \
             --worker-versions "$RUNNER_TEMP/binaries/worker-versions.json" --work "$PACKAGE")"
+          record="$(tools/package/publish.py --channel "$CHANNEL" record --version "$VERSION" --work "$PACKAGE")"
           trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
           (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
           tools/package/feed-signature.sh sign "$feed" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
+          tools/package/feed-signature.sh sign "$record" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
       - name: Publish
         if: steps.feed.outputs.state == 'new'
         env:

@@ -59,6 +59,11 @@ def hub_name(version: str) -> str:
     return f"Roundhouse-{version}-{publish.CHANNEL}-hub.tar.gz"
 
 
+def record_name(version: str) -> str:
+    """Where the record of a release's hub archive is published."""
+    return publish.record_name(hub_name(version))
+
+
 def publishes_hubs() -> bool:
     return publish.CHANNEL in publish.HUBS
 
@@ -176,8 +181,13 @@ class Bucket(unittest.TestCase):
             (releases / hub_name(version)).write_bytes(f"hub {version} of run {self.runs}".encode())
         feed.write_text(json.dumps({"Assets": assets + made}))
 
-    def sign(self, work: Path) -> None:
+    def sign(self, work: Path, version: str) -> None:
+        """What the release job signs for `version`: the feed, and the record of its hub's archive on a channel that
+        publishes one."""
         self.sign_file(work / "feed" / publish.FEED)
+        record = publish.record(version, work)
+        if record is not None:
+            self.sign_file(record)
 
     def sign_file(self, feed: Path) -> None:
         subprocess.run([str(HERE / "feed-signature.sh"), "sign", str(feed), str(self.private), self.key], check=True,
@@ -193,7 +203,7 @@ class Bucket(unittest.TestCase):
             self.pack(work, version)
             self.assertEqual(publish.merge(version, keep, floors(speaks, updates_from), work),
                              work / "feed" / publish.FEED)
-            self.sign(work)
+            self.sign(work, version)
             older = publish.bridge(version, work)
             if older is not None:
                 self.sign_file(older)
@@ -249,20 +259,74 @@ class Publishing(Bucket):
         self.assertEqual((work / "releases" / publish.FEED).read_bytes(), self.store.get(publish.FEED))
         self.pack(work, "0.1.2")
         publish.merge("0.1.2", 10, floors(), work)
-        self.sign(work)
+        self.sign(work, "0.1.2")
         publish.upload(self.store, self.key, "0.1.2", work)
         self.assertEqual(self.published(), [("0.1.1", "Full"), ("0.1.2", "Delta"), ("0.1.2", "Full")])
         self.assert_packages_match()
 
-    def test_releases_past_the_newest_few_leave_the_feed_and_the_bucket(self) -> None:
+    def test_releases_past_the_newest_few_leave_the_feed_and_their_packages_the_bucket(self) -> None:
         for version in ("0.1.1", "0.1.2", "0.1.3"):
             self.release(version, keep=2)
 
         self.assertEqual(self.published(), [("0.1.2", "Delta"), ("0.1.2", "Full"), ("0.1.3", "Delta"),
                                             ("0.1.3", "Full")])
         self.assertFalse((self.bucket / package_name("0.1.1", "Full")).exists())
-        self.assertFalse((self.bucket / hub_name("0.1.1")).exists())
         self.assert_packages_match()
+
+    def test_a_hub_s_archive_and_its_record_stay_once_its_release_has_left_the_feed(self) -> None:
+        if not publishes_hubs():
+            self.skipTest("this channel publishes no hub archive")
+        first = self.release("0.1.1", keep=2)
+        for version in ("0.1.2", "0.1.3"):
+            self.release(version, keep=2)
+
+        self.assertNotIn(("0.1.1", "Full"), self.published())
+        self.assertEqual((self.bucket / hub_name("0.1.1")).read_bytes(),
+                         (first / "releases" / hub_name("0.1.1")).read_bytes())
+        record, signature = (self.store.get(record_name("0.1.1") + suffix) for suffix in ("", ".sig"))
+        self.assertTrue(publish.signed(record, signature, self.key))
+        self.assertEqual(json.loads(record)["SHA256"], publish.described(self.bucket / hub_name("0.1.1"))["SHA256"])
+
+    def test_a_hub_s_archive_is_published_with_a_signed_record_that_names_its_release(self) -> None:
+        self.release("0.1.1")
+        self.release("0.1.2")
+
+        if not publishes_hubs():
+            self.assertEqual(list(self.bucket.glob("*-hub.json*")), [])
+            return
+        for version in ("0.1.1", "0.1.2"):
+            record, signature = (self.store.get(record_name(version) + suffix) for suffix in ("", ".sig"))
+            self.assertTrue(publish.signed(record, signature, self.key), version)
+            self.assertEqual(json.loads(record), {"Version": version, **self.hub_of(version)})
+
+    def test_a_record_that_isnt_signed_or_says_another_release_is_refused_before_anything_goes_up(self) -> None:
+        if not publishes_hubs():
+            self.skipTest("this channel publishes no hub archive")
+        self.release("0.1.1")
+        work = self.work()
+        publish.prepare(self.store, self.key, "0.1.2", work)
+        self.pack(work, "0.1.2")
+        publish.merge("0.1.2", 10, floors(), work)
+        self.sign_file(work / "feed" / publish.FEED)
+        older = publish.bridge("0.1.2", work)
+        if older is not None:
+            self.sign_file(older)
+
+        for written in (False, True):
+            if written:
+                publish.record("0.1.2", work)
+            with self.assertRaisesRegex(Refused, "the record of 0.1.2's hub archive, isn't signed"):
+                publish.upload(self.store, self.key, "0.1.2", work)
+
+        record = work / "feed" / record_name("0.1.2")
+        record.write_text(json.dumps({**json.loads(record.read_bytes()), "Version": "0.1.1"}))
+        self.sign_file(record)
+        with self.assertRaisesRegex(Refused, "should say what the signed feed says of 0.1.2's hub archive"):
+            publish.upload(self.store, self.key, "0.1.2", work)
+
+        self.assertEqual(self.published(), [("0.1.1", "Full")])
+        self.assertFalse((self.bucket / package_name("0.1.2", "Full")).exists())
+        self.assertFalse((self.bucket / record_name("0.1.2")).exists())
 
     def test_a_release_s_full_package_lists_its_hub_s_archive_which_people_also_download(self) -> None:
         work = self.release("0.1.1")
@@ -288,7 +352,8 @@ class Publishing(Bucket):
 
         self.assertEqual(self.published(), [("0.1.3", "Delta"), ("0.1.3", "Full")])
         self.assertEqual(self.hub_of("0.1.3") is not None, publishes_hubs())
-        self.assertFalse((self.bucket / hub_name("0.1.2")).exists())
+        self.assertFalse((self.bucket / package_name("0.1.2", "Full")).exists())
+        self.assertEqual((self.bucket / hub_name("0.1.2")).exists(), publishes_hubs())
         self.assert_packages_match()
         self.assertEqual(publish.prepare(self.store, self.key, "0.1.3", self.work()), "published")
         publish.check(self.serve(), self.key, "0.1.3", work, wait=0)
@@ -306,7 +371,7 @@ class Publishing(Bucket):
 
         archive.write_bytes(b"hub")
         publish.merge("0.1.1", 10, floors(), work)
-        self.sign(work)
+        self.sign(work, "0.1.1")
         archive.write_bytes(b"changed")
         with self.assertRaisesRegex(Refused, "doesn't match the signed feed"):
             publish.upload(self.store, self.key, "0.1.1", work)
@@ -527,7 +592,7 @@ class Publishing(Bucket):
         changed = json.loads(merged)
         changed["Assets"][0]["SHA256"] = "0" * 64
         feed.write_text(json.dumps(changed))
-        self.sign(work)
+        self.sign(work, "0.1.2")
         with self.assertRaisesRegex(Refused, "change nothing else"):
             publish.upload(self.store, self.key, "0.1.2", work)
         self.assertEqual(self.published(), [("0.1.1", "Full")])
@@ -579,7 +644,7 @@ class Publishing(Bucket):
         publish.prepare(self.store, self.key, version, work)
         self.pack(work, version)
         publish.merge(version, 10, floors(), work)
-        self.sign(work)
+        self.sign(work, version)
         return work
 
     def test_an_app_on_the_older_channel_is_offered_the_newest_full_package_and_those_it_steps_to(self) -> None:
@@ -692,6 +757,12 @@ class Publishing(Bucket):
             (self.bucket / hub_name("0.1.2")).unlink()
             with self.assertRaisesRegex(Refused, f"{hub_name('0.1.2')} is missing"):
                 publish.check(url, self.key, "0.1.2", work, wait=0)
+
+            shutil.copyfile(work / "releases" / hub_name("0.1.2"), self.bucket / hub_name("0.1.2"))
+            (self.bucket / record_name("0.1.2")).unlink()
+            with self.assertRaisesRegex(Refused, "doesn't serve the record of the hub's archive this run published"):
+                publish.check(url, self.key, "0.1.2", work, attempts=2, wait=0)
+            shutil.copyfile(work / "feed" / record_name("0.1.2"), self.bucket / record_name("0.1.2"))
 
         _, other = make_key(self.dir)
         with self.assertRaisesRegex(Refused, "doesn't match the app's key"):
