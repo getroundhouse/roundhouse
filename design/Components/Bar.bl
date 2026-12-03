@@ -1,0 +1,10 @@
+bp:v1
+canvas:
+  backgroundEnabled: false
+  writer: 1
+---
+59daef4dd54634e0 al(v,g(24:$spacing.xl),pad(24:$spacing.xl)) p(0,0) s(1280,hug:87) f[(5ecbc33ea7e89dca,tok(color.surface.pane,#140F0C))] "Bar"
+  09162d32bcf45bca al(h,x(sb),y(c)) p(24,24) s(fill,hug:39) ext(1232,) f[] "Top"
+    34768d3dd07ab068 t("Bar",SF Pro Display,24,m,align(l),lh(1.625),ls(0.324px)) p(0,0) s(hug:36.1,hug:39) f[(228aca9e912cf138,tok(color.text,#EEE6E1))] $typography.PageTitle "Heading"
+    8af0797cc0f9e4e9 inst("Status Exploring",canvas(Board/Status)) mid(c7a5b4f8f8055dc1) p(1163.25,9.5) ext(68.75,20) "Status"
+bp:end

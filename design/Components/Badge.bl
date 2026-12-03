@@ -1,0 +1,10 @@
+bp:v1
+canvas:
+  backgroundEnabled: false
+  writer: 1
+---
+8e44690ffb6e9208 al(v,g(24:$spacing.xl),pad(24:$spacing.xl)) p(0,0) s(1280,hug:87) f[(91b2338ea6e2d4d9,tok(color.surface.pane,#140F0C))] "Badge"
+  bc65598f57a3fb47 al(h,x(sb),y(c)) p(24,24) s(fill,hug:39) ext(1232,) f[] "Top"
+    9fbb6e6aed3b6498 t("Badge",SF Pro Display,24,m,align(l),lh(1.625),ls(0.324px)) p(0,0) s(hug:68.75,hug:39) f[(02c07352961502f5,tok(color.text,#EEE6E1))] $typography.PageTitle "Heading"
+    de8e69cd1d4e6030 inst("Status Exploring",canvas(Board/Status)) mid(c7a5b4f8f8055dc1) p(1163.25,9.5) ext(68.75,20) "Status"
+bp:end

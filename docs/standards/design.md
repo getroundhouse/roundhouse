@@ -31,7 +31,6 @@ Each level is made only from the ones above it, and is settled before anything r
 
 - **A pattern is designed from every use of it at once.** The uses are gathered on one canvas first, from the gallery, so that they're redrawn as one set.
 - **Two agents don't change the same settled level at once.** Agents design different parts at the same time once what they share is settled, and the owner says who designs what.
-- **Every client is in one design,** with a section for each client's screens, as "Each client" in `docs/spec/look.md` says what they share.
 
 ## Where it lives
 
@@ -40,24 +39,22 @@ The design is a Brilliant project in `design/`. It's branched, reviewed and merg
 | Folder | What it holds |
 |---|---|
 | `Foundations/` | A canvas for each of the foundations' sections in `docs/spec/look.md`, such as `Colours` |
-| `Components/` | A canvas for each of `look`'s components, named as its type is, such as `Chip`, with no folders in it |
+| `Components/` | A canvas for each of `look`'s components, such as `Chip`, with a type drawn only inside one on its canvas, such as a menu's rows on `Menu`. No folders but `Assets/` and `Motion/` |
 | `Patterns/` | A canvas for each pattern, named for what it's for |
-| `Screens/<client>/<area>/` | A canvas for each screen, in a folder for its client, such as `Desktop`, and in one named as the file of `docs/spec/` that has the screen, such as `Chats`. Each of its states is a frame, named as its image in the gallery |
+| `Screens/<client>/<area>/` | A canvas for each screen, every client's in one design, in a folder for its client, such as `Desktop`, and in one named as the file of `docs/spec/` that has the screen, such as `Chats`. Each of its states is a frame, named as its image in the gallery |
 | `Board/` | The design's own parts, which `look` doesn't build, such as the status badge |
 | `Styles/` | The design system |
 
 - **A canvas holds one component, pattern or screen,** so that branches seldom change the same file.
 - **A canvas is placed and named before others use it.** A copy of a component names its master's canvas by path, so moving one rewrites every canvas with a copy of it, which conflicts with each branch that changed one of those.
-- **A film is in a `Motion/` folder beside the canvas it plays, and names that canvas by its path,** so that it's found with the part that moves.
-- **A film's states are frames on the canvas of the part that moves,** beside the part's own.
-- **The design system has a value for each reach,** as `look` has, in a mode of its own, `reach`, whose values are `desk` and `handheld`. A token that's different on a handheld has both, and one that's the same has one. A handheld's screen sets its frame to the handheld with `ds(, reach(handheld))`, and what's in it takes the handheld's values, copies of components too. Its canvas isn't switched as a whole, since Brilliant doesn't lay out again what's already on it.
+- **A film is in a `Motion/` folder beside the canvas it plays,** which it names by its path, and its states are frames there, beside the part's own.
+- **The design system has a value for each reach,** as `look` has, in a mode of its own, `reach`, whose values are `desk` and `handheld`. A token that's different on a handheld has both, and one that's the same has one. A handheld's screen sets its frame to the handheld, as `docs/reference/brilliant.md` says, and what's in it follows. Its canvas isn't switched as a whole, since Brilliant doesn't lay out again what's already on it.
 - **What's drawn and what's built have the same names.** A token is named as `look` names it, a component and its kinds, sizes and states as `look`'s types are, and a screen's frame as its image in the gallery. So each can be found from the other, and checked against it.
 - **A canvas draws with roles,** the `color.` tokens, and never with the palettes they're made from, since Brilliant makes steps of a palette that nobody chose. A test refuses one that doesn't.
 - **Text is in SF Pro Text, with the letter spacing that makes it as wide as the system font,** since Brilliant can't draw the system font by name.
 - **Content is made up,** as a fixture's is, since the repo is public.
-- **Thumbnails, caches and exports aren't committed.** Brilliant makes them again.
-- **No font file is committed.** Each machine installs its own.
-- **The project isn't published from Brilliant,** which would keep it synced with a copy in Brilliant's cloud, so that files could change outside git.
+- **Thumbnails, caches, exports and fonts aren't committed.** Brilliant makes them again, and each machine installs its own fonts.
+- **The project isn't published from Brilliant,** which would sync it with a copy in Brilliant's cloud that changes outside git.
 
 ## Deciding
 
@@ -98,7 +95,7 @@ Motion is shared between them. What moves, in what order, for how long and on wh
 
 ## Checking one against the other
 
-1. **Values.** A test holds every token in `design/` but the font's to `look`'s value of the same name, at each reach, as the spec's tables are held.
+1. **Values.** A test holds every token in `design/` but the font's to `look`'s value of the same name, at each reach, as the spec's tables are held. A value only one component has is a token named for it first, such as `dialog.width.Regular`, held the same way, and a foundation once a second component uses it.
 2. **Pictures.** The PR that builds a part shows the gallery's picture beside the design's. The agent fixes what differs, and says what still does and why. The owner looks at both before it merges. They're never compared pixel by pixel, since each draws the edges of letters and the widths of text its own way.
 
 ## Merging designs

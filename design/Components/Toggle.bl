@@ -1,0 +1,10 @@
+bp:v1
+canvas:
+  backgroundEnabled: false
+  writer: 1
+---
+c137c94a6be49e7a al(v,g(24:$spacing.xl),pad(24:$spacing.xl)) p(0,0) s(1280,hug:87) f[(6a2ee4b3f0d1a45c,tok(color.surface.pane,#140F0C))] "Toggle"
+  2195a582d29d92cb al(h,x(sb),y(c)) p(24,24) s(fill,hug:39) ext(1232,) f[] "Top"
+    5dea13c3d8073014 t("Toggle",SF Pro Display,24,m,align(l),lh(1.625),ls(0.324px)) p(0,0) s(hug:71.17,hug:39) f[(5e59d6c4343980aa,tok(color.text,#EEE6E1))] $typography.PageTitle "Heading"
+    d6aaae80d3990ef3 inst("Status Exploring",canvas(Board/Status)) mid(c7a5b4f8f8055dc1) p(1163.25,9.5) ext(68.75,20) "Status"
+bp:end
