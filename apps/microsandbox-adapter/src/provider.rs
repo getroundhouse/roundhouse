@@ -2,7 +2,7 @@ use std::io;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use microsandbox::sandbox::{SandboxHandle, SandboxStatus};
+use microsandbox::sandbox::SandboxStatus;
 use microsandbox::{MicrosandboxError, Sandbox};
 use protocol::dialing::WorkerTicket;
 use protocol::model::{HubId, InstanceId};
@@ -15,7 +15,7 @@ use tracing::{info, warn};
 
 use crate::guest;
 use crate::naming::{HUB_LABEL, Names};
-use crate::sandbox::{forwarded_port, free_udp_port, run, run_worker};
+use crate::sandbox::{forwarded_port, free_udp_port, run, run_worker, running, status};
 
 const DEFAULT_SIZE: Size = Size { cpus: 4, memory_mib: 4096 };
 
@@ -38,9 +38,10 @@ impl Microsandbox {
         Self { names: Names::of(&hello.hub_id), hub_id: hello.hub_id.clone(), hub_build: hello.build.clone() }
     }
 
-    async fn handle(&self, instance_id: &InstanceId) -> Result<Option<SandboxHandle>, ProviderError> {
+    /// Finding it doesn't start it.
+    async fn sandbox(&self, instance_id: &InstanceId) -> Result<Option<Sandbox>, ProviderError> {
         match Sandbox::get(&self.names.sandbox(instance_id)).await {
-            Ok(handle) => Ok(Some(handle)),
+            Ok(sandbox) => Ok(Some(sandbox)),
             Err(MicrosandboxError::SandboxNotFound(_)) => Ok(None),
             Err(e) => Err(failed("finding the sandbox", &e)),
         }
@@ -75,14 +76,11 @@ impl Microsandbox {
     }
 
     async fn end(&self, instance_id: &InstanceId, now: bool) -> Result<(), ProviderError> {
-        let Some(handle) = self.handle(instance_id).await? else { return Ok(()) };
-        if handle.status_snapshot() != SandboxStatus::Running {
+        let Some(sandbox) = self.sandbox(instance_id).await? else { return Ok(()) };
+        if status(&sandbox).await? != SandboxStatus::Running {
             return Ok(());
         }
-        let sandbox = handle.connect().await.map_err(|e| failed("connecting to the sandbox", &e))?;
-        let ended = run(&sandbox, "ending the worker", &guest::end_worker_script(now), None).await;
-        sandbox.detach().await;
-        ended.map(drop)
+        run(&sandbox, "ending the worker", &guest::end_worker_script(now), None).await.map(drop)
     }
 
     /// A worker running there already holds the instance, so the one this starts leaves it to that one and exits.
@@ -104,7 +102,7 @@ impl Microsandbox {
             );
             return Err(ProviderError::io("starting the worker", io::Error::other(why)));
         }
-        let forwarded = forwarded_port(sandbox)?;
+        let forwarded = forwarded_port(sandbox).await?;
         run_worker(sandbox, "starting the worker", guest::worker_args(ticket, forwarded), true).await?;
         info!(name: "worker.started", forwarded, "Started the worker, which dials the hub");
         Ok(())
@@ -138,14 +136,11 @@ impl Provider for Microsandbox {
         if from.is_some() {
             return Err(ProviderError::Unsupported("make an instance from a base image"));
         }
-        let sandbox = if let Some(handle) = self.handle(instance_id).await? {
-            handle.connect_or_start_detached().await.map_err(|e| failed("starting the sandbox", &e))?
-        } else {
-            self.make(instance_id, size.unwrap_or(DEFAULT_SIZE)).await?
+        let sandbox = match self.sandbox(instance_id).await? {
+            Some(sandbox) => running(sandbox).await?,
+            None => self.make(instance_id, size.unwrap_or(DEFAULT_SIZE)).await?,
         };
-        let set_up = Self::set_up(&sandbox).await;
-        sandbox.detach().await;
-        set_up
+        Self::set_up(&sandbox).await
     }
 
     async fn start(
@@ -155,16 +150,14 @@ impl Provider for Microsandbox {
         ticket: Option<&WorkerTicket>,
     ) -> Result<(), ProviderError> {
         let ticket = ticket.ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
-        let handle = self.handle(instance_id).await?.ok_or_else(|| ProviderError::NotFound(instance_id.clone()))?;
+        let sandbox = self.sandbox(instance_id).await?.ok_or_else(|| ProviderError::NotFound(instance_id.clone()))?;
         let target = guest_target();
         let worker = workers.iter().find(|worker| worker.target.as_str() == target).ok_or_else(|| {
             let why = format!("the hub gave no worker for {target}, which its providers.json names under workers");
             ProviderError::io("starting the sandbox", io::Error::other(why))
         })?;
-        let sandbox = handle.connect_or_start_detached().await.map_err(|e| failed("starting the sandbox", &e))?;
-        let started = self.start_worker(&sandbox, worker, ticket).await;
-        sandbox.detach().await;
-        started
+        let sandbox = running(sandbox).await?;
+        self.start_worker(&sandbox, worker, ticket).await
     }
 
     async fn end_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
@@ -176,9 +169,9 @@ impl Provider for Microsandbox {
     }
 
     async fn destroy(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
-        let Some(handle) = self.handle(instance_id).await? else { return Ok(()) };
-        if handle.status_snapshot() == SandboxStatus::Running {
-            handle.stop().await.map_err(|e| failed("stopping the sandbox", &e))?;
+        let Some(sandbox) = self.sandbox(instance_id).await? else { return Ok(()) };
+        if status(&sandbox).await? == SandboxStatus::Running {
+            sandbox.stop().await.map_err(|e| failed("stopping the sandbox", &e))?;
         }
         match Sandbox::remove(&self.names.sandbox(instance_id)).await {
             Ok(()) | Err(MicrosandboxError::SandboxNotFound(_)) => Ok(()),
@@ -200,9 +193,14 @@ impl Provider for Microsandbox {
             })
             .await
             .map_err(|e| failed("listing the sandboxes", &e))?;
-            for handle in page.sandboxes {
-                let Some(instance_id) = self.names.instance(handle.name()) else { continue };
-                let state = state_of(handle.status_snapshot());
+            for sandbox in page.sandboxes {
+                let Some(instance_id) = self.names.instance(sandbox.name()) else { continue };
+                let state = match sandbox.status().await {
+                    Ok(status) => state_of(status),
+                    // Removed since the page was read.
+                    Err(MicrosandboxError::SandboxNotFound(_)) => continue,
+                    Err(e) => return Err(failed("listing the sandboxes", &e)),
+                };
                 instances.push(Instance { instance_id, state, base_image: false });
             }
             match page.next_cursor {

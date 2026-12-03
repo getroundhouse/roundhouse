@@ -1,12 +1,39 @@
 use std::io;
 use std::time::Duration;
 
-use microsandbox::Sandbox;
-use microsandbox::sandbox::ExecOutput;
+use microsandbox::sandbox::{ExecOutput, SandboxStatus};
+use microsandbox::{MicrosandboxError, Sandbox};
 use providers::ProviderError;
 
 use crate::guest;
 use crate::provider::failed;
+
+/// How long before a sandbox that's on its way up or down is looked at again, which is as long as the library waits
+/// between its own looks.
+const LOOKED_AT_AGAIN_AFTER: Duration = Duration::from_millis(100);
+
+/// What state microsandbox has the sandbox in, from what it keeps of it, without asking the sandbox.
+pub(crate) async fn status(sandbox: &Sandbox) -> Result<SandboxStatus, ProviderError> {
+    sandbox.status().await.map_err(|e| failed("reading the sandbox's state", &e))
+}
+
+/// The sandbox, running. One that isn't running is started detached, so its VM outlives the adapter. Left stopped, the
+/// library would start it at the first command run in it, as a run that ends with the adapter.
+#[expect(clippy::disallowed_methods, reason = "the pace between looks at a sandbox that's on its way up or down")]
+pub(crate) async fn running(sandbox: Sandbox) -> Result<Sandbox, ProviderError> {
+    loop {
+        if status(&sandbox).await? == SandboxStatus::Running {
+            return Ok(sandbox);
+        }
+        match Sandbox::start_detached(sandbox.name()).await {
+            Ok(started) => return Ok(started),
+            // On its way up or down, so there's nothing to start yet.
+            Err(MicrosandboxError::SandboxStillRunning(_)) => {}
+            Err(e) => return Err(failed("starting the sandbox", &e)),
+        }
+        tokio::time::sleep(LOOKED_AT_AGAIN_AFTER).await;
+    }
+}
 
 /// Fails as `what` failing, with what the script wrote to stderr last.
 pub(crate) async fn run(
@@ -61,10 +88,12 @@ pub(crate) fn free_udp_port() -> Result<u16, ProviderError> {
     socket.local_addr().map(|addr| addr.port()).map_err(|e| ProviderError::io("finding a free UDP port to forward", e))
 }
 
-pub(crate) fn forwarded_port(sandbox: &Sandbox) -> Result<u16, ProviderError> {
-    let ports = &sandbox.config().spec.network.ports;
-    let forwarded = ports.iter().find(|port| {
-        port.guest_port == guest::WORKER_PORT && port.protocol == microsandbox::sandbox::PortProtocol::Udp
+pub(crate) async fn forwarded_port(sandbox: &Sandbox) -> Result<u16, ProviderError> {
+    let config = sandbox.config().await.map_err(|e| failed("reading the sandbox's ports", &e))?;
+    let forwarded = config.local_spec().and_then(|spec| {
+        spec.network.ports.iter().find(|port| {
+            port.guest_port == guest::WORKER_PORT && port.protocol == microsandbox::sandbox::PortProtocol::Udp
+        })
     });
     forwarded.map(|port| port.host_port).ok_or_else(|| {
         let why = format!(
