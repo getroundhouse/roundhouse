@@ -15,6 +15,7 @@ Where each kind of test goes, and the hub a test of the hub or the window runs o
 | The guide's tool | That it publishes each page and refuses a link, heading or picture that isn't there, against made-up guides. CI's `guide` job builds the real one | `tools/guide/tests/` |
 | The kit's tool | That it makes the copy of gpui-kit and keeps its patches in step with it, against stand-ins for upstream's repository and this one | `tools/kit-sync/tests/` |
 | Publishing updates | That a release signs only a feed it computed, finishes after stopping partway, and reads back as apps would, against a directory standing in for the bucket | `tools/package/test_publish.py` |
+| The command line as it's run | What `roundhouse` does that depends on the environment it's run in, such as one with no home named, with the built program in an environment the test makes. *Unconfirmed* | `apps/cli/tests/` |
 | The hub's install script | That it installs the newest hub the signed feed lists and runs nothing else, against that directory, with stand-ins for the hub's build and `sudo`. By hand on a Mac, where only a notarized build passes. *Unconfirmed* | `tools/package/test_hub_install.py` |
 | Dictation's hint words | Which terms each made-up case's field hints, against a baseline | `tools/dictation-eval/` |
 | Dictation's model | How it hears real recordings, with hints and without, against a baseline. By hand on a Mac, since the model runs only on Apple's devices | `tools/speech-eval/` |

@@ -51,20 +51,27 @@ pub(crate) fn run(typed: Result<Args, clap::Error>) -> anyhow::Result<()> {
             not_taken.exit()
         }
     };
-    let paths = paths?;
-    match args.command.acts() {
-        Acts::ForAnother => {}
-        Acts::AsThisBuild => whose_hub::check_owner(&paths, &Typed::here())?,
-        Acts::AsTheHubsBuild => {
-            whose_hub::check_owner(&paths, &Typed::here())?;
+    // Its caller's own paths, or why they have none, which only a command that looks for them says. One for another's
+    // hub looks for nothing of its caller's, so it runs where they have no home named, as root has none where a
+    // machine's service manager runs a script.
+    let own = match args.command.acts() {
+        Acts::ForAnother => paths,
+        Acts::AsThisBuild => paths.and_then(owned),
+        Acts::AsTheHubsBuild => paths.and_then(owned).and_then(|paths| {
             hubs_build::hand_over(&paths)?;
-        }
-    }
+            Ok(paths)
+        }),
+    };
     // Don't start a hub just to report that none is running, or to stop it.
     if let Cmd::Hub(command) = &args.command {
-        return hub_command(&paths, command);
+        return hub_command(own, command);
     }
-    client_command(&connect(&paths)?, args.command)
+    client_command(&connect(&own?)?, args.command)
+}
+
+fn owned(paths: Paths) -> anyhow::Result<Paths> {
+    whose_hub::check_owner(&paths, &Typed::here())?;
+    Ok(paths)
 }
 
 fn client_command(client: &Connection, command: Cmd) -> anyhow::Result<()> {
@@ -174,15 +181,16 @@ fn place(repo: &Repo) -> String {
     }
 }
 
-fn hub_command(paths: &Paths, command: &HubCmd) -> anyhow::Result<()> {
+/// `own` is the caller's paths, or why they have none, for each command that acts on their hub to ask for.
+fn hub_command(own: anyhow::Result<Paths>, command: &HubCmd) -> anyhow::Result<()> {
     match command {
-        HubCmd::Status => admin_command(paths, Admin::Status),
-        HubCmd::Stop => admin_command(paths, Admin::Stop),
-        HubCmd::Update => admin_command(paths, Admin::Update),
+        HubCmd::Status => admin_command(&own?, Admin::Status),
+        HubCmd::Stop => admin_command(&own?, Admin::Stop),
+        HubCmd::Update => admin_command(&own?, Admin::Update),
         HubCmd::Install { user } => crate::service::install(user.as_deref()),
         HubCmd::Uninstall => crate::service::uninstall(),
-        HubCmd::Place => crate::service::place(paths),
-        HubCmd::Running => crate::service::print_running(paths),
+        HubCmd::Place => crate::service::place(&own?),
+        HubCmd::Running => crate::service::print_running(&own?),
     }
 }
 
