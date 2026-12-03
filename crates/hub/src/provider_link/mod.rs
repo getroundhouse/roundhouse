@@ -20,7 +20,7 @@ use std::time::Duration;
 #[cfg(test)]
 mod published_tests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 mod connection;
 

@@ -18,6 +18,7 @@ use tokio::sync::oneshot;
 
 use super::{Hub, HubDirs};
 use crate::github_logins::Connect;
+use crate::provider_link::AdapterProvider;
 use crate::provider_set::ProviderSet;
 use crate::session::{CarriedOver, Item, LiveSession, Starting};
 use crate::store::Store;
@@ -153,6 +154,13 @@ fn hub_on(
 pub(super) fn hub_provided_by(dir: &Path, provider: Arc<dyn Provider>, agents: Vec<AgentDescription>) -> Hub {
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
     hub_on(store_with_session(dir), dir, provider, agents, github, Timers::DEFAULT, &[])
+}
+
+/// As `hub_in`, with `adapter` as the provider `elsewhere`.
+pub(crate) fn hub_with_adapter(dir: &Path, adapter: Arc<AdapterProvider>) -> Hub {
+    let mut hub = hub_provided_by(dir, local(dir), vec![described()]);
+    hub.providers.add("elsewhere".into(), adapter);
+    hub
 }
 
 /// A stand-in for `w`'s worker, which fails every call, as `hub`'s worker.

@@ -8,7 +8,9 @@ use providers::{Capabilities, ProviderError, WorkerBinary};
 use super::*;
 use crate::Timers;
 use crate::machine_environment::MachineEnvironment;
+use crate::provider_link::tests::{adapter_making, adapter_that_cant_start};
 use crate::published_workers::PublishedWorkers;
+use crate::published_workers::tests::{AMD, ARM};
 
 fn local(dir: &Path) -> Arc<dyn Provider> {
     Arc::new(LocalProvider::new(LocalConfig {
@@ -147,4 +149,16 @@ async fn the_file_names_the_worker_builds_for_other_machines_with_their_checksum
     };
     assert_eq!(set.workers().files, [expected]);
     assert!(loaded(tempfile::tempdir().unwrap().path(), None).workers().files.is_empty(), "without a file");
+}
+
+/// None has said hello when it's asked, as when a hub looks for an update as it starts.
+#[tokio::test]
+async fn the_machines_its_adapters_make_are_asked_of_each_and_one_that_cant_start_counts_for_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut set = ProviderSet::only(local(dir.path()));
+    set.add("arm".into(), adapter_making("arm", vec![ARM.into()]));
+    set.add("broken".into(), adapter_that_cant_start("broken"));
+    set.add("both".into(), adapter_making("both", vec![ARM.into(), AMD.into()]));
+
+    assert_eq!(set.machine_targets().await, [ARM.into(), AMD.into()]);
 }

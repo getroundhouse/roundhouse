@@ -103,6 +103,18 @@ fn adapter(name: &str, hello_within: Duration, open: Open) -> AdapterProvider {
     AdapterProvider::new(name.into(), "h".into(), Build::UNSTAMPED, hello_within, open, published)
 }
 
+/// One that has said nothing yet, whose machines are `targets`.
+pub(crate) fn adapter_making(name: &str, targets: Vec<protocol::model::WorkerTarget>) -> Arc<AdapterProvider> {
+    let open = opening(Arc::default(), move |_, stdio| {
+        scripted(stdio, vec![Some(hello_of_machines(targets.clone()))], Arc::default())
+    });
+    Arc::new(adapter(name, HELLO_WITHIN, open))
+}
+
+pub(crate) fn adapter_that_cant_start(name: &str) -> Arc<AdapterProvider> {
+    Arc::new(adapter(name, HELLO_WITHIN, Box::new(|| Err(io::Error::other("no such program")))))
+}
+
 #[tokio::test]
 async fn it_answers_what_the_adapters_provider_answers() {
     let dir = tempfile::tempdir().unwrap();
