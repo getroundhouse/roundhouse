@@ -165,7 +165,10 @@ impl Provider for Microsandbox {
         let sandbox = self.sandbox(instance_id).await?.ok_or_else(|| ProviderError::NotFound(instance_id.clone()))?;
         let target = guest_target();
         let worker = workers.for_target(target).ok_or_else(|| {
-            let why = format!("the hub gave no worker for {target}, which its providers.json names under workers");
+            let why = format!(
+                "the hub gave no worker for {target}. A hub from a release gives the one its release published, and \
+                 any other the one its providers.json names under workers"
+            );
             ProviderError::io("starting the sandbox", io::Error::other(why))
         })?;
         let sandbox = running(sandbox).await?;

@@ -46,6 +46,7 @@ pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
         watchers: given.hub_watchers,
         github: given.github,
         update_feed,
+        released_hubs: hub::ReleasedHubs::published(),
     };
     Ok(match run_to_end(hub::run(config, given.stops_with))?? {
         hub::Ended::Stopped => ExitCode::SUCCESS,

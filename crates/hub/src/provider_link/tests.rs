@@ -11,10 +11,11 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use super::*;
 use crate::Timers;
 use crate::machine_environment::MachineEnvironment;
+use crate::published_workers::PublishedWorkers;
 
 const HELLO_WITHIN: Duration = Timers::DEFAULT.adapter_hello_within;
 
-fn opening<F, Fut>(opens: Arc<AtomicUsize>, adapter: F) -> Open
+pub(super) fn opening<F, Fut>(opens: Arc<AtomicUsize>, adapter: F) -> Open
 where
     F: Fn(usize, DuplexStream) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = ()> + Send + 'static,
@@ -53,7 +54,11 @@ fn serving_local(dir: &Path) -> Open {
 
 /// Exits on reading a request it has `None` for. Once the answers are used up it stays, as an adapter does until its
 /// stdin closes.
-async fn scripted(stdio: DuplexStream, answers: Vec<Option<ProviderOutcome>>, asked: Arc<Mutex<Vec<Value>>>) {
+pub(super) async fn scripted(
+    stdio: DuplexStream,
+    answers: Vec<Option<ProviderOutcome>>,
+    asked: Arc<Mutex<Vec<Value>>>,
+) {
     let (reader, mut writer) = tokio::io::split(stdio);
     let mut lines = BufReader::new(reader).lines();
     for answer in answers {
@@ -68,30 +73,40 @@ async fn scripted(stdio: DuplexStream, answers: Vec<Option<ProviderOutcome>>, as
 }
 
 fn hello() -> ProviderOutcome {
+    hello_of_machines(Vec::new())
+}
+
+/// An adapter whose machines are `targets`.
+pub(super) fn hello_of_machines(targets: Vec<protocol::model::WorkerTarget>) -> ProviderOutcome {
     ProviderOutcome::Response(ProviderResponse::Hello(HelloReply {
         protocol_version: PROVIDER_PROTOCOL_VERSION,
         adapter: "scripted".into(),
         build: "test".into(),
-        capabilities: Capabilities { targets: vec![], features: vec![Feature::Snapshots] },
+        capabilities: Capabilities { targets, features: vec![Feature::Snapshots] },
         environment: providers::WorkerEnvironment::default(),
     }))
 }
 
-fn ok() -> ProviderOutcome {
+pub(super) fn ok() -> ProviderOutcome {
     ProviderOutcome::Response(ProviderResponse::Ok)
 }
 
 async fn started(open: Open) -> AdapterProvider {
-    let provider = AdapterProvider::new("elsewhere".into(), "h".into(), Build::UNSTAMPED, HELLO_WITHIN, open);
+    let provider = adapter("elsewhere", HELLO_WITHIN, open);
     provider.say_hello().await.unwrap();
     provider
+}
+
+/// One whose hub reads nothing a release published.
+fn adapter(name: &str, hello_within: Duration, open: Open) -> AdapterProvider {
+    let published = Arc::new(PublishedWorkers::none());
+    AdapterProvider::new(name.into(), "h".into(), Build::UNSTAMPED, hello_within, open, published)
 }
 
 #[tokio::test]
 async fn it_answers_what_the_adapters_provider_answers() {
     let dir = tempfile::tempdir().unwrap();
-    let provider =
-        AdapterProvider::new("elsewhere".into(), "h".into(), Build::UNSTAMPED, HELLO_WITHIN, serving_local(dir.path()));
+    let provider = adapter("elsewhere", HELLO_WITHIN, serving_local(dir.path()));
     let id = InstanceId::from("i");
     assert_eq!(provider.name(), "elsewhere");
     assert_eq!(
@@ -174,7 +189,7 @@ async fn an_adapter_that_doesnt_say_hello_within_its_limit_isnt_used() {
         std::future::pending::<()>().await;
     });
     let within = Duration::from_secs(3);
-    let provider = AdapterProvider::new("silent".into(), "h".into(), Build::UNSTAMPED, within, open);
+    let provider = adapter("silent", within, open);
     let asked = tokio::time::Instant::now();
 
     let said = tokio::time::timeout(Duration::from_secs(60), provider.say_hello()).await.expect("no time limit");
@@ -188,7 +203,7 @@ async fn an_adapter_that_doesnt_say_hello_within_its_limit_isnt_used() {
 async fn a_hello_that_the_adapter_refuses_fails_whatever_needed_it_as_io() {
     let refused = ProviderOutcome::Error(ApiError::new(ErrorCode::Conflict, "serving hub g"));
     let open = opening(Arc::default(), move |_, stdio| scripted(stdio, vec![Some(refused.clone())], Arc::default()));
-    let provider = AdapterProvider::new("taken".into(), "h".into(), Build::UNSTAMPED, HELLO_WITHIN, open);
+    let provider = adapter("taken", HELLO_WITHIN, open);
 
     let stopped = provider.end_worker(&"i".into()).await;
 
@@ -207,7 +222,7 @@ async fn an_adapter_that_chose_another_version_is_not_used() {
     }));
     let open =
         opening(Arc::default(), move |_, stdio| scripted(stdio, vec![Some(chose_another.clone())], Arc::default()));
-    let provider = AdapterProvider::new("elsewhere".into(), "h".into(), Build::UNSTAMPED, HELLO_WITHIN, open);
+    let provider = adapter("elsewhere", HELLO_WITHIN, open);
 
     let said = provider.say_hello().await;
 
@@ -220,7 +235,7 @@ async fn a_reply_of_another_kind_than_its_request_names_fails_it() {
     let open = opening(Arc::default(), move |_, stdio| scripted(stdio, answers.clone(), Arc::default()));
     let provider = started(open).await;
     let greeted = opening(Arc::default(), |_, stdio| scripted(stdio, vec![Some(ok())], Arc::default()));
-    let greeted = AdapterProvider::new("elsewhere".into(), "h".into(), Build::UNSTAMPED, HELLO_WITHIN, greeted);
+    let greeted = adapter("elsewhere", HELLO_WITHIN, greeted);
 
     let listed = provider.list().await;
     let stopped = provider.end_worker(&"i".into()).await;
@@ -311,7 +326,7 @@ async fn an_adapter_that_exits_leaving_its_stdout_open_isnt_waited_for() {
 async fn shutting_down_gives_up_on_a_hello_in_flight_and_starts_no_more_adapters() {
     let opens = Arc::new(AtomicUsize::new(0));
     let open = opening(opens.clone(), |_, stdio| scripted(stdio, vec![], Arc::default()));
-    let provider = Arc::new(AdapterProvider::new("slow".into(), "h".into(), Build::UNSTAMPED, HELLO_WITHIN, open));
+    let provider = Arc::new(adapter("slow", HELLO_WITHIN, open));
     let hello = tokio::spawn({
         let provider = provider.clone();
         async move { provider.say_hello().await }
@@ -354,6 +369,6 @@ async fn a_reply_this_hub_cant_read_fails_its_request_rather_than_leaving_it_wai
     assert!(asked.elapsed() < ANSWERED_WITHIN, "it waited for the time limit");
 }
 
-fn a_ticket() -> protocol::dialing::WorkerTicket {
+pub(super) fn a_ticket() -> protocol::dialing::WorkerTicket {
     String::new().into()
 }

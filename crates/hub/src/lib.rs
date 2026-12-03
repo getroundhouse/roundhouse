@@ -25,6 +25,7 @@ mod names;
 mod pasted_token;
 mod provider_link;
 mod provider_set;
+mod published_workers;
 mod run;
 mod server;
 mod session;
@@ -41,6 +42,7 @@ mod worker_link;
 
 pub use crate::error::HubError;
 pub use crate::hub::UpdateFeed;
+pub use crate::published_workers::ReleasedHubs;
 pub use crate::run::{Ended, HubConfig, run};
 pub use crate::timers::Timers;
 pub use crate::watchers::Watchers;

@@ -4,6 +4,7 @@ use crate::listener;
 use crate::listener::Listener;
 use crate::machine_environment::{LoginShell, MachineEnvironment};
 use crate::provider_set::ProviderSet;
+use crate::published_workers::{PublishedWorkers, ReleasedHubs};
 use crate::store::{Move, RecordedInstance, Store, StoreError};
 use crate::terminate::Terminate;
 use crate::timers::Timers;
@@ -45,6 +46,9 @@ pub struct HubConfig {
     pub watchers: Watchers,
     /// For a hub installed as a service. `None` for any other hub, which updates as whoever runs it says.
     pub update_feed: Option<UpdateFeed>,
+    /// Where a release's hub reads which workers its release published, for machines of another kind than its own,
+    /// however it was started.
+    pub released_hubs: ReleasedHubs,
     /// Given, so a hub can be pointed at a stand-in.
     pub github: GithubConfig,
 }
@@ -137,6 +141,7 @@ fn load_providers(
     machine: &MachineEnvironment,
     store: &Store,
     timers: &Timers,
+    released_hubs: ReleasedHubs,
 ) -> Result<ProviderSet, HubError> {
     let local: Arc<dyn Provider> = Arc::new(LocalProvider::new(LocalConfig {
         worker_exe,
@@ -150,7 +155,8 @@ fn load_providers(
     }));
     let hub_id = store.hub_id().map_err(HubError::OpenDatabase)?;
     let hello_within = timers.adapter_hello_within;
-    let providers = ProviderSet::load(local, &paths.providers, &hub_id, build, hello_within, machine);
+    let published = Arc::new(PublishedWorkers::of_build(released_hubs, build));
+    let providers = ProviderSet::load(local, &paths.providers, &hub_id, build, hello_within, machine, &published);
     // Before any client reads the settings, so none is told of the providers an earlier run had.
     let (left, set_up) = (providers.left_to_machine(), providers.set_up_github());
     store.record_github_providers(&left, &set_up).map_err(HubError::OpenDatabase)?;
@@ -168,6 +174,7 @@ pub enum Ended {
 /// Says whether another hub is to start. Fails if another hub is using these paths.
 pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Result<Ended, HubError> {
     let (update_feed, relays, watchers) = (config.update_feed, config.relays, config.watchers);
+    let released_hubs = config.released_hubs;
     let endpoint_ports = config.endpoint_ports;
     let HubConfig { build, paths, worker_exe, shell, home, path, start, agents, timers, github, .. } = config;
     private_files::create_dir_all(&paths.data_dir)
@@ -183,7 +190,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     // Before anything the hub starts, a provider's adapter or a worker it carries on with, so none waits on a slow
     // profile within its own time limit.
     let machine = read_machine_environment(shell.as_deref(), home.as_deref(), &worker_exe, path.as_deref()).await;
-    let providers = load_providers(build, &paths, worker_exe, &machine, &store, &timers)?;
+    let providers = load_providers(build, &paths, worker_exe, &machine, &store, &timers, released_hubs)?;
     let github = Github::new(github);
     let dirs = HubDirs { relays, endpoint_ports, ..HubDirs::of(&paths) };
     let hub = Arc::new(Hub::new(build, store, dirs, providers, github, machine, agents, start, timers));

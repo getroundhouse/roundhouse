@@ -135,6 +135,20 @@ class Signature(unittest.TestCase):
             feed_signature("sign", str(feed), str(THROWAWAY_KEY), key)
             self.assertEqual(Path(str(feed) + ".sig").read_bytes(), (FIXTURE / (publish.FEED + ".sig")).read_bytes())
 
+    def test_the_record_a_hub_reads_is_the_one_this_writes_of_the_fixture_s_release_and_signs(self) -> None:
+        """`crates/update-feed` reads the same two files, by the name it builds itself, so a hub can't come to look
+        for a record under another name, or to read other fields than this writes."""
+        key = (FIXTURE / "throwaway-key.pub").read_text().strip()
+        with tempfile.TemporaryDirectory() as work:
+            feed = Path(work) / "feed" / publish.FEED
+            feed.parent.mkdir()
+            shutil.copyfile(FIXTURE / publish.FEED, feed)
+            record = publish.record("0.1.1", Path(work))
+            self.assertEqual(record.name, "Roundhouse-0.1.1-macos-arm64-hub.json")
+            self.assertEqual(record.read_bytes(), (FIXTURE / record.name).read_bytes())
+            feed_signature("sign", str(record), str(THROWAWAY_KEY), key)
+            self.assertEqual(Path(str(record) + ".sig").read_bytes(), (FIXTURE / (record.name + ".sig")).read_bytes())
+
     def test_a_changed_feed_or_another_key_fails_to_verify(self) -> None:
         key = (FIXTURE / "throwaway-key.pub").read_text().strip()
         with tempfile.TemporaryDirectory() as work:

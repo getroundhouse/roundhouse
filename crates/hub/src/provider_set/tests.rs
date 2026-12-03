@@ -8,6 +8,7 @@ use providers::{Capabilities, ProviderError, WorkerBinary};
 use super::*;
 use crate::Timers;
 use crate::machine_environment::MachineEnvironment;
+use crate::published_workers::PublishedWorkers;
 
 fn local(dir: &Path) -> Arc<dyn Provider> {
     Arc::new(LocalProvider::new(LocalConfig {
@@ -47,7 +48,8 @@ fn loaded(dir: &Path, file: Option<String>) -> ProviderSet {
         std::fs::write(&path, file).unwrap();
     }
     let (within, machine) = (Timers::DEFAULT.adapter_hello_within, MachineEnvironment::only(&[]));
-    ProviderSet::load(local(dir), &path, &"h".into(), Build::UNSTAMPED, within, &machine)
+    let published = Arc::new(PublishedWorkers::none());
+    ProviderSet::load(local(dir), &path, &"h".into(), Build::UNSTAMPED, within, &machine, &published)
 }
 
 fn default_name(set: &ProviderSet) -> Result<String, ApiError> {

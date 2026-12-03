@@ -2,6 +2,7 @@ use crate::calls::{Calls, NotSent};
 use crate::child_process::{ChildProcess, Spawned, Stderr};
 use crate::frames::FrameReader;
 use crate::machine_environment::MachineEnvironment;
+use crate::published_workers::PublishedWorkers;
 use crate::{child_process, versions};
 use async_trait::async_trait;
 use parking_lot::Mutex;
@@ -52,11 +53,20 @@ pub(crate) struct AdapterProvider {
     pub(super) connection: AsyncMutex<Option<Arc<Connection>>>,
     /// Set once the hub is shutting down, which gives up on a hello in flight and starts no more adapters.
     pub(super) shut: watch::Sender<bool>,
+    /// Every adapter's, so a record is read once for the hub.
+    pub(super) published: Arc<PublishedWorkers>,
 }
 
 impl AdapterProvider {
     /// Its adapter starts when it's first asked something, or told to say hello.
-    pub(crate) fn new(name: String, hub_id: HubId, build: Build, hello_within: Duration, open: Open) -> Self {
+    pub(crate) fn new(
+        name: String,
+        hub_id: HubId,
+        build: Build,
+        hello_within: Duration,
+        open: Open,
+        published: Arc<PublishedWorkers>,
+    ) -> Self {
         Self {
             name,
             hub_id,
@@ -67,6 +77,7 @@ impl AdapterProvider {
             environment: Mutex::new(WorkerEnvironment::default()),
             connection: AsyncMutex::new(None),
             shut: watch::channel(false).0,
+            published,
         }
     }
 
@@ -324,7 +335,14 @@ impl Provider for AdapterProvider {
     ) -> Result<(), ProviderError> {
         // The hub gives every adapter's start a ticket, and only the local provider's goes without.
         let ticket = ticket.cloned().ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
-        self.call(Start { instance_id: instance_id.clone(), workers: workers.clone(), ticket }).await
+        // Its targets come with its hello, which a start can be the first to need.
+        self.say_hello().await?;
+        let targets = self.capabilities.lock().targets.clone();
+        let published = self.published.for_targets(&targets, &workers.files).await.map_err(|e| {
+            ProviderError::io(format!("finding the worker for provider {}'s machines", self.name), io::Error::other(e))
+        })?;
+        let workers = WorkerBuilds { files: workers.files.clone(), published };
+        self.call(Start { instance_id: instance_id.clone(), workers, ticket }).await
     }
 
     async fn end_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {

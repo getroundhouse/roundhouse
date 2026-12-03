@@ -16,7 +16,7 @@ How microsandbox behaves under the adapter, as found on a Mac Studio with Apple 
 
 ## Setting the adapter up on a hub's machine
 
-Until the hub's settings name providers, its `providers.json` does, as `crates/hub/src/provider_set/mod.rs` says. With microsandbox installed by Homebrew, and the Linux worker of the same build as the hub, for the hub's processor:
+Until the hub's settings name providers, its `providers.json` does, as `crates/hub/src/provider_set/mod.rs` says. With microsandbox installed by Homebrew:
 
 ```json
 {
@@ -25,10 +25,11 @@ Until the hub's settings name providers, its `providers.json` does, as `crates/h
     "name": "microsandbox",
     "program": "/path/to/roundhouse-microsandbox",
     "args": ["--msb", "/opt/homebrew/opt/microsandbox/libexec/msb", "serve"]
-  }],
-  "workers": [{"target": "aarch64-unknown-linux-gnu", "path": "/path/to/linux/roundhoused"}]
+  }]
 }
 ```
+
+A hub from a release needs no more: each sandbox fetches the Linux worker its hub's release published. A hub built from a checkout has none published, so its file also names the Linux worker of its own build, for the hub's processor, which the adapter writes into each sandbox: `"workers": [{"target": "aarch64-unknown-linux-gnu", "path": "/path/to/linux/roundhoused"}]`.
 
 A worker of another build than the hub's fails the workspace's start, saying which build each is. In the sandbox, the worker's log is `/home/roundhouse/.roundhouse/worker.log`.
 

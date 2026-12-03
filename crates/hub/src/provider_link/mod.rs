@@ -18,6 +18,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(test)]
+mod published_tests;
+#[cfg(test)]
 mod tests;
 
 mod connection;
