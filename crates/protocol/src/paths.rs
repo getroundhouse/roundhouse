@@ -39,8 +39,8 @@ pub const WORKER_RECORD_FILE: &str = "worker.pid";
 /// is a run's, so the provider stops what's recorded and removes all of it after a killed worker.
 pub const AGENTS_DIR: &str = "agents";
 /// Where a local worker of an earlier build, which listened rather than dialed, listens. It's named relative to the
-/// state directory, since the whole path can be longer than a socket's may be. It goes at the next break of the worker
-/// protocol, as `docs/decisions/hub-speaks-previous-version.md` says.
+/// state directory, since the whole path can be longer than a socket's may be. Goes at worker protocol 7: every worker
+/// of a build since dials its hub.
 pub const WORKER_SOCKET_FILE: &str = "worker.sock";
 /// The key and port of the hub's loopback endpoint, which the workers on its own machine dial.
 pub const LOOPBACK_WORKER_ENDPOINT_FILE: &str = "loopback-worker-endpoint.json";

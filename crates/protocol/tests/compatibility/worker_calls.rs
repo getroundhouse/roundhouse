@@ -101,7 +101,7 @@ fn every_request_about_the_workspace_keeps_its_form() {
     );
     asked(WorkerRequest::CancelSetup, r#"{"method":"cancel_setup"}"#);
     asked(WorkerRequest::SetupLog(worker::SetupLog { path: "/w".into() }), r#"{"method":"setup_log","path":"/w"}"#);
-    // Read without the path too, since only a worker of protocol 5 needs it, so a hub of the next break sends none.
+    // Read without the path too, which a hub of worker protocol 7 won't send.
     let pathless = serde_json::from_str::<WorkerRequest>(r#"{"method":"setup_log"}"#).unwrap();
     assert_eq!(pathless, WorkerRequest::SetupLog(worker::SetupLog { path: String::new() }));
     asked(
