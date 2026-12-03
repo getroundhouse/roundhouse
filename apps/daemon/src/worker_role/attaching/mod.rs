@@ -1,5 +1,6 @@
-//! Attaches to a worker an earlier build left listening on a socket. This goes at the next break of the worker
-//! protocol, as `docs/decisions/hub-speaks-previous-version.md` says.
+//! Attaches to a worker an earlier build left listening on a socket.
+//!
+//! Goes at worker protocol 7: every worker of a build since dials its hub.
 
 #[cfg(unix)]
 mod unix;

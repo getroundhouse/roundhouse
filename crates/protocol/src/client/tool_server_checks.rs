@@ -1,5 +1,6 @@
-//! Only a client from before [`ToolServerSave`](super::tool_server_saves::ToolServerSave) sends these, and the hub
-//! answers them until the client protocol's next break.
+//! Only a client from before [`ToolServerSave`](super::tool_server_saves::ToolServerSave) sends these.
+//!
+//! Goes at client protocol 7.
 
 use serde::{Deserialize, Serialize};
 

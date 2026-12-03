@@ -43,8 +43,8 @@ async fn ingest_event(
     attachments: Vec<NewAttachment>,
     numbered: Option<u64>,
 ) {
-    // Said in the log only by a worker of a build from before its adapters said the account's limits in a report. A
-    // worker of protocol 6 sends it until the hub stops speaking that version.
+    // Said in the log only by a worker of a build from before its adapters said the account's limits in a report.
+    // Goes at worker protocol 8: a worker of protocol 6 may send it while the hub speaks 6.
     if let EventBody::AgentLimits { limits } = body {
         // Heard as the hub takes it in, as a report is.
         session.heard_limits(run, limits, false, crate::store::now_ms());

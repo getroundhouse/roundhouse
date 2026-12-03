@@ -184,7 +184,7 @@ impl Request for CancelSetup {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SetupLog {
-    /// Unread, but sent for a worker of protocol 5, which can't read the request without it, until the next break.
+    /// Unread. Goes at worker protocol 7: a worker of protocol 5 can't read the request without it.
     #[serde(default)]
     pub path: String,
 }

@@ -263,8 +263,8 @@ impl Provider for LocalProvider {
             .unwrap_or(WorkerLiveness::Unknown))
     }
 
-    /// `worker --attach` reaches a worker an earlier build left listening, and goes at the next break of the worker
-    /// protocol, as `docs/decisions/hub-speaks-previous-version.md` says.
+    /// `worker --attach` reaches a worker an earlier build left listening. Goes at worker protocol 7: every worker of a
+    /// build since dials its hub.
     async fn connect(&self, instance_id: &InstanceId) -> Result<WorkerCommand, ProviderError> {
         let dir = self.instance_dir(instance_id);
         if !dir.is_dir() {

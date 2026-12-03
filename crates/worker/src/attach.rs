@@ -1,5 +1,6 @@
-//! Attaches this process's input and output to a worker an earlier build left listening on a socket. This goes at the
-//! next break of the worker protocol, as `docs/decisions/hub-speaks-previous-version.md` says.
+//! Attaches this process's input and output to a worker an earlier build left listening on a socket.
+//!
+//! Goes at worker protocol 7: every worker of a build since dials its hub.
 
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
