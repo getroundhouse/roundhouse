@@ -3,6 +3,7 @@ use super::super::{empty, marked_line, muted_line, row, turn_times};
 use super::{cache, card};
 use crate::find::{FindLook, Marks, Part};
 use crate::item_key::ItemKey;
+use crate::read_aloud::{ReadAloud, TurnToRead};
 use card::TurnCard;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::{
@@ -12,8 +13,8 @@ use look::{IconSizing as _, Typeset as _};
 use protocol::event::{EventBody, SessionEvent, TurnOutcome};
 use std::time::Duration;
 
-/// A finished one's copy button copies what the agent said last, its `result`, and resting the pointer on what it says
-/// shows the turn's card.
+/// A finished one's copy button copies what the agent said last, its `result`, which the button before it reads aloud
+/// where the app can, and resting the pointer on what it says shows the turn's card.
 pub(in super::super) fn line(ended: &SessionEvent, around: &Around, find: &FindLook, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let (agent, cache, heard) = (around.agent.clone(), around.cache.as_ref(), around.heard);
@@ -81,16 +82,15 @@ fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, cx: &App
         .anchor(Anchor::BottomCenter)
         .trigger(said)
         .content(move |_, _, cx| card.card(cx));
-    // The button is taller than the text. It's centred on the line without making the line taller, so the line sits
-    // where any other muted line would.
-    let copy = result.filter(|text| !text.trim().is_empty()).map(|text| {
-        let copy = look::copy_button(
-            ItemKey::Event(ended.seq, 0).element("copy-reply"),
-            text.to_string(),
-            "Copy final message",
-            cx,
-        );
-        div().flex().items_center().h_0().child(copy)
+    // The buttons are taller than the text. They're centred on the line without making the line taller, so the line
+    // sits where any other muted line would.
+    let on_the_line = |button| div().flex().items_center().h_0().child(button);
+    let result = result.filter(|text| !text.trim().is_empty());
+    let turn = TurnToRead { session: ended.session_id.clone(), ended: ended.seq };
+    let read = result.and_then(|text| ReadAloud::button(&turn, text, cx)).map(on_the_line);
+    let copy = result.map(|text| {
+        let id = ItemKey::Event(ended.seq, 0).element("copy-reply");
+        on_the_line(look::copy_button(id, text.to_string(), "Copy final message", cx).into_any_element())
     });
     let heard = heard.map(|heard| {
         let icon = Icon::new(heard.icon()).sized(look::IconSize::Small);
@@ -102,6 +102,7 @@ fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, cx: &App
         .text_color(look::colors(cx).text_faint)
         .children(heard)
         .child(said)
+        .children(read)
         .children(copy);
     row().child(line).into_any_element()
 }

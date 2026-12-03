@@ -54,6 +54,16 @@ impl Conversations {
         conversation.follow(&self.hub, session, || voices.voice(), &self.tell);
     }
 
+    /// Whether a conversation's voice is speaking on this device, in any chat.
+    pub fn speaking_here(&self) -> bool {
+        self.chats.values().any(Conversation::reading)
+    }
+
+    /// Stops every conversation's voice on this device, as Escape stops one, so another voice can speak.
+    pub fn stop_voices_here(&self) {
+        self.chats.values().filter(|conversation| conversation.reading()).for_each(Conversation::stop_voice);
+    }
+
     /// Says that what a conversation here is reading changed. It holds one signal at a time.
     pub fn changed(&self) -> &flume::Receiver<()> {
         &self.changed

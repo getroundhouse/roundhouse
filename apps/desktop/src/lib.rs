@@ -43,6 +43,7 @@ mod permissions;
 mod preferences;
 mod prompt_cache;
 pub mod pull_request;
+pub mod reading_aloud;
 mod rename;
 mod reorder;
 pub mod review;
@@ -162,6 +163,7 @@ pub fn open_main_window(
     dictation_ui::install(dictating::source(), cx);
     dictating::start(&hub.paths.data_dir, hub.build_version, cx);
     conversing::start(&hub.paths.data_dir, cx);
+    reading_aloud::start(cx);
     menus::set(hub.build_version, cx);
     std::thread::spawn(look::preload_highlighting);
     let (display_id, window_bounds) = window_place::open_at(opens, &hub.paths.data_dir, cx);

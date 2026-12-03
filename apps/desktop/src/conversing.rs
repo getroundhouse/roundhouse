@@ -61,15 +61,22 @@ pub(crate) fn retry(cx: &App) {
 }
 
 pub(crate) fn conversations(hub: Hub, cx: &mut App) -> Entity<Conversations> {
-    let conversations = Conversations::new(hub);
-    let changed = conversations.changed().clone();
+    let conversations = cx.new(|_| Conversations::new(hub));
+    let changed = conversations.read(cx).changed().clone();
+    let held = conversations.downgrade();
     cx.spawn(async move |cx| {
         while changed.recv_async().await.is_ok() {
-            cx.update(App::refresh_windows);
+            cx.update(|cx| {
+                if let Some(conversations) = held.upgrade() {
+                    crate::reading_aloud::conversations_changed(&conversations, cx);
+                }
+                cx.refresh_windows();
+            });
         }
     })
     .detach();
-    cx.new(|_| conversations)
+    crate::reading_aloud::follow(&conversations, cx);
+    conversations
 }
 
 /// `None` before [`start`], as in a test of something else.
@@ -77,11 +84,18 @@ pub(crate) fn voices(cx: &App) -> Option<&Voices> {
     cx.try_global::<Speech>().map(|speech| &speech.voices)
 }
 
+/// Hears each change to how speech stands, and to which voices it uses.
+pub(crate) fn observe_speech(cx: &mut App, changed: impl FnMut(&mut App) + 'static) -> Subscription {
+    cx.observe_global::<Speech>(changed)
+}
+
 pub(crate) fn needs(cx: &App) -> Needs {
-    Needs {
-        dictation: crate::dictating::for_conversation(cx),
-        speech: voices(cx).map_or(Readiness::NotOn, Voices::ready),
-    }
+    Needs { dictation: crate::dictating::for_conversation(cx), speech: speech(cx) }
+}
+
+/// Not on before [`start`], as in a test of something else.
+pub fn speech(cx: &App) -> Readiness {
+    voices(cx).map_or(Readiness::NotOn, Voices::ready)
 }
 
 pub(crate) fn size() -> String {
@@ -118,9 +132,14 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     })
 }
 
+/// Conversation mode needs dictation too.
 pub(crate) fn offered(cx: &App) -> bool {
-    let settings = crate::settings::get(cx);
-    crate::dictating::runs_here(cx) && settings.dictation != Choice::Off && settings.speech != Choice::Off
+    speech_offered(cx) && crate::settings::get(cx).dictation != Choice::Off
+}
+
+/// Speech is shown where dictation can run, and nothing reads aloud with it Off.
+pub(crate) fn speech_offered(cx: &App) -> bool {
+    crate::dictating::runs_here(cx) && crate::settings::get(cx).speech != Choice::Off
 }
 
 pub(crate) fn observe_needs<V: 'static>(
@@ -155,9 +174,4 @@ pub fn set_speech_on(on: bool, cx: &mut App) {
 #[cfg(any(test, feature = "testing"))]
 pub fn is_ready(cx: &App) -> bool {
     needs(cx).ready()
-}
-
-#[cfg(any(test, feature = "testing"))]
-pub fn speech(cx: &App) -> Option<Readiness> {
-    voices(cx).map(Voices::ready)
 }

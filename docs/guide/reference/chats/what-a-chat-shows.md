@@ -26,6 +26,8 @@ When an agent reports a step checklist for its task, it sits in a collapsible tr
 
 A finished turn ends with how long it took and when, such as `1m, 48s · 2:15 PM`, and a button that copies the agent's final message.
 
+On a Mac, the speaker before Copy reads that message aloud, on your Mac, with Markdown's marks taken out. While it reads, it's a Stop button, and pressing it again stops. Pressing another turn's speaker reads that one instead. It reads with speech's voice, so the first time, a card asks to turn speech on, which downloads the voice, about 65 MB, and reads the message once it's ready. With speech Off in [Settings](../settings.md), there's no speaker, and a chat in [conversation mode](../../guides/talk-with-the-agent.md) has none, since its replies are read out already.
+
 Rest the pointer on that line for the turn's card: the details its agent reports, such as which model answered and how many tokens its requests took, read, written and cached, alongside when the turn started and ended. Codex does not report per-turn token counts through Roundhouse.
 
 ![A finished turn's card](../../../spec/screens/turn-card.png)

@@ -298,3 +298,22 @@ fn here(ui: &mut Ui) -> bool {
     let pane = ui.pane().unwrap();
     ui.cx.read_entity(&pane, desktop::workspace_pane::WorkspacePane::conversation_is_here)
 }
+
+/// Its replies are read out already, so a chat whose conversation is here has no Read aloud until the mode ends.
+#[gpui_kit::test]
+fn a_chat_in_conversation_mode_here_has_no_read_aloud_until_it_ends(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let (mut ui, engine) = in_conversation_mode(cx, &stack);
+    on_the_keyboard(&mut ui, true);
+    press_space(&mut ui);
+    hold_for(&mut ui, SPACE_TALKS_AFTER);
+    say(&mut ui, &engine, "fix the flaky test");
+    on_the_keyboard(&mut ui, false);
+    let_go(&mut ui);
+    ended(&mut ui);
+    ui.wait("the turn to end with its Copy", |ui| !ui.shown("copy-reply/").is_empty());
+    assert!(ui.shown("read-aloud/").is_empty(), "none while the conversation is here");
+
+    type_keys(&mut ui, "a", "a");
+    ui.wait("Read aloud once the mode is off", |ui| !ui.shown("read-aloud/").is_empty());
+}

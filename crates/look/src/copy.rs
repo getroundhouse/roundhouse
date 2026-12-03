@@ -1,7 +1,9 @@
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::{Sizable as _, Size};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{App, Div, ElementId, InteractiveElement as _, ParentElement as _, SharedString, Styled, div};
+use gpui_kit::{
+    App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled, div,
+};
 
 use crate::{Corner, EDGE, Hand as _, Input, Shaped as _, colors, tooltip_words};
 
@@ -12,8 +14,17 @@ pub(crate) const KIT_SIZE: Size = Size::Small;
 pub fn copy_button(id: impl Into<ElementId>, value: impl Into<SharedString>, label: &'static str, cx: &App) -> Div {
     let copy = Clipboard::new(id).value(value).accessibility_label(label);
     let copy = copy.with_size(KIT_SIZE).when_some(tooltip_words(label, cx), Clipboard::tooltip);
+    in_the_cutout(div().opacity(SHOWN).child(copy), cx)
+}
+
+/// How much of the icon shows, so it's quieter than the text it's beside.
+pub(crate) const SHOWN: f32 = 0.8;
+
+/// A surround in the pane's colour that reaches past the button without taking room, so it stands apart from a bubble
+/// it overlaps without an edge of its own.
+pub fn in_the_cutout(button: impl IntoElement, cx: &App) -> Div {
     let cutout = div().absolute().inset(-EDGE).corners(Corner::Control).bg(colors(cx).pane);
-    div().relative().child(cutout).child(div().opacity(0.8).child(copy)).child(div().absolute().inset_0().hand())
+    div().relative().child(cutout).child(button).child(div().absolute().inset_0().hand())
 }
 
 /// A copy button shown while the pointer is over `group`, or over the button itself, for one that reaches past `group`.

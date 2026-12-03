@@ -13,10 +13,16 @@ impl Driver {
         self.cx.update(|cx| desktop::dictating::use_engine(FakeEngine::new(&[]), cx));
         self.cx.update(|cx| desktop::conversing::set_speech_on(true, cx));
         self.until("dictation and speech to be ready", |d| {
-            d.cx.update(|cx| {
-                desktop::dictating::is_ready(cx) && desktop::conversing::speech(cx) == Some(Readiness::Ready)
-            })
+            d.cx.update(|cx| desktop::dictating::is_ready(cx) && desktop::conversing::speech(cx) == Readiness::Ready)
         });
+    }
+
+    pub(super) fn speech_ready_silently(&mut self) {
+        self.cx.update(|cx| {
+            desktop::conversing::use_a_silent_voice(cx);
+            desktop::conversing::set_speech_on(true, cx);
+        });
+        self.until("speech to be ready", |d| d.cx.update(|cx| desktop::conversing::speech(cx)) == Readiness::Ready);
     }
 
     /// The server sends enough for 40% of the files and then nothing more until the gallery ends.
@@ -38,7 +44,7 @@ impl Driver {
         self.cx.update(|cx| desktop::conversing::fetch_the_voice_from(&model_dir, server.base, cx));
         self.until("the voice's files to be 40% fetched", |d| {
             let ready = d.cx.update(|cx| desktop::conversing::speech(cx));
-            matches!(ready, Some(Readiness::Downloading(Some(done))) if done > 0.399)
+            matches!(ready, Readiness::Downloading(Some(done)) if done > 0.399)
         });
     }
 
@@ -47,7 +53,7 @@ impl Driver {
         let model_dir = self.dir.join("voice");
         self.cx.update(|cx| desktop::conversing::fetch_the_voice_from(&model_dir, server.base, cx));
         self.until("getting the voice ready to fail", |d| {
-            matches!(d.cx.update(|cx| desktop::conversing::speech(cx)), Some(Readiness::Failed(_)))
+            matches!(d.cx.update(|cx| desktop::conversing::speech(cx)), Readiness::Failed(_))
         });
     }
 }

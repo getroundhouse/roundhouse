@@ -108,33 +108,67 @@ impl WorkspacePane {
 }
 
 fn card(needs: &Needs, pane: gpui_kit::WeakEntity<WorkspacePane>, cx: &mut App) -> AnyElement {
-    let colors = look::colors(cx);
-    let rows = Part::ALL.into_iter().map(|part| row(part, needs.of(part), cx));
-    let turn_on = needs.turn_on().map(|label| {
-        let not_on = needs.not_on();
-        look::button(CONVERSATION_TURN_ON, look::ButtonKind::Main, look::ControlSize::Regular, label)
-            .on_click(move |_, _, cx| turn_on(&not_on, cx))
-            .into_any_element()
-    });
-    let retry = needs.failed().map(|part| {
-        look::button(CONVERSATION_RETRY, look::ButtonKind::Outlined, look::ControlSize::Regular, "Retry")
-            .on_click(move |_, _, cx| retry(part, cx))
-            .into_any_element()
-    });
-    let not_now = look::button(CONVERSATION_NOT_NOW, look::ButtonKind::Outlined, look::ControlSize::Regular, "Not now")
-        .on_click(move |_, _, cx| {
-            let _ = pane.update(cx, |pane, cx| {
-                pane.setting_up = None;
-                cx.notify();
-            });
+    let card = SetUpCard {
+        region: Region::ConversationCard,
+        heading: "Conversation mode",
+        says: SAYS,
+        parts: Part::ALL.map(|part| (part, needs.of(part).clone())).to_vec(),
+        turn_on: needs.turn_on().map(|label| (label, needs.not_on())),
+        retry: needs.failed(),
+        ids: CardIds { turn_on: CONVERSATION_TURN_ON, retry: CONVERSATION_RETRY, not_now: CONVERSATION_NOT_NOW },
+    };
+    let not_now = move |cx: &mut App| {
+        let _ = pane.update(cx, |pane, cx| {
+            pane.setting_up = None;
+            cx.notify();
         });
-    look::card(look::CardKind::Over, look::CardWidth::Regular)
-        .region(Region::ConversationCard)
-        .heading(look::card_heading("Conversation mode"))
-        .under_heading(div().text_color(colors.text_muted).child(SAYS))
-        .child(v_flex().w_full().gap(look::Space::Medium).children(rows))
-        .child(h_flex().gap(look::Space::Small).children(turn_on).children(retry).child(not_now))
-        .into_any_element()
+    };
+    card.draw(not_now, cx)
+}
+
+/// A card that asks to get what something on this Mac needs ready: how each part stands, then Turn on, while any
+/// isn't, Retry, after a download that failed, and Not now.
+pub(crate) struct SetUpCard {
+    pub(crate) region: Region,
+    pub(crate) heading: &'static str,
+    pub(crate) says: &'static str,
+    pub(crate) parts: Vec<(Part, Readiness)>,
+    /// Its words, and the parts it turns on.
+    pub(crate) turn_on: Option<(String, Vec<Part>)>,
+    pub(crate) retry: Option<Part>,
+    pub(crate) ids: CardIds,
+}
+
+/// So a test finds each card's own buttons.
+pub(crate) struct CardIds {
+    pub(crate) turn_on: &'static str,
+    pub(crate) retry: &'static str,
+    pub(crate) not_now: &'static str,
+}
+
+impl SetUpCard {
+    pub(crate) fn draw(self, not_now: impl Fn(&mut App) + 'static, cx: &mut App) -> AnyElement {
+        let SetUpCard { region, heading, says, parts, turn_on, retry, ids } = self;
+        let colors = look::colors(cx);
+        let rows = parts.iter().map(|(part, readiness)| row(*part, readiness, cx));
+        let turn_on = turn_on.map(|(label, parts)| {
+            look::button(ids.turn_on, look::ButtonKind::Main, look::ControlSize::Regular, label)
+                .on_click(move |_, _, cx| self::turn_on(&parts, cx))
+        });
+        let retry = retry.map(|part| {
+            look::button(ids.retry, look::ButtonKind::Outlined, look::ControlSize::Regular, "Retry")
+                .on_click(move |_, _, cx| self::retry(part, cx))
+        });
+        let not_now = look::button(ids.not_now, look::ButtonKind::Outlined, look::ControlSize::Regular, "Not now")
+            .on_click(move |_, _, cx| not_now(cx));
+        look::card(look::CardKind::Over, look::CardWidth::Regular)
+            .region(region)
+            .heading(look::card_heading(heading))
+            .under_heading(div().text_color(colors.text_muted).child(says))
+            .child(v_flex().w_full().gap(look::Space::Medium).children(rows))
+            .child(h_flex().gap(look::Space::Small).children(turn_on).children(retry).child(not_now))
+            .into_any_element()
+    }
 }
 
 fn row(part: Part, readiness: &Readiness, cx: &App) -> AnyElement {

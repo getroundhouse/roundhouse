@@ -57,6 +57,8 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 - **Every Copy button has the same borderless cutout, icon and feedback,** whether it copies a prompt, code, a command, a final reply or a workspace's path, so the action is recognisable wherever it appears. Its 24px square holds a 14px copy icon at 80% opacity. A pane-coloured surround with 6px corners reaches 1px beyond it without taking layout space. The button fills under the pointer and shows a check after copying. Each area's rules say where it sits and whether it appears only on hover.
 
+- **Read aloud, beside a finished turn's Copy, is drawn as Copy is,** in the same cutout, square and opacity, with a 14px speaker, so the two read as a pair. While it reads, it's lit as a button that's on, with a filled square for Stop, as wide as the square in Stop's icon would be. *Unconfirmed.*
+
 **Copy in a code block and beside the finished reply, with the pointer over the code.**
 
 ![The shared Copy treatment in a code block and beside a finished reply](screens/copy-code-block.png)

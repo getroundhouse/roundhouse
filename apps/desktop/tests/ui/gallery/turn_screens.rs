@@ -3,12 +3,14 @@
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::{Seq, SessionStatus};
 
-use super::frame::{CHAT, Frame, QUEUE, TABS};
+use super::frame::{CHAT, Frame, Part, QUEUE, TABS};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::{chat_world, conversation, queued};
 use client_core::fake_hub::World;
-use client_core::fake_hub::events::{command, printed, text, turn_ending_with, user_prompt};
+use client_core::fake_hub::events::{command, printed, replied, text, turn_ending_with, user_prompt};
+use desktop::reading_aloud::READ_ALOUD_TURN_ON;
+use look::Region;
 use spec_screens::chats;
 
 const UNTITLED_TAB: &str = "chat-chat-7";
@@ -20,6 +22,20 @@ pub(crate) const SCREENS: &[Screen] = &[
         world: Some(|| chat_world(SessionStatus::Idle, endings())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "read-aloud-card",
+        spec: "chats.md",
+        world: Some(|| chat_world(SessionStatus::Idle, read_aloud())),
+        frame: Frame::Transcript(&[Part::Region(Region::ReadAloudCard)]),
+        steps: &[Step::Select(FOCUS), Step::Click(READ_ALOUD), Step::WaitFor(READ_ALOUD_TURN_ON), Step::MoveAway],
+    },
+    Screen {
+        name: "read-aloud-reading",
+        spec: "chats.md",
+        world: Some(|| chat_world(SessionStatus::Idle, read_aloud())),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS), Step::SpeechReadySilently, Step::Click(READ_ALOUD), Step::MoveAway],
     },
     Screen {
         name: "prompt-dropped",
@@ -56,6 +72,25 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::RightClick(UNTITLED_TAB), Step::ClickItem("Rename…")],
     },
 ];
+
+/// The Read aloud of [`read_aloud`]'s second turn, whose end is its eighth event.
+const READ_ALOUD: &str = "read-aloud/event/8/0";
+
+/// A turn before the one read, so its card has room above it.
+fn read_aloud() -> Vec<EventBody> {
+    let mut events = chats::answered(
+        "Which colours does GitHub use for a PR's state?",
+        "Green for open, purple for merged, red for closed, and grey for a draft.",
+    );
+    let said = "Yes. A draft that's been reviewed stays grey until it's marked ready.";
+    turn_ending_with(
+        &mut events,
+        user_prompt("Does a draft keep its colour once it's reviewed?"),
+        [text("msg-2", said)],
+        replied(said, 6, 0.02),
+    );
+    events
+}
 
 fn endings() -> Vec<EventBody> {
     let mut events = chats::answered(

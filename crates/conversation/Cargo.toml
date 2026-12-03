@@ -1,6 +1,6 @@
 [package]
 name = "conversation"
-description = "Conversation mode's voice on this device, for every client: client-core's reading out, read with Phonon through the speakers, and Phonon's files fetched once speech is on. No UI and no async runtime."
+description = "The voice on this device, for every client: conversation mode's reading out, which client-core decides, and a text read aloud on its own, each read with Phonon through the speakers, and Phonon's files fetched once speech is on. No UI and no async runtime."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
