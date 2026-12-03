@@ -9,7 +9,7 @@ use crate::hub_link::LinkState;
 
 impl MobileApp {
     pub(super) fn hub_screen(&self, followed: &Followed, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let back = chrome::back().on_click(cx.listener(|app, _, _, cx| app.show_panel(None, cx)));
+        let back = chrome::back(cx, |app, _, cx| app.show_panel(None, cx));
         let link = followed.link.read(cx);
         let hub = link.paired();
         let why = match link.state() {
@@ -23,7 +23,7 @@ impl MobileApp {
         let forget = look::button("forget", ButtonKind::Removes, chrome::TAPPED, "Forget this hub")
             .full_width()
             .on_click(cx.listener(|app, _, _, cx| app.forget(cx)));
-        let header = chrome::header(hub.hub_name.clone().into(), None, Some(back), Vec::new(), window, cx);
+        let header = chrome::header(hub.hub_name.clone().into(), None, Some(&back), Vec::new(), window, cx);
         let error = self.error.clone().map(chrome::error);
         let body = v_flex()
             .flex_1()
@@ -43,6 +43,6 @@ impl MobileApp {
             ))
             .child(div().flex_1())
             .child(forget);
-        v_flex().size_full().child(header).children(error).child(body).into_any_element()
+        back.by_swiping(v_flex().size_full()).child(header).children(error).child(body).into_any_element()
     }
 }

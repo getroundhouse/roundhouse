@@ -18,8 +18,8 @@ const HEARS_YOU_HERE: &str =
 
 impl MobileApp {
     pub(super) fn settings_screen(window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let back = chrome::back().on_click(cx.listener(|app, _, _, cx| app.show_panel(None, cx)));
-        let header = chrome::header("Settings".into(), None, Some(back), Vec::new(), window, cx);
+        let back = chrome::back(cx, |app, _, cx| app.show_panel(None, cx));
+        let header = chrome::header("Settings".into(), None, Some(&back), Vec::new(), window, cx);
         let bottom = crate::safe_area::insets(window, cx).safe_area.bottom;
         let body = v_flex()
             .id("settings")
@@ -31,7 +31,7 @@ impl MobileApp {
             .pb(bottom + Space::Large.size())
             .gap(Space::Small)
             .children(voice(cx));
-        v_flex().size_full().child(header).child(body).into_any_element()
+        back.by_swiping(v_flex().size_full()).child(header).child(body).into_any_element()
     }
 
     /// The sheet asking to download dictation's model, over whatever screen is in front, since the composer's sheet

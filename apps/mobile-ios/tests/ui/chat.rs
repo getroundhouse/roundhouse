@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{BackGesturePhase, TestAppContext};
 use protocol::capability::settings::Settings;
 use protocol::model::AgentKind;
 
@@ -21,8 +21,11 @@ fn opens_a_listed_workspace_on_the_chat_it_has_and_talks_in_it(cx: &mut TestAppC
     phone.wait("the agent's answer", |phone| phone.assistant_text().contains("hello from the phone"));
     let sessions = stack.client().session_list(&workspace.id).unwrap();
     assert_eq!(sessions.iter().map(|s| &s.id).collect::<Vec<_>>(), [&chat.id], "the phone made no chat of its own");
-    phone.tap("back");
-    assert!(phone.has("hub"));
+    assert!(phone.swipe_back(BackGesturePhase::Cancelled), "the chat takes a swipe in from its edge");
+    assert!(phone.has("composer"), "and stays when it's let go short");
+    assert!(phone.swipe_back(BackGesturePhase::Committed));
+    assert!(phone.has("hub"), "the list");
+    assert!(!phone.swipe_back(BackGesturePhase::Committed), "which has nothing to go back to");
 }
 
 #[gpui_kit::test]
@@ -151,7 +154,7 @@ fn opens_a_subagents_work_over_the_chat_and_goes_back_to_it(cx: &mut TestAppCont
     phone.wait("the subagent's work, with nothing to type into", |phone| {
         phone.subagent_shown() && !phone.has("composer")
     });
-    phone.tap("back");
+    assert!(phone.swipe_back(BackGesturePhase::Committed));
     phone.wait("the chat again", |phone| !phone.subagent_shown() && phone.has("composer"));
 }
 

@@ -264,17 +264,16 @@ impl Render for ChatView {
             return over;
         }
         let sheet = self.dictation_sheet(window, cx);
-        let back = chrome::back().on_click(cx.listener(|_, _, _, cx| cx.emit(ChatEvent::Back)));
+        let back = chrome::back(cx, |_, _, cx| cx.emit(ChatEvent::Back));
         let title = SharedString::from(self.title().to_string());
         let branch = chrome::branch_under_name(&self.workspace);
         let body: AnyElement = match &self.shown {
             Some(shown) => read(&shown.transcript, cx),
             None => chrome::empty("Opening the chat", ""),
         };
-        v_flex()
-            .size_full()
+        back.by_swiping(v_flex().size_full())
             .child(
-                chrome::header(title, branch, Some(back), Vec::new(), window, cx)
+                chrome::header(title, branch, Some(&back), Vec::new(), window, cx)
                     .when(self.shown.is_some(), |bar| bar.menu("chats", chats_menu(cx.weak_entity()))),
             )
             .when_some(self.error.clone(), |d, error| {

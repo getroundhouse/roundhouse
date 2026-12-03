@@ -1,5 +1,4 @@
 use client_endpoint::Route;
-use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -82,11 +81,9 @@ impl MobileApp {
         };
         let back = self.followed.as_ref().filter(|_| !matches!(self.pairing, Pairing::Confirm(_))).map(|followed| {
             let hub = followed.link.read(cx).paired().hub_name.clone();
-            chrome::icon_button("keep-hub", IconName::ChevronLeft, "Back")
-                .accessibility_label(format!("Back to {hub}"))
-                .on_click(cx.listener(|app, _, _, cx| app.keep_hub(cx)))
+            chrome::back(cx, |app, _, cx| app.keep_hub(cx)).named("keep-hub", format!("Back to {hub}"))
         });
-        let header = chrome::header(title.into(), None, back, Vec::new(), window, cx);
+        let header = chrome::header(title.into(), None, back.as_ref(), Vec::new(), window, cx);
         // Scrolls where there isn't room, as on an iPad on its side with the keyboard up, rather than spilling over the
         // header.
         let body = v_flex()
@@ -98,7 +95,8 @@ impl MobileApp {
             .child(div().flex().justify_center().child(look::app_icon(AppIconStyle::Idle, AppIconSize::Px128, cx)))
             .child(body);
         let body = div().id("pairing").flex_1().min_h_0().overflow_y_scroll().child(body);
-        v_flex().size_full().child(header).child(body).into_any_element()
+        let screen = back.iter().fold(v_flex().size_full(), |screen, back| back.by_swiping(screen));
+        screen.child(header).child(body).into_any_element()
     }
 
     fn instructions(&self, cx: &mut Context<Self>) -> AnyElement {
