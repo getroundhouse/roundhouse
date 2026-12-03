@@ -70,6 +70,8 @@ curl -fsSL https://getroundhouse.dev/hub/install.sh | sh -s -- --user agent
 
 Installing puts `roundhouse` on the PATH for every user of the machine.
 
+The install asks nothing, so a script can run it with nobody at a terminal, such as one a machine runs while it sets itself up. Run it as root, naming who the hub runs as, as above, or as someone whose `sudo` asks for no password. It ends with a status of 0 once the hub is running.
+
 It says how to pair a device with it once it's running. It looks for a newer release every 10 minutes, and the app on a device connected to it shows a card when it has found one, whose `Update hub` [updates it](../reference/updates.md#a-hub-on-a-machine-of-its-own). Agents at work keep going. On its machine, `roundhouse hub update`, run as its user, does the same, and so does running the line above again. [The command line](../reference/command-line.md#the-hub) says what else `roundhouse hub` does.
 
 To install it without the script, download the hub for a [Mac](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-macos-arm64-hub.tar.gz), or for Linux on [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-amd64-hub.tar.gz) or [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-arm64-hub.tar.gz), unpack it, and run `sudo ./roundhouse hub install` where you unpacked it. On a Mac, the download holds the hub's program as `Roundhouse Hub.app`, beside `roundhouse`, which installs it. It isn't an app to open.

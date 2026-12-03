@@ -29,6 +29,7 @@ SCRIPT = REPO / "site" / "hub" / "install.sh"
 PUBLISHED = {name: (REPO / "crates" / "update-feed" / f"update-feed.{name}").read_text().strip()
              for name in ("url", "key")}
 RAN = "ran: "
+NO_TERMINAL = "with no terminal to open"
 
 
 def stand_in(directory: Path, name: str, script: str) -> None:
@@ -50,9 +51,11 @@ def archive(files: dict[str, str]) -> bytes:
 
 
 def hub(says: str) -> bytes:
-    """The archive of a hub whose `roundhouse` says `says` and what it was run with. Where a test names a file in
-    `WAITS`, it makes that and waits to be stopped, as an install still at work."""
-    roundhouse = f'#!/bin/sh\necho "{says} {RAN}$*"\n[ -z "${{WAITS:-}}" ] || {{ : > "$WAITS"; exec sleep 30; }}\n'
+    """The archive of a hub whose `roundhouse` says `says`, what it was run with, and that it had no terminal to open,
+    where it had none. Where a test names a file in `WAITS`, it makes that and waits to be stopped, as an install
+    still at work."""
+    roundhouse = (f'#!/bin/sh\necho "{says} {RAN}$*"\n(: < /dev/tty) 2> /dev/null || echo "{NO_TERMINAL}"\n'
+                  '[ -z "${WAITS:-}" ] || { : > "$WAITS"; exec sleep 30; }\n')
     daemon = "Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub" if publish.CHANNEL == "macos-arm64" else "roundhoused"
     return archive({"roundhouse": roundhouse, daemon: "#!/bin/sh\n"})
 
@@ -138,25 +141,33 @@ class HubInstall(Bucket):
                 self.assertIn(f"sudo ran it\nthe hub of {version} {RAN}hub install --user agent\n", said)
                 self.assertEqual(list(self.tmp.iterdir()), [])
 
-    def test_root_installs_it_without_sudo(self) -> None:
+    def test_root_installs_it_with_no_sudo_and_no_terminal(self) -> None:
+        """As a script runs it with nobody there. Every test here runs it in a session with no terminal, and this is
+        the one that would say if that stopped being so."""
         self.release("0.1.1")
         self.user(0)
 
-        status, said, errors = self.run_it()
+        status, said, errors = self.run_it("--user", "agent")
 
         self.assertEqual((status, errors), (0, ""), said)
-        self.assertIn(f"the hub of 0.1.1 {RAN}hub install\n", said)
+        self.assertIn(f"the hub of 0.1.1 {RAN}hub install --user agent\n{NO_TERMINAL}\n", said)
         self.assertNotIn("sudo", said)
 
-    def test_it_ends_as_the_install_did(self) -> None:
+    def test_it_ends_as_the_install_did_or_as_a_sudo_that_wouldnt_run_it(self) -> None:
+        """A `sudo` that would ask for a password refuses where there's no terminal to ask at, and the hub isn't run
+        without it."""
         self.release("0.1.1")
         (self.bucket / hub_name("0.1.1")).write_bytes(archive({"roundhouse": "#!/bin/sh\nexit 7\n"}))
         self.sign_what_the_bucket_holds()
 
-        status, _, _ = self.run_it()
+        for sudo, ends_with in (('exec "$@"', 7), ("exit 3", 3)):
+            with self.subTest(sudo):
+                stand_in(self.bin, "sudo", sudo)
 
-        self.assertEqual(status, 7)
-        self.assertEqual(list(self.tmp.iterdir()), [])
+                status, _, _ = self.run_it()
+
+                self.assertEqual(status, ends_with)
+                self.assertEqual(list(self.tmp.iterdir()), [])
 
     def sign_what_the_bucket_holds(self, private: Path | None = None, key: str | None = None) -> None:
         """Lists the newest hub as the archive now in the bucket, as whoever could write there would, and signs the
