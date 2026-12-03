@@ -51,7 +51,7 @@ def archive(files: dict[str, str]) -> bytes:
 
 def hub(says: str) -> bytes:
     """The archive of a hub whose `roundhouse` says `says` and what it was run with. Where a test names a file in
-    `WAITS`, it makes that and waits to be stopped, as `hub install` waits for a device to pair."""
+    `WAITS`, it makes that and waits to be stopped, as an install still at work."""
     roundhouse = f'#!/bin/sh\necho "{says} {RAN}$*"\n[ -z "${{WAITS:-}}" ] || {{ : > "$WAITS"; exec sleep 30; }}\n'
     daemon = "Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub" if publish.CHANNEL == "macos-arm64" else "roundhoused"
     return archive({"roundhouse": roundhouse, daemon: "#!/bin/sh\n"})
@@ -238,8 +238,8 @@ class HubInstall(Bucket):
         cut.write_bytes(script)
         self.assertIn(RAN, self.run_it(script=cut)[1])
 
-    def test_ctrl_c_while_the_install_waits_ends_it_and_leaves_nothing_behind(self) -> None:
-        """As at the install's end, which waits for a device to pair."""
+    def test_ctrl_c_while_it_installs_ends_it_and_leaves_nothing_behind(self) -> None:
+        """Ctrl-C reaches all a terminal is running, so the script and the install it waits on."""
         self.release("0.1.1")
         waits = self.dir / "waits"
 
@@ -252,7 +252,7 @@ class HubInstall(Bucket):
         said, _ = running.communicate(timeout=30)
 
         self.assertIn(RAN, said)
-        self.assertEqual(running.returncode, 128 + signal.SIGINT)
+        self.assertEqual(running.returncode, 1)
         self.assertEqual(list(self.tmp.iterdir()), [])
 
     @unittest.skipUnless(sys.platform == "darwin", "codesign is a Mac's")

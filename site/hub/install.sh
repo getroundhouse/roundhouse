@@ -116,11 +116,9 @@ $(uname -m)" ;;
   tmp=${TMPDIR:-/tmp}
   work=$(mktemp -d "${tmp%/}/roundhouse-hub.XXXXXX") || die "couldn't make a folder to download to"
   # dash removes the folder only where the script exits, not where a signal ends it, so those that would end it exit
-  # instead. Ctrl-C ends what's running, which is the way out of `hub install` waiting for a device to pair, and the
-  # script goes on to end as that did.
+  # instead.
   trap 'rm -rf "$work"' EXIT
-  trap 'exit 1' HUP TERM
-  trap : INT
+  trap 'exit 1' HUP INT TERM
   mkdir "$work/hub"
 
   echo "downloading the hub for $channel"
