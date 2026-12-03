@@ -1,4 +1,5 @@
 use super::*;
+use crate::WorkerBuilds;
 use std::os::unix::process::ExitStatusExt;
 
 /// Short enough that a test of a process that won't stop doesn't wait out the product's grace.
@@ -151,7 +152,7 @@ async fn every_request_is_safe_to_repeat() {
 
     for _ in 0..2 {
         provider.create(&id, None, None).await.unwrap();
-        provider.start(&id, &[], None).await.unwrap();
+        provider.start(&id, &WorkerBuilds::default(), None).await.unwrap();
     }
     let first = provider.connect(&id).await.unwrap();
     let second = provider.connect(&id).await.unwrap();
@@ -212,7 +213,7 @@ async fn a_worker_that_dials_is_given_its_ticket_on_stdin_and_not_in_its_argumen
     provider.create(&id, None, None).await.unwrap();
     let ticket = protocol::dialing::WorkerTicket::from("the-secret-ticket".to_string());
 
-    provider.start(&id, &[], Some(&ticket)).await.unwrap();
+    provider.start(&id, &WorkerBuilds::default(), Some(&ticket)).await.unwrap();
 
     let args = std::fs::read_to_string(said.with_extension("args")).unwrap();
     let args: Vec<&str> = args.lines().collect();
@@ -235,7 +236,7 @@ async fn a_worker_that_dials_isnt_started_without_a_ticket() {
     let id: InstanceId = "i".into();
     provider.create(&id, None, None).await.unwrap();
 
-    let started = provider.start(&id, &[], None).await;
+    let started = provider.start(&id, &WorkerBuilds::default(), None).await;
 
     assert!(matches!(started, Err(ProviderError::Unsupported(_))), "{started:?}");
 }
@@ -288,7 +289,7 @@ async fn starting_leaves_a_running_instance_alone() {
     let mut agent = orphan(dir.path());
     let agent_record = record_agent(&instance, "s.pid", agent.id(), &process::start_time(agent.id()).unwrap());
 
-    provider.start(&id, &[], None).await.unwrap();
+    provider.start(&id, &WorkerBuilds::default(), None).await.unwrap();
 
     assert!(worker.try_wait().unwrap().is_none(), "the worker serving it was ended");
     assert!(agent.try_wait().unwrap().is_none(), "the worker's agent was ended");
@@ -310,7 +311,7 @@ async fn starting_clears_what_a_killed_worker_left() {
     let agent_record = record_agent(&instance, "s.pid", agent.id(), &process::start_time(agent.id()).unwrap());
     let reaper = std::thread::spawn(move || agent.wait().unwrap());
 
-    provider.start(&id, &[], None).await.unwrap();
+    provider.start(&id, &WorkerBuilds::default(), None).await.unwrap();
 
     assert!(reaper.join().unwrap().signal().is_some(), "the agent it left behind should have been stopped");
     assert!(!agent_record.exists());

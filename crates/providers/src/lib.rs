@@ -14,8 +14,8 @@ use async_trait::async_trait;
 use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
 pub use protocol::provider::{
-    Capabilities, ClonePersistence, Feature, Instance, InstanceState, OpenPreflight, Size, WorkerBinary,
-    WorkerEnvironment, WorkerFilesystem, WorkerLiveness,
+    Capabilities, ClonePersistence, Feature, Instance, InstanceState, OpenPreflight, PublishedWorker, Size,
+    WorkerBinary, WorkerBuild, WorkerBuilds, WorkerEnvironment, WorkerFilesystem, WorkerLiveness,
 };
 
 pub type WorkerCommand = protocol::provider::Command;
@@ -55,12 +55,12 @@ pub trait Provider: Send + Sync {
         WorkerReach::Relayed
     }
     /// Does nothing to an instance that's running, whatever runs there. First puts in place the one of `workers` built
-    /// for the instance's target, if it holds a different one. A worker it starts dials the hub with `ticket`, which
-    /// the hub gives every provider whose workers dial.
+    /// for the instance's target, if it holds a different one: a file is copied in, and a published one the instance
+    /// fetches. A worker it starts dials the hub with `ticket`, which the hub gives every provider whose workers dial.
     async fn start(
         &self,
         instance_id: &InstanceId,
-        workers: &[WorkerBinary],
+        workers: &WorkerBuilds,
         ticket: Option<&WorkerTicket>,
     ) -> Result<(), ProviderError>;
     /// Ends whatever runs on the instance, which can be a worker an earlier hub left, and leaves it awake. The hub has

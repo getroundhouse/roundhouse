@@ -14,7 +14,7 @@ use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
 use providers::local::{LocalConfig, LocalProvider};
 use providers::{
-    Capabilities, ClonePersistence, Instance, Provider, ProviderError, Size, WorkerBinary, WorkerEnvironment,
+    Capabilities, ClonePersistence, Instance, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment,
     WorkerFilesystem,
 };
 
@@ -89,7 +89,7 @@ impl Provider for Recording {
     async fn start(
         &self,
         instance_id: &InstanceId,
-        workers: &[WorkerBinary],
+        workers: &WorkerBuilds,
         ticket: Option<&WorkerTicket>,
     ) -> Result<(), ProviderError> {
         let mut started = std::fs::OpenOptions::new().create(true).append(true).open(self.started()).unwrap();

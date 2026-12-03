@@ -42,10 +42,25 @@ pub(crate) async fn run(
     script: &str,
     within: Option<Duration>,
 ) -> Result<String, ProviderError> {
+    run_given(sandbox, what, script, Vec::new(), within).await
+}
+
+/// As [`run`], with `given` in the script's environment, which is where a script reads anything the hub said, so none
+/// of that is ever part of a script's text.
+pub(crate) async fn run_given(
+    sandbox: &Sandbox,
+    what: &str,
+    script: &str,
+    given: Vec<(String, String)>,
+    within: Option<Duration>,
+) -> Result<String, ProviderError> {
     let output = sandbox
-        .shell_with(script, |exec| match within {
-            Some(within) => exec.timeout(within),
-            None => exec,
+        .shell_with(script, |exec| {
+            let exec = exec.envs(given);
+            match within {
+                Some(within) => exec.timeout(within),
+                None => exec,
+            }
         })
         .await
         .map_err(|e| failed(what, &e))?;

@@ -8,14 +8,14 @@ use protocol::dialing::WorkerTicket;
 use protocol::model::{HubId, InstanceId};
 use protocol::provider::Hello;
 use providers::{
-    Capabilities, ClonePersistence, Feature, Instance, InstanceState, Provider, ProviderError, Size, WorkerBinary,
-    WorkerEnvironment, WorkerFilesystem,
+    Capabilities, ClonePersistence, Feature, Instance, InstanceState, Provider, ProviderError, PublishedWorker, Size,
+    WorkerBinary, WorkerBuild, WorkerBuilds, WorkerEnvironment, WorkerFilesystem,
 };
 use tracing::{info, warn};
 
 use crate::guest;
 use crate::naming::{HUB_LABEL, Names};
-use crate::sandbox::{forwarded_port, free_udp_port, run, run_worker, running, status};
+use crate::sandbox::{forwarded_port, free_udp_port, run, run_given, run_worker, running, status};
 
 const DEFAULT_SIZE: Size = Size { cpus: 4, memory_mib: 4096 };
 
@@ -26,6 +26,13 @@ const STARTS_OR_STOPS_WITHIN: Duration = Duration::from_mins(2);
 /// A setup script that runs longer is ended and making the sandbox fails, rather than the hub waiting on it until the
 /// provider protocol's own limit.
 const SET_UP_WITHIN: Duration = Duration::from_mins(10);
+
+/// A hub's archive is about 30 MB, which this allows at a megabit a second, and it leaves the rest of a start most of
+/// what the hub gives a request.
+const FETCHED_WITHIN: Duration = Duration::from_mins(5);
+
+/// How much longer than the fetch its script has, to check and unpack what came.
+const UNPACKED_WITHIN: Duration = Duration::from_secs(30);
 
 pub(crate) struct Microsandbox {
     names: Names,
@@ -87,19 +94,24 @@ impl Microsandbox {
     async fn start_worker(
         &self,
         sandbox: &Sandbox,
-        worker: &WorkerBinary,
+        worker: WorkerBuild<'_>,
         ticket: &WorkerTicket,
     ) -> Result<(), ProviderError> {
-        place_worker(sandbox, worker).await?;
+        let hub = protocol::paths::daemon_version_line(&self.hub_build);
+        let from = match worker {
+            WorkerBuild::File(file) => {
+                place_worker(sandbox, file).await?;
+                format!("the worker providers.json names for {}, which should be the hub's own build,", file.target)
+            }
+            WorkerBuild::Published(published) => {
+                fetch_worker(sandbox, published, &hub).await?;
+                format!("the worker in {}", published.url)
+            }
+        };
         let said = run_worker(sandbox, "asking the worker its build", vec!["--version".to_owned()], false).await?;
-        if said.trim() != protocol::paths::daemon_version_line(&self.hub_build) {
-            let why = format!(
-                "the worker providers.json names for {} says {:?}, and the hub is {}, so the hub would refuse it. \
-                 Name the hub's own build there",
-                worker.target,
-                said.trim(),
-                self.hub_build
-            );
+        if said.trim() != hub {
+            let (said, hub) = (said.trim(), &self.hub_build);
+            let why = format!("{from} says {said:?}, and the hub is {hub}, so the hub would refuse it");
             return Err(ProviderError::io("starting the worker", io::Error::other(why)));
         }
         let forwarded = forwarded_port(sandbox).await?;
@@ -146,13 +158,13 @@ impl Provider for Microsandbox {
     async fn start(
         &self,
         instance_id: &InstanceId,
-        workers: &[WorkerBinary],
+        workers: &WorkerBuilds,
         ticket: Option<&WorkerTicket>,
     ) -> Result<(), ProviderError> {
         let ticket = ticket.ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
         let sandbox = self.sandbox(instance_id).await?.ok_or_else(|| ProviderError::NotFound(instance_id.clone()))?;
         let target = guest_target();
-        let worker = workers.iter().find(|worker| worker.target.as_str() == target).ok_or_else(|| {
+        let worker = workers.for_target(target).ok_or_else(|| {
             let why = format!("the hub gave no worker for {target}, which its providers.json names under workers");
             ProviderError::io("starting the sandbox", io::Error::other(why))
         })?;
@@ -245,6 +257,22 @@ async fn place_worker(sandbox: &Sandbox, worker: &WorkerBinary) -> Result<(), Pr
     let script = format!("chmod 755 {partial} && mv {partial} {}", guest::WORKER);
     run(sandbox, "putting the worker in place", &script, None).await?;
     info!(name: "worker.placed", sha256 = %worker.sha256, "Put the hub's worker in a sandbox");
+    Ok(())
+}
+
+/// Has the sandbox fetch the archive the hub's release published and take the worker out of it, unless the worker it
+/// holds already says it's the hub's build. A published worker's checksum is its archive's, so it can't tell what a
+/// sandbox holds, as a file's does. Nothing in the sandbox reads what was fetched until it has that checksum.
+async fn fetch_worker(sandbox: &Sandbox, worker: &PublishedWorker, hub: &str) -> Result<(), ProviderError> {
+    // One that can't say its build is taken for another's, and replaced.
+    let there = run(sandbox, "asking the worker there its build", guest::WORKER_BUILD, None).await.unwrap_or_default();
+    if there.trim() == hub {
+        return Ok(());
+    }
+    let what = format!("fetching the worker from {}", worker.url);
+    let given = guest::fetch_worker_env(worker, FETCHED_WITHIN);
+    run_given(sandbox, &what, guest::FETCH_WORKER, given, Some(FETCHED_WITHIN + UNPACKED_WITHIN)).await?;
+    info!(name: "worker.fetched", url = %worker.url, sha256 = %worker.sha256, "A sandbox fetched the hub's worker");
     Ok(())
 }
 

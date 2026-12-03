@@ -99,7 +99,7 @@ impl Stack {
         given.iter().map(|line| line.split_once(' ').unwrap()).map(|(id, t)| (id.into(), t.into())).collect()
     }
 
-    pub(crate) fn workers_started(&self) -> Vec<Vec<protocol::provider::WorkerBinary>> {
+    pub(crate) fn workers_started(&self) -> Vec<protocol::provider::WorkerBuilds> {
         self.lines_of("instances-made.started").iter().map(|line| serde_json::from_str(line).unwrap()).collect()
     }
 

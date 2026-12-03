@@ -15,6 +15,7 @@ pub mod attachment;
 mod base64_bytes;
 mod build;
 pub mod capability;
+pub mod checksum;
 pub mod client;
 mod client_key_files;
 pub mod dialing;

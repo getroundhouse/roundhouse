@@ -213,7 +213,7 @@ impl Hub {
         self.providers.leaves_github_to_machine(name)
     }
 
-    pub(crate) fn worker_builds(&self) -> &[providers::WorkerBinary] {
+    pub(crate) fn worker_builds(&self) -> &providers::WorkerBuilds {
         self.providers.workers()
     }
 

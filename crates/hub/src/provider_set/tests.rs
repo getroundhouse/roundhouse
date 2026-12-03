@@ -143,6 +143,6 @@ async fn the_file_names_the_worker_builds_for_other_machines_with_their_checksum
         path: worker.to_string_lossy().into_owned(),
         sha256: "d9b8a662b18f6103eb2f4eae615868208ea5b44b00ab571fc8ad6582480597e2".into(),
     };
-    assert_eq!(set.workers(), [expected]);
-    assert!(loaded(tempfile::tempdir().unwrap().path(), None).workers().is_empty(), "without a file");
+    assert_eq!(set.workers().files, [expected]);
+    assert!(loaded(tempfile::tempdir().unwrap().path(), None).workers().files.is_empty(), "without a file");
 }

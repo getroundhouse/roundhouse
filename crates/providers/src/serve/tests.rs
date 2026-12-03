@@ -9,7 +9,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, 
 use tokio::sync::Notify;
 
 use super::*;
-use crate::{Capabilities, Feature, Instance, Size, WorkerBinary, WorkerEnvironment};
+use crate::{Capabilities, Feature, Instance, Size, WorkerBuilds, WorkerEnvironment};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -37,7 +37,7 @@ impl Provider for Fake {
     async fn create(&self, _: &InstanceId, _: Option<&InstanceId>, _: Option<Size>) -> Result<(), ProviderError> {
         Ok(())
     }
-    async fn start(&self, _: &InstanceId, _: &[WorkerBinary], _: Option<&WorkerTicket>) -> Result<(), ProviderError> {
+    async fn start(&self, _: &InstanceId, _: &WorkerBuilds, _: Option<&WorkerTicket>) -> Result<(), ProviderError> {
         self.let_start_go.notified().await;
         Ok(())
     }

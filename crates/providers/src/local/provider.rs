@@ -1,5 +1,5 @@
 use crate::{
-    Capabilities, Feature, Instance, InstanceState, Provider, ProviderError, Size, WorkerBinary, WorkerCommand,
+    Capabilities, Feature, Instance, InstanceState, Provider, ProviderError, Size, WorkerBuilds, WorkerCommand,
     WorkerLiveness, WorkerReach,
 };
 use async_trait::async_trait;
@@ -189,7 +189,7 @@ impl Provider for LocalProvider {
     async fn start(
         &self,
         instance_id: &InstanceId,
-        _workers: &[WorkerBinary],
+        _workers: &WorkerBuilds,
         ticket: Option<&WorkerTicket>,
     ) -> Result<(), ProviderError> {
         let dir = self.instance_dir(instance_id);

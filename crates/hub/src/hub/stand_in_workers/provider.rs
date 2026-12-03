@@ -14,7 +14,7 @@ use protocol::worker::{
     SetupDone, ToolsServing, WorkerRequest, WorkerResponse, WorkspaceReady,
 };
 use providers::{
-    Capabilities, Instance, Provider, ProviderError, Size, WorkerBinary, WorkerCommand, WorkerEnvironment,
+    Capabilities, Instance, Provider, ProviderError, Size, WorkerBuilds, WorkerCommand, WorkerEnvironment,
     WorkerLiveness, WorkerReach,
 };
 
@@ -225,7 +225,7 @@ impl Provider for WithWorkers {
         WorkerReach::Command
     }
 
-    async fn start(&self, _: &InstanceId, _: &[WorkerBinary], _: Option<&WorkerTicket>) -> Result<(), ProviderError> {
+    async fn start(&self, _: &InstanceId, _: &WorkerBuilds, _: Option<&WorkerTicket>) -> Result<(), ProviderError> {
         self.asked.starts.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }

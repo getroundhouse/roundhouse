@@ -14,7 +14,7 @@ use protocol::provider::{
     WorkerLiveness, WorkerState,
 };
 use protocol::{Build, frame};
-use providers::{Capabilities, Instance, Provider, ProviderError, Size, WorkerBinary, WorkerEnvironment};
+use providers::{Capabilities, Instance, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment};
 use std::io;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -319,12 +319,12 @@ impl Provider for AdapterProvider {
     async fn start(
         &self,
         instance_id: &InstanceId,
-        workers: &[WorkerBinary],
+        workers: &WorkerBuilds,
         ticket: Option<&WorkerTicket>,
     ) -> Result<(), ProviderError> {
         // The hub gives every adapter's start a ticket, and only the local provider's goes without.
         let ticket = ticket.cloned().ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
-        self.call(Start { instance_id: instance_id.clone(), workers: workers.to_vec(), ticket }).await
+        self.call(Start { instance_id: instance_id.clone(), workers: workers.clone(), ticket }).await
     }
 
     async fn end_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {

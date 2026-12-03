@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::provider::{ANSWERED_WITHIN, PROVIDER_PROTOCOL_VERSION};
-use providers::Feature;
 use providers::local::{LocalConfig, LocalProvider};
+use providers::{Feature, WorkerBuilds};
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
@@ -102,7 +102,7 @@ async fn it_answers_what_the_adapters_provider_answers() {
     assert!(provider.capabilities().has(Feature::FilesystemSurvivesStop), "as the adapter's hello said");
 
     provider.create(&id, None, None).await.unwrap();
-    provider.start(&id, &[], Some(&a_ticket())).await.unwrap();
+    provider.start(&id, &WorkerBuilds::default(), Some(&a_ticket())).await.unwrap();
     let connected = provider.connect(&id).await;
     assert!(matches!(connected, Err(ProviderError::Unsupported(_))), "its workers dial the hub: {connected:?}");
     // No worker has claimed the instance, so the local provider can't say that none will.
@@ -143,7 +143,7 @@ async fn a_request_whose_adapter_exits_before_answering_is_asked_again_of_a_new_
     });
     let provider = started(open).await;
 
-    provider.start(&"i".into(), &[], Some(&a_ticket())).await.unwrap();
+    provider.start(&"i".into(), &WorkerBuilds::default(), Some(&a_ticket())).await.unwrap();
 
     assert_eq!(opens.load(Ordering::SeqCst), 2);
     let asked = asked.lock();
@@ -237,7 +237,11 @@ async fn a_request_an_adapter_never_answers_is_given_up_on() {
     let provider = started(open).await;
     let asked = tokio::time::Instant::now();
 
-    let started = tokio::time::timeout(ANSWERED_WITHIN * 2, provider.start(&"i".into(), &[], Some(&a_ticket()))).await;
+    let started = tokio::time::timeout(
+        ANSWERED_WITHIN * 2,
+        provider.start(&"i".into(), &WorkerBuilds::default(), Some(&a_ticket())),
+    )
+    .await;
     let Err(ProviderError::Io { source, .. }) = started.expect("no time limit") else { panic!("answered") };
 
     assert_eq!(source.kind(), io::ErrorKind::TimedOut);
@@ -343,7 +347,7 @@ async fn a_reply_this_hub_cant_read_fails_its_request_rather_than_leaving_it_wai
     let provider = started(open).await;
     let asked = tokio::time::Instant::now();
 
-    let started = provider.start(&"i".into(), &[], Some(&a_ticket())).await;
+    let started = provider.start(&"i".into(), &WorkerBuilds::default(), Some(&a_ticket())).await;
 
     let Err(ProviderError::Adapter(e)) = started else { panic!("{started:?}") };
     assert_eq!(e.code, ErrorCode::Worker, "{e:?}");

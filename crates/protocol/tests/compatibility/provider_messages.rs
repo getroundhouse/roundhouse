@@ -6,14 +6,35 @@ use protocol::frame;
 use protocol::provider::{
     Capabilities, ClonePersistence, Command, Create, Destroy, EndWorker, Feature, Hello, HelloReply, Instance,
     InstanceState, Instances, KillWorker, MakeBaseImage, OpenPreflight, ProviderCall, ProviderEvent, ProviderFrame,
-    ProviderOutcome, ProviderRequest, ProviderResponse, Size, Start, WorkerBinary, WorkerEnvironment, WorkerFilesystem,
-    WorkerLiveness, WorkerState, WorkerStateReply,
+    ProviderOutcome, ProviderRequest, ProviderResponse, PublishedWorker, Size, Start, WorkerBinary, WorkerBuilds,
+    WorkerEnvironment, WorkerFilesystem, WorkerLiveness, WorkerState, WorkerStateReply,
 };
 
 use super::keeps_its_form;
 
 fn call(request: ProviderRequest) -> ProviderCall {
     ProviderCall { id: 7, request }
+}
+
+/// A hub from before hubs sent any leaves `published_workers` out, as the start among every request does, and an
+/// adapter from before reads a start that has it as one with no worker for its target.
+#[test]
+fn a_start_that_names_a_published_worker_keeps_its_form() {
+    keeps_its_form(
+        &call(ProviderRequest::Start(Start {
+            instance_id: "i".into(),
+            workers: WorkerBuilds {
+                files: Vec::new(),
+                published: vec![PublishedWorker {
+                    target: "aarch64-unknown-linux-gnu".into(),
+                    url: "https://releases.example/Roundhouse-0.1.7-linux-arm64-hub.tar.gz".into(),
+                    sha256: [0xab; 32].into(),
+                }],
+            },
+            ticket: "eyJ0aWNrZXQiOiJpdCJ9".to_string().into(),
+        })),
+        r#"{"id":7,"request":{"method":"start","instance_id":"i","workers":[],"published_workers":[{"target":"aarch64-unknown-linux-gnu","url":"https://releases.example/Roundhouse-0.1.7-linux-arm64-hub.tar.gz","sha256":"abababababababababababababababababababababababababababababababab"}],"ticket":"eyJ0aWNrZXQiOiJpdCJ9"}}"#,
+    );
 }
 
 #[test]
@@ -29,11 +50,14 @@ fn every_request_keeps_its_form() {
     keeps_its_form(
         &call(ProviderRequest::Start(Start {
             instance_id: "i".into(),
-            workers: vec![WorkerBinary {
-                target: "x86_64-unknown-linux-gnu".into(),
-                path: "/opt/roundhouse/worker".into(),
-                sha256: "ab12".into(),
-            }],
+            workers: WorkerBuilds {
+                files: vec![WorkerBinary {
+                    target: "x86_64-unknown-linux-gnu".into(),
+                    path: "/opt/roundhouse/worker".into(),
+                    sha256: "ab12".into(),
+                }],
+                published: Vec::new(),
+            },
             ticket: "eyJ0aWNrZXQiOiJpdCJ9".to_string().into(),
         })),
         r#"{"id":7,"request":{"method":"start","instance_id":"i","workers":[{"target":"x86_64-unknown-linux-gnu","path":"/opt/roundhouse/worker","sha256":"ab12"}],"ticket":"eyJ0aWNrZXQiOiJpdCJ9"}}"#,
