@@ -93,12 +93,10 @@ fn compacted(ui: &Ui<'_>, keeping: Option<&str>) -> bool {
     })
 }
 
-/// What follows `/compact` is what to keep. While the agent is on a turn, the button is off, and what's typed waits in
-/// the queue for the turn to end.
+/// What follows `/compact` is what to keep. While the agent is on a turn, the button and what's typed each wait in the
+/// queue for the turn to end, and the button is off once one does.
 #[gpui_kit::test]
-fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_typing_it_queues_it(
-    cx: &mut TestAppContext,
-) {
+fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_each_queues_it(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let mut ui = after_a_turn(cx, &stack);
     ui.hover("context");
@@ -126,14 +124,21 @@ fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_typ
     ui.paste_text(&format!("hang-until:{done}"));
     ui.press("enter");
     ui.wait("the agent to start working", |ui| ui.session_status() == Some(SessionStatus::Running));
+    let queued = |ui: &Ui<'_>| crate::queue::queued(ui).iter().filter(|queued| queued.compaction.is_some()).count();
+    ui.hover("context");
+    ui.wait_out_a_tooltip();
+    assert_eq!(ui.label("context-compact").as_deref(), Some("Compact"));
+    ui.click("context-compact");
+    ui.wait("the button's to be queued", |ui| queued(ui) == 1);
+    ui.hover("context");
+    assert!(ui.off("context-compact"), "one is queued");
+
+    ui.click("composer");
     ui.input("/compact");
     ui.press("enter");
 
-    ui.wait("it to be queued", |ui| crate::queue::queued(ui).iter().any(|queued| queued.compaction.is_some()));
+    ui.wait("what's typed to be queued too", |ui| queued(ui) == 2);
     assert_eq!(ui.composer_text(), "");
-    ui.hover("context");
-    ui.wait_out_a_tooltip();
-    assert!(ui.off("context-compact"), "the card's button is off while the agent is on a turn");
 }
 
 /// A fifth of what its model holds, as the agent's settings make it.

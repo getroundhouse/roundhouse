@@ -1,8 +1,10 @@
 #![cfg(test)]
 
+use client_core::Written;
 use protocol::client::agent::PromptSent;
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
 use protocol::model::SessionStatus;
+use protocol::prompt::Prompt;
 
 use crate::support::calls::wait_for_tool;
 use crate::support::{Gate, Stack, read_all, wait_for_turn_end, wait_until};
@@ -48,7 +50,7 @@ fn a_compaction_asked_for_is_recorded_and_answered_and_its_turn_says_it_was_only
 }
 
 /// One typed while the agent works can't go into its turn, so it waits in the queue, and the agent compacts once the
-/// turn ends.
+/// turn ends. Sent as every client sends what's typed, `roundhouse prompt` too.
 #[test]
 fn a_compact_typed_mid_turn_waits_in_the_queue_and_the_agent_compacts_once_its_turn_ends() {
     let stack = Stack::start();
@@ -60,7 +62,8 @@ fn a_compact_typed_mid_turn_waits_in_the_queue_and_the_agent_compacts_once_its_t
     client.session_prompt(&session.id, &format!("hang-until:{tool}"), None).unwrap();
     wait_for_tool(&client, &session.id);
 
-    let sent = client.session_send(&session.id, "m".into(), "/compact Keep the greeting").unwrap();
+    let typed = Written { client_msg_id: "m".into(), prompt: Prompt::new("/compact Keep the greeting") };
+    let sent = client.send_prompt(&session.id, &typed).unwrap();
     let meanwhile = read_all(&client, &session.id);
     tool.open();
     let events = wait_for_turn_end(&client, &session.id, 3);

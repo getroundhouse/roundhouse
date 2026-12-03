@@ -46,8 +46,8 @@ pub(super) use tool_servers::{
     tool_sign_in_waiting,
 };
 pub(super) use working::{
-    queue_held, queued, steered, steered_thinking, streaming, thinking_streaming, waiting_on_checks, waiting_on_stacks,
-    working_background,
+    queue_held, queued, queued_compaction, steered, steered_thinking, streaming, thinking_streaming, waiting_on_checks,
+    waiting_on_stacks, working_background,
 };
 
 mod scenarios;

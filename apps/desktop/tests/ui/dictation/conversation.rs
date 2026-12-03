@@ -168,14 +168,6 @@ fn neither_on<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, FakeEng
     (ui, engine)
 }
 
-fn label(ui: &mut Ui, id: &'static str) -> Option<String> {
-    use gpui_kit::test::TestWindowExt as _;
-    ui.frame();
-    ui.cx
-        .update_window(ui.handle, |_, window, _| window.try_find(id).and_then(|e| e.label().map(str::to_string)))
-        .unwrap()
-}
-
 #[gpui_kit::test]
 fn the_mode_starts_once_the_card_has_dictation_and_speech_turned_on(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -184,7 +176,7 @@ fn the_mode_starts_once_the_card_has_dictation_and_speech_turned_on(cx: &mut Tes
     ui.click(CONVERSATION_MODE);
     ui.wait("the card to open", |ui| ui.has(CONVERSATION_CARD));
     assert!(!on(&mut ui), "the mode isn't asked for before it can work");
-    assert_eq!(label(&mut ui, CONVERSATION_TURN_ON).as_deref(), Some("Turn on both"));
+    assert_eq!(ui.label(CONVERSATION_TURN_ON).as_deref(), Some("Turn on both"));
 
     ui.click(CONVERSATION_TURN_ON);
     ui.wait("the mode to start by itself", |ui| ui.has(CONVERSATION_BAR) && on(ui));

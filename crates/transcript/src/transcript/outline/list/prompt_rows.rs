@@ -1,6 +1,5 @@
 use super::super::{Jumps, Kind, Line};
 use crate::rows::{RULE_ICON, compaction};
-use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -158,7 +157,7 @@ fn compaction_row(
     // In words, since a screen reader would read the arrow out as one.
     let (label, said) = (said("to", ", "), said("→", " · "));
     // The compaction's icon, as its rule in the chat has it.
-    let icon = Icon::new(IconName::FoldVertical).sized(RULE_ICON).text_color(colors.text_faint);
+    let icon = Icon::new(crate::rows::compaction::ICON).sized(RULE_ICON).text_color(colors.text_faint);
     let icon = div().w(NUMBER_WIDTH).flex_none().flex().justify_end().items_center().child(icon);
     let text = div().flex_1().min_w_0().truncate().text_color(colors.text_faint).child(said);
     let text = line_text.detail.set(text);

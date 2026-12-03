@@ -18,6 +18,9 @@ use crate::item_key::ItemKey;
 use crate::scroll_area::ScrollArea;
 use crate::texts::{TextAt, Written};
 
+/// Marks a compaction wherever one shows: its rule, its row in the outline, and the queue.
+pub const ICON: IconName = IconName::FoldVertical;
+
 /// About fifteen of its lines, a little more than a tool's output, so a long one doesn't push the rest of the chat out
 /// of sight.
 const SUMMARY_HEIGHT: f32 = 320.0;
@@ -67,7 +70,7 @@ fn line(compacted: &Compacted, shared: &Shared, cx: &App) -> AnyElement {
         // In words, since a screen reader would read the arrow out as one.
         .aria_label(compacted.said("to", ", "))
         .corners(look::Corner::Control)
-        .child(Icon::new(IconName::FoldVertical).sized(RULE_ICON))
+        .child(Icon::new(ICON).sized(RULE_ICON))
         .child(compacted.said("→", " · "))
         .when(opens, |d| {
             let (this, key) = (shared.this.clone(), key.clone());

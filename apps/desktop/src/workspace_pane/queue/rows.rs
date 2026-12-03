@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 use look::Lined as _;
 use look::{IconSizing as _, InRegion as _, Region, Shaped as _, Typeset as _};
-use protocol::model::{Proposal, QueuedPrompt, RevisionNumber};
+use protocol::model::{Proposal, QueuedCompaction, QueuedPrompt, RevisionNumber};
 use protocol::prompt::PromptFrom;
 use protocol::short_text::one_line;
 
@@ -104,7 +104,10 @@ impl WorkspacePane {
                 Some((proposal, revision)) => {
                     answer_line(proposal.as_deref(), *revision, text, muted).into_any_element()
                 }
-                None => queued_line(prompt, text, muted).into_any_element(),
+                None => match &prompt.compaction {
+                    Some(compaction) => compaction_line(compaction, text, muted).into_any_element(),
+                    None => queued_line(prompt, text, muted).into_any_element(),
+                },
             })
             .child(queued_buttons(prompt, row, prompt.from.is_person(), group, cx))
             .test_support()
@@ -162,6 +165,20 @@ fn answer_line(proposal: Option<&Proposal>, revision: RevisionNumber, text: Hsla
         .child(div().flex_none().text_color(text).child(verb))
         .children(title)
         .child(div().min_w_0().truncate().text_color(muted).child(said))
+}
+
+/// Drawn as a queued answer to a proposal is, with the mark the chat's compaction rule has.
+fn compaction_line(compaction: &QueuedCompaction, text: Hsla, muted: Hsla) -> impl IntoElement {
+    let keeping = compaction.keeping.as_ref().map(|keeping| format!("\u{201C}{keeping}\u{201D}"));
+    h_flex()
+        .flex_1()
+        .min_w_0()
+        .gap(look::Space::Small)
+        .items_center()
+        .typeset(look::Type::Body)
+        .child(Icon::new(transcript::COMPACTION_ICON).sized(look::IconSize::Regular).flex_none().text_color(muted))
+        .child(div().flex_none().text_color(text).child("Compact"))
+        .children(keeping.map(|keeping| div().min_w_0().truncate().text_color(muted).child(keeping)))
 }
 
 /// What it carries still shows beside it, since a change keeps that.

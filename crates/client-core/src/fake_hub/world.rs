@@ -45,7 +45,7 @@ pub struct World {
     pub asked: super::Asked,
     pub held_list: super::HeldList,
     pub held_replies: super::HeldList,
-    /// `SessionPrompt` is refused unless this is set.
+    /// `SessionSend` and `SessionPrompt` are refused unless this is set.
     pub accept_prompts: bool,
     pub new_workspace_draft: Option<protocol::model::NewWorkspaceDraft>,
     pub hangs_up_reading: super::HangsUp,

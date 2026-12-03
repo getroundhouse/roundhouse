@@ -18,7 +18,7 @@ fn last_draft_text(asked: &Asked) -> Option<String> {
 }
 
 fn last_prompt_text(asked: &Asked) -> Option<String> {
-    asked.last("session_prompt")?.get("text")?.as_str().map(str::to_string)
+    asked.last("session_send")?.get("text")?.as_str().map(str::to_string)
 }
 
 /// Lets `held` go after `after`, and sets the returned flag first, so a test can tell that quitting waited for it.

@@ -1,7 +1,8 @@
 use serde_json::json;
 
 use super::*;
-use crate::model::WaitUntil;
+use crate::model::{QueuedCompaction, QueuedPrompt, WaitUntil};
+use crate::prompt::{Prompt, PromptFrom};
 
 #[test]
 fn an_agent_with_only_waits_in_the_background_isnt_counted_as_running() {
@@ -62,18 +63,27 @@ fn each_status_is_in_the_groups_that_say_what_its_agent_is_doing() {
 }
 
 #[test]
-fn a_compaction_waits_for_the_turn_for_every_prompt_to_be_taken_and_for_a_conversation() {
+fn a_compaction_waits_for_the_turn_and_every_prompt_to_be_taken_and_needs_a_conversation() {
+    use AskingToCompact::{AfterTheTurn, NothingToCompact, Now, QueuedAlready};
     let says = |status, untaken: &[Seq], agent_opened| Session {
         untaken: Some(untaken.to_vec()),
         agent_opened: Some(agent_opened),
         ..session(status)
     };
-    assert!(!says("idle", &[], true).compaction_waits());
-    assert!(says("running", &[], true).compaction_waits());
-    assert!(says("idle", &[Seq::new(5)], true).compaction_waits(), "a prompt or compaction on its way");
-    assert!(says("idle", &[], false).compaction_waits(), "nothing to compact yet");
-    assert!(session("running").compaction_waits(), "a record that doesn't say still says when it's working");
-    assert!(!session("idle").compaction_waits(), "and is asked otherwise");
+    assert_eq!(says("idle", &[], true).asking_to_compact(), Now);
+    assert_eq!(says("running", &[], true).asking_to_compact(), AfterTheTurn);
+    assert_eq!(says("idle", &[Seq::new(5)], true).asking_to_compact(), AfterTheTurn, "a prompt on its way");
+    assert_eq!(says("idle", &[], false).asking_to_compact(), NothingToCompact);
+    assert_eq!(session("running").asking_to_compact(), AfterTheTurn, "a record that doesn't say still says when");
+    assert_eq!(session("idle").asking_to_compact(), Now, "and is asked otherwise");
+    let compaction = QueuedPrompt {
+        client_msg_id: "c".into(),
+        prompt: Prompt::new("/compact"),
+        from: PromptFrom::Person,
+        compaction: Some(QueuedCompaction { keeping: None }),
+    };
+    let queued = Session { queued: vec![compaction], ..says("running", &[], true) };
+    assert_eq!(queued.asking_to_compact(), QueuedAlready);
 }
 
 #[test]

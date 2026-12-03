@@ -59,6 +59,10 @@ fn a_prompt_being_queued_shows_until_the_hub_answers_and_not_again_once_it_s_on_
     assert!(client.queueing(&session).is_empty(), "the hub has answered for it");
 }
 
+fn recorded() -> ClientResponse {
+    ClientResponse::PromptSent(agent::PromptSent::Recorded { seq: Seq::new(1), duplicate: false })
+}
+
 fn on_its_way_in(open: &OpenSession) -> Vec<QueuedPrompt> {
     open.read(|log| log.pending().to_vec())
 }
@@ -68,14 +72,11 @@ fn a_prompt_being_sent_shows_in_its_chat_and_stays_once_the_hub_has_recorded_it(
     let dir = tempfile::tempdir().unwrap();
     let (answer, answered) = flume::bounded::<()>(0);
     let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
-        if !matches!(request, ClientRequest::SessionPrompt(_)) {
+        if !matches!(request, ClientRequest::SessionSend(_)) {
             return Does::Nothing;
         }
         let _ = answered.recv();
-        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::PromptRecorded(agent::PromptRecorded {
-            seq: Seq::new(1),
-            duplicate: false,
-        }))))
+        Does::Answers(Box::new(ReplyOutcome::Response(recorded())))
     });
     let hub = Hub::caught_up_on(&client);
     let open = hub.open_session(&protocol::fixtures::session("s"), View::Own);
@@ -86,7 +87,7 @@ fn a_prompt_being_sent_shows_in_its_chat_and_stays_once_the_hub_has_recorded_it(
 
     assert_eq!(on_its_way_in(&open), std::slice::from_ref(&shown));
     answer.send(()).unwrap();
-    assert_eq!(sending.wait().unwrap(), (Seq::new(1), false));
+    assert_eq!(sending.wait().unwrap(), agent::PromptSent::Recorded { seq: Seq::new(1), duplicate: false });
     assert_eq!(on_its_way_in(&open), [shown], "its event takes it out, which this hub never sends");
 }
 
@@ -95,7 +96,7 @@ fn a_prompt_the_hub_refuses_stops_showing_though_nothing_waits_to_hear() {
     let dir = tempfile::tempdir().unwrap();
     let (answer, answered) = flume::bounded::<()>(0);
     let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
-        if !matches!(request, ClientRequest::SessionPrompt(_)) {
+        if !matches!(request, ClientRequest::SessionSend(_)) {
             return Does::Nothing;
         }
         let _ = answered.recv();
@@ -112,13 +113,58 @@ fn a_prompt_the_hub_refuses_stops_showing_though_nothing_waits_to_hear() {
     assert!(on_its_way_in(&open).is_empty());
 }
 
+#[test]
+fn a_prompt_the_hub_queues_stops_showing_as_on_its_way_since_the_queue_shows_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), |request| {
+        let ClientRequest::SessionSend(agent::SessionSend { id, .. }) = request else { return Does::Nothing };
+        let session = Box::new(protocol::fixtures::session(id.as_str()));
+        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::PromptSent(agent::PromptSent::Queued {
+            session,
+        }))))
+    });
+    let hub = Hub::caught_up_on(&client);
+    let open = hub.open_session(&protocol::fixtures::session("s"), View::Own);
+
+    let sent = open.start_sending(Written::new(Prompt::new("/compact"))).wait().unwrap();
+
+    assert!(matches!(sent, agent::PromptSent::Queued { .. }));
+    assert!(on_its_way_in(&open).is_empty());
+}
+
+#[test]
+fn a_hub_from_before_session_send_is_sent_the_prompt_as_session_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let (said, heard) = flume::unbounded();
+    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
+        let outcome = if matches!(request, ClientRequest::SessionSend(_)) {
+            let _ = said.send("send");
+            ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "unknown request"))
+        } else if let ClientRequest::SessionPrompt(agent::SessionPrompt { client_msg_id, .. }) = request {
+            let _ = said.send(if client_msg_id.is_some() { "prompt, with its ID" } else { "prompt" });
+            ReplyOutcome::Response(ClientResponse::PromptRecorded(agent::PromptRecorded {
+                seq: Seq::new(1),
+                duplicate: false,
+            }))
+        } else {
+            return Does::Nothing;
+        };
+        Does::Answers(Box::new(outcome))
+    });
+
+    let sent = client.send_prompt(&"s".into(), &Written::new(Prompt::new("why?"))).unwrap();
+
+    assert_eq!(sent, agent::PromptSent::Recorded { seq: Seq::new(1), duplicate: false });
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["send", "prompt, with its ID"]);
+}
+
 /// Says it hasn't got a file the first `missing` prompts carry.
 fn hub_that_says(socket: &Path, mut missing: usize) -> (Connection, flume::Receiver<String>) {
     let (said, heard) = flume::unbounded();
     let client = stand_in_hub::connect(socket, move |request| {
         // Only what these tests send is answered.
-        let (prompt, taken) = if matches!(request, ClientRequest::SessionPrompt(_)) {
-            ("prompt", ClientResponse::PromptRecorded(agent::PromptRecorded { seq: Seq::new(1), duplicate: false }))
+        let (prompt, taken) = if matches!(request, ClientRequest::SessionSend(_)) {
+            ("prompt", recorded())
         } else if let ClientRequest::SessionQueue(queue::SessionQueue { id, .. }) = &request {
             ("queued", ClientResponse::Session(protocol::fixtures::session(id.as_str())))
         } else if let ClientRequest::AttachmentAdd(attachments::AttachmentAdd { id, name, media_type, data, .. }) =
@@ -163,12 +209,9 @@ fn a_file_of_a_kind_the_hub_doesnt_know_goes_with_the_prompt_as_one_that_goes_as
     let dir = tempfile::tempdir().unwrap();
     let (said, heard) = flume::unbounded();
     let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
-        let outcome = if matches!(request, ClientRequest::SessionPrompt(_)) {
+        let outcome = if matches!(request, ClientRequest::SessionSend(_)) {
             let _ = said.send("prompt".to_string());
-            ReplyOutcome::Response(ClientResponse::PromptRecorded(agent::PromptRecorded {
-                seq: Seq::new(1),
-                duplicate: false,
-            }))
+            ReplyOutcome::Response(recorded())
         } else if let ClientRequest::AttachmentAdd(attachments::AttachmentAdd { id, name, media_type, data, .. }) =
             request
         {
