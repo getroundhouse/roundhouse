@@ -9,7 +9,7 @@ use crate::clock;
 use crate::colors::colors;
 use crate::fan::as_f32;
 use crate::icon_sizes::IconSize;
-use crate::mark::{BACKGROUND_S, LIGHT, STILL_S, light_on, phase};
+use crate::mark::{LIGHT, STILL_S, WORKING_S, light_on, phase};
 
 /// A call's icon, since it's the icon a subagent's call has.
 const ROBOT: IconSize = IconSize::Large;
@@ -49,7 +49,7 @@ fn paint_at(t: Option<f64>, bounds: Bounds<Pixels>, window: &mut Window, cx: &Ap
 /// Where the light is across the robot at `t`, from its left edge at 0 to its right at 1, starting and ending a little
 /// beyond each, so it comes on and goes off gradually.
 fn sweep(t: f64) -> f32 {
-    let from_still = (phase(t, BACKGROUND_S) - phase(STILL_S, BACKGROUND_S) + 0.5).rem_euclid(1.0);
+    let from_still = (phase(t, WORKING_S) - phase(STILL_S, WORKING_S) + 0.5).rem_euclid(1.0);
     from_still * 1.5 - 0.25
 }
 
@@ -83,7 +83,7 @@ fn lit(window: &mut Window, robot: Bounds<Pixels>, light: Hsla, sweep: f32, cx: 
 #[cfg(test)]
 mod tests {
     use super::{STRIPS, strips, sweep};
-    use crate::mark::{BACKGROUND_S, STILL_S};
+    use crate::mark::{STILL_S, WORKING_S};
 
     fn brightest(t: f64) -> Option<usize> {
         let lit: Vec<f32> = strips(sweep(t)).collect();
@@ -93,9 +93,9 @@ mod tests {
 
     #[test]
     fn the_light_sweeps_across_the_robot_from_left_to_right() {
-        let start = STILL_S + BACKGROUND_S * 0.5;
+        let start = STILL_S + WORKING_S * 0.5;
         let along: Vec<Option<usize>> =
-            (0..24).map(|step| brightest(start + BACKGROUND_S * f64::from(step) / 24.0)).collect();
+            (0..24).map(|step| brightest(start + WORKING_S * f64::from(step) / 24.0)).collect();
         let on: Vec<usize> = along.iter().flatten().copied().collect();
 
         assert!(on.windows(2).all(|pair| pair[0] <= pair[1]), "left to right: {along:?}");

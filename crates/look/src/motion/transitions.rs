@@ -20,6 +20,11 @@ pub const SCROLL: Duration = Duration::from_millis(300);
 /// over it shows nothing. It's a wait rather than a motion.
 pub const REST: Duration = Duration::from_millis(500);
 
+/// How long the light of what's at work in the background takes to go round: the mark's, once its turn has ended with
+/// something still running, a task's ring and a subagent's robot, so the three move together. Slower than the sweep of an
+/// agent at work, so the two aren't taken for each other. It's a pace rather than a change.
+pub const WORKING: Duration = Duration::from_millis(3600);
+
 /// From the shortest.
 #[cfg(any(test, feature = "testing"))]
 pub const ALL: [(&str, Duration); 7] = [

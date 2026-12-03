@@ -44,8 +44,7 @@ pub enum Signal {
 /// Catches a working mark with its light on the fan.
 pub(crate) const STILL_S: f64 = 0.9;
 const SWEEP_S: f64 = 2.4;
-/// Slower than a working agent's sweep, so the two aren't taken for each other.
-pub(crate) const BACKGROUND_S: f64 = 3.6;
+pub(crate) const WORKING_S: f64 = crate::motion::WORKING.as_secs_f64();
 const BUILD_S: f64 = 4.8;
 pub(crate) const TRAIL: f32 = 0.18;
 pub(crate) const LIGHT: f32 = 0.92;
@@ -168,7 +167,7 @@ fn brightness(signal: Signal, dot: &Dot, rows: usize, t: f64) -> (f32, f32) {
     let row = as_f32(dot.row);
     match signal {
         Signal::Working => (1.0, light_on(dot.along, dot.row, phase(t, SWEEP_S) * 1.5 - 0.25, trail(rows))),
-        Signal::Background if dot.row == 0 => (1.0, light_on(dot.along, 0, phase(t, BACKGROUND_S) * 1.5 - 0.25, 0.0)),
+        Signal::Background if dot.row == 0 => (1.0, light_on(dot.along, 0, phase(t, WORKING_S) * 1.5 - 0.25, 0.0)),
         Signal::SettingUp if dot.along + row * 0.04 < phase(t, BUILD_S) * 1.25 => (1.0, 0.4),
         Signal::SettingUp => (0.2, 0.0),
         Signal::Idle | Signal::Background | Signal::Failed => (1.0, 0.0),
