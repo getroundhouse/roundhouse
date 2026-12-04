@@ -268,10 +268,10 @@ Read from 0.170.0 against a scripted model, as compacting was, and from its gene
 
 ## What a command inherits
 
-Codex filters the environment its commands inherit, by `shell_environment_policy` in its config. A worker gives every process its git config in `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and `GIT_CONFIG_VALUE_0`, and its `gh` config in `GH_CONFIG_DIR`, so two settings a person can choose keep them from a command. Both were seen through `codex sandbox` 0.169.0.
+Codex filters the environment its commands inherit, by `shell_environment_policy` in its config. A worker gives every process its git config in `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`, under the machine's login too, and under an account its `gh` config in `GH_CONFIG_DIR`, so two settings a person can choose keep them from a command. Codex's default keeps them all. Both were seen through `codex sandbox` 0.169.0.
 
-- **With `ignore_default_excludes = false`, Codex drops `GIT_CONFIG_KEY_0`,** whose name has `KEY` in it, and keeps `GIT_CONFIG_COUNT`. Every `git` its commands run then fails with "missing config key GIT_CONFIG_KEY_0".
-- **With `inherit = "core"`, Codex drops them all,** so its commands use the machine's own login.
+- **With `ignore_default_excludes = false`, Codex drops `GIT_CONFIG_KEY_0`,** whose name has `KEY` in it, and keeps `GIT_CONFIG_COUNT`. Every `git` its commands run then fails with "missing config key GIT_CONFIG_KEY_0", whatever the login.
+- **With `inherit = "core"`, Codex drops them all,** so its commands use the machine's login, and a plain `git push` records no upstream.
 
 ## What isn't established
 

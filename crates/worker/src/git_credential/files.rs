@@ -6,6 +6,8 @@ use process::Environment;
 use protocol::model::GithubToken;
 use protocol::worker::{GitCredential, GitIdentity, GithubCredential};
 
+use super::settings;
+
 const DIR: &str = "git-credential";
 const CONFIG: &str = "config";
 /// The git config names it by this alone, which git reads as a file beside the config.
@@ -47,15 +49,10 @@ impl Files {
         Self { dir: state_dir.join(DIR), helper }
     }
 
-    /// Replaces any `GIT_CONFIG_*` the worker inherited. *Unconfirmed.*
     pub(super) fn environment(&self, machine: &Environment) -> Environment {
-        GH_TOKENS
-            .into_iter()
-            .fold(machine.clone(), Environment::without)
-            .with("GIT_CONFIG_COUNT", "1")
-            .with("GIT_CONFIG_KEY_0", "include.path")
-            .with("GIT_CONFIG_VALUE_0", self.dir.join(CONFIG))
-            .with("GH_CONFIG_DIR", self.dir.join(GH))
+        let gh =
+            GH_TOKENS.into_iter().fold(machine.clone(), Environment::without).with("GH_CONFIG_DIR", self.dir.join(GH));
+        settings::with_the_credential(gh, &self.dir.join(CONFIG))
     }
 
     /// The git config goes last, after the files it sends git to, and each is renamed over the last, so a process

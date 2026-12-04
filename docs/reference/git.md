@@ -28,8 +28,17 @@ A worker's watch of a worktree reads these, in `crates/worker/src/git/ignored.rs
 
 ## Config given in the environment
 
-- **git 2.31 is the first to read config from `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`.** It reads them again on every run, as the command's own config, which wins over the repository's and the person's. So a file named there as `include.path` can be rewritten under a process that's running, and its next `git` reads the new one. A worker gives every process its git config this way (`Files::environment`, in `crates/worker/src/git_credential/files.rs`), and asks its git's version once (`reads_the_config`).
+- **git 2.31 is the first to read config from `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`.** It reads them again on every run, as the command's own config, which wins over the repository's and the person's. So a file named there as `include.path` can be rewritten under a process that's running, and its next `git` reads the new one. A worker gives every process its git config this way (`crates/worker/src/git_credential/settings.rs`), and asks its git's version once (`reads_the_config`).
 - **A `GIT_CONFIG_COUNT` of 1 with no `GIT_CONFIG_KEY_0` fails every `git`,** with "missing config key GIT_CONFIG_KEY_0". `docs/reference/codex-cli.md` has a Codex setting that leaves a command like that.
+- **A `GIT_CONFIG_COUNT` that isn't a number fails every `git` too,** with "bogus count in GIT_CONFIG_COUNT", and an empty one reads as none. Seen on git 2.54.
+
+## Upstreams
+
+The hub finds a workspace's pull request through its branch's upstream, as `%(upstream)` in `git for-each-ref` gives it, in `crates/worker/src/git/branches/watching.rs`. Seen on git 2.54, against a local bare repository.
+
+- **`push.autoSetupRemote` sets an upstream only for a push that names nothing to push,** such as a plain `git push` or `git push origin`. `git push origin HEAD` and `git push origin HEAD:refs/heads/aspen` push the branch and set none, whatever the setting.
+- **A push to an address rather than a remote's name leaves `%(upstream)` empty, even with `-u`.** `-u` writes `branch.<name>.remote` as the address and `branch.<name>.merge`, but an address has no fetch refspec to give the branch a remote-tracking one, and the push makes no `refs/remotes/` ref either.
+- **A push to a remote by name, rewritten to another address with `url.<base>.pushInsteadOf`, sets the upstream as any push to that remote does,** so `git -c url.https://github.com/.pushInsteadOf=git@github.com: push -u origin HEAD` pushes over HTTPS and records `origin/<branch>`.
 
 ## Config for only some repositories
 

@@ -27,7 +27,7 @@ async fn a_terminal_is_given_the_git_credential_its_hub_set() {
 
     hub.type_in("t", r#"echo "given ${GIT_CONFIG_COUNT:-none} ${GH_CONFIG_DIR:+dir} ${GH_TOKEN:-none}""#).await;
 
-    hub.until_shown("given 1 dir none").await;
+    hub.until_shown("given 2 dir none").await;
     hub.finish().await;
 }
 

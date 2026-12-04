@@ -59,7 +59,7 @@ impl Environment {
     pub fn resolve(&self, program: impl AsRef<OsStr>) -> PathBuf {
         #[cfg(unix)]
         {
-            resolve_on_path(program.as_ref(), self.unix_path().as_deref())
+            resolve_on_path(program.as_ref(), self.var("PATH").as_deref())
         }
         #[cfg(not(unix))]
         {
@@ -67,9 +67,10 @@ impl Environment {
         }
     }
 
-    #[cfg(unix)]
-    fn unix_path(&self) -> Option<OsString> {
-        let name = OsStr::new("PATH");
+    /// What a process given this environment has for `name`: what this sets, or else what this process has, unless
+    /// this takes it out.
+    pub fn var(&self, name: impl AsRef<OsStr>) -> Option<OsString> {
+        let name = name.as_ref();
         if let Some((_, value)) = self.set.iter().rfind(|(k, _)| k == name) {
             return Some(value.clone());
         }
@@ -183,6 +184,16 @@ mod tests {
         let taken_out = None;
         assert_eq!(changes(&command), [(os("GIT_DIR"), taken_out), (os("KEPT"), Some(os("kept")))]);
         assert_eq!(changes(&again), [(os("GIT_DIR"), Some(os("/here"))), (os("KEPT"), Some(os("kept")))]);
+    }
+
+    #[test]
+    fn a_variable_is_what_it_sets_or_else_what_this_process_has_unless_taken_out() {
+        let set = Environment::NONE.with("GIT_CONFIG_COUNT", "1").with("GIT_CONFIG_COUNT", "2");
+
+        assert_eq!(set.var("GIT_CONFIG_COUNT"), Some("2".into()), "the last it sets");
+        assert_eq!(Environment::NONE.var("PATH"), std::env::var_os("PATH"));
+        assert_eq!(Environment::NONE.without("PATH").var("PATH"), None);
+        assert_eq!(Environment::INHERITING_NOTHING.var("PATH"), None);
     }
 
     #[test]

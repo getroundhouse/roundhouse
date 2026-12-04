@@ -152,9 +152,10 @@ fn a_process_given_the_files_reads_them_rather_than_any_token_it_would_inherit()
     for taken_out in ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"] {
         assert!(given.contains(&(taken_out, None)), "{taken_out}: {given:?}");
     }
-    assert!(given.contains(&("GIT_CONFIG_COUNT", Some("1".as_ref()))), "{given:?}");
+    assert!(given.contains(&("GIT_CONFIG_COUNT", Some("2".as_ref()))), "{given:?}");
     assert!(given.contains(&("GIT_CONFIG_KEY_0", Some("include.path".as_ref()))), "{given:?}");
     assert!(given.contains(&("GIT_CONFIG_VALUE_0", Some(dir.join("config").as_os_str()))), "{given:?}");
+    assert!(given.contains(&("GIT_CONFIG_KEY_1", Some("push.autoSetupRemote".as_ref()))), "{given:?}");
     assert!(given.contains(&("GH_CONFIG_DIR", Some(dir.join("gh").as_os_str()))), "{given:?}");
 }
 
