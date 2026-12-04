@@ -59,7 +59,6 @@ const LONG_SENTENCES: &[(&str, usize)] = &[
     ("docs/reference/layout.md", 2),
     ("docs/reference/microsandbox.md", 1),
     ("docs/reference/performance.md", 11),
-    ("docs/spec/sidebar.md", 15),
     ("docs/spec/updates.md", 17),
     ("docs/spec/window.md", 9),
     ("docs/spec/workspaces.md", 47),
