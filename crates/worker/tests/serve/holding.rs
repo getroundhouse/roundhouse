@@ -13,7 +13,7 @@ async fn a_worker_lists_the_agents_it_is_running() {
     let start = WorkerRequest::AgentStart(AgentSpec { run: RunId::new(4), ..agent_start("s", dir.path(), None) });
 
     let mut answered = Vec::new();
-    // One at a time, since each request runs on a task of its own.
+    // One at a time, since each request runs on its own task.
     for (id, request) in [hello(), start, WorkerRequest::RunningAgents].into_iter().enumerate() {
         let id = id as u64;
         hub_write.write_all(&frame::encode(&WorkerCall { id, request }).unwrap()).await.unwrap();

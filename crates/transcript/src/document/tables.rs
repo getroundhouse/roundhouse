@@ -77,7 +77,7 @@ pub(super) fn compared(was: &TopBlock, is: &TopBlock) -> Option<(TopBlock, Arc<T
 /// If it's read as one table, as it is unless a cell's written as something the kit reads otherwise.
 fn read(written: &str, was: &TopBlock, is: &TopBlock) -> Option<TopBlock> {
     // Definitions either refers to, which a cell of either may, `is`'s first, since the first of a label's is the one
-    // that counts. A footnote's is a block of its own after the table.
+    // that counts. A footnote's is another block, after the table.
     let source = format!("{written}{}{}", &is.source[is.shown..], &was.source[was.shown..]);
     let table = top_blocks(&source).into_iter().next()?;
     (table.table.is_some() && table.source[..table.shown].trim_end() == written.trim_end()).then_some(table)

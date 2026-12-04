@@ -48,7 +48,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_repository_is_one_commit_of_its_own_with_nothing_changed() {
+    fn each_repository_is_one_unshared_commit_with_nothing_changed() {
         let dir = tempfile::tempdir().unwrap();
         let (first, second) = (dir.path().join("first"), dir.path().join("second"));
         repository_with_a_commit(&first);

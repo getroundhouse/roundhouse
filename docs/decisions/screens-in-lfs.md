@@ -10,7 +10,7 @@ The screens were the history's weight. On 2026-12-01 a full clone downloaded 755
 ## Chosen over
 
 - **Keeping them in git, with partial clones wherever the history is needed.** Checkouts stay fast, but the repository grows by about a gigabyte a month, and anyone's first full clone downloads all of it.
-- **A repository of their own, as a submodule.** A change to a screen would be two PRs, and this one's would show only the submodule's commit moving, not the pictures.
+- **A separate repository, as a submodule.** A change to a screen would be two PRs, and this one's would show only the submodule's commit moving, not the pictures.
 - **A hash of each screen's pixels in the repo, and the images elsewhere.** The gallery compares exactly, so a hash is enough to test against, but the spec, the guide and every PR show the pictures, so every machine that accepts a screen would need credentials to upload one, and the spec's pages wouldn't show them on GitHub.
 - **Smaller PNGs.** Compressing them harder slows the growth without stopping it, and can be done as well.
 

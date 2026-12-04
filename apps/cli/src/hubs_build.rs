@@ -171,7 +171,7 @@ mod tests {
         let machine = Machine::new();
         let this = machine.installed_with();
 
-        assert_eq!(machine.handed(&this, 0, Some(0)), None, "root, of its own data directory");
+        assert_eq!(machine.handed(&this, 0, Some(0)), None, "root, in root's data directory");
         assert_eq!(machine.handed(&this, 0, Some(CALLER)), None, "root, under sudo");
         assert_eq!(machine.handed(&this, CALLER, Some(502)), None, "in another user's data directory");
         assert_eq!(machine.handed(&this, CALLER, None), None, "with no data directory");

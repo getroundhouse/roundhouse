@@ -156,8 +156,8 @@ pub(super) enum Request {
 }
 
 impl Drafts {
-    /// Starts keeping drafts for a client of its own, such as a test's playing another client. A view keeps its drafts
-    /// with its [`Hub`](crate::Hub)'s.
+    /// Starts keeping drafts for a client with no view, such as a test's playing another client. A view keeps its
+    /// drafts with its [`Hub`](crate::Hub)'s.
     pub fn start(connection: &Connection) -> Self {
         Self::started(Some(connection))
     }
@@ -212,8 +212,9 @@ impl Drafts {
         self.counts.lock().unkept.contains_key(key)
     }
 
-    /// Whether a record's draft was made elsewhere, such as in another client, so a client shows it in place of its
-    /// own. Never while one of this client's is on its way, and [`Drafts::caught_up`] says once that's reached the hub.
+    /// Whether a record's draft was made elsewhere, such as in another client, so a client shows it rather than the one
+    /// it has. Never while one of this client's is on its way, and [`Drafts::caught_up`] says once that's reached the
+    /// hub.
     pub fn from_elsewhere(&self, kept: &KeptDraft) -> bool {
         let counts = self.counts.lock();
         if counts.unkept.contains_key(&kept.key) {

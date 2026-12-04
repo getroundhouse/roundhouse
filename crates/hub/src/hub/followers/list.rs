@@ -10,7 +10,7 @@ use crate::github_cache::Item;
 use crate::hub::Hub;
 
 pub(crate) struct Followers {
-    /// How many subscriptions follow each, since a [`Following`] adds and takes out each of its own only once.
+    /// How many subscriptions follow each, since a [`Following`] adds and takes out each it follows only once.
     by: Mutex<HashMap<Followed, usize>>,
     changed: watch::Sender<()>,
 }

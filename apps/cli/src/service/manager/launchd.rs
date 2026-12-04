@@ -13,13 +13,13 @@ use super::system_file;
 const BOOTSTRAP_FOR: Duration = Duration::from_secs(10);
 const BOOTSTRAP_EVERY: Duration = Duration::from_millis(500);
 
-/// A client then reads the launch daemon as the service running its data directory's hub, so it starts none of its
-/// own in the service's place.
+/// A client then reads the launch daemon as the service running its data directory's hub, so it starts no hub
+/// in the service's place.
 pub(crate) fn define(service: &Service) -> anyhow::Result<()> {
     system_file::write(Path::new(PLIST), &launch_daemon(service))
 }
 
-/// The workers of the hub it stops keep running, since each runs in a session of its own, which launchd leaves alone,
+/// The workers of the hub it stops keep running, since each runs in a separate session, which launchd leaves alone,
 /// as `docs/reference/launchd.md` says.
 pub(crate) fn start() -> anyhow::Result<()> {
     if is_loaded()? {

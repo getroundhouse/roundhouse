@@ -24,7 +24,7 @@ const FIRST: &str = "What was asked";
 /// Longer than a wheel's turns take to count as one gesture, so the next turn goes to what it's over.
 const A_PAUSE: Duration = Duration::from_secs(1);
 
-/// The subagent tab's is in `super::tab`, since it opens a tab of its own.
+/// The subagent tab's is in `super::tab`, since it opens a tab.
 #[gpui_kit::test]
 fn a_drag_held_past_each_long_text_in_a_row_s_area_scrolls_the_area_on(cx: &mut TestAppContext) {
     // What a subagent was asked, rather than the prompt that started it, is known by its call's place in the chat.
@@ -208,7 +208,7 @@ fn with_a_long_summary(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Summary) {
     (fake, ui, Summary { window, area: ElementId::from((area, "area")) })
 }
 
-/// Down the page when `y` is less than nothing, as a gesture of its own.
+/// Down the page when `y` is less than nothing, as a new gesture.
 fn turn_at(ui: &mut Ui<'_>, at: Point<Pixels>, y: Pixels) {
     ui.cx.executor().advance_clock(A_PAUSE);
     press(ui, MouseMoveEvent { position: at, ..Default::default() });

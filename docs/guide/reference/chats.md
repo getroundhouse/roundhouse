@@ -29,7 +29,7 @@ When a request fails the same way again before anything else happens, as when th
 
 ![Three failures in a row, in one card](../../spec/screens/request-failed-in-a-row.png)
 
-What the agent's CLI says itself, such as `Set model to opus (claude-opus-5-5)`, is a muted line of its own, so it isn't taken for the agent's words.
+What the agent's CLI says itself, such as `Set model to opus (claude-opus-5-5)`, is its own muted line, so it isn't taken for the agent's words.
 
 An agent that reports background work can end a turn with it still going, such as a test run the agent said it would come back to. When that finishes, the agent picks up again by itself, in a new turn, which starts with a line for each task that ended, saying how. If the new turn's request fails before it does anything, as on a usage limit, those lines are in the failure's card instead.
 
@@ -41,7 +41,7 @@ Where you type. Its bottom row has:
 |---|---|
 | `+` | Attaches files, and turns plan mode on and off |
 | The model picker | Chooses the model and its effort |
-| The plug | The chat's MCP servers, when it has any: the hub's, and the ones its agent's CLI has of its own |
+| The plug | The chat's MCP servers, when it has any: the hub's, and the ones set up in its agent's CLI |
 | The limits' bars | What's left of your account's limits, when the agent reports them |
 | The context's ring | How full the context is, when the agent reports it |
 | Send | Sends what's typed. While the agent is on a turn, it offers to stop it |
@@ -62,7 +62,7 @@ While the chat has an MCP server, a plug sits before the limits' bars. Rest the 
 | **Sign in** | It's one of the hub's that needs you to sign in to it, and the plug is amber until you do. The button opens its page in your browser, and signs in for every chat |
 | `Wants more access`, with **Sign in** | It's one of the hub's that works, and refused a call that needs more than you allowed. Signing in again asks to be allowed that too |
 | `Signing in` | Its page waits in your browser for you to approve it, as [Settings](settings.md#sign-in) says |
-| `Sign in from its CLI`, with **Reload** | It's one of the CLI's own, which you sign in to there, such as with `codex mcp login`, then reload here |
+| `Sign in from its CLI`, with **Reload** | It's one set up in the CLI, which you sign in to there, such as with `codex mcp login`, then reload here |
 | `When its turn ends`, with **Reload** | You've signed in to it or edited it, and the agent connects to it again once its turn ends. **Reload** has it connect now |
 | `Not connected`, with a round arrow | It was added to the hub after the agent started, and a Codex or Antigravity agent connects to it once it's idle, as [Settings](settings.md#add-a-server) says. The arrow restarts the agent, so it connects now |
 | `Removed` | It was removed from the hub after the agent started |

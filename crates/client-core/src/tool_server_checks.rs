@@ -50,7 +50,7 @@ fn not_listed(why: NoToolList, name: &str, host: &str) -> String {
         NoToolList::Forbidden => format!("{name} doesn't let the hub in (403). It may need a sign-in or a key."),
         NoToolList::NotFound => format!("{host} has nothing at this URL (404)."),
         NoToolList::TooManyRequests => format!("{host} has had too many requests for now (429)."),
-        NoToolList::Failing { status } => format!("{host} has a problem of its own ({status})."),
+        NoToolList::Failing { status } => format!("{host} has a server error ({status})."),
         NoToolList::NotMcp => format!("{host} isn't an MCP server at this URL."),
         NoToolList::TooLong => format!("{host} answered with more than the hub reads."),
         NoToolList::WontConnect => format!("{name} answered, and wouldn't connect."),
@@ -101,7 +101,7 @@ mod tests {
                 "The hub can't reach mcp.northwind.example. Connection refused.",
             ),
             (NoToolList::NotMcp, "mcp.northwind.example isn't an MCP server at this URL."),
-            (NoToolList::Failing { status: 503 }, "mcp.northwind.example has a problem of its own (503)."),
+            (NoToolList::Failing { status: 503 }, "mcp.northwind.example has a server error (503)."),
             (NoToolList::WontList, "Runbooks connected, and wouldn't list its tools."),
             (
                 unreached(ToolServerUnreached::NoSuchName),

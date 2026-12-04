@@ -126,7 +126,7 @@ impl<'de> Deserialize<'de> for Key {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[expect(clippy::struct_excessive_bools, reason = "each is a key of its own, held or not")]
+#[expect(clippy::struct_excessive_bools, reason = "each is one key, held or not")]
 pub struct Mods {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shift: bool,

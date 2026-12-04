@@ -48,7 +48,7 @@ pub(super) struct Opened {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Purpose {
     Agent,
-    /// Naming a task, told how in place of Codex's own instructions.
+    /// Naming a task, told how in place of Codex's built-in instructions.
     Title(&'static str),
 }
 

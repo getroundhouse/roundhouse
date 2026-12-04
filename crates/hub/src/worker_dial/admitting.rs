@@ -19,7 +19,7 @@ const ADMISSION_WITHIN: Duration = Duration::from_secs(10);
 
 const REFUSED: u32 = 1;
 
-/// Admits each worker that dials, each on a task of its own, so a slow one holds up no other, until the endpoint
+/// Admits each worker that dials, each on its own task, so a slow one holds up no other, until the endpoint
 /// closes, or refuses it once `refusing` is set. A client or a device that's pairing is passed to `clients`, with the
 /// `which` endpoint it came to.
 pub(super) async fn admit(

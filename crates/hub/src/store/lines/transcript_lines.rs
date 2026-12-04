@@ -35,7 +35,7 @@ pub(in crate::store) static PROMPTS: LazyLock<String> = LazyLock::new(|| {
     format!("SELECT {} FROM events WHERE session_id = ? AND kind = 'user_prompt' ORDER BY seq", PromptColumns::LIST)
 });
 
-/// Of a chat's own conversation, oldest first.
+/// In a chat's conversation, not its subagents', oldest first.
 pub(in crate::store) static COMPACTIONS: LazyLock<String> = LazyLock::new(|| {
     format!(
         "SELECT {} FROM events \

@@ -32,7 +32,7 @@ impl OpenCalls {
                         self.0.insert(id, Call { tool, typed, by: by.cloned() });
                     }
                 }
-                // A tool the API runs itself answers with a kind of result of its own, such as the advisor's.
+                // A tool the API runs itself answers with a result kind named for it, such as the advisor's.
                 Some(kind) if kind.ends_with("tool_result") => {
                     if let Some(id) = id_of::<ToolUseId>(block, "tool_use_id")
                         && let Some(call) = self.0.remove(&id)
@@ -104,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tool_the_api_runs_is_answered_by_a_result_of_its_own_kind() {
+    fn a_tool_the_api_runs_is_answered_by_a_result_kind_named_for_it() {
         let mut calls = OpenCalls::default();
         let asked = json!({"type":"assistant","message":{"content":[
             {"type":"server_tool_use","id":"s1","name":"advisor","input":{}}]}});

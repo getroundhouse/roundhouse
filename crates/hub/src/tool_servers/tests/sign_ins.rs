@@ -87,7 +87,7 @@ pub(super) const FILE: &str = concat!(
 );
 
 #[test]
-fn a_sign_in_is_kept_in_a_file_of_its_own_alone_and_the_record_says_it_works() {
+fn a_sign_in_is_kept_alone_in_a_file_and_the_record_says_it_works() {
     let dir = tempfile::tempdir().unwrap();
     let (servers, store) = servers_in(dir.path());
 

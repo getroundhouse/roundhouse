@@ -66,7 +66,7 @@ fn mark() -> Question {
         ("Open", Some("Green, while it waits for review")),
         ("Merged", Some("Purple, until the workspace is archived")),
         ("Closed", Some("A muted red")),
-        ("Draft", Some("A grey of its own")),
+        ("Draft", Some("Its own grey")),
     ];
     asked(MARK, "Mark", true, &options)
 }

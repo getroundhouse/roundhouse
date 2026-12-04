@@ -30,7 +30,7 @@ pub(super) fn choosing(drawing: &Drawing<'_>, panel: &Panel, choosing: &Choosing
         pasting.update(cx, |kept, cx| kept.open_token(None, window, cx));
     });
     let name = app_words::default_name(drawing.records, drawing.github.and_then(|github| github.account.as_ref()));
-    let app = button("git-make-app", "Make an app", false, off, move |window, cx| {
+    let app = button("git-make-app", "Create an app", false, off, move |window, cx| {
         making.update(cx, |kept, cx| kept.open_app(&name, window, cx));
     });
     let gh = choosing.offered(drawing.records).map(|username| {
@@ -60,15 +60,14 @@ pub(super) fn choosing(drawing: &Drawing<'_>, panel: &Panel, choosing: &Choosing
             token,
             cx,
         ),
-        choice(Lucide::Bot, "Make an app of your own", Some("Agents act as its bot"), app_words::CHOICE_SAYS, app, cx),
+        choice(Lucide::Bot, "Create a GitHub App", Some("Agents act as its bot"), app_words::CHOICE_SAYS, app, cx),
     ];
     let offered = choices(gh.into_iter().chain(ways), cx);
     let body = v_flex().gap(look::Space::Small).child(h_flex().child(which(cx))).child(offered);
     let closes = cancels(drawing.kept);
     let framed_as = Framed {
         title: "Connect a GitHub account".into(),
-        lead: "Who agents are on GitHub when they push, open pull requests and comment: you, or an app of your own."
-            .into(),
+        lead: "Who agents are on GitHub when they push, open pull requests and comment: you, or a GitHub App.".into(),
         body: Some(body.into_any_element()),
         refused: choosing.refused.clone(),
         buttons: buttons().child(closes.button("git-cancel", "Cancel", false)),

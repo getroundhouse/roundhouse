@@ -12,7 +12,7 @@ pub(crate) fn binaries() -> &'static PathBuf {
     })
 }
 
-/// The hub's environment, with a home of its own, so a real settings file or `gh` login can't change what these tests
+/// The hub's environment, with its own home, so a real settings file or `gh` login can't change what these tests
 /// do, and the timers that only make a test wait shortened.
 pub(crate) fn hub_environment() -> WholeEnvironment {
     // Under Cargo's target directory, so runs can't pile up in the system's.

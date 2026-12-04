@@ -45,7 +45,7 @@ pub(super) fn open(
         look::hold_still(fake_hub::NOW_MS, cx);
         desktop::app::the_device_name_is("Ada’s MacBook Air", cx);
     });
-    // The app loads the highlighter on a thread of its own, and draws code plain until it has, so load it first for
+    // The app loads the highlighter on a separate thread, and draws code plain until it has, so load it first for
     // a picture of the app once it's ready.
     look::preload_highlighting();
     // As people see it, so no checkout.

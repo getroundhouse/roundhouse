@@ -48,7 +48,7 @@ impl Given {
     }
 }
 
-/// Held while the kept tasks are read and written again, since each is followed on a thread of its own.
+/// Held while the kept tasks are read and written again, since each is followed on a different thread.
 static KEEPING: Mutex<()> = Mutex::new(());
 
 struct Server {

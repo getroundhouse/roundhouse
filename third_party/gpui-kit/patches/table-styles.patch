@@ -29,7 +29,7 @@ index 9cbd22c..4d52615 100644
 +    /// host can mark one, such as a row that changed. The style is on what
 +    /// holds the row's cells, inside the line under the row, so a border it
 +    /// gives the row is at the row's own edge, whatever room its first
-+    /// column's alignment leaves, and has a colour of its own. A border takes
++    /// column's alignment leaves, and in any colour. A border takes
 +    /// its width from the row's cells, so the columns stay lined up where
 +    /// every row has the same, clear where the host marks none. A table that
 +    /// scrolls keeps its columns no narrower than it measured them at, so
@@ -169,7 +169,7 @@ index bb69e24..e4346e6 100644
                  }
              }
 +            // The host's style for the row, on what holds its cells, so its
-+            // border has a colour of its own and is at the row's edge.
++            // border can be any colour and is at the row's edge.
 +            let own = row_style.and_then(|(row_style, data)| row_style(data, row_ix));
 +            let cells: Vec<AnyElement> = match own {
 +                Some(own) => vec![

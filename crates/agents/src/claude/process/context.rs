@@ -85,12 +85,12 @@ pub(super) fn heard(shared: &Shared, body: &EventBody, line: &str) {
     }
 }
 
-/// The answer comes through the loop that calls this, so the ask runs on a task of its own.
+/// The answer comes through the loop that calls this, so the ask runs on a separate task.
 pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sender<AgentOutput>) {
     let turn_ended = match work(body) {
         Work::TurnEnded => true,
         Work::Started | Work::Wrote { subagent: false } => false,
-        // A subagent's work is in a context of its own.
+        // A subagent's work is in its own context, not the agent's.
         Work::Wrote { subagent: true } | Work::Other => return,
     };
     if !shared.context.lock().begin(turn_ended, Instant::now()) {

@@ -89,7 +89,7 @@ pub(super) fn launch(
     command
         .args(args)
         // Reports idle, running and waiting directly. Counting `result` events can't, because a
-        // prompt sent mid-turn folds into the running turn and produces no result of its own.
+        // prompt sent mid-turn folds into the running turn and shares its result.
         .env("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
         .envs(spec.env.iter().map(|(k, v)| (k, v)));
     if let Some(told) = &options.instructions {

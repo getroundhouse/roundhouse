@@ -169,7 +169,7 @@ pub(crate) fn one_file_patches() -> Vec<EventBody> {
     first_turn(
         user_prompt(ASK),
         [
-            text("msg-1", "I'll give the depot a module of its own, and tidy the yard away."),
+            text("msg-1", "I'll give the depot its own module, and tidy the yard away."),
             typed_call("msg-2", "add-1", one(DEPOT, PatchChange::Add { content: DEPOT_RS.into() })),
             typed_result("add-1", CallOutput::Changed { files: vec![changed(DEPOT, false)] }, false),
             typed_call("msg-3", "edit-1", one(SIGNAL, update)),

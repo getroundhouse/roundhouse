@@ -20,8 +20,8 @@ fn binaries() -> &'static PathBuf {
     })
 }
 
-/// A hub of its own, with a repository, which stops with the test. It keeps its key and port through restarts, so a paired
-/// phone finds it again.
+/// A hub for one test, with a repository, which stops with the test. It keeps its key and port through restarts, so a
+/// paired phone finds it again.
 pub(crate) struct Stack {
     dir: TempDir,
     paths: Paths,
@@ -104,7 +104,7 @@ impl Drop for Stack {
     }
 }
 
-/// The environment the tests run in, with a home of its own under `root`, so a real ~/.conductor/settings.toml or `gh`
+/// The environment the tests run in, with its own home under `root`, so a real ~/.conductor/settings.toml or `gh`
 /// login can't change what these tests do.
 fn environment(root: &Path) -> WholeEnvironment {
     let (timers, short) = hub::Timers::FOR_TESTS.env();

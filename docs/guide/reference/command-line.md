@@ -20,7 +20,7 @@ A hub installed as a service updates itself, and a command its user types is run
 A command acts on the hub of whoever runs it. Two cases are refused, each with what to type:
 
 - **With `sudo` on a Mac,** a command would act as root on your own hub and leave root's files in its data, so it says to run it without. `hub install` and `hub uninstall` are the two that need `sudo`.
-- **On a machine whose hub is installed as a service for another user,** a command starts no hub for you. It says who the hub runs as and how to run the command as them, such as `sudo -u agent -H roundhouse device pair`, or to leave `sudo` out where the hub is your own. If you already have a hub of your own running there, such as one the app started for you, the command uses that one.
+- **On a machine whose hub is installed as a service for another user,** a command starts no hub for you. It says who the hub runs as and how to run the command as them, such as `sudo -u agent -H roundhouse device pair`, or to leave `sudo` out where the hub is your own. If you already have your own hub running there, such as one the app started for you, the command uses that one.
 
 ## A task from a terminal
 

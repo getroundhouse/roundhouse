@@ -57,7 +57,7 @@ pub(crate) fn expired_line(records: &Snapshot, session: &Session, now_ms: i64) -
     ))
 }
 
-/// Each model has a cache of its own. Once it has expired, switching costs no more than staying.
+/// Each model has its own cache. Once it has expired, switching costs no more than staying.
 pub(crate) fn switching_note(records: &Snapshot, session: &Session, now_ms: i64) -> Option<String> {
     let cache = worth_telling(records, session)?;
     let (CacheState::Warm { .. } | CacheState::Expiring { .. }) = cache.state(now_ms)? else { return None };

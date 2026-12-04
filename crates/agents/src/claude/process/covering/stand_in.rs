@@ -68,7 +68,7 @@ pub(in super::super) struct Starting {
     pub(in super::super) environment: Environment,
 }
 
-/// A spare CLI, run in an empty directory of its own, so it reads no project's instructions.
+/// A spare CLI, run in an empty directory made for it, so it reads no project's instructions.
 struct Spare {
     stdin: ChildStdin,
     stdout: Output,
@@ -222,7 +222,7 @@ mod tests {
     /// The fake CLI answers one question, naming its start, and exits, as the CLI does once its stdin closes.
     #[cfg(unix)]
     #[tokio::test]
-    async fn each_sentence_comes_from_a_spare_of_its_own() {
+    async fn each_sentence_comes_from_a_different_spare() {
         let dir = tempfile::tempdir().unwrap();
         let bin = dir.path().join("claude");
         let script = r#"#!/bin/sh

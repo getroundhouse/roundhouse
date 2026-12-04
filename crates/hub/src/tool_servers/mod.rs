@@ -1,6 +1,6 @@
-//! A secret stays out of the database, in a file of its own, since the database's copies from before each migration
-//! would keep one once its server was removed. Besides workers, only the server itself is sent a key, as
-//! [`ToolServers::checking`] says.
+//! A secret stays out of the database, in a file, since the database's copies from before each migration would keep one
+//! once its server was removed. Besides workers, only the server itself is sent a key, as [`ToolServers::checking`]
+//! says.
 
 #[cfg(test)]
 pub(crate) mod tests;

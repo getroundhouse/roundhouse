@@ -261,7 +261,7 @@ mod tests {
     use crate::network::Told;
 
     fn on(cx: &mut TestAppContext) {
-        // The model loads on a thread of its own.
+        // The model loads on a separate thread.
         cx.executor().allow_parking();
         cx.update(|cx| {
             settings::hold(settings::Settings::in_memory(), cx);

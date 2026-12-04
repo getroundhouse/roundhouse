@@ -68,7 +68,7 @@ async fn a_server_is_asked_for_its_tools_before_its_added_or_edited_which_change
     let logged = logs.text();
     let checked: Vec<_> = logged.lines().filter(|line| line.contains("tool_server.checked")).collect();
     assert_eq!(checked.len(), 2, "{logged}");
-    assert!(!checked[0].contains("server_id"), "one that isn't the hub's has no ID of its own: {}", checked[0]);
+    assert!(!checked[0].contains("server_id"), "one that isn't the hub's has no ID: {}", checked[0]);
     assert!(checked[1].contains(r#""server_id":"t""#) && checked[1].contains("KeyRefused"), "{}", checked[1]);
     for kept_out in [KEY, "made-up-set", "find_issue"] {
         assert!(!logged.contains(kept_out), "{logged}");

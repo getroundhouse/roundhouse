@@ -12,7 +12,7 @@ area! { "background work";
     /// Commands the agent leaves running carry on after its turn, listed until each ends or is stopped. A command that
     /// watches for something and wakes the agent each time is one, marked as a monitor.
     BackgroundCommands => background_commands: BackgroundCommands,
-    /// A tool call can carry on in the background as a task of its own, and the agent hears how it ended.
+    /// A tool call can carry on as a background task, and the agent hears how it ended.
     ToolTasks => tool_tasks: Claimed,
     /// Any background task can be stopped, and the list says it was stopped rather than finishing.
     StopTasks => stop_tasks: Claimed,
@@ -21,7 +21,7 @@ area! { "background work";
     /// The agent can set a prompt to send itself later, once or on a schedule, listed as a task until it's sent. The
     /// adapter ends its tasks with the process, so the hub doesn't start the agent for one.
     Schedules => schedules: Claimed,
-    /// The agent can run a script that runs subagents of its own, as a background task listed until it ends.
+    /// The agent can run a script that runs its own subagents, as a background task listed until it ends.
     Workflows => workflows: Claimed,
 }
 
@@ -34,7 +34,7 @@ pub struct BackgroundCommands {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Hears {
-    /// In a turn of its own, which it starts by itself.
+    /// In a new turn, which it starts by itself.
     AtOnce,
     /// Only when it next looks, in a turn something else started.
     WhenItLooks,

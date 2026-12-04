@@ -47,7 +47,7 @@ fn what_to_do_goes_by_how_the_default_s_login_is_held() {
 }
 
 #[test]
-fn an_app_of_your_own_is_given_the_repository_where_it_s_installed() {
+fn a_github_app_is_given_the_repository_where_it_s_installed() {
     let installed_on = |on: &str| RepositoryUnseen {
         installation: Some(InstalledApp { slug: "railworks-roundhouse".into(), on: on.into() }),
         ..unseen(GithubLoginKind::App)

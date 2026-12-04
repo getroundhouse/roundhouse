@@ -288,7 +288,7 @@ mod tests {
         std::fs::remove_file(&system.command).unwrap();
         std::os::unix::fs::symlink(&cli, &system.command).unwrap();
         assert!(system.remove().unwrap(), "the folder was there");
-        assert_eq!(std::fs::read_link(&system.command).unwrap(), cli, "a link of someone's own stays");
+        assert_eq!(std::fs::read_link(&system.command).unwrap(), cli, "a link someone else made stays");
     }
 
     /// Under a mask that keeps others out, as an administrator's shell can have, the hub's user couldn't run the copy,

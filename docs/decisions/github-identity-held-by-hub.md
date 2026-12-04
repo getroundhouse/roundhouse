@@ -13,7 +13,7 @@ This replaces [machine-gh-token-handed-to-hub.md](machine-gh-token-handed-to-hub
 
 ## Chosen over
 
-- **Each machine's own login as a mode of its own, as before.** It works only where a person has set a machine up, and each machine is set up differently: `gh` keeping its token in the keychain or in `hosts.yml`, SSH rewrites in git's config, `GH_TOKEN`. A hub on a server, and a VM made for one workspace, have none. Switching between it and an account changed what a running agent's `gh` saw, differently on each machine.
+- **Each machine's own login as another mode, as before.** It works only where a person has set a machine up, and each machine is set up differently: `gh` keeping its token in the keychain or in `hosts.yml`, SSH rewrites in git's config, `GH_TOKEN`. A hub on a server, and a VM made for one workspace, have none. Switching between it and an account changed what a running agent's `gh` saw, differently on each machine.
 - **Storing a copy of the `gh` login's token.** It would keep a second copy of a secret the person already keeps, and it would go on working after they logged `gh` out.
 - **Sending every push through the held account, overriding the machine's SSH setup.** On GitHub, who pushes matters little when the SSH key and the account are the same person's. And `gh`'s own login usually lacks the `workflow` scope, so it can't push a change to `.github/workflows/` over HTTPS, though the same person's SSH key can.
 

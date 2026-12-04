@@ -7,20 +7,20 @@ A decision record holds one large, one-off choice among real alternatives, such 
 | [hub-and-workers.md](hub-and-workers.md) | A hub owns the state and workers do the work, with the same code for local and remote |
 | [no-sync-engine.md](no-sync-engine.md) | Clients stay in sync through the hub's own protocol, not a sync engine |
 | [session-log-not-crdt.md](session-log-not-crdt.md) | A session's history is a log that clients read by range, not a CRDT |
-| [observations-are-a-kind.md](observations-are-a-kind.md) | The hub's copies of what others own are a kind of their own, sent as records are and kept in a cache file. Not built |
+| [observations-are-a-kind.md](observations-are-a-kind.md) | The hub's copies of what others own are a fourth kind, sent as records are and kept in a cache file. Not built |
 | [one-way-to-subscribe.md](one-way-to-subscribe.md) | A client follows everything through one kind of subscription, at one of a few fixed levels. Not built |
 | [newline-delimited-json.md](newline-delimited-json.md) | The wire format is newline-delimited JSON |
 | [hub-speaks-previous-version.md](hub-speaks-previous-version.md) | Only the hub speaks the previous protocol version |
 | [typed-capabilities.md](typed-capabilities.md) | What an agent can do is one typed set of capabilities, which each adapter fits its agent to |
 | [worker-tools-over-mcp-http.md](worker-tools-over-mcp-http.md) | The worker serves Roundhouse's tools to its agents over MCP, as HTTP on 127.0.0.1 |
 | [hub-holds-agent-logins.md](hub-holds-agent-logins.md) | The hub holds each agent account's login and hands it to every launch |
-| [hub-holds-tool-servers.md](hub-holds-tool-servers.md) | The hub has tool servers of its own and holds their sign-ins, and agents reach them through a proxy on the worker |
+| [hub-holds-tool-servers.md](hub-holds-tool-servers.md) | The hub has its own tool servers and holds their sign-ins, and agents reach them through a proxy on the worker |
 | [register-where-no-client-document.md](register-where-no-client-document.md) | The hub registers Roundhouse with a service that doesn't take its client document |
 | [git-credential-set-by-hub.md](git-credential-set-by-hub.md) | The hub sets the GitHub credential for every process a worker starts |
 | [machine-gh-token-handed-to-hub.md](machine-gh-token-handed-to-hub.md) | While each machine's own `gh` login is the default, the hub reads GitHub with the token a worker hands it. Replaced |
 | [github-identity-held-by-hub.md](github-identity-held-by-hub.md) | Agents' GitHub identity always comes from an account the hub holds, and a `gh` login on the hub's machine is one. Replaced |
-| [github-on-provisioned-machines.md](github-on-provisioned-machines.md) | Roundhouse sets up GitHub only on machines it provides, and the hub has an identity of its own. Not built |
-| [private-app-of-your-own.md](private-app-of-your-own.md) | An app of your own is a private GitHub App, made under each account or organization it's for |
+| [github-on-provisioned-machines.md](github-on-provisioned-machines.md) | Roundhouse sets up GitHub only on machines it provides, and the hub has its own GitHub identity. Not built |
+| [private-github-app.md](private-github-app.md) | The GitHub App agents act as is private, made under each account or organization it's for |
 | [github-batched-graphql.md](github-batched-graphql.md) | The hub reads pull requests from GitHub in batched GraphQL |
 | [pull-request-from-pushed-branch.md](pull-request-from-pushed-branch.md) | A workspace's pull request is found from the branch it's pushed to, with no stored link |
 | [provider-adapters-over-stdio.md](provider-adapters-over-stdio.md) | A provider's adapter is a separate program that the hub runs over stdio |
@@ -29,7 +29,7 @@ A decision record holds one large, one-off choice among real alternatives, such 
 | [hubs-use-roundhouse-relays.md](hubs-use-roundhouse-relays.md) | A hub uses relays Roundhouse runs, unless its machine names others |
 | [clients-dial-the-hub.md](clients-dial-the-hub.md) | Every client dials its hub over iroh, and the hub admits it by its key. Built in part |
 | [silence-never-ends-a-worker.md](silence-never-ends-a-worker.md) | A worker the hub can't reach is disconnected until it dials back or is shown to be gone, and silence never ends it. Partly built |
-| [remote-workspace-vm.md](remote-workspace-vm.md) | A remote workspace runs in a VM of its own, not a container. Not built |
+| [remote-workspace-vm.md](remote-workspace-vm.md) | A remote workspace runs in its own VM, not a container. Not built |
 | [base-image-is-an-instance.md](base-image-is-an-instance.md) | A base image is an instance, built through a worker. Not built |
 | [microsandbox-adapter.md](microsandbox-adapter.md) | The microsandbox adapter embeds microsandbox's library, rather than driving `msb`, and each sandbox's worker dials the hub through a forwarded port. Built in part |
 | [velopack.md](velopack.md) | Velopack packages, installs and updates the app |
@@ -37,7 +37,7 @@ A decision record holds one large, one-off choice among real alternatives, such 
 | [publish-every-merge.md](publish-every-merge.md) | Every merge to `main` is published, as version `0.1.<commits on main>` |
 | [testflight-every-four-hours.md](testflight-every-four-hours.md) | The iPhone app goes to TestFlight every four hours, when it's changed |
 | [hub-runs-from-its-own-copy.md](hub-runs-from-its-own-copy.md) | A hub that a client starts runs from a copy of the daemon outside the app's install directory |
-| [hub-package.md](hub-package.md) | A hub on a machine of its own is installed from an archive as a service, and a client updates it. Partly built |
+| [hub-package.md](hub-package.md) | A hub on its own machine is installed from an archive as a service, and a client updates it. Partly built |
 | [hub-bundle-on-a-mac.md](hub-bundle-on-a-mac.md) | On a Mac, a release ships the daemon in one bundle, which the app's hub and a service's hub run from |
 | [hub-command-on-the-path.md](hub-command-on-the-path.md) | A machine whose hub is a service keeps a copy of the build in a system folder, with `roundhouse` on the PATH |
 | [hub-install-script.md](hub-install-script.md) | One line installs a hub, and its script checks the download with what each system ships with |
@@ -49,20 +49,20 @@ A decision record holds one large, one-off choice among real alternatives, such 
 | [gpui-kit.md](gpui-kit.md) | The apps are built on gpui-kit, Longbridge's component kit for GPUI |
 | [gpui-kit-copy.md](gpui-kit-copy.md) | gpui-kit and three parts of GPUI are built from copies in the repo |
 | [zed-ios-backend.md](zed-ios-backend.md) | The iPhone app is GPUI throughout, on Zed's iOS backend |
-| [transcript-on-gpui-kit.md](transcript-on-gpui-kit.md) | The transcript is drawn with GPUI and gpui-kit, not by a renderer of its own |
-| [transcript-list-of-its-own.md](transcript-list-of-its-own.md) | The transcript's rows are in a list of its own, not GPUI's |
+| [transcript-on-gpui-kit.md](transcript-on-gpui-kit.md) | The transcript is drawn with GPUI and gpui-kit, not by our own renderer |
+| [transcript-has-its-own-list.md](transcript-has-its-own-list.md) | The transcript's rows are in its own list, not GPUI's |
 | [transcript-keeps-its-texts.md](transcript-keeps-its-texts.md) | The transcript draws its text from the kit's Markdown blocks and keeps the selection itself. *Unconfirmed* |
 | [talk-with-the-chats-own-agent.md](talk-with-the-chats-own-agent.md) | Conversation mode talks with the chat's own agent, and a small model only says what it's doing while it can't answer. Not built |
 | [phonon-speaks-replies.md](phonon-speaks-replies.md) | Replies are spoken by Gradium's Phonon, on the device. Not built |
 | [interaction-mode.md](interaction-mode.md) | How the person talks with a chat's agent is its interaction mode, which every event is recorded under |
 | [spoken-prompt-carries-instruction.md](spoken-prompt-carries-instruction.md) | A spoken prompt reaches the agent with how to talk, which its adapter adds. Not built |
-| [pause-media-through-perl.md](pause-media-through-perl.md) | The app pauses what's playing with a library of its own, which `/usr/bin/perl` loads |
+| [pause-media-through-perl.md](pause-media-through-perl.md) | The app pauses what's playing with its own library, which `/usr/bin/perl` loads |
 | [worker-holds-the-only-terminal.md](worker-holds-the-only-terminal.md) | The worker holds the only copy of a terminal, and clients show the rows it sends |
 | [screens-in-lfs.md](screens-in-lfs.md) | The spec's screens are in Git LFS, so a clone holds only the versions it checks out |
 
 ## Chosen, with no reason recorded
 
-Each of these is a choice that was written down without an alternative or a reason. They're listed so they aren't lost. When someone records the reason, the choice gets a record of its own and leaves this list.
+Each of these is a choice that was written down without an alternative or a reason. They're listed so they aren't lost. When someone records the reason, the choice gets a record and leaves this list.
 
 - SQLite stores a local hub's data. A hosted hub would use Postgres, and so would a self-hosted one if it grows.
 - The code is one Cargo workspace in one repo.

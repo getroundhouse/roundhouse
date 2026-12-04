@@ -12,7 +12,7 @@ use protocol::model::{Workspace, WorkspaceStatus};
 
 const CLIENT_NAME: &str = "roundhouse-ios";
 
-/// How the app connects to a paired hub, which a test replaces to connect to a hub of its own, such as the gallery's.
+/// How the app connects to a paired hub, which a test replaces to connect to a hub it starts, such as the gallery's.
 pub(crate) type ConnectTo = Arc<dyn Fn(&PairedHub) -> Result<Connection, ClientError> + Send + Sync>;
 
 /// Connects as the app does on a phone: through the hub's relay, by the phone's key from the vault.

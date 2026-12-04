@@ -141,7 +141,7 @@ impl Drop for Item {
         let data = icon_data(self.window);
         // SAFETY: each takes the item's window, which nothing uses after this, and the icon's data. With the window's
         // tray address cleared first, its procedure no longer reaches the tray. One still running, as the menu's loop
-        // does, holds a count of the tray of its own.
+        // does, holds its own count of the tray.
         unsafe {
             SetWindowLongPtrW(self.window, GWLP_USERDATA, 0);
             KillTimer(self.window, READING_TIMER);
@@ -244,7 +244,7 @@ fn tray(window: HWND) -> Option<Rc<Tray>> {
     }
     // SAFETY: a window's address that isn't null is the tray of the item that has it, from `Rc::as_ptr`. The item
     // clears it before it lets go of the tray, on this thread, which is the only one that reaches it, so the tray is
-    // there, and this takes a count of its own.
+    // there, and this takes its own count.
     unsafe {
         Rc::increment_strong_count(pointer);
         Some(Rc::from_raw(pointer))

@@ -45,7 +45,7 @@ pub(super) fn default_of(store: &Store) -> Option<GithubAccountId> {
 }
 
 #[test]
-fn what_a_client_asks_is_trimmed_and_given_an_id_of_its_own_and_a_token_that_cant_be_one_is_refused() {
+fn what_a_client_asks_is_trimmed_and_given_a_new_id_and_a_token_that_cant_be_one_is_refused() {
     let asked = |token: &str| GithubAccountConnect { token: GithubToken::new(token), id: None };
 
     let connect = Connect::new(asked(" github_pat_made_up\r\n"), 1000).unwrap();
@@ -58,7 +58,7 @@ fn what_a_client_asks_is_trimmed_and_given_an_id_of_its_own_and_a_token_that_can
 }
 
 #[test]
-fn a_token_is_kept_in_a_file_of_its_own_and_only_the_first_account_becomes_the_default() {
+fn a_token_is_kept_in_a_file_and_only_the_first_account_becomes_the_default() {
     let dir = tempfile::tempdir().unwrap();
     let (logins, store) = logins_in(dir.path());
 
@@ -74,7 +74,7 @@ fn a_token_is_kept_in_a_file_of_its_own_and_only_the_first_account_becomes_the_d
     assert_eq!(second.settings, None, "the second isn't the default, though none is");
     assert_eq!(default_of(&store), None);
     assert_eq!(tokens_kept(dir.path()), ["first-token", "second-token"]);
-    assert!(!dir.path().join("logins").exists(), "agents' logins have a directory of their own");
+    assert!(!dir.path().join("logins").exists(), "kept apart from agents' logins");
     assert_eq!(store.list_records().unwrap().github_accounts, [first.account, second.account]);
 }
 
@@ -236,7 +236,7 @@ fn tidying_removes_an_account_whose_file_isnt_a_token_and_what_no_account_names_
 
 const NEWER_FORM: &str = r#"{"format":"sign_in_with_a_passkey","passkey":"made-up"}"#;
 
-/// Each would make an account of its own ID, as each request's would, so only checking again under the lock keeps
+/// Each would make an account with a different ID, as each request's would, so only checking again under the lock keeps
 /// them to one.
 #[test]
 fn eight_connects_of_one_token_at_once_make_one_account() {

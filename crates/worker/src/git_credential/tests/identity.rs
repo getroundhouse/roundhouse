@@ -1,4 +1,4 @@
-//! Tests that run real git, on a machine of the test's own whose git config says who its own commits are by.
+//! Tests that run real git, on a machine the test sets up, whose git config says who its commits are by.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

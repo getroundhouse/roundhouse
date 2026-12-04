@@ -178,8 +178,8 @@ def capture_background(cwd):
 
 def capture_full_access(cwd):
     """A removal the CLI can't rule out as dangerous, since what it removes is only known once it runs, under full
-    access. The CLI asks about it whatever the mode, and says why: once for the agent's own command, and once, in a
-    conversation of its own, for a subagent's, whose request names the task the subagent runs as. Each is denied, so
+    access. The CLI asks about it whatever the mode, and says why: once for the agent's own command, and once, in
+    another conversation, for a subagent's, whose request names the task the subagent runs as. Each is denied, so
     nothing is removed, and what it would remove is an empty directory in the scratch repo. An agent that's been
     denied won't have a subagent try the same, which is why there are two conversations. A mode named after the
     launch's own replaces it. The streamed deltas are left out, since this is about what's asked."""
@@ -413,7 +413,7 @@ def made_up_usage(value):
     """`get_usage` answers with how much of the account's limits is used, how it was used, by day and week, and what
     it was spent on, which is all personal. This keeps whether it says there are limits to tell of, and which windows
     the account has, each with only the keys the adapter reads, with made-up numbers, as `made_up_limits` does. It
-    names many more, with `null` for each the account doesn't have, which are left out. Of the usage endpoint's own
+    names many more, with `null` for each the account doesn't have, which are left out. Of the usage endpoint's
     rows, in `limits`, it keeps each one's kind, and the label of the model it's scoped to, with made-up numbers too.
     A row scoped to a surface keeps only that it is."""
     answer = value.get("response", {}).get("response")

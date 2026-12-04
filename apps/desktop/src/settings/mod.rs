@@ -1,4 +1,4 @@
-//! A setting of the app's own is kept on this machine rather than by a hub, since the app can show several hubs.
+//! The app's settings are kept on this machine rather than by a hub, since the app can show several hubs.
 
 #[cfg(test)]
 use protocol::model::RepoId;

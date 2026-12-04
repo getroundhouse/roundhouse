@@ -82,7 +82,7 @@ pub(super) fn started_from(paths: &Paths) -> String {
 
 /// A bundle's copy is the whole bundle, since a Mac runs a bundle's program only with the rest of it as it was sealed.
 #[test]
-fn a_stamped_build_starts_its_hub_from_a_copy_of_its_own() {
+fn a_stamped_build_starts_its_hub_from_a_copy_kept_for_it() {
     for shipped in Shipped::EACH {
         let dir = tempfile::tempdir().unwrap();
         let paths = paths_in(dir.path());
@@ -131,7 +131,7 @@ fn a_daemon_in_an_environment_starts_its_hub_in_that_alone() {
 /// Apart from this client, so closing its terminal doesn't reach the hub.
 #[cfg(unix)]
 #[test]
-fn a_hub_leads_a_session_of_its_own() {
+fn a_hub_leads_a_new_session() {
     let dir = tempfile::tempdir().unwrap();
     let paths = paths_in(dir.path());
     let says = "echo $$ > \"$ROUNDHOUSE_HOME/pid\"; exec sleep 30";

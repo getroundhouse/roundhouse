@@ -33,7 +33,7 @@ pub(crate) enum Stderr<'a> {
     Hubs,
 }
 
-/// Starts `program` as the leader of a process group of its own, so Ctrl-C on a foreground hub goes through the hub's
+/// Starts `program` as the leader of a new process group, so Ctrl-C on a foreground hub goes through the hub's
 /// clean shutdown, and ending it ends whatever it started.
 pub(crate) fn spawn(
     program: &str,
@@ -73,8 +73,8 @@ async fn watch_child(mut child: Child, kill: Arc<Notify>, exited: watch::Sender<
     tokio::select! {
         _ = child.wait() => {}
         () = kill.notified() => {
-            // The whole group it leads, so nothing it started outlives it. A worker's agents and scripts lead groups
-            // of their own, which its provider ends.
+            // The whole group it leads, so nothing it started outlives it. A worker's agents and scripts lead their
+            // own groups, which its provider ends.
             match child.id() {
                 Some(pid) => process::signal_group(pid, process::Signal::Kill),
                 None => drop(child.start_kill()),

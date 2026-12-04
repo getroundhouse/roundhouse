@@ -169,7 +169,7 @@ impl Checks {
         read
     }
 
-    /// Each on a task of its own, so a GitHub that doesn't answer for one holds up none of the others. None while the
+    /// Each on its own task, so a GitHub that doesn't answer for one holds up none of the others. None while the
     /// hub doesn't know the default's username, which each answer names.
     fn check(&mut self, credential: &DefaultCredential, repos: Vec<RepoId>) {
         if matches!(credential, DefaultCredential::Unnamed { .. }) {

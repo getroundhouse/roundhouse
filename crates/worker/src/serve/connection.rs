@@ -75,8 +75,8 @@ where
             let _ = frames.send(reply(Err(ApiError::new(ErrorCode::Conflict, reason.clone())))).await;
             continue;
         }
-        // Answered here rather than on a task of their own, since what the hub asks in them has to hold for every
-        // call after, and when the connection ends, or happen in the order it was asked, as typing does.
+        // Answered here rather than on spawned tasks, since what the hub asks in them has to hold for every call after,
+        // and when the connection ends, or happen in the order it was asked, as typing does.
         match request {
             Ok(WorkerRequest::Hello(asked)) => {
                 keep_running = greet(worker, &frames, asked, reply).await.or(keep_running);
@@ -95,7 +95,7 @@ where
             }
             request => {
                 let Some(request) = hand_to_terminal(worker, &frames, reply, request).await else { continue };
-                // Each call runs on a task of its own, so a stop read after this could otherwise be handled before the
+                // Each call runs on a spawned task, so a stop read after this could otherwise be handled before the
                 // setup it's for has begun.
                 if matches!(request, Ok(WorkerRequest::SetupWorkspace(_))) {
                     setup_requested(&worker.state);

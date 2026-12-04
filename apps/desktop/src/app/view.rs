@@ -90,7 +90,7 @@ impl AppView {
                     None if self.records.repos().is_empty() => self.no_projects(cx),
                     None => empty_state(
                         "Start a workspace",
-                        "Pick a project in the sidebar and press + to give an agent a branch of its own.",
+                        "Pick a project in the sidebar and press + to give an agent its own branch.",
                         look::button(
                             "first-new-workspace",
                             look::ButtonKind::Main,

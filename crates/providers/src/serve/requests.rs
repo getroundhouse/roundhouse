@@ -78,7 +78,7 @@ where
 /// long.
 const GIVES_UP_AFTER: Duration = Duration::from_secs(ANSWERED_WITHIN.as_secs() - 30);
 
-/// Answers `request` on a task of its own, so a slow request, such as starting a VM, doesn't hold up the rest, and one
+/// Answers `request` on a spawned task, so a slow request, such as starting a VM, doesn't hold up the rest, and one
 /// whose answer panics or never comes is still answered. Giving up drops the provider's future, as the [`Provider`]
 /// trait says.
 fn answer_on_a_task(

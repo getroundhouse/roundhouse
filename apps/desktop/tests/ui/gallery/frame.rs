@@ -71,7 +71,7 @@ pub(crate) enum Frame {
     Layout,
     /// A dialog dims all of the window. The gallery checks that every screen with one open has this frame.
     Dialog,
-    /// Just the parts named, for parts of the window with edges of their own, such as a sidebar.
+    /// Just the parts named, for parts of the window with their own edges, such as a sidebar.
     Exactly(Part, &'static [Part]),
     /// The parts named with room around them, for something drawn on the pane, such as the composer. The room is the
     /// pane's, so it reaches into a sidebar only beside something that does.

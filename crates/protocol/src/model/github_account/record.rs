@@ -12,7 +12,7 @@ pub struct GithubAccount {
     /// `None` for an app's installation that was disconnected or uninstalled there.
     #[serde(default)]
     pub held_login: Option<HeldGithubLogin>,
-    /// The installation, where the account is one of an app of your own, whose `user` is its bot. It stays once the
+    /// The installation, where the account is one of a GitHub App, whose `user` is its bot. It stays once the
     /// login has gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installation: Option<GithubInstallation>,

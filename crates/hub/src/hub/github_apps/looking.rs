@@ -126,7 +126,7 @@ impl Hub {
 
     pub(super) async fn app_record(&self, id: GithubAppId) -> Result<GithubApp, ApiError> {
         let found = self.blocking(move |store| store.github_app(id)).await?;
-        Ok(found.ok_or_else(|| StoreError::NotFound { kind: "app of your own", id: id.to_string() })?)
+        Ok(found.ok_or_else(|| StoreError::NotFound { kind: "GitHub App", id: id.to_string() })?)
     }
 
     /// One GitHub doesn't make is said in the log and left for the next check, so a default whose token ends meanwhile
@@ -168,7 +168,7 @@ impl Hub {
                 name: "github.app_not_looked_for",
                 app = %id,
                 error = e.message,
-                "Couldn't look for where an app of your own is installed"
+                "Couldn't look for where a GitHub App is installed"
             );
         }
     }

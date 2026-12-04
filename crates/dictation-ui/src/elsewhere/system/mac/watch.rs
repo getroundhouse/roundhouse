@@ -1,4 +1,4 @@
-//! The tap only listens, so every key still reaches the app it was pressed in. It runs on a thread of its own, with a
+//! The tap only listens, so every key still reaches the app it was pressed in. It runs on a separate thread, with a
 //! run loop, and stops itself at the first event after nobody hears it any more.
 
 use std::cell::OnceCell;

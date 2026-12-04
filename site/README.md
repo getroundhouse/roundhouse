@@ -16,7 +16,7 @@ That server doesn't say how long a file may be kept, so a browser can go on usin
 - **Why this exists is in the owner's voice,** so the owner checks what it claims.
 - **It names Conductor as the README does:** as what showed how good this can feel, and as what a repository may already be set up for. It doesn't call Roundhouse a clone of it or a replacement for it.
 - **The small things are ones a person feels,** such as a prompt that waits for setup, rather than what every tool of this kind has, such as worktrees.
-- **It says it's open source once, in a statement of its own, and links to the repo from four places:** the nav, that statement, beside the last Download, and the footer. The link is the word GitHub rather than GitHub's mark, so the page shows nobody else's logo. On a phone under 440 pixels wide the nav has no room for it beside Docs, and leaves it to the other three.
+- **It says it's open source once, in a statement by itself, and links to the repo from four places:** the nav, that statement, beside the last Download, and the footer. The link is the word GitHub rather than GitHub's mark, so the page shows nobody else's logo. On a phone under 440 pixels wide the nav has no room for it beside Docs, and leaves it to the other three.
 - **The nav links to the guide, as Docs,** before GitHub, since how to use the app is what someone who's read the page wants next. It's the page's only link to the guide.
 - **The hero has one download, the visitor's own:** the Mac's, or on Windows the installer for amd64, or for ARM64 where the browser says the processor is ARM. Anyone else, such as someone on a phone or on Linux, is offered the Mac's. The nav's Download is the same one. Each is the newest build, by the name `tools/package/publish.py` gives the one people download, beside its update feed.
 - **Every download is in one place, the closing section,** a card for each platform with the visitor's own in copper, so the hero keeps one action. The line beside the hero's button ends in All downloads, which goes there.
@@ -30,7 +30,7 @@ That server doesn't say how long a file may be kept, so a browser can go on usin
 - **Copper is treated as a material, not only a colour.** The headline's changing word is copper with a sheen that crosses it as the fan's light crosses the fan. The main button is brushed copper. Boxes have metal edges that catch the light along the top, the hub's box is turned metal, and the rules warm to copper in the middle. Behind the hero, the hub and the closing mark, a halftone glow radiates from each fan, and the sections of text between them stay clean.
 - **A link among words is underlined in copper,** faint until the pointer is on it, so it reads as a link without standing out of its sentence. A link that stands alone, as in the nav, is muted and brightens.
 - **Only an agent with something running moves a mark,** as in the app, and a workspace that needs a look has a brighter name rather than a different mark. The system's Reduce Motion setting holds every mark and the headline still, with the hero's light where the app icon has it.
-- **Nothing sharp slides.** The headline's second line is centred for its first word, and the other words run on from where that one starts, so the words before them stay put. On a phone the changing word has a line of its own.
+- **Nothing sharp slides.** The headline's second line is centred for its first word, and the other words run on from where that one starts, so the words before them stay put. On a phone the changing word gets a line to itself.
 
 ## The guide's pages
 
@@ -39,7 +39,7 @@ That server doesn't say how long a file may be kept, so a browser can go on usin
 - **They're set to be read,** in a column no wider than 760 pixels, with a page's first paragraph larger and muted, as what it's for. Words are a step quieter than headings, and a link among them is underlined in copper, as here.
 - **The page showing is the one row that's filled,** as the row showing is in the app's Settings, and the pages that are parts of a page sit a step in from it, under a line.
 - **A block of code is on the surface the app's code blocks have, `#201b18`,** and a note that warns is amber, the app's colour for what needs you. Copper is the brand's, so a plain note has it.
-- **A picture is one of the app's own screens,** inside a thin edge, at its own size or smaller to fit, and it opens whole when clicked.
+- **A picture is one of the app's real screens,** inside a thin edge, at its own size or smaller to fit, and it opens whole when clicked.
 - **The only script is `fan.js`, for the mark beside the name.**
 
 ## How it's published

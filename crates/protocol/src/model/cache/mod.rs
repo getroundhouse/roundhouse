@@ -1,5 +1,5 @@
 //! An entry lasts its TTL from the start of the last request that read or wrote it, so a chat's cache expires one TTL
-//! after its agent's newest request was sent. A subagent caches a conversation of its own, so only the agent's own
+//! after its agent's newest request was sent. A subagent caches its own conversation, so only the agent's own
 //! requests count.
 
 #[cfg(test)]

@@ -50,7 +50,7 @@ fn outline(part: u64) -> ElementId {
 }
 
 #[gpui_kit::test]
-fn a_revision_has_a_line_of_its_own_and_the_tab_shows_it(cx: &mut TestAppContext) {
+fn a_revision_gets_a_line_and_the_tab_shows_it(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let mut ui = in_a_new_workspace(cx, &stack);
     a_proposal(&mut ui);

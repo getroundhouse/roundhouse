@@ -101,7 +101,7 @@ mod tests {
     fn a_draft_typed_earlier_is_a_conflict_and_isnt_logged() {
         let (api_error, logged) = convert(StoreError::TypedEarlier);
 
-        assert_eq!(api_error.code, ErrorCode::Conflict, "a client takes the hub's draft in place of its own");
+        assert_eq!(api_error.code, ErrorCode::Conflict, "a client takes the hub's draft in place of the one it has");
         assert_eq!(logged, "");
     }
 

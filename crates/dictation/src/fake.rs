@@ -1,5 +1,5 @@
 //! An engine that stands in for the model, and audio for it to hear, so nothing needs a recording of anyone's voice.
-//! Each word of a script is a tone of its own pitch, and a sentence's last word is said quieter. Like the model, it
+//! Each word of a script is a tone at a different pitch, and a sentence's last word is said quieter. Like the model, it
 //! hears a word live about half a second after it began, and gives the full stop after a sentence only with the next
 //! word.
 

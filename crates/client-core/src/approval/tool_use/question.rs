@@ -30,7 +30,7 @@ pub enum Given<'a> {
     Edit(EditFile<'a>),
     Write(WriteFile<'a>),
     Patch(&'a Patch),
-    /// All that a tool with no kind of its own was given, as JSON over several lines.
+    /// All that a tool with no kind was given, as JSON over several lines.
     Input(String),
     /// The input that matters most to any other tool, on one line, such as a URL.
     MainInput(String),

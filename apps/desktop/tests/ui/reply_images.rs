@@ -117,7 +117,7 @@ fn a_click_on_a_replys_image_opens_it_over_the_window(cx: &mut TestAppContext) {
 
     let images = ui.shown("linked-image/");
     assert_eq!(images.len(), 3, "only the two alone and the one among words are the transcript's: {images:?}");
-    for (image, what) in images.into_iter().zip(["one on a line of its own", "one among words", "one in a list"]) {
+    for (image, what) in images.into_iter().zip(["one alone on a line", "one among words", "one in a list"]) {
         ui.click(image);
         assert!(ui.has_dialog() && ui.shown("opened-picture").len() == 1, "a click on {what} opens it");
         ui.press("escape");

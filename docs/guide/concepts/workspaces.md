@@ -12,7 +12,7 @@ A project whose `origin` is on github.com is linked to that repository on GitHub
 
 A workspace is everything one piece of work needs, kept apart from every other:
 
-- **A git worktree,** a checkout of its own, in `~/roundhouse/workspaces`.
+- **A git worktree,** another checkout of the repository, in `~/roundhouse/workspaces`.
 - **A branch,** made as the workspace is.
 - **Ten ports,** so its servers don't collide with another workspace's.
 - **Chats,** each with an agent at work in the worktree.

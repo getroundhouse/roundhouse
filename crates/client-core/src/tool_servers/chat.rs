@@ -123,7 +123,7 @@ fn own(records: &Snapshot, session: &Session, said: Option<&[ToolServerState]>, 
         return if says(records, session) { OwnToolServers::NotKnown } else { OwnToolServers::NeverSaid };
     };
     let own = said.iter().filter(|server| server.hubs.is_none());
-    let own = own.map(|server| row(server.name.to_string(), Some(server), Stands::of_its_own(server)));
+    let own = own.map(|server| row(server.name.to_string(), Some(server), Stands::of_the_clis(server)));
     OwnToolServers::Listed(by_name(own))
 }
 

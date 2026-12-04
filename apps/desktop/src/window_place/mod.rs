@@ -1,4 +1,5 @@
-//! It belongs to this computer, as a setting does, but nobody chooses it in Settings, so it has a file of its own.
+//! It belongs to this computer, as a setting does, but nobody chooses it in Settings, so it has its own file,
+//! `window.json`.
 
 #[cfg(test)]
 use client_core::this_device::write_json;

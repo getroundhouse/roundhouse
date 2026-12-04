@@ -90,7 +90,7 @@ fn a_hyphenated_hint_is_written_as_hinted_where_its_words_are_written_spaced_or_
         // Not where it's part of a longer word or name.
         ("a sqlite vector", "a sqlite vector"),
         ("my-sqlite-vec", "my-sqlite-vec"),
-        // Not one of the workspace's own names, whose words prose says.
+        // Not one of the workspace's names, whose words prose says.
         ("the stale reports", "the stale reports"),
     ] {
         assert_eq!(hints.spell(written), spelled, "{written:?}");

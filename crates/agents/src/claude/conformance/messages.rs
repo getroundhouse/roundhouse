@@ -10,7 +10,7 @@ pub type Script = fn(&Request) -> Reply;
 pub struct Request<'a>(&'a Value);
 
 impl Request<'_> {
-    /// Every message since, as the CLI can add one of its own after a tool's result, such as a reminder of what git
+    /// Every message since, as the CLI can add one itself after a tool's result, such as a reminder of what git
     /// says.
     pub fn since_the_model_spoke(&self) -> Vec<Value> {
         let mut since = Vec::new();

@@ -45,7 +45,7 @@ impl AttachmentFiles {
         self.path(kept_for, id).map(drop)
     }
 
-    /// Written under a name of its own and then moved into place, so a reader never finds half of it.
+    /// Written under a temporary name and then moved into place, so a reader never finds half of it.
     pub(crate) async fn write(&self, kept_for: &FileFor, id: &AttachmentId, data: Vec<u8>) -> Result<(), ApiError> {
         let path = self.path(kept_for, id)?;
         let partial = path.with_extension(format!("{}.partial", self.writes.fetch_add(1, Ordering::Relaxed)));

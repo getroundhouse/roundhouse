@@ -1,5 +1,5 @@
 //! On Windows, a press on the window's frame or what Windows takes for its title bar reaches the app first, and unless
-//! the app stops it, Windows then runs a loop of its own that takes the release. GPUI makes none up once the loop ends,
+//! the app stops it, Windows then runs its own loop that takes the release. GPUI makes none up once the loop ends,
 //! so the window is given one here. GPUI on Windows says no button is held on every move over the frame or a title bar,
 //! even while one is, so this asks the system.
 

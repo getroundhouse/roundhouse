@@ -21,7 +21,7 @@ use crate::texts::{Marked, Of, TextAt, Texts, TopBlock, Written, top_blocks};
 /// How far past the window blocks are drawn, so one scrolled into sight is drawn already.
 const OVERDRAW: f32 = 400.;
 
-/// Only the blocks in sight are drawn, each as a text of its own, since a document drawn whole costs every frame what
+/// Only the blocks in sight are drawn, each as one text, since a document drawn whole costs every frame what
 /// all its blocks do.
 pub struct Document {
     texts: Texts,
@@ -228,7 +228,7 @@ fn unmarked(change: &Change) -> bool {
 }
 
 /// Every row has room for a bar, clear where there's none, so the columns stay lined up. A column has none, since the
-/// room beside its cells, which the kit fills with their tint, has no edge of its own to draw one on.
+/// room beside its cells, which the kit fills with their tint, has no edge to draw one on.
 fn table_marked(marks: &Arc<TableMarks>, cx: &App) -> Marked {
     let colors = look::colors(cx);
     let behind = (marks.words.iter())

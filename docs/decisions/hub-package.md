@@ -1,9 +1,9 @@
-# A hub on a machine of its own is installed from an archive as a service, and a client updates it
+# A hub on its own machine is installed from an archive as a service, and a client updates it
 
 **Status:** Decided. The archive's workers are [replaced](machines-fetch-their-worker.md). Added to by [a Mac's bundle](hub-bundle-on-a-mac.md) and [a system copy](hub-command-on-the-path.md).
 **First recorded:** 2026-11-20, in #2119.
 
-A hub that runs on a machine with no desktop app, such as a server, is installed from an archive of its own. Each release publishes one for each OS and processor, listed in the signed update feed beside the app's packages. It holds `roundhoused`, `roundhouse`, and the Linux workers a provider puts in its instances.
+A hub that runs on a machine with no desktop app, such as a server, is installed from a separate archive. Each release publishes one for each OS and processor, listed in the signed update feed beside the app's packages. It holds `roundhoused`, `roundhouse`, and the Linux workers a provider puts in its instances.
 
 `roundhouse hub install` registers the hub with the machine's service manager, which starts it at boot as the user it's given, with nobody logged in. On a Mac that's a launch daemon, and on Linux a systemd service. The hub's files belong to that user, with each version beside the last.
 
@@ -20,7 +20,7 @@ The hub updates only when a client says. It reads the feed itself and tells its 
 
 ## What it costs
 
-- **The hub has an updater of its own,** apart from Velopack's, which downloads the whole archive rather than what changed. It shares the app's check of the feed's signature, and its choice of a release that crosses one protocol break at a time.
+- **The hub has its own updater,** apart from Velopack's, which downloads the whole archive rather than what changed. It shares the app's check of the feed's signature, and its choice of a release that crosses one protocol break at a time.
 - **A hub nobody updates falls behind its clients,** and two protocol breaks behind, they can't reach it, as [only the hub speaks the previous version](hub-speaks-previous-version.md) says.
 - **A paired device can restart the hub, by updating it,** as it can otherwise, as every listed client can.
 - **Installing needs an administrator once,** to register the service. Updating needs none.

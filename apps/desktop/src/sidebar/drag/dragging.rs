@@ -104,7 +104,7 @@ fn with_its_workspaces<T>(lines: &[T], row: usize, line: impl Fn(&T) -> Line) ->
     row..row + 1 + lines[row + 1..].iter().take_while(|&next| line(next).is_workspace()).count()
 }
 
-/// A place of its own, so it shows even while the row is out of sight.
+/// Drawn over the other rows, so it shows even while the row is out of sight.
 pub(in super::super) fn surface_drawn(reach: &Range<Pixels>) -> reorder::Drawn {
     reorder::Drawn {
         top: reach.start - AROUND.size(),

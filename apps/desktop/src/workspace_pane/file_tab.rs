@@ -77,7 +77,7 @@ impl WorkspacePane {
         diff.all_files.update(cx, |a, cx| a.set_showing(viewed, cx));
     }
 
-    /// Adds `text` to the composer on a line of its own, and shows the chat with the composer ready to say more.
+    /// Adds `text` to the composer on a new line, and shows the chat with the composer ready to say more.
     pub(super) fn add_to_composer(&mut self, text: String, cx: &mut Context<Self>) {
         self.show_chat(cx);
         self.with_window(cx, move |t, window, cx| {

@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::{running::Shared, subagents::Scope};
 use crate::{AgentError, AgentOutput};
 
-/// A subagent's thread has turns of its own, whose plan says nothing of the agent's.
+/// A subagent's thread has its own turns, whose plan says nothing of the agent's.
 pub(super) async fn plan(shared: &Shared, params: &Value, scope: &Scope) -> Result<(), AgentError> {
     if scope.parent.is_some() {
         return Ok(());

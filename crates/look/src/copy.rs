@@ -10,7 +10,7 @@ use crate::{Corner, EDGE, Hand as _, Input, Shaped as _, colors, tooltip_words};
 pub(crate) const KIT_SIZE: Size = Size::Small;
 
 /// `label` names it in its tooltip and to assistive apps. The kit's copy button keeps the arrow, so the hand is asked
-/// for by a layer over it, which takes no press of its own.
+/// for by a layer over it, which lets every press through.
 pub fn copy_button(id: impl Into<ElementId>, value: impl Into<SharedString>, label: &'static str, cx: &App) -> Div {
     let copy = Clipboard::new(id).value(value).accessibility_label(label);
     let copy = copy.with_size(KIT_SIZE).when_some(tooltip_words(label, cx), Clipboard::tooltip);
@@ -21,7 +21,7 @@ pub fn copy_button(id: impl Into<ElementId>, value: impl Into<SharedString>, lab
 pub(crate) const SHOWN: f32 = 0.8;
 
 /// A surround in the pane's colour that reaches past the button without taking room, so it stands apart from a bubble
-/// it overlaps without an edge of its own.
+/// it overlaps without drawing an edge.
 pub fn in_the_cutout(button: impl IntoElement, cx: &App) -> Div {
     let cutout = div().absolute().inset(-EDGE).corners(Corner::Control).bg(colors(cx).pane);
     div().relative().child(cutout).child(button).child(div().absolute().inset_0().hand())

@@ -85,7 +85,7 @@ async fn a_workspace_s_files_are_listed_before_the_reply_and_sent_only_to_whoeve
 
     let subscribed = ok(&mut one, 1, follows).await;
     let listed_first = one.sent.iter().find_map(workspace_listed).cloned();
-    // Told on a task of its own once `w` is followed, so a read before it would be as of its time, and one after it
+    // Told on another task once `w` is followed, so a read before it would be as of its time, and one after it
     // current.
     waiting::task::until(WAIT, "w's worker to be told to watch", || {
         hub.observation_is_kept_current::<WorkspaceChanges>(&"w".into())

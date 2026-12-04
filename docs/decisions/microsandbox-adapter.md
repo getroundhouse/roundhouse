@@ -3,13 +3,13 @@
 **Status:** Decided, built in part: a workspace runs in a sandbox made from a stock image, without base images.
 **First recorded:** 2026-11-20, in #2115.
 
-The microsandbox provider runs each workspace in a microVM of its own on the hub's machine. Its adapter, `roundhouse-microsandbox`, is a program of its own that the hub runs, as every adapter is (`provider-adapters-over-stdio.md`, `providers-reach-their-own-machines.md`), and calls microsandbox's Rust library, rather than running the `msb` command line and reading what it prints. The owner chose it on #2115.
+The microsandbox provider runs each workspace in its own microVM on the hub's machine. Its adapter, `roundhouse-microsandbox`, is a separate program that the hub runs, as every adapter is (`provider-adapters-over-stdio.md`, `providers-reach-their-own-machines.md`), and calls microsandbox's Rust library, rather than running the `msb` command line and reading what it prints. The owner chose it on #2115.
 
-The library runs each VM in a process of its own, `msb machine`, so only `msb` is signed with the hypervisor entitlement. It comes from microsandbox's own install on the hub's machine, named with `--msb`.
+The library runs each VM in a separate process, `msb machine`, so only `msb` is signed with the hypervisor entitlement. It comes from microsandbox's own install on the hub's machine, named with `--msb`.
 
 The adapter only makes, starts, stops and destroys sandboxes. Each sandbox's worker dials the hub itself, with the ticket the hub gives at `start`, as `workers-dial-the-hub.md` says, so the adapter is never in a worker's stream:
 - **A UDP port on the hub's machine is forwarded into each sandbox,** to the port the worker binds there. The worker advertises `127.0.0.1:<port>`, so the hub opens a direct path to it, since UDP from a VM out to its host never forms one, as #2451 found.
-- **The worker starts itself in a session of its own,** with `roundhoused worker --ticket … --detach`, and keeps its own log, since a process run in a sandbox ends with the command that ran it.
+- **The worker starts itself in a new session,** with `roundhoused worker --ticket … --detach`, and keeps its own log, since a process run in a sandbox ends with the command that ran it.
 - **The worker ends itself and what it left,** with `roundhoused end-worker`, which finds them as the local provider does, so the adapter holds no script for it.
 - **Before it starts the worker, the adapter checks it's the hub's build,** by its `--version`, and fails the start saying so if it isn't, since `providers.json` names the builds by hand until #2032 and #600 tie them to the hub's. *Unconfirmed.*
 

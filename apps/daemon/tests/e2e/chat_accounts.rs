@@ -1,5 +1,5 @@
 //! Which account a chat is on, and what a move does, are proved in the hub's own tests in `hub/logins/tests/`. These
-//! are what spans processes, on a machine with no login of its own.
+//! are what spans processes, on a machine with no login.
 
 #![cfg(test)]
 

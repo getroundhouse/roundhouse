@@ -11,7 +11,7 @@ use std::path::Path;
 pub fn attach(socket: &Path) -> io::Result<()> {
     let stream = UnixStream::connect(socket)?;
     let mut to_worker = stream.try_clone()?;
-    // On a thread of its own, since reading stdin blocks. It's left behind once the worker has closed the connection.
+    // On a separate thread, since reading stdin blocks. It's left behind once the worker has closed the connection.
     std::thread::spawn(move || {
         let _ = relay(&mut io::stdin().lock(), &mut to_worker);
         let _ = to_worker.shutdown(Shutdown::Write);

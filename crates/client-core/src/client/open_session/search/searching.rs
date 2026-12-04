@@ -36,7 +36,7 @@ pub struct Stretch {
     pub holding: Vec<Position>,
 }
 
-/// Runs on a thread of its own, which stops once this has gone.
+/// Runs on its own thread, which stops once this has gone.
 pub struct Search {
     pub(super) progress: Arc<Mutex<Progress>>,
     pub(super) stretches: flume::Receiver<Stretch>,

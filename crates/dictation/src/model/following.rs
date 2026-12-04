@@ -1,4 +1,4 @@
-//! The model following the person's choice. Each step runs on a thread of its own, and changes how the model stands
+//! The model following the person's choice. Each step runs on a new thread, and changes how the model stands
 //! once it's done, which [`Model::changed`] signals.
 
 use std::path::Path;

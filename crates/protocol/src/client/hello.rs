@@ -4,7 +4,7 @@ use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::versions::Versions;
 
 /// Must come first on a connection. A client from before ranges leaves out the oldest version, since it speaks only the
-/// one, and one from before devices, or with no device of its own, leaves out its device.
+/// one, and one from before devices, or with no device, leaves out its device.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Hello {
     pub protocol_version: u32,

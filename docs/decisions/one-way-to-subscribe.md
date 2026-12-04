@@ -7,7 +7,7 @@ A client tells the hub what it follows: the hub, a workspace, a session, a termi
 
 ## Chosen over
 
-- **A request of its own for each kind of thing to follow,** as now: the feed of records, a session's log, a terminal, and what a client shows of GitHub. Each has its own rules for starting, being replaced and recovering. The feed being apart from the rest is how the protocol grew, and nothing was gained by it.
+- **A request for each kind of thing to follow,** as now: the feed of records, a session's log, a terminal, and what a client shows of GitHub. Each has its own rules for starting, being replaced and recovering. The feed being apart from the rest is how the protocol grew, and nothing was gained by it.
 - **A subscription for what a client shows, beside the others.** It would say what the hub keeps current, while the others said what the hub sends. What a client follows says both.
 - **Subscriptions a client narrows by a condition,** such as the workspaces of one repository. The hub would evaluate a query for each client on each change, and two clients following the same thing could be sent different things.
 

@@ -161,7 +161,7 @@ impl Mirror {
         Ok(self.terminal.grid_ref(at)?.row()?.is_wrapped()?)
     }
 
-    /// The text from `from` to `to` as Ghostty copies it: each row of a rectangle a line of its own, and otherwise
+    /// The text from `from` to `to` as Ghostty copies it: each row of a rectangle on its own line, and otherwise
     /// wrapped rows joined again. A line's end spaces are left out if `trims`, which a page cut in the middle of a line
     /// isn't.
     fn format(

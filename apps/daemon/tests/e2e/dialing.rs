@@ -13,7 +13,7 @@ use tokio::io::AsyncWriteExt as _;
 
 use crate::support::TIMEOUT;
 
-/// Starts a worker in a process group of its own, as a provider starts one, so ending it ends what it started too.
+/// Starts a worker in its own process group, as a provider starts one, so ending it ends what it started too.
 fn start_worker(dir: &Path, ticket: &WorkerTicket) -> Child {
     let mut command = WholeEnvironment::for_a_test(&dir.join("home")).command(crate::support::daemon());
     process::own_group(&mut command);
@@ -222,7 +222,7 @@ fn detached_worker(dir: &Path, port: u16, ticket_arg: &str) -> tokio::process::C
     .unwrap()
 }
 
-/// This lets a provider end a worker that dials as the worker finds it, rather than by a script of its own.
+/// This lets a provider end a worker that dials as the worker finds it, rather than by its own script.
 #[test]
 fn end_worker_ends_the_worker_serving_its_state_directory() {
     let dir = tempfile::tempdir().unwrap();

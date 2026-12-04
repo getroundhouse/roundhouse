@@ -36,8 +36,8 @@ fn is_a_line(block: &ContentBlock) -> bool {
     matches!(block, ContentBlock::Call { .. } | ContentBlock::CallResult { .. } | ContentBlock::Thinking { .. })
 }
 
-/// Either way, `n` is the block its texts are placed in. The questions the agent asked are each drawn as a block of
-/// their own, in their order, so each one's texts are together.
+/// Either way, `n` is the block its texts are placed in. The questions the agent asked are each drawn as a block, in
+/// their order, so each one's texts are together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::rows) enum InRow {
     Own(usize),

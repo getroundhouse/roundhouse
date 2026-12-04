@@ -9,7 +9,7 @@ named! {
         Small,
         /// A field, a line or two and its answers, such as renaming a chat.
         Regular,
-        /// What a line of its own runs across, or three answers.
+        /// What runs across a whole line, or three answers.
         Wide,
     }
 }

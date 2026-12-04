@@ -1,5 +1,5 @@
-//! Each stretch is put in a log of its own, counted the way the log's own rows are, and let go, so the transcript never
-//! holds more than it would anyway.
+//! Each stretch is put in a new log, counted the way the log's own rows are, and let go, so the transcript never holds
+//! more than it would anyway.
 
 use std::collections::BTreeSet;
 

@@ -43,7 +43,7 @@ impl Hub {
         })
         .await
         .unwrap_or_else(|e| Err(format!("the update stopped: {e}")));
-        // No request of its own is under way by now: its reply went as it started.
+        // The request for this update has ended by now: its reply went as it started.
         match placed {
             Ok(()) => self.request_restart(0),
             Err(why) => {

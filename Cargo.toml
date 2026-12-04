@@ -63,7 +63,7 @@ members = [
     "tools/stand-ins/recording-adapter",
     "tools/stand-ins/stand-in-hub",
 ]
-# Everything that builds without GPUI, but the microsandbox adapter, which brings a hundred crates of its own, so
+# Everything that builds without GPUI, but the microsandbox adapter, which brings a hundred more crates, so
 # `cargo test` stays fast and works on a Linux server.
 default-members = [
     "crates/process",
@@ -118,7 +118,7 @@ default-members = [
     "tools/stand-ins/recording-adapter",
     "tools/stand-ins/stand-in-hub",
 ]
-# The mobile proof of concept is a project of its own, and the copies in `third_party/` keep upstream's manifests and
+# The mobile proof of concept is a separate project, and the copies in `third_party/` keep upstream's manifests and
 # lints.
 exclude = [
     "mobile-poc",

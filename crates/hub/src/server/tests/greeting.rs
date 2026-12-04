@@ -134,7 +134,7 @@ fn cases() -> Vec<(&'static str, Vec<Step>)> {
     cases
 }
 
-/// Each case is a connection of its own, which leaves the hub as it found it, so every case shares one hub.
+/// Each case opens a new connection, which leaves the hub as it found it, so every case shares one hub.
 #[tokio::test]
 async fn a_hub_greets_refuses_or_closes_a_connection_by_its_first_frames() {
     let dir = tempfile::tempdir().unwrap();

@@ -71,7 +71,7 @@ fn a_reply_shows_all_of_itself_once_it_is_recorded_however_its_end_arrived(cx: &
     let transcript = ui.transcript().unwrap();
     let done = Gate::new(&stack, "done");
     stack.client().session_prompt(&session, &format!("slow-until:{done}:word"), None).unwrap();
-    // Drawn, rather than only in the session's log, which a thread of its own fills ahead of what the app has drawn.
+    // Drawn, rather than only in the session's log, which a separate thread fills ahead of what the app has drawn.
     ui.wait("the start of the reply to be drawn", |ui| {
         ui.cx.read_entity(&transcript, |t, _| t.kept_texts()).iter().any(|kept| kept.contains("word0"))
     });
@@ -82,7 +82,7 @@ fn a_reply_shows_all_of_itself_once_it_is_recorded_however_its_end_arrived(cx: &
 
     // The app doesn't run while these wait, so it takes in the rest of the reply and its record in one go. The hub
     // sends the end of the stream as soon as it's written, and the record once it's stored, so the turn is over
-    // only once the app's log, which a thread of its own fills, holds the record too.
+    // only once the app's log, which a separate thread fills, holds the record too.
     wait_until("the agent to have said what the app hasn't drawn", || done.said() > said + 1);
     done.open();
     wait_for_the_whole_turn(&stack, &ui, &session);

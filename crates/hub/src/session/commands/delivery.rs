@@ -1,4 +1,4 @@
-//! Carries out what the chat hands the agent, such as prompts, answers and stops, on a task of the chat's own, so
+//! Carries out what the chat hands the agent, such as prompts, answers and stops, on a task for each chat, so
 //! waiting for the agent to be reachable holds up nothing else the chat is asked.
 //!
 //! The line of what's to reach the agent is the log, with the store's queue: a prompt is recorded the moment it's sent,

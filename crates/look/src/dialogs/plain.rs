@@ -67,7 +67,7 @@ impl PlainDialog {
         self
     }
 
-    /// Draws it in the kit's dialog `surface`, with none of the surface's own padding, fill, edge or least height.
+    /// Draws it in the kit's dialog `surface`, with none of the surface's padding, fill, edge or least height.
     fn drawn(self, surface: KitDialog) -> KitDialog {
         let (on_confirm, on_close) = (self.on_confirm, self.on_close);
         surface

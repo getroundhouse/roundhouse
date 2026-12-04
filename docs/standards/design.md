@@ -12,7 +12,7 @@ A change to how the product looks, or to what a person sees and does, goes throu
 2. **Gallery.** The component is made in `look`, or the screen in its app, and drawn in the gallery from made-up data. It shows what a drawing can't, such as a long title, an empty list, or each width. A question it raises about how something looks goes back to the design. The owner reviews the gallery's images beside the design.
 3. **App.** It's wired to what the hub holds. Wiring adds nothing to how it looks. A gap it shows goes back to the design.
 
-**Nothing about how the product looks goes into code unless a ready part of the design shows it, however small the change.** Code that chooses for itself is how many small choices, each sensible alone, add up to a product that isn't one design. A component's own canvas is the reference for it, so using a ready component or pattern as it's drawn needs no drawing of its own.
+**Nothing about how the product looks goes into code unless a ready part of the design shows it, however small the change.** Code that chooses for itself is how many small choices, each sensible alone, add up to a product that isn't one design. A component's own canvas is the reference for it, so using a ready component or pattern as it's drawn needs no new drawing.
 
 Three kinds of change need no design: one a person can't see, such as caching, one that puts back what the spec or the design already shows, and one the app settles, as "What the app settles" says.
 
@@ -48,7 +48,7 @@ The design is a Brilliant project in `design/`. It's branched, reviewed and merg
 - **A canvas holds one component, pattern or screen,** so that branches seldom change the same file.
 - **A canvas is placed and named before others use it.** A copy of a component names its master's canvas by path, so moving one rewrites every canvas with a copy of it, which conflicts with each branch that changed one of those.
 - **A film is in a `Motion/` folder beside the canvas it plays,** which it names by its path, and its states are frames there, beside the part's own.
-- **The design system has a value for each reach,** as `look` has, in a mode of its own, `reach`, whose values are `desk` and `handheld`. A token that's different on a handheld has both, and one that's the same has one. A handheld's screen sets its frame to the handheld, as `docs/reference/brilliant.md` says, and what's in it follows. Its canvas isn't switched as a whole, since Brilliant doesn't lay out again what's already on it.
+- **The design system has a value for each reach,** as `look` has, in a mode, `reach`, whose values are `desk` and `handheld`. A token that's different on a handheld has both, and one that's the same has one. A handheld's screen sets its frame to the handheld, as `docs/reference/brilliant.md` says, and what's in it follows. Its canvas isn't switched as a whole, since Brilliant doesn't lay out again what's already on it.
 - **What's drawn and what's built have the same names.** A token is named as `look` names it, a component and its kinds, sizes and states as `look`'s types are, and a screen's frame as its image in the gallery. So each can be found from the other, and checked against it.
 - **A canvas draws with roles,** the `color.` tokens, and never with the palettes they're made from, since Brilliant makes steps of a palette that nobody chose. A test refuses one that doesn't.
 - **Text is in SF Pro Text, with the letter spacing that makes it as wide as the system font,** since Brilliant can't draw the system font by name.
@@ -68,7 +68,7 @@ Each canvas has a status badge at its top, a copy of one in `Board/Status` named
 
 Only the owner marks a canvas ready, or agrees to changing one that is.
 
-- **An open question is a board of its own beside the part's, with its options side by side at their size,** made of the real components. Each has an ID, what it's between, what each costs, and the one the agent recommends with its reasons. The part's board lists them by ID and name under `To decide`, at its top or in its rail. A question for later is on the issue.
+- **An open question is a board beside the part's, with its options side by side at their size,** made of the real components. Each has an ID, what it's between, what each costs, and the one the agent recommends with its reasons. The part's board lists them by ID and name under `To decide`, at its top or in its rail. A question for later is on the issue.
 - **The owner decides there or in the chat.** The decision is applied and the question's board deleted, leaving a line of the `Decided` log under `To decide`: its ID and name, the choice and why, the date and its PR.
 - **A foundation's board says its approach and how its values are made, then shows each of the spec's groups in a specimen,** beside its rail, as `Foundations/Colours` does. A test refuses one that doesn't draw each of its tokens.
 - **The issue tracks the work.** It names the questions, and its closing comment says what was decided, so that it's found from GitHub.
@@ -80,7 +80,7 @@ Only the owner marks a canvas ready, or agrees to changing one that is.
 Read the part's own canvas, and what's open on its board, before writing code. Examples elsewhere only illustrate, and can be behind.
 
 - **Keep the design out of the code.** No comment names a canvas, a decision's ID, or how the code differs from a drawing. A difference is settled in the design.
-- **A design merges before the code that's built from it,** in a PR of its own, unless the owner asks for one.
+- **A design merges before the code that's built from it,** in a separate PR, unless the owner asks for one.
 
 ## What the app settles
 

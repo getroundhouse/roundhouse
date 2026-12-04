@@ -28,7 +28,7 @@ impl Servers {
         }
     }
 
-    /// `description` is the server's name, a `/` and the tool's, and either name can have a `/` of its own. `None`
+    /// `description` is the server's name, a `/` and the tool's, and either name can contain a `/` too. `None`
     /// where the servers and tools the CLI has don't say which, rather than a guess.
     pub(in crate::claude) fn tool_of(&self, description: &str) -> Option<TaskTool> {
         let halves = description.match_indices('/').map(|(at, _)| (&description[..at], &description[at + 1..]));

@@ -1,4 +1,4 @@
-//! What the crates that start processes share, and the `unsafe` that takes. It's a crate of its own since none of them
+//! What the crates that start processes share, and the `unsafe` that takes. It's a separate crate since none of them
 //! is one all the others may depend on, and `protocol` has no IO.
 
 #![warn(clippy::wildcard_enum_match_arm)]

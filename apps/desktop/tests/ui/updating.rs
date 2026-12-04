@@ -184,7 +184,7 @@ fn restarting_to_update_doesnt_ask_about_whats_typed_or_attached_in_a_composer(c
     ui.click("restart-to-update");
 
     // Restarting goes ahead once the hub has answered what's typed and attached, which is on its way to it, waited for
-    // on a thread of its own, so going ahead is waited for rather than looked for as soon as it's clicked.
+    // on a separate thread, so going ahead is waited for rather than looked for as soon as it's clicked.
     ui.wait("it to go ahead", |ui| ui.has("update-problem"));
     assert_eq!(restart_question(&ui), None);
 }

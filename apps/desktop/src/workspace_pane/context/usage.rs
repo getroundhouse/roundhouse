@@ -152,7 +152,7 @@ struct Bar {
 const MOST_BARS: usize = 5;
 
 /// The bars to draw: every one when there are few enough, and otherwise those with the least left, which run out first,
-/// in the order they came. An account can have a week of its own for each of several models.
+/// in the order they came. An account can have a weekly limit for each of several models.
 fn drawn(each: &[Bar]) -> Vec<Bar> {
     let mut least: Vec<usize> = (0..each.len()).collect();
     least.sort_by(|&a, &b| each[a].left.total_cmp(&each[b].left));

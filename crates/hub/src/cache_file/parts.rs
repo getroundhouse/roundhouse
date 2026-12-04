@@ -6,7 +6,7 @@ use crate::store::columns::OneValue;
 
 pub(crate) struct Part {
     pub(crate) name: &'static str,
-    /// Its writes go in transactions of its own, so one that fails leaves nothing half made.
+    /// Opens the transactions its writes go in, so one that fails leaves nothing half made.
     pub(crate) prepare: fn(&mut Connection) -> rusqlite::Result<()>,
     /// Runs in a transaction it's given.
     pub(crate) empty: fn(&Connection) -> rusqlite::Result<()>,

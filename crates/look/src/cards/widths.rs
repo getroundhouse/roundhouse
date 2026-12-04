@@ -3,13 +3,13 @@ use gpui_kit::{Pixels, px};
 use crate::named::named;
 
 named! {
-    /// How wide a card is. One over the rest has a width of its own, since nothing around it sets one.
+    /// How wide a card is. One over the rest is given a width, since nothing around it sets one.
     CardWidth {
         /// For rows that are short and say the same each time, such as a turn's card.
         Content,
         /// A few lines, such as a hover card.
         Small,
-        /// More, or what runs across a line of its own, such as the workspace's card.
+        /// More, or what runs across a whole line, such as the workspace's card.
         Regular,
         /// As wide as what it's set in, such as the chat's column.
         Fills,
@@ -17,7 +17,7 @@ named! {
 }
 
 impl CardWidth {
-    /// `None` for one with no width of its own.
+    /// `None` for one with no fixed width.
     pub fn width(self) -> Option<Pixels> {
         match self {
             CardWidth::Small => Some(px(300.)),

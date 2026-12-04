@@ -1,4 +1,4 @@
-//! Each runs on a task of its own, so whatever decides what's due never waits on one. One still running at its limit is
+//! Each runs on its own task, so whatever decides what's due never waits on one. One still running at its limit is
 //! stopped where it is, and its after-step runs, however it ended, to put back what it may have left. A job's work is
 //! written to be dropped at any `await`, but for what it runs [`uncut`].
 

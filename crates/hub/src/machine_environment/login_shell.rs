@@ -30,7 +30,7 @@ pub(crate) struct LoginShell<'a> {
     /// Where it starts, so an rc file that acts on the folder it's in gives the same answer wherever the hub was
     /// started.
     pub(crate) home: Option<&'a Path>,
-    /// Nothing in the product, and in a test, the test's whole environment in place of its own.
+    /// Nothing in the product, and in a test, the test's whole environment in place of what the shell inherits.
     pub(crate) given: &'a Environment,
 }
 
@@ -45,7 +45,7 @@ pub(super) enum Unread {
 }
 
 impl LoginShell<'_> {
-    /// Runs `printer`, the daemon, so reading it rests on nothing of the machine's own, such as an `env` that takes
+    /// Runs `printer`, the daemon, so reading it rests on nothing the machine provides, such as an `env` that takes
     /// `-0`.
     pub(super) async fn environment(&self, printer: &Path, until: Instant) -> Result<Vars, Unread> {
         let script = format!("\"${ENVIRONMENT_PRINTER}\" {PRINTS_ENVIRONMENT}");

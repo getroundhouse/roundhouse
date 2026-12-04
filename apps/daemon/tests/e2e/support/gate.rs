@@ -1,4 +1,4 @@
-//! The UI tests have a `Gate` of their own, until #248 gives the two suites one support.
+//! The UI tests have their own `Gate`, until #248 gives the two suites one support.
 
 #![cfg(test)]
 
@@ -11,7 +11,7 @@ use super::{Stack, wait_until};
 pub(crate) struct Gate(PathBuf);
 
 impl Gate {
-    /// Each of a test's gates needs a name of its own.
+    /// Each of a test's gates needs a different name.
     pub(crate) fn new(stack: &Stack, name: &str) -> Self {
         Self(stack.path(name))
     }

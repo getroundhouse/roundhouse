@@ -66,8 +66,8 @@ fn heard(kind: EventKind, file: PathBuf) -> Event {
     Event::new(kind).add_path(file)
 }
 
-/// Every git command opens `HEAD` and the config, so a watcher woken by that would read again after each of its own
-/// reads, for ever.
+/// Every git command opens `HEAD` and the config, so a watcher woken by that would read again after each read it
+/// made, for ever.
 #[tokio::test]
 async fn reading_the_branches_wakes_nothing_and_switching_does() {
     let dir = tempfile::tempdir().unwrap();
@@ -166,7 +166,7 @@ async fn it_sends_a_push_of_a_branch_already_pushed() {
     assert_eq!(upstream_tip(&pushed), tip);
 }
 
-/// Where the worktree keeps its HEAD and reflog in a reftable of its own, which a switch rewrites.
+/// Where the worktree keeps its HEAD and reflog in its own reftable, which a switch rewrites.
 #[tokio::test]
 async fn it_sends_a_switch_in_a_reftable_worktree() {
     let dir = tempfile::tempdir().unwrap();

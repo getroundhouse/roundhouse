@@ -108,8 +108,8 @@ impl RenderContext {
 
     /// Wraps the whole of each code block as it's drawn, its actions and its
     /// language included, given the block and the element it's drawn as,
-    /// which has an ID of its own, so the host can give the block a behaviour
-    /// of its own, such as a menu that opens where it's pressed.
+    /// which has its own ID, so the host can give the block a behaviour,
+    /// such as a menu that opens where it's pressed.
     pub fn with_code_block_wrap<F>(mut self, wrap: F) -> Self
     where
         F: Fn(&CodeBlock, Stateful<Div>, &mut Window, &mut App) -> AnyElement
@@ -126,7 +126,7 @@ impl RenderContext {
     /// host can mark one, such as a row that changed. The style is on what
     /// holds the row's cells, inside the line under the row, so a border it
     /// gives the row is at the row's own edge, whatever room its first
-    /// column's alignment leaves, and has a colour of its own. A border takes
+    /// column's alignment leaves, and in any colour. A border takes
     /// its width from the row's cells, so the columns stay lined up where
     /// every row has the same, clear where the host marks none. A table that
     /// scrolls keeps its columns no narrower than it measured them at, so

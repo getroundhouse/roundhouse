@@ -9,7 +9,7 @@ pub trait Lines: Send + Sync {
     /// Where a line the adapter writes holds IDs it makes afresh each time, such as a prompt's, as paths of keys.
     fn fresh_ids(&self, line: &Value) -> &'static [&'static [&'static str]];
 
-    /// A request the adapter writes at a time of its own rather than at a step's, so it's answered whenever it comes.
+    /// A request the adapter writes when it chooses rather than at a step, so it's answered whenever it comes.
     fn by_itself(&self, line: &Value) -> bool;
 
     /// The ID of the adapter's request that `line`, the CLI's, answers, if it answers one.

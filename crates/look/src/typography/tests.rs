@@ -40,7 +40,7 @@ fn each_kind_sets_its_size_its_weight_and_its_lines(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn only_a_keys_kinds_and_body_text_on_a_handheld_have_lines_of_their_own() {
+fn only_a_keys_kinds_and_body_text_on_a_handheld_set_their_line_height() {
     for reach in [Reach::Desk, Reach::Handheld] {
         let key = Type::Key.set_at(reach).size;
 

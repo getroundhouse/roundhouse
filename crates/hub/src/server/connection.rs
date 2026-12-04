@@ -310,7 +310,7 @@ where
     }
 }
 
-/// One taken in order before the next request is read, and any other on a task of its own.
+/// One taken in order before the next request is read, and any other on its own task.
 async fn answer(
     hub: &Arc<Hub>,
     connection: &Arc<Connection>,
@@ -330,7 +330,7 @@ async fn answer(
         }
         read => in_order(&hub, &connection, read).instrument(span.clone()).await,
     };
-    // On a task of its own, which outlasts the connection, so a request the hub has read is carried out whether or not
+    // On a spawned task, which outlasts the connection, so a request the hub has read is carried out whether or not
     // its client is still there, as a prompt sent just before a client quits is. A save of a tool server lets go of
     // itself instead while its server is asked, as `ToolServerSave` says.
     tokio::spawn(

@@ -37,7 +37,7 @@ pub(super) struct State {
 }
 
 impl OpenFile {
-    /// Opens it on a thread of its own, so this doesn't wait for the hub.
+    /// Opens it on a new thread, so this doesn't wait for the hub.
     pub(crate) fn start(hub: &Hub, id: &WorkspaceId, commit: &CommitId, path: &str) -> OpenFile {
         let state = State { opening: Opening::Opening, wanted: Vec::new(), errors: Vec::new() };
         let shared = Arc::new(Shared {

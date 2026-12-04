@@ -92,7 +92,7 @@ pub(super) fn the_hub_allows(mode: ApprovalMode, request: &Request, set_to: bool
     set_to && mode.is_full_access() && matches!(request.asks, Asks::Call { .. })
 }
 
-/// Passed on from a task of its own, since the agent's worker replies on the connection whose events this task takes
+/// Passed on from a spawned task, since the agent's worker replies on the connection whose events this task takes
 /// in, so waiting for the reply here could leave each waiting on the other.
 async fn allow(
     session: &Arc<LiveSession>,

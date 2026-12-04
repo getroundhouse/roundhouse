@@ -231,7 +231,7 @@ fn the_app_builds_the_kit_from_its_copy() {
         .filter(|package| from_copy.contains(package["name"].as_str().unwrap()) && !in_copy(package))
         .map(|package| package["id"].as_str().unwrap())
         .collect();
-    assert!(elsewhere.is_empty(), "these aren't the copy's, so the app builds a kit of their own: {elsewhere:?}");
+    assert!(elsewhere.is_empty(), "these aren't the copy's, so the app builds another kit for them: {elsewhere:?}");
 }
 
 /// `vpk` makes the packages and the feed that the app's `velopack` reads, and Velopack releases the two together.
@@ -253,7 +253,7 @@ fn locked(name: &str) -> Vec<String> {
         .collect()
 }
 
-/// Each GPUI would have types of its own.
+/// Two GPUIs' types wouldn't mix.
 #[test]
 fn gpui_pre_apple_is_the_kit_s_gpui() {
     let gpui = locked("gpui-pre");

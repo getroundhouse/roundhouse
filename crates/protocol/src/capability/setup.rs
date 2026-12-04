@@ -61,8 +61,8 @@ ids!(
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ToolServerState {
     pub name: ServerName,
-    /// Which of the hub's own it is, as the worker passed it at launch, so it's known after a rename, and apart from
-    /// one of the CLI's own with the same name. `None` for one of the CLI's own, and from an adapter.
+    /// Which of the hub's servers it is, as the worker passed it at launch, so it's known after a rename, and apart
+    /// from one set up in the CLI with the same name. `None` for one set up in the CLI, and from an adapter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hubs: Option<ToolServerId>,
     pub state: ServerState,

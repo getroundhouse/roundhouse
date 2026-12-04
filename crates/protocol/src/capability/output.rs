@@ -29,7 +29,7 @@ area! { "the agent's output";
     Suggestions => suggestions: Claimed,
     /// The agent sums up a run of its calls in a line, which a client can show in place of the calls.
     CallSummaries => call_summaries: Claimed,
-    /// The agent can ask for the person's attention in words of its own.
+    /// The agent can ask for the person's attention in its own words.
     Notifications => notifications: Claimed,
     /// While the agent can't answer what was said out loud, the adapter says what it's doing, as [`CoverLine`] says.
     CoverLines => cover_lines: Claimed,
@@ -138,7 +138,7 @@ pub enum RerouteReason {
     Unavailable,
     /// The request was judged risky, and a safer model answered.
     Safety,
-    /// The approval mode runs on a model of its own.
+    /// The approval mode runs on another model.
     Mode,
     #[serde(other)]
     Unknown,

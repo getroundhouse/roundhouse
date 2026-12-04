@@ -1,4 +1,4 @@
-//! A hub that runs in the test's own process, with a relay of its own or another's.
+//! A hub that runs in the test's process, with its own relay or another's.
 
 use std::time::Duration;
 

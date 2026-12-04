@@ -139,7 +139,7 @@ mod tests {
         }
     }
 
-    /// A version can have a `-` of its own, so the number is what follows the last.
+    /// A version can itself hold a `-`, so the number is what follows the last.
     #[test]
     fn a_build_s_directory_says_its_number() {
         for (version, number) in [("0.1.371", 1_794_519_400), ("abc123-dirty-20261108120000", 7), ("0.1.9", 0)] {

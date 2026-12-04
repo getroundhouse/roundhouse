@@ -66,7 +66,7 @@ pub(crate) fn run(
 }
 
 /// The commit and the checkout's tree, changes and new files too, so a run resumed after a change refuses to mix the
-/// two. The tree is written with an index of its own in `out`, so the checkout's index isn't touched.
+/// two. The tree is written with a copy of the index in `out`, so the checkout's isn't touched.
 pub(crate) fn code(out: &Path) -> anyhow::Result<String> {
     std::fs::create_dir_all(out).with_context(|| format!("couldn't make {}", out.display()))?;
     let index = out.join(".tree-index");

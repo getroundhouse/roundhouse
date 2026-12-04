@@ -80,7 +80,7 @@ pub(crate) struct Clip {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Source {
-    /// Bytes of a file at a URL, a FLAC or WAV file of its own.
+    /// Bytes of a file at a URL, which are a whole FLAC or WAV file.
     Range { url: String, start: u64, length: u64 },
     /// By its path in the eval's cache.
     Cached(String),

@@ -157,7 +157,7 @@ fn a_match_in_a_reply_far_up_the_chat_is_brought_into_view_below_the_bar(cx: &mu
 /// Once everything is counted and drawn nothing else in the window asks for a frame, so the frames that scroll the
 /// second match into view are only the ones the transcript asks for.
 #[gpui_kit::test]
-fn a_match_below_the_window_in_a_row_it_shows_is_brought_into_view_with_frames_of_its_own(cx: &mut TestAppContext) {
+fn a_match_below_the_window_in_a_row_it_shows_is_brought_into_view_with_frames_it_asks_for(cx: &mut TestAppContext) {
     let mut events = Vec::new();
     let between = Vec::from_fn(60, |part| format!("Part {part}.")).join("\n\n");
     turn(
@@ -257,7 +257,7 @@ fn one_letter_is_found_only_in_what_s_loaded_and_the_count_says_so(cx: &mut Test
 #[gpui_kit::test]
 fn a_match_in_what_a_subagent_was_asked_opens_its_call_and_is_drawn_with_its_marks(cx: &mut TestAppContext) {
     // Nothing else in the chat says "Look around." with the full stop, and it works in the background, so its call has
-    // lines of its own to open to.
+    // lines to open to.
     let asked = format!("{SUBAGENT_LINE}.");
     let mut events = Vec::new();
     turn(

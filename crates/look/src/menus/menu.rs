@@ -18,7 +18,7 @@ pub struct Menu {
     pub(super) entries: Vec<Entry>,
 }
 
-/// Every menu's do but a right-click menu's, which is a shortcut of its own, and only with a pointer.
+/// Every menu's do but a right-click menu's, which is itself a shortcut, and only with a pointer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Keys {
     Shown,
@@ -142,14 +142,14 @@ impl OpenMenu {
 }
 
 pub trait RightClickMenu: ContextMenuExt + Sized {
-    /// Its rows show no keys, since the menu is a shortcut of its own.
+    /// Its rows show no keys, since the menu is itself a shortcut.
     #[track_caller]
     fn right_click_menu(self, build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static) -> ContextMenu<Self> {
         self.context_menu(built(build, Keys::Hidden))
     }
 
     /// Under touch, a long press on it opens a menu that copies `text`, as a copy button shown under the pointer would,
-    /// since nothing rests on it there. A menu takes its trigger's element ID, so this has one of its own.
+    /// since nothing rests on it there. A menu takes its trigger's element ID, so this needs one.
     fn copied_by_a_long_press(self, text: impl Into<SharedString>, cx: &App) -> AnyElement
     where
         Self: ParentElement + Styled + IntoElement + 'static,

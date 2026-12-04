@@ -92,7 +92,7 @@ mod tests {
     use crate::EngineError;
     use crate::nemotron::parts::{Input, Part, Tensor};
 
-    /// An encoder whose output is the sum of its features and its prompt, so each input has an answer of its own,
+    /// An encoder whose output is the sum of its features and its prompt, so each input has a different answer,
     /// and that counts how often it runs.
     struct Summing(Arc<AtomicUsize>);
 

@@ -13,11 +13,11 @@ The guide is for someone using Roundhouse. What the product does and why is in `
 
 ## How it's organized
 
-- **Two layers do two jobs.** A guide is named for what someone gets done, such as "Steer or queue while it works", so its name says its value, and the guides run in the order the work goes. A reference page is named for a thing, such as Chats, and what's part of a thing is a page under it, so a question's keys are under Chats rather than a feature of their own. A place in the window, such as the sidebar, is neither: it's where things show, and `concepts/the-window.md` names each once.
+- **Two layers do two jobs.** A guide is named for what someone gets done, such as "Steer or queue while it works", so its name says its value, and the guides run in the order the work goes. A reference page is named for a thing, such as Chats, and what's part of a thing is a page under it, so a question's keys are under Chats rather than beside it. A place in the window, such as the sidebar, is neither: it's where things show, and `concepts/the-window.md` names each once.
 - **Get started opens with the quickstart,** the one path through everything, from a download to a merged pull request, on one page. It's first because someone new wants the app working before they want it explained. `get-started/what-it-does.md` is the inventory: everything the app does, each with where to read more.
 - **Concepts hold what the other pages assume:** what a workspace owns, what the hub is, and what full access means.
 - **The roadmap says direction, not schedule:** what's built on each platform, and what's designed and not built. Order and progress are on GitHub, as `docs/standards/documentation.md` says, so the page links to the milestones and has no dates.
-- **`README.md` holds the guide's contents, and is the page the guide opens on.** Each `## ` heading is a section of the navigation, and each item of the list under it starts with a link to a page, with the pages under that page in a list of the item's own. Every other page is in it once.
+- **`README.md` holds the guide's contents, and is the page the guide opens on.** Each `## ` heading is a section of the navigation, and each item of the list under it starts with a link to a page, with the pages under that page in a list nested in the item. Every other page is in it once.
 
 ## How a page is written
 
@@ -25,9 +25,9 @@ The guide is for someone using Roundhouse. What the product does and why is in `
 - **What isn't built is said in one place, the roadmap.** No other page mentions it, but where someone would look for it, such as a difference on Windows.
 - **It's written to the person using the app,** as "you", in the words the app shows, which `docs/reference/terms.md` lists: a chat, not a session, and a project where the app says one. Keys are written as the README writes them, such as `Cmd-N`.
 - **A page starts with its title and one paragraph saying what it's for,** which the site sets apart, and which a search engine shows.
-- **A picture is one of the app's own screens, from `docs/spec/screens/`,** so a test already fails when it no longer matches the app. A page never has a picture made for it.
+- **A picture is one of the app's screens, from `docs/spec/screens/`,** so a test already fails when it no longer matches the app. A page never has a picture made for it.
 - **A link to another page is its path from this one, ending in `.md`,** so it works where the guide is read on GitHub too. A link to a file elsewhere in the repository is published as a link to it on GitHub.
-- **A page is plain Markdown:** one title, then headings, lists, tables, code, pictures, and GitHub's notes, such as `> [!WARNING]` on a line of its own. HTML, footnotes, boxes to tick, a link in a heading and links named apart from where they're used are refused, so a page reads the same in both places.
+- **A page is plain Markdown:** one title, then headings, lists, tables, code, pictures, and GitHub's notes, such as `> [!WARNING]` on its own line. HTML, footnotes, boxes to tick, a link in a heading and links named apart from where they're used are refused, so a page reads the same in both places.
 
 ## What building it checks
 

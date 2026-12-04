@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::{AgentError, Instructions};
 
-/// A subagent gets none of the agent's own system prompt, so it's told with a flag of its own. `--help` names neither,
+/// A subagent gets none of the agent's system prompt, so it's told with a second flag. `--help` names neither,
 /// and a CLI without either, or given a file that isn't there, refuses to start.
 const FLAGS: [&str; 2] = ["--append-system-prompt-file", "--append-subagent-system-prompt-file"];
 

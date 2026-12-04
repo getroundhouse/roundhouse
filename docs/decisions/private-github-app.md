@@ -1,9 +1,9 @@
-# An app of your own is a private GitHub App, made under each account or organization it's for
+# The GitHub App agents act as is private, made under each account or organization it's for
 
 **Status:** Decided.
 **First recorded:** 2026-11-17, in #1612.
 
-An app of your own is a GitHub App that the person makes, so agents act as its bot and not as the person. The hub writes the app's manifest, and the manifest makes the app private. GitHub lets a private app be installed only on the account or organization it was made under. So no one else can install the app, and each app has at most one installation, on its owner.
+The GitHub App in Roundhouse is one the person makes, so agents act as its bot and not as the person. The hub writes the app's manifest, and the manifest makes the app private. GitHub lets a private app be installed only on the account or organization it was made under. So no one else can install the app, and each app has at most one installation, on its owner.
 
 The person can still make the app public on GitHub later, and someone else can then install it. The hub connects only the installation on the app's owner, so no one else has agents act as the app.
 

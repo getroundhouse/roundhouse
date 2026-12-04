@@ -4,7 +4,7 @@ to send with Brilliant's `edit`.
 A board is drawn in the design system's own tokens: text by its kind in `look::Type`, by its typography token, and
 frames by their tokens of space, size, corner and colour, nested by indentation. On top of the rows, it draws a board's
 parts: a section with its heading and what it's for, the approach's principles, the rail of To decide and the Decided
-log, and an open question, a board of its own beside the part's board, with its options side by side.
+log, and an open question, on a board beside the part's board, with its options side by side.
 
 An option drawn to decide can show a value no token holds yet. The `default` design system refuses one, and the `none`
 design system refuses every token, as `docs/reference/brilliant.md` says. So such a value is drawn in a role and given a
@@ -157,7 +157,7 @@ class Rows:
                 if not open_questions:
                     self.add(t("Nothing is open. What's next is on #2724.", 'Body', 'color.text.muted', name='Open'))
                 else:
-                    self.add(t('Each is a board of its own, beside this one.', 'Body', 'color.text.muted', name='Open'))
+                    self.add(t('Each has a board beside this one.', 'Body', 'color.text.muted', name='Open'))
                 for qid, name in open_questions:
                     self.add(self.listed(qid, name))
             with self('al(v,g($spacing.md)) s(fill,hug) f[] "Decided"'):

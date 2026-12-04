@@ -172,7 +172,7 @@ pub(in crate::codex) async fn moved(shared: &Arc<Shared>, params: &Value, scope:
     shared.run.emit(servers.report()).await;
     drop(servers);
     if let (Moved::MoreToAsk(moved), Some(thread)) = (moved, params["threadId"].as_str()) {
-        // On a task of its own, since the answer comes through the loop that calls this.
+        // On a spawned task, since the answer comes through the loop that calls this.
         tokio::spawn(ask(shared.clone(), thread.to_owned(), name, moved));
     }
 }

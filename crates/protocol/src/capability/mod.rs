@@ -1,4 +1,4 @@
-//! The doc of each variant of an area's own [`Capability`] is its contract: what the adapter guarantees once it claims
+//! The doc of each variant of an area's [`Capability`] is its contract: what the adapter guarantees once it claims
 //! it, whatever its agent does underneath. A claim carries a parameter only where the hub or a client acts on it.
 //!
 //! What Roundhouse keeps the state of, such as the queue of prompts, worktrees and signing in, isn't a capability,

@@ -157,7 +157,7 @@ fn a_quarantine_mark_on_the_original_does_not_follow_the_copy() {
 }
 
 #[test]
-fn builds_with_the_same_version_and_another_number_get_copies_of_their_own() {
+fn builds_with_the_same_version_and_another_number_get_different_copies() {
     let dir = tempfile::tempdir().unwrap();
     let paths = paths_in(dir.path());
     let original = install(dir.path(), "app", &daemon_script(VERSION, ""));

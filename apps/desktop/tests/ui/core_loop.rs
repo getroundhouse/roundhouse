@@ -23,7 +23,7 @@ fn starts_empty_and_dark_says_which_build_is_running_and_shows_a_repository_adde
     assert!(ui.pane().is_none());
     assert!(ui.cx.update(|cx| Theme::global(cx).mode.is_dark()), "the theme is dark");
     let app = protocol::this_build!().version().to_string();
-    assert_eq!(ui.build_line(), BuildLine { app, other_hub: None, update: None }, "on a hub of its own build");
+    assert_eq!(ui.build_line(), BuildLine { app, other_hub: None, update: None }, "on a hub of the app's build");
 
     stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
     ui.wait("the repository to appear", |ui| ui.view().records().repos().len() == 1);

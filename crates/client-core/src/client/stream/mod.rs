@@ -1,4 +1,4 @@
-//! One thread reads while others write, each through a clone of its own, and shutting any clone down ends them all.
+//! One thread reads while others write, each through its own clone, and shutting any clone down ends them all.
 
 #[cfg(windows)]
 mod windows;

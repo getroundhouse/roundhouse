@@ -18,9 +18,9 @@ const IDLE_FOR: Duration = Duration::from_secs(30);
 const IDLE_PER_SERVER: usize = 2;
 
 /// A request carrying a sign-in's access token over plain `http` goes only to a private address, as [`is_private`]
-/// says, so nobody on the internet between can read the token. It goes over a connection of its own, checked as it's
-/// sent, since a name can come to another address by then. Every other request goes through a client that keeps
-/// connections, made when first needed, since reading the system's certificates takes a moment.
+/// says, so nobody on the internet between can read the token. It goes over a new connection, checked as it's sent,
+/// since a name can come to another address by then. Every other request goes through a client that keeps connections,
+/// made when first needed, since reading the system's certificates takes a moment.
 pub(super) struct Upstream {
     names: Names,
     tls: Tls,

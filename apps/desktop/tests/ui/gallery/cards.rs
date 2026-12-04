@@ -78,7 +78,7 @@ fn of_width(width: CardWidth, cx: &App) -> look::Card {
     let said = match width {
         CardWidth::Content => "As wide as what it holds, such as a turn's card.",
         CardWidth::Small => "A few lines, such as a hover card or the context's card.",
-        CardWidth::Regular => "More, or what runs across a line of its own, such as the workspace's card.",
+        CardWidth::Regular => "More, or what takes a whole line, such as the workspace's card.",
         CardWidth::Fills => "As wide as what it's set in, such as the chat's column.",
     };
     let [name, _] = width.written();

@@ -6,7 +6,7 @@ use super::contract::blocks;
 
 #[test]
 fn a_command_that_printed_nothing_has_an_empty_result() {
-    // Each of the fixture's commands writes to a file, and the CLI says it printed nothing in a sentence of its own.
+    // Each of the fixture's commands writes to a file, and the CLI writes a sentence saying it printed nothing.
     let worked: Vec<String> = results_of(|call| matches!(call, Call::Command(_)))
         .into_iter()
         .filter_map(|result| match result {

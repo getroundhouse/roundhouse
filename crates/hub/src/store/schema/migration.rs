@@ -7,8 +7,8 @@ use std::path::Path;
 use tracing::info;
 use update_feed::{FLOOR, Floor};
 
-/// Each runs in a transaction of its own, which commits only once it's done, so one that fails part way leaves the
-/// database as the step before left it.
+/// Each runs in its own transaction, which commits only once it's done, so one that fails part way leaves the database
+/// as the step before left it.
 #[derive(Clone, Copy)]
 pub(super) enum Migration {
     Sql(&'static str),

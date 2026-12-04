@@ -21,7 +21,7 @@ pub(crate) struct Run {
     exited: watch::Sender<bool>,
     pid_file: Option<PathBuf>,
     output: tokio::sync::Mutex<Option<mpsc::Sender<AgentOutput>>>,
-    /// The span it was launched in, for a task begun for it outside any of its own.
+    /// The span it was launched in, for a task begun for it outside any of its spans.
     span: Span,
 }
 

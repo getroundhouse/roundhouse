@@ -37,7 +37,7 @@ pub struct Kept {
     pub ended: Option<Ended>,
     /// By name, when it was another app's field and the system said which.
     pub app: Option<String>,
-    /// Stands in for what's sent from one of the app's own fields. `None` if nothing went in.
+    /// Stands in for what's sent from a field in Roundhouse. `None` if nothing went in.
     pub inserted: Option<Inserted>,
 }
 

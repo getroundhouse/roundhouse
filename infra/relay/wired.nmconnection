@@ -1,6 +1,6 @@
 # The machine's network, which replaces the connection the OS makes for itself at its first boot. It's that one but for
 # the IPv6 address, which is built from the interface's MAC address, since that's the address the host assigns the
-# machine and routes to it, where the OS would otherwise make up one of its own.
+# machine and routes to it, where the OS would otherwise make one up.
 [connection]
 id=wired
 type=ethernet

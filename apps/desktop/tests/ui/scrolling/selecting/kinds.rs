@@ -60,7 +60,7 @@ fn each_kind_of_text_is_selected_with_the_rest_and_one_that_opens_only_while_it_
         let (between, closed_has) = (kind.copied)(&ui);
         open_or_close(&mut ui, &kind.opens, true);
         if matches!(kind.opens, Opens::Call(SUBAGENT_LINE)) {
-            // The subagent's report comes on a request of its own, apart from the chat's events, so it's waited for.
+            // The subagent's report comes on a request apart from the chat's events, so it's waited for.
             ui.wait("the subagent's report", |ui| !ui.shown("report/").is_empty());
         }
         let opened = everything_at_the_end(&mut ui, &reply);

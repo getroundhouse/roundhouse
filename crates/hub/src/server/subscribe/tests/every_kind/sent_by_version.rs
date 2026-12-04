@@ -91,8 +91,7 @@ fn notices_in(sent: &[HubFrame]) -> impl Iterator<Item = (u64, &HubNotice)> {
     })
 }
 
-/// Every record the client was sent, but for the marker, which [`mark`] tells each client in turn under a revision of
-/// its own.
+/// Every record the client was sent, but for the marker, which [`mark`] tells each client in turn under a new revision.
 fn records(client: &Connection) -> BTreeMap<String, Record> {
     let mut held = BTreeMap::new();
     for frame in &client.sent {

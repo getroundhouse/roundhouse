@@ -170,7 +170,7 @@ pub fn open_main_window(
     let options = WindowOptions {
         window_bounds: Some(window_bounds),
         display_id,
-        // No title bar of its own: the sidebar and the workspace header run to the top edge. The title still names the
+        // No system title bar: the sidebar and the workspace header run to the top edge. The title still names the
         // window in the Window menu and Mission Control.
         titlebar: Some(TitlebarOptions {
             title: Some(checkout.as_ref().map_or_else(|| "Roundhouse".to_string(), Checkout::window_title).into()),

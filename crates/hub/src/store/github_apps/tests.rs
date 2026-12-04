@@ -8,7 +8,7 @@ use crate::store::tests::open_in;
 const APP: GithubAppId = GithubAppId::new(9);
 
 #[test]
-fn an_apps_record_has_a_revision_of_its_own_as_its_made_and_removed() {
+fn an_apps_record_gets_a_new_revision_as_its_made_and_removed() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_in(dir.path());
     let (key, code) = (LoginFile::new(), GithubManifestCode::new("a-code"));

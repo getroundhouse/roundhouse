@@ -173,7 +173,7 @@ impl Stack {
     }
 }
 
-/// The hub's environment, with a home of its own, so a real ~/.conductor/settings.toml or `gh` login can't change what
+/// The hub's environment, with its own home, so a real ~/.conductor/settings.toml or `gh` login can't change what
 /// these tests do.
 fn hub_environment(dir: &Path) -> WholeEnvironment {
     let (timers, short) = Timers::FOR_TESTS.env();
@@ -181,7 +181,8 @@ fn hub_environment(dir: &Path) -> WholeEnvironment {
     let (worker_timers, worker_short) = worker::Timers::FOR_TESTS.env();
     let mut environment = WholeEnvironment::for_a_test(&dir.join("user-home"));
     environment
-        // Ahead of the person's own. A test that has `gh` answer, as `support::gh` does, puts its own ahead of this one.
+        // Ahead of the person's `gh`. A test that has `gh` answer, as `support::gh` does, puts its own ahead of this
+        // one.
         .put_first_on_path(process::testing::logged_out_gh())
         .set(protocol::paths::ENV_HOME, dir.join("home"))
         .set(protocol::paths::ENV_WORKSPACES, dir.join("workspaces"))

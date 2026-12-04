@@ -22,7 +22,7 @@ impl TryFrom<String> for EffortId {
         }
         // So a level this build names has one form, its variant, and two copies of it are equal.
         if super::Effort::fixed(&value).is_some() {
-            return Err("that effort has a variant of its own");
+            return Err("that effort already has a variant");
         }
         Ok(Self(value))
     }

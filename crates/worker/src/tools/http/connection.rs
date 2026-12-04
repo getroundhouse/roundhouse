@@ -87,7 +87,7 @@ where
     B: hyper::body::Body,
     B::Error: std::error::Error + Send + Sync + 'static,
 {
-    // A web page can reach 127.0.0.1 too, under a name of its own that leads here, and says where it's from.
+    // A web page can reach 127.0.0.1 too, under a domain it controls that leads here, and says where it's from.
     if !is_local(headers.get(HOST), port) || headers.contains_key(ORIGIN) {
         return empty(StatusCode::FORBIDDEN);
     }

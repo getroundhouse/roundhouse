@@ -276,8 +276,8 @@ fn a_row_that_showed_nothing_shows_nothing_at_another_width() {
 /// go.
 #[test]
 fn a_page_that_loads_or_is_let_go_puts_every_height_out_of_date() {
-    // As the transcript gives them: the pages of history loaded, and the streaming tail's row after them as a run of
-    // its own.
+    // As the transcript gives them: the pages of history loaded, and the streaming tail's row after them as another
+    // run.
     let runs = |history: &[Range<usize>], rows: usize| {
         let mut runs = history.to_vec();
         runs.push(rows - 1..rows);

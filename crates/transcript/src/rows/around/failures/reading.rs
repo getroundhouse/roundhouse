@@ -42,7 +42,7 @@ impl Failures {
     }
 }
 
-/// Whether a later failure of the agent's own says it repeats the one at `seq`, within [`NEAR`] rows.
+/// Whether a later failure of the agent's, not a subagent's, says it repeats the one at `seq`, within [`NEAR`] rows.
 fn repeated_later(log: &SessionLog, seq: Seq) -> bool {
     nearby::events_after(log, seq, NEAR).any(|event| {
         matches!(&event.body, EventBody::RequestFailed { subagent: None, again: Some(again), .. }
@@ -50,7 +50,8 @@ fn repeated_later(log: &SessionLog, seq: Seq) -> bool {
     })
 }
 
-/// The next failure of the agent's own reads where its try started from it, so its line is in that failure's card.
+/// The agent's next failure, not a subagent's, reads where its try started from it, so its line is in that failure's
+/// card.
 fn refused_first(log: &SessionLog, seq: Seq) -> bool {
     let next = nearby::events_after(log, seq, NEAR).find(|event| is_the_agents_own_failure(&event.body));
     next.and_then(|next| start_of(log, next.seq)).is_some_and(|start| start.from.seq == seq)
@@ -70,8 +71,8 @@ fn inside_a_row(log: &SessionLog, seq: Seq) -> bool {
 }
 
 /// The rows to redraw when the rows `changed` change, from as far as [`NEAR`] rows before them when they hold a failure
-/// of the agent's own, which hosts the card that says what's before it. A page that loads puts every row out of date
-/// already.
+/// the agent had rather than a subagent, which hosts the card that says what's before it. A page that loads puts
+/// every row out of date already.
 pub(crate) fn redrawn_with(log: &SessionLog, changed: Range<usize>) -> Range<usize> {
     let loaded = changed.start..changed.end.min(log.row_count());
     let fails =

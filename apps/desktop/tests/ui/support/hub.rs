@@ -38,7 +38,7 @@ impl Stack {
         pid
     }
 
-    /// Gives the app a daemon that isn't there, so it can't start a hub of its own. Returns the real one, for the test
+    /// Gives the app a daemon that isn't there, so it can't start a hub. Returns the real one, for the test
     /// to start a hub with.
     pub(crate) fn without_a_daemon(&mut self) -> Daemon {
         std::mem::replace(&mut self.hub.daemon, Daemon::in_place("/nonexistent/roundhoused"))

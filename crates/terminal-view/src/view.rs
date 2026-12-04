@@ -56,7 +56,7 @@ pub fn bind_keys(cx: &mut App) {
 #[action(namespace = terminal, no_json)]
 struct SendText(&'static str);
 
-/// The app leaves some of its own shortcuts out of it.
+/// The app leaves some of its shortcuts out of it.
 pub const KEY_CONTEXT: &str = "Terminal";
 /// The view's ID once it has drawn what its terminal shows.
 pub const SHOWN_ID: &str = "terminal-shown";

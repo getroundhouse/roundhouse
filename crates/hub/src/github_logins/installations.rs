@@ -226,7 +226,7 @@ fn wanted(account: Option<&GithubAccount>, installation: &Installation, by_perso
     account.held_login.is_none() && by_person
 }
 
-/// An app of your own is private, so only its owner can install it. One elsewhere, as once the person has made the app
+/// A GitHub App is private, so only its owner can install it. One elsewhere, as once the person has made the app
 /// public, is someone else's, which the hub doesn't connect, so no one but the owner has agents act as the app.
 /// *Unconfirmed:* leaving out one elsewhere rather than connecting it.
 fn on_its_owner(owner: GithubUserId, installation: &Installation) -> bool {

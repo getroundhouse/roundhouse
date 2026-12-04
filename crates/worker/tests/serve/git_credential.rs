@@ -49,7 +49,7 @@ async fn started(dir: &Path, times: usize) -> Vec<String> {
 async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credential_isnt_the_machines_own() {
     let dir = tempfile::tempdir().unwrap();
     // Its first two words, which tell an agent from a title and an account read, and where it's told git's config is.
-    // In `dir`, since a title is asked in a directory of its own.
+    // In `dir`, since a title is asked in an empty scratch directory.
     let ran = dir.path().join("ran").display().to_string();
     let records = format!(
         r#"printf '%s %s %s\n' "$1" "$2" "${{GIT_CONFIG_VALUE_0:-none}}" >> '{ran}'
@@ -68,7 +68,7 @@ async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credenti
     ];
 
     send(&mut hub_write, calls).await;
-    // In whatever order they finish, since each but the set runs on a task of its own.
+    // In whatever order they finish, since each but the set runs on a spawned task.
     let mut answered = std::collections::BTreeSet::new();
     while answered.len() < 4 {
         if let WorkerFrame::Reply { id, .. } = next_frame(&mut frames).await {
@@ -89,7 +89,7 @@ async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credenti
     let mut expected = ["-p --input-format", "-p --model", "auth status"].map(|words| format!("{words} {config}"));
     expected.sort();
     assert_eq!(under_an_account, expected);
-    // The machine's own is the worker's environment, which gives no git config of its own here.
+    // The machine's own is the worker's environment, which sets no git config here.
     let mut expected = expected.to_vec();
     expected.push("-p --input-format none".to_string());
     expected.sort();

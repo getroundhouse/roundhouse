@@ -50,7 +50,7 @@ impl TaskGroup {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum TaskLine<'a> {
-    /// A task with a line of its own.
+    /// A task on a line by itself.
     Task(TaskGroup, &'a AgentTask),
     /// In the order the agent started them.
     Several { group: TaskGroup, tasks: Vec<&'a AgentTask>, open: bool },

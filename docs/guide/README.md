@@ -1,6 +1,6 @@
 # Using Roundhouse
 
-Roundhouse runs many coding agents at once, each in a workspace of its own, and takes each one's work from the first prompt to a merged pull request. This guide says how to use it.
+Roundhouse runs many coding agents at once, each in its own workspace, and takes each one's work from the first prompt to a merged pull request. This guide says how to use it.
 
 New here? Start with the [quickstart](get-started/quickstart.md).
 

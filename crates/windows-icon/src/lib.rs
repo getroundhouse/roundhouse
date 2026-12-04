@@ -1,5 +1,5 @@
 //! The `.res` that `rc.exe` compiles from `LANGUAGE 0, 0` and `1 ICON "AppIcon.ico"`, byte for byte, which is how to
-//! check a change to it. A crate of its own so its tests run, since a build script's never do.
+//! check a change to it. A separate crate so its tests run, since a build script's never do.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

@@ -114,7 +114,7 @@ async fn a_worker_waits_for_another_making_the_clone_and_takes_the_one_it_made()
     let taken = tokio::time::timeout(TIMEOUT, wanting).await.expect("it never took its turn").unwrap();
 
     assert_eq!(taken, clones.of(UNREACHABLE));
-    assert!(!making.exists(), "it made one of its own");
+    assert!(!making.exists(), "it made another clone");
 }
 
 /// The remote is a server that never answers, so the clone stops part way, and then the address is pointed at a

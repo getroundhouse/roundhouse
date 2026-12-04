@@ -50,7 +50,7 @@ pub(super) fn start<H: Send + 'static>(
     Ok(Listening { ended, stop })
 }
 
-/// Each on a thread of its own, so one the browser opens ahead and sends nothing on holds up none of the others.
+/// One thread per connection, so one the browser opens ahead and sends nothing on holds up none of the others.
 fn accept<H: Send + 'static>(listener: &TcpListener, serving: &Arc<Serving<H>>) {
     for stream in listener.incoming() {
         if serving.ended.load(Ordering::SeqCst) {

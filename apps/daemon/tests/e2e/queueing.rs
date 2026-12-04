@@ -44,7 +44,7 @@ fn queued_prompts_are_sent_in_order_each_as_a_turn_once_the_agent_has_finished()
     tool.open();
     let events = wait_for_turn_end(&client, &session.id, 3);
     let ends = turn_ends(&events);
-    assert_eq!(ends.len(), 3, "each queued prompt is a turn of its own");
+    assert_eq!(ends.len(), 3, "each queued prompt is a separate turn");
     let (first, second) = (sent_at(&events, "q1").unwrap(), sent_at(&events, "q2").unwrap());
     assert!(ends[0] < first && first < ends[1] && ends[1] < second, "{ends:?}, {first}, {second}");
     assert_eq!(assistant_text(&events), "workingfirst queuedsecond queued");

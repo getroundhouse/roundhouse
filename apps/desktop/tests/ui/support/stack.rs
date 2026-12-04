@@ -164,7 +164,7 @@ impl<'a> Ui<'a> {
         self.seen_approval
     }
 
-    /// Draws frames until `done`, on real time, since a hub answers on threads of its own. One that times out says what
+    /// Draws frames until `done`, on real time, since a hub answers on its own threads. One that times out says what
     /// the window showed.
     #[track_caller]
     pub(crate) fn wait(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {

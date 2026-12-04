@@ -86,8 +86,8 @@ pub enum ToolSignInBegun {
     Unknown,
 }
 
-/// Each `host` is only the host of an address the server gave, with its port, so none of its own words are shown as
-/// Roundhouse's. A hub from before sent the whole address, cut short.
+/// Each `host` is only the host of an address the server gave, with its port, so none of the server's words are shown
+/// as Roundhouse's. A hub from before sent the whole address, cut short.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NoToolSignIn {

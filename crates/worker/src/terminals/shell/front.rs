@@ -1,4 +1,4 @@
-//! The job a shell runs in front, which has a process group of its own and can outlast the shell.
+//! The job a shell runs in front, which is in a separate process group and can outlast the shell.
 
 #[cfg(unix)]
 use std::time::Duration;

@@ -82,7 +82,7 @@ pub(in crate::mirror) fn row(terminal: &Terminal<'_, '_>, place: Place) -> Resul
             CellWide::Narrow => false,
             CellWide::Wide => true,
             // The second cell of the character before, or the cell a wide character that didn't fit left at the end of
-            // the row it wrapped from, neither of which holds anything of its own.
+            // the row it wrapped from, neither of which holds a character.
             CellWide::SpacerTail | CellWide::SpacerHead => continue,
         };
         let mut style = if cell.has_styling()? { cell_style(at.style()?) } else { CellStyle::default() };

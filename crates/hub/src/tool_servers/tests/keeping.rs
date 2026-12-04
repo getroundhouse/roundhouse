@@ -8,7 +8,7 @@ use super::support::{KEY_FILE, files_in, holding, named, refused, sent, servers_
 use crate::login_files::{LoginSecret as _, Stored};
 
 #[test]
-fn a_key_is_kept_in_a_private_file_of_its_own_alone_and_a_server_with_neither_keeps_none() {
+fn a_key_is_kept_alone_in_a_private_file_and_a_server_with_neither_keeps_none() {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let (servers, store) = servers_in(dir.path());

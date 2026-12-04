@@ -1,4 +1,4 @@
-//! The hub keeps what's in the dialog as one record of its own, files and all, so it's there after the app restarts,
+//! The hub keeps what's in the dialog as one record, files and all, so it's there after the app restarts,
 //! and in every client. Quitting loses only what the hub hasn't had yet.
 
 use std::collections::HashSet;

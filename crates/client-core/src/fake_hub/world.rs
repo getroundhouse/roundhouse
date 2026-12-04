@@ -56,7 +56,7 @@ pub struct World {
     pub worktree_videos: HashMap<String, Vec<u8>>,
     /// The diff's files as they were in its base commit, by path.
     pub base_files: HashMap<String, FileContents>,
-    /// `None` for a hub of the app's own build.
+    /// `None` for a hub of the same build as the app.
     pub hub: Option<HubBuild>,
     pub accounts: Vec<Account>,
     pub account_defaults: Vec<protocol::model::AccountDefault>,

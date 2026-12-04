@@ -63,7 +63,7 @@ fn an_svg_is_drawn_at_the_size_it_says_and_other_text_isnt() {
     assert_eq!(why, "This file is text, not an image");
 }
 
-/// Compared a pixel for each of the drawing's own, so a square that moved is where it is, at the size it says.
+/// Compared at the drawing's size, so a square that moved is where it is, at the size it says.
 #[test]
 fn a_shape_that_moved_in_an_svg_is_where_it_moved() {
     let (Side::Image(before), Side::Image(after)) = (drawn(&drawing(10)), drawn(&drawing(20))) else { panic!() };

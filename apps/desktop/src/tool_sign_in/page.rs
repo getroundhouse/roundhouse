@@ -52,7 +52,7 @@ mod tests {
         let page = checked("https://auth.example.com/authorize?state=a%2Bb&scope=read").unwrap();
         assert_eq!((page.host(), page.state().as_str()), ("auth.example.com", "a+b"));
         assert_eq!(page.url(), "https://auth.example.com/authorize?state=a%2Bb&scope=read");
-        assert!(checked("http://127.0.0.1:5000/authorize?state=s").is_some(), "a server of the person's own");
+        assert!(checked("http://127.0.0.1:5000/authorize?state=s").is_some(), "a server the person runs");
         for refused in [
             "file:///Applications/Example.app?state=s",
             "javascript:alert(1)?state=s",

@@ -7,8 +7,8 @@ How code makes and uses the components screens are built from. `docs/spec/compon
 ## What it is
 
 - **The components are in `look`, beside the foundations they're built on,** since both the app and `transcript` draw with them, and `transcript` can't depend on the app. Each is drawn with the kit's own part where the kit has one, from the kit's copy in `third_party/gpui-kit`. Where the kit doesn't do what a component needs, the kit's copy is changed if upstream would take the change, and the component draws that itself otherwise, as `docs/standards/gpui.md` says.
-- **A component is a type of `look`'s own, which gives its caller none of the kit's or GPUI's styling.** It holds the kit's part, and offers only what the component is: what it's for, its size, what it shows, what it does and what state it's in. So every component of a kind and a size looks the same wherever it's made, the kit stays behind one module, where it can be changed or replaced without touching what uses it, and a picture of every look a component has can be drawn from the same calls the app makes. *Unconfirmed:* that a component's own options say how it's laid out among what's around it, as below.
-- **`look` knows nothing of the app's areas.** An area chooses which component it draws, and its kind, its size and its state, from what it holds itself, and the component draws that. A component that needs to say more takes a value of `look`'s own, as a button takes a `look::Work` for where a pull request stands, rather than one of an area's.
+- **A component is a type in `look`, which gives its caller none of the kit's or GPUI's styling.** It holds the kit's part, and offers only what the component is: what it's for, its size, what it shows, what it does and what state it's in. So every component of a kind and a size looks the same wherever it's made, the kit stays behind one module, where it can be changed or replaced without touching what uses it, and a picture of every look a component has can be drawn from the same calls the app makes. *Unconfirmed:* that a component's own options say how it's laid out among what's around it, as below.
+- **`look` knows nothing of the app's areas.** An area chooses which component it draws, and its kind, its size and its state, from what it holds itself, and the component draws that. A component that needs to say more takes a value of a type in `look`, as a button takes a `look::Work` for where a pull request stands, rather than one of an area's.
 - **A component knows the client it's drawn in, so no screen does.** It takes its sizes from the foundations, which have a value for each reach, and how it responds from the input, such as a touch area of 44 points and no tooltip on a touch screen, as "Each client" in `docs/spec/look.md` says. A component only one kind of client has, such as a handheld's bar across the top, is in `look` with the rest, under the same rules. A component reads the input with `look::Input::of`, as it's drawn, and a size with no `_at`, such as `height`, at the process's `look::Reach`. *Not built:* a button's tap over more than it's drawn.
 - **What the library doesn't name, the app doesn't draw.** A look an area needs that no component has is added to the component, with its row in the spec's table and its place on the component's sheet, rather than made where it's drawn. Until then, the area draws with the kit's part, and the policy check lists it and says why.
 
@@ -17,8 +17,8 @@ How code makes and uses the components screens are built from. `docs/spec/compon
 Each component follows the same pattern, so one that's learned reads like the others. *Unconfirmed.*
 
 - **It's made by a function that takes what it can't be without:** an ID, which tests find it by, for one that's pressed or typed in, its kind, its size, for one that comes in sizes, and what it shows, such as a button's words, a square's icon or the key a key names. So none is made without them, and the function says its shape: `look::button` makes one with words, and `look::icon_button` one that's only an icon.
-- **Its kinds are one enum of what each is for, declared with `named!`,** such as `look::ButtonKind`. A kind says everything about how the component looks but its size and its state, so each look it has is one name in one list, which the spec's table, the component's sheet and the design system's page all go through. A look that differs, such as a button's muted words, is a kind of its own rather than an option on top of the kinds, since an option would make every kind come with it and without it, including some that mean nothing, such as a main action with muted words.
-- **Its sizes are a type of its own while no other component has them, and a foundation once another component shares them,** as `docs/spec/README.md` says, as `look::ControlSize` is, a control's sizes, which a button and a field share.
+- **Its kinds are one enum of what each is for, declared with `named!`,** such as `look::ButtonKind`. A kind says everything about how the component looks but its size and its state, so each look it has is one name in one list, which the spec's table, the component's sheet and the design system's page all go through. A look that differs, such as a button's muted words, is another kind rather than an option on top of the kinds, since an option would make every kind come with it and without it, including some that mean nothing, such as a main action with muted words.
+- **Its sizes are its own type while no other component has them, and a foundation once another component shares them,** as `docs/spec/README.md` says, as `look::ControlSize` is, a control's sizes, which a button and a field share.
 - **It takes no size in pixels from what draws it,** such as a height that place needs, since that changes how it looks without changing what's in it, so its words and its mark crowd its edges, as a chip squeezed among a reply's words once did. A size it needs is a value of its sizes, which sets what's in it in proportion, as `look::ChipSize` does. A width that only lays it out among what's around it is an option of how it sits, as below.
 - **Its states are methods named for what they mean,** such as `on`, `off` and `waiting`, rather than the kit's `selected`, `disabled` and `loading`, each taking whether it's in that state, so the state can come straight from what the area holds.
 - **What every one of a kind does is built in,** rather than asked for at each place it's made, such as the hand over a button while a press does something, and the arrow while it's off or waiting.
@@ -31,7 +31,7 @@ Each component follows the same pattern, so one that's learned reads like the ot
 - **Each of a component's tables in `docs/spec/components.md` is held to its names in `look`** by a test, through `written`, as the foundations' tables are.
 - **Each component has a sheet in the gallery of every kind in every state,** drawn with the same calls the app makes. A state the pointer brings, such as under the pointer or pressed, is drawn by pointing at each one or pressing it, for real, one at a time, and the sheet takes its pixels from that picture, with `headless::draw_pointing`. The design system's page shows each kind beside its name, cut from the sheet.
 - **A test in `look` holds what's built in,** such as which buttons have the hand.
-- **`tools/policy`'s `design_system.rs` refuses each of the kit's parts that a component holds outside `look`,** with a test for each, such as `only_the_component_library_uses_the_kits_button`, but in the places its list names, each with why: what a later component will draw, such as the hub switcher, and the few buttons with a look of their own.
+- **`tools/policy`'s `design_system.rs` refuses each of the kit's parts that a component holds outside `look`,** with a test for each, such as `only_the_component_library_uses_the_kits_button`, but in the places its list names, each with why: what a later component will draw, such as the hub switcher, and the few buttons with a look no kind has.
 
 ## Adding a component, a kind or a size
 
@@ -79,7 +79,7 @@ A key in one of the kit's menus is the kit's, from the action it's bound to, so 
 
 ## Fields
 
-`docs/spec/components.md` has a field's kinds and states, and `crates/look/src/fields` the code. A field holds the kit's `InputState`, which the place that keeps what's typed makes, with what the field says while it's empty, and the kit's input draws what's typed inside a frame of `look`'s own, since the kit sets its own room at an input's end, past what a style from outside reaches.
+`docs/spec/components.md` has a field's kinds and states, and `crates/look/src/fields` the code. A field holds the kit's `InputState`, which the place that keeps what's typed makes, with what the field says while it's empty, and the kit's input draws what's typed inside a frame `look` draws, since the kit sets its own room at an input's end, past what a style from outside reaches.
 
 | To | Call |
 |---|---|
@@ -111,7 +111,7 @@ A key in one of the kit's menus is the kit's, from the action it's bound to, so 
 
 ## Menus
 
-`docs/spec/components.md` has how a menu looks and a note's kinds, and `crates/look/src/menus` the code. A menu is filled each time it opens, with `look`'s rows, so none draws a row of its own, and the kit's menu draws them in the style `look::apply` sets once for the whole app.
+`docs/spec/components.md` has how a menu looks and a note's kinds, and `crates/look/src/menus` the code. A menu is filled each time it opens, with `look`'s rows, so none draws its own rows, and the kit's menu draws them in the style `look::apply` sets once for the whole app.
 
 | To | Call |
 |---|---|
@@ -273,7 +273,7 @@ What's done on a card as a whole, such as keeping the keyboard's focus or measur
 
 ## Switches
 
-`docs/spec/components.md` has a switch's kinds, and `crates/look/src/switches` the code. A switch makes its segments itself, as borderless buttons of the size its kind has, so none has a look of its own.
+`docs/spec/components.md` has a switch's kinds, and `crates/look/src/switches` the code. A switch makes its segments itself, as borderless buttons of the size its kind has, so none has its own look.
 
 | To | Call |
 |---|---|

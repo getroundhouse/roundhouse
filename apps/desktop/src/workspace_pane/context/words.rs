@@ -82,7 +82,7 @@ mod tests {
         assert_eq!(
             capped(&context(Some(500_000), Some(MaxSetBy::Settings))),
             None,
-            "a setting of the model's own size"
+            "a setting the same as the model's size"
         );
         assert_eq!(capped(&context(None, Some(MaxSetBy::Settings))), None, "nobody has said what the model holds");
     }

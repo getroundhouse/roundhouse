@@ -1,5 +1,5 @@
 //! GPUI has no way to make a menu bar item, so it's `AppKit`'s status item. `AppKit` tells what's done with it to an
-//! object of its own, which passes it on over a channel, since nothing `AppKit` calls can reach the app's state.
+//! object defined here, which passes it on over a channel, since nothing `AppKit` calls can reach the app's state.
 
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject, Sel};

@@ -23,7 +23,7 @@ pub(super) struct Sheet {
     /// In points.
     tall: f32,
     draws: fn(&[AnyView], &App) -> AnyElement,
-    /// Made once, since a menu is a view of its own.
+    /// Made once, since a menu is a separate view.
     menus: fn(&mut Window, &mut App) -> Vec<AnyView>,
 }
 
@@ -105,7 +105,7 @@ fn sheet(_: &[AnyView], cx: &App) -> AnyElement {
             .py(look::ROWS_INSET)
             .child(row("sign-in", "Sign in with GitHub").opens())
             .child(row("token", "Use a token").opens())
-            .child(row("app", "Make an app of your own").opens()),
+            .child(row("app", "Create a GitHub App").opens()),
     );
     div().relative().size_full().child(under).child(over).into_any_element()
 }

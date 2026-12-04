@@ -228,7 +228,7 @@ fn only_the_turn_a_try_started_in_moves_into_its_card() {
 }
 
 /// The hub's word on what a failure repeats comes from outside, so one that says it repeats itself, or a later one,
-/// ends the card's tries rather than going round, and one farther back than a failure looks ahead is a card of its own.
+/// ends the card's tries rather than going round, and one farther back than a failure looks ahead starts a new card.
 #[test]
 fn a_card_follows_only_what_goes_back_and_is_near() {
     let itself = log_of(vec![prompt("Build it"), failed_request(None), again(3, 2)]);

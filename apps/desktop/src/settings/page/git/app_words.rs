@@ -6,7 +6,7 @@ use protocol::model::{GithubAccountId, GithubAppSaid};
 use super::added::listed;
 use crate::manifest_flow::{NotAnOrganization, Under};
 
-pub(super) const CHOICE_SAYS: &str = "Make a GitHub App under your account or an organization, then install it on \
+pub(super) const CHOICE_SAYS: &str = "Create one under your account or an organization, then install it on \
                                       the repositories agents should reach. Only the hub holds its key.";
 
 pub(super) const APP: &str = "App";
@@ -36,7 +36,7 @@ pub(super) fn gone() -> String {
 pub(super) const LOOKING: &str = "Looking for it on GitHub…";
 
 pub(super) fn title(installed: bool) -> &'static str {
-    if installed { "Made an app of your own" } else { "Make an app of your own" }
+    if installed { "Created a GitHub App" } else { "Create a GitHub App" }
 }
 
 pub(super) fn lead(bot: Option<&str>) -> String {

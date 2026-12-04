@@ -35,7 +35,7 @@ fn a_session_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
     });
     assert_eq!(reported.map(|c| PathBuf::from(c).canonicalize().unwrap()), Some(worktree.canonicalize().unwrap()));
 
-    // hub, worker and agent, each its own process, and the worker in a group of its own, apart from the hub's, so it
+    // hub, worker and agent, each its own process, and the worker in its own process group, apart from the hub's, so it
     // can outlive the hub.
     let agent_pid = events.iter().find_map(|e| match &e.body {
         EventBody::AgentStarted { pid, .. } => Some(*pid),
@@ -68,7 +68,7 @@ fn a_prompt_sent_mid_turn_folds_in_and_the_session_stays_running_until_it_is_don
     let text = assistant_text(&events);
     assert!(text.ends_with("second"), "{text}");
     let ended = events.iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. })).count();
-    assert_eq!(ended, 1, "a folded prompt has no result of its own");
+    assert_eq!(ended, 1, "a folded prompt shares the turn's result");
 }
 
 #[test]

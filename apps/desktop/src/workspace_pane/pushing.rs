@@ -47,7 +47,7 @@ pub(super) fn said(reach: &Reach) -> Option<Said> {
     Some(Said { wrong, then, install_at })
 }
 
-/// An app of your own's `installation` can be given access only on the owner it's installed on, since its bot reaches
+/// A GitHub App's `installation` can be given access only on the owner it's installed on, since its bot reaches
 /// only that owner's repositories.
 fn refused(
     repository: &GithubRepositoryName,

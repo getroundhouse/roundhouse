@@ -157,7 +157,7 @@ mod tests {
     }
 
     #[test]
-    fn each_language_has_a_prompt_of_its_own() {
+    fn each_language_has_a_different_prompt() {
         let numbers: HashSet<i32> = Language::ALL.into_iter().map(|language| Prompt::of(language).number).collect();
         assert_eq!(numbers.len(), Language::ALL.len());
         assert_eq!(Prompt::of(Language::English).number, 0);

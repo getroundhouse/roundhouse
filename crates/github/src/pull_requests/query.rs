@@ -1,4 +1,4 @@
-//! Each repository asked of goes under an alias of its own, and each part in it under one that says which, so one query
+//! Each repository asked of goes under a different alias, and each part in it under one that says which, so one query
 //! carries many asks and each part of the answer finds its way back.
 
 use protocol::model::{GithubRepositoryName, PullRequestNumber};

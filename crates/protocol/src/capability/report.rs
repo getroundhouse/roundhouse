@@ -134,7 +134,8 @@ pub enum Report {
     Context {
         context: ContextUsage,
     },
-    /// What one of the agent's own requests read from the cache and wrote to it, said as the model started to answer.
+    /// What one of the agent's requests, not a subagent's, read from the cache and wrote to it, said as the model
+    /// started to answer.
     Cache {
         request: CacheRequest,
     },

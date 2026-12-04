@@ -46,7 +46,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Sends a queued message now, into the turn the agent is working on, which steers it, or as a turn of its own.
+    /// Sends a queued message now, into the turn the agent is working on, which steers it, or as a new turn.
     pub fn send_queued_now(&mut self, client_msg_id: ClientMessageId, cx: &mut Context<Self>) {
         let Some(session_id) = self.active.clone() else { return };
         let sending = self.linked.ask(SessionSendQueued { id: session_id, client_msg_id });

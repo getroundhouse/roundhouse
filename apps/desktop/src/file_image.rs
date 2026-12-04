@@ -75,7 +75,7 @@ impl FileImage {
         Some(FileImage { picture, media_type: MediaType::Svg, width, height, bytes: length(svg), hash, drawing })
     }
 
-    /// Red first, as an image is read, and for a drawing one pixel for each of its own. Copying a big one takes a
+    /// Red first, as an image is read, and a drawing drawn at the size it says. Copying a big one takes a
     /// while, so it's for a background thread.
     pub(crate) fn pixels(&self) -> Option<RgbaImage> {
         let mut pixels = match &self.drawing {
@@ -198,7 +198,7 @@ pub(crate) enum Placed {
 }
 
 /// Never bigger than `covers`. Fitting takes the room's size, which layout alone can't give, so it's laid out once
-/// that's known, and the element takes no room of its own.
+/// that's known, and the element itself takes no room.
 pub(crate) fn fitted(
     covers: (u32, u32),
     placed: Placed,

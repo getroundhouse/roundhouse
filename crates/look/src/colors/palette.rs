@@ -49,7 +49,7 @@ impl NamedColor {
 /// Whose hue the greys take.
 const BRAND: Srgb = Srgb::from_hex(0xd0_8a5c);
 // Roles that mean different things but look alike take one colour, written once, so they change together until one
-// is given a colour of its own.
+// is given a different colour.
 const AMBER: Srgb = Srgb::from_hex(0xe9_b24c);
 const GREEN: Srgb = Srgb::from_hex(0x6c_c488);
 const RED: Srgb = Srgb::from_hex(0xee_6f64);

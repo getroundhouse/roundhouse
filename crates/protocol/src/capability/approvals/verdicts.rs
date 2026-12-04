@@ -22,7 +22,7 @@ pub enum Allowed {
     Unknown,
 }
 
-/// It has no order of its own, since one from a newer peer can't be placed.
+/// It has no order, since one from a newer peer can't be placed.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Risk {

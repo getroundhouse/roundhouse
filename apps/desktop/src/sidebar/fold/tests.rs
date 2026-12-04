@@ -117,7 +117,7 @@ fn lines_changing_places_are_drawn_where_theyve_got_to() {
     assert!(laid.lines.iter().all(|line| line.cut.is_none()), "and nothing is cut off, since nothing folds");
 }
 
-/// What comes after a fold can be on a clock of its own, as when a project above it was folded a moment before, so
+/// What comes after a fold can be on a different clock, as when a project above it was folded a moment before, so
 /// either can get to its place before the other.
 #[test]
 fn a_fold_isnt_over_until_both_its_projects_row_and_what_comes_after_are_in_their_places() {

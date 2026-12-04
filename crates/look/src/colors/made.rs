@@ -29,7 +29,7 @@ pub(super) struct Recipe {
     pub(super) text: Contrast,
 }
 
-/// A colour of its own can be given as its `0xrrggbbaa`, or as an [`Srgb`].
+/// A fixed colour can be given as its `0xrrggbbaa`, or as an [`Srgb`].
 pub(super) fn color(made: impl Into<Made>, recipe: &Recipe) -> Hsla {
     let page = recipe.greys.grey(recipe.page);
     match made.into() {

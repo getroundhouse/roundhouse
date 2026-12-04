@@ -21,8 +21,8 @@ use crate::store::StoreError;
 const INSTALLATION_USERNAME: &str = "x-access-token";
 
 impl GithubLogins {
-    /// It changes under the logins' lock, in the order the changes were made. Each worker's link follows it on a task
-    /// of its own, so no change to the logins waits on a worker. *Unconfirmed:* a `watch`.
+    /// It changes under the logins' lock, in the order the changes were made. Each worker's link follows it on its
+    /// own task, so no change to the logins waits on a worker. *Unconfirmed:* a `watch`.
     pub(crate) fn git_credential(&self) -> watch::Receiver<DefaultCredential> {
         self.credential.subscribe()
     }

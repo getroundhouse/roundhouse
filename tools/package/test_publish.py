@@ -784,7 +784,7 @@ class Publishing(Bucket):
 
 
 class BesideAnother:
-    """A platform's releases, which go in the bucket macOS's are in, under a feed of their own. Mixed into a
+    """A platform's releases, which go in the bucket macOS's are in, under another feed. Mixed into a
     `Publishing` for each platform, so every test above runs again for it, and the ones here are about two platforms
     side by side."""
 

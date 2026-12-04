@@ -120,7 +120,7 @@ fn a_prompt_shows_at_once_with_the_tail_then_becomes_the_recorded_event() {
         from: PromptFrom::Person,
         compaction: None,
     });
-    assert_eq!(log.row_count(), 5, "it has no row of its own until it's recorded");
+    assert_eq!(log.row_count(), 5, "it has no row until it's recorded");
     assert_eq!(log.pending()[0].prompt.text, "hello");
     assert_eq!(log.take_changes().rows, Some(5..6), "the tail changed");
 

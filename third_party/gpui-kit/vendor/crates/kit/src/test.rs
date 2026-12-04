@@ -493,7 +493,7 @@ impl TestWindowExt for Window {
 /// A target is found where the last frame drew it. GPUI's test mode still draws a window that changed once the update
 /// its input is sent in ends, so such a caller sends it in the same update as it runs the frame's callbacks, and the
 /// window draws once for both. GPUI also draws a window that changed before it takes a key, so a key's down and up,
-/// and each character typed, go in frames of their own, as a person's do, or the later one draws what the earlier
+/// and each character typed, go in separate frames, as a person's do, or the later one draws what the earlier
 /// changed.
 pub struct BetweenFrames<'a> {
     window: &'a mut Window,

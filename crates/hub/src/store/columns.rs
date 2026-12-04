@@ -272,7 +272,7 @@ mod tests {
             .unwrap();
         assert_eq!(stored, ("idle".to_owned(), "a's".to_owned(), "a".to_owned(), 21));
 
-        // The same list after one of a query's own, as a list read after another is.
+        // The same list after a column the query adds, as a list read after another is.
         let c = Sample::at(1);
         let shifted = conn
             .query_row(&format!("SELECT 'first', {} FROM samples WHERE id = 'a'", Sample::LIST), [], |row| {

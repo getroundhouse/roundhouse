@@ -108,7 +108,7 @@ pub(crate) fn unlisted(config: &Config, out: &Out, id: &str) {
     list(config, out, &tasks);
 }
 
-/// Takes the list locked, so with several tasks ending at once on threads of their own, the last list written is the
+/// Takes the list locked, so with several tasks ending at once on separate threads, the last list written is the
 /// list as it is.
 fn list(config: &Config, out: &Out, tasks: &[Task]) {
     let tasks: Vec<_> = tasks

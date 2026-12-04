@@ -126,7 +126,7 @@ fn a_call_s_result_is_found_in_the_call_s_row_which_draws_it() {
     assert_eq!(count(&log, "failed", 0), 1, "what it printed");
     assert_eq!(count(&log, "cargo", 0), 1, "the command");
     assert_eq!(count(&log, "the tests", 0), 1, "what the agent said it's for");
-    assert_eq!(count(&log, "failed", 1), 0, "the result draws nothing of its own");
+    assert_eq!(count(&log, "failed", 1), 0, "the result draws nothing itself");
     assert_eq!(rows_drawing(&log, Position::of_row(1)), [0, 1], "but its call's row is counted again");
 }
 
@@ -164,7 +164,7 @@ fn a_call_s_prose_is_found_in_the_row_that_draws_it_in_the_order_it_shows() {
 
     assert_eq!(in_its_call(&Model::default()), [Part::Asked, Part::Report]);
     assert_eq!(in_its_call(&unrecording), [Part::Asked, Part::Report], "for an agent that doesn't record them");
-    assert_eq!(parts(&log, "parser", 1), [], "the result draws nothing of its own");
+    assert_eq!(parts(&log, "parser", 1), [], "the result draws nothing itself");
     assert_eq!(parts(&log, "parser", 2), [Part::Advice]);
 }
 

@@ -1,6 +1,6 @@
 //! A named pipe that can be read while it's written to. Windows runs a pipe's reads and writes one at a time unless
 //! it's opened for overlapped I/O, so a read waiting for the hub would hold up the request the hub is waiting for.
-//! With overlapped I/O each one is started, and then waited for on an event of its own.
+//! With overlapped I/O each one is started, and then waited for on its own event.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};

@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 pub(super) const TIMEOUT: Duration = Duration::from_secs(20);
 /// A tooltip, or the update card's details, shows once the pointer has rested on it for half a second.
 const LONGER_THAN_A_TOOLTIP_WAITS: Duration = Duration::from_secs(1);
-/// It has no hover of its own. It isn't drawn while what a check for updates says is in its place, so a screen with
+/// It has no hover effect. It isn't drawn while what a check for updates says is in its place, so a screen with
 /// one can't [`Step::Open`] a line or [`Step::MoveAway`].
 const AWAY: &str = "version";
 

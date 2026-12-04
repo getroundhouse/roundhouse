@@ -63,7 +63,7 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
 }
 
 /// The repository is renamed, and the hub that starts again reads where it is now. The stand-in for GitHub says git
-/// reaches it at a repository of the test's own.
+/// reaches it at a repository the test made.
 #[test]
 fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_now() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -107,7 +107,7 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
     assert_eq!(std::fs::read_to_string(cloned).unwrap(), "from GitHub\n");
 }
 
-/// The stand-in for GitHub says git reaches it at a repository of the test's own.
+/// The stand-in for GitHub says git reaches it at a repository the test made.
 #[test]
 fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_accounts_see() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -226,7 +226,7 @@ fn an_adapters_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_o
     assert_eq!(assistant_text(&events), "beforeafter", "{events:#?}");
     let started = events.iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
     assert_eq!(started, 1, "the same agent carried on: {events:#?}");
-    assert_eq!(stack.tickets_given().len(), 1, "the worker dialed the next hub without a ticket of its own");
+    assert_eq!(stack.tickets_given().len(), 1, "the worker dialed the next hub without a second ticket");
 }
 
 #[test]

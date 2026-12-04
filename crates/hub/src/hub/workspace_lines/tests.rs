@@ -33,7 +33,7 @@ fn summary(added: u64, removed: u64) -> WorkerResponse {
     WorkerResponse::ChangeSummary(changes(added, removed))
 }
 
-async fn of_its_own_level(hub: &Hub, id: &WorkspaceId) -> Vec<Observation> {
+async fn at_workspace_level(hub: &Hub, id: &WorkspaceId) -> Vec<Observation> {
     hub.observations_at(&protocol::model::Level::Workspace { id: id.clone() }).await.unwrap().0
 }
 
@@ -96,7 +96,7 @@ async fn a_turn_that_ends_keeps_its_workspace_s_lines_for_every_client_and_its_f
         Observation::WorkspaceChanges { workspace_id: workspace.id.clone(), changes: read_then, rev: files.rev() };
     assert_eq!(files, kept, "as of the same read");
     assert_eq!(hub.records_list().await.unwrap().observations, [told]);
-    assert_eq!(of_its_own_level(&hub, &workspace.id).await, [files]);
+    assert_eq!(at_workspace_level(&hub, &workspace.id).await, [files]);
     let path = workspace.path.clone().unwrap();
     let wanted = SummarizeChanges { path, base_ref: workspace.base_ref.clone() };
     assert_eq!(asked.requests(summing_up_asked), [wanted]);
@@ -120,10 +120,10 @@ async fn an_archived_workspace_forgets_its_lines_its_files_and_its_branches() {
 
     hub.workspace_archive(workspace.id.clone(), true).await.unwrap();
 
-    assert_eq!(of_its_own_level(&hub, &workspace.id).await, []);
+    assert_eq!(at_workspace_level(&hub, &workspace.id).await, []);
     assert_eq!(hub.records_list().await.unwrap().observations, []);
     hub.changes_read(&workspace.id, &word, changes(4, 0), now_ms()).await;
-    assert_eq!(of_its_own_level(&hub, &workspace.id).await, [], "a read that lands after");
+    assert_eq!(at_workspace_level(&hub, &workspace.id).await, [], "a read that lands after");
     assert_eq!(hub.records_list().await.unwrap().observations, [], "a read that lands after");
 }
 
@@ -142,7 +142,7 @@ async fn a_worker_from_before_the_request_leaves_the_lines_not_known() {
 
     assert_eq!(observations_told(&mut feed), []);
     assert_eq!(hub.records_list().await.unwrap().observations, []);
-    assert_eq!(of_its_own_level(&hub, &workspace.id).await, []);
+    assert_eq!(at_workspace_level(&hub, &workspace.id).await, []);
 }
 
 #[tokio::test]
@@ -172,7 +172,7 @@ async fn a_workspace_removed_has_its_lines_and_files_gone() {
     assert_eq!(changes, ObservationKey::WorkspaceChanges { workspace_id: id.clone() });
     assert!(rev > files.rev());
     assert_eq!(hub.records_list().await.unwrap().observations, []);
-    assert_eq!(of_its_own_level(&hub, &id).await, []);
+    assert_eq!(at_workspace_level(&hub, &id).await, []);
 }
 
 #[tokio::test]

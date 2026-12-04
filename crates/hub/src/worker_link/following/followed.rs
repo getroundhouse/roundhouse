@@ -32,7 +32,7 @@ pub(in super::super) trait Followed: Send + 'static {
 }
 
 /// Sends the newest each time, so one that changes twice while the worker applies a set is sent only the second. Each
-/// link follows on a task of its own, so a slow worker holds up only its own link.
+/// link follows on its own task, so a slow worker holds up only that link.
 pub(in super::super) struct Following<F> {
     link: Arc<WorkerLink>,
     followed: F,

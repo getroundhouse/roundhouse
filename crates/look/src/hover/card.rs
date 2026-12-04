@@ -20,7 +20,7 @@ const CLOSES_AFTER: Duration = Duration::ZERO;
 /// How long a card with a button waits to close, so the pointer can cross the gap to the button.
 const CROSSING: Duration = Duration::from_millis(300);
 
-/// It draws no card of its own, so what it shows draws one, such as `look::raised`. Where it opens is the caller's.
+/// It draws no card, so what it shows draws one, such as `look::raised`. Where it opens is the caller's.
 pub fn hover_card(id: impl Into<ElementId>) -> HoverCard {
     HoverCard::new(id, motion::REST, CLOSES_AFTER)
 }

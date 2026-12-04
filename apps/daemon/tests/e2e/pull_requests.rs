@@ -66,7 +66,7 @@ fn which_pull_request_is_the_workspaces_goes_by_the_branch_its_pushed_to() {
     github.say_from(8, Merged, branch);
     github.say_from(9, Open, branch);
     let newer = read();
-    // Gone from the branch, as when its head is changed to another, so the branch has none of its own.
+    // Gone from the branch, as when its head is changed to another, so the branch has none.
     github.say_from(9, Open, "another-branch");
     let gone = (read(), found());
 

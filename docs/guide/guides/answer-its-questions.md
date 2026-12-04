@@ -9,7 +9,7 @@ A question takes the composer's place, so you answer where you'd have typed.
 ![A question from the agent, with choices](../../spec/screens/question.png)
 
 - **Press a number** to choose that option.
-- **Press `0`** to type an answer of your own, when the question allows it.
+- **Press `0`** to type your own answer, when the question allows it.
 - **Press `Enter`** to go on to the next question without an answer, and to send once there's none.
 
 When the agent asks several at once, a dot for each shows which have an answer, and the left and right arrow keys move between them. You don't have to answer them all: the send arrow works once any has an answer, and leaves the others out.

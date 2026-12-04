@@ -48,7 +48,7 @@ pub(super) fn open_on_a_chat_saying(
     (fake, ui)
 }
 
-/// Returns the newest of the agent's own events in it, as the hub recorded it.
+/// Returns the agent's newest event in it, as the hub recorded it.
 pub(super) fn session_saying(stack: &Stack, count: usize, say: impl Fn(usize) -> String) -> SessionEvent {
     session_of(stack, &saying(count, say))
 }
@@ -62,7 +62,7 @@ pub(super) fn prompts(count: usize, step: impl Fn(usize) -> String) -> Vec<Strin
     Vec::from_fn(count, step).chunks(TO_A_PROMPT).map(|prompt| prompt.join("; ")).collect()
 }
 
-/// Returns the newest of the agent's own events in it, as the hub recorded it.
+/// Returns the agent's newest event in it, as the hub recorded it.
 pub(super) fn session_of(stack: &Stack, prompts: &[String]) -> SessionEvent {
     let session = stack.chat_in_a_new_workspace();
     for prompt in prompts {

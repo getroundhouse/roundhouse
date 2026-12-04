@@ -143,7 +143,7 @@ impl Hub {
         }
     }
 
-    /// Ends a worker an earlier hub left, on a task of its own, since the hub needn't wait for that to serve, and under
+    /// Ends a worker an earlier hub left, on a spawned task, since the hub needn't wait for that to serve, and under
     /// the workspace's gate, so a worker wanted meanwhile starts once it's done.
     pub(super) fn end_left_running(self: &Arc<Self>, workspace_id: WorkspaceId, link: Option<Arc<WorkerLink>>) {
         let hub = self.clone();
@@ -357,7 +357,7 @@ mod tests {
         let link = WorkerLink::answering_until_killed(|_| Some(Ok(WorkerResponse::Ok)));
         serving(&hub, &link);
         let id: WorkspaceId = "w".into();
-        // As once a worker of its own holds the instance.
+        // As once the workspace's worker holds the instance.
         *hub.worker_gate(&id).lock().await = true;
         let workspace = hub.workspace(&id).await.unwrap();
 

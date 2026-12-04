@@ -129,7 +129,7 @@ fn video_input(width: u32, height: u32) -> Retained<AVAssetWriterInput> {
     input
 }
 
-/// The frames come as pixel buffers in their own format, so it has no pool of its own.
+/// The frames come as pixel buffers in their own format, so it has no pool.
 fn adaptor_for(input: &AVAssetWriterInput) -> Retained<AVAssetWriterInputPixelBufferAdaptor> {
     // SAFETY: an input for video, not yet added to a writer or to another adaptor.
     unsafe {

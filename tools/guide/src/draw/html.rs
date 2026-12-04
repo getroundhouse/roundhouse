@@ -87,7 +87,7 @@ impl Drawing<'_> {
     }
 
     /// Every heading has what a link to it ends in. All but the title also link to themselves, so a heading's address
-    /// can be copied from it, which is why a heading can't hold a link of its own.
+    /// can be copied from it, which is why a heading can't hold another link.
     pub(super) fn heading(&mut self, heading: &Heading) -> Result<String, Error> {
         if holds_a_link(&heading.children) {
             return Err(self.not_drawn(NotDrawn::LinkInHeading));

@@ -19,7 +19,7 @@ use crate::Connection;
 pub enum Does {
     Answers(Box<ReplyOutcome>),
     AnswersThen(Box<ReplyOutcome>, Vec<HubFrame>),
-    /// Does the second once the first is sent something, on a thread of its own, so later requests aren't held up.
+    /// Does the second once the first is sent something, on another thread, so later requests aren't held up.
     After(flume::Receiver<()>, Box<Does>),
     Writes(String),
     Nothing,

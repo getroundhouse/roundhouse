@@ -32,8 +32,8 @@ const HELD: &[&str] = &[
 /// wide, which macOS gives the system font.
 const THE_FONTS: &[&str] = &["font.family", "font.letterSpacing"];
 
-/// Held by a test of their own rather than their group's.
-const OF_THEIR_OWN: &[(&str, &[&str])] = &[
+/// Held by another test rather than their group's.
+const HELD_APART: &[(&str, &[&str])] = &[
     (
         "spacing",
         &[
@@ -64,7 +64,7 @@ const OF_THEIR_OWN: &[(&str, &[&str])] = &[
 ];
 
 fn the_designs(group: &str, reach: Reach) -> BTreeMap<String, String> {
-    let only = OF_THEIR_OWN.iter().find(|(named, _)| *named == group).map_or(&[][..], |(_, names)| names);
+    let only = HELD_APART.iter().find(|(named, _)| *named == group).map_or(&[][..], |(_, names)| names);
     let mut tokens = tokens(group, reach);
     tokens.retain(|name, _| !only.contains(&name.as_str()));
     tokens
@@ -102,7 +102,7 @@ fn the_apps(named: impl IntoIterator<Item = (String, String)>) -> BTreeMap<Strin
     named.into_iter().collect()
 }
 
-/// A name with no dot is a palette, a colour of its own or a scale, which what's made from it holds.
+/// A name with no dot is a palette, a fixed colour or a scale, which what's made from it holds.
 #[test]
 fn every_token_but_the_fonts_is_in_a_group_that_is_held_to_the_apps() {
     let known = |name: &str| {

@@ -108,7 +108,7 @@ pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement) 
                 Fold::Closing | Fold::Collapsed => 0.,
             };
             folding = fold.moving().then_some(Folding { next: under, edge, moving });
-            // Both, since what comes after can be on a clock of its own, as when a project above it was folded a
+            // Both, since what comes after can be on a different clock, as when a project above it was folded a
             // moment before, and the rows, which go by the project's row, would jump were they let go while it moved.
             if fold.moving() && !sent.moving[after] && !moving {
                 settled.push(repo);

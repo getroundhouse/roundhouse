@@ -77,7 +77,7 @@ fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once
     ui.wait_idle_with("the changed prompt's answer", |text| text.contains("changed"));
     assert!(!ui.assistant_text().contains("kept") && !ui.assistant_text().contains("taken out"));
     let ends = ui.events().iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. })).count();
-    assert_eq!(ends, 2, "a turn of its own");
+    assert_eq!(ends, 2, "the changed prompt starts a new turn");
     ui.wait("the queue to go", |ui| queued(ui).is_empty() && !ui.has("queue"));
 }
 

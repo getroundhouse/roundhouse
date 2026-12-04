@@ -29,7 +29,7 @@ pub(super) fn install() -> Installed {
     })
 }
 
-/// Returns false, and changes nothing, if the class already has one of its own.
+/// Returns false, and changes nothing, if the class already has the method.
 fn answer_from_parent(view: &AnyClass) -> bool {
     let method: extern "C-unwind" fn(&AnyObject, Sel) -> *mut AnyObject = focused_element;
     // SAFETY: `Imp` is the type-erased form the runtime keeps every method in, and it calls this one as the encoding

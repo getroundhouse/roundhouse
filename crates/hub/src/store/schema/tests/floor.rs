@@ -14,7 +14,7 @@ const LEFT_BY_THE_FLOOR: &str = include_str!("left_by_0.1.870.sql");
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "it reads every column of SQLite's own tables of a schema and its pragmas, whose columns SQLite fixes"
+    reason = "it reads every column of the tables SQLite keeps about a schema and its pragmas, whose columns SQLite fixes"
 )]
 fn read(conn: &Connection, sql: &str, name: Option<&str>) -> Vec<String> {
     let mut statement = conn.prepare(sql).unwrap();

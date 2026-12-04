@@ -19,7 +19,7 @@ use protocol::model::{Linking, Repo, RepoId, RepoOrigin, Rev};
 use protocol::paths::Paths;
 
 #[derive(Parser)]
-#[expect(clippy::struct_excessive_bools, reason = "each is a flag of its own, which a test passes or leaves out")]
+#[expect(clippy::struct_excessive_bools, reason = "each is a flag, which a test passes or leaves out")]
 struct Args {
     /// How many agents it says are running, until a test writes another number to [`RUNNING`].
     #[arg(long, default_value_t = 0)]

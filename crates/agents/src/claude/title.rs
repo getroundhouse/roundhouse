@@ -25,7 +25,7 @@ const SYSTEM_PROMPT: &str = "You name tasks. Reply with only a short title for t
      part of the task, usually a screenshot of what it's about, so when their words are vague, name the task from \
      what the image shows. Don't answer the task or ask about it.";
 
-/// Runs in an empty directory of its own inside `scratch_dir`, so the CLI finds no project's instructions. Dropping
+/// Runs in a new empty directory inside `scratch_dir`, so the CLI finds no project's instructions. Dropping
 /// the future stops the call and everything it started.
 pub async fn title_for(
     prompt: &Prompt<NewAttachment>,

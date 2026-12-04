@@ -45,10 +45,10 @@ pub(super) fn pointed_at_a_video() -> World {
     pointing(prompt, &reply, vec![(RECORDING, MediaType::Webm, video::fixtures::RECORDING_WEBM.to_vec())])
 }
 
-/// Each on a line of its own with no empty line between them, which Markdown reads as one paragraph.
+/// One per line, with no empty line between them, which Markdown reads as one paragraph.
 pub(super) fn pointed_on_lines() -> World {
     let reply = format!(
-        "Keeping the Mac awake is a setting of its own now, under the hub's settings. Off, then on:\n\n\
+        "Keeping the Mac awake is a setting now, under the hub's settings. Off, then on:\n\n\
          ![The setting off]({OFF})\n![The setting on]({ON})\n\nBoth screenshots are in `docs/screens/`."
     );
     let prompt = "Add a setting for keeping the Mac awake, and show me how it looks off and on.";
@@ -61,7 +61,7 @@ pub(super) fn pointed_on_lines() -> World {
 
 pub(super) fn pointed_among_words() -> World {
     let reply = format!(
-        "Keeping the Mac awake is a setting of its own now. Turned on, its row reads ![The setting on]({ON}) in the \
+        "Keeping the Mac awake is a setting now. Turned on, its row reads ![The setting on]({ON}) in the \
          hub's settings, and the screenshot is in `docs/screens/`."
     );
     let prompt = "Add a setting for keeping the Mac awake, and show me how its row looks.";

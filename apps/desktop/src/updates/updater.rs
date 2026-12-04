@@ -110,7 +110,7 @@ pub(super) fn keep_up_to_date(manager: UpdateManager, keeping: ToKeep, out_of_re
     let (look_now, asked) = flume::bounded(1);
     cx.set_global(Shown::default());
     cx.set_global(Updater { manager: manager.clone(), ready: None, look_now, keeping: keeping.clone() });
-    // A thread of its own, since a look blocks, a download can take minutes, and GPUI's background threads are the
+    // A separate thread, since a look blocks, a download can take minutes, and GPUI's background threads are the
     // ones the app's calls to its hub go through.
     let (looks, looked) = flume::unbounded();
     std::thread::spawn(move || keep_looking(&manager, &keeping, &asked, &looks, &out_of_reach));

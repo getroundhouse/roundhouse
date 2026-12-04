@@ -6,7 +6,7 @@ When an issue is filed and when it closes, and how it's written, labelled, sched
 
 An issue is work someone would choose to schedule, or a decision someone has to make, so the open issues are mostly what the product doesn't do yet rather than what a change could have finished. Something a change leaves undone ends in one of three ways, and filing is the last:
 
-- **Finish it,** in the same PR or one stacked on it. That's the default for whatever the change caused or made worse, such as a case it doesn't handle, a test it didn't write, or a doc it left wrong. It's also the default, in a PR of its own, for a fix nearby that takes under about an hour, such as a race seen while reading the code.
+- **Finish it,** in the same PR or one stacked on it. That's the default for whatever the change caused or made worse, such as a case it doesn't handle, a test it didn't write, or a doc it left wrong. It's also the default, in a separate PR, for a fix nearby that takes under about an hour, such as a race seen while reading the code.
 - **Drop it,** when it isn't worth the time it would take, such as a rename no reader would miss, or a race no test or person has made happen and that would cost little if it did. Say so under **Left open:** in the PR, with why, so the owner can disagree.
 - **File it,** when it's a feature someone using the product would notice is missing, a bug a person could hit that's too large to fix in this change, a decision only the owner can make, or work that waits on something outside the repo, such as a dependency's release, which is labelled `needs/upstream`. Work no user sees that's too large to do now is filed only when leaving it costs something specific, such as a test that fails at random or a workaround the next change in that code would copy, and dropped otherwise. Search the open issues first, and add to one that already covers it rather than filing another.
 
@@ -65,7 +65,7 @@ For example, an issue that opens:
 
 ## Labels and fields
 
-Labels answer five questions, each with a prefix of its own, so any common search is one filter: what kind of issue it is, which part of the system it's in, who has to move it next, which platform it's on, and what it's a concern for. A new label takes one of these prefixes, or the question it answers becomes a sixth.
+Labels answer five questions, each with its own prefix, so any common search is one filter: what kind of issue it is, which part of the system it's in, who has to move it next, which platform it's on, and what it's a concern for. A new label takes one of these prefixes, or the question it answers becomes a sixth.
 
 **Kind: exactly one.** It says how the issue closes. An issue with no kind hasn't been triaged.
 
@@ -78,7 +78,7 @@ Labels answer five questions, each with a prefix of its own, so any common searc
 | `kind/question` | Something not settled, whether a design or a decision | It's answered, and the outcome is in a doc |
 | `kind/plan` | An issue that breaks work into parts, or orders other issues | What it holds is closed |
 
-Something that could go wrong has no kind of its own, since "watched" has no end. In our code it's a bug, seen or predicted, and is fixed, filed or dropped as "When to file" says. Outside it, such as an agent's CLI or a limit of GitHub's, it's `needs/upstream` when there's something to ask for there, or a question when there are options to weigh. One that's accepted closes as not planned, with why, and gets a sentence where the code or a reference doc needs to know.
+Something that could go wrong has no kind, since "watched" has no end. In our code it's a bug, seen or predicted, and is fixed, filed or dropped as "When to file" says. Outside it, such as an agent's CLI or a limit of GitHub's, it's `needs/upstream` when there's something to ask for there, or a question when there are options to weigh. One that's accepted closes as not planned, with why, and gets a sentence where the code or a reference doc needs to know.
 
 **Area: one or more.** Areas follow the parts in `docs/reference/layout.md`, such as `area/hub` and `area/transcript`, and small or unbuilt parts share one, such as `area/mobile` for the iOS app and the relay. Each area's description on GitHub says what it covers. Four cover what isn't a part: `area/install` for building, installing and updating the app, `area/dev` for developing Roundhouse itself, `area/docs`, and `area/project` for the license, scope and overall plans. Nothing else becomes an area.
 

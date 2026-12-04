@@ -13,7 +13,7 @@ use super::FileDiff;
 /// Wide enough to write a sentence or two on one line, and no wider, so a long one still reads easily.
 const WIDTH: f32 = 720.;
 
-/// Less space goes below than above, as the buttons there carry space of their own, and the eye measures from their
+/// Less space goes below than above, as the buttons there carry their own space, and the eye measures from their
 /// labels.
 fn band(column: Div, cx: &App) -> AnyElement {
     let colors = look::colors(cx);

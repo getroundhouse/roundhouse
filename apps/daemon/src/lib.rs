@@ -1,4 +1,4 @@
-//! All of the daemon but `main`, so the tests run the same code from a `main` of their own,
+//! All of the daemon but `main`, so the tests run the same code from their own `main`,
 //! `tools/stand-ins/daemon-for-tests`, which gives it another [`Config`].
 
 mod config;

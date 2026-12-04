@@ -28,7 +28,7 @@ Click the `+` beside the project, or press `Cmd-N`. Say what to work on, and pre
 
 ![A task described in the new-workspace dialog, with a screenshot to go with it](../../spec/screens/new-workspace-written.png)
 
-Roundhouse makes a workspace for the task: a worktree and a branch of its own, with an agent already at work on your prompt.
+Roundhouse makes a workspace for the task: its own worktree and branch, with an agent already at work on your prompt.
 
 ## 4. Let it work
 

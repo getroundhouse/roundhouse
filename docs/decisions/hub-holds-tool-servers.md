@@ -1,4 +1,4 @@
-# The hub has tool servers of its own and holds their sign-ins, and agents reach them through the worker
+# The hub has its own tool servers and holds their sign-ins, and agents reach them through the worker
 
 **Status:** Decided. Partly [replaced](register-where-no-client-document.md).
 **First recorded:** 2026-11-24, in #2675.

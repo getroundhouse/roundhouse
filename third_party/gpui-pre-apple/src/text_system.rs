@@ -461,7 +461,7 @@ impl AppleTextSystemState {
 
             // Changed for Roundhouse: each letter is filled as its font has it, whatever its colour. macOS thickens the
             // letters it draws, and light ones most, unless it's told not to, and GPUI had it thicken each by how light
-            // it is, with a `glyph_dilation_for_color` of its own.
+            // it is, with its own `glyph_dilation_for_color`.
             cx.set_should_smooth_fonts(false);
             cx.set_gray_fill_color(0.0, 1.0);
             self.fonts[params.font_id.0]

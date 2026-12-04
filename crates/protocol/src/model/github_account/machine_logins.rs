@@ -25,7 +25,7 @@ pub enum SshLogin {
     Unknown,
 }
 
-/// `gh`'s alone: git can push through a credential helper of its own, or with an SSH key, which this doesn't find.
+/// `gh`'s alone: git can push through its own credential helper, or with an SSH key, which this doesn't find.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum GhLogin {

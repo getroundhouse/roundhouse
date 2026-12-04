@@ -9,8 +9,8 @@ pub fn copy_program(original: &Path, copy: &Path) -> io::Result<()> {
 }
 
 /// Makes `copy`, with every file as runnable as it was. A sealed bundle's copy is sealed, since a Mac's bundle keeps
-/// its seal in files of its own and in its program. Anything that's neither a file nor a folder, such as a link, fails
-/// it, since a copy without one wouldn't be the folder.
+/// its seal in its own files and in its program. Anything that's neither a file nor a folder, such as a link, fails it,
+/// since a copy without one wouldn't be the folder.
 pub fn copy_folder(original: &Path, copy: &Path) -> io::Result<()> {
     std::fs::create_dir(copy)?;
     for entry in std::fs::read_dir(original)? {

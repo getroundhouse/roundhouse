@@ -42,7 +42,7 @@ impl Ui<'_> {
         self.wait_saying("the chat to settle", settled, loading);
     }
 
-    /// Whether it's loaded or not. It has to be one of the agent's own events.
+    /// Whether it's loaded or not. It has to be an event the agent sent.
     pub(crate) fn row_of(&self, event: &SessionEvent) -> usize {
         let transcript = self.transcript().unwrap();
         let row = self.cx.read_entity(&transcript, |t, _| t.event_row(event));

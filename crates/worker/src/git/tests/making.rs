@@ -126,7 +126,7 @@ async fn what_git_can_t_make_is_refused_and_leaves_nothing_behind() {
     assert_eq!(made.branches(), "Elm\nalder/start\nmain", "nor a branch");
 }
 
-/// A path made meanwhile, even one with a `.git` of its own.
+/// A path made meanwhile, even one with its own `.git`.
 #[tokio::test]
 async fn a_branch_made_for_a_path_git_then_refuses_is_deleted() {
     let made = Made::repo();

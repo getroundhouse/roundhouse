@@ -29,7 +29,7 @@ async fn a_prompt_queued_for_an_idle_agent_is_sent_at_once_and_the_rest_in_order
     let events = chat.log();
     assert_eq!(sent_at(&events, "q0"), Some(straight_away));
     let ends = turn_ends(&events);
-    assert_eq!(ends.len(), 3, "each queued prompt is a turn of its own");
+    assert_eq!(ends.len(), 3, "each queued prompt is a separate turn");
     assert_eq!((sent_at(&events, "q1"), sent_at(&events, "q2")), (Some(first), Some(second)));
     assert!(ends[0] < first && first < ends[1] && ends[1] < second, "{ends:?}, {first}, {second}");
     assert!(chat.record().queued.is_empty());

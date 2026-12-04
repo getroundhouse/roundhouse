@@ -41,7 +41,7 @@ pub(in crate::hub) struct OwnRepository {
 
 /// A remote whose address isn't known is taken for the repository's own. An upstream of another name than the
 /// branch's is where it was taken from, as `git switch -c next origin/main` leaves it, not where it's pushed, since git
-/// pushes a branch to the branch of its own name, so it's pushed nowhere yet. *Unconfirmed.*
+/// pushes a branch to the branch of the same name, so it's pushed nowhere yet. *Unconfirmed.*
 pub(in crate::hub) fn wanted(branches: Option<&Branches>, repository: &PullRequestsIn) -> Wanted {
     let Some(branches) = branches else { return Wanted::NotKnown };
     let Some(branch) = branches.checked_out() else {

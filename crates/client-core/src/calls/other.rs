@@ -145,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn a_typed_tool_with_no_kind_of_its_own_is_read_as_any_other() {
+    fn a_typed_tool_with_no_kind_is_read_as_any_other() {
         let read = |call: &Call| {
             let ToolCall::Other(other) = ToolCall::read(Recorded::Typed(call)) else { panic!("read as another kind") };
             other

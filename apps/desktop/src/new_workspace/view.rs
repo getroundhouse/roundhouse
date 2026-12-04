@@ -14,7 +14,7 @@ use client_ui::model_picker;
 
 impl Render for NewWorkspaceDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // An edge of its own inside the dialog's, which shows only while files are dragged over it.
+        // A second edge inside the dialog's, which shows only while files are dragged over it.
         let target = v_flex().id("new-workspace").w_full().border(look::EDGE).border_color(transparent_black());
         let target = composing::place(target, self.planning(), look::Corner::Card, cx, Self::toggle_plan_mode);
         let target = attached::takes_drops(target, cx, |_, paths, cx| Self::attach_paths(paths, cx))

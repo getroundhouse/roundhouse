@@ -55,7 +55,7 @@ fn an_ended_wait_is_a_completed_task_whose_result_says_how_and_where_the_pull_re
     );
 }
 
-/// The agent hears what the task says in a turn of its own, so it says who called it off, and whether to wait again.
+/// The agent hears what the task says in a new turn, so it says who called it off, and whether to wait again.
 #[test]
 fn a_wait_called_off_is_a_cancelled_task_with_no_result_that_says_who_called_it_off() {
     let said = |how| {

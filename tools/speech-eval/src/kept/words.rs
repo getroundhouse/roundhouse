@@ -51,7 +51,7 @@ pub(crate) struct Chats {
 }
 
 impl Chats {
-    /// Copied into a folder of its own in `beside` until this is dropped.
+    /// Copied into a new folder in `beside` until this is dropped.
     pub(crate) fn open(hub: &Path, beside: &Path) -> anyhow::Result<Self> {
         std::fs::create_dir_all(beside).with_context(|| format!("couldn't make {}", beside.display()))?;
         let dir = TempDir::new_in(beside)?;

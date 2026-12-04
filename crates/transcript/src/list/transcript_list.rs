@@ -170,7 +170,7 @@ impl TranscriptList {
 
     /// `in_view` is less than where it shows the rows where something lies over it, such as Find's bar. `room_under` is
     /// what's left between the list and what's under it, such as the composer, which the button back to the latest row
-    /// counts as part of its own room.
+    /// counts as part of the room it needs.
     pub(crate) fn render(
         &self,
         id: ElementId,

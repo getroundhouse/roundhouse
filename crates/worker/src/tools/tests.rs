@@ -74,7 +74,7 @@ async fn a_port_another_program_listens_on_is_left_to_it() {
 
 /// A listener on a port below the range the system gives out, from 49152 on a Mac and 32768 on Linux, so no other
 /// test's connection can be given it while it's closing.
-fn listener_of_its_own() -> TcpListener {
+fn listener_below_the_ports_given_out() -> TcpListener {
     let start = u16::try_from(uuid::Uuid::new_v4().as_u128() % 10_000).unwrap();
     (0..10_000)
         .map(|i| 20_000 + (start + i) % 10_000)
@@ -90,7 +90,7 @@ fn binds_without_reuse(port: u16) -> bool {
 
 #[tokio::test]
 async fn a_port_whose_connections_are_still_closing_is_had_again() {
-    let listener = listener_of_its_own();
+    let listener = listener_below_the_ports_given_out();
     let port = listener.local_addr().unwrap().port();
     let client = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
     let (server, _) = listener.accept().await.unwrap();

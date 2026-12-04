@@ -154,7 +154,7 @@ fn right_end(
         h_flex().gap(look::Space::XSmall).children(lines).when(drafted, |d| d.child(pencil)).children(clock);
     let before = if shows || waiting.is_some() { MARK_GAP.size() } else { MARK_GAP.size() * came };
     let end = h_flex().flex_none().pl(before).child(icons_drawn);
-    // Text has no padding of its own to keep it off the pencil, as the button has.
+    // Text has no padding to keep it off the pencil, as the button has.
     let end = if let Some(waiting) = waiting {
         let doing = doing(format!("doing-{}", workspace.id), waiting, &line_text.detail, cx);
         end.child(div().when(drafted, |d| d.pl(MARK_GAP)).child(doing))

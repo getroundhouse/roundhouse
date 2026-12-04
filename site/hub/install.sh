@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs a hub on a machine of its own, a Mac or a Linux machine, as a service that starts at boot. It downloads the
+# Installs a hub on a Mac or a Linux machine as a service that starts at boot. It downloads the
 # newest release's hub for this machine, checks that Roundhouse released it, and runs its `roundhouse hub install`,
 # which takes an administrator, so `sudo` may ask for a password. What's typed after `sh -s --` goes to `hub install`.
 # It asks nothing itself, so a script can run it with nobody at a terminal: as root, naming who the hub runs as, or as

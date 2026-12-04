@@ -15,7 +15,7 @@ pub(crate) enum GithubLogin {
     SignIn(SignedIn),
     /// An installation's token, as the hub made it from its app's key.
     Installation(InstallationToken),
-    /// An app of your own's key, which is no account's login.
+    /// A GitHub App's key, which is no account's login.
     App(GithubAppKey),
     /// Holds no secret: the hub reads the token from `gh` as it checks its logins, and keeps it only in memory.
     Gh { user: GithubUserId },

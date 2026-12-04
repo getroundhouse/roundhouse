@@ -308,7 +308,7 @@ fn several_background_tasks_of_a_kind_share_a_line_that_opens_to_theirs(cx: &mut
     let shown = |ui: &mut Ui<'_>, lines: &[SharedString]| lines.iter().filter(|line| ui.has((*line).clone())).count();
 
     ui.wait("their one line", |ui| ui.shows_label(SEVERAL, "5 commands"));
-    assert_eq!(shown(&mut ui, &lines), 0, "closed, none has a line of its own");
+    assert_eq!(shown(&mut ui, &lines), 0, "closed, none has its own line");
     ui.wait("the turn's end", |ui| ui.events().iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. })));
 
     let pointer = ui.bounds(SEVERAL).center();

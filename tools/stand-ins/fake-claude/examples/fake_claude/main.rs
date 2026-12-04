@@ -50,7 +50,7 @@
 //!   mcp:TOOL JSON   Call TOOL on the worker's MCP server, which `--mcp-config` names.
 //!   mcp:SERVER/TOOL JSON  Same, on another server the file names.
 //!
-//! `/compact` is no script: it compacts in a turn of its own. What a test reads back is kept in `$FAKE_CLAUDE_STATE`:
+//! `/compact` is no script: the turn only compacts. What a test reads back is kept in `$FAKE_CLAUDE_STATE`:
 //! `last-args`, `last-mcp-config`, `last-system-prompt`, `last-subagent-system-prompt`, `read-prompts`, and each
 //! conversation, which `--resume` needs and `--session-id` mustn't find.
 

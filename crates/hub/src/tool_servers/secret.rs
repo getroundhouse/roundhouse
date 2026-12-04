@@ -93,7 +93,7 @@ pub(super) fn read_key(given: &ToolServerKey) -> Result<ToolServerKey, ApiError>
 }
 
 /// Refuses a way for a tool server to know who you are that this hub doesn't know, as an invalid request rather than
-/// `Unsupported`, which says the hub has no tool servers of its own at all.
+/// `Unsupported`, which says the hub has no tool servers at all.
 pub(super) fn unknown_way() -> ApiError {
     refused("this hub doesn't know that way for an MCP server to know who you are")
 }

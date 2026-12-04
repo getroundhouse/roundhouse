@@ -13,8 +13,8 @@ use super::{Store, StoreError};
 /// Any other build is another binary, so it can't read what one with other migrations kept, and when one of this
 /// build's migrations fails, so does every test that would copy it.
 ///
-/// Every copy has the hub ID a migration chose at random for this one, so a test of what that migration gives opens a
-/// store of its own with [`Store::open`].
+/// Every copy has the hub ID a migration chose at random for this one, so a test of what that migration gives opens its
+/// own store with [`Store::open`].
 static MIGRATED: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let kept = process::testing::kept("migrated.db", |path| migrate(path).map_err(std::io::Error::other));
     if let Some(bytes) = kept.and_then(|path| fs::read(path).ok()) {

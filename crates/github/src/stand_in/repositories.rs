@@ -40,7 +40,7 @@ impl Repositories {
     }
 
     /// Serves repository `id` from `url` in place of its address on github.com, for a test that has a machine clone
-    /// from a repository of its own, such as a `file://` one.
+    /// from a repository the test made, such as a `file://` one.
     pub fn serve_at(&self, id: &str, url: &str) {
         self.0.lock().served_at.insert(id.to_string(), url.to_string());
     }

@@ -67,7 +67,7 @@ fn credential(url: &str) -> Option<Range<usize>> {
     let (scheme, rest) = url.split_once("://")?;
     let start = scheme.len() + "://".len();
     let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
-    // The last, since a password may hold an `@` of its own.
+    // The last, since a password may hold an `@` too.
     let at = start + authority.rfind('@')?;
     let ssh = ["ssh", "git+ssh", "ssh+git"].iter().any(|ssh| scheme.eq_ignore_ascii_case(ssh));
     if ssh {

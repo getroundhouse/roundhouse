@@ -24,7 +24,7 @@ impl std::fmt::Display for NotReadBack {
 }
 
 impl Connection {
-    /// Blocks on reads that can be large, so it belongs on a thread of its own. Quitting doesn't wait for it, since the
+    /// Blocks on reads that can be large, so it belongs on a background thread. Quitting doesn't wait for it, since the
     /// hub keeps the files anyway.
     pub(crate) fn read_back(&self, kept_for: &FilesFor, files: Vec<Attachment>) -> ReadBack {
         let read = files.into_iter().map(|file| {

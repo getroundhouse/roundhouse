@@ -1,6 +1,6 @@
 //! Stands in for the adapter of a provider other than the local one, which a test can't otherwise get, serving the
 //! local provider over the provider protocol. It writes what it made and started to files, since the local provider
-//! has no tools of its own to show either in.
+//! has no tools to show either in.
 
 #![expect(clippy::unwrap_used, reason = "a test program, so failing loudly is what it should do")]
 

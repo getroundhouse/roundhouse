@@ -11,8 +11,8 @@ pub(super) const VERSION: &str = "2025-06-18";
 
 const INSTRUCTIONS: &str = "Roundhouse's tools, for the pull request of the branch checked out in this workspace, for \
     the comments the person has left on this workspace's diff, and for proposing a decision too large for a question, \
-    which the person answers in a tab of its own. For anything about the pull request, look among these before you \
-    use `gh` or write a loop of your own.";
+    which the person answers in a separate tab. For anything about the pull request, look among these before you \
+    use `gh` or write your own loop.";
 
 pub(super) async fn request(
     asks: &Asks,

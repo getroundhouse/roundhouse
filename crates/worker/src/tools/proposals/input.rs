@@ -6,7 +6,7 @@ use protocol::model::{
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-/// What's unknown at the top is ignored, as the other tools ignore it, since a CLI can add arguments of its own to
+/// What's unknown at the top is ignored, as the other tools ignore it, since a CLI can add arguments to
 /// every tool, as `agy` adds `toolSummary`. Inside a question or an option, it's the agent's mistake, and refused.
 #[derive(Deserialize)]
 struct Written {

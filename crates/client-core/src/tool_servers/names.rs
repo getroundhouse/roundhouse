@@ -18,7 +18,7 @@ impl ToolServerNames {
             let theirs = said.hubs.as_ref().and_then(|id| servers.iter().find(|server| server.id == *id));
             match theirs {
                 Some(server) => names.insert(said.name.clone(), server.name.clone()),
-                // One of the CLI's own, or one the hub has since removed, which shows as the agent calls it.
+                // One set up in the CLI, or one the hub has since removed, which shows as the agent calls it.
                 None => names.remove(&said.name),
             };
         }

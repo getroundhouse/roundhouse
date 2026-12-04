@@ -77,7 +77,7 @@ pub(crate) const FILES: &[&str] = &[
 
 pub(crate) const FOLDERS: &[&str] = &[".context", "target"];
 
-/// `.context` holds only a folder, which keeps a row of its own once it's read.
+/// `.context` holds only a folder, which keeps its own row once it's read.
 pub(crate) const IN_FOLDERS: &[(&str, &[&str], &[&str])] = &[
     (".context", &[], &[".context/gallery"]),
     (".context/gallery", &[".context/gallery/changes.png"], &[]),

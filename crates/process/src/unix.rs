@@ -165,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn a_detached_process_leads_a_session_of_its_own() {
+    fn a_detached_process_leads_a_new_session() {
         let mut command = Command::new("sleep");
         command.arg("30");
         detach(&mut command);

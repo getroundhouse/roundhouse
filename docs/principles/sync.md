@@ -4,7 +4,7 @@ These rules keep a client's copy of a hub's state correct through lag, reconnect
 
 ## Every kind
 
-- **For events, records and observations, a client decides which copy is newer item by item, so the order copies arrive in doesn't matter.** A client drops a duplicate or an older copy by its `seq` or revision. So it doesn't depend on how a list and a feed notice interleave. A list is read in one transaction and carries the revision it was read at, so a record missing from the list is gone, unless the client holds a newer copy from the feed. Removing a record is a change with a revision of its own.
+- **For events, records and observations, a client decides which copy is newer item by item, so the order copies arrive in doesn't matter.** A client drops a duplicate or an older copy by its `seq` or revision. So it doesn't depend on how a list and a feed notice interleave. A list is read in one transaction and carries the revision it was read at, so a record missing from the list is gone, unless the client holds a newer copy from the feed. Removing a record is a change with a new revision.
 
 ## IDs
 
@@ -29,7 +29,7 @@ These rules keep a client's copy of a hub's state correct through lag, reconnect
   | Subscription | A client | A connection |
   | Account | The agent's adapter, from the login, the same in every build. The hub, for a login it holds that doesn't say whose it is | An agent's kind. Each ID starts with the kind's name |
   | GitHub user | GitHub: a number that never changes, and a username that can. The hub tells users apart by the number | GitHub |
-  | App of your own, installation | GitHub: a number each. The hub keys an app's record by its number, and an installation's account by the app and the user or organization it's on | GitHub |
+  | GitHub App, installation | GitHub: a number each. The hub keys an app's record by its number, and an installation's account by the app and the user or organization it's on | GitHub |
 
 - **An item keeps one identity through every state it passes through.** A prompt is its `client_msg_id`, from pending to recorded. A block of the agent's output is its message ID and index, from its first delta to the event that records it. Anything with no identity before it's recorded is its `seq` and its position in that event. The transcript builds element IDs from these in one function, so nothing on screen resets when a prompt is recorded or a block finishes.
 

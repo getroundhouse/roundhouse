@@ -75,7 +75,7 @@ fn a_failure_is_the_kind_the_cli_says_and_one_it_doesnt_name_is_unknown() {
 }
 
 #[test]
-fn what_the_cli_wrote_itself_without_an_error_is_a_note_of_its_own_and_not_the_agents_words() {
+fn what_the_cli_wrote_itself_without_an_error_is_a_notice_and_not_the_agents_words() {
     let line = written_by_the_cli("Auto-compact window set to 500k tokens", &json!({}));
 
     let note = EventBody::Notice {

@@ -1,4 +1,5 @@
-//! An event's row is the log's to say, since a log of the agent's own events or one subagent's holds only some `seq`s.
+//! An event's row is the log's to say, since a log of only the agent's events, or only one subagent's, holds only
+//! some `seq`s.
 
 use client_core::session_log::{Row, SessionLog};
 use protocol::capability::approvals::ApprovalMode;

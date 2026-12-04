@@ -63,7 +63,7 @@ ids!(
     MessageId,
     ToolUseId,
     TaskId,
-    /// The ID its agent gives it, such as Claude's `agent_id`. One recorded before subagents had IDs of their own is
+    /// The ID its agent gives it, such as Claude's `agent_id`. One recorded before subagents had their own IDs is
     /// named by the call that started it, as [`SubagentId::of_call`] names it.
     SubagentId,
     /// The MCP task its agent follows the wait by has the same ID.
@@ -103,7 +103,7 @@ ids!(
 );
 
 impl SubagentId {
-    /// Named by the call that started it, as one recorded before subagents had IDs of their own is.
+    /// Named by the call that started it, as one recorded before subagents had their own IDs is.
     pub fn of_call(call: &ToolUseId) -> Self {
         Self(call.as_str().to_owned())
     }

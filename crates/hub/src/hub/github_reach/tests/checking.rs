@@ -215,7 +215,7 @@ async fn the_hub_checks_with_the_default_its_logins_work_out() {
     assert_eq!(reach.reach(), Reach::Pushes { repository: CLI, username: "ada".into() });
 }
 
-/// An app of your own's installation on adalabs, which making the app makes the default, is refused `cli/cli`, which
+/// A GitHub App's installation on adalabs, which making the app makes the default, is refused `cli/cli`, which
 /// isn't adalabs's, and the record names its bot, and where its app is installed, not the `x-access-token` git gives.
 #[tokio::test]
 async fn an_installation_the_default_refused_a_repository_is_named_as_its_bot() {

@@ -47,7 +47,7 @@ canvas:
         803ddcc2d36b1572 al(v,g(8:$spacing.sm)) p(0,122.5) s(fill,hug:71.5) ext(888,) f[] "Steps, and lengths that are not"
           b75896483495d96a al(v,g(4:$spacing.xs)) p(0,0) s(fill,hug:71.5) ext(888,) f[] "Head"
             a43986aa43cab817 t("Steps, and lengths that are not",SF Pro Text,14,m,align(l),lh(1.6071),ls(-0.1498px)) p(0,0) s(fill,hug:22.5) ext(888,) f[(72576719da18e9d7,tok(color.text,#EEE6E1))] $typography.Emphasis "Heading"
-            54052f326681767f t("Space is six steps of a 4px grid, named XSmall to XXLarge, and written xs to 2xl here. A length set for something else, such as a chip's inside, is a token of its own, named for what it's for.",SF Pro Text,14,r,align(l),lh(1.6071),ls(-0.1498px)) p(0,26.5) s(fill,hug:45) ext(888,) f[(790ccd5e2c980e8d,tok(color.text.muted,#B8B1AC))] $typography.Body "Purpose"
+            54052f326681767f t("Space is six steps of a 4px grid, named XSmall to XXLarge, and written xs to 2xl here. A length set for something else, such as a chip's inside, is another token, named for what it's for.",SF Pro Text,14,r,align(l),lh(1.6071),ls(-0.1498px)) p(0,26.5) s(fill,hug:45) ext(888,) f[(790ccd5e2c980e8d,tok(color.text.muted,#B8B1AC))] $typography.Body "Purpose"
         d2c8559978294691 al(v,g(8:$spacing.sm)) p(0,206) s(fill,hug:71.5) ext(888,) f[] "A stroke takes no room here"
           4fe5de7457d9d783 al(v,g(4:$spacing.xs)) p(0,0) s(fill,hug:71.5) ext(888,) f[] "Head"
             1be0e52d1ef7dcfb t("A stroke takes no room here",SF Pro Text,14,m,align(l),lh(1.6071),ls(-0.1498px)) p(0,0) s(fill,hug:22.5) ext(888,) f[(3d5b46ec71d0d20d,tok(color.text,#EEE6E1))] $typography.Emphasis "Heading"

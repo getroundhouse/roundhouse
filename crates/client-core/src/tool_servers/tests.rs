@@ -233,7 +233,7 @@ fn a_chat_whose_agent_hasnt_said_has_the_hubs_with_nothing_said_of_them() {
 #[test]
 fn each_state_is_said_in_a_few_words_and_only_whats_in_the_way_is_a_problem() {
     let to_sign_in_to = |sign_in| Stands::NeedsSignIn { server: "t-1".into(), wanted: SignInFor::Use, sign_in };
-    let of = |state, tools| Stands::of_its_own(&ToolServerState { tools, ..said("own", None, state) });
+    let of = |state, tools| Stands::of_the_clis(&ToolServerState { tools, ..said("own", None, state) });
     let cases = [
         (of(ServerState::Connected, Some(1)), Some("1 tool"), Tone::Plain),
         (of(ServerState::Connected, Some(0)), Some("0 tools"), Tone::Plain),

@@ -89,7 +89,7 @@ fn a_level_a_newer_hub_wrote_keeps_its_id() {
 }
 
 #[test]
-fn a_session_nothing_has_been_sent_in_is_deleted_with_a_revision_of_its_own() {
+fn a_session_nothing_has_been_sent_in_is_deleted_with_a_new_revision() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let before = store.get_session(&"s".into()).unwrap().session;

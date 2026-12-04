@@ -43,7 +43,7 @@ async fn reported(h: &mut Harness) -> Vec<ToolServerState> {
     }
 }
 
-/// Whole each time, and again as each of the agent's turns starts. What a subagent's thread says of its own is left out.
+/// Whole each time, and again as each of the agent's turns starts. What a subagent's thread says is left out.
 #[tokio::test]
 async fn the_agents_servers_are_reported_as_codex_says_them_and_with_what_it_answers() {
     let child = json!({"type":"subAgentActivity","id":"call","kind":"started","agentThreadId":"child",

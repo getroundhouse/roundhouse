@@ -1,6 +1,6 @@
-//! A reply is one of the agent's own messages with text, recorded in the mode, which the hub settles as not read out
-//! if the device never says how it ended. Each text block goes to the voice as it streams, so the voice starts on the
-//! first phrase.
+//! A reply is a message with text from the agent, not a subagent, recorded in the mode, which the hub settles as not
+//! read out if the device never says how it ended. Each text block goes to the voice as it streams, so the voice starts
+//! on the first phrase.
 
 use std::collections::{HashMap, HashSet};
 

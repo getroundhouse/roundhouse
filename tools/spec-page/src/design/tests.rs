@@ -106,7 +106,7 @@ fn the_headings_are_listed_each_under_the_one_above_with_how_many_names_each_has
 }
 
 #[test]
-fn the_components_follow_the_foundations_under_a_heading_of_their_own_with_their_rules_shown() {
+fn the_components_follow_the_foundations_under_their_own_heading_with_their_rules_shown() {
     let page = draw(&foundations(SPACES, &[]), &components()).into_string();
 
     let (foundations, components) = page.split_once("<section class=\"half\" id=\"components\">").unwrap();

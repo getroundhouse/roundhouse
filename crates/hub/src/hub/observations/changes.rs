@@ -167,7 +167,7 @@ impl Hub {
                 name: "observation.app_unforgotten",
                 app = %id,
                 error = e.message,
-                "Couldn't forget the observations of an app of your own that's gone"
+                "Couldn't forget the observations of a GitHub App that's gone"
             );
         }
     }

@@ -204,7 +204,7 @@ mod tests {
             Some(Heard::TalkedOver(place(2, 5))),
             "the turn's line says how its last was heard"
         );
-        assert_eq!(around(7).heard, None, "a turn that ended on no reply of its own says nothing");
+        assert_eq!(around(7).heard, None, "a turn that ended on no reply says nothing");
         assert_eq!(unheard(4), [None, Some(5)], "blocks numbered from where the deltas numbered the first");
         assert_eq!(unheard(2), [Some(0)], "one never read out is dimmed whole");
         assert_eq!(unheard(3), [None], "a subagent's words aren't read out");

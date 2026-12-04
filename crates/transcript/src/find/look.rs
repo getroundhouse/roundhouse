@@ -14,7 +14,7 @@ use crate::item_key::ItemKey;
 use crate::reveal::Reveal;
 use crate::texts::Leaf;
 
-/// Ordered as declared, which orders the texts a call draws of its own on either side of what it nests, in
+/// Ordered as declared, which orders the texts a call draws itself on either side of what it nests, in
 /// `crate::texts`, so those are declared in the order it draws them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Part {
@@ -63,7 +63,7 @@ impl Part {
         nth(u32::try_from(index).unwrap_or(u32::MAX))
     }
 
-    /// Where it's drawn in a part with an ID of its own, so it keeps its place when it scrolls.
+    /// Where it's drawn in a part with its own ID, so it keeps its place when it scrolls.
     pub(crate) fn element(self, key: &ItemKey) -> ElementId {
         key.element(&self.name())
     }

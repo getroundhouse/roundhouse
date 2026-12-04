@@ -72,7 +72,7 @@ impl Reader<'_> {
                 self.tool(id, Call::Sleep(Sleep { duration_ms }), output, Status::Completed, completed, raw).await;
             }
             Item::WebSearch(searched) => self.searched(searched, completed, raw).await,
-            // A subagent's says nothing of the agent's own context, so it's kept as it is.
+            // A subagent's says nothing of the agent's context, so it's kept as it is.
             Item::ContextCompaction { started_at_ms, completed_at_ms } if self.scope.parent.is_none() => {
                 let took_ms = completed_at_ms.zip(started_at_ms).map(|(ended, began)| ended.saturating_sub(began));
                 self.compacted(completed, took_ms, raw).await;

@@ -1,4 +1,4 @@
-//! Each of [`pause`] and [`play_again`] waits on another process, so `dictation` calls them on a thread of its own.
+//! Each of [`pause`] and [`play_again`] waits on another process, so `dictation` calls them on another thread.
 //!
 //! A Mac pauses its Now Playing app through `MediaRemote`, a private framework that answers only Apple's own programs.
 //! `/usr/bin/perl` is one of them, and loads a library it's given, so [`pause`] starts perl with this crate as a

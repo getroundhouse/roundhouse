@@ -31,7 +31,7 @@ impl Snapshot {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkerBuild<'a> {
-    /// Not known, as while no worker is connected, or one of the hub's own build is, which the hub doesn't say.
+    /// Not known, as while no worker is connected, or one of the hub's build is, which the hub doesn't say.
     NotKnown,
     /// The build its worker named, which the hub moves the workspace off once nothing in it is at work.
     Other(&'a str),

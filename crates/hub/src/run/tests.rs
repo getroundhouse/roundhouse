@@ -108,7 +108,7 @@ async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() 
     let path = dir.path().join("hub.lock");
     let file = std::fs::File::create(&path).unwrap();
     file.try_lock().unwrap();
-    // A store of its own, which letting go stops writing, so the hub's own is there for the next.
+    // Another store, which letting go stops writing, so the hub's store is there for the next.
     let elsewhere = tempfile::tempdir().unwrap();
     let lock = HubLock { store: Arc::new(store_with_session(elsewhere.path())), _lock: file };
     let holder = Connection::open(dir.path().join("github-cache.db")).unwrap();

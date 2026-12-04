@@ -31,8 +31,8 @@ async fn one_call(server: TcpListener) -> String {
     asked
 }
 
-/// What the agent's CLI says of its servers as its first turn starts: that it has the one it was given, and one of its
-/// own.
+/// What the agent's CLI says of its servers as its first turn starts: that it has the one it was given, and one from
+/// its own settings.
 const SAYS_ITS_SERVERS: &str = r#"printf '%s\n' '{"type":"system","subtype":"init","session_id":"a","mcp_servers":[{"name":"linear","status":"connected"},{"name":"docs","status":"failed"}]}'"#;
 
 /// The set holds for an agent whose start was sent right behind it, and the worker keeps what it was set in no file.

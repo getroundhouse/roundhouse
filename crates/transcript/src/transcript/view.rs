@@ -231,7 +231,7 @@ impl Transcript {
         let (log, changes) = self.session.catch_up();
         self.log = log;
         let errors = self.session.take_errors();
-        // What's asked opens and closes with an event, a row of its own rather than the tail, or is fetched alone.
+        // What's asked opens and closes with an event, its own row rather than the tail, or is fetched alone.
         let events = self.log.row_count();
         let events_changed = changes.rows.as_ref().is_some_and(|changed| changed.start < events);
         let (rows, loaded) = rows_and_loaded(&self.log);
@@ -239,7 +239,7 @@ impl Transcript {
         self.follow_retry();
         self.texts.let_go(&self.log, self.selection.held().as_ref());
         if let Some(changed) = changes.rows {
-            // A failure of the agent's own changes how rows around it are drawn.
+            // The agent's own failure, unlike a subagent's, changes how rows around it are drawn.
             let redrawn = crate::rows::redrawn_with(&self.log, changed);
             self.list.out_of_date(redrawn.clone());
             self.find_in_changes(redrawn, cx);

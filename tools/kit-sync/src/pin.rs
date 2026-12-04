@@ -14,7 +14,7 @@ const RELEASE: &str = "v0.12.0";
 const COMMIT: &str = "7fa360ad951364126c9d76b4842e2765b054c19f";
 
 /// What the kept crates' code reads from elsewhere in the repository is kept too, since [`sync`] refuses to leave it
-/// out. What's left out of them each reads a font from upstream's other crates, under a license of its own.
+/// out. What's left out of them each reads a font from upstream's other crates, under the SIL Open Font License.
 ///
 /// [`sync`]: crate::sync
 const KEPT: &[&str] = &[

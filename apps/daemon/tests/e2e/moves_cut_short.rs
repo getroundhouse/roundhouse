@@ -26,7 +26,7 @@ fn workspace_with_a_held_archive(stack: &Stack, client: &Connection) -> (Workspa
     (made, started, go)
 }
 
-/// Asks the hub to archive `id` on a thread of its own, since the hub goes before it answers. Returns once the archive
+/// Asks the hub to archive `id` on a separate thread, since the hub goes before it answers. Returns once the archive
 /// script has started.
 fn archive_until_the_script_runs(stack: &Stack, id: &WorkspaceId, started: &Path) {
     let (asking, archived) = (stack.client(), id.clone());

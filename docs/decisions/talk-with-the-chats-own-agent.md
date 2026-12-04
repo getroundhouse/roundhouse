@@ -10,6 +10,6 @@ The conversation needs the judgement of the agent's model, such as Opus, and the
 ## Chosen over
 
 - **A small, fast model holding the conversation and passing work to the agent.** It answers sooner, but the person talks with a weaker model, and the agent hears the conversation second-hand.
-- **A conversation of its own, forked from the chat.** A fork starts answering quickly and doesn't disturb the chat it came from. But what's settled in the fork doesn't reach the agent doing the work, and the person has two agents to keep track of.
+- **A second conversation, forked from the chat.** A fork starts answering quickly and doesn't disturb the chat it came from. But what's settled in the fork doesn't reach the agent doing the work, and the person has two agents to keep track of.
 - **A conversational agent beside the chat, coordinating with it,** as some products pair a model that talks with one that works. That's two agents again, with a protocol between them, where an agent that hands out the work while it talks is one.
 - **Silence while the agent is busy.** A spoken conversation that goes quiet for several seconds feels broken, and the agent is often busy for longer than that.

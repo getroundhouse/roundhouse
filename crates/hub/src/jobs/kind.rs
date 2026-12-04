@@ -19,7 +19,7 @@ pub(super) enum AskedAgain {
 }
 
 impl JobKind {
-    #[expect(clippy::match_same_arms, reason = "each kind's number has a reason of its own, which two can come to")]
+    #[expect(clippy::match_same_arms, reason = "each kind's number has its own reason, which two can come to")]
     pub(super) fn at_once(self) -> usize {
         match self {
             // One for each token, of which a hub has a few, and each reads every workspace due as it together, so a
@@ -37,7 +37,7 @@ impl JobKind {
         }
     }
 
-    #[expect(clippy::match_same_arms, reason = "each kind's answer has a reason of its own, which two can come to")]
+    #[expect(clippy::match_same_arms, reason = "each kind's answer has its own reason, which two can come to")]
     pub(super) fn asked_again(self) -> AskedAgain {
         match self {
             // Whatever decides what's due passes over a token whose read is running, and lists again what's due as

@@ -1,4 +1,4 @@
-//! Each recording is kept in a folder of its own under `recordings/` in the data directory, as `kept-recordings` has
+//! Each recording has a folder under `recordings/` in the data directory, as `kept-recordings` has
 //! its form. It's this Mac's alone: nothing here goes to a hub or is sent.
 
 mod files;

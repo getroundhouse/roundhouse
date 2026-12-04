@@ -20,7 +20,7 @@ impl Hub {
         self.tell_watching(id, told).await;
     }
 
-    /// Tells the workspace's worker whether to watch its changes, on a task of its own, unless a telling is waiting for
+    /// Tells the workspace's worker whether to watch its changes, on a spawned task, unless a telling is waiting for
     /// its turn already.
     pub(crate) fn changes_watching_soon(self: &Arc<Self>, id: &WorkspaceId) {
         // Spawning panics outside a runtime, and nothing stops a following being dropped outside one.

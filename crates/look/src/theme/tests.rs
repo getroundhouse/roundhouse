@@ -7,8 +7,7 @@ use super::{Colors, UNDER_POINTER, config, hex, kit_colors};
 use crate::colors::colors;
 use crate::shape::Corner;
 
-/// A key the kit doesn't know, or a value it can't read, would be passed over for one of its own when the theme is
-/// applied.
+/// A key the kit doesn't know, or a value it can't read, would leave the kit's default when the theme is applied.
 #[test]
 fn the_kit_reads_every_colour_its_given_as_its_given() {
     let colors = Colors::dark();

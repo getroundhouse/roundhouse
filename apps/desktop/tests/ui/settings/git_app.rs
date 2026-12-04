@@ -115,8 +115,8 @@ fn an_app_is_made_on_github_and_connected_as_the_window_comes_back_once_its_inst
 
     ui.wait("the install step", |ui| ui.has("git-install"));
     assert_eq!(ui.view().records().github_apps().len(), 1);
-    // The hub tells of the app as it's made, then asks GitHub for its bot, so the bot's name comes in a change of its
-    // own, and can reach the app after the install step shows.
+    // The hub tells of the app as it's made, then asks GitHub for its bot, so the bot's name comes in a later
+    // change, and can reach the app after the install step shows.
     let named = "Agents act as its bot, ada-roundhouse[bot], rather than as you. Only the hub holds its key.";
     ui.wait("the bot's name", |ui| says(ui) == named);
     assert_eq!(steps(&mut ui)[1], "Done: Made ada-roundhouse on GitHub");
@@ -135,11 +135,11 @@ fn an_app_is_made_on_github_and_connected_as_the_window_comes_back_once_its_inst
         ui.view().records().github_username(&account).to_string() == "ada-roundhouse[bot]"
     });
     assert_eq!(account.held_login.map(|held| held.how), Some(GithubLoginKind::App));
-    // Which account is the default is on the hub's settings, a record of their own, which reaches the app apart from
-    // the account's, so it's waited for rather than read as soon as the account is there.
+    // Which account is the default is on the hub's settings record, which reaches the app apart from the
+    // account's, so it's waited for rather than read as soon as the account is there.
     ui.wait("the first account to be the default", |ui| default(ui) == Some(account.id.clone()));
     // Where it's installed is GitHub's to say, which the hub keeps apart from the account's record, so its name comes
-    // in a change of its own, after the account's, as the bot's name comes after the app's.
+    // in another change, after the account's, as the bot's name comes after the app's.
     let installed = "ada-roundhouse[bot] is installed on adalabs. It's the default, so agents push as it wherever Roundhouse sets up GitHub.";
     ui.wait("where it's installed", |ui| says(ui) == installed);
     assert_eq!(steps(&mut ui)[2], "Done: Installed on adalabs");
@@ -204,7 +204,7 @@ fn a_code_github_no_longer_takes_says_why_and_starting_again_makes_the_app(cx: &
 
     ui.wait("the first step", |ui| ui.on("git-make-on-github"));
     let again = on_github(&mut ui);
-    assert_ne!(again, first, "a new listener, with a state of its own");
+    assert_ne!(again, first, "a new listener, with a different state");
     come_back(&again, CODE);
     ui.wait("the install step", |ui| ui.has("git-install"));
     assert_eq!(ui.view().records().github_apps().len(), 1);

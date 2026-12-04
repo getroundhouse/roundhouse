@@ -16,8 +16,8 @@ impl RunCapabilities {
     }
 }
 
-/// The hub serves one for each kind it runs, so a client offers what the agent takes rather than holding a list of its
-/// own.
+/// The hub serves one for each kind it runs, so a client offers what the agent takes rather than holding its own
+/// list.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentDescription {
     pub kind: AgentKind,

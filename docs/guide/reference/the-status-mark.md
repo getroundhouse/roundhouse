@@ -53,7 +53,7 @@ A reply you haven't read isn't on the mark, and neither is an agent waiting on y
 
 ## In the chat
 
-Work in the background has a sign of its own, not a mark, where a chat ends:
+Work in the background shows a sign, not a mark, where a chat ends:
 
 - **A ring of dots** for a command or a monitor. Its light goes round while a command runs, and holds still for a monitor, which does nothing until what it's watching for happens.
 - **A robot** for a subagent, with a light sweeping across it while it works.

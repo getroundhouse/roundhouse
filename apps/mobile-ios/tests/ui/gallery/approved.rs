@@ -36,7 +36,7 @@ fn every_phone_screen_looks_as_approved() {
 
 /// Each name is an image, so two screens with one would share it, and the second would only ever redraw the first.
 #[test]
-fn every_phone_screen_has_a_name_of_its_own() {
+fn every_phone_screen_has_a_different_name() {
     let mut seen = std::collections::HashSet::new();
     let twice: Vec<String> = names()
         .filter(|name| !seen.insert(*name))

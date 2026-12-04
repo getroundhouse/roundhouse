@@ -1,6 +1,6 @@
 //! The one-off call that titles a prompt. It fails with no title, so a test that isn't about titles keeps the prompt's
 //! first line. `titled:` is for tests that share a `$FAKE_CLAUDE_STATE`, where a `title` file would title every test's
-//! prompts. While `title-held` exists it waits, running a process of its own as a hook would.
+//! prompts. While `title-held` exists it waits, running a child process as a hook would.
 
 use std::io::BufRead as _;
 use std::path::Path;

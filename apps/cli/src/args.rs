@@ -303,7 +303,7 @@ mod tests {
     /// `hub install` runs the first three as the hub's user, and a hub updating itself runs `hub place`, each of the
     /// build being put in place.
     #[test]
-    fn what_an_installer_runs_of_its_own_build_stays_that_build_s() {
+    fn what_an_installer_runs_of_the_build_it_installs_stays_that_build_s() {
         let acts = |typed: &[&str]| Args::try_parse_from(typed).unwrap().command.acts();
 
         for of_this_build in ["running", "place", "stop"] {

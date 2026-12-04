@@ -1,7 +1,7 @@
 use protocol::model::{CacheRequest, CacheTtl, ModelName};
 use serde_json::Value;
 
-/// `None` for a subagent's request, whose cache is a conversation of its own. The caller adds whether it's the first
+/// `None` for a subagent's request, whose cache isn't the agent's. The caller adds whether it's the first
 /// request for a prompt, since only the process knows when the CLI took one.
 pub(super) fn request(line: &Value, event: &Value) -> Option<CacheRequest> {
     if event.get("type").and_then(Value::as_str) != Some("message_start")

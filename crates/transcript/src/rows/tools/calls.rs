@@ -31,8 +31,8 @@ impl Toggle<'_> {
     }
 }
 
-/// Only a tool the API runs itself is ever recorded as dropped, and the advisor is the one such tool drawn in a way of
-/// its own, so only it says so.
+/// Only a tool the API runs itself is ever recorded as dropped, and the advisor is the one such tool drawn
+/// differently, so only it says so.
 pub(in super::super) fn call(toggle: &Toggle, recorded: Recorded<'_>, drawing: &BlockAround, cx: &App) -> AnyElement {
     let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
     let (answer, input) = (reply.result(), recorded.input());
@@ -105,7 +105,7 @@ pub(in super::super) fn amount(lines: usize, images: usize) -> Option<String> {
     }
 }
 
-/// Draws a call's result in a row of its own, because its call isn't near it.
+/// Draws a call's result in its own row, because its call isn't near it.
 pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, cx: &App) -> AnyElement {
     let (text, images) = (answer.text_beside_images(), answer.images());
     let lines = text.map_or(0, |text| text.lines().count());

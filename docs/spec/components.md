@@ -78,7 +78,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 | Name | For |
 |---|---|
-| `Capped` | On a small raised key of its own, 16px tall, with what's held smaller than the key pressed on a Mac, as on its keys, set on its own beside what it does, such as `⌘ F` at the end of Settings' search |
+| `Capped` | On its own small raised key, 16px tall, with what's held smaller than the key pressed on a Mac, as on its keys, set on its own beside what it does, such as `⌘ F` at the end of Settings' search |
 | `Plain` | Written as text, in the colour of what it's in, such as the Return after the words of the button it presses |
 
 **Every kind of key, as the app draws it, with Find, Return and Shift-Tab.** *Unconfirmed.*
@@ -165,7 +165,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 | Name | For |
 |---|---|
 | `Boxed` | On its own, with an edge and a faint fill, and a copper ring while it's typed in, such as a dialog's, a setting's or Settings' search |
-| `Bare` | Set in something that frames it already, with no edge, fill or ring of its own, such as Home's search in its bar or the find bar's |
+| `Bare` | Set in something that frames it already, with no edge, fill or ring, such as Home's search in its bar or the find bar's |
 
 **Every kind of field in every state, at the regular size: empty, with something typed, typed in and off, as the app draws each.** Each typed in is pressed for real, one at a time. *Unconfirmed.*
 
@@ -192,11 +192,11 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 - **The row under the pointer, or chosen with the keyboard, is washed as a borderless button is,** `text` at 6%, as the owner decided, so it shows on the menu as a button's does on whatever it's on, where the grey a step above the menu barely did.
 - **A note at a row's end says something about what the row names, in a detail's text, and its kind says its colour:** faint for a detail, such as a hub's address or how long ago a chat was closed, the text's colour and stronger for how many need a look, and the error's for what went wrong. A row's words are cut short where they're long, so its note stays. `look::NoteKind` holds the kinds. *Unconfirmed.*
 - **A long menu to choose from scrolls once it's taller than half the window, or 450px, and opens on the row that's chosen,** as dictation's 26 languages do, so it never runs off the window, and what's chosen shows as it opens. *Unconfirmed.*
-- **Every menu is filled with `look`'s rows,** so none draws a row of its own, such as the hub switcher's and closed chats' once did. *Unconfirmed.*
+- **Every menu is filled with `look`'s rows,** so none draws its own row, such as the hub switcher's and closed chats' once did. *Unconfirmed.*
 - **A menu is a menu on every client and at every width, beside what opened it,** as the owner decided, as Apple asks, rather than a sheet on a phone, which is for a task. One that drops from a button sits under it, or over it near the screen's bottom. On a handheld its rows are 44 points tall, a large control's height there.
 - **Under touch, a right-click menu opens on a long press, as a context menu:** what was pressed lifts over the dimmed screen, with its menu beside it, as an iPhone's own do, as the owner decided. The screen dims around what was pressed, the menu opens under it, at its start, or over it in the screen's lower half, so it isn't pushed up over what was pressed, and a tap anywhere else only closes the menu. On selectable text a long press selects instead. *Not built:* selecting a reply's text by touch, as `look.md` says.
 - **Shift-F10 opens the right-click menu of what has the keyboard's focus, at its bottom start corner,** as on Windows and Linux, and in a Mac's keyboard navigation, so a right-click menu can be reached without a pointer. In a terminal it's the program's, as its other keys are. *Unconfirmed.*
-- **A right-click menu shows no keys,** as the owner decided, as Apple asks, since the menu is a shortcut of its own. Each key is shown in the menu bar's menus, the menu button's on Windows and Linux, and tooltips.
+- **A right-click menu shows no keys,** as the owner decided, as Apple asks, since the menu is itself a shortcut. Each key is shown in the menu bar's menus, the menu button's on Windows and Linux, and tooltips.
 - **On a handheld, a row that removes something comes last, in red, and asks first, in a sheet of choices along the screen's bottom,** as an iPhone's own menus do, and as the owner decided for Archive on a phone, which can't bring a workspace back. The desktop's menus don't ask, and archiving there refuses only when it would lose work.
 
   **A handheld's menus: a row that removes something, last, in red, and rows to choose one of, under a label.** *Unconfirmed.*
@@ -242,7 +242,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 |---|---|---|
 | `Small` | 360px | A question and its answers, with nothing in it, such as closing a chat whose agent is working |
 | `Regular` | 448px | What most dialogs hold: a field, a line or two and its answers, such as renaming a chat |
-| `Wide` | 512px | What a line of its own runs across, or three answers, such as sharing the hub's link |
+| `Wide` | 512px | What runs across a line to itself, or three answers, such as sharing the hub's link |
 
 **Every width of dialog, with a dialog of each: a question, one whose answer removes, and sharing the hub's link.** *Unconfirmed.*
 
@@ -268,7 +268,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ## Tooltips
 
-- **A tooltip says a few words about what the pointer rests on,** as the owner decided, such as what a button does, and the key that does the same, if there's one, at its end. What needs more than a line or two, such as a path, what went wrong or how something works, goes on a hover card, which follows rules of its own, so a tooltip stays something read at a glance.
+- **A tooltip says a few words about what the pointer rests on,** as the owner decided, such as what a button does, and the key that does the same, if there's one, at its end. What needs more than a line or two, such as a path, what went wrong or how something works, goes on a hover card, which follows its own rules, so a tooltip stays something read at a glance.
 - **A tooltip is raised, with a control's corners, the one thin edge and the one shadow, in a detail's text,** 8px in from its edge at each end and 4px at the top and bottom, and wraps past 320px, so a sentence that slips in stays readable. Its key is written as text, in muted text, 12px after its words, as the owner decided.
 - **Every tooltip is `look`'s,** as the owner decided, so none is drawn in the kit's own look.
 - **Only a pointer shows tooltips.** Under touch nothing takes their place, as Apple asks, and what one says is its control's label for VoiceOver, as the owner decided.
@@ -283,11 +283,11 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ## Cards
 
-- **A card holds a few parts about one thing, apart from what's around it, and is drawn by where it sits,** as the owner decided, from pictures, so how a card looks says where it is: one that opens over the rest, such as a hover card, the workspace's card or a turn's, is raised with the one edge and the one shadow; one in place, such as the update card, the checkout's card or a panel in Settings, is raised with the edge and no shadow, since it covers nothing; and one in the chat, such as a plan or a failed request, is a fill of its own with no edge, as a call's block is, since the chat's other boxes are fills too. `look::CardKind` holds the kinds.
+- **A card holds a few parts about one thing, apart from what's around it, and is drawn by where it sits,** as the owner decided, from pictures, so how a card looks says where it is: one that opens over the rest, such as a hover card, the workspace's card or a turn's, is raised with the one edge and the one shadow; one in place, such as the update card, the checkout's card or a panel in Settings, is raised with the edge and no shadow, since it covers nothing; and one in the chat, such as a plan or a failed request, is a fill with no edge, as a call's block is, since the chat's other boxes are fills too. `look::CardKind` holds the kinds.
 - **A card in the chat that needs you, or where the agent stopped short, is washed in its colour, with its heading in it,** as the owner chose, from six pictures: amber for a plan waiting to be approved and red for a failed request, as `look.md` says, with no edge, and the icon and words of the heading at full strength, where the colour reads as itself rather than mixed into the pane. One of the chat's cards with nothing to say in a colour, such as the compaction's summary or a plan once it's answered, has a call's block's fill. *Unconfirmed:* the wash at 9%, a chat's card with no colour in a call's block's fill, and `Waiting for you` at a plan's heading's end.
 - **A card is 12px in from its edge, with its parts 12px apart, and what's in one part 4px apart,** as the owner decided, such as a heading and what's said under it, so the parts read as apart as the card is from what's around it. A rule between two parts is as far from each. A form set in place, such as a panel in Settings, is laid out as a dialog is, 24px in, with 16px between its parts, as the owner decided.
 - **A card's heading is in body text and stronger,** with the icon that stands for what the card is at its start, such as a failed request's, muted unless the card is in a colour, what's said of it after it, such as a badge of how many times, and what's said faint at its end, such as when a limit resets, then a control, such as a faint ⋯ that opens a menu, centred on the heading's line without making it taller. *Unconfirmed.*
-- **A card over the rest has a width of its own, of two, and one in place or in the chat fills what it's set in,** as the owner decided, since nothing around one over the rest sets a width. A turn's card is as wide as what it holds, as the owner chose, since its rows are short and a width of its own left a gap down its middle. A width is added once a card needs one, rather than guessed at. `look::CardWidth` holds them. What's raised over the rest and isn't a card is raised the same way: the find bar and the outline's list at a card's regular width, as the owner decided, and an edit's preview and a dragged project at widths of their own.
+- **A card over the rest has a set width, one of two, and one in place or in the chat fills what it's set in,** as the owner decided, since nothing around one over the rest sets a width. A turn's card is as wide as what it holds, as the owner chose, since its rows are short and a set width left a gap down its middle. A width is added once a card needs one, rather than guessed at. `look::CardWidth` holds them. What's raised over the rest and isn't a card is raised the same way: the find bar and the outline's list at a card's regular width, as the owner decided, and an edit's preview and a dragged project at other widths.
 
 **Every kind of card, by its name.** Each is a kind in `look::CardKind`. *Unconfirmed.*
 
@@ -305,7 +305,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 |---|---|---|
 | `Content` | What it holds | Short rows over the rest that say the same each time, such as a turn's card |
 | `Small` | 300px | A few lines over the rest, such as a hover card, the context's card or an account's |
-| `Regular` | 380px | More over the rest, or what runs across a line of its own, such as the workspace's card or dictation's offer |
+| `Regular` | 380px | More over the rest, or what runs across a line to itself, such as the workspace's card or dictation's offer |
 | `Fills` | What it's set in | A card in place or in the chat, as wide as the sidebar's foot, a page in Settings or the chat's column |
 
 **Every kind of card, with what one of it holds in the app, and a card of each width.** *Unconfirmed.*
@@ -381,7 +381,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ### Badges and labels
 
-- **A badge says what's true of the thing beside it, in a word or two, such as `Default` beside an account,** tinted in its kind's tone, with no edge, in a detail's text and stronger, 18px tall, so it reads as said of the thing rather than a thing of its own. It opens nothing. `look::BadgeKind` holds the kinds. *Unconfirmed:* its height and tints.
+- **A badge says what's true of the thing beside it, in a word or two, such as `Default` beside an account,** tinted in its kind's tone, with no edge, in a detail's text and stronger, 18px tall, so it reads as said of the thing rather than as another thing. It opens nothing. `look::BadgeKind` holds the kinds. *Unconfirmed:* its height and tints.
 - **A label is a tag someone chose, such as a GitHub label, tinted in the colour they gave it,** with an edge and a fill of that hue, faint, and its words in it, as light whatever the colour, so a pale yellow and a dark red read alike. It's round, since its colour is theirs rather than the app's, and as tall as a badge. *Unconfirmed:* its tints, and how light its words are.
 
 **Every kind of badge, by its name.** Each is a kind in `look::BadgeKind`. *Unconfirmed.*
@@ -423,7 +423,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ## The status mark
 
-Every workspace and chat has a mark: a half circle of dots around a turntable, like a roundhouse seen from above. Its dots are the same distance apart along every row. Each row has four more dots than the one inside it, so the fan keeps the same pattern with any number of rows, the rows sit a little further apart than the dots in them, and every row has a dot on the middle line, so the rows line up down it. It's 26px wide in the sidebar, where it fills the room before a workspace's name, and beside text, in chat tabs, the working line and Home, as big as a large icon, 16px at a desk and 22px on a handheld, as the owner decided, so a call's icon and the working line's mark take one place. A mark that small has two rows of dots big enough to tell apart at a glance, as below. A bigger fan has as many rows as keep its dots fine, the inner row with the fewest dots that keep it at least 2/5 of the way out to the outer row, which leaves room for the turntable. A much bigger fan, such as the brand in an empty state, has more rows rather than bigger dots, so its fine dots give it a texture of its own, and its turntable stays the same share of its width.
+Every workspace and chat has a mark: a half circle of dots around a turntable, like a roundhouse seen from above. Its dots are the same distance apart along every row. Each row has four more dots than the one inside it, so the fan keeps the same pattern with any number of rows, the rows sit a little further apart than the dots in them, and every row has a dot on the middle line, so the rows line up down it. It's 26px wide in the sidebar, where it fills the room before a workspace's name, and beside text, in chat tabs, the working line and Home, as big as a large icon, 16px at a desk and 22px on a handheld, as the owner decided, so a call's icon and the working line's mark take one place. A mark that small has two rows of dots big enough to tell apart at a glance, as below. A bigger fan has as many rows as keep its dots fine, the inner row with the fewest dots that keep it at least 2/5 of the way out to the outer row, which leaves room for the turntable. A much bigger fan, such as the brand in an empty state, has more rows rather than bigger dots, so its fine dots give it texture, and its turntable stays the same share of its width.
 
 The mark has three layers, and each is about one thing, so several facts can show at once without competing:
 
@@ -517,7 +517,7 @@ The brand on a tile, caught working: the fan in copper with the agent's white li
 - **The light sits just right of the middle** of the inner row, with the outer row trailing as far behind as a four-row mark's, at every size. It's held still, so it doesn't say an agent is running. It's the fan as it looks at work, and says what the app is for: many jobs, one being worked on.
 - **The fan at rest is a second style,** [without the light](../../apps/desktop/icons/idle.iconset/icon_512x512@2x.png), drawn and checked the same way.
 
-- **Each size has a drawing of its own,** rather than one drawing scaled, because macOS shows each size's own drawing, and a big fan scaled down blurs into a smudge.
+- **Each size has its own drawing,** rather than one drawing scaled, because macOS shows each size's own drawing, and a big fan scaled down blurs into a smudge.
 - **Smaller drawings have fewer rows,** so the dots stay big enough to see: four at 256 pixels, which the Dock shrinks to under half its size, three at 128 and 64, and two below that. Only the largest drawings, where there are pixels for it, have nine rows of fine dots.
 - **Every size follows the status mark's rule,** so there's one geometry in the app and its icon: four more dots a row, the same distance apart along every row, with a dot on the middle line of each. The 16-pixel drawing is the one exception, with one dot fewer in every row and a gap on the middle line instead, since its one-pixel dots can't sit on the line between two pixels.
 - **Below 128 pixels it's drawn on whole pixels,** where the fan's own shape would blur: the rule's dots moved onto whole pixels as squares, far enough apart that each keeps a pixel clear around it, mirrored across the line between the tile's two middle pixels so the fan sits in the middle, and a turntable that's only its hub where a ring would be too small to see. *Unconfirmed.*

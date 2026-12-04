@@ -78,7 +78,7 @@ fn a_line_put_above_the_first_with_no_history_is_never_counted_wrong() {
 
 /// The shell's count waits while it's up, even when a resize meanwhile starts the shell's numbering again.
 #[test]
-fn a_programs_screen_has_a_numbering_of_its_own() {
+fn a_programs_screen_is_numbered_apart_from_the_shells() {
     let mut pair = Pair::new(SIZE);
     let shell = pair.write(&lines(0, 30));
 

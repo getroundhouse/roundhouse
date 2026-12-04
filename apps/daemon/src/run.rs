@@ -27,7 +27,7 @@ enum Role {
         #[arg(long)]
         service: bool,
     },
-    /// Deletes the worktrees a worker moved aside when archiving, in a process of its own so it can outlive the
+    /// Deletes the worktrees a worker moved aside when archiving, in a separate process so it can outlive the
     /// worker.
     #[command(hide = true)]
     Delete {
@@ -45,8 +45,8 @@ enum Role {
     /// update feed. It's named for the first, the worker protocol's versions, until #2275 renames it.
     #[command(hide = true)]
     WorkerVersions,
-    /// Run by the login shell a hub asks for the environment the profile gives, so reading it needs nothing of the
-    /// machine's own, such as its `env`.
+    /// Run by the login shell a hub asks for the environment the profile gives, so reading it needs none of the
+    /// machine's programs, such as its `env`.
     #[command(hide = true, name = process::PRINTS_ENVIRONMENT)]
     PrintEnvironment,
     #[command(hide = true)]

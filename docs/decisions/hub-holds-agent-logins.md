@@ -3,7 +3,7 @@
 **Status:** Decided.
 **First recorded:** 2026-11-13, in #758.
 
-An agent's CLI needs a login wherever it runs. So the hub keeps a login for each account it's given one for, and hands every launch of a chat's agent the login of the account the chat is on. An instance that comes and goes then needs no login of its own.
+An agent's CLI needs a login wherever it runs. So the hub keeps a login for each account it's given one for, and hands every launch of a chat's agent the login of the account the chat is on. An instance that comes and goes then needs no login.
 
 A login is a token that the agent's own CLI makes to last, such as the one `claude setup-token` prints. The person makes it themselves, with the CLI's own sign-in, and gives it to the hub. It lasts a year without refreshing, so workers that share one never have to refresh it.
 
