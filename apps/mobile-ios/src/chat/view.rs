@@ -4,8 +4,8 @@ use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, IntoElement, ParentElement as _, Pixels, Render,
-    SharedString, Styled as _, Subscription, Task, Window, div,
+    AnyElement, App, AppContext as _, Autocapitalize, Context, Entity, EventEmitter, IntoElement, ParentElement as _,
+    Pixels, Render, SharedString, Styled as _, Subscription, Task, Window, div,
 };
 use protocol::capability::output::TodoList;
 use protocol::client::sessions::SessionEnsure;
@@ -72,7 +72,13 @@ impl ChatView {
         cx: &mut Context<Self>,
     ) -> ChatView {
         // Return makes a new line: the on-screen keyboard's Return never arrives as Enter, so sending is a button.
-        let composer = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 6).placeholder("Message the agent"));
+        let composer = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, 6)
+                .placeholder("Message the agent")
+                .autocorrect(true)
+                .autocapitalize(Autocapitalize::Sentences)
+        });
         let typing = cx.subscribe(&composer, |chat, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 chat.keep_typed(false, cx);
