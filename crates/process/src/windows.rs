@@ -115,7 +115,7 @@ pub(crate) fn signal_group(leader: u32, signal: Signal) {
     }
 }
 
-/// Makes `command` start with a console of its own, but no window, since without one everything it starts would open a
+/// Makes `command` start with a new console, but no window, since without one everything it starts would open a
 /// console window each.
 pub(crate) fn detach(command: &mut Command) {
     let leaves = if job_lets_children_leave() { CREATE_BREAKAWAY_FROM_JOB } else { 0 };
@@ -278,7 +278,7 @@ mod tests {
     fn what_this_process_starts_after_detaching_one_gets_none_of_its_output() {
         // SAFETY: GetStdHandle takes any of the three and touches no memory.
         let output = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
-        assert!(!output.is_null() && output != INVALID_HANDLE_VALUE, "this test has no output of its own");
+        assert!(!output.is_null() && output != INVALID_HANDLE_VALUE, "this test has no output handle");
         // SAFETY: `output` is this process's open output, and the call touches no memory.
         let marked = unsafe { SetHandleInformation(output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
         assert_ne!(marked, 0, "its output couldn't be passed on");

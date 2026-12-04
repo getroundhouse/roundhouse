@@ -22,7 +22,7 @@ pub struct AgentOptions {
     pub pid_file: Option<PathBuf>,
     /// `None` for a one-off call, and for an agent that goes without them.
     pub tools: Option<ToolServers>,
-    /// `None` for a one-off call, which has a system prompt of its own.
+    /// `None` for a one-off call, which has its own system prompt.
     pub instructions: Option<Instructions>,
     /// `None` runs it under this machine's own login.
     pub login: Option<AgentLogin>,

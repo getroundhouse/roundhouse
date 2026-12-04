@@ -1,4 +1,4 @@
-//! Nothing here knows a hub, chat or question. It's a crate of its own because the desktop app and `transcript` both
+//! Nothing here knows a hub, chat or question. It's a separate crate because the desktop app and `transcript` both
 //! attach it, and `transcript` can't depend on the app.
 
 #![warn(clippy::wildcard_enum_match_arm)]

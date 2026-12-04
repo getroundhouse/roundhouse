@@ -151,7 +151,7 @@ mod tests {
 
     use super::*;
 
-    /// Each test keeps a `what` of its own, so tests running side by side don't find each other's.
+    /// Each test keeps a different `what`, so tests running side by side don't find each other's.
     #[test]
     fn what_is_kept_is_made_once_whole_and_found_by_the_next_to_ask() {
         let what = "kept-test-made-once";
@@ -193,7 +193,7 @@ mod tests {
         fs::remove_file(another).unwrap();
     }
 
-    /// The test runs in a folder of its own, so no other test lets go of the earlier build's lock it holds.
+    /// The test runs in a temporary folder, so no other test lets go of the earlier build's lock it holds.
     #[test]
     fn what_an_earlier_build_kept_stays_while_a_process_of_it_runs() {
         let dir = tempfile::tempdir().unwrap();

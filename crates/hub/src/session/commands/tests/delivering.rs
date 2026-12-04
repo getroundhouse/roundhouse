@@ -76,5 +76,5 @@ async fn a_prompt_an_agent_that_has_gone_wasnt_given_goes_to_the_next_one() {
 
     assert_eq!(methods(&kept), ["agent_start", "agent_control", "agent_start", "agent_control"]);
     let runs: Vec<_> = kept.lock().iter().filter(|r| r["method"] == "agent_start").map(|r| r["run"].clone()).collect();
-    assert_ne!(runs[0], runs[1], "a run of its own");
+    assert_ne!(runs[0], runs[1], "each delivery starts a new run");
 }

@@ -308,7 +308,7 @@ impl AgentProcess for ClaudeProcess {
     }
 
     /// Sends SIGTERM rather than closing stdin, because on EOF the CLI finishes the whole turn first. On SIGTERM it
-    /// stops its tools itself, which run in groups of their own.
+    /// stops its tools itself, which run in process groups apart from its own.
     async fn stop(&self) {
         self.shared.run.stop().await;
     }

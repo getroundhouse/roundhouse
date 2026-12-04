@@ -83,7 +83,7 @@ fn a_run_goes_on_from_where_it_stopped() {
 }
 
 #[test]
-fn a_run_with_other_settings_needs_a_folder_of_its_own() {
+fn a_run_with_other_settings_needs_another_folder() {
     let dir = tempfile::tempdir().unwrap();
     Run::open(dir.path(), stamp()).unwrap();
 
@@ -148,7 +148,7 @@ fn a_line_cut_short_as_a_run_stopped_is_heard_again() {
     let read = Run::read(dir.path()).unwrap();
     assert_eq!(read.heard.len(), 3);
     let after = std::fs::read_to_string(&path).unwrap();
-    assert_eq!((after.lines().count(), after.ends_with('\n')), (3, true), "it's heard again, onto a line of its own");
+    assert_eq!((after.lines().count(), after.ends_with('\n')), (3, true), "it's heard again, onto a new line");
 
     std::fs::write(&path, format!("not a line\n{whole}")).unwrap();
     assert!(Run::read(dir.path()).is_err(), "only a last line can be cut short");

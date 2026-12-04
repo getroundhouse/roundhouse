@@ -5,7 +5,7 @@ use protocol::model::{Place, SessionId, SubagentId};
 
 impl Store {
     /// Oldest first, as [`Needle::is_in_event`] says, in one statement, so it's as of one moment. A body is parsed only
-    /// when its text may hold the needle, so a long chat costs about two reads of its text. On a connection of its own,
+    /// when its text may hold the needle, so a long chat costs about two reads of its text. On a separate connection,
     /// so other reads don't wait for it.
     pub fn find_events(
         &self,

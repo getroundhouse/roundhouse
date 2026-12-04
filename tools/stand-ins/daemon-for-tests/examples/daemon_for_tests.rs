@@ -1,4 +1,4 @@
-//! The daemon, with a `main` of its own that gives it what a test says in its environment: timers, where GitHub is, the
+//! The daemon, with another `main` that gives it what a test says in its environment: timers, where GitHub is, the
 //! build it is, and the test to stop with. Everything else about it is the product's.
 
 use std::process::ExitCode;

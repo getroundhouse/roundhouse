@@ -1,4 +1,4 @@
-//! The queue: prompts waiting for the agent to finish, each sent as a turn of its own, and compactions asked for while
+//! The queue: prompts waiting for the agent to finish, each sent as a new turn, and compactions asked for while
 //! it worked.
 //!
 //! The first is sent once the agent is idle and has taken every prompt it was sent, since one sent before then would

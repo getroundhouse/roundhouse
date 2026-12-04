@@ -1,6 +1,6 @@
 [package]
 name = "daemon-for-tests"
-description = "The daemon with a main of its own for tests, as the example daemon_for_tests."
+description = "The daemon with a main for tests, as the example daemon_for_tests."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

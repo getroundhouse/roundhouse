@@ -18,7 +18,7 @@ impl Deleter {
         Self { program: program.into(), args: args.into_iter().map(Into::into).collect() }
     }
 
-    /// Returns without waiting. In a process group of its own, so nothing that stops this worker's group stops it.
+    /// Returns without waiting. In a new process group, so nothing that stops this worker's group stops it.
     /// *Unconfirmed:* giving it what every process is given.
     pub(crate) fn start(&self, given: &Environment, paths: &[PathBuf]) {
         let mut command = Command::new(&self.program);

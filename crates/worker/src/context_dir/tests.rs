@@ -16,7 +16,7 @@ fn what_an_agent_keeps_in_its_context_folder_never_shows_as_a_change() {
 
 /// Its own `.gitignore` then decides what's ignored in `.context/`, so a prompt's files rely on their folder's.
 #[test]
-fn a_prompt_s_files_stay_ignored_in_a_repository_with_a_gitignore_of_its_own_in_context() {
+fn a_prompt_s_files_stay_ignored_in_a_repository_whose_context_has_a_gitignore() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     std::fs::create_dir(repo.join(".context")).unwrap();

@@ -53,7 +53,7 @@ impl Acks {
         Ok(())
     }
 
-    /// Waits, since the worker lets go on a task of its own, which nothing else orders before the next hub's hello.
+    /// Waits, since the worker lets go on another task, which nothing else orders before the next hub's hello.
     pub(in super::super) async fn tell_and_wait(&self, hub: &Arc<Hub>, link: &WorkerLink) -> Result<(), ApiError> {
         let mut told = self.told.lock().await;
         if let Some(through) = self.recorded(hub, &mut told).await {

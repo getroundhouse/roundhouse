@@ -44,7 +44,7 @@ async fn in_stream(mut body: Limited<Incoming>) -> Result<Said, NoToolList> {
     while let Some(frame) = body.frame().await {
         let Ok(bytes) = frame.map_err(|e| unread(&*e))?.into_data() else { continue };
         for byte in bytes {
-            // Any other is a message of the server's own, such as its progress.
+            // Any other is a message the server sends unasked, such as its progress.
             if let Some(said) = events.take(byte).and_then(|data| answer_in(&data)) {
                 return Ok(said);
             }

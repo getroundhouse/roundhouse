@@ -77,7 +77,7 @@ async fn closing_a_chat_with_a_prompt_waiting_on_setup_never_starts_its_agent() 
         let file = added.await.unwrap();
         let prompt = Prompt::carrying("go", vec![file.id]);
         let (seq, _) = hub.session_prompt(chat.id.clone(), None, prompt, None).await.unwrap();
-        // A chat's first prompt has the hub ask the workspace's worker for a title, on a task of its own, which starts
+        // A chat's first prompt has the hub ask the workspace's worker for a title, on another task, which starts
         // a worker if the workspace has none, as it would for any title, so it's asked before the worker goes.
         let titled =
             || !asked.requests(|request| matches!(request, WorkerRequest::TitleFor(_)).then_some(())).is_empty();

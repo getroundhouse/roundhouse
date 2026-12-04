@@ -22,8 +22,8 @@ area! { "the context";
     CompactionTokens => compaction_tokens: Claimed,
     /// Old calls' results are dropped from the context to make room, and each call whose result went is reported.
     Pruning => pruning: Claimed,
-    /// Each of the agent's own requests to its model says what the API's cache read and wrote for it, so the hub can
-    /// tell when a prompt found the cache expired.
+    /// Each of the agent's requests to its model, but not a subagent's, says what the API's cache read and wrote for it,
+    /// so the hub can tell when a prompt found the cache expired.
     Cache => cache: Cache,
 }
 

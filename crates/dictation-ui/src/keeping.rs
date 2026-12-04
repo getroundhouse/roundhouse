@@ -39,7 +39,7 @@ pub enum Said {
     Final(String),
     Stopped,
     /// What went into another app's field once it was all heard, which stands in for what's sent from one of the app's
-    /// own fields.
+    /// fields.
     Inserted {
         text: String,
         by: InsertedBy,

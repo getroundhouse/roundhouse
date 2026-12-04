@@ -254,7 +254,7 @@ impl Hub {
             return;
         }
         let Some(was) = lists.held.lock().get(key).map(|held| held.list.borrow().clone()) else { return };
-        // Without a revision of its own, clients go on showing the copy they have, but a check waiting still hears.
+        // Without a new revision, clients go on showing the copy they have, but a check waiting still hears.
         let rev = match self.blocking(Store::next_rev).await {
             Ok(rev) => rev,
             Err(e) => {
@@ -323,7 +323,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn the_agent_is_asked_for_a_list_it_hasnt_given_one_asked_for_again_or_an_old_one_of_its_own_cli() {
+    async fn the_agent_is_asked_for_a_list_it_hasnt_given_one_asked_for_again_or_an_old_one_of_the_machines_cli() {
         let (own, installed) = (key(None), key(Some("0.170.0")));
         let failed = ModelLookup::Failed { message: "logged out".into() };
         let asked = |lists: &ModelLists, key, again| matches!(lists.due(key, again, false), Due::Yes);

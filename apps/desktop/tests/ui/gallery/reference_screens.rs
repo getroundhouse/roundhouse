@@ -18,7 +18,7 @@ use spec_screens::chats;
 
 const ASK: &str = "Where are we with the sidebar's pull request badges?";
 
-/// One with words of its own and one in bold, which its chip doesn't take, and `#1999`, which GitHub has no issue for,
+/// One with its own link text and one in bold, which its chip doesn't take, and `#1999`, which GitHub has no issue for,
 /// so it stays the link it's written as.
 const REPLY: &str = "[#1158](https://github.com/example/roundhouse/pull/1158) is merged, so the hub reads every \
      workspace's pull request now, and [#1162](https://github.com/example/roundhouse/pull/1162) takes the sidebar's \

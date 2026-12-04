@@ -1,4 +1,4 @@
-//! Each weight the app asks for is drawn in a face of its own by the Mac's text system, since one that finds the same
+//! Each weight the app asks for is drawn in a different face by the Mac's text system, since one that finds the same
 //! face as another is a weight nobody sees.
 
 #![cfg(test)]
@@ -14,7 +14,7 @@ fn face(weight: FontWeight) -> FontId {
 }
 
 #[test]
-fn emphasis_and_what_is_marked_strong_are_each_drawn_in_a_face_of_their_own() {
+fn emphasis_and_what_is_marked_strong_are_each_drawn_in_a_different_face() {
     let emphasis = div().emphasis().style().text.font_weight.unwrap_or_default();
 
     assert_ne!(face(emphasis), face(FontWeight::NORMAL), "emphasis is drawn in the regular face");

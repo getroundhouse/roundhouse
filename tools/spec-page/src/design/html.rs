@@ -72,7 +72,7 @@ struct Half<'a> {
 }
 
 impl Half<'_> {
-    /// Says which half it's in, since each half's file has headings of its own.
+    /// Says which half it's in, since the two halves' files can share a heading.
     fn anchor(&self, title: &str) -> String {
         format!("{}-{}", slug(self.title), slug(title))
     }

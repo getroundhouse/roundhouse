@@ -90,7 +90,7 @@ fn a_question_takes_each_option_once_and_what_it_doesnt_know_allows_the_least() 
 }
 
 #[test]
-fn every_other_request_takes_only_the_decisions_of_its_own_kind() {
+fn every_other_request_takes_only_the_decisions_of_its_kind() {
     let plan = asking(Asks::Plan { plan: "1. Test".into(), file: None });
     assert!(Decision::ApprovePlan { context: PlanContext::Kept }.answers(&plan));
     assert!(Decision::KeepPlanning { words: None }.answers(&plan));

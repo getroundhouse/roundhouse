@@ -19,7 +19,7 @@ use crate::support::{TIMEOUT, is_alive, wait_until};
 
 struct Attached {
     command: Child,
-    /// Each line the worker sends, read on a thread of its own, so a wait for one gives up rather than waiting for ever.
+    /// Each line the worker sends, read on a separate thread, so a wait for one gives up rather than waiting for ever.
     lines: mpsc::Receiver<String>,
 }
 

@@ -15,7 +15,7 @@ impl Version {
         Ok(Self(printed.trim().to_string()))
     }
 
-    /// The version for a phone of one's own, or 0.1.0 where it can't be worked out, so a shallow checkout can build
+    /// The version for a build on your phone, or 0.1.0 where it can't be worked out, so a shallow checkout can build
     /// too.
     pub(crate) fn for_a_phone(root: &Path) -> Self {
         Self::of(root).unwrap_or_else(|_| Self("0.1.0".to_string()))

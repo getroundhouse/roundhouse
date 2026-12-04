@@ -53,7 +53,7 @@ pub(super) fn ask(asked: Asked, answers: Answers, window: &mut Window, cx: &mut 
             let answers = answers.clone();
             let stop = look::button("quit-stop-hub", look::ButtonKind::Edged, large, "Stop Hub and Quit").on_click(
                 move |_, window, cx| {
-                    // Closed by the app, which runs nothing of its own, so what's done as it closes is run first, and
+                    // Closed by the app, which runs no close handler, so what's done as it closes is run first, and
                     // stopping the hub then has quitting wait for it.
                     look::close_dialog(window, cx);
                     (answers.closed)(cx);

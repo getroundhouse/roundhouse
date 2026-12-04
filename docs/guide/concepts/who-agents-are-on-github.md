@@ -1,8 +1,8 @@
 # Who agents are on GitHub
 
-When an agent pushes, opens a pull request or comments, GitHub records someone as doing it. You choose who on the Git page in [Settings](../reference/settings.md#git): a GitHub account you've added, `gh`'s login on the Mac Roundhouse runs on, or the bot of an app of your own. The account you make the default is who Roundhouse reads GitHub as, such as for pull requests, and is used for every repository on GitHub, on every machine Roundhouse sets up GitHub on.
+When an agent pushes, opens a pull request or comments, GitHub records someone as doing it. You choose who on the Git page in [Settings](../reference/settings.md#git): a GitHub account you've added, `gh`'s login on the Mac Roundhouse runs on, or the bot of a GitHub App. The account you make the default is who Roundhouse reads GitHub as, such as for pull requests, and is used for every repository on GitHub, on every machine Roundhouse sets up GitHub on.
 
-On your own machine, where the hub runs, Roundhouse sets up nothing of GitHub: agents use your `git` and `gh` as they are, as your own terminal does, SSH key and all. The Providers page in [Settings](../reference/settings.md#providers) says who they are there. On another provider's machines, which are made for workspaces and rarely have a login for GitHub of their own, Roundhouse sets up GitHub as the default, and sends a push to GitHub over SSH over HTTPS instead, unless that provider's settings say `"set_up_github": false`.
+On your own machine, where the hub runs, Roundhouse sets up nothing of GitHub: agents use your `git` and `gh` as they are, as your own terminal does, SSH key and all. The Providers page in [Settings](../reference/settings.md#providers) says who they are there. On another provider's machines, which are made for workspaces and rarely have a login for GitHub, Roundhouse sets up GitHub as the default, and sends a push to GitHub over SSH over HTTPS instead, unless that provider's settings say `"set_up_github": false`.
 
 ![The Git page, with three accounts added](../../spec/screens/settings-git.png)
 
@@ -30,9 +30,9 @@ The hub keeps none of its token. It reads it from `gh` once a minute and hands i
 - `gh`'s login usually can't push a change to a workflow file, in `.github/workflows`, since `gh auth login` doesn't ask GitHub for that unless told to. Run `gh auth refresh -s workflow` to add it, or sign in instead, which asks for it.
 - It's the login on the hub's Mac only. Agents on other machines use it too, but `gh` there plays no part.
 
-## An app of your own
+## A GitHub App
 
-Make a GitHub App of your own, and agents act as its bot, such as `ada-roundhouse[bot]`, rather than as you: they push, open pull requests, comment and commit as it.
+Create a GitHub App, and agents act as its bot, such as `ada-roundhouse[bot]`, rather than as you: they push, open pull requests, comment and commit as it.
 
 - Their pull requests are the bot's, so you can review and approve them, and GitHub tells their work from yours.
 - What they ask of GitHub counts against the app's own rate limit, not yours.
@@ -40,7 +40,7 @@ Make a GitHub App of your own, and agents act as its bot, such as `ada-roundhous
 
 The app is private, so it's made under the account or organization whose repositories it's for, and only that one can install it. Make one under each organization agents work in. Only an organization's owners and app managers can make one under it.
 
-Making one takes three steps in the panel, as [Settings](../reference/settings.md#make-an-app-of-your-own) says: choose where to make it and its name, make it on GitHub's page, which your browser opens, then install it on the repositories agents should reach. Only the hub holds the app's key, and it makes the installation a token from it an hour at a time, so there's nothing to renew. Each installation is a row on the Git page, which you make the default as you would an account.
+Making one takes three steps in the panel, as [Settings](../reference/settings.md#create-a-github-app) says: choose where to make it and its name, make it on GitHub's page, which your browser opens, then install it on the repositories agents should reach. Only the hub holds the app's key, and it makes the installation a token from it an hour at a time, so there's nothing to renew. Each installation is a row on the Git page, which you make the default as you would an account.
 
 ![Git, with an app's installation as the default](../../spec/screens/settings-git-app.png)
 
@@ -68,7 +68,7 @@ A signed-in account's token lasts 8 hours, and the hub renews it before it ends,
 
 ## When the default can't push to a repository
 
-The hub asks GitHub whether the default can push to the repository on GitHub each project is linked to, which is the one its checkout's `origin` named as it was added, wherever GitHub has it now, as `git push` would ask, so it meets what a push would: your access, a fine-grained token's repositories, the repositories an app of your own is installed on, and an organization that hasn't approved Roundhouse. It asks as it starts, whenever the default or its login changes, and every half hour, since what an account can do changes on GitHub too.
+The hub asks GitHub whether the default can push to the repository on GitHub each project is linked to, which is the one its checkout's `origin` named as it was added, wherever GitHub has it now, as `git push` would ask, so it meets what a push would: your access, a fine-grained token's repositories, the repositories a GitHub App is installed on, and an organization that hasn't approved Roundhouse. It asks as it starts, whenever the default or its login changes, and every half hour, since what an account can do changes on GitHub too.
 
 If GitHub refuses, has no such repository the default can see, or doesn't take its token, every workspace of that repository on a machine Roundhouse sets up GitHub on says so in a line above the composer, with GitHub's words and what to do. **Open Settings** opens the Git page, where you can make another account the default or add one that can push there. It blocks nothing: agents push as they would anyway. The line goes once the hub finds a push would be taken.
 
@@ -78,9 +78,9 @@ A workspace on your own machine has no line, since its agents push as your own l
 
 ![A line above the composer saying GitHub refuses pushes as the default](../../spec/screens/push-refused.png)
 
-When the default is an app of your own, the line names its bot. For a repository of the account or organization the app is installed on, it says to install the app there with access to the repository, and **Install on GitHub** opens the app's page on GitHub, where you give it more repositories. A repository of anyone else's the app can't reach, since it's installed only where it was made, so the line says to make another the default, such as an app made under that owner. If GitHub doesn't take the app's token, as after it was uninstalled, the line says to install it again and connect it again.
+When the default is a GitHub App, the line names its bot. For a repository of the account or organization the app is installed on, it says to install the app there with access to the repository, and **Install on GitHub** opens the app's page on GitHub, where you give it more repositories. A repository of anyone else's the app can't reach, since it's installed only where it was made, so the line says to make another the default, such as an app made under that owner. If GitHub doesn't take the app's token, as after it was uninstalled, the line says to install it again and connect it again.
 
-![The line for an app of your own, with Install on GitHub](../../spec/screens/push-refused-app.png)
+![The line for a GitHub App, with Install on GitHub](../../spec/screens/push-refused-app.png)
 
 With no account, every workspace of a repository on GitHub, on a machine Roundhouse sets up GitHub on, says its agents can't push, and to connect an account.
 
@@ -94,6 +94,6 @@ You can add more than one account, but only the default is used.
 - **Repositories you don't own, such as open source:** sign in.
 - **Whoever `gh` on this Mac is logged in as, with nothing new to approve:** `gh`'s login.
 - **A few repositories, or an organization that hasn't approved Roundhouse:** a fine-grained token.
-- **Agents' work told apart from yours, in pull requests you can approve:** an app of your own.
-- **An organization's repositories, as a bot of the organization's own:** an app of your own, made under it.
+- **Agents' work told apart from yours, in pull requests you can approve:** a GitHub App.
+- **An organization's repositories, as the organization's bot:** a GitHub App, made under it.
 - **Whatever your own machine is already logged in as:** nothing to choose, since agents there use it anyway.

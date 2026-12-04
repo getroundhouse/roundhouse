@@ -123,7 +123,7 @@ impl RenderOnce for TopBar {
             .child(names);
         // The sides share what the title leaves evenly, so the title is in the bar's middle whatever is at its ends,
         // and gives way only once it would run into the wider of them. A side is never narrower than its buttons,
-        // which a least width of its own would let it be.
+        // which giving it a least width would let it be.
         let side = || h_flex().flex_1().flex_shrink_0().h_full();
         let title = match self.menu {
             Some((id, build)) => {

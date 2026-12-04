@@ -20,7 +20,7 @@ pub(crate) struct Found {
     pub(crate) opens: Vec<(ItemKey, Fold)>,
 }
 
-/// In the order it draws them. A row whose event is drawn in another's, such as a call's result, draws none of its own,
+/// In the order it draws them. A row whose event is drawn in another's, such as a call's result, draws none itself,
 /// and one that settled a prompt draws the prompt.
 pub(crate) fn of_row(log: &SessionLog, m: &Model, needle: &Needle, ix: usize) -> Vec<Found> {
     let mut gather = Gather { needle, found: Vec::new(), opens: Vec::new() };

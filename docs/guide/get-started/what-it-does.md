@@ -4,7 +4,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 
 ## Hand work over
 
-- **One task, one workspace.** Each workspace has a git worktree, a branch, ten ports and chats of its own, so agents never share files. [Workspaces, projects and chats](../concepts/workspaces.md) says how they fit together.
+- **One task, one workspace.** Each workspace has its own git worktree, branch, ten ports and chats, so agents never share files. [Workspaces, projects and chats](../concepts/workspaces.md) says how they fit together.
 - **Say what to work on as you make the workspace.** The agent starts at once, and a prompt sent while the workspace is still setting up waits, then sends. See [Hand a task to an agent](../guides/hand-a-task-to-an-agent.md).
 - **Setup makes each worktree runnable.** It copies the ignored files a new worktree needs, such as `.env`, and runs the repository's setup script. See [Set up your repository](set-up-your-repository.md).
 - **Agents work with full access, or plan first.** An agent doesn't stop to ask before each step. In plan mode it works out a plan, and asks before it changes anything. See [Full access and plan mode](../concepts/full-access-and-plan-mode.md).
@@ -17,7 +17,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 - **Every workspace has a mark.** A light sweeps it while the agent works, it turns red when the agent stopped short, and its colour is the pull request's. See [The status mark](../reference/the-status-mark.md).
 - **A title turns bright when it needs a look.** That's a reply you haven't read, or an agent waiting on you. Nothing else moves. See [Know when an agent needs you](../guides/know-when-an-agent-needs-you.md).
 - **Notifications and a sound say so too,** when you're in another chat or another app.
-- **Agents outlive the app.** A hub, in a process of its own, runs them. Quit the app and they keep working, and queued prompts still send. See [The hub](../concepts/the-hub.md).
+- **Agents outlive the app.** A hub, a process outside the app, runs them. Quit the app and they keep working, and queued prompts still send. See [The hub](../concepts/the-hub.md).
 - **Your Mac stays awake while there's work,** and can sleep once agents are only waiting on you.
 - **Home lists every workspace,** to find one, and to see where they all stand.
 
@@ -37,7 +37,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 - **Every file in the workspace can be read,** ignored ones too.
 - **A bar says the first thing in the way of merging,** and offers the one thing to do about it, such as Push, Fix checks, Resolve or Merge. See [Take a pull request to merge](../guides/take-a-pull-request-to-merge.md).
 - **Every row in the sidebar shows where its pull request stands.**
-- **Agents push as the GitHub account you choose,** or the bot of an app of your own, on the machines Roundhouse sets up GitHub on, and always as your own on your own machine. See [Who agents are on GitHub](../concepts/who-agents-are-on-github.md).
+- **Agents push as the GitHub account you choose,** or the bot of a GitHub App, on the machines Roundhouse sets up GitHub on, and always as your own on your own machine. See [Who agents are on GitHub](../concepts/who-agents-are-on-github.md).
 
 ## Keep long chats in hand
 
@@ -47,7 +47,7 @@ Context, limits, compacting and cache estimates depend on what the agent reports
 - **Compact when you choose,** and say what to keep.
 - **A chat says when its prompt cache is about to expire,** since the next prompt after that costs the most.
 - **An outline lists a chat's prompts,** and `Cmd-F` finds text in all of it, however long. See [Finding, tabs and closing](../reference/chats/finding-tabs-and-closing.md).
-- **A subagent's work has a tab of its own,** so it doesn't bury the chat it's part of. See [What a chat shows](../reference/chats/what-a-chat-shows.md).
+- **A subagent's work opens in a separate tab,** so it doesn't bury the chat it's part of. See [What a chat shows](../reference/chats/what-a-chat-shows.md).
 
 ## Around the edges
 

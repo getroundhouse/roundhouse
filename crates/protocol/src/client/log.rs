@@ -130,7 +130,7 @@ impl Reply for Prompts {
     }
 }
 
-/// Each compaction of the agent's own conversation that compacted, oldest first, as one line.
+/// Each compaction of the agent's conversation, not its subagents', oldest first, as one line.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionCompactionList {
     pub id: SessionId,

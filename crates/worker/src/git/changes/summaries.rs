@@ -90,7 +90,7 @@ fn versioned(worktree: &Path, files: Vec<Listed>, before: &Seen) -> (Vec<Changed
     let changed = files
         .into_iter()
         .map(|file| {
-            // One deleted from the index can be in the worktree still, untracked, as a file of its own here.
+            // One deleted from the index can be in the worktree still, untracked, as another entry here.
             let deleted = file.status == ChangeStatus::Deleted;
             let read = (!deleted).then(|| before.look(&mut seen, worktree, &file.path, at)).flatten();
             let lines = if file.status == ChangeStatus::Untracked {

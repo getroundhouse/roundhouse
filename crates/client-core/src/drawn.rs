@@ -75,7 +75,7 @@ pub enum GlyphText {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[expect(clippy::struct_excessive_bools, reason = "each is a style of its own, which a program sets or leaves off")]
+#[expect(clippy::struct_excessive_bools, reason = "each is a style a program sets or leaves off")]
 pub struct Look {
     pub bold: bool,
     pub italic: bool,

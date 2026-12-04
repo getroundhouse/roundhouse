@@ -1,4 +1,4 @@
-//! What a file is never changes once it's added. Its bytes are in a file of their own, which `attachment_files` keeps.
+//! What a file is never changes once it's added. Its bytes are in a file, which `attachment_files` keeps.
 
 #[cfg(test)]
 use super::{StoreError, lock};

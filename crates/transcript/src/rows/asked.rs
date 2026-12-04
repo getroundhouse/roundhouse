@@ -35,7 +35,7 @@ pub(super) fn draw(seq: Seq, asked: &Asked, shared: &Shared, cx: &App) -> AnyEle
     // Nothing's found in a question, so nothing it draws is marked.
     let find = FindLook::default();
     let (key, open) = (&asked.key, asked.open);
-    // It's in the approval's own row, where each question's texts are placed in a block of their own, by where the
+    // It's in the approval's own row, where each question's texts are placed in their own block, by where the
     // question is among them.
     let toggle = Toggle { seq, key, fold: Fold::Output, open, shared, find: &find, in_row: InRow::Own(0) };
     let title = if questions.len() > 1 { format!("Asked {} questions", questions.len()) } else { "Asked".to_string() };

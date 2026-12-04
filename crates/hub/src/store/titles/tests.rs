@@ -251,7 +251,7 @@ fn retitling_one_record_leaves_the_others_alone() {
     assert_eq!(others(&store), before);
 }
 
-/// Every retitle sets both columns, so only a write of its own shows the trigger names it.
+/// Every retitle sets both columns, so only a write of `title_source` alone shows the trigger names it.
 #[test]
 fn where_a_chat_title_came_from_moves_its_revision() {
     let dir = tempfile::tempdir().unwrap();

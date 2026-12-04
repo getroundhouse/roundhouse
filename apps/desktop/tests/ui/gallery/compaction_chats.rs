@@ -119,7 +119,7 @@ const SUMMARY: &str = "1. Primary Request and Intent:\n\
      \x20  - Add `pull_request: Option<PullRequest>` to `Workspace`.\n\
      \x20  - Fill it in on the hub, and draw the badge.\n\n\
      8. Current Work:\n\
-     \x20  Choosing between a field on `Workspace` and a feed of its own.\n\n\
+     \x20  Choosing between a field on `Workspace` and a separate feed.\n\n\
      9. Optional Next Step:\n\
      \x20  Add the field, then fill it in on the hub.";
 

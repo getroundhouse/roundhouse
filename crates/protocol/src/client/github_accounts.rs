@@ -89,7 +89,7 @@ impl Reply for GithubAccount {
 /// Forgets the account and its login, and answers with its record as it last was. Disconnecting the default leaves no
 /// default. The token isn't revoked on GitHub.
 ///
-/// An app of your own's installation keeps its record, with no login, since the hub's looks for where the app is
+/// A GitHub App's installation keeps its record, with no login, since the hub's looks for where the app is
 /// installed would otherwise connect it again.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GithubAccountDisconnect {

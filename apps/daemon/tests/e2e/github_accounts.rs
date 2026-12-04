@@ -73,7 +73,7 @@ fn a_workspaces_git_on_the_local_provider_is_given_nothing_of_the_default() {
     assert_eq!(given, "\n\n");
 }
 
-/// `user.useConfigOnly` takes the name and email only from git's config, as on a machine with none of its own, rather
+/// `user.useConfigOnly` takes the name and email only from git's config, as on a machine with none set, rather
 /// than guessing them from the machine.
 const COMMITS: &str = "git -c user.useConfigOnly=true commit --allow-empty -qm 'by an agent'
 git log -1 --format='%an <%ae>, %cn <%ce>' > by";

@@ -66,7 +66,7 @@ pub(crate) fn run_turn(
                 break;
             }
         }
-        // A prompt that arrived mid-turn folds into this turn, with no result of its own.
+        // A prompt that arrived mid-turn folds into this turn, and has no result.
         if stopped {
             break;
         }

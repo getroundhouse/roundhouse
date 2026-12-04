@@ -10,7 +10,7 @@ fn a_run_hears_clips_spread_evenly_through_a_set() {
 }
 
 #[test]
-fn each_clip_has_unrelated_words_of_its_own_on_every_run() {
+fn each_clip_has_its_own_unrelated_words_on_every_run() {
     let pool = ["Ansible", "Grafana", "Jellyfin", "Tailscale", "Typst"];
 
     let first = unrelated("clip-1", pool.into_iter(), 3);

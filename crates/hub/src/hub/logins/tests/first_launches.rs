@@ -132,7 +132,7 @@ async fn a_chat_moved_before_its_first_prompt_is_titled_under_its_accounts_login
     assert_eq!(chats.on(&fresh), Some(accounts.personal.id.clone()));
 }
 
-/// Nobody is logged in on the machine, so no account of its own is filed beside the login's.
+/// Nobody is logged in on the machine, so the login's is the only account filed.
 #[tokio::test]
 async fn a_chats_account_is_announced_as_used_by_its_first_prompt_once_its_launch_names_it_and_by_each_after() {
     let dir = tempfile::tempdir().unwrap();

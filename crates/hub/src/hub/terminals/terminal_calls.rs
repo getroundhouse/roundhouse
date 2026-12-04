@@ -52,7 +52,7 @@ impl Hub {
         if let Some(open) = self.terminals.open.lock().get(&id).filter(|open| open.on(link.id)) {
             open.watch.copy.lock().exited(exit);
         }
-        // On a task of its own, since this is called as the worker's frames are read, and taking the record away waits
+        // On a spawned task, since this is called as the worker's frames are read, and taking the record away waits
         // for `changing`, which a list of the hub's records holds while it reads the database.
         let (hub, link) = (self.clone(), link.id);
         tokio::spawn(async move { hub.terminal_ended(&id, link).await }.in_current_span());

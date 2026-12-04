@@ -39,8 +39,8 @@ pub(crate) fn add<T: Serialize>(dir: &Path, heard: &T) -> anyhow::Result<()> {
     file.write_all(line.as_bytes()).with_context(|| format!("couldn't write {}", path.display()))
 }
 
-/// Cuts off a line cut short as a run stopped as it wrote, which [`read`] left out, so the next line starts a line of
-/// its own.
+/// Cuts off a line cut short as a run stopped as it wrote, which [`read`] left out, so the next line starts on a new
+/// line.
 pub(crate) fn cut_to_last_whole(dir: &Path) -> anyhow::Result<()> {
     let path = path(dir);
     let Ok(text) = std::fs::read(&path) else { return Ok(()) };

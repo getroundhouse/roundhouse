@@ -34,7 +34,7 @@ pub(crate) async fn title_for(
     Ok(WorkerResponse::Title(TitleReply { title: title?.to_string() }))
 }
 
-/// The call gets a numbered record of its own, so the provider can stop it if this worker is killed.
+/// Each call gets its own numbered pid file, so the provider can stop it if this worker is killed.
 fn one_off(state: &State, agent: AgentKind, what: &str, login: Option<AgentLogin>) -> AgentOptions {
     let call = state.calls.fetch_add(1, Ordering::Relaxed);
     AgentOptions {

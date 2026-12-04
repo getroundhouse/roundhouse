@@ -70,4 +70,4 @@ The hub reads your profile once, as it starts. After you change `.zshrc`, a work
 | `.context/` | Where agents are told to keep what they make for their own use, such as screenshots, in folders named for what they hold |
 | `.context/attachments/` | The files prompts carried |
 
-Git is told to ignore what's in them, so nothing there shows as a change, unless your repository keeps a `.gitignore` of its own in `.context/`. Files your repository tracks in `.context/` still show as changes, though a new one there needs `git add -f`.
+Git is told to ignore what's in them, so nothing there shows as a change, unless your repository keeps its own `.gitignore` in `.context/`. Files your repository tracks in `.context/` still show as changes, though a new one there needs `git add -f`.

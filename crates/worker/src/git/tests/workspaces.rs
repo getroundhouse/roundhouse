@@ -178,7 +178,7 @@ async fn a_detached_head_has_commits_to_lose_only_where_no_branch_holds_them() {
     let unheld = status(&given(), &prepared.path).await.unwrap();
 
     assert_eq!((held.branch, held.unreferenced_commits), (None, false), "on a commit a branch holds");
-    assert_eq!((unheld.branch, unheld.unreferenced_commits), (None, true), "on a commit of its own");
+    assert_eq!((unheld.branch, unheld.unreferenced_commits), (None, true), "on a commit no branch holds");
 }
 
 #[tokio::test]

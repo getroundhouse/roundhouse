@@ -85,7 +85,7 @@ mod tests {
     fn a_call_to_subagents_at_work_says_what_it_does_and_to_which() {
         let message = Call::MessageSubagent(MessageSubagent {
             subagent: "thread-1".into(),
-            message: "\nLook at depot.rs too.\nIt has a check of its own.".into(),
+            message: "\nLook at depot.rs too.\nIt has another check.".into(),
         });
         let wait = |subagents: &[&str]| {
             Call::WaitForSubagents(WaitForSubagents {

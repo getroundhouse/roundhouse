@@ -33,7 +33,7 @@ enum Slot {
     Cancelled,
 }
 
-/// Waits on a local connection of its own for a device to claim a pairing code. Dropping it closes that connection,
+/// Waits on a separate local connection for a device to claim a pairing code. Dropping it closes that connection,
 /// which ends both the waiting thread and the hub's wait without touching any other client.
 pub struct PairingWait {
     paired: flume::Receiver<Result<Device>>,

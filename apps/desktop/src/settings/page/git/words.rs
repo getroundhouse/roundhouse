@@ -2,7 +2,7 @@ use client_core::{ClientError, refusals};
 use gpui_kit::{App, SharedString};
 use protocol::model::{GithubLoginKind, GithubUsername, HeldGithubLogin, SentCredential, UnusableLogin};
 
-pub(super) const ABOUT: &str = "Who Roundhouse is on GitHub: signing in with GitHub, tokens, apps of your own, gh's \
+pub(super) const ABOUT: &str = "Who Roundhouse is on GitHub: signing in with GitHub, tokens, GitHub Apps, gh's \
                                 login on this computer, and the default account.";
 
 /// What Added says of itself under its heading. *Unconfirmed.*

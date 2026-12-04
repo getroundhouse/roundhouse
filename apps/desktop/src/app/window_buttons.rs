@@ -109,7 +109,7 @@ struct Shade {
     text: Hsla,
 }
 
-/// A screen reader presses it by its accessible action, since it has no click of its own.
+/// A screen reader presses it by its accessible action, since it has no click handler.
 fn drawn(button: Button, glyphs: Option<&Font>, colour: Hsla, shade: Shade) -> impl IntoElement {
     let drawn = div()
         .id(button.id())

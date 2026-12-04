@@ -29,7 +29,7 @@ pub(super) fn update_card(
     Some(UpdateCard { about, details, action }.into_any_element())
 }
 
-/// A component of its own, since it keeps whether its details show and where it was last drawn.
+/// Its own component, since it keeps whether its details show and where it was last drawn.
 #[derive(IntoElement)]
 struct UpdateCard {
     about: Stateful<Div>,

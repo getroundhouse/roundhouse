@@ -1,5 +1,5 @@
 //! The hub empties it rather than migrates it, as `docs/principles/keeping-observations.md` says, and each part says
-//! the form of its own tables, so a build that changes one part's form empties only that part.
+//! the form of its tables, so a build that changes one part's form empties only that part.
 
 mod failure;
 mod file;

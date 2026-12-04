@@ -27,7 +27,7 @@ pub struct Empty {
 }
 
 impl Empty {
-    /// Each is a paragraph of its own.
+    /// Each call adds a paragraph.
     pub fn says(mut self, words: impl Into<SharedString>) -> Self {
         self.says.push(words.into());
         self

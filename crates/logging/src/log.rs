@@ -7,7 +7,7 @@ use crate::json::JsonLines;
 use crate::levels::Levels;
 use crate::panics;
 
-/// Only a process's `main` starts one, since a test has a log of its own.
+/// Only a process's `main` starts one, since a test sets up its own log.
 pub struct Log {
     levels: Levels,
     json: Option<BoxMakeWriter>,

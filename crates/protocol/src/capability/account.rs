@@ -13,13 +13,13 @@ area! { "the account";
     Limits => limits: Claimed,
     /// What the account can spend past its limits, and whether the agent goes on into it. The hub drops the report.
     Credits => credits: Claimed,
-    /// The hub can hold a login for the account and hand it to the agent, so its machine needs no login of its own.
+    /// The hub can hold a login for the account and hand it to the agent, so its machine needs no login.
     HeldLogin => held_login: LoginDescription,
     /// The agent runs models from several providers, each signed in to apart, and each model says whose it is.
     ModelProviders => model_providers: Claimed,
 }
 
-/// Its window isn't one of a fixed set, since agents count over windows of their own, such as Codex's in minutes.
+/// Its window isn't one of a fixed set, since each agent counts over its own windows, such as Codex's in minutes.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Limit {
     /// `None` where the agent doesn't say.

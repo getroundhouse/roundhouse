@@ -93,18 +93,18 @@ The first account you connect becomes its agent's default. When updating a hub t
 ### Connect an account
 
 1. Click **Connect account**.
-2. Copy the command it shows, `claude setup-token`, and run it in a terminal of your own. It signs you in through Claude's own page, and prints a token that lasts a year.
+2. Copy the command it shows, `claude setup-token`, and run it in your own terminal. It signs you in through Claude's own page, and prints a token that lasts a year.
 3. Paste the token, give the account a name, and click **Connect**.
 
 ![Connecting an account, with its token pasted](../../spec/screens/settings-agents-connecting.png)
 
 The app hands the token to the hub, which keeps it in its own data, as [Where data is kept](where-data-is-kept.md) says. The app writes it nowhere. Roundhouse never runs the command or sees you sign in.
 
-A chat under the account names it by the name you gave it, where a login of the machine's own shows its email: on the card of its limits, beside Send, or on the context's card when there are no limits.
+A chat under the account names it by the name you gave it, where a login found on the machine shows its email: on the card of its limits, beside Send, or on the context's card when there are no limits.
 
-### Make an app of your own
+### Create a GitHub App
 
-Click **Connect account**, then **Make an app**. Agents act as the app's bot, as [Who agents are on GitHub](../concepts/who-agents-are-on-github.md#an-app-of-your-own) says. The panel takes you through three steps, and **Cancel** puts it away at any of them:
+Click **Connect account**, then **Create an app**. Agents act as the app's bot, as [Who agents are on GitHub](../concepts/who-agents-are-on-github.md#a-github-app) says. The panel takes you through three steps, and **Cancel** puts it away at any of them:
 
 1. **Choose where to make it,** under your account or an organization, by its name as in its address on GitHub, and the app's name, which starts as the username of an account you've added, or that `gh` is logged in as, with `-roundhouse` after it. Click **Make on GitHub**.
 2. **Make it on GitHub,** on the page your browser opens, where GitHub says if another app has the name, and you can change it. Once it's made, GitHub sends you back to Roundhouse, which waits for 30 minutes, and gives the hub the code GitHub sends, which the hub makes into the app's key. **Open GitHub again** opens the page again.
@@ -114,7 +114,7 @@ Click **Connect account**, then **Make an app**. Agents act as the app's bot, as
 
 If the hub couldn't take the app's key, as when GitHub didn't answer, **Try again** gives it the same code, which GitHub takes for an hour. After that, the app GitHub made has no key here: delete it on GitHub, or choose another name, and **Start again**.
 
-The installation is a row in **Added**, by its bot's name, which you make the default from its **…** menu, as you would an account. An app installed nowhere yet has a row of its own, saying `Not installed`, with **Install on GitHub** in its menu. **Remove app**, in either menu, has the hub forget the app's key and its installation's login, and asks first. It deletes nothing on GitHub, so delete the app there to be rid of it.
+The installation is a row in **Added**, by its bot's name, which you make the default from its **…** menu, as you would an account. An app installed nowhere yet has its own row, saying `Not installed`, with **Install on GitHub** in its menu. **Remove app**, in either menu, has the hub forget the app's key and its installation's login, and asks first. It deletes nothing on GitHub, so delete the app there to be rid of it.
 
 ### Put chats on accounts automatically
 
@@ -161,7 +161,7 @@ Click **Connect account**, then:
 
 - **Sign in:** the hub asks GitHub for a code, which the panel shows. Copy it, click **Open github.com/login/device**, type it there, and approve Roundhouse. The panel says when you're signed in, or why not, with **Sign in again**. The hub renews the login by itself, so there's no end to watch for.
 - **Paste a token:** click **Make one on GitHub**, make a token for the repositories agents should reach, paste it, and click **Connect**. The hub asks GitHub whose it is and when it ends.
-- **Make an app:** agents act as its bot, as the next section says.
+- **Create an app:** agents act as its bot, as the next section says.
 - **Use gh's login:** first in the panel while `gh` on this Mac is logged in to github.com and no account holds its login. Click **Use ada's login**, by its username, and its row says `gh on this Mac`. The hub reads the token from `gh` once a minute and keeps no copy, as [Who agents are on GitHub](../concepts/who-agents-are-on-github.md#ghs-login-on-this-mac) says.
 
 ![Signing in with GitHub, with the code to type](../../spec/screens/settings-git-signing-in.png)
@@ -189,7 +189,7 @@ Where agents run, and who they are on GitHub there.
 
 ## MCP servers
 
-The MCP servers the hub has of its own, each signed in to, with a key or with neither. Every agent has them, Claude, Codex or Antigravity, in every project and on whichever machine it's on, beside the ones its own CLI has, which Roundhouse neither copies nor changes.
+The hub's MCP servers, each signed in to, with a key or with neither. Every agent has them, Claude, Codex or Antigravity, in every project and on whichever machine it's on, beside the ones its own CLI has, which Roundhouse neither copies nor changes.
 
 ![MCP servers, with four added](../../spec/screens/settings-mcp.png)
 
@@ -254,7 +254,7 @@ Some servers can't be signed in to. One whose service takes only apps it was tol
 
 ### Sign in again
 
-The hub renews a sign-in by itself, until the service no longer lets it, such as once you've taken Roundhouse off your account there. The server's row then says **Needs you to sign in**, and its tools fail in every chat. While the service can't be reached, or has a problem of its own, you stay signed in, and the hub tries again every few minutes. The server's tools fail meanwhile once the token it last gave has ended.
+The hub renews a sign-in by itself, until the service no longer lets it, such as once you've taken Roundhouse off your account there. The server's row then says **Needs you to sign in**, and its tools fail in every chat. While the service can't be reached, or has a problem on its side, you stay signed in, and the hub tries again every few minutes. The server's tools fail meanwhile once the token it last gave has ended.
 
 Choose **Sign in again** in the row's **…** menu, or **Sign in** on [a chat's plug](chats.md#the-chats-mcp-servers), and approve it as before. The server keeps its name, so agents go on calling it what they did. An agent that was started with the server connects to it once you've signed in and its turn has ended, as [Chats](chats.md#the-chats-mcp-servers) says.
 
@@ -266,7 +266,7 @@ If the server refuses its key, an agent gets an error in place of its tools, or 
 
 ### Where an agent's CLI has a server of the same name
 
-Its CLI decides. Claude uses the one you added here, in place of its own. Antigravity uses its own. Codex merges the two: it uses the one here, but leaves it off if its own is turned off, and starts no chat if its own is a command to run rather than a URL. The name that counts is the one agents call it, so give either another if you want both.
+Its CLI decides. Claude uses the one you added here instead. Antigravity uses its own. Codex merges the two: it uses the one here, but leaves it off if its own is turned off, and starts no chat if its own is a command to run rather than a URL. The name that counts is the one agents call it, so give either another if you want both.
 
 ### Edit
 

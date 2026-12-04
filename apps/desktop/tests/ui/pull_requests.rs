@@ -106,7 +106,7 @@ fn a_merged_pull_request_offers_archive_in_its_bar_and_in_the_header_while_the_b
     });
     // The header stands in for the bar until the diff loads, so this waits for the bar itself.
     ui.wait("the bar to offer Archive", |ui| ui.shows_label("pull-request-bar", "Archive"));
-    assert_eq!(ui.labelled("Archive").len(), 1, "only the bar offers it, and the header has none of its own");
+    assert_eq!(ui.labelled("Archive").len(), 1, "only the bar offers it, and the header has none");
 
     ui.press("secondary-shift-b");
     assert!(!ui.changes_open());

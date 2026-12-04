@@ -87,7 +87,7 @@ impl FollowedModels {
         lookup: fn(&mut T) -> &mut Self,
     ) {
         let (agent, target) = (records.agents().of(session.agent), ModelTarget::Session(session.id.clone()));
-        // A chat moved to another account launches under its login, which has a list of its own.
+        // A chat moved to another account launches under its login, which may have another list.
         if self.key().is_some_and(|key| session.account.is_some() && key.account != session.account) {
             self.reset();
         }

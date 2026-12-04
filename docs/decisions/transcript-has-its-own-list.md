@@ -1,9 +1,9 @@
-# The transcript's rows are in a list of its own, not GPUI's
+# The transcript's rows are in its own list, not GPUI's
 
 **Status:** Decided.
 **First recorded:** 2026-11-11, in #530.
 
-The transcript draws its rows in a list of its own, `transcript::list`, built from GPUI's elements, so that a long session costs no more to show than a short one. The list is built to four rules:
+The transcript draws its rows in its own list, `transcript::list`, built from GPUI's elements, so that a long session costs no more to show than a short one. The list is built to four rules:
 
 - **Cost follows what's being looked at, never the length of the session.** Only the rows that show in the window are drawn. A row out of the window is drawn only to find a height that isn't known.
 - **A place in the transcript is a row and how far into it, not a distance down the session.** So nothing that changes a height out of sight moves what's in sight.

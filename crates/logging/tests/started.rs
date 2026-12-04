@@ -1,4 +1,4 @@
-//! This test runs in a process of its own, since a process has one log.
+//! This test runs alone in its process, since a process has one log.
 
 use std::io::Write;
 use std::sync::Arc;

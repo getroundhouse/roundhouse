@@ -1,5 +1,5 @@
 //! Hearing one recording. It's cut into pieces at its pauses, which can come anywhere, and a piece heard whole on its
-//! own comes back as a sentence of its own, with a capital and a full stop. So pieces are heard whole together, a
+//! own comes back as a sentence, with a capital and a full stop. So pieces are heard whole together, a
 //! sentence at a time, and a sentence ends where the live text ends one.
 
 use std::collections::VecDeque;

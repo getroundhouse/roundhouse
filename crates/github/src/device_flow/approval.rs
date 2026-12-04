@@ -58,7 +58,7 @@ impl Github {
         paced(code.interval, least, code.ends, || self.ask_after_token(code)).await
     }
 
-    /// Asks GitHub once for the sign-in's token, without a time limit of its own.
+    /// Asks GitHub once for the sign-in's token, with no time limit but the caller's.
     pub(super) async fn ask_after_token(&self, code: &DeviceCode) -> Result<Asked, ApiError> {
         let asking = Asking {
             client_id: self.config.client_id.as_str(),

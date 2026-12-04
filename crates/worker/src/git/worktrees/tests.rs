@@ -45,7 +45,7 @@ pub(crate) fn while_one_is_made<T: Debug>(repo: &Path, work: impl Future<Output 
     let mut work = Box::pin(work);
     async move {
         let being_made = BeingMade::in_repo(repo).await;
-        // Only once it's being made, so a wait of its own for the lock isn't taken for the work's.
+        // Only once it's being made, so its wait for the lock isn't taken for the work's.
         let logs = Logs::capture();
         tokio::select! {
             biased;

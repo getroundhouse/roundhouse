@@ -9,7 +9,7 @@ The apps draw with gpui-kit, the component kit for GPUI that Longbridge makes, a
 - **It runs UI tests headless,** so the app's tests click and type without a window on screen.
 - **It's under Apache-2.0.**
 
-Building the kit from a copy in the repo is a choice of its own, which [gpui-kit-copy.md](gpui-kit-copy.md) records.
+Building the kit from a copy in the repo is another choice, which [gpui-kit-copy.md](gpui-kit-copy.md) records.
 
 ## Chosen over
 

@@ -1,9 +1,9 @@
-# Roundhouse sets up GitHub only on machines it provides, and the hub has an identity of its own
+# Roundhouse sets up GitHub only on machines it provides, and the hub has its own GitHub identity
 
 **Status:** Decided, not built.
 **First recorded:** 2026-11-20, in #2086.
 
-The hub has its own GitHub identity: an account connected through Roundhouse's sign-in, a token, an app of your own, or the `gh` login on the hub's machine, whose token the hub reads from `gh` when it needs it and never stores. The hub reads GitHub as it, such as for pull requests.
+The hub has its own GitHub identity: an account connected through Roundhouse's sign-in, a token, a GitHub App, or the `gh` login on the hub's machine, whose token the hub reads from `gh` when it needs it and never stores. The hub reads GitHub as it, such as for pull requests.
 
 Each provider says whether Roundhouse sets up GitHub on its machines.
 

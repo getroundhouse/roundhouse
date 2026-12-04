@@ -12,7 +12,7 @@ pub(crate) enum Reply<'a> {
     Encrypted,
     Said(&'a str),
     Failed(&'a str),
-    /// No answer, as the real CLI gives a call made after a call to one of the agent's own tools, in the same message.
+    /// No answer, as the real CLI gives a call made after a call to a tool the CLI runs, in the same message.
     /// Here the call has a message to itself.
     Nothing,
 }

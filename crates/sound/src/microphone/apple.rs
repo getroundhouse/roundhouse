@@ -20,7 +20,7 @@ pub struct Microphone {
 }
 
 impl Microphone {
-    /// Core Audio calls `heard` on a thread of its own with each buffer, at `rate` in one channel, and `failed` if the
+    /// Core Audio calls `heard` on one of its threads with each buffer, at `rate` in one channel, and `failed` if the
     /// device stops working, such as when it's unplugged, or the system takes it for a call.
     pub fn open(
         rate: u32,

@@ -19,7 +19,7 @@ fn endpoint_ports() -> u16 {
     let blocks = (PORTS.end - PORTS.start) / per_stack;
     let dir = std::env::temp_dir().join("roundhouse-test-ports");
     std::fs::create_dir_all(&dir).unwrap();
-    // From a place of the run's own, so runs at once mostly try different blocks first.
+    // From a place set by the process ID, so runs at once mostly try different blocks first.
     let from = u16::try_from(std::process::id() % u32::from(blocks)).unwrap();
     for tried in 0..blocks {
         let first = PORTS.start + (from + tried + CLAIMED.load(Ordering::Relaxed)) % blocks * per_stack;

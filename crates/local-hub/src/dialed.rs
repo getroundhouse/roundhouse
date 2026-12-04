@@ -186,7 +186,7 @@ mod tests {
         static KEYS: std::sync::Once = std::sync::Once::new();
         let dir = tempfile::tempdir().unwrap();
         let paths = paths_in(dir.path());
-        // Keys of the tests' own, not the user's, set once for the process.
+        // Keys made for the tests, not the user's, set once for the process.
         KEYS.call_once(|| {
             let keys = Box::leak(Box::new(tempfile::tempdir().unwrap()));
             crate::use_client_keys(crate::ClientKeys::in_file_at(keys.path().join("cli.key")));

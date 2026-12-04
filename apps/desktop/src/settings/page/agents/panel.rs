@@ -67,7 +67,7 @@ struct Said {
 impl Said {
     fn of(to: &To, called: Option<&str>, lasting: Option<&str>) -> Said {
         let lasting = lasting.map_or_default(|lasting| format!(", which lasts {lasting}"));
-        let run = "Run this in a terminal of your own, and sign in";
+        let run = "Run this in a terminal, and sign in";
         match to {
             To::New { .. } => Said {
                 title: "Connect an account".to_string(),

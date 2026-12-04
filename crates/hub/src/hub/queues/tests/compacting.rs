@@ -64,7 +64,7 @@ async fn a_compaction_asked_for_mid_turn_is_queued_once_and_asked_of_the_agent_o
     assert!(chat.record().queued.is_empty(), "it came out of the queue as it was recorded");
 }
 
-/// `Compact` mid-turn queues a `/compact` of its own, which a client from before compactions were queued shows.
+/// `Compact` mid-turn queues a `/compact`, which a client from before compactions were queued shows.
 #[tokio::test]
 async fn compact_now_mid_turn_queues_a_compact_that_says_what_to_keep() {
     let dir = tempfile::tempdir().unwrap();

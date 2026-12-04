@@ -70,7 +70,7 @@ pub(in crate::terminals) fn start(
     if !Path::new(&cwd).is_dir() {
         return Err(ApiError::new(ErrorCode::NotFound, format!("there's no folder at {cwd}")));
     }
-    // A runtime of the terminal's own, since Ghostty's terminal can't move between threads, as a task on the worker's
+    // A runtime just for the terminal, since Ghostty's terminal can't move between threads, as a task on the worker's
     // runtime does. Made here, so failing to make one fails the start.
     let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build();
     let runtime = runtime.map_err(|e| failed("couldn't keep what a terminal shows", &e))?;
@@ -138,7 +138,7 @@ pub(super) struct Shell {
     pub(super) terminal: TerminalId,
     pub(super) size: TerminalSize,
     pub(super) master: Box<dyn MasterPty + Send>,
-    /// The shell's, which leads a process group of its own.
+    /// The shell's, which leads a process group.
     pid: Option<u32>,
     front: Front,
     process_records: ProcessRecords,

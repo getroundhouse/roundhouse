@@ -1,6 +1,6 @@
 # The hub
 
-The app doesn't run your agents. A hub does, in a process of its own, and the app is one way of looking at it.
+The app doesn't run your agents. A hub does, in a process outside the app, and the app is one way of looking at it.
 
 ```
  Desktop app      Command line
@@ -39,7 +39,7 @@ While the window shows a hub on another machine, the menu says how that hub stan
 
 ## Workers
 
-Each workspace has a worker, a process of its own that does the work there: git, the worktree, setup scripts and diffs. The worker runs the installed Claude, Codex or Antigravity CLI. A Claude chat uses the account it's on, which is the default chosen in [Settings](../reference/settings.md#agents) when its agent first starts, or the one you've [moved it to](../guides/watch-context-and-limits.md#move-a-chat-to-another-account) since. A chat whose agent first starts before you've added a default uses machine credentials, and goes on using them once you add one, until you move it. If nobody was signed in on that machine, or it uses an API key, which Roundhouse can't tell apart, the chat goes on the default once you add one. Machine credentials include what your profile, or what started the hub, exports for Claude, such as an `ANTHROPIC_API_KEY`, the Bedrock settings, `ANTHROPIC_BASE_URL` or a `CLAUDE_CODE_OAUTH_TOKEN`, so with no account added, agents there use a key your profile exports, and bill it, without asking as `claude` in a terminal does. To have them use your subscription, add it as an account and make it the default. An account the chat is on always wins over those. Codex and Antigravity credentials stay with their CLIs on that machine.
+Each workspace has a worker, a process that does the work there: git, the worktree, setup scripts and diffs. The worker runs the installed Claude, Codex or Antigravity CLI. A Claude chat uses the account it's on, which is the default chosen in [Settings](../reference/settings.md#agents) when its agent first starts, or the one you've [moved it to](../guides/watch-context-and-limits.md#move-a-chat-to-another-account) since. A chat whose agent first starts before you've added a default uses machine credentials, and goes on using them once you add one, until you move it. If nobody was signed in on that machine, or it uses an API key, which Roundhouse can't tell apart, the chat goes on the default once you add one. Machine credentials include what your profile, or what started the hub, exports for Claude, such as an `ANTHROPIC_API_KEY`, the Bedrock settings, `ANTHROPIC_BASE_URL` or a `CLAUDE_CODE_OAUTH_TOKEN`, so with no account added, agents there use a key your profile exports, and bill it, without asking as `claude` in a terminal does. To have them use your subscription, add it as an account and make it the default. An account the chat is on always wins over those. Codex and Antigravity credentials stay with their CLIs on that machine.
 
 ## Where it runs
 

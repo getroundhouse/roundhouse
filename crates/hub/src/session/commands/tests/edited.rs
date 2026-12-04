@@ -182,7 +182,7 @@ async fn whats_due_as_a_turn_ends_comes_before_a_prompt_that_was_sent_before_the
     assert_eq!(running.told(), ["prompt", "reload Linear", "prompt"]);
 }
 
-/// It was given the prompt as it wrote its last reply, and takes it as a turn of its own, which is the one to wait for.
+/// It was given the prompt as it wrote its last reply, and takes it as a new turn, which is the one to wait for.
 #[tokio::test(start_paused = true)]
 async fn a_turn_the_agent_is_about_to_start_with_a_prompt_it_has_been_given_is_one_its_on() {
     let running = connected().await;

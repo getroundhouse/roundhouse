@@ -9,7 +9,7 @@ use tracing::{error, warn};
 use super::{Item, LiveSession, LiveState, Origin};
 
 impl LiveSession {
-    /// A wait begun since has a timer of its own.
+    /// A wait begun since has its own timer.
     #[expect(
         clippy::disallowed_methods,
         reason = "how long an agent has to pick up again after its work in the background before it's taken to be idle"

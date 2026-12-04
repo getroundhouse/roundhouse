@@ -12,7 +12,7 @@ fn renamed(store: &Store) -> ToolServer {
 }
 
 #[test]
-fn a_tool_servers_record_has_a_revision_of_its_own_as_its_added_edited_and_removed() {
+fn a_tool_servers_record_gets_a_new_revision_as_its_added_edited_and_removed() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_in(dir.path());
     let ToolServer { id, name, url, auth, .. } = protocol::fixtures::tool_server("t");

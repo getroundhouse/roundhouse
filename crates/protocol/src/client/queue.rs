@@ -25,7 +25,7 @@ impl Request for SessionQueue {
 }
 
 /// The prompt keeps its place and its files. Refused with `Conflict` once it's been sent, and with `NotFound` once it's
-/// been taken out, so a change that comes too late is never queued as a prompt of its own.
+/// been taken out, so a change that comes too late is never queued as a new prompt.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionChangeQueued {
     pub id: SessionId,
@@ -56,7 +56,7 @@ impl Request for SessionUnqueue {
     }
 }
 
-/// Sends a queued prompt into the turn the agent is working on, which steers it, or as a turn of its own. Like any
+/// Sends a queued prompt into the turn the agent is working on, which steers it, or as a new turn. Like any
 /// prompt the person sends, it lets a held queue go on once its turn ends. A compaction can't steer, so it's refused
 /// with `Conflict` while the agent is on a turn, and it doesn't let a held queue go on. Sending one that isn't queued
 /// changes nothing.

@@ -1,4 +1,4 @@
-//! None holds a time of its own, since [`Observed`](super::Observed) says when each was read, so a read that finds the
+//! None holds a time, since [`Observed`](super::Observed) says when each was read, so a read that finds the
 //! same says the same.
 
 use serde::{Deserialize, Serialize};

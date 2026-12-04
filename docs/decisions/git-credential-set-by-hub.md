@@ -18,4 +18,4 @@ Some things go around the credential:
 - Tools built on libgit2, Git LFS, and tools that read `GITHUB_TOKEN`.
 - A Codex configured to filter the environment its commands inherit.
 
-And while a credential is set, `gh` reads none of the person's own config, such as their aliases.
+And while a credential is set, `gh` reads none of the person's config, such as their aliases.

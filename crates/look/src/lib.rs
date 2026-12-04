@@ -1,4 +1,4 @@
-//! How the app looks, everywhere it's drawn, by the rules in `docs/spec/look.md`. It's a crate of its own since the
+//! How the app looks, everywhere it's drawn, by the rules in `docs/spec/look.md`. It's a separate crate since the
 //! apps and `transcript` both draw with it, and `transcript` can't depend on an app.
 
 #![warn(clippy::wildcard_enum_match_arm)]

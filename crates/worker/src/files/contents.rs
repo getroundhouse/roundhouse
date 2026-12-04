@@ -19,7 +19,7 @@ pub(super) const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 /// How far into a file git looks for a NUL byte, which says it isn't text.
 pub(super) const SNIFF_BYTES: usize = 8000;
 
-/// A folder git ignores whole, or that's a repository of its own, is listed as a folder rather than by its files, since
+/// A folder git ignores whole, or that's a nested repository, is listed as a folder rather than by its files, since
 /// one such as `target` can hold hundreds of thousands.
 pub(crate) async fn list(given: &Environment, worktree: &Path) -> Result<WorktreeFiles, ApiError> {
     let entries = entries(given, worktree).await?;

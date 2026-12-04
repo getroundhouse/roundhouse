@@ -5,7 +5,7 @@ You don't have to wait for an agent to finish before saying more. A prompt sent 
 | Key | What it does |
 |---|---|
 | `Enter` | Steers: the agent reads the prompt at its next chance |
-| `Cmd-Enter` | Queues: the prompt is sent as a turn of its own once the agent finishes |
+| `Cmd-Enter` | Queues: the prompt is sent as a new turn once the agent finishes |
 | `Cmd-.` | Stops the agent's turn |
 
 With the agent idle, both keys just send.
@@ -22,7 +22,7 @@ Use it to correct course: "use the existing helper", or "skip the migration for 
 
 ## Queue
 
-Press `Cmd-Enter` to hold a prompt for when the agent finishes. Each queued prompt is a turn of its own, sent in order, so it can't fold into work it wasn't meant for.
+Press `Cmd-Enter` to hold a prompt for when the agent finishes. Each queued prompt is its own turn, sent in order, so it can't fold into work it wasn't meant for.
 
 The queue sits above the composer, a line for each prompt. Point at one for its buttons:
 

@@ -52,7 +52,7 @@ fn what_a_subagent_is_writing_names_it_as_it_was_sent() {
     assert_eq!(serde_json::to_string(&streamed).unwrap(), delta);
 }
 
-/// One stored before subagents had IDs of their own names only its call, which is then its ID.
+/// One stored before subagents had IDs is named only by its call, which is then its ID.
 #[test]
 fn a_subagent_starts_by_its_own_id_or_by_its_call_as_it_was_stored() {
     let start = |subagent: &str| {

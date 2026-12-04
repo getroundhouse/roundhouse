@@ -54,7 +54,7 @@ pub struct Config {
     pub claude_bin: Option<PathBuf>,
     pub codex_bin: Option<PathBuf>,
     pub antigravity_bin: Option<PathBuf>,
-    /// Where one-off agent calls run, each in an empty directory of its own, with no project's instructions above it.
+    /// Where one-off agent calls run, each in a new empty directory, with no project's instructions above it.
     pub scratch_dir: PathBuf,
     pub deleter: Deleter,
     pub credential_helper: CredentialHelper,

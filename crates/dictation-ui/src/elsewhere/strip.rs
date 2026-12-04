@@ -1,4 +1,4 @@
-//! The strip is a window of the app's own, a panel above every other, that never takes focus from the app in front,
+//! The strip is another window of the app's, a panel above every other, that never takes focus from the app in front,
 //! since it's opened without being made key, and every click goes through it.
 
 use gpui_kit::{

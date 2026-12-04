@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 use portable_pty::CommandBuilder;
 use process::{Environment, TakesEnvironment};
 
-/// Every system knows it, unlike Ghostty's own name, which needs a description of its own installed, and Ghostty's
+/// Every system knows it, unlike Ghostty's own name, which needs Ghostty's terminfo installed, and Ghostty's
 /// terminal core does what it describes.
 const TERM: &str = "xterm-256color";
 /// Says the terminal takes any colour, which `TERM` can't, so a program that checks, such as an editor's theme, uses

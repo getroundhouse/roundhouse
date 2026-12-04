@@ -5,7 +5,7 @@
 
 A Mac's release wraps the daemon in an app-like bundle, `Roundhouse Hub.app`, with the identifier `dev.getroundhouse.hub`, and ships it in the plain `roundhoused`'s place: inside the app, and in the hub's archive. The app's hub runs from a copy of it. A service's runs from its build's, and launchd's job names the bundle's program, with no `roundhoused` beside it. Linux and Windows ship the plain daemon.
 
-macOS records what it has allowed a plain program against its path, and each build of a service's hub has a path of its own. It recorded a stand-in bundle against the bundle's identifier, named the bundle in its prompt, and didn't ask about the next build, in another folder, signed with the same Developer ID. So the bundle is there for one answer, such as that the hub may open files on an external drive, to cover every build.
+macOS records what it has allowed a plain program against its path, and each build of a service's hub has a different path. It recorded a stand-in bundle against the bundle's identifier, named the bundle in its prompt, and didn't ask about the next build, in another folder, signed with the same Developer ID. So the bundle is there for one answer, such as that the hub may open files on an external drive, to cover every build.
 
 This adds to [the hub's archive](hub-package.md), where a Mac's holds the bundle in `roundhoused`'s place, and to [the hub's copy](hub-runs-from-its-own-copy.md), where a Mac's is a copy of the bundle. The bundle's program is named `Roundhouse Hub`, as the copy was, since 1Password's prompt names the program's file. The bundle never registers with macOS as an app, which that record chose against.
 

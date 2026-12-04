@@ -39,7 +39,7 @@ pub(super) fn how(wait: &Wait) -> Option<WaitEnd> {
     wait.ended.map(|ended| ended.how)
 }
 
-/// It comes with no pull request of the workspace's own, since it carries what it watches.
+/// It comes with none of the workspace's pull requests, since it carries what it watches.
 #[tokio::test]
 async fn a_worker_reads_a_wait_with_the_pull_requests_as_last_read_and_only_for_its_own_chat() {
     let dir = tempfile::tempdir().unwrap();

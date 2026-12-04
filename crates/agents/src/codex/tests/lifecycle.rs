@@ -38,7 +38,7 @@ async fn abandoning_initialization_kills_the_process_group_and_removes_its_recor
 }
 
 #[tokio::test]
-async fn a_thread_is_started_with_each_tool_server_under_a_key_of_its_own() {
+async fn a_thread_is_started_with_each_tool_server_under_its_name() {
     let servers = ToolServers {
         tools_url: "http://127.0.0.1:50123/mcp".into(),
         hubs: vec![HubToolServer {

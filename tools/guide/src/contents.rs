@@ -27,7 +27,7 @@ pub(crate) struct Entry {
 
 impl Contents {
     /// Reads the contents from the page the guide opens on. Each `## ` heading starts a section, and each item of a
-    /// list under it starts with a link to a page, with the pages under that page in a list of the item's own.
+    /// list under it starts with a link to a page, with the pages under that page in a list nested in the item.
     /// Anything else on the page is only drawn.
     pub(crate) fn read(source: &Source, first: &Page) -> Result<Self, Error> {
         let mut sections: Vec<Section> = Vec::new();

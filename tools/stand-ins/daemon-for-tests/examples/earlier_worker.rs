@@ -36,7 +36,7 @@ mod unix {
         // So the socket is named relative to it, as an earlier build's was, since the whole path can be too long for a
         // socket.
         std::env::set_current_dir(&state_dir)?;
-        // Leading a group of its own, as an earlier build's did, which is how its provider ends it.
+        // Leading its own process group, as an earlier build's did, which is how its provider ends it.
         let mut worker = Command::new(daemon)
             .arg("worker")
             .arg("--stdio")

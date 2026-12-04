@@ -24,8 +24,8 @@ pub struct Key {
 }
 
 impl Key {
-    /// On a Mac each held key is a part of its own, so it can be smaller than the key pressed, as on its keys.
-    /// Elsewhere the parts come as one. A binding that isn't a key has none.
+    /// On a Mac each held key is one part, so it can be smaller than the key pressed, as on its keys. Elsewhere the
+    /// parts come as one. A binding that isn't a key has none.
     pub fn parts(binding: &str, os: OperatingSystem) -> Vec<String> {
         let Ok(keystroke) = Keystroke::parse_with_os(binding, os) else { return Vec::new() };
         // Escape in words, as it's written elsewhere, since the Mac's symbol for it, a circle with an arrow, reads as

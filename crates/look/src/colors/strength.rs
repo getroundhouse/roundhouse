@@ -3,7 +3,7 @@ use gpui_kit::Hsla;
 use crate::named::named;
 
 named! {
-    /// How strongly a colour is drawn over another, as a step rather than a number of its own. A colour faded for
+    /// How strongly a colour is drawn over another, as a step rather than a number. A colour faded for
     /// something else, such as the mark's own drawing, takes none.
     Strength {
         /// Under the pointer.

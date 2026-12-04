@@ -42,7 +42,7 @@ pub struct CacheRequest {
     pub read_tokens: u64,
     #[serde(default)]
     pub written_tokens: u64,
-    /// Each model has a cache of its own. `None` when the agent didn't say.
+    /// Each model has its own cache. `None` when the agent didn't say.
     #[serde(default)]
     pub model: Option<ModelName>,
     /// Whether it's the first request for a prompt, rather than the next of the same turn, or the first of a turn the

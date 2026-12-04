@@ -138,7 +138,7 @@ mod tests {
     }
 
     #[test]
-    fn each_of_several_is_found_in_words_of_its_own() {
+    fn each_of_several_is_found_in_different_words() {
         let sent = "Then run it. Please Fix the test. Fix the tests.";
         assert_eq!(
             of(&["Fix the test.", "Run it now.", "Then run it.", "Fix the test."], sent),

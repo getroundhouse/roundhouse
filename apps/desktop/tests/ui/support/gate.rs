@@ -9,7 +9,7 @@ use super::{Stack, wait_until};
 pub(crate) struct Gate(PathBuf);
 
 impl Gate {
-    /// A gate at `name` in the test's directory, so each of a test's gates needs a name of its own.
+    /// A gate at `name` in the test's directory, so each of a test's gates needs a different name.
     pub(crate) fn new(stack: &Stack, name: &str) -> Self {
         Self(stack.dir.path().join(name))
     }

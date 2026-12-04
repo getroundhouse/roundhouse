@@ -73,8 +73,8 @@ impl fmt::Display for LeftOut {
 }
 
 impl ToolServers {
-    /// They change under the servers' lock, in the order the changes were made. Each worker's link follows them on a
-    /// task of its own, so nothing is sent to a worker under the lock, and no change waits on a worker.
+    /// They change under the servers' lock, in the order the changes were made. Each worker's link follows them on its
+    /// own task, so nothing is sent to a worker under the lock, and no change waits on a worker.
     pub(crate) fn sent(&self) -> watch::Receiver<SentToolServers> {
         self.sent.subscribe()
     }

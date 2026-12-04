@@ -232,7 +232,7 @@ fn a_rows_pencil_rests_in_its_buttons_place_and_slides_aside_while_the_button_sh
     show(&mut ui, &typed_in);
     ui.input("half typed");
     show(&mut ui, &other);
-    // Somewhere with no tooltip, which would ask for frames of its own as it came.
+    // Somewhere with no tooltip, which would ask for frames as it came.
     ui.hover(ELSEWHERE);
     ui.allow_motion();
     let repo = ui.view().records().repos()[0].id.clone();

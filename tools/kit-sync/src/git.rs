@@ -75,7 +75,7 @@ impl Git {
         }));
         if settings == Settings::Isolated {
             command.env("GIT_CONFIG_GLOBAL", NOTHING).env("GIT_CONFIG_NOSYSTEM", "1");
-            // Each read from a place of its own, such as ~/.config/git, whatever the settings say.
+            // Git reads each from a default place, such as ~/.config/git, whatever the settings say.
             command.arg("-c").arg(format!("core.attributesFile={NOTHING}"));
             command.arg("-c").arg(format!("core.excludesFile={NOTHING}"));
             // A copy is thousands of loose objects, past which a commit starts `git gc` in the background, which

@@ -8,7 +8,7 @@ the workflow signed, such as an older one, and can't get a feed of theirs signed
 
 Each step takes `--channel` first, for which platform's releases it publishes: `macos-arm64`, `win-amd64` for Windows
 on amd64, `win-arm64`, `linux-amd64` for Linux on amd64, or `linux-arm64`. It's macos-arm64 if it's left out. A platform
-has a feed of its own, `releases.<channel>.json`, and all are in the one bucket.
+has its own feed, `releases.<channel>.json`, and all are in the one bucket.
 
   publish.py prepare --store STORE --key KEY --version VERSION --work DIR
       Reads the published feed and checks its signature. If it lists VERSION, a run already published it: this makes
@@ -22,8 +22,8 @@ has a feed of its own, `releases.<channel>.json`, and all are in the one bucket.
       Writes the feed to sign and prints its path: the feed in DIR/base and the packages vpk made for VERSION in
       DIR/releases, checked against their files, with VERSION's full package saying its two floors, from FILE, which
       `tools/build.sh --package` wrote beside the binaries: which versions of the worker protocol its hub speaks, and
-      the oldest release it updates from, if it says one. On a channel that publishes the hub as an archive of its
-      own, it also says which archive that is. It refuses a release that would leave an app on the newest published
+      the oldest release it updates from, if it says one. On a channel that publishes the hub as a separate archive,
+      it also says which archive that is. It refuses a release that would leave an app on the newest published
       one no release to step to, as `steps_from` says. It leaves out releases older than the newest COUNT, but for
       the newest of each floor, as its full package, since that's the release an app steps to while it can't take a
       newer one, so the update stops none of its workers and its hub can migrate its database.
@@ -501,7 +501,7 @@ def recorded(feed: bytes, version: str) -> dict | None:
 
 def record(version: str, work: Path) -> Path | None:
     """Writes the record to sign. The feed stops listing a release long before the last hub on it has gone, and a
-    machine fetches its worker from the archive of its hub's version, so each archive has a signed record of its own."""
+    machine fetches its worker from the archive of its hub's version, so each archive has its own signed record."""
     said = recorded((work / "feed" / FEED).read_bytes(), version)
     if said is None:
         return None

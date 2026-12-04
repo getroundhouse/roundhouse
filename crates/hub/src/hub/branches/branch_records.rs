@@ -21,7 +21,7 @@ pub(super) enum Moved {
 
 impl Hub {
     /// Asks the worker to watch the workspace's branches, without waiting: it answers only that it's watching, and what
-    /// it sees comes in frames of its own.
+    /// it sees comes in later frames.
     pub(in super::super) async fn watch_branches(self: &Arc<Self>, ready: &ReadyWorkspace, link: &Arc<WorkerLink>) {
         self.branches_kept_current(ready.id(), link).await;
         let path = ready.path().to_owned();

@@ -330,7 +330,7 @@ async fn connected(hub: &client_dial::PairedHub, key: &ClientKey) -> Connection 
         .unwrap()
 }
 
-/// Whether the hub answers on `connection` in [`ANSWERS_WITHIN`]. A thread of its own asks, which is left behind if the
+/// Whether the hub answers on `connection` in [`ANSWERS_WITHIN`]. Another thread asks, which is left behind if the
 /// hub never answers, since a runtime waits for its blocking tasks as it ends.
 fn answers(connection: &Connection) -> bool {
     let (connection, (answered, answer)) = (connection.clone(), std::sync::mpsc::channel());

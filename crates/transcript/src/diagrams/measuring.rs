@@ -1,4 +1,4 @@
-//! Without the font a diagram's words will be drawn in, `merman` measures them by a font of its own, and words drawn in
+//! Without the font a diagram's words will be drawn in, `merman` measures them by its own font, and words drawn in
 //! another come out wider than their box, and are cut off.
 
 use crate::linked_images::system_fonts;

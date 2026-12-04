@@ -1,5 +1,5 @@
 //! Asks are sent in order from the terminal's thread, so a key pressed after a new size reaches a program that has
-//! it. Replies are waited for on a thread of their own, so the terminal's thread goes on taking pictures meanwhile.
+//! it. Replies are waited for on another thread, so the terminal's thread goes on taking pictures meanwhile.
 
 use protocol::client::terminals::{TerminalBounds, TerminalFit, TerminalRows};
 use protocol::model::TerminalId;

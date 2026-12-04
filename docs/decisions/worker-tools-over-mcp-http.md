@@ -3,7 +3,7 @@
 **Status:** Decided.
 **First recorded:** 2026-11-12, in #714.
 
-Agents call tools of Roundhouse's own, such as one that says where the workspace's pull request stands. Each workspace's worker serves them as an MCP server, over Streamable HTTP on 127.0.0.1. An agent's CLI reconnects to an HTTP server by itself, and the server has no process of its own that can die.
+Agents call Roundhouse's tools, such as one that says where the workspace's pull request stands. Each workspace's worker serves them as an MCP server, over Streamable HTTP on 127.0.0.1. An agent's CLI reconnects to an HTTP server by itself, and the server has no separate process that can die.
 
 ## Chosen over
 

@@ -7,7 +7,7 @@ use tracing::{debug, warn};
 use super::login_shell::{LoginShell, Unread, Vars, deadline};
 
 /// Windows starts every process with the user's and the system's variables already, and a shell there, such as Git's,
-/// would give them in a form of its own.
+/// would give them in its own form.
 const ASKS_A_LOGIN_SHELL: bool = cfg!(unix);
 
 /// The environment the login shell's profile gives, on top of the hub's, so a variable the profile exports reaches what

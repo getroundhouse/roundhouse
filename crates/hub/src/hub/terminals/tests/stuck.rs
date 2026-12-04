@@ -99,7 +99,7 @@ async fn a_worker_that_never_ends_a_shell_holds_up_neither_a_close_nor_an_open()
 
     let closed = timeout(Duration::from_secs(5), hub.terminal_close(TerminalClose { id: "t".into() })).await;
     let refused = timeout(Duration::from_secs(5), hub.terminal_open(terminal_in_w("u"))).await;
-    // The stand-in takes what's sent on a task of its own.
+    // The stand-in takes what's sent on another task.
     waiting::task::until(Duration::from_secs(5), "both shells to be told to end", || stopped.lock().len() == 2).await;
 
     assert_eq!(closed.expect("the close waited for the shell to end"), Ok(opened.clone()));

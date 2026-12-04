@@ -76,8 +76,8 @@ pub(in super::super) fn render_tail(end: &EndOfChat, shared: &Shared, cx: &App) 
         }
         return row().children(written).children(after).into_any_element();
     }
-    // Each prompt is a row of its own, as it will be once it's read, between what the agent is writing and the
-    // working line, which stays the chat's last.
+    // Each prompt is its own row, as it will be once it's read, between what the agent is writing and the working line,
+    // which stays the chat's last.
     let prompts = (placed..).zip(waiting).map(|(n, prompt)| waiting_prompt(prompt, TextAt::at_the_end(n), shared, cx));
     v_flex()
         .w_full()

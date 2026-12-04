@@ -71,7 +71,7 @@ fn only(command: &protocol::capability::calls::call::Command) -> Option<Only<'_>
     does.all(|part| part == Some(first)).then_some(first)
 }
 
-/// The chat draws some kinds with titles of their own that say more, such as how many lines a read read.
+/// The chat draws some kinds with their own titles that say more, such as how many lines a read read.
 pub fn title(call: &Call) -> String {
     let words = match call {
         Call::Command(_) => "Command",

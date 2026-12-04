@@ -96,7 +96,7 @@ fn each_file_clicked_shows_in_the_same_file_tab(cx: &mut TestAppContext) {
     ui.open_diff_of(&diff, "src/lib.rs");
 
     assert_eq!((showing(&ui), file_tab(&ui).as_deref()), (Showing::File, Some("src/lib.rs")));
-    assert_eq!(ui.open_chats(), chats, "it's a tab of its own, and opens no chat");
+    assert_eq!(ui.open_chats(), chats, "it's a file tab, and opens no chat");
 }
 
 #[gpui_kit::test]
@@ -284,7 +284,7 @@ fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_ad
     assert_eq!(showing(&ui), Showing::Chat, "Add to Chat shows the chat");
     ui.frame();
     let added = "Keep it short.\n`a.txt:2`: Why two? And not three?";
-    assert_eq!(ui.composer_text(), added, "added after what was typed, on a line of its own");
+    assert_eq!(ui.composer_text(), added, "added after what was typed, on a new line");
     // A delete would take it off the diff straight away, before the hub answers.
     let shown: Vec<_> = ui.comments(&diff).into_iter().map(|c| c.id).collect();
     assert_eq!(shown, std::slice::from_ref(&comment.id), "added to the chat, it stays on the diff");

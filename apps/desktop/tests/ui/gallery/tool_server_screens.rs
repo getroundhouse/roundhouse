@@ -20,7 +20,7 @@ const EDIT: Step = Step::ClickItem("Edit");
 const ALL: Step = Step::Press("secondary-a");
 const GO: Step = Step::Click("mcp-panel-go");
 
-/// What the panel says under its title has no hover of its own.
+/// What the panel says under its title has no hover effect.
 const AWAY: Step = Step::Point("mcp-panel-says");
 
 const fn mcp(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {

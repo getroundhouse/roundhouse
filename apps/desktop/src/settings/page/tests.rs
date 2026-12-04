@@ -64,7 +64,7 @@ fn a_search_leaves_what_matches_by_name_or_by_what_it_does_in_any_case() {
 }
 
 #[test]
-fn a_page_of_its_own_is_found_whole_by_its_name_or_what_its_about() {
+fn a_page_that_draws_itself_is_found_whole_by_its_name_or_what_its_about() {
     assert_eq!(left(&found(all(), "keys")), ["Project", "Project / Keys"]);
     assert_eq!(left(&found(all(), "Token")), ["Project", "Project / Keys"]);
     assert_eq!(

@@ -1542,8 +1542,8 @@ impl PopupMenu {
             PopupMenuItem::Label(label) => this
                 .disabled(true)
                 .cursor_default()
-                // A label is as tall as a row only where the app gives rows a
-                // height of its own.
+                // A label is as tall as a row only where the app sets a height
+                // for rows.
                 .when(style.item_height.is_some(), |this| this.h(item_height))
                 .child(
                     h_flex()
@@ -1581,7 +1581,7 @@ impl PopupMenu {
                     h_flex()
                         .flex_row_dir(cx)
                         .flex_1()
-                        // So a row of the app's own is as wide as the menu,
+                        // So a row the app draws is as wide as the menu,
                         // and can cut itself short, rather than widening it.
                         .min_w_0()
                         .min_h(item_height)

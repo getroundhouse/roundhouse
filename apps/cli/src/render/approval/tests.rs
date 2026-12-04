@@ -103,7 +103,7 @@ fn an_edit_prints_its_file_and_what_it_takes_out_and_puts_in() {
 }
 
 #[test]
-fn a_tool_with_no_kind_of_its_own_prints_its_server_as_the_person_calls_it_and_its_whole_input() {
+fn a_tool_with_no_kind_prints_its_server_as_the_person_calls_it_and_its_whole_input() {
     let names = {
         let name = ToolServerName::stored("GitHub (Northwind)".into());
         let northwind = ToolServer { name, ..protocol::fixtures::tool_server("t") };

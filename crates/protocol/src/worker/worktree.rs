@@ -152,7 +152,7 @@ impl Request for WatchBranches {
 }
 
 /// Writes into `.context/attachments/`, which git ignores. The same bytes under the same name find the copy already
-/// there, and a different file with the same name gets a name of its own.
+/// there, and a different file with the same name gets a different name.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AttachmentWrite {
     pub path: String,

@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::{CommitId, FileContents, FileOpened, FilePages, FileRange, WorkspaceId, WorktreeFiles};
 
-/// Tracked, new and ignored, apart from what's in a folder git ignores whole, or that's a repository of its own, which
-/// is listed as a folder for `WorkspaceFolderRead`.
+/// Tracked, new and ignored, apart from what's in a folder git ignores whole, or that's a nested repository, which is
+/// listed as a folder for `WorkspaceFolderRead`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFiles {
     pub id: WorkspaceId,

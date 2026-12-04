@@ -1,9 +1,9 @@
-# The app pauses what's playing with a library of its own, which `/usr/bin/perl` loads
+# The app pauses what's playing with its own library, which `/usr/bin/perl` loads
 
 **Status:** Decided.
 **First recorded:** 2026-11-20, in #1628.
 
-macOS has no public way to pause another app's music or video. MediaRemote, the private framework that says what a Mac is playing and sends play and pause, answers only Apple's own programs. `/usr/bin/perl` is one of them, and loads a library it's given. So Pause media while dictating starts perl with `now-playing`, a library of the app's own, which pauses the Now Playing app if it's playing, and plays it again once dictating stops. [MediaRemote](../reference/media-remote.md) has what was found of it.
+macOS has no public way to pause another app's music or video. MediaRemote, the private framework that says what a Mac is playing and sends play and pause, answers only Apple's own programs. `/usr/bin/perl` is one of them, and loads a library it's given. So Pause media while dictating starts perl with `now-playing`, a library the app builds, which pauses the Now Playing app if it's playing, and plays it again once dictating stops. [MediaRemote](../reference/media-remote.md) has what was found of it.
 
 ## Chosen over
 

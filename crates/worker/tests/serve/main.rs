@@ -66,7 +66,7 @@ async fn a_start_racing_the_hub_going_away_cannot_leave_the_worker_running() {
     }
 }
 
-/// Each request runs on a task of its own, so the stop could be handled before the setup it follows. On
+/// Each request runs on a spawned task, so the stop could be handled before the setup it follows. On
 /// the same runtime as the worker, which tends to run the task it spawned last first.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_right_behind_a_setup_stops_it_even_before_its_script_starts() {

@@ -18,15 +18,15 @@ pub(super) const TASKS: &str = "io.modelcontextprotocol/tasks";
 /// `crate::instructions` also says when to reach for these tools, so a change to what they cover may change it too.
 const INSTRUCTIONS: &str = "Roundhouse's tools, for pull requests in this workspace's repository and their lower stack \
     dependencies, for the comments the person has left on this workspace's diff, and for proposing a decision too \
-    large for a question, which the person answers in a tab of its own. For reading the pull requests' current state \
+    large for a question, which the person answers in a separate tab. For reading the pull requests' current state \
     or waiting in the background until checks pass, they merge or need attention, look among these before you use \
-    `gh` or write a loop of your own.";
+    `gh` or write your own loop.";
 
 /// For a 2026 client that offers no MCP tasks, such as Antigravity's, which is offered no wait tool.
 const READ_ONLY_INSTRUCTIONS: &str = "Roundhouse's tools, for pull requests in this workspace's repository and their \
     lower stack dependencies, for the comments the person has left on this workspace's diff, and for proposing a \
-    decision too large for a question, which the person answers in a tab of its own. For reading the pull requests' \
-    current state, look among these before you use `gh` or write a loop of your own.";
+    decision too large for a question, which the person answers in a separate tab. For reading the pull requests' \
+    current state, look among these before you use `gh` or write your own loop.";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in super::super) enum Said {

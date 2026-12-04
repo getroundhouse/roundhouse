@@ -80,7 +80,7 @@ const KIT_MENU: KitPart = KitPart {
     allowed: &[
         ("crates/look/src/menus/", "the component library's menu, which fills the kit's and sets how every one looks"),
         ("crates/look/src/controls/", "the component library's button, which opens a menu with the kit's"),
-        ("apps/desktop/src/menus/", "the app's menus off the Mac, each of the kit's own, with its submenus and keys"),
+        ("apps/desktop/src/menus/", "the app's menus off the Mac, each the kit's, with its submenus and keys"),
         ("apps/desktop/src/app/menu_button.rs", "the menu bar off the Mac, whose buttons hold their menus open"),
         (
             "apps/desktop/src/sidebar/hub.rs",

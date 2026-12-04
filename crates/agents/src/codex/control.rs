@@ -150,7 +150,7 @@ async fn prompt_to(shared: &Shared, seq: Seq, prompt: &Prompt<AttachmentFile>) -
     }
 }
 
-/// Codex compacts in a turn of its own after it answers, and that turn's start takes the request.
+/// Codex compacts in a turn by itself after it answers, and that turn's start takes the request.
 async fn compact(shared: &Shared, asked: Seq) -> Result<(), AgentError> {
     let thread = {
         let mut state = shared.state.lock();

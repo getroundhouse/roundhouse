@@ -1,4 +1,4 @@
-//! Each kind of change, such as muting the sound output, is made and undone on a thread of its own, since each waits
+//! Each kind of change, such as muting the sound output, is made and undone on its kind's thread, since each waits
 //! on another process, such as `coreaudiod` while it restarts, which the app's thread mustn't. One thread for each
 //! kind keeps a change from overtaking the undoing of the one before it.
 

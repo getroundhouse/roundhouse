@@ -1,6 +1,6 @@
 //! What the hub has read of GitHub's issues and pull requests, so the same one is read once however many ask. It's kept
 //! in facets that each have the time they were read, as `docs/principles/outside-systems.md` says, and in the cache
-//! file too, under a version of its own.
+//! file too, under its own version.
 
 mod file;
 mod kept;

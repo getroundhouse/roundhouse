@@ -231,7 +231,7 @@ impl Deleting {
         Ok(Self { dir: dir.to_path_buf(), _lock: lock })
     }
 
-    /// Fails if the worktree is a disk of its own or, on Windows, a process holds a file in it, and then leaves it as
+    /// Fails if the worktree is on another disk or, on Windows, a process holds a file in it, and then leaves it as
     /// it was, since deleting it in place could stop part way.
     pub(super) async fn move_in(&self, worktree: &Path) -> Result<PathBuf, ApiError> {
         let moved = self.dir.join(format!("{}-{}", file_name(worktree), stamp()));

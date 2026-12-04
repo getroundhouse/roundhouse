@@ -78,7 +78,7 @@ fn a_change_held_while_the_hub_was_gone_gives_way_to_one_typed_after_it_elsewher
     phone.caught_up().recv_timeout(Duration::from_secs(10)).unwrap();
     let kept = desk.session_get(&session.id).unwrap();
     assert_eq!(kept.draft.text, "typed at the desk");
-    assert!(phone.from_elsewhere(&KeptDraft::composer(&kept)), "so the phone shows it in place of its own");
+    assert!(phone.from_elsewhere(&KeptDraft::composer(&kept)), "so the phone shows it in place of the phone's draft");
 }
 
 #[test]

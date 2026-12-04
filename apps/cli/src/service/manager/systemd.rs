@@ -7,7 +7,7 @@ use local_hub::service::systemd::{UNIT, UNIT_FILE, systemd_unit};
 use super::command::run;
 use super::system_file;
 
-/// A client then reads the unit as the service running its data directory's hub, so it starts none of its own in the
+/// A client then reads the unit as the service running its data directory's hub, so it starts no hub in the
 /// service's place.
 pub(crate) fn define(service: &Service) -> anyhow::Result<()> {
     system_file::write(Path::new(UNIT_FILE), &systemd_unit(service))

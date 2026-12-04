@@ -37,7 +37,7 @@ A new worktree runs the repository's [setup script](../get-started/set-up-your-r
 
 ## Hand over more in the same workspace
 
-`Cmd-T` starts another chat in the workspace showing, with an agent of its own in the same worktree. Use one for a side question, or for a second opinion on the first agent's work.
+`Cmd-T` starts another chat in the workspace showing, with another agent in the same worktree. Use one for a side question, or for a second opinion on the first agent's work.
 
 For work that should be its own pull request, make another workspace. You can open the dialog while one is still being made.
 

@@ -41,7 +41,7 @@ pub(super) fn view_on(hub: Hub, cx: &mut TestAppContext) -> (Entity<ProposalView
 }
 
 pub(super) fn stand_in(hub: Hub, cx: &mut TestAppContext) -> (client_core::Hub, Heard) {
-    // The hub answers on a thread of its own.
+    // The hub answers on another thread.
     cx.executor().allow_parking();
     let dir = tempfile::tempdir().unwrap();
     let requests = Arc::new(Mutex::new(Vec::new()));

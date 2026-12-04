@@ -1,5 +1,5 @@
-//! What `RecordsFeed`, `OpenSession` and `OpenTerminal` share: following something a hub serves, on a thread of its
-//! own.
+//! What `RecordsFeed`, `OpenSession` and `OpenTerminal` share: following something a hub serves, on a separate
+//! thread.
 
 mod following;
 mod thread;

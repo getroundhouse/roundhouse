@@ -97,7 +97,7 @@ mod tests {
 
         let spans = try_highlight("rust", "fn main() {}").unwrap();
 
-        assert_eq!(spans.first().map(|(range, _)| range.clone()), Some(0..2), "`fn` has a colour of its own");
+        assert_eq!(spans.first().map(|(range, _)| range.clone()), Some(0..2), "`fn` has a colour");
         assert!(spans.windows(2).all(|pair| pair[0].0.end <= pair[1].0.start), "in order, without overlapping");
     }
 

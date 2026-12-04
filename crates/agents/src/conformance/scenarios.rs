@@ -83,7 +83,7 @@ pub static CANCEL_COMMAND: Scenario = Scenario {
 
 pub const STARTED: &str = "started";
 /// A command that makes `started` and then runs for 30 seconds. It sleeps in `perl` rather than with a plain `sleep`,
-/// which a CLI can refuse, as Claude's does, telling the model to wait with a tool of its own.
+/// which a CLI can refuse, as Claude's does, telling the model to wait with a tool the CLI has for it.
 pub const SLOW: &str = "touch started && perl -e 'sleep 30'";
 const CANCELLED: &str = "cancelled";
 pub const READY: &str = "Reply with the single word: ready";

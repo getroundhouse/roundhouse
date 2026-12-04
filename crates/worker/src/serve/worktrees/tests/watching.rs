@@ -32,7 +32,7 @@ async fn a_watch_replaces_only_its_own_worktree_s_and_stopping_one_leaves_the_re
     // A wait lets the runtime run every task woken before it, so one stopped along with those has ended by now too.
     assert!(!own.is_finished() && !again.is_finished(), "the rest go on");
     watches.stop_all();
-    ends(&own, "of the workspace's own worktree").await;
+    ends(&own, "on the workspace's worktree").await;
     ends(&again, "that replaced another").await;
 }
 

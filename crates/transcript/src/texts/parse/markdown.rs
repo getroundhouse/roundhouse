@@ -241,7 +241,7 @@ pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {
             }
             BlockNode::Custom { node, state }
         }
-        // These have no text of their own to select, nor does a kind a later kit adds, since the kit's are
+        // These have no text to select, nor does a kind a later kit adds, since the kit's are
         // non-exhaustive, so they're drawn as they are.
         BlockNode::Break { .. }
         | BlockNode::HorizontalRule { .. }

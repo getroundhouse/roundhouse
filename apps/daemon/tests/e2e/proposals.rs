@@ -122,7 +122,7 @@ fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note()
     let for_it = PromptFrom::ProposalResponse { proposal: proposal.id.clone(), revision: RevisionNumber::FIRST };
     assert_eq!(*from, &for_it, "by the hub, for the proposal's revision");
     assert_eq!(*said, expected);
-    assert!(message.is_some_and(|message| message != "r1"), "an ID of the hub's own, not the request's: {message:?}");
+    assert!(message.is_some_and(|message| message != "r1"), "an ID the hub made, not the request's: {message:?}");
     let otherwise = answer(0, "", "r2").unwrap_err();
     assert!(otherwise.to_string().contains("answered already"), "{otherwise}");
 
@@ -142,7 +142,7 @@ fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
     let round = ProposalAnotherRound {
         id: proposal.id.clone(),
         revision: proposal.current.number,
-        note: "Could the logs keep an index of their own?".into(),
+        note: "Could the logs keep their own index?".into(),
         client_request_id: "r1".into(),
     };
 
@@ -162,7 +162,7 @@ fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
     });
     assert!(told.is_some_and(|told| told.starts_with("I'd like another round of your proposal")), "{told:?}");
     let [(_, text, false)] = read.as_slice() else { panic!("one call that worked: {read:?}") };
-    assert!(text.ends_with("and wrote what to change:\nCould the logs keep an index of their own?"), "{text}");
+    assert!(text.ends_with("and wrote what to change:\nCould the logs keep their own index?"), "{text}");
     let [(_, _, false)] = revised.as_slice() else { panic!("one call that worked: {revised:?}") };
     let [newest] = session_records(&client, &chat.id).proposals.try_into().unwrap();
     assert_eq!((newest.current.number, newest.current.standing()), (RevisionNumber(2), RevisionStanding::Waiting));

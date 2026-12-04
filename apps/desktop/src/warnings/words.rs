@@ -59,7 +59,7 @@ impl Warning {
     }
 }
 
-/// `words` ending as a sentence does, so what follows them starts one of its own.
+/// `words` ending as a sentence does, so what follows them starts a new one.
 pub(crate) fn sentence(words: &str) -> String {
     let words = words.trim();
     if words.ends_with(['.', '!', '?', '…']) { words.to_string() } else { format!("{words}.") }

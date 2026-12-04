@@ -130,7 +130,7 @@ impl OpenSession {
         Box::new(self.follow.giver())
     }
 
-    /// Looks through the events the log doesn't hold, on a thread of its own. Those it holds, and those it's given from
+    /// Looks through the events the log doesn't hold, on a background thread. Those it holds, and those it's given from
     /// now on, a view looks through itself. Each event found is read with what's within `around` places of it.
     pub fn search(&self, needle: Needle, around: usize) -> Search {
         if self.follow.read(|log| log.holds_every_event()) {

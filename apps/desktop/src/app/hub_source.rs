@@ -28,7 +28,7 @@ pub struct HubSource {
 }
 
 /// The app starts no hub until someone starts it again, though it connects to one that's running. Every copy of a
-/// [`HubSource`] shares it, since the link connects with a copy of its own.
+/// [`HubSource`] shares it, since the link connects with its own copy.
 #[derive(Clone, Debug, Default)]
 pub struct Stopped(Arc<AtomicBool>);
 

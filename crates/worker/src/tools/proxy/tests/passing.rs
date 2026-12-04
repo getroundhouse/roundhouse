@@ -22,7 +22,7 @@ fn reply(status: u16, headers: &[(&'static str, &str)], body: &'static str) -> R
     reply.body(Either::Left(Full::from(body))).unwrap()
 }
 
-/// Each of the transport's methods, with the headers of MCP's own that go each way and none of the rest.
+/// Each of the transport's methods, with MCP's headers that go each way and none of the rest.
 #[tokio::test]
 async fn what_an_agent_sends_is_passed_on_with_the_servers_key_and_the_answer_as_it_came() {
     let server = StandIn::answering(|asked| {
@@ -31,7 +31,7 @@ async fn what_an_agent_sends_is_passed_on_with_the_servers_key_and_the_answer_as
             ("mcp-session-id", "session-1"),
             ("set-cookie", "a=b"),
             ("www-authenticate", "Bearer"),
-            ("x-of-its-own", "1"),
+            ("x-made-up-header", "1"),
         ];
         match asked.method {
             Method::POST => reply(200, &headers, LISTED),
@@ -59,7 +59,7 @@ async fn what_an_agent_sends_is_passed_on_with_the_servers_key_and_the_answer_as
 
     assert_eq!((listed.status, listed.body.as_str()), (StatusCode::OK, LISTED));
     assert_eq!((listed.header("content-type"), listed.header("mcp-session-id")), ("application/json", "session-1"));
-    for dropped in ["set-cookie", "www-authenticate", "x-of-its-own"] {
+    for dropped in ["set-cookie", "www-authenticate", "x-made-up-header"] {
         assert!(!listed.headers.contains_key(dropped), "{listed:?}");
     }
     assert_eq!((streamed.status, streamed.body.as_str()), (StatusCode::METHOD_NOT_ALLOWED, "no stream"));

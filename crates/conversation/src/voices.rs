@@ -134,7 +134,7 @@ impl Voices {
         Spoken { speaking, voices: self.clone(), speed: Speed::default(), never: flume::bounded(0) }
     }
 
-    /// A voice of its own, which loads Phonon the first time it has something to read.
+    /// A new voice, which loads Phonon the first time it has something to read.
     pub(crate) fn speaking(&self) -> std::io::Result<Speaking> {
         let dir = MODEL.dir(&self.shared.model_dir);
         Speaking::start(move || Phonon::load(&dir))

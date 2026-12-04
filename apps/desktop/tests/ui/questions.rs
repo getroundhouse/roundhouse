@@ -89,7 +89,7 @@ fn a_question_answered_or_skipped_stays_as_a_line_that_opens_to_what_was_answere
     ui.input("say:a new message");
     ui.press("enter");
     ui.wait_idle_with("the reply", |text| text.contains("a new message"));
-    assert_eq!(ui.labelled(ASKED_TWO).len(), 1, "the first is still a line of its own");
+    assert_eq!(ui.labelled(ASKED_TWO).len(), 1, "the first still has its own line");
     assert!(ui.shown("asked/").is_empty(), "each starts closed");
 
     ui.click_labelled(ASKED_TWO, 0);

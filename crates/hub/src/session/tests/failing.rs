@@ -26,7 +26,7 @@ async fn failures(hub: &crate::hub::Hub) -> Vec<(Seq, Option<Again>)> {
         .collect()
 }
 
-/// More of the agent's own events that keep the row than a session started again reads at once.
+/// More events from the agent that keep the row than a session started again reads at once.
 fn more_than_is_read_at_once() -> impl Iterator<Item = EventBody> {
     let tasks = EventBody::AgentTasks { tasks: Vec::new(), stopped: Vec::new() };
     let (at_once, _) = READ_AT_ONCE;

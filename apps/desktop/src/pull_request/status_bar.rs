@@ -203,7 +203,7 @@ fn number(pr: &PullRequestSaid, work: Work) -> AnyElement {
         .into_any_element()
 }
 
-/// One with no colour of its own is the theme's main button.
+/// One with no colour set is the theme's main button.
 fn action_button(
     action: Action,
     work: Work,

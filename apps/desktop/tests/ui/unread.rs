@@ -204,7 +204,7 @@ fn a_chat_marked_unread_stays_so_until_its_shown_again_even_across_a_hub_restart
 #[gpui_kit::test]
 fn a_chat_marked_unread_stays_so_when_the_hub_is_lost_and_found_again(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
-    // The hub is started first, so the app finds it, and can't start one of its own once it goes.
+    // The hub is started first, so the app finds it, and can't start a hub once it goes.
     stack.client();
     let daemon = stack.without_a_daemon();
     let (mut ui, workspace, chat) = open_with_a_workspace(cx, &stack);

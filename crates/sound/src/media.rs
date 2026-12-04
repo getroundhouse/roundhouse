@@ -1,4 +1,4 @@
-//! Paused on a thread of its own, as `changes` makes each change, so the next pause waits until what the one before
+//! Paused on a dedicated thread, as `changes` makes each change, so the next pause waits until what the one before
 //! paused is playing again, and doesn't take it for something to leave paused.
 
 use crate::changes::{Changes, Held};

@@ -53,7 +53,7 @@ impl Store {
     /// The file is `None` for one the hub doesn't make. Refused when there's no such app.
     pub(crate) fn github_app_key(&self, id: GithubAppId) -> Result<(GithubApp, Option<LoginFile>), StoreError> {
         let found = row_of(&lock(&self.reader), id)?;
-        found.ok_or_else(|| StoreError::NotFound { kind: "app of your own", id: id.to_string() })
+        found.ok_or_else(|| StoreError::NotFound { kind: "GitHub App", id: id.to_string() })
     }
 
     /// The key file each GitHub app names, for the hub to make the files and the rows agree as it starts.

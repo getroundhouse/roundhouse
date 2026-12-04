@@ -4702,7 +4702,7 @@ impl BlockNode {
                 }
             }
             // The host's style for the row, on what holds its cells, so its
-            // border has a colour of its own and is at the row's edge.
+            // border can be any colour and is at the row's edge.
             let own = row_style.and_then(|(row_style, data)| row_style(data, row_ix));
             let cells: Vec<AnyElement> = match own {
                 Some(own) => vec![

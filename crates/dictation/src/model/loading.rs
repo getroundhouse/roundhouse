@@ -8,7 +8,7 @@ use crate::{Dictation, Engine, EngineError};
 
 pub type Load = Arc<dyn Fn(&Path) -> Result<Box<dyn Engine>, EngineError> + Send + Sync>;
 
-/// Has the thread load the model now. A thread of its own waits for that, and tells the model, if it still wants that
+/// Has the thread load the model now. Another thread waits for that, and tells the model, if it still wants that
 /// load.
 pub(super) fn start(shared: &Arc<Shared>, load: u64) -> std::io::Result<Dictation> {
     let (loader, dir) = (shared.setup.load.clone(), shared.setup.files.dir(&shared.setup.dir));

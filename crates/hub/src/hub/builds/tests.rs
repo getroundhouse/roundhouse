@@ -164,7 +164,11 @@ async fn the_status_says_the_oldest_running_worker_protocol_counting_the_hub_s_o
     assert_eq!(hub.status().oldest_running_worker_protocol, Some(versions::WORKERS.newest), "with no worker");
 
     stand_in_worker(&hub);
-    assert_eq!(hub.status().oldest_running_worker_protocol, Some(versions::WORKERS.newest), "with one of its own");
+    assert_eq!(
+        hub.status().oldest_running_worker_protocol,
+        Some(versions::WORKERS.newest),
+        "with a worker of the hub's build"
+    );
 
     let refused = |_| Some(Err(ApiError::new(ErrorCode::Worker, "a stand-in does nothing")));
     let left = WorkerLink::answering_previous(refused);

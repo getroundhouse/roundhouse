@@ -18,7 +18,7 @@ pub enum Stands {
         wanted: SignInFor,
         sign_in: Option<SignInStands>,
     },
-    /// One of the CLI's own, which no client can sign in to.
+    /// One set up in the CLI, which no client can sign in to.
     SignInFromItsCli,
     /// With why, on one line, where the agent says.
     CantBeReached {
@@ -48,7 +48,7 @@ pub enum Tone {
 }
 
 impl Stands {
-    pub(super) fn of_its_own(said: &ToolServerState) -> Self {
+    pub(super) fn of_the_clis(said: &ToolServerState) -> Self {
         match said.state {
             ServerState::NeedsSignIn => Stands::SignInFromItsCli,
             ServerState::Starting
@@ -66,7 +66,7 @@ impl Stands {
         agents_said: bool,
         sign_in: Option<&SignIn>,
     ) -> Self {
-        // As the hub knows of its own sign-ins, whatever the agent makes of what its worker answered. The same goes for
+        // As the hub knows of its sign-ins, whatever the agent makes of what its worker answered. The same goes for
         // one that works and wants more access, since what there is to do comes before how many tools it has.
         if let Some(wanted) = SignInFor::of(&server.auth) {
             let sign_in = sign_in.and_then(|sign_in| sign_in.stands_of(&server.id)).cloned();

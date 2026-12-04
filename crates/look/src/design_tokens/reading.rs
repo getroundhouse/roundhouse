@@ -35,9 +35,9 @@ fn resolved(value: &str) -> String {
     };
     let pinned = after(format!("{value} {{ $default: "), " }");
     let made_from = value.strip_suffix(".mid").and_then(|palette| after(format!("{palette}: boldness(color("), "))"));
-    let of_its_own = after(format!("{value}: color("), ")");
+    let fixed = after(format!("{value}: color("), ")");
     let on_a_scale = value.split_once('.').and_then(|(name, step)| scale(name).get(step).cloned());
-    pinned.or(made_from).or(of_its_own).or(on_a_scale).unwrap_or_else(|| value.to_string())
+    pinned.or(made_from).or(fixed).or(on_a_scale).unwrap_or_else(|| value.to_string())
 }
 
 pub(super) const STEPS: [&str; 6] = ["xs", "sm", "md", "lg", "xl", "2xl"];

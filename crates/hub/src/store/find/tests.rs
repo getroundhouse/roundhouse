@@ -45,7 +45,7 @@ fn the_events_that_hold_the_text_are_found_by_place_oldest_first_as_of_the_newes
 }
 
 #[test]
-fn a_chat_is_looked_through_on_a_connection_of_its_own() {
+fn a_chat_is_looked_through_on_a_separate_connection() {
     let dir = tempfile::tempdir().unwrap();
     let store = std::sync::Arc::new(store_with_session(dir.path()));
     store.append(&"s".into(), None, &prompt("the train"), None, None, None).unwrap();

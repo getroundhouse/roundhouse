@@ -234,7 +234,7 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 }
 
 /// The optional relays the hub's endpoint for other machines' workers uses, as comma-separated URLs, which `dialing`
-/// reads, in place of Roundhouse's own.
+/// reads, in place of Roundhouse's.
 pub const ENV_RELAYS: &str = "ROUNDHOUSE_RELAYS";
 #[cfg(test)]
 mod tests {

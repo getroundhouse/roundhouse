@@ -73,7 +73,7 @@ impl Render for Pills {
 
 struct Chips;
 
-/// Each with a number of its own. Its place is found by `type_name` and the state's name.
+/// Each with a different number. Its place is found by `type_name` and the state's name.
 fn in_each_state(kind: ChipKind, type_name: &str, states: impl Iterator<Item = (String, GithubState)>) -> AnyElement {
     let chips = states.enumerate().map(|(number, (name, state))| {
         let chip = look::chip(kind, look::ChipSize::Regular, format!("#{}", 1021 + number)).state(state);

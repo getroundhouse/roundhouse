@@ -18,7 +18,7 @@ An agent reviews a change, or has one reviewed, only when the owner asks, in the
 - **A reviewer gets the task, the diff, the checkout, and the PR's description if one is drafted,** which holds the design, and the reason for any choice a reviewer might question. When none is, the brief says what the change is for and why it's built as it is, rather than a description being drafted for the review. The diff is from the commit the change is built on, or from the PR below it in a stack, and the brief names that commit and any new file the diff doesn't show. A reviewer doesn't get the builder's chat, so it judges the change by what the change and its brief say. Its brief names its lanes and points it to this doc, rather than retyping it.
 - **A stack's reviewer gets the diff from the commit the stack is built on to its top,** naming any PR of it that has merged, the issue that holds the stack's plan, each PR's description, and the design review's verdict. It's a fresh agent rather than the design's reviewer, which approved the plan.
 - **A reviewer reads the description to learn the change,** rather than checking it claim by claim. Where the description and the code disagree about what the change does, it says which is wrong: code that doesn't do what the description promises is a finding against the code, and a description that's wrong is a minor one.
-- **A reviewer changes nothing in the builder's checkout, and makes no checkout of its own.** It judges a test from the code, and from what the builder says it broke on purpose. A test it doubts is a finding that asks the builder to break the code and see.
+- **A reviewer changes nothing in the builder's checkout, and makes no checkout.** It judges a test from the code, and from what the builder says it broke on purpose. A test it doubts is a finding that asks the builder to break the code and see.
 - **A reviewer stays in its lanes.** Something it sees outside them gets one line.
 - **Findings go back to the builder,** and the reviewer files nothing, as `docs/standards/documentation.md` says of any local review.
 
@@ -44,15 +44,15 @@ After its findings, each reviewer's report has a part headed **For the owner:**,
 
 ## Until it's done
 
-1. The builder keeps the diff its reviewers saw, and checks each finding against the code, since a reviewer can be wrong. It fixes each must fix, or answers it: why the finding is wrong, or which downside the change accepts instead, and why that's better. The answer goes in a paragraph of its own in part 3 of the PR's description if there is one, and otherwise in its report. A must fix whose fix would take the change in another direction is the owner's to decide, so the builder leaves it and asks the owner, with its question tool.
-2. It fixes each minor finding whose fix is a few lines and plainly right, and each bug the change caused. Any other bug it fixes in a PR of its own, files or drops, as "When to file" in `docs/standards/issues.md` says, and the rest it passes on are dropped.
+1. The builder keeps the diff its reviewers saw, and checks each finding against the code, since a reviewer can be wrong. It fixes each must fix, or answers it: why the finding is wrong, or which downside the change accepts instead, and why that's better. The answer goes in its own paragraph in part 3 of the PR's description if there is one, and otherwise in its report. A must fix whose fix would take the change in another direction is the owner's to decide, so the builder leaves it and asks the owner, with its question tool.
+2. It fixes each minor finding whose fix is a few lines and plainly right, and each bug the change caused. Any other bug it fixes in a separate PR, files or drops, as "When to file" in `docs/standards/issues.md` says, and the rest it passes on are dropped.
 3. The builder checks its fixes as it checks the rest of its work, such as by breaking one on purpose to see its test fail. A fresh agent checks them only when the owner asks.
 
 A second review of the whole change, by fresh reviewers, is the owner's to ask for. Fresh reviewers find new things each time, so a review that waits for them to find nothing doesn't end.
 
 ## What the owner hears
 
-The owner hears about a review once, when it's done, in one report from the builder, rather than in a note as each reviewer finishes. The builder waits for no answer but the one to the question "Until it's done" has it ask. A review leads to no full checks, commit or PR of its own: the builder goes on with what it was asked to do. The report says:
+The owner hears about a review once, when it's done, in one report from the builder, rather than in a note as each reviewer finishes. The builder waits for no answer but the one to the question "Until it's done" has it ask. A review leads to no full checks, commit or PR: the builder goes on with what it was asked to do. The report says:
 
 - **What was found and fixed,** must fix first, in a line or two each.
 - **What was answered rather than fixed:** each must fix the builder judged wrong, and each downside the change accepts, with why.
@@ -65,7 +65,7 @@ The owner hears about a review once, when it's done, in one report from the buil
 
 ### Design
 
-Before any code is written, the reviewer reads the change's design: parts 2 and 3 of its PR, written first, where each approach the builder weighed and didn't take has a paragraph of its own, such as **Why X, not Y:**. Changing course costs least now. It asks:
+Before any code is written, the reviewer reads the change's design: parts 2 and 3 of its PR, written first, where each approach the builder weighed and didn't take has its own paragraph, such as **Why X, not Y:**. Changing course costs least now. It asks:
 
 - Is the problem the cause, or a symptom of something deeper?
 - Who owns the state, by the test in `docs/principles/state.md`?

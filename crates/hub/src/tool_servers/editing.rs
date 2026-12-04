@@ -106,9 +106,9 @@ impl ToolServers {
         Ok(Changes { name, url })
     }
 
-    /// A secret takes the place of another in a file of its own, named by the row as it changes, so a hub that stops
-    /// between leaves the server as it was. Where the secret is all that changes, it's written in place, so the record
-    /// stays as it is.
+    /// A secret takes the place of another in a new file, named by the row as it changes, so a hub that stops between
+    /// leaves the server as it was. Where the secret is all that changes, it's written in place, so the record stays as
+    /// it is.
     pub(super) fn keep_secret(
         &self,
         files: &Locked<'_, ToolServerSecret>,

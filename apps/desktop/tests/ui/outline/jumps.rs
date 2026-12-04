@@ -22,7 +22,7 @@ fn prompts_too_far_back_to_be_loaded_are_listed_and_jumped_to(cx: &mut TestAppCo
     let rows: Vec<usize> = log.iter().filter_map(|event| SettledAt::of(event).map(|_| ui.row_of(event))).collect();
     let (first, second) = (rows[0], rows[1]);
     assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(second).is_none()), "the second prompt isn't loaded");
-    // The prompts that aren't loaded come in the hub's list, a reply of its own after the rows'.
+    // The prompts that aren't loaded come in the hub's list, another reply, after the rows'.
     ui.wait("the hub's list of prompts in the outline", |ui| {
         ui.has(row_id("outline-tick", first)) && ui.has(row_id("outline-tick", second))
     });

@@ -14,7 +14,7 @@ pub(in crate::tools) const GET: &str = "get_proposal";
 
 /// *Unconfirmed:* the words.
 const PROPOSE_DESCRIPTION: &str = "Asks the person to decide something too large for a question, as a proposal they \
-    read in a tab of its own in Roundhouse and answer when they're ready. Use it rather than asking in the chat, or \
+    read in a separate tab in Roundhouse and answer when they're ready. Use it rather than asking in the chat, or \
     with a tool that asks questions, when an option needs more than a sentence to describe, or the person needs a \
     comparison, code or a picture to judge the options, such as choosing between architectures. Give it 1 to 4 \
     questions, each with 2 to 4 options, and each option a label, a one-line description and a body in \

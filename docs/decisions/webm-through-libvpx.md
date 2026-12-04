@@ -16,7 +16,7 @@ On x86, libvpx's fast paths are written for nasm, so building for x86 needs nasm
 - **libvpx's plain C on x86,** which needs no nasm, as above.
 - **A copy of libvpx's source in the repo,** 3.7 MB, which builds offline and shows a release's changes as a diff. The build already fetches Ghostty's, and a commit pins each file by its hash.
 - **A crate of libvpx from crates.io.** None builds 1.17's decoders from source for every target. `shiguredo_libvpx` downloads prebuilt libraries, with none for Windows on arm64.
-- **A repo of our own with the source, as a git dependency,** like `libghostty-vt`. It's a second repo to keep in step with this one.
+- **Our own repo with the source, as a git dependency,** like `libghostty-vt`. It's a second repo to keep in step with this one.
 
 ## What it costs
 

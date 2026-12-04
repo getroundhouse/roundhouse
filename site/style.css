@@ -417,7 +417,7 @@ h1 .tone.plain .rotate > span:first-child {
   position: relative;
 }
 
-/* On a phone the word has a line of its own, so the headline keeps its height. */
+/* On a phone the word gets a line to itself, so the headline keeps its height. */
 @media (max-width: 720px) {
   h1 .tone.plain .rotate {
     display: block;

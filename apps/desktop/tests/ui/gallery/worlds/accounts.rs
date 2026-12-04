@@ -62,7 +62,7 @@ pub(in crate::gallery) fn accounts() -> World {
     world
 }
 
-/// No login is found where the hub runs, as on a server with no login of its own.
+/// No login is found where the hub runs, as on a server with no login.
 pub(in crate::gallery) fn none_found() -> World {
     let mut world = conversation();
     hold(&mut world, vec![work()]);

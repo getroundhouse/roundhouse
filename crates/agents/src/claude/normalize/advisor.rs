@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::{str_of, string_of};
 
 /// The stop reason of a reply the advisor refused, which the CLI counts as a failed call. It's also what the call says
-/// went wrong, when the advisor gave no words of its own.
+/// went wrong, when the advisor wrote nothing.
 const REFUSAL: &str = "refusal";
 
 pub(super) fn result(value: &Value) -> ContentBlock {

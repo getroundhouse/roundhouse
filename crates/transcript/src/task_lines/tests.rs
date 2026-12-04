@@ -89,7 +89,7 @@ fn a_group_whose_line_goes_and_comes_back_starts_closed() {
     forget_gone(&many, &mut folds);
     assert!(is_open(&folds, TaskGroup::Subagents) && is_open(&folds, TaskGroup::Commands), "both still have a line");
 
-    // One subagent left, so it has a line of its own, and with as few as there's room for, so do the commands.
+    // One subagent left, so it gets its own line, and with as few as there's room for, so do the commands.
     forget_gone(&tasks(&[Subagent, Command, Command]), &mut folds);
     forget_gone(&many, &mut folds);
 

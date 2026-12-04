@@ -211,7 +211,7 @@ fn a_setup_script_stops_with_its_hub_and_with_a_killed_worker() {
     );
     client.workspace_rerun_setup(&workspace.id).unwrap();
     let script = wait_for_pid("the script to start again", &needle);
-    // The script's parent, which runs it as a group of its own.
+    // The script's parent, which runs it in its own process group.
     signal(parent_of(script), libc::SIGKILL);
     wait_until("the script to be stopped", || !is_alive(script));
 }

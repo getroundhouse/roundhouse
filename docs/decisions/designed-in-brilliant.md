@@ -15,7 +15,7 @@ How the product looks and what a person does with it are designed in Brilliant, 
 
 - **Options drawn by the real app,** as screens were decided before. What's chosen is exactly what ships, but each is seen by itself, and nothing that has no component can be drawn.
 - **Figma.** It's the more proven, and has comments. Its files aren't in the repo, a test can't read them without its service, and reading them through its tools is limited by rate.
-- **A design repo of its own, checked out once.** Everyone would see one copy, unfinished work included. A design and its code would be in two repos, and two designs that can't both stand would overwrite each other rather than conflict.
+- **A separate design repo, checked out once.** Everyone would see one copy, unfinished work included. A design and its code would be in two repos, and two designs that can't both stand would overwrite each other rather than conflict.
 - **A dedicated designer.** Settling what's shared before agents work in parallel, with the owner choosing who designs what, keeps the whole together without one.
 
 ## What it costs

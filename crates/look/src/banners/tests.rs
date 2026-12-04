@@ -11,7 +11,7 @@ fn the_specs_table_has_every_kind_of_banner_in_order() {
 }
 
 #[test]
-fn each_kind_of_banner_has_a_colour_of_its_own() {
+fn each_kind_of_banner_has_a_different_colour() {
     let colors = Colors::dark();
 
     assert_eq!(BannerKind::Error.tone(&colors), colors.error);

@@ -3,7 +3,7 @@
 **Status:** Decided.
 **First recorded:** 2026-12-02, in #3187.
 
-`curl -fsSL https://getroundhouse.dev/hub/install.sh | sh` installs a hub on a machine of its own. The script downloads the newest release's [archive](hub-package.md), checks it, and runs its `roundhouse hub install`, which [keeps a copy for every user](hub-command-on-the-path.md). Its address says hub, since it installs the hub and not the app.
+`curl -fsSL https://getroundhouse.dev/hub/install.sh | sh` installs a hub on its own machine. The script downloads the newest release's [archive](hub-package.md), checks it, and runs its `roundhouse hub install`, which [keeps a copy for every user](hub-command-on-the-path.md). Its address says hub, since it installs the hub and not the app.
 
 The script comes from the site, which this repository publishes, and the hub from the bucket releases go to. `hub install` runs as root, so the script runs nothing of the bucket's that the release workflow didn't sign. It can check only with what a machine has before anything of Roundhouse's is on it, and that differs:
 

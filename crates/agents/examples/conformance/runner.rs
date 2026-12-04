@@ -22,7 +22,7 @@ use agents::conformance::scenario::{Against, Scenario};
 use agents::conformance::scenarios::ALL;
 use protocol::model::{AgentKind, LoginToken};
 
-/// Asks a run of this program to play only the scripted trials, started with only [`KEPT_ENV`]. A process of its own,
+/// Asks a run of this program to play only the scripted trials, started with only [`KEPT_ENV`]. A separate process,
 /// since Rust can't clear this one's environment safely once threads run, and not the CLI started with `env -i`, which
 /// would drop what the adapter gives it, such as a login's token.
 const SCRIPTED_ONLY: &str = "--scripted-only";

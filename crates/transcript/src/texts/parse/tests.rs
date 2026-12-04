@@ -96,7 +96,7 @@ fn going_on(was: &str, source: &str) -> (String, String) {
 }
 
 /// A case for each rule of where [`again`] parses from. The laws below come on few of these at the cases they run, so
-/// each rule has a row of its own.
+/// each rule gets a row.
 const GOING_ON: &[(&str, &str, &str)] = &[
     ("a list takes in an item after a blank line", "1. first\n\n\n1", "1. first\n\n\n1. second\n"),
     ("a paragraph takes back what turns out not to be a heading", "Some text\n#", "Some text\n#2 isn't a heading"),
@@ -304,7 +304,7 @@ fn a_link_to_an_issue_is_one_atom_that_says_its_words_only_in_the_transcripts_pa
 #[test]
 fn a_text_parsed_again_from_near_its_end_knows_its_images_by_where_they_start_in_all_of_it() {
     let was = "The board, before the fix.\n\nAnd";
-    let source = format!("{was} after it, ![among words](a.png) and on a line of its own:\n\n![alone](b.png)");
+    let source = format!("{was} after it, ![among words](a.png) and on a line alone:\n\n![alone](b.png)");
     let was = parse(was.to_owned(), BOTH);
     let again = again(&was, &source).expect("parsed again from its last block");
 

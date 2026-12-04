@@ -14,7 +14,7 @@ use crate::prompt::Prompt;
 use crate::worker::TOOLS_SERVER;
 
 /// What it names by a [`Seq`] is recorded first. It has no variant for one this build doesn't know, since each new one,
-/// and every new value of one, needs a capability of its own, which no run from an older build claims.
+/// and every new value of one, needs its own capability, which no run from an older build claims.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "control", rename_all = "snake_case")]
 pub enum Control {

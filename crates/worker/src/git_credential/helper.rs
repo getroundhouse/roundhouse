@@ -1,4 +1,4 @@
-//! A hidden command of the worker's own binary, rather than `gh auth git-credential`, so pushing doesn't need `gh`
+//! A hidden command of the worker's binary, rather than `gh auth git-credential`, so pushing doesn't need `gh`
 //! installed.
 
 use std::collections::HashMap;

@@ -90,5 +90,5 @@ fn a_panel_that_stopped_waiting_for_github_opens_its_form_again_through_a_new_li
     until(cx, "it to wait again", |cx| page.kept.read_with(cx, |kept, _| waiting(kept)));
     let redirects: Vec<String> = redirects.try_iter().collect();
     let [first, again] = &redirects[..] else { panic!("{redirects:?}") };
-    assert_ne!(first, again, "each listener is on a port of its own");
+    assert_ne!(first, again, "each listener is on a different port");
 }

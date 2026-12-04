@@ -4,7 +4,7 @@ use crate::named::named;
 use crate::traits::Reach;
 
 named! {
-    /// How far apart lines of code are, by where they're read. The terminal lays out a grid of its own.
+    /// How far apart lines of code are, by where they're read. The terminal lays out its own grid.
     CodeLines {
         /// Read line by line, such as a file or a diff.
         File,

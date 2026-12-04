@@ -1,4 +1,4 @@
-//! Every GraphQL answer says what's left of a token's limit, so the hub keeps no count of its own.
+//! Every GraphQL answer says what's left of a token's limit, so the hub keeps no count.
 
 use std::collections::HashMap;
 
@@ -44,7 +44,7 @@ mod tests {
     }
 
     #[test]
-    fn a_read_leaves_the_part_kept_for_others_of_its_own_tokens_limit_until_it_resets() {
+    fn a_read_leaves_the_part_kept_for_others_of_its_tokens_limit_until_it_resets() {
         let limits = TokenLimits::default();
         let nearly_spent = RateLimit { limit: 5000, remaining: 900, resets_at_ms: 1_000 };
         limits.said(&account(1), Some(nearly_spent));

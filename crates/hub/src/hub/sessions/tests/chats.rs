@@ -105,7 +105,7 @@ fn states_from_the_hub(hub: &Hub) -> usize {
     events.iter().filter(|event| event.run.is_none() && matches!(event.body, EventBody::AgentState { .. })).count()
 }
 
-/// Being taken to be idle ends no turn, and if the agent picks up after all, that's a turn of its own, with a reply.
+/// Being taken to be idle ends no turn, and if the agent picks up after all, that's a new turn, with a reply.
 #[tokio::test(start_paused = true)]
 #[expect(
     clippy::disallowed_methods,

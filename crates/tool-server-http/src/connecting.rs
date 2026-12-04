@@ -9,7 +9,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use tower_service::Service;
 
 /// A server that's there connects and agrees on TLS in well under a second. A call has no limit once it's sent, since a
-/// tool can take long, and an agent's CLI has a limit of its own.
+/// tool can take long, and an agent's CLI sets a limit itself.
 pub const CONNECT_WITHIN: Duration = Duration::from_secs(15);
 
 /// Keepalives start after a minute of quiet, so a connection that went without a word, such as a stream of events,

@@ -80,7 +80,7 @@ impl GithubLogins {
                 Some(key) => files.disconnect(&key, || Ok(self.store.remove_github_app(id)?))?,
                 None => self.store.remove_github_app(id)?,
             };
-            let rev = removed.ok_or_else(|| StoreError::NotFound { kind: "app of your own", id: id.to_string() })?;
+            let rev = removed.ok_or_else(|| StoreError::NotFound { kind: "GitHub App", id: id.to_string() })?;
             Ok(AppRemoved { app, rev, accounts })
         })
     }

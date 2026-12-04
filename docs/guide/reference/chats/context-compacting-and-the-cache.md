@@ -43,7 +43,7 @@ Their card says how much of each is left, such as `96% left` of the `7d limit`, 
 
 ![The limits' card, open above their bars](../../../spec/screens/usage.png)
 
-- **A model's own weekly limit has a line of its own on the card,** and a bar while there's room, such as the `7d Fable limit`. Using it up stops that model, unless your account has usage credits to spend on it, while the others go on, so choose another model to carry on meanwhile.
+- **A model's own weekly limit has a line on the card,** and a bar while there's room, such as the `7d Fable limit`. Using it up stops that model, unless your account has usage credits to spend on it, while the others go on, so choose another model to carry on meanwhile.
 - **A limit is the account's, not the chat's,** so every chat under the same login shows the same.
 - **The bars follow what working agents report,** and are never more than about five minutes behind.
 - **Nothing shows for an account with no limits,** or until an agent under the account has heard of one. Then the ring's card says whose account it is instead.

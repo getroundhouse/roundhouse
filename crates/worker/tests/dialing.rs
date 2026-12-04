@@ -26,7 +26,7 @@ const STREAM_BYTES: usize = 1 << 20;
 
 type Dialed = (ReadHalf<DuplexStream>, WriteHalf<DuplexStream>);
 
-/// A worker in a directory of its own, whose agent runs until a file named `done` appears beside it, and which dials
+/// A worker in a temporary directory, whose agent runs until a file named `done` appears beside it, and which dials
 /// whichever hub a test has waiting next.
 struct Dialing {
     dir: tempfile::TempDir,

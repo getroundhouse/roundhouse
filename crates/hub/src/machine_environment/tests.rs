@@ -136,8 +136,8 @@ mod login_shell {
         assert_eq!(didnt.get("PATH"), Some("/hub/bin"));
     }
 
-    /// Fish quotes a path with a space its own way, which the stand-in doesn't cover. It runs in a home of the test's
-    /// own, so none of the person's setup runs.
+    /// Fish quotes a path with a space its own way, which the stand-in doesn't cover. It runs in a home the test
+    /// makes, so none of the person's setup runs.
     #[tokio::test]
     async fn the_users_login_shell_runs_the_daemon_by_a_path_with_a_space() {
         let home = tempfile::tempdir().unwrap();

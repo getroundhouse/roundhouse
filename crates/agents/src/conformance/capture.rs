@@ -64,7 +64,7 @@ impl Tap {
 
 /// The machine's name becomes `host`, since a fixture is public and a CLI can say which machine it's on. Each UUID is
 /// renumbered in the order it first appears, since the CLI and the adapter make them afresh every trial. The IDs of
-/// each kind of request the adapter makes by itself get a range of their own, since how often it makes them varies.
+/// the requests the adapter makes by itself get a range per kind, since how often it makes them varies.
 pub fn fixture(entries: &[Entry], named: &[(String, String)], lines: &dyn Lines) -> String {
     let mut kinds: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for (kind, id) in asked_by_itself(lines, entries) {
@@ -267,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fixture_numbers_each_id_where_it_first_appears_and_each_set_apart_in_a_range_of_its_own() {
+    fn a_fixture_numbers_each_id_where_it_first_appears_and_each_set_apart_in_another_range() {
         let (prompt, asked, reply) = (
             "dc55a3a8-9bd0-48f6-baa4-4bac05623980",
             "37d5a0a3-48f4-4b53-aeda-5f5d1434bcdb",

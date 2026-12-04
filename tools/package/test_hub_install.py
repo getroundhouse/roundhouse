@@ -104,7 +104,7 @@ class HubInstall(Bucket):
         (work / "releases" / hub_name(version)).write_bytes(hub(f"the hub of {version}"))
 
     def start(self, *typed: str, script: Path | None = None, **environment: str) -> subprocess.Popen:
-        """The script, read from a pipe with `typed` after `sh -s --`, in a process group of its own."""
+        """The script, read from a pipe with `typed` after `sh -s --`, in its own process group."""
         with open(script or self.script, "rb") as piped:
             return subprocess.Popen(
                 ["sh", "-s", "--", *typed], stdin=piped, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -125,7 +125,7 @@ class HubInstall(Bucket):
         self.assertEqual(list(self.tmp.iterdir()), [])
 
     def test_it_installs_the_newest_hub_its_machine_s_feed_lists_with_what_was_typed(self) -> None:
-        """Newest by number, which 0.1.10 is and by its letters isn't. Each processor has a feed of its own."""
+        """Newest by number, which 0.1.10 is and by its letters isn't. Each processor has a different feed."""
         for version in ("0.1.9", "0.1.10"):
             self.release(version)
         publish.use_channel("linux-arm64")

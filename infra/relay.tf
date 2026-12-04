@@ -1,10 +1,10 @@
-# The relay Roundhouse runs, upstream's `iroh-relay`, on a machine of its own in each region, as relay/README.md says.
+# The relay Roundhouse runs, upstream's `iroh-relay`, on its own machine in each region, as relay/README.md says.
 # Each machine is set up at its first boot from relay/, and a change to anything there replaces the machine, since that
 # boot is the only time it reads them. Its IPv4 address is reserved apart from the machine, so a replacement keeps it,
 # and its hostname's records are in dns.tf's zone.
 
 locals {
-  # Each region's relay, by the name its hostname starts with: a region code of our own, so the name outlives a move
+  # Each region's relay, by the name its hostname starts with: a region code we chose, so the name outlives a move
   # between hosts.
   relays = {
     usw1 = { region = "sea" }

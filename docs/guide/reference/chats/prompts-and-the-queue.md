@@ -44,14 +44,14 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 
 - **Until it's read, it shows faint,** at the end of the chat, above the working line.
 - **Once it's read, it's where the agent read it,** after what the agent did before then.
-- **One sent while the agent writes its last reply** starts a turn of its own straight after.
+- **One sent while the agent writes its last reply** starts a new turn straight after.
 - **One the agent can't read during its turn,** as Codex can't during a review, it reads once the turn ends, with any you sent after it.
 
 ## The queue
 
 `Cmd-Enter` queues what's typed for after the agent finishes.
 
-- **Each queued prompt is a turn of its own,** sent in order once the agent has nothing left to do.
+- **Each queued prompt is its own turn,** sent in order once the agent has nothing left to do.
 - **The queue sits above the composer,** a line for each prompt. A prompt with files says so after its text.
 - **A prompt's buttons show while the pointer is over it:** change it, take it out, or send it now.
 - **A change is made in place.** `Enter` keeps it, and Escape leaves it as it was. It changes only the text, and the files stay as they were queued.
@@ -66,7 +66,7 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 
 - **A steered prompt the agent hasn't read is dropped,** and says so in the chat. So is one still waiting, for setup to end or for the agent's machine to be reached.
 - **The queue holds,** and says it's waiting. It also holds when the agent goes away mid-turn, or its turn fails, as on a usage limit, or the hub can't give it the prompt that would start a turn.
-- **Sending any prompt lets the queue go on,** once that turn ends. So does the arrow on a queued prompt, which sends it as a turn of its own.
+- **Sending any prompt lets the queue go on,** once that turn ends. So does the arrow on a queued prompt, which sends it as a new turn.
 
 The hold lasts through a restart of the hub.
 

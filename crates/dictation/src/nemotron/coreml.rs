@@ -21,7 +21,7 @@ use super::parts::{Input, Part, Tensor};
 use crate::EngineError;
 
 /// Core ML's models aren't `Send`, so it's used on the thread that loaded it. That thread has no autorelease pool, so
-/// each call into Core ML, and letting go of the model, is made in a pool of its own, or what Core ML autoreleases is
+/// each call into Core ML, and letting go of the model, is made in its own pool, or what Core ML autoreleases is
 /// never freed.
 pub(super) struct CoreMlPart {
     /// Let go of in a pool, by `drop`.

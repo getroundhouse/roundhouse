@@ -35,7 +35,7 @@ pub(super) const HUB_RELAY: &str = "https://usw1.relay.getroundhouse.dev/";
 
 pub(super) fn take(screen: &Screen, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut phone = Phone::open(&screen.hub, device, text_system);
-    // The app holds dictation, asking first, as it does once it starts, unless the screen gives it a model of its own.
+    // The app holds dictation, asking first, as it does once it starts, unless the screen gives it a model.
     let own_model = screen.steps.iter().any(|step| matches!(step, Step::Model(_)));
     if matches!(screen.hub, Hub::Holds(_)) && !own_model {
         phone.give_dictation(&Model::NoneOfIt);
@@ -117,7 +117,7 @@ impl Phone {
                 Edges { top: px(device.status_bar()), bottom: px(device.home_indicator()), ..Edges::default() };
             mobile::the_safe_area_is(safe_area, cx);
         });
-        // The app loads the highlighter on a thread of its own, and draws code plain until it has.
+        // The app loads the highlighter on a separate thread, and draws code plain until it has.
         look::preload_highlighting();
         let (links, opened) = flume::unbounded();
         let connect = connecting_to(socket, reachable.clone(), fails);

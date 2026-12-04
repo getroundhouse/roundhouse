@@ -44,8 +44,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # vpk runs on .NET 8, 9 or 10. Each job installs it in a directory of its own, since beside the runner image's SDKs
-  # dotnet runs the newest.
+  # vpk runs on .NET 8, 9 or 10. Each job installs it apart from the runner image's SDKs, since beside them dotnet
+  # runs the newest.
   # renovate: datasource=dotnet-version depName=dotnet-sdk
   DOTNET_SDK: 10.0.x
 
@@ -188,7 +188,7 @@ jobs:
           echo "$VERSION is $state"
           echo "state=$state" >> "$GITHUB_OUTPUT"
 
-      - name: Put the Developer ID in a keychain of its own
+      - name: Put the Developer ID in a separate keychain
         if: steps.feed.outputs.state == 'new'
         env:
           P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}

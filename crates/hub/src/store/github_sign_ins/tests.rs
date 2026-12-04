@@ -28,7 +28,7 @@ fn started(store: &Store, id: &str) -> GithubSignInId {
 }
 
 #[test]
-fn starting_one_again_finds_it_and_starting_another_removes_those_that_ended_each_with_a_revision_of_its_own() {
+fn starting_one_again_finds_it_and_starting_another_removes_those_that_ended_each_with_a_new_revision() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_in(dir.path());
     let [ended, still_waiting] = ["ended", "waiting"].map(|id| started(&store, id));

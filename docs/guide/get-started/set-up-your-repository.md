@@ -56,6 +56,6 @@ A failed setup warns, and never blocks. The workspace is still made, the agent s
 
 ![A new workspace whose setup script failed, with its log open](../../spec/screens/setup-failed.png)
 
-## Settings of your own
+## Settings that aren't committed
 
 To override a repository's settings without committing anything, put a `.conductor/settings.local.toml` in the repository. For defaults across every repository, use `~/.conductor/settings.toml`. [Repository settings](../reference/repository-settings.md) says which wins.

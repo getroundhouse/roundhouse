@@ -16,7 +16,7 @@ Roundhouse is open source, under Apache-2.0. Your agents run on your own agent l
 
 ## What is sent to you?
 
-Nothing. The app's only requests of its own are its check for updates and, once you turn dictation on, the download of the model that hears it. [Where data is kept](../reference/where-data-is-kept.md) has the rest.
+Nothing. The only requests the app makes itself are its check for updates and, once you turn dictation on, the download of the model that hears it. [Where data is kept](../reference/where-data-is-kept.md) has the rest.
 
 ## Is a workspace a sandbox?
 
@@ -24,7 +24,7 @@ No. A workspace's worktree keeps its files apart from other workspaces', and tha
 
 ## What happens to my agents when I quit the app?
 
-They keep working. A hub, in a process of its own, runs them, and queued prompts still send. See [The hub](../concepts/the-hub.md).
+They keep working. A hub, a process outside the app, runs them, and queued prompts still send. See [The hub](../concepts/the-hub.md).
 
 ## Does my computer have to stay awake?
 
@@ -40,7 +40,7 @@ No. A setup script helps once a worktree needs installing or building before an 
 
 ## Can several agents work on the same branch?
 
-Several chats can share one workspace, and so one worktree and branch. Agents in different workspaces are each on a branch of their own.
+Several chats can share one workspace, and so one worktree and branch. Agents in different workspaces are each on a different branch.
 
 ## I use Conductor. What carries over?
 

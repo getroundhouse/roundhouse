@@ -18,7 +18,7 @@ const MAKE: Step = Step::Click("git-make-app");
 const MENU: Step = Step::Click("git-more-app-9");
 const INSTALL: Step = Step::ClickItem("Install on GitHub");
 
-/// What the panel says under its title has no hover of its own, so the picture shows the step rather than the button.
+/// What the panel says under its title has no hover effect, so the picture shows the step rather than the button.
 const AWAY: Step = Step::Point("git-panel-says");
 
 const fn git(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {

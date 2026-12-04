@@ -68,7 +68,7 @@ impl StandIn {
     /// What the adapter did that the capture didn't have where it was. Empty when it did just what the capture has.
     pub fn finish(self) -> Vec<String> {
         // A stand-in that never opened the FIFOs leaves the replayer waiting to open them, so this opens the other
-        // ends. Each open waits for the replayer's, so it's on a thread of its own.
+        // ends. Each open waits for the replayer's, so they're on another thread.
         if !self.opened.load(Ordering::SeqCst) {
             let (to_cli, from_cli) = (self.to_cli.clone(), self.from_cli.clone());
             std::thread::spawn(move || {

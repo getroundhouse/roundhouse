@@ -11,7 +11,7 @@ The hub keeps a record of each base image: its repository, its provider, the com
 
 ## Chosen over
 
-- **Base images as a thing of their own in the provider protocol,** which an adapter builds from a script, lists and deletes. The adapter would have to run the script, keep its log and hold the credentials it needs. Built through a worker, all three go through the worker protocol, which already carries them for setup scripts, and an adapter only makes, copies and removes VMs. The protocol also keeps no list of images, since the hub's records say which exist.
+- **Base images as another kind of thing in the provider protocol,** which an adapter builds from a script, lists and deletes. The adapter would have to run the script, keep its log and hold the credentials it needs. Built through a worker, all three go through the worker protocol, which already carries them for setup scripts, and an adapter only makes, copies and removes VMs. The protocol also keeps no list of images, since the hub's records say which exist.
 
 ## What it costs
 

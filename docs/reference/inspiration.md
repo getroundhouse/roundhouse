@@ -46,7 +46,7 @@ From screenshots of a long chat, on a Retina display:
 From a screenshot of the top of its Settings sidebar, on a Retina display, in points:
 
 - **A search sits at the top, saying "Search settings" and showing `⌘ F` at its right end.** It's 28 tall, with corners of about 6, on a darker fill than the sidebar, the pane's colour, and an edge lighter than the sidebar's own, about `#434140`. Its magnifying glass is muted, about 14 wide, 10 in from the edge, and what it says is fainter than muted text, about 9 after the glass.
-- **The key is a small raised key,** 16 tall and 26 wide, with corners of about 4 and an edge of its own, 8 from the field's right edge. The `⌘` is smaller than the `F`, and the two are about 5 apart, both muted.
+- **The key is a small raised key,** 16 tall and 26 wide, with corners of about 4 and its own edge, 8 from the field's right edge. The `⌘` is smaller than the `F`, and the two are about 5 apart, both muted.
 - **Pages are under a heading, Personal, in muted text at about 12,** not bold, 12 below the search, on a line 28 tall, set in as far as a row's icon.
 - **A page's row is 32 tall, with an icon of two sliders, 16 wide and 8 in, then its name at body size, 12 after the icon,** both in the text colour. The row showing is filled a little lighter than the sidebar, with a control's corners. It reaches about 2 further left than the search, and ends level with it on the right.
 

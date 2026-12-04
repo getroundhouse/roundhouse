@@ -190,7 +190,7 @@ pub(crate) fn is_valid(name: &str) -> bool {
 }
 
 /// The branch of a workspace named `name`, in a folder of its name, so one prefix finds its agents' branches. Git can't
-/// have a branch `euston` beside a folder `euston/`, so the first has a name of its own in the folder.
+/// have a branch `euston` beside a folder `euston/`, so the first is named `euston/start`, in the folder.
 pub(crate) fn start_branch(name: &str) -> BranchName {
     BranchName::from(format!("{name}/start"))
 }

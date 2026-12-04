@@ -35,7 +35,7 @@ crate::tokens!(
     ToolsToken,
 );
 
-/// The CLI puts it in each tool's name, such as `mcp__roundhouse__get_pull_requests`, so none of the hub's own tool
+/// The CLI puts it in each tool's name, such as `mcp__roundhouse__get_pull_requests`, so none of the hub's tool
 /// servers is called it.
 pub const TOOLS_SERVER: &str = "roundhouse";
 

@@ -26,7 +26,7 @@ pub(super) fn menu(drawing: &Drawing<'_>, account: &GithubAccount, works: bool, 
             Some(GithubLoginKind::SignIn) => menu.row(item("Sign in again", sign_in_again)),
             // `gh` renews its own login, so the hub has nothing to renew.
             Some(GithubLoginKind::Gh) => menu,
-            // An app's installation has a menu of its own, in `app_menu`, so one here is from a hub whose record says
+            // An app's installation has its own menu, in `app_menu`, so one here is from a hub whose record says
             // it's no installation, and a token can renew it, as it can one connected a way this app doesn't know.
             Some(GithubLoginKind::Token | GithubLoginKind::App | GithubLoginKind::Unknown) => {
                 menu.row(item("Renew", renew))

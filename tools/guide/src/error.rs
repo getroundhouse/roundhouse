@@ -13,7 +13,7 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
-    #[error("{} is already there. The guide is built into a directory of its own", .0.display())]
+    #[error("{} is already there. The guide is built into a new directory", .0.display())]
     OutExists(PathBuf),
     #[error("{} has a name that isn't UTF-8, which a page's address has to be", .0.display())]
     NotUtf8(PathBuf),

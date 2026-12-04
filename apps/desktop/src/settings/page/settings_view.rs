@@ -280,8 +280,8 @@ fn way_back(width: Pixels, back: Back) -> impl IntoElement {
         )
 }
 
-/// Made of the kit's parts rather than its scrolling element, which keeps its handle to itself, since a page of its own
-/// brings something into sight by `within`'s handle.
+/// Made of the kit's parts rather than its scrolling element, which keeps its handle to itself, since a page that
+/// draws itself brings something into sight by `within`'s handle.
 fn settings_page(page: &Page, within: &Within, cx: &App) -> impl IntoElement {
     let title = div()
         .flex_none()

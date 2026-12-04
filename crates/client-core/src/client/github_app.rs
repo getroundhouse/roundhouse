@@ -1,4 +1,4 @@
-//! The calls about apps of your own: GitHub Apps the person makes through GitHub's manifest flow, which agents act as.
+//! The calls about the GitHub Apps the person makes through GitHub's manifest flow, which agents act as.
 
 use protocol::client::github_apps::{self, GithubAppManifest, GithubManifestCode};
 use protocol::model::{GithubApp, GithubAppId};

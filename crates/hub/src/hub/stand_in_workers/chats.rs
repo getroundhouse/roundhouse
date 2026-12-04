@@ -109,7 +109,7 @@ pub(in super::super) fn opened(start: &Start) -> EventBody {
     let conversation = match start {
         Start::New { conversation: Some(conversation) } | Start::Resume { conversation } => conversation.clone(),
         Start::New { conversation: None } | Start::Fork { .. } | Start::Import { .. } => {
-            AgentSessionId::from("a-conversation-of-its-own")
+            AgentSessionId::from("a-new-conversation")
         }
     };
     EventBody::AgentInit {

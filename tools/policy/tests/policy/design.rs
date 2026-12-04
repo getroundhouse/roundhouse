@@ -73,7 +73,7 @@ fn colours_that_are_not_roles(canvas: &str) -> BTreeSet<String> {
 }
 
 #[test]
-fn a_palettes_step_and_a_colour_of_its_own_are_not_roles() {
+fn a_palettes_step_and_a_one_off_colour_are_not_roles() {
     let canvas = "f[(1,tok(color.text,#eee6e1)),(2,tok(grey.soft,#201b18)),(3,tok(amber,#e9b24c))] $spacing.sm";
 
     assert_eq!(colours_that_are_not_roles(canvas), ["amber", "grey.soft"].map(String::from).into());

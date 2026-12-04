@@ -39,7 +39,7 @@ impl EventBody {
     }
 
     /// The subagent this event starts, by the ID its agent gives it, or by its call in one recorded before subagents
-    /// had IDs of their own.
+    /// had their own IDs.
     pub fn subagent_started(&self) -> Option<SubagentId> {
         let EventBody::SubagentStarted { call, subagent, .. } = self else { return None };
         Some(subagent.clone().unwrap_or_else(|| SubagentId::of_call(call)))

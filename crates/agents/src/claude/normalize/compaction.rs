@@ -1,5 +1,5 @@
 //! The CLI sends `compacting` statuses, then a status with how it went, then `compact_boundary`, then the summary on a
-//! line of its own.
+//! separate line.
 
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
 use serde_json::Value;

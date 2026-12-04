@@ -8,7 +8,7 @@ Velopack packages the app and makes its updates for macOS, Windows and Linux, so
 ## Chosen over
 
 - **Sparkle.** It signs its updates, but covers only the Mac.
-- **An updater of our own.** It would have to redo what Velopack does on Windows.
+- **Our own updater.** It would have to redo what Velopack does on Windows.
 
 ## What it costs
 

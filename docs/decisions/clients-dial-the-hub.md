@@ -5,7 +5,7 @@
 
 A client reaches a hub only over iroh, on the hub's machine or anywhere else, as a worker does. iroh's handshake makes both ends prove their key, so the hub knows which client dialed it before any stream opens. The hub admits a client whose key is on its list of clients, `authorized-clients`, and refuses any other in the handshake, on either of its endpoints. A key reaches the list in one of two ways:
 - **A client on the hub's machine** writes its public key to the file in the hub's data directory. Only the hub's user can write there, so being listed proves that the client is the hub's user.
-- **A phone or another computer** sends its public key when it pairs, with the single-use code in the link from `roundhouse device pair`, on an ALPN of its own, and the hub lists it. Revoking a device takes its line off the list and closes its connections at once.
+- **A phone or another computer** sends its public key when it pairs, with the single-use code in the link from `roundhouse device pair`, on a separate ALPN, and the hub lists it. Revoking a device takes its line off the list and closes its connections at once.
 
 The hub keeps only public keys, so a copy of its data directory opens nothing. A client's secret key stays in the Keychain on a phone, and in a file only its user can read on a computer.
 
@@ -26,4 +26,4 @@ What a client of another version needs to ask after, stop or restart the hub, `h
 - A client on the hub's machine moves 50 to 70 MB/s through QUIC's encryption, where a Unix socket moves gigabytes.
 - Each run of the CLI binds an endpoint and does a handshake before its command.
 - The iPhone app grows by about 8 MB stripped, or 3 MB compressed, with tokio and iroh in it and iroh's port mapping left out.
-- A phone with no direct path is only as fast as its relay: n0's carried 0.09 MB/s in tests, and one of our own 53 MB/s.
+- A phone with no direct path is only as fast as its relay: n0's carried 0.09 MB/s in tests, and one we ran 53 MB/s.

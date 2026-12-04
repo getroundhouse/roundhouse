@@ -7,7 +7,7 @@ use super::{Connect, LinkState, Lost, Waits};
 use crate::hub::Kept;
 use crate::{FollowError, Hub};
 
-/// Made again on a thread of its own by [the rule every client follows](crate::link). The thread stops once this has
+/// Made again on its own thread by [the rule every client follows](crate::link). The thread stops once this has
 /// gone, and with it every connection the views' [`Hub`] holds.
 pub struct Link<C: Connect> {
     shared: Arc<Shared<C>>,

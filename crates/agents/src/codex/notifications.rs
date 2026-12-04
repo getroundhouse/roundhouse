@@ -223,7 +223,7 @@ pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Opt
         let mut state = shared.state.lock();
         (state.reply.take(), state.compaction.take_if(|asked| asked.turn.is_some()))
     };
-    // Codex compacts in a turn of its own, whose end is drawn as the compaction's. One that went wrong is drawn, to say
+    // Codex compacts in a new turn, whose end is drawn as the compaction's. One that went wrong is drawn, to say
     // what went wrong.
     let only_compacted = outcome == TurnOutcome::Success && compacted.is_some_and(|asked| asked.answered);
     let end = EventBody::TurnEnded {

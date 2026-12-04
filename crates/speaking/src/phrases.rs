@@ -64,7 +64,7 @@ impl Cutting {
         if rest.is_empty() {
             return (self.ended && !self.closed).then_some(Piece { range: self.from..self.from, kind: Kind::Prose });
         }
-        // Blank lines go with the phrase after them, so they're never a phrase of their own.
+        // Blank lines go with the phrase after them, so they're never a phrase by themselves.
         let blank = blank_lines(rest);
         let start = self.from + blank;
         let line = &self.text[start..];

@@ -63,7 +63,7 @@ Setup runs in the background once the worktree exists.
 
 A workspace's name never changes. Its title is what the sidebar and the header show.
 
-- **A title is written from the first prompt,** and its images, by a small model in a call of its own. It costs the agent no context.
+- **A title is written from the first prompt,** and its images, by a small model in a one-off call. It costs the agent no context.
 - **Until it arrives, the title is the prompt's first line,** cut at a word after 48 characters.
 - **A generated title is a few words in sentence case,** such as "Fix login redirect".
 - **Rename… is in the menu a right-click on a workspace's row opens.** A title typed by hand is never replaced by a generated one nobody asked for.

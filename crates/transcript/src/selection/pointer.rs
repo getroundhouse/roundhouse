@@ -16,7 +16,7 @@ use super::{Drag, End, Selection, Unit};
 impl Selection {
     /// A press is heard after what's drawn over the list, such as the scrollbar, and what's in its rows, so one that
     /// takes a press keeps it, and before the kit's selection, which lets go of what it had selected as a press goes
-    /// down. A kit component can draw a text view of its own, such as an input's popover, so a press on a text has the
+    /// down. A kit component can draw its own text view, such as an input's popover, so a press on a text has the
     /// kit select nothing, and the two are never both selecting.
     ///
     /// Where the pointer goes and the button coming up are heard before anything else, so a drag goes on over whatever

@@ -23,7 +23,7 @@ pub fn signal_group(leader: u32, signal: Signal) {
 }
 
 /// Makes `command` outlive this process, out of reach of closing this one's terminal or console. On Unix it leads a
-/// group of its own. On Windows it leaves this process's job object only if the job allows it, and it runs
+/// new process group. On Windows it leaves this process's job object only if the job allows it, and it runs
 /// [`keep_stdio_from_children`](crate::keep_stdio_from_children), which reaches all this process starts from then on.
 pub fn detach(command: &mut Command) {
     sys::detach(command);

@@ -57,7 +57,7 @@ pub(in crate::rows) struct Answer {
 pub(in crate::rows) enum Outcome<'a> {
     Ran(&'a str),
     Failed(Failure<'a>),
-    /// The person denied the call, which isn't a failure, and it sent back nothing of its own.
+    /// The person denied the call, which isn't a failure, and the tool sent back nothing.
     Denied(&'a Denied),
 }
 

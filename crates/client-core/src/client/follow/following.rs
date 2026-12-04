@@ -146,7 +146,7 @@ impl<H> Giver<H> {
 }
 
 impl<H: Send + 'static> Following<H> {
-    /// Starts following on a thread of its own, on `connection`, or on the first given to [`Following::reconnect`] if
+    /// Starts following on its own thread, on `connection`, or on the first given to [`Following::reconnect`] if
     /// there's none.
     pub(in crate::client) fn start<S: Source<Held = H>>(
         connection: Option<&Connection>,

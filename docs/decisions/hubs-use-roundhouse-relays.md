@@ -3,7 +3,7 @@
 **Status:** Decided, and built.
 **First recorded:** 2026-11-30, in #3063.
 
-Roundhouse runs relays of its own, one machine for each region, and every build's hub uses them unless `ROUNDHOUSE_RELAYS` on its machine names others. A test's hub uses none. Each relay is upstream's `iroh-relay`, unchanged, at the version of iroh the workspace uses, on Fedora CoreOS, which updates itself. `infra/` defines the machines, their addresses, their firewall and their DNS with the rest of our Terraform, and `infra/relay/README.md` says how they're run. A relay is open to anyone, with what each client sends rate-limited, since the traffic through it is encrypted end to end, so what an open relay risks is its bandwidth.
+Roundhouse runs its own relays, one machine for each region, and every build's hub uses them unless `ROUNDHOUSE_RELAYS` on its machine names others. A test's hub uses none. Each relay is upstream's `iroh-relay`, unchanged, at the version of iroh the workspace uses, on Fedora CoreOS, which updates itself. `infra/` defines the machines, their addresses, their firewall and their DNS with the rest of our Terraform, and `infra/relay/README.md` says how they're run. A relay is open to anyone, with what each client sends rate-limited, since the traffic through it is encrypted end to end, so what an open relay risks is its bandwidth.
 
 n0's public relays, which hubs used before, are too slow to carry a workspace: one carried 0.12 MiB/s between two endpoints that had no direct path, where ours carried 10 MiB/s, the limit each client is given.
 
@@ -11,7 +11,7 @@ n0's public relays, which hubs used before, are too slow to carry a workspace: o
 
 - **n0's public relays,** which are too slow.
 - **n0's managed relays,** run by n0 for one customer, at $199 a month for each region on top of a plan.
-- **A relay binary of our own, on the `iroh_relay` library.** Upstream's config, its certificates and its access modes are in its binary rather than the library, so ours would copy most of it, and an open relay needs nothing upstream lacks. One waits until something does, such as admitting only Roundhouse's hubs.
+- **Our own relay binary, on the `iroh_relay` library.** Upstream's config, its certificates and its access modes are in its binary rather than the library, so ours would copy most of it, and an open relay needs nothing upstream lacks. One waits until something does, such as admitting only Roundhouse's hubs.
 - **Ubuntu with automatic security updates, or Flatcar.** Ubuntu can't roll back an update that fails to boot. Flatcar does what CoreOS does.
 - **A relay in the hub's archive,** for someone who runs their own hub. They run upstream's `iroh-relay` and name it.
 - **n0's relays for development builds,** with ours only in releases. Development builds are where remote workers are tried, so they use what releases use.

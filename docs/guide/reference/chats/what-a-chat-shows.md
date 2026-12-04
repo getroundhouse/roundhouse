@@ -101,7 +101,7 @@ When an agent needs you to decide something too large for a question, such as wh
 The agent can revise a proposal, such as when you ask for another round, or ask in the chat for something its options don't have, whether or not you've answered it.
 
 - **The tab shows the newest revision,** with what changed since the one before at the top. Options the agent kept keep their letters, so dropping B leaves C as C.
-- **The call that revised it has a line of its own,** `Revised`, and each line says which revision its call wrote and what became of it: what you chose, that you asked for another round, or that the next revision replaced it.
+- **The call that revised it has its own line,** `Revised`, and each line says which revision its call wrote and what became of it: what you chose, that you asked for another round, or that the next revision replaced it.
 - **If it's revised while you're reading it, or part way through answering,** the tab stays as it is, with what you'd chosen and written, and a banner says the newer revision is there. Nothing can be sent until you click `Show revision 2`, or `Open` on one of its lines in the chat. Your note comes with you, and so does each choice whose option is still there under its letter.
 
 ![A revised proposal in the proposal tab](../../../spec/screens/proposal-revised.png)
@@ -125,7 +125,7 @@ If none of the options will do, say in the note what to change, and click `Anoth
 
 ![Another round asked for in the proposal tab](../../../spec/screens/proposal-another-round.png)
 
-The agent withdraws a proposal it won't use, such as when you decide another way in the chat, and says why. The call has a line of its own, `Withdrew`, with why, the proposal's line says `withdrawn`, and its tab says why at the top, with nothing to choose.
+The agent withdraws a proposal it won't use, such as when you decide another way in the chat, and says why. The call has its own line, `Withdrew`, with why, the proposal's line says `withdrawn`, and its tab says why at the top, with nothing to choose.
 
 ![A withdrawn proposal in the chat](../../../spec/screens/proposal-withdrawn-line.png)
 
@@ -166,7 +166,7 @@ A diagram the agent writes in Mermaid, in a code block whose language is `mermai
 
 ![A reply that points to a screenshot in the workspace](../../../spec/screens/reply-image.png)
 
-- **A click opens it,** as big as it is, up to what fits in the window, whether it's on a line of its own or among the reply's words. Escape or a click closes it.
+- **A click opens it,** as big as it is, up to what fits in the window, whether it's alone on a line or among the reply's words. Escape or a click closes it.
 - **An image in a link goes where the link does** instead, as a badge does.
 - **Some images open nothing:** one in a heading, a table or a footnote, one written with its address given elsewhere in the reply, as `![The board][board]` is, several together in bold or italics with no words, one beside nothing but HTML, and one in what a subagent did, shown under its call.
 

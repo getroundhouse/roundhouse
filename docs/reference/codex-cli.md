@@ -187,7 +187,7 @@ The [2025 lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/ba
 
 ## Which MCP servers an agent gets
 
-Observed on 0.171.0 through `thread/start`, with a `CODEX_HOME` of the trial's own, servers that say which config they came from, and no turn started. `config` is the thread's, as the adapter passes the worker's tools.
+Observed on 0.171.0 through `thread/start`, with a `CODEX_HOME` made for the trial, servers that say which config they came from, and no turn started. `config` is the thread's, as the adapter passes the worker's tools.
 
 - **A server in `config` is merged, field by field, into one of the same name on disk.**
   - Over a stdio server, a `url` fails `thread/start` with `-32600`, "url is not supported for stdio", so there's no thread.
@@ -202,19 +202,19 @@ Observed on 0.171.0 through `thread/start`, with a `CODEX_HOME` of the trial's o
 
 ### While an agent runs
 
-Observed on 0.171.0 with a scripted model, and a `HOME` and `CODEX_HOME` of the trial's own.
+Observed on 0.171.0 with a scripted model, and a `HOME` and `CODEX_HOME` made for the trial.
 
 - **`config/mcpServer/reload` retries every server that failed,** and adds what's in `config.toml` to the thread's own `config`. It takes no parameters and answers before they've started. Connected servers and their running calls are left alone, while their config, as Codex merges it, is what it was: one whose `url`, `http_headers` or `enabled` changed in a `config.toml` starts again. One that's left alone is reported as ready all the same. The model has the tools from its next call to `exec`, in the same turn too. Each server that fails again is reported again, and a `config.toml` that doesn't parse fails it with `-32603`.
 - **`thread/resume` of a running thread ignores its `config`,** with no error. After `thread/unsubscribe`, between turns, it's applied, and the thread's background commands are killed.
 - **`notifications/tools/list_changed` is ignored** unless `features.mcp_tool_list_changed` is on, which is under development.
 
-Observed on 0.172.0 with a scripted model, a `HOME` and `CODEX_HOME` of the trial's own, and stand-in servers. Its app-server's methods and notifications are 0.171.0's.
+Observed on 0.172.0 with a scripted model, a `HOME` and `CODEX_HOME` made for the trial, and stand-in servers. Its app-server's methods and notifications are 0.171.0's.
 
 - **No method adds or removes a server on a running thread** but by writing the person's `config.toml`. `config/batchWrite` refuses any other file, with "Only writes to the user config are allowed". With `reloadUserConfig`, a server it writes there is connected at once, and `config/mcpServer/reload` drops one taken out of `config.toml`. A server only in the thread's `config` isn't added by the reload.
 - **Between turns, `thread/unsubscribe` and then `thread/resume` with another `config` adds and drops servers,** both sent at once, in about 0.04 s. A server left out of `config` is gone from `mcpServerStatus/list` and from the model's tools. Every server is connected again, the conversation and the thread's ID are kept, and the resume kills the thread's background commands. Without the unsubscribe, the resume of an idle thread is ignored.
 - **During a turn, neither resume changes anything,** with or without the unsubscribe, and the change isn't held for the next turn. Neither stops the turn or its background commands.
 - **`thread/fork` with another `config` is a new thread** with the history and the new servers, beside the old one as it was.
-- **Background commands end with the process,** even in a group of their own, as app-server exits once its stdin closes.
+- **Background commands end with the process,** even in a new process group, as app-server exits once its stdin closes.
 
 Observed on 0.171.0 on macOS, with a real model, of a 2025 server that gives sessions, moved mid-turn to another URL that doesn't know them, as the worker's proxy moves a server the person edits:
 
@@ -226,7 +226,7 @@ Observed on 0.171.0 on macOS, with a real model, of a 2025 server that gives ses
 
 ### What it says of them
 
-Observed on 0.171.0, with a `HOME` and a `CODEX_HOME` of the trial's own and stand-in servers.
+Observed on 0.171.0, with a `HOME` and a `CODEX_HOME` made for the trial and stand-in servers.
 
 - **`mcpServer/startupStatus/updated` comes as a thread starts, for each server that's enabled:** `starting` just after `thread/start` answers, and `ready` or `failed` as that settles. None came with a later turn. It says nothing of one with `enabled = false`.
 - **One that needs signing in to for the first time is `failed`, with no `failureReason`,** and an `error` of "The tickets MCP server is not logged in. Run `codex mcp login tickets`." Only `mcpServerStatus/list` says which it is, in `runtimeStatus`: `authenticationRequired`, with an `authStatus` of `notLoggedIn`. One that refuses its header is `failed` in both, with an `authStatus` of `bearerToken`.
@@ -244,7 +244,7 @@ Observed on 0.171.0 as above, with stand-in servers given an `Authorization` hea
 
 ## Compacting when asked
 
-Read from 0.170.0 against a scripted model, with the isolation of the conformance binding's scripted trials. `thread/compact/start` takes only `threadId`, so there's nothing to say what to keep, and answers `{}`. Codex then compacts in a turn of its own: `turn/started`, a `contextCompaction` item started and completed, and `turn/completed`, with no `userMessage` item and no `thread/compacted`, which the schema calls deprecated in favor of the item. A `turn/steer` sent once that turn had ended was refused as `no active turn to steer`, as any is between turns.
+Read from 0.170.0 against a scripted model, with the isolation of the conformance binding's scripted trials. `thread/compact/start` takes only `threadId`, so there's nothing to say what to keep, and answers `{}`. Codex then compacts in a new turn: `turn/started`, a `contextCompaction` item started and completed, and `turn/completed`, with no `userMessage` item and no `thread/compacted`, which the schema calls deprecated in favor of the item. A `turn/steer` sent once that turn had ended was refused as `no active turn to steer`, as any is between turns.
 
 | Observed | Roundhouse rule |
 |---|---|

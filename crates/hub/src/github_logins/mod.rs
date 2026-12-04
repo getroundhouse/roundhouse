@@ -1,4 +1,4 @@
-//! Each login and key is a file of its own, in a directory apart from agents' logins, and everything else about it is
+//! Each login and key is a file, in a directory apart from agents' logins, and everything else about it is
 //! on its account's or app's row, as `crate::logins` does for agents' accounts.
 
 #[cfg(test)]

@@ -57,7 +57,7 @@ impl Launched {
     }
 }
 
-/// A command for `bin` in `cwd` with its input and output piped, in a process group of its own, so a stop reaches
+/// A command for `bin` in `cwd` with its input and output piped, in a new process group, so a stop reaches
 /// everything it starts and a signal to the hub's terminal doesn't reach it directly.
 pub(crate) fn piped(bin: &Path, cwd: &Path) -> Command {
     let mut command = Command::new(bin);

@@ -35,7 +35,7 @@ pub(super) struct Held {
 }
 
 impl OpenTerminal {
-    /// Follows on a thread of its own, on `connection` or the first it's carried on to. It's taken to be shown
+    /// Follows on its own thread, on `connection` or the first it's carried on to. It's taken to be shown
     /// until [`OpenTerminal::set_shown`] says otherwise.
     pub(crate) fn start(connection: Option<&Connection>, id: &TerminalId) -> Self {
         Self::letting_go_after(connection, id, LET_GO_AFTER)
@@ -111,7 +111,7 @@ impl OpenTerminal {
         self.give(Given::Paste(text));
     }
 
-    /// Sends `text` as it is, whatever modes the program set, for a key a client gives a meaning of its own, such as
+    /// Sends `text` as it is, whatever modes the program set, for a key a client gives its own meaning, such as
     /// Command-Left on a Mac.
     pub fn send_text(&self, text: String) {
         self.give(Given::Text(text));

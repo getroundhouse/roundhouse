@@ -1,5 +1,5 @@
 //! The CLI's next request to the model, which `status` `requesting` says, takes in each task that ended before it. A
-//! task that ends after a turn's last request starts a turn of its own, with `init` and no prompt.
+//! task that ends after a turn's last request starts another turn, with `init` and no prompt.
 
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{AgentTask, EndedTask, EventBody};

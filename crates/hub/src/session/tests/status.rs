@@ -72,7 +72,7 @@ fn a_prompt_starts_running_from_any_state() {
     }
 }
 
-/// It starts a turn of its own, so the hub refuses anything else that needs the agent to be done until it ends.
+/// It starts a new turn, so the hub refuses anything else that needs the agent to be done until it ends.
 #[test]
 fn asking_to_compact_sets_running_as_a_prompt_does() {
     for from in [Idle, Interrupted, Background] {
@@ -231,7 +231,7 @@ fn a_turn_the_agent_starts_by_itself_once_its_work_finishes_is_running() {
 
 #[test]
 fn taking_a_prompt_after_the_turn_ended_is_running_again() {
-    // A prompt sent while the agent writes its last reply becomes a turn of its own, with no state event to say so.
+    // A prompt sent while the agent writes its last reply starts a new turn, with no state event to say so.
     let taken = EventBody::PromptTaken { prompt: Seq::new(7) };
 
     assert_eq!(next_status(Idle, &taken, NOTHING, NOTHING_KNOWN), Running);

@@ -120,7 +120,7 @@ proptest! {
 /// Texts with images one after another, what each is made, and the blocks the kit's parser reads that as.
 const APART: &[(&str, &str, &str, &str)] = &[
     (
-        "images on lines of their own",
+        "images each on its own line",
         "Before and after:\n\n![Before](before.png)\n![After](after.png)\n\nThe badge moved.",
         "Before and after:\n\n![Before](before.png)\n\n![After](after.png)\n\nThe badge moved.",
         "Paragraph[Before and after:] Paragraph[Before] Paragraph[After] Paragraph[The badge moved.]",

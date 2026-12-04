@@ -12,6 +12,7 @@ mod environments;
 mod icons;
 mod licenses;
 mod logs;
+mod phrases;
 mod rust_standards;
 mod screens_in_lfs;
 mod ui_tests;

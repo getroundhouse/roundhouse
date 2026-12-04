@@ -21,7 +21,7 @@ The selected hub shows **Offline**, **Access revoked** or **Update required** in
 
 **Access revoked** means the hub doesn't list this computer, because it was revoked. Choose **Pair again…** to paste a fresh pairing link. **Update required** means this app and the hub's Roundhouse are too far apart to connect, and the app says which one to update:
 
-- **The other machine needs updating.** Update Roundhouse there. If its app is open, choose **Restart to update**. If its hub is [installed as a service](../reference/updates.md#a-hub-on-a-machine-of-its-own), run `roundhouse hub update` on that machine, more than once if it's several updates behind. This app reconnects by itself.
+- **The other machine needs updating.** Update Roundhouse there. If its app is open, choose **Restart to update**. If its hub is [installed as a service](../reference/updates.md#a-hub-installed-as-a-service), run `roundhouse hub update` on that machine, more than once if it's several updates behind. This app reconnects by itself.
 - **This app needs updating.** Choose **Restart to update**, or **Check for updates** if nothing is downloaded yet.
 
 You can't restart another machine's hub from here.

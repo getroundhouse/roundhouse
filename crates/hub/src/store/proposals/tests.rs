@@ -39,7 +39,7 @@ fn a_proposal_is_kept_once_for_its_ask_and_listed_by_its_chat_oldest_first() {
 
     assert!(new && !again_new, "the same ask makes it once");
     assert_eq!(again, kept);
-    assert!(kept.rev > protocol::model::Rev::default(), "it has a revision of its own");
+    assert!(kept.rev > protocol::model::Rev::default(), "it has a new revision");
     let SessionRecords { proposals: listed, rev, .. } = store.list_session_records(&"s".into()).unwrap();
     let ids: Vec<_> = listed.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, ["p1", "p2"]);
@@ -47,7 +47,7 @@ fn a_proposal_is_kept_once_for_its_ask_and_listed_by_its_chat_oldest_first() {
     assert_eq!(store.get_proposal(&"p1".into()).unwrap(), kept);
 }
 
-/// The hub wrote the prompt, for the proposal, and gave it an ID of its own, apart from the request's.
+/// The hub wrote the prompt, for the proposal, and gave it an ID apart from the request's.
 #[test]
 fn a_proposal_is_answered_once_with_its_prompt_queued_in_its_chat() {
     let dir = tempfile::tempdir().unwrap();

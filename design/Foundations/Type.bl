@@ -387,6 +387,6 @@ b2847aee7a5ed03f al(v,g(24:$spacing.xl),pad(24:$spacing.xl)) p(0,0) s(1280,hug:3
           a5de997e18c89296 t("26 Nov · #2896",SF Pro Text,12,r,align(l),lh(1.625),ls(0px)) p(0,120.5) s(fill,hug:19.5) ext(288,) f[(aa4681f58f2e33c1,tok(color.text.faint,#7C7671))] $typography.Detail "When"
         572b4b50d98ff11d al(v,g(4:$spacing.xs)) p(0,623.5) s(fill,hug:140) ext(288,) f[] "T5"
           f290903af73dd2aa t("T5 · Markdown's headings and inline code",SF Pro Text,14,m,align(l),lh(1.6071),ls(-0.1498px)) p(0,0) s(fill,hug:22.5) ext(288,) f[(a61d431202b1a97c,tok(color.text,#EEE6E1))] $typography.Emphasis "Question"
-          1668999100446a96 t("Shares, named: headings from 1.8 times the text down to 13/15, and inline code at 0.875, in look and the design. A page title is the largest of the app's own text.",SF Pro Text,14,r,align(l),lh(1.6071),ls(-0.1498px)) p(0,26.5) s(fill,hug:90) ext(288,) f[(112f2a635a63f3f0,tok(color.text,#EEE6E1))] $typography.Body "Choice"
+          1668999100446a96 t("Shares, named: headings from 1.8 times the text down to 13/15, and inline code at 0.875, in look and the design. A page title is the app's largest text.",SF Pro Text,14,r,align(l),lh(1.6071),ls(-0.1498px)) p(0,26.5) s(fill,hug:90) ext(288,) f[(112f2a635a63f3f0,tok(color.text,#EEE6E1))] $typography.Body "Choice"
           ab15ba8601ef0dc7 t("26 Nov · #2900",SF Pro Text,12,r,align(l),lh(1.625),ls(0px)) p(0,120.5) s(fill,hug:19.5) ext(288,) f[(f18c4f0ef5c37cc6,tok(color.text.faint,#7C7671))] $typography.Detail "When"
 bp:end

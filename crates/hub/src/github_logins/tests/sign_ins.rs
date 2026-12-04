@@ -65,7 +65,7 @@ fn logins_kept(logins: &GithubLogins, dir: &Path) -> Vec<Stored<GithubLogin>> {
 }
 
 #[test]
-fn approving_keeps_what_github_gave_in_a_file_of_its_own_and_makes_an_account_the_default_as_the_first() {
+fn approving_keeps_what_github_gave_in_a_file_and_makes_an_account_the_default_as_the_first() {
     let dir = tempfile::tempdir().unwrap();
     let (logins, store) = logins_in(dir.path());
     let id = started(&store, "s");

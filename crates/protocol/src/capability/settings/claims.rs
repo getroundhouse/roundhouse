@@ -25,7 +25,7 @@ area! { "a chat's settings";
     Verbosity => verbosity: Claimed,
     /// A chat can be given a budget, and the agent ends the turn as over budget once it's spent.
     Budgets => budgets: Budgets,
-    /// A stronger model can be chosen for the agent to ask for advice, and each time it asks is a call of its own.
+    /// A stronger model can be chosen for the agent to ask for advice, and each time it asks is one more call.
     Advisor => advisor: Claimed,
     /// A change of a setting [`LiveChanges`] has reaches a running agent, which agrees before the hub saves it, and
     /// takes it when [`Takes`](super::Takes) says. A change of any other waits for the next launch.

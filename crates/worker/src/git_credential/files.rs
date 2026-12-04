@@ -10,7 +10,7 @@ const DIR: &str = "git-credential";
 const CONFIG: &str = "config";
 /// The git config names it by this alone, which git reads as a file beside the config.
 const IDENTITY: &str = "identity";
-/// A file of its own, so the token isn't in git's config, where `git config --list` would print it. *Unconfirmed.*
+/// A file beside the config, so the token isn't where `git config --list` would print it. *Unconfirmed.*
 pub(super) const ANSWER: &str = "credential.json";
 const GH: &str = "gh";
 const HOSTS: &str = "hosts.yml";

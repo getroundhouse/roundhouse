@@ -55,7 +55,7 @@ fn a_text_that_shows_only_the_space_between_its_lines_shows_none_of_its_leaves(c
     let space = Bounds::from_corners(point(px(0.), above + px(1.)), point(px(200.), top - px(1.)));
     let into_the_second = Bounds::from_corners(space.origin, point(px(200.), top + px(1.)));
     let (output, at) = (TextKey::named("output"), TextAt::only(Seq::new(1), 0));
-    // How many of its leaves show, drawn in a frame of their own where what shows of it is `shows`.
+    // How many of its leaves show, drawn in a new frame where what shows of it is `shows`.
     let draw = |shows| {
         selection.new_frame();
         selection.drawn(output.clone(), at, shows, None, [(0, Geometry::Plain(pieces.clone()))]);

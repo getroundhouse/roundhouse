@@ -103,7 +103,7 @@ fn a_forced_archive_stops_a_running_agent() {
 }
 
 /// Taking `a.txt` out of git's index leaves it in the worktree, so it's two files at one path: its deletion, and the
-/// untracked file of its own. One file's diff of each is asked for by whether it's untracked.
+/// untracked file. One file's diff of each is asked for by whether it's untracked.
 #[test]
 fn status_and_diff_come_from_the_worker() {
     let stack = Stack::start();

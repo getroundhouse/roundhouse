@@ -1,4 +1,4 @@
-# A remote workspace runs in a VM of its own, not a container
+# A remote workspace runs in its own VM, not a container
 
 **Status:** Decided, not built.
 **First recorded:** 2026-11-11, in #604.

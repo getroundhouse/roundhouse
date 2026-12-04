@@ -19,7 +19,7 @@ use crate::server::connection::Connection;
 use crate::server::dispatch;
 use crate::worker_link::WorkerLink;
 
-/// Each other request runs on a task of its own, so this runs on several threads, where those tasks run in any order.
+/// Each other request runs on its own task, so this runs on several threads, where those tasks run in any order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn whats_typed_and_new_sizes_reach_the_worker_in_the_order_they_were_sent() {
     let dir = tempfile::tempdir().unwrap();

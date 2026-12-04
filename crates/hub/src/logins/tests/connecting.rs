@@ -69,7 +69,7 @@ fn what_a_client_asks_is_trimmed_and_given_its_end_and_what_cant_be_connected_is
 }
 
 #[test]
-fn a_token_connected_is_kept_in_a_file_of_its_own_and_the_record_says_the_hub_holds_it() {
+fn a_token_connected_is_kept_in_a_separate_file_and_the_record_says_the_hub_holds_it() {
     let dir = tempfile::tempdir().unwrap();
     let (logins, store) = logins_in(dir.path());
 
@@ -209,7 +209,7 @@ fn a_renewal_whose_row_cant_be_written_keeps_the_old_login_whole() {
     assert_eq!(store.account(&before.id).unwrap(), Some(before));
 }
 
-/// Each would make an account of its own ID, as each request's would, so only the lock keeps them to one.
+/// Each would make an account with a different ID, as each request's would, so only the lock keeps them to one.
 fn eight_at_once(
     logins: &Arc<Logins>,
     token: &'static str,

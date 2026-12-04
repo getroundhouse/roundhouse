@@ -26,7 +26,7 @@ fn work_left_in_the_background_keeps_the_agent_at_work_until_it_finishes() {
     let described: Vec<_> = waiting.background_tasks.iter().map(|t| (t.description.clone(), t.kind)).collect();
     assert_eq!(described, [(Some(format!("Wait for {}", done.display())), TaskKind::Command)]);
 
-    // The turn it starts by itself begins with no state event, and is a turn all the same, with a reply of its own.
+    // The turn it starts by itself begins with no state event, and is a turn all the same, with its own reply.
     std::fs::write(&done, "").unwrap();
     let events = wait_for_turn_end(&client, &session.id, 2);
     assert!(assistant_text(&events).ends_with(&format!("finished {}", done.display())), "{}", assistant_text(&events));
@@ -39,7 +39,7 @@ fn work_left_in_the_background_keeps_the_agent_at_work_until_it_finishes() {
 }
 
 /// Each list the agent writes is the whole list, so the last one is empty. Only a run of the fake agent, whose tasks
-/// each end on a thread of their own, shows that its last list is the list as it is.
+/// each end on a separate thread, shows that its last list is the list as it is.
 #[test]
 fn several_tasks_ending_together_leave_the_chat_idle_with_none_listed() {
     let stack = Stack::start();

@@ -20,8 +20,8 @@ index 7dc2cb9..9cbd22c 100644
  
 +    /// Wraps the whole of each code block as it's drawn, its actions and its
 +    /// language included, given the block and the element it's drawn as,
-+    /// which has an ID of its own, so the host can give the block a behaviour
-+    /// of its own, such as a menu that opens where it's pressed.
++    /// which has its own ID, so the host can give the block a behaviour,
++    /// such as a menu that opens where it's pressed.
 +    pub fn with_code_block_wrap<F>(mut self, wrap: F) -> Self
 +    where
 +        F: Fn(&CodeBlock, Stateful<Div>, &mut Window, &mut App) -> AnyElement

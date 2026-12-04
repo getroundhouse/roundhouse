@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "each is a switch of its own in Settings, independent of the others, and saved as true or false"
+    reason = "each is a switch in Settings, independent of the others, and saved as true or false"
 )]
 pub(crate) struct Settings {
     /// The hubs the app has paired with, leaving out any whose saved form it can't read, such as one saved with a token.

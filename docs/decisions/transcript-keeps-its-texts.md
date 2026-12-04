@@ -19,7 +19,7 @@ The plain text a call shows, such as a command and what it printed, is in the sa
   - It keeps what's selected of a text only while the text is painted.
   - It ends the app on a text its Markdown parser panics on.
 - **The kit's selection,** which its text view and its selectable text share. It belongs to the window and covers only what was painted in a frame. It lets go once the text holding either end of a selection isn't painted, which in the transcript's list is as soon as that text's row leaves the window. So a drag past the window's edge stopped and lost what it had selected, and a copy held only what was in sight.
-- **The kit's code blocks, for plain text.** They would bring the kit's geometry and its painting of what's selected. But two things a call shows can't be the kit's blocks: output over 16 KB, which an element of the transcript's own draws a line at a time as it comes into sight, and a file's numbered lines, with their gutter and tints. The transcript has to lay those out itself, so it lays out all its plain text one way.
+- **The kit's code blocks, for plain text.** They would bring the kit's geometry and its painting of what's selected. But two things a call shows can't be the kit's blocks: output over 16 KB, which a custom element in the transcript draws a line at a time as it comes into sight, and a file's numbered lines, with their gutter and tints. The transcript has to lay those out itself, so it lays out all its plain text one way.
 
 ## What it costs
 

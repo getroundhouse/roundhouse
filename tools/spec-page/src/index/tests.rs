@@ -175,7 +175,7 @@ fn a_table_is_read_as_its_cells_each_as_html() {
 }
 
 #[test]
-fn a_heading_under_a_heading_is_a_section_one_deeper_and_the_one_above_stays_with_nothing_of_its_own() {
+fn a_heading_under_a_heading_is_a_section_one_deeper_and_the_one_above_holds_no_blocks() {
     let text = "# Look\n\n## Space and shape\n\n### Space\n\n- **A rule.**\n\n### Corners\n\n- **Another.**\n";
 
     let area = area("look.md", "Look", text).unwrap();

@@ -253,7 +253,7 @@ impl LiveSession {
         }
     }
 
-    /// Sends a queued prompt now, into the turn the agent is working on, which steers it, or as a turn of its own.
+    /// Sends a queued prompt now, into the turn the agent is working on, which steers it, or as a new turn.
     /// Answers once the prompt is recorded.
     pub(in super::super) async fn send_queued_now(
         &self,

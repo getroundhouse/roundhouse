@@ -85,7 +85,7 @@ fn a_row_of_folders_is_open_only_while_each_of_them_is() {
 }
 
 #[test]
-fn a_folder_read_when_it_s_opened_keeps_a_row_of_its_own() {
+fn a_folder_read_when_it_s_opened_keeps_its_own_row() {
     let open = HashSet::from([".context".to_string()]);
 
     let rows = Tree::with_folders(["README.md"], [".context", ".context/gallery", "vendor/inner"])

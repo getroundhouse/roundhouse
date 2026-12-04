@@ -156,7 +156,7 @@ fn ours(levels: &str) -> BTreeSet<String> {
     let tokens: Vec<TokenTree> = levels.parse::<TokenStream>().unwrap().into_iter().collect();
     let named = tokens.iter().position(|token| matches!(token, TokenTree::Ident(name) if name == "OURS")).unwrap();
     let list = tokens[named..].iter().find_map(|token| match token {
-        // After the type, which is in brackets of its own.
+        // After the type, which is in brackets too.
         TokenTree::Group(group) if group.delimiter() == Delimiter::Bracket => {
             let strings: BTreeSet<String> = group
                 .stream()

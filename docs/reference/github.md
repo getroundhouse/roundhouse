@@ -6,7 +6,7 @@ How GitHub and `gh`, its command line, behave, where more than one place in the 
 
 - **GitHub limits each login's GraphQL queries by the hour, in points.** A query costs one point, or more when it asks for lists within lists. For most people the limit is 5,000 points an hour.
 - **The limit belongs to the login, not to the program that asks.** The hub shares it with everything else that uses the same login, such as the person's own `gh` and each agent's `gh`.
-- **Any GraphQL answer can say what's left.** A query that includes `rateLimit { limit remaining resetAt }` gets back the limit, the points left, and when the points return to the limit. So the hub keeps no count of its own.
+- **Any GraphQL answer can say what's left.** A query that includes `rateLimit { limit remaining resetAt }` gets back the limit, the points left, and when the points return to the limit. So the hub keeps no count.
 - **GitHub counts what one query costs, in points and in time, by how much the query could return.** It gives a query ten seconds. For example, a query for fifty pull requests, each with up to a hundred checks and a hundred entries of its stack, costs a few points and stays well inside the ten seconds.
 
 ## What only GraphQL has
@@ -70,17 +70,17 @@ Git gives GitHub an installation's token with the username `x-access-token`, as 
 - **The device flow takes an OAuth App's client ID and no client secret.** That holds for asking for a code, asking after its token and renewing the token, as a real renewal showed in November 2026. So the client ID is no secret, and every hub sends the same one, `ROUNDHOUSE_APP` in `crates/github/src/config.rs`.
 - **A device code and the client ID are all it takes to get a sign-in's token.** So the hub keeps the device code only in the memory of the job that asks after the sign-in (`Hub::wait_for_sign_in`), and a sign-in that's waiting ends when its hub stops.
 - **A code lasts 15 minutes, and GitHub says how often to ask after its token.**
-- **GitHub can answer an ask after the token with an error that asking again won't change,** such as `device_flow_disabled`, for an app that doesn't let people sign in through the device flow. That's neither the person refusing nor the code ending, so a sign-in's record has a state of its own for it, `GithubSignInStatus::Failed`.
+- **GitHub can answer an ask after the token with an error that asking again won't change,** such as `device_flow_disabled`, for an app that doesn't let people sign in through the device flow. That's neither the person refusing nor the code ending, so a sign-in's record has a state for it, `GithubSignInStatus::Failed`.
 - **A sign-in's token lasts 8 hours, and its refresh token about 181 days.** GitHub says how long each lasts as it gives them. "Tokens" says what renewing one does.
 
 ## Apps and their installations
 
-- **A private GitHub App can be installed only on the account or organization it was made under.** So it has at most one installation, on its owner. GitHub lists more only for an app that was made public later. `docs/decisions/private-app-of-your-own.md` says why an app of your own is private.
+- **A private GitHub App can be installed only on the account or organization it was made under.** So it has at most one installation, on its owner. GitHub lists more only for an app that was made public later. `docs/decisions/private-github-app.md` says why a GitHub App is private.
 - **GitHub's manifest flow sends the person back with a code, which GitHub takes once, within an hour.** `POST /app-manifests/{code}/conversions` turns the code into the app's number, slug, owner and private key. GitHub returns a client secret and a webhook secret too, which the hub doesn't read (`Github::make_app`).
-- **An app's bot is a user of its own, `{slug}[bot]`, with its own number.** GitHub links a commit to the bot by the address `<number>+<slug>[bot]@users.noreply.github.com`, so the hub asks GitHub for the bot by name to learn its number (`Github::bot`).
+- **An app's bot is a separate user, `{slug}[bot]`, with its own number.** GitHub links a commit to the bot by the address `<number>+<slug>[bot]@users.noreply.github.com`, so the hub asks GitHub for the bot by name to learn its number (`Github::bot`).
 - **An installation's token lasts an hour.** "Tokens" says what making the next one does.
 - **Once an app is uninstalled from an account, GitHub stops listing that installation, and answers 404 when asked for its token.** The hub takes either to mean the installation is gone (`GithubLogins::installations_found`, `Minted::Gone`).
-- **An installation's calls count against an hourly limit of its own,** not the limit of the person who made the app.
+- **An installation's calls count against its own hourly limit,** not the limit of the person who made the app.
 
 ## `gh`'s own login
 
@@ -98,11 +98,11 @@ The hub reads whose key GitHub takes from its own machine, for Settings' Provide
 
 - **`ssh -T git@github.com` gets a greeting on stderr naming the key's user, `Hi <username>! You've successfully authenticated, but GitHub does not provide shell access.`,** since GitHub gives no shell. Seen with OpenSSH on macOS 27.2, in about a second, read by the hub as a user's key. A key GitHub doesn't take gets `git@github.com: Permission denied (publickey).` *Not checked here:* that refusal, and the exit codes, 1 and 255, which the hub doesn't go by.
 - **A deploy key's greeting names its repository, `owner/repo`, rather than a user,** so it's no user's. *Not checked here.*
-- **`BatchMode=yes` keeps `ssh` from asking anything,** so a key with a passphrase no agent holds, or a host key it doesn't know, fails rather than waiting on a prompt nobody sees. It still uses an agent's keys, and an agent of its own, such as one that asks for Touch ID, can still ask. *Not checked here:* such an agent.
+- **`BatchMode=yes` keeps `ssh` from asking anything,** so a key with a passphrase no agent holds, or a host key it doesn't know, fails rather than waiting on a prompt nobody sees. It still uses an agent's keys, and an agent with its own prompt, such as one that asks for Touch ID, can still ask. *Not checked here:* such an agent.
 
 ## The login `gh` uses in a config directory it's given
 
-A worker gives every process it starts a `gh` config directory of its own, as `GH_CONFIG_DIR`, while the hub sets it an account or a block, which it does only on a provider where Roundhouse sets up GitHub, and while the default isn't each machine's own login. `Files::write`, in `crates/worker/src/git_credential/files.rs`, writes its `hosts.yml`.
+A worker gives every process it starts a `gh` config directory in its state directory, as `GH_CONFIG_DIR`, while the hub sets it an account or a block, which it does only on a provider where Roundhouse sets up GitHub, and while the default isn't each machine's own login. `Files::write`, in `crates/worker/src/git_credential/files.rs`, writes its `hosts.yml`.
 
-- **`gh` reads its config from the directory `GH_CONFIG_DIR` names, and none of the person's own.** So `gh` there has none of the person's settings, such as their aliases.
+- **`gh` reads its config from the directory `GH_CONFIG_DIR` names, and not the person's.** So `gh` there has none of the person's settings, such as their aliases.
 - **`gh` takes a token in `hosts.yml` before the one it keeps in the system's keychain, and uses the keychain's when the file holds none,** as `gh` 2.103.3 does. So a config directory with no login leaves `gh` logged in as the machine's own. To log `gh` in as nobody, the worker writes a login whose token GitHub refuses (`BLOCKED_USER`).

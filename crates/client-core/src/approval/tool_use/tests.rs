@@ -67,7 +67,7 @@ fn an_edit_or_a_write_is_given_what_it_would_change_and_another_tool_its_main_in
 }
 
 #[test]
-fn a_tool_with_no_kind_of_its_own_has_a_readable_name_its_server_and_its_whole_input() {
+fn a_tool_with_no_kind_has_a_readable_name_its_server_and_its_whole_input() {
     let input = json!({ "path": "notes.md", "description": "Post the notes", "labels": ["a"] });
     let post = Call::Mcp { server: "team".into(), tool: "post_message".into(), input: input.clone() };
     let body: EventBody = request(post).into();

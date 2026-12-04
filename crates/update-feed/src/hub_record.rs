@@ -1,6 +1,6 @@
 //! The record a release publishes beside its hub's archive, which `record` in `tools/package/publish.py` writes and the
 //! release workflow signs as it signs the feed. The feed stops listing a release long before the last hub on it has
-//! gone, and the record is what a hub reads of its own release's archives from then on.
+//! gone, and the record is where a hub reads its release's archives from then on.
 
 use serde::Deserialize;
 

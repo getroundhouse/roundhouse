@@ -23,7 +23,7 @@ struct Taken {
     asked: Seq,
     keeping: Option<String>,
     answered: bool,
-    /// The agent has said something of its own since the CLI took it.
+    /// The agent has written something since the CLI took it.
     said: bool,
 }
 

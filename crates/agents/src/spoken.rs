@@ -1,4 +1,4 @@
-//! Each adapter sends this as a text block of its own in front of every spoken prompt, so the prompt stays as it was
+//! Each adapter sends this as a separate text block in front of every spoken prompt, so the prompt stays as it was
 //! said. It goes with each prompt rather than in the system prompt, as
 //! `docs/decisions/spoken-prompt-carries-instruction.md` says.
 
