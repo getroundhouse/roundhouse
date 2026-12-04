@@ -1,6 +1,4 @@
-use std::ffi::OsStr;
 use std::path::Path;
-use std::process::Command;
 
 use protocol::client::ErrorCode;
 use protocol::worker::GithubCredential;
@@ -8,6 +6,7 @@ use protocol::worker::GithubCredential;
 use super::super::git_version::reads_the_config;
 use super::super::{CredentialHelper, GitCredentials};
 use super::ada;
+use super::settings::git_config;
 use crate::testing::given;
 
 fn credentials(state: &Path) -> GitCredentials {
@@ -15,10 +14,7 @@ fn credentials(state: &Path) -> GitCredentials {
 }
 
 fn config_given(credentials: &GitCredentials) -> Option<String> {
-    let mut command = Command::new("git");
-    credentials.given().apply(&mut command);
-    let value = command.get_envs().find(|(name, _)| *name == OsStr::new("GIT_CONFIG_VALUE_0")).and_then(|(_, v)| v);
-    value.map(|value| value.to_string_lossy().into_owned())
+    git_config(&credentials.given(), "include.path")
 }
 
 /// The credential is set with this machine's git, which reads the config.

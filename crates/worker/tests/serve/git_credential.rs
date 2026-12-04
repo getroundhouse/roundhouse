@@ -44,7 +44,7 @@ async fn started(dir: &Path, times: usize) -> Vec<String> {
 }
 
 /// A one-off call as well as an agent, since each starts the CLI its own way. One started under the machine's
-/// login is given nothing, so it keeps the machine's git config.
+/// login is given none of the files, so it keeps the machine's git config.
 #[tokio::test]
 async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credential_isnt_the_machines_login() {
     let dir = tempfile::tempdir().unwrap();
@@ -52,7 +52,7 @@ async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credenti
     // In `dir`, since a title is asked in an empty scratch directory.
     let ran = dir.path().join("ran").display().to_string();
     let records = format!(
-        r#"printf '%s %s %s\n' "$1" "$2" "${{GIT_CONFIG_VALUE_0:-none}}" >> '{ran}'
+        r#"printf '%s %s %s\n' "$1" "$2" "$(git config --get include.path || echo none)" >> '{ran}'
 [ "$2" = --input-format ] && exec sleep 100"#
     );
     let Worker { read: hub_read, write: mut hub_write, running } =
@@ -89,7 +89,7 @@ async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credenti
     let mut expected = ["-p --input-format", "-p --model", "auth status"].map(|words| format!("{words} {config}"));
     expected.sort();
     assert_eq!(under_an_account, expected);
-    // Under the machine's login, an agent gets the worker's environment, which sets no git config here.
+    // Under the machine's login, git has only the worker's environment, which gives it nothing to include here.
     let mut expected = expected.to_vec();
     expected.push("-p --input-format none".to_string());
     expected.sort();

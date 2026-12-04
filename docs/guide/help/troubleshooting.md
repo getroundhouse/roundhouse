@@ -22,7 +22,7 @@ Roundhouse reads pull requests from GitHub as the default account in [Settings](
 
 - A GitHub account is the default, or `gh auth status` says you're logged in on the machine running the workspace.
 - The repository is on github.com.
-- The branch is pushed with its upstream set, to a branch of the same name, as `git push -u origin HEAD` does. One pushed without `-u`, or still tracking the branch it was made from, such as `origin/main`, counts as not pushed.
+- The branch is pushed with its upstream set, to a branch of the same name, as `git push -u origin HEAD` does, and as a plain `git push` does in a workspace's agents and terminal. One pushed to an address rather than a remote, one pushed with `git push origin HEAD`, which sets no upstream, and one still tracking the branch it was made from, such as `origin/main`, count as not pushed. `git push -u origin HEAD` in the workspace's terminal sets it.
 - The pull request is from the branch it's pushed to. One opened from a branch of the same name somewhere else isn't.
 
 Everything else works without `gh`.

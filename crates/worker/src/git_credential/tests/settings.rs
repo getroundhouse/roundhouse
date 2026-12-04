@@ -1,0 +1,86 @@
+use std::path::Path;
+use std::process::Command;
+
+use process::Environment;
+use process::testing::git;
+use protocol::worker::GithubCredential;
+
+use super::super::{CredentialHelper, GitCredentials};
+use super::ada;
+use crate::testing::given;
+
+fn credentials(state: &Path, machine: Environment) -> GitCredentials {
+    GitCredentials::new(state, &CredentialHelper::new("/opt/roundhoused", ["git-credential", "--"]), machine)
+}
+
+/// What git run with `given` has for `key`, outside any repository.
+pub(super) fn git_config(given: &Environment, key: &str) -> Option<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let mut command = Command::new(given.resolve("git"));
+    command.current_dir(dir.path()).args(["config", "--get", key]);
+    given.apply(&mut command);
+    let read = command.output().unwrap();
+    assert!(read.status.code().is_some_and(|code| code <= 1), "{}", String::from_utf8_lossy(&read.stderr));
+    read.status.success().then(|| String::from_utf8(read.stdout).unwrap().trim().to_string())
+}
+
+/// The upstream git reads for a branch made with `--no-track`, as Roundhouse makes one, once a plain `git push` run
+/// with `given` has pushed it.
+fn upstream_once_pushed(given: &Environment) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let (remote, work) = (dir.path().join("remote.git"), dir.path().join("work"));
+    let (remote, work_path) = (remote.to_str().unwrap(), work.to_str().unwrap());
+    git(dir.path(), &["init", "-q", "--bare", remote]);
+    git(dir.path(), &["init", "-q", "-b", "main", work_path]);
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    git(&work, &["remote", "add", "origin", remote]);
+    git(&work, &["switch", "-q", "--no-track", "-c", "aspen"]);
+
+    let mut push = Command::new(given.resolve("git"));
+    push.current_dir(&work).args(["push", "-q"]);
+    given.apply(&mut push);
+    let pushed = push.output().unwrap();
+
+    assert!(pushed.status.success(), "{}", String::from_utf8_lossy(&pushed.stderr));
+    git(&work, &["for-each-ref", "--format=%(upstream)", "refs/heads/aspen"])
+}
+
+#[tokio::test]
+async fn a_plain_push_of_a_branch_with_no_upstream_sets_the_one_it_pushed_to_on_any_login() {
+    let state = tempfile::tempdir().unwrap();
+    let credentials = credentials(state.path(), given());
+    let under_the_machines_login = upstream_once_pushed(&credentials.given());
+
+    credentials.apply(GithubCredential::Account(ada()), &Ok(())).await.unwrap();
+
+    assert_eq!(under_the_machines_login, "refs/remotes/origin/aspen");
+    assert_eq!(upstream_once_pushed(&credentials.given()), "refs/remotes/origin/aspen", "under an account");
+}
+
+#[tokio::test]
+async fn git_keeps_the_settings_the_machine_gives_only_under_the_machines_login() {
+    let state = tempfile::tempdir().unwrap();
+    let machine =
+        given().with("GIT_CONFIG_COUNT", "1").with("GIT_CONFIG_KEY_0", "user.name").with("GIT_CONFIG_VALUE_0", "Ada");
+    let credentials = credentials(state.path(), machine);
+    let under_the_machines_login = credentials.given();
+
+    credentials.apply(GithubCredential::Account(ada()), &Ok(())).await.unwrap();
+    let under_an_account = credentials.given();
+
+    assert_eq!(git_config(&under_the_machines_login, "user.name").as_deref(), Some("Ada"));
+    assert_eq!(git_config(&under_the_machines_login, "push.autoSetupRemote").as_deref(), Some("true"));
+    assert_eq!(git_config(&under_an_account, "user.name"), None, "nothing inherited changes how it logs in");
+    assert_eq!(git_config(&under_an_account, "push.autoSetupRemote").as_deref(), Some("true"));
+}
+
+/// Git refuses to run with a count it can't read.
+#[test]
+fn a_count_git_cant_read_is_given_one_it_can() {
+    let state = tempfile::tempdir().unwrap();
+    for count in ["", "many", "-1"] {
+        let credentials = credentials(state.path(), given().with("GIT_CONFIG_COUNT", count));
+
+        assert_eq!(git_config(&credentials.given(), "push.autoSetupRemote").as_deref(), Some("true"), "{count:?}");
+    }
+}

@@ -53,7 +53,7 @@ fn a_workspaces_git_gets_the_default_github_accounts_token_and_a_block_once_its_
 
 /// The git config git is to include, and the directory `gh` keeps its logins in, each as an empty line where there's
 /// none.
-const GIVEN: &str = r#"printf '%s\n%s\n' "$GIT_CONFIG_VALUE_0" "$GH_CONFIG_DIR" > given"#;
+const GIVEN: &str = r#"printf '%s\n%s\n' "$(git config --get include.path)" "$GH_CONFIG_DIR" > given"#;
 
 /// On the local provider, Roundhouse leaves GitHub to the machine, so the worker gives its processes none of the
 /// default, and their git and `gh` use the machine's login and config.

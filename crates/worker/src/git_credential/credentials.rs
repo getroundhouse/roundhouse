@@ -10,12 +10,16 @@ use tracing::{debug, warn};
 use super::files::{Files, Handed};
 use super::git_version::reads_the_config;
 use super::helper::CredentialHelper;
+use super::settings;
 
 const NEWER_HUB: &str = "This workspace's worker is older than Roundhouse's hub, and can't use the GitHub account it was \
                          given, so its agents push as nobody until the hub replaces the worker with its own build.";
 
 pub(crate) struct GitCredentials {
     files: Arc<Files>,
+    /// The worker's environment before its git settings, which a credential the hub sets builds on, since it replaces
+    /// them.
+    inherited: Environment,
     machine: Arc<Environment>,
     given: watch::Sender<Arc<Environment>>,
     git: OnceCell<Result<(), String>>,
@@ -24,8 +28,9 @@ pub(crate) struct GitCredentials {
 impl GitCredentials {
     pub(crate) fn new(state_dir: &Path, helper: &CredentialHelper, machine: Environment) -> Self {
         let files = Arc::new(Files::new(state_dir, helper.words()));
-        let machine = Arc::new(crate::git::in_no_repository(machine));
-        Self { files, given: watch::Sender::new(machine.clone()), machine, git: OnceCell::new() }
+        let inherited = crate::git::in_no_repository(machine);
+        let machine = Arc::new(settings::under_the_machines_login(inherited.clone()));
+        Self { files, inherited, given: watch::Sender::new(machine.clone()), machine, git: OnceCell::new() }
     }
 
     /// Ignores the hub's credential, for what reads the machine's own login, such as who its `gh` is logged in as.
@@ -81,7 +86,7 @@ impl GitCredentials {
             let why = format!("couldn't write the git credential's files: {e}");
             return Err(ApiError::new(ErrorCode::Unavailable, why));
         }
-        self.given.send_replace(Arc::new(self.files.environment(&self.machine)));
+        self.given.send_replace(Arc::new(self.files.environment(&self.inherited)));
         if unknown {
             return Err(ApiError::new(ErrorCode::Unsupported, "this worker doesn't know the kind of git credential"));
         }
