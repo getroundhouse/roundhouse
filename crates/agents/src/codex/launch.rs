@@ -43,6 +43,7 @@ pub(super) struct Opened {
     pub(super) cwd: String,
     pub(super) instructions: Option<String>,
     pub(super) tools: Option<ToolServers>,
+    pub(super) required_environment: Vec<(String, String)>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -63,7 +64,12 @@ pub(super) async fn conversation(
         Purpose::Agent => options.instructions.as_ref().map(|told| told.text.as_str()),
         Purpose::Title(instructions) => Some(instructions),
     };
-    let opened = Opened { cwd: spec.cwd.clone(), instructions: told.map(str::to_owned), tools: options.tools.clone() };
+    let opened = Opened {
+        cwd: spec.cwd.clone(),
+        instructions: told.map(str::to_owned),
+        tools: options.tools.clone(),
+        required_environment: options.required_environment.clone(),
+    };
     let mut params = configuration(&opened, &settings);
     let response = match &spec.start {
         Start::New { conversation: None } => {
@@ -118,6 +124,11 @@ pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
         "model_reasoning_summary":"auto"});
     if let Some(level) = settings.effort.as_str() {
         config["model_reasoning_effort"] = json!(level);
+    }
+    // Codex adds what's in `set` after its policy's filters, which can drop a variable whose name has `KEY` in it, or
+    // all but a few, and merges these into the person's `set`.
+    for (name, value) in &opened.required_environment {
+        config[format!("shell_environment_policy.set.{name}")] = json!(value);
     }
     if let Some(tools) = &opened.tools {
         for (name, url) in tools.named() {

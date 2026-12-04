@@ -86,7 +86,7 @@ where
                 let _ = frames.send(reply(Ok(WorkerResponse::Ok))).await;
             }
             Ok(WorkerRequest::GitCredentialSet(GitCredentialSet { credential })) => {
-                let answer = worker.state.credentials.set(credential).await;
+                let answer = worker.state.git_environment.set(credential).await;
                 let _ = frames.send(reply(answer.map(|()| WorkerResponse::Ok))).await;
             }
             Ok(WorkerRequest::ToolServersSet(ToolServersSet { servers })) => {

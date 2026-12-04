@@ -28,7 +28,7 @@ A worker's watch of a worktree reads these, in `crates/worker/src/git/ignored.rs
 
 ## Config given in the environment
 
-- **git 2.31 is the first to read config from `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`.** It reads them again on every run, as the command's own config, which wins over the repository's and the person's. So a file named there as `include.path` can be rewritten under a process that's running, and its next `git` reads the new one. A worker gives every process its git config this way (`crates/worker/src/git_credential/settings.rs`), and asks its git's version once (`reads_the_config`).
+- **git 2.31 is the first to read config from `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`.** It reads them again on every run, as the command's own config, which wins over the repository's and the person's. So a file named there as `include.path` can be rewritten under a process that's running, and its next `git` reads the new one. A worker gives every process its git config this way (`crates/worker/src/git_environment/settings.rs`), and asks its git's version once (`reads_the_config`).
 - **A `GIT_CONFIG_COUNT` of 1 with no `GIT_CONFIG_KEY_0` fails every `git`,** with "missing config key GIT_CONFIG_KEY_0". `docs/reference/codex-cli.md` has a Codex setting that leaves a command like that.
 - **A `GIT_CONFIG_COUNT` that isn't a number fails every `git` too,** with "bogus count in GIT_CONFIG_COUNT", and an empty one reads as none. Seen on git 2.54.
 
@@ -42,7 +42,7 @@ The hub finds a workspace's pull request through its branch's upstream, as `%(up
 
 ## Config for only some repositories
 
-A worker's git config sets who commits are by only in a repository with a remote on github.com, with `includeIf "hasconfig:remote.*.url:<pattern>"`. `Files::config` and `identity_config`, in `crates/worker/src/git_credential/files.rs`, depend on each of these.
+A worker's git config sets who commits are by only in a repository with a remote on github.com, with `includeIf "hasconfig:remote.*.url:<pattern>"`. `Files::config` and `identity_config`, in `crates/worker/src/git_environment/files.rs`, depend on each of these.
 
 - **git 2.36 is the first to know `hasconfig:remote.*.url`.** An older git takes a condition it doesn't know as false, and includes nothing, as git 2.31 and 2.35 do.
 - **git matches each remote's address as the repository's config has it, before any `insteadOf`.** So a pattern for a host has to name every form its addresses take, such as `https://github.com/`, `https://<user>@github.com/`, `git@github.com:` and `ssh://git@github.com/`.

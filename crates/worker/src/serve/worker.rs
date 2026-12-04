@@ -4,7 +4,7 @@ use crate::asks::Asks;
 use crate::branch_watch::Whose;
 use crate::deleting::Deleter;
 use crate::git::{ChangeSummaries, Clones};
-use crate::git_credential::{CredentialHelper, GitCredentials};
+use crate::git_environment::{CredentialHelper, GitEnvironment};
 use crate::terminals::Terminals;
 use crate::tools::Tools;
 use crate::{git, setup};
@@ -95,7 +95,7 @@ pub(super) struct State {
     pub(super) outbox: Arc<Outbox>,
     pub(super) asks: Arc<Asks>,
     pub(super) tools: Arc<Tools>,
-    pub(super) credentials: GitCredentials,
+    pub(super) git_environment: GitEnvironment,
     pub(super) clones: Clones,
     pub(super) changes: ChangeSummaries,
     pub(super) terminals: Terminals,
@@ -129,11 +129,11 @@ impl Worker {
         let (asking, asked) = mpsc::channel::<WorkerFrame>(QUEUED_ASKS);
         tokio::spawn(send_asks(asked, outbox.clone()));
         let asks = Arc::new(Asks::new(asking));
-        let credentials = GitCredentials::new(&config.state_dir, &config.credential_helper, config.machine.clone());
+        let git_environment = GitEnvironment::new(&config.state_dir, &config.credential_helper, config.machine.clone());
         // What the last worker left, if it was killed. Not a refused worker's, since the state directory is another
         // worker's, which is serving it.
         if config.refused.is_none() {
-            credentials.remove();
+            git_environment.remove();
         }
         let state = Arc::new(State {
             agents: Mutex::new(HashMap::new()),
@@ -151,7 +151,7 @@ impl Worker {
             changes: ChangeSummaries::default(),
             config,
             asks,
-            credentials,
+            git_environment,
         });
         Self { state, forwarders: Arc::new(tokio::sync::Mutex::new(JoinSet::new())) }
     }
@@ -208,7 +208,7 @@ async fn stop_everything(state: &State, forwarders: &tokio::sync::Mutex<JoinSet<
     while forwarders.join_next().await.is_some() {}
     // Once nothing it started is left to read them.
     if state.config.refused.is_none() {
-        state.credentials.remove();
+        state.git_environment.remove();
     }
 }
 
@@ -224,7 +224,7 @@ pub(super) async fn handle(
     let unsupported =
         |unreadable: Option<&serde_json::Error>| ApiError::unsupported_request("this worker", build, unreadable);
     // What every process this request starts is given, as the hub last set it before sending this.
-    let given = state.credentials.given();
+    let given = state.git_environment.current();
     match request.map_err(|e| unsupported(Some(&e)))? {
         // About the connection they came on, or to happen in the order they came, which it answers itself.
         WorkerRequest::Hello(_)
@@ -283,9 +283,9 @@ pub(super) async fn handle(
         WorkerRequest::WatchChildBranches(asked) => worktrees::watch_branches(state, asked.path, Whose::Child).await,
         // Under the machine's git config too, since the git credential's rewriting of GitHub's addresses is the
         // worker's, not the checkout's.
-        WorkerRequest::ReadRepoUrl(ReadRepoUrl { path }) => {
-            Ok(WorkerResponse::RepoUrl(git::repo_url(state.credentials.machine(), Path::new(&path)).await?))
-        }
+        WorkerRequest::ReadRepoUrl(ReadRepoUrl { path }) => Ok(WorkerResponse::RepoUrl(
+            git::repo_url(state.git_environment.without_credential(), Path::new(&path)).await?,
+        )),
         WorkerRequest::SetupWorkspace(asked) => run_setup(state, &asked.source, &asked.path, &asked.env).await,
         WorkerRequest::CancelSetup => {
             stop_setup_script(state);

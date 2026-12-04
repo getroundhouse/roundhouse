@@ -28,6 +28,11 @@ impl Harness {
     }
 
     pub(super) fn with_tools(rules: &Value, tools: Option<ToolServers>) -> Self {
+        Self::with_options(rules, AgentOptions { tools, ..AgentOptions::default() })
+    }
+
+    /// Its pid file is the room's.
+    pub(super) fn with_options(rules: &Value, options: AgentOptions) -> Self {
         let room = tempfile::tempdir().unwrap();
         let bin = PROGRAM.path();
         std::fs::write(room.path().join("native-script.json"), serde_json::to_vec(rules).unwrap()).unwrap();
@@ -49,7 +54,7 @@ impl Harness {
             repository: None,
             interaction: protocol::model::InteractionMode::Typing,
         };
-        let options = AgentOptions { pid_file: Some(room.path().join("pid")), tools, ..Default::default() };
+        let options = AgentOptions { pid_file: Some(room.path().join("pid")), ..options };
         let (tx, rx) = mpsc::channel(1024);
         let launch =
             tokio::spawn(
