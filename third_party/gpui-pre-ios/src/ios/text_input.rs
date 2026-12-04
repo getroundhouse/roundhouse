@@ -124,6 +124,9 @@ pub(super) struct TextInputIvars {
     selection_changed: Cell<bool>,
     content_changed: Cell<bool>,
     native_edit: Cell<bool>,
+    // Changed for Roundhouse: the keyboard edited the text since GPUI last drew, so the handler's layout, which its
+    // geometry is measured from, doesn't have the edit yet.
+    layout_stale: Cell<bool>,
 }
 
 define_class!(
@@ -427,6 +430,7 @@ define_class!(
         fn selection_rects(&self, range: &UITextRange) -> Retained<NSArray<UITextSelectionRect>> {
             (|| {
             let Some(range) = self.validated_range(range) else { return NSArray::new(); };
+            self.ensure_layout();
             let bounds = self.with_handler(|handler| {
                 if !allowed_range(handler, &range) { return Vec::new(); }
                 handler.selection_bounds_for_range(range)
@@ -446,6 +450,7 @@ define_class!(
         }
         #[unsafe(method_id(closestPositionToPoint:))]
         fn closest_position(&self, point: CGPoint) -> Option<Retained<UITextPosition>> {
+            self.ensure_layout();
             self.with_handler(|handler| {
                 let offset = handler.character_index_for_point(gpui::point(px(point.x as f32), px(point.y as f32)))?;
                 allowed_range(handler, &(offset..offset)).then_some(offset)
@@ -494,6 +499,7 @@ impl TextInputView {
             selection_changed: Cell::new(false),
             content_changed: Cell::new(false),
             native_edit: Cell::new(false),
+            layout_stale: Cell::new(false),
         });
         unsafe { msg_send![super(this), initWithFrame: frame] }
     }
@@ -548,6 +554,16 @@ impl TextInputView {
             }
         });
         self.ivars().native_edit.set(previous);
+        self.ivars().layout_stale.set(true);
+    }
+
+    /// Changed for Roundhouse. UIKit asks where text is right after the keyboard edits it, before the next frame,
+    /// such as for the box it draws around a word autocorrect is about to replace. An answer from the last frame's
+    /// layout stops short of a letter just typed, so draw first, as a native text view lays out before it answers.
+    fn ensure_layout(&self) {
+        if self.ivars().layout_stale.replace(false) {
+            self.ivars().window.with_window(IosWindowState::draw_now);
+        }
     }
 
     fn document_range(&self) -> Option<Range<usize>> {
@@ -555,6 +571,7 @@ impl TextInputView {
     }
 
     fn bounds(&self, range: Range<usize>) -> Option<CGRect> {
+        self.ensure_layout();
         self.with_handler(|handler| {
             if !allowed_range(handler, &range) {
                 return None;

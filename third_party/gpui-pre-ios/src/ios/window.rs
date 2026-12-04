@@ -636,6 +636,14 @@ impl IosWindowState {
         }
     }
 
+    /// Changed for Roundhouse: draws now, if anything has changed, rather than at the display link's next tick, and
+    /// isn't held back by GPUI's frame pacing, as a frame requested for presentation isn't.
+    pub(super) fn draw_now(&self) {
+        self.request_frame_callback.with(|callback| {
+            callback(RequestFrameOptions { require_presentation: true, ..Default::default() });
+        });
+    }
+
     pub(super) fn request_frame(&self) {
         self.request_frame_callback.with(|callback| {
             let force_render = self.force_next_frame.replace(false);

@@ -98,6 +98,7 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
   ![A chat with its agent working](screens/phone/chat-working.png)
 
 - **Return makes a new line, and the arrow sends.** The on-screen keyboard's Return only ever types a new line, so sending is a button. The composer grows to six lines. *Unconfirmed.* What's typed is in the body text's lines, and its box, with one line, is as tall as the arrow beside it, 44 points, a large control, as the owner decided, so the two line up.
+- **The keyboard corrects what's typed in the composer, and offers words in its suggestion bar,** as in Messages, as the owner decided. A field iOS gives autocorrect always gets the bar, which only the person can turn off, in iOS's keyboard settings. The keyboard capitalizes each sentence's first letter. Other fields, such as the pairing link, get neither. *Unconfirmed:* the capitals.
 - **While the agent works, Stop takes the arrow's place for the whole turn,** and ends the turn, as the desktop's Stop does. Once something's typed the arrow shows before it, and sends it to steer the agent, as the desktop's Enter does, since Return can't. So Stop doesn't move while the agent works: once the arrow has sent, what's typed takes its room, and a second tap lands there rather than on Stop, as the owner decided. Once the turn ends, the arrow takes the end again. *Unconfirmed:* the arrow and Stop's order.
 
   **Something typed, with the arrow ready to send it.** *Unconfirmed.*
