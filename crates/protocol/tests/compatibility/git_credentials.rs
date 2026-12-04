@@ -24,7 +24,10 @@ fn every_git_credential_keeps_its_form() {
     };
     let renew = "Renew ada in Settings".to_string();
 
-    asked(set(GithubCredential::MachineOwn), r#"{"method":"git_credential_set","credential":{"kind":"machine_own"}}"#);
+    asked(
+        set(GithubCredential::MachineLogin),
+        r#"{"method":"git_credential_set","credential":{"kind":"machine_own"}}"#,
+    );
     asked(
         set(GithubCredential::Account(ada)),
         r#"{"method":"git_credential_set","credential":{"kind":"account","username":"ada","token":"made-up"}}"#,

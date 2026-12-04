@@ -43,10 +43,10 @@ async fn started(dir: &Path, times: usize) -> Vec<String> {
     .await
 }
 
-/// A one-off call as well as an agent, since each starts the CLI its own way. One started under the machine's own
-/// is given nothing, so it keeps the machine's own.
+/// A one-off call as well as an agent, since each starts the CLI its own way. One started under the machine's
+/// login is given nothing, so it keeps the machine's git config.
 #[tokio::test]
-async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credential_isnt_the_machines_own() {
+async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credential_isnt_the_machines_login() {
     let dir = tempfile::tempdir().unwrap();
     // Its first two words, which tell an agent from a title and an account read, and where it's told git's config is.
     // In `dir`, since a title is asked in an empty scratch directory.
@@ -78,7 +78,7 @@ async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credenti
     let under_an_account = started(dir.path(), 3).await;
     // After the agent above has started, which it has once its start is answered.
     for (id, request) in
-        (5..).zip([set(GithubCredential::MachineOwn), WorkerRequest::AgentStart(agent_start("s2", dir.path(), None))])
+        (5..).zip([set(GithubCredential::MachineLogin), WorkerRequest::AgentStart(agent_start("s2", dir.path(), None))])
     {
         hub_write.write_all(&frame::encode(&WorkerCall { id, request }).unwrap()).await.unwrap();
     }
@@ -89,7 +89,7 @@ async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credenti
     let mut expected = ["-p --input-format", "-p --model", "auth status"].map(|words| format!("{words} {config}"));
     expected.sort();
     assert_eq!(under_an_account, expected);
-    // The machine's own is the worker's environment, which sets no git config here.
+    // Under the machine's login, an agent gets the worker's environment, which sets no git config here.
     let mut expected = expected.to_vec();
     expected.push("-p --input-format none".to_string());
     expected.sort();
@@ -100,7 +100,7 @@ async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credenti
 
 /// They're removed, so no snapshot of the machine keeps a token, and a worker that was killed leaves none for long.
 #[tokio::test]
-async fn a_worker_removes_what_the_last_left_as_it_starts_and_its_own_as_it_exits() {
+async fn a_worker_removes_what_the_last_left_as_it_starts_and_its_files_as_it_exits() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(files(dir.path())).unwrap();
     std::fs::write(files(dir.path()).join("credential.json"), r#"{"kind":"account","username":"x","token":"x"}"#)
@@ -112,14 +112,14 @@ async fn a_worker_removes_what_the_last_left_as_it_starts_and_its_own_as_it_exit
     let greeted = reply(&mut frames, 0).await;
     let left_by_the_last = files(dir.path()).exists();
     let applied = reply(&mut frames, 1).await;
-    let its_own = files(dir.path()).join("credential.json").exists();
+    let wrote_its_files = files(dir.path()).join("credential.json").exists();
     hub_write.shutdown().await.unwrap();
     timeout(Duration::from_secs(10), running).await.expect("the worker to exit").unwrap();
 
     assert!(matches!(greeted, WorkerOutcome::Response(WorkerResponse::Hello(_))), "{greeted:?}");
     assert!(!left_by_the_last, "what the last worker left was still there once this one had said hello");
     assert_eq!(applied, WorkerOutcome::Response(WorkerResponse::Ok));
-    assert!(its_own);
+    assert!(wrote_its_files);
     assert!(!files(dir.path()).exists(), "this worker's files were still there once it had exited");
 }
 
@@ -132,7 +132,7 @@ async fn a_worker_refused_the_instance_leaves_the_files_of_the_one_serving_it() 
     let Worker { read: hub_read, write: mut hub_write, running } = start_worker(refused);
     let mut frames = BufReader::new(hub_read).lines();
 
-    send(&mut hub_write, [hello(), set(GithubCredential::MachineOwn)]).await;
+    send(&mut hub_write, [hello(), set(GithubCredential::MachineLogin)]).await;
     let answered = reply(&mut frames, 1).await;
     hub_write.shutdown().await.unwrap();
     timeout(Duration::from_secs(10), running).await.expect("the worker to exit").unwrap();
@@ -182,7 +182,7 @@ exec sleep 100"#
     let start = WorkerRequest::AgentStart(agent_start("s1", &own, None));
     hub_write.write_all(&frame::encode(&WorkerCall { id: 2, request: start }).unwrap()).await.unwrap();
     reply(&mut frames, 2).await;
-    let under_the_machine_s_own = started(dir.path(), 1).await;
+    let under_the_machine_s_login = started(dir.path(), 1).await;
     for (id, request) in (3..).zip([set(ada()), WorkerRequest::AgentStart(agent_start("s2", &own, None))]) {
         hub_write.write_all(&frame::encode(&WorkerCall { id, request }).unwrap()).await.unwrap();
     }
@@ -192,7 +192,7 @@ exec sleep 100"#
     let WorkerOutcome::Response(WorkerResponse::GitStatus(status)) = status else { panic!("{status:?}") };
     assert!(status.files.is_empty(), "the workspace has nothing to commit, where the other has: {:?}", status.files);
     let in_own = format!("{} none", own.display());
-    assert_eq!(under_the_machine_s_own, std::slice::from_ref(&in_own));
+    assert_eq!(under_the_machine_s_login, std::slice::from_ref(&in_own));
     assert_eq!(all, [in_own.clone(), in_own], "under an account too");
     hub_write.shutdown().await.unwrap();
     timeout(Duration::from_secs(10), running).await.expect("the worker to exit").unwrap();

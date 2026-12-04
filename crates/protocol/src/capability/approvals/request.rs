@@ -49,7 +49,7 @@ impl Request {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "asks", rename_all = "snake_case")]
 pub enum Asks {
-    /// The call it would make, which is also the call's own, as recorded.
+    /// The call it would make, which is also the call as recorded.
     Call { call: Call },
     /// Questions for the person, in order.
     Questions { questions: Vec<Question> },

@@ -316,7 +316,7 @@ mod tests {
         answering.note(&event(json!({"type": "turn_ended", "outcome": "cancelled", "result": null,
             "duration_ms": null, "cost_usd": null, "num_turns": null})));
 
-        assert!(!named(&mut answering), "the next turn's first request is the agent's own");
+        assert!(!named(&mut answering), "the next turn's first request is one the agent starts by itself");
     }
 
     #[test]

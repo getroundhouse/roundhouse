@@ -44,7 +44,7 @@ pub(crate) fn within(parent: &str, mut body: EventBody) -> EventBody {
     body
 }
 
-/// Makes `body` the agent's own, as the agent sends the result of a tool the API runs, such as the advisor.
+/// Makes `body` a message from the agent, as the agent sends the result of a tool the API runs, such as the advisor.
 pub(crate) fn from_the_agent(body: EventBody) -> EventBody {
     let EventBody::AgentUser { subagent, blocks } = body else { return body };
     EventBody::Assistant { message_id: None, subagent, model: None, blocks, first_index: None }

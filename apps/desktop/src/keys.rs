@@ -29,7 +29,7 @@ use crate::{
 };
 
 /// Only a Mac hides an app, and elsewhere the system minimizes a window itself.
-fn set_a_macs_own(cx: &mut App) {
+fn set_keys_only_a_mac_has(cx: &mut App) {
     if cx.platform_info().is_mac() {
         cx.bind_keys([
             key("secondary-h", Hide, None, cx),
@@ -41,7 +41,7 @@ fn set_a_macs_own(cx: &mut App) {
 
 /// Binds the app's keys, after the kit's.
 pub(crate) fn set(cx: &mut App) {
-    set_a_macs_own(cx);
+    set_keys_only_a_mac_has(cx);
     let outside_a_terminal = (!cx.platform_info().is_mac()).then(|| format!("!{}", terminal_view::KEY_CONTEXT));
     if crate::menus::System::THIS.draws_the_menus() {
         // GPUI can bind Alt pressed alone, but sends it for any press of Alt let go with no key between, even over a
@@ -142,8 +142,8 @@ fn bind_selecting(cx: &mut App) {
 fn bind_scrolling(cx: &mut App) {
     let focused = Some(transcript::KEY_CONTEXT);
     let around_a_chat = Some(CHAT_KEY_CONTEXT);
-    // After the kit's own, in the composer and a question's row for typing an answer, so these win there, and in Find's
-    // bar, which, as a text box of one line, lets Up and Down go on to the chat too.
+    // After the kit's bindings, in the composer and a question's row for typing an answer, so these win there, and in
+    // Find's bar, which, as a text box of one line, lets Up and Down go on to the chat too.
     let typed_around_a_chat = format!("{CHAT_KEY_CONTEXT} > Input");
     let typed_around_a_chat = Some(typed_around_a_chat.as_str());
     let in_a_chat = format!("{CHAT_KEY_CONTEXT} > {}", transcript::KEY_CONTEXT);

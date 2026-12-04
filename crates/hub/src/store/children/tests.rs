@@ -37,7 +37,7 @@ fn an_ask_makes_one_record_and_a_path_is_one_worktree_s_until_it_s_removed() {
     assert_eq!(same_path, None, "a worktree is there");
     assert!(matches!(removed.status, ChildStatus::Removed { .. }));
     assert!(matches!(after, Some(Made::New(_))), "a removed one's path is free");
-    assert!(matches!(elsewhere.unwrap(), Some(Made::New(_))), "another session's key is its own");
+    assert!(matches!(elsewhere.unwrap(), Some(Made::New(_))), "the same key in another session makes another");
     assert_eq!(store.child_for_ask(&"s2".into(), &"k1".into()).unwrap().map(|c| c.id), Some("e".into()));
     let ids = |children: Vec<ChildWorktree>| children.into_iter().map(|child| child.id).collect::<Vec<_>>();
     assert_eq!(ids(store.children_of(&"w".into()).unwrap()), ["d".into(), "e".into()]);

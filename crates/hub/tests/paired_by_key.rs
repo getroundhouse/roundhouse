@@ -338,7 +338,7 @@ fn answers(connection: &Connection) -> bool {
     answer.recv_timeout(ANSWERS_WITHIN).unwrap_or(false)
 }
 
-/// Whether the second hub is on the first's relay or its own, the device stays connected to both.
+/// Whether the second hub is on the first's relay or its own relay, the device stays connected to both.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_connected_to_a_hub_stays_so_as_it_pairs_with_and_connects_to_another() {
     for same_relay in [true, false] {

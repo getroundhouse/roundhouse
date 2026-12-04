@@ -31,7 +31,7 @@ pub fn bind_keys(cx: &mut App) {
         // Deeper than the kit's, so its are passed over, and the key goes on to the view.
         KeyBinding::new("tab", NoAction, Some(KEY_CONTEXT)),
         KeyBinding::new("shift-tab", NoAction, Some(KEY_CONTEXT)),
-        // The kit's key for a context menu, which a program such as Midnight Commander reads as its own.
+        // The kit's key for a context menu, which a program such as Midnight Commander uses for one of its commands.
         KeyBinding::new("shift-f10", NoAction, Some(KEY_CONTEXT)),
     ]);
     if mac {

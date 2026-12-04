@@ -116,7 +116,7 @@ fn once_a_worker_says_which_run_is_going_the_logins_the_chats_other_runs_were_gi
     store.forget_other_run_logins(&"s".into(), RunId::new(2)).unwrap();
 
     let given = |chat: &str, run| (chat.to_string(), run, "given".to_string());
-    assert_eq!(runs_given_logins(&store), [given("s", 2), given("t", 4)], "another chat's are its own");
+    assert_eq!(runs_given_logins(&store), [given("s", 2), given("t", 4)], "another chat's runs keep their logins");
 }
 
 #[test]

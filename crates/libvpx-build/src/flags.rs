@@ -8,7 +8,7 @@ pub enum Compiler {
     Gnu,
 }
 
-/// The flags `file` takes beyond its target's own, for the extension its name ends with, such as `_avx2.c`, as
+/// The flags `file` takes beyond its target's flags, for the extension its name ends with, such as `_avx2.c`, as
 /// libvpx's own build gives them. MSVC takes any extension's intrinsics without a flag, so libvpx gives it only
 /// `/arch:AVX`, which quiets its warnings.
 pub fn flags(file: &str, compiler: Compiler) -> &'static [&'static str] {

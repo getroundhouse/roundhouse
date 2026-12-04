@@ -24,7 +24,8 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(in crate::client) struct Stream {
     pipe: Arc<Pipe>,
-    /// Set when this clone's read or write finishes. Each clone has its own, since one reads while another writes.
+    /// Set when this clone's read or write finishes. Each clone has its own handle, since one reads while another
+    /// writes.
     finished: OwnedHandle,
 }
 

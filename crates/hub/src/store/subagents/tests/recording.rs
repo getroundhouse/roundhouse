@@ -72,7 +72,7 @@ fn a_subagents_record_starts_with_what_it_was_asked_counts_its_calls_and_ends_wi
     assert_eq!((first.status, first.started_at_ms, first.calls, &first.lately), (Working, start.ts_ms, 0, &None));
     assert_eq!((first.kind.as_deref(), first.prompt.as_deref()), (Some("Explore"), Some("Find where the tests live.")));
 
-    assert_eq!(record(&store, &message(None, vec![reading("own")])).1, Vec::<String>::new(), "the agent's own");
+    assert_eq!(record(&store, &message(None, vec![reading("own")])).1, Vec::<String>::new(), "the agent's message");
     assert_eq!(record(&store, &message(Some("other"), vec![reading("x")])).1, Vec::<String>::new(), "no record");
     let text = vec![ContentBlock::Thinking { text: "x".into() }];
     assert_eq!(record(&store, &message(Some("agent"), text)).1, Vec::<String>::new(), "nothing it shows");
@@ -120,7 +120,7 @@ fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_f
     assert_eq!(changed, ["task-1"]);
 
     let again = subagent(&store, "task-1");
-    assert_eq!((again.status, again.ended_at_ms, again.report), (Working, None, None), "its next report is its own");
+    assert_eq!((again.status, again.ended_at_ms, again.report), (Working, None, None), "no report until it ends again");
     assert_eq!((again.call.as_str(), again.calls, again.in_background), ("toolu_agent", 1, true));
     assert_eq!(again.prompt, finished.prompt, "as it first started");
     assert_eq!(again.started_at_ms, restart.ts_ms, "at it from when it started again");
@@ -192,7 +192,7 @@ fn a_subagents_record_names_the_model_of_its_newest_reply_and_changes_only_when_
 
     assert_eq!(record(&store, &message(Some("agent"), thinking())).1, unchanged, "a reply that names none");
     assert_eq!(record(&store, &reply(Some("agent"), "not a model", thinking())).1, unchanged, "a name that names none");
-    assert_eq!(record(&store, &reply(None, "claude-opus-5-5", thinking())).1, unchanged, "the agent's own");
+    assert_eq!(record(&store, &reply(None, "claude-opus-5-5", thinking())).1, unchanged, "the agent's reply");
     assert_eq!(subagent(&store, "agent"), on_haiku, "it keeps its revision, so it isn't sent again");
 
     let (_, changed) = record(&store, &reply(Some("agent"), "claude-sonnet-5-5", vec![reading("read")]));
@@ -307,7 +307,7 @@ fn a_working_subagents_record_keeps_what_it_has_done_lately_and_lets_go_of_it_wh
 
     assert_eq!(record(&store, &message(Some("agent"), vec![said("I'll read it."), reading("read")])).1, ["agent"]);
     assert_eq!(record(&store, &answer(Some("agent"), "read", "1→fn main() {}")).1, ["agent"], "what came back");
-    assert_eq!(record(&store, &answer(None, "read", "the agent's own")).1, Vec::<String>::new());
+    assert_eq!(record(&store, &answer(None, "read", "the agent's result")).1, Vec::<String>::new());
     assert_eq!(record(&store, &message(Some("agent"), vec![said("It's there.")])).1, ["agent"], "what it said");
     assert_eq!(record(&store, &message(Some("other"), vec![reading("grep")])).1, ["other"]);
 

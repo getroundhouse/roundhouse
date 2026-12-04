@@ -15,7 +15,7 @@ use crate::git::tests::new_repo;
 use crate::git::{Clones, prepare_workspace};
 use crate::testing::given;
 
-const MACHINES_OWN: &str = "Ada Lovelace <ada@example.com>";
+const MACHINES_IDENTITY: &str = "Ada Lovelace <ada@example.com>";
 const BOT: &str = "ada-roundhouse[bot] <41+ada-roundhouse[bot]@users.noreply.github.com>";
 const ON_GITHUB: &str = "https://github.com/ada/rails.git";
 
@@ -91,7 +91,7 @@ fn a_repository_on_github_commits_as_the_credentials_identity_whatever_form_its_
 }
 
 #[test]
-fn a_repository_elsewhere_or_with_no_remote_commits_as_the_machines_own() {
+fn a_repository_elsewhere_or_with_no_remote_commits_as_the_machines_identity() {
     let (machine, dir) = (Machine::new(), tempfile::tempdir().unwrap());
     let elsewhere = [
         Some("https://github.example.com/ada/rails.git"),
@@ -102,7 +102,7 @@ fn a_repository_elsewhere_or_with_no_remote_commits_as_the_machines_own() {
 
     for (i, origin) in elsewhere.into_iter().enumerate() {
         let repo = machine.repo(&dir.path().join(i.to_string()), origin);
-        assert_eq!(machine.commit(&repo), by(MACHINES_OWN), "{origin:?}");
+        assert_eq!(machine.commit(&repo), by(MACHINES_IDENTITY), "{origin:?}");
     }
 }
 
@@ -133,7 +133,8 @@ async fn worktree(given: &Environment, root: &Path, repo: &Path, name: &str) -> 
     PathBuf::from(ready.path)
 }
 
-/// The credential's identity wins over the repository's own. A credential without one, or a block, takes it out again.
+/// The credential's identity wins over the repository's identity. A credential without one, or a block, takes it out
+/// again.
 #[test]
 fn commits_are_by_the_credentials_identity_while_it_has_one() {
     let (machine, dir) = (Machine::new(), tempfile::tempdir().unwrap());

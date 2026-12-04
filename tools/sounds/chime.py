@@ -1,5 +1,6 @@
 """Makes Chime, the app's own sound for a chat that needs a look: one soft strike of a felt mallet on a bar, at A4,
-ringing briefly into a quiet room. It's synthesized here from sine waves, so it's the project's own, under its license.
+ringing briefly into a quiet room. It's synthesized here from sine waves, so it's the project's own work, under its
+license.
 
     python3 tools/sounds/chime.py apps/desktop/sounds/chime.wav
 

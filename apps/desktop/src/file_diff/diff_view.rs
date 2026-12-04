@@ -47,7 +47,7 @@ pub struct FileDiff {
     pub(super) review: Entity<Review>,
     pub path: Option<SharedString>,
     pub(super) shown: Option<Shown>,
-    /// Kept while another file shows, and shows again with its own.
+    /// Kept while another file shows, and shows again with its file.
     pub draft: Option<Draft>,
     pub(super) dictation_enabled: bool,
     pub image: Entity<ImageDiff>,

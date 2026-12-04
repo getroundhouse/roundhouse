@@ -111,8 +111,8 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-# `publish.py` knows the feed and the downloads by the channel. Each names its processor, since vpk leaves `linux`,
-# its own, out of the AppImage's name.
+# `publish.py` knows the feed and the downloads by the channel. Each names its processor, since vpk leaves its default
+# channel, `linux`, out of the AppImage's name.
 case "$ARCH" in
   amd64) CHANNEL=linux-amd64 RUNTIME=linux-x64 ;;
   arm64) CHANNEL=linux-arm64 RUNTIME=linux-arm64 ;;

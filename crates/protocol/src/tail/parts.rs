@@ -48,7 +48,7 @@ impl Tail {
     }
 
     /// Takes `written`, the worker's tail of `run`, in place of what this holds of it, as a hub does from a worker it
-    /// connects to again. A compaction only asked for is the hub's own, so it stays unless `written` says `run` is
+    /// connects to again. A compaction only asked for is the hub's, so it stays unless `written` says `run` is
     /// compacting.
     pub fn replace_run(&mut self, run: RunId, written: Tail) {
         let of = |by: Option<RunId>| by == Some(run);

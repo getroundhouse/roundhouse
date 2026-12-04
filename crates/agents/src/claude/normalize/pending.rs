@@ -91,7 +91,7 @@ mod tests {
     }
 
     #[test]
-    fn a_call_beside_one_of_the_agent_s_own_is_dropped_when_the_next_message_begins_without_its_result() {
+    fn a_call_beside_another_of_the_agent_s_calls_is_dropped_when_the_next_message_begins_without_its_result() {
         // The order the CLI sent these in: the command's result comes before the advisor's call has finished.
         let result = json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}});
         let status = json!({"type":"system","subtype":"status","status":"requesting"});
@@ -157,6 +157,6 @@ mod tests {
         let dropped = dropped_by(&lines);
 
         assert_eq!(dropped[2], ["mine"], "the agent's next message says nothing of the subagent's call");
-        assert_eq!(dropped[4], ["its"], "and the subagent's, which worked on past the agent's turn, drops its own");
+        assert_eq!(dropped[4], ["its"], "and the subagent's, which worked on past the agent's turn, drops its call");
     }
 }

@@ -83,7 +83,7 @@ fn a_subagents_record_keeps_its_form_and_one_without_its_id_or_revision_doesnt_r
     }
 }
 
-/// One recorded before adapters said reads as the agent's own.
+/// A request recorded before adapters said who asks reads as asked by the agent itself.
 #[test]
 fn a_request_names_the_subagent_that_asks() {
     let asked = |by: &str| {

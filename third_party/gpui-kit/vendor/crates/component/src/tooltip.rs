@@ -34,8 +34,8 @@ pub(crate) fn init(_cx: &mut App) {
 /// How a key is drawn in a tooltip, from the keystroke it names.
 pub type TooltipKey = Rc<dyn Fn(&Keystroke, &mut Window, &mut App) -> AnyElement>;
 
-/// How every tooltip is drawn, set once for the app as a global: a style laid over the tooltip's own, before what
-/// each tooltip is given, and how a key in it is drawn. Each keeps the tooltip's own where it's `None`.
+/// How every tooltip is drawn, set once for the app as a global: a style laid over the tooltip's style, before what
+/// each tooltip is given, and how a key in it is drawn. Each keeps the tooltip's own value where it's `None`.
 #[derive(Clone, Default)]
 pub struct TooltipStyle {
     /// Laid over the tooltip's own style, such as its text, room, corners, shadow or greatest width.

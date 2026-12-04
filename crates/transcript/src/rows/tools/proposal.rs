@@ -73,7 +73,7 @@ pub(in super::super) fn answered(
     };
     let chip = title.map(|title| Part::Chip(look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, title)));
     let line = Line::new(PROPOSAL_ICON, verb).part(chip).part(Part::Note(said.into()));
-    // Its own, since the proposal's line has one too.
+    // Its own ID, since the proposal's line has one too.
     let line = line.action(open(&answers.id, ElementId::Name(format!("open-response/{seq}").into()), shared));
     let id = ElementId::Name(format!("answered-proposal/{seq}").into());
     let line =

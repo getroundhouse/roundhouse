@@ -47,7 +47,7 @@ stage() {
   mkdir -p "$hub/Contents/MacOS" "$hub/Contents/Resources"
   mv "$staging/bins/roundhoused" "$hub/Contents/MacOS/$HUB_PROGRAM"
   cp "$HERE/Hub.Info.plist" "$hub/Contents/Info.plist"
-  # vpk puts the app's icon in its Resources under the name it's given. The hub's bundle gets its own here.
+  # vpk puts the app's icon in its Resources under the name it's given. The hub's bundle gets its own icon here.
   iconutil -c icns "$ICONSET" -o "$staging/$ICON"
   cp "$staging/$ICON" "$hub/Contents/Resources/$ICON"
   cp "$HERE/Info.plist" "$staging/Info.plist"

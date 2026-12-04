@@ -53,7 +53,7 @@ mod tests {
         assert_eq!(limits.allows(&account(1), Asked::InTurn, 500), Err(1_000));
         assert_eq!(limits.allows(&account(1), Asked::Agent, 500), Err(1_000));
         assert_eq!(limits.allows(&account(1), Asked::Waiting, 500), Ok(()), "someone is waiting on it");
-        assert_eq!(limits.allows(&account(2), Asked::InTurn, 500), Ok(()), "another token's limit is its own");
+        assert_eq!(limits.allows(&account(2), Asked::InTurn, 500), Ok(()), "another token has its own limit");
         assert_eq!(limits.allows(&account(1), Asked::InTurn, 1_000), Ok(()), "once it's reset");
         assert_eq!(limits.allows(&account(3), Asked::InTurn, 500), Ok(()), "GitHub hasn't said");
     }

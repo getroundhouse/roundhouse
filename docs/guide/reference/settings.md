@@ -41,7 +41,7 @@ Only on a Mac, since Windows and Linux can't hear the microphone yet.
 |---|---|---|
 | Notify when an agent needs you | Shows a notification as a chat comes to need you | On |
 | Play a sound | Plays a sound at the same moments, whether or not a notification shows | On |
-| Sound | Which sound: Chime, the app's own, or one of the computer's alert sounds | Chime |
+| Sound | Which sound: Chime, the app's sound, or one of the computer's alert sounds | Chime |
 
 ![The Notifications page](../../spec/screens/settings-notifications.png)
 
@@ -182,7 +182,7 @@ If the default can't be used, because its token ended, it needs signing in again
 
 Where agents run, and who they are on GitHub there.
 
-- **This Mac** is your own, so Roundhouse hands agents nothing for GitHub there: their `git` and `gh` are yours, as in your terminal. Its rows say who `gh` is to agents and whose SSH key GitHub takes, which the hub reads each time you open the page, and that a key isn't `gh`'s account when it isn't. Who `gh` is to agents is the owner of a `GH_TOKEN` your profile exports, since `gh` uses it over its own login, or else who `gh` is logged in as. **Use gh's login** in Git connects `gh`'s own login, the one `gh auth login` sets, whatever token your profile exports. Under them, it says who Roundhouse itself reads pull requests as, the default in Git. While `gh` is logged out or not there, it says agents there can't use `gh`, and what to run.
+- **This Mac** is yours, so Roundhouse hands agents nothing for GitHub there: their `git` and `gh` are yours, as in your terminal. Its rows say who `gh` is to agents and whose SSH key GitHub takes, which the hub reads each time you open the page, and that a key isn't `gh`'s account when it isn't. Who `gh` is to agents is the owner of a `GH_TOKEN` your profile exports, since `gh` uses it over its own login, or else who `gh` is logged in as. **Use gh's login** in Git connects `gh`'s own login, the one `gh auth login` sets, whatever token your profile exports. Under them, it says who Roundhouse itself reads pull requests as, the default in Git. While `gh` is logged out or not there, it says agents there can't use `gh`, and what to run.
 - **A provider Roundhouse sets up GitHub on** says its agents are the default in Git, or that there's none to connect.
 
 ![Providers, with gh and the SSH key on this Mac both ada's](../../spec/screens/settings-providers.png)
@@ -225,7 +225,7 @@ The server isn't added, and the panel says why, such as that it refused the key 
 ![A server that refuses its key, with Add anyway and Try again](../../spec/screens/settings-mcp-key-refused.png)
 
 - **Try again** asks it again, with the same key.
-- **Add anyway** adds it as it is, such as when it's down for now, or only an agent's machine can reach it, since the hub asks from its own.
+- **Add anyway** adds it as it is, such as when it's down for now, or only an agent's machine can reach it, since the hub asks from its own machine.
 - **Cancel** adds nothing, and you can cancel while it's being asked.
 
 While the hub adds it, the panel's fields are off, so what it adds is what you sent.
@@ -266,7 +266,7 @@ If the server refuses its key, an agent gets an error in place of its tools, or 
 
 ### Where an agent's CLI has a server of the same name
 
-Its CLI decides. Claude uses the one you added here instead. Antigravity uses its own. Codex merges the two: it uses the one here, but leaves it off if its own is turned off, and starts no chat if its own is a command to run rather than a URL. The name that counts is the one agents call it, so give either another if you want both.
+Its CLI decides. Claude uses the one you added here instead. Antigravity uses the one in its settings. Codex merges the two: it uses the one here, but leaves it off if the one in its settings is turned off, and starts no chat if that one is a command to run rather than a URL. The name that counts is the one agents call it, so give either another if you want both.
 
 ### Edit
 

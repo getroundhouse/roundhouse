@@ -7,8 +7,8 @@ use super::super::WorkerLink;
 use super::Followed;
 use crate::github_logins::DefaultCredential;
 
-/// `None` for a worker on a provider whose machines Roundhouse leaves GitHub to, which is sent the machine's own as its
-/// link opens, and nothing after.
+/// `None` for a worker on a provider whose machines Roundhouse leaves GitHub to, which is sent the machine's login as
+/// its link opens, and nothing after.
 pub(in super::super) struct Credential(pub(in super::super) Option<watch::Receiver<DefaultCredential>>);
 
 impl Followed for Credential {
@@ -19,7 +19,7 @@ impl Followed for Credential {
     fn set(&mut self) -> GitCredentialSet {
         let credential = match &mut self.0 {
             Some(credential) => credential.borrow_and_update().for_workers(),
-            None => GithubCredential::MachineOwn,
+            None => GithubCredential::MachineLogin,
         };
         GitCredentialSet { credential }
     }
@@ -33,7 +33,7 @@ impl Followed for Credential {
         }
     }
 
-    /// One that can't apply it is used on, with the machine's own, and the log says so.
+    /// One that can't apply it is used on, with the machine's login, and the log says so.
     fn refused(&mut self, link: &WorkerLink, refused: ApiError) -> Result<(), ApiError> {
         let message = &refused.message;
         match refused.code {
@@ -42,7 +42,7 @@ impl Followed for Credential {
                     name: "worker.credential_unapplied",
                     link = %link,
                     error = message,
-                    "A worker couldn't apply its git credential, so what it starts uses its machine's own"
+                    "A worker couldn't apply its git credential, so what it starts uses its machine's login"
                 );
                 Ok(())
             }

@@ -34,8 +34,8 @@ pub(crate) fn of_row(log: &SessionLog, m: &Model, needle: &Needle, ix: usize) ->
     gather.found
 }
 
-/// Its own, unless it's a prompt, drawn where it was settled, and the rows of the calls any of its results are drawn
-/// with. A prompt at the end is in none that's found in, and so is 0, where no event is.
+/// The position's row, unless it's a prompt, drawn where it was settled, and the rows of the calls any of its results
+/// are drawn with. A prompt at the end is in none that's found in, and so is 0, where no event is.
 pub(crate) fn rows_drawing(log: &SessionLog, position: Position) -> Vec<usize> {
     let Some(own) = position.row() else { return Vec::new() };
     let Row::Event(event) = log.row(own) else { return vec![own] };
@@ -57,7 +57,7 @@ pub(crate) fn rows_drawing(log: &SessionLog, position: Position) -> Vec<usize> {
     rows
 }
 
-/// Its own too, which draws nothing of it when it's drawn in another's.
+/// The position's row too, which draws nothing of it when it's drawn in another's.
 pub(crate) fn rows_to_count(log: &SessionLog, position: Position) -> Vec<usize> {
     let mut rows = rows_drawing(log, position);
     rows.extend(position.row());

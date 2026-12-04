@@ -66,7 +66,7 @@ impl Element for ProseElement {
         }
         // In the colour of what it's in, such as a thought's muted one, as the kit's text view is, since the kit's
         // defaults have it follow that. The kit draws its other colours otherwise on a surface whose text is far
-        // lighter or darker than its own, which none of the transcript's is, so only the colour is followed.
+        // lighter or darker than the surface, which none of the transcript's is, so only the colour is followed.
         let color = window.text_style().color;
         let follows = cx.try_global::<TextViewDefaults>().is_some_and(TextViewDefaults::inherit_text_color);
         if follows && color != context.style().foreground() {
@@ -151,7 +151,7 @@ impl Element for ProseElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        // Before the text's own, so a link's pointer wins.
+        // Before the text sets its pointers, so a link's pointer wins.
         window.set_cursor_style(CursorStyle::IBeam, hitbox);
         element.paint(window, cx);
     }

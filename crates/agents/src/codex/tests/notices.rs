@@ -4,7 +4,7 @@ use serde_json::json;
 use super::script::{bodies, others, play, turn};
 use crate::AgentOutput;
 
-/// Whichever thread it's of: the agent's own, none, or one the adapter doesn't know.
+/// Whichever thread it's of: the agent's, none, or one the adapter doesn't know.
 #[tokio::test]
 async fn a_warning_is_a_notice_and_nothing_codex_says_of_an_mcp_server_starting_is_recorded() {
     let mcp = |name: &str, status: &str, thread: Option<&str>| {

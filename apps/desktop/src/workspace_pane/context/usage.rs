@@ -189,6 +189,10 @@ mod tests {
         };
         assert_eq!(drawn_of(&[0.5, 0.9]), [(0.5, false), (0.9, false)]);
         let shown = drawn_of(&[0.3, 0.9, 0.1, 0.8, 0.5, 0.2, 0.7]);
-        assert_eq!(shown, [(0.3, false), (0.1, true), (0.5, false), (0.2, true), (0.7, false)], "each with its own");
+        assert_eq!(
+            shown,
+            [(0.3, false), (0.1, true), (0.5, false), (0.2, true), (0.7, false)],
+            "each keeping whether it's in reserve"
+        );
     }
 }

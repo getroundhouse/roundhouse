@@ -225,7 +225,7 @@ fn heartbeats_are_not_kept_and_a_status_not_understood_is() {
 #[test]
 fn only_a_line_from_a_subagent_names_it() {
     let note = json!({"type":"user","message":{"content":[]},"isSynthetic":true,"parent_tool_use_id":"agent"});
-    // About a subagent, but the agent's own: it names the call in `tool_use_id`.
+    // About a subagent, but the agent's line: it names the call in `tool_use_id`.
     let started = json!({"type":"system","subtype":"task_started","tool_use_id":"agent","parent_tool_use_id":null});
 
     let subagent = |line: serde_json::Value| {

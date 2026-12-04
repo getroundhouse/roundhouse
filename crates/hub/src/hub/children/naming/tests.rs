@@ -17,7 +17,7 @@ fn first(tries: Result<Option<Vec<Try>>, NotKnown>) -> Result<Option<(String, St
 }
 
 #[test]
-fn a_child_s_path_is_beside_the_workspace_s_own_and_spelled_as_it_is() {
+fn a_child_s_path_is_beside_the_workspace_s_worktree_and_spelled_as_it_is() {
     assert_eq!(child_path("/w/repo/holly", "holly", "x"), "/w/repo/.children/holly/x");
     assert_eq!(child_path("/w/repo/holly/", "holly", "x"), "/w/repo/.children/holly/x", "not inside it");
     assert_eq!(child_path(r"C:\w\repo\holly", "holly", "x"), r"C:\w\repo\.children\holly\x");
@@ -89,7 +89,11 @@ fn a_branch_is_the_workspace_s_only_by_what_s_known_and_otherwise_cant_be_told()
     assert!(matches!(place("renamed"), Ok(Some(_))), "the one its record says");
     assert!(matches!(place("made-on"), Ok(Some(_))), "one another was made on");
     assert_eq!(place("main"), Err(NotKnown), "either worktree may have had it");
-    assert_eq!(place("alder--x"), Err(NotKnown), "its own may have had `alder`, which puts its branches beside it");
+    assert_eq!(
+        place("alder--x"),
+        Err(NotKnown),
+        "its worktree may have had `alder`, which puts its branches beside it"
+    );
 }
 
 #[test]

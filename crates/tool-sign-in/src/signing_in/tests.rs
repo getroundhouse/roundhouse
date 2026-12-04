@@ -43,7 +43,7 @@ async fn the_page_asks_with_s256_a_state_the_server_the_scopes_and_the_client_do
     assert!(pending.verifier.as_str().len() >= 43, "RFC 7636's shortest");
 }
 
-/// RFC 7636's own, from its appendix B.
+/// RFC 7636's example, from its appendix B.
 #[test]
 fn the_challenge_is_the_verifiers_hash() {
     let verifier = Verifier::new("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");

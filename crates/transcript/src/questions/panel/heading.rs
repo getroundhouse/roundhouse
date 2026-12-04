@@ -84,7 +84,7 @@ mod tests {
     use super::header;
 
     #[test]
-    fn the_header_is_the_questions_own_then_the_tools_server_then_the_subagent_that_asks() {
+    fn the_header_is_the_questions_header_then_the_tools_server_then_the_subagent_that_asks() {
         let question =
             Question { header: Some("Create issue".into()), ..fixtures::question("Use this tool?", &[], false) };
         let of = |server: Option<&str>, asker: Option<&str>| {

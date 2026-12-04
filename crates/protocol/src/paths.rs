@@ -47,7 +47,7 @@ pub const LOOPBACK_WORKER_ENDPOINT_FILE: &str = "loopback-worker-endpoint.json";
 /// Written each time the hub binds it, so a local worker whose dial fails finds a hub that came back on another port.
 /// Apart from the key's file, since a worker reads it, and it holds no secret.
 pub const LOOPBACK_WORKER_ADDRESS_FILE: &str = "loopback-worker-address.json";
-/// One public key a line. A client adds its own, so the hub admits only clients of the user who can write there, as
+/// One public key a line. A client adds its key, so the hub admits only clients of the user who can write there, as
 /// SSH's `authorized_keys` does.
 pub const AUTHORIZED_CLIENTS_FILE: &str = "authorized-clients";
 /// What [`LOOPBACK_WORKER_ENDPOINT_FILE`] holds, for the hub's endpoint on its relays, which other machines' workers

@@ -17,7 +17,7 @@ async fn another_of_a_workspace_s_worktrees_is_moved_aside_beside_the_workspaces
     remove_workspace(&given(), &archived.repo, &remove(&last), &deleter()).await.unwrap();
 
     assert_eq!(left_after_the_first, (false, true), "the folder stays while another is in it");
-    assert!(archived.deleting().join(LOCK).exists(), "moved aside where the workspace's own would be");
+    assert!(archived.deleting().join(LOCK).exists(), "moved aside where the workspace's worktree would be");
     assert!(!folder.exists(), "nothing of the workspace's is left in `.children/`, nor a place to delete from");
-    assert!(archived.path.exists(), "the workspace's own stays");
+    assert!(archived.path.exists(), "the workspace's worktree stays");
 }

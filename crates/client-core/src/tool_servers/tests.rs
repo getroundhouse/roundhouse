@@ -278,7 +278,7 @@ fn a_server_the_run_says_it_has_is_shown_as_the_one_its_worker_says_it_is() {
     let shown = |server: &str| names.shown(&server.into()).to_string();
 
     assert_eq!(shown("Linear"), "Linear (Northwind)", "as it was called as the agent started");
-    assert_eq!(shown("Docs"), "Docs", "the CLI's own");
+    assert_eq!(shown("Docs"), "Docs", "the CLI's server");
     assert_eq!(shown("Old_one"), "Old_one", "removed since");
     assert_eq!(shown("Linear_Northwind"), "Linear (Northwind)", "not said, so as agents are given it now");
     let before = held(hub, None).tool_server_names(&"s".into());

@@ -40,7 +40,7 @@ fn what_starts_while_the_mount_is_shared_holds_it_and_nothing_after() {
     assert!(!after, "and nothing started after");
 }
 
-/// Open across `exec`, as the `AppImage`'s runtime leaves its own, which `dup` doesn't change.
+/// Open across `exec`, as the `AppImage`'s runtime leaves those holding its mount, which `dup` doesn't change.
 fn left_open_across_exec() -> RawFd {
     let file = tempfile::tempfile().unwrap();
     // SAFETY: `dup` only reads the descriptor `file` holds, which stays open across the call.
@@ -54,6 +54,6 @@ fn open_in_a_child(fd: RawFd) -> bool {
 }
 
 fn close(fd: RawFd) {
-    // SAFETY: `fd` is the test's own, from `dup`, and nothing uses it after this.
+    // SAFETY: `fd` is the test's copy, from `dup`, and nothing uses it after this.
     unsafe { libc::close(fd) };
 }

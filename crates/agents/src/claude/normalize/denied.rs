@@ -33,7 +33,7 @@ fn rejected(entry: &Value, text: &str) -> Option<Denied> {
     let decision = entry.get("permission_decision")?;
     let by_the_person = decision.get("decision").and_then(Value::as_str) == Some("reject")
         && decision.get("source").and_then(Value::as_str) == Some("user_reject");
-    // What the agent was told is what the adapter sent, which is the person's words unless it's the adapter's own.
+    // What the agent was told is what the adapter sent, which is the person's words unless they're the adapter's.
     let theirs = !text.trim().is_empty() && !denied_in_its_own_words(text);
     by_the_person.then(|| Denied { said: theirs.then(|| text.to_string()) })
 }

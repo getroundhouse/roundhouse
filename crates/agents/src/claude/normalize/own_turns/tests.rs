@@ -171,5 +171,5 @@ fn a_task_a_subagents_call_started_is_not_named() {
     let started = normalizer.line(&init());
 
     let review = task("a1", TaskKind::Subagent, "Review the change", "c1", TaskOutcome::Finished);
-    assert_eq!(started.after, Some(own_turn(vec![review])), "only the agent's own");
+    assert_eq!(started.after, Some(own_turn(vec![review])), "only the agent's tasks");
 }

@@ -1,5 +1,5 @@
-//! A chat's plan mode is the hub's, and the dialog's is its own until the workspace is made, so each place says whether
-//! it's on and handles [`TogglePlanMode`] itself.
+//! A chat's plan mode is the hub's, and the dialog's stays in the dialog until the workspace is made, so each place
+//! says whether it's on and handles [`TogglePlanMode`] itself.
 
 use std::path::PathBuf;
 

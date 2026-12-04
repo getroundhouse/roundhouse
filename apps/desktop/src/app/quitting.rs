@@ -38,7 +38,8 @@ pub(crate) fn quit(cx: &mut App) {
     }
 }
 
-/// `hub` is this machine's hub when it's the app's own and running. At once without the app's view.
+/// `hub` is this machine's hub when it's running and was started on demand, as the app starts one. At once without the
+/// app's view.
 pub(crate) fn quit_for_good(hub: Option<HubStatus>, cx: &mut App) {
     match cx.try_global::<Quits>().and_then(|quits| quits.0.upgrade()) {
         Some(view) => view.update(cx, |view, cx| view.quit_leaving(hub, cx)),

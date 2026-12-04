@@ -161,7 +161,7 @@ mod tests {
             matches!(&under_a_login, Err(NoAccount::Outranked { under }) if under == "api_key"),
             "{under_a_login:?}"
         );
-        assert_eq!(read(&status).login.as_deref(), Some("api_key"), "with no login given, it's the machine's own");
+        assert_eq!(read(&status).login.as_deref(), Some("api_key"), "with no login given, it's the machine's login");
     }
 
     #[test]

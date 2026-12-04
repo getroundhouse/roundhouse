@@ -38,7 +38,7 @@ impl Chats {
     }
 
     /// Asks its model `asking` first, if anything. `None` when the launch was handed no login and runs under its
-    /// machine's own.
+    /// machine's login.
     pub(super) async fn token_in_turn(&self, chat: &SessionId, asking: Option<CacheRequest>) -> Option<String> {
         let spec = a_turn(&self.hub, &self.asked, chat, Prompt::new("go"), asking).await;
         spec.login.map(|login| login.token.as_str().to_string())

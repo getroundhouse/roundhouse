@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const MAX_SAME_NAME: u32 = 1000;
 
-/// Makes each write's partial file its own.
+/// Gives each write a separate partial file.
 static WRITES: AtomicU64 = AtomicU64::new(0);
 
 /// A file there with that name and these bytes is this file, so writing it again finds it. One with other bytes keeps

@@ -10,7 +10,7 @@ use super::ToolServerUrl;
 pub struct ToolServerPlace(String);
 
 impl ToolServerPlace {
-    /// The scheme and the host are read in any case, and a port that's the scheme's own is as none. Every other
+    /// The scheme and the host are read in any case, and a port that's the scheme's default is as none. Every other
     /// difference is another server's, such as a slash at the path's end. A URL that isn't one, which only a hub whose
     /// rule differs could have kept, is its own place.
     pub(super) fn of(url: &ToolServerUrl) -> Self {

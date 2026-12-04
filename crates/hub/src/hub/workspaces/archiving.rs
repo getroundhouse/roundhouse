@@ -105,9 +105,9 @@ impl Hub {
         // Again, now that none can start one, since an agent still running as the script ran could have, and marking
         // the workspace archived would end that one with no client told.
         self.call_off_waits_of(id).await?;
-        // Its other worktrees first, so one that refuses leaves the workspace's own, and so does a hub that stops part
-        // way, which the next then finds ready. Each checks again unless forced, because an agent may have written
-        // files before it stopped.
+        // Its other worktrees first, so one that refuses leaves the workspace's worktree, and so does a hub that stops
+        // part way, which the next then finds ready. Each checks again unless forced, because an agent may have
+        // written files before it stopped.
         self.remove_children(&placement.source, &link, &path, &children, force).await?;
         if ephemeral {
             // Capture and persist durably BEFORE removing the worktree, so a size refusal, disk error or older worker

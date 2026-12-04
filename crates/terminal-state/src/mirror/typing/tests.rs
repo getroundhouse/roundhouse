@@ -78,8 +78,9 @@ fn the_wheel_over_a_program_that_asked_for_the_mouse_sends_nothing() {
     assert_eq!(mirror.typed(&Typed::Wheel { lines: -1 }).unwrap(), b"");
 }
 
-/// The worker's copy is never scrolled, since each client scrolls its own, so where it says the cursor is stays put. A
-/// turn is held to a screen's worth, since each line is a key, and a key a newer client knows is sent as its text.
+/// The worker's copy is never scrolled, since each client scrolls its own copy, so where it says the cursor is stays
+/// put. A turn is held to a screen's worth, since each line is a key, and a key a newer client knows is sent as its
+/// text.
 #[test]
 fn what_the_worker_is_sent_never_scrolls_its_copy() {
     let mut shell = mirror_of(&b"line\r\n".repeat(10));

@@ -121,7 +121,7 @@ impl Type {
         self.set().size.to_pixels(rem)
     }
 
-    /// Its own, where it has them, or else the golden ratio of its size, as GPUI spaces text.
+    /// Its line height, where it has one, or else the golden ratio of its size, as GPUI spaces text.
     pub fn default_lines(self) -> Pixels {
         let set = self.set();
         let size = set.size.to_pixels(rem(Reach::now()));

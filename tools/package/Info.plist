@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- package.sh fills in both versions and the icon for each build. vpk would write its own, but it gives the
+<!-- package.sh fills in both versions and the icon for each build. vpk would write its own Info.plist, but it gives the
      short version four parts, where macOS expects three. -->
 <plist version="1.0">
 <dict>

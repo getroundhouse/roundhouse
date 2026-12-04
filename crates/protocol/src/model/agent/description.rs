@@ -61,8 +61,8 @@ impl AgentDescription {
         matches!(self.capabilities.settings.models, Some(Models::Discoverable))
     }
 
-    /// None for a kind that discovers its own, until [`AgentDescription::with_catalog`]. A chat can run another, such
-    /// as one named by its full ID.
+    /// None for a kind that discovers its models, until [`AgentDescription::with_catalog`]. A chat can run another,
+    /// such as one named by its full ID.
     pub fn models(&self) -> &[ModelOffer] {
         self.capabilities.settings.models.as_ref().map_or(&[], Models::offered)
     }

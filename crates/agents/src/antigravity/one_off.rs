@@ -114,7 +114,7 @@ pub async fn title_for(
     let spec = title_spec(room.path());
     let (tx, mut rx) = mpsc::channel(128);
     let local_options = AgentOptions { tools: None, ..options.clone() };
-    // Starting `agy` counts against the title's time too, since its requests each wait out their own.
+    // Starting `agy` counts against the title's time too, since each of its requests has a separate time limit.
     let deadline = tokio::time::Instant::now() + TITLE_WAIT;
     let timed_out = || AgentError::NoTitle(NoTitle::Call(CallFailed::TimedOut(TITLE_WAIT)));
     let bin = running::binary(&local_options)?;

@@ -16,7 +16,7 @@ impl ProposalView {
         self.follow_dictation(cx);
     }
 
-    /// Whose hint words come after the proposal's own.
+    /// Whose hint words come after the proposal's words.
     pub fn set_dictation_hints(&mut self, hints: impl for<'a> Fn(&'a App) -> Around<'a> + 'static) {
         self.dictation_hints = Some(Box::new(hints));
     }

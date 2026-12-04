@@ -56,7 +56,7 @@ fn outline(node: &Node, paragraphs: Paragraphs) -> String {
     format!("{kind}[{}]", inside.join(" "))
 }
 
-/// Each image's alt text is its own, such as `I0`, so [`blocks`] tells them apart.
+/// Each image has different alt text, such as `I0`, so [`blocks`] tells them apart.
 fn text() -> impl Strategy<Value = String> {
     let start = select(vec![
         "",

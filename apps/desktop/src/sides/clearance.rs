@@ -18,12 +18,12 @@ pub(crate) enum MenusButton {
     Absent,
     InTheCorner,
 }
-/// Each 46px, as Windows draws its own.
+/// Each 46px, as Windows draws them.
 pub(crate) const WINDOWS_BUTTONS_WIDTH: Pixels = px(46. * 3.);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum WindowButtons {
-    /// macOS's own, in the top left corner.
+    /// macOS's buttons, in the top left corner.
     InTheCorner,
     /// Windows' three, which the app draws.
     AtTheEnd,

@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 use super::{Place, Seq};
 use crate::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 
-/// A compaction as one line, for marking it in a long chat. Only one that compacted has a line, and only the agent's
-/// own, since a subagent's isn't in the chat.
+/// A compaction as one line, for marking it in a long chat. Only one that compacted has a line, and only the
+/// agent's compactions, since a subagent's isn't in the chat.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CompactionLine {
     pub seq: Seq,

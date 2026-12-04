@@ -38,7 +38,7 @@ fn the_events_that_hold_the_text_are_found_by_place_oldest_first_as_of_the_newes
     let needle = Needle::new("train").unwrap();
     let call: SubagentId = "call".into();
 
-    assert_eq!(store.find_events(&"s".into(), None, &needle).unwrap(), found(&[1, 3], 4), "the agent's own");
+    assert_eq!(store.find_events(&"s".into(), None, &needle).unwrap(), found(&[1, 3], 4), "the agent's events");
     assert_eq!(store.find_events(&"s".into(), Some(&call), &needle).unwrap(), found(&[1], 2), "the subagent's");
     let none = found(&[], 0);
     assert_eq!(store.find_events(&"other".into(), None, &needle).unwrap(), none, "a chat with no events has none");

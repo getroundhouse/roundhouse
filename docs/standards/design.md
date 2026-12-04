@@ -47,7 +47,7 @@ The design is a Brilliant project in `design/`. It's branched, reviewed and merg
 
 - **A canvas holds one component, pattern or screen,** so that branches seldom change the same file.
 - **A canvas is placed and named before others use it.** A copy of a component names its master's canvas by path, so moving one rewrites every canvas with a copy of it, which conflicts with each branch that changed one of those.
-- **A film is in a `Motion/` folder beside the canvas it plays,** which it names by its path, and its states are frames there, beside the part's own.
+- **A film is in a `Motion/` folder beside the canvas it plays,** which it names by its path, and its states are frames there, beside the part's frames.
 - **The design system has a value for each reach,** as `look` has, in a mode, `reach`, whose values are `desk` and `handheld`. A token that's different on a handheld has both, and one that's the same has one. A handheld's screen sets its frame to the handheld, as `docs/reference/brilliant.md` says, and what's in it follows. Its canvas isn't switched as a whole, since Brilliant doesn't lay out again what's already on it.
 - **What's drawn and what's built have the same names.** A token is named as `look` names it, a component and its kinds, sizes and states as `look`'s types are, and a screen's frame as its image in the gallery. So each can be found from the other, and checked against it.
 - **A canvas draws with roles,** the `color.` tokens, and never with the palettes they're made from, since Brilliant makes steps of a palette that nobody chose. A test refuses one that doesn't.

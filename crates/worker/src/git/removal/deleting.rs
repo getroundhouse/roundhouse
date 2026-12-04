@@ -31,8 +31,9 @@ pub async fn remove_workspace(
     deleter: &Deleter,
 ) -> Result<(), ApiError> {
     let worktree = Path::new(&asked.path);
-    // Another of a workspace's worktrees waits to be deleted where the workspace's own would, beside the workspaces,
-    // since every archive in the repository clears what waits there, and nothing clears a folder of `.children/`.
+    // Another of a workspace's worktrees waits to be deleted where the workspace's worktree would, beside the
+    // workspaces, since every archive in the repository clears what waits there, and nothing clears a folder of
+    // `.children/`.
     let beside = asked.own.as_deref().map_or(worktree, Path::new);
     remove(given, repo, worktree, asked.force, &beside.with_file_name(DELETING), deleter).await?;
     if asked.own.is_some()

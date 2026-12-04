@@ -52,7 +52,7 @@ pub fn answer_credential_request(
         return Ok(());
     }
     let reason = match given(dir) {
-        Ok(None | Some(GithubCredential::MachineOwn)) => return Ok(()),
+        Ok(None | Some(GithubCredential::MachineLogin)) => return Ok(()),
         Ok(Some(GithubCredential::Account(credential))) => {
             let (username, password) = (credential.username.as_str(), credential.token.as_str());
             // Git reads a line at a time, so a value with a line in it would answer what the hub never sent.

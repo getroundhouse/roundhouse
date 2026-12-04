@@ -13,4 +13,4 @@ A branch on GitHub belongs to one repository under one name, and a pull request 
 
 ## What it costs
 
-Once the branch is gone from GitHub, as when GitHub deletes it after a merge, the hub has to ask by the branch's name, which also lists every fork's branch of that name. The hub looks at only the five newest pull requests of each list, so a name that many forks use can crowd out the branch's own.
+Once the branch is gone from GitHub, as when GitHub deletes it after a merge, the hub has to ask by the branch's name, which also lists every fork's branch of that name. The hub looks at only the five newest pull requests of each list, so a name that many forks use can crowd out the branch's.

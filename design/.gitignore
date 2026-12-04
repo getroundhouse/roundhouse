@@ -3,5 +3,5 @@ Styles/.gen/
 **/.thumbs/
 Exports/
 .brilliant/trash/
-# The workspace's own, as .conductor/settings.toml makes it.
+# The folder named after the workspace, as .conductor/settings.toml makes it.
 /@*/

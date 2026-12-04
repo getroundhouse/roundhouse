@@ -31,7 +31,7 @@ impl Appended {
     }
 }
 
-/// The agent's own, or those of the subagent `subagent`, from `from` on, and none recorded after `through`, if it's
+/// The agent's events, or those of the subagent `subagent`, from `from` on, and none recorded after `through`, if it's
 /// set.
 #[derive(Clone, Copy, Debug)]
 pub struct Places<'a> {
@@ -127,8 +127,8 @@ fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) 
 impl Store {
     /// `change` commits with the event, so nobody can see one without the other. A prompt recorded under the ID of one
     /// in the queue comes out of the queue in the same commit, so no prompt is ever both sent and waiting to be. The
-    /// event takes the next place among those from its subagent, or the agent's own, in the same commit, so there's no
-    /// gap.
+    /// event takes the next place among those from its subagent, or from the agent itself, in the same commit, so
+    /// there's no gap.
     pub fn append(
         &self,
         session_id: &SessionId,

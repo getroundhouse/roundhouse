@@ -69,11 +69,11 @@ pub enum Control {
     ReadTaskOutput {
         task: TaskId,
     },
-    /// Never Roundhouse's own, as [`Control::allowed`] says.
+    /// Never Roundhouse's tool server, as [`Control::allowed`] says.
     Reconnect {
         server: ServerName,
     },
-    /// Never Roundhouse's own, as [`Control::allowed`] says.
+    /// Never Roundhouse's tool server, as [`Control::allowed`] says.
     Reload {
         server: ServerName,
     },

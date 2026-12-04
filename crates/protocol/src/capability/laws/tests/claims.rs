@@ -10,7 +10,7 @@ use crate::model::{RunId, Seq};
 use super::log::*;
 
 #[test]
-fn what_a_run_records_needs_only_what_it_claims_and_the_hubs_own_records_are_its_own() {
+fn what_a_run_records_needs_only_what_it_claims_and_the_hubs_records_need_no_claim() {
     let thought = || said(vec![ContentBlock::Thinking { text: "hm".into() }]);
     let thinking = Thinking { default: ThinkingForm::Summary, others: vec![] };
     let thinks = Capabilities {

@@ -52,7 +52,7 @@ pub(super) struct Conversation {
     pub(super) idle_own_turn: IdleOwnTurn,
     pub(super) ending: Ending,
     pub(super) cancelling: bool,
-    /// What the turn's earlier prompts took, since `agy` reports each `session/prompt`'s own. A steer's superseded
+    /// What the turn's earlier prompts took, since `agy` reports what each `session/prompt` took. A steer's superseded
     /// prompt reports nothing, as `docs/reference/antigravity-cli.md` says.
     pub(super) earlier_tokens: Option<TokenUsage>,
     pub(super) streaming_thought: Option<(String, String)>,

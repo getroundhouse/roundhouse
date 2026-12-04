@@ -91,7 +91,7 @@ impl Files {
         replace(&self.dir.join(CONFIG), &self.config())
     }
 
-    /// The git config first, so a process that reads it meanwhile goes on with the machine's own.
+    /// The git config first, so a process that reads it meanwhile goes on with the machine's git config.
     pub(super) fn remove(&self) -> io::Result<()> {
         remove_file(&self.dir.join(CONFIG))?;
         match std::fs::remove_dir_all(&self.dir) {
@@ -132,7 +132,7 @@ impl Files {
     }
 }
 
-/// Included as the command's own config, so git takes it over the repository's and the person's own. Nothing else,
+/// Included as the command's own config, so git takes it over the repository's and the person's config. Nothing else,
 /// since git fails on a remote's address in a file it includes for `hasconfig:remote.*.url`, as git 2.54 does.
 fn identity_config(identity: &GitIdentity) -> Vec<u8> {
     let mut config = b"# Rewritten by the Roundhouse worker whenever its hub sets the git credential.\n".to_vec();

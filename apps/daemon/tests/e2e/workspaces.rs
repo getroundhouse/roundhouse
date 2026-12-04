@@ -244,7 +244,7 @@ fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id
 
     let made = client.workspace_create(&repo.id, None, None, None).unwrap();
 
-    // Its own, among the others the hub sends then, such as the login its worker finds.
+    // The workspace's notices, among the others the hub sends then, such as the login its worker finds.
     let of_it = |notice: &HubNotice| matches!(notice, HubNotice::Workspace(_));
     let first = workspace_of(next_notice_of(&feed, "the workspace on its way", of_it));
     let renamed = workspace_of(next_notice_of(&feed, "its next name", of_it));

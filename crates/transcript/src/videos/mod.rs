@@ -1,5 +1,5 @@
-//! Each is read from the hub a part at a time, as `video::Parts` asks, and decoded by `video::Player` on a thread of
-//! its own, the same on every platform.
+//! Each is read from the hub a part at a time, as `video::Parts` asks, and decoded by `video::Player` on a separate
+//! thread, the same on every platform.
 
 mod playing;
 mod source;

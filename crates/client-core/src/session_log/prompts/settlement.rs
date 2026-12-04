@@ -57,7 +57,7 @@ impl SessionLog {
             Some(Settlement::Unknown) | None => {}
         }
         let mut dropped = false;
-        // This log holds every event about a prompt, since each is the agent's own. One past its end has nothing after
+        // This log holds every event about a prompt, since none is a subagent's. One past its end has nothing after
         // it yet.
         let Some(row) = self.row_of(seq) else { return PromptState::Waiting };
         for later in row + 1..self.row_count() {

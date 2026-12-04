@@ -251,7 +251,7 @@ fn a_server_that_hasnt_settled_or_is_turned_off_waits_until_it_says_otherwise() 
 }
 
 #[test]
-fn a_server_thats_the_clis_own_isnt_asked_for_whatever_its_called() {
+fn a_server_set_up_in_the_cli_isnt_asked_for_whatever_its_called() {
     let servers = Servers::new();
     let mut had = HadServers::launched(RUN, servers.now());
     let own = says(ServerState::Failed).into_iter().map(|said| ToolServerState { hubs: None, ..said });

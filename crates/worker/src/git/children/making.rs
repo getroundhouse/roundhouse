@@ -35,11 +35,11 @@ pub(crate) async fn add_child_worktree(
     }
     if !exists(path).await {
         // On the branch git had checked out before it was stopped, rather than refusing that as a new branch taken.
-        let its_own = ChildBranch::Existing { branch: branch.clone() };
+        let checked_out_before = ChildBranch::Existing { branch: branch.clone() };
         let reuse_branch = stopped_part_way
             && had.as_ref() == Some(branch)
             && ref_exists(given, own, &format!("refs/heads/{branch}")).await?;
-        match if reuse_branch { &its_own } else { on } {
+        match if reuse_branch { &checked_out_before } else { on } {
             ChildBranch::New { branch, base } => {
                 make_on_new_branch(given, own, branch, Some(base.as_str()), path, warnings).await?;
             }

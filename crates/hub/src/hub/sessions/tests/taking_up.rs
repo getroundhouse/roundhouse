@@ -88,7 +88,7 @@ async fn an_answer_the_log_has_is_given_again_to_an_agent_that_still_waits_on_it
     assert_eq!((given, told(&cut.asked, &cut.chat, is_decision)), (1, 2), "the answer went to the agent again");
 }
 
-/// The question is asked again as the agent's own, so the chat doesn't show it answered while the agent waits.
+/// The question is asked again as the agent's question, so the chat doesn't show it answered while the agent waits.
 #[tokio::test]
 async fn an_answer_with_a_secret_in_it_is_asked_for_again_rather_than_left_as_answered() {
     let (cut, _dir) = answered_then_restarted(true).await;

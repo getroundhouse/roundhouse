@@ -319,8 +319,8 @@ impl Hub {
             Ok(live)
         });
         match started {
-            // What it said that's only its own is kept, as the earlier hub kept it.
-            Ok(live) => live.run_keeps_its_own(self, run).await,
+            // The run keeps the tool servers it said it has, as it did under the earlier hub.
+            Ok(live) => live.run_keeps_its_tool_servers(self, run).await,
             Err(e) => {
                 warn!(
                     name: "recovery.session_failed",

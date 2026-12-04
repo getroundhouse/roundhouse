@@ -50,7 +50,7 @@ pub(in super::super) enum Reply {
 }
 
 pub(in super::super) struct Answer {
-    /// The request's own, or `null` when it couldn't be read.
+    /// The request's ID, or `null` when it couldn't be read.
     pub(super) id: Value,
     pub(in super::super) outcome: Result<Value, RpcError>,
 }

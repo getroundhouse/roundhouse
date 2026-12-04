@@ -28,8 +28,8 @@ impl PagePath {
         RepoPath::of(&[GUIDE_DIR, &self.to_string()])
     }
 
-    /// The directory the page is published as, from the guide's own: none for the page the guide opens on, and
-    /// `reference/chats/` for `reference/chats.md`, so a page with pages under it is their directory's index.
+    /// The directory the page is published as, relative to the guide's directory: none for the page the guide opens
+    /// on, and `reference/chats/` for `reference/chats.md`, so a page with pages under it is their directory's index.
     pub(crate) fn dir(&self) -> String {
         if *self == Self::contents() { String::new() } else { format!("{}/", self.0) }
     }

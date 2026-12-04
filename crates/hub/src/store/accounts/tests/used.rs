@@ -15,14 +15,14 @@ fn what_the_person_sends_a_chats_agent_is_when_the_chats_account_was_last_used_a
     let after_sending = store.account(&"claude-ada@example.com".into()).unwrap().unwrap();
     // Earlier than any clock could say, so what the agent records next can't land on the same moment and go unseen.
     lock(&store.writer).execute("UPDATE accounts SET used_at_ms = 0", []).unwrap();
-    let agents_own = store.append(&"s".into(), Some(RunId::new(1)), &prompt("the agent's own", 0), None, None, None);
+    let from_the_agent = store.append(&"s".into(), Some(RunId::new(1)), &prompt("from the agent", 0), None, None, None);
 
     assert_eq!(before.used_at_ms, None, "launching isn't using it");
     assert_eq!(after_sending.used_at_ms, Some(sent.event.ts_ms));
     assert_eq!(sent.account, Some(after_sending.clone()), "the hub is given the record to announce");
     assert!(after_sending.rev > before.rev, "it's a change to the account's record");
     assert_eq!(used_at(&store, "claude-ada@example.com"), Some(0), "what the agent records isn't use");
-    assert_eq!(agents_own.unwrap().account, None);
+    assert_eq!(from_the_agent.unwrap().account, None);
 }
 
 #[test]

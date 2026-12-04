@@ -108,7 +108,7 @@ impl MenuRow {
         MenuRow { key: None, ..self }
     }
 
-    /// Its own, where the kit draws all of it, and one drawn here where it has a note or a tooltip.
+    /// The kit's item for it, which the kit draws all of, or one drawn here where it has a note or a tooltip.
     pub(super) fn kit(self) -> PopupMenuItem {
         let MenuRow { words, icon, key, note, chosen, off, does, tooltip, choose } = self;
         let item = if note.is_some() || tooltip.is_some() {

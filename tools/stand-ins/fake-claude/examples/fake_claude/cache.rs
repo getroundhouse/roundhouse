@@ -23,7 +23,7 @@ pub(crate) fn message_start(turn: &Turn, message_id: &str) {
     );
 }
 
-/// Written at 1h, as the agent's own are.
+/// Written at 1h, as the agent's own cache writes are.
 fn usage(parent: Option<&str>) -> Value {
     let (read, written) =
         if parent.is_none() && std::mem::take(&mut *COLD.lock()) { (14_800, 238_000) } else { (100_000, 1_000) };

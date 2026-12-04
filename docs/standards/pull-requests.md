@@ -36,7 +36,7 @@ Word it as `docs/standards/writing.md` says, and claim only what you checked. It
 
 ## Labels
 
-A PR gets the `needs/owner` label when it changes an owner doc or a file that enforces a standard, as `docs/standards/issues.md` says. It gets no other label and no milestone. Kinds, areas and milestones sort issues, and the issue a PR closes already has its own. The only search over PRs is the owner's approvals, which needs only `needs/owner`.
+A PR gets the `needs/owner` label when it changes an owner doc or a file that enforces a standard, as `docs/standards/issues.md` says. It gets no other label and no milestone. Kinds, areas and milestones sort issues, and the issue a PR closes already has them. The only search over PRs is the owner's approvals, which needs only `needs/owner`.
 
 ## The commit
 

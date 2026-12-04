@@ -51,7 +51,7 @@ impl Session {
             held.count += 1;
         } else {
             let before = Settings::of(&session);
-            // SAFETY: the category is AVFAudio's own.
+            // SAFETY: the category is one of AVFAudio's constants.
             unsafe { session.setCategory_error(record) }.map_err(|e| refused(&e))?;
             // SAFETY: a method of the app's session, which takes calls from any thread.
             if let Err(error) = unsafe { session.setActive_error(true) } {
@@ -106,7 +106,7 @@ impl Settings {
         // Failing leaves the session set to record, so what the app plays next is silent until something sets it
         // again, and nothing here could do better.
         let (category, mode) = (NSString::from_str(&self.category), NSString::from_str(&self.mode));
-        // SAFETY: settings the session gave, so they're its own.
+        // SAFETY: settings the session gave, so it takes them back.
         let _ = unsafe { session.setCategory_mode_options_error(&category, &mode, self.options) };
     }
 }

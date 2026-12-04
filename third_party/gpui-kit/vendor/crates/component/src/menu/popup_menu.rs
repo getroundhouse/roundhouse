@@ -24,7 +24,7 @@ const CONTEXT: &str = "PopupMenu";
 /// How every menu is drawn, set once for the app as a global: its rows'
 /// height, room and corners, their icons, the light under the pointer, its
 /// separators, and the surface around them. Each that's `None` keeps the
-/// menu's own.
+/// menu's own value.
 #[derive(Clone, Default)]
 pub struct PopupMenuStyle {
     /// A row's height, for a menu that isn't small.
@@ -53,7 +53,7 @@ pub struct PopupMenuStyle {
     /// them where it's negative.
     pub separator_overhang: Option<Pixels>,
     /// Which side a checked row's check is on, for a menu that doesn't
-    /// choose its own.
+    /// choose its own side.
     pub check_side: Option<Side>,
     /// The menu's corners.
     pub radius: Option<Pixels>,
@@ -66,7 +66,7 @@ pub struct PopupMenuStyle {
 impl Global for PopupMenuStyle {}
 
 impl PopupMenuStyle {
-    /// The app's, or the menu's own if none has been set.
+    /// The app's, or the menu's own style if none has been set.
     fn current(cx: &App) -> Self {
         cx.try_global::<Self>().cloned().unwrap_or_default()
     }

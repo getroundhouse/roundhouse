@@ -173,7 +173,7 @@ mod tests {
         let mut started = command.spawn().unwrap();
 
         let pid = libc::pid_t::try_from(started.id()).unwrap();
-        // SAFETY: getsid takes any PID, and 0 for this process's own, and touches no memory.
+        // SAFETY: getsid takes any PID, and 0 for this process, and touches no memory.
         let (its, ours) = unsafe { (libc::getsid(pid), libc::getsid(0)) };
         started.kill().unwrap();
         started.wait().unwrap();

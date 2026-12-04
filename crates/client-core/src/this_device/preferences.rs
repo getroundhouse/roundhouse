@@ -111,7 +111,7 @@ mod tests {
     }
 
     #[test]
-    fn each_hub_has_its_own_once_the_app_opens_again() {
+    fn each_hub_keeps_its_last_workspace_once_the_app_opens_again() {
         let (dir, paired) = (tempfile::tempdir().unwrap(), paired_hub());
         let (here, there) = (WorkspaceId::from("here"), WorkspaceId::from("there"));
         let mut preferences = kept_in(dir.path());

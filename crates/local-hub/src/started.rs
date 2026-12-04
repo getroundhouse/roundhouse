@@ -5,7 +5,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 
 /// The hubs a test's [`Daemon`](crate::Daemon) has started, whoever asked it to, such as the app the test drives, which
-/// starts one again as soon as the test stops its own.
+/// starts one again as soon as the test stops its hub.
 #[derive(Clone, Default)]
 pub struct StartedHubs(Arc<Mutex<Started>>);
 

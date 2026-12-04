@@ -22,7 +22,7 @@ pub struct HubSource {
     pub remote: Option<PairedHub>,
     pub daemon: Daemon,
     pub build_number: Option<u64>,
-    /// A picture of the app sets its own, so it doesn't change with the version.
+    /// A picture of the app sets a fixed one, so it doesn't change with the version.
     pub build_version: &'static str,
     pub stopped: Stopped,
 }
@@ -57,7 +57,7 @@ fn connect_remote(hub: &PairedHub) -> Result<Connection, ClientError> {
 }
 
 /// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
-/// can't keep replacing each other's. A newer hub may have written what this app's own can't open. Older is by build
+/// can't keep replacing each other's. A newer hub may have written what this app's hub can't open. Older is by build
 /// number, which a build without one never is, or by protocol, which every build has. A hub only takes a client on
 /// its own protocol, so that only counts across a real break.
 pub(super) fn may_restart(hub: &HubStatus, app_build: Option<u64>) -> bool {
@@ -238,7 +238,7 @@ mod tests {
         let newest = protocol::worker::HUB_SPEAKS.newest;
         let hub = HubStatus { keeps_workers: true, oldest_running_worker_protocol: Some(newest), ..older_idle_hub() };
 
-        assert!(!runs_older_workers(&hub), "only its own");
+        assert!(!runs_older_workers(&hub), "only workers as new as itself");
         let older = HubStatus { oldest_running_worker_protocol: Some(newest - 1), ..hub.clone() };
         assert!(runs_older_workers(&older));
         assert!(!runs_older_workers(&HubStatus { keeps_workers: false, ..older }), "none to keep");

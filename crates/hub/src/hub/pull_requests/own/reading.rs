@@ -111,7 +111,8 @@ fn heads_of(plan: &Plan) -> Option<&HeadsAsk> {
     }
 }
 
-/// Its own is read where it merges into, which for a clone of a fork is the repository it was forked from.
+/// The workspace's pull request is read where it merges into, which for a clone of a fork is the repository it was
+/// forked from.
 fn reading(
     plan: Plan,
     known_uncommitted: Option<(String, u32)>,

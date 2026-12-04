@@ -158,7 +158,7 @@ async fn a_worker_of_another_build_is_replaced_once_two_looks_in_a_row_find_noth
 }
 
 #[tokio::test]
-async fn the_status_says_the_oldest_running_worker_protocol_counting_the_hub_s_own() {
+async fn the_status_says_the_oldest_running_worker_protocol_counting_the_hub_s_protocol() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     assert_eq!(hub.status().oldest_running_worker_protocol, Some(versions::WORKERS.newest), "with no worker");

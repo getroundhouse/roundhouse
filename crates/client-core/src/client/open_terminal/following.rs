@@ -129,7 +129,7 @@ impl OpenTerminal {
         self.give(Given::Fit(size));
     }
 
-    /// Sets the colours of a cell that sets none, unless the program set its own. Ghostty's are used until then.
+    /// Sets the colours of a cell that sets none, unless the program set its colours. Ghostty's are used until then.
     pub fn set_colors(&self, foreground: Rgb, background: Rgb) {
         self.give(Given::Colors(foreground, background));
     }

@@ -168,7 +168,7 @@ colors! {
         pr_queued = 0xd299_22ff,
     }
     "The window" {
-        /// Windows' close button under the pointer, as Windows draws its own.
+        /// Windows' close button under the pointer, as Windows draws its close buttons.
         windows_close = 0xc42b_1cff,
         /// The glyph on Windows' close button under the pointer.
         on_windows_close = 0xffff_ffff,

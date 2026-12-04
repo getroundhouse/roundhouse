@@ -13,7 +13,7 @@ const OTHER: &str = "/ws/.children/try";
 /// names.
 #[tokio::test]
 async fn a_worktree_whose_status_cant_be_read_is_archived_only_when_forced() {
-    for (case, its_own) in [("its own worktree", true), ("another of its worktrees", false)] {
+    for (case, its_worktree) in [("its own worktree", true), ("another of its worktrees", false)] {
         let dir = tempfile::tempdir().unwrap();
         let (hub, asked) = hub_with_stand_in_workers(dir.path());
         let (workspace, chat) = a_chat(&hub).await;
@@ -32,7 +32,7 @@ async fn a_worktree_whose_status_cant_be_read_is_archived_only_when_forced() {
         };
         hub.store.insert_child(&other, &"k".into()).unwrap();
         hub.store.child_ready(&other.id).unwrap();
-        let unreadable = if its_own { workspace.path.clone().unwrap() } else { OTHER.to_string() };
+        let unreadable = if its_worktree { workspace.path.clone().unwrap() } else { OTHER.to_string() };
         answering_first(&hub, &workspace.id, &asked, move |request| {
             let WorkerRequest::GitStatus(GitStatus { path }) = request else { return None };
             (*path == unreadable).then(|| Err(ApiError::new(ErrorCode::Worker, "not a git repository")))
@@ -46,7 +46,10 @@ async fn a_worktree_whose_status_cant_be_read_is_archived_only_when_forced() {
         let said = &refused.message;
         assert!(said.contains("not a git repository"), "{case}: it says what couldn't be read: {said}");
         let names_other = said.starts_with(&format!("In {OTHER}: "));
-        assert_eq!(names_other, !its_own, "{case}: it names the worktree only when it isn't the workspace's: {said}");
+        assert_eq!(
+            names_other, !its_worktree,
+            "{case}: it names the worktree only when it isn't the workspace's: {said}"
+        );
         let archiving: Vec<_> = asked.requests(|request| Some(request.clone())).split_off(before);
         let read = |request: &&WorkerRequest| matches!(request, WorkerRequest::GitStatus(_));
         assert_eq!(archiving.iter().filter(read).count(), 2, "{case}: both statuses were read: {archiving:?}");

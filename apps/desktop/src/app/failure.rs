@@ -28,7 +28,7 @@ impl StoppedHub {
         }
     }
 
-    /// Its own, and a service whose manager starts it for whoever asks, so Start is offered.
+    /// The app's hub, and a service whose manager starts it for whoever asks, so Start is offered.
     pub(crate) fn can_start(self) -> bool {
         match self {
             StoppedHub::Own => true,

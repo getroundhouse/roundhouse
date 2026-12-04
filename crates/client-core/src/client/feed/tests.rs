@@ -126,7 +126,7 @@ fn the_copy_has_the_records_a_reply_carries_by_the_time_the_call_returns_but_not
     assert_eq!(shown.workspace(&"w".into()), Some(&renamed()));
     assert_eq!(shown.workspace(&"made".into()), Some(&made.workspace));
     assert_eq!(shown.session(&"s".into()), Some(&made.session));
-    assert_eq!(shown.session(&listed.id), None, "a list says what's gone, which only the feed's own can");
+    assert_eq!(shown.session(&listed.id), None, "a list says what's gone, which only the feed's list can");
     assert!(feed.changed().try_recv().is_ok(), "readers are told");
 }
 

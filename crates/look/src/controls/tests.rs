@@ -74,7 +74,7 @@ fn a_quiet_buttons_words_are_muted_but_while_its_off(cx: &mut TestAppContext) {
 
         assert_eq!(words(ButtonKind::Quiet, false), Some(colors.text_muted));
         assert_eq!(words(ButtonKind::Faint, false), Some(colors.text_faint));
-        assert_eq!(words(ButtonKind::Borderless, false), None, "the kit's own");
+        assert_eq!(words(ButtonKind::Borderless, false), None, "the kit's colour");
         assert_eq!(words(ButtonKind::Quiet, true), None, "off");
     });
 }

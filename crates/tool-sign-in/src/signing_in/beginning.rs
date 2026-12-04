@@ -34,8 +34,8 @@ impl Pending {
 }
 
 impl ToolSignIn {
-    /// `scopes` are the way's own and, signing in again, those granted before and wanted since. What asks for a refresh
-    /// token is added where the authorization server has it. Sends nothing.
+    /// `scopes` are those the way asks for and, signing in again, those granted before and wanted since. What asks
+    /// for a refresh token is added where the authorization server has it. Sends nothing.
     pub fn begin(
         &self,
         way: Way,

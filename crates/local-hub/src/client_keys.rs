@@ -1,5 +1,5 @@
 //! A client's key is its identity to every hub on this machine, so it's kept outside every hub's data directory. The
-//! desktop app keeps its own in the system's credential store, and falls back to a file where the store refuses it.
+//! desktop app keeps its key in the system's credential store, and falls back to a file where the store refuses it.
 
 use std::io;
 use std::path::Path;

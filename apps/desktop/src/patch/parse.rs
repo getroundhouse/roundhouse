@@ -104,7 +104,7 @@ impl Building {
         Self { old, new, prefixes, ..Self::default() }
     }
 
-    /// Without a `diff --git` line to say what the prefixes are, they're git's own when both paths have them.
+    /// Without a `diff --git` line to say what the prefixes are, they're git's `a/` and `b/` when both paths have them.
     fn headers(&mut self, old: &str, new: &str) {
         let (old_prefix, new_prefix) = self.prefixes.unwrap_or_else(|| {
             let conventional = |path: &str, prefix| path == "/dev/null" || path.starts_with(prefix);

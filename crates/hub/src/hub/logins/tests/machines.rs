@@ -4,7 +4,7 @@ use protocol::worker::WorkerRequest;
 use super::two_accounts::{Chats, cold};
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, logged_in, logged_in_as};
 
-/// A new chat on the same machine goes on the hub's login, since the hub's default wins over the machine's own. Once
+/// A new chat on the same machine goes on the hub's login, since the hub's default wins over the machine's login. Once
 /// moved, its first request isn't taken for one that found the cache expired, since the ambient account's cache is
 /// another.
 #[tokio::test]

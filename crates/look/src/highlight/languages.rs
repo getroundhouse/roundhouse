@@ -20,7 +20,7 @@ static LANGUAGES: LazyLock<&'static LanguageRegistry> = LazyLock::new(|| {
     registry
 });
 
-/// In lower case, beyond those the kit gives its own.
+/// In lower case, beyond the aliases the kit gives its languages.
 const ALIASES: &[(&str, &[&str])] = &[
     ("bash", &["shell", "zsh", "fish", "console"]),
     ("csharp", &["c#"]),

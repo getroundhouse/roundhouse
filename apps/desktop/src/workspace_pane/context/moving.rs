@@ -194,7 +194,7 @@ mod tests {
         let all = [work.clone(), personal, ended.clone(), gone, codex.clone()];
         let both = |work: bool| Some(vec![("Personal".to_string(), true), ("Work".to_string(), work)]);
 
-        assert_eq!(offered_to(Some("work"), &all), both(true), "the others that work, in order, and its own");
+        assert_eq!(offered_to(Some("work"), &all), both(true), "the others that work, in order, and its login");
         assert_eq!(
             offered_to(None, std::slice::from_ref(&work)),
             Some(vec![("Work".to_string(), true)]),
@@ -202,7 +202,7 @@ mod tests {
         );
         assert_eq!(offered_to(Some("work"), &[work.clone(), ended.clone(), codex]), None, "on the only one that works");
         let on_ended = offered_to(Some("ended"), &[work, ended]);
-        assert_eq!(on_ended, Some(vec![("Ended".to_string(), false), ("Work".to_string(), true)]), "its own, off");
+        assert_eq!(on_ended, Some(vec![("Ended".to_string(), false), ("Work".to_string(), true)]), "its login, off");
         assert_eq!(offered_to(None, &[]), None, "none added");
     }
 }

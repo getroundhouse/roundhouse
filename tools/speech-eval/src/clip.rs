@@ -31,8 +31,8 @@ impl Set {
         Self::ALL.into_iter().find(|set| set.name() == name)
     }
 
-    /// Whether the set's texts have capitals, so a term is spelled right only with its own. `LibriSpeech`'s is all
-    /// lower case.
+    /// Whether the set's texts have capitals, so a term is spelled right only with its own capitals. `LibriSpeech`'s is
+    /// all lower case.
     pub(crate) fn is_cased(self) -> bool {
         !matches!(self, Self::Librispeech)
     }
@@ -104,7 +104,7 @@ impl Clip {
         self.sound_alikes.iter().chain(&self.unrelated).map(String::as_str)
     }
 
-    /// Its set's name, then its own.
+    /// Its set's name, then its ID.
     pub(crate) fn key(&self) -> String {
         format!("{}/{}", self.set.name(), self.id)
     }

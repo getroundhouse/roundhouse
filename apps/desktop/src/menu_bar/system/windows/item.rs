@@ -251,13 +251,13 @@ fn tray(window: HWND) -> Option<Rc<Tray>> {
     }
 }
 
-/// The app's icon, at the size Windows draws an icon small, or Windows' own for an app where the program has none,
+/// The app's icon, at the size Windows draws an icon small, or Windows' generic app icon where the program has none,
 /// as a build for GNU's ABI doesn't. Shared, so Windows keeps it, and it's never destroyed.
 fn icon(module: HMODULE) -> HICON {
     // SAFETY: each takes a constant.
     let (width, height) = unsafe { (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON)) };
     // SAFETY: a module of this program's and a resource's number, which `LoadImageW` takes in place of its name, or
-    // no module and one of Windows' own icons.
+    // no module and one of the icons Windows ships.
     let load = |module, name| unsafe { LoadImageW(module, name, IMAGE_ICON, width, height, LR_SHARED) };
     let own = load(module, ptr::without_provenance(APP_ICON));
     if own.is_null() { load(ptr::null_mut(), IDI_APPLICATION) } else { own }

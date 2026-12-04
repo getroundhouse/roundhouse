@@ -6,7 +6,8 @@ use protocol::client::HubStatus;
 use super::restarts::{left_running_note, unsent_note};
 use super::{AppView, Quitting};
 
-/// The hub only when it's the app's own and running, and the quit is from the menu bar's item, which can stop it.
+/// The hub only when it's running and was started on demand, as the app starts one, and the quit is from the menu bar's
+/// item, which can stop it.
 pub(super) struct Asked {
     pub(super) unsent: (usize, usize),
     pub(super) hub: Option<HubStatus>,

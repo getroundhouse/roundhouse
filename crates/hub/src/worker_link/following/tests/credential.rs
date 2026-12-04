@@ -87,7 +87,7 @@ async fn every_link_is_sent_each_change_in_the_order_made_ending_with_the_newest
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_worker_left_to_its_machine_is_set_the_machines_own_once_and_follows_nothing() {
+async fn a_worker_left_to_its_machine_is_set_the_machines_login_once_and_follows_nothing() {
     let (kept, sets) = watch::channel(Vec::new());
     let link = WorkerLink::answering(move |request| {
         let WorkerRequest::GitCredentialSet(GitCredentialSet { credential }) = request else { panic!("{request:?}") };
@@ -101,7 +101,7 @@ async fn a_worker_left_to_its_machine_is_set_the_machines_own_once_and_follows_n
     let followed = tokio::time::timeout(SET_WITHIN, following.follow()).await;
 
     assert!(followed.is_ok(), "it stopped following, with nothing to follow");
-    assert_eq!(*sets.borrow(), [GithubCredential::MachineOwn]);
+    assert_eq!(*sets.borrow(), [GithubCredential::MachineLogin]);
     assert!(link.is_open());
 }
 

@@ -10,7 +10,7 @@ pub const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Asked {
-    /// The oldest version that has what's asked. An endpoint answers one newer than its own with
+    /// The oldest version that has what's asked. An endpoint answers one newer than its own version with
     /// [`crate::client::ErrorCode::Unsupported`].
     pub version: u32,
     #[serde(flatten)]

@@ -17,7 +17,7 @@ fn written(recommended: &Value) -> Value {
             "question": "Where does the index live?",
             "options": [
                 { "label": "On the hub", "description": "One index", "body": "The hub keeps it." },
-                { "label": "In each client", "description": "Kept apart", "body": "Each client keeps its own." },
+                { "label": "In each client", "description": "Kept apart", "body": "Each client keeps its own index." },
             ],
             "recommended": recommended,
             "why": "Every client shows the same.",

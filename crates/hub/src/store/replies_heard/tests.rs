@@ -45,7 +45,7 @@ fn reply(message: &str, says: bool, subagent: Option<&str>) -> EventBody {
 /// A reply recorded in parts says something if any part does, and a subagent's, or one from before the mode, is never
 /// read out.
 #[test]
-fn the_replies_left_unheard_are_the_agents_own_in_the_mode_that_say_something() {
+fn only_the_agents_replies_in_the_mode_that_say_something_are_left_unheard() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let append = |body: EventBody, change| store.append(&"s".into(), None, &body, None, None, change).unwrap();

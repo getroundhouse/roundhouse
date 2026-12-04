@@ -305,7 +305,7 @@ index 6d791dd..d5311fd 100644
 +
 +/// A host's styles for a table's rows and cells are asked for each row and
 +/// each cell, header first, with the table they're in, and draw over the
-+/// table's own: a row or a cell it makes taller makes the table taller, and a
++/// table's own styles: a row or a cell it makes taller makes the table taller, and a
 +/// border it gives every row leaves its cells as they were.
 +#[gpui::test]
 +fn external_host_styles_each_table_row_and_cell(cx: &mut TestAppContext) {

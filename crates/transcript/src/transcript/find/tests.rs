@@ -166,7 +166,7 @@ fn a_stretch_counts_a_prompt_where_the_chat_draws_it() {
     let within = counted_in(vec![prompt(4), says(5, "second"), taken(6, 4)], &fourth, &needle("parser"), known());
     let past_its_end = counted_in(vec![prompt(4), says(5, "second")], &fourth, &needle("parser"), known());
 
-    assert_eq!(within, [(3, 0), (5, 1)], "in the row that took it, not its own");
+    assert_eq!(within, [(3, 0), (5, 1)], "in the row that took it, not the prompt's row");
     assert_eq!(past_its_end, [(3, 0)], "nowhere it holds");
 }
 

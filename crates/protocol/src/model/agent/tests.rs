@@ -126,7 +126,7 @@ fn a_model_that_isnt_offered_takes_every_level_an_offered_one_does() {
 
     assert_eq!(agent.efforts_for(&full_id), [Effort::Low, Effort::High]);
     assert_eq!(agent.effort_for_choice(&full_id, None), Effort::High);
-    assert_eq!(agent.efforts_for(&HAIKU), [Effort::Low], "an offered one takes its own");
+    assert_eq!(agent.efforts_for(&HAIKU), [Effort::Low], "an offered one takes its levels");
 }
 
 #[test]

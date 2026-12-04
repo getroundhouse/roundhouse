@@ -163,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_of_a_badge_in_an_option_comes_before_the_canvass_own_and_is_not_read_as_it() {
+    fn a_copy_of_a_badge_in_an_option_comes_before_the_canvass_badge_and_is_not_read_as_it() {
         let mut deciding = canvas("Components/Chip", "Status Ready for review");
         deciding.text.insert_str(0, "1 inst(\"Status Ready\",canvas(Board/Status)) \"Option A\"\n");
 

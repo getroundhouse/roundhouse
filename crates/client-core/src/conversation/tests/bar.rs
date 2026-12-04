@@ -104,7 +104,7 @@ fn the_bar_says_where_the_conversation_stands_in_the_same_words_everywhere() {
     let waiting = |dictation, speech| Shows::Here { stage: Stage::Waiting, needs: Needs { dictation, speech } };
 
     assert_eq!(says(here(Stage::Waiting)), (None, None), "each says how to talk its own way");
-    assert_eq!(says(here(Stage::Hearing)), (None, None), "what's heard is the hearing's own");
+    assert_eq!(says(here(Stage::Hearing)), (None, None), "the hearing shows what's heard");
     assert_eq!(says(here(Stage::Working { line: None })), (None, None));
     assert_eq!(says(here(line())), (some("Hold on, one sec."), None));
     assert_eq!(says(here(Stage::Speaking)), (some("Speaking"), None));

@@ -21,4 +21,4 @@ This adds to [the hub's archive](hub-package.md), where a Mac's holds the bundle
 
 - **The daemon is a folder on a Mac and a file everywhere else,** in what copies, finds and removes the app's hubs, in the archive, in `roundhouse hub install` and in the hub's updater.
 - **The identifier can't change.** A hub with another would be a new program to macOS, with nothing allowed.
-- **Only a release shows whether a Mac runs its bundle.** Of those made on a developer's Mac, macOS ran only one sealed with no identity, so a checkout ships the plain daemon and tests seal their own. Each release starts a hub from its bundle before it publishes. *Unconfirmed:* that check.
+- **Only a release shows whether a Mac runs its bundle.** Of those made on a developer's Mac, macOS ran only one sealed with no identity, so a checkout ships the plain daemon and tests seal their bundles. Each release starts a hub from its bundle before it publishes. *Unconfirmed:* that check.

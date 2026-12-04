@@ -30,8 +30,8 @@ impl StandInGithub {
         self.pull_requests.set(number, state);
     }
 
-    /// Returns once the read of its pull request that the push brings is recorded, so it can't land after a test's
-    /// own.
+    /// Returns once the read of its pull request that the push brings is recorded, so it can't land after a read the
+    /// test makes.
     pub(crate) fn pushed_workspace(&self, stack: &Stack, client: &Connection) -> (Workspace, Session) {
         let (workspace, session) = workspace_on_github(stack, client);
         self.push(&workspace);

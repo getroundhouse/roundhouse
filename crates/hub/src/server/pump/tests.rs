@@ -72,14 +72,14 @@ async fn a_subscriber_that_names_a_subagent_by_its_call_before_it_starts_follows
         in_background: true,
     };
     let said = vec![ContentBlock::Text { text: "Found it.".into(), images: Vec::new() }];
-    let its_own = EventBody::Assistant {
+    let its_message = EventBody::Assistant {
         message_id: None,
         subagent: Some("task_1".into()),
         model: None,
         blocks: said,
         first_index: None,
     };
-    for body in [started, its_own] {
+    for body in [started, its_message] {
         session
             .send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None })
             .await;
@@ -150,7 +150,7 @@ async fn a_follower_that_joins_as_a_subagent_writes_starts_from_only_what_it_fol
 
     let (mut own, mut work) = (following(&hub, &session, None).await, following(&hub, &session, Some("task_1")).await);
 
-    assert_eq!(next_tail(&mut own).await, [None], "the agent's own");
+    assert_eq!(next_tail(&mut own).await, [None], "the agent's tail");
     assert_eq!(next_tail(&mut work).await, [Some(SubagentId::from("task_1"))], "the subagent's");
 }
 
@@ -171,5 +171,5 @@ async fn the_end_of_a_turn_leaves_a_subagent_in_the_foreground_s_follower_nothin
     session.send_item(event(turn_ended(TurnOutcome::Cancelled))).await;
 
     assert_eq!(next_tail(&mut work).await, [], "the tail again, once the turn has ended");
-    assert!(work.try_recv().is_err(), "nothing else, since the end is the agent's own: {:?}", work.try_recv());
+    assert!(work.try_recv().is_err(), "nothing else, since the end is the agent's event: {:?}", work.try_recv());
 }

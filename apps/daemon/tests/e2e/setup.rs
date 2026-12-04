@@ -133,7 +133,7 @@ fn wait_for_pid(what: &str, pattern: &str) -> u32 {
 }
 
 /// Unique to this run, since another checkout's tests can be running at once.
-fn a_sleep_of_this_runs_own() -> String {
+fn a_sleep_unique_to_this_run() -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
     format!("sleep {}.{:09}", 7000 + std::process::id() % 1000, now.subsec_nanos())
 }
@@ -141,7 +141,7 @@ fn a_sleep_of_this_runs_own() -> String {
 /// Returns the workspace and the PIDs of the agent and of the script. The script ends at once the first time, since a
 /// prompt waits for setup, and the hub keeps the worker only of a workspace that has an agent.
 fn an_idle_agent_beside_a_running_setup(stack: &Stack, client: &Connection) -> (Workspace, u32, u32) {
-    let (sleep, long) = (a_sleep_of_this_runs_own(), stack.path("long-setup"));
+    let (sleep, long) = (a_sleep_unique_to_this_run(), stack.path("long-setup"));
     commit_settings(stack, &format!("[scripts]\nsetup = \"test -f {} && exec {sleep}; true\"\n", long.display()));
     let (workspace, session) = stack.workspace(client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
@@ -188,7 +188,7 @@ fn a_setup_script_left_running_by_a_hub_that_was_killed_is_stopped_by_the_next_h
 #[test]
 fn a_setup_script_stops_with_its_hub_and_with_a_killed_worker() {
     let mut stack = Stack::start_with(vec![patient_with_workers().env()]);
-    let needle = a_sleep_of_this_runs_own();
+    let needle = a_sleep_unique_to_this_run();
     commit_settings(&stack, &format!("[scripts]\nsetup = \"{needle}\"\n"));
     let client = stack.client();
     let (workspace, _) = stack.workspace(&client);

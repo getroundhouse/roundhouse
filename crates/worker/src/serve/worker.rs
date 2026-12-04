@@ -281,8 +281,8 @@ pub(super) async fn handle(
         WorkerRequest::WatchBranches(asked) => worktrees::watch_branches(state, asked.path, Whose::Own).await,
         WorkerRequest::WatchChanges(asked) => worktrees::watch_changes(state, asked).await,
         WorkerRequest::WatchChildBranches(asked) => worktrees::watch_branches(state, asked.path, Whose::Child).await,
-        // The machine's own too, since the git credential's rewriting of GitHub's addresses is the worker's, not the
-        // checkout's.
+        // Under the machine's git config too, since the git credential's rewriting of GitHub's addresses is the
+        // worker's, not the checkout's.
         WorkerRequest::ReadRepoUrl(ReadRepoUrl { path }) => {
             Ok(WorkerResponse::RepoUrl(git::repo_url(state.credentials.machine(), Path::new(&path)).await?))
         }

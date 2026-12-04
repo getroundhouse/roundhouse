@@ -206,7 +206,7 @@ mod tests {
         let after = |flag: &str| args.iter().position(|arg| arg == flag).map(|i| args[i + 1].as_str());
 
         assert_eq!(after("--tools"), Some(""), "no tools");
-        assert_eq!((after("--model"), after("--effort")), (Some("haiku"), Some("high")), "never the user's own");
+        assert_eq!((after("--model"), after("--effort")), (Some("haiku"), Some("high")), "never the user's");
         assert_eq!(after("--settings"), Some(r#"{"disableAllHooks":true}"#));
         assert_eq!(after("--setting-sources"), Some("user"), "no project's settings");
         let formats = (after("--input-format"), after("--output-format"));

@@ -107,7 +107,8 @@ fn run(text: &str, mark: char) -> usize {
 }
 
 /// Whether a run of `mark` between `before` and `after` opens or closes emphasis, as Markdown has it: it's next to a
-/// word on one side, so `5 * 3` keeps its star, and an underscore isn't inside a word, so `snake_case` keeps its own.
+/// word on one side, so `5 * 3` keeps its star, and an underscore isn't inside a word, so `snake_case` keeps its
+/// underscore.
 fn emphasis(mark: char, before: Option<char>, after: Option<char>) -> bool {
     let touches = |c: Option<char>| c.is_some_and(|c| !c.is_whitespace());
     let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);

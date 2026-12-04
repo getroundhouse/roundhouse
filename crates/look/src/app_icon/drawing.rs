@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 use pixels::{Layout, OnPixels};
 
-/// The app's own is `Working`.
+/// The app's icon is `Working`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AppIconStyle {
     Idle,

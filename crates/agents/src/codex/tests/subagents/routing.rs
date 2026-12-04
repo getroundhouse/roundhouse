@@ -114,7 +114,7 @@ async fn a_nested_agent_is_part_of_its_parents_work_until_that_ends() {
         part_of.dedup();
         part_of
     };
-    assert_eq!(part_of("child"), [None], "the agent's own");
+    assert_eq!(part_of("child"), [None], "part of the agent's work");
     assert_eq!(part_of("nested"), [Some("child".into()), None]);
 }
 
@@ -136,6 +136,6 @@ async fn a_subagents_tokens_are_an_event_about_it_and_not_the_agents_own_context
     assert!(bodies(&output).contains(&&EventBody::SubagentContext { subagent: child, tokens: 4321 }));
     assert!(
         !output.iter().any(|out| matches!(out, AgentOutput::Report(protocol::capability::Report::Context { .. }))),
-        "the agent's own context is its own"
+        "the agent's context isn't the subagent's"
     );
 }

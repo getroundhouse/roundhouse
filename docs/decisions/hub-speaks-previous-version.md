@@ -3,7 +3,7 @@
 **Status:** Decided.
 **First recorded:** 2026-11-11, in #518.
 
-The hub speaks the current and the previous version of each protocol. Clients, workers and provider adapters speak only their own. The hub is the only one that meets another version in both directions: a client talks only to hubs, a worker only to the hub that started it, and an adapter only to the hub that runs it. So the code for an old version is in one place, and only until the next break.
+The hub speaks the current and the previous version of each protocol. Clients, workers and provider adapters speak only one version. The hub is the only one that meets another version in both directions: a client talks only to hubs, a worker only to the hub that started it, and an adapter only to the hub that runs it. So the code for an old version is in one place, and only until the next break.
 
 ## Chosen over
 

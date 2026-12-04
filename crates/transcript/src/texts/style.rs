@@ -4,7 +4,7 @@ use gpui_kit::{HighlightStyle, StyleRefinement, Styled as _};
 
 use crate::find::Part;
 
-/// Strong is `look::STRONG`, semibold, where the kit's own is bold. A thought keeps the surrounding weight even where
+/// Strong is `look::STRONG`, semibold, where the kit draws it bold. A thought keeps the surrounding weight even where
 /// its Markdown asks for bold, so its progress notes stay quieter than the answer.
 #[derive(Clone, Copy)]
 pub(crate) enum Style {

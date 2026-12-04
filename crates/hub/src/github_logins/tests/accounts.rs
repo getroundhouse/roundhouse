@@ -85,13 +85,13 @@ fn the_same_token_again_is_its_account_changing_nothing_before_github_is_asked_a
     let first = logins.connected(&connect("a-token", None, "g1"), &ada()).unwrap().account;
 
     let unasked = logins.held(&connect("a-token", None, "g2")).unwrap();
-    let renewing_its_own = logins.held(&connect("a-token", Some("g1"), "g2")).unwrap();
+    let renewing_its_account = logins.held(&connect("a-token", Some("g1"), "g2")).unwrap();
     let asked = logins.connected(&connect("a-token", None, "g2"), &ada()).unwrap();
     let another = logins.held(&connect("another-token", None, "g2")).unwrap();
 
     let unchanged = GithubAccountChange { account: first, changed: false, settings: None };
     assert_eq!(unasked.as_ref(), Some(&unchanged));
-    assert_eq!(renewing_its_own.as_ref(), Some(&unchanged));
+    assert_eq!(renewing_its_account.as_ref(), Some(&unchanged));
     assert_eq!(asked, unchanged);
     assert_eq!(another, None, "GitHub has to say whose it is");
     assert_eq!(tokens_kept(dir.path()), ["a-token"]);
@@ -173,7 +173,7 @@ fn disconnecting_an_account_that_isnt_the_default_leaves_the_settings() {
 }
 
 #[test]
-fn the_default_is_refused_for_an_account_with_no_record_or_no_login_that_can_be_used_and_can_be_the_machines_own() {
+fn the_default_is_refused_for_an_account_with_no_record_or_no_login_that_can_be_used_and_can_be_the_machines_login() {
     let dir = tempfile::tempdir().unwrap();
     let (logins, store) = logins_in(dir.path());
     logins.connected(&connect("work-token", None, "work"), &ada()).unwrap();
@@ -187,11 +187,11 @@ fn the_default_is_refused_for_an_account_with_no_record_or_no_login_that_can_be_
     let refused =
         ["nobody", "ended", "gone", "lost"].map(|id| logins.set_default(Some(&id.into()), 2000).unwrap_err().code);
     let after_refusals = default_of(&store);
-    let machines_own = logins.set_default(None, 2000).unwrap();
+    let machines_login = logins.set_default(None, 2000).unwrap();
 
     assert_eq!(refused, [ErrorCode::NotFound, ErrorCode::Conflict, ErrorCode::NotFound, ErrorCode::Conflict]);
     assert_eq!(after_refusals, Some("work".into()), "each refusal left the default as it was");
-    assert_eq!(machines_own.github.unwrap().account, None);
+    assert_eq!(machines_login.github.unwrap().account, None);
 }
 
 #[test]

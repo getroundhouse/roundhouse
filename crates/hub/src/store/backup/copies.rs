@@ -38,8 +38,8 @@ fn create_dir_all(dir: &Path) -> Result<(), BackupError> {
 /// anything migrates.
 fn write(conn: &Connection, dir: &Path, name: Name) -> Result<(), BackupError> {
     let unfinished = dir.join(UNFINISHED);
-    // Only a hub stopped part way through a copy leaves one, since a copy that fails removes its own. The
-    // hub's lock means no other hub is writing it.
+    // Only a hub stopped part way through a copy leaves one, since a copy that fails removes its file. The hub's
+    // lock means no other hub is writing it.
     if let Err(e) = fs::remove_file(&unfinished)
         && e.kind() != io::ErrorKind::NotFound
     {

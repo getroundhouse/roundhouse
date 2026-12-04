@@ -76,7 +76,7 @@ pub struct Span {
     /// for `blank` cells.
     #[serde(rename = "t", default, skip_serializing_if = "String::is_empty")]
     pub text: String,
-    /// Its style, as a place in the row's `styles`, or `None` for the terminal's own.
+    /// Its style, as a place in the row's `styles`, or `None` for the terminal's default style.
     #[serde(rename = "y", default, skip_serializing_if = "Option::is_none")]
     pub style: Option<u16>,
 }
@@ -88,7 +88,7 @@ pub struct CellStyle {
     pub attributes: CellAttributes,
     #[serde(rename = "b", default, skip_serializing_if = "Option::is_none")]
     pub background: Option<CellColor>,
-    /// The text's colour, or `None` for the terminal's own.
+    /// The text's colour, or `None` for the terminal's default colour.
     #[serde(rename = "f", default, skip_serializing_if = "Option::is_none")]
     pub foreground: Option<CellColor>,
     /// The underline's colour, or `None` for the text's.
@@ -104,7 +104,7 @@ pub enum CellColor {
     Palette(u8),
     /// Written as `rrggbb`.
     Rgb { r: u8, g: u8, b: u8 },
-    /// One a newer peer writes in a form this build doesn't know, drawn as the terminal's own.
+    /// One a newer peer writes in a form this build doesn't know, drawn as the terminal's default colour.
     Unknown,
 }
 

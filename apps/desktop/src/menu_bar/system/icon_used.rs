@@ -1,4 +1,4 @@
-//! It takes none of Windows' own types, so its tests run on every platform.
+//! It takes none of the Windows API's types, so its tests run on every platform.
 
 /// What was done with the icon, from the message's `LPARAM`: its low 16 bits, as Win32's `LOWORD` reads them.
 #[expect(clippy::cast_possible_truncation, reason = "it keeps the low 16 bits, as Win32's LOWORD does")]

@@ -13,7 +13,7 @@ pub struct ToolServers {
     pub config: PathBuf,
 }
 
-/// Its `url` is where its worker serves it, never the server's own.
+/// Its `url` is where its worker serves it, never the server's URL.
 #[derive(Clone, Debug)]
 pub struct HubToolServer {
     pub id: ToolServerId,

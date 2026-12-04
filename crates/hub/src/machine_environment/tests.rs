@@ -98,7 +98,7 @@ mod login_shell {
         let given = hubs(home.path());
         let shell = login_shell().display().to_string();
         let login = LoginShell { shell: &shell, home: Some(home.path()), given: &given };
-        // The test's own, which `hubs` keeps.
+        // The test's `PATH`, which `hubs` keeps.
         let hubs_path = std::env::var("PATH").unwrap();
 
         let machine = MachineEnvironment::read(Some(&login), &printer(home.path()), Some(&hubs_path)).await;

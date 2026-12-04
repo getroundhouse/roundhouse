@@ -92,7 +92,7 @@ struct Row {
 
 impl Row {
     /// Whether the dataset's licence covers what's said in it.
-    fn is_its_own(&self) -> bool {
+    fn is_licensed(&self) -> bool {
         !(self.prompt_source.starts_with("mined:") || self.prompt_source.starts_with("book:"))
     }
 
@@ -122,7 +122,7 @@ impl Row {
 pub(super) fn test(cache: &Cache) -> anyhow::Result<Vec<Clip>> {
     let rows = rows(&cache.file(&TEST)?)?;
     let pool = terms(&rows);
-    Ok(rows.into_iter().filter(Row::is_its_own).map(|row| row.clip(Set::TechSentences, Vec::new(), &pool)).collect())
+    Ok(rows.into_iter().filter(Row::is_licensed).map(|row| row.clip(Set::TechSentences, Vec::new(), &pool)).collect())
 }
 
 /// The training split's clips that say one of `sound_alikes`' words, where it isn't the first word of a sentence
@@ -130,7 +130,7 @@ pub(super) fn test(cache: &Cache) -> anyhow::Result<Vec<Clip>> {
 /// only in a capital, and for [`Set::SoundAlikes`] the rest. Their unrelated words are the test split's terms.
 pub(super) fn sound_alikes(set: Set, sound_alikes: &[SoundAlike], cache: &Cache) -> anyhow::Result<Vec<Clip>> {
     let pool = terms(&rows(&cache.file(&TEST)?)?);
-    let mut train: Vec<Row> = rows(&cache.file(&TRAIN)?)?.into_iter().filter(Row::is_its_own).collect();
+    let mut train: Vec<Row> = rows(&cache.file(&TRAIN)?)?.into_iter().filter(Row::is_licensed).collect();
     train.sort_by(|a, b| a.id.cmp(&b.id));
     let mut hinted: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for alike in sound_alikes.iter().filter(|alike| alike.is_capital() == (set == Set::Capitals)) {

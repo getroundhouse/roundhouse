@@ -1,7 +1,7 @@
 use gpui_kit::component::Disableable;
 use gpui_kit::{CursorStyle, Styled};
 
-/// The kit gives its buttons the arrow, as a Mac's own have, so each one asks for the hand here.
+/// The kit gives its buttons the arrow, as a Mac's buttons have, so each one asks for the hand here.
 pub trait Hand: Styled + Sized {
     #[must_use]
     fn hand(self) -> Self {

@@ -43,8 +43,8 @@ impl Timers {
             .map_or(Self::DEFAULT, |given| serde_json::from_str(&given).expect("timers as `Timers::env` writes them"))
     }
 
-    /// A wait is asked after every 250 ms, the most often the Claude CLI takes. The terminal stop grace stays the
-    /// worker's own, since it's a limit that guards against a slow process, as on a busy runner.
+    /// A wait is asked after every 250 ms, the most often the Claude CLI takes. The terminal stop grace stays at the
+    /// default, since it's a limit that guards against a slow process, as on a busy runner.
     pub const FOR_TESTS: Self =
         Self { wait_poll: Duration::from_millis(250), look_in_front_every: Duration::from_millis(50), ..Self::DEFAULT };
 

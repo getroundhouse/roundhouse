@@ -39,7 +39,7 @@ pub(in crate::hub) struct OwnRepository {
     pub(in crate::hub) found_as: Option<GithubRepositoryName>,
 }
 
-/// A remote whose address isn't known is taken for the repository's own. An upstream of another name than the
+/// A remote whose address isn't known is taken for the linked repository. An upstream of another name than the
 /// branch's is where it was taken from, as `git switch -c next origin/main` leaves it, not where it's pushed, since git
 /// pushes a branch to the branch of the same name, so it's pushed nowhere yet. *Unconfirmed.*
 pub(in crate::hub) fn wanted(branches: Option<&Branches>, repository: &PullRequestsIn) -> Wanted {
@@ -94,7 +94,7 @@ pub(in crate::hub) fn chosen<'a>(headed: &'a [Headed], known: Option<&str>, bran
     headed.iter().find(|pr| pr.head == branch.tip || Some(&pr.head) == upstream)
 }
 
-/// Against the upstream where the pull request's head is the upstream's or the branch's own. Otherwise the pull
+/// Against the upstream where the pull request's head is the upstream's tip or the branch's. Otherwise the pull
 /// request has a commit the worktree hasn't fetched.
 pub(in crate::hub) fn local(head: &protocol::model::CommitId, branch: &Branch, uncommitted: u32) -> Local {
     let upstream = branch.upstream.as_ref();

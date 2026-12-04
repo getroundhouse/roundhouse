@@ -1,4 +1,4 @@
-//! One is removed as the workspace's own is, with [`RemoveWorkspace`](super::RemoveWorkspace).
+//! One is removed as the workspace's worktree is, with [`RemoveWorkspace`](super::RemoveWorkspace).
 
 use serde::{Deserialize, Serialize};
 
@@ -59,9 +59,9 @@ impl Reply for ChildWorktreeAdded {
     }
 }
 
-/// Watches a child worktree's branches, as [`WatchBranches`](super::WatchBranches) does the workspace's own, until it's
-/// removed through this worker or the worker stops. A later watch of the same worktree replaces it, and the watch of
-/// the workspace's worktree stays.
+/// Watches a child worktree's branches, as [`WatchBranches`](super::WatchBranches) does the workspace's branches, until
+/// it's removed through this worker or the worker stops. A later watch of the same worktree replaces it, and the watch
+/// of the workspace's worktree stays.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WatchChildBranches {
     pub path: String,

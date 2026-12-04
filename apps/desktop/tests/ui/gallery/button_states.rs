@@ -20,7 +20,7 @@ use super::places::{self, Places};
 pub(crate) const NAME: &str = "button-states";
 pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::ButtonKind";
-/// A bar's or a card's own, the one most buttons are.
+/// A bar's or a card's size, the one most buttons are.
 const SIZE: ControlSize = ControlSize::Regular;
 const NAME_WIDTH: f32 = 90.;
 /// Wide enough for a button with words and an icon, and a square, apart.

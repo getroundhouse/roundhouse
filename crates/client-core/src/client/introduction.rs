@@ -51,7 +51,7 @@ impl Connection {
             Hello {
                 protocol_version: CLIENT_PROTOCOL_VERSION,
                 client,
-                // A client speaks only its own version, and a hub the one before its own as well after a break.
+                // A client speaks only its own version, and a hub the one before its version as well after a break.
                 oldest_protocol_version: Some(CLIENT_PROTOCOL_VERSION),
                 device,
             },

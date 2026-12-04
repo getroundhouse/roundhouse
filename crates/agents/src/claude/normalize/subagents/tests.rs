@@ -75,7 +75,7 @@ fn a_subagent_is_named_by_the_task_it_runs_as_which_its_lines_name_or_else_by_it
     assert_eq!(subagent_of(&mut normalizer, &from("earlier", Some("t0"))).as_deref(), Some("t0"), "unheard");
     assert_eq!(subagent_of(&mut normalizer, &from("earlier", None)).as_deref(), Some("earlier"), "nor named");
     let own = json!({"type":"assistant","message":{"id":"m","content":[]}});
-    assert_eq!(subagent_of(&mut normalizer, &own), None, "the agent's own");
+    assert_eq!(subagent_of(&mut normalizer, &own), None, "the agent's line");
 }
 
 /// The CLI starts the task again under the call that carries on, such as a `SendMessage`, and its lines still name
@@ -115,7 +115,7 @@ fn a_subagent_s_request_names_it_by_the_task_it_runs_as() {
     };
 
     assert_eq!(asked_by(&request(Some("t1"))).as_deref(), Some("t1"));
-    assert_eq!(asked_by(&request(None)), None, "the agent's own");
+    assert_eq!(asked_by(&request(None)), None, "the agent's request");
 }
 
 #[test]

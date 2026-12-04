@@ -4,11 +4,14 @@
 use std::path::Path;
 use std::process::Command;
 
-/// A phrase to write some other way, as its words: each is one word, `a|b` for any of several, or `*'s` for any
-/// possessive, such as "hub's". Case, an underscore, a hyphen, a line break and a comment's marker between words still
-/// match, so a test's name, a heading's anchor and wrapped prose are found too.
+/// A phrase to write some other way, as its words: each is one word, `a|b` for any of several, `*'s` for any
+/// possessive, such as "hub's", or `.` for no noun next, as at a break, at the end, or before a word in [`NOT_A_NOUN`].
+/// Case, an underscore, a hyphen, a line break and a comment's marker between words still match, so a test's name, a
+/// heading's anchor and wrapped prose are found too.
 struct Avoided {
     words: &'static str,
+    /// Words that, just before the phrase, make it another one, such as "on" in "on its own", which means alone.
+    not_after: &'static [&'static str],
     instead: &'static str,
     /// Files that name the phrase to rule it out.
     quoted_in: &'static [&'static str],
@@ -17,14 +20,31 @@ struct Avoided {
 const SAY_WHICH: &str =
     "say whether it's separate, whose it is, or that there's none, as docs/standards/writing.md says";
 
+const NAME_IT: &str = "name what's owned, such as \"the machine's login\", as docs/standards/writing.md says";
+
+/// The rule, and this file, which lists the phrases.
+const WRITING: &[&str] = &["docs/standards/writing.md", "tools/policy/tests/policy/phrases.rs"];
+
 const AVOIDED: &[Avoided] = &[
+    Avoided { words: "of its|their|your|our|my|his|her own", not_after: &[], instead: SAY_WHICH, quoted_in: WRITING },
+    Avoided { words: "of *'s own", not_after: &[], instead: SAY_WHICH, quoted_in: WRITING },
+    Avoided { words: "of the|a|an *'s own", not_after: &[], instead: SAY_WHICH, quoted_in: WRITING },
     Avoided {
-        words: "of its|their|your|our|my|his|her own",
-        instead: SAY_WHICH,
-        quoted_in: &["docs/standards/writing.md"],
+        words: "its|their|your|our|my|his|her|*'s own .",
+        not_after: &["on"],
+        instead: NAME_IT,
+        quoted_in: WRITING,
     },
-    Avoided { words: "of *'s own", instead: SAY_WHICH, quoted_in: &["docs/standards/writing.md"] },
-    Avoided { words: "of the|a|an *'s own", instead: SAY_WHICH, quoted_in: &["docs/standards/writing.md"] },
+];
+
+/// Words that can't start the noun "own" belongs to, so "own" before one of them has lost its noun, as in "keeps the
+/// machine's own until it starts".
+const NOT_A_NOUN: &[&str] = &[
+    "and", "or", "but", "so", "until", "unless", "which", "that", "when", "where", "while", "since", "as", "to", "in",
+    "on", "at", "for", "with", "by", "from", "of", "is", "are", "was", "were", "be", "been", "if", "then", "than",
+    "it", "they", "there", "here", "this", "these", "those", "has", "have", "had", "not", "nor", "yet", "too", "also",
+    "alone", "again", "only", "rather", "instead", "does", "do", "did", "can", "could", "will", "would", "should",
+    "may", "might", "must",
 ];
 
 /// Upstream's code, which keeps upstream's words.
@@ -35,8 +55,9 @@ const NOT_OURS: &[&str] = &[
     "third_party/zed-font-kit/",
 ];
 
-/// Ends a run of words, so a phrase isn't found across two sentences or two items of a list.
-const BREAKS: &[char] = &['.', ',', ';', ':', '!', '?', '(', ')', '[', ']', '{', '}', '|', '='];
+/// Ends a run of words, so a phrase isn't found across two sentences or two items of a list. Not `!`, which starts a
+/// module's doc comment as often as it ends a sentence.
+const BREAKS: &[char] = &['.', ',', ';', ':', '?', '(', ')', '[', ']', '{', '}', '|', '='];
 
 #[test]
 fn no_file_of_ours_uses_a_phrase_the_writing_standard_rules_out() {
@@ -55,7 +76,7 @@ fn no_file_of_ours_uses_a_phrase_the_writing_standard_rules_out() {
         };
         let words = words(&text);
         for avoided in AVOIDED.iter().filter(|avoided| !avoided.quoted_in.contains(&path.as_str())) {
-            for line in lines_with(&words, avoided.words) {
+            for line in lines_with(&words, avoided) {
                 found.push(format!("{path}:{line}: \"{}\": {}", avoided.words, avoided.instead));
             }
         }
@@ -89,27 +110,31 @@ fn added_lines(patch: &str) -> String {
         .join("\n")
 }
 
-/// The line each use of `phrase` starts on, counting from 1.
-fn lines_with(words: &[Word], phrase: &str) -> Vec<usize> {
-    let pattern: Vec<&str> = phrase.split(' ').collect();
+/// The line each use of `avoided` starts on, counting from 1.
+fn lines_with(words: &[Word], avoided: &Avoided) -> Vec<usize> {
+    let pattern: Vec<&str> = avoided.words.split(' ').collect();
     (0..words.len())
-        .map(|start| &words[start..])
-        .filter(|run| {
-            run.len() >= pattern.len()
-                && pattern
-                    .iter()
-                    .zip(*run)
-                    .all(|(want, word)| word.text.as_deref().is_some_and(|word| fits(word, want)))
+        .filter(|&start| {
+            let before = start.checked_sub(1).and_then(|at| words[at].text.as_deref());
+            !before.is_some_and(|before| avoided.not_after.contains(&before))
+                && pattern.iter().enumerate().all(|(at, want)| {
+                    let word = words.get(start + at).and_then(|word| word.text.as_deref());
+                    if *want == "." {
+                        word.is_none_or(|word| NOT_A_NOUN.contains(&word))
+                    } else {
+                        word.is_some_and(|word| fits(word, want))
+                    }
+                })
         })
-        .map(|run| run[0].line)
+        .map(|start| words[start].line)
         .collect()
 }
 
 fn fits(word: &str, want: &str) -> bool {
-    if want == "*'s" {
-        return word.len() > 2 && word.ends_with("'s");
-    }
-    want.split('|').any(|choice| choice == word)
+    want.split('|').any(|choice| {
+        // A bare "'s" follows code in backticks, as in "`origin`'s".
+        if choice == "*'s" { word.ends_with("'s") || (word.len() > 2 && word.ends_with("s'")) } else { choice == word }
+    })
 }
 
 /// A word, lowercased, with its line, or `None` for a break between words.
@@ -137,6 +162,10 @@ fn words(text: &str) -> Vec<Word> {
         if BREAKS.contains(&character) {
             words.push(Word { text: None, line });
         }
+        // Code in backticks names something, as a noun does.
+        if character == '`' {
+            words.push(Word { text: Some("`".to_string()), line });
+        }
         if character == '\n' {
             line += 1;
         }
@@ -153,15 +182,27 @@ fn a_phrase_is_found_however_it_is_spelt_and_wrapped() {
     // find.
     let text = "a turn of\x20its\x20own\nfn a_turn_of\x5fits\x5fown()\n#a-line-of\x2dtheir\x2down\n/// a row of\n/// its\x20own\n\
                 of\x20the\x20hub's\x20own, of\x20Roundhouse\u{2019}s\x20own";
-    assert_eq!(lines_with(&words(text), AVOIDED[0].words), [1, 2, 3, 4]);
-    assert_eq!(lines_with(&words(text), AVOIDED[1].words), [6]);
-    assert_eq!(lines_with(&words(text), AVOIDED[2].words), [6]);
+    assert_eq!(lines_with(&words(text), &AVOIDED[0]), [1, 2, 3, 4]);
+    assert_eq!(lines_with(&words(text), &AVOIDED[1]), [6]);
+    assert_eq!(lines_with(&words(text), &AVOIDED[2]), [6]);
 }
 
 #[test]
 fn a_phrase_is_not_found_across_a_break_or_in_a_longer_word() {
     let text = "one of its. Own words, of\x20itself\x20owned, on\x20its\x20own, its\x20own\x20tab";
     for avoided in AVOIDED {
-        assert!(lines_with(&words(text), avoided.words).is_empty(), "{}", avoided.words);
+        assert!(lines_with(&words(text), avoided).is_empty(), "{}", avoided.words);
     }
+}
+
+#[test]
+fn own_is_found_where_its_noun_is_dropped() {
+    let text = "keeps `origin`'s\x20own, the machine's\x20own until it starts\nwith its\x20own, and\nthe workers'\x20own.\nits\x20own";
+    assert_eq!(lines_with(&words(text), &AVOIDED[3]), [1, 1, 2, 3, 4]);
+}
+
+#[test]
+fn own_with_its_noun_or_meaning_alone_is_not_found() {
+    let text = "the machine's\x20own login, its\x20own `.gitignore`, on\x20its\x20own, they own it, its\x20own red dot\n//! each lays out its\x20own\n//! composer";
+    assert!(lines_with(&words(text), &AVOIDED[3]).is_empty());
 }

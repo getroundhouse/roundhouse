@@ -126,7 +126,7 @@ fn a_known_request_with_a_new_field_still_decodes() {
     assert_eq!(frame.request, ClientRequest::RepoAdd(records::RepoAdd { path: "a".to_string() }));
 }
 
-/// The event is as the hub records its own, and the delta as a worker sends it before the hub sets its run.
+/// The event is one the hub records itself, and the delta as a worker sends it before the hub sets its run.
 #[test]
 fn an_event_or_delta_that_names_no_run_has_none() {
     let event: SessionEvent =
@@ -280,7 +280,7 @@ fn a_background_task_that_names_no_tool_has_none() {
 }
 
 #[test]
-fn an_event_without_its_place_doesnt_read_and_one_that_names_no_subagent_is_the_agents_own() {
+fn an_event_without_its_place_doesnt_read_and_one_that_names_no_subagent_is_the_agents_event() {
     let line = r#"{"session_id":"s","seq":1,"ts_ms":1,"place":1,"body":{"type":"agent_other","kind":"tool_progress"}}"#;
 
     let event: SessionEvent = frame::decode(line.as_bytes()).unwrap();

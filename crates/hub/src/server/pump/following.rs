@@ -31,7 +31,8 @@ impl Following {
     }
 
     /// Follows the hub's record of the subagent from now on, if there's one now, and says whether it's under another
-    /// name. It looks only while nothing of it has been sent, since then its name was its own.
+    /// name. It looks only while nothing of it has been sent, since once something has, the name it's followed by was
+    /// already the subagent's ID.
     async fn recorded_now(&mut self, hub: &Hub, id: &SessionId) -> bool {
         let Following::Places { subagent: Some(named), next, unrecorded } = self else { return false };
         if !*unrecorded {

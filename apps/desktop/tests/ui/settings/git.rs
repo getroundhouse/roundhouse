@@ -124,7 +124,7 @@ fn disconnecting_asks_first_and_removes_the_account_leaving_no_default_until_one
 const ADAS_NEXT: &str = "github_pat_ada_made_up_next";
 
 #[gpui_kit::test]
-fn renew_from_an_accounts_menu_puts_the_token_in_place_of_the_accounts_own(cx: &mut TestAppContext) {
+fn renew_from_an_accounts_menu_puts_the_token_in_place_of_the_accounts_old_one(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let ada = GithubAnswer::user(7, "ada", None);
     let script = GithubScript { users: vec![(TOKEN, ada.clone()), (ADAS_NEXT, ada)], ..GithubScript::default() };

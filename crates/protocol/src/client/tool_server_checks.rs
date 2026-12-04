@@ -82,7 +82,7 @@ pub enum NoToolList {
     NotFound,
     /// 429.
     TooManyRequests,
-    /// A status that says the problem is its own.
+    /// A status that says the problem is the server's.
     Failing { status: u16 },
     /// What it answered isn't MCP.
     NotMcp,

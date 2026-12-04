@@ -94,7 +94,7 @@ async fn renewed(server: &Server, target: &Target, asked: &Asked<'_>) -> Result<
                 name: "tool_server.not_renewed",
                 server_id = %server.id,
                 error = e.message,
-                "The hub gave no other access token for a tool server that refused its own"
+                "The hub gave no other access token for a tool server that refused the current one"
             );
             Ok(None)
         }

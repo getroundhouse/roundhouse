@@ -139,7 +139,7 @@ mod tests {
         Said::of(&held.snapshot(), workspace, hub_version, &[])
     }
 
-    /// The hub names a worker's build only when it's another than its own.
+    /// The hub names a worker's build only when it isn't the hub's build.
     #[test]
     fn a_workspace_whose_worker_isn_t_known_says_no_version() {
         let said = said_of(&aspen(), None, "1.0.0");

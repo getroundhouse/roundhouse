@@ -300,7 +300,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "drafts",
         spec: "sidebar.md",
         world: Some(|| with_lines(conversation())),
-        // Each workspace is shown to type in its composer, then left for the screen's own.
+        // Each workspace is shown to type in its composer, then left for the screen's workspace.
         frame: SIDEBAR,
         steps: &[
             Step::Select("alder"),

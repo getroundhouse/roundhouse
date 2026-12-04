@@ -83,6 +83,6 @@ fn the_fourteenth_prompt_is_in_the_row_named() {
         log.apply_event(event.clone());
     }
 
-    // Taken straight after it's recorded, so in the row after its own.
+    // Taken straight after it's recorded, so in the row after the one its place gives.
     assert_eq!(FOURTEENTH_PROMPT, format!("outline-prompt/{}", log.prompt_row(&fourteenth)));
 }

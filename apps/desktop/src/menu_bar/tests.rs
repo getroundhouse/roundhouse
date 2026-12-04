@@ -29,7 +29,7 @@ fn status() -> [Entry; 4] {
     [state("Running"), says("Version 0.1.400"), says("2 agents at work"), says("1 other client connected")]
 }
 
-/// The app stops and restarts its own, and starts it once it's stopped, a service updates itself when it has found a
+/// The app stops and restarts its hub, and starts it once it's stopped, a service updates itself when it has found a
 /// release, and a hub started by hand is its owner's.
 #[test]
 fn what_the_item_offers_depends_on_who_manages_the_hub() {
@@ -65,7 +65,7 @@ fn what_the_item_offers_depends_on_who_manages_the_hub() {
 /// A hub that isn't running has only how it stands, and Start where the app can start it: one it stopped, one that
 /// failed to start, and a service's that its manager starts for whoever asks, which launchd does and systemd doesn't.
 #[test]
-fn a_hub_that_isnt_running_says_so_and_the_app_s_own_can_be_started() {
+fn a_hub_that_isnt_running_says_so_and_the_app_s_hub_can_be_started() {
     let cases = [
         (ThisMac::Stopped(StoppedHub::Own), vec![state("Stopped"), does(Choice::Start, "Start Hub")]),
         (

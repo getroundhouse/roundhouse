@@ -9,7 +9,7 @@ pub(super) enum Became {
     AsWritten,
     /// Sent as this, whose words are the same, but for capitals and marks.
     Marks(String),
-    /// Sent as this, whose words are close to its own.
+    /// Sent as this, whose words are close to the ones written.
     Changed(String),
     NotThere,
 }
@@ -48,7 +48,8 @@ pub(super) fn became(written: &[String], sent: &str) -> Vec<Became> {
     became.into_iter().map(|became| became.unwrap_or(Became::NotThere)).collect()
 }
 
-/// The span of `sent`, outside what's `taken`, that's closest to `written`, only if they're close enough to be its own.
+/// The span of `sent`, outside what's `taken`, that's closest to `written`, only if it's close enough to be `written`
+/// as sent.
 fn closest(written: &[Word], sent: &[Word], taken: &[Span]) -> Option<Span> {
     let is_taken = |word: &Word| taken.iter().any(|taken| taken.start < word.span.end && word.span.start < taken.end);
     let written: Vec<char> = joined(written).into_iter().map(|(c, _)| c).collect();

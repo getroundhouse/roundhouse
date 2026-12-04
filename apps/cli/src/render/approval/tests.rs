@@ -127,7 +127,11 @@ fn a_tool_with_no_kind_prints_its_server_as_the_person_calls_it_and_its_whole_in
         ]
     );
     let approve = "  roundhouse approve s req_1";
-    assert_eq!(printed(mcp("sentry", json!({}))), ["APPROVAL NEEDED: Create issue · sentry", approve], "the CLI's own");
+    assert_eq!(
+        printed(mcp("sentry", json!({}))),
+        ["APPROVAL NEEDED: Create issue · sentry", approve],
+        "the CLI's server, by its name"
+    );
     let of_none = printed(Call::Other { tool: "seek".into(), input: json!({}) });
     assert_eq!(of_none, ["APPROVAL NEEDED: Seek", approve]);
 }

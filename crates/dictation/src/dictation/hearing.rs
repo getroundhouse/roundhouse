@@ -225,7 +225,7 @@ impl Hearing<'_> {
         Ok(())
     }
 
-    /// Marks before its first word join it to what's final already, which has its own.
+    /// Marks before its first word join it to what's final already, which has its own marks.
     fn show(&mut self) {
         let pieces = self.ended.iter().flat_map(|piece| &piece.live);
         let words = pieces.chain(&self.live).skip_while(|heard| is_mark(heard));

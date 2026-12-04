@@ -2,7 +2,7 @@ use client_core::marking::waiting_on_you;
 use protocol::model::{Seq, Session, SessionId, Title, WorkspaceId};
 use std::collections::{HashMap, HashSet};
 
-/// The Mac bundle's identifier, which Windows takes as the app's own too. A Mac reads it from the bundle.
+/// The Mac bundle's identifier, which Windows takes as the app's ID too. A Mac reads it from the bundle.
 pub(crate) const APP_ID: &str = "dev.getroundhouse.desktop";
 
 /// The most pressing first, which is the one said when a chat comes to several at once.

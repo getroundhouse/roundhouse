@@ -45,13 +45,13 @@ impl GitCredentials {
 
     /// Every process started once this returns has it, and one started under one before reads it from its next `git`
     /// or `gh`. Refused as `Unavailable` where it can't be applied, as with a git older than 2.31, leaving the
-    /// machine's own. One of a kind this worker doesn't know blocks pushing, and is refused as `Unsupported`.
+    /// machine's login. One of a kind this worker doesn't know blocks pushing, and is refused as `Unsupported`.
     /// *Unconfirmed:* refusing one it blocked for.
     pub(crate) async fn set(&self, credential: GithubCredential) -> Result<(), ApiError> {
         debug!(name: "git_credential.set_started", "Applying the hub's git credential");
         // Only what changes git's config needs a git that reads it.
         let needs_no_git = Ok(());
-        let git = if matches!(credential, GithubCredential::MachineOwn) {
+        let git = if matches!(credential, GithubCredential::MachineLogin) {
             &needs_no_git
         } else {
             self.git.get_or_init(|| async { git_reads_the_config(&self.given()).await }).await
@@ -64,20 +64,20 @@ impl GitCredentials {
     pub(super) async fn apply(&self, credential: GithubCredential, git: &Result<(), String>) -> Result<(), ApiError> {
         let unknown = matches!(credential, GithubCredential::Unknown);
         let handed = match credential {
-            GithubCredential::MachineOwn => return self.machine_own().await,
+            GithubCredential::MachineLogin => return self.leave_to_the_machine().await,
             GithubCredential::Account(credential) => Handed::Account(credential),
             GithubCredential::Blocked { reason } => Handed::Blocked(reason),
             GithubCredential::Unknown => Handed::Blocked(NEWER_HUB.to_string()),
         };
         if let Err(why) = git {
-            self.machine_own().await?;
+            self.leave_to_the_machine().await?;
             let why = format!("this worker can't hand on a git credential: {why}");
             return Err(ApiError::new(ErrorCode::Unavailable, why));
         }
         let files = self.files.clone();
         let written = tokio::task::spawn_blocking(move || files.write(&handed)).await.map_err(std::io::Error::other);
         if let Err(e) = written.and_then(|written| written) {
-            self.machine_own().await?;
+            self.leave_to_the_machine().await?;
             let why = format!("couldn't write the git credential's files: {e}");
             return Err(ApiError::new(ErrorCode::Unavailable, why));
         }
@@ -88,7 +88,7 @@ impl GitCredentials {
         Ok(())
     }
 
-    async fn machine_own(&self) -> Result<(), ApiError> {
+    async fn leave_to_the_machine(&self) -> Result<(), ApiError> {
         self.given.send_replace(self.machine.clone());
         let files = self.files.clone();
         let removed = tokio::task::spawn_blocking(move || files.remove()).await.map_err(std::io::Error::other);

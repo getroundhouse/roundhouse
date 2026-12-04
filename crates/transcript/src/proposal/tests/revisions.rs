@@ -7,7 +7,7 @@ use super::super::ProposalView;
 use super::super::held::carried;
 use super::support::{Hub, answered, answers, sent_anything, until_heard, view, view_on};
 
-/// The fixture's own are A, On the hub, and B, In each client.
+/// The fixture's options are A, On the hub, and B, In each client.
 fn revised(options: &[(&str, &str)]) -> Arc<Proposal> {
     let first = protocol::fixtures::proposal("p");
     let mut current = ProposalRevision { number: RevisionNumber(2), ..first.current.clone() };

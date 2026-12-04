@@ -15,8 +15,8 @@ use crate::shape::{Corner, EDGE, Shaped as _};
 use crate::space::Space;
 use crate::typography::Typeset as _;
 
-/// A chip's own rather than a space: more than the smallest space, which crowded its mark and its name, and less than
-/// the next.
+/// A chip's gap and padding, set for chips rather than taken from the spaces: more than the smallest space, which
+/// crowded its mark and its name, and less than the next.
 pub(crate) const INSIDE: Pixels = px(6.);
 
 /// For a file or a folder, `names` is its path, of which it shows the last part.

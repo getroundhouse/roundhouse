@@ -94,7 +94,7 @@ impl Hub {
             ("PORT", "55000"),
             ("TMUX", "/tmp/tmux-501/default,1,0"),
             ("GHOSTTY_RESOURCES_DIR", "/Applications/Ghostty.app/Contents/Resources/ghostty"),
-            ("GH_TOKEN", "the-machines-own"),
+            ("GH_TOKEN", "the-machines-token"),
         ];
         let env = env.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect();
         let start = TerminalStart { terminal: terminal.into(), size, cwd: home, env, opened_at_ms: OPENED_AT_MS };

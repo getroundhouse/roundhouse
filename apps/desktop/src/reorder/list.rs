@@ -1,4 +1,4 @@
-//! The app's own rather than the kit's, which can't build a row drawn away from its place, such as one sliding out of
+//! The app's list rather than the kit's, which can't build a row drawn away from its place, such as one sliding out of
 //! sight. Every row's height is known before it's built, so nothing is measured.
 
 use std::ops::Range;

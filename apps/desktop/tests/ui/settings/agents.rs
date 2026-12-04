@@ -219,7 +219,7 @@ fn a_login_connected_here_is_listed_under_added_its_token_the_hubs_alone_and_a_r
 }
 
 #[gpui_kit::test]
-fn renewing_puts_a_new_token_in_place_of_the_accounts_own_and_then_the_keys_still_reach_settings(
+fn renewing_puts_a_new_token_in_place_of_the_accounts_old_one_and_then_the_keys_still_reach_settings(
     cx: &mut TestAppContext,
 ) {
     let stack = Stack::new();

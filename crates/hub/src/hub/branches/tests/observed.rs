@@ -97,7 +97,7 @@ async fn a_workspace_from_before_opens_with_its_branches_not_known_and_its_link_
     assert_eq!(hub.branches_of(&"w".into()), None);
 }
 
-/// Archiving forgets only the workspace's own, since a branch another worktree had is still the workspace's.
+/// Archiving forgets only the workspace's branches, since a branch another worktree had is still the workspace's.
 #[tokio::test]
 async fn branches_are_forgotten_as_the_workspace_is_removed_and_with_what_the_database_lacks() {
     let dir = tempfile::tempdir().unwrap();

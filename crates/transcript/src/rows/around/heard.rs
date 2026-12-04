@@ -44,9 +44,9 @@ impl Heard {
         Self::of(message, log.tail().speaking.as_ref(), m.heard.get(message).map(Arc::as_ref))
     }
 
-    /// None of a block before the place it got to, all of one after it, and from the place on in its own. The place
-    /// comes from another build, so it's taken no further than the text's end, and back to a character's start. `None`
-    /// where all of it was heard.
+    /// None of a block before the place it got to, all of one after it, and from the place on in the block it's in. The
+    /// place comes from another build, so it's taken no further than the text's end, and back to a character's start.
+    /// `None` where all of it was heard.
     pub(in crate::rows) fn unheard_from(self, block: u32, text: &str) -> Option<usize> {
         let place = match self {
             Heard::Speaking(place) | Heard::TalkedOver(place) | Heard::Stopped(place) => place,
@@ -93,7 +93,7 @@ pub(super) fn unheard_in(heard: Heard, body: &EventBody, position: usize, block:
     heard.unheard_from(in_message(position, *first_index)?, text)
 }
 
-/// Only the agent's own is read out, not a subagent's.
+/// Only the agent's messages are read out, not a subagent's.
 fn own_message(body: &EventBody) -> Option<&MessageId> {
     let EventBody::Assistant { message_id, subagent: None, .. } = body else { return None };
     message_id.as_ref()

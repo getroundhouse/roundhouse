@@ -1,4 +1,4 @@
-//! Refusing a hub that isn't the caller's own, and saying whose it is and what to type. A command acts on the hub of
+//! Refusing a hub that isn't the caller's, and saying whose it is and what to type. A command acts on the hub of
 //! whoever runs it, so `sudo roundhouse …` would act as root on the administrator's, and leave root's files in its data
 //! directory, and a command run by anyone but the user a machine's hub is installed for would start a second hub.
 
@@ -76,7 +76,7 @@ pub(crate) fn caller_id() -> u32 {
     unsafe { libc::geteuid() }
 }
 
-/// Refuses a data directory that's another user's, as an administrator's own is to root under `sudo`. A client lists
+/// Refuses a data directory that's another user's, as an administrator's is to root under `sudo`. A client lists
 /// its key there before it connects, and a hub it starts keeps everything there, so either would leave files the
 /// directory's own user can't open. One that isn't made yet is made as the caller's.
 #[cfg(unix)]
@@ -127,7 +127,7 @@ fn anothers_directory(
     Some(format!("{whose}, and this is running as {}. Run it as {}: {as_them}", caller.says(), owner.says()))
 }
 
-/// The hub a service runs on this machine for someone else, where the caller's own would be the one in a release's
+/// The hub a service runs on this machine for someone else, where the caller's hub would be the one in a release's
 /// default data directory, which is where a service's is. A directory the caller named is theirs to run a hub in, as a
 /// checkout's commands do, and a debug build's default is no release's.
 pub(crate) fn anothers_service(paths: &Paths) -> io::Result<Option<Served>> {

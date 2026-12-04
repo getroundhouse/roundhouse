@@ -78,7 +78,7 @@ impl RecordsFeed {
         self.workspaces.follow(id)
     }
 
-    /// A handle that doesn't keep the copy followed, for records that come another way, as a session's own do.
+    /// A handle that doesn't keep the copy followed, for records that come another way, as a session's records do.
     pub(in crate::client) fn reach(&self) -> Reach<HubRecords> {
         self.follow.reach()
     }

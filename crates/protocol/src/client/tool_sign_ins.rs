@@ -31,7 +31,7 @@ pub fn redirect(port: u16) -> String {
 }
 
 /// Nothing changes until the sign-in is finished. The hub asks the server, then its authorization server, which can
-/// take 30 seconds, and as long again where Roundhouse registers with it first. `id` is the client's own, and the
+/// take 30 seconds, and as long again where Roundhouse registers with it first. `id` is one the client chose, and the
 /// sign-in waits [`SIGN_IN_WAITS`] under it.
 ///
 /// Refused as [`ToolServerAdd`](super::tool_servers::ToolServerAdd) says of a name and a URL, and with `Conflict` when

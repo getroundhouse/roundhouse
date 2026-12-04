@@ -1,5 +1,5 @@
 //! With no world, the gallery's app has no hub, so it finds it stopped as it tries again. A world's hub is the
-//! gallery's own, which nothing stops, so the app is shown it stopped.
+//! one the gallery runs itself, which nothing stops, so the app is shown it stopped.
 
 #![cfg(test)]
 

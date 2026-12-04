@@ -52,7 +52,7 @@ fn more_are_listed_by_group_with_one_line_for_a_group_with_several() {
 }
 
 #[test]
-fn an_open_group_has_its_tasks_lines_under_its_own() {
+fn an_open_group_has_its_tasks_lines_under_the_groups_line() {
     let many = tasks(&[Command, Subagent, Monitor, Subagent, Command, Subagent]);
     let of = |at: &[usize]| at.iter().map(|at| &many[*at]).collect::<Vec<_>>();
 

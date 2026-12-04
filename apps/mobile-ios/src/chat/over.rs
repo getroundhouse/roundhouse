@@ -96,7 +96,8 @@ impl ChatView {
                 }
                 TranscriptEvent::OpenProposal { proposal } => chat.open_proposal(proposal, cx),
                 TranscriptEvent::GoToWorkspace { workspace } => cx.emit(ChatEvent::GoToWorkspace(workspace.clone())),
-                // Nothing is sent from it, it has no turns, approvals are the agent's own, and nothing's found in it.
+                // Nothing is sent from it, it has no turns, approvals are the agent's, not the subagent's, and
+                // nothing's found in it.
                 TranscriptEvent::NotSent { .. }
                 | TranscriptEvent::Answering { .. }
                 | TranscriptEvent::TurnEnded

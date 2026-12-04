@@ -64,7 +64,7 @@ A new size or option of a component goes through these steps as a kind does, and
 | Show it only while the pointer is over a group, such as a heading | `shown_while_over` |
 | Make a copy button shown only under the pointer | `look::copy_button_shown_while_over` |
 
-A button's hand is its own: it has the hand while a press does something, and the arrow while it's off or waiting. A quiet or faint button's words take the kit's greyed-out colour while it's off.
+A button sets its cursor: it has the hand while a press does something, and the arrow while it's off or waiting. A quiet or faint button's words take the kit's greyed-out colour while it's off.
 
 ## Keys
 

@@ -46,8 +46,8 @@ pub struct HubConfig {
     pub watchers: Watchers,
     /// For a hub installed as a service. `None` for any other hub, which updates as whoever runs it says.
     pub update_feed: Option<UpdateFeed>,
-    /// Where a release's hub reads which workers its release published, for machines of another kind than its own,
-    /// however it was started.
+    /// Where a release's hub reads which workers its release published, for machines of another kind than the one it
+    /// runs on, however it was started.
     pub released_hubs: ReleasedHubs,
     /// Given, so a hub can be pointed at a stand-in.
     pub github: GithubConfig,

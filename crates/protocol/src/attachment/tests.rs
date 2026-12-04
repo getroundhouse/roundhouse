@@ -142,7 +142,7 @@ fn a_media_type_travels_as_its_mime_type_and_a_new_one_reads_as_unknown() {
 }
 
 #[test]
-fn a_kept_name_is_the_files_own() {
+fn a_kept_name_is_the_last_part_of_its_path() {
     assert_eq!(file_name("/Users/someone/Desktop/Screenshot 1.png"), "Screenshot 1.png");
     assert_eq!(file_name("C:\\logs\\build.log"), "build.log");
     assert_eq!(file_name("  \n"), "attachment");

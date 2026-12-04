@@ -20,7 +20,7 @@ impl RedirectUri {
         let url = Url::parse(text).map_err(|_| NotARedirect)?;
         let here = url.scheme() == "http" && url.host() == Some(Host::Ipv4(Ipv4Addr::LOCALHOST));
         let bare = url.username().is_empty() && url.password().is_none();
-        // The authorization server adds its own.
+        // The authorization server adds its own query.
         let ends_at_path = url.query().is_none() && url.fragment().is_none();
         if here && bare && ends_at_path { Ok(Self(text.to_string())) } else { Err(NotARedirect) }
     }

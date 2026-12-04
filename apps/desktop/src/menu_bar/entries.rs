@@ -66,7 +66,7 @@ pub(crate) enum ThisMac {
     Connecting,
     /// Running, and the app hasn't read its status yet, as when the menu first opens.
     Unread,
-    /// The app's own or a service's, and the app starts none in its place until someone starts it.
+    /// The app's hub or a service's, and the app starts none in its place until someone starts it.
     Stopped(StoppedHub),
     /// The app couldn't start it.
     NotRunning,

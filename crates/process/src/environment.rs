@@ -157,7 +157,7 @@ mod tests {
     #[test]
     fn what_it_gives_and_takes_out_goes_on_last() {
         let mut command = Command::new("git");
-        command.env("GH_TOKEN", "the-machines-own").env("KEPT", "kept");
+        command.env("GH_TOKEN", "the-machines-token").env("KEPT", "kept");
         let environment = Environment::NONE.with("GH_CONFIG_DIR", "/gh").without("GH_TOKEN");
 
         environment.apply(&mut command);
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn none_leaves_a_command_as_it_was() {
         let mut command = Command::new("git");
-        command.env("GH_TOKEN", "the-machines-own");
+        command.env("GH_TOKEN", "the-machines-token");
 
         Environment::NONE.apply(&mut command);
 
