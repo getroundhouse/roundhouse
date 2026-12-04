@@ -73,7 +73,7 @@ impl Watches {
 
 /// Makes the repository's clone first, if it's one, since a workspace is about to be made.
 pub(in super::super) async fn names_git_has(state: &State, asked: NamesGitHas) -> Result<WorkerResponse, ApiError> {
-    let (root, given) = (&state.config.workspaces_root, state.credentials.given());
+    let (root, given) = (&state.config.workspaces_root, state.git_environment.current());
     let repo = state.clones.made_for(&given, &asked.source).await?;
     let names = git::names_git_has(&given, root, &asked.repo_name, &repo).await?;
     Ok(WorkerResponse::NamesGitHas(NamesGitHasReply { names }))
@@ -81,7 +81,7 @@ pub(in super::super) async fn names_git_has(state: &State, asked: NamesGitHas) -
 
 pub(in super::super) async fn prepare(state: &State, asked: PrepareWorkspace) -> Result<WorkerResponse, ApiError> {
     let PrepareWorkspace { repo_name, source, workspace_name, branch, base_ref } = asked;
-    let (root, given) = (&state.config.workspaces_root, state.credentials.given());
+    let (root, given) = (&state.config.workspaces_root, state.git_environment.current());
     let repo = state.clones.made_for(&given, &source).await?;
     let base_ref = base_ref.as_deref();
     let ready = git::prepare_workspace(&given, root, &repo_name, &repo, &workspace_name, &branch, base_ref);
@@ -92,7 +92,7 @@ pub(in super::super) async fn capture_archive(
     state: &State,
     asked: CaptureArchive,
 ) -> Result<WorkerResponse, ApiError> {
-    let given = state.credentials.given();
+    let given = state.git_environment.current();
     let repo = state.clones.repository(&asked.source);
     let archived = git::capture_archived(&given, &repo, asked.force).await?;
     Ok(WorkerResponse::ArchivedGit(archived))
@@ -102,7 +102,7 @@ pub(in super::super) async fn capture_archive(
 /// imports the saved bundle and branch refs into it first.
 pub(in super::super) async fn restore(state: &State, asked: RestoreWorkspace) -> Result<WorkerResponse, ApiError> {
     let _alone = state.moves.alone(Path::new(&asked.path)).await;
-    let given = state.credentials.given();
+    let given = state.git_environment.current();
     let repo = match &asked.archived {
         Some(archived) => {
             let repo = state.clones.made_for(&given, &asked.source).await?;
@@ -126,7 +126,7 @@ pub(in super::super) async fn remove(state: &State, asked: RemoveWorkspace) -> R
         stopped.ended().await;
     }
     let repo = state.clones.repository(&asked.source);
-    git::remove_workspace(&state.credentials.given(), &repo, &asked, &state.config.deleter).await?;
+    git::remove_workspace(&state.git_environment.current(), &repo, &asked, &state.config.deleter).await?;
     state.watches.lock().stop(path);
     state.changes.forget(path);
     Ok(WorkerResponse::Ok)
@@ -134,7 +134,7 @@ pub(in super::super) async fn remove(state: &State, asked: RemoveWorkspace) -> R
 
 pub(in super::super) async fn there(state: &State, asked: WorktreeThere) -> Result<WorkerResponse, ApiError> {
     let _alone = state.moves.alone(Path::new(&asked.path)).await;
-    let there = git::worktree_there(&state.credentials.given(), &asked.path).await?;
+    let there = git::worktree_there(&state.git_environment.current(), &asked.path).await?;
     Ok(WorkerResponse::WorktreeThere(WorktreeThereReply { there }))
 }
 
@@ -143,7 +143,7 @@ pub(in super::super) async fn add_child(state: &State, asked: AddChildWorktree) 
     let (checkout, path) = (asked.source.checkout().map(Path::new), Path::new(&asked.path));
     let _alone = state.moves.alone(path).await;
     let mut warnings = Vec::new();
-    let given = state.credentials.given();
+    let given = state.git_environment.current();
     let commit = git::add_child_worktree(&given, Path::new(&asked.own), path, &asked.on, &mut warnings).await?;
     // Copying skips what's there, so one made before keeps what's changed in it since.
     let settings = setup::load_settings(checkout, path, state.config.home.as_deref(), &mut warnings);
@@ -162,7 +162,7 @@ pub(in super::super) async fn watch_changes(state: &State, asked: WatchChanges) 
         earlier.ended().await;
     }
     let Some(hub) = state.outbox.connection().await.filter(|_| watching) else { return Ok(WorkerResponse::Ok) };
-    let (given, outbox, stopping) = (state.credentials.watching(), state.outbox.clone(), state.stopping.subscribe());
+    let (given, outbox, stopping) = (state.git_environment.changes(), state.outbox.clone(), state.stopping.subscribe());
     let watched = changes_watch::Watched { worktree: worktree.clone(), base_ref };
     let watch = changes_watch::watch(given, state.changes.clone(), watched, outbox, hub, stopping);
     // One asked for at the same time, which this replaces in turn.
@@ -181,7 +181,7 @@ pub(in super::super) async fn watch_branches(
 ) -> Result<WorkerResponse, ApiError> {
     let (first, sent) = oneshot::channel();
     let path = PathBuf::from(path);
-    let (given, outbox, stopping) = (state.credentials.watching(), state.outbox.clone(), state.stopping.subscribe());
+    let (given, outbox, stopping) = (state.git_environment.changes(), state.outbox.clone(), state.stopping.subscribe());
     let watching = branch_watch::watch(given, path.clone(), whose, outbox, stopping, first);
     state.watches.lock().start(path, whose, tokio::spawn(watching).abort_handle());
     let _ = sent.await;

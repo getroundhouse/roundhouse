@@ -4,59 +4,59 @@ use protocol::client::ErrorCode;
 use protocol::worker::GithubCredential;
 
 use super::super::git_version::reads_the_config;
-use super::super::{CredentialHelper, GitCredentials};
+use super::super::{CredentialHelper, GitEnvironment};
 use super::ada;
 use super::settings::git_config;
 use crate::testing::given;
 
-fn credentials(state: &Path) -> GitCredentials {
-    GitCredentials::new(state, &CredentialHelper::new("/opt/roundhoused", ["git-credential", "--"]), given())
+fn git_environment(state: &Path) -> GitEnvironment {
+    GitEnvironment::new(state, &CredentialHelper::new("/opt/roundhoused", ["git-credential", "--"]), given())
 }
 
-fn config_given(credentials: &GitCredentials) -> Option<String> {
-    git_config(&credentials.given(), "include.path")
+fn config_given(git_environment: &GitEnvironment) -> Option<String> {
+    git_config(&git_environment.current(), "include.path")
 }
 
 /// The credential is set with this machine's git, which reads the config.
 #[tokio::test]
 async fn a_process_is_given_the_files_only_while_the_credential_isnt_the_machines_login() {
     let state = tempfile::tempdir().unwrap();
-    let credentials = credentials(state.path());
+    let git_environment = git_environment(state.path());
     let config = state.path().join("git-credential").join("config");
-    assert_eq!(config_given(&credentials), None, "a worker starts with the machine's login");
+    assert_eq!(config_given(&git_environment), None, "a worker starts with the machine's login");
 
-    credentials.set(GithubCredential::Account(ada())).await.unwrap();
-    let under_an_account = config_given(&credentials);
-    credentials.set(GithubCredential::MachineLogin).await.unwrap();
+    git_environment.set(GithubCredential::Account(ada())).await.unwrap();
+    let under_an_account = config_given(&git_environment);
+    git_environment.set(GithubCredential::MachineLogin).await.unwrap();
 
     assert_eq!(under_an_account, Some(config.display().to_string()));
-    assert_eq!(config_given(&credentials), None);
+    assert_eq!(config_given(&git_environment), None);
     assert!(!state.path().join("git-credential").exists(), "nothing is left to change what git or gh use");
 }
 
 #[tokio::test]
 async fn a_git_older_than_2_31_is_refused_and_leaves_the_machines_login() {
     let state = tempfile::tempdir().unwrap();
-    let credentials = credentials(state.path());
-    credentials.apply(GithubCredential::Account(ada()), &Ok(())).await.unwrap();
+    let git_environment = git_environment(state.path());
+    git_environment.apply(GithubCredential::Account(ada()), &Ok(())).await.unwrap();
 
     let old = reads_the_config("git version 2.30.9");
-    let refused = credentials.apply(GithubCredential::Account(ada()), &old).await.unwrap_err();
+    let refused = git_environment.apply(GithubCredential::Account(ada()), &old).await.unwrap_err();
 
     assert_eq!(refused.code, ErrorCode::Unavailable);
-    assert_eq!(config_given(&credentials), None);
+    assert_eq!(config_given(&git_environment), None);
     assert!(!state.path().join("git-credential").exists());
 }
 
 #[tokio::test]
 async fn a_credential_of_a_kind_this_worker_doesnt_know_blocks_and_is_refused() {
     let state = tempfile::tempdir().unwrap();
-    let credentials = credentials(state.path());
+    let git_environment = git_environment(state.path());
 
-    let refused = credentials.apply(GithubCredential::Unknown, &Ok(())).await.unwrap_err();
+    let refused = git_environment.apply(GithubCredential::Unknown, &Ok(())).await.unwrap_err();
 
     assert_eq!(refused.code, ErrorCode::Unsupported);
-    assert!(config_given(&credentials).is_some(), "what it starts is given the block");
+    assert!(config_given(&git_environment).is_some(), "what it starts is given the block");
     let answer = std::fs::read(state.path().join("git-credential").join("credential.json")).unwrap();
     let answer: GithubCredential = serde_json::from_slice(&answer).unwrap();
     assert!(matches!(&answer, GithubCredential::Blocked { reason } if reason.contains("older than")), "{answer:?}");

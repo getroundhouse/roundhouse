@@ -15,37 +15,41 @@ use super::settings;
 const NEWER_HUB: &str = "This workspace's worker is older than Roundhouse's hub, and can't use the GitHub account it was \
                          given, so its agents push as nobody until the hub replaces the worker with its own build.";
 
-pub(crate) struct GitCredentials {
+/// What git and `gh` are given in every process the worker starts: the worker's git settings, and the git credential its
+/// hub sets.
+pub(crate) struct GitEnvironment {
     files: Arc<Files>,
     /// The worker's environment before its git settings, which a credential the hub sets builds on, since it replaces
     /// them.
-    inherited: Environment,
-    machine: Arc<Environment>,
-    given: watch::Sender<Arc<Environment>>,
+    before_settings: Environment,
+    without_credential: Arc<Environment>,
+    current: watch::Sender<Arc<Environment>>,
     git: OnceCell<Result<(), String>>,
 }
 
-impl GitCredentials {
+impl GitEnvironment {
     pub(crate) fn new(state_dir: &Path, helper: &CredentialHelper, machine: Environment) -> Self {
         let files = Arc::new(Files::new(state_dir, helper.words()));
-        let inherited = crate::git::in_no_repository(machine);
-        let machine = Arc::new(settings::under_the_machines_login(inherited.clone()));
-        Self { files, inherited, given: watch::Sender::new(machine.clone()), machine, git: OnceCell::new() }
+        let before_settings = crate::git::in_no_repository(machine);
+        let without_credential = Arc::new(settings::under_the_machines_login(before_settings.clone()));
+        let current = watch::Sender::new(without_credential.clone());
+        Self { files, before_settings, without_credential, current, git: OnceCell::new() }
     }
 
     /// Ignores the hub's credential, for what reads the machine's own login, such as who its `gh` is logged in as.
-    pub(crate) fn machine(&self) -> &Environment {
-        &self.machine
+    pub(crate) fn without_credential(&self) -> &Environment {
+        &self.without_credential
     }
 
-    pub(crate) fn given(&self) -> Arc<Environment> {
-        self.given.borrow().clone()
+    /// For the next process the worker starts.
+    pub(crate) fn current(&self) -> Arc<Environment> {
+        self.current.borrow().clone()
     }
 
     /// The environment given to processes, as it changes, for something that starts processes for a while, such as a
     /// watch.
-    pub(crate) fn watching(&self) -> watch::Receiver<Arc<Environment>> {
-        self.given.subscribe()
+    pub(crate) fn changes(&self) -> watch::Receiver<Arc<Environment>> {
+        self.current.subscribe()
     }
 
     /// Every process started once this returns has it, and one started under one before reads it from its next `git`
@@ -59,7 +63,7 @@ impl GitCredentials {
         let git = if matches!(credential, GithubCredential::MachineLogin) {
             &needs_no_git
         } else {
-            self.git.get_or_init(|| async { git_reads_the_config(&self.given()).await }).await
+            self.git.get_or_init(|| async { git_reads_the_config(&self.current()).await }).await
         };
         let applied = self.apply(credential, git).await;
         debug!(name: "git_credential.set_finished", applied = applied.is_ok(), "Finished applying the hub's git credential");
@@ -86,7 +90,7 @@ impl GitCredentials {
             let why = format!("couldn't write the git credential's files: {e}");
             return Err(ApiError::new(ErrorCode::Unavailable, why));
         }
-        self.given.send_replace(Arc::new(self.files.environment(&self.inherited)));
+        self.current.send_replace(Arc::new(self.files.environment(&self.before_settings)));
         if unknown {
             return Err(ApiError::new(ErrorCode::Unsupported, "this worker doesn't know the kind of git credential"));
         }
@@ -94,7 +98,7 @@ impl GitCredentials {
     }
 
     async fn leave_to_the_machine(&self) -> Result<(), ApiError> {
-        self.given.send_replace(self.machine.clone());
+        self.current.send_replace(self.without_credential.clone());
         let files = self.files.clone();
         let removed = tokio::task::spawn_blocking(move || files.remove()).await.map_err(std::io::Error::other);
         removed.and_then(|removed| removed).map_err(|e| {
@@ -105,7 +109,7 @@ impl GitCredentials {
     /// Called as the worker starts and as it exits, so no snapshot of the machine keeps a token. A killed worker's stay
     /// until the next starts on its instance, since the provider clears each run's files and not these. *Unconfirmed.*
     pub(crate) fn remove(&self) {
-        self.given.send_replace(self.machine.clone());
+        self.current.send_replace(self.without_credential.clone());
         if let Err(e) = self.files.remove() {
             warn!(name: "git_credential.files_unremoved", error = %e, "Couldn't remove the git credential's files");
         }

@@ -42,7 +42,7 @@ pub(crate) async fn run_setup(
     let log = setup::setup_log_path(&state.config.state_dir);
     let _ = std::fs::remove_file(&log);
     let mut warnings = Vec::new();
-    let given = state.credentials.given();
+    let given = state.git_environment.current();
     let settings = setup::load_settings(checkout, worktree, state.config.home.as_deref(), &mut warnings);
     let copied = setup::copy_local_files(&given, checkout, worktree, &settings, &mut warnings).await;
     for file in &copied {
@@ -93,7 +93,7 @@ pub(crate) async fn run_archive_script(
     let Some(script) = settings.archive else { return Ok(WorkerResponse::Ok) };
     let log = setup::setup_log_path(&state.config.state_dir);
     setup::append_log(&log, "Running the archive script");
-    let status = setup::run_script(&state.credentials.given(), &script, worktree, env, &log, |_| {}).await?;
+    let status = setup::run_script(&state.git_environment.current(), &script, worktree, env, &log, |_| {}).await?;
     if status.success() {
         return Ok(WorkerResponse::Ok);
     }

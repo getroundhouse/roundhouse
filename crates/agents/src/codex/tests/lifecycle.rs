@@ -1,6 +1,6 @@
 #![cfg(test)]
 use super::harness::Harness;
-use crate::{AgentOutput, AgentProcess, HubToolServer, ToolServers};
+use crate::{AgentOptions, AgentOutput, AgentProcess, HubToolServer, ToolServers};
 use protocol::worker::ToolsToken;
 use serde_json::json;
 
@@ -38,7 +38,7 @@ async fn abandoning_initialization_kills_the_process_group_and_removes_its_recor
 }
 
 #[tokio::test]
-async fn a_thread_is_started_with_each_tool_server_under_its_name() {
+async fn a_thread_is_started_with_each_tool_server_under_its_name_and_the_environment_its_commands_require() {
     let servers = ToolServers {
         tools_url: "http://127.0.0.1:50123/mcp".into(),
         hubs: vec![HubToolServer {
@@ -49,7 +49,11 @@ async fn a_thread_is_started_with_each_tool_server_under_its_name() {
         token: ToolsToken::new("token-s"),
         config: "/no/file".into(),
     };
-    let mut h = Harness::with_tools(&json!([]), Some(servers));
+    let variables =
+        [("GIT_CONFIG_COUNT", "1"), ("GIT_CONFIG_KEY_0", "push.autoSetupRemote"), ("GIT_CONFIG_VALUE_0", "true")];
+    let required_environment = variables.map(|(name, value)| (name.to_string(), value.to_string())).to_vec();
+    let options = AgentOptions { tools: Some(servers), required_environment, ..AgentOptions::default() };
+    let mut h = Harness::with_options(&json!([]), options);
 
     let agent = h.started().await;
     let started = h.request("thread/start").await;
@@ -60,12 +64,15 @@ async fn a_thread_is_started_with_each_tool_server_under_its_name() {
     assert_eq!(config["mcp_servers.roundhouse"], tools);
     let linear = json!({ "url": "http://127.0.0.1:50123/tool-servers/t-1", "http_headers": headers });
     assert_eq!(config["mcp_servers.linear"], linear);
+    for (name, value) in variables {
+        assert_eq!(config[format!("shell_environment_policy.set.{name}")], value, "{name}");
+    }
     agent.stop().await;
 }
 
 #[tokio::test]
 async fn cancelling_an_account_call_stops_its_native_process() {
-    use crate::{AgentOptions, BinaryLookup};
+    use crate::BinaryLookup;
     let mut h = Harness::new(&json!([{"on":"account/read","actions":["account-ready"]}]));
     h.started().await.stop().await;
     let room = h.room.path().to_owned();

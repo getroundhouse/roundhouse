@@ -19,6 +19,7 @@ use super::holding::Holding;
 use super::worker::Given;
 use super::{RunningAgent, State, given_servers};
 use crate::context_dir::Folder;
+use crate::git_environment::required_environment;
 use crate::instructions::instructions;
 
 /// Gives up once the worker is stopping, which ends the call, so a title nobody will see can't keep it running.
@@ -37,13 +38,15 @@ pub(crate) async fn title_for(
 /// Each call gets its own numbered pid file, so the provider can stop it if this worker is killed.
 fn one_off(state: &State, agent: AgentKind, what: &str, login: Option<AgentLogin>) -> AgentOptions {
     let call = state.calls.fetch_add(1, Ordering::Relaxed);
+    let given = state.git_environment.current();
     AgentOptions {
         binary: binary(state, agent),
         pid_file: Some(state.config.state_dir.join(AGENTS_DIR).join(format!("{what}-{call}.pid"))),
         tools: None,
         instructions: None,
         login,
-        environment: (*state.credentials.given()).clone(),
+        environment: (*given).clone(),
+        required_environment: required_environment(&given),
         drain_grace: DrainGrace(state.config.timers.agent_drain),
     }
 }
@@ -94,6 +97,7 @@ pub(crate) async fn start_agent(
         state.config.state_dir.join(AGENTS_DIR).join(run_file_name(&worktree, &session_id, run, extension))
     };
     make_context_folder(&session_id, &worktree).await;
+    let given = state.git_environment.current();
     let options = AgentOptions {
         binary: binary(state, spec.agent),
         pid_file: Some(agent_file("pid")),
@@ -104,7 +108,8 @@ pub(crate) async fn start_agent(
         }),
         // Taken out of the spec, so the agent's options hold the one copy.
         login: spec.login.take(),
-        environment: (*state.credentials.given()).clone(),
+        environment: (*given).clone(),
+        required_environment: required_environment(&given),
         drain_grace: DrainGrace(state.config.timers.agent_drain),
     };
     let tools: Given = Arc::new(Mutex::new(options.tools.clone()));

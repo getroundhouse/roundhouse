@@ -15,6 +15,8 @@ const IDENTITY: &str = "identity";
 /// A file beside the config, so the token isn't where `git config --list` would print it. *Unconfirmed.*
 pub(super) const ANSWER: &str = "credential.json";
 const GH: &str = "gh";
+/// Where `gh` keeps its logins, which `gh` takes over its default directory.
+pub(super) const GH_CONFIG_DIR: &str = "GH_CONFIG_DIR";
 const HOSTS: &str = "hosts.yml";
 
 /// A block logs `gh` in with a token GitHub refuses, since `gh` goes on to the keychain's token when `hosts.yml` holds
@@ -51,7 +53,7 @@ impl Files {
 
     pub(super) fn environment(&self, machine: &Environment) -> Environment {
         let gh =
-            GH_TOKENS.into_iter().fold(machine.clone(), Environment::without).with("GH_CONFIG_DIR", self.dir.join(GH));
+            GH_TOKENS.into_iter().fold(machine.clone(), Environment::without).with(GH_CONFIG_DIR, self.dir.join(GH));
         settings::with_the_credential(gh, &self.dir.join(CONFIG))
     }
 

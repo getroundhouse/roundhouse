@@ -268,10 +268,13 @@ Read from 0.170.0 against a scripted model, as compacting was, and from its gene
 
 ## What a command inherits
 
-Codex filters the environment its commands inherit, by `shell_environment_policy` in its config. A worker gives every process its git config in `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`, under the machine's login too, and under an account its `gh` config in `GH_CONFIG_DIR`, so two settings a person can choose keep them from a command. Codex's default keeps them all. Both were seen through `codex sandbox` 0.169.0.
+Codex builds the environment of each command it runs by `shell_environment_policy` in its config. A worker gives every process git's settings in `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`, and under an account `gh`'s in `GH_CONFIG_DIR`, so two settings a person can choose keep them from a command. These were seen through `codex app-server` 0.174.0, against the scripted model, with the worker's three git variables:
 
-- **With `ignore_default_excludes = false`, Codex drops `GIT_CONFIG_KEY_0`,** whose name has `KEY` in it, and keeps `GIT_CONFIG_COUNT`. Every `git` its commands run then fails with "missing config key GIT_CONFIG_KEY_0", whatever the login.
-- **With `inherit = "core"`, Codex drops them all,** so its commands use the machine's login, and a plain `git push` records no upstream.
+- **With `ignore_default_excludes = false`, Codex drops `GIT_CONFIG_KEY_0`,** whose name has `KEY` in it, and keeps the count, so every `git` a command runs fails with "missing config key GIT_CONFIG_KEY_0". Codex's default, `true`, keeps all three.
+- **With `inherit = "core"`, Codex drops all three,** so git has none of the worker's settings.
+- **A variable in `shell_environment_policy.set` reaches the command under either,** given as `shell_environment_policy.set.<NAME>` in a thread's `config`, which Codex merges into the person's `set`. So the adapter sets there each variable of the agent's `required_environment`.
+
+Codex's source applies a non-empty `include_only` after `set`, so a person's `include_only` can still drop them. That wasn't tried.
 
 ## What isn't established
 

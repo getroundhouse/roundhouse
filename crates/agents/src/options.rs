@@ -28,6 +28,9 @@ pub struct AgentOptions {
     pub login: Option<AgentLogin>,
     /// Goes on the CLI last as it starts.
     pub environment: Environment,
+    /// The part of `environment` that the agent's commands must have too, which a CLI that filters what its commands
+    /// inherit, as Codex can, gives them anyway. Empty where nothing is required.
+    pub required_environment: Vec<(String, String)>,
     pub drain_grace: DrainGrace,
 }
 
