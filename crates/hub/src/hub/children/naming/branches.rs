@@ -40,13 +40,15 @@ impl Starts {
     }
 }
 
-/// Spelled with the last separator in `own`, so it reads as a path on the worker's system, whatever system the hub runs
-/// on.
-pub(in super::super) fn child_path(own: &str, folder: &str, work: &str) -> String {
+/// In the folder of `.children/` named after the last part of `own`, the workspace's worktree, which is the folder a
+/// worker checks. That part is the workspace's name, except for a workspace with its own machine, whose worktree is
+/// its repository's folder. Spelled with the last separator in `own`, so it reads as a path on the worker's system,
+/// whatever system the hub runs on.
+pub(in super::super) fn child_path(own: &str, work: &str) -> String {
     let own = own.trim_end_matches(['/', '\\']);
-    let (beside, separator) = match own.rfind(['/', '\\']) {
-        Some(at) => (&own[..=at], &own[at..=at]),
-        None => ("", "/"),
+    let (beside, folder, separator) = match own.rfind(['/', '\\']) {
+        Some(at) => (&own[..=at], &own[at + 1..], &own[at..=at]),
+        None => ("", own, "/"),
     };
     format!("{beside}{CHILDREN}{separator}{folder}{separator}{work}")
 }
@@ -64,7 +66,7 @@ pub(in super::super) fn new_branches(
     let start = Starts::of(workspace, branches)?.new;
     Ok(numbered(name.as_str(), |work| Try {
         branch: BranchName::from(format!("{start}{work}")),
-        path: child_path(own, &workspace.name, work),
+        path: child_path(own, work),
     }))
 }
 
@@ -87,7 +89,7 @@ pub(in super::super) fn places_of_its(
     }
     // One name, so a worktree is never made inside another, as `euston/x/y`'s would be inside `euston/x`'s.
     let work = after.unwrap_or(branch.as_str()).replace('/', "-");
-    Ok(Some(numbered(&work, |work| Try { branch: branch.clone(), path: child_path(own, &workspace.name, work) })))
+    Ok(Some(numbered(&work, |work| Try { branch: branch.clone(), path: child_path(own, work) })))
 }
 
 fn had_by_any<'a>(each: impl Iterator<Item = Option<&'a Branches>>, branch: &BranchName) -> Result<bool, NotKnown> {

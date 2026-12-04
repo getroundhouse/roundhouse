@@ -6,6 +6,7 @@ use crate::git::worktrees::tests::while_one_is_made;
 use crate::testing::given;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::BranchName;
+use protocol::worker::WorktreeFolder;
 use std::path::{Path, PathBuf};
 
 struct Made {
@@ -170,7 +171,10 @@ async fn a_worktree_git_fails_to_check_out_leaves_neither_worktree_nor_branch() 
     assert_eq!(code(failed), Some(ErrorCode::Worker));
     assert!(!made.at("alder").exists());
     assert_eq!(made.branches(), "main");
-    assert_eq!(names_git_has(&given(), &made.root(), "repo", &made.repo).await.unwrap(), ["main"]);
+    assert_eq!(
+        names_git_has(&given(), &made.root(), "repo", WorktreeFolder::Workspace, &made.repo).await.unwrap(),
+        ["main"]
+    );
     run(&made.repo, &["config", "filter.broken.required", "false"]);
     made.new_branch("alder/start", "HEAD", "alder").await.unwrap();
     assert_eq!(checked_out(&made.at("alder")), "alder/start");

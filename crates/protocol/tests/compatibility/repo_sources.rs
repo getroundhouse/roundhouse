@@ -5,7 +5,7 @@ use protocol::frame;
 use protocol::model::BranchName;
 use protocol::worker::{
     AddChildWorktree, ArchiveScript, CaptureArchive, ChildBranch, NamesGitHas, PrepareWorkspace, RemoveWorkspace,
-    RepoSource, Request as _, RestoreWorkspace, SetupWorkspace, WorkerRequest,
+    RepoSource, Request as _, RestoreWorkspace, SetupWorkspace, WorkerRequest, WorktreeFolder,
 };
 use serde::Deserialize;
 
@@ -19,7 +19,7 @@ fn every_request(source: &RepoSource) -> Vec<(WorkerRequest, &'static str, &'sta
     let on = ChildBranch::Existing { branch: branch.clone() };
     vec![
         (
-            NamesGitHas { repo_name: "r".into(), source: source() }.into_request(),
+            NamesGitHas { repo_name: "r".into(), source: source(), folder: WorktreeFolder::Workspace }.into_request(),
             "names_git_has",
             r#""repo_name":"r","#,
         ),
@@ -30,6 +30,7 @@ fn every_request(source: &RepoSource) -> Vec<(WorkerRequest, &'static str, &'sta
                 workspace_name: "birch".into(),
                 branch: branch.clone(),
                 base_ref: None,
+                folder: WorktreeFolder::Workspace,
             }
             .into_request(),
             "prepare_workspace",

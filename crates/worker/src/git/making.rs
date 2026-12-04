@@ -1,7 +1,7 @@
 use super::removal::locked_part_made;
 use super::{
-    Changing, GitOutput, Worktrees, branches, commit_of, exists, git, git_error, no_branch_in_the_way, off_thread,
-    ref_exists, reject_option_like, valid_branch_name,
+    Changing, GitOutput, Place, Worktrees, branches, commit_of, exists, git, git_error, no_branch_in_the_way,
+    off_thread, ref_exists, reject_option_like, valid_branch_name,
 };
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
@@ -15,17 +15,15 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub async fn prepare_workspace(
     given: &Environment,
-    root: &Path,
-    repo_name: &str,
+    place: Place<'_>,
     repo: &Path,
-    workspace_name: &str,
     branch: &BranchName,
     base_ref: Option<&str>,
 ) -> Result<WorkspaceReady, ApiError> {
-    let path = root.join(repo_name).join(workspace_name);
+    let path = place.path();
     valid_branch_name(given, repo, branch).await?;
     if exists(&path).await {
-        return Err(ApiError::new(ErrorCode::NameTaken, format!("{} already exists", path.display())));
+        return Err(place.taken(&path));
     }
     let mut warnings = Vec::new();
     let base = make_on_new_branch(given, repo, branch, base_ref, &path, &mut warnings).await?;

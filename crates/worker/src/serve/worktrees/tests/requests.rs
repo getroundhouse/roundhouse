@@ -4,7 +4,7 @@ use protocol::client::ErrorCode;
 use protocol::model::{BranchName, Head};
 use protocol::worker::{
     ArchiveScript, CaptureArchive, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RepoSource,
-    Request as _, RestoreWorkspace, SetupDone, SetupWorkspace, WorkerResponse,
+    Request as _, RestoreWorkspace, SetupDone, SetupWorkspace, WorkerResponse, WorktreeFolder,
 };
 
 use super::super::add_child;
@@ -57,15 +57,19 @@ async fn a_workspace_made_from_a_clone_is_archived_and_put_back_through_the_work
     let worker = Worker::new(config(dir.path()));
     let ask = |request| handle(&worker.state, &worker.forwarders, Ok(request));
     let (source, branch) = (RepoSource::Clone { url: remote.to_string_lossy().into_owned() }, "alder/start");
+    // As a hub asks for a workspace with its own machine.
+    let folder = WorktreeFolder::Repository;
     let making = PrepareWorkspace {
         repo_name: "repo".into(),
         source: source.clone(),
         workspace_name: "alder".into(),
         branch: branch.into(),
         base_ref: None,
+        folder,
     };
 
-    let named = ask(NamesGitHas { repo_name: "repo".into(), source: source.clone() }.into_request()).await;
+    let naming = NamesGitHas { repo_name: "repo".into(), source: source.clone(), folder };
+    let named = ask(naming.into_request()).await;
     let Ok(WorkerResponse::WorkspaceReady(ready)) = ask(making.into_request()).await else { panic!("not made") };
     let (path, worktree) = (ready.path.clone(), Path::new(&ready.path));
     run(worktree, &["commit", "-q", "--allow-empty", "-m", "work"]);
@@ -79,6 +83,7 @@ async fn a_workspace_made_from_a_clone_is_archived_and_put_back_through_the_work
 
     let git_has = ["HEAD", "main", "origin"].map(String::from).to_vec();
     assert_eq!(named.unwrap(), WorkerResponse::NamesGitHas(NamesGitHasReply { names: git_has }));
+    assert_eq!(worktree, dir.path().join("ws").join("repo"), "in its repository's folder, whatever it's named");
     assert_eq!(set_up.unwrap(), WorkerResponse::SetupDone(SetupDone { code: Some(0) }));
     assert!(archived, "its worktree was removed");
     assert_eq!(run(worktree, &["rev-parse", "HEAD"]), work, "back on its branch, with its work");
@@ -103,6 +108,7 @@ async fn capture_archive_and_restore_requests_wire_through_the_worker() {
         workspace_name: "alder".into(),
         branch: branch.into(),
         base_ref: None,
+        folder: WorktreeFolder::Workspace,
     };
     let Ok(WorkerResponse::WorkspaceReady(ready)) = ask(making.into_request()).await else { panic!("not made") };
     let (path, worktree) = (ready.path.clone(), Path::new(&ready.path));

@@ -75,16 +75,16 @@ impl Watches {
 pub(in super::super) async fn names_git_has(state: &State, asked: NamesGitHas) -> Result<WorkerResponse, ApiError> {
     let (root, given) = (&state.config.workspaces_root, state.git_environment.current());
     let repo = state.clones.made_for(&given, &asked.source).await?;
-    let names = git::names_git_has(&given, root, &asked.repo_name, &repo).await?;
+    let names = git::names_git_has(&given, root, &asked.repo_name, asked.folder, &repo).await?;
     Ok(WorkerResponse::NamesGitHas(NamesGitHasReply { names }))
 }
 
 pub(in super::super) async fn prepare(state: &State, asked: PrepareWorkspace) -> Result<WorkerResponse, ApiError> {
-    let PrepareWorkspace { repo_name, source, workspace_name, branch, base_ref } = asked;
+    let PrepareWorkspace { repo_name, source, workspace_name, branch, base_ref, folder } = asked;
     let (root, given) = (&state.config.workspaces_root, state.git_environment.current());
     let repo = state.clones.made_for(&given, &source).await?;
-    let base_ref = base_ref.as_deref();
-    let ready = git::prepare_workspace(&given, root, &repo_name, &repo, &workspace_name, &branch, base_ref);
+    let place = git::Place { root, repo_name: &repo_name, workspace_name: &workspace_name, folder };
+    let ready = git::prepare_workspace(&given, place, &repo, &branch, base_ref.as_deref());
     Ok(WorkerResponse::WorkspaceReady(ready.await?))
 }
 

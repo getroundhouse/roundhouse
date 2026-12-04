@@ -7,7 +7,7 @@ use protocol::provider::{
     Capabilities, ClonePersistence, Command, Create, Destroy, EndWorker, Feature, Hello, HelloReply, Instance,
     InstanceState, Instances, KillWorker, MakeBaseImage, OpenPreflight, ProviderCall, ProviderEvent, ProviderFrame,
     ProviderOutcome, ProviderRequest, ProviderResponse, PublishedWorker, Size, Start, WorkerBinary, WorkerBuilds,
-    WorkerEnvironment, WorkerFilesystem, WorkerLiveness, WorkerState, WorkerStateReply,
+    WorkerEnvironment, WorkerFilesystem, WorkerLiveness, WorkerMachines, WorkerState, WorkerStateReply,
 };
 
 use super::keeps_its_form;
@@ -227,6 +227,19 @@ fn an_adapters_hello_is_written_as_a_hub_reads_it() {
         &reply(on_hub),
         r#"{"frame":"reply","id":7,"response":{"result":"hello","protocol_version":1,"adapter":"local","build":"b","capabilities":{"targets":[],"features":[]},"environment":{"filesystem":"hub","clones":"persistent"}}}"#,
     );
+
+    // Machines that workspaces may share aren't sent, so such an environment keeps the form it had before the field.
+    let per_workspace = ProviderResponse::Hello(HelloReply {
+        protocol_version: 1,
+        adapter: "sandboxes".into(),
+        build: "b".into(),
+        capabilities: Capabilities::default(),
+        environment: WorkerEnvironment { machines: WorkerMachines::PerWorkspace, ..WorkerEnvironment::default() },
+    });
+    keeps_its_form(
+        &reply(per_workspace),
+        r#"{"frame":"reply","id":7,"response":{"result":"hello","protocol_version":1,"adapter":"sandboxes","build":"b","capabilities":{"targets":[],"features":[]},"environment":{"filesystem":"separate","clones":"ephemeral","machines":"per_workspace"}}}"#,
+    );
 }
 
 #[test]
@@ -260,14 +273,19 @@ fn an_event_state_or_feature_from_a_newer_adapter_reads_as_unknown() {
         frame::decode(br#"{"frame":"event","event":{"kind":"from_a_newer_adapter","instance_id":"i"}}"#).unwrap();
     let state: InstanceState = frame::decode(br#""hibernating""#).unwrap();
     let capabilities: Capabilities = frame::decode(br#"{"features":["teleports"]}"#).unwrap();
-    let environment: WorkerEnvironment = frame::decode(br#"{"filesystem":"mounted","clones":"snapshotted"}"#).unwrap();
+    let environment: WorkerEnvironment =
+        frame::decode(br#"{"filesystem":"mounted","clones":"snapshotted","machines":"clustered"}"#).unwrap();
 
     assert_eq!(event, ProviderFrame::Event { event: ProviderEvent::Unknown });
     assert_eq!(state, InstanceState::Unknown);
     assert_eq!(capabilities.features, [Feature::Unknown]);
     assert_eq!(
         environment,
-        WorkerEnvironment { filesystem: WorkerFilesystem::Unknown, clones: ClonePersistence::Unknown }
+        WorkerEnvironment {
+            filesystem: WorkerFilesystem::Unknown,
+            clones: ClonePersistence::Unknown,
+            machines: WorkerMachines::Unknown,
+        }
     );
 }
 

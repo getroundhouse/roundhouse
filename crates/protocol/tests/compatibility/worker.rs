@@ -6,7 +6,7 @@ use protocol::worker::Request as _;
 use protocol::worker::{
     AskAnswer, AskId, AskOutcome, AskReply, CancelWait, PrepareWorkspace, PullRequestAnswer, ReadWait, RepoSource,
     RestoreWorkspace, ServeTools, ToWorker, ToolsServing, WaitAnswer, WorkerAsk, WorkerCall, WorkerFrame,
-    WorkerOutcome, WorkerRequest, WorkerResponse, WorkspaceReady, WorktreeThere, WorktreeThereReply,
+    WorkerOutcome, WorkerRequest, WorkerResponse, WorkspaceReady, WorktreeFolder, WorktreeThere, WorktreeThereReply,
 };
 
 #[test]
@@ -105,6 +105,7 @@ fn a_branch_keeps_its_form_in_what_a_hub_and_its_worker_send() {
         workspace_name: "aspen".into(),
         branch: "aspen".into(),
         base_ref: Some("origin/main".into()),
+        folder: WorktreeFolder::Workspace,
     });
     keeps_its_form(
         WorkerCall { id: 1, request: prepare },

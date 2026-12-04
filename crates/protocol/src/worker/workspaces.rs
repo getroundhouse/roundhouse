@@ -5,14 +5,37 @@ use super::repo_source::RepoSource;
 use super::{Reply, Request, WorkerRequest, WorkerResponse};
 use crate::model::{BranchName, Branches};
 
+/// Which folder under the worker's root for worktrees a workspace's worktree is. It has no `Unknown`, so a worker that
+/// doesn't know a folder refuses the request.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WorktreeFolder {
+    /// A folder of the workspace's name, in its repository's folder, beside the folders of the repository's other
+    /// workspaces.
+    #[default]
+    Workspace,
+    /// Its repository's folder, whatever the workspace is named, for a workspace with its own machine. Every workspace
+    /// of a repository then has its worktree at one path, so one workspace can use what another built there.
+    Repository,
+}
+
+impl WorktreeFolder {
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes &T")]
+    fn is_workspace(&self) -> bool {
+        *self == Self::Workspace
+    }
+}
+
 /// The names a new workspace can't take, since its branches go in a folder of its name: the first part of each local
-/// branch's name, and of each of `origin`'s as last fetched, each remote's name, `HEAD` where there's a remote, and
-/// each directory where the repository's workspaces go. The hub compares them whatever their case, since git keeps a
-/// branch as a file.
+/// branch's name, and of each of `origin`'s as last fetched, each remote's name, and `HEAD` where there's a remote.
+/// Where its worktree goes in a folder of its name, the name of each directory beside that folder is taken too. The hub
+/// compares the names whatever their case, since git keeps a branch as a file.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct NamesGitHas {
     pub repo_name: String,
     pub source: RepoSource,
+    #[serde(default, skip_serializing_if = "WorktreeFolder::is_workspace")]
+    pub folder: WorktreeFolder,
 }
 
 impl Request for NamesGitHas {
@@ -36,8 +59,9 @@ impl Reply for NamesGitHasReply {
 }
 
 /// Makes the workspace's worktree from the repository's checkout, or its clone, made first if the worker has none.
-/// Fails with `NameTaken` if the worktree's directory exists, or the branch, or a branch git can't have beside it,
-/// whatever its case.
+/// Fails with `NameTaken` if the branch exists, or a branch git can't have beside it, whatever its case. So does a
+/// worktree's directory that exists, where the directory has the workspace's name. A repository's folder that exists
+/// fails with `Conflict`, since no other name would find that folder free.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PrepareWorkspace {
     pub repo_name: String,
@@ -45,6 +69,8 @@ pub struct PrepareWorkspace {
     pub workspace_name: String,
     pub branch: BranchName,
     pub base_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "WorktreeFolder::is_workspace")]
+    pub folder: WorktreeFolder,
 }
 
 impl Request for PrepareWorkspace {

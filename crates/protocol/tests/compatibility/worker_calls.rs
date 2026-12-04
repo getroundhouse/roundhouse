@@ -11,7 +11,7 @@ use protocol::model::{
 };
 use protocol::worker::{
     self, AgentSpec, RepoSource, RunningAgent, ToolsToken, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest,
-    WorkerResponse,
+    WorkerResponse, WorktreeFolder,
 };
 
 use super::keeps_its_form;
@@ -62,7 +62,7 @@ fn checkout() -> RepoSource {
 
 #[test]
 fn every_request_about_the_workspace_keeps_its_form() {
-    let names = worker::NamesGitHas { repo_name: "r".into(), source: checkout() };
+    let names = worker::NamesGitHas { repo_name: "r".into(), source: checkout(), folder: WorktreeFolder::Workspace };
     asked(
         WorkerRequest::NamesGitHas(names),
         r#"{"method":"names_git_has","repo_name":"r","source":{"kind":"checkout","path":"/r"}}"#,
@@ -73,6 +73,7 @@ fn every_request_about_the_workspace_keeps_its_form() {
         workspace_name: "aspen".into(),
         branch: "aspen".into(),
         base_ref: None,
+        folder: WorktreeFolder::Workspace,
     });
     asked(
         prepare,

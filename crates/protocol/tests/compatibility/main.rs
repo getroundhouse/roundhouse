@@ -62,6 +62,7 @@ mod worker;
 mod worker_calls;
 mod workspace_pull_requests;
 mod workspaces;
+mod worktree_folders;
 mod worktrees;
 
 fn keeps_its_form<T: Serialize + DeserializeOwned + PartialEq + Debug>(message: &T, line: &str) {

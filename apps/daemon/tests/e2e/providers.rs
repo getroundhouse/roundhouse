@@ -156,6 +156,7 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     let client = stack.client();
     let ws = client.workspace_create(&repo.id, Some("ephemeral-one".into()), None, None).unwrap();
     let wt = std::path::PathBuf::from(ws.path.as_deref().unwrap());
+    assert_eq!(wt, stack.path("adapter-workspaces").join(&repo.name), "its repository's folder, whatever it's named");
     std::fs::write(wt.join("unpushed.txt"), "kept in hub bundle\n").unwrap();
     git(&wt, &["add", "unpushed.txt"]);
     git(&wt, &["commit", "-qm", "unpushed work"]);

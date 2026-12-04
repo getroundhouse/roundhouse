@@ -15,7 +15,11 @@ use crate::hub::tests::described;
 use crate::store::{InstanceStage, Move};
 
 fn ephemeral_env() -> WorkerEnvironment {
-    WorkerEnvironment { filesystem: WorkerFilesystem::Separate, clones: ClonePersistence::Ephemeral }
+    WorkerEnvironment {
+        filesystem: WorkerFilesystem::Separate,
+        clones: ClonePersistence::Ephemeral,
+        ..WorkerEnvironment::default()
+    }
 }
 
 fn remote_url() -> RepoUrl {
@@ -101,7 +105,7 @@ async fn restoring_an_older_builds_archived_ephemeral_workspace_without_bundle_r
 #[tokio::test]
 async fn hub_checkout_on_ephemeral_provider_never_captures_or_destroys_the_checkout() {
     let dir = tempfile::tempdir().unwrap();
-    let env = WorkerEnvironment { filesystem: WorkerFilesystem::Hub, clones: ClonePersistence::Ephemeral };
+    let env = WorkerEnvironment { clones: ClonePersistence::Ephemeral, ..WorkerEnvironment::HUB_MACHINE };
     let (hub, asked) = hub_with_environment(dir.path(), env, vec![described()], |_| None);
 
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();

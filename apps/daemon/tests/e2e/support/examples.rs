@@ -49,24 +49,26 @@ fn example(name: &str) -> PathBuf {
 impl Stack {
     /// Starts the hub again, since it reads its providers as it starts.
     pub(crate) fn make_through_an_adapter(&mut self) {
-        self.write_adapter("home/clones", &[], &serde_json::json!([]));
+        self.write_adapter("workspaces", "home/clones", &[], &serde_json::json!([]));
     }
 
     /// `workers` are the builds of the worker for other machines.
     pub(crate) fn make_through_an_adapter_given(&mut self, workers: &serde_json::Value) {
-        self.write_adapter("home/clones", &[], workers);
+        self.write_adapter("workspaces", "home/clones", &[], workers);
     }
 
     /// Its clones are kept apart from the hub's own `home/clones`, so a test shows it never reads the hub's disk.
     pub(crate) fn make_through_separate_adapter(&mut self) {
-        self.write_adapter("adapter-clones", &["--separate"], &serde_json::json!([]));
+        self.write_adapter("workspaces", "adapter-clones", &["--separate"], &serde_json::json!([]));
     }
 
+    /// It says each workspace has its own machine, so its worktrees are kept apart from the hub's worktrees too.
     pub(crate) fn make_through_ephemeral_adapter(&mut self) {
-        self.write_adapter("adapter-clones", &["--separate", "--ephemeral"], &serde_json::json!([]));
+        let ephemeral = ["--separate", "--ephemeral", "--per-workspace"];
+        self.write_adapter("adapter-workspaces", "adapter-clones", &ephemeral, &serde_json::json!([]));
     }
 
-    fn write_adapter(&mut self, clones: &str, extra: &[&str], workers: &serde_json::Value) {
+    fn write_adapter(&mut self, workspaces: &str, clones: &str, extra: &[&str], workers: &serde_json::Value) {
         self.kill_hub();
         let path = |name: &str| self.path(name).to_str().unwrap().to_string();
         let mut args = vec![
@@ -75,7 +77,7 @@ impl Stack {
             "--instances".into(),
             path("adapter-instances"),
             "--workspaces-root".into(),
-            path("workspaces"),
+            path(workspaces),
             "--clones".into(),
             path(clones),
             "--made".into(),

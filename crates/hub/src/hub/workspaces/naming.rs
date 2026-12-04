@@ -1,10 +1,25 @@
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Repo, RepoId, Workspace};
-use protocol::worker::{NamesGitHas, NamesGitHasReply, RepoSource};
+use protocol::provider::{WorkerEnvironment, WorkerFilesystem, WorkerMachines};
+use protocol::worker::{NamesGitHas, NamesGitHasReply, WorktreeFolder};
 
 use crate::hub::Hub;
 use crate::names::Picked;
+use crate::store::WorkspacePlacement;
 use crate::worker_link::WorkerLink;
+
+/// Where a provider says each workspace has its own machine, a workspace's worktree is its repository's folder, at the
+/// same path as the worktree of every other workspace of that repository. Anywhere else the repository's workspaces are
+/// side by side, each in a folder of its name. So are workspaces that share the hub's filesystem, whatever their
+/// provider says of machines, since the hub's other workspaces are there.
+pub(super) fn worktree_folder(placement: &WorkspacePlacement) -> WorktreeFolder {
+    let WorkerEnvironment { filesystem, machines, .. } = placement.environment;
+    if machines == WorkerMachines::PerWorkspace && filesystem == WorkerFilesystem::Separate {
+        WorktreeFolder::Repository
+    } else {
+        WorktreeFolder::Workspace
+    }
+}
 
 /// The first name can be one git has, which the hub learns only once the workspace's worker is up, and one picked after
 /// that can still be taken by the time its worktree is made.
@@ -55,11 +70,12 @@ impl Hub {
         &self,
         link: &WorkerLink,
         repo: &Repo,
-        source: &RepoSource,
+        placement: &WorkspacePlacement,
         name: &str,
         names: &mut Names,
     ) -> Result<(), ApiError> {
-        let asking = NamesGitHas { repo_name: repo.name.clone(), source: source.clone() };
+        let (source, folder) = (placement.source.clone(), worktree_folder(placement));
+        let asking = NamesGitHas { repo_name: repo.name.clone(), source, folder };
         let NamesGitHasReply { names: said } = link.call(asking).await?;
         names.git_has = said.iter().map(|had| had.to_ascii_lowercase()).collect();
         if names.git_has.contains(&name.to_ascii_lowercase()) {

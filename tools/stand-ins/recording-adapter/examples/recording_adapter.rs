@@ -15,7 +15,7 @@ use protocol::model::InstanceId;
 use providers::local::{LocalConfig, LocalProvider};
 use providers::{
     Capabilities, ClonePersistence, Instance, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment,
-    WorkerFilesystem,
+    WorkerFilesystem, WorkerMachines,
 };
 
 #[derive(Parser)]
@@ -26,7 +26,8 @@ struct Args {
     /// Where the local provider keeps its instances, apart from the hub's own local provider's.
     #[arg(long)]
     instances: PathBuf,
-    /// The hub's folder where workers make worktrees.
+    /// The folder where workers make worktrees: the hub's folder, or with `--per-workspace` a separate folder that only
+    /// the adapter's workers use.
     #[arg(long)]
     workspaces_root: PathBuf,
     /// The hub's folder where workers keep their clones.
@@ -44,6 +45,10 @@ struct Args {
     /// Declare `ClonePersistence::Ephemeral` and wipe `--clones` on `destroy` to simulate an ephemeral VM.
     #[arg(long)]
     ephemeral: bool,
+    /// Declare `WorkerMachines::PerWorkspace` and wipe `--workspaces-root` on `destroy`, as a machine that goes takes
+    /// its workspace's files.
+    #[arg(long)]
+    per_workspace: bool,
 }
 
 struct Recording {
@@ -51,6 +56,7 @@ struct Recording {
     made: PathBuf,
     tickets: PathBuf,
     clones_dir: PathBuf,
+    workspaces_root: PathBuf,
     environment: WorkerEnvironment,
 }
 
@@ -114,6 +120,9 @@ impl Provider for Recording {
         if self.environment.clones == ClonePersistence::Ephemeral {
             let _ = std::fs::remove_dir_all(&self.clones_dir);
         }
+        if self.environment.machines == WorkerMachines::PerWorkspace {
+            let _ = std::fs::remove_dir_all(&self.workspaces_root);
+        }
         Ok(())
     }
 
@@ -148,7 +157,7 @@ fn note(path: &std::path::Path, instance_id: &InstanceId) {
 #[tokio::main]
 async fn main() {
     let args = Args::parse();
-    let clones_dir = args.clones.clone();
+    let (clones_dir, workspaces_root) = (args.clones.clone(), args.workspaces_root.clone());
     // Each worker's log goes beside its instance's directory.
     let local = LocalProvider::new(LocalConfig {
         worker_exe: args.worker,
@@ -163,9 +172,10 @@ async fn main() {
     let environment = WorkerEnvironment {
         filesystem: if args.separate { WorkerFilesystem::Separate } else { WorkerFilesystem::Hub },
         clones: if args.ephemeral { ClonePersistence::Ephemeral } else { ClonePersistence::Persistent },
+        machines: if args.per_workspace { WorkerMachines::PerWorkspace } else { WorkerMachines::Shared },
     };
     let provider: Arc<dyn Provider> =
-        Arc::new(Recording { local, made: args.made, tickets: args.tickets, clones_dir, environment });
+        Arc::new(Recording { local, made: args.made, tickets: args.tickets, clones_dir, workspaces_root, environment });
     let (stdin, stdout) = (tokio::io::stdin(), tokio::io::stdout());
     let build = protocol::this_build!().version();
     providers::serve::serve(Box::new(move |_| Ok(provider)), build, stdin, stdout).await.unwrap();

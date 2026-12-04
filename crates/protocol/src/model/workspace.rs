@@ -25,8 +25,9 @@ pub enum WorkspaceStatus {
 pub struct Workspace {
     pub id: WorkspaceId,
     pub repo_id: RepoId,
-    /// Its worktree's directory, the folder its branches go in, and `CONDUCTOR_WORKSPACE_NAME`. Unique in its
-    /// repository, and never changes once it's ready, since renaming a worktree under a running agent would break it.
+    /// The folder its branches go in, `CONDUCTOR_WORKSPACE_NAME`, and its worktree's directory, unless the workspace
+    /// has its own machine. Unique in its repository, and never changes once it's ready, since renaming a worktree
+    /// under a running agent would break it.
     pub name: String,
     /// The branch it started on, `euston/start` for `euston`, or `euston` itself for one made before its branches went
     /// in a folder. Once it's archived, the branch it had checked out, which restoring checks out again.

@@ -6,7 +6,7 @@ use protocol::worker::RepoSource;
 
 use super::Clones;
 use super::archive::{capture_archived, capture_archived_with_limit, restore_archived};
-use crate::git::tests::{new_repo, run};
+use crate::git::tests::{named, new_repo, run};
 use crate::git::{prepare_workspace, restore_workspace};
 use crate::testing::given;
 
@@ -28,7 +28,7 @@ async fn unpushed_commits_and_branches_survive_capture_and_restore_into_a_fresh_
     let repo_a = clones_a.made_for(&env, &source).await.unwrap();
     let root_a = dir.path().join("worktrees-a");
     let branch = BranchName::from("euston/start");
-    let ready = prepare_workspace(&env, &root_a, "demo", &repo_a, "euston", &branch, None).await.unwrap();
+    let ready = prepare_workspace(&env, named(&root_a, "demo", "euston"), &repo_a, &branch, None).await.unwrap();
     let worktree_a = Path::new(&ready.path);
     std::fs::write(worktree_a.join("notes.txt"), "unpushed work\n").unwrap();
     run(worktree_a, &["add", "notes.txt"]);
@@ -66,7 +66,7 @@ async fn deleting_a_pushed_remote_branch_before_restore_still_restores_cleanly()
     let repo_a = clones_a.made_for(&env, &source).await.unwrap();
     let root_a = dir.path().join("worktrees-a");
     let branch = BranchName::from("kings/start");
-    let ready = prepare_workspace(&env, &root_a, "demo", &repo_a, "kings", &branch, None).await.unwrap();
+    let ready = prepare_workspace(&env, named(&root_a, "demo", "kings"), &repo_a, &branch, None).await.unwrap();
     let wt = Path::new(&ready.path);
     std::fs::write(wt.join("feature.txt"), "pushed then deleted on remote\n").unwrap();
     run(wt, &["add", "feature.txt"]);
@@ -99,7 +99,7 @@ async fn restore_never_overwrites_an_existing_branch_that_moved_on() {
     let repo = clones.made_for(&env, &source).await.unwrap();
     let root = dir.path().join("worktrees");
     let branch = BranchName::from("victoria/start");
-    let ready = prepare_workspace(&env, &root, "demo", &repo, "victoria", &branch, None).await.unwrap();
+    let ready = prepare_workspace(&env, named(&root, "demo", "victoria"), &repo, &branch, None).await.unwrap();
     let wt = Path::new(&ready.path);
     run(wt, &["commit", "-q", "--allow-empty", "-m", "first"]);
     let archived = capture_archived(&env, &repo, false).await.unwrap();
@@ -121,7 +121,7 @@ async fn capture_with_no_unpushed_commits_omits_bundle_and_still_restores_the_br
     let repo_a = clones_a.made_for(&env, &source).await.unwrap();
     let root_a = dir.path().join("worktrees-a");
     let branch = BranchName::from("paddington/start");
-    let ready = prepare_workspace(&env, &root_a, "demo", &repo_a, "paddington", &branch, None).await.unwrap();
+    let ready = prepare_workspace(&env, named(&root_a, "demo", "paddington"), &repo_a, &branch, None).await.unwrap();
     let expected_head = run(Path::new(&ready.path), &["rev-parse", "HEAD"]);
 
     let archived = capture_archived(&env, &repo_a, false).await.unwrap();
@@ -148,7 +148,7 @@ async fn oversized_bundle_refuses_with_needs_force_and_forced_restore_falls_back
     let repo_a = clones_a.made_for(&env, &source).await.unwrap();
     let root_a = dir.path().join("worktrees-a");
     let branch = BranchName::from("waterloo/start");
-    let ready = prepare_workspace(&env, &root_a, "demo", &repo_a, "waterloo", &branch, None).await.unwrap();
+    let ready = prepare_workspace(&env, named(&root_a, "demo", "waterloo"), &repo_a, &branch, None).await.unwrap();
     let wt = Path::new(&ready.path);
     std::fs::write(wt.join("blob.bin"), [0x5au8; 4096]).unwrap();
     run(wt, &["add", "blob.bin"]);

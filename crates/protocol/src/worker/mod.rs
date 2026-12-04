@@ -41,7 +41,8 @@ pub use tool_servers::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSig
 pub use tools::{ServeTools, TOOLS_SERVER, ToolsServing, ToolsToken, WAIT_TOOL, WAITS_TOOL};
 pub use workspaces::{
     ArchiveScript, CancelSetup, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace,
-    SetupDone, SetupLog, SetupLogReply, SetupWorkspace, WorkspaceReady, WorktreeThere, WorktreeThereReply,
+    SetupDone, SetupLog, SetupLogReply, SetupWorkspace, WorkspaceReady, WorktreeFolder, WorktreeThere,
+    WorktreeThereReply,
 };
 pub use worktree::{
     AttachmentWrite, AttachmentWritten, DiffFile, FileOpenAt, FilePages, FileRead, FileReadAt, FileReadRange,

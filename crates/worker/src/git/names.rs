@@ -7,8 +7,10 @@ use std::path::Path;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::BranchName;
+use protocol::worker::WorktreeFolder;
 
 use super::git_ok;
+use super::place::beside;
 
 const BRANCHES: &str = "refs/heads/";
 const ORIGIN_BRANCHES: &str = "refs/remotes/origin/";
@@ -19,6 +21,7 @@ pub async fn names_git_has(
     given: &Environment,
     root: &Path,
     repo_name: &str,
+    folder: WorktreeFolder,
     repo: &Path,
 ) -> Result<Vec<String>, ApiError> {
     // Side by side, since neither changes anything.
@@ -35,14 +38,15 @@ pub async fn names_git_has(
         // pushed there would need a folder where that file is, and every fetch after would fail.
         names.insert("HEAD".to_string());
     }
-    let workspaces = root.join(repo_name);
-    // Nothing is there until the repository's first workspace is, and a directory that can't be listed takes no
-    // name here: making the worktree still refuses one that exists.
-    let directories = tokio::task::spawn_blocking(move || {
-        let entries = std::fs::read_dir(workspaces).into_iter().flatten().flatten();
-        entries.filter_map(|entry| entry.file_name().into_string().ok()).collect::<Vec<_>>()
-    });
-    names.extend(directories.await.unwrap_or_default());
+    if let Some(workspaces) = beside(root, repo_name, folder) {
+        // Nothing is there until the repository's first workspace is, and a directory that can't be listed takes no
+        // name here: making the worktree still refuses one that exists.
+        let directories = tokio::task::spawn_blocking(move || {
+            let entries = std::fs::read_dir(workspaces).into_iter().flatten().flatten();
+            entries.filter_map(|entry| entry.file_name().into_string().ok()).collect::<Vec<_>>()
+        });
+        names.extend(directories.await.unwrap_or_default());
+    }
     Ok(names.into_iter().collect())
 }
 
