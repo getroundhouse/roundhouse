@@ -49,7 +49,7 @@ gpui_kit::assets::icon_assets!(
     ]
 );
 
-/// The icons of what every client shares, after an app's own.
+/// The icons of what every client shares, after an app's icons.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Assets;
 

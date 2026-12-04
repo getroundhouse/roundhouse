@@ -18,8 +18,8 @@ fn a_subagents_undescribed_command_says_what_it_runs_and_is_part_of_its_work_unt
         let subagent = json!({"task_id":"a1","task_type":"local_agent"});
         let command = json!({"task_id":"b1","task_type":"local_bash","description":script});
         let listed = |with_the_command: bool| {
-            let its_own = in_background.then_some(&subagent);
-            let tasks: Vec<_> = its_own.into_iter().chain(with_the_command.then_some(&command)).collect();
+            let backgrounded_subagent = in_background.then_some(&subagent);
+            let tasks: Vec<_> = backgrounded_subagent.into_iter().chain(with_the_command.then_some(&command)).collect();
             json!({"type":"system","subtype":"background_tasks_changed","tasks":tasks})
         };
         let says = |body: Option<EventBody>| {
@@ -98,7 +98,7 @@ fn a_subagents_described_command_is_part_of_its_work_from_the_line_that_names_it
 }
 
 #[test]
-fn a_subagents_task_started_again_under_an_answered_call_is_still_its_own() {
+fn a_subagents_task_started_again_under_an_answered_call_is_still_part_of_it() {
     let mut normalizer = Normalizer::default();
     let mut line = |value: Value| normalizer.line(&value.to_string()).parsed;
     let started = |task: &str, call: &str| json!({"type":"system","subtype":"task_started","task_id":task,"tool_use_id":call,"task_type":"local_agent"});

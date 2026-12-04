@@ -61,8 +61,8 @@ fn calls(requests: Vec<(&str, Then)>) -> Vec<Step> {
     (1..).zip(requests).map(|(id, (request, then))| (call(id, request), id, then)).collect()
 }
 
-/// Each from a client that says only its own: 3 and 4, which it stopped speaking, 6, which its clients speak, and 7,
-/// which it doesn't.
+/// Each from a client that says only its own version: 3 and 4, which it stopped speaking, 6, which its clients speak,
+/// and 7, which it doesn't.
 fn spelled_out() -> Vec<(&'static str, Vec<Step>)> {
     vec![
         ("a hello at version 3", calls(vec![(&hello(3, None), Then::RefusesVersions), (STATUS, Then::Closes)])),

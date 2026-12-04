@@ -23,15 +23,15 @@ fn config_given(credentials: &GitCredentials) -> Option<String> {
 
 /// The credential is set with this machine's git, which reads the config.
 #[tokio::test]
-async fn a_process_is_given_the_files_only_while_the_credential_isnt_the_machines_own() {
+async fn a_process_is_given_the_files_only_while_the_credential_isnt_the_machines_login() {
     let state = tempfile::tempdir().unwrap();
     let credentials = credentials(state.path());
     let config = state.path().join("git-credential").join("config");
-    assert_eq!(config_given(&credentials), None, "a worker starts with the machine's own");
+    assert_eq!(config_given(&credentials), None, "a worker starts with the machine's login");
 
     credentials.set(GithubCredential::Account(ada())).await.unwrap();
     let under_an_account = config_given(&credentials);
-    credentials.set(GithubCredential::MachineOwn).await.unwrap();
+    credentials.set(GithubCredential::MachineLogin).await.unwrap();
 
     assert_eq!(under_an_account, Some(config.display().to_string()));
     assert_eq!(config_given(&credentials), None);
@@ -39,7 +39,7 @@ async fn a_process_is_given_the_files_only_while_the_credential_isnt_the_machine
 }
 
 #[tokio::test]
-async fn a_git_older_than_2_31_is_refused_and_leaves_the_machines_own() {
+async fn a_git_older_than_2_31_is_refused_and_leaves_the_machines_login() {
     let state = tempfile::tempdir().unwrap();
     let credentials = credentials(state.path());
     credentials.apply(GithubCredential::Account(ada()), &Ok(())).await.unwrap();

@@ -52,7 +52,7 @@ mod tests {
     #[test]
     fn a_login_sets_the_token_and_takes_out_what_would_outrank_it() {
         let mut command = Command::new("claude");
-        command.env("ANTHROPIC_API_KEY", "the-machines-own");
+        command.env("ANTHROPIC_API_KEY", "the-machines-api-key");
 
         run_under(&mut command, Some(&AgentLogin { token: LoginToken::new("a-made-up-token") }));
 
@@ -63,10 +63,10 @@ mod tests {
     }
 
     #[test]
-    fn without_a_login_the_machines_own_is_left_alone() {
+    fn without_a_login_the_machines_variables_are_left_alone() {
         let mut command = Command::new("claude");
         let machines = [
-            ("ANTHROPIC_API_KEY", "the-machines-own"),
+            ("ANTHROPIC_API_KEY", "the-machines-api-key"),
             ("ANTHROPIC_BASE_URL", "https://elsewhere.example"),
             (TOKEN_ENV, "the-machines-token"),
         ];

@@ -42,7 +42,7 @@ impl Reply for TitleReply {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AccountFor {
     pub agent: AgentKind,
-    /// `None` reads this machine's own.
+    /// `None` reads the account this machine's CLI is logged in to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<AgentLogin>,
 }

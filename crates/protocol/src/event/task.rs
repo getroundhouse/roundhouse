@@ -20,7 +20,7 @@ pub struct AgentTask {
     /// `None` for any other kind, from an agent that doesn't say, and in an older list, whose `call` names it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent: Option<SubagentId>,
-    /// `None` for the agent's own, for one whose subagent has ended, and from an agent that doesn't say.
+    /// `None` for the agent's tasks, for one whose subagent has ended, and from an agent that doesn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_of: Option<SubagentId>,
     /// `None` for any other task, from an agent that doesn't say, and in an older list.

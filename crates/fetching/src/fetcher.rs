@@ -27,7 +27,7 @@ impl FetchError {
     pub fn timed_out(&self) -> bool {
         match self {
             Self::Request { source, .. } => matches!(source, ureq::Error::Timeout(_)),
-            // A body's reader gives ureq's own error inside its own.
+            // A body's reader gives ureq's error inside an I/O error.
             Self::Read { source, .. } => {
                 let inner = source.get_ref().and_then(|inner| inner.downcast_ref::<ureq::Error>());
                 matches!(inner, Some(ureq::Error::Timeout(_)))

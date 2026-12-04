@@ -246,7 +246,7 @@ fn only_the_rows_that_show_are_left_drawn() {
 
     // Row 10 from 20 px into it, down to the 20 px of row 16 above the window's bottom.
     assert_eq!(shown(&layout), [10, 11, 12, 13, 14, 15, 16]);
-    assert!(drew.len() > 20, "though with no height known, every row laid out was drawn to find its own");
+    assert!(drew.len() > 20, "though with no height known, every row laid out was drawn to find its height");
 }
 
 #[test]

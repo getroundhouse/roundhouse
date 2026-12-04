@@ -99,7 +99,7 @@ pub(super) struct Counted {
     pub(super) on_its_way: HashMap<DraftKey, String>,
     /// The hub's copy as it kept a change from here, or one this client took from a record, whichever is newer.
     pub(super) agreed: HashMap<DraftKey, Agreed>,
-    /// Composers whose last change from here the hub refused as typed before its own. The record's draft shows in
+    /// Composers whose last change from here the hub refused as typed before its copy. The record's draft shows in
     /// place of this client's, even what it agreed on, until it takes a record or the hub keeps a later change.
     pub(super) overruled: HashSet<DraftKey>,
 }

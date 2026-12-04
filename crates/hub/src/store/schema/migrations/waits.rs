@@ -17,7 +17,7 @@ pub(super) fn pull_requests_as_facets(tx: &Transaction<'_>) -> Result<(), StoreE
         .collect::<Result<Vec<_>, _>>()?;
     let mut write = tx.prepare("UPDATE waits SET watch = ?2 WHERE id = ?1")?;
     // What isn't a watch is left as it was, rather than taken for a wait with none, which is one on the workspace's
-    // own.
+    // pull request.
     let rows = rows.into_iter().filter_map(|(id, watch)| Some((id, without_pull_requests(&watch)?)));
     for (id, watch) in rows {
         write.execute(params![id, watch])?;

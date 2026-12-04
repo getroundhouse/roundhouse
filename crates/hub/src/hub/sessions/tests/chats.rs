@@ -154,7 +154,7 @@ async fn an_agent_that_picks_up_again_isnt_taken_to_be_idle_later() {
 }
 
 /// The agent picks up again, and its next turn leaves it waiting again just before the first wait's timer is due,
-/// which leaves the second wait to its own.
+/// which leaves the second wait to its own timer.
 #[tokio::test(start_paused = true)]
 #[expect(
     clippy::disallowed_methods,

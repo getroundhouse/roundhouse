@@ -85,7 +85,7 @@ async fn who_gh_is_logged_in_as_is_said_with_whether_github_takes_its_token() {
 }
 
 #[tokio::test]
-async fn the_machines_line_names_the_profiles_gh_token_and_connecting_still_takes_gh_s_own() {
+async fn the_machines_line_names_the_profiles_gh_token_and_connecting_still_takes_gh_s_login() {
     let users = [("ada-token", Answer::user(7, "ada", None)), ("bob-token", Answer::user(8, "bob", None))];
     let github = StandIn::start(users.into()).await;
     let dir = tempfile::tempdir().unwrap();
@@ -111,7 +111,7 @@ async fn the_machines_line_names_the_profiles_gh_token_and_connecting_still_take
     assert_eq!(
         (credential.username.as_str(), credential.token.as_str()),
         ("ada", "ada-token"),
-        "reading the line, and checking the logins after, keep what's held gh's own"
+        "reading the line, and checking the logins after, keep what's held gh's login"
     );
 }
 

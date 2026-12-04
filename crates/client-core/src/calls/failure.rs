@@ -9,7 +9,7 @@ pub struct Failure<'a> {
     pub output: &'a str,
 }
 
-/// The client's own rather than the protocol's [`Ended`], so a [`Failure`] stays a copy that borrows only its text.
+/// The client's type rather than the protocol's [`Ended`], so a [`Failure`] stays a copy that borrows only its text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ending {
     Exited(i32),

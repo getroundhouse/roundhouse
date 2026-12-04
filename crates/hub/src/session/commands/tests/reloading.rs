@@ -92,8 +92,8 @@ async fn a_server_is_connected_to_again_only_where_the_run_says_it_has_it_and_cl
         ("one that's turned off", &all, connect, ServerState::Disabled, Err(ErrorCode::Conflict)),
         ("one nothing is known of", &all, connect, ServerState::Unknown, Err(ErrorCode::Conflict)),
         ("one the run doesn't have", &all, "Notion", ServerState::Failed, Err(ErrorCode::NotFound)),
-        ("Roundhouse's own", &all, TOOLS_SERVER, ServerState::Failed, Err(ErrorCode::InvalidRequest)),
-        ("Roundhouse's own, connected", &all, TOOLS_SERVER, ServerState::Connected, Err(ErrorCode::InvalidRequest)),
+        ("Roundhouse's server", &all, TOOLS_SERVER, ServerState::Failed, Err(ErrorCode::InvalidRequest)),
+        ("Roundhouse's server, connected", &all, TOOLS_SERVER, ServerState::Connected, Err(ErrorCode::InvalidRequest)),
         (
             "a run that leaves a connected one",
             &reconnects,

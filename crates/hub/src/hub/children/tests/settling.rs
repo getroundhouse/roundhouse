@@ -43,7 +43,7 @@ async fn watched(link: &WorkerLink, seen: &Mutex<Seen>) -> Vec<String> {
 /// Whenever the hub has a worker watch the workspace's own branches, as it connects to one again or starts one, and
 /// once a worktree has been put back.
 #[tokio::test]
-async fn the_others_are_settled_and_watched_with_the_workspace_s_own() {
+async fn the_others_are_settled_and_watched_with_the_workspace_s_branches() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, link, seen) = workspace(dir.path(), StandIn::default());
     create(&hub, &link, new_branch("try"), "k").await.unwrap();

@@ -51,7 +51,7 @@ pub use step_keys::{SelectStepBack, SelectStepOn, StepBack, StepOn, Steps};
 pub use transcript::{Transcript, TranscriptEvent};
 pub use videos::{Still, VideoPlayer, VideoSource, still};
 
-/// Such as its workspace, whose words the field favours after its own.
+/// Such as its workspace, whose words the field favours after its own hint words.
 type DictationHints = Box<dyn for<'a> Fn(&'a gpui_kit::App) -> client_core::hints::Around<'a>>;
 
 #[cfg(any(test, feature = "testing"))]

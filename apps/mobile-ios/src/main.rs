@@ -6,7 +6,7 @@ fn main() {
     use client_core::this_device::Preferences;
     use mobile::{Assets, DeviceVault, Settings};
 
-    // The app's container. iOS gives every app its own, and backs this directory up.
+    // The app's container. iOS gives every app one, and backs this directory up.
     let data_dir = std::env::var_os("HOME").map_or_default(PathBuf::from).join("Library/Application Support");
     let vault = Arc::new(DeviceVault::new(&data_dir));
     let preferences = Preferences::in_dir(&data_dir, |e| eprintln!("couldn't keep the app's preferences: {e}"));

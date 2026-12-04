@@ -12,7 +12,7 @@ named! {
     ControlSize {
         /// Set in a line of text or a row one line tall, such as a tab or a call's line.
         Small,
-        /// A bar's own, along a pane's edge, or a card's or a page's own action, set apart from its text.
+        /// A bar's controls, along a pane's edge, or a card's or a page's own action, set apart from its text.
         Regular,
         /// On its own, such as a dialog's buttons or the one thing an empty pane says to do.
         Large,

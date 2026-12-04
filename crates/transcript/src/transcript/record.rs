@@ -26,7 +26,7 @@ pub(crate) struct AtWork {
     /// By the hub's clock. `None` until one has.
     pub(crate) turn_started_at_ms: Option<i64>,
     /// In the order it started them, but for what's part of the work of a subagent at work, which that subagent's tab
-    /// shows. Its waits on the pull request are among them, and have no line, since `wait` is the hub's own.
+    /// shows. Its waits on the pull request are among them, and have no line, since `wait` is one of the hub's tools.
     pub(crate) background: Vec<AgentTask>,
     /// As the hub keeps it. The CLI's list of tasks only has a copy, which can still list one that has ended.
     pub(crate) waits: Vec<OpenWait>,
@@ -86,7 +86,7 @@ impl AtWork {
     }
 }
 
-/// The background tasks that are part of `subagent`'s work, or of no subagent's, as the chat's own is.
+/// The background tasks that are part of `subagent`'s work, or of no subagent's, as the chat's tasks are.
 fn part_of(subagent: Option<&SubagentId>, session: &Session) -> Vec<AgentTask> {
     session.background_tasks.iter().filter(|task| task.part_of.as_ref() == subagent).cloned().collect()
 }

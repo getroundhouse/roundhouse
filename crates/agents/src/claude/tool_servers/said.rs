@@ -241,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tool_counts_for_the_one_server_whose_name_its_own_starts_with() {
+    fn a_tool_counts_for_the_one_server_whose_name_starts_its_name() {
         let connected = |names: &[&str]| json!(names.iter().map(|name| server(name, "connected")).collect::<Vec<_>>());
         let counts = |names: &[&str], tools: &[&str]| -> Vec<Option<u32>> {
             reported(&init(&connected(names), tools)).unwrap().into_iter().map(|server| server.tools).collect()

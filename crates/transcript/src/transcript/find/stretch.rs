@@ -62,8 +62,8 @@ pub(super) fn counted_in(
     for event in events {
         log.apply_event(event);
     }
-    // Its own, since what it remembers of where calls are is for the transcript's log, and the agent it names only
-    // says how a turn's card reads, which isn't found.
+    // A new model rather than the transcript's, since what it remembers of where calls are is for the transcript's log,
+    // and the agent it names only says how a turn's card reads, which isn't found.
     let mut m = Model::with(AtWork::default());
     m.subagents = records;
     let rows: BTreeSet<usize> = holding.iter().flat_map(|position| rows_to_count(&log, *position)).collect();

@@ -241,7 +241,7 @@ pub(super) fn can_find(ui: &mut Ui<'_>) -> bool {
 /// Off the Mac, Cmd is the Windows or Super key, which the system keeps, so what only a Mac does has no key there. Find
 /// works in the chat showing, unless the subagent tab is in front, which isn't searched.
 #[gpui_kit::test]
-fn in_the_composer_its_keys_are_its_own_and_the_edit_menu_edits_it(cx: &mut TestAppContext) {
+fn in_the_composer_the_app_s_keys_still_work_and_the_edit_menu_edits_it(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});
     ui.input("say:hello");
     assert!(enabled(&mut ui, "Edit", "Paste") && enabled(&mut ui, "Edit", "Select All"), "with a text box");

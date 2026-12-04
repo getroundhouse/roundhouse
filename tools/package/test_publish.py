@@ -358,7 +358,7 @@ class Publishing(Bucket):
         self.assertEqual((self.bucket / publish.hub_download()).read_bytes(),
                          (self.bucket / hub_name("0.1.2")).read_bytes())
 
-    def test_a_release_after_ones_from_before_hubs_were_published_lists_its_own(self) -> None:
+    def test_a_release_after_ones_from_before_hubs_were_published_lists_its_own_hub_archive(self) -> None:
         with mock.patch.object(publish, "HUBS", set()):
             self.release("0.1.1")
         self.release("0.1.2")

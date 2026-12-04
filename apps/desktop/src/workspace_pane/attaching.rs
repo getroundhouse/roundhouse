@@ -143,7 +143,7 @@ impl WorkspacePane {
         }
     }
 
-    /// The composer's own while it's showing, or else its draft's.
+    /// The composer's files while it's showing, or else its draft's.
     pub(super) fn files_for(&mut self, chat: Option<&SessionId>) -> &mut Attachments {
         match chat {
             Some(chat) if self.active.as_ref() != Some(chat) => {

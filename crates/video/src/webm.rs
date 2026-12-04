@@ -81,7 +81,7 @@ impl<R: Read + Seek> WebmVideo<R> {
         })
     }
 
-    /// In pixels. A frame's own can differ.
+    /// In pixels. A frame's size can differ.
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
     }

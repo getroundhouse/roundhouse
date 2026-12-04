@@ -16,7 +16,7 @@ pub(super) fn as_the_app_does(cx: &mut App) {
     desktop::quit_once_it_closes(|cx| cx.default_global::<Quits>().0 += 1, cx);
 }
 
-/// Only a Mac's dictation tests close a window other than the app's own.
+/// Only a Mac's dictation tests close a window that isn't the app's.
 #[cfg(target_os = "macos")]
 impl Ui<'_> {
     pub(crate) fn quits(&mut self) -> usize {

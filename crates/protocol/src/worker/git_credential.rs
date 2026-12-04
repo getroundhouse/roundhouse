@@ -5,11 +5,11 @@ use crate::model::{GithubToken, GithubUsername};
 
 /// Answered once it's applied, so a process started after the answer has it. Sets apply in the order sent. A running
 /// process picks up each set from its next `git` or `gh`, but one started under
-/// [`MachineOwn`](GithubCredential::MachineOwn) keeps the machine's own until it next starts. *Unconfirmed:* a set
-/// reaching what's running.
+/// [`MachineLogin`](GithubCredential::MachineLogin) keeps the machine's login until it next starts. *Unconfirmed:* a
+/// set reaching what's running.
 ///
 /// A worker whose git is older than 2.31, the first to read `GIT_CONFIG_COUNT`, or that can't write its files, answers
-/// `Unavailable`, and what it starts uses the machine's own.
+/// `Unavailable`, and what it starts uses the machine's login.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GitCredentialSet {
     pub credential: GithubCredential,
@@ -26,8 +26,10 @@ impl Request for GitCredentialSet {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GithubCredential {
-    /// The worker writes nothing that changes what git or `gh` use.
-    MachineOwn,
+    /// The worker writes nothing that changes what git or `gh` use, so they use the machine's login and git config.
+    /// Its wire name is the one hubs and workers already speak.
+    #[serde(rename = "machine_own")]
+    MachineLogin,
     /// Everything the worker starts uses this for github.com.
     Account(GitCredential),
     /// Git's request for a credential fails, saying `reason`.
@@ -75,7 +77,7 @@ mod tests {
             })
         });
         let blocked = ".{0,40}".prop_map(|reason| GithubCredential::Blocked { reason });
-        prop_oneof![Just(GithubCredential::MachineOwn), account, blocked]
+        prop_oneof![Just(GithubCredential::MachineLogin), account, blocked]
     }
 
     fn setting() -> impl Strategy<Value = GitCredentialSet> {

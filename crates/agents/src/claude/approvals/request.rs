@@ -150,7 +150,11 @@ mod tests {
         };
         assert_eq!(command.command, "ls", "and says what call that is");
         let theirs = Call::Mcp { server: "team".into(), tool: "AskUserQuestion".into(), input: json!({}) };
-        assert_eq!(asks("mcp__team__AskUserQuestion", &json!({})), Asks::Call { call: theirs }, "only the CLI's own");
+        assert_eq!(
+            asks("mcp__team__AskUserQuestion", &json!({})),
+            Asks::Call { call: theirs },
+            "only the CLI's tool of that name"
+        );
     }
 
     #[test]

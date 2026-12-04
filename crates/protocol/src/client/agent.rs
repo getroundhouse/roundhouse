@@ -138,9 +138,9 @@ impl Request for SessionCompact {
 /// what the run then says of its servers. Sent again before the run has said anything of them since, it's asked once,
 /// and for one the run says is starting, nothing is asked.
 ///
-/// Refused, changing nothing, with `NotFound` for a server the run hasn't said it has, which Roundhouse's own is, with
-/// `Conflict` for one turned off or unknown, or with no run going, and with `InvalidRequest` for a run that doesn't
-/// claim `ToolServerReload` for one it's connected to, or `ToolServerReconnect` for one it isn't.
+/// Refused, changing nothing, with `NotFound` for a server the run hasn't said it has, which Roundhouse's server is,
+/// with `Conflict` for one turned off or unknown, or with no run going, and with `InvalidRequest` for a run that
+/// doesn't claim `ToolServerReload` for one it's connected to, or `ToolServerReconnect` for one it isn't.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionReloadToolServer {
     pub id: SessionId,

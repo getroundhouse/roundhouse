@@ -60,7 +60,7 @@ fn fetched<'a>(
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum NoPublishedWorker {
-    /// A platform doesn't publish every release, so the hub's own can have one that the target's lacks.
+    /// A platform doesn't publish every release, so the hub's platform can have one that the target's lacks.
     #[error(
         "release {version} published no worker for {target}: {url}, the record of its archive, isn't there. A newer \
          release may have one"

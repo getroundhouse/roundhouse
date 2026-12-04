@@ -32,7 +32,7 @@ pub struct Heard {
 }
 
 impl Heard {
-    /// Its message's method, or its own where it has none.
+    /// Its message's method, or its HTTP method where it has none.
     pub fn asks(&self) -> &str {
         self.message["method"].as_str().unwrap_or(self.method.as_str())
     }

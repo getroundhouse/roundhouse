@@ -47,7 +47,7 @@ impl<'a> GoesWith<'a> {
         }
     }
 
-    /// `None` for the hub's own, which always is.
+    /// `None` for what goes with the hub, which is always there.
     pub(super) fn record(self) -> Option<Record> {
         Some(match self {
             GoesWith::Workspace(id) => Record::Workspace(id.clone()),

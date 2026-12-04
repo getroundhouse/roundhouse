@@ -56,7 +56,7 @@ fn a_workspaces_git_gets_the_default_github_accounts_token_and_a_block_once_its_
 const GIVEN: &str = r#"printf '%s\n%s\n' "$GIT_CONFIG_VALUE_0" "$GH_CONFIG_DIR" > given"#;
 
 /// On the local provider, Roundhouse leaves GitHub to the machine, so the worker gives its processes none of the
-/// default, and their git and `gh` are the machine's own.
+/// default, and their git and `gh` use the machine's login and config.
 #[test]
 fn a_workspaces_git_on_the_local_provider_is_given_nothing_of_the_default() {
     let runtime = tokio::runtime::Runtime::new().unwrap();

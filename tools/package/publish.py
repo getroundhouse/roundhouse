@@ -387,8 +387,8 @@ def floors_of(asset: dict) -> tuple[int, tuple[int, ...]]:
 
 def stepped_to(assets: list[dict]) -> set[tuple[int, ...]]:
     """The version of the newest release of each floor, which an app steps to while it can't take a newer one: with
-    workers as old as its oldest at work, or on a release older than the next one's floor. A hub speaks no worker
-    version older than the one before its own, so those include the last release before each break."""
+    workers as old as its oldest at work, or on a release older than the next one's floor. A hub speaks only its worker
+    version and the one before, so those include the last release before each break."""
     steps: dict[tuple[int, tuple[int, ...]], tuple[int, ...]] = {}
     for asset in assets:
         if asset["Type"] == "Full" and WORKER_VERSIONS in asset:

@@ -7,8 +7,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// `None` when nothing can be kept beside the binary, and the caller makes its own. Every process of the build shares
-/// what's kept, so it's only read.
+/// `None` when nothing can be kept beside the binary, and the caller makes what it asked for. Every process of the
+/// build shares what's kept, so it's only read.
 pub fn kept(what: &str, make: impl FnOnce(&Path) -> io::Result<()>) -> Option<PathBuf> {
     let (dir, binary, build) = this_build()?;
     in_use(&dir, &binary, &build);
@@ -174,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn what_earlier_builds_kept_goes_once_this_build_keeps_its_own() {
+    fn what_earlier_builds_kept_goes_once_this_build_keeps_the_same() {
         let what = "kept-test-earlier";
         let_go_of_ours(what);
         let (dir, binary, _) = this_build().unwrap();
@@ -224,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn a_make_that_fails_keeps_nothing_and_leaves_the_caller_to_make_its_own() {
+    fn a_make_that_fails_keeps_nothing_and_leaves_the_caller_to_make_it() {
         let what = "kept-test-fails";
 
         let found = kept(what, |path| {

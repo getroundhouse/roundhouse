@@ -16,8 +16,8 @@ pub fn own_group(command: &mut Command) {
     sys::own_group(command);
 }
 
-/// `leader` has to have been started as a group leader. A PID that would reach every process, or the system's own, is
-/// left alone. On Windows every signal ends `leader` and everything it started at once.
+/// `leader` has to have been started as a group leader. A PID that would reach every process, or this process's group,
+/// is left alone. On Windows every signal ends `leader` and everything it started at once.
 pub fn signal_group(leader: u32, signal: Signal) {
     sys::signal_group(leader, signal);
 }
@@ -29,7 +29,7 @@ pub fn detach(command: &mut Command) {
     sys::detach(command);
 }
 
-/// The group can outlast its leader. `false` for a PID that would ask of every process, or the system's own.
+/// The group can outlast its leader. `false` for a PID that would ask of every process, or this process's group.
 #[cfg(unix)]
 pub fn group_running(leader: u32) -> bool {
     sys::group_running(leader)

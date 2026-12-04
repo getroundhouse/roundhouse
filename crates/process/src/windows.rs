@@ -127,7 +127,7 @@ pub(crate) fn detach(command: &mut Command) {
 fn job_lets_children_leave() -> bool {
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
     let Ok(size) = u32::try_from(size_of_val(&limits)) else { return false };
-    // SAFETY: a null job is this process's own. The call writes no more than `size` bytes to `limits`, which outlives
+    // SAFETY: a null job is this process's job. The call writes no more than `size` bytes to `limits`, which outlives
     // it, and nothing to the null length.
     let read = unsafe {
         QueryInformationJobObject(

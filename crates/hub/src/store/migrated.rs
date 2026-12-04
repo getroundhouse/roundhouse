@@ -31,7 +31,7 @@ static MIGRATED: LazyLock<Vec<u8>> = LazyLock::new(|| {
 });
 
 /// Writes a migrated database at `path`, unless a database is there already, as when a test opens its store again, or
-/// opens one an older build left. Only this user's, as the hub makes its own.
+/// opens one an older build left. Only this user's, as the hub makes its database.
 pub(crate) fn copy_to(path: &Path) {
     let migrated: &[u8] = &MIGRATED;
     match private_files::file_options().write(true).create_new(true).open(path) {

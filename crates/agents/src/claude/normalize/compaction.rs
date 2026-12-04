@@ -184,7 +184,7 @@ mod tests {
         let subagents = parsed(&mut a_subagents, &summary(Some("toolu-1")));
 
         assert!(!compacted(&parsed(&mut late, &summary(None))), "a line came between");
-        assert!(!compacted(&subagents), "a subagent's line is its own");
+        assert!(!compacted(&subagents), "a subagent's summary isn't the agent's");
         assert!(compacted(&parsed(&mut a_subagents, &summary(None))), "and the agent's next line is still the summary");
     }
 

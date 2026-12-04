@@ -21,14 +21,14 @@ fn connecting_disconnecting_and_choosing_each_move_their_records_revision() {
 
     let connected = store.connect_github_login(&connecting(&id, &user, &file)).unwrap();
     let cleared = store.clear_github_login(&id).unwrap().unwrap();
-    let machines_own = store.set_github_default(None).unwrap();
+    let machines_login = store.set_github_default(None).unwrap();
 
     assert_eq!(connected.account.user.id, GithubUserId::new(7));
     let made_default = connected.settings.unwrap();
     assert!(made_default.rev > at_first, "{} isn't past {at_first}", made_default.rev);
     assert!(cleared.rev > connected.account.rev, "{} isn't past {}", cleared.rev, connected.account.rev);
-    assert!(machines_own.rev > made_default.rev, "{} isn't past {}", machines_own.rev, made_default.rev);
-    assert_eq!(store.list_records().unwrap().rev, machines_own.rev, "the list is as new as the last change");
+    assert!(machines_login.rev > made_default.rev, "{} isn't past {}", machines_login.rev, made_default.rev);
+    assert_eq!(store.list_records().unwrap().rev, machines_login.rev, "the list is as new as the last change");
 }
 
 #[test]

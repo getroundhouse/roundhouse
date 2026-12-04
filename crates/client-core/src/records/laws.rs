@@ -238,7 +238,7 @@ fn every_kind_of_record_keeps_its_newest_copy_as_a_session_does() {
 
         assert_eq!(shown(&held, &key), Some(copy(2, 5)), "{name}");
         if let Some(other) = &other {
-            assert_eq!(shown(&held, &other.key()), Some(other.clone()), "another of {name} is its own");
+            assert_eq!(shown(&held, &other.key()), Some(other.clone()), "another of {name} keeps its own copy");
         }
         held.apply_list(listed(with_other(copy(1, 2)), 4));
         assert_eq!(shown(&held, &key), Some(copy(2, 5)), "{name}, after a list from before the change");

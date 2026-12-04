@@ -85,7 +85,7 @@ fn the_dialog_tells_what_was_made_elsewhere_by_its_own_copy() {
     assert!(drafts.from_elsewhere(&KeptDraft::new_workspace(&told(7, "fix the login"))));
     assert!(
         drafts.from_elsewhere(&KeptDraft::composer(&super::told("a", 5, "typed elsewhere"))),
-        "a chat's draft has its own"
+        "a chat's draft has its own copy"
     );
     drafts.took(KeptDraft::new_workspace(&told(7, "fix the login")));
     assert!(!drafts.from_elsewhere(&KeptDraft::new_workspace(&told(7, "fix the login"))), "once it's taken");

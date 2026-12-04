@@ -167,7 +167,7 @@ fn applied(old: &str, file: &FilePatch) -> String {
     new.join("\n")
 }
 
-/// `similar`'s own can count a hunk's lines wrong, so this counts them as it writes them.
+/// `similar`'s unified diff can count a hunk's lines wrong, so this counts them as it writes them.
 fn unified(old: &str, new: &str, context: usize) -> String {
     let diff = similar::TextDiff::from_lines(old, new);
     let mut patch = String::from("--- a/f.txt\n+++ b/f.txt\n");

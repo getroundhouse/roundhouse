@@ -34,8 +34,8 @@ impl Worker {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
         std::fs::create_dir_all(&home).unwrap();
-        let machines_own = "!f() { echo username=machine; echo password=machine-token; }; f";
-        std::fs::write(home.join(".gitconfig"), format!("[credential]\n\thelper = \"{machines_own}\"\n")).unwrap();
+        let machines_helper = "!f() { echo username=machine; echo password=machine-token; }; f";
+        std::fs::write(home.join(".gitconfig"), format!("[credential]\n\thelper = \"{machines_helper}\"\n")).unwrap();
         let work = dir.path().join("work");
         std::fs::create_dir_all(work.join(".conductor")).unwrap();
         std::fs::write(work.join(".conductor/settings.toml"), "[scripts]\nsetup = \"sh asks-git.sh\"\n").unwrap();
@@ -145,7 +145,7 @@ fn blocked(reason: &str) -> GithubCredential {
 
 /// Its username, whatever the remote names, and none of the machine's helpers, which git would otherwise ask.
 #[test]
-fn git_in_what_the_worker_starts_gets_the_account_rather_than_the_machines_own() {
+fn git_in_what_the_worker_starts_gets_the_account_rather_than_the_machines_login() {
     let (filled, _, url) = Worker::start().git_after(vec![account("ada", "made-up")]);
 
     assert!(filled.contains("username=ada\npassword=made-up\n"), "{filled}");
@@ -153,8 +153,8 @@ fn git_in_what_the_worker_starts_gets_the_account_rather_than_the_machines_own()
 }
 
 #[test]
-fn git_in_what_the_worker_starts_under_the_machines_own_gets_the_machines_own() {
-    let (filled, _, url) = Worker::start().git_after(vec![account("ada", "made-up"), GithubCredential::MachineOwn]);
+fn git_in_what_the_worker_starts_under_the_machines_login_gets_the_machines_login() {
+    let (filled, _, url) = Worker::start().git_after(vec![account("ada", "made-up"), GithubCredential::MachineLogin]);
 
     assert!(filled.contains("username=machine\npassword=machine-token\n"), "{filled}");
     assert_eq!(url, "git@github.com:ada/repo.git\n");

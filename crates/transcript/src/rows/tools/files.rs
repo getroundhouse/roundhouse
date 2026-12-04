@@ -213,8 +213,8 @@ impl Render for DiffPreview {
             .occlude()
             .typeset_code(cx)
             // It has nothing to hand the wheel on to, so GPUI scrolls it, holding a gesture to the way it started until
-            // it turns far enough. That's GPUI's own, which the kit's `lock_scroll_axis` calls, since the kit gives that
-            // only to an element that isn't also marked for tests, as a region is.
+            // it turns far enough. That's GPUI's `restrict_scroll_to_axis`, which the kit's `lock_scroll_axis` calls,
+            // since the kit gives that only to an element that isn't also marked for tests, as a region is.
             .overflow_scroll()
             .restrict_scroll_to_axis();
         holding_wide(preview, lines)

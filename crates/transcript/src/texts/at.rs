@@ -56,8 +56,8 @@ impl Of {
 /// Ordered as declared, so `Only` is the first place in a block, which [`TextAt::first_of`] counts on.
 ///
 /// What a call nests is placed by the order it's drawn in, since that work can nest another subagent's, whose events
-/// fall between its own in the log. A text is kept by what it's known by, so its place only orders it and says it's
-/// shown.
+/// fall between that work's events in the log. A text is kept by what it's known by, so its place only orders it and
+/// says it's shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Among {
     Only,

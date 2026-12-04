@@ -190,7 +190,7 @@ impl WorkspacePane {
         if self.active.as_ref() == Some(id) {
             let (chat, text) = (id.clone(), draft.text);
             self.with_window(cx, move |t, window, cx| {
-                // Another chat may be showing by now, and it has its own. Setting the same text would still move the
+                // Another chat may be showing by now, with its draft. Setting the same text would still move the
                 // cursor to the end and forget what undo had.
                 if t.active.as_ref() != Some(&chat) || *t.composer.read(cx).text() == text {
                     return;

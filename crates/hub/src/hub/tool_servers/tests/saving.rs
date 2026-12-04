@@ -72,7 +72,7 @@ async fn a_server_is_saved_once_it_lists_its_tools_and_one_that_doesnt_only_anyw
     assert_eq!((stand_in.asked().len(), kept(dir.path())["key"].as_str()), (asked, Some("second")));
 }
 
-/// Nothing else lets go of one: not another ID, nor the server's own, which every client knows.
+/// Nothing else lets go of one: not another ID, nor the server's ID, which every client knows.
 #[tokio::test]
 async fn a_save_is_let_go_of_by_its_own_id_or_as_its_connection_closes_and_its_place_is_free_at_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -89,8 +89,8 @@ async fn a_save_is_let_go_of_by_its_own_id_or_as_its_connection_closes_and_its_p
     let (connection_goes, cancelled) = (saves.pop().unwrap(), saves.pop().unwrap());
 
     let again = save(&hub, "s0", ToolServerToCheck::Unknown, SaveWhen::Listed).err().map(|e| e.code);
-    for not_its_own in ["docs", "s9"] {
-        hub.tool_server_save_cancel(&not_its_own.into());
+    for not_its_id in ["docs", "s9"] {
+        hub.tool_server_save_cancel(&not_its_id.into());
     }
     let over = hub.tool_server_check(check()).await.unwrap_err();
     hub.tool_server_save_cancel(&"s2".into());

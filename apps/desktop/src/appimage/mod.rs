@@ -1,6 +1,6 @@
 //! An `AppImage`'s runtime holds its mount up through descriptors left open across `exec`, and sets variables and
 //! `PATH`. The app keeps these out of what it starts but Velopack's updater, since its hub outlives it. Which
-//! descriptors a process passes on is the process's own, so what this module finds is kept for the process, not handed
+//! descriptors a process passes on is process-wide, so what this module finds is kept for the process, not handed
 //! around. *Unconfirmed.*
 
 mod mount;

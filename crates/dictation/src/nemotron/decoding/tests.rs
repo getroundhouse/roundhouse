@@ -9,7 +9,7 @@ use crate::nemotron::transducer::{BLANK, ENCODED};
 use crate::nemotron::vocab::Vocabulary;
 use crate::nemotron::windows::Steps;
 
-/// What an encoder made out of a window at `first`, each step's values all the step's own.
+/// What an encoder made out of a window at `first`, with every value of a step set to that step's number in `steps`.
 fn encoded(steps: &[f32], first: Steps) -> Encoded {
     let values = (0..ENCODED).flat_map(|_| steps.iter().copied()).collect();
     let encoder = Tensor { values, shape: vec![1, ENCODED, steps.len()] };

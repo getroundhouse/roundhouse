@@ -1,4 +1,4 @@
-//! Written before the provider is asked, so the hub knows which instances are its own and can finish what a crash cut
+//! Written before the provider is asked, so the hub knows which instances it made and can finish what a crash cut
 //! short.
 
 #[cfg(test)]

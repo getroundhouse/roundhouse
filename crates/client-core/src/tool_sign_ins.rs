@@ -172,17 +172,17 @@ mod tests {
     }
 
     #[test]
-    fn a_sign_in_the_hub_no_longer_has_is_started_again_and_any_other_refusal_is_the_hubs_own() {
+    fn a_sign_in_the_hub_no_longer_has_is_started_again_and_any_other_refusal_is_the_hubs_message() {
         let refused = |code| ClientError::Api(ApiError::new(code, "the sign-in was refused"));
-        let hubs_own = "Couldn't sign in: the sign-in was refused";
+        let hubs_message = "Couldn't sign in: the sign-in was refused";
 
         assert_eq!(
             couldnt_finish(&refused(ErrorCode::NotFound)),
             "The hub no longer has this sign-in. Start it again."
         );
-        assert_eq!(couldnt_finish(&refused(ErrorCode::InvalidRequest)), hubs_own);
+        assert_eq!(couldnt_finish(&refused(ErrorCode::InvalidRequest)), hubs_message);
         assert_eq!(couldnt_start(&refused(ErrorCode::NotFound)), "The hub no longer has this MCP server.");
-        assert_eq!(couldnt_start(&refused(ErrorCode::Unavailable)), hubs_own);
+        assert_eq!(couldnt_start(&refused(ErrorCode::Unavailable)), hubs_message);
         assert_eq!(couldnt_start(&ClientError::Disconnected), "Couldn't sign in: the connection to the hub was lost");
     }
 }

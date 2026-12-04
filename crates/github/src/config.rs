@@ -36,7 +36,8 @@ impl GithubConfig {
         Self::of(GITHUB_API.to_string(), GITHUB_LOGIN.to_string(), GITHUB_GIT.to_string())
     }
 
-    /// Everything at the value of `ENV_TEST_GITHUB_API`, such as a stand-in's address, and otherwise GitHub's own.
+    /// Everything at the value of `ENV_TEST_GITHUB_API`, such as a stand-in's address, and otherwise GitHub's
+    /// addresses.
     #[cfg(any(test, feature = "testing"))]
     pub fn from_env(var: impl Fn(&str) -> Option<String>) -> Self {
         match var(protocol::testing::ENV_TEST_GITHUB_API) {

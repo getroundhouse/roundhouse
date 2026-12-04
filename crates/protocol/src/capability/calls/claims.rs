@@ -15,6 +15,7 @@ area! { "a call";
     Diagnostics => diagnostics: Claimed,
     ExitCodes => exit_codes: Claimed,
     Terminals => terminals: Claimed,
-    /// The person can run a command in the agent's conversation, without a turn, which the agent sees as its own.
+    /// The person can run a command in the agent's conversation, without a turn, which the agent sees as its own
+    /// command.
     PersonCommands => person_commands: Claimed,
 }

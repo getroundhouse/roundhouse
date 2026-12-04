@@ -89,7 +89,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_workspaces_folder_and_brilliants_own_are_not_the_designs() {
+    fn a_workspaces_folder_and_brilliants_folder_are_not_the_designs() {
         let folder_of_the_design = tempfile::tempdir().unwrap();
         let design = folder_of_the_design.path();
         for folder in ["Screens/Chats", "@ a-workspace", ".brilliant"] {

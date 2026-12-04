@@ -84,7 +84,7 @@ impl Timers {
         check_github_logins_every: Duration::from_secs(60),
         // As its GitHub logins are, for the same reason.
         check_tool_sign_ins_every: Duration::from_secs(60),
-        // As often as the app looks for its own.
+        // As often as the app looks for its updates.
         look_for_updates_every: Duration::from_mins(10),
     };
 }

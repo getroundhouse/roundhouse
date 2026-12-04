@@ -46,7 +46,7 @@ mod tests {
     #[test]
     fn only_a_kind_other_than_the_default_is_shown() {
         assert_eq!(shown_kind(Some("Explore")), Some("Explore"));
-        assert_eq!(shown_kind(Some("code-reviewer")), Some("code-reviewer"), "a project's own");
+        assert_eq!(shown_kind(Some("code-reviewer")), Some("code-reviewer"), "a project's agent");
         assert_eq!(shown_kind(Some("general-purpose")), None);
         assert_eq!(shown_kind(None), None);
     }

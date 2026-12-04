@@ -43,7 +43,7 @@ fn a_failed_request_says_what_kind_of_failure_it_was_in_the_clis_words_and_when_
 }
 
 #[test]
-fn a_subagents_failed_request_is_its_own() {
+fn a_subagents_failed_request_names_the_subagent() {
     let mut line = limit_reached();
     line["parent_tool_use_id"] = json!("call-1");
 

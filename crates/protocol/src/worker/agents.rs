@@ -17,7 +17,7 @@ pub struct AgentSpec {
     #[serde(flatten)]
     pub start: Start,
     pub settings: Settings,
-    /// Along with the worker's own.
+    /// Along with the worker's environment.
     pub env: Vec<(String, String)>,
     /// The hub keeps one per session, so every launch has the same. `None` from an older hub when the worker didn't
     /// serve the tools.

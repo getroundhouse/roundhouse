@@ -47,8 +47,8 @@ impl MachineEnvironment {
                     shell = login.shell,
                     has_its_path = path.is_some(),
                     why = %why,
-                    "Couldn't read the environment the profile gives, so what the hub starts has the hub's own, and \
-                     the login shell's PATH if it said it"
+                    "Couldn't read the environment the profile gives, so what the hub starts has the hub's \
+                     environment, and the login shell's PATH if it said it"
                 );
                 path.map(|path| ("PATH".to_string(), path)).into_iter().collect()
             }

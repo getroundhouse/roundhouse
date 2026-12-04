@@ -54,7 +54,7 @@ fn what_a_subagent_has_in_the_background_shows_in_its_tab_until_it_ends_and_then
     ui.wait("the subagent's line, in its tab", |ui| ui.shows_label(&words("theirs"), "Run python3 - <<'EOF'"));
     assert!(!ui.has(line("own")) && !ui.has(line(AGENT)), "and the agent's aren't in the tab");
 
-    // The chat's record alone, as it can come before the subagent's own that says it ended.
+    // The chat's record alone, as it can come before the subagent's record that says it ended.
     let left = AgentTask { part_of: None, ..theirs };
     let background_tasks = before.background_tasks.iter().filter(|task| task.part_of.is_none()).cloned();
     let background_tasks = background_tasks.chain([left]).collect();

@@ -23,5 +23,5 @@ This replaces [github-identity-held-by-hub.md](github-identity-held-by-hub.md), 
 ## What it costs
 
 - **On this Mac, the hub can't say whether agents' pushes will be taken,** since it isn't who pushes there. A push that fails says why itself.
-- **The hub's identity and the person's own can disagree,** such as an app's bot for the hub and the person's own `gh`. Settings shows both, and leaves it to the person.
+- **The hub's identity and the person's identity can disagree,** such as an app's bot for the hub and the person's own `gh`. Settings shows both, and leaves it to the person.
 - **A provider that doesn't set up GitHub on a machine with nothing on it** gives agents no way to push or use `gh`.

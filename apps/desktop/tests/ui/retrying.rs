@@ -91,7 +91,7 @@ fn failures_in_a_row_are_one_card_as_each_arrives(cx: &mut TestAppContext) {
         answered.open();
 
         // The log is followed apart from the frame, and the list has a row past the log's for the chat's end, so it has
-        // one past the failure's own only once the transcript has taken the failure in, and marked what it changes.
+        // one past the failure's row only once the transcript has taken the failure in, and marked what it changes.
         let taken = |ui: &Ui| {
             let row = newest(ui, failed);
             ui.cx.read_entity(&transcript, |t, _| t.list().row_count() > row + 1)

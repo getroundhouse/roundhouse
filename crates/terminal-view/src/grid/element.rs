@@ -79,7 +79,8 @@ impl Element for Grid {
         // One layer for the grid, so GPUI orders it once rather than searching what each box and glyph is over. Within
         // a layer, boxes are drawn before glyphs, so a background or the cursor is always under the text.
         window.paint_layer(|window| {
-            // The terminal's own, which a program can change, or swap with the text's, once there's a terminal's frame.
+            // The terminal's background, which a program can change, or swap with the text's colour, once there's a
+            // terminal's frame.
             let background = self.frame.as_ref().map_or(self.background, |frame| frame.background);
             window.paint_quad(fill(bounds, color::to_hsla(background)));
             let Some(frame) = self.frame.clone() else { return };

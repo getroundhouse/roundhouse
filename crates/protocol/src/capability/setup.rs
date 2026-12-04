@@ -14,7 +14,7 @@ area! { "the agent's setup";
     /// The instruction files the agent loaded are reported as it starts, and again as it loads more.
     InstructionFiles => instruction_files: Claimed,
     /// The agent's tool servers are reported whole whenever it says one changed, and the hub keeps the newest as an
-    /// observation, the run's alone. The worker's own is left out, since it's part of Roundhouse.
+    /// observation, the run's alone. The worker's tool server is left out, since it's part of Roundhouse.
     ToolServers => tool_servers: Claimed,
     /// A tool server the agent isn't connected to can be connected to again as the agent runs. It's reported as
     /// starting, and then as what it comes to. One it's connected to is left as it is.

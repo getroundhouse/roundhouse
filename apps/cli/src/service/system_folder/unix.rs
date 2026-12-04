@@ -252,18 +252,18 @@ mod tests {
     }
 
     #[test]
-    fn a_program_of_someone_s_own_by_the_command_s_name_is_refused_and_a_link_is_replaced() {
+    fn someone_else_s_program_by_the_command_s_name_is_refused_and_a_link_is_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let system = system_in(dir.path());
         let (daemon, cli) = unpacked(Shipped::Program, dir.path(), "first");
         std::fs::create_dir_all(system.command.parent().unwrap()).unwrap();
-        std::fs::write(&system.command, "someone's own").unwrap();
+        std::fs::write(&system.command, "someone's program").unwrap();
 
         let refused = system.stage(&build(7), &daemon, &cli).err().unwrap().to_string();
 
         assert!(refused.contains("isn't a link, so it isn't replaced"), "{refused}");
         assert!(!system.builds.exists(), "nothing was copied");
-        assert_eq!(std::fs::read_to_string(&system.command).unwrap(), "someone's own");
+        assert_eq!(std::fs::read_to_string(&system.command).unwrap(), "someone's program");
         std::fs::remove_file(&system.command).unwrap();
         std::os::unix::fs::symlink(&cli, &system.command).unwrap();
         system.publish(&system.stage(&build(7), &daemon, &cli).unwrap()).unwrap();

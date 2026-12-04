@@ -21,7 +21,7 @@ use crate::worker_link::WorkerLink;
 struct Launch {
     cwd: String,
     env: Vec<(String, String)>,
-    /// The login [`Hub::launching`] chose, or `None` to run it under its machine's own.
+    /// The login [`Hub::launching`] chose, or `None` to run it under its machine's login.
     login: Option<Handed>,
     /// If it's on github.com.
     repository: Option<GithubRepositoryName>,
@@ -165,7 +165,7 @@ impl LiveSession {
         // As of now, so one signed in to or edited while the agent starts is looked at once it has.
         let has = link.tool_servers().borrow().clone();
         self.state.lock().agent = Some(starting);
-        self.run_keeps_its_own(hub, asked).await;
+        self.run_keeps_its_tool_servers(hub, asked).await;
         let launched = self.launch(link, spec).await;
         let AgentStarted { pid, run, already_running, capabilities } = launched.inspect_err(|_| {
             let mut state = self.state.lock();
@@ -347,7 +347,8 @@ impl LiveSession {
         }
     }
 
-    /// Compared by version, as a hub compares a worker's with its own, so every build that isn't stamped is one.
+    /// Compared by version, as a hub compares a worker's version with the hub's, so every build that isn't stamped is
+    /// one.
     async fn previous_build(&self, hub: &Hub, build: Option<&str>) -> Option<String> {
         let (build, id) = (build?, self.id.clone());
         match hub.blocking(move |store| store.last_agent_build(&id)).await {

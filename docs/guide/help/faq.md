@@ -50,6 +50,6 @@ Your repository's settings, scripts and variables work unchanged. See [Coming fr
 
 A roundhouse is the round building where a railway services its locomotives, each in its own stall around one turntable. The mark beside every workspace is one seen from above. Roundhouse is a working name.
 
-## Can I change it, or build my own?
+## Can I change it, or build it myself?
 
 Yes. Every line is [on GitHub](https://github.com/getroundhouse/roundhouse), and its [README](../../../README.md#working-on-roundhouse) says how to build it.

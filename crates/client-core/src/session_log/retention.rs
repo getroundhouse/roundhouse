@@ -70,7 +70,7 @@ fn sparse(range: Range<u64>) -> Vec<SessionEvent> {
 #[test]
 fn sparse_history_stays_loaded_across_the_viewport_and_releases_when_scrolled_away() {
     let mut log = SessionLog::new(Place::new(20_000));
-    // A subagent's events come between the agent's own, so each place's `seq` is further along.
+    // A subagent's events come between the agent's, so each place's `seq` is further along.
     let served = |range| {
         let mut events = sparse(range);
         for event in &mut events {

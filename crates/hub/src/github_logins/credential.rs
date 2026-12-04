@@ -144,9 +144,10 @@ impl GithubLogins {
         }
     }
 
-    /// Never the machine's own in place of a block. So is a default the hub can't read, and an installation whose app's
-    /// record it can't read. *Unconfirmed:* blocking for what the hub can't read. A default whose username the hub
-    /// doesn't know yet is [`DefaultCredential::Unnamed`] until the hub has asked GitHub, which it does as it starts.
+    /// Never the machine's login in place of a block. So is a default the hub can't read, and an installation whose
+    /// app's record it can't read. *Unconfirmed:* blocking for what the hub can't read. A default whose username the
+    /// hub doesn't know yet is [`DefaultCredential::Unnamed`] until the hub has asked GitHub, which it does as it
+    /// starts.
     fn worked_out(&self, files: &Locked<'_, GithubLogin>, now_ms: i64) -> DefaultCredential {
         let unread = |e: &dyn std::fmt::Display| {
             reason(

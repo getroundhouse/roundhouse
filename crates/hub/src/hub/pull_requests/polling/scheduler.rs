@@ -72,7 +72,7 @@ impl Hub {
         theirs.by_ref().flatten().map(|waited| waited.selection.numbers().len()).sum()
     }
 
-    /// Starts the reads of workspaces' own pull requests that are due, but not for a token whose read is under way, or
+    /// Starts the reads of workspaces' pull requests that are due, but not for a token whose read is under way, or
     /// whose limit is down to the part kept for everything else. A read held back is told as its end, so what's worked
     /// out of it isn't said to be current.
     async fn start_due_own_reads(self: &Arc<Self>) {
@@ -135,7 +135,8 @@ impl Hub {
         }
     }
 
-    /// Records what each read found, but for one whose read someone asked for has begun since, which records its own.
+    /// Records what each read found, but for one whose read someone asked for has begun since, which records what it
+    /// found.
     async fn read_own_in_turn(self: &Arc<Self>, reads_as: &ReadsAs, workspaces: Vec<Workspace>, listed_at: Instant) {
         let token = self.asking(workspaces.clone()).await.first_asked().map(|_| self.token_of(reads_as));
         let reading = self.turns_of(workspaces, listed_at).await;

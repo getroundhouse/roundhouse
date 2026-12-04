@@ -1,7 +1,7 @@
 //! Finds a workspace's pull requests by the branch on GitHub its worktree pushes to, since local branch names repeat
 //! across machines. Each branch is asked after twice in one query: by the branch itself, which gives its own pull
 //! requests whatever they merge into, and by its name, for once GitHub has deleted it. By name also finds other forks'
-//! branches of the same name, which can crowd out its own.
+//! branches of the same name, which can crowd out its pull requests.
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{BranchName, CommitId, GithubRepositoryName, GithubToken, PrState, PullRequestNumber};

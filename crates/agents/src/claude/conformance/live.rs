@@ -108,7 +108,7 @@ async fn prepare(
 
 const SCRATCH: &str = "/scratch";
 
-/// Outside every checkout, so the CLI finds no repository's instructions or settings but its own.
+/// Outside every checkout, so the CLI finds no repository's instructions or settings but the scratch project's.
 struct Scratch {
     dir: tempfile::TempDir,
 }

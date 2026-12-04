@@ -119,7 +119,7 @@ fn a_failed_request_that_repeats_the_one_before_keeps_the_form_its_stored_in() {
 }
 
 #[test]
-fn a_notice_from_before_notices_were_a_subagents_is_the_agents_own() {
+fn a_notice_from_before_notices_were_a_subagents_is_the_agents_notice() {
     let before = r#"{"type":"notice","level":"info","message":"Set model to `opus`"}"#;
 
     let notice: EventBody = serde_json::from_str(before).unwrap();

@@ -119,10 +119,10 @@ fn a_row_on_the_screen_reads_the_same_from_either_end() {
     assert!(styled, "no row had the colours written");
 }
 
-/// `DEFAULT_PALETTE` is Ghostty's own, so a client, which has no Ghostty, draws a colour of the palette the program
-/// didn't change as the worker's does.
+/// `DEFAULT_PALETTE` is Ghostty's default palette, so a client, which has no Ghostty, draws a colour of the palette the
+/// program didn't change as the worker's does.
 #[test]
-fn the_palette_a_picture_leaves_out_is_ghosttys_own() {
+fn the_palette_a_picture_leaves_out_is_ghosttys_default() {
     let mirror = Mirror::new(SIZE).unwrap();
     let ghosttys = mirror.terminal.default_color_palette().unwrap();
     let ghosttys: Vec<[u8; 3]> = ghosttys.0.iter().map(|color| [color.r, color.g, color.b]).collect();

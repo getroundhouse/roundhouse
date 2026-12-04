@@ -48,7 +48,7 @@ impl fmt::Display for CopyPath {
     }
 }
 
-/// Sorted, without a git repository's own. A link to a folder is listed as a link.
+/// Sorted, without the `.git` folder at the top. A link to a folder is listed as a link.
 pub(crate) fn files_under(dir: &Path) -> Result<Vec<CopyPath>, Error> {
     let mut found = Vec::new();
     add_files(dir, dir, &mut found)?;

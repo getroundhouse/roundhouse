@@ -212,7 +212,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hub_s_update_shows_after_the_app_s_own_and_says_when_it_s_updating() {
+    fn a_hub_s_update_shows_after_the_app_s_update_and_says_when_it_s_updating() {
         let under_way = Some(UpdateAttempt::UnderWay { to: "ghi".to_string() });
 
         assert_eq!(

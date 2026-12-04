@@ -16,7 +16,7 @@ pub(crate) const ARCHIVE: &str = "Roundhouse-0.1.7-linux-arm64-hub.tar.gz";
 const SHA256: &str = "89ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01234567";
 
 /// A release that published its hub for Linux on ARM64, and for no other machine: the record beside the archive, as
-/// `tools/package/publish.py` writes one, and each of `signatures` in turn, or its key's own.
+/// `tools/package/publish.py` writes one, and each of `signatures` in turn, or its key's signature.
 fn release(signatures: Option<Vec<Vec<u8>>>) -> (Server, ReleasedHubs) {
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();

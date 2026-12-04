@@ -70,7 +70,7 @@ impl LiveSession {
                 "Asking an agent to connect to a tool server that's been signed in to or edited"
             );
             if let Err(e) = self.connect_again(&link, run, &server).await {
-                // Not its message, which can be the CLI's own, and quote the person's settings.
+                // Not its message, which can come from the CLI and quote the person's settings.
                 warn!(
                     name: "session.tool_server_not_reconnected",
                     session_id = %self.id,
@@ -125,7 +125,7 @@ impl LiveSession {
                 ?delivery,
                 "An agent wasn't given the hub's MCP servers"
             ),
-            // Not its message, which can be the CLI's own, and quote the person's settings.
+            // Not its message, which can come from the CLI and quote the person's settings.
             Err(e) => warn!(
                 name: "session.tool_servers_refused",
                 session_id = %self.id,

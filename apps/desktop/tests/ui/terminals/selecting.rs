@@ -1,4 +1,4 @@
-//! What's selected and copied is the app's own, from client-core's copy of what the terminal shows, so these open on a
+//! The app selects and copies itself, from client-core's copy of what the terminal shows, so these open on a
 //! fake hub's terminal, whose screen never changes.
 
 use client_core::fake_hub::World;

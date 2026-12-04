@@ -174,8 +174,8 @@ fn counts(area: &Area) -> (usize, usize) {
     })
 }
 
-/// `html` with its *Unconfirmed* and *Not built* marks styled. It isn't escaped again, since the HTML is the spec's
-/// own.
+/// `html` with its *Unconfirmed* and *Not built* marks styled. It isn't escaped again, since it's made from the
+/// spec.
 pub(crate) fn marked(html: &str) -> PreEscaped<String> {
     let marked = html
         .replace(UNCONFIRMED, "<em class=\"mark unconfirmed\">Unconfirmed")

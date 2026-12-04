@@ -88,7 +88,7 @@ mod tests {
         let second = lines.join(&"s".into());
         let elsewhere = lines.join(&"t".into());
 
-        assert!(is_turn(&first) && is_turn(&elsewhere), "another chat's line is its own");
+        assert!(is_turn(&first) && is_turn(&elsewhere), "another chat's line waits only for that chat's");
         assert!(!is_turn(&second));
         drop(first);
         assert!(is_turn(&second));

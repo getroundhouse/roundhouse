@@ -74,7 +74,7 @@ fn a_branch_pushed_to_github_is_asked_after_in_the_repository_its_work_merges_in
     assert_eq!(
         unsaid,
         Wanted::Heads { on: BranchName::from("birch"), ask: heads("example/project") },
-        "as the repository's own"
+        "as the linked repository"
     );
     let as_renamed = heads_in("example/renamed", "example/renamed");
     assert_eq!(after_a_rename, Wanted::Heads { on: BranchName::from("birch"), ask: as_renamed }, "by its name now");

@@ -65,7 +65,7 @@ async fn a_branch_thats_there_has_its_own_pull_requests_and_one_thats_gone_those
     let [own, forked, gone, fork_gone, missing, kept] = <[_; 6]>::try_from(read.answers).unwrap();
     let numbers = |found: &[super::super::heads::Headed]| found.iter().map(|pr| pr.number.get()).collect::<Vec<_>>();
     let (own, forked) = (own.unwrap(), forked.unwrap());
-    assert_eq!(numbers(&own), [7], "its own, and no fork's");
+    assert_eq!(numbers(&own), [7], "its pull request, and no fork's");
     assert_eq!((own[0].state, own[0].head.clone()), (PrState::Merged, CommitId::from("head-7")));
     assert_eq!(own[0].url, "https://github.com/example/project/pull/7");
     assert_eq!(numbers(&forked), [8]);

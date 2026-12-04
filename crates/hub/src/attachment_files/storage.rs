@@ -20,7 +20,7 @@ pub(crate) enum FileFor {
 
 pub(crate) struct AttachmentFiles {
     pub(super) dir: PathBuf,
-    /// Makes each write's partial file its own, so two writes of the same attachment can't mix.
+    /// Numbers each write's partial file, so two writes of the same attachment can't mix.
     pub(super) writes: AtomicU64,
 }
 

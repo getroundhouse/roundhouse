@@ -100,7 +100,7 @@ async fn what_git_cant_make_there_is_refused_and_nothing_is_left_behind() {
     }
     let left = std::fs::read_dir(children(&made.root).join("alder")).map_or(0, Iterator::count);
     assert_eq!(left, 0, "no worktree was made");
-    assert!(!beside.exists(), "nor one beside the workspace's own");
+    assert!(!beside.exists(), "nor one beside the workspace's worktree");
     assert!(run(&made.repo, &["branch", "--list", "alder/fresh"]).is_empty(), "nor a branch");
     let added = add(&made, "alder/fresh", new("alder/fresh", "HEAD")).await.unwrap();
     let again = add(&made, "alder/fresh", new("alder/other", "HEAD")).await;

@@ -11,7 +11,7 @@ use crate::{AgentError, AgentOptions, BinaryLookup};
 
 /// A CLI that inherits these takes itself for part of the Claude session that set them. So a program that starts the
 /// CLI, and can be started inside a session, removes them in its `main` before it starts a thread, as the daemon and
-/// the conformance example do. Login settings such as `ANTHROPIC_API_KEY` are the user's own, so they pass through.
+/// the conformance example do. Login settings such as `ANTHROPIC_API_KEY` come from the user, so they pass through.
 pub const PARENT_SESSION_ENV: &[&str] = &[
     "CLAUDECODE",
     "CLAUDE_AGENT_SDK_VERSION",

@@ -69,7 +69,7 @@ mod tests {
         assert!(Rc::ptr_eq(&first, &again), "the same lines get what was kept");
         assert_eq!(marked_on_added(&first), ["2"]);
         let other = marked(&Rc::new(vec![from_text("let a = 1;", "let b = 1;")]));
-        assert_eq!(marked_on_added(&other), ["b"], "other lines get their own");
+        assert_eq!(marked_on_added(&other), ["b"], "other lines get their own marks");
     }
 
     #[test]

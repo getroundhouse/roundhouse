@@ -7,7 +7,7 @@ use crate::registering::client_metadata;
 use crate::{CLIENT_DOCUMENT, RedirectUri};
 
 /// The site publishes what's in `site/` at the address it's at there. An authorization server refuses a sign-in whose
-/// redirect the document doesn't list, or whose client's address isn't the document's own.
+/// redirect the document doesn't list, or whose client's address isn't the document's address.
 #[test]
 fn the_client_document_the_site_publishes_is_roundhouses_and_lists_each_redirect_a_client_listens_at() {
     let path = CLIENT_DOCUMENT.strip_prefix("https://getroundhouse.dev/").unwrap();

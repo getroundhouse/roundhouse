@@ -308,7 +308,7 @@ impl HintCollector {
     }
 }
 
-/// The workspace's own, such as its branch's words or a file's, which a person also says as words, or another's, such
+/// The workspace's name, such as its branch's words or a file's, which a person also says as words, or another's, such
 /// as a package's.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Whose {

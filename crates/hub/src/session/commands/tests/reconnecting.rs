@@ -184,13 +184,13 @@ async fn an_agent_is_asked_once_for_each_sign_in_only_once_its_worker_has_the_to
 
 /// Each has an agent that can say a server failed when the person has signed in to another, and nothing to ask of it.
 #[tokio::test(start_paused = true)]
-async fn an_agent_is_asked_only_if_it_claims_it_can_and_was_given_the_server_and_never_for_roundhouses_own() {
+async fn an_agent_is_asked_only_if_it_claims_it_can_and_was_given_the_server_and_never_for_roundhouses_server() {
     let mut earlier = claims_reconnecting();
     earlier.setup.tool_server_reconnect = None;
     let cases = [
         ("a run that doesn't claim it", earlier, Some("t"), "Linear"),
-        ("a server added after the launch, and the CLI's own of its name", claims_reconnecting(), None, "Linear"),
-        ("Roundhouse's own", claims_reconnecting(), Some("t"), TOOLS_SERVER),
+        ("a server added after the launch, and one in the CLI with its name", claims_reconnecting(), None, "Linear"),
+        ("Roundhouse's server", claims_reconnecting(), Some("t"), TOOLS_SERVER),
         ("another of the hub's, which isn't signed in to", claims_reconnecting(), Some("u"), "Linear"),
     ];
     for (case, claims, hubs, name) in cases {

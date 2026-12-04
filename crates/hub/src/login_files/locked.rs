@@ -17,7 +17,8 @@ use crate::lasting;
 pub(crate) struct LoginFiles<S> {
     dir: PathBuf,
     /// A `parking_lot` lock held through file syncs and a synced commit of the rows that name the files, which is
-    /// right only because it's only taken off the async threads, as the store's own are, and guards nothing in memory.
+    /// right only because it's only taken off the async threads, as the store's locks are, and guards nothing in
+    /// memory.
     one_at_a_time: Mutex<()>,
     secret: PhantomData<S>,
 }

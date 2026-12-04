@@ -68,7 +68,7 @@ fn a_request_to_another_model_isnt_one_that_found_the_cache_expired() {
 }
 
 #[test]
-fn a_request_that_wrote_nothing_keeps_the_ttl_of_what_it_read_and_one_that_wrote_takes_its_own() {
+fn a_request_that_wrote_nothing_keeps_the_ttl_of_what_it_read_and_one_that_wrote_takes_its_ttl() {
     let haiku = HAIKU;
     let read_only = CacheRequest { ttl: None, model: None, ..request(250_000, 0) };
     let wrote = CacheRequest { ttl: Some(CacheTtl::FiveMinutes), model: Some(haiku.clone()), ..request(0, 9_000) };

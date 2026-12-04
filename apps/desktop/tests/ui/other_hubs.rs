@@ -74,7 +74,7 @@ fn an_older_hub_that_keeps_its_workers_restarts_once_its_setup_script_is_done(cx
 
 /// A script can end between the app seeing it running and asking for the restart, so the hub goes as the app joins it.
 #[gpui_kit::test]
-fn an_older_hub_that_goes_as_the_app_joins_it_leaves_the_app_on_its_own(cx: &mut TestAppContext) {
+fn an_older_hub_that_goes_as_the_app_joins_it_leaves_the_app_on_its_own_hub(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
     stack.hub.build_number = Some(2);
     let ends = "--setups-end-as-it-restarts";
@@ -167,7 +167,7 @@ pub(crate) fn on_its_own_build(line: &BuildLine) -> bool {
     line.other_hub.is_none() && line.update.is_none()
 }
 
-/// The older hub going, and then the app on its own, apart, so a test that times out says which never came.
+/// The older hub going, and then the app on its own hub, apart, so a test that times out says which never came.
 pub(crate) fn wait_for_the_apps_own_hub(ui: &mut Ui<'_>, older: &mut StandInHub) {
     ui.wait("the older hub to go", |_| older.0.try_wait().unwrap().is_some());
     ui.wait("the app's own hub", |ui| on_its_own_build(&ui.build_line()));

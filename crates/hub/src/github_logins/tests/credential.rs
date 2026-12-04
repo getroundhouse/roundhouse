@@ -190,7 +190,7 @@ fn a_default_that_needs_signing_in_again_blocks_before_its_access_token_ends() {
 }
 
 /// It doesn't block as a default whose file holds nothing does, which says to connect it again, nor as the machine's
-/// own does.
+/// login does.
 #[test]
 fn a_default_whose_file_only_a_newer_build_reads_blocks_saying_so() {
     let dir = tempfile::tempdir().unwrap();

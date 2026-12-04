@@ -39,7 +39,8 @@ async fn a_refused_worker_says_so_even_to_a_request_it_cant_read() {
     assert!(matches!(&answered[&1], WorkerOutcome::Error(e) if e.code == ErrorCode::Conflict), "{answered:?}");
 }
 
-/// A hub speaks the version before its own too, until the next break. The worker says which build it was given.
+/// A hub also speaks the version before its current one, until the next break. The worker says which build it was
+/// given.
 #[tokio::test]
 async fn a_worker_takes_a_hub_whose_hello_names_its_version_in_a_range() {
     let dir = tempfile::tempdir().unwrap();

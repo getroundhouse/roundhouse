@@ -154,7 +154,7 @@ async fn connection_ended(
     // A worker the hub left running has gone on to the next hub, and nothing of it has gone.
     if dropped {
         // No goodbye, so nothing says the worker has gone: it's waited for, and dials again. Not if the hub has
-        // replaced it already, which has its own.
+        // replaced it already, since then the worker has a link again.
         if let Some(newly) = disconnecting {
             hub.worker_disconnected(workspace_id, link, instance_id, newly).await;
         }

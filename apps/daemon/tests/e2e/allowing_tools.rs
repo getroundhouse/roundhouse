@@ -100,7 +100,7 @@ fn a_hub_set_to_allow_it_allows_what_an_agent_with_full_access_asks_and_nobody_i
     let [chat, its_workspace, prompted] = last_active(&client, &session, &events);
     assert_eq!((chat, its_workspace), (prompted, prompted), "the person did nothing since they prompted it");
 
-    // A subagent's request is the agent's own, so it's allowed the same.
+    // A subagent's request counts as the agent's, so it's allowed the same.
     let removed = to_remove(&worktree, "second");
     client.session_prompt(&session.id, &format!("agents-ask:2:{UNCHECKED_REMOVAL}"), None).unwrap();
     let told = told_until_the_turn_ends(&feed, &session.id);

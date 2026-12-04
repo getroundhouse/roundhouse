@@ -49,8 +49,8 @@ pub(super) fn draw_panel(drawing: &Drawing<'_>, panel: &Panel, cx: &App) -> AnyE
     }
 }
 
-/// Agents can't push until it's put right, rather than push as the machine's own. Said in the hub's words, as the block
-/// gives them to git.
+/// Agents can't push until it's put right, rather than push as the machine's login. Said in the hub's words, as the
+/// block gives them to git.
 fn blocked(drawing: &Drawing<'_>, has_accounts: bool, cx: &App) -> Option<AnyElement> {
     let (lead, reason) = match drawing.sent()? {
         SentCredential::Blocked { reason, .. } => ("Roundhouse can't use its GitHub account.", reason),

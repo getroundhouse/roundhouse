@@ -80,7 +80,7 @@ pub(super) fn of_windows(window: &Window, cx: &mut App) -> Option<impl IntoEleme
     }
     let glyphs = Glyphs::of(cx);
     let colors = look::colors(cx);
-    // Dimmed while another window is active, as Windows dims its own.
+    // Dimmed while another window is active, as Windows dims its windows' buttons.
     let colour = if window.is_window_active() { colors.text } else { colors.text_muted };
     let (faint, red) = shades(colors, colour);
     let drawn = |button: Button, shade: Shade| drawn(button, glyphs.as_ref(), colour, shade);

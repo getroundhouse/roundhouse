@@ -50,7 +50,7 @@ pub(super) fn os_watcher(heard: &Arc<Heard>) -> notify::Result<RecommendedWatche
     RecommendedWatcher::new(move |event| heard.hear(&event), Config::default().with_follow_symlinks(false))
 }
 
-/// The folders directly in `folder` that a watch can hold: real folders, not links to one, and not git's own.
+/// The folders directly in `folder` that a watch can hold: real folders, not links to one, and not `.git`.
 pub(super) fn folders_in(folder: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
     let is_folder = |entry: &std::fs::DirEntry| entry.file_type().is_ok_and(|kind| kind.is_dir());

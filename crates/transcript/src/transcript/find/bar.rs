@@ -119,7 +119,7 @@ impl Transcript {
             .region(Region::FindBar)
             .on_action(cx.listener(|t, _: &Escape, _, cx| t.close_find(cx)))
             .child(bar);
-        // A press on it is its own, not the chat's under it, but the wheel still scrolls the chat.
+        // A press on it goes to the bar, not the chat under it, but the wheel still scrolls the chat.
         Some(div().absolute().top(TOP).right(RIGHT).block_mouse_except_scroll().child(raised))
     }
 }

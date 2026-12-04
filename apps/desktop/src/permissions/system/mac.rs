@@ -14,7 +14,7 @@ use super::super::{Badges, Permission, Standing};
 use super::notifications;
 
 /// A Mac refuses these without a dialog, listing the app under Full Disk Access: Safari's, then Mail's, for a Mac
-/// whose Safari has never made its own. Others it guards it hides instead, which can't tell refused from missing.
+/// whose Safari has never made its folder. Others it guards it hides instead, which can't tell refused from missing.
 const ONLY_FULL_DISK_ACCESS_OPENS: [&str; 2] = ["Library/Safari", "Library/Mail"];
 
 const PRIVACY: &str = "x-apple.systempreferences:com.apple.preference.security?";

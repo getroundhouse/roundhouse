@@ -7,7 +7,7 @@ use protocol::model::SetupStatus;
 use crate::support::{Stack, assistant_text, commit_settings, wait_for_setup, wait_for_turn_end};
 
 #[test]
-fn nothing_of_the_tests_own_environment_reaches_what_the_stack_starts() {
+fn nothing_in_the_test_s_environment_reaches_what_the_stack_starts() {
     assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some(), "Cargo sets it for a test");
     let stack = Stack::start();
     let client = stack.client();

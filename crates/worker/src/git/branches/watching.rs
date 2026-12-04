@@ -114,7 +114,7 @@ pub(crate) fn watched(places: &Places) -> [Watched; 4] {
 
 /// Whether git writing `file` may have changed what `read` found. A directory a read ref is in counts, since packing
 /// refs takes it away, and git makes it again sooner than inotify can watch what's in it. Not the index, which every
-/// `git status` rewrites, nor a branch the worktree hasn't had, which becomes its own only by being checked out.
+/// `git status` rewrites, nor a branch the worktree hasn't had, which the worktree gets only by checking it out.
 pub(crate) fn matters(places: &Places, read: Option<&Read>, file: &Path) -> bool {
     if let Ok(own) = file.strip_prefix(&places.git_dir) {
         return own == Path::new("HEAD") || own == Path::new("logs").join("HEAD") || own.starts_with("reftable");

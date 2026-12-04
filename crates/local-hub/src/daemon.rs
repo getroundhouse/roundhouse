@@ -90,7 +90,7 @@ impl Daemon {
         command
     }
 
-    /// The program in the build's own copy, made the first time it's needed, or else the daemon's own.
+    /// The program in the build's own copy, made the first time it's needed, or else the daemon's program.
     pub(super) fn to_start(&self, paths: &Paths) -> io::Result<PathBuf> {
         let daemon = DaemonFiles::at(&self.path);
         let Some(build) = &self.build else {

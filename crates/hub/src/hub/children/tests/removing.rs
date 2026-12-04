@@ -61,7 +61,7 @@ async fn archiving_names_every_worktree_s_work_it_would_lose_and_forced_removes_
 }
 
 #[tokio::test]
-async fn one_that_refuses_its_removal_leaves_the_workspace_s_own_and_the_workspace_ready() {
+async fn one_that_refuses_its_removal_leaves_the_workspace_s_worktree_and_the_workspace_ready() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, link, seen) = workspace(dir.path(), StandIn { refuses_to_remove: Some(TRY), ..StandIn::default() });
     create(&hub, &link, new_branch("try"), "k").await.unwrap();
@@ -70,7 +70,7 @@ async fn one_that_refuses_its_removal_leaves_the_workspace_s_own_and_the_workspa
 
     assert_eq!(refused.code, ErrorCode::NeedsForce);
     assert!(refused.message.starts_with(&format!("In {TRY}: ")), "{}", refused.message);
-    assert!(seen.lock().removed.is_empty(), "the workspace's own stays");
+    assert!(seen.lock().removed.is_empty(), "the workspace's worktree stays");
     assert_eq!(hub.store.get_workspace(&"w".into()).unwrap().status, WorkspaceStatus::Ready);
     assert_eq!(hub.store.children_of(&"w".into()).unwrap().len(), 1, "and it's still recorded as there");
 }

@@ -13,8 +13,8 @@ use crate::Connection;
 use crate::session_log::Row;
 use crate::stand_in_hub::{Does, StandIn, subscribed};
 
-/// The agent's own at the odd `seq`s and a subagent's at the even ones, so no event but the first has its `seq` as its
-/// place. Each says the build of the hub that served it.
+/// The agent's events at the odd `seq`s and a subagent's at the even ones, so no event but the first has its `seq` as
+/// its place. Each says the build of the hub that served it.
 fn recorded(seq: u64, build: &str) -> SessionEvent {
     let (subagent, place) = if seq.is_multiple_of(2) {
         (Some("call".into()), Place::new(seq / 2))

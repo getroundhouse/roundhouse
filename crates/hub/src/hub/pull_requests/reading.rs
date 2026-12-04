@@ -173,7 +173,8 @@ impl Hub {
             };
             return Ok(answer);
         }
-        // What's known is the branch's own, found since the worktree checked it out, unless the cache has forgotten it.
+        // What's known is the branch's pull request, found since the worktree checked it out, unless the cache has
+        // forgotten it.
         let forgotten = known.is_none() && workspace.pull_request_link.is_some();
         let elsewhere = found_on_another_branch(&workspace, self.branches_of(id).as_ref());
         if when == When::OnAnotherBranch && !elsewhere && !forgotten {

@@ -40,7 +40,7 @@ pub struct Colors {
 pub enum Matrix {
     Bt601,
     Bt709,
-    /// The planes hold green, blue and red themselves, each pixel its own, using every value.
+    /// The planes hold green, blue and red themselves, each pixel its own sample, using every value.
     Identity,
 }
 

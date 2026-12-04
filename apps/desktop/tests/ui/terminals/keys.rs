@@ -125,9 +125,9 @@ fn the_file_menu_archives_the_workspace_a_terminal_is_in(ui: &mut Ui<'_>) {
 }
 
 /// The terminal's Copy, Paste and Select All count only on the app's keys, since off the Mac the kit binds Ctrl-C to
-/// Copy. Which keys are bound is the app's own, so a fake hub's terminal does.
+/// Copy. The app decides which keys are bound, so a fake hub's terminal does.
 #[gpui_kit::test]
-fn a_terminal_leaves_its_program_every_key_but_the_apps_own(cx: &mut TestAppContext) {
+fn a_terminal_leaves_its_program_every_key_but_those_the_app_binds(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_made_up_terminal(cx);
     let close = if cfg!(target_os = "macos") { "cmd-w" } else { "ctrl-shift-w" };
 
@@ -140,8 +140,8 @@ fn a_terminal_leaves_its_program_every_key_but_the_apps_own(cx: &mut TestAppCont
         let shifted = held.shift || ["{", "}"].contains(&keys.key.as_str());
         let apps = if cfg!(target_os = "macos") { held.platform } else { held.control && shifted };
         let between_tabs = held.control && keys.key == "tab";
-        let terminals_own = action.name().starts_with("terminal::");
-        assert!(apps || between_tabs || terminals_own, "{keys:?} is bound to {} in a terminal", action.name());
+        let terminals_action = action.name().starts_with("terminal::");
+        assert!(apps || between_tabs || terminals_action, "{keys:?} is bound to {} in a terminal", action.name());
     }
     for (key, action) in [(close, &desktop::CloseChat as &dyn Action), ("ctrl-tab", &desktop::NextChat)] {
         let bound = crate::menus::bound_where_focus_is(&mut ui, key);
@@ -149,7 +149,7 @@ fn a_terminal_leaves_its_program_every_key_but_the_apps_own(cx: &mut TestAppCont
     }
 }
 
-/// Which chat shows is the app's own, so a fake hub's terminal does.
+/// The app decides which chat shows, so a fake hub's terminal does.
 #[gpui_kit::test]
 fn stop_agent_is_left_to_the_chat_showing(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_made_up_terminal(cx);

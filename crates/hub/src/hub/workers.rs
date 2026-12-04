@@ -285,7 +285,7 @@ impl Hub {
         // Their shells have gone with it.
         self.terminals_lost(link.id).await;
         // And its watch, and what it kept: whether a replacement watches the worktree is told apart, and what that
-        // keeps is the replacement's own.
+        // keeps goes with the replacement.
         self.changes_watcher_gone(workspace_id, link).await;
         self.keeper_went(Keeper::Worker(link.id)).await;
     }

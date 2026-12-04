@@ -10,8 +10,8 @@ use protocol::paths::Paths;
 
 pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 
-/// A hub running in this process, reached by its socket, with a relay that a device reaches it through: its own, or, for
-/// one started [`Running::beside`] another, that hub's.
+/// A hub running in this process, reached by its socket, with a relay that a device reaches it through: its own relay,
+/// or, for one started [`Running::beside`] another, that hub's.
 pub(crate) struct Running {
     pub(crate) local: Connection,
     pub(crate) task: Option<std::thread::JoinHandle<()>>,

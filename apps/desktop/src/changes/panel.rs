@@ -116,7 +116,7 @@ impl Changes {
                         plain_folder(open, cx),
                         cx,
                     )
-                    // An open folder's files show their own.
+                    // An open folder's files show their own marks.
                     .children(comments_mark::mark(
                         &path,
                         if open { 0 } else { comments_mark::in_folder(&commented, &path) },

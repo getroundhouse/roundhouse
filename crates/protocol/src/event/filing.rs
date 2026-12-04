@@ -45,7 +45,7 @@ impl EventBody {
         Some(subagent.clone().unwrap_or_else(|| SubagentId::of_call(call)))
     }
 
-    /// `None` for the agent's own. Only what the agent and its CLI send can come from a subagent.
+    /// `None` for the agent's events. Only what the agent and its CLI send can come from a subagent.
     pub fn subagent(&self) -> Option<&SubagentId> {
         match self {
             EventBody::Assistant { subagent, .. }

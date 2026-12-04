@@ -33,7 +33,7 @@ async fn every_client_is_told_of_what_changed_a_github_accounts_record_and_the_d
     let [told, made_default] = records_told(&mut feed).try_into().map(|told: [HubNotice; 2]| told.map(Ok)).unwrap();
     let again = hub.github_account_connect(asking(" a-token\n")).await.unwrap();
     let told_again = feed.try_recv().map(std::sync::Arc::unwrap_or_clone);
-    let machines_own = hub.github_account_set_default(GithubAccountSetDefault { account: None }).await.unwrap();
+    let machines_login = hub.github_account_set_default(GithubAccountSetDefault { account: None }).await.unwrap();
     let told_of_settings = feed.try_recv().map(std::sync::Arc::unwrap_or_clone);
     let disconnected = hub.github_account_disconnect(connected.id.clone()).await.unwrap();
     let told_last = feed.try_recv().map(std::sync::Arc::unwrap_or_clone);
@@ -48,7 +48,7 @@ async fn every_client_is_told_of_what_changed_a_github_accounts_record_and_the_d
     assert_eq!(again, connected);
     assert!(matches!(told_again, Err(TryRecvError::Empty)), "{told_again:?}");
     assert_eq!(github.asked().len(), 1, "the same token again didn't ask GitHub");
-    assert!(matches!(told_of_settings, Ok(HubNotice::HubSettings(settings)) if settings == machines_own));
+    assert!(matches!(told_of_settings, Ok(HubNotice::HubSettings(settings)) if settings == machines_login));
     assert_eq!(disconnected, connected, "the reply is the record as it last was");
     let removed = RecordKey::GithubAccount { id: connected.id.clone() };
     assert!(matches!(&told_last, Ok(HubNotice::Removed { record, .. }) if *record == removed), "{told_last:?}");

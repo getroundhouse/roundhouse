@@ -143,7 +143,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_child_has_the_machines_environment_with_its_commands_own_over_it() {
+    async fn a_child_has_the_machines_environment_with_its_commands_variables_over_it() {
         let machine = MachineEnvironment::only(&[("FROM_THE_MACHINE", "the machine's"), ("BOTH", "the machine's")]);
         let args = ["-c".into(), r#"echo "$FROM_THE_MACHINE, $BOTH""#.into()];
         let own = [("BOTH".to_string(), "the command's".to_string())];

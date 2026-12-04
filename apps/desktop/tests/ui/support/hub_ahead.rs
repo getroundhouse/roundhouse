@@ -1,4 +1,4 @@
-//! The app then uses it rather than starting its own. It's stopped with the test, even a failed one.
+//! The app then uses it rather than starting a hub. It's stopped with the test, even a failed one.
 
 #![cfg(test)]
 

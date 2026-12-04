@@ -1,4 +1,4 @@
-/// 16 kHz, the rate the models take. The microphone's own is converted to it as it's heard.
+/// 16 kHz, the rate the models take. The microphone's rate is converted to it as it's heard.
 pub const SAMPLE_RATE: u32 = 16_000;
 
 /// A count of samples at [`SAMPLE_RATE`]: a length, or a place in a recording counted from its start.

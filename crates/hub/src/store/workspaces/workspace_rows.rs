@@ -288,7 +288,7 @@ impl Store {
         self.get_workspace(id)
     }
 
-    /// The start of ten ports nothing else has. Never reused, so a restored workspace keeps its own.
+    /// The start of ten ports nothing else has. Never reused, so a restored workspace keeps its ports.
     pub fn next_port_base(&self) -> Result<u16, StoreError> {
         let highest: u16 =
             lock(&self.reader).query_row("SELECT COALESCE(MAX(port_base), 0) FROM workspaces", [], OneValue::read)?;

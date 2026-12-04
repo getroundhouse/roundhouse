@@ -371,7 +371,7 @@ b2847aee7a5ed03f al(v,g(24:$spacing.xl),pad(24:$spacing.xl)) p(0,0) s(1280,hug:3
         8b79a6d0f86d7c91 t("Decided",SF Pro Text,16,m,align(l),lh(1.625),ls(-0.3104px)) p(0,0) s(fill,hug:26) ext(288,) f[(36f7cf71af52a82c,tok(color.text,#EEE6E1))] $typography.Heading "Heading"
         3bd20aedbac2dff3 al(v,g(4:$spacing.xs)) p(0,38) s(fill,hug:117.5) ext(288,) f[] "T1"
           733acaffc1b21640 t("T1 · Code's lines on a handheld",SF Pro Text,14,m,align(l),lh(1.6071),ls(-0.1498px)) p(0,0) s(fill,hug:22.5) ext(288,) f[(c643ab2002a6af0d,tok(color.text,#EEE6E1))] $typography.Emphasis "Question"
-          607818bb2b224b2d t("From iOS's own: 19px among the chat's prose, iOS's lines at code's 14px, and 22px read line by line, a desk's 3px further apart.",SF Pro Text,14,r,align(l),lh(1.6071),ls(-0.1498px)) p(0,26.5) s(fill,hug:67.5) ext(288,) f[(57b38e62cd45b55a,tok(color.text,#EEE6E1))] $typography.Body "Choice"
+          607818bb2b224b2d t("From iOS's lines: 19px among the chat's prose, iOS's lines at code's 14px, and 22px read line by line, a desk's 3px further apart.",SF Pro Text,14,r,align(l),lh(1.6071),ls(-0.1498px)) p(0,26.5) s(fill,hug:67.5) ext(288,) f[(57b38e62cd45b55a,tok(color.text,#EEE6E1))] $typography.Body "Choice"
           af46abb34f34639a t("26 Nov · #2895",SF Pro Text,12,r,align(l),lh(1.625),ls(0px)) p(0,98) s(fill,hug:19.5) ext(288,) f[(a9049f8f162022a1,tok(color.text.faint,#7C7671))] $typography.Detail "When"
         915aed12c5e25e60 al(v,g(4:$spacing.xs)) p(0,167.5) s(fill,hug:140) ext(288,) f[] "T2"
           64d0d2b5018a584f t("T2 · Body text's lines on a handheld",SF Pro Text,14,m,align(l),lh(1.6071),ls(-0.1498px)) p(0,0) s(fill,hug:22.5) ext(288,) f[(7da7ee68ce73e6c5,tok(color.text,#EEE6E1))] $typography.Emphasis "Question"

@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolUseAsked<'a> {
-    /// A name to show: the agent's own for one of its tools, and a readable one for any other.
+    /// A name to show: the agent's name for one of its tools, and a readable one for any other.
     pub tool: String,
     /// As its agent calls it, which [`crate::tool_servers::ToolServerNames`] says how to show. `None` for a tool from
     /// none.

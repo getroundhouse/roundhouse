@@ -57,7 +57,7 @@ fn collects_jargon_and_proper_nouns_across_tool_heavy_turns_while_skipping_commo
 }
 
 #[test]
-fn only_names_from_outside_the_workspace_s_own_are_spelled_as_hinted() {
+fn only_names_from_outside_the_workspace_are_spelled_as_hinted() {
     let in_ws = sample_workspace();
 
     let field = Field::Composer {

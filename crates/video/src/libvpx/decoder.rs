@@ -111,7 +111,7 @@ fn colors(image: &ffi::Image) -> Colors {
     Colors { matrix, full_range: image.range == FULL_RANGE }
 }
 
-/// Green, blue and red planes have to hold each pixel's own, as VP9 has them.
+/// Green, blue and red planes have to hold each pixel's values, as VP9 has them.
 fn picture(image: &ffi::Image) -> Result<Picture<'_>, DecodeError> {
     let format = || DecodeError::Format { format: image.format, bit_depth: image.bit_depth };
     let shift = |shift: c_uint| (shift <= 1).then_some(shift).ok_or_else(format);

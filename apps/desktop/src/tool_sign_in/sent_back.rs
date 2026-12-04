@@ -74,6 +74,6 @@ mod tests {
         assert_eq!(one.ended().recv_timeout(SOON).unwrap(), Ended::Heard(heard), "as it came");
         let refused = fetch(&format!("http://{other_at}/callback?error=access_denied&state=other"));
         assert_eq!((refused.status, refused.body), (200, said(NOT_APPROVED)));
-        assert!(matches!(other.ended().recv_timeout(SOON).unwrap(), Ended::Heard(_)), "each hears its own");
+        assert!(matches!(other.ended().recv_timeout(SOON).unwrap(), Ended::Heard(_)), "each hears its callback");
     }
 }

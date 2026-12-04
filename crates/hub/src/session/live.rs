@@ -27,11 +27,11 @@ const LIVE_CAPACITY: usize = 4096;
 
 #[derive(Clone, Debug)]
 pub(crate) enum LiveItem {
-    /// The log now reaches `seq`, with an event from the subagent `subagent`, or the agent's own.
+    /// The log now reaches `seq`, with an event from the subagent `subagent`, or from the agent itself.
     Appended {
         seq: Seq,
         subagent: Option<SubagentId>,
-        /// Whether the event ended a message of another than the one it came from, the agent's own or a subagent's,
+        /// Whether the event ended a message of another than the one it came from, the agent or a subagent,
         /// as the end of a turn does, which a subscriber following only that one doesn't see.
         ended_others: bool,
     },
@@ -102,7 +102,7 @@ pub(super) struct LiveState {
     /// the session, and its deltas are dropped.
     pub(super) agent: Option<AgentRun>,
     pub(super) recorded: Option<(RunId, u64)>,
-    /// How many waits for the agent to pick up again have begun, so a timer ends only its own.
+    /// How many waits for the agent to pick up again have begun, so a timer ends only its wait.
     pub(super) pickup_waits: u64,
     pub(super) agent_opened: bool,
     pub(super) agent_session_id: Option<AgentSessionId>,

@@ -50,7 +50,7 @@ impl Mirror {
         Ok(out)
     }
 
-    /// The wheel never scrolls the worker's copy, since each client scrolls its own.
+    /// The wheel never scrolls the worker's copy, since each client scrolls its own copy.
     pub fn typed(&mut self, typed: &Typed) -> Result<Vec<u8>, MirrorError> {
         match typed {
             Typed::Key(press) => self.key(press),

@@ -48,7 +48,7 @@ const NO_LOGIN_WORKS: &str =
 #[derive(Debug)]
 pub(crate) enum Launching {
     Handed(Handed),
-    /// Its machine's own, for a chat on the ambient login, or on none of a kind with no default.
+    /// Its machine's login, for a chat on the ambient login, or on none of a kind with no default.
     Ambient,
     NoAccountToSpare,
 }

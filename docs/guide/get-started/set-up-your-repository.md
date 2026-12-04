@@ -30,7 +30,7 @@ archive = "docker compose down"
 
 The `archive` script runs as a workspace is archived, to clean up what setup started.
 
-Both scripts get variables that say which workspace they're in, such as `CONDUCTOR_WORKSPACE_NAME`, and `CONDUCTOR_PORT`, the first of ten ports that are the workspace's own. So two workspaces can each run a server without colliding:
+Both scripts get variables that say which workspace they're in, such as `CONDUCTOR_WORKSPACE_NAME`, and `CONDUCTOR_PORT`, the first of ten ports set aside for the workspace. So two workspaces can each run a server without colliding:
 
 ```toml
 [scripts]

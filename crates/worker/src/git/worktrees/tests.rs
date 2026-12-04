@@ -114,7 +114,7 @@ async fn a_lock_this_user_cant_write_is_still_held() {
 }
 
 #[tokio::test]
-async fn a_repository_and_its_worktrees_share_one_lock_and_another_repository_has_its_own() {
+async fn a_repository_and_its_worktrees_share_one_lock_and_another_repository_has_its_own_lock() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     let workspace = prepare(&dir.path().join("ws"), &repo, "alder", None).await.unwrap();

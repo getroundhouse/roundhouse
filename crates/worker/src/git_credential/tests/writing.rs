@@ -143,7 +143,7 @@ fn a_process_given_the_files_reads_them_rather_than_any_token_it_would_inherit()
     let state = tempfile::tempdir().unwrap();
     let files = files(state.path());
     let mut command = Command::new("gh");
-    command.env("GH_TOKEN", "the-machines-own").env("GIT_CONFIG_COUNT", "2");
+    command.env("GH_TOKEN", "the-machines-token").env("GIT_CONFIG_COUNT", "2");
 
     files.environment(&given()).apply(&mut command);
 

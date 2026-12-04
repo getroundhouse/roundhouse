@@ -11,7 +11,7 @@ use tokio::time::Instant;
 #[cfg(unix)]
 const STILL_RUNNING_EVERY: Duration = Duration::from_millis(20);
 
-/// The group of the job the shell runs in front, if it isn't the shell's own.
+/// The group of the job the shell runs in front, if it isn't the shell's own group.
 #[derive(Clone, Copy)]
 pub(super) enum Front {
     Looked(Option<u32>),

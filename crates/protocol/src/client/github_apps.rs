@@ -1,5 +1,5 @@
 //! A client sends the manifest to GitHub's form under the account the app is for,
-//! `https://github.com/settings/apps/new` for the person's own or
+//! `https://github.com/settings/apps/new` for the person's account or
 //! `https://github.com/organizations/{org}/settings/apps/new` for an organization's, since the app is private, so only
 //! that one can install it. GitHub's answer to the code says whose the app is, so the manifest doesn't.
 

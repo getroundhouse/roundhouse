@@ -132,7 +132,7 @@ async fn a_child_worktree_is_made_watched_and_removed_through_the_worker_s_reque
     assert!(!worker.state.changes.keeps(Path::new(&child)), "what was read of its changes is kept");
     let left = worker.state.watches.lock();
     assert!(left.children.is_empty() && left.changes.is_empty(), "its watches are still held");
-    assert!(left.own.is_some(), "the workspace's own goes on");
+    assert!(left.own.is_some(), "the workspace's watch goes on");
 }
 
 #[tokio::test]

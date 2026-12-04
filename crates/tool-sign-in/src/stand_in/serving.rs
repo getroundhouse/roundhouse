@@ -115,7 +115,7 @@ impl StandIn {
     /// Has the person do on `page` what the script says, and gives the query of the address they're sent back to.
     pub fn visit(&self, page: &AuthorizationPage) -> String {
         let page = Url::parse(page.as_str()).unwrap();
-        assert!(page.as_str().starts_with(&self.state.at.host), "the page is its own");
+        assert!(page.as_str().starts_with(&self.state.at.host), "the page is on the stand-in's host");
         visited(&page, &self.state.script.lock(), &self.state.at, &mut self.state.tokens.lock())
     }
 

@@ -1,5 +1,5 @@
 //! Each frame goes into `frames/` only if it differs from the one before. The clip is recorded into a folder beside
-//! its own, which takes its place once it's all written, so a recording that fails leaves the last one.
+//! the clip's folder, which it replaces once it's all written, so a recording that fails leaves the last one.
 
 #![cfg(test)]
 

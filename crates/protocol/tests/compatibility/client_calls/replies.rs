@@ -330,7 +330,7 @@ fn every_reply_about_a_prompt_or_a_file_keeps_its_form() {
     );
 }
 
-/// The name a reply that holds a model type goes by is the reply's own, not the type's, so a variant renamed would fail
+/// A reply that holds a model type goes by its variant's name, not the type's, so a variant renamed would fail
 /// an older peer though every pin of the type passed.
 #[test]
 fn every_reply_that_holds_a_model_type_keeps_its_result() {

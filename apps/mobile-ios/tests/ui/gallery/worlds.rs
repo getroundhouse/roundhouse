@@ -1,4 +1,4 @@
-//! The chats are the desktop's screens' own, from `spec_screens`, so a chat reads the same in both galleries.
+//! The chats are those of the desktop's screens, from `spec_screens`, so a chat reads the same in both galleries.
 
 #![cfg(test)]
 

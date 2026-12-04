@@ -26,7 +26,7 @@ pub(crate) fn whole(frame: Stateful<Div>, image: impl Into<ImageSource>, covers:
         .aspect_ratio(width / height)
         .child(picture(image).size_full().object_fit(ObjectFit::Contain))
         .test_support();
-    // In a row, since in a column the layout takes its height from the column's width rather than its own, which
+    // In a row, since in a column the layout takes its height from the column's width rather than its own width, which
     // leaves a gap under an image narrower than the column.
     h_flex().w_full().child(shown).into_any_element()
 }

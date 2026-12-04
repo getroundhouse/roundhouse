@@ -22,12 +22,12 @@ The hub's servers are apart from those in a CLI's own settings, which Roundhouse
 - **A choice of which projects have a server.** It can be added later.
 - **A token passed to the agent at launch.** It ends while the agent is running.
 - **The hub making each call to the server.** A token would never leave the hub, but an agent could reach only what the hub's network can.
-- **One order of precedence between the hub's servers and a CLI's own.** The CLIs' orders differ, so Roundhouse would override each's settings.
+- **One order of precedence between the hub's servers and a CLI's.** The CLIs' orders differ, so Roundhouse would override each's settings.
 
 ## What it costs
 
 - **Every worker's machine has every server's access token or key,** where an agent with full access might reach it. The refresh token isn't.
-- **A server whose name is also in a CLI's own settings behaves differently in each CLI,** as `docs/reference/` says of each. Claude uses the hub's, Antigravity its own, and Codex merges the two. Codex starts no chat where its own is over stdio.
+- **A server whose name is also in a CLI's own settings behaves differently in each CLI,** as `docs/reference/` says of each. Claude uses the hub's, Antigravity its own server, and Codex merges the two. Codex starts no chat where its server is over stdio.
 - **An agent already running doesn't get a server added after it launched,** until its next start. It's connected to one it launched with once that's signed in to.
 - **An agent in any project can read and change what any server reaches,** such as a client's Linear from a personal project.
 - **Servers over stdio stay with the CLI's settings and the repository.**

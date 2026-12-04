@@ -19,7 +19,7 @@ Making a workspace, its setup, its name and title, and archiving it. [Workspaces
 - **Closing the dialog keeps what's in it.** The hub keeps it, files and all, until the workspace is made.
 - **A workspace that can't be made puts what was typed back in the dialog,** and a prompt that can't be sent goes to the new chat's composer.
 
-`Cmd-N` and `Create` make the workspace in the selected workspace's project, and a project's `+` in its own.
+`Cmd-N` and `Create` make the workspace in the selected workspace's project, and a project's `+` in that project.
 
 ## What a workspace gets
 

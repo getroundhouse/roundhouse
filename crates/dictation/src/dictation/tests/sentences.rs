@@ -17,8 +17,8 @@ fn live_text_grows_as_words_are_said_and_a_sentence_turns_final_once_the_next_be
     assert!(first.contains(&hearing("fix the flaky test")), "{first:?}");
     // Only once the next word is heard, which the full stop the live text gives comes with.
     assert!(!first.iter().any(|u| matches!(u, Update::Hearing(text) if text.contains("run"))), "{first:?}");
-    // The full stop was the sentence's, which has its own, so the live text starts with the next word. The last word
-    // is still held back, as the model holds back what it hasn't heard the end of.
+    // The full stop was the sentence's, so the live text starts with the next word. The last word is still held back,
+    // as the model holds back what it hasn't heard the end of.
     assert_eq!(until(&updates, &hearing("run it")), [hearing("run"), hearing("run it")]);
 
     recording.stop();

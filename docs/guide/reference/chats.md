@@ -52,7 +52,7 @@ What's typed and attached is kept by the hub until it's sent. It's there when th
 
 While the chat has an MCP server, a plug sits before the limits' bars. Rest the pointer on it for a card of them: the hub's, by the names you gave them, then the others the agent has, such as those in its CLI's own settings.
 
-![The plug's card, with the hub's servers and then Codex's own](../../spec/screens/mcp-servers.png)
+![The plug's card, with the hub's servers and then Codex's](../../spec/screens/mcp-servers.png)
 
 | A server says | Which means |
 |---|---|

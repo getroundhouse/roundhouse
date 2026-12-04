@@ -201,7 +201,7 @@ fn a_prompt_on_its_way_is_the_one_written_with_the_hub_s_record_of_each_file() {
 
     assert_eq!(shown.client_msg_id, written.client_msg_id);
     assert_eq!(shown.prompt, Prompt::carrying("why?", vec![log.attachment]));
-    assert_ne!(Written::new(Prompt::new("why?")).client_msg_id, written.client_msg_id, "each its own");
+    assert_ne!(Written::new(Prompt::new("why?")).client_msg_id, written.client_msg_id, "each has its own ID");
 }
 
 #[test]

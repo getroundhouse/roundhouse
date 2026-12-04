@@ -37,7 +37,7 @@ impl ButtonKind {
         }
     }
 
-    /// `None` where it's the kit's own for the kind.
+    /// `None` where it's the kit's colour for the kind.
     pub(super) fn words(self, colors: &Colors) -> Option<Hsla> {
         match self {
             ButtonKind::Quiet => Some(colors.text_muted),

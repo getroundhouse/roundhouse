@@ -15,7 +15,7 @@ pub(crate) struct Keeping {
 }
 
 /// The hub's database is from this release, and the next hub migrates it, so the update takes only a release that
-/// updates from it as well as from the app's own.
+/// updates from it as well as from the app's release.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Hub {
     NotHeard,

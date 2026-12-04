@@ -122,7 +122,7 @@ async fn events_arrive_as_they_are_sent_and_the_stream_ends_with_the_agents() {
     timeout(within, events.closed()).await.expect("the server's end of the stream to end");
 }
 
-/// Every status but a refusal or a redirect is the server's own to say, such as 404 for a session it has ended.
+/// Every status but a refusal or a redirect is for the server to say, such as 404 for a session it has ended.
 #[tokio::test]
 async fn a_status_is_passed_on() {
     let status = Arc::new(Mutex::new(200));

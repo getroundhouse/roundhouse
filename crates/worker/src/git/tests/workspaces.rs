@@ -195,7 +195,7 @@ async fn restoring_a_workspace_waits_for_a_worktree_being_made() {
 }
 
 /// Cargo's variables stand here for a `GIT_DIR` from a hook or the person's `GIT_CONFIG_GLOBAL`, which a test can't set
-/// in its own environment. Git runs `env` itself, with no shell, which would add its own.
+/// in its own environment. Git runs `env` itself, with no shell, which would add its own variables.
 #[cfg(unix)]
 #[tokio::test]
 async fn the_worker_s_git_in_a_test_has_none_of_the_test_s_environment() {

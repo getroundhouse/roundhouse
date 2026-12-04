@@ -78,7 +78,7 @@ fn files_given_back_to_the_dialog_fit_as_many_as_a_prompt_carries_and_it_says_wh
         kept.text.is_empty() && kept.files.len() == MAX_PER_PROMPT
     });
 
-    // Emptied of the error, so what comes next is the next case's own.
+    // Emptied of the error, so what comes next comes from the next case.
     ui.press("escape");
     let view = ui.view.clone();
     ui.cx.update(|cx| {

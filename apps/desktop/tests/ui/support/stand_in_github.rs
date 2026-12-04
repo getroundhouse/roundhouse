@@ -103,7 +103,7 @@ impl Stack {
 
 impl Ui<'_> {
     /// Pushes the workspace's branch, and waits until the read of its pull request the push brings has found it, so
-    /// that read can't land after a test's own. Returns the branch, and the commit it's at.
+    /// that read can't land after a test's read. Returns the branch, and the commit it's at.
     pub(crate) fn push(&mut self, id: &WorkspaceId) -> (String, String) {
         let (path, branch) = pushed(self, id);
         // Its branches are its own level's, which nothing here follows.

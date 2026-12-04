@@ -225,8 +225,8 @@ fn every_kind_of_text_in_the_design_is_as_big_as_the_apps() {
     }
 }
 
-/// A kind's own, where it has them, or else the golden ratio of its size, drawn to the nearest pixel at two to a point,
-/// and code's by where it's read.
+/// A kind's line height, where it has one, or else the golden ratio of its size, drawn to the nearest pixel at two to a
+/// point, and code's by where it's read.
 #[test]
 fn lines_of_text_are_as_far_apart_in_the_design_as_in_the_app() {
     for reach in Reach::ALL {

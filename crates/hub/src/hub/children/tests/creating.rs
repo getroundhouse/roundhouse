@@ -208,7 +208,7 @@ async fn a_worktree_on_a_branch_that_exists_is_only_on_the_workspace_s() {
 }
 
 #[tokio::test]
-async fn the_list_has_the_workspace_s_own_and_each_other_that_s_there_or_being_made() {
+async fn the_list_has_the_workspace_s_worktree_and_each_other_that_s_there_or_being_made() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, link, _) = workspace(dir.path(), StandIn { gone: &["/ws/.children/alder/lost"], ..StandIn::default() });
     for (name, key) in [("removed", "k1"), ("here", "k2"), ("lost", "k3")] {

@@ -83,7 +83,7 @@ impl Sides {
 
     /// Fits both sidebars into `across`. To leave [`BETWEEN`], the right one gives way first, since it has more to
     /// give, then the left, each no further than its narrowest. A sliding sidebar's width goes by how far the other is
-    /// open, not by its own, so it slides as one piece and nothing in it is laid out again.
+    /// open, not by how far it's open itself, so it slides as one piece and nothing in it is laid out again.
     pub(super) fn fitted(self, across: Pixels, open: (f32, f32)) -> (Pixels, Pixels) {
         let room = across - BETWEEN;
         let (left_limits, right_limits) = (Side::Left.limits(), Side::Right.limits());
@@ -261,7 +261,8 @@ pub(crate) fn frame(side: Side, shown: Pixels, content: impl IntoElement, cx: &A
         Side::Right => whole.left_0(),
     };
     let frame = div().region(region).relative().flex_none().h_full().w(shown).overflow_hidden().child(whole);
-    // A drag is told to every element that listens for it, wherever the pointer is, so each sidebar takes only its own.
+    // A drag is told to every element that listens for it, wherever the pointer is, so each sidebar takes only a drag
+    // of its edge.
     frame
         .on_drag_move(move |event: &DragMoveEvent<Resizing>, window, cx| {
             if event.drag(cx).0 != side {

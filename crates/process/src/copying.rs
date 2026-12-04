@@ -136,8 +136,9 @@ mod tests {
         assert!(copied.is_err(), "a copy that leaves the link out, or follows it, isn't the folder");
     }
 
-    /// The bundle's program is this test's own, since a binary keeps its part of the seal inside it. The seal is checked
-    /// without running the copy, since a Mac tells whoever is at its screen that a bundle it won't run is damaged.
+    /// The bundle's program is this test's binary, since a binary keeps its part of the seal inside it. The seal is
+    /// checked without running the copy, since a Mac tells whoever is at its screen that a bundle it won't run is
+    /// damaged.
     #[cfg(target_os = "macos")]
     #[test]
     fn a_sealed_bundle_s_copy_is_sealed_and_a_mark_on_a_file_in_it_does_not_follow() {

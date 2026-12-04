@@ -4,7 +4,7 @@ use crate::login_files::LoginFile;
 use protocol::model::{Account, AccountId, AgentKind, HeldLogin, HubSettings};
 use rusqlite::{OptionalExtension as _, Row, params};
 
-/// Says whether a login connected to it can be its own.
+/// Who chose an account's ID, which says whether a login connected to it can be the account's login.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum IdFrom {
     /// Its agents' adapter, from the login on a worker's machine.

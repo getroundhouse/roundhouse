@@ -26,7 +26,7 @@ fn every_prompt_is_listed_in_order_as_a_line_and_nothing_else_is() {
     append(&prompt("Fix\n  this", 0));
     append(&EventBody::PromptTaken { prompt: Seq::new(1) });
     append(&notice("x"));
-    // A subagent's, which isn't among the agent's own, so the next prompt's place isn't its `seq`.
+    // A subagent's, which isn't among the agent's events, so the next prompt's place isn't its `seq`.
     append(&subagents_message());
     append(&prompt("", 2));
 
@@ -59,7 +59,7 @@ fn each_prompt_is_listed_with_the_last_event_that_settled_it() {
     let at = |event: &protocol::event::SessionEvent| SettledAt::of(event).unwrap().1;
     let settled: Vec<_> = store.prompt_lines(&"s".into()).unwrap().iter().map(PromptLine::settled).collect();
     assert_eq!(settled, [Some(at(&taken)), Some(at(&taken_after)), Some(at(&dropped)), None]);
-    assert_ne!(at(&taken).place.get(), taken.seq.get(), "at its place among the agent's own, as well as its seq");
+    assert_ne!(at(&taken).place.get(), taken.seq.get(), "at its place among the agent's events, as well as its seq");
 }
 
 fn compaction(by: CompactedBy, tokens: Option<(u64, u64)>) -> EventBody {
@@ -81,7 +81,7 @@ fn every_compaction_that_compacted_is_listed_in_order_as_its_event_makes_it() {
     let append = |body: &EventBody| store.append(&"s".into(), None, body, None, None, None).unwrap().event;
 
     append(&prompt("Fix this", 0));
-    // A subagent's, which isn't among the agent's own, so the compaction after it isn't placed at its `seq`.
+    // A subagent's, which isn't among the agent's events, so the compaction after it isn't placed at its `seq`.
     append(&subagents_message());
     let by_itself = append(&compaction(CompactedBy::Agent, Some((467_499, 15_694))));
     append(&EventBody::CompactionAsked { client_msg_id: None, keeping: None });
@@ -92,7 +92,7 @@ fn every_compaction_that_compacted_is_listed_in_order_as_its_event_makes_it() {
 
     let made: Vec<CompactionLine> = [by_itself, asked].iter().map(|event| CompactionLine::of(event).unwrap()).collect();
     assert_eq!(store.compaction_lines(&"s".into()).unwrap(), made);
-    assert_ne!(made[0].place.get(), made[0].seq.get(), "it's at its place among the agent's own");
+    assert_ne!(made[0].place.get(), made[0].seq.get(), "it's at its place among the agent's events");
     assert!(store.compaction_lines(&"other".into()).unwrap().is_empty());
 }
 

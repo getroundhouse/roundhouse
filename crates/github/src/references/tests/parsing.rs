@@ -144,7 +144,7 @@ fn a_pull_request_says_where_it_its_checks_its_review_and_its_place_in_the_queue
 }
 
 #[test]
-fn one_that_isnt_there_is_missing_and_any_other_error_fails_only_its_own() {
+fn one_that_isnt_there_is_missing_and_any_other_error_fails_only_its_reference() {
     let not_found = |path: Value| json!({"type": "NOT_FOUND", "path": path, "message": "Could not resolve."});
     let forbidden = json!({"type": "FORBIDDEN", "path": ["r0", "n3"], "message": "Resource not accessible."});
     let mut data = project(&[(1, issue(1, "OPEN", None)), (2, Value::Null), (3, Value::Null), (4, Value::Null)]);

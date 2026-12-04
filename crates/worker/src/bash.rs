@@ -13,7 +13,7 @@ pub(crate) async fn find(_given: &Environment) -> Result<PathBuf, ApiError> {
     Ok(PathBuf::from("bash"))
 }
 
-/// Git for Windows' own, by its whole path, since for a command that doesn't set `PATH` Windows looks first in
+/// Git for Windows' `bash`, by its whole path, since for a command that doesn't set `PATH` Windows looks first in
 /// System32, which has WSL's `bash`, which runs a script in Linux.
 #[cfg(windows)]
 pub(crate) async fn find(given: &Environment) -> Result<PathBuf, ApiError> {

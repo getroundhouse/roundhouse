@@ -71,9 +71,9 @@ impl ProviderSet {
         &self.workers
     }
 
-    /// Whether `name` leaves GitHub to its machine, as the local provider does, whose machine is the person's own, and
-    /// one whose entry says `"set_up_github": false`. Its workers are given no GitHub account, and git and `gh` there
-    /// are as the machine has them.
+    /// Whether `name` leaves GitHub to its machine, as the local provider does, whose machine is the person's
+    /// computer, and one whose entry says `"set_up_github": false`. Its workers are given no GitHub account, and git
+    /// and `gh` there are as the machine has them.
     pub(crate) fn leaves_github_to_machine(&self, name: &ProviderName) -> bool {
         self.left_to_machine.contains(name)
     }

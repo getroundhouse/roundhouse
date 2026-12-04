@@ -14,7 +14,7 @@ pub struct Config {
     pub endpoint_ports: hub::EndpointPorts,
     /// Besides being told to stop.
     pub stops_with: StopsWith,
-    /// Besides the hub's own, so nothing in a workspace gets them.
+    /// Besides the hub's variables, so nothing in a workspace gets them.
     pub also_forgotten: &'static [&'static str],
 }
 

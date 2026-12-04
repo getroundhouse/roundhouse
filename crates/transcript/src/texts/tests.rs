@@ -96,7 +96,7 @@ fn a_nested_text_is_placed_after_those_its_block_has_drawn_so_far(cx: &mut TestA
     nests(&texts, &selection, 2, &["first", "second"]);
     let again = ["first", "second"].map(|name| texts.place_of(&named(name)));
 
-    assert_eq!(once, [nested(2, 0), nested(2, 1), nested(3, 0)].map(Some), "each block counts its own");
+    assert_eq!(once, [nested(2, 0), nested(2, 1), nested(3, 0)].map(Some), "each block counts its own texts");
     assert_eq!(again, [nested(2, 0), nested(2, 1)].map(Some), "and from the first again each time the row is drawn");
 }
 

@@ -1,5 +1,5 @@
 //! Does what a selection needs in each frame, the same for whatever scrolls its texts, such as the chat's list, a
-//! document's blocks or a page. Only how it scrolls is each one's own, as [`Scroller`] says.
+//! document's blocks or a page. Only how it scrolls differs, as [`Scroller`] says.
 
 use std::time::Instant;
 
@@ -65,7 +65,8 @@ pub(crate) struct Scrolled<S> {
 }
 
 impl<S: Scroller> Scrolled<S> {
-    /// `id` keeps what the frames before knew of it, such as whether it was drawn in the last, so it's its own.
+    /// `id` keeps what the frames before knew of it, such as whether it was drawn in the last, so no other element may
+    /// share it.
     pub(crate) fn new(id: impl Into<ElementId>, scroller: S, selection: &Selection, held: impl IntoElement) -> Self {
         Self { id: id.into(), scroller, selection: selection.clone(), held: held.into_any_element() }
     }

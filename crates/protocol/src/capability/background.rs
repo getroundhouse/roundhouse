@@ -4,8 +4,8 @@ use super::Claimed;
 use super::area::area;
 
 area! { "background work";
-    /// Each subagent is reported as it starts, as its context grows and as it ends, its events are recorded as its own,
-    /// and its requests for approval come through the agent's, however the agent sends a subagent's work.
+    /// Each subagent is reported as it starts, as its context grows and as it ends, its events are recorded as the
+    /// subagent's, and its requests for approval come through the agent's, however the agent sends a subagent's work.
     Subagents => subagents: Claimed,
     /// A prompt can go to a subagent of a named persona directly, without the agent choosing to.
     DirectSubagents => direct_subagents: Claimed,

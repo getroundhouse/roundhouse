@@ -41,7 +41,7 @@ fn full_access_still_asks_about_a_removal_it_cant_rule_out_and_says_why_and_whic
     let [subagent] = &started[..] else { panic!("{started:?}") };
     let [own, its] = asked[..] else { panic!("{asked:?}") };
     let [own_reason, its_reason] = &reasons_the_cli_gave()[..] else { panic!("each request says why") };
-    assert_eq!(said(own), (Some(own_reason.clone()), None), "the agent's own");
+    assert_eq!(said(own), (Some(own_reason.clone()), None), "the agent's request");
     assert_eq!(said(its), (Some(its_reason.clone()), Some(subagent.clone())), "by the call that started it");
     assert_eq!(its.subagent(), None, "among the agent's own events, where a chat reads it");
 }
@@ -62,6 +62,6 @@ fn each_denied_calls_result_says_it_was_denied_with_what_the_person_said_and_no_
 
     let denied = || Some(Denied { said: Some("Not allowed".into()) });
     let failed: Vec<&Option<Denied>> = marks.iter().filter(|(failed, _)| *failed).map(|(_, denied)| denied).collect();
-    assert_eq!(failed, [&denied(), &denied()], "the agent's own and the subagent's, in the capture's words");
+    assert_eq!(failed, [&denied(), &denied()], "the agent's call and the subagent's, in the capture's words");
     assert!(marks.iter().filter(|(failed, _)| !failed).all(|(_, denied)| denied.is_none()), "{marks:?}");
 }

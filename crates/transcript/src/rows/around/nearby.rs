@@ -150,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn the_failed_request_a_turn_ended_on_is_the_agents_own_newest_in_that_turn() {
+    fn the_failed_request_a_turn_ended_on_is_the_agents_newest_failure_in_that_turn() {
         let ended = log([
             event(Seq::new(1), prompt("Go on")),
             event(Seq::new(2), failed_request(None)),

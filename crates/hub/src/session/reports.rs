@@ -23,7 +23,7 @@ impl LiveSession {
             Report::Todos(todos) => self.agent_said::<SessionTodos>(run, todos).await,
             Report::ToolServers { mut servers } => {
                 self.mark_waiting(run, &mut servers);
-                self.run_said_its_own::<SessionToolServers>(run, servers).await;
+                self.run_keeps_what_it_said::<SessionToolServers>(run, servers).await;
                 self.said_its_servers(run);
                 self.wake_reconnects();
             }
@@ -103,8 +103,9 @@ impl LiveSession {
         kept.await;
     }
 
-    /// Keeps what the run said as the run's own, so it goes with the run, as [`Self::run_keeps_its_own`] says.
-    async fn run_said_its_own<K: Kind<Of = SessionKey>>(&self, run: RunId, said: K::Value) {
+    /// Keeps what the run said as the run's observation, so it goes with the run, as
+    /// [`Self::run_keeps_its_tool_servers`] says.
+    async fn run_keeps_what_it_said<K: Kind<Of = SessionKey>>(&self, run: RunId, said: K::Value) {
         let Ok(hub) = self.hub() else { return };
         let (of, keeper, now) = (self.observed_as(), Keeper::Run(run), crate::store::now_ms());
         let kept = hub.observation_said_by_while::<K>(of, keeper, said, now, || self.speaks(run));
@@ -115,9 +116,9 @@ impl LiveSession {
         speaks_for_the_session(self.state.lock().agent.map(|agent| agent.run), run)
     }
 
-    /// Makes the session's tool servers the run's own, so they go with it as its exit is recorded. Those of the run
-    /// before go now, as it starts, so a replaced run's late exit leaves those of the run after it.
-    pub(crate) async fn run_keeps_its_own(&self, hub: &Hub, run: RunId) {
+    /// Makes the run the keeper of the session's tool servers, so they go with it as its exit is recorded. Those of
+    /// the run before go now, as it starts, so a replaced run's late exit leaves those of the run after it.
+    pub(crate) async fn run_keeps_its_tool_servers(&self, hub: &Hub, run: RunId) {
         hub.observation_kept_by::<SessionToolServers>(self.observed_as(), Keeper::Run(run)).await;
     }
 

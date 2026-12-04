@@ -41,8 +41,8 @@ use worktree::{
 /// Apart from the client protocol's, so a break in one doesn't break the other.
 pub const WORKER_PROTOCOL_VERSION: u32 = 6;
 
-/// Its own, and the one before, for a worker of an older build. The update feed says it of each release, so an app can
-/// take one whose hub speaks every worker at work.
+/// This build's version, and the one before, for a worker of an older build. The update feed says it of each release,
+/// so an app can take one whose hub speaks every worker at work.
 pub const HUB_SPEAKS: Versions = Versions { oldest: previous::VERSION, newest: WORKER_PROTOCOL_VERSION };
 
 pub trait Request {

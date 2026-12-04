@@ -90,9 +90,9 @@ fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx:
     }
 }
 
-/// Each kind's modes are its own: Codex's sandbox keeps a plan to reading, and Claude's has none.
+/// Each kind has its own modes: Codex's sandbox keeps a plan to reading, and Claude's has none.
 #[gpui_kit::test]
-fn plan_mode_in_the_dialog_is_the_picked_agents_own(cx: &mut TestAppContext) {
+fn plan_mode_in_the_dialog_follows_the_picked_agent(cx: &mut TestAppContext) {
     let stack = codex_stack();
     let mut ui = Ui::open_with_a_repository(cx, &stack);
     let mode = |ui: &Ui<'_>| ui.cx.read_entity(&ui.dialog(), |d, _| d.mode());

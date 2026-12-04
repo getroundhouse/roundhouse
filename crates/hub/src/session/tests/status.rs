@@ -277,7 +277,7 @@ fn a_turn_starts_when_the_agent_starts_working_and_ends_when_it_comes_to_rest() 
     assert_eq!(
         turn_edge(Idle, next_status(Idle, &taken, NOTHING, NOTHING_KNOWN)),
         Starts,
-        "a prompt taken after the turn it came in has ended starts its own"
+        "a prompt taken after the turn it came in has ended starts another turn"
     );
     assert_eq!(turn_edge(Idle, WaitingApproval), Starts);
     assert_eq!(turn_edge(Running, Idle), ends);

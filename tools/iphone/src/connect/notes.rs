@@ -26,7 +26,7 @@ impl Notes {
     }
 }
 
-/// Gives the build `notes` in each language it has notes in, or in the app's own if it has none yet.
+/// Gives the build `notes` in each language it has notes in, or in the app's primary language if it has none yet.
 pub(crate) fn set_notes(client: &Client<'_>, app: &AppRecord, build: &BuildId, notes: &Notes) -> anyhow::Result<()> {
     let existing = client.get(&format!("/v1/builds/{}/betaBuildLocalizations", build.0))?;
     for (method, path, body) in requests(&existing, app, build, notes) {

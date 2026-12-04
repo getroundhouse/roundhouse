@@ -43,7 +43,7 @@ async fn a_client_of_version_5_and_one_of_version_6_are_each_sent_every_observat
     assert_eq!(records(&five), records(&six), "the same records");
 }
 
-/// Each subscription is sent its own on its own, so each is waited for.
+/// Each subscription is sent its frames separately, so each is waited for.
 async fn caught_up(hub: &Hub, five: &mut Connection, six: &mut Connection) {
     let changes = ObservationKey::WorkspaceChanges { workspace_id: v() };
     make(hub, &changes, 3).await;

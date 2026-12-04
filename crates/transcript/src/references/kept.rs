@@ -184,7 +184,8 @@ impl<W: Waiter> References<W> {
         let Some(records) = self.0.records.lock().clone() else { return Tie::None };
         let Some(about) = reference.about() else { return Tie::None };
         let snapshot = records.snapshot();
-        // Its own, then one that isn't archived, then the newest archived, since a pull request can be in several.
+        // This workspace, then one that isn't archived, then the newest archived, since a pull request can be in
+        // several.
         let Some(workspace) = (snapshot.workspaces().iter())
             .filter(|workspace| workspace.pull_request_linked().is_some_and(|link| link.url == about.url))
             .max_by_key(|workspace| {
