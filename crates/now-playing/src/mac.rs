@@ -28,7 +28,7 @@ pub fn pause() -> Option<Paused> {
         .arg(LOAD)
         .arg(library()?)
         .arg(FUNCTION)
-        // Nothing of the app's, such as `PERL5OPT`, changes what perl does.
+        // Nothing in the app's environment, such as `PERL5OPT`, changes what perl does.
         .env_clear()
         // Written to by `play_again`, and closed once the app ends, however it ends.
         .stdin(Stdio::piped())

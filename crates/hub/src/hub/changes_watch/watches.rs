@@ -94,7 +94,7 @@ impl Drop for Turn<'_> {
             return;
         }
         let mut map = self.watches.0.lock();
-        // The map's and this turn's.
+        // One reference is the map's and the other this turn's.
         if Arc::strong_count(&self.entry) == 2 {
             map.remove(&self.id);
         }

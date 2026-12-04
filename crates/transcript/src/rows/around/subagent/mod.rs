@@ -1,4 +1,4 @@
-//! A chat holds only the agent's own events, so a subagent's is drawn from its record.
+//! A chat holds only the agent's own events, so a subagent's work is drawn from its record.
 
 mod lately;
 mod named;

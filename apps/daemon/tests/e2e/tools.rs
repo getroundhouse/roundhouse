@@ -149,7 +149,7 @@ fn an_agent_whose_wait_the_person_calls_off_hears_and_the_chat_goes_idle() {
     assert_eq!(
         called_off.waits,
         [],
-        "the hub's is over at once, and the CLI takes its copy off the list once it hears"
+        "the hub's wait is over at once, and the CLI takes its copy off the list once it hears"
     );
     let said = assistant_text(&events);
     assert!(said.contains("The person stopped this wait."), "{said}");

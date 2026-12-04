@@ -160,7 +160,7 @@ fn an_installation_github_no_longer_lists_is_forgotten_and_a_default_that_was_it
     );
 }
 
-/// Disconnecting one was the person's, so only they connect it again, and one held already isn't connected twice.
+/// The person disconnected one, so only they connect it again, and one held already isn't connected twice.
 #[test]
 fn the_clock_connects_an_installation_once_and_one_the_person_disconnected_only_when_they_ask() {
     let dir = tempfile::tempdir().unwrap();

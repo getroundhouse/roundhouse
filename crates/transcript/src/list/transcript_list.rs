@@ -251,7 +251,7 @@ impl TranscriptList {
         let edge = colors.control_edge;
         // Its edge is lighter than a line, so it reads as something to press over whatever is under it rather than as
         // a divider. A custom button's edge is its colour whatever state it's in, so the edge stays as the pointer
-        // lights it, where a secondary one's would turn to a line's.
+        // lights it, where a secondary button's edge would turn to a line's colour.
         let style = ButtonCustomVariant::new(cx).color(edge).hover(colors.raised_hover).active(colors.raised_pressed);
         let list = self.clone();
         // A regular button's square, as a button over the chat is, so it's easy to hit there. The kit draws a custom

@@ -155,7 +155,7 @@ pub struct HubStatus {
     /// once nothing is running on it.
     #[serde(default)]
     pub keeps_workers: bool,
-    /// `protocol_version` is the newest. `None` from a hub from before this, which speaks only the one.
+    /// `protocol_version` is the newest it speaks. `None` from a hub from before this, which speaks only that version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_protocol_version: Option<u32>,
     /// Counting its own build's, since it starts one whenever something asks. The app takes no update whose hub

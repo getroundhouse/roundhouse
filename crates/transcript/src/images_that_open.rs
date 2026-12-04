@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 use look::{Hand as _, Shaped as _, fit, pixels};
 
-/// `covers` is the image's pixels, turned as its orientation says. What it draws the image at is the caller's.
+/// `covers` is the image's pixels, turned as its orientation says. The caller decides what size it's drawn at.
 pub(crate) fn opening(frame: Stateful<Div>, image: impl Into<ImageSource>, covers: (u32, u32)) -> Stateful<Div> {
     let image = image.into();
     frame.hand().on_click(move |_: &ClickEvent, window, cx| open(image.clone(), covers, window, cx))

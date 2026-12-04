@@ -20,7 +20,7 @@ use crate::tooltips::Tooltipped as _;
 use crate::typography::{Type, Typeset as _};
 
 pub(crate) const TAB_START: Space = Space::Medium;
-/// Each tab's, so what shows while the pointer is over a tab shows only on that tab.
+/// Each tab's group, so what shows while the pointer is over a tab shows only on that tab.
 const GROUP: &str = "look-tab";
 /// There, but quieter than the tab showing.
 const UNDER_POINTER: Strength = Strength::Strong;

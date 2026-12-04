@@ -41,7 +41,7 @@ pub(super) fn added(id: &str, name: &str, ends_in_ms: i64) -> Account {
     }
 }
 
-/// The first is Claude's default.
+/// The first account is Claude's default.
 pub(super) fn holding_logins(accounts: Vec<Account>) -> World {
     let mut world = World::default();
     world.account_defaults = vec![claude_default(&accounts[0].id)];

@@ -45,7 +45,7 @@ All files, the sidebar on the right's list of every file in a workspace's worktr
 
   ![An image opened from All files](screens/image-opened.png)
 
-- **An SVG drawing shows as its picture, as an image does, at the size it says it is, as sharp as the screen allows,** with the switch a Markdown file has beside what it is, which shows its source instead, as the owner asked, so a diagram or an icon an agent drew is seen as it's drawn. The two share the choice, and so does a drawing's diff, as the owner decided and `diff.md` says. A file is a drawing by its name, ending `.svg`, as a Markdown file is, since the worker sends it as the text it is. One that can't be drawn, or has no size, shows as its lines alone. It's made safe before it's drawn, as one a reply points to is, so it shows no other file it names. *Unconfirmed:* going by its name, and the lines of one that can't be drawn.
+- **An SVG drawing shows as its picture, as an image does, at the size it says it is, as sharp as the screen allows,** with the switch a Markdown file has beside what it is, which shows its source instead, as the owner asked, so a diagram or an icon an agent drew is seen as it's drawn. The two share the choice, and so does a drawing's diff, as the owner decided and `diff.md` says. A file is a drawing by its name, ending `.svg`, as a Markdown file is, since the worker sends it as the text it is. One that can't be drawn, or has no size, shows only as its lines. It's made safe before it's drawn, as one a reply points to is, so it shows no other file it names. *Unconfirmed:* going by its name, and the lines of one that can't be drawn.
 
   **An SVG drawing opened from All files.** *Unconfirmed.*
 

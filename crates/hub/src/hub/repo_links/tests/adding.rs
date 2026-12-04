@@ -50,7 +50,7 @@ async fn an_address_typed_is_linked_as_a_checkouts_origin_is_and_one_no_account_
     assert_eq!(plain.link, Linking::Linked { link: RepoLink::Plain { url: url("https://gitlab.com/ada/tools.git") } });
     assert_eq!((plain.name.as_str(), unseen.code), ("tools", ErrorCode::NotFound));
     let listed = hub.repo_list().await.unwrap();
-    assert_eq!(listed.len(), 3, "the fixture's, and the two added: {listed:?}");
+    assert_eq!(listed.len(), 3, "the fixture's repository, and the two added: {listed:?}");
 }
 
 #[test]

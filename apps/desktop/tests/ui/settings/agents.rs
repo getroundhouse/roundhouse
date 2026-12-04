@@ -72,7 +72,7 @@ fn choosing_a_default_updates_the_hub_and_other_clients_and_the_badge_moves_with
         |ui: &Ui<'_>| ui.view().records().hub_settings().unwrap().account_defaults.as_ref().unwrap()[0].account.clone();
     let badge = |account: &AccountId| format!("{}-default", id("account", account));
     assert_eq!(selected(&ui), work_id);
-    assert!(ui.has(badge(&work_id)), "the first connected is the default, and alone has the badge");
+    assert!(ui.has(badge(&work_id)), "the first connected is the default, and only it has the badge");
     assert!(!ui.has(badge(&personal_id)));
 
     ui.click("account-default-claude");

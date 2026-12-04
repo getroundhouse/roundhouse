@@ -77,8 +77,8 @@ impl Hub {
         Ok(ProposalRecord { proposal, revision: None })
     }
 
-    /// Another chat's is refused as not found, one without why as an invalid request, and one the person has chosen in
-    /// as a conflict. Asked again, it returns the proposal as it was withdrawn.
+    /// Another chat's proposal is refused as not found, one without why as an invalid request, and one the person has
+    /// chosen in as a conflict. Asked again, it returns the proposal as it was withdrawn.
     pub(crate) async fn withdraw(&self, session_id: &SessionId, asked: Withdraw) -> Result<ProposalRecord, ApiError> {
         let Withdraw { id, why, call } = asked;
         if why.trim().is_empty() {
@@ -100,7 +100,7 @@ impl Hub {
         Ok(ProposalRecord { proposal, revision: None })
     }
 
-    /// Another chat's is refused as not found, so an agent reads only what was proposed in its own chat.
+    /// Another chat's proposal is refused as not found, so an agent reads only what was proposed in its own chat.
     pub(crate) async fn read_proposal(&self, session_id: &SessionId, id: ProposalId) -> Result<Proposal, ApiError> {
         let proposal = self.blocking(move |store| store.get_proposal(&id)).await?;
         if proposal.session_id != *session_id {

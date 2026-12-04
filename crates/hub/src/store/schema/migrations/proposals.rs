@@ -1,7 +1,7 @@
 /// `ask_key` is unique within the session that asked, so asking again makes it once. A revision's `number` counts from
 /// one. `proposed` is what the agent wrote, as JSON, and `call` NULL when its CLI didn't say. `response` is NULL while
 /// it waits for one, and `response_request` is the `client_request_id` that gave it, so the same request sent again is
-/// known. Writing a revision moves its proposal's `rev`, since a client has the newest as part of the proposal.
+/// known. Writing a revision moves its proposal's `rev`, since a client has the newest revision in the proposal.
 pub(super) const PROPOSALS: &str = r"
     CREATE TABLE proposals (
         id TEXT PRIMARY KEY,
@@ -50,8 +50,8 @@ pub(super) const REVISION_IMAGES: &str = r"
     ALTER TABLE proposal_revisions ADD COLUMN images TEXT;
 ";
 
-/// In Markdown, NULL for the first, and the ask's key, unique within its proposal, so asking again writes it once. NULL
-/// for the first, which `proposals.ask_key` keys, and for every revision written before.
+/// In Markdown, NULL for the first revision, and the ask's key, unique within its proposal, so asking again writes it
+/// once. NULL for the first revision, which `proposals.ask_key` keys, and for every revision written before.
 pub(super) const REVISIONS: &str = r"
     ALTER TABLE proposal_revisions ADD COLUMN changed TEXT;
     ALTER TABLE proposal_revisions ADD COLUMN ask_key TEXT;

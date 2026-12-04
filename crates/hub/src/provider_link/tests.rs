@@ -189,7 +189,7 @@ async fn it_gives_up_on_an_adapter_that_exits_again() {
         panic!("it can't answer")
     };
     assert_eq!(source.kind(), io::ErrorKind::BrokenPipe);
-    assert_eq!(opens.load(Ordering::SeqCst), 2, "the first, and one it was asked again of");
+    assert_eq!(opens.load(Ordering::SeqCst), 2, "the first adapter, and one it was asked again of");
 }
 
 /// It runs on tokio's paused clock. The limit isn't the product's, so a hello that went by another moves the clock

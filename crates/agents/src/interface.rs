@@ -15,8 +15,8 @@ pub trait AgentProcess: Send + Sync {
         let _ = hubs;
         Err(AgentError::UnknownRequest("the agent can't be given other tool servers as it runs".into()))
     }
-    /// The CLI's, which leads its process group, or 0 once it has been reaped, since its pid may be another process's
-    /// by then.
+    /// The pid of the CLI, which leads its process group, or 0 once it has been reaped, since that pid may be another
+    /// process's by then.
     fn pid(&self) -> u32;
     /// The process has exited, or can't be reached. A new prompt needs a new process, even though
     /// its last output may still be on the way.

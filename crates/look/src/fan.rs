@@ -36,7 +36,7 @@ pub(crate) struct Dot {
 
 pub(crate) struct Turntable {
     pub(crate) radius: Pixels,
-    /// `None` where the turntable is its hub alone.
+    /// `None` where the turntable is only its hub.
     pub(crate) line: Option<Pixels>,
     pub(crate) hub: Pixels,
 }
@@ -55,7 +55,7 @@ pub(crate) struct Fan {
     spacing: Pixels,
     pub(crate) rows: usize,
     pub(crate) dot: Pixels,
-    /// From the fan's width alone, so a fan with more rows has finer dots and nothing else changes.
+    /// Only from the fan's width, so a fan with more rows has finer dots and nothing else changes.
     turntable: Pixels,
 }
 

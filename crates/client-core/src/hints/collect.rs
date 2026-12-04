@@ -14,8 +14,8 @@ const MAX_PATH_PARENTS: usize = 2;
 /// A proposal's Markdown can be long, so it gives at most this many, leaving room for the names around it.
 const MAX_PROPOSAL_MARKDOWN_HINTS: usize = 40;
 
-/// Most immediate first: what's typed, what the field is about, the workspace's, then `chat`'s, as far as `from` says
-/// it was loaded. What's kept of a dictation is `from`, so nothing else goes into them.
+/// Most immediate first: what's typed, what the field is about, names from the workspace, then words from `chat`, as
+/// far as `from` says it was loaded. What's kept of a dictation is `from`, so nothing else goes into them.
 pub fn pick(from: &PickedFrom, chat: Option<&SessionLog>) -> Vec<HintWord> {
     let mut collector = HintCollector::default();
     collector.add_prose(&from.typed);
@@ -55,7 +55,7 @@ impl Default for HintCollector {
 }
 
 impl HintCollector {
-    /// Already vetted, such as a repository's.
+    /// Already vetted, such as a repository's name.
     fn add_own_name(&mut self, raw: &str) {
         self.insert(raw, true, Whose::Own);
     }
@@ -308,8 +308,8 @@ impl HintCollector {
     }
 }
 
-/// The workspace's name, such as its branch's words or a file's, which a person also says as words, or another's, such
-/// as a package's.
+/// Where a name comes from. `Own` is one from the workspace, such as its branch's words or a file name, which a
+/// person also says as words. `Named` is any other, such as a package's name.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Whose {
     Own,

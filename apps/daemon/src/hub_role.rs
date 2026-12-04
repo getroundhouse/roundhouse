@@ -56,8 +56,8 @@ pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
 
 /// `build`'s copy, if this runs from [`Paths::fixed_hub`], since the fixed path can have another build by the time a
 /// worker starts, and Windows goes on giving a program the path it was started from after it's moved. The copy is
-/// marked as run from too, since what was marked as this process started can have been another build's. A copy that's
-/// gone is still used, so workers fail to start rather than run another build.
+/// marked as run from too, since the program marked as this process started can have been another build's. A copy
+/// that's gone is still used, so workers fail to start rather than run another build.
 ///
 /// [`Paths::fixed_hub`]: protocol::paths::Paths::fixed_hub
 fn workers_from(

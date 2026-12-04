@@ -16,7 +16,7 @@ const FIRST: usize = 7;
 const DOT: f32 = 0.37;
 /// Well over a pixel, so neighbours keep a clear pixel between them once each is moved onto whole pixels.
 const CLEAR: f32 = 1.4;
-/// Where they'd be narrower, the fan has the inner row alone, whose dots have the whole width to space out along.
+/// Where they'd be narrower, the fan has only the inner row, whose dots have the whole width to space out along.
 const LEAST_DOT: i16 = 2;
 /// As shares of the fan's width. The big fan's are finer, and at this size would be lost among the dots.
 const RING: f32 = 0.10;

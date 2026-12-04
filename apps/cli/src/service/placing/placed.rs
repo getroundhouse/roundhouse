@@ -39,8 +39,8 @@ fn place_program(from: &Path, to: &Path) -> anyhow::Result<()> {
     std::fs::rename(&partial, to).with_context(|| moving(&partial, to))
 }
 
-/// One that's there already stays, since a rename can't replace a folder with anything in it. It's this build's, put
-/// there whole, and a hub or a worker may be running from it.
+/// One that's there already stays, since a rename can't replace a folder with anything in it. It's this build's
+/// bundle, put there whole, and a hub or a worker may be running from it.
 fn place_bundle(from: &Path, to: &DaemonFiles) -> anyhow::Result<()> {
     if to.program().exists() {
         return Ok(());

@@ -102,7 +102,7 @@ fn no_client_builds_ghostty() {
     }
 }
 
-/// A phone starts no process, and every client builds `client-core`, so starting a hub is `local-hub`'s alone.
+/// A phone starts no process, and every client builds `client-core`, so starting a hub is only `local-hub`'s.
 #[test]
 fn client_core_and_the_phone_start_no_processes() {
     let metadata = metadata();
@@ -214,7 +214,7 @@ fn the_hub_and_the_worker_stay_apart() {
     assert!(!runtime_closure(metadata, "worker").contains("hub"));
 }
 
-/// The app builds the kit from its copy alone, so a change to the copy is what the app gets, and no dependency brings a
+/// The app builds the kit only from its copy, so a change to the copy is what the app gets, and no dependency brings a
 /// kit whose types aren't the copy's.
 #[test]
 fn the_app_builds_the_kit_from_its_copy() {

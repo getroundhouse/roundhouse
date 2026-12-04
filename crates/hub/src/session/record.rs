@@ -83,7 +83,7 @@ impl LiveSession {
                 change.initialized = Some(crate::store::Initialized { conversation: agent_session_id.clone() });
             }
             // Only while its run is still the session's, as of now, so a run whose exit was taken in since has no
-            // claims on the record for its exit to take off. The mode it says is the record's from then.
+            // claims on the record for its exit to take off. From then the record holds the mode it says.
             if still_current {
                 change.claims = claims_of(run, &body);
                 let said = mode_said(&body).filter(|said| *said != mode_held);
@@ -336,7 +336,7 @@ fn take_all(state: &mut LiveState, recorded: Vec<(Origin, &Appended, Next)>) {
 fn take(state: &mut LiveState, origin: Origin, appended: &Appended, next: Next) -> bool {
     let (seq, body, subagent) = (appended.event.seq, &appended.event.body, &appended.event.subagent);
     state.last_seq = seq;
-    // The mode the event was recorded under is the record's, once the event changed it: on, from the rule that turns
+    // Once the event changed it, the record holds the mode the event was recorded under: on, from the rule that turns
     // it on, with the device that rule names, and off, from a prompt typed while it was on.
     match (body, appended.event.interaction) {
         (EventBody::ConversationStarted { device }, _) => {

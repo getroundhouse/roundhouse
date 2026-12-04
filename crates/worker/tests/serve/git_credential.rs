@@ -164,7 +164,7 @@ async fn what_the_worker_starts_is_in_the_workspace_s_repository_whichever_its_e
         .set("GIT_DIR", other.join(".git"))
         .set("GIT_WORK_TREE", &other)
         .set("GIT_INDEX_FILE", other.join(".git").join("index"));
-    // Which repository the agent's git is in, and whether it was given the other's.
+    // Which repository the agent's git is in, and whether it was given the other repository's `GIT_DIR`.
     let ran = dir.path().join("ran").display().to_string();
     let records = format!(
         r#"printf '%s %s\n' "$(git rev-parse --show-toplevel)" "${{GIT_DIR:-none}}" >> '{ran}'

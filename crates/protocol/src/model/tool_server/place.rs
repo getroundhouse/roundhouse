@@ -10,9 +10,9 @@ use super::ToolServerUrl;
 pub struct ToolServerPlace(String);
 
 impl ToolServerPlace {
-    /// The scheme and the host are read in any case, and a port that's the scheme's default is as none. Every other
-    /// difference is another server's, such as a slash at the path's end. A URL that isn't one, which only a hub whose
-    /// rule differs could have kept, is its own place.
+    /// The scheme and the host are read in any case, and a port that's the scheme's default is as none. Any other
+    /// difference, such as a slash at the path's end, makes it another server. A URL that isn't one, which only a hub
+    /// whose rule differs could have kept, is its own place.
     pub(super) fn of(url: &ToolServerUrl) -> Self {
         let place = url.as_str().parse::<Uri>().ok().and_then(|uri| place(&uri));
         Self(place.unwrap_or_else(|| url.as_str().to_owned()))

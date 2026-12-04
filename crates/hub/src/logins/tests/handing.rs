@@ -108,7 +108,7 @@ fn a_chats_account_that_cant_be_used_blocks_it_rather_than_falling_back() {
     assert!(handed(&logins, 1700).is_some(), "the default is still handed to chats on none yet");
 }
 
-/// The refusal names the account alone, since it isn't the chat's yet.
+/// The refusal names only the account, since it isn't the chat's account yet.
 #[test]
 fn a_move_is_refused_as_choosing_a_default_is() {
     let dir = tempfile::tempdir().unwrap();

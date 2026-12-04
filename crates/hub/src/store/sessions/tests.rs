@@ -66,7 +66,7 @@ fn a_new_mode_moves_the_sessions_revision() {
     assert!(store.get_session(&"s".into()).unwrap().session.rev > before, "the feed has to announce it");
 }
 
-/// Setting options also sets the model, which the trigger names already, so this sets the effort alone.
+/// Setting options also sets the model, which the trigger names already, so this sets only the effort.
 #[test]
 fn a_new_effort_moves_the_sessions_revision() {
     let dir = tempfile::tempdir().unwrap();

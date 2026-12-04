@@ -120,8 +120,8 @@ fn what_the_hub_names_is_read_with_what_s_around_it_a_stretch_at_a_time() {
     assert_eq!(places, (36..165).collect::<Vec<_>>(), "everything within 64 places of it");
     until("the third is read", || reads_from(&requests, &mut heard).len() == 3);
     assert_eq!(search.take().unwrap().holding, [at(300)]);
-    until("the last is sent", || search.stretches.len() == 1);
-    assert_eq!(search.searched(), Searched::Underway, "it isn't done while the last is still to be taken");
+    until("the last stretch is sent", || search.stretches.len() == 1);
+    assert_eq!(search.searched(), Searched::Underway, "it isn't done while the last stretch is still to be taken");
     assert_eq!(search.take().unwrap().holding, [at(500)]);
     until("done", || search.searched() == Searched::Done);
     assert!(search.take().is_none());
@@ -148,12 +148,12 @@ fn a_chat_has_one_search_at_the_hub_at_a_time_and_one_typed_over_isn_t_asked() {
     };
 
     let first = open.search(needle("pa"), 64);
-    until("the first is asked", || finds() == 1);
+    until("the first search is asked", || finds() == 1);
     drop(open.search(needle("par"), 64));
     let third = open.search(needle("pars"), 64);
     waiting::thread::for_what_mustnt_happen(A_WHILE);
 
-    assert_eq!(finds(), 1, "the others wait while the first is at the hub");
+    assert_eq!(finds(), 1, "the others wait while the first search is at the hub");
     answer.send(()).unwrap();
     answer.send(()).unwrap();
     until("both are done", || first.searched() == Searched::Done && third.searched() == Searched::Done);
@@ -215,7 +215,7 @@ fn a_log_that_holds_every_event_needs_no_hub_once_it_knows_how_far_they_go() {
     open.follow.update(|log| std::sync::Arc::make_mut(log).apply_event(only));
 
     assert_eq!(open.search(needle("parser"), 64).searched(), Searched::Done);
-    until("the first is answered", || before.searched() == Searched::Done);
+    until("the first search is answered", || before.searched() == Searched::Done);
     drop(open);
     let requests = requests_until_unsubscribed(&requests, 1);
     assert_eq!(queries_asked(&requests), [("parser", None)], "only before it knew: {requests:?}");

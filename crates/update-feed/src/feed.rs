@@ -75,8 +75,8 @@ pub struct Running<'a> {
     pub workers: Option<u32>,
 }
 
-/// For an app, the release of the hub it last heard from, which can be older than the app's, or the app's own once its
-/// hub has failed to start.
+/// For an app, the release of the hub it last heard from, which can be older than the app's, or the app's own release
+/// once its hub has failed to start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HubRelease<V> {
     /// The hub's database may be older than any floor, so an update takes only a release that updates from any.

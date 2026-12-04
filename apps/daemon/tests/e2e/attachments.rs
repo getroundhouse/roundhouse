@@ -1,5 +1,5 @@
 //! What the hub keeps, refuses and gives the agent of a file is proved in its own tests in `hub/attachments/`, and
-//! which images a reply names in the worker's, in `linked_images/`.
+//! which images a reply names in the worker's tests, in `linked_images/`.
 
 #![cfg(test)]
 

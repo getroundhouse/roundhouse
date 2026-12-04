@@ -98,7 +98,7 @@ fn a_panel_thats_longer_with_the_reason_why_has_its_end_in_sight(cx: &mut TestAp
     assert!(panel <= page, "with the reason: {panel:?}, {page:?}");
 }
 
-/// The panel goes by client-core's `is_asked` table, which has the hub save a name alone without asking.
+/// The panel goes by client-core's `is_asked` table, which has the hub save a change to only the name without asking.
 #[gpui_kit::test]
 fn the_panel_says_the_server_is_asked_only_where_the_hub_asks_it_and_cancel_lets_go_of_the_save(
     cx: &mut TestAppContext,

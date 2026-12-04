@@ -9,7 +9,7 @@ The hub is as [its archive's record](hub-package.md) says. Its builds stay in it
 
 ## Chosen over
 
-- **Everything in the hub user's own folders, with a link in that user's `bin`,** as the GitHub Actions runner and rustup keep theirs. The link is on that user's PATH alone, so an administrator on a machine whose hub runs as another user would type the long path into its data directory. `hub install` and `hub uninstall` run as root, and the only build to run would be one that anything an agent runs can replace, so an agent on a limited account could become root.
+- **Everything in the hub user's own folders, with a link in that user's `bin`,** as the GitHub Actions runner and rustup keep theirs. The link is only on that user's PATH, so an administrator on a machine whose hub runs as another user would type the long path into its data directory. `hub install` and `hub uninstall` run as root, and the only build to run would be one that anything an agent runs can replace, so an agent on a limited account could become root.
 - **A link on the PATH to the build the service is on,** which would never fall behind. Root would run what the hub's user can replace, as above.
 - **The hub's builds in the system folder too,** as GitLab Runner and Ollama keep theirs. Updating would need an administrator, where a button in the app updates a hub now.
 - **A package, such as Homebrew's or apt's,** which the archive's record chose against.

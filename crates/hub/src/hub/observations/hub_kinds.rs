@@ -5,7 +5,7 @@ use super::kept::Table;
 use super::kinds::{Form, Kind};
 use super::tables::Tables;
 
-/// Kept in memory alone, since the hub reads the feed again as it starts.
+/// Kept only in memory, since the hub reads the feed again as it starts.
 pub(crate) struct ReleaseOffered;
 
 impl Kind for ReleaseOffered {

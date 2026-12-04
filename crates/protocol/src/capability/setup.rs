@@ -13,8 +13,8 @@ area! { "the agent's setup";
     ToolServer => tool_server: Claimed,
     /// The instruction files the agent loaded are reported as it starts, and again as it loads more.
     InstructionFiles => instruction_files: Claimed,
-    /// The agent's tool servers are reported whole whenever it says one changed, and the hub keeps the newest as an
-    /// observation, the run's alone. The worker's tool server is left out, since it's part of Roundhouse.
+    /// The agent's tool servers are reported whole whenever it says one changed. The hub keeps the newest report as an
+    /// observation of only that run. The worker's tool server is left out, since it's part of Roundhouse.
     ToolServers => tool_servers: Claimed,
     /// A tool server the agent isn't connected to can be connected to again as the agent runs. It's reported as
     /// starting, and then as what it comes to. One it's connected to is left as it is.
@@ -30,7 +30,7 @@ area! { "the agent's setup";
     ToolServerSignIn => tool_server_sign_in: Claimed,
     /// The agent's hooks are reported as they run.
     Hooks => hooks: Claimed,
-    /// A one-off call answers a prompt with the reply alone, on a cheap model, with no tools, instructions or hooks.
+    /// A one-off call answers a prompt with only the reply, on a cheap model, with no tools, instructions or hooks.
     OneOff => one_off: Claimed,
 }
 
@@ -71,8 +71,8 @@ pub struct ToolServerState {
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<u32>,
-    /// When the agent is to have one of the hub's as it is, after the person signed in to it or edited it. Only the hub
-    /// says it. `None` where the agent has it, and where nothing says when, such as while it's connecting.
+    /// When the agent is to have one of the hub's servers as it is, after the person signed in to it or edited it. Only
+    /// the hub says it. `None` where the agent has it, and where nothing says when, such as while it's connecting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connects_again: Option<ConnectsAgain>,
 }

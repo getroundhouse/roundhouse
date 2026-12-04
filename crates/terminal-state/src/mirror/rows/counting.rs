@@ -19,8 +19,8 @@ pub(in crate::mirror) struct Numbered {
     pub(in crate::mirror) shell: bool,
 }
 
-/// Made the first time a copy's rows are asked for, since only the worker's are, and a numbering can start whenever it
-/// likes.
+/// Made the first time a copy's rows are asked for. Only the worker's copy is asked, and a numbering can start whenever
+/// it likes.
 #[derive(Debug)]
 pub(in crate::mirror) struct Counting {
     next: Numbering,
@@ -86,7 +86,7 @@ impl Counting {
     }
 
     /// Starts a new numbering, for after Ghostty failed partway through taking in a write or a resize, when no number
-    /// can be trusted. The next numbering is still this one's, so no number names a row it named before.
+    /// can be trusted. The new numbering is the next one `Counting` gives, so no number names a row it named before.
     pub(in crate::mirror) fn lost(&mut self) {
         self.shell = None;
         self.program = None;

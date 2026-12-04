@@ -42,7 +42,7 @@ pub(crate) struct WorkerLink {
     /// while each frame is passed on, so they go in the order they came.
     pub(super) held: AsyncMutex<Option<Vec<WorkerFrame>>>,
     pub(super) acks: Acks,
-    /// Set as the hub leaves the worker running for the next hub, so its going isn't taken for the worker's.
+    /// Set as the hub leaves the worker running for the next hub, so the hub going isn't taken for the worker going.
     pub(super) left: AtomicBool,
     /// Set once the hub has asked the worker to stop, or ended its connection: its stream ending after that is a
     /// goodbye. Without it, a dialed worker whose stream ends has lost its connection, which says nothing of the

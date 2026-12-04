@@ -56,7 +56,7 @@ impl Mirror {
 pub(in crate::mirror) enum Place {
     /// From the oldest row the terminal keeps, of history and then of the screen showing.
     Kept(u64),
-    /// Quicker to find than the same row from the oldest.
+    /// Quicker to find than the same row from the oldest row.
     Screen(u16),
 }
 

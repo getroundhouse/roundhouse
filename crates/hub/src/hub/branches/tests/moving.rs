@@ -3,7 +3,8 @@ use protocol::model::{Branch, BranchName, CommitId, RemoteName};
 use super::super::*;
 use crate::hub::tests::{hub_with_worktree, taking_worker};
 
-/// Each of `had` is a branch, its newest commit, and what the worktree knows of its upstream's, which has its name.
+/// Each of `had` is a branch, its newest commit, and its upstream's tip as the worktree knows it. The upstream has the
+/// branch's name.
 fn on(name: &str, had: &[(&str, &str, Option<&str>)]) -> Branches {
     let had = had
         .iter()

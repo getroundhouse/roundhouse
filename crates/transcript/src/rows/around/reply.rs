@@ -46,7 +46,7 @@ pub(in crate::rows) struct Answer {
     /// When its agent said.
     pub(in crate::rows) change: Option<FileChange>,
     pub(in crate::rows) images: Vec<Carried>,
-    /// For the model alone, so `text` holds none of it.
+    /// Only for the model, so `text` holds none of it.
     pub(in crate::rows) encrypted: bool,
     /// The form of its text, which says how it's read if it failed.
     form: ResultForm,

@@ -180,7 +180,7 @@ async fn what_s_worked_out_of_a_pull_request_goes_with_its_link() {
     );
 }
 
-/// A read of the summary alone finds the new head, so the checks read before are of another commit.
+/// A read of only the summary finds the new head, so the checks read before are of another commit.
 #[tokio::test]
 async fn a_push_leaves_the_detail_s_checks_not_known_until_they_re_read_for_its_head() {
     let dir = tempfile::tempdir().unwrap();

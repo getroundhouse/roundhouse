@@ -128,7 +128,7 @@ mod mac {
     const KINDS: [&str; 7] = ["aiff", "aif", "aifc", "caf", "wav", "mp3", "m4a"];
 
     thread_local! {
-        /// Kept until the next, since `AppKit` stops one that's let go of.
+        /// Kept until the next sound plays, since `AppKit` stops one that's let go of.
         static PLAYING: RefCell<Option<Retained<NSSound>>> = const { RefCell::new(None) };
     }
 

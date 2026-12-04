@@ -99,7 +99,7 @@ pub(super) struct Framed {
     pub(super) lead: SharedString,
     pub(super) body: Option<AnyElement>,
     pub(super) refused: Option<String>,
-    /// The first is the one `closes` makes.
+    /// The first button is the one `closes` makes.
     pub(super) buttons: Div,
     pub(super) closes: Closes,
 }

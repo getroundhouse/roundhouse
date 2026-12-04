@@ -82,7 +82,7 @@ async fn a_sign_in_waits_with_its_code_and_once_approved_every_client_hears_of_i
         heard.push(std::sync::Arc::unwrap_or_clone(soon("a notice", feed.recv()).await.unwrap()));
     }
     let again = hub.github_sign_in_start(start("s")).await.unwrap();
-    // But for the observation of what GitHub calls the account's user, and the copy of its record told for that alone.
+    // But for the observation of what GitHub calls the account's user, and the copy of its record told only for that.
     heard.retain(|notice| !matches!(notice, HubNotice::Observation(_)));
     heard.dedup();
 

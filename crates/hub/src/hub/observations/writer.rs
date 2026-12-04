@@ -12,7 +12,7 @@ type Queued = Box<dyn FnOnce(&CacheFile) + Send>;
 
 /// Dropping it waits for every write queued before.
 pub(super) struct Writer {
-    /// `None` where the thread couldn't be started, so what the file would keep is in memory alone, and once dropped.
+    /// `None` where the thread couldn't be started, so what the file would keep is only in memory, and once dropped.
     writing: Option<(mpsc::Sender<Queued>, JoinHandle<()>)>,
 }
 
@@ -30,7 +30,7 @@ impl Writer {
                 warn!(
                     name: "observation.writer_unstarted",
                     %error,
-                    "Keeping observations in memory alone, with no thread to write them"
+                    "Keeping observations only in memory, with no thread to write them"
                 );
             })
             .ok()
@@ -38,7 +38,7 @@ impl Writer {
         Self { writing }
     }
 
-    /// A write the file refuses is only logged. Nothing of a kind kept in memory alone, which has no table.
+    /// A write the file refuses is only logged. Nothing of a kind kept only in memory, which has no table.
     pub(super) fn write<K: Kind>(&self, of: K::Of, write: Write<K::Value>) {
         if K::IN_MEMORY_ALONE {
             return;
@@ -61,7 +61,7 @@ impl Writer {
         if queue.send(write).is_err() {
             warn!(
                 name: "observation.writer_ended",
-                "Keeping an observation in memory alone, since the thread that writes the cache's file has ended"
+                "Keeping an observation only in memory, since the thread that writes the cache's file has ended"
             );
         }
     }

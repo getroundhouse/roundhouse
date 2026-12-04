@@ -1,6 +1,6 @@
-//! The field names are a letter each, since a screen of rows is most of what a terminal sends. Each type's are in the
-//! order of their letters, the order a JSON value read back writes them in, so a row's text is the same whether its
-//! worker wrote it or a hub read it and wrote it again, and two copies of a row can be compared as text.
+//! The field names are a letter each, since a screen of rows is most of what a terminal sends. Each type's fields are
+//! in the order of their letters, the order a JSON value read back writes them in, so a row's text is the same whether
+//! its worker wrote it or a hub read it and wrote it again, and two copies of a row can be compared as text.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 

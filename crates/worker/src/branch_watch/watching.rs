@@ -43,8 +43,8 @@ pub(super) struct Wakes {
     pub(super) wake: Notify,
 }
 
-/// Runs until the worker stops or another watch replaces this one. `first` is told once the first is sent, or can't
-/// be. What's sent while no hub is connected is lost, since the next hub to connect watches them again.
+/// Runs until the worker stops or another watch replaces this one. `first` is told once the first read is sent, or
+/// can't be. What's sent while no hub is connected is lost, since the next hub to connect watches them again.
 pub(crate) async fn watch(
     given: watch::Receiver<Arc<Environment>>,
     worktree: PathBuf,

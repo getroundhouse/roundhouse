@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Launched {
-    /// When it's new, or when naming it brought when it was last used up to the session's.
+    /// When it's new, or when naming it brought when it was last used up to the session's last send.
     pub account: Option<Account>,
     /// It names another account than it did, or it's on the ambient login now.
     pub session: bool,

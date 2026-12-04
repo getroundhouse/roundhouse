@@ -64,7 +64,7 @@ If the default's token ends, it needs signing in again, it's `gh`'s login and `g
 
 If you disconnect the default, Roundhouse forgets it, and there's no default until you make another account the default, with the same effect. Git says so at the top of **Added**.
 
-A signed-in account's token lasts 8 hours, and the hub renews it before it ends, so this happens only if the hub couldn't reach GitHub in time. Git says it's `Renewing` until the hub has. An app's installation's token lasts an hour, and the hub makes the next well before it ends, so the same goes for it: while GitHub doesn't make the next, a default installation says `Renewing` once the last has ended.
+A signed-in account's token lasts 8 hours, and the hub renews it before it ends, so this happens only if the hub couldn't reach GitHub in time. Git says it's `Renewing` until the hub has. An app's installation's token lasts an hour, and the hub makes the next token well before it ends. So the same goes for it: while GitHub doesn't make a new token, a default installation says `Renewing` once the old one has ended.
 
 ## When the default can't push to a repository
 

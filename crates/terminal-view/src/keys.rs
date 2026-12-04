@@ -1,7 +1,7 @@
 use gpui_kit::{KeyDownEvent, OperatingSystem};
 use protocol::terminal::{Key, KeyPress, Mods};
 
-/// None for Command with anything on a Mac, which is the app's, as in other Mac terminal apps, for a modifier pressed
+/// None for Command with anything on a Mac, which the app takes, as in other Mac terminal apps, for a modifier pressed
 /// alone, and for a key the terminal has no use for. The keys `bind_keys` binds never come here.
 pub(crate) fn key_press(event: &KeyDownEvent, os: OperatingSystem) -> Option<KeyPress> {
     let (keystroke, mac) = (&event.keystroke, os == OperatingSystem::Mac);

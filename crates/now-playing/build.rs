@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let source = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("src/lib.rs");
     let library = PathBuf::from(env::var("OUT_DIR")?).join(LIBRARY);
     let status = Command::new(env::var("RUSTC")?)
-        // The workspace's, which this crate is written in, as `[workspace.package]` in Cargo.toml says.
+        // The workspace's edition, which this crate is written in, as `[workspace.package]` in Cargo.toml says.
         .args(["--edition", "2024", "--crate-type", "cdylib", "--crate-name", "roundhouse_now_playing"])
         .args(["--target", &env::var("TARGET")?])
         .args(["--cfg", PERL_LIBRARY])

@@ -10,7 +10,7 @@ use super::saving::{NotKept, Saver, read_json, write_json};
 const FILE: &str = "preferences.json";
 
 /// What an app remembers from how it's used, which it saves as it changes: the workspace it was left on, on each hub it
-/// shows. A hub is the paired one a key names, or this machine's, with none.
+/// shows. A hub is the paired one a key names. With no key, it's this machine's hub.
 pub struct Preferences {
     kept: Kept,
     saver: Option<Saver<Kept>>,

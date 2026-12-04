@@ -153,7 +153,7 @@ async fn a_worker_that_doesnt_apply_a_set_is_said_and_used_on_and_no_token_is_lo
     assert!(told.last().unwrap().contains(&id.to_string()), "{logged}");
     // Ada's username, which is her name too, and her email. "ada" alone is in other words, such as "unreadable".
     for who in ["\"ada", "7+ada"] {
-        assert!(!logged.contains(who), "an account is logged by its ID alone: {logged}");
+        assert!(!logged.contains(who), "an account is logged only by its ID: {logged}");
     }
     assert!(!logged.contains("secret"), "{logged}");
 }

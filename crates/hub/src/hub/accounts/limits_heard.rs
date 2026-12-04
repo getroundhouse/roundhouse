@@ -26,7 +26,7 @@ pub(crate) fn merged(
     kept
 }
 
-/// A model's own week is kept by its model, trimmed, and any other window alone, whatever model it says.
+/// A model's own week is kept by its model, trimmed. Any other window is kept with no model, whatever model it says.
 fn as_kept(limit: &UsageLimit, heard_at_ms: i64) -> Option<UsageLimit> {
     let model = match limit.window {
         LimitWindow::ModelSevenDays => {

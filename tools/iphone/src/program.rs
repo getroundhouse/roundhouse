@@ -10,7 +10,7 @@ pub(crate) fn run(command: &mut Command) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// What it says of errors goes to this process's.
+/// What it says of errors goes to this process's stderr.
 pub(crate) fn output(command: &mut Command) -> anyhow::Result<String> {
     let output = command
         .stderr(std::process::Stdio::inherit())

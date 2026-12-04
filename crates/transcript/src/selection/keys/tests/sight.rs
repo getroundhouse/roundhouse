@@ -11,7 +11,7 @@ use crate::texts::{Of, TextAt, TextKey, Texts};
 /// going back to it.
 #[gpui_kit::test]
 fn into_another_text_a_key_waits_for_it_to_show_and_goes_past_those_not_shown(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
     let (reply, closed, long, next) =
         (TextKey::named("a"), TextKey::named("b"), TextKey::named("c"), TextKey::named("d"));
@@ -55,7 +55,7 @@ fn into_another_text_a_key_waits_for_it_to_show_and_goes_past_those_not_shown(cx
 }
 
 fn at_the_end_of_a_reply(cx: &mut TestAppContext) -> (Selection, &mut VisualTestContext, Pixels) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
     let (reply, next) = (TextKey::named("reply"), TextKey::named("next"));
     texts.drawn_as(&reply, TextAt::only(Seq::new(1), 0), "Signals clear");
@@ -95,7 +95,7 @@ fn a_move_waits_for_as_long_as_there_s_further_to_scroll_and_then_stops(cx: &mut
 
 #[gpui_kit::test]
 fn a_key_goes_back_to_an_end_that_isn_t_drawn_first(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
     let (reply, next) = (TextKey::named("reply"), TextKey::named("next"));
     let at = |seq| TextAt::only(Seq::new(seq), 0);
@@ -129,7 +129,7 @@ fn a_key_goes_back_to_an_end_that_isn_t_drawn_first(cx: &mut TestAppContext) {
 /// again.
 #[gpui_kit::test]
 fn a_key_gives_up_on_an_end_whose_row_shows_without_it(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
     let (thought, next) = (TextKey::named("thought"), TextKey::named("next"));
     let at = |seq| TextAt::only(Seq::new(seq), 0);
@@ -162,7 +162,7 @@ fn a_key_gives_up_on_an_end_whose_row_shows_without_it(cx: &mut TestAppContext) 
 /// It's brought into view by as little as it takes, from where it was drawn, however many presses came before it.
 #[gpui_kit::test]
 fn the_end_a_key_moved_is_brought_into_view_until_something_else_moves_it(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
     let (pieces, layouts) = in_pieces(window, &["one", "two", "three"], 6.);
     let (output, at) = (TextKey::named("output"), TextAt::only(Seq::new(1), 0));
@@ -212,7 +212,7 @@ fn a_move_that_waits_is_let_go_of_once_something_else_moves_the_end(cx: &mut Tes
 
 #[gpui_kit::test]
 fn a_step_to_a_place_moves_the_end_to_its_first_text_once_that_is_drawn(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
     let (reply, prompt) = (TextKey::named("reply"), TextKey::named("prompt"));
     let (replied, asked) = (Of::Event(Seq::new(1)), Of::Event(Seq::new(9)));
@@ -237,7 +237,7 @@ fn a_step_to_a_place_moves_the_end_to_its_first_text_once_that_is_drawn(cx: &mut
 /// the place's text is drawn, doesn't scroll back to it.
 #[gpui_kit::test]
 fn a_step_to_a_place_does_not_bring_back_the_end_it_moves_from(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
     let (reply, prompt) = (TextKey::named("reply"), TextKey::named("prompt"));
     let at = |seq| TextAt::only(Seq::new(seq), 0);

@@ -123,7 +123,7 @@ async fn a_server_with_a_query_is_signed_in_to_as_its_metadata_names_it_with_the
         let asked = stand_in.asked_for("POST /token");
         assert_eq!(asked[0].form("resource"), Some(resource), "{query:?}");
     }
-    // Metadata of its host alone, at a place its 401 names that isn't the host's well-known one, is refused.
+    // Metadata of only its host, at a place its 401 names that isn't the host's well-known one, is refused.
     let script = Script { query: Query::LeftOut("tools=a"), resource: Says::ItsHost, ..Script::default() };
     let found = found_with(script).await.unwrap();
     assert!(matches!(found, Found::NoWay(NoToolSignIn::OtherServer { .. })), "{found:?}");

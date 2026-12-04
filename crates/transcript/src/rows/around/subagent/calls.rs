@@ -39,7 +39,7 @@ impl Subagent {
         let lately = lately
             .into_iter()
             .map(|Lately { block, key, result }| {
-                // What came back is in the subagent's events, which the chat doesn't hold, so it's the record's.
+                // What came back is in the subagent's events, which the chat doesn't hold, so it comes from the record.
                 let mut around = BlockAround::read(log, m, seq, &block, key, opening);
                 if let Some(result) = &result {
                     around.reply = Reply::of(result, m);

@@ -84,7 +84,7 @@ impl<'a> Results<'a> {
         self.links().is_empty() && self.findings().is_empty()
     }
 
-    /// `None` for words alone, which can name pages, so they aren't counted.
+    /// `None` for results given only as words, which can name pages, so they aren't counted.
     pub fn summary(&self) -> Option<String> {
         match self {
             Results::Pages { links, .. } => Some(match links.len() {

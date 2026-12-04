@@ -1,4 +1,4 @@
-//! Conversation mode, the same for every client. Hearing and speaking are each app's, so this does no audio.
+//! Conversation mode, the same for every client. Each app does the hearing and speaking, so this does no audio.
 
 mod bar;
 mod here;

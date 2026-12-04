@@ -1,6 +1,6 @@
 //! Refusing a hub that isn't the caller's, and saying whose it is and what to type. A command acts on the hub of
-//! whoever runs it, so `sudo roundhouse …` would act as root on the administrator's, and leave root's files in its data
-//! directory, and a command run by anyone but the user a machine's hub is installed for would start a second hub.
+//! whoever runs it, so `sudo roundhouse …` would act as root on the administrator's hub, and leave root's files in its
+//! data directory, and a command run by anyone but the user a machine's hub is installed for would start a second hub.
 
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -128,7 +128,7 @@ fn anothers_directory(
 }
 
 /// The hub a service runs on this machine for someone else, where the caller's hub would be the one in a release's
-/// default data directory, which is where a service's is. A directory the caller named is theirs to run a hub in, as a
+/// default data directory, where a service's hub is. A directory the caller named is theirs to run a hub in, as a
 /// checkout's commands do, and a debug build's default is no release's.
 pub(crate) fn anothers_service(paths: &Paths) -> io::Result<Option<Served>> {
     let named = std::env::var_os(ENV_HOME).is_some_and(|named| !named.is_empty());

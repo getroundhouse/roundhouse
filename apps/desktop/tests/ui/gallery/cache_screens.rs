@@ -1,4 +1,4 @@
-//! The gallery takes these after the compactions'.
+//! The gallery takes these after the compaction screens.
 
 #![cfg(test)]
 

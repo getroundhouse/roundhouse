@@ -28,7 +28,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(copy, Copy, Some(KEY_CONTEXT)),
         KeyBinding::new(paste, Paste, Some(KEY_CONTEXT)),
         KeyBinding::new(select_all, SelectAll, Some(KEY_CONTEXT)),
-        // Deeper than the kit's, so its are passed over, and the key goes on to the view.
+        // Deeper than the kit's bindings, so those are passed over, and the key goes on to the view.
         KeyBinding::new("tab", NoAction, Some(KEY_CONTEXT)),
         KeyBinding::new("shift-tab", NoAction, Some(KEY_CONTEXT)),
         // The kit's key for a context menu, which a program such as Midnight Commander uses for one of its commands.
@@ -204,7 +204,7 @@ impl TerminalView {
         self.fitting.get().given()
     }
 
-    /// The grid's top left is the view's.
+    /// The grid starts at the view's top left.
     pub fn cell_size(&self) -> gpui_kit::Size<Pixels> {
         gpui_kit::size(self.metrics.cell_width, self.metrics.line_height)
     }

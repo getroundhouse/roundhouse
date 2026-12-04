@@ -119,7 +119,8 @@ impl LookingUp {
     }
 }
 
-/// `on_stdin`, the ticket this read from its stdin, goes on the worker's, which the same arguments have it read from.
+/// `on_stdin`, the ticket this read from its stdin, goes on the worker's stdin, which the same arguments have it
+/// read from.
 fn start_detached(on_stdin: Option<&WorkerTicket>) -> anyhow::Result<()> {
     let exe = std::env::current_exe().context("finding this binary to start the worker with")?;
     let mut command = std::process::Command::new(exe);

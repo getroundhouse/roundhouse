@@ -9,7 +9,7 @@ use protocol::terminal::{
 use super::reading::{Place, row};
 use crate::{Mirror, MirrorError};
 
-/// Ghostty's own reading of what it shows, which alone says how the cursor is drawn.
+/// Ghostty's own reading of what it shows. Only this says how the cursor is drawn.
 #[derive(Debug)]
 pub(in crate::mirror) struct Picturing {
     render: RenderState<'static>,

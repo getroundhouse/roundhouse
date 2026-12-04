@@ -102,7 +102,7 @@ impl Progress {
         let open = Open { approvals: approvals.len(), tasks: background_tasks.len(), agent };
         let known = Known {
             idle_is_stale: self.queue.idle_is_stale(),
-            // Only the hub's: an agent that drops a prompt itself says more, such as that it has exited.
+            // Only a drop the hub records: an agent that drops a prompt itself says more, such as that it has exited.
             opening_dropped: origin == Origin::Hub
                 && matches!(&body, EventBody::PromptDropped { prompt } if self.opened_by == Some(*prompt)),
         };

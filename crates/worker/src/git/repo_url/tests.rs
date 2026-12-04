@@ -8,7 +8,7 @@ use super::repo_url;
 use crate::git::tests::{new_repo, run};
 use crate::testing::given;
 
-/// A person's global `config` alone, so this machine's own rewriting of addresses doesn't count.
+/// Only a person's global `config`, so this machine's own rewriting of addresses doesn't count.
 fn machine(dir: &Path, config: &str) -> Environment {
     let global = dir.join("person.gitconfig");
     std::fs::write(&global, config).unwrap();

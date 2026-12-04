@@ -10,7 +10,7 @@ const PERMISSIONS: [(&str, &str); 8] = [
     ("metadata", "read"),
     ("contents", "write"),
     ("pull_requests", "write"),
-    // A pull request's conversation is an issue's.
+    // GitHub keeps a pull request's conversation on an issue.
     ("issues", "write"),
     // Without it, GitHub refuses a push that changes `.github/workflows/`.
     ("workflows", "write"),

@@ -1,6 +1,6 @@
 //! A canvas whose token the design system no longer has is still drawn, with the value the token last had, and nothing
-//! says so. Brilliant makes nine steps of a palette whether or not anyone chose them, so a canvas draws with roles
-//! alone.
+//! says so. Brilliant makes nine steps of a palette whether or not anyone chose them, so a canvas draws only with
+//! roles.
 
 use std::collections::BTreeSet;
 use std::fs;

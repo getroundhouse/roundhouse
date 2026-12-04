@@ -102,7 +102,7 @@ impl Updates {
         (listed, self.found.lock().record())
     }
 
-    /// Only the first is kept.
+    /// Only the first feed given is kept.
     pub(crate) fn read_from(&self, feed: UpdateFeed, running: &'static str) {
         let _ = self.source.set(Source { feed, running });
     }

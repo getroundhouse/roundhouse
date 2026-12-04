@@ -38,7 +38,7 @@ pub(super) const STARTS_AT: Floor = match FLOOR {
     None => panic!("the hub's schema starts at its floor"),
 };
 
-/// Counting the floor's.
+/// Counting the floor's migrations.
 #[cfg(test)]
 pub(super) const KNOWN: usize = STARTS_AT.migrations + MIGRATIONS.len();
 
@@ -48,7 +48,7 @@ pub(crate) fn migrate(conn: &mut Connection, backups_dir: &Path) -> Result<(), S
     migrate_through(conn, backups_dir, MIGRATIONS)
 }
 
-/// Runs the migrations until `target` have run, counting the floor's. There's none older than the floor's to make.
+/// Runs the migrations until `target` have run, counting the floor's. It can't make a database older than the floor.
 #[cfg(test)]
 pub(crate) fn migrate_to(conn: &mut Connection, backups_dir: &Path, target: usize) -> Result<(), StoreError> {
     let since = target.checked_sub(STARTS_AT.migrations).expect("a database at the floor or newer");

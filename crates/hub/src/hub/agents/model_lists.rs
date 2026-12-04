@@ -207,8 +207,8 @@ impl Hub {
         }
         drop(changing);
         // What each offered goes with it, and so does one the cache file kept that no list held. After the lock a
-        // list's change takes, as `settle_model_list` says, and picked out under the observation's, so an answer that
-        // found its list still held is forgotten too, and one that asks from now finds it gone.
+        // list's change takes, as `settle_model_list` says, and picked out under the observation's lock, so an answer
+        // that found its list still held is forgotten too, and one that asks from now finds it gone.
         self.observations_gone_where::<observations::ModelCatalog>(&is_gone).await;
     }
 
@@ -232,9 +232,9 @@ impl Hub {
     }
 
     /// The answer is kept as an observation first, so a client told the list answered has what it offers. That's before
-    /// the lock a list's change takes, since listing every record takes that lock under the observation's, so whether
-    /// the list is still held is asked under the observation's lock. An answer the hub couldn't keep records the list
-    /// as failed, so a client offers Retry.
+    /// the lock a list's change takes, since listing every record takes that lock under the observation's lock. So
+    /// whether the list is still held is asked under the observation's lock. An answer the hub couldn't keep records
+    /// the list as failed, so a client offers Retry.
     async fn settle_model_list(&self, key: &ModelListKey, asked: Rev, answer: Result<ModelCatalog, ApiError>) {
         let lists = &self.model_lists;
         let answer = match answer {

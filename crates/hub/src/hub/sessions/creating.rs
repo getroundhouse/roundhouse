@@ -96,8 +96,8 @@ impl Hub {
         Ok(named.then(|| id.into()))
     }
 
-    /// Returns the workspace's open chat, or makes one of `agent`'s. A workspace being made for a chat of another
-    /// agent's gets that agent's, so a client that asks as it shows the workspace makes the one chosen in the
+    /// Returns the workspace's open chat, or makes a chat with `agent`. A workspace being made for another agent's
+    /// chat gets a chat with that agent, so a client that asks as it shows the workspace makes the one chosen in the
     /// new-workspace dialog.
     pub(crate) async fn session_ensure(
         self: &Arc<Self>,

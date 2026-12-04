@@ -173,7 +173,7 @@ fn ask(server: &str, tool: &str, tool_use_id: &str, arguments: Value) -> Result<
 struct Followed {
     /// The CLI's own ID for it.
     id: String,
-    /// The server's.
+    /// The server's ID for it.
     task_id: String,
     tool_use_id: String,
     description: String,

@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn the_blocks_of_the_short_texts_drawn_longest_ago_are_put_away_but_not_what_they_show() {
-        let texts = Texts::alone();
+        let texts = Texts::without_redraws();
         let words = "word ".repeat(200);
         let count = u64::try_from(2 * BLOCKS_KEPT / words.len()).unwrap();
 
@@ -101,7 +101,7 @@ mod tests {
     /// One row can draw more short texts than are kept, and draws them all again each frame.
     #[test]
     fn what_one_frame_drew_is_not_put_away_as_the_next_starts() {
-        let texts = Texts::alone();
+        let texts = Texts::without_redraws();
         let words = "word ".repeat(200);
         let count = u64::try_from(2 * BLOCKS_KEPT / words.len()).unwrap();
         // So some are parsed since the last look when the frame ends, which is when the next frame looks.
@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn nothing_drawn_in_this_frame_is_put_away() {
-        let texts = Texts::alone();
+        let texts = Texts::without_redraws();
         let words = "word ".repeat(200);
         let count = u64::try_from(2 * BLOCKS_KEPT / words.len()).unwrap();
 

@@ -15,7 +15,7 @@ use super::{Connection, Result, Subscription, SubscriptionItem};
 pub enum LiveItem {
     /// An event recorded before the subscription first caught up, which isn't live.
     Before(Box<SessionEvent>),
-    /// The tail, as the hub sent it once it had caught up, the first time, and again when it rewrote it. What comes
+    /// The tail, as the hub sent it once it had caught up, the first time, and again when it rewrote it. Every tail
     /// after the first is live.
     Tail(Box<Tail>),
     /// An event recorded once it had caught up.

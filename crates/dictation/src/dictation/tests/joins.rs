@@ -1,4 +1,4 @@
-//! How sentences join, through the whole loop. `joins.rs` tests the rules alone.
+//! How sentences join, through the whole loop. `joins.rs` tests the rules by themselves.
 
 use std::sync::Arc;
 

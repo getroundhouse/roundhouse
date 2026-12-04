@@ -101,7 +101,7 @@ async fn a_repository_is_checked_once_a_worker_reads_its_address_and_every_clien
 
     assert_eq!(none.reach(), Reach::Blocked { repository: CLI, reason: "Connect one".into() });
     assert_eq!(refused.reach(), refused_as("ada"));
-    assert_eq!(github.asked().len(), 1, "only the account's was asked of GitHub");
+    assert_eq!(github.asked().len(), 1, "GitHub was asked only with the account");
 }
 
 /// A repository added again has its address read again, and the new one checked.

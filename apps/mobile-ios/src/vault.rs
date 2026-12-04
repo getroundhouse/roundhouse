@@ -173,7 +173,7 @@ mod device {
             }
             Err(e) if e.code() == NOT_FOUND => {
                 let key = ClientKey::make();
-                // The key is this phone's alone, so it stays out of backups that could restore it onto another.
+                // The key is only this phone's, so it stays out of backups that could restore it onto another.
                 let access = SecAccessControl::create_with_protection(
                     Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly),
                     0,

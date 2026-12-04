@@ -27,7 +27,7 @@ pub struct HubConfig {
     pub build: Build,
     /// Which relays the endpoint that workers dial uses.
     pub relays: dialing::Relays,
-    /// Where they have no relays. A test's hub is given ports apart from every other's.
+    /// Where they have no relays. A test's hub is given ports apart from every other hub's.
     pub endpoint_ports: crate::EndpointPorts,
     pub paths: Paths,
     /// The login shell runs it too, to print the environment the profile gives.
@@ -99,8 +99,8 @@ async fn take_lock(paths: &Paths) -> Result<std::fs::File, HubError> {
 }
 
 /// Retries for [`LOCK_LOOK_AGAIN_FOR`] if it's held. The process ID it writes is how a client tells this hub from the
-/// next, since the app starts the next as soon as it finds one gone. Not truncated as it's opened, so a hub that's
-/// refused leaves the first's ID there.
+/// next hub, which the app starts as soon as it finds one gone. Not truncated as it's opened, so a hub that's refused
+/// leaves the first hub's ID there.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pace a held hub lock is looked at again, in case a client is probing it or a dying hub is releasing it"

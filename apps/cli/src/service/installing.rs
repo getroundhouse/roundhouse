@@ -100,7 +100,7 @@ fn hubs_user(named: Option<&str>, by_sudo: Option<&str>) -> anyhow::Result<Strin
     }
 }
 
-/// What whoever ran the install types to pair a device: the command alone where the hub runs as them.
+/// What whoever ran the install types to pair a device: just the command where the hub runs as them.
 fn to_pair(user: &str, by_sudo: Option<&str>) -> String {
     let pair = Typed::of(&["roundhouse", "device", "pair"]);
     if by_sudo == Some(user) { pair.as_typed() } else { pair.as_user(user) }
@@ -134,7 +134,7 @@ fn check_daemon(daemon: &Path) -> anyhow::Result<()> {
         .with_context(|| format!("checking {}, which the service would run", daemon.display()))
 }
 
-/// Finds the service user's paths from their home directory alone, as their own commands find them.
+/// Finds the service user's paths from only their home directory, as their own commands find them.
 fn paths_of(service_user: &ServiceUser) -> anyhow::Result<Paths> {
     let home = service_user.home.to_string_lossy().into_owned();
     paths::resolve(|name| (name == paths::HOME_VAR).then(|| home.clone())).map_err(anyhow::Error::msg)

@@ -2,7 +2,7 @@ use protocol::model::ToolScopes;
 
 const OFFLINE_ACCESS: &str = "offline_access";
 
-/// Empty stays empty, since asking for `offline_access` alone would ask for nothing of what the authorization server
+/// Empty stays empty, since asking for only `offline_access` would ask for nothing of what the authorization server
 /// gives by default. Where `scopes` are as many as are kept, it goes first, in place of the last, since a sign-in that
 /// can't be renewed costs more than one scope.
 #[must_use]

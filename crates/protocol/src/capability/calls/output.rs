@@ -55,7 +55,7 @@ pub enum CallOutput {
     Words {
         text: String,
     },
-    /// For the model alone, as the reply of Claude's advisor can be.
+    /// Only for the model, as the reply of Claude's advisor can be.
     Encrypted,
     /// How it ends is said elsewhere: as the task the hub lists for it ends, or for a subagent, in its report. A
     /// command says it in [`Ended`] instead.

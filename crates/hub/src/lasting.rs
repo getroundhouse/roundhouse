@@ -10,8 +10,8 @@ pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
     File::open(dir).and_then(|handle| handle.sync_all())
 }
 
-/// Makes `dir`, only this user's, as [`private_files::create_dir_all`] makes it, and syncs its parent. Does nothing if
-/// it's there already.
+/// Makes `dir` as [`private_files::create_dir_all`] does, so only this user can open it, and syncs its parent. Does
+/// nothing if it's there already.
 pub(crate) fn create_dir_all(dir: &Path) -> io::Result<()> {
     if dir.is_dir() {
         return Ok(());

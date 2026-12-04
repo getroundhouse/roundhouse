@@ -31,7 +31,7 @@ fn task(value: &Value, servers: &Servers) -> Option<AgentTask> {
     let kind = match task_type {
         Some(SUBAGENT) => TaskKind::Subagent,
         Some(MCP_TASK) if tool.as_ref().is_some_and(is_a_wait) => TaskKind::Wait,
-        // A monitor's is `local_bash` too, as a command's is.
+        // A monitor's task type is `local_bash` too, as a command's is.
         _ => TaskKind::Command,
     };
     let id: TaskId = id_of(value, "task_id")?;

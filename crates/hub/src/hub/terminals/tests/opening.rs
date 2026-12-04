@@ -119,7 +119,7 @@ async fn opening_a_terminal_again_as_it_opens_waits_for_how_that_ends() {
         if *counting.lock() > 1 {
             return Some(Err(ApiError::new(ErrorCode::Worker, "no PTY")));
         }
-        // Sent as the first is opening it, and taken up before the first hears from the worker.
+        // Sent as the first open is under way, and taken up before it hears from the worker.
         let (hub, _) = reached(&ends);
         *opening_again.lock() = Some(tokio::spawn(async move { hub.terminal_open(open("t")).await }));
         Some(Ok(WorkerResponse::Ok))

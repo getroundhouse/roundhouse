@@ -117,7 +117,7 @@ impl PullRequests {
         self.0.lock().hidden = hidden;
     }
 
-    /// It's then found by that name alone, and its pull requests say they're of it.
+    /// It's then found only by that name, and its pull requests say they're of it.
     pub fn rename(&self, repository: &str) {
         self.0.lock().renamed = Some(repository.to_string());
     }

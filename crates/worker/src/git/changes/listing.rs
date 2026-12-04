@@ -96,7 +96,7 @@ fn tracked_files(output: &[u8]) -> Result<Vec<Listed>, ApiError> {
                 return Err(unexpected());
             };
             if path.is_empty() {
-                // A rename's, whose paths its raw entry has already given.
+                // A rename, whose paths its raw entry has already given.
                 fields.next();
                 fields.next();
             }

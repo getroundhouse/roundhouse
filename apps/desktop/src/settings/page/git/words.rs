@@ -110,8 +110,8 @@ impl Standing {
     }
 }
 
-/// A token's day, since nothing renews it, and nothing for a sign-in's or an installation's, which the hub makes again
-/// itself.
+/// The day a token ends, since nothing renews it. Nothing for a sign-in or an installation, whose token the hub makes
+/// again itself.
 fn ends(held: &HeldGithubLogin, cx: &App) -> Option<String> {
     let renewed = matches!(held.how, GithubLoginKind::SignIn | GithubLoginKind::App);
     let on = held.ends_at_ms.filter(|_| !renewed).and_then(|ends_at_ms| look::date(ends_at_ms, cx));
@@ -139,7 +139,7 @@ pub(super) fn gh_on_this_machine() -> String {
     format!("gh on this {}", crate::names::MACHINE)
 }
 
-/// The button that has the hub use `gh`'s login, which is `username`'s, as an account's. *Unconfirmed.*
+/// The button that has the hub use `gh`'s login, which is `username`'s, as an account's login. *Unconfirmed.*
 pub(super) fn use_gh(username: &GithubUsername) -> String {
     format!("Use {username}'s login")
 }

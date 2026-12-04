@@ -198,7 +198,7 @@ fn filing_a_run_under_another_login_leaves_a_chat_on_the_hubs_on_its_account() {
 }
 
 /// One whose worker can't say, as with nobody logged in, is left on none, so its next launch given a login puts it on
-/// the hub's.
+/// the hub's login.
 #[test]
 fn a_chat_is_put_on_the_ambient_login_once_its_worker_says_whose_it_is_until_its_moved() {
     let dir = tempfile::tempdir().unwrap();
@@ -233,7 +233,7 @@ fn a_chat_is_put_on_the_ambient_login_once_its_worker_says_whose_it_is_until_its
     assert_eq!(given_after_nobody.on, SessionLogin::Hub("given".into()));
 }
 
-/// One given none leaves it so, rather than put it on the ambient login, since it was put on the hub's.
+/// One given none leaves it so, rather than put it on the ambient login, since it was put on the hub's login.
 #[test]
 fn a_chat_whose_record_says_the_hubs_but_names_no_account_is_put_on_its_next_launchs() {
     let (dir, other_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

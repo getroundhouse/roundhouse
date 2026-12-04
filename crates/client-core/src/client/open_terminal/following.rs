@@ -66,7 +66,7 @@ impl OpenTerminal {
         &self.follow.changed
     }
 
-    /// `None` unless one has come since the last was taken.
+    /// `None` unless a frame has come since the last was taken.
     pub fn take_frame(&self) -> Option<Arc<Frame>> {
         let (frame, was_wanted) =
             self.follow.quietly(|held| (held.frame.take(), std::mem::replace(&mut held.wanted, true)));

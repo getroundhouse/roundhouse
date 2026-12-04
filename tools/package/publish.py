@@ -255,7 +255,7 @@ def published(store: DirStore | S3Store, key: str, feed_name: str | None = None)
         if found:
             raise Refused("no published feed matches its signature, so nothing in the bucket can be trusted")
         return None
-    # The first is the feed apps read, which wins a tie.
+    # The first pair is the feed apps read, which wins a tie.
     return max(pairs, key=lambda pair: newest(assets_of(pair[0])))
 
 

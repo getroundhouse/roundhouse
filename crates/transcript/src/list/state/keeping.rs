@@ -38,7 +38,7 @@ pub(in super::super) struct State {
     /// by the list's width.
     pub(super) altered_at: u32,
     pub(super) width_is_new: bool,
-    /// Until the drag ends, the scrollbar goes by these alone, so a place on its track is the same row however long the
+    /// Until the drag ends, the scrollbar goes only by these, so a place on its track is the same row however long the
     /// pointer rests there, as rows load under the thumb and are measured.
     pub(super) dragging: Option<Heights>,
     #[cfg(any(test, feature = "testing"))]

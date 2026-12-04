@@ -50,7 +50,7 @@ What's typed and attached is kept by the hub until it's sent. It's there when th
 
 ### The chat's MCP servers
 
-While the chat has an MCP server, a plug sits before the limits' bars. Rest the pointer on it for a card of them: the hub's, by the names you gave them, then the others the agent has, such as those in its CLI's own settings.
+While the chat has an MCP server, a plug sits before the limits' bars. Rest the pointer on it for a card of the chat's servers: the hub's, by the names you gave them, then the others the agent has, such as those in its CLI's own settings.
 
 ![The plug's card, with the hub's servers and then Codex's](../../spec/screens/mcp-servers.png)
 
@@ -81,7 +81,7 @@ Once you've signed in, an agent that was started with the server connects to it 
 
 When a sign-in comes to nothing, why is on the line under the server, and **Sign in** starts it again. Settings › MCP servers shows the sign-in too, with a button that opens its page again and one that cancels it.
 
-An agent says which servers it has as it starts on a turn, so until then the CLI's own say `Not known yet`. Antigravity never says, so only the hub's are listed there.
+An agent says which servers it has as it starts on a turn, so until then the servers in its CLI's settings say `Not known yet`. Antigravity never says, so only the hub's servers are listed there.
 
 ## The parts of a chat
 

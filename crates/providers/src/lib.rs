@@ -22,7 +22,7 @@ pub type WorkerCommand = protocol::provider::Command;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkerReach {
-    /// Every adapter's.
+    /// Every adapter's workers.
     Relayed,
     /// The local provider's, whose workers dial the hub's endpoint on loopback, using no relay.
     Loopback,

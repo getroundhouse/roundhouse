@@ -59,7 +59,7 @@ impl Hub {
             // who a token is, so what it gave and the hub dropped costs only another call, at the next hub's first
             // check.
             let what =
-                "making an installation's token, looking for an app's, asking GitHub who an account is, or reading gh";
+                "making a token, looking for an app's installations, asking GitHub who an account is, or reading gh";
             tokio::select! {
                 () = joined(&mut unwaited, what) => {}
                 () = stopping => {}

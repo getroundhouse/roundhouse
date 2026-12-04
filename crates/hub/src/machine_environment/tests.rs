@@ -8,7 +8,7 @@ fn vars(vars: &[(&str, &str)]) -> Vec<(String, String)> {
     vars.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect()
 }
 
-/// With nothing read, the `PATH` is the hub's alone, and with no `PATH` at all there's none.
+/// With nothing read, the `PATH` is only the hub's, and with no `PATH` at all there's none.
 #[test]
 fn the_profiles_path_comes_first_and_keeps_what_the_hub_had() {
     let read = vars(&[("LANG", "en_GB.UTF-8"), ("PATH", "/profile/bin:/usr/bin")]);

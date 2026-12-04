@@ -42,7 +42,7 @@ enum Role {
         action: String,
     },
     /// Prints this build's two floors, as `update_feed::Floors` has them, for the release workflow to write in the
-    /// update feed. It's named for the first, the worker protocol's versions, until #2275 renames it.
+    /// update feed. It's named for the first floor, the worker protocol's versions, until #2275 renames it.
     #[command(hide = true)]
     WorkerVersions,
     /// Run by the login shell a hub asks for the environment the profile gives, so reading it needs none of the

@@ -83,7 +83,8 @@ fn retrying_an_update_that_stops_part_way_keeps_the_copy_from_before_it() {
     assert_eq!(versions, [KNOWN, KNOWN + 1]);
 }
 
-/// Every change to it comes with its status today, which moves the revision anyway, so this writes it alone.
+/// Every change to it comes with its status today, which moves the revision anyway, so this writes only
+/// `background_tasks`.
 #[test]
 fn writing_whats_running_in_the_background_gives_the_session_a_newer_revision() {
     let dir = tempfile::tempdir().unwrap();

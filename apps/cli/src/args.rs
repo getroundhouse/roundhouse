@@ -102,8 +102,8 @@ pub(crate) enum Acts {
     /// On its caller's hub, as the build it was run from. An installer and a hub updating itself run these of the build
     /// they're putting in place, which the hub's own build may be older than.
     AsThisBuild,
-    /// On its caller's hub, as that hub's build where it's a service's, which updates itself and so gets ahead of the
-    /// `roundhouse` it was installed with.
+    /// On its caller's hub, as that hub's build where a service runs it. A service's hub updates itself, and so gets
+    /// ahead of the `roundhouse` it was installed with.
     AsTheHubsBuild,
 }
 

@@ -55,7 +55,7 @@ impl Hub {
         for child in children {
             let there = match link.call(WorktreeThere { path: child.path.clone() }).await {
                 Ok(WorktreeThereReply { there }) => there,
-                // The worker can't say, such as one that's gone. Left for the next.
+                // The worker can't say, such as one that's gone. Left until the children are next settled.
                 Err(e) => {
                     return debug!(
                         name: "child.unasked",

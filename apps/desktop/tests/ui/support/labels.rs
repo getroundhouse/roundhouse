@@ -7,7 +7,7 @@ use look::Region;
 use super::Ui;
 use super::click::{click_at, pressable};
 
-/// The kit's.
+/// The kit's ID for a popup menu.
 pub(crate) const MENU: &str = "popup-menu";
 
 /// The first thing labelled `label` in `region`, rather than anything outside it with the same label. One scrolled out

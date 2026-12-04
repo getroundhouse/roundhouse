@@ -12,7 +12,7 @@ The script comes from the site, which this repository publishes, and the hub fro
 
 ## Chosen over
 
-- **Trusting HTTPS alone,** as many install scripts do. Whoever could write to the bucket could run anything as root on every machine a hub is installed on, which the feed's signature prevents for updates.
+- **Trusting only HTTPS,** as many install scripts do. Whoever could write to the bucket could run anything as root on every machine a hub is installed on, which the feed's signature prevents for updates.
 - **A second signature on each release, in a form a stock Mac can check,** such as the one `ssh-keygen -Y verify` reads. Both systems would check the same way, at the cost of a second key to keep, sign with and replace, to tell a Mac what the code's own signature says.
 - **Keeping the team's ID out of the script.** A machine with no app has nothing else to learn it from, and it's no secret: every release's signature shows it.
 - **Having a Mac get OpenSSL 3,** as from Homebrew, which a machine set up to run a hub has no other need of.

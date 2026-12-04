@@ -103,7 +103,8 @@ impl Hub {
         self.kept.drafts().clone()
     }
 
-    /// Without a connection that has caught up, each read says it was cut off, so they're read again on the next.
+    /// Without a connection that has caught up, each read says it was cut off, so they're read again on the next
+    /// connection.
     pub fn read_back(&self, kept_for: &FilesFor, files: Vec<Attachment>) -> ReadBack {
         match self.ready() {
             Ok(connection) => connection.read_back(kept_for, files),

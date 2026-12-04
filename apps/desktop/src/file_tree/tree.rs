@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
-    /// A folder, or a chain of folders that hold nothing but the next, which shows as one.
+    /// A folder, or a chain of folders that hold nothing but the next folder, which shows as one.
     Folder {
         /// The last folder's whole path, which opening or closing it remembers.
         path: String,

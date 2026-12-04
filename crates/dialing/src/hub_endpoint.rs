@@ -85,7 +85,7 @@ impl HubEndpoint {
     /// Waits up to `ONLINE_WITHIN` for the endpoint to reach its relay, so a ticket names it.
     pub async fn address(&self) -> HubAddress {
         if self.relays.any() && tokio::time::timeout(ONLINE_WITHIN, self.endpoint.online()).await.is_err() {
-            warn!(name: "endpoint.offline", "The hub's endpoint hasn't reached its relay, so a ticket names its direct addresses alone");
+            warn!(name: "endpoint.offline", "The hub's endpoint hasn't reached its relay, so a ticket names only its direct addresses");
         }
         let addr = self.endpoint.addr();
         HubAddress {

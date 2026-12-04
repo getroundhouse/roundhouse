@@ -33,8 +33,8 @@ fn an_app_is_first_named_after_someone_added() {
     assert_eq!(named_for(vec![bot], Some("g0")), "", "with nobody to name it after");
 }
 
-/// Its record says nothing of when its token ends, so only the hub can say it's making the next, and only of the
-/// default.
+/// Its record says nothing of when its token ends, so only the hub can say it's making the next token, and only
+/// of the default account.
 #[gpui_kit::test]
 fn an_installations_record_says_it_works_while_the_hub_holds_it_and_only_the_hub_says_its_renewing(
     cx: &mut TestAppContext,

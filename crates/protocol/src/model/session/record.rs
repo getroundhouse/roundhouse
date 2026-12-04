@@ -177,7 +177,7 @@ pub struct Session {
     /// Where every launch, resume and title call of the chat's agent takes its login: the hub, for `account`, or the
     /// ambient login of the workspace's machine. The first launch takes its kind's default, or the ambient login while
     /// the kind has none, once the worker says whose that is. One whose ambient login nobody can say stays on none.
-    /// After that only moving the chat changes it, to the hub's, as
+    /// After that only moving the chat changes it, to the hub, as
     /// [`SessionAssignAccount`](crate::client::sessions::SessionAssignAccount) says, and changing the default or adding
     /// a login doesn't. A chat whose login has ended can't launch until it's renewed or the chat is moved.
     ///

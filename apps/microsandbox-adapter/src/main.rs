@@ -33,7 +33,8 @@ enum Command {
 
 fn main() -> ExitCode {
     let args = Args::parse();
-    // The hub keeps what an adapter writes to stderr in its log, so it's a line of JSON for each event, as the hub's are.
+    // The hub keeps what an adapter writes to stderr in its log. So the adapter writes a line of JSON for each event,
+    // as the hub does.
     let directives = std::env::var(protocol::paths::ENV_LOG).ok();
     let log = logging::Log::new(logging::Levels::new(directives.as_deref())).json_to(std::io::stderr).start();
     if let Err(e) = log {

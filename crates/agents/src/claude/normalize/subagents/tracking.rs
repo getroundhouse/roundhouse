@@ -64,8 +64,8 @@ impl Subagents {
                     in_background,
                 })
             }
-            // Only a subagent's task is in `by_task`, so another's progress, such as a tool's, stays as it was, and so
-            // does a line with no count.
+            // Only a subagent's task is in `by_task`, so another task's progress, such as a tool's, stays as it was,
+            // and so does a line with no count.
             "task_progress" => {
                 let subagent = self.by_task.get(&id_of::<TaskId>(value, "task_id")?)?.clone();
                 Some(EventBody::SubagentContext { subagent, tokens: context_tokens(value)? })

@@ -3,7 +3,7 @@
 **Status:** Decided, and built.
 **First recorded:** 2026-11-21, in #2129.
 
-Each terminal's worker keeps the only copy of what it shows, in Ghostty's terminal core, and numbers its rows, history and screen together, so a number never names another row. While a client watches, the worker sends the hub pictures of the screen, each with only what changed, and the hub keeps the rows of each watched screen and sends each client what it lacks of the newest, one frame at a time. A client keeps the rows near its view, asks the worker for the rest of the history, a word's ends and a selection's text, and sends what's pressed and the size its view has room for as they come. Rows go as JSON, as every message does. A terminal has at most 600 columns and 200 rows. No client builds Ghostty.
+Each terminal's worker keeps the only copy of what it shows, in Ghostty's terminal core, and numbers its rows, history and screen together, so a number never names another row. While a client watches, the worker sends the hub pictures of the screen, each with only what changed, and the hub keeps each watched screen's rows and sends each client what it lacks of the newest picture, one frame at a time. A client keeps the rows near its view, asks the worker for the rest of the history, a word's ends and a selection's text, and sends what's pressed and the size its view has room for as they come. Rows go as JSON, as every message does. A terminal has at most 600 columns and 200 rows. No client builds Ghostty.
 
 ## Chosen over
 

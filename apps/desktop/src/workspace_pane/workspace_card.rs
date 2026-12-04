@@ -1,4 +1,4 @@
-//! One worker does all of a workspace's work, every chat's included, so this is the workspace's rather than a chat's.
+//! One worker does all of a workspace's work, every chat's included, so this card is the workspace's, not a chat's.
 
 use client_core::records::{Snapshot, WorkerBuild};
 use gpui_kit::component::{h_flex, v_flex};

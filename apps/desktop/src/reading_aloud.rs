@@ -22,7 +22,7 @@ struct ReadingAloud {
     aloud: Aloud<TurnToRead>,
     /// The turn whose card is open, with what it reads once speech is ready.
     asking: Option<(TurnToRead, SharedString)>,
-    /// Each hub's, so this voice and a conversation's never speak at once.
+    /// Each hub's conversations, so this voice and a conversation's never speak at once.
     conversations: Vec<WeakEntity<Conversations>>,
     /// Whether what the voice says is being taken in, which starts with the voice.
     listening: bool,

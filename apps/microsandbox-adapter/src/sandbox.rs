@@ -112,7 +112,7 @@ pub(crate) async fn forwarded_port(sandbox: &Sandbox) -> Result<u16, ProviderErr
     });
     forwarded.map(|port| port.host_port).ok_or_else(|| {
         let why = format!(
-            "no UDP port is forwarded to the worker's, {}, so it was made by an older adapter",
+            "no UDP port is forwarded to the worker's port {}, so it was made by an older adapter",
             guest::WORKER_PORT
         );
         ProviderError::io("starting the worker", io::Error::other(why))

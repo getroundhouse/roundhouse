@@ -55,7 +55,7 @@ const VP8: &[u8] = include_bytes!("fixtures/vp8.webm");
 /// Two seconds, with a keyframe every half second.
 const VP8_KEYFRAMES: &[u8] = include_bytes!("fixtures/vp8-keyframes.webm");
 const VP9_ODD_SIZE: &[u8] = include_bytes!("fixtures/vp9-odd-size.webm");
-/// The same picture at full chroma, at half the width's, at half the height's, and as green, blue and red.
+/// The same picture at full chroma, with chroma at half width, at half height, and as green, blue and red.
 const VP9_444: &[u8] = include_bytes!("fixtures/vp9-yuv444.webm");
 const VP9_422: &[u8] = include_bytes!("fixtures/vp9-yuv422.webm");
 const VP9_440: &[u8] = include_bytes!("fixtures/vp9-yuv440.webm");

@@ -12,7 +12,7 @@ use protocol::model::WorkspaceId;
 
 use crate::support::{FakeHub, Ui, open_on_the_world, sidebar_row, with_a_chat};
 
-/// Gives the first, which isn't showing.
+/// Gives the first workspace, which isn't showing.
 fn in_a_workspace(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
     let mut world = World::default();
     let repo = world.repo("signals");

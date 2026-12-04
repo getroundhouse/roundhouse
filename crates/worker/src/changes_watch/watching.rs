@@ -85,7 +85,7 @@ pub(crate) async fn watch(
             Woke::Due | Woke::Heard => {}
         }
         if due_again(WATCH_AGAIN_EVERY, watched_at, Instant::now()) {
-            // Before the next, so the two don't hold the OS's watches at once.
+            // Before the next watch starts, so the two don't hold the OS's watches at once.
             drop(os.take());
             (os, watched_at) = (system::start(&heard).await, Instant::now());
         }

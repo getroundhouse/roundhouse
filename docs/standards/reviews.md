@@ -10,7 +10,7 @@ A review is split into lanes. Each lane is one kind of question. A reviewer is a
 
 ## When
 
-An agent reviews a change, or has one reviewed, only when the owner asks, in the lanes the owner names. When the owner names none, one fresh reviewer takes docs and design for a change in words alone, and architecture, correctness and tests for any other.
+An agent reviews a change, or has one reviewed, only when the owner asks, in the lanes the owner names. When the owner names none, one fresh reviewer takes docs and design for a change only in words, and architecture, correctness and tests for any other.
 
 ## How
 
@@ -78,7 +78,7 @@ Before any code is written, the reviewer reads the change's design: parts 2 and 
 - What does it commit, and in which PR: the forms it stores or sends, any migration, and any protocol break, as `docs/principles/versions.md` says?
 - For a stack, are its splits and their order right, by `docs/standards/stacks.md`?
 
-A rule changed in words alone is read the same way, the rule being its design, and the reviewer also asks where an agent following it would go wrong, on either side of its line.
+A rule changed only in words is read the same way, the rule being its design, and the reviewer also asks where an agent following it would go wrong, on either side of its line.
 
 It ends with a verdict: go ahead, go ahead with changes, or rethink, with the better approach described. A design that needs an owner doc to change follows `docs/standards/who-decides.md`.
 

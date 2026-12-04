@@ -217,7 +217,7 @@ impl Hub {
         Title::from_first_line(&title).ok_or_else(|| ApiError::new(ErrorCode::Worker, "the worker gave an empty title"))
     }
 
-    /// One the hub no longer has, or can't read, is left out, since a title from the words alone is better than none.
+    /// One the hub no longer has, or can't read, is left out, since a title from only the words is better than none.
     pub(super) async fn read_images(&self, chosen: Vec<(SessionId, Attachment)>) -> Vec<NewAttachment> {
         let mut images = Vec::with_capacity(chosen.len());
         for (session, attachment) in chosen {

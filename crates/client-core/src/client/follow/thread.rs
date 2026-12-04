@@ -97,7 +97,8 @@ impl<S: Source> Follower<S> {
         let reconnect = self.shared.reconnect.lock().take();
         if let Some(connection) = reconnect {
             // What was asked before the next connection came is done without one, so what it would send the hub,
-            // such as typing, isn't sent on the next. A source that fetches leaves what was asked for the next.
+            // such as typing, isn't sent on the next. A source that fetches leaves what was asked for the next
+            // connection.
             self.ask(false);
             self.connection = Some(connection);
             self.subscription = None;

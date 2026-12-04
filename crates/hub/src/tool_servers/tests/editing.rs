@@ -177,7 +177,7 @@ fn a_server_is_moved_with_its_own_key_or_where_it_has_none_and_the_key_before_is
     assert_eq!(servers.sent_server(&"t".into()).unwrap().header.unwrap().value.as_str(), "Bearer another");
     assert_eq!(files_in(dir.path()), [r#"{"format":"key","key":"another"}"#]);
     let moved_to = path(dir.path(), &store, &"t".into());
-    assert_ne!(moved_to, file, "another server's is in another file");
+    assert_ne!(moved_to, file, "another server's key is in another file");
     let back = ToolServerEdit { url: Some(URL.into()), ..keyed("t", "Authorization", Some("another"), URL) };
     servers.edit(back).unwrap();
     assert_ne!(path(dir.path(), &store, &"t".into()), moved_to, "so is the same key");
@@ -204,7 +204,7 @@ fn edits_of_different_things_undo_nothing_and_a_key_for_where_it_was_isnt_sent_t
     assert_eq!(carries(&servers).as_deref(), Some("X-Key: third"));
 }
 
-/// The record says nothing of the key, so a new one alone leaves it as it is.
+/// The record says nothing of the key, so changing only the key leaves it as it is.
 #[test]
 fn a_key_given_takes_the_place_of_the_one_there_was_and_one_left_out_is_kept_in_whichever_header() {
     let dir = tempfile::tempdir().unwrap();

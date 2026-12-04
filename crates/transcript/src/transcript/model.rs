@@ -39,7 +39,7 @@ pub(crate) struct Model {
     /// ended.
     pub heard: HashMap<MessageId, Arc<ReplyHeard>>,
     pub(crate) tool_servers: ToolServerNames,
-    /// In the subagent tab, the subagent it shows, alone.
+    /// In the subagent tab, the one subagent it shows.
     pub alone: Option<SubagentId>,
     pub find: Rc<FindLook>,
 }

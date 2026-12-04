@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// The first that fits is the doc's. A reference doc has no limit, since it's searched rather than read through. The
-/// list of decision records grows by a row with each record.
+/// The first path that fits gives the doc its limit. A reference doc has no limit, since it's searched rather than read
+/// through. The list of decision records grows by a row with each record.
 const LIMITS: &[(&str, usize)] = &[
     ("AGENTS.md", 800),
     ("docs/README.md", 1_500),

@@ -131,7 +131,7 @@ pub(crate) const NAMES: &[&str] = &[
     "yoyogi",
 ];
 
-/// A station's name picked for a workspace, with a number after it, from 2 up, when the station alone is taken.
+/// A station's name picked for a workspace, with a number after it, from 2 up, when the name without a number is taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Picked {
     station: &'static str,
@@ -149,8 +149,8 @@ impl Picked {
         Self { station: free[random % free.len()], number: None }
     }
 
-    /// Only goes up, since a name the worker refused leaves the store once the workspace takes the next, and going back
-    /// down would try it again.
+    /// Only goes up, since a name the worker refused leaves the store once the workspace takes the next name, and going
+    /// back down would try it again.
     pub(crate) fn next(self, taken: &[String]) -> Self {
         let mut number = self.number.map_or(2, |number| number + 1);
         loop {
@@ -190,7 +190,7 @@ pub(crate) fn is_valid(name: &str) -> bool {
 }
 
 /// The branch of a workspace named `name`, in a folder of its name, so one prefix finds its agents' branches. Git can't
-/// have a branch `euston` beside a folder `euston/`, so the first is named `euston/start`, in the folder.
+/// have a branch `euston` beside a folder `euston/`, so the first branch is named `euston/start`, in the folder.
 pub(crate) fn start_branch(name: &str) -> BranchName {
     BranchName::from(format!("{name}/start"))
 }

@@ -13,7 +13,7 @@ pub(super) struct ChoosingPanel {
     /// `None` until the hub has said, or when it couldn't.
     pub(super) gh: Option<GhLogin>,
     pub(super) refused: Option<String>,
-    /// It goes with the panel, as does the next.
+    /// It goes with the panel, as does `connecting`.
     reading: Option<Task<()>>,
     connecting: Option<Task<()>>,
 }

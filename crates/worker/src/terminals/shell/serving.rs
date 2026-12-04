@@ -138,7 +138,7 @@ pub(super) struct Shell {
     pub(super) terminal: TerminalId,
     pub(super) size: TerminalSize,
     pub(super) master: Box<dyn MasterPty + Send>,
-    /// The shell's, which leads a process group.
+    /// The shell's PID. The shell leads a process group.
     pid: Option<u32>,
     front: Front,
     process_records: ProcessRecords,

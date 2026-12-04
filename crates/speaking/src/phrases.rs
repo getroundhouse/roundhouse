@@ -1,5 +1,5 @@
 //! The first phrase ends as soon as it can, at a comma or a sentence's end, so the voice starts at once, and each
-//! after at a sentence's end or a line's, so a place heard falls between whole phrases.
+//! later one at the end of a sentence or a line, so a place heard falls between whole phrases.
 
 use std::ops::Range;
 
@@ -71,7 +71,7 @@ impl Cutting {
         let newline = line.find('\n');
         let whole_line = newline.map(|at| start + at + 1);
         if is_fence(line) {
-            // A fence's line says only which language follows, so it's a phrase alone, and nothing is said of it.
+            // A fence's line says only which language follows, so it's a phrase by itself, and nothing is said of it.
             let end = whole_line.or(self.ended.then_some(self.text.len()))?;
             self.fenced = !self.fenced;
             return Some(Piece { range: self.from..end, kind: Kind::Fence });

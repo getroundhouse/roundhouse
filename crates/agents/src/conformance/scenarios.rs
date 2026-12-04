@@ -115,7 +115,7 @@ pub static RESUME: Scenario = Scenario {
             },
         },
         Check {
-            name: "the second remembered what the first was told",
+            name: "the second process remembered what the first was told",
             check: |trial| {
                 let said = trial.results_of_turns().last().copied().flatten().unwrap_or_default();
                 holds(said.to_lowercase().contains(WORD), || format!("it said {said:?}"))

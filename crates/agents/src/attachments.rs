@@ -19,7 +19,7 @@ pub(crate) fn file_content_blocks(
     prompt.files.iter().flat_map(|file| blocks(file, &mut images_left, &image_block)).collect()
 }
 
-/// A file that can't be read back from the worktree, or a kind this build doesn't know, goes by its path alone, and
+/// A file that can't be read back from the worktree, or a kind this build doesn't know, goes only by its path, and
 /// so does a text file that would end its own tag.
 fn blocks(
     file: &AttachmentFile,

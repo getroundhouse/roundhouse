@@ -41,7 +41,7 @@ pub(super) fn links(tx: &Transaction<'_>) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// A repository added by its link alone has no checkout, so such a row has an address.
+/// A repository added only by its link has no checkout, so such a row has an address.
 ///
 /// SQLite can't drop a `NOT NULL` with `ALTER TABLE`, and rebuilding the table under a transaction would break every
 /// workspace's reference to it, since foreign keys are on. So this edits the table's definition in place, as SQLite's

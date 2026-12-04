@@ -69,7 +69,7 @@ fn each_window_and_each_models_week_is_kept_by_itself_as_it_was_last_heard() {
             vec![(SevenDays, None, 4, Some(100)), (ModelSevenDays, Some("Fable"), 30, Some(100))],
         ),
         (
-            "a window with no name here, or a week that says a model, is kept as its window alone",
+            "a window with no name here isn't kept, and a week that says a model is kept with no model",
             vec![limit(Unknown, None, 9, None), limit(SevenDays, Some("Fable"), 7, None)],
             false,
             200,

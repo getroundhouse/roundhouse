@@ -140,7 +140,7 @@ impl ToolSigningIn {
         finishing.sent = Some((round, answering));
     }
 
-    /// One the connection lost is sent again on the next.
+    /// One the connection lost is sent again on the next connection.
     fn finished(&mut self, id: &ToolSignInId, answer: client_core::Result<ToolServer>, cx: &mut Context<Self>) {
         match answer {
             Ok(_) => {

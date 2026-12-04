@@ -90,7 +90,7 @@ mod tests {
 
     static PRINTER: Example = Example::new("environment_printer");
 
-    /// The test's own environment holds what Cargo gives every test, which stands for the administrator's.
+    /// The test's own environment holds what Cargo gives every test. It stands for the administrator's environment.
     #[test]
     fn what_a_user_runs_gets_their_home_and_this_process_s_path_and_nothing_else() {
         let home = tempfile::tempdir().unwrap();

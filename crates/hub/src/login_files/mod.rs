@@ -1,6 +1,6 @@
-//! A file for each login's secret, in a directory of its kind's alone, named by its row. A file and its row are written
-//! in an order that leaves a file no row names or a row naming a file that's gone, which [`Locked::tidy`] mends as the
-//! hub starts.
+//! A file for each login's secret, named by its row, in a directory that holds only its kind's logins. A file and its
+//! row are written in an order that leaves a file no row names or a row naming a file that's gone, which
+//! [`Locked::tidy`] mends as the hub starts.
 
 #[cfg(test)]
 mod tests;

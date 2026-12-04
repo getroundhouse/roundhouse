@@ -51,7 +51,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: QUEUE,
         steps: &[
             Step::Select(FOCUS),
-            // The first, which carries a file, which stays beside what's changed.
+            // The first queued prompt, which carries a file, which stays beside what's changed.
             Step::Hover { on: Target::Id("queued-queued-1"), shows: "edit-queued-queued-1" },
             Step::Click("edit-queued-queued-1"),
             Step::MoveAway,

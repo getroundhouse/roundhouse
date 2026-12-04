@@ -7,7 +7,7 @@ CI builds, signs and publishes the app on every merge to `main`, and the app upd
 
 A published build's version is `0.1.N`, where N is the number of commits on `main`, such as `0.1.50`. Velopack orders updates by it. The version is short and readable, every merge adds one to it, 0.2 and 1.0 stay free to mean something later, and each part fits the 16 bits of a Windows version field.
 
-A commit count can order these builds only because `main` alone publishes, and its history only grows. Counts differ across branches, so a count can't order builds made anywhere else.
+A commit count can order these builds only because only `main` publishes, and its history only grows. Counts differ across branches, so a count can't order builds made anywhere else.
 
 ## Chosen over
 

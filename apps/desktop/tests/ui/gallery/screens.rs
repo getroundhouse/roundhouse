@@ -133,7 +133,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
-            // Answers the first, which brings up the second.
+            // Answers the first question, which brings up the second.
             Step::Click("question-answer-0"),
             Step::Click("question-answer-0"),
             Step::Click("question-answer-1"),

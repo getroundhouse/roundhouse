@@ -64,7 +64,7 @@ pub fn connect(
         return crate::connect_local(paths, introduction).map_err(|_| ClientError::from(couldnt).into());
     }
     let client = once_listening(STARTING, || crate::connect_local(paths, introduction.clone()))?;
-    // A copy goes out of use once its hub has gone, which is when a client starts the next.
+    // A copy goes out of use once its hub has gone, which is when a client starts the next hub.
     if let Some(build) = &daemon.build {
         old_copies::remove_unused(paths, build);
         #[cfg(windows)]

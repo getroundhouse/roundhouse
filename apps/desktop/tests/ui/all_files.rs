@@ -1,5 +1,5 @@
-//! What the window shows of a worktree is the app's, so most open on a fake hub holding a made-up worktree. What's read
-//! again once the worktree changes, and what's opened as the hub goes, need the real ones.
+//! The app decides what the window shows of a worktree, so most open on a fake hub holding a made-up worktree. What's
+//! read again once the worktree changes, and what's opened as the hub goes, need the real ones.
 
 #![cfg(test)]
 

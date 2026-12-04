@@ -120,7 +120,7 @@ fn a_prompt_sent_mid_turn_is_drawn_at_the_end_and_then_where_the_agent_took_it()
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt()]);
     assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::End);
     assert_eq!(seqs(&log.waiting_prompts()), [Seq::new(3)]);
-    assert_eq!(log.prompt_at(Seq::new(1)), PromptAt::Settled(1), "the first was taken straight away");
+    assert_eq!(log.prompt_at(Seq::new(1)), PromptAt::Settled(1), "the first prompt was taken straight away");
 
     log.apply_event(event(Seq::new(4), thought()));
     assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::End, "still under what the agent was writing");

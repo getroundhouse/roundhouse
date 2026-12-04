@@ -240,7 +240,7 @@ impl WorkspacePane {
 
     /// Puts the files read back into the chat's draft, before any attached since, where every draft kept meanwhile has
     /// named them, so nothing needs keeping again, which could undo a change made elsewhere. Without a connection,
-    /// they're read again on the next.
+    /// they're read again on the next connection.
     fn brought_back(&mut self, chat: &SessionId, read: ReadBack, cx: &mut Context<Self>) {
         let waiting = self.chats.get(chat).and_then(|held| held.restoring.as_deref()).unwrap_or_default();
         let Some(CameBack { files, unread }) = read.came_back(waiting) else { return };
@@ -265,7 +265,7 @@ impl WorkspacePane {
         self.unsent_chats(cx).any(Unsent::any)
     }
 
-    /// Each is only worked out as it's asked for, since the sidebar asks on every frame and wants only the first.
+    /// Each is only worked out as it's asked for, since the sidebar asks on every frame and wants only the first chat.
     fn unsent_chats<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = Unsent> + 'a {
         let answering = move |id: &SessionId| {
             let any = self.question(id, cx).is_some_and(|question| question.read(cx).has_typed(cx));

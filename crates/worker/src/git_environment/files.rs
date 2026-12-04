@@ -10,7 +10,7 @@ use super::settings;
 
 const DIR: &str = "git-credential";
 const CONFIG: &str = "config";
-/// The git config names it by this alone, which git reads as a file beside the config.
+/// The git config names it by only this name, which git reads as a file beside the config.
 const IDENTITY: &str = "identity";
 /// A file beside the config, so the token isn't where `git config --list` would print it. *Unconfirmed.*
 pub(super) const ANSWER: &str = "credential.json";
@@ -57,9 +57,9 @@ impl Files {
         settings::with_the_credential(gh, &self.dir.join(CONFIG))
     }
 
-    /// The git config goes last, after the files it sends git to, and each is renamed over the last, so a process
-    /// never reads part of one. Git passes over an include of a file that isn't there. None is synced, since the worker
-    /// removes them all as it starts. *Unconfirmed:* not syncing.
+    /// The git config goes last, after the files it sends git to, and each is renamed over the one it replaces, so a
+    /// process never reads part of one. Git passes over an include of a file that isn't there. None is synced, since
+    /// the worker removes them all as it starts. *Unconfirmed:* not syncing.
     pub(super) fn write(&self, handed: &Handed) -> io::Result<()> {
         let gh = self.dir.join(GH);
         private_files::create_dir_all(&gh)?;

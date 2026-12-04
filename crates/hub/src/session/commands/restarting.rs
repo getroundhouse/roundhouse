@@ -12,9 +12,9 @@ use super::Outgoing;
 use crate::error::internal;
 
 impl LiveSession {
-    /// Lets go of the run under the lock a launch holds while it starts the agent, as moving the chat to another account
-    /// does, and then has the delivery task start the next, in order with what it hands the agent, which may have
-    /// started one first.
+    /// Lets go of the run under the lock a launch holds while it starts the agent, as moving the chat to another
+    /// account does, and then has the delivery task start the next run, in order with what it hands the agent, which
+    /// may have started one first.
     pub(crate) async fn restart_agent(&self, run: RunId, force: bool) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         {
@@ -46,7 +46,7 @@ impl LiveSession {
     }
 
     /// Starts the agent whatever the chat waits on, unlike waking it, since a restart that cut a turn short leaves the
-    /// queue held. One started since the restart let go of the last, as for a prompt, is the new run.
+    /// queue held. A run started since the restart let go of the last run, as for a prompt, is the new run.
     pub(super) async fn start_again(&self) -> Result<(), ApiError> {
         if self.agent_running() {
             return Ok(());

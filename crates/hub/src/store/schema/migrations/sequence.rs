@@ -5,7 +5,7 @@ use super::{accounts, drafts, workspaces};
 /// so a database made from this is the same as one that release left.
 pub(in super::super) const AT_FLOOR: &str = include_str!("at_floor.sql");
 
-/// Applied in order, after the floor's. `PRAGMA user_version` records how many have run, counting the floor's.
+/// Applied in order after the floor. `PRAGMA user_version` records how many have run, counting the floor's.
 pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::event_kinds::IN_ORDER),
     Sql(super::todos::TODOS),

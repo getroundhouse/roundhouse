@@ -108,7 +108,7 @@ async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() 
     let path = dir.path().join("hub.lock");
     let file = std::fs::File::create(&path).unwrap();
     file.try_lock().unwrap();
-    // Another store, which letting go stops writing, so the hub's store is there for the next.
+    // Another store, which letting go stops writing, so the hub's store is there for the next hub.
     let elsewhere = tempfile::tempdir().unwrap();
     let lock = HubLock { store: Arc::new(store_with_session(elsewhere.path())), _lock: file };
     let holder = Connection::open(dir.path().join("github-cache.db")).unwrap();
@@ -133,7 +133,7 @@ async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() 
     drop(hub);
     let records = hub_in_again(dir.path()).records_list().await.unwrap();
     let [Observation::WorkspaceLines { lines: kept, .. }] = records.observations.as_slice() else {
-        panic!("not the lines alone: {:?}", records.observations);
+        panic!("not only the lines: {:?}", records.observations);
     };
     assert_eq!(*kept, Observed::AsOf { value: lines, as_of_ms: 1_000 }, "the next hub has the write");
 }

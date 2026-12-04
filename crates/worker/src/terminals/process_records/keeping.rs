@@ -48,7 +48,7 @@ impl ProcessRecords {
 }
 
 impl Drop for ProcessRecords {
-    /// Kills only a group whose record still proves it's that group's.
+    /// Kills a group only while the process at its record's PID still has the start time recorded.
     fn drop(&mut self) {
         if self.finished {
             return;

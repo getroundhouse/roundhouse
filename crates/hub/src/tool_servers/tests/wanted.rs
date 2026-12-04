@@ -72,7 +72,7 @@ fn what_a_server_wants_is_kept_beside_its_sign_in_once_and_its_record_says_only_
     assert!(!sent.has_changed().unwrap());
 }
 
-/// One that's never the server's, one the hub gave before, a key's, and a server it hasn't.
+/// Tokens: one never the server's, one the hub gave before, one for a keyed server, and one for a server it hasn't.
 #[test]
 fn nothing_is_kept_of_a_token_that_isnt_the_one_the_hub_has() {
     let dir = tempfile::tempdir().unwrap();

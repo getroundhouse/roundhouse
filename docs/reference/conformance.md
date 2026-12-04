@@ -9,7 +9,7 @@ A scenario is the same whatever it's played against: the steps a driver takes, d
 | The scripted model | A stand-in for the model's API on 127.0.0.1, whose every reply the script makes | Nothing, and it goes the same way every time | A fixture, which `cargo test` replays |
 | The real model | The real API, on the binding’s selected small model | Billed by the provider | Never kept, since it says what the account is and has used |
 
-A scenario played against both checks that the script does what a real model does, closely enough that the checks hold on both. One only a script can make happen, such as a model that thinks on cue, is played against the scripted model alone.
+A scenario played against both checks that the script does what a real model does, closely enough that the checks hold on both. One only a script can make happen, such as a model that thinks on cue, is played only against the scripted model.
 
 Every trial whose steps all ran is also checked against the capability laws. The driver keeps a log as a hub would, numbered as a hub numbers it: each prompt and decision, recorded before it's sent, each launch and exit, and each of the agent's events under its run. `capability::laws` then checks that log against what each run claimed, as its `AgentProcess` says, so a trial fails when the adapter settles something twice, ends a turn with one of its requests open, or records something its run doesn't claim.
 

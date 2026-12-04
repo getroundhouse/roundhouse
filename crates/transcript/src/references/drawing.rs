@@ -63,7 +63,7 @@ fn chip<W: Waiter>(named: &Named, reference: ReferenceSaid, references: Referenc
     let title = reference.about()?.title.clone();
     let label = references.label(&named.ask);
     let chip = look::chip(kind, SIZE, label.clone()).state(state).when(named.first, |chip| chip.title(title));
-    // The first mention, which is the one a text titles, is known by its label alone, and a later one by where it
+    // The first mention, which is the one a text titles, is known by only its label, and a later one by where it
     // is, too, so none share an element.
     let id = |what: &str| {
         let name = if named.first { format!("{what}/{label}") } else { format!("{what}/{label}/{}", named.at) };

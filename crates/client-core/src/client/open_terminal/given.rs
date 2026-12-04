@@ -148,8 +148,8 @@ mod tests {
         queue.take().iter().map(Gave::of).collect()
     }
 
-    /// `gave` in parts, each ending in one of what's always held, if it isn't the last: that one, and the newest size,
-    /// colours and drag given before it in its part.
+    /// `gave` in parts, each ending in one of what's always held, if it isn't the last part: that one, and the newest
+    /// size, colours and drag given before it in its part.
     fn parts(gave: &[Gave]) -> Vec<(Option<Gave>, [Option<Gave>; 3])> {
         let part = |part: &[Gave]| {
             let newest = |kind: fn(&Gave) -> bool| part.iter().rev().find(|gave| kind(gave)).cloned();

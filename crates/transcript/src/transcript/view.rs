@@ -69,7 +69,7 @@ impl Transcript {
         Self::start(hub, records, session, View::Own, at_work, cx)
     }
 
-    /// Whether it's at work is its record's to say, and what it has in the background the chat's.
+    /// Its record says whether it's at work. The chat says what it has in the background.
     pub fn subagent(
         hub: Hub,
         records: &RecordsFeed,
@@ -231,7 +231,7 @@ impl Transcript {
         let (log, changes) = self.session.catch_up();
         self.log = log;
         let errors = self.session.take_errors();
-        // What's asked opens and closes with an event, its own row rather than the tail, or is fetched alone.
+        // What's asked opens and closes with an event, its own row rather than the tail, or is fetched separately.
         let events = self.log.row_count();
         let events_changed = changes.rows.as_ref().is_some_and(|changed| changed.start < events);
         let (rows, loaded) = rows_and_loaded(&self.log);

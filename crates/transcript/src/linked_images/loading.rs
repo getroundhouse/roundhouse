@@ -85,7 +85,7 @@ impl<W: Waiter> LinkedImages<W> {
     }
 
     /// Asks again for what couldn't be read, in case the connection was why, and stops each video playing, since what
-    /// it was reading went with the last. Its owner calls this whenever it's told something changed.
+    /// it was reading went with the last connection. Its owner calls this whenever it's told something changed.
     pub(crate) fn caught_up_again(&self, cx: &mut App) {
         let round = self.0.hub.round();
         if std::mem::replace(&mut *self.0.round.lock(), round) == round {

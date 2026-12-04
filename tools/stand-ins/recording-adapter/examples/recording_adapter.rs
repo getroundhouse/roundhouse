@@ -26,10 +26,10 @@ struct Args {
     /// Where the local provider keeps its instances, apart from the hub's own local provider's.
     #[arg(long)]
     instances: PathBuf,
-    /// The hub's, where workers make worktrees.
+    /// The hub's folder where workers make worktrees.
     #[arg(long)]
     workspaces_root: PathBuf,
-    /// The hub's, where workers keep their clones.
+    /// The hub's folder where workers keep their clones.
     #[arg(long)]
     clones: PathBuf,
     /// Where it writes the ID of each instance it makes.

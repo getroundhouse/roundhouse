@@ -165,7 +165,7 @@ pub(super) fn page_range(page: usize) -> Range<Position> {
 }
 
 /// The position before the page before the newest, so the last two pages come live and whole. It's 0 when the
-/// subscription starts from the first.
+/// subscription starts from the first page.
 pub(super) fn before_live(last: Position) -> Position {
     let first = page_of(last).saturating_sub(1) * PAGE_EVENTS;
     first.checked_sub(1).map_or(Position::default(), Position::of_row)

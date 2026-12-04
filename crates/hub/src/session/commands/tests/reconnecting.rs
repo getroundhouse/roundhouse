@@ -191,7 +191,7 @@ async fn an_agent_is_asked_only_if_it_claims_it_can_and_was_given_the_server_and
         ("a run that doesn't claim it", earlier, Some("t"), "Linear"),
         ("a server added after the launch, and one in the CLI with its name", claims_reconnecting(), None, "Linear"),
         ("Roundhouse's server", claims_reconnecting(), Some("t"), TOOLS_SERVER),
-        ("another of the hub's, which isn't signed in to", claims_reconnecting(), Some("u"), "Linear"),
+        ("another of the hub's servers, which isn't signed in to", claims_reconnecting(), Some("u"), "Linear"),
     ];
     for (case, claims, hubs, name) in cases {
         let dir = tempfile::tempdir().unwrap();

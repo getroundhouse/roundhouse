@@ -48,7 +48,7 @@ fn too_many_prompts_keep_the_first_and_the_newest_that_fit() {
     assert_eq!(listed[..2], ["1. Fix the login", "…"], "the gap is said");
     let newest = format!("{}. Now add a test", texts.len());
     assert_eq!(listed.last(), Some(&newest.as_str()), "numbered as it was sent");
-    assert_eq!(listed.len(), 2 + most, "the first, the gap, and as many of the newest as fit");
+    assert_eq!(listed.len(), 2 + most, "the first prompt, the gap, and as many of the newest as fit");
     let sent: usize = listed.iter().map(|line| line.chars().count()).sum();
     assert!(sent <= MOST_PROMPT_CHARS + 2 * listed.len(), "{sent}");
 }

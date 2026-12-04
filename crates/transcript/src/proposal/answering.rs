@@ -1,4 +1,4 @@
-//! What's chosen and written before it's sent is this view's alone. Nothing is sent while a newer revision is held
+//! What's chosen and written before it's sent is kept only in this view. Nothing is sent while a newer revision is held
 //! back, as `held` says.
 
 use client_core::Hub;

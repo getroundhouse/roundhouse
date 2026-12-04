@@ -53,7 +53,7 @@ impl Daemon {
         Ok(Self { build: build.stamped(), ..Self::in_place(shipped.whole()) })
     }
 
-    /// Every hub it starts runs in `vars` alone, and it looks for no service where this machine's service manager keeps
+    /// Every hub it starts runs in only `vars`, and it looks for no service where this machine's service manager keeps
     /// one.
     #[cfg(any(test, feature = "testing"))]
     #[must_use]

@@ -35,7 +35,7 @@ fn a_word_at_a_time_goes_to_the_end_of_the_word_after_or_the_start_of_the_one_be
 /// Here from a selection made backwards, which a key makes longer at its start.
 #[gpui_kit::test]
 fn a_key_moves_the_end_that_moved_last(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
     let reply = TextKey::named("reply");
     texts.drawn_as(&reply, TextAt::only(Seq::new(1), 0), "Signals clear ahead");
@@ -51,7 +51,7 @@ fn a_key_moves_the_end_that_moved_last(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn past_the_end_of_a_leaf_is_the_start_of_the_next(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
     let reply = TextKey::named("reply");
     texts.drawn_as(&reply, TextAt::only(Seq::new(1), 0), "Signals clear\n\nTrains wait");
@@ -68,7 +68,7 @@ fn past_the_end_of_a_leaf_is_the_start_of_the_next(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_key_after_selecting_everything_moves_from_the_end_of_what_the_last_text_shows(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
     texts.drawn_at(TextAt::only(Seq::new(1), 0), "Signals clear");
     texts.drawn_at(TextAt::only(Seq::new(2), 0), "Trains wait");

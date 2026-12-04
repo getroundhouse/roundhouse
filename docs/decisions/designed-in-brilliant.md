@@ -9,7 +9,7 @@ How the product looks and what a person does with it are designed in Brilliant, 
 - **Agents design better in a design tool,** as the owner has found. In code, the smallest change that passes is what's rewarded, and an option can only recombine the components there are.
 - **Trying something bold costs what trying something timid does,** since no component or state has to exist first.
 - **The gallery shows that what was built is what was designed,** rather than being where it's designed.
-- **The files are the repo's.** Two branches' designs that can't both stand are found as they merge, as code's are, and a test can read them.
+- **The files are the repo's.** Two branches' designs that can't both stand are found as they merge, as with code, and a test can read them.
 
 ## Chosen over
 

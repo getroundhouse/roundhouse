@@ -44,7 +44,7 @@ pub fn waiting(wait: &Wait, read: Option<&WaitRead>) -> String {
 }
 
 /// Those in `read`'s scope, which takes in the ones below them in their stacks. An open wait's record keeps none of
-/// what it read, so alone it names only those it was asked about.
+/// what it read, so without `read` it names only those it was asked about.
 fn watches(wait: &Wait, read: Option<&WaitRead>) -> Watching {
     let scope = read.map(|read| &read.pull_requests).filter(|scope| !scope.is_empty());
     match (wait.watching(), scope) {

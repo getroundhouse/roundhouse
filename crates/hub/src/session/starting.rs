@@ -16,7 +16,7 @@ impl Starting {
         Ok(Self { stored, open_approvals, failing: Failing::recorded(store, id)? })
     }
 
-    /// Makes one from the record alone, as a test that makes the record by hand starts one.
+    /// Makes one only from the record, as a test that makes the record by hand starts one.
     #[cfg(test)]
     pub(crate) fn of(stored: StoredSession) -> Self {
         Self { stored, open_approvals: Vec::new(), failing: None }

@@ -19,7 +19,7 @@ impl Names {
         self.of(host, uri.port_u16().unwrap_or(own_port)).await
     }
 
-    /// A host that's an address, as a URL has it, with an IPv6 one in brackets, comes to that address alone, and isn't
+    /// A host that's an address, as a URL has it, with an IPv6 one in brackets, comes to only that address, and isn't
     /// looked up.
     pub async fn of(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
         let bare = host.strip_prefix('[').and_then(|host| host.strip_suffix(']')).unwrap_or(host);

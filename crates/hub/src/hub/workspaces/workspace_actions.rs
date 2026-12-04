@@ -55,7 +55,7 @@ impl Hub {
             self.record_new_workspace(&repo, provider_name, &placement, &mut names, client_request_id, first_chat);
         let workspace = match recorded.await? {
             Made::New(workspace) => workspace,
-            // Sent again while the first was making it.
+            // Sent again while the first request was making it.
             Made::Earlier(made) => return Ok(made),
         };
         let made = self
@@ -133,7 +133,7 @@ impl Hub {
     }
 
     /// A name git already has is refused before anything is fetched, so the workspace tries the next of `names` in
-    /// place, keeping its ID, its instance and worker, since an instance is known by its ID alone.
+    /// place, keeping its ID, its instance and worker, since an instance is known only by its ID.
     pub(super) async fn prepare_new_workspace(
         self: &Arc<Self>,
         repo: &Repo,

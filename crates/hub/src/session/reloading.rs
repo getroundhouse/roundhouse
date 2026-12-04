@@ -127,7 +127,7 @@ impl LiveSession {
         link: &WorkerLink,
     ) -> Option<(RunId, Option<Vec<ToolServerState>>)> {
         let agent = self.state.lock().agent.filter(|agent| agent.link == link.id)?;
-        // Forgotten as another run starts, so it's this one's, while this one is current after too.
+        // Forgotten as another run starts, so it's this run's if this run is still current after.
         let said = hub.observation_value::<SessionToolServers>(&self.observed_as());
         self.state.lock().agent.filter(|now| *now == agent)?;
         Some((agent.run, said))

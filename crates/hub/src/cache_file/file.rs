@@ -14,9 +14,9 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Writes wait for no sync, since a power cut that takes the last of them back loses only what can be read again.
 pub(crate) struct CacheFile {
-    /// `None` where the file can't be opened, so what it would keep is in memory alone.
+    /// `None` where the file can't be opened, so what it would keep is only in memory.
     conn: Mutex<Option<Connection>>,
-    /// The parts whose tables are of this build's form, which alone are read and written.
+    /// The parts whose tables are of this build's form. Only these are read and written.
     prepared: Vec<&'static str>,
 }
 
@@ -94,7 +94,7 @@ impl CacheFile {
                     name: "cache.file_in_memory",
                     path = %path.display(),
                     %error,
-                    "Keeping in memory alone what a cache's file would keep, since it can't be made again"
+                    "Keeping only in memory what a cache's file would keep, since it can't be made again"
                 );
                 Self::in_memory_alone()
             }

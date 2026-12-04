@@ -168,8 +168,14 @@ fn only_what_came_out_differently_is_listed_in_the_order_it_was_dictated() {
     assert!(at("earlier") < at("marks") && at("marks") < at("later"), "{compared}");
     assert!(compared.contains("  was: Fix a test.\n  now: Fix the test.\n  fix [a→the] test\n"), "{compared}");
     assert!(!compared.contains("\nsame, "), "{compared}");
-    assert!(compared.contains("\n2 aren't set against the app's, which didn't hear them to their end."), "{compared}");
-    assert!(compared.contains("\n1 aren't set against the app's, which heard them with another model."), "{compared}");
+    assert!(
+        compared.contains("\n2 aren't set against what the app wrote, since it didn't hear them to their end."),
+        "{compared}"
+    );
+    assert!(
+        compared.contains("\n1 aren't set against what the app wrote, since it heard them with another model."),
+        "{compared}"
+    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! The feed is an outside system, so reading it, and downloading from beside it, is `reading`'s alone.
+//! The feed is an outside system, so only `reading` reads it and downloads from beside it.
 
 mod looking;
 mod placing;

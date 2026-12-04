@@ -43,7 +43,7 @@
 //!   agent-until:FILE:TEXT  The same, making one call, writing `There's ` and the rest of its report once FILE exists.
 //!   agent-foreground-until:FILE:TEXT  The same in the foreground.
 //!   read:FILE       Read FILE, a PNG, as the real CLI reads an image.
-//!   advise          Ask the advisor, and get back a reply encrypted for the model alone.
+//!   advise          Ask the advisor, and get back a reply encrypted only for the model.
 //!   advise:TEXT     Same, with TEXT as a reply that can be read.
 //!   advise-failed:CODE  Same, failing with the error CODE, such as `overloaded`.
 //!   advise-unanswered   Same, with no reply at all.

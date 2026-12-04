@@ -12,7 +12,7 @@ use crate::texts::{Of, TextAt, TextKey, Texts};
 
 #[gpui_kit::test]
 fn a_selection_stays_in_a_text_that_moves(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let focus = cx.update(|cx| cx.focus_handle());
     let selection = Selection::new(texts.clone(), focus);
     let (reply, written, recorded) =
@@ -32,7 +32,7 @@ fn a_selection_stays_in_a_text_that_moves(cx: &mut TestAppContext) {
 /// go of.
 #[gpui_kit::test]
 fn the_text_a_press_was_on_is_kept_with_nothing_selected(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let focus = cx.update(|cx| cx.focus_handle());
     let selection = Selection::new(texts.clone(), focus);
     let (reply, at) = (TextKey::named("reply"), TextAt::only(Seq::new(3), 0));
@@ -49,7 +49,7 @@ fn the_text_a_press_was_on_is_kept_with_nothing_selected(cx: &mut TestAppContext
 /// so nothing finds a place in a line of it that doesn't show. Once a line shows, its leaf does.
 #[gpui_kit::test]
 fn a_text_that_shows_only_the_space_between_its_lines_shows_none_of_its_leaves(cx: &mut TestAppContext) {
-    let selection = Selection::new(Texts::alone(), cx.update(|cx| cx.focus_handle()));
+    let selection = Selection::new(Texts::without_redraws(), cx.update(|cx| cx.focus_handle()));
     let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abc", "de"], 6.);
     let (above, top) = (layouts[0].bounds().bottom(), layouts[1].bounds().top());
     let space = Bounds::from_corners(point(px(0.), above + px(1.)), point(px(200.), top - px(1.)));
@@ -97,7 +97,7 @@ impl Scroller for Scrolling {
 /// Such as a match whose row loaded as it went, which would scroll back to it once the drag was done.
 #[gpui_kit::test]
 fn a_drag_held_past_the_edge_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
-    let selection = Selection::new(Texts::alone(), cx.update(|cx| cx.focus_handle()));
+    let selection = Selection::new(Texts::without_redraws(), cx.update(|cx| cx.focus_handle()));
     let window = Bounds::new(point(px(0.), px(0.)), size(px(200.), px(200.)));
     let pressed = End { text: TextKey::named("reply"), leaf: 0, byte: 0 };
     selection.inner.borrow_mut().drag = Some(Drag {
@@ -119,7 +119,7 @@ fn a_drag_held_past_the_edge_takes_over_from_what_was_being_brought_into_view(cx
 /// start and the end, which takes the place of a line asked before it.
 #[gpui_kit::test]
 fn the_keys_that_scroll_a_page_scroll_once_as_the_next_frame_starts(cx: &mut TestAppContext) {
-    let selection = Selection::new(Texts::alone(), cx.update(|cx| cx.focus_handle()));
+    let selection = Selection::new(Texts::without_redraws(), cx.update(|cx| cx.focus_handle()));
     let window = Bounds::new(point(px(0.), px(0.)), size(px(200.), px(200.)));
     let scrolling = Scrolling::default();
     let frame = |asked: &[Asked]| {
@@ -146,7 +146,7 @@ fn the_keys_that_scroll_a_page_scroll_once_as_the_next_frame_starts(cx: &mut Tes
 
 #[gpui_kit::test]
 fn the_keys_that_scroll_a_page_take_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
-    let selection = Selection::new(Texts::alone(), cx.update(|cx| cx.focus_handle()));
+    let selection = Selection::new(Texts::without_redraws(), cx.update(|cx| cx.focus_handle()));
     let window = Bounds::new(point(px(0.), px(0.)), size(px(200.), px(200.)));
     selection.reveal().want(Wanted::Match, Of::Event(Seq::new(1)));
     selection.paging().ask(Asked::Screens(-1.));

@@ -219,7 +219,7 @@ pub(super) enum Holds<'a> {
 struct Inside<'a> {
     pub(super) images: Vec<&'a Image>,
     pub(super) words: bool,
-    /// An image in a link or one that refers to its address, which is the kit's, or a tag of HTML.
+    /// An image in a link or one that refers to its address, which the kit draws, or a tag of HTML.
     pub(super) the_kits: bool,
 }
 

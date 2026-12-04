@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// Some months of a hub's, and short enough to read whole.
+/// Some months of a hub's log, and short enough to read whole.
 const LONGEST_BYTES: u64 = 10 * 1024 * 1024;
 
 /// Moves the log at `path` aside once it's long, in place of the one moved aside before. A log that can't be moved is

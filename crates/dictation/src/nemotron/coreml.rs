@@ -104,7 +104,7 @@ fn array(input: &Input<'_>) -> Result<Retained<MLMultiArray>, EngineError> {
         // SAFETY: the strides of the buffer Core ML hands this block, which it keeps until the block returns.
         let strides = numbers(unsafe { strides.as_ref() });
         let buffer = Buffer { start: bytes, bytes: size, shape, strides: &strides };
-        // SAFETY: the buffer is the array's, of `kind`, for this block alone, until it returns.
+        // SAFETY: the buffer is the array's, of `kind`, only for this block, until it returns.
         *written.borrow_mut() = unsafe {
             match input {
                 Input::Floats { values, .. } => buffer.write(values, name),

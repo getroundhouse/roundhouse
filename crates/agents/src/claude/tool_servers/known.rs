@@ -86,7 +86,7 @@ mod tests {
         assert_eq!(
             read(&servers, "team/docs/find"),
             Some(halves("team/docs", "find")),
-            "the server's, as the tools say"
+            "the server's name holds the `/`, as the tools say"
         );
         assert_eq!(read(&servers, "team/docs/gone"), None, "neither server has it");
         assert_eq!(read(&servers, "other/pages/find"), None, "of no server there is");

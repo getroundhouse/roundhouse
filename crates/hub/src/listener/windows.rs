@@ -5,7 +5,7 @@ use std::path::Path;
 use tokio::io::{ReadHalf, WriteHalf};
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 
-/// A pipe has one instance for each client, so there's always one more than there are clients, waiting for the next.
+/// A pipe has one instance for each client, and always one more, waiting for the next client.
 pub(crate) struct Listener {
     name: OsString,
     waiting: NamedPipeServer,

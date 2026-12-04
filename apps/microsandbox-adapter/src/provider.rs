@@ -264,8 +264,9 @@ async fn place_worker(sandbox: &Sandbox, worker: &WorkerBinary) -> Result<(), Pr
 }
 
 /// Has the sandbox fetch the archive the hub's release published and take the worker out of it, unless the worker it
-/// holds already says it's the hub's build. A published worker's checksum is its archive's, so it can't tell what a
-/// sandbox holds, as a file's does. Nothing in the sandbox reads what was fetched until it has that checksum.
+/// holds already says it's the hub's build. A published worker's checksum is its archive's checksum. So unlike a
+/// file's checksum, it can't tell what a sandbox holds. Nothing in the sandbox reads what was fetched until it has
+/// that checksum.
 async fn fetch_worker(sandbox: &Sandbox, worker: &PublishedWorker, hub: &str) -> Result<(), ProviderError> {
     // One that can't say its build is taken for another's, and replaced.
     let there = run(sandbox, "asking the worker there its build", guest::WORKER_BUILD, None).await.unwrap_or_default();

@@ -159,7 +159,7 @@ fn the_keys_pass_over_a_collapsed_projects_workspaces_and_go_on_from_where_the_o
     assert_eq!(ui.view().selected(), Some(&third), "the first one showing below where its row would be");
     assert!(!ui.has(row(&lower)), "which doesn't bring the project it left back");
     ui.press("alt-secondary-up");
-    assert_eq!(ui.view().selected(), Some(&last), "around to the last, over the collapsed project's two");
+    assert_eq!(ui.view().selected(), Some(&last), "around to the last, over the collapsed project's two workspaces");
 
     ui.click(project_row(&first));
     ui.click(project_row(&second));
@@ -167,7 +167,7 @@ fn the_keys_pass_over_a_collapsed_projects_workspaces_and_go_on_from_where_the_o
     ui.press("alt-secondary-up");
     assert_eq!(ui.view().selected(), Some(&lower), "the last one showing above where its row would be");
     ui.press("alt-secondary-down");
-    assert_eq!(ui.view().selected(), Some(&upper), "around to the first, over the collapsed project's two");
+    assert_eq!(ui.view().selected(), Some(&upper), "around to the first, over the collapsed project's two workspaces");
 }
 
 #[gpui_kit::test]
@@ -219,7 +219,7 @@ fn a_projects_workspaces_fold_away_under_what_slides_up_over_them_and_a_fold_tur
 fn what_comes_after_a_long_project_slides_out_of_sight_as_it_opens_rather_than_going_at_once(cx: &mut TestAppContext) {
     let (mut world, [first, second], _) = two_projects_world();
     let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&mut world, &first, &format!("more-{i}")));
-    // The newest, which is the first project's first row.
+    // The newest workspace, which is the first project's first row.
     let upper = made.last().unwrap();
     let (_fake, mut ui) = open_on(cx, world);
     assert!(!ui.has(project_row(&second)), "the second project is below the window");

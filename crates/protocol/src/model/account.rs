@@ -172,7 +172,7 @@ impl UsageLimit {
 pub enum LimitWindow {
     FiveHours,
     SevenDays,
-    /// The week's use of one model alone. When it runs out, that model stops while the others go on.
+    /// The week's use of only one model. When it runs out, that model stops while the others go on.
     ModelSevenDays,
     #[serde(other)]
     Unknown,

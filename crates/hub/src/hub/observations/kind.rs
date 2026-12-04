@@ -13,7 +13,7 @@ pub(crate) trait Kind: Sized + 'static {
     type Of: Subject;
     type Value: Clone + PartialEq + Serialize + DeserializeOwned + Send + Sync;
     /// Its table in the cache file, and that table's version. Raise the version with any change to the serde form of
-    /// [`Kind::Of`] or [`Kind::Value`], and a hub of the build that does empties this kind alone, rather than
+    /// [`Kind::Of`] or [`Kind::Value`], and a hub of the build that does empties only this kind, rather than
     /// migrating it.
     const FORM: Form;
     /// For a kind that doesn't outlast the hub, with no table in the cache file. Its [`Kind::FORM`] then only names it

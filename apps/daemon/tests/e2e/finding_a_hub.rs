@@ -21,7 +21,7 @@ fn a_hub_started_with_every_signal_blocked_still_works() {
     let mut stack = Stack::start();
     stack.kill_hub();
     let mut command = stack.command();
-    // SAFETY: both are async-signal-safe, and the set is initialized by the first.
+    // SAFETY: both are async-signal-safe, and `sigfillset` initializes the set.
     unsafe {
         command.pre_exec(|| {
             let mut all = std::mem::MaybeUninit::<libc::sigset_t>::uninit();

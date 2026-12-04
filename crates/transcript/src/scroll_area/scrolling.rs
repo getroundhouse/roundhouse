@@ -27,7 +27,7 @@ pub(super) enum Scrolls {
 }
 
 impl ScrollArea {
-    /// `id` keeps the area's place from one frame to the next, so it's the area's alone. A text says it's in here by
+    /// `id` keeps the area's place from one frame to the next, so only the area uses it. A text says it's in here by
     /// its area, as `crate::texts::Written::in_area` and `crate::texts::Plain::area` say.
     pub(crate) fn new(
         id: impl Into<ElementId>,

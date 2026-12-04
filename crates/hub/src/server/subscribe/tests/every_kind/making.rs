@@ -39,7 +39,7 @@ pub(super) async fn hub_with_a_record_of_each(dir: &std::path::Path) -> Arc<Hub>
 }
 
 /// Changes the observation `kind` names as whatever hears it in the hub would, where that tells clients of more, and
-/// otherwise as the store's change of it alone.
+/// otherwise only as the store changes it.
 #[expect(clippy::too_many_lines, reason = "a flat match over every kind, each arm a change of one observation")]
 pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
     use ObservationKey as K;

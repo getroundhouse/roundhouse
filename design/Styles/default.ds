@@ -164,7 +164,7 @@ size.row.Regular { $default: 36, reach.handheld: 44 }
 size.row.Large { $default: 44, reach.handheld: 56 }
 
 // How long what moves takes, in milliseconds, by what it's for, so two that take the same time can change apart, and how
-// long the pointer rests before what it shows arrives. A film's are plain numbers, since it takes no token.
+// long the pointer rests before what it shows arrives. A film's durations are plain numbers, since it takes no token.
 motion.Opens: 150
 motion.Closes: 100
 motion.DialogOpens: 200

@@ -38,9 +38,9 @@ impl Hiding {
         Self
     }
 
-    #[expect(clippy::unused_self, reason = "it takes the place of the Mac's and Windows', which hide the window")]
+    #[expect(clippy::unused_self, reason = "it matches the Mac's and Windows' `leave`, which hide the window")]
     pub(in super::super) fn leave(&self, _cx: &App) {}
 
-    #[expect(clippy::unused_self, reason = "it takes the place of the Mac's and Windows', which show the window")]
+    #[expect(clippy::unused_self, reason = "it matches the Mac's and Windows' `come_back`, which show the window")]
     pub(in super::super) fn come_back(&self, _cx: &App) {}
 }

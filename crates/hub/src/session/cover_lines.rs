@@ -17,7 +17,7 @@ impl LiveSession {
         publish(&mut state, LiveItem::Rewritten);
     }
 
-    /// Ends its line if it's that wait's.
+    /// Ends the run's cover line if the line is for that wait.
     pub(super) fn covered(&self, run: RunId, wait: CoverWait) {
         let mut state = self.state.lock();
         let before = state.tail.covering.is_some();

@@ -235,7 +235,7 @@ fn a_subagent_in_the_background_is_listed_with_its_call_once_its_start_names_it(
     assert_eq!(calls(Some(event(reused.parsed))), [("a1".into(), subagent, None)], "its ID is free again");
 }
 
-/// Once the agent carries on with a subagent, the CLI names the call that carried on as its task's.
+/// Once the agent carries on with a subagent, its task names the call that carried on.
 #[test]
 fn a_subagents_task_names_it_however_it_was_started() {
     let mut normalizer = Normalizer::default();

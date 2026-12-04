@@ -115,7 +115,7 @@ async fn show_image(
     let _ = this.update(cx, |t, cx| t.set_contents(read, contents, Some(hash), cx));
 }
 
-/// Shows a video, known by its kind and its size alone, so a video read again whose kind and size are the same is taken
+/// Shows a video, known only by its kind and its size, so a video read again whose kind and size are the same is taken
 /// to be the same, and keeps playing where it is.
 async fn show_video(
     this: &WeakEntity<FileView>,
@@ -166,7 +166,7 @@ async fn show_text(
     if shown == Some(hash) {
         return;
     }
-    // An SVG that can't be drawn shows as its lines alone.
+    // An SVG that can't be drawn shows only as its lines.
     let held = move |lines| match &drawn {
         Some(image) => Contents::Drawing(image.clone(), lines),
         None => Contents::Lines(lines),

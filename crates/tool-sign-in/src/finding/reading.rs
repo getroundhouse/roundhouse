@@ -22,8 +22,8 @@ pub(super) async fn server_metadata(
 ) -> Result<Read<ServerMetadata>, Failure> {
     let root = root_of(server);
     let said = challenge.resource_metadata.as_ref().map(|said| calls.address(said)).transpose()?;
-    // Metadata at the host's well-known place may be of the host alone, by RFC 9728, section 3.3, and is taken the same
-    // way when a 401 points there, as some servers' do.
+    // Metadata at the host's well-known place may describe only the host, by RFC 9728, section 3.3, and is taken the
+    // same way when a 401 points there, as some servers' do.
     let roots = of_server(&root);
     let places = said.map_or_else(|| of_server(server), |said| vec![said]);
     let is_right = |place: &Url, metadata: &ServerMetadata| {

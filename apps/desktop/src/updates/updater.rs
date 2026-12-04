@@ -216,7 +216,7 @@ pub(super) fn keep_looking(
         let keeping = to_keep.now();
         let found = newest(manager);
         let reached = !matches!(&found, Err(problem) if problem.kind == Kind::Unreachable);
-        // Whoever has asked by now hears what this look found, so whoever asks from here on waits for the next.
+        // Whoever has asked by now hears what this look found, so whoever asks from here on waits for the next look.
         let _ = asked.drain();
         if looks.send((found, out_of_reach.note(reached, SystemTime::now()))).is_err() {
             return;

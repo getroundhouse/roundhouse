@@ -1,4 +1,4 @@
-//! What the bar shows of a chat is the app's, so each window opens on a fake hub holding a made-up chat.
+//! The app decides what the bar shows of a chat, so each window opens on a fake hub holding a made-up chat.
 
 #![cfg(test)]
 

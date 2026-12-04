@@ -125,7 +125,11 @@ fn the_plugs_card_shows_once_the_pointer_rests_and_the_plug_says_whats_to_be_sig
         assert!(ui.shows_label("mcp-card", server), "{server}");
     }
     let offered = ui.shown("mcp-sign-in-");
-    assert_eq!(offered, [ElementId::from("mcp-sign-in-t-1")], "only one of the hub's is signed in to from here");
+    assert_eq!(
+        offered,
+        [ElementId::from("mcp-sign-in-t-1")],
+        "only one of the hub's servers is signed in to from here"
+    );
     ui.hover("new-tab");
     ui.wait_out_a_tooltip();
     ui.wait("the card to go", |ui| !ui.has("mcp-card"));

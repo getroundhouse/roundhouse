@@ -3,7 +3,7 @@ use gpui_kit::{Pixels, Styled, px};
 
 /// The width of every edge, and of a line between two things.
 pub const EDGE: Pixels = px(1.);
-/// A rule that stands for an edge on that side alone, so it's wider than one.
+/// A rule that stands for an edge on that side only, so it's wider than one.
 pub const QUOTE_RULE: Pixels = px(2.);
 pub const TAB_LINE: Pixels = px(2.);
 

@@ -54,7 +54,7 @@ fn a_change_refused_for_one_typed_after_it_leaves_the_hubs_draft_though_this_cli
 
     drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
     assert!(!drafts.unkept(&DraftKey::Composer(chat("a"))), "the hub answered, so nothing's on its way");
-    assert!(drafts.from_elsewhere(&KeptDraft::composer(&hubs)), "the hub's is shown, though it's what was agreed");
+    assert!(drafts.from_elsewhere(&KeptDraft::composer(&hubs)), "the hub's draft shows, though it's what was agreed");
     assert_eq!(drafts.take_composer(&hubs), "typed before");
     assert!(!drafts.from_elsewhere(&KeptDraft::composer(&hubs)), "and once it's taken, it's this client's again");
 }

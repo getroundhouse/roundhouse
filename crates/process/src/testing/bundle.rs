@@ -45,7 +45,7 @@ fn info(program: &str) -> String {
     )
 }
 
-/// Replaces any signature the program came with, which was for the program alone.
+/// Replaces any signature the program came with, which was only for the program.
 #[cfg(target_os = "macos")]
 fn seal(bundle: &Path) -> io::Result<()> {
     let signed = std::process::Command::new("codesign").args(["--force", "--sign", "-"]).arg(bundle).output()?;
@@ -57,7 +57,7 @@ fn seal(bundle: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(target_os = "macos"))]
-#[expect(clippy::unnecessary_wraps, reason = "it takes the place of a Mac's, which can fail")]
+#[expect(clippy::unnecessary_wraps, reason = "it takes the place of a Mac's `seal`, which can fail")]
 fn seal(_bundle: &Path) -> io::Result<()> {
     Ok(())
 }

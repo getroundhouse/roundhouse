@@ -320,7 +320,7 @@ fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: 
     ui.press("secondary-shift-a");
     ui.wait("it to start archiving", |_| held.runs() == 1);
     assert!(ui.off("pull-request-action"), "the pull request's Archive can't be pressed meanwhile");
-    // Why is the record's, which comes on the feed apart from the script, so it's waited for.
+    // The record says why, and it comes on the feed apart from the script, so it's waited for.
     ui.wait("the row to say why, in place of its button", |ui| ui.shows_label(&format!("doing-{id}"), "Archiving…"));
     assert!(ui.shows_label("pull-request-action", "Archiving…"), "and the pull request's Archive does too");
     ui.hover(row(&other));

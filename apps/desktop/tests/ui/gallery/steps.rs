@@ -158,8 +158,8 @@ pub(crate) struct Clip {
 pub(crate) enum Shot {
     /// This many frames, with nothing done.
     Hold(Frames),
-    /// Down between two frames, and up a few frames later, as a person's are. A clip that ends sooner ends with them
-    /// down.
+    /// Down between two frames, and up a few frames later, as a person's keys are. A clip that ends sooner ends with
+    /// them down.
     Press(&'static str),
     /// A click in the middle of what's drawn as this, between two frames: the pointer moves there, and its button goes
     /// down and comes up, as a quick click does.
