@@ -15,7 +15,7 @@ pub struct Returned<'a> {
     pub change: Option<&'a FileChange>,
     /// What the call is about, such as an image it read, comes first, then any beside it.
     pub images: Vec<&'a Attachment>,
-    /// What came back is for the model alone, so `text` holds none of it.
+    /// What came back is only for the model, so `text` holds none of it.
     pub encrypted: bool,
     form: ResultForm,
 }

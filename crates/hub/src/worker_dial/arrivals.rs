@@ -14,8 +14,8 @@ pub(crate) struct Dialed {
     pub(crate) recv: RecvStream,
 }
 
-/// One for each instance, the newest. One that dials again replaces what it left, which is closed, so a worker always
-/// has one connection the hub can use.
+/// The newest connection for each instance. One that dials again replaces what it left, which is closed, so a worker
+/// always has one connection the hub can use.
 #[derive(Default)]
 pub(super) struct Arrivals {
     waiting: Mutex<HashMap<InstanceId, Dialed>>,

@@ -8,8 +8,8 @@ use super::StoreError;
 use super::accounts::used_by_session;
 use super::queue::take_out_recorded;
 
-/// A prompt, or an answer they decided rather than the hub's settings. Only the hub records them, so one with a run is
-/// the agent's, and a prompt taken out of the queue as it's recorded was counted when it was queued.
+/// A prompt, or an answer they decided rather than the hub's settings. Only the hub records them, so one with a run
+/// came from the agent, and a prompt taken out of the queue as it's recorded was counted when it was queued.
 fn sent_by_the_person(body: &EventBody) -> bool {
     matches!(
         body,

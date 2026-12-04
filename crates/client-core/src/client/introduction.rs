@@ -7,7 +7,7 @@ use protocol::versions::Versions;
 
 use super::{Connection, Result};
 
-/// What a client says of itself in its hello. A name alone, such as the command line's or a test's, says no device.
+/// What a client says of itself in its hello. The command line and tests give only a name, which says no device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Introduction {
     pub client: String,
@@ -42,8 +42,8 @@ impl Connection {
     pub fn hello_until(&self, introduction: Introduction, deadline: Option<Instant>) -> Result<()> {
         let Introduction { client, device } = introduction;
         // Remembered as the device this connection is on, which the hub's records of a conversation name, so what
-        // follows them knows which are this device's. Over iroh the hub takes it to be the device its key proves, which
-        // the client names by that key in its hello.
+        // follows them knows which records are this device's. Over iroh the hub takes it to be the device its key
+        // proves, which the client names by that key in its hello.
         if let Some(device) = &device {
             let _ = self.inner.device.set(device.id.clone());
         }

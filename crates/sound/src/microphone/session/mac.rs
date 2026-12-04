@@ -5,7 +5,7 @@ use crate::microphone::MicrophoneError;
 pub(in crate::microphone) struct Session;
 
 impl Session {
-    #[expect(clippy::unnecessary_wraps, reason = "in the place of an iPhone's, which fails if the system won't record")]
+    #[expect(clippy::unnecessary_wraps, reason = "like the iPhone's start, which fails if the system won't record")]
     pub(in crate::microphone) fn start(_taken: impl Fn() + Send + Sync + 'static) -> Result<Self, MicrophoneError> {
         Ok(Self)
     }

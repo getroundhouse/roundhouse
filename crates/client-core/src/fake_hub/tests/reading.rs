@@ -91,7 +91,7 @@ fn a_client_holds_the_observations_the_hub_lists_and_its_feed_tells_of() {
 
     let shown = feed.snapshot();
     assert_eq!(*shown.workspace_lines(&"elm".into()), current(3), "the newer copy, though an older one came after it");
-    assert_eq!(*shown.workspace_lines(&"oak".into()), current(1), "the list's, which is newer than the feed's");
+    assert_eq!(*shown.workspace_lines(&"oak".into()), current(1), "the list's copy, which is newer than the feed's");
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn a_read_is_sent_as_much_as_a_hub_sends() {
     assert_eq!(read(10, None), 2);
 }
 
-/// The newest is found by when each was made, not the order the world made them in.
+/// The newest chat is found by when each was made, not the order the world made them in.
 #[test]
 fn ensuring_a_workspace_has_a_chat_finds_its_newest_open_one() {
     let mut world = World::default();
@@ -326,7 +326,7 @@ fn a_client_that_stops_following_a_session_lets_go_of_its_records() {
     let (chat_open, subagent_tab) = (hub.open_session(&session, View::Own), hub.open_session(&session, View::Own));
     waiting::thread::until(Duration::from_secs(10), "the chat's subagent to be held", || held(&feed) == 1);
     // Each keeps the records once the hub has counted its follow, and takes them in before the session's one event.
-    // So once each has the event, the chat letting go of them leaves the tab's.
+    // So once each has the event, the tab still holds them after the chat lets go.
     let has_the_event = |open: &OpenSession| open.read(|log| matches!(log.row(0), Row::Event(_)));
     waiting::thread::until(Duration::from_secs(10), "both to have taken in the session", || {
         has_the_event(&chat_open) && has_the_event(&subagent_tab)

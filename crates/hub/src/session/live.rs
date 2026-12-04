@@ -186,7 +186,7 @@ impl LiveSession {
         let (agent, recorded, untaken) = CarriedOver::parts(carried);
         // The agent still running is the one that asked whatever is open, and runs on what it runs in the background.
         let asked_by = agent.map(|agent| agent.run);
-        // What's in the background is as the record lists it: the agent's, if it carries on with one, or else only a
+        // What's in the background is as the record lists it: the agent's work if an agent carries on, or else only a
         // wait, which outlives it.
         let progress = Progress::recorded(&stored.session, &open_approvals, asked_by, untaken, failing);
         let (commands_tx, commands_rx) = mpsc::channel(64);
@@ -292,7 +292,7 @@ impl LiveSession {
 
     pub(crate) fn snapshot(&self) -> Snapshot {
         let state = self.state.lock();
-        // What's read out is the device's, rather than the agent's, so it's kept apart from what the agent writes.
+        // What's read out comes from the device rather than the agent, so it's kept apart from what the agent writes.
         let tail = Tail { speaking: state.reading_out.speaking(), ..state.tail.clone() };
         Snapshot { last_seq: state.last_seq, tail, version: state.version }
     }

@@ -11,7 +11,7 @@ pub enum Level {
     Hub,
     /// What only a workspace's own pane draws.
     Workspace { id: WorkspaceId },
-    /// A session's log, its live snapshot, the records of that session alone and what only its pane draws.
+    /// A session's log, its live snapshot, the records of only that session and what only its pane draws.
     Session { id: SessionId },
     /// What a terminal shows.
     Terminal { id: TerminalId },

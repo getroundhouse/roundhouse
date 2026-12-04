@@ -6,8 +6,8 @@ use super::AppView;
 
 pub(super) struct Shown {
     focus_before: Option<FocusHandle>,
-    /// `None` for the first. Kept only while Settings shows, so it opens on its first page unless it's opened at
-    /// another.
+    /// `None` for the first page. Kept only while Settings shows, so it opens on its first page unless it's opened
+    /// at another.
     pub(super) chosen: Entity<Option<PageId>>,
 }
 

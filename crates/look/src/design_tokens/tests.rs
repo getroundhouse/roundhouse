@@ -70,8 +70,8 @@ fn the_designs(group: &str, reach: Reach) -> BTreeMap<String, String> {
     tokens
 }
 
-/// Brilliant's page of roles is divided into sections by group, and a role's name leaves out its section's where it
-/// starts with it.
+/// Brilliant's page of roles is divided into sections by group, and a role's name leaves out its section's name where
+/// it starts with it.
 fn in_its_section(role: &NamedColor) -> String {
     let section = match role.group {
         "Surfaces" => "surface",
@@ -86,7 +86,7 @@ fn in_its_section(role: &NamedColor) -> String {
         "Code" => "code",
         group => panic!("{group} has no section in the design"),
     };
-    // Brilliant heads a section with its name, so this one's is in capitals there.
+    // Brilliant heads a section with its name, so this section's name is in capitals there.
     match role.name.strip_prefix(&section.to_lowercase()) {
         Some("") => section.to_string(),
         Some(rest) if rest.starts_with('_') => format!("{section}.{}", &rest[1..]),

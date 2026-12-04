@@ -52,7 +52,7 @@ impl Paging {
         true
     }
 
-    /// A line is the window's, as the wheel turns one.
+    /// A line is the window's line height, as the wheel turns one.
     pub(super) fn with_keys(&self, view: Div) -> Div {
         (view.on_action(self.asking::<MoveUp>(|window| Asked::By(-window.line_height()))))
             .on_action(self.asking::<MoveDown>(|window| Asked::By(window.line_height())))

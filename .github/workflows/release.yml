@@ -14,7 +14,7 @@ name: Release
 on:
   push:
     branches: [main]
-    # Docs and the site alone would publish an empty update.
+    # A change to only docs and the site would publish an empty update.
     paths-ignore:
       - "**.md"
       - docs/**
@@ -45,7 +45,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   # vpk runs on .NET 8, 9 or 10. Each job installs it apart from the runner image's SDKs, since beside them dotnet
-  # runs the newest.
+  # runs the newest SDK.
   # renovate: datasource=dotnet-version depName=dotnet-sdk
   DOTNET_SDK: 10.0.x
 
@@ -588,7 +588,7 @@ jobs:
       - name: Show the hub's log
         if: always()
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
-      # A tar, since artifacts drop file modes. Its path is the container's, which runner.temp isn't.
+      # A tar, since artifacts drop file modes. Its path is the one inside the container, which runner.temp isn't.
       - id: tar
         run: |
           tar -cf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries" .

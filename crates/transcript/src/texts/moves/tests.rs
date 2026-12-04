@@ -37,7 +37,7 @@ fn replies_at(seqs: impl IntoIterator<Item = Seq>) -> client_core::session_log::
 
 #[test]
 fn a_text_drawn_somewhere_new_is_there_with_what_it_was_parsed_as() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let reply = TextKey::named("reply");
     texts.drawn_as(&reply, at(Seq::new(1)), "What it said");
     let parsed = parse_of(&texts, &reply);
@@ -58,7 +58,7 @@ fn a_text_drawn_somewhere_new_is_there_with_what_it_was_parsed_as() {
 /// that's moved, before that row is drawn.
 #[test]
 fn a_text_drawn_where_another_was_takes_its_place_and_the_other_keeps_its_parse() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (first, second) = (TextKey::named("first"), TextKey::named("second"));
     texts.drawn_as(&first, at(Seq::new(9)), "First");
     let parsed = parse_of(&texts, &first);
@@ -76,7 +76,7 @@ fn a_text_drawn_where_another_was_takes_its_place_and_the_other_keeps_its_parse(
 /// The texts are let go of each time the log changes, which can be before the row a text has moved to is drawn.
 #[test]
 fn a_text_whose_place_another_has_taken_is_kept_as_long_as_it_would_have_been_there() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (first, second) = (TextKey::named("first"), TextKey::named("second"));
     texts.drawn_as(&first, at(Seq::new(9)), "First");
     texts.new_frame();
@@ -115,7 +115,7 @@ fn a_text_parsed_apart_is_parsed_wherever_it_s_moved_to_meanwhile(cx: &mut TestA
 #[cfg(debug_assertions)]
 #[should_panic(expected = "drawn at TextAt")]
 fn a_text_drawn_in_two_places_in_one_frame_is_caught() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let reply = TextKey::named("reply");
     texts.drawn_as(&reply, at(Seq::new(1)), "What it said");
 
@@ -126,7 +126,7 @@ fn a_text_drawn_in_two_places_in_one_frame_is_caught() {
 #[cfg(debug_assertions)]
 #[should_panic(expected = "both drawn at")]
 fn two_texts_drawn_in_one_place_in_one_frame_are_caught() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     texts.drawn_as(&TextKey::named("first"), at(Seq::new(1)), "First");
 
     texts.drawn_as(&TextKey::named("second"), at(Seq::new(1)), "Second");
@@ -134,7 +134,7 @@ fn two_texts_drawn_in_one_place_in_one_frame_are_caught() {
 
 #[test]
 fn a_text_that_s_let_go_of_has_no_place_and_is_not_kept() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let reply = TextKey::of(at(Seq::new(1)));
     texts.drawn_at(at(Seq::new(1)), "What it said");
 
@@ -146,7 +146,7 @@ fn a_text_that_s_let_go_of_has_no_place_and_is_not_kept() {
 
 #[test]
 fn the_end_of_the_chat_keeps_only_the_few_texts_it_drew_last_and_doesn_t_draw_now() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selected, held) = (TextKey::named("selected"), TextAt::at_the_end(5));
     texts.drawn_as(&selected, held, "Selected");
     texts.new_frame();
@@ -172,7 +172,7 @@ fn the_end_of_the_chat_keeps_only_the_few_texts_it_drew_last_and_doesn_t_draw_no
 
 #[gpui_kit::test]
 fn a_reply_the_end_of_the_chat_no_longer_draws_is_left_there(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let selection = Selection::new(texts.clone(), cx.update(|cx| cx.focus_handle()));
     let stopped = Vec::from_fn(9, |n| TextKey::named(format!("stopped {n}")));
     for reply in &stopped {
@@ -192,7 +192,7 @@ fn a_reply_the_end_of_the_chat_no_longer_draws_is_left_there(cx: &mut TestAppCon
 
 #[gpui_kit::test]
 fn a_reply_joined_as_it_was_written_is_parsed_whole_in_the_row_of_its_record(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let selection = Selection::new(texts.clone(), cx.update(|cx| cx.focus_handle()));
     let reply = TextKey::named("reply");
     let was = "The first paragraph of a reply.\n\nIts second";
@@ -230,7 +230,7 @@ proptest! {
 
     #[test]
     fn where_each_text_is_and_which_is_at_each_place_agree(steps in vec(done(), 1..40)) {
-        let texts = Texts::alone();
+        let texts = Texts::without_redraws();
         // Which text was drawn at each place last, and where each text was drawn last, as nothing's been let go of.
         let mut last_at = std::collections::HashMap::new();
         for step in steps {

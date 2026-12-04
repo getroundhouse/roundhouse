@@ -40,8 +40,8 @@ fn write(tools: &ToolServers) -> io::Result<()> {
     open_for_its_user(&tools.config)?.write_all(&serde_json::to_vec(&config)?)
 }
 
-/// Made anew, only its user's, since one left from before may have been readable by others, or opened by something
-/// before it held the token, which would read it once it's written.
+/// Made anew and private to its user, since one left from before may have been readable by others, or opened by
+/// something before it held the token, which would read it once it's written.
 fn open_for_its_user(path: &Path) -> io::Result<File> {
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),

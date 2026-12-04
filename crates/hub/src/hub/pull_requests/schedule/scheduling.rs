@@ -28,8 +28,8 @@ impl Schedule {
     }
 
     /// Back to the soonest when it changed, someone was waiting on it, or it's still moving on GitHub, and otherwise
-    /// double the last, up to the latest. So is one that failed, since otherwise every workspace would be tried at the
-    /// soonest while GitHub can't be reached.
+    /// double the last interval, up to the latest. So is one that failed, since otherwise every workspace would be
+    /// tried at the soonest while GitHub can't be reached.
     pub(in super::super) fn after(last: Option<Self>, read_at: Instant, asked: Asked, went: Went) -> Self {
         let every = match went {
             Went::Changed => SOONEST,

@@ -70,8 +70,8 @@ fn copied(dir: &std::path::Path, names: &[&str]) -> ClipboardItem {
     ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(paths.collect())))
 }
 
-/// What's in the dialog is the app's until the workspace is made, so a fake hub will do. A workspace made a pane behind
-/// it would focus its composer, but the keys stay with the dialog.
+/// The app keeps what's in the dialog until the workspace is made, so a fake hub will do. A workspace made a pane
+/// behind it would focus its composer, but the keys stay with the dialog.
 #[gpui_kit::test]
 fn the_dialog_keeps_whats_typed_attached_and_planned_and_the_keys_while_another_workspace_shows(
     cx: &mut TestAppContext,

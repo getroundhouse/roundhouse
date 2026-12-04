@@ -68,8 +68,8 @@ pub(in super::super) fn new_branches(
     }))
 }
 
-/// `None` if it isn't one of the workspace's, and [`NotKnown`] where it isn't by what's known, and what a worktree has
-/// had isn't.
+/// `None` if `branch` isn't one of the workspace's branches, and [`NotKnown`] where it isn't by what's known, and
+/// what a worktree has had isn't.
 pub(in super::super) fn places_of_its(
     workspace: &Workspace,
     branches: &Had<'_>,

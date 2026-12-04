@@ -16,9 +16,9 @@ use crate::login_files::{Locked, LoginFile, Stored};
 use crate::store::{GithubConnected, GithubConnecting, later_ms};
 use github::{GithubAppKey, Installation, Minted};
 
-/// How much an installation's token has left when the hub makes the next. GitHub's last an hour, so the next is made
-/// about every 40 minutes, and the check every minute tries twenty times before the token ends. Making one takes
-/// nothing from the last, so making it early costs only a call. *Unconfirmed.*
+/// How much an installation's token has left when the hub makes the next token. GitHub's tokens last an hour, so the
+/// next is made about every 40 minutes, and the check every minute tries twenty times before the token ends. Making
+/// one takes nothing from the last token, so making it early costs only a call. *Unconfirmed.*
 pub(crate) const MINTED_WITH_LEFT: Duration = Duration::from_mins(20);
 
 #[derive(Debug)]
@@ -140,7 +140,7 @@ impl GithubLogins {
     }
 
     /// One whose app's key can't be read is said and left, so it blocks once its token ends, saying it's being renewed.
-    /// *Unconfirmed:* every installation's, not only the default's.
+    /// *Unconfirmed:* every installation's token, not only the default account's.
     pub(super) fn installations_due(
         &self,
         files: &Locked<'_, GithubLogin>,

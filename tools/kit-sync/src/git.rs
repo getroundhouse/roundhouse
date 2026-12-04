@@ -22,8 +22,8 @@ const WHERE: &[&str] = &[
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Settings {
-    /// None of the person's, in the tool's own repositories, since any could change what git does there, such as
-    /// merging only by fast-forward or running a hook.
+    /// None of the person's git config, in the tool's own repositories, since any could change what git does there,
+    /// such as merging only by fast-forward or running a hook.
     Isolated,
     /// For reaching upstream, which the person says how to reach, and for reading this repository, whose ignore files
     /// are theirs.

@@ -40,7 +40,7 @@ fn couldnt(what: &str, e: &io::Error) -> ApiError {
     git_error(format!("couldn't {what} git's diff of one file: {e}"))
 }
 
-/// Lines up to `most` bytes once made UTF-8. A line longer than that is a page alone, cut to fit, with a newline.
+/// Lines up to `most` bytes once made UTF-8. A line longer than that is a page by itself, cut to fit, with a newline.
 pub(super) async fn read_page<R: AsyncBufRead + Unpin>(
     lines: &mut R,
     first_line: u32,

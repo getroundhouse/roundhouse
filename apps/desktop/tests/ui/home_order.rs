@@ -46,7 +46,7 @@ fn held_for_the_pointer(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &Worksp
     let held = [third.clone(), second.clone(), first.clone()];
     assert_eq!(order(ui, home_row, made), held, "the pointer holds it, so it can't move from a click");
     let sorted = [second, third, first];
-    assert_eq!(order(ui, sidebar_row, made), sorted, "the sidebar's, which the pointer isn't on, doesn't hold");
+    assert_eq!(order(ui, sidebar_row, made), sorted, "the sidebar's order, which the pointer isn't on, doesn't hold");
     let a_moment = Duration::from_millis(100);
     ui.cx.executor().advance_clock(desktop::ORDER_HOLDS_FOR.checked_sub(a_moment).unwrap());
     ui.frame();

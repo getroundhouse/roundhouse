@@ -83,7 +83,7 @@ async fn answer(
         std::future::pending::<()>().await;
         return;
     };
-    // JSON, as the API's are, unless the answer says otherwise, as git's do.
+    // JSON, as the API's answers are, unless the answer names its content type, as git's do.
     let json = !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("content-type"));
     let headers = headers.into_iter().map(|(name, value)| format!("{name}: {value}\r\n")).collect::<Vec<_>>().concat();
     let kind = if json { "content-type: application/json\r\n" } else { "" };

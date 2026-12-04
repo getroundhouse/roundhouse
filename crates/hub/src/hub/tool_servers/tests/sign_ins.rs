@@ -212,7 +212,7 @@ async fn one_cancelled_as_its_finished_adds_nothing_and_one_cancelled_once_its_f
     assert_eq!(servers(&hub), [server]);
 }
 
-/// Asking to be allowed what it was asked before as well, and, at another authorization server, what it says alone.
+/// Asking to be allowed what it was asked before as well. At another authorization server, only what that server says.
 #[tokio::test]
 async fn a_server_signed_in_to_again_asks_for_what_it_had_too_unless_its_authorization_server_is_another() {
     let dir = tempfile::tempdir().unwrap();

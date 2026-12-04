@@ -1,4 +1,4 @@
-//! The hub's tests cover when it tells a worker to watch, and the worker's which writes wake a summary.
+//! The hub's tests cover when it tells a worker to watch. The worker's tests cover which writes wake a summary.
 
 #![cfg(test)]
 

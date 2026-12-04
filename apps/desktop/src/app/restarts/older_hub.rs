@@ -249,8 +249,8 @@ impl AppView {
         cx.notify();
     }
 
-    /// What's typed and attached in a composer or the new-workspace dialog isn't, once the hub has it. The dialog's
-    /// counts as a chat's, since it's for a workspace's first chat.
+    /// What's typed and attached in a composer or the new-workspace dialog isn't, once the hub has it. The dialog
+    /// counts as a chat, since it's for a workspace's first chat.
     pub(in super::super) fn unsent(&self, cx: &App) -> (usize, usize) {
         let dialog = self.new_workspace.as_ref().is_some_and(|dialog| dialog.read(cx).would_lose(cx));
         let panes = self.panes.values().map(|pane| pane.read(cx).unsent(cx));

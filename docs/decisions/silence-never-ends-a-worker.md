@@ -17,7 +17,7 @@ A disconnected workspace offers three actions: wait, which is the default, end i
   - *After a limit.* The hub would wait longer than the worker's own ten minutes, then end it. A worker cut off for longer, such as a laptop asleep overnight, would lose its work, the two limits would have to stay in step, and ending the worker may not reach a machine the hub can't reach.
   - *As soon as its connection drops.* Any timeout that fires on a connection that was only quiet would end the agents, so remote workers would keep long timeouts, and a hub that was killed would end the workers on other machines, which only learn that their connection has gone after iroh's 30 s idle timeout.
 - **How a provider says that a worker is gone.**
-  - *The local provider alone.* The hub would check the local claim itself, with no protocol change. The hub would treat one provider specially, and microsandbox would get nothing.
+  - *Only the local provider.* The hub would check the local claim itself, with no protocol change. The hub would treat one provider specially, and microsandbox would get nothing.
   - *No provider says it.* Every disconnected workspace would wait for the person. A local worker that crashes would need a click before its workspace works again.
 - **What a worker does once it has gone ten minutes without a hub.**
   - *Stop its agents and exit.* What it hadn't had confirmed would be lost, including how its agents ended.

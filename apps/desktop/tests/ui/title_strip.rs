@@ -1,4 +1,4 @@
-//! Moving the window is the platform's, so it's checked by hand. The test window panics if anything asks it to move.
+//! The platform moves the window, so it's checked by hand. The test window panics if anything asks it to move.
 
 #![cfg(test)]
 

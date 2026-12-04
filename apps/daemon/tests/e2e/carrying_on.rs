@@ -321,7 +321,7 @@ fn a_worker_lets_go_of_what_its_hub_said_it_recorded() {
     restart(&mut stack);
 
     let mut next = NextHub::admitting(&stack.paths().data_dir);
-    // What a worker kept comes straight after the hello's reply, so it would come before this one's.
+    // What a worker kept comes straight after the hello's reply, so it would come before the reply to this call.
     let running = next.call(2, WorkerRequest::RunningAgents);
     assert!(
         matches!(&running, WorkerOutcome::Response(WorkerResponse::RunningAgents(reply)) if reply.agents.len() == 1),

@@ -8,8 +8,8 @@ columns! {
     pub(in super::super) struct RepoColumns { id, name, path, url, link, created_at_ms, rev }
 }
 
-/// Its checkout, with the address a worker read from it where one has, or the address it was added by, for one added by
-/// its link alone.
+/// Its checkout, with the address a worker read from it where one has, or the address it was added by, for one added
+/// only by its link.
 pub(in super::super) fn repo_from_row(row: &Row) -> rusqlite::Result<Repo> {
     let c = RepoColumns::at(0);
     let path = row.at::<Option<String>>(c.path)?;

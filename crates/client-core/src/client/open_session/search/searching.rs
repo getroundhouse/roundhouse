@@ -64,7 +64,7 @@ impl Search {
     /// It's done once the last stretch has been taken.
     pub fn searched(&self) -> Searched {
         let searched = self.progress.lock().searched;
-        // It says it's done after it has sent the last, so a stretch still here is seen.
+        // It says it's done after it has sent the last stretch, so a stretch still here is seen.
         if searched == Searched::Done && !self.stretches.is_empty() { Searched::Underway } else { searched }
     }
 

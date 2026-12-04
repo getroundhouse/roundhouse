@@ -101,7 +101,7 @@ impl Conversation {
             cancelling: false,
         }
     }
-    /// A subagent's request is on its own thread, so it holds up nothing of the agent's.
+    /// A subagent's request is on its own thread, so it holds up nothing on the agent's thread.
     pub(super) fn asking(&self) -> bool {
         self.waiting.values().any(|waiting| waiting.parent.is_none())
     }

@@ -57,9 +57,9 @@ fn connect_remote(hub: &PairedHub) -> Result<Connection, ClientError> {
 }
 
 /// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
-/// can't keep replacing each other's. A newer hub may have written what this app's hub can't open. Older is by build
-/// number, which a build without one never is, or by protocol, which every build has. A hub only takes a client on
-/// its own protocol, so that only counts across a real break.
+/// can't keep replacing each other's hub. A newer hub may have written what this app's hub can't open. Older is by
+/// build number, which a build without one never is, or by protocol, which every build has. A hub only takes a client
+/// on its own protocol, so that only counts across a real break.
 pub(super) fn may_restart(hub: &HubStatus, app_build: Option<u64>) -> bool {
     let older_build = matches!((hub.build_number, app_build), (Some(hub), Some(app)) if hub < app);
     hub.on_demand && (older_build || hub.protocol_version < protocol::client::CLIENT_PROTOCOL_VERSION)

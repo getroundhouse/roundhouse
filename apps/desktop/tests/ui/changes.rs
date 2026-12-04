@@ -1,4 +1,4 @@
-//! What the window shows of a diff, and which tab shows, is the app's, so most open on a fake hub holding a made-up
+//! The app decides what the window shows of a diff, and which tab shows, so most open on a fake hub holding a made-up
 //! diff. A file written since, and a comment, which the hub keeps, need the real ones.
 
 #![cfg(test)]

@@ -121,7 +121,7 @@ impl<'a> Mapped<'a> {
         Some(source.start.checked_sub(self.from)?..source.end.checked_sub(self.from)?)
     }
 
-    /// Where the character there came from, or its end after the last.
+    /// Where the character there came from, or its end after the last character.
     fn at(&self, offset: usize) -> Option<usize> {
         let shows = self.cell.shows;
         match shows.get(offset..)?.chars().next() {

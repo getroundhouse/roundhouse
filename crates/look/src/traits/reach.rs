@@ -1,9 +1,9 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
-/// It's the device's, so it's chosen once for the whole process, as the app starts and before anything is drawn, with
-/// [`Reach::choose`], and is a desk's until then. It's kept for the process rather than in the app because a size
+/// It belongs to the device, so it's chosen once for the whole process, as the app starts and before anything is drawn,
+/// with [`Reach::choose`], and is `Desk` until then. It's kept for the process rather than in the app because a size
 /// becomes a length where there's no app to ask, as in `.h(look::RowSize::Regular.height())`. So a process draws for
-/// one reach: the desktop app and its tests a desk's, and the iOS app and its tests a handheld's. *Unconfirmed.*
+/// one reach: the desktop app and its tests `Desk`, and the iOS app and its tests `Handheld`. *Unconfirmed.*
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reach {
     Desk,

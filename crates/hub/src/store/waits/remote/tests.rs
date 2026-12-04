@@ -62,7 +62,7 @@ fn deadlines_end_only_due_waits_and_leave_their_records() {
 
     assert_eq!(ended.len(), 1);
     assert_eq!(ended[0].ended.unwrap().how, WaitEnd::TimedOut);
-    // What it last read is the hub's, which keeps it in the record once it has ended.
+    // The hub keeps what it last read in the record once it has ended.
     assert_eq!(ended[0].watch.as_deref(), Some(&first.watch.as_ref().unwrap().recorded()));
     assert!(store.expire_remote_waits(11).unwrap().is_empty());
     assert_eq!(store.remote_waits().unwrap()[0].id.as_str(), "b");

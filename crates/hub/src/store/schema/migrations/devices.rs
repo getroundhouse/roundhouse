@@ -1,5 +1,5 @@
-/// When each client that paired did, and was last seen, by key. Which clients the hub admits is the list's, in
-/// `authorized-clients`; this is what the list doesn't keep: that a key paired, so the hub reaches its relay as it starts,
+/// When each client that paired did, and was last seen, by key. The list in `authorized-clients` says which clients
+/// the hub admits; this is what the list doesn't keep: that a key paired, so the hub reaches its relay as it starts,
 /// and the two times.
 pub(super) const PAIRED_DEVICES: &str = r"
     CREATE TABLE paired_devices (

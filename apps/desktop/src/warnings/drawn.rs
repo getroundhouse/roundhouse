@@ -25,7 +25,8 @@ pub(crate) fn drawn(warning: &Warning, open_git: &OpenGit, cx: &App) -> AnyEleme
         .child(div().flex_none().pt(SIGN_DOWN).child(sign(cx)))
         .child(div().flex_1().min_w_0().emphasis().text_color(colors.warning).child(warning.wrong.clone()));
     let then = div().typeset(look::Type::Detail).text_color(colors.text_muted).child(warning.then.clone());
-    // Borderless, as a banner's are, the first out past its own room, so its words start where the warning's do.
+    // Borderless, as a banner's buttons are. The first sits out past its own room, so its words start where the
+    // warning's do.
     let answers = warning.answers.iter().enumerate().map(|(at, answer)| {
         let button = button(answer, open_git);
         if at == 0 { button.stands_out(&[look::Side::Left]) } else { button }

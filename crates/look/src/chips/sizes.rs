@@ -38,7 +38,7 @@ impl ChipSize {
         }
     }
 
-    /// On a whole device pixel, as GPUI puts a glyph's, so one set among words sits on theirs.
+    /// On a whole device pixel, as GPUI puts a glyph's baseline, so a chip set among words sits on their baseline.
     pub fn baseline(self, window: &Window, cx: &App) -> Pixels {
         let text = self.text();
         let below = crate::baseline::below_middle(&text.family(cx), text.size(window.rem_size()), window);

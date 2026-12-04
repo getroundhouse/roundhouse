@@ -23,7 +23,7 @@ pub enum Row<'a> {
 /// backlog.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Changes {
-    /// The rows that changed, as one range. The streaming tail is the row after the last.
+    /// The rows that changed, as one range. The streaming tail is the row after the log's last row.
     pub rows: Option<Range<usize>>,
     /// Anything taken from the worktree may be out of date after a turn ends.
     pub turns_ended: usize,

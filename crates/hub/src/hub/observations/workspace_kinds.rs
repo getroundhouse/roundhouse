@@ -32,7 +32,7 @@ impl Kind for WorkspaceBranches {
     }
 }
 
-/// Kept in memory alone, since only a worker the hub carries on with can be another build, and the hub hears that of
+/// Kept only in memory, since only a worker the hub carries on with can be another build, and the hub hears that of
 /// each as it does.
 pub(crate) struct WorkspaceWorkerBuild;
 

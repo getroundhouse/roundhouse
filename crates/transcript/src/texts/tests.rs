@@ -27,7 +27,7 @@ fn the_subagent_tab_s_head_comes_before_every_row_s_texts_and_the_end_of_the_cha
 
 #[test]
 fn a_text_whose_event_is_let_go_of_is_kept_while_any_of_it_is_selected() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     for seq in 1..=3 {
         texts.drawn_at(at(seq), "words");
     }
@@ -43,7 +43,7 @@ fn a_text_whose_event_is_let_go_of_is_kept_while_any_of_it_is_selected() {
 
 #[test]
 fn the_subagent_tab_s_head_and_foot_are_kept_whatever_the_log_lets_go_of() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (head, foot) = (TextAt::first_of(Of::Head), TextAt::first_of(Of::Foot));
     texts.drawn_at(head, "What it was asked");
     texts.drawn_at(foot, "What it reported");
@@ -78,7 +78,7 @@ fn nested(block: usize, n: usize) -> TextAt {
 /// Block by block, and from the first again each time the row is drawn.
 #[gpui_kit::test]
 fn a_nested_text_is_placed_after_those_its_block_has_drawn_so_far(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let selection = Selection::new(texts.clone(), cx.update(|cx| cx.focus_handle()));
 
     texts.new_frame();
@@ -104,7 +104,7 @@ fn a_nested_text_is_placed_after_those_its_block_has_drawn_so_far(cx: &mut TestA
 /// would take in the other.
 #[gpui_kit::test]
 fn a_nested_text_that_is_no_longer_drawn_has_no_place(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let selection = Selection::new(texts.clone(), cx.update(|cx| cx.focus_handle()));
     nests(&texts, &selection, 0, &["a thought", "another", "words"]);
 

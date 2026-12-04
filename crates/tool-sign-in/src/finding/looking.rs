@@ -60,7 +60,7 @@ async fn look(calls: &Caller<'_>, server: &ToolServerUrl, url: &Url, challenge: 
         Read::Nothing => return Ok(Said::Nothing),
         Read::Unread(failure) => return Ok(Said::Unread(failure)),
     };
-    // Which of several is the client's choice, and the first is the one the server puts first.
+    // Which of several authorization servers is the client's choice, and the first is the one the server puts first.
     let Some(issuer) = metadata.authorization_servers.first() else { return Ok(Said::Nothing) };
     match authorization_server_metadata(calls, issuer).await? {
         Read::Right(of_issuer) => Ok(Said::Found(way(calls, server, challenge, metadata, of_issuer)?)),

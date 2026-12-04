@@ -156,7 +156,7 @@ impl WorkspacePane {
         Some(div().region(Region::Terminal).flex_1().min_h_0().w_full().child(inset).into_any_element())
     }
 
-    /// Numbered by its place among them after the first.
+    /// After the first tab, each is numbered by its place among them.
     pub(super) fn terminal_tabs(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let ids: Vec<TerminalId> = self.open_terminals().iter().map(|terminal| terminal.id.clone()).collect();
         (1..).zip(ids).map(|(number, id)| self.terminal_tab(&id, number, cx)).collect()

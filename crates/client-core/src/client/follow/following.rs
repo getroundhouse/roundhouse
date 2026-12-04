@@ -33,7 +33,7 @@ pub(in crate::client) trait Source: 'static {
     }
 }
 
-/// A connection going isn't one of these, since following carries on from the next.
+/// A connection going isn't one of these, since following carries on over the next connection.
 #[derive(Debug, thiserror::Error)]
 pub enum FollowError {
     #[error("couldn't follow the hub: {0}")]

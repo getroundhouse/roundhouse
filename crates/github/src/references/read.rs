@@ -54,7 +54,7 @@ impl Github {
 }
 
 /// GitHub answers one that isn't there, or that the token can't see, with `null` and a `NOT_FOUND` error whose path is
-/// its alias, a repository's or a number's. Any other error about one fails it alone, and one whose path names none of
+/// its alias, a repository's or a number's. Any other error about one fails only it, and one whose path names none of
 /// them fails them all.
 pub(super) fn taken(answer: &Value, batch: &Grouped<'_>, read_at_ms: i64) -> Vec<Result<Option<Reference>, ApiError>> {
     let mut said: HashMap<(usize, Option<IssueNumber>), Said> = HashMap::new();

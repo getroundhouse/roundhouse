@@ -56,7 +56,7 @@ fn entries(canvases: &[File<CanvasPath>]) -> Result<Vec<(CanvasPath, Status)>, E
     Ok(entries.into_iter().map(|(_, path, status)| (path, status)).collect())
 }
 
-/// It holds no position or size, and names its colours and text by their tokens alone, so Brilliant lays it out and
+/// It holds no position or size, and names its colours and text only by their tokens, so Brilliant lays it out and
 /// draws it from the design system when it's opened. Each element's ID is made from what it is, so the same design
 /// writes the same file.
 pub fn index(canvases: &[File<CanvasPath>]) -> Result<String, Error> {

@@ -33,7 +33,7 @@ pub(super) fn describe(proposal: &Proposal, revision: Option<&ProposalRevision>)
 }
 
 /// What the person said to the newest earlier revision they responded to. Their prompt for it may reach the agent
-/// after it revised, so whatever reads the newest is told of it.
+/// after it revised, so whatever reads the newest revision is told of it.
 pub(super) fn responded_before(proposal: &Proposal) -> Option<String> {
     let newest = proposal.current.number;
     let (before, response) = proposal

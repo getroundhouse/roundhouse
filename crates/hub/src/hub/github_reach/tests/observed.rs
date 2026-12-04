@@ -66,7 +66,7 @@ async fn a_reach_is_kept_across_a_restart_as_of_githubs_answer() {
     let observed = listed(&again, "r").await;
     let Some(Observed::AsOf { value, as_of_ms }) = observed else { panic!("{observed:?}") };
     assert_eq!((value, Some(as_of_ms)), (refused(), answered_at_ms));
-    assert_eq!(answered.observed, Observed::Current { value: refused() }, "it was this run's as it was answered");
+    assert_eq!(answered.observed, Observed::Current { value: refused() }, "it was current in this run when answered");
 }
 
 #[tokio::test]

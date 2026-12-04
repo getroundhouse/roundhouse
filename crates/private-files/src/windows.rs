@@ -11,7 +11,7 @@ pub fn file_options() -> OpenOptions {
 }
 
 /// Nothing, since a file this process has just made has only the permissions it takes from its folder. A copy there
-/// doesn't take its file's.
+/// doesn't take its file's permissions.
 pub fn restrict(_path: &Path) -> io::Result<()> {
     Ok(())
 }

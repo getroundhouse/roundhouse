@@ -32,8 +32,8 @@ fn served(releases: &[String], signed_by: Option<UpdateFeedKey>) -> UpdateFeed {
     served_beside(releases, signed_by, Vec::new())
 }
 
-/// The feed is the Mac's older channel's, `osx`, where a hub built before the Mac's was renamed `macos-arm64` reads,
-/// and the archives it lists are the newer channel's, as `bridge` in `tools/package/publish.py` lists them.
+/// The feed is on the Mac's older channel, `osx`, which a hub built before the channel was renamed `macos-arm64`
+/// reads. The archives it lists are on the newer channel, as `bridge` in `tools/package/publish.py` lists them.
 fn served_beside(releases: &[String], signed_by: Option<UpdateFeedKey>, files: Vec<(String, Reply)>) -> UpdateFeed {
     served_signing(releases, signed_by, |_| files)
 }

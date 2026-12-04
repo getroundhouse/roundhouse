@@ -1,6 +1,6 @@
 use std::pin::Pin;
 
-/// The product's is [`Config::new`], and a test's daemon is given another, which the rest of the daemon can't tell
+/// The product's config is [`Config::new`]. A test's daemon is given another, which the rest of the daemon can't tell
 /// from the product's.
 pub struct Config {
     pub build: protocol::Build,

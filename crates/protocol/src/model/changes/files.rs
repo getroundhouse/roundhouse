@@ -50,7 +50,7 @@ pub enum ChangeStatus {
     Unknown,
 }
 
-/// Compared only with another version of the same file. Its form is the worker's, so another build's worker can give
+/// Compared only with another version of the same file. The worker chooses its form, so another build's worker can give
 /// the same content another version, which only costs a client one more read.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(transparent)]

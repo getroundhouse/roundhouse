@@ -126,8 +126,8 @@ done
     )
 }
 
-/// A set replaces only the servers earlier sets named, so one the CLI was launched with is named once, and left out of
-/// the next, to go. What the CLI answers says how each it added came out.
+/// A set replaces only the servers earlier sets named. So a server the CLI was launched with is named once, and the
+/// next set leaves it out to remove it. What the CLI answers says how each it added came out.
 #[tokio::test]
 async fn the_hubs_servers_are_given_as_a_set_and_one_it_was_launched_with_goes_with_the_next() {
     let dir = tempfile::tempdir().unwrap();

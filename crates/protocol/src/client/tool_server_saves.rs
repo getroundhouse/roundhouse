@@ -8,7 +8,7 @@ use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::{ToolServer, ToolServerSaveId};
 
 /// With [`SaveWhen::Listed`], the hub first asks the server for its tools for at most 15 seconds, unless there's
-/// nothing to ask, as of an edit of the name alone. An edit's own `saved_anyway` is ignored: `when` says.
+/// nothing to ask, as of an edit of only the name. An edit's own `saved_anyway` is ignored: `when` says.
 ///
 /// Refused at once as [`ToolServerAdd`](super::tool_servers::ToolServerAdd) and
 /// [`ToolServerEdit`](super::tool_servers::ToolServerEdit) say, with `Unavailable` when as many servers are being asked

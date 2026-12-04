@@ -171,7 +171,7 @@ fn a_server_stays_signed_in_to_as_its_query_changes_and_until_another_way_is_sav
 
     ui.wait("its key", |ui| matches!(auth_of(ui, "Linear"), Some(ToolServerAuth::Key { .. })));
     assert_eq!(kept(&stack, KEY), 1);
-    assert_eq!(std::fs::read_dir(stack.hub.paths.data_dir.join("tool-servers")).unwrap().count(), 1, "and its alone");
+    assert_eq!(std::fs::read_dir(stack.hub.paths.data_dir.join("tool-servers")).unwrap().count(), 1, "and no other");
     edit(&mut ui, &linear);
     choose(&mut ui, NONE_WAY);
     save(&mut ui);

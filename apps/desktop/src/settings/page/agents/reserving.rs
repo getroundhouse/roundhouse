@@ -1,4 +1,4 @@
-//! What's chosen is the panel's until Save hands it to the hub, so the row draws the reserve only once the hub has it.
+//! The panel keeps what's chosen until Save hands it to the hub, so the row draws the reserve only once the hub has it.
 
 use client_core::records::Snapshot;
 use client_core::refusals;

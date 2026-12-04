@@ -29,7 +29,7 @@ impl ButtonKind {
     /// Draws the kit's button as this kind, but for its words' colour, which [`Self::words`] gives.
     pub(super) fn drawn(self, button: KitButton) -> KitButton {
         match self {
-            // Its fill is the error's, which the button sets, as it does a pull request's colour.
+            // Its fill is the error colour, which the button sets, as it does a pull request's colour.
             ButtonKind::Main | ButtonKind::Removes => button.primary(),
             ButtonKind::Borderless | ButtonKind::Quiet | ButtonKind::Faint => button.ghost(),
             ButtonKind::Outlined => button.outline(),

@@ -118,7 +118,7 @@ impl Store {
     }
 
     /// Whether the agent added `id` to what it's kept for, as an image or a video its text points to, rather than a
-    /// client. Only a session's can be the agent's.
+    /// client. Only a session's file can be one the agent added.
     pub(crate) fn added_by_agent(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<bool, StoreError> {
         let FileFor::Session(session_id) = kept_for else { return Ok(false) };
         let by_client: Option<bool> = lock(&self.reader)

@@ -115,7 +115,7 @@ pub(super) enum Said {
     Composer(Draft),
     Decision(Option<DecisionDraft>),
     Comment(Option<CommentDraft>),
-    /// With no revision, which is the record's rather than what it says.
+    /// With no revision, since a revision belongs to the record rather than to what it says.
     NewWorkspace(NewWorkspaceDraft),
 }
 
@@ -213,8 +213,8 @@ impl Drafts {
     }
 
     /// Whether a record's draft was made elsewhere, such as in another client, so a client shows it rather than the one
-    /// it has. Never while one of this client's is on its way, and [`Drafts::caught_up`] says once that's reached the
-    /// hub.
+    /// it has. Never while a draft of this client's is on its way, and [`Drafts::caught_up`] says once that's
+    /// reached the hub.
     pub fn from_elsewhere(&self, kept: &KeptDraft) -> bool {
         let counts = self.counts.lock();
         if counts.unkept.contains_key(&kept.key) {
@@ -237,7 +237,7 @@ impl Drafts {
     }
 
     /// The text this client last handed over, while it hasn't reached the hub, since `session`'s record is older.
-    /// Otherwise the record's, which this client then shows, as [`Drafts::took`] says.
+    /// Otherwise the record's text, which this client then shows, as [`Drafts::took`] says.
     pub fn take_composer(&self, session: &Session) -> String {
         let kept = KeptDraft::composer(session);
         let mut counts = self.counts.lock();

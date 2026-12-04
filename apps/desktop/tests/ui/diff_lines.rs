@@ -1,4 +1,4 @@
-//! How the window shows a diff is the app's, so these open on a fake hub holding a made-up diff and base.
+//! The app decides how the window shows a diff, so these open on a fake hub holding a made-up diff and base.
 
 #![cfg(test)]
 

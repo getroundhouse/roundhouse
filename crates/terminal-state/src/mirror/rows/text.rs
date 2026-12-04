@@ -1,4 +1,4 @@
-//! Neither sets the terminal's selection or moves what it shows, since the worker's copy is every client's.
+//! Neither sets the terminal's selection or moves what it shows, since every client shares the worker's copy.
 
 use libghostty_vt::Terminal;
 use libghostty_vt::fmt::{Format, Formatter};
@@ -68,7 +68,7 @@ impl Mirror {
         loop {
             let (page_to, cut) = self.page_end(now, from, to, most_rows, rectangle)?;
             let text = match cut {
-                // A line's end for each but the last, whose end is the page's.
+                // A newline for each row but the last, which ends the page.
                 Cut::Blank => "\n".repeat(usize::try_from(page_to.row.get() - from.row.get()).unwrap_or(0)),
                 Cut::LineEnd | Cut::MidLine | Cut::Last => {
                     self.format(now, from, page_to, rectangle, cut != Cut::MidLine)?

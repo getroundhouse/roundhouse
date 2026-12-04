@@ -140,7 +140,7 @@ fn tie_line(tie: &Tie, cx: &App) -> Option<AnyElement> {
     let colors = look::colors(cx);
     let (words, name, after, branch) = match tie {
         Tie::None => return None,
-        Tie::ThisOne { branch } => ("This workspace's, on", None, "", branch),
+        Tie::ThisOne { branch } => ("In this workspace, on", None, "", branch),
         Tie::Elsewhere { name, branch, archived: false, .. } => ("In", Some(format!("{name},")), "on", branch),
         Tie::Elsewhere { name, branch, archived: true, .. } => {
             ("In", Some(format!("{name},")), "which is archived, on", branch)

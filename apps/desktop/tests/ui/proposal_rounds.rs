@@ -73,7 +73,7 @@ fn a_revision_gets_a_line_and_the_tab_shows_it(cx: &mut TestAppContext) {
     assert_eq!(question.letter(OptionPlace(1)).map(|letter| letter.to_string()).as_deref(), Some("C"));
 }
 
-/// Send is off while the tab shows the first, since the hub would refuse an answer to it.
+/// Send is off while the tab shows the first revision, since the hub would refuse an answer to it.
 #[gpui_kit::test]
 fn a_revision_written_while_the_person_answers_waits_to_be_shown(cx: &mut TestAppContext) {
     let stack = Stack::new();

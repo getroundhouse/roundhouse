@@ -107,7 +107,7 @@ pub fn microphone_permission() -> Permission {
 pub fn ask_for_microphone(answered: impl FnOnce(bool) + Send + 'static) {
     // SAFETY: as in `microphone_permission`.
     let Some(audio) = (unsafe { AVMediaTypeAudio }) else { return answered(false) };
-    // The system calls the block once, but its type lets it call it again, so `answered` is taken out on the first.
+    // The system calls the block once, but its type lets it call again, so the first call takes `answered` out.
     let answered = Mutex::new(Some(answered));
     let block = RcBlock::new(move |allowed: Bool| {
         if let Some(answered) = answered.lock().take() {

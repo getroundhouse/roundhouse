@@ -26,7 +26,7 @@ impl Says {
         said.or_else(|| task.command.as_deref().map(first_line).and_then(on_one_line).map(Says::Runs))
     }
 
-    /// What it says in words alone, for where the command isn't set apart as code.
+    /// What it says only in words, for where the command isn't set apart as code.
     pub fn into_words(self) -> String {
         match self {
             Says::For(what) => what,

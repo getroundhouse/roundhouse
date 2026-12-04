@@ -93,7 +93,7 @@ impl KeptSignIn {
 }
 
 impl KeptTokens {
-    /// What it says they're allowed isn't theirs alone to keep, since it outlasts them.
+    /// The tokens don't keep what it says they're allowed, since that outlasts them.
     fn given(granted: Granted, given_at_ms: i64) -> (Self, Option<ToolScopes>) {
         let Granted { access, lasts, refresh, scopes } = granted;
         (Self { access, ends_at_ms: lasts.map(|lasts| later_ms(given_at_ms, lasts)), refresh }, scopes)

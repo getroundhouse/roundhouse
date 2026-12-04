@@ -22,7 +22,7 @@ These rules say what a hub serves, how a client gets it, and what the hub keeps 
   |---|---|
   | The hub | Every record but those of one session, and each observation that's drawn for every workspace at once, as a sidebar draws each workspace's lines added and removed and how its pull request stands |
   | A workspace | The observations only its own pane draws, such as its changed files and its pull request's checks and reviews |
-  | A session | Its events, from the `seq` or place the client names, and the live snapshot of the reply being written. The records of that session alone: its subagents, its proposals and how each reply read out ended. And the observations only its own pane draws, such as how full its agent's context is |
+  | A session | Its events, from the `seq` or place the client names, and the live snapshot of the reply being written. Only that session's records: its subagents, its proposals and how each reply read out ended. And the observations only its own pane draws, such as how full its agent's context is |
   | A terminal | The live snapshot of its screen |
   | An issue or a pull request | The observation of it that a chip draws |
 

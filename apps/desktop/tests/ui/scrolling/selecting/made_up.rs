@@ -21,8 +21,8 @@ pub(super) enum Said {
 
 pub(super) type Turn = (String, Vec<Said>);
 
-/// Open on the first, kept to its end. The hub goes with the test, so it's returned to be kept, and so is each chat,
-/// and where the transcript is.
+/// Open on the first chat, kept to its end. The hub goes with the test, so it's returned to be kept, and so is each
+/// chat, and where the transcript is.
 pub(super) fn open_on_chats(
     cx: &mut TestAppContext,
     chats: Vec<Vec<Turn>>,

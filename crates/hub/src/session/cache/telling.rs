@@ -46,7 +46,7 @@ impl LiveSession {
         }
     }
 
-    /// Told of whatever the agent is doing, since what emptied it, such as another model or account, was the person's.
+    /// Told of whatever the agent is doing, since the person chose what emptied it, such as another model or account.
     pub(in super::super) async fn forget_cache(&self) {
         let _in_order = self.recording.lock().await;
         self.cache_forgotten().await;

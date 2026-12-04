@@ -26,7 +26,7 @@ fn every_prompt_is_listed_in_order_as_a_line_and_nothing_else_is() {
     append(&prompt("Fix\n  this", 0));
     append(&EventBody::PromptTaken { prompt: Seq::new(1) });
     append(&notice("x"));
-    // A subagent's, which isn't among the agent's events, so the next prompt's place isn't its `seq`.
+    // A subagent's message, which isn't among the agent's events, so the next prompt's place isn't its `seq`.
     append(&subagents_message());
     append(&prompt("", 2));
 
@@ -81,7 +81,7 @@ fn every_compaction_that_compacted_is_listed_in_order_as_its_event_makes_it() {
     let append = |body: &EventBody| store.append(&"s".into(), None, body, None, None, None).unwrap().event;
 
     append(&prompt("Fix this", 0));
-    // A subagent's, which isn't among the agent's events, so the compaction after it isn't placed at its `seq`.
+    // A subagent's message, which isn't among the agent's events, so the compaction after it isn't placed at its `seq`.
     append(&subagents_message());
     let by_itself = append(&compaction(CompactedBy::Agent, Some((467_499, 15_694))));
     append(&EventBody::CompactionAsked { client_msg_id: None, keeping: None });

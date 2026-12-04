@@ -24,8 +24,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         ENABLE_DEBUG_DYLIB: NO
-        # Xcode's executable is a stub the last build phase replaces with the Rust binary, so a dSYM it made would be
-        # the stub's.
+        # Xcode's executable is a stub the last build phase replaces with the Rust binary. So a dSYM it made would
+        # describe the stub.
         DEBUG_INFORMATION_FORMAT: dwarf
         ARCHS: arm64
         ONLY_ACTIVE_ARCH: YES

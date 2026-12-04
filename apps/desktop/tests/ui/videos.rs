@@ -1,5 +1,5 @@
 //! Each frame is decoded on the player's own thread, by the system's clock, while the window takes each as it's due
-//! by the test's, which the test moves.
+//! by the test's clock, which the test moves.
 
 #![cfg(test)]
 

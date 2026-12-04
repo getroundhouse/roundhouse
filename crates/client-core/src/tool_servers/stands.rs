@@ -12,7 +12,8 @@ pub enum Stands {
     /// With how many tools not known.
     Connected,
     Starting,
-    /// One of the hub's, which the person signs in to from a client, with how this client's sign-in to it stands.
+    /// One of the hub's servers, which the person signs in to from a client, with how this client's sign-in to it
+    /// stands.
     NeedsSignIn {
         server: ToolServerId,
         wanted: SignInFor,

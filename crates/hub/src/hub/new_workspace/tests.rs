@@ -243,7 +243,7 @@ async fn a_first_chat_asked_for_as_the_workspace_is_made_is_the_one_chosen() {
     assert_eq!(asked_for.agent, AgentKind::Codex);
     let made_of = NewWorkspaceDraftToKeep { agent: Some(AgentKind::Codex), ..in_the_repo(&[]) };
     let (first, unchosen) = hub.first_chat(&workspace.id, &made_of).await.unwrap();
-    assert_eq!((first.id, unchosen), (asked_for.id, None), "the hub's is the one asked for");
+    assert_eq!((first.id, unchosen), (asked_for.id, None), "the hub's first chat is the one asked for");
     let next = hub.make_workspace("r".into(), None, None, None, None).await.unwrap();
     let anyones = hub.session_ensure(next.id, AgentKind::Claude).await.unwrap();
     assert_eq!(anyones.agent, AgentKind::Claude, "a workspace made otherwise runs what's asked for");

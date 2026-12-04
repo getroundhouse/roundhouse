@@ -87,7 +87,7 @@ impl Github {
         Err(unavailable(format!("GitHub listed more than {PAGES} pages of the app's installations")))
     }
 
-    /// One minted takes nothing from the last, which works on until it ends. Refused as [`Github::installations`] is.
+    /// A new token leaves the last one working until it ends. Refused as [`Github::installations`] is.
     pub async fn installation_token(
         &self,
         app: GithubAppId,

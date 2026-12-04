@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::{ProposalId, RevisionNumber};
 
 /// A client draws a prompt the hub wrote for what it is, and the hub doesn't count it as the person's words, such as
-/// when it names a chat. It's left out of what's sent for the person's, so a prompt from before it was said is theirs.
+/// when it names a chat. The person's prompts are sent without it, so a prompt from before it was said is theirs.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(tag = "from", rename_all = "snake_case")]
 pub enum PromptFrom {

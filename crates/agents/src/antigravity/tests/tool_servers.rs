@@ -61,7 +61,7 @@ async fn a_set_resumes_the_session_between_turns_and_waits_for_a_turn_to_end() {
         servers.map(|server| server["name"].as_str().unwrap().to_owned()).collect()
     };
     let given: Vec<Vec<String>> = resumes.iter().map(|resume| names(resume)).collect();
-    assert_eq!(given, [["roundhouse", "Linear"], ["roundhouse", "Sentry"]], "at launch, then by the set alone");
+    assert_eq!(given, [["roundhouse", "Linear"], ["roundhouse", "Sentry"]], "at launch, then only the set's servers");
     let sentry = &resumes[1]["params"]["mcpServers"][1];
     assert_eq!(sentry["url"], "http://127.0.0.1:1/t-2");
     assert_eq!(sentry["headers"], json!([{"name": "Authorization", "value": "Bearer the-token"}]));

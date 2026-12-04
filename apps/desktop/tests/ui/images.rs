@@ -1,5 +1,5 @@
-//! How the window shows images is the app's, so most open on a fake hub holding made-up images. Only reading an image
-//! again once it's changed needs the real one.
+//! The app decides how the window shows images, so most open on a fake hub holding made-up images. Only reading an
+//! image again once it's changed needs the real one.
 
 #![cfg(test)]
 

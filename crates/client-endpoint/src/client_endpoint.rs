@@ -19,7 +19,8 @@ const HANDSHAKE_WITHIN: Duration = Duration::from_secs(2);
 /// out well before iroh's own idle limit.
 const RELAYED_HANDSHAKE_WITHIN: Duration = Duration::from_secs(10);
 
-/// Longer than a worker's, since a hub held still, as when its machine sleeps, is no reason to drop a client.
+/// Longer than a worker's idle limit, since a hub held still, as when its machine sleeps, is no reason to drop a
+/// client.
 const IDLE_WITHIN: Duration = Duration::from_secs(10);
 
 pub struct ClientEndpoint {
@@ -152,8 +153,8 @@ impl PairedEndpoint {
 }
 
 /// With the relay `hub` names as the endpoint's home, or none for a hub that names none, which is dialed directly. A hub
-/// with no relay and only loopback addresses, which a test's is, is dialed on loopback alone, as a worker's is, so the
-/// endpoint listens on no other interface.
+/// with no relay and only loopback addresses, such as a test's hub, is dialed only on loopback, as a worker's hub is.
+/// So the endpoint listens on no other interface.
 async fn bind(key: &ClientKey, route: Route, hub: &HubAddress) -> Result<Endpoint, DialError> {
     let on_loopback =
         hub.relay.is_none() && !hub.direct.is_empty() && hub.direct.iter().all(|direct| direct.ip().is_loopback());

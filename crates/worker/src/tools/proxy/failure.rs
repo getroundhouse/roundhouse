@@ -30,7 +30,7 @@ pub(super) enum Sent {
 }
 
 impl Failure {
-    /// Made of these words and `label` alone, so it holds no key and nothing of a URL.
+    /// Made only of these words and `label`, so it holds no key and nothing of a URL.
     fn said(self, label: &str) -> String {
         match self {
             Failure::Unusable => {

@@ -2,8 +2,8 @@
 //! `cmd` is the Windows or Super key, which the system keeps for itself.
 //!
 //! A shortcut bound with no context takes its key wherever focus is, since GPUI ranks a binding without a context with
-//! the deepest, and the app's wins over the kit's, as it's bound after. So a view that needs one of these keys for
-//! itself, as a terminal does Ctrl+W, has to be left out of where it's bound.
+//! the deepest, and the app's binding wins over the kit's, as it's bound after. So a view that needs one of these keys
+//! for itself, as a terminal does Ctrl+W, has to be left out of where it's bound.
 //!
 //! Off the Mac, a terminal's program has every key but those on Ctrl and Shift, and Ctrl+Tab and Ctrl+Shift+Tab, as
 //! terminal apps have them, so the app's other shortcuts are left out of a terminal there.
@@ -88,7 +88,7 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-shift-u", MarkWorkspace, None, cx),
         key("secondary-.", StopAgent, outside_a_terminal, cx),
         key("shift-secondary-space", ConversationMode, outside_a_terminal, cx),
-        // Back and Forward, as a browser's. The workspace above and below in the sidebar are on the arrows, which the
+        // Back and Forward, as in a browser. The workspace above and below in the sidebar are on the arrows, which the
         // app takes from a text box, where they'd add a cursor above or below.
         key("secondary-[", GoBack, outside_a_terminal, cx),
         key("secondary-]", GoForward, outside_a_terminal, cx),
@@ -98,8 +98,8 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-shift-t", NewTerminal, None, cx),
         key("secondary-w", CloseChat, outside_a_terminal, cx),
         // Shift with a bracket comes as the brace it types, on every system, so that's what's bound. Bound before
-        // Ctrl+Tab, so a Mac's menu bar, which shows the first, shows these, since it can't show Tab, and the menus
-        // the app draws elsewhere, which show the last, show Ctrl+Tab, as Windows and Linux apps have it.
+        // Ctrl+Tab, so a Mac's menu bar, which shows the first binding, shows these, since it can't show Tab, and the
+        // menus the app draws elsewhere, which show the last binding, show Ctrl+Tab, as Windows and Linux apps have it.
         key("secondary-}", NextChat, None, cx),
         key("secondary-{", PreviousChat, None, cx),
         key("ctrl-tab", NextChat, None, cx),

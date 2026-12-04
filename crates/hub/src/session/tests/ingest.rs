@@ -24,7 +24,7 @@ fn what_a_worker_sends_again_is_taken_in_once() {
     assert_eq!(heard, [true, true, false, false], "only what came after the last recorded");
     assert_eq!(recorded, Some((first, 7)));
     assert!(heard_before(&mut recorded, first, 7), "and each only once");
-    assert!(!heard_before(&mut recorded, next, 2), "another run's is never the same, whatever its number");
+    assert!(!heard_before(&mut recorded, next, 2), "another run's event is never the same, whatever its number");
     assert_eq!(recorded, Some((next, 2)));
     let mut never = None;
     assert!(!heard_before(&mut never, first, 1), "nothing is before the first");

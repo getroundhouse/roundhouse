@@ -171,8 +171,8 @@ impl FindLook {
         self.marks_found(id, text.len(), |needle| needle.ranges(&text).collect())
     }
 
-    /// None of which a match runs on from into the next. They're counted as one text, as find counts them, each a line
-    /// after the last.
+    /// No match runs from one leaf into the next. They're counted as one text, as find counts them, each leaf a line
+    /// after the one before.
     pub(crate) fn marks_in_leaves(&self, id: &TextId, leaves: &[Leaf]) -> Vec<Marks> {
         if self.needle.is_none() {
             return Vec::new();

@@ -128,7 +128,7 @@ fn a_chats_open_wait_is_called_off_by_its_id_and_no_other() {
     let ended = |at_ms, how| Some(WaitEnded { at_ms, how });
     assert_eq!(how(&store, "a"), ended(2, WaitEnd::Merged), "an ended one stays as it ended");
     assert_eq!(how(&store, "b"), ended(3, WaitEnd::CalledOffByPerson));
-    assert_eq!((how(&store, "c"), how(&store, "d")), (None, None), "another chat's, and the agent's next");
+    assert_eq!((how(&store, "c"), how(&store, "d")), (None, None), "another chat's wait, and the agent's next wait");
 }
 
 #[test]

@@ -118,7 +118,7 @@ mod tests {
         }
 
         let said: Vec<&str> = models.0.iter().map(ModelName::as_str).collect();
-        assert_eq!(said, ["claude-sonnet-5-5", "claude-haiku-5-5"], "not a subagent's, or no name");
+        assert_eq!(said, ["claude-sonnet-5-5", "claude-haiku-5-5"], "not a subagent's model, or no name");
         assert_eq!(models.take().len(), 2);
         assert!(models.take().is_empty());
     }

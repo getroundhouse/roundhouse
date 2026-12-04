@@ -30,7 +30,7 @@ pub(crate) struct Offer {
     pub(crate) models: ModelsOffered,
 }
 
-/// Tells two offers apart by the lists of models alone.
+/// Tells two offers apart only by their lists of models.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ModelsOffered(pub(crate) Snapshot);
 
@@ -81,7 +81,7 @@ pub(crate) fn open(
     look::open_plain_dialog(window, cx, move |_, _| {
         let (closing, closed) = (shown.clone(), closed.clone());
         look::plain_dialog(shown.clone(), WIDTH)
-            // Enter is the prompt's, which creates, and Create closes the dialog once it can act, so Enter pressed
+            // Enter in the prompt creates, and Create closes the dialog once it can act, so Enter pressed
             // while it waits leaves the dialog open.
             .on_confirm(|_, _| false)
             .on_close(move |window, cx| {
@@ -195,8 +195,8 @@ impl NewWorkspaceDialog {
             && self.base_agent().is_none_or(|agent| !agent.discovers_models() || self.selection_available())
     }
 
-    /// Keeps the repository, model and effort for the next. The hub goes on keeping what's asked for until the new
-    /// workspace's first chat has it, and emptying the prompt here isn't a change the hub hears of.
+    /// Keeps the repository, model and effort for the next workspace. The hub goes on keeping what's asked for until
+    /// the new workspace's first chat has it, and emptying the prompt here isn't a change the hub hears of.
     pub(crate) fn take_request(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Request {
         if self.base_agent().is_some_and(AgentDescription::discovers_models) {
             (self.model, self.effort) = self.to_run();

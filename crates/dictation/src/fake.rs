@@ -23,7 +23,7 @@ const HELD_BACK: Samples = Samples::from_millis(500);
 
 const STEP: usize = Samples::from_millis(10).0;
 
-/// In Hz. Every word's is under 8 kHz up to the 70th.
+/// In Hz. Every word's pitch is under 8 kHz up to the 70th word.
 const FIRST_PITCH: f32 = 300.0;
 const PITCH_STEP: f32 = 100.0;
 

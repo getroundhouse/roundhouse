@@ -8,7 +8,7 @@ use super::super::{ByColumn, Columns, OneValue, columns, maybe_text_at};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum SessionLogin {
     /// The chat's next launch takes its kind's default: the hub's login for an added default, or the ambient one while
-    /// its kind has none. A record that says the hub's but names no account is this too, so that launch fills it in.
+    /// its kind has none. A record on the hub's login that names no account is this too, so that launch fills it in.
     NoneYet,
     /// The ambient login, whatever the workspace's machine has, so no launch is handed one, whatever the default is.
     Ambient,

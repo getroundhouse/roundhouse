@@ -181,7 +181,7 @@ fn profile(port: &str, home: Option<&Path>, cli: &Path) -> String {
     profile
 }
 
-/// The script execs the CLI, so the adapter's process is the CLI's.
+/// The script execs the CLI, so the process the adapter starts becomes the CLI.
 fn sandboxed(scratch: &Scratch, cli: &Path, port: &str, home: Option<&Path>) -> std::io::Result<PathBuf> {
     if !cfg!(target_os = "macos") {
         return Err(std::io::Error::other(

@@ -64,7 +64,7 @@ pub(super) fn put_again(held: &Held) {
 pub(super) fn paste() -> bool {
     [true, false].into_iter().all(|down| {
         let Some(key) = CGEvent::new_keyboard_event(None, V, down) else { return false };
-        // Command alone, whatever is held now, so it pastes rather than doing what V does with other modifiers.
+        // Only Command, whatever is held now, so it pastes rather than doing what V does with other modifiers.
         CGEvent::set_flags(Some(&key), CGEventFlags::MaskCommand);
         CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&key));
         true

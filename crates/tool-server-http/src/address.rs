@@ -12,7 +12,7 @@ const PRIVATE: [(Ipv4Addr, u32); 15] = [
     (Ipv4Addr::new(100, 64, 0, 0), 10),
     // Loopback.
     (Ipv4Addr::new(127, 0, 0, 0), 8),
-    // The link's, such as a cloud's metadata service.
+    // Link-local, such as a cloud's metadata service.
     (Ipv4Addr::new(169, 254, 0, 0), 16),
     // For protocols.
     (Ipv4Addr::new(192, 0, 0, 0), 24),
@@ -55,7 +55,7 @@ fn is_private_v6(address: Ipv6Addr) -> bool {
         }
         // For protocols, such as Teredo, and documentation.
         [0x2001, 0..=0x1ff | 0xdb8, ..] | [0x3fff, 0..=0xfff, ..] => true,
-        // All that's given out to machines on the internet. Loopback, the link's, private and multicast are outside it.
+        // All that's given out to machines on the internet. Loopback, link-local, private and multicast are outside it.
         [first, ..] => !(0x2000..=0x3fff).contains(&first),
     }
 }

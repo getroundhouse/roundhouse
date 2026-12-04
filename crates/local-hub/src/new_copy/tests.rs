@@ -169,7 +169,7 @@ fn builds_with_the_same_version_and_another_number_get_different_copies() {
     assert_eq!(two, paths.hub_copy(&build(2)));
 }
 
-/// The slower client is one that found no copy when it looked, and had its own ready once the first's was in place.
+/// The slower client found no copy when it looked, and had its copy ready once the first client's copy was in place.
 #[test]
 fn a_bundle_another_client_put_in_place_first_is_never_replaced() {
     let dir = tempfile::tempdir().unwrap();

@@ -111,7 +111,7 @@ mod tests {
     use super::super::release_archive::ReleaseArchive;
     use super::*;
 
-    /// What unpacking `archive` gives, in a folder `into` of the directory, beside the archive alone.
+    /// What unpacking `archive` gives, in a folder `into` of a directory that holds only the archive.
     fn unpacked(archive: ReleaseArchive) -> (tempfile::TempDir, Result<Unpacked, UnpackError>) {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("archive");

@@ -11,7 +11,7 @@ The rest of conversation mode reads the mark, and isn't built: how far each repl
 
 ## Chosen over
 
-- **A mark on prompts alone,** as whether each was said out loud. A reply would say nothing of being part of a conversation, so a client would have to work it out from the prompt before it, and the prompts of a turn can differ.
+- **A mark only on prompts,** as whether each was said out loud. A reply would say nothing of being part of a conversation, so a client would have to work it out from the prompt before it, and the prompts of a turn can differ.
 - **Recording only where the mode starts and ends, and working out the rest.** A client reads a log by range, as `session-log-not-crdt.md` says, so it would have to read back to the last change to know the mode of what it has. Turning the mode off, or another device taking it over, records no event.
 - **Tags on events,** of which conversation would be one. The mode is one of a few, and one at a time, which a tag doesn't say, and nothing else needs tags yet.
 - **One of the agent's modes.** Plan mode and the permission mode are the agent's, change what it may do and reach it as settings. The interaction mode is the person's, changes how they talk with it, and works the same with every agent.

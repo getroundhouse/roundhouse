@@ -15,7 +15,7 @@ impl Stack {
         client.session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap().id
     }
 
-    /// The last the chat shows. The session's newest event can be a subagent's, which the chat doesn't follow.
+    /// The last event the chat shows. The session's newest event can be a subagent's, which the chat doesn't follow.
     pub(crate) fn newest_event(&self, chat: &SessionId) -> SessionEvent {
         let client = self.client();
         let (_, last) = client.session_read_places(chat, None, Place::new(1), 1).unwrap();

@@ -5,8 +5,8 @@ use protocol::worker::{NamesGitHasReply, WorkerRequest, WorkerResponse};
 use crate::hub::stand_in_workers::hub_whose_stand_ins_answer_first;
 use crate::hub::tests::described;
 
-/// Where git has every station, the next the hub picks has a number, in the instance made for the first, since an
-/// instance is known by its ID alone.
+/// Where git has every station, the next name the hub picks has a number, in the instance made for the first, since
+/// an instance is known only by its ID.
 #[tokio::test]
 async fn a_name_that_could_escape_or_that_a_workspace_or_git_has_is_refused_leaving_nothing() {
     let dir = tempfile::tempdir().unwrap();

@@ -154,7 +154,7 @@ impl Shown {
             return focus.clone();
         }
         let focus = Focus { trigger: cx.focus_handle().tab_stop(true), card: cx.focus_handle() };
-        // Only from the keyboard, since a click is the pointer's, which shows it once it has rested.
+        // Only from the keyboard. A click comes from the pointer, which shows it once it has rested.
         let came = cx.on_focus_in(&focus.trigger, window, |shown, window, cx| {
             if window.last_input_was_keyboard() {
                 shown.focused(window, cx);

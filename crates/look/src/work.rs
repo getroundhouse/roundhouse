@@ -24,8 +24,8 @@ impl Work {
         self.hue(colors).unwrap_or(colors.text_faint)
     }
 
-    /// `None` for a workspace with no pull request yet, which takes the theme's, since that's neither good nor bad
-    /// news.
+    /// `None` for a workspace with no pull request yet, which takes the theme's colour, since that's neither good nor
+    /// bad news.
     pub fn hue(self, colors: &Colors) -> Option<Hsla> {
         match self {
             Work::NoPr => None,

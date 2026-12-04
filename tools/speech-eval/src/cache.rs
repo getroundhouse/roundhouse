@@ -17,7 +17,7 @@ pub(crate) struct Pinned {
     pub(crate) file: ModelFile,
 }
 
-/// The cache, held by this run alone.
+/// The cache, held only by this run.
 pub(crate) struct Cache {
     lock: FolderLock,
     fetcher: Fetcher,

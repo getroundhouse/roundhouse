@@ -306,8 +306,8 @@ fn anything_the_person_or_the_agent_does_between_two_failures_ends_the_row() {
     }
 }
 
-/// One that differs only in when its limit resets, or only in its kind, starts another. A subagent's is in its own tab,
-/// so it's no part of the agent's row.
+/// One that differs only in when its limit resets, or only in its kind, starts another. A subagent's failure is in its
+/// own tab, so it's no part of the agent's row.
 #[test]
 fn another_failure_starts_a_row_and_a_subagents_is_no_part_of_one() {
     let mut resets_later = failed("limit", None);
@@ -327,7 +327,7 @@ fn another_failure_starts_a_row_and_a_subagents_is_no_part_of_one() {
     assert_eq!(agains(bodies), [(1, None), (2, None), (3, None), (4, Some(repeats(2, 2))), (5, None)]);
 }
 
-/// The failures in a row are the log's, which a session started again reads whoever said each event.
+/// A row of failures comes from the log, which a session started again reads whoever said each event.
 #[test]
 fn what_a_replaced_agent_says_ends_the_row_too() {
     let replaced = Origin::Run { run: RunId::new(1), current: false, numbered: None };

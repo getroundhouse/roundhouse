@@ -25,7 +25,7 @@ pub(crate) struct Printer {
     pub(super) printed: HashMap<(MessageId, u32), usize>,
     pub(super) mid_line: bool,
     /// The background list last printed, so a list that says the same isn't printed again. The agent lists a monitor's
-    /// task twice, since it only learns it's a monitor after the first.
+    /// task twice, since it only learns it's a monitor after the first list.
     pub(super) background: Option<String>,
     pub(super) subagents: HashMap<SubagentId, String>,
     pub(super) servers: ToolServerNames,

@@ -16,7 +16,7 @@ use crate::store::SessionLogin;
 const RETRIES: [Duration; 4] =
     [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8)];
 
-/// Only the newest.
+/// Only the newest [`Heard`].
 type Waiting = Option<Heard>;
 
 pub(super) struct Heard {

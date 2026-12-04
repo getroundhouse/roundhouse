@@ -2,7 +2,7 @@ use super::super::Line;
 use crate::reorder::Arrangement;
 use gpui_kit::{Pixels, px};
 
-/// Each line has its project's, which for a line above the first project is `Open`.
+/// Each line has its project's fold, which for a line above the first project is `Open`.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(in super::super) enum Fold {
     #[default]

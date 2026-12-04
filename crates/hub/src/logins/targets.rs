@@ -62,7 +62,7 @@ enum Aim {
 pub(crate) const NO_ACCOUNT_TO_SPARE: &str =
     "no account has usage to spare: each is down to what it reserves of its week, or has used all of a limit";
 
-/// It isn't the default or the chat's yet, so it's named alone.
+/// The message names only the account, since it isn't the default or the chat's account yet.
 fn needs_a_login_first(called: &str) -> String {
     format!("{called} needs a login; renew or reconnect it in Agents first")
 }

@@ -17,7 +17,7 @@ fn a_database_from_a_newer_build_is_refused_and_left_as_it_is() {
     assert_eq!(files_in(&backups), Vec::<String>::new());
 }
 
-/// A migration short of the floor's.
+/// A database one migration short of the floor.
 const SHORT_OF_THE_FLOOR: &str = include_str!("short_of_0.1.870.sql");
 
 /// The database is left as it is so the release at the floor can still migrate it, which is what the error says to

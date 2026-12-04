@@ -31,7 +31,7 @@ fn list(bytes: usize) -> String {
 }
 
 fn with(parsed: Parsed) -> Texts {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let mut store = texts.0.borrow_mut();
     store.placed(&id(), TextAt::only(Seq::new(1), 0));
     store.texts.insert(id(), Text::Parsed { parsed: Rc::new(parsed) });
@@ -263,7 +263,7 @@ fn a_text_that_says_more_away_from_the_end_of_the_chat_is_parsed_whole() {
 #[gpui_kit::test]
 fn a_text_read_ahead_keeps_what_it_shows_while_it_s_parsed_apart(cx: &mut TestAppContext) {
     let source = list(2 * AT_ONCE);
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let read = parse::leaves(&source);
     texts.read_ahead(id().0, TextAt::only(Seq::new(1), 0), read.clone());
     let (_, apart) = texts.parsed(&id(), &source, ROW, NONE, None);

@@ -307,7 +307,7 @@ impl Texts {
 
 #[cfg(test)]
 impl Texts {
-    pub(crate) fn alone() -> Self {
+    pub(crate) fn without_redraws() -> Self {
         Self::new(|_, _| {})
     }
 }

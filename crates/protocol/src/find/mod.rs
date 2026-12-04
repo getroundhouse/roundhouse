@@ -2,7 +2,7 @@
 //! client to say where it is in what the chat shows.
 //!
 //! The hub doesn't render Markdown, so it looks past [`MARKS`] and how much whitespace there is, and finds `parser is`
-//! in `**parser** is` or across a line. A phrase across a link, which renders as its words alone, isn't found.
+//! in `**parser** is` or across a line. A phrase across a link, which renders as only its words, isn't found.
 
 #[cfg(test)]
 use crate::event::{ContentBlock, EventBody};

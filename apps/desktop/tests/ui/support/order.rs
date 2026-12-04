@@ -55,7 +55,7 @@ pub(crate) fn wait_out_setup(ui: &mut Ui) {
     ui.wait("every workspace's setup to end", |ui| ui.view().records().workspaces().iter().all(ended));
 }
 
-/// Gives the app the record the hub sends when someone works in `workspace`, newer than every other's.
+/// Gives the app the record the hub sends when someone works in `workspace`, newer than every other workspace's.
 pub(crate) fn worked_in(ui: &mut Ui, workspace: &WorkspaceId) {
     let latest = ui.view().records().workspaces().iter().map(Workspace::last_active_at_ms).max().unwrap_or(0);
     let at = latest + 1;

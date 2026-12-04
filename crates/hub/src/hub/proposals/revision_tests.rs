@@ -126,11 +126,11 @@ async fn the_agent_reads_an_earlier_revision_in_full() {
     let newest = hub.read_proposal_revision(&"s".into(), read(2)).await.unwrap();
     let missing = hub.read_proposal_revision(&"s".into(), read(3)).await.unwrap_err();
 
-    assert_eq!(first.revision.as_deref(), Some(&made.current), "the first, as it was written");
+    assert_eq!(first.revision.as_deref(), Some(&made.current), "the first revision, as it was written");
     assert_eq!(
         (first.proposal.current.number, newest.revision),
         (RevisionNumber(2), None),
-        "the newest is the record's"
+        "the newest revision is the record's"
     );
     assert_eq!(missing.code, ErrorCode::NotFound);
 }

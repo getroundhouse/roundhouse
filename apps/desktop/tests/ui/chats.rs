@@ -249,7 +249,7 @@ fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_
     ui.wait("the background line to go", |ui| !ui.has(line.clone()));
 }
 
-/// What a line says under the pointer is the app's, so a fake hub will do.
+/// The app decides what a line says under the pointer, so a fake hub will do.
 fn left_a_command_and_a_monitor_going() -> World {
     let mut world = World::default();
     let repo = world.repo("signals");

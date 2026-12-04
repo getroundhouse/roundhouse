@@ -1,4 +1,4 @@
-//! How a sign-in stands is the window's, in `crate::tool_sign_in`, so it goes on while the page doesn't show. One that
+//! The window keeps how a sign-in stands, in `crate::tool_sign_in`, so it goes on while the page doesn't show. One that
 //! came to nothing is the panel it was started from again, with what was typed in it and why.
 
 use gpui_kit::{Context, Window};

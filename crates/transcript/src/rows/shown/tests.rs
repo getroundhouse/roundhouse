@@ -69,7 +69,7 @@ fn a_call_is_drawn_as_its_kind_and_one_of_no_kind_a_client_knows_by_its_input() 
     assert_eq!(parts(&typed, "parser", 0), [Part::Command]);
 }
 
-/// A failed command's result holds what it printed alone, so a line in it that reads like how Claude said a command
+/// A failed command's result holds only what it printed, so a line in it that reads like how Claude said a command
 /// exited is found.
 #[test]
 fn what_a_failed_command_printed_is_found_as_it_came() {

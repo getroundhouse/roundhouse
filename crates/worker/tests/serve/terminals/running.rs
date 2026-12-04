@@ -198,7 +198,7 @@ async fn stopping_a_terminal_again_changes_nothing_and_it_shows_nothing_after() 
     hub.finish().await;
 }
 
-/// A stop grace short enough that a test of a shell that ignores hangups doesn't wait out a worker's.
+/// A stop grace short enough that a test of a shell that ignores hangups doesn't wait out a worker's usual one.
 const SHORT_STOP_GRACE: worker::Timers =
     worker::Timers { terminal_stop_grace: Duration::from_millis(200), ..worker::Timers::FOR_TESTS };
 

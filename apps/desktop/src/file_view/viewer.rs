@@ -64,7 +64,7 @@ pub struct FileView {
     pub(super) document: Entity<Document>,
     /// If its worker is on the hub's machine, which the app's hub may be on, so a video can be opened where it is.
     pub(super) worktree_here: Option<PathBuf>,
-    /// It goes with the next, or with the tab.
+    /// It goes once the next copy comes, or with the tab.
     pub(super) copy: Option<TempPath>,
     pub(super) _releasing: Subscription,
     _choosing: Subscription,

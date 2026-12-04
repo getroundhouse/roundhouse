@@ -1,6 +1,6 @@
 //! The tab opens by itself, without coming to the front, for a proposal the pane hasn't seen, so one waiting for the
 //! person is a tab away without taking them from what they're doing. Its note is dictated into only while the tab is
-//! in front, as `dictating` has the composer's.
+//! in front, as `dictating` does for the composer.
 
 use std::collections::HashSet;
 use std::sync::Arc;

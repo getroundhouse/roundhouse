@@ -127,7 +127,8 @@ impl GithubLogins {
         });
     }
 
-    /// One that can't be recorded leaves the last until the next change or check, and workers are sent it all the same.
+    /// One that can't be recorded leaves the last record until the next change or check. Workers are sent it all the
+    /// same.
     fn record_sent(&self, sent: &SentCredential) {
         match self.store.record_github_sent(sent) {
             Ok(Some(settings)) => {

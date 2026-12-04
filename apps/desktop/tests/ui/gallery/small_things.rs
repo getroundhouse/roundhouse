@@ -212,7 +212,7 @@ impl Render for Counts {
             .collect();
         rows.extend(LinesKind::ALL.iter().map(|&kind| {
             let [name] = kind.written();
-            // A workspace's are shortened, and the last of them as last read, rather than kept current.
+            // A workspace's counts are shortened, and the last of them as last read, rather than kept current.
             let samples: [(usize, usize, &str, bool); 3] = match kind {
                 LinesKind::Plain => {
                     [(12, 3, "model.rs", false), (40, 0, "Cargo.toml", false), (0, 120, "legacy.rs", false)]

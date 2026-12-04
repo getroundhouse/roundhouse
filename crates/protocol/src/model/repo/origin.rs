@@ -9,7 +9,7 @@ use super::RepoUrl;
 pub enum RepoOrigin {
     /// A checkout on the hub's machine, with no address: no worker there has said one yet, or its `origin` has none.
     Checkout { path: String },
-    /// *Not built:* adding a repository by its address alone, which `docs/spec/workspaces.md` plans, so nothing makes
+    /// *Not built:* adding a repository only by its address, which `docs/spec/workspaces.md` plans, so nothing makes
     /// one yet.
     Remote { url: RepoUrl },
     /// A checkout on the hub's machine, and the address its `origin` fetched from when a worker there last read it.

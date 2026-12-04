@@ -84,7 +84,7 @@ async fn making_an_app_keeps_it_connects_where_its_installed_and_workers_commit_
     assert_eq!((asked, github.asked().len()), (4, 4), "making it, its bot, its installations and a token, and once");
     let mut told = told(&mut feed);
     // But for the observation of what GitHub calls the installation's user, its bot, and the copy of its record told
-    // for that alone.
+    // only for that.
     told.retain(|notice| !matches!(notice, HubNotice::Observation(_)));
     told.dedup();
     let apps: Vec<&GithubApp> = told

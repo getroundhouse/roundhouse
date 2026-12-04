@@ -69,7 +69,7 @@ impl AppView {
         cx.notify();
     }
 
-    /// Home's repository while Home shows, or else the selected workspace's, or the first.
+    /// Home's repository while Home shows, or else the selected workspace's, or the first repository.
     pub fn current_repo(&self) -> Option<RepoId> {
         let home = self.home_repo().filter(|_| self.home_showing());
         let selected = self.selected().and_then(|id| self.records.workspace(id));

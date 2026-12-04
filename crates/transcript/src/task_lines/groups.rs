@@ -16,7 +16,7 @@ pub(crate) enum TaskGroup {
 impl TaskGroup {
     pub(super) const ALL: [TaskGroup; 3] = [TaskGroup::Subagents, TaskGroup::Commands, TaskGroup::Monitors];
 
-    /// `None` for a wait on the pull request, whose line is drawn from the hub's.
+    /// `None` for a wait on the pull request, whose line is drawn from the hub's record of the wait.
     pub(super) fn of(task: &AgentTask) -> Option<Self> {
         match task.kind {
             TaskKind::Subagent => Some(TaskGroup::Subagents),

@@ -49,7 +49,7 @@ async fn a_stopped_turn_holds_the_queue_until_another_turn_ends() {
     assert_eq!(chat.asked.requests(cancel).len(), 1, "the agent was asked to stop, and stops");
     chat.finishes(None, TurnOutcome::Cancelled).await;
     let (next, _) = chat.hub.session_prompt(chat.id.clone(), None, Prompt::new("next"), None).await.unwrap();
-    assert_eq!(chat.given(2).await[1], next, "the person's, not the queue's");
+    assert_eq!(chat.given(2).await[1], next, "the person's prompt, not the queue's");
     chat.finishes(Some(next), TurnOutcome::Success).await;
     let held = chat.given(3).await[2];
 

@@ -144,7 +144,7 @@ fn card(servers: &ChatToolServers, own: Heading, offers: &Offers, cx: &App) -> A
     };
     let listed = v_flex().id("mcp-listed").max_h(MOST_HEIGHT).overflow_y_scroll().gap(look::Space::Medium);
     let listed = match own {
-        // With none of the hub's, what's left needs no rule over it.
+        // With none of the hub's servers, what's left needs no rule over it.
         Some(own) if servers.hubs.is_empty() => listed.child(own),
         // In what scrolls, so it goes by with what it's between.
         own => listed.child(hubs).children(own.map(|own| own.line_over_on(CardKind::Over, cx).pt(look::Space::Medium))),

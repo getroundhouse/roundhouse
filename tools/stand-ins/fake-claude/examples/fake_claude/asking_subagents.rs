@@ -68,7 +68,7 @@ fn ask(turn: &mut Turn, n: usize, command: &str) -> Asking {
     turn.tool_result(&agent, "Async agent launched successfully.", false);
     let call = Turn { within: Some(Within { call: &agent, task: &task }), ..*turn }.tool_use(command);
     let (request_id, request) = request_to_run(&call, command, Some(&task));
-    // Only the first, since nothing says the CLI's state changes again while one already waits.
+    // Only the first request, since nothing says the CLI's state changes again while one already waits.
     if n == 1 {
         state_event(turn.config, turn.out, "requires_action");
     }

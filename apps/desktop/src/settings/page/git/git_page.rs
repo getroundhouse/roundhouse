@@ -54,8 +54,8 @@ impl Drawing<'_> {
         self.github?.sent_for_default()
     }
 
-    /// The default's as the hub says what workers are sent for it, and, until it says, as just after the default
-    /// changes, as its record says.
+    /// The default account's standing is as the hub says what workers are sent for it. Until the hub says, as just
+    /// after the default changes, it's as the account's record says.
     pub(super) fn standing(&self, account: &GithubAccount, cx: &App) -> Standing {
         match self.sent().filter(|_| self.is_default(account)) {
             Some(sent) => Standing::sent(sent, account.held_login.as_ref(), cx),

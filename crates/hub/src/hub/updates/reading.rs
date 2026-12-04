@@ -9,9 +9,9 @@ use update_feed::{BadChecksum, Feed, HubArchive, Unsigned, UpdateFeedKey};
 
 use crate::published_workers::ReleasedHubs;
 
-/// Long enough for a slow connection, short enough that a stalled one doesn't hold up the next read, as the app's.
+/// Long enough for a slow connection, short enough that a stalled one doesn't hold up the next read, as in the app.
 const FEED_TIMEOUT: Duration = Duration::from_secs(30);
-/// Far more than a feed of the releases the workflow keeps, so a broken host can't fill memory, as the app's.
+/// Far more than a feed of the releases the workflow keeps, so a broken host can't fill memory, as in the app.
 const FEED_LIMIT_BYTES: u64 = 1024 * 1024;
 const SIGNATURE_BYTES: u64 = 64;
 

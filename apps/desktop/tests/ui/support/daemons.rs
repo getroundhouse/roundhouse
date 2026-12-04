@@ -15,7 +15,7 @@ pub(crate) fn binaries() -> &'static PathBuf {
 /// The hub's environment, with its own home, so a real settings file or `gh` login can't change what these tests
 /// do, and the timers that only make a test wait shortened.
 pub(crate) fn hub_environment() -> WholeEnvironment {
-    // Under Cargo's target directory, so runs can't pile up in the system's.
+    // Under Cargo's target directory, so runs can't pile up in the system's temporary directory.
     let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let (timers, short) = hub::Timers::FOR_TESTS.env();
     let (watchers, none) = hub::Watchers::NONE.env();

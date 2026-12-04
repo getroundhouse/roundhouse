@@ -81,10 +81,16 @@ fn with_the_app(run: &Run) -> String {
     }
     let mut out = compared.text();
     if cut_short > 0 {
-        let _ = writeln!(out, "\n{cut_short} aren't set against the app's, which didn't hear them to their end.");
+        let _ = writeln!(
+            out,
+            "\n{cut_short} aren't set against what the app wrote, since it didn't hear them to their end."
+        );
     }
     if other_model > 0 {
-        let _ = writeln!(out, "\n{other_model} aren't set against the app's, which heard them with another model.");
+        let _ = writeln!(
+            out,
+            "\n{other_model} aren't set against what the app wrote, since it heard them with another model."
+        );
     }
     out
 }

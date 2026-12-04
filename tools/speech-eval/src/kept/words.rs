@@ -82,8 +82,8 @@ impl Chats {
             }
             read.extend(events);
         }
-        // A log lets go of those furthest from its first row past this many, which would be the newest, and words are
-        // picked from the newest.
+        // A log lets go of the events furthest from its first row past this many. Those would be the newest events,
+        // which words are picked from.
         let older = read.len().saturating_sub(MAX_LOADED_EVENTS);
         let mut log = SessionLog::new(Place::default());
         for event in read.drain(older..) {

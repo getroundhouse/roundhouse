@@ -64,5 +64,5 @@ fn on_github(repository: &GitHubRepository) -> Result<GithubRepositoryName, ApiE
     GithubRepositoryName::try_from(repository.name_with_owner.clone())
         .ok()
         .filter(|_| on_github)
-        .ok_or_else(|| ApiError::new(ErrorCode::Unsupported, "the hub reads pull requests on github.com alone"))
+        .ok_or_else(|| ApiError::new(ErrorCode::Unsupported, "the hub reads pull requests only on github.com"))
 }

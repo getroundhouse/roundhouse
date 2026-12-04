@@ -87,8 +87,8 @@ fn a_hub_that_isnt_running_says_so_and_the_app_s_hub_can_be_started() {
     }
 }
 
-/// While the window shows a paired hub, the menu says how it stands under this Mac's, with its version only while the
-/// app is connected to it.
+/// While the window shows a paired hub, the menu says how it stands under this Mac's hub, with its version only while
+/// the app is connected to it.
 #[test]
 fn a_paired_hub_the_window_shows_is_under_this_mac_s() {
     let connected =

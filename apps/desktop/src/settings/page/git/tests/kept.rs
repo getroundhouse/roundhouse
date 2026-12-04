@@ -15,7 +15,7 @@ fn with_no_hub_to_ask_making_a_default_or_disconnecting_says_so_where_it_was_ask
     kept.read_with(cx, |kept, _| assert_eq!(kept.failed(&Asked::Account(ada.clone())), Some(words::NO_HUB)));
     kept.update(cx, |kept, cx| kept.disconnect(bea.clone(), cx));
     kept.read_with(cx, |kept, _| {
-        assert_eq!(kept.failed(&Asked::Account(bea)), Some(words::NO_HUB), "under that account's row alone");
+        assert_eq!(kept.failed(&Asked::Account(bea)), Some(words::NO_HUB), "under only that account's row");
         assert_eq!(kept.failed(&Asked::Account(ada)), None);
     });
     kept.update(cx, |kept, cx| kept.sign_in(None, cx));

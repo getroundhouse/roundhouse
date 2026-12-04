@@ -29,7 +29,7 @@ pub(crate) fn configured<R>(mut http: HttpConnector<R>) -> HttpConnector<R> {
     http
 }
 
-/// Gives up after [`CONNECT_WITHIN`], TLS and all, where hyper-util's own limit is for TCP alone.
+/// Gives up after [`CONNECT_WITHIN`], TLS and all, where hyper-util's own limit is only for TCP.
 #[derive(Clone)]
 pub struct ConnectsInTime<C>(pub(crate) C);
 

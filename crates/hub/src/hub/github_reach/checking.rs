@@ -28,13 +28,13 @@ impl Hub {
     }
 }
 
-/// One task runs and alone records the checks, so no answer can be recorded after a newer one.
+/// Only one task runs and records the checks, so no answer can be recorded after a newer one.
 pub(super) struct Checks {
     hub: Arc<Hub>,
     credential: watch::Receiver<DefaultCredential>,
     pushes_to: HashMap<RepoId, PushesTo>,
     under_way: JoinSet<Checked>,
-    /// The number of each repository's newest check, whose answer alone is recorded.
+    /// The number of each repository's newest check. Only its answer is recorded.
     newest: HashMap<RepoId, u64>,
     started: u64,
 }

@@ -84,7 +84,7 @@ impl ConnectHub {
                 (None, Some(reading)) => reading.await,
                 (None, None) => unreachable!(),
             };
-            // The app's own key, which the hub lists: waited for from the credential store, and never a file's.
+            // The app's own key, which the hub lists: waited for from the credential store, and never read from a file.
             let paired = cx
                 .background_spawn(async move {
                     let key =

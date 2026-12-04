@@ -12,8 +12,8 @@ use super::setup::ServerName;
 
 area! { "asking the person";
     /// The agent asks questions, in every approval mode, and waits for every answer. Answers come back by position,
-    /// and the agent is told of a question left unanswered. A secret answer, such as a password, reaches the agent
-    /// alone: the hub records that it was answered, not what with, and keeps no draft.
+    /// and the agent is told of a question left unanswered. A secret answer, such as a password, reaches only the
+    /// agent: the hub records that it was answered, not what with, and keeps no draft.
     Questions => questions: Claimed,
     /// In plan mode, the agent asks to have its plan approved before it changes anything, and starts on it in the same
     /// turn once it's approved. Not approving it keeps it planning. A turn ends only once its plan is decided, so an

@@ -139,7 +139,7 @@ async fn a_run_is_asked_only_once_its_worker_has_the_server_as_its_edited() {
     }
 }
 
-/// One server changed twice, so the second is had with the first, and the queued prompt is given once it's been asked.
+/// One server changed twice, so one reload has both edits, and the queued prompt is given once it's been asked.
 #[tokio::test(start_paused = true)]
 async fn whats_due_as_a_turn_ends_is_asked_for_once_and_before_the_next_prompt() {
     let running = connected().await;
@@ -264,7 +264,7 @@ async fn a_reload_the_person_presses_is_also_what_an_edit_before_it_is_due() {
     assert_eq!(running.told(), ["reload Linear"]);
 }
 
-/// The first was asked before its worker had the server as it's edited, and the second asks nothing, so neither counts.
+/// The first press was asked before its worker had the edited server. The second asks nothing, so neither counts.
 #[tokio::test(start_paused = true)]
 async fn a_second_press_while_the_first_is_under_way_isnt_what_an_edit_between_them_is_due() {
     let running = connected().await;
@@ -280,7 +280,7 @@ async fn a_second_press_while_the_first_is_under_way_isnt_what_an_edit_between_t
     assert_eq!(running.told(), ["reload Linear", "reload Linear"]);
 }
 
-/// It says how it is again on the next, which has the server as it is, and was told nothing as it was saved.
+/// It says how it is again on the next link, which has the server as it is, and was told nothing as it was saved.
 #[tokio::test(start_paused = true)]
 async fn an_edit_saved_while_the_workers_link_is_down_is_asked_for_once_its_back_and_a_link_thats_back_alone_isnt() {
     for (asked, told) in [(Some(at(QUERIED)), vec!["reload Linear"]), (Some(keyed(URL)), vec![]), (None, vec![])] {

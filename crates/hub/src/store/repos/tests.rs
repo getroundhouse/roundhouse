@@ -142,7 +142,7 @@ fn repositories_with_no_checkout_are_added_once_for_each_link() {
     assert_eq!(to_read(&store), ["r"], "no address of theirs is to be read");
 }
 
-/// Its table's definition changed in that alone, and every row and reference to one as it was.
+/// Its table's definition changed only in that, and every row and reference to one as it was.
 #[test]
 fn a_database_from_before_links_takes_a_repository_with_no_checkout_and_keeps_its_references() {
     let dir = tempfile::tempdir().unwrap();

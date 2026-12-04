@@ -1,5 +1,5 @@
-//! A reply that's a model type's form beside its `result`, such as a session's record, is pinned here by its `result`
-//! alone, and the type's form is left to its own pins.
+//! A reply that's a model type's form beside its `result`, such as a session's record, is pinned here by only its
+//! `result`, and the type's form is left to its own pins.
 
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::new_workspace::UnsentPrompt;

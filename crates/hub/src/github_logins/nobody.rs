@@ -19,7 +19,7 @@ pub(crate) const NOBODY_ASKS_AN_HOUR: usize = 20;
 /// GitHub counts them by the hour. *Unconfirmed.*
 const LIMITED_FOR: Duration = Duration::from_hours(1);
 
-/// The hub's asks of GitHub with no login, and what they were told, kept in memory alone.
+/// The hub's asks of GitHub with no login, and what they were told, kept only in memory.
 #[derive(Debug, Default)]
 pub(crate) struct NobodyAsks {
     asked_at_ms: VecDeque<i64>,

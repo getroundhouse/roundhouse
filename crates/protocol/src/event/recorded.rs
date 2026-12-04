@@ -57,7 +57,7 @@ pub enum EventBody {
     AgentStarted {
         pid: u32,
         resumed: bool,
-        /// Its worker's, as the worker's hello said. `None` in an older start.
+        /// Its worker's build, as the worker's hello said. `None` in an older start.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         build: Option<String>,
         /// `None` when it's the same as `build`, or either isn't known.
@@ -183,7 +183,7 @@ pub enum EventBody {
         #[serde(default, rename = "parent_tool_use_id", skip_serializing_if = "Option::is_none")]
         subagent: Option<SubagentId>,
         failure: RequestFailure,
-        /// `None` for the first in a row, for a subagent's, from the agent, and in older failures.
+        /// `None` for the first failure in a row, for a subagent's, from the agent, and in older failures.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         again: Option<Again>,
     },
@@ -219,7 +219,7 @@ pub enum EventBody {
     Notice {
         level: NoticeLevel,
         message: String,
-        /// The hub's are never a subagent's.
+        /// A notice from the hub is never a subagent's.
         #[serde(default, rename = "parent_tool_use_id", skip_serializing_if = "Option::is_none")]
         subagent: Option<SubagentId>,
     },

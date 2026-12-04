@@ -115,7 +115,7 @@ fn insert(tx: &Connection, subagent: &Subagent) -> Result<(), StoreError> {
 
 // Each column the rule can change, set only when its flag says the rule changed it, so one this build read as
 // something it doesn't know, or couldn't read, keeps what it holds. Which subagent it is, its call and what it was
-// asked never change. Its revision is the triggers'.
+// asked never change. The triggers set its revision.
 const UPDATE: &str = "UPDATE subagents SET
          in_background = iif(?3, ?4, in_background),
          status = iif(?5, ?6, status),

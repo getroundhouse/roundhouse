@@ -20,8 +20,8 @@ impl std::fmt::Display for ReadsAs {
 }
 
 impl Hub {
-    /// The account GitHub is read as, the default's. With no default, one that blocks, or one whose username isn't
-    /// known yet, it fails as a read that may work later, so a wait goes on waiting.
+    /// The account GitHub is read as, which is the default account. With no default, one that blocks, or one whose
+    /// username isn't known yet, it fails as a read that may work later, so a wait goes on waiting.
     pub(in crate::hub) fn reads_as(&self) -> Result<ReadsAs, ApiError> {
         match &*self.git_credential().borrow() {
             DefaultCredential::Account { account, .. } => Ok(ReadsAs(account.clone())),

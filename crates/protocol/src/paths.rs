@@ -63,7 +63,7 @@ const MAX_FILE_NAME_ID_CHARS: usize = 64;
 
 /// Whether `id` can name a file: not empty, not too long, and only lowercase letters, digits, `-` and `_`, so no ID can
 /// climb out of the directory, and no two name one file on a disk that ignores case. It lets through a name Windows
-/// keeps for a device, such as `nul`, so a file named by an ID alone can be one there.
+/// keeps for a device, such as `nul`, so a file named only by an ID can be one there.
 pub fn can_name_a_file(id: &str) -> bool {
     let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
     !id.is_empty() && id.len() <= MAX_FILE_NAME_ID_CHARS && id.chars().all(allowed)

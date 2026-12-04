@@ -27,7 +27,7 @@ pub(crate) struct Recorded {
     pub(crate) session_changed: bool,
     /// Whether the session's cache is to be forgotten, as [`forgets_cache`] says.
     pub(crate) forgot_cache: bool,
-    /// When the session's came to name it and that brought when it was last used up to the session's.
+    /// When the session came to name the account and that brought when it was last used up to the session's last send.
     pub(crate) account_changed: Option<Account>,
 }
 
@@ -67,7 +67,7 @@ impl Store {
                 } else {
                     (false, false, None)
                 };
-            // The run's row, just inserted, names the session's, which it can't outlive.
+            // The run's row, just inserted, names the session's login, which it can't outlive.
             let on = session_login_of(tx, session)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
             Ok(Recorded { on, session_changed, forgot_cache, account_changed })
         })

@@ -28,9 +28,9 @@ pub const ICON: gpui_kit::assets::IconName = gpui_kit::assets::IconName::Split;
 /// As wide as an option's label needs to be read at a glance.
 const OUTLINE_WIDTH: f32 = 220.;
 
-/// How far a part under the question is set in, so it reads as the question's.
+/// How far a part under the question is set in, so it reads as part of the question.
 const UNDER: look::Space = look::Space::Medium;
-/// As the chat's is, so its lines are as easy to read.
+/// As wide as the chat's column, so its lines are as easy to read.
 pub(super) const COLUMN: f32 = 848.;
 
 pub struct ProposalView {
@@ -41,7 +41,7 @@ pub struct ProposalView {
     texts: Texts,
     /// The page is drawn again as each comes.
     linked: LinkedImages<()>,
-    /// A chip names one by its number alone in the proposal's workspace's repository.
+    /// A chip names one by only its number in the proposal's workspace's repository.
     references: References<()>,
     pub(super) hub: Hub,
     pub(super) selection: Selection,

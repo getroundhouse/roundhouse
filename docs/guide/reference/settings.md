@@ -230,7 +230,7 @@ The server isn't added, and the panel says why, such as that it refused the key 
 
 While the hub adds it, the panel's fields are off, so what it adds is what you sent.
 
-Change what's wrong in the panel, and the button is **Add** again. [Saving an edit](#edit) of a server's URL, key or header asks it in the same way. A server you sign in to isn't asked, and nor is one whose name alone you change.
+Change what's wrong in the panel, and the button is **Add** again. [Saving an edit](#edit) of a server's URL, key or header asks it in the same way. A server you sign in to isn't asked, and nor is one when you change only its name.
 
 ### Sign in
 
@@ -244,7 +244,7 @@ When you click **Sign in**, the hub asks the server how it's signed in to, which
 - **You have 15 minutes.** After that, or if you refuse it, the panel says so, and you can try again.
 - **If the service's page shows an error** instead of asking you to approve Roundhouse, sign in once more. A service can forget the Roundhouse that was registered with it, and the next try registers it again, or the one after that if the hub has restarted since.
 - **You can close Settings meanwhile.** Only one sign-in is under way at a time, so starting another cancels it.
-- **The browser sends you back to the app,** which listens on `127.0.0.1` alone, for that one sign-in, and stops as it ends. It hands what it's sent to the hub, and keeps none of it once the hub has it.
+- **The browser sends you back to the app,** which listens only on `127.0.0.1`, for that one sign-in, and stops as it ends. It hands what it's sent to the hub, and keeps none of it once the hub has it.
 
 The hub keeps the sign-in in its own data, and renews it, as [Where data is kept](where-data-is-kept.md) says. No agent is given it: its calls go through Roundhouse on its machine, which adds the token of the moment.
 
@@ -297,5 +297,5 @@ A running agent that couldn't connect to the server tries again once you've save
 
 A setting belongs to whatever carries it out:
 
-- **How the app looks and behaves is the app's,** kept on this machine.
-- **What the hub does with the app closed is the hub's,** such as keeping the computer awake. The hub keeps it, and it can only be changed while the hub is there to ask.
+- **How the app looks and behaves is the app's setting,** kept on this machine.
+- **What the hub does with the app closed is the hub's setting,** such as keeping the computer awake. The hub keeps it, and it can only be changed while the hub is there to ask.

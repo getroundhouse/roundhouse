@@ -43,7 +43,7 @@ pub struct AllFiles {
     /// Counts of the lists asked for and the layouts built, so only the newest list and layout are shown.
     pub(super) asks: u64,
     pub(super) builds: u64,
-    /// Each by which read is the newest, so an older one that comes back later is dropped.
+    /// The newest read of each path, so an older one that comes back later is dropped.
     pub(super) reading: HashMap<String, u64>,
     pub(super) reads: u64,
 }
@@ -99,7 +99,8 @@ impl AllFiles {
                         t.read_open(&folders, cx);
                         t.lay_out_files(cx);
                     }
-                    // With no connection that has caught up, and listed again once the pane catches up on the next.
+                    // With no connection that has caught up. It's listed again once the pane catches up on
+                    // the next connection.
                     Err(ClientError::Disconnected) => {}
                     // A list from before is still worth showing.
                     Err(_) if t.worktree.is_some() => {}

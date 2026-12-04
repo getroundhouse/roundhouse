@@ -35,9 +35,9 @@ pub(crate) struct GithubLogins {
     pub(super) credential: watch::Sender<DefaultCredential>,
     /// The settings as of the last time what workers are sent was recorded on them, under the lock.
     pub(super) recorded: watch::Sender<Option<HubSettings>>,
-    /// In memory alone, as `GithubLogins::gh_read` says.
+    /// Only in memory, as `GithubLogins::gh_read` says.
     pub(super) gh: Mutex<Option<GhKept>>,
-    /// In memory alone, so the account is asked about with no login from then until it's connected again.
+    /// Only in memory, so the account is asked about with no login from then until it's connected again.
     pub(super) refused: Mutex<HashMap<GithubAccountId, i64>>,
     pub(super) nobody: Mutex<NobodyAsks>,
 }

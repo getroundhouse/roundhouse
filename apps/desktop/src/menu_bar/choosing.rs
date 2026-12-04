@@ -16,7 +16,7 @@ pub(super) fn heard(heard: Heard, cx: &mut App) {
 }
 
 /// The menu changes while it's open, or opens, on Windows. The status read last time goes as it opens, so what's
-/// chosen in it acts on this one's, or on none while the hub hasn't answered.
+/// chosen in it acts on the status read this time, or on none while the hub hasn't answered.
 fn read_and_show(cx: &mut App) {
     keeping::reading(cx);
     show(cx);

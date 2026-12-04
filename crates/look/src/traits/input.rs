@@ -1,6 +1,6 @@
 use gpui_kit::{App, Global};
 
-/// A component responds as its input asks, so no screen does. It's the app's, and a pointer until the app says
+/// A component responds as its input asks, so no screen does. The app sets it. It's a pointer until the app says
 /// otherwise, since it can change while the app runs, as a trackpad is attached to a tablet. *Unconfirmed.* *Not
 /// built:* a tap over at least 44 points, as iOS asks, whatever size a button is drawn, so what's tapped is drawn that
 /// large instead.

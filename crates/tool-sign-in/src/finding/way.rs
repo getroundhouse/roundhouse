@@ -27,7 +27,7 @@ impl fmt::Display for Issuer {
     }
 }
 
-/// Where an authorization server takes both, MCP has Roundhouse be the first.
+/// Where an authorization server takes both, MCP has Roundhouse use `Documents`.
 #[derive(Clone, Debug)]
 pub(crate) enum Takes {
     Documents,

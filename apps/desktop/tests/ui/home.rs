@@ -1,4 +1,4 @@
-//! What Home shows, and where the keys go, is the app's, so most open on a fake hub. Archiving and restoring need the
+//! The app decides what Home shows and where the keys go, so most open on a fake hub. Archiving and restoring need the
 //! real one.
 
 #![cfg(test)]

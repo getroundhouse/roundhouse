@@ -31,7 +31,7 @@ fn wait_for_the_prompt(ui: &mut Ui<'_>) {
     });
 }
 
-/// Elsewhere Ctrl-W is its program's.
+/// Elsewhere the terminal's program takes Ctrl-W.
 const CLOSE: &str = if cfg!(target_os = "macos") { "cmd-w" } else { "ctrl-shift-w" };
 
 pub(super) fn type_keys(ui: &mut Ui<'_>, keys: &[&str]) {
@@ -50,7 +50,7 @@ pub(super) fn type_line(ui: &mut Ui<'_>, line: &str) {
     ui.press("enter");
 }
 
-/// Waits for a row that's `text` alone, as the shell prints it, which the row with the command typed for it never is.
+/// Waits for a row that's only `text`, as the shell prints it, which the row with the command typed for it never is.
 pub(super) fn wait_for_a_row(ui: &mut Ui<'_>, what: &str, text: &str) {
     ui.wait(what, |ui| rows(ui).iter().any(|row| row.trim_end() == text));
 }

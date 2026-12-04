@@ -51,9 +51,9 @@ pub(crate) fn run(typed: Result<Args, clap::Error>) -> anyhow::Result<()> {
             not_taken.exit()
         }
     };
-    // Its caller's own paths, or why they have none, which only a command that looks for them says. One for another's
-    // hub looks for nothing of its caller's, so it runs where they have no home named, as root has none where a
-    // machine's service manager runs a script.
+    // Its caller's own paths, or why they have none, which only a command that looks for them says. A command for
+    // another user's hub looks for none of its caller's paths. So it runs where they have no home named, as root has
+    // none where a machine's service manager runs a script.
     let own = match args.command.acts() {
         Acts::ForAnother => paths,
         Acts::AsThisBuild => paths.and_then(owned),

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{PullRequest, PullRequestNumber, PullRequestWatch, PullRequestsSnapshot};
 
-/// What an open wait last read. The rest is its record's, as [`PullRequestWatch::recorded`] keeps it, and an ended
+/// What an open wait last read. The rest is in its record, as [`PullRequestWatch::recorded`] keeps it, and an ended
 /// wait's record keeps its last read too.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct WaitRead {

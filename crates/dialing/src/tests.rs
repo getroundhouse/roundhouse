@@ -116,7 +116,7 @@ async fn a_worker_reaches_its_hub_through_the_relay_the_hub_names() {
     let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), relays, LOOPBACK_PORTS, None).await.unwrap();
 
     let address = hub.address().await;
-    // The key and relay alone, as a worker that can't reach the hub's own addresses has.
+    // Only the key and relay, as a worker that can't reach the hub's own addresses has.
     let ticket = protocol::dialing::HubAddress { direct: Vec::new(), ..address.clone() };
     let worker = WorkerEndpoint::bind(&ticket, None, None).await.unwrap();
     let (dialed, accepted) = tokio::join!(worker.dial(), async { hub.accept().await.unwrap().await.unwrap() });

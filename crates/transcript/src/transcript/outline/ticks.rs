@@ -158,7 +158,7 @@ impl Jumps {
 
 impl Transcript {
     /// One prompt is enough, since a long turn takes it far above the screen, and the list is the way back up to it.
-    /// Compactions alone aren't, since one is never the prompt being read.
+    /// Compactions with no prompt aren't, since one is never the prompt being read.
     pub(in super::super) fn with_outline(
         &mut self,
         chat: AnyElement,

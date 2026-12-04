@@ -80,7 +80,7 @@ impl Hub {
         // as `archive_would_lose` says, and forcing goes on without it.
         let status = link.call(GitStatus { path: path.clone() }).await;
         if !force {
-            // Every worktree's, so forcing past one's doesn't lose another's untold.
+            // Every worktree's losses, so forcing past one worktree's losses doesn't lose another's untold.
             let own = archive_would_lose(&status);
             let mut losses: Vec<String> = own.into_iter().chain(would_lose(&link, &children).await).collect();
             if ephemeral

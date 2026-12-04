@@ -20,8 +20,8 @@ impl super::LiveSession {
         self.state.lock().progress.outlive_this_hub(true);
     }
 
-    /// Whether the session is running, waiting on an approval, or at work in the background on anything but waits
-    /// alone, so a hub asked to stop only if that cuts nothing off carries on for it.
+    /// Whether the session is running, waiting on an approval, or at work in the background on more than waits, so a
+    /// hub asked to stop only if that cuts nothing off carries on for it.
     pub(crate) fn counts_as_running(&self) -> bool {
         let progress = &self.state.lock().progress;
         progress.status.counts_as_running(&progress.background_tasks)

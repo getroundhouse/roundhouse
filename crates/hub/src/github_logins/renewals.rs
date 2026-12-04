@@ -51,8 +51,9 @@ impl GithubLogins {
                 if !due {
                     continue;
                 }
-                // Another kind's, as no sign-in's file holds, one in a form only a newer build reads, none, or one that
-                // can't be read, each of which blocks as it is while it's the default's, as `token_of` says.
+                // The file may hold another kind's login, which no sign-in's file holds, one in a form only a newer
+                // build reads, none, or one that can't be read. Each blocks as it is while its account is the default,
+                // as `token_of` says.
                 let Ok(Stored::Secret(GithubLogin::SignIn(signed_in))) = files.read(&file) else { continue };
                 match signed_in.renews_with(now_ms) {
                     Some(refresh) => checked.due.push(Due { account: account.id, refresh: refresh.clone() }),

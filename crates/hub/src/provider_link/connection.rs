@@ -53,7 +53,7 @@ pub(crate) struct AdapterProvider {
     pub(super) connection: AsyncMutex<Option<Arc<Connection>>>,
     /// Set once the hub is shutting down, which gives up on a hello in flight and starts no more adapters.
     pub(super) shut: watch::Sender<bool>,
-    /// Every adapter's, so a record is read once for the hub.
+    /// Shared by every adapter, so a record is read once for the hub.
     pub(super) published: Arc<PublishedWorkers>,
 }
 
@@ -184,7 +184,7 @@ fn unexpected(response: &ProviderResponse) -> ProviderError {
     ProviderError::io("a provider's adapter", io::Error::other(format!("unexpected answer {response:?}")))
 }
 
-/// What it writes to stderr goes to the hub's.
+/// What it writes to stderr goes to the hub's stderr.
 pub(crate) fn process(command: AdapterCommand, machine: MachineEnvironment) -> Open {
     Box::new(move || {
         let Spawned { process, reader, writer } =

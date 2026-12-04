@@ -11,7 +11,7 @@ Each agent is passed the URL of a proxy on its worker, at 127.0.0.1, not the ser
 
 Servers are set up and signed in to in the desktop app, which opens the browser, catches the redirect and gives the hub the code. The iPhone app has none.
 
-The hub's servers are apart from those in a CLI's own settings, which Roundhouse neither copies nor changes. Each CLI does what it does with the hub's.
+The hub's servers are apart from those in a CLI's own settings, which Roundhouse neither copies nor changes. Each CLI handles the hub's servers differently.
 
 ## Chosen over
 
@@ -22,7 +22,7 @@ The hub's servers are apart from those in a CLI's own settings, which Roundhouse
 - **A choice of which projects have a server.** It can be added later.
 - **A token passed to the agent at launch.** It ends while the agent is running.
 - **The hub making each call to the server.** A token would never leave the hub, but an agent could reach only what the hub's network can.
-- **One order of precedence between the hub's servers and a CLI's.** The CLIs' orders differ, so Roundhouse would override each's settings.
+- **One order of precedence between the hub's servers and a CLI's.** The CLIs' orders differ, so Roundhouse would override each CLI's settings.
 
 ## What it costs
 

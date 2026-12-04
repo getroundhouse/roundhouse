@@ -71,7 +71,7 @@ pub(crate) struct Clip {
     pub(crate) text: String,
     /// The terms in it a person would want spelled right, hinted but for [`Condition::NoHints`].
     pub(crate) terms: Vec<String>,
-    /// Words that sound like something said and aren't, hinted with the terms: the sound-alikes'.
+    /// Words that sound like something said and aren't, hinted with the terms: the sound-alikes.
     pub(crate) sound_alikes: Vec<String>,
     /// Words that aren't said, hinted only [`Condition::AmongOthers`].
     pub(crate) unrelated: Vec<String>,

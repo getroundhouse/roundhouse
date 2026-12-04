@@ -16,14 +16,14 @@ use look::{InRegion as _, LineText, Placed, Region, RowSize};
 use protocol::model::{RepoId, Workspace, WorkspaceId, WorkspaceStatus};
 use std::rc::Rc;
 
-/// As a table's. The list places each row by its size, so what's drawn there takes it from here too.
+/// As a table's rows are. The list places each row by its size, so what's drawn there takes it from here too.
 const ROW_SIZE: RowSize = RowSize::Large;
 /// Wide enough for most names.
 const REPO_WIDTH: Pixels = px(160.);
 
 pub(crate) struct Home {
     pub(crate) search: Entity<InputState>,
-    /// `None` for every repository's.
+    /// `None` for all repositories.
     pub(crate) repo: Option<RepoId>,
     pub(crate) archived: ArchiveFilter,
     pub(crate) sort: Sort,

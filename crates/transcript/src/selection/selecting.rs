@@ -233,7 +233,7 @@ impl Selection {
         copied(start, end, &self.texts.between(start.at, end.at))
     }
 
-    /// Drawn or not. With nothing selected, a copy is the kit's, of what it has selected.
+    /// Drawn or not. With nothing selected, the kit copies what it has selected.
     pub(crate) fn copy(&self, cx: &mut App) {
         let text = self.text();
         if text.is_empty() {

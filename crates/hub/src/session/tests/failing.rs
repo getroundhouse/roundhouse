@@ -53,7 +53,7 @@ async fn a_failure_after_the_session_starts_again_still_repeats_the_one_before()
 
     let [(first, None), (second, Some(again)), (_, third)] = failures(&hub).await[..] else { panic!() };
     assert_eq!(again, Again { previous: first, times: 2 });
-    assert_eq!(third, Some(Again { previous: second, times: 3 }), "not the subagent's, nor counted from 1");
+    assert_eq!(third, Some(Again { previous: second, times: 3 }), "not the subagent's failure, nor counted from 1");
 }
 
 /// What ended the row ends it however far after the failure it comes, past what's read at once.

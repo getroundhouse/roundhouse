@@ -97,7 +97,7 @@ fn the_last_projects_workspaces_fold_away_under_the_lists_end() {
     let lines = [Line::Repo(0), Line::Workspace(0), Line::Workspace(1)];
     let folds = folds(&lines, |_| Fold::Closing);
     // Its row is all that takes room at rest, and the end has a quarter of the two rows' 76px still to come up, so it's
-    // partway down the first.
+    // partway down the first row.
     let laid = lay(&lines, &folds, &sent(&[px(0.), px(36.)], &[0., 23.]));
 
     let cuts: Vec<_> = laid.lines.iter().map(|line| line.cut).collect();

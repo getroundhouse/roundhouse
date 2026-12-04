@@ -63,7 +63,7 @@ async fn every_link_is_sent_the_whole_set_as_a_server_is_added_renamed_and_remov
     let mut links: Vec<_> = (0..2).map(|_| following(&servers, || Some(Ok(WorkerResponse::Ok)))).collect();
     let key = Some(("Authorization", "Bearer made-up"));
     let mut made = Vec::new();
-    // Each once the last has reached every link, since a link is sent only the newest.
+    // Each change once the last has reached every link, since a link is sent only the newest set.
     let changes: [&dyn Fn(); 4] = [
         &|| add(&servers, "k", "Linear (Northwind)", a_key()),
         &|| add(&servers, "n", "Docs", ToolServerAuthGiven::Neither),

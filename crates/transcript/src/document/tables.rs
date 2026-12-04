@@ -1,6 +1,6 @@
 //! The two versions are drawn as one table. Columns are matched by how their headers are written, and rows by how their
 //! cells in the columns both have are, each trimmed, so a table written again with other spacing marks nothing, and a
-//! column's being removed doesn't mark every row. A change to a column's alignment alone isn't marked, since nothing
+//! column's being removed doesn't mark every row. A change to only a column's alignment isn't marked, since nothing
 //! would show it.
 
 use std::ops::Range;
@@ -76,8 +76,8 @@ pub(super) fn compared(was: &TopBlock, is: &TopBlock) -> Option<(TopBlock, Arc<T
 
 /// If it's read as one table, as it is unless a cell's written as something the kit reads otherwise.
 fn read(written: &str, was: &TopBlock, is: &TopBlock) -> Option<TopBlock> {
-    // Definitions either refers to, which a cell of either may, `is`'s first, since the first of a label's is the one
-    // that counts. A footnote's is another block, after the table.
+    // Definitions either refers to, which a cell of either may, `is`'s first, since a label's first definition is the
+    // one that counts. A footnote's definition is another block, after the table.
     let source = format!("{written}{}{}", &is.source[is.shown..], &was.source[was.shown..]);
     let table = top_blocks(&source).into_iter().next()?;
     (table.table.is_some() && table.source[..table.shown].trim_end() == written.trim_end()).then_some(table)

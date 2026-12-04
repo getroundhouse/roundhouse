@@ -26,7 +26,7 @@ impl Watching {
         let room = Arc::new(Semaphore::new(1));
         let mut sending = PictureSending::default();
         loop {
-            // Room first, so what's sent is the newest as of when there's room for it.
+            // Room first, so what's sent is the newest picture as of when there's room for it.
             let Ok(written) = room.clone().acquire_owned().await else { return };
             let next = match sending.rest() {
                 Some(rest) => Next::Picture(rest),

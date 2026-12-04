@@ -30,7 +30,7 @@ pub(super) fn draw(
         .part(other.tool.clone().map(|tool| Part::Note(tool.into())))
         .part(detail.map(|detail| Part::Code(detail.into())))
         .shows_output(true);
-    // With no description, the title is the tool's name made readable, which is the app's.
+    // With no description, the title is the tool's name, made readable by the app.
     let line = if other.tool.is_some() { line.found(toggle) } else { line };
     let opened = || Some(opened(input, answer, toggle, cx).into_any_element());
     line::drawn(line, answer, opened, toggle, cx)

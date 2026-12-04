@@ -90,7 +90,7 @@ async fn what_only_a_run_keeps_goes_as_another_keeps_it_and_its_late_word_change
         .result()
         .unwrap();
     hub.keeper_went(first).await;
-    assert_eq!(servers(&of), Some(Observed::AsOf { value: Vec::new(), as_of_ms: 2_000 }), "the next's, as it said");
+    assert_eq!(servers(&of), Some(Observed::AsOf { value: Vec::new(), as_of_ms: 2_000 }), "the next run's, as it said");
 
     hub.keeper_went(next).await;
     assert_eq!(servers(&of), None);

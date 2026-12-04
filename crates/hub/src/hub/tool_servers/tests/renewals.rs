@@ -117,7 +117,7 @@ async fn one_that_fails_for_now_is_left_as_it_is_and_tried_again_after_waits_tha
         stand_in.change(|script| script.refreshing = Refreshing::Works);
         checked(&hub, seconds(300)).await;
 
-        assert_eq!(tried, [1, 1, 2, 2, 3], "{refreshing:?}: a minute after the first, and two after the second");
+        assert_eq!(tried, [1, 1, 2, 2, 3], "{refreshing:?}: a minute after the first try, and two after the second");
         assert_eq!((after_failing, records_after), (before.clone(), records), "{refreshing:?}");
         assert_ne!(kept(dir.path()), before, "{refreshing:?}");
         assert!(kept(dir.path())["tokens"]["refresh"].is_string(), "{refreshing:?}");

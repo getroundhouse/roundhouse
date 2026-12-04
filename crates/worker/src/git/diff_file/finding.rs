@@ -23,13 +23,13 @@ pub(super) enum Found {
 }
 
 pub(super) enum Patch {
-    /// A rename's old path then its new one, or the file's alone.
+    /// A rename's old path then its new one, or only the file's path.
     Tracked(Vec<String>),
     Untracked(String),
 }
 
 /// Falls back to the untracked entry where git tracks no change at `file`, as a request from before `untracked` names
-/// either. Where git no longer finds the rename from `from`, it's `file` alone.
+/// either. Where git no longer finds the rename from `from`, it's only `file`.
 pub(super) async fn found(
     given: &Environment,
     worktree: &Path,

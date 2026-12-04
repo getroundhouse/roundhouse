@@ -6,7 +6,7 @@ use gpui_kit::{
 };
 use look::Typeset as _;
 
-/// The widest a field grows, so a token's isn't as wide as a wide window.
+/// The widest a field grows, so a token's field isn't as wide as a wide window.
 pub(super) const FIELDS_WIDTH: Pixels = px(560.);
 
 /// `entered` is done to the page's state `T` as Enter is pressed in it.
@@ -93,7 +93,7 @@ pub(super) fn labelled(
     captioned(called, id, setting_field(called, id, input), says, cx)
 }
 
-/// A setting's, so it's a regular one, as tall as the panel's buttons.
+/// A setting's field, so it's regular size, as tall as the panel's buttons.
 pub(super) fn setting_field(called: &'static str, id: &'static str, input: &Entity<InputState>) -> look::Field {
     look::field(id, input, look::FieldKind::Boxed, look::ControlSize::Regular).accessibility_label(called)
 }

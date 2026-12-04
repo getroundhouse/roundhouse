@@ -1,7 +1,7 @@
 //! Git quotes a path that has unusual characters in it, as C quotes a string, and puts a prefix before each side's
 //! path, which the user's settings can change or turn off.
 
-/// Git's own first. The others are `diff.mnemonicPrefix`'s, and the last is `diff.noprefix`'s.
+/// Git's own prefixes first. The others are `diff.mnemonicPrefix`'s, and the last is `diff.noprefix`'s.
 const PREFIXES: [(&str, &str); 7] =
     [("a/", "b/"), ("c/", "w/"), ("i/", "w/"), ("c/", "i/"), ("o/", "w/"), ("1/", "2/"), ("", "")];
 

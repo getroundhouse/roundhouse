@@ -63,8 +63,8 @@ pub(super) fn head(m: &Model, shared: &Shared, cx: &App) -> Option<AnyElement> {
     Some(row().child(asked).into_any_element())
 }
 
-/// That's the tail's, which no event is in, so an image it points to doesn't load, as one in what the agent is still
-/// writing doesn't.
+/// Drawn in the tail's row, which no event is in, so an image it points to doesn't load, as one in what the agent is
+/// still writing doesn't.
 pub(super) fn foot(m: &Model, shared: &Shared, cx: &App) -> Option<AnyElement> {
     let report = report(m)?;
     let key = ItemKey::Call(shown(m)?.call.clone());
@@ -107,7 +107,7 @@ pub(super) fn repeats_report(log: &SessionLog, m: &Model, row: usize) -> bool {
 }
 
 /// Oldest first: the newest `Assistant` events that share its ID, past anything else after them. One with no ID is a
-/// message alone.
+/// message by itself.
 fn last_message(log: &SessionLog) -> Vec<(usize, &SessionEvent)> {
     let mut message: Vec<(usize, &SessionEvent)> = Vec::new();
     for row in (0..log.row_count()).rev() {

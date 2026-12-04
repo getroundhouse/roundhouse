@@ -25,7 +25,7 @@ pub(crate) struct FileImage {
     bytes: u64,
     /// As [`crate::file_view::hash`] makes it, which tells an image read again that hasn't changed before it's decoded.
     pub(crate) hash: u64,
-    /// An SVG's, whose picture is drawn at twice its size so it's sharp on any screen.
+    /// For an SVG, whose picture is drawn at twice its size so it's sharp on any screen.
     drawing: Option<Drawing>,
 }
 

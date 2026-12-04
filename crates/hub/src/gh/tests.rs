@@ -24,7 +24,7 @@ fn token_is(token: &str) -> String {
 /// What `gh auth token` prints when it has none, as for a login whose token was taken out of its keyring.
 const NO_TOKEN: &str = "echo 'no oauth token found for github.com' >&2\nexit 1";
 
-/// Alone on the `PATH` it's given, using only what the shell has built in. Anything else it's asked fails.
+/// The only program on the `PATH` it's given, using only what the shell has built in. Anything else it's asked fails.
 fn gh(dir: &Path, status: &str, token: &str) -> MachineEnvironment {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();

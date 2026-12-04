@@ -178,7 +178,7 @@ const FUNCTION_KEYS: [key::Key; 12] = [
     key::Key::F12,
 ];
 
-/// The key on a US keyboard that types `typed`. A character it has no key for is sent as text alone.
+/// The key on a US keyboard that types `typed`. A character it has no key for is sent only as text.
 fn char_key(typed: char) -> (key::Key, char) {
     let lower = typed.to_ascii_lowercase();
     let found = match lower {

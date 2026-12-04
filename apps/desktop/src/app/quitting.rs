@@ -1,6 +1,6 @@
-//! Quitting holds the main thread, so the wait doesn't need that thread. It's the app's rather than the view's, since
-//! closing the window quits, and takes the view with it. A quit macOS starts, such as from the Dock, can't be held
-//! back.
+//! Quitting holds the main thread, so the wait doesn't need that thread. The app holds the wait rather than the view,
+//! since closing the window quits, and takes the view with it. A quit macOS starts, such as from the Dock, can't be
+//! held back.
 
 use std::time::Instant;
 

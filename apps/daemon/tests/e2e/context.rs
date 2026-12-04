@@ -83,7 +83,7 @@ fn how_full_the_context_is_and_the_accounts_limits_stay_out_of_the_log_and_the_l
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     wait_for_context(&client, &session.id, &after_prompts(1));
-    // What the agent heard of its account's limits is the account's, which a client reads on its record.
+    // What the agent heard of its account's limits goes on the account's record, where a client reads it.
     wait_for_adas_week(&client, &session.id);
 
     // The record says how full the context is, and the log has nothing of it: it answers the worker's own question,

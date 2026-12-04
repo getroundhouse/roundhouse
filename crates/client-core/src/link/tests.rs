@@ -21,7 +21,8 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// Longer than any test runs, so a test that passes didn't wait.
 const NEVER: Duration = Duration::from_secs(600);
 
-/// Each try gets the next, in turn. Once they've all been tried, each try fails as a hub that can't be reached does.
+/// Each try gets the next result, in turn. Once they've all been tried, each try fails as a hub that can't be reached
+/// does.
 #[derive(Clone, Default)]
 struct Tries {
     next: Arc<Mutex<Vec<Result<Connection, ClientError>>>>,
@@ -302,7 +303,10 @@ fn a_connection_made_while_the_one_before_catches_up_is_caught_up_on_only_once_i
     let (records, caught_up) = (hub.records().unwrap().connected(), hub.caught_up());
     list.send(()).unwrap();
 
-    assert!(!records, "the records said they'd caught up, as on the first, while the next's list was held");
+    assert!(
+        !records,
+        "the records said they'd caught up, as on the first connection, while the next one's list was held"
+    );
     assert!(!caught_up, "caught up on the next while its list was held");
     waiting::thread::until(TIMEOUT, "never caught up once its list was in", || hub.caught_up());
 }

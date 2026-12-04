@@ -43,7 +43,7 @@ async fn the_record_takes_each_list_whole_though_only_what_a_task_is_has_changed
     let (background, named) = (SessionStatus::Background, |call: &str| Some(call.to_string()));
     let (suite, watch) = (("suite".to_string(), command, named("c1")), ("watch".to_string(), monitor, named("c2")));
     assert_eq!(first, (vec![suite.clone(), ("watch".into(), command, None)], background), "as it was first listed");
-    assert_eq!(a_monitor, (vec![suite.clone(), watch.clone()], background), "a monitor's, once the agent said so");
+    assert_eq!(a_monitor, (vec![suite.clone(), watch.clone()], background), "a monitor, once the agent said so");
     let look = ("look".to_string(), subagent, named("c3"));
     assert_eq!(its_call, (vec![suite, watch, look], background), "with the call that started the subagent");
     assert_eq!(recorded(&hub, &chat.id).await.0, [], "none, once the agent lists none");

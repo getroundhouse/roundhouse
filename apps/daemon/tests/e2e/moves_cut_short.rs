@@ -1,4 +1,4 @@
-//! What the next hub records from what the worker says is the hub's, and its table in
+//! The hub's tests cover what the next hub records from what the worker says. Their table in
 //! `hub/workspaces/tests/making.rs` proves each outcome on a stand-in for the worker.
 
 #![cfg(test)]

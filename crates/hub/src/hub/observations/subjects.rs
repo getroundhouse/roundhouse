@@ -77,7 +77,8 @@ impl Subject for ReferenceAsk {
     }
 }
 
-/// Two of the hub's repositories can be linked to one, so it's the hub's, which lets go of it once none is.
+/// Two of the hub's repositories can be linked to one GitHub repository, so it goes with the hub. The hub lets go of it
+/// once none is linked.
 impl Subject for GithubRepositoryId {
     fn goes_with(&self) -> Option<GoesWith<'_>> {
         Some(GoesWith::Hub)

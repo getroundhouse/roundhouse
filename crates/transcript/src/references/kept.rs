@@ -21,7 +21,7 @@ impl<W> Clone for References<W> {
 }
 
 struct Shared<W> {
-    /// Whose repository a chip names a reference in by its number alone.
+    /// Whose repository a chip names a reference in by only its number.
     workspace: WorkspaceId,
     known: Mutex<Book<W>>,
     records: Mutex<Option<RecordsFeed>>,
@@ -42,9 +42,9 @@ type GoTo = Box<dyn Fn(WorkspaceId, &mut App) + Send + Sync>;
 pub(crate) enum Tie {
     /// In none of the hub's workspaces, or an issue.
     None,
-    /// The chat's own workspace's.
+    /// The pull request of the chat's workspace.
     ThisOne { branch: String },
-    /// Another workspace's.
+    /// Another workspace's pull request.
     Elsewhere { id: WorkspaceId, name: String, branch: String, archived: bool },
 }
 

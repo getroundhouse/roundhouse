@@ -92,7 +92,7 @@ fn whole_file(conn: &Connection) -> Result<Option<&Path>, BackupError> {
 fn copy_file(file: &Path, unfinished: &Path) -> Result<(), BackupError> {
     fs::copy(file, unfinished)
         .map_err(|e| BackupError::io(format!("copying {} to {UNFINISHED}", file.display()), e))?;
-    // A copy takes the mode of the file it copies, and a backup is only this user's, whatever that is.
+    // A copy takes the mode of the file it copies, and only this user can open a backup, whatever that mode is.
     private_files::restrict(unfinished).map_err(|e| BackupError::io(format!("making {UNFINISHED} private"), e))?;
     // `sync_all` is `F_FULLFSYNC` on macOS, so the copy is on disk before anything migrates. Windows only flushes a
     // file through a handle that can write it.
