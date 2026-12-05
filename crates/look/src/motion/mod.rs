@@ -6,7 +6,7 @@ mod transitions;
 #[cfg(any(test, feature = "testing"))]
 pub use transitions::{ALL, written};
 pub use transitions::{
-    CLOSES, DIALOG_CLOSES, DIALOG_OPENS, FADE, OPENS, PANEL, REST, SCROLL, Scrolling, Sliding, fade,
+    CLOSES, DIALOG_CLOSES, DIALOG_OPENS, FADE, OPENS, PANEL, REST, SCROLL, Scrolling, Sliding, WORKING, fade,
 };
 
 #[cfg(test)]

@@ -163,8 +163,9 @@ size.row.Small { $default: 28, reach.handheld: 36 }
 size.row.Regular { $default: 36, reach.handheld: 44 }
 size.row.Large { $default: 44, reach.handheld: 56 }
 
-// How long what moves takes, in milliseconds, by what it's for, so two that take the same time can change apart, and how
-// long the pointer rests before what it shows arrives. A film's durations are plain numbers, since it takes no token.
+// How long what moves takes, in milliseconds, by what it's for, so two that take the same time can change apart, how long
+// the pointer rests before what it shows arrives, and how long what shows work going on takes to go round. A film's
+// durations are plain numbers, since it takes no token.
 motion.Opens: 150
 motion.Closes: 100
 motion.DialogOpens: 200
@@ -173,6 +174,7 @@ motion.Panel: 200
 motion.Fade: 200
 motion.Scroll: 300
 motion.Rest: 500
+motion.Working: 3600
 
 // The one shadow, under what opens over the rest. A blur is twice the app's number for it, since GPUI measures one as
 // half of what's drawn here.
