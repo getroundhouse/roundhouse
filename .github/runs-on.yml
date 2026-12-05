@@ -1,4 +1,14 @@
 # RunsOn reads this file only from main, so a change here reaches every job at once.
+
+# What `.github/workflows/linux-image.yml` builds. Of the images the name matches, RunsOn takes the last by name, which
+# is the newest, since each name ends in the time of its build.
+images:
+  ci-ubuntu26-arm64:
+    platform: linux
+    arch: arm64
+    owner: "752393545121"
+    name: roundhouse-ci-ubuntu26-arm64-*
+
 runners:
   arm64-16:
     cpu: 16
