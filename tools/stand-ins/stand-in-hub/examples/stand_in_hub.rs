@@ -269,7 +269,9 @@ fn main() {
     let paths = Arc::new(protocol::paths::resolve(|name| std::env::var(name).ok()).expect("find the hub's paths"));
     std::fs::create_dir_all(&paths.data_dir).unwrap();
     let lock = LOCK.get_or_init(|| std::fs::File::create(&paths.lock).unwrap());
-    lock.try_lock().unwrap();
+    // Waits, as a hub does, since a client looking for a hub, such as the test waiting for this one to listen, holds a
+    // shared lock for a moment.
+    lock.lock().unwrap();
     let _ = std::fs::remove_file(&paths.socket);
     let listener = UnixListener::bind(&paths.socket).unwrap();
     for stream in listener.incoming() {
