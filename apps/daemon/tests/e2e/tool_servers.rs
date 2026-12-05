@@ -133,7 +133,8 @@ fn an_agent_calls_a_server_the_person_added_with_their_key_which_neither_it_nor_
 }
 
 /// A Claude agent is given the hub's servers without it, so its calls fail as they do for any server it doesn't have.
-/// What its worker tells an agent that still has it is the worker's proxy's tests'.
+/// An agent prompted before the hub hears that its worker dropped the server still has it, and its worker refuses the
+/// call. The worker's proxy's tests cover what the worker says then.
 #[test]
 fn an_agent_that_has_a_server_the_person_removes_no_longer_has_it() {
     let (url, _) = stand_in();
@@ -145,11 +146,12 @@ fn an_agent_that_has_a_server_the_person_removes_no_longer_has_it() {
 
     client.call(ToolServerRemove { id: "t".into() }).unwrap();
 
+    let refused_by_its_worker = |said: &str| said.contains("Roundhouse can't use this MCP server now");
     let (mut turn, mut answered) = (1, Vec::new());
-    wait_until("a call to fail", || {
+    wait_until("a call to fail for an agent that no longer has the server", || {
         turn += 1;
         answered = calls::run(&client, &chat.id, CALL, turn);
-        answered.iter().any(|(_, is_error)| *is_error)
+        answered.iter().any(|(said, is_error)| *is_error && !refused_by_its_worker(said))
     });
     assert_eq!(answered, [("no such MCP server was given".to_string(), true)]);
 }
