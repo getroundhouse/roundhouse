@@ -1,7 +1,6 @@
 # The relay Roundhouse runs, upstream's `iroh-relay`, on its own machine in each region, as relay/README.md says.
 # Each machine is set up at its first boot from relay/, and a change to anything there replaces the machine, since that
-# boot is the only time it reads them. Its IPv4 address is reserved apart from the machine, so a replacement keeps it,
-# and its hostname's records are in dns.tf's zone.
+# boot is the only time it reads them. Its hostname's records are in dns.tf's zone.
 
 locals {
   # Each region's relay, by the name its hostname starts with: a region code we chose, so the name outlives a move
@@ -61,23 +60,8 @@ locals {
           }],
         )
       }
-      systemd = {
-        units = [{
-          name     = "update-on-first-boot.service"
-          enabled  = true
-          contents = file("${path.module}/relay/update-on-first-boot.service")
-        }]
-      }
     })
   }
-}
-
-resource "vultr_reserved_ip" "relay" {
-  for_each = local.relays
-
-  label   = "${each.key}.${local.relay_domain}"
-  region  = each.value.region
-  ip_type = "v4"
 }
 
 resource "vultr_firewall_group" "relay" {
@@ -119,7 +103,6 @@ resource "vultr_instance" "relay" {
   # Fedora CoreOS, from its stable stream, which updates itself as updates.toml says.
   os_id             = 391
   enable_ipv6       = true
-  reserved_ip_id    = vultr_reserved_ip.relay[each.key].id
   firewall_group_id = vultr_firewall_group.relay.id
   backups           = "disabled"
   activation_email  = false
@@ -130,18 +113,17 @@ resource "vultr_instance" "relay" {
   }
 }
 
-# Each relay's hostname. Its IPv4 address is the reserved one, made before the machine, so the A record is there when
-# the machine first asks Let's Encrypt for its certificate, and a replacement keeps it. The IPv6 address is the
-# machine's, so a replacement changes the AAAA record just after it's made, and the relay asks again until Let's
-# Encrypt can reach it.
+# Each relay's hostname, at the machine's own addresses, so a replacement changes both records just after it's made,
+# and the relay asks Let's Encrypt for its certificate again until Let's Encrypt can reach it. A minute's TTL, so a
+# client that has the old addresses has them for at most a minute after.
 resource "aws_route53_record" "relay_a" {
   for_each = local.relays
 
   zone_id = aws_route53_zone.getroundhouse.zone_id
   name    = "${each.key}.${local.relay_domain}"
   type    = "A"
-  ttl     = 300
-  records = [vultr_reserved_ip.relay[each.key].subnet]
+  ttl     = 60
+  records = [vultr_instance.relay[each.key].main_ip]
 }
 
 resource "aws_route53_record" "relay_aaaa" {
@@ -150,7 +132,7 @@ resource "aws_route53_record" "relay_aaaa" {
   zone_id = aws_route53_zone.getroundhouse.zone_id
   name    = "${each.key}.${local.relay_domain}"
   type    = "AAAA"
-  ttl     = 300
+  ttl     = 60
   records = [vultr_instance.relay[each.key].v6_main_ip]
 }
 

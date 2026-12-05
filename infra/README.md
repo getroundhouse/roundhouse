@@ -17,7 +17,7 @@ It also sets what the repository's workflows read from GitHub: the `release` and
 | `secrets.tf` | The KMS key that encrypts `secrets.enc.yaml`, and the values Terraform reads from it |
 | `vultr.tf` | The provider for the relay's machines, with the API key from `secrets.enc.yaml` |
 | `dns.tf` | The domain's DNS zone, which its registration names as its nameservers, and the site's records |
-| `relay.tf` | The relay's machines, their reserved addresses, their firewall and their DNS records, their health checks and alarms, as `relay/README.md` says |
+| `relay.tf` | The relay's machines, their firewall and their DNS records, their health checks and alarms, as `relay/README.md` says |
 | `github.tf` | The repository's environments, which only `main` can enter, and their secrets and variables |
 | `alerts.tf` | The topic alarms email the address alerts go to through |
 | `secrets.enc.yaml` | RunsOn's license key, the API key for the relay's machines, the address alerts go to, which is also the relay's Let's Encrypt contact, and the workflows' secrets, encrypted with SOPS |
