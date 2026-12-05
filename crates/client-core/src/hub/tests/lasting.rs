@@ -25,7 +25,7 @@ fn hub_holding(
             doesnt_know()
         }
     });
-    (Connection::connect(socket, "test").unwrap(), heard)
+    (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
 }
 
 /// What answers a list of repositories, and refuses a prompt, which answers it all the same.

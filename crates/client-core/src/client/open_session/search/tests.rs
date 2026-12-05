@@ -82,7 +82,7 @@ fn queries_asked(requests: &[ClientRequest]) -> Vec<(&str, Option<&SubagentId>)>
 }
 
 fn connect(socket: &std::path::Path) -> Connection {
-    Connection::connect(socket, "test").unwrap()
+    stand_in_hub::connect_at(socket, "test").unwrap()
 }
 
 fn own(client: &Connection) -> OpenSession {

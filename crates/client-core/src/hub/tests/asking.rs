@@ -29,7 +29,7 @@ fn hub_that_lists_after(socket: &Path, list: flume::Receiver<()>) -> (Connection
         }
         Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Repos(Repos { repos: Vec::new() }))))
     });
-    (Connection::connect(socket, "test").unwrap(), heard)
+    (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
 }
 
 /// Goes when it's asked for its repositories, which a test asks for to lose the connection.
@@ -43,7 +43,7 @@ fn hub_that_goes_when_asked(socket: &Path) -> (Connection, flume::Receiver<Clien
             doesnt_know()
         }
     });
-    (Connection::connect(socket, "test").unwrap(), heard)
+    (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
 }
 
 fn followed(heard: &flume::Receiver<ClientRequest>, on: &str) {
@@ -115,7 +115,7 @@ fn a_request_asked_once_what_is_typed_is_kept_waits_for_it() {
             doesnt_know()
         }
     });
-    let client = Connection::connect(&socket, "test").unwrap();
+    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
     let link = Link::start_waiting(Tries::of(vec![Ok(client)]), Waits::retrying(NEVER, NEVER));
     let hub = link.hub();
     waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
@@ -191,7 +191,7 @@ fn hub_paging_after(socket: &Path, second: flume::Receiver<()>) -> (Connection, 
             _ => Does::Answers(page("three\n", None)),
         }
     });
-    (Connection::connect(socket, "test").unwrap(), heard)
+    (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
 }
 
 #[test]
