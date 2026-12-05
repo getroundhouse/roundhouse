@@ -15,15 +15,11 @@ pub mod subagent_chats;
 
 use std::path::{Path, PathBuf};
 
+pub use headless::Picture;
 use image::RgbaImage;
 
 /// Set to accept how every screen looks now, as its approved image.
 pub const UPDATE: &str = "ROUNDHOUSE_UPDATE_SCREENS";
-
-pub struct Picture {
-    pub image: RgbaImage,
-    pub settled: bool,
-}
 
 pub struct Screens {
     /// Inside `docs/spec/screens/`, or `None` for that folder itself.

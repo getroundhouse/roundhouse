@@ -40,6 +40,7 @@ members = [
     "crates/waiting",
     "crates/written-counts",
     "crates/spec-screens",
+    "crates/headless",
     "crates/terminal-view",
     "crates/video",
     "crates/kept-recordings",
@@ -172,6 +173,7 @@ windows-icon = { path = "crates/windows-icon" }
 waiting = { path = "crates/waiting" }
 written-counts = { path = "crates/written-counts" }
 spec-screens = { path = "crates/spec-screens" }
+headless = { path = "crates/headless" }
 terminal-state = { path = "crates/terminal-state" }
 terminal-view = { path = "crates/terminal-view" }
 video = { path = "crates/video" }

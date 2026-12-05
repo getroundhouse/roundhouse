@@ -1,0 +1,17 @@
+[package]
+name = "headless"
+description = "Draws a view into a picture with no screen, as the app draws it, for the gallery's sheets."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# GPUI draws into a window with no screen only for its tests, so this takes the kit's test support.
+gpui-kit = { workspace = true, features = ["test-support"] }
+image.workspace = true
+look.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
