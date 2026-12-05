@@ -25,6 +25,7 @@ mod empty_states;
 mod fan;
 mod fields;
 mod file_icons;
+mod find_bar;
 mod fit;
 mod hand;
 mod heights;
@@ -94,6 +95,7 @@ pub use dialogs::{
 pub use empty_states::{Empty, EmptyKind, NothingToShow, empty, nothing_to_show};
 pub use fields::{Field, FieldKind, field};
 pub use file_icons::{FILE_ICON, file_icon, file_icon_asset, folder_icon};
+pub use find_bar::{Counted, FindBar, FindStep, Found, find_bar};
 pub use fit::{fit, pixels};
 pub use hand::{Hand, Off};
 pub use heights::{BarSize, RowSize};
