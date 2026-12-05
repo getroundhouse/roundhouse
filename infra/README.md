@@ -35,7 +35,7 @@ RunsOn reads `.github/runs-on.yml` only from `main`, since the repository is pub
 
 A runner says what it is, not what uses it, so nothing in `.github/runs-on.yml` points to a job or a setting. A setting that depends on the runner its job names says so where it's set, and the comment on the job points to it, as the test job's points to how many tests `.config/nextest.toml` runs at once. So a PR that moves a job to another runner finds, from the job, what depends on its runner.
 
-A runner that can't get a Spot instance starts on-demand, at several times the price. When it's the account's Spot quota that stops it, RunsOn emails `alert_email`, and for the next 5 minutes starts every runner that quota covers on-demand. So a Spot quota that's too low makes CI cost more, not wait. A job waits for a runner while its runner has to start on-demand and the on-demand quota is full, or while the stack can't start one at all, for up to the 24 hours GitHub lets a job wait for a self-hosted runner. To run CI without the stack, point the job's `runs-on` back at one of GitHub's runners, such as `ubuntu-26.04-arm`, and for the test job, with fewer cores, see how long the tests take there against the limit `.config/nextest.toml` sets, since the slowest may go over it.
+A runner that can't get a Spot instance starts on-demand, at several times the price. When it's the account's Spot quota that stops it, RunsOn emails `alert_email`, and for the next 5 minutes starts every runner that quota covers on-demand. So a Spot quota that's too low makes CI cost more, not wait. A job waits for a runner while its runner has to start on-demand and the on-demand quota is full, or while the stack can't start one at all, for up to the 24 hours GitHub lets a job wait for a self-hosted runner. To run CI without the stack, point each job's `runs-on` back at one of GitHub's runners, such as `ubuntu-26.04-arm`, and name its caches for that runner. The test job has fewer cores there, so see how long the tests take against the limit `.config/nextest.toml` sets, since the slowest may go over it.
 
 ## Planning and applying
 
@@ -69,10 +69,10 @@ To change a value, edit it the same way, and apply. A variable, whose value the 
 
 ## Setting it up
 
-A new account can run only 5 vCPUs of Spot instances and 5 of on-demand ones, which is less than one `arm64-16-gen8` runner. Quotas are raised by hand. When one passes 80% or 95%, `quotas.tf` has Service Quotas raise an AWS Health event, and AWS Health emails it to the account's root address. Ask for room for 8 runners on Spot and 4 on-demand, which covers Spot when it has no capacity or its quota is full, and the jobs RunsOn reruns when AWS reclaims an instance:
+A new account can run only 5 vCPUs of Spot instances and 5 of on-demand ones, which is less than one `arm64-16-gen8` runner. Quotas are raised by hand. When one passes 80% or 95%, `quotas.tf` has Service Quotas raise an AWS Health event, and AWS Health emails it to the account's root address. A run of CI takes two runners, one for the tests and one for the lints. Ask for room for 16 runners on Spot and 4 on-demand, which covers Spot when it has no capacity or its quota is full, and the jobs RunsOn reruns when AWS reclaims an instance:
 
 ```sh
-aws service-quotas request-service-quota-increase --region us-east-2 --service-code ec2 --quota-code L-34B43A08 --desired-value 128
+aws service-quotas request-service-quota-increase --region us-east-2 --service-code ec2 --quota-code L-34B43A08 --desired-value 256
 aws service-quotas request-service-quota-increase --region us-east-2 --service-code ec2 --quota-code L-1216C47A --desired-value 64
 ```
 
