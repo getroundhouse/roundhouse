@@ -135,7 +135,7 @@ When it would have built the change differently, it says how, and what that woul
 Whether every doc is still true after the change. It looks for:
 
 - A doc the change makes untrue, anywhere in `docs/`, `AGENTS.md` and the READMEs, and docs that now contradict each other.
-- A rule in the spec that says more or less than the code does, and *Not built* and *Unconfirmed* marks that are wrong. A choice an agent made in an owner doc is marked *Unconfirmed*.
+- A rule in the spec that the code doesn't keep, detail or a technical guarantee written into the spec, and *Not built* and *Unconfirmed* marks that are wrong. A choice an agent made is marked, in a test's link with `unconfirmed`, and in the principles or the standards with *Unconfirmed*. A new rule in the spec has no mark, and its PR has `needs/owner`.
 - What `docs/standards/documentation.md` keeps out of docs, such as a date, "yet" or an issue number.
 - A new word, or a new sense of one, missing from `docs/reference/terms.md`.
 - Text that breaks `docs/standards/writing.md`, in a doc, a comment or the PR's description: a thing described where it has a name, an everyday word standing in for a technical one, an opening that starts from the code rather than from what happens, or more than the reader will act on. It quotes the passage and gives the rewrite, or says what to cut.

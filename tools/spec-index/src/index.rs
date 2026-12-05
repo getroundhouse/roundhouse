@@ -49,6 +49,8 @@ pub struct Block {
     pub tests: Vec<LinkedTest>,
     /// Without its screens and their captions.
     pub html: String,
+    /// How many words that is, as the spec writes it.
+    pub words: usize,
     /// How many times its words are marked *Unconfirmed*.
     pub unconfirmed: usize,
     pub not_built: bool,
@@ -145,5 +147,12 @@ impl Area {
 
     pub fn screens(&self) -> impl Iterator<Item = &Screen> {
         self.blocks().flat_map(|block| &block.screens)
+    }
+
+    /// How many words the file has, without its screens and their captions, which is what its limit counts.
+    pub fn words(&self) -> usize {
+        let headings = self.sections.iter().filter_map(|section| section.title.as_deref()).chain([&*self.title]);
+        let headings: usize = headings.map(|heading| heading.split_whitespace().count()).sum();
+        headings + self.blocks().map(|block| block.words).sum::<usize>()
     }
 }

@@ -131,6 +131,7 @@ impl Reader<'_> {
             unconfirmed: html.matches(UNCONFIRMED).count(),
             not_built: html.contains(NOT_BUILT),
             html,
+            words: markdown.split_whitespace().count(),
             screens: Vec::new(),
             table,
         })

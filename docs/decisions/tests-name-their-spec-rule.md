@@ -15,6 +15,8 @@ The rule is named by its words in bold, as a slug, the way a heading gets an anc
 
 This is what lets the spec hold the product's decisions while the tests hold the detail, as #3270 plans, where most of the detail is in tests already. A link keeps the two from drifting: a rule can't be removed or reworded without the tests that held it being named.
 
+It goes the other way too. `tools/policy` refuses a rule no test names, so a rule's detail can't leave the spec with no test to hold it. A rule that's wholly *Not built* is let off, and so is one only a person can check, which the check lists. So are the files written before this, until each is rewritten. `cargo run -p spec-page` says "No test" beside a rule without one.
+
 ## Chosen over
 
 - **A line in the test's doc comment, which `tools/policy` checks.** It needs no new crate, but a broken link fails only when the policy test runs, and not as the test is built.

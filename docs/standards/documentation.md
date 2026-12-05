@@ -10,9 +10,9 @@ Two things belong in neither place. Why a piece of code is the way it is goes in
 
 `docs/README.md` lists every doc, by the folder it's in. A folder holds one kind of doc, and says who decides it.
 
-A doc describes how things are. It leaves out what was removed or replaced, and how a change was made or checked, since git and the PR keep that. Each doc has one purpose, and something that fits none of them gets a new doc rather than a section in a nearby one. A purpose is narrow enough when someone doing the task the doc is for needs all of it. Each doc also has a word limit, and each table cell another, which a test in `tools/policy` holds them to, so adding to a full doc means cutting or moving something. A doc that was longer when the limits came keeps a higher ceiling, which only comes down. The spec and the guide have no limit, which is *Not built*.
+A doc describes how things are. It leaves out what was removed or replaced, and how a change was made or checked, since git and the PR keep that. Each doc has one purpose, and something that fits none of them gets a new doc rather than a section in a nearby one. A purpose is narrow enough when someone doing the task the doc is for needs all of it. Each doc also has a word limit, and each table cell another, which a test in `tools/policy` holds them to, so adding to a full doc means cutting or moving something. A doc that was longer when the limits came keeps a higher ceiling, which only comes down. A file of the spec has 500 words, not counting its screens and their captions. Its files of the design system, `look.md` and `components.md`, have no limit until the design's process says what they become. The guide has no limit, which is *Not built*.
 
-The guide is the one kind written for someone using the product rather than building it. It decides nothing: everything it says the app does is a rule in the spec, or where the spec doesn't reach, such as what installing needs and the command line, what the README and the code say. So agents keep it, and change a page in the PR that changes what it rests on.
+The guide is the one kind written for someone using the product rather than building it. It decides nothing: everything it says the app does is a rule in the spec or a test that names one. Where the spec doesn't reach, such as what installing needs and the command line, it's what the README and the code say. So agents keep it, and change a page in the PR that changes what it rests on.
 
 `AGENTS.md` is read at the start of every session, so it stays lean: it holds what every task needs, and points to the docs for the rest.
 
@@ -22,15 +22,16 @@ The spec says what the product does, in product and design terms only. Everythin
 
 | Question | It goes in | Decided by |
 |---|---|---|
-| Would a person using the product notice if it were different? | The spec | Owner |
+| Is it what a person experiences of a feature, at the level you'd brief a director of product on? | The spec | Owner |
 | Does the same choice recur across features? | A principle, in `docs/principles/` | Owner |
 | Is it a one-off choice among real alternatives, such as a framework? | A decision record, in `docs/decisions/` | Owner |
 | Is it a fact about a system this project doesn't own, such as GitHub or an agent's CLI? | A reference doc | Agents |
+| Is it how a rule of the spec is carried out, such as a value, a word on screen or one case? | The test that holds it, linked to the rule | Owner |
 | None of those | The code, with a comment where the reason isn't plain from it | Agents |
 
 Three things the questions leave open:
 
-- **A person notices in ordinary use.** The spec says the behavior, and a value only where someone using the app could tell it had changed, such as how long a terminal's shell gets before it's killed. A value they couldn't tell, such as what a program is told the terminal is, stays in the code. So does a fix for something that would otherwise break.
+- **The spec says what a person sees, does and can count on.** For each feature, that's what it's for, and its rules and why. A value is in a rule only when the rule means nothing without it, such as an update that shows once it has lasted a day. A technical guarantee is a principle or a decision record, however much it matters. Where a person would notice it, the spec says what they'd notice, such as an update never losing a chat. Who decided a sentence doesn't change where it goes.
 - **What's planned and not designed is an issue.** A rule marked *Not built* says what the thing will do. Where all that's known is that something is missing, such as links in a terminal, an issue holds it.
 - **A fact about an outside system gets a reference doc when more than one place depends on it, or when it took an experiment to find.** Otherwise it's a comment at the one place that depends on it.
 

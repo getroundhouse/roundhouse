@@ -5,10 +5,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The first path that fits gives the doc its limit. A reference doc has no limit, since it's searched rather than read
-/// through. The list of decision records grows by a row with each record.
+/// through. The list of decision records grows by a row with each record. A file of the spec says what a person
+/// experiences of one feature, and one past its limit holds more than one, as `docs/spec/README.md` says.
 const LIMITS: &[(&str, usize)] = &[
     ("AGENTS.md", 800),
     ("docs/README.md", 1_500),
+    ("docs/spec/README.md", 1_500),
+    ("docs/spec/", 500),
     ("docs/standards/", 2_000),
     ("docs/principles/", 1_500),
     ("docs/decisions/README.md", 1_500),
@@ -17,8 +20,28 @@ const LIMITS: &[(&str, usize)] = &[
 
 /// As (path, the most words it can have). A ceiling only comes down: it stays within [`SLACK`] of the doc as the doc is
 /// shortened, and the doc comes off this list once it's within its kind's limit.
-const OVER: &[(&str, usize)] =
-    &[("docs/standards/components.md", 4_500), ("docs/standards/gpui.md", 3_000), ("docs/standards/reviews.md", 3_100)];
+const OVER: &[(&str, usize)] = &[
+    ("docs/spec/chats.md", 31_781),
+    ("docs/spec/diff.md", 3_743),
+    ("docs/spec/files.md", 1_708),
+    ("docs/spec/home.md", 611),
+    ("docs/spec/hubs.md", 1_086),
+    ("docs/spec/menus.md", 2_769),
+    ("docs/spec/mobile.md", 3_611),
+    ("docs/spec/proposals.md", 3_334),
+    ("docs/spec/settings.md", 17_300),
+    ("docs/spec/sidebar.md", 4_735),
+    ("docs/spec/updates.md", 5_194),
+    ("docs/spec/window.md", 653),
+    ("docs/spec/workspaces.md", 9_313),
+    ("docs/standards/components.md", 4_500),
+    ("docs/standards/gpui.md", 3_000),
+    ("docs/standards/reviews.md", 3_100),
+];
+
+/// The design system's files in the spec, which are tables that `look`'s tests read, and not what a person experiences
+/// of a feature. They have no limit until the design's process says what they become.
+const NO_LIMIT: &[&str] = &["docs/spec/look.md", "docs/spec/components.md"];
 
 /// How far under its ceiling a doc on [`OVER`] can be before the ceiling has to come down to it.
 const SLACK: usize = 300;
@@ -27,9 +50,11 @@ const SLACK: usize = 300;
 const MAX_CELL_WORDS: usize = 60;
 
 /// As (path, how many). The number only comes down.
-const LONG_CELLS: &[(&str, usize)] = &[("docs/reference/claude-cli.md", 67), ("docs/reference/codex-cli.md", 7)];
+const LONG_CELLS: &[(&str, usize)] =
+    &[("docs/reference/claude-cli.md", 67), ("docs/reference/codex-cli.md", 7), ("docs/spec/look.md", 10)];
 
-const FOLDERS: &[&str] = &["docs/standards", "docs/principles", "docs/decisions", "docs/reference"];
+/// With the folders in each, as the spec has one for each area.
+const FOLDERS: &[&str] = &["docs/standards", "docs/principles", "docs/decisions", "docs/reference", "docs/spec"];
 
 const FILES: &[&str] = &["AGENTS.md", "docs/README.md"];
 
@@ -37,13 +62,7 @@ fn docs() -> BTreeMap<String, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut paths: Vec<String> = FILES.iter().map(ToString::to_string).collect();
     for folder in FOLDERS {
-        let Ok(entries) = std::fs::read_dir(root.join(folder)) else { continue };
-        for entry in entries {
-            let name = entry.unwrap().file_name().into_string().unwrap();
-            if Path::new(&name).extension().is_some_and(|extension| extension == "md") {
-                paths.push(format!("{folder}/{name}"));
-            }
-        }
+        markdown_in(&root, folder, &mut paths);
     }
     paths
         .into_iter()
@@ -51,7 +70,32 @@ fn docs() -> BTreeMap<String, String> {
         .collect()
 }
 
+fn markdown_in(root: &Path, folder: &str, paths: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(root.join(folder)) else { return };
+    for entry in entries {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            markdown_in(root, &format!("{folder}/{name}"), paths);
+        } else if Path::new(&name).extension().is_some_and(|extension| extension == "md") {
+            paths.push(format!("{folder}/{name}"));
+        }
+    }
+}
+
+/// How many words count towards a doc's limit: all of them, but for a file of the spec, where a screen and its caption
+/// aren't counted, since a picture isn't read through as words are.
+fn words(path: &str, text: &str) -> usize {
+    match path.strip_prefix("docs/spec/").filter(|file| *file != "README.md") {
+        Some(file) => spec_index::area(file, "", text).unwrap().words(),
+        None => text.split_whitespace().count(),
+    }
+}
+
 fn limit(path: &str) -> Option<usize> {
+    if NO_LIMIT.contains(&path) {
+        return None;
+    }
     LIMITS
         .iter()
         .find(|(prefix, _)| path == *prefix || (prefix.ends_with('/') && path.starts_with(prefix)))
@@ -73,8 +117,7 @@ fn long_cells(text: &str) -> usize {
 fn every_doc_stays_within_its_word_limit() {
     let docs = docs();
     assert!(docs.len() > 20, "found only {} docs, so this isn't looking in the right place", docs.len());
-    let words: BTreeMap<&str, usize> =
-        docs.iter().map(|(path, text)| (path.as_str(), text.split_whitespace().count())).collect();
+    let words: BTreeMap<&str, usize> = docs.iter().map(|(path, text)| (path.as_str(), words(path, text))).collect();
 
     let over: Vec<_> = words
         .iter()

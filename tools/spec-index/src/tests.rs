@@ -299,6 +299,19 @@ fn a_file_nothing_lists_is_refused_so_none_goes_unread() {
 }
 
 #[test]
+fn a_file_s_words_leave_out_its_screens_and_their_captions() {
+    let text = "# Tool calls\n\nWhat the agent did.\n\n## Failures\n\n- **A failure is never hidden.** It says why.\n\n  \
+                **A failed command, closed.**\n\n  ![A failure](screens/failure.png)\n\n\
+                **Every kind of call.**\n\n![The kinds](screens/kinds.png)\n";
+
+    let area = area("chats.md", "Chats", text).unwrap();
+
+    // "Tool calls", "Failures", "What the agent did." and "- **A failure is never hidden.** It says why." without the
+    // list's dash.
+    assert_eq!(area.words(), 2 + 1 + 4 + 8);
+}
+
+#[test]
 fn an_image_is_found_from_the_spec_whichever_folder_its_file_is_in() {
     let from = super::document::from_the_spec;
 
