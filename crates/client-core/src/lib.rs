@@ -44,6 +44,8 @@ pub mod stand_in_hub;
 pub use agents::Agents;
 pub use approval::{Answered, Approval, Given, ToolUseAnswer, ToolUseAsked, claims_of_the_asker};
 pub use attachments::{FileToSend, NotAttached};
+#[cfg(any(test, feature = "testing"))]
+pub use client::Open;
 pub use drafts::{CameBack, DraftChange, DraftKey, Drafts, FilesFor, KeptDraft, NotReadBack, ReadBack};
 #[cfg(any(test, feature = "testing"))]
 pub use hub::LinkHeld;
