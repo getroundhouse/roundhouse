@@ -22,8 +22,12 @@ fn home_over_three(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 3
     (fake, ui, workspaces)
 }
 
+#[spec_link::spec(
+    "home.md",
+    "the-list-s-order-holds-still-while-you-use-it-and-its-rows-slide-as-it-changes-as-the-sidebar-s-do"
+)]
 #[gpui_kit::test]
-fn homes_order_holds_for_the_pointer_slides_as_it_changes_and_is_in_place_at_once_after_settings(
+fn homes_order_holds_for_the_pointer_slides_as_it_changes_and_is_in_place_at_once_after_settings_or_a_workspace(
     cx: &mut TestAppContext,
 ) {
     let (_fake, mut ui, [first, second, third]) = home_over_three(cx);
@@ -32,6 +36,7 @@ fn homes_order_holds_for_the_pointer_slides_as_it_changes_and_is_in_place_at_onc
     held_for_the_pointer(&mut ui, &made, &second);
     slid(&mut ui, &made, &third);
     in_place_after_settings(&mut ui, &made, &first);
+    in_place_after_a_workspace(&mut ui, &made, &second);
 }
 
 fn held_for_the_pointer(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
@@ -90,7 +95,46 @@ fn in_place_after_settings(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &Wor
     assert_eq!(shown, [first, third, second], "after Settings, since Home has heard nothing of the pointer since");
 }
 
+fn in_place_after_a_workspace(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
+    let [first, second, third] = made.clone();
+    let goes = top(ui, home_row(&first));
+    ui.click(home_row(&third));
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&third) && !ui.has("home-page"));
+
+    worked_in(ui, workspace);
+    ui.click("home");
+    ui.wait("Home", |ui| ui.has("home-page"));
+
+    assert_eq!(top(ui, home_row(&second)), goes, "rather than sliding from where it was when Home last showed");
+    assert_eq!(order(ui, home_row, made), [second, first, third]);
+}
+
+#[spec_link::spec(
+    "home.md",
+    "the-list-s-order-holds-still-while-you-use-it-and-its-rows-slide-as-it-changes-as-the-sidebar-s-do"
+)]
+#[gpui_kit::test]
+fn typing_a_search_lists_the_workspaces_in_their_new_order_at_once_though_the_pointer_was_holding_it(
+    cx: &mut TestAppContext,
+) {
+    let (_fake, mut ui, [first, second, third]) = home_over_three(cx);
+    ui.hover(home_row(&first));
+    worked_in(&mut ui, &second);
+    let made = [first.clone(), second.clone(), third.clone()];
+    assert_eq!(order(&mut ui, home_row, &made), [third.clone(), second.clone(), first.clone()], "held");
+
+    // Matches `second` and `third`, and not `first`.
+    ui.input("d");
+
+    assert_eq!(order(&mut ui, home_row, &[third.clone(), second.clone()]), [second, third]);
+    assert!(!ui.has(home_row(&first)));
+}
+
 /// A search asks nothing of a hub, so a fake one will do.
+#[spec_link::spec(
+    "home.md",
+    "the-list-s-order-holds-still-while-you-use-it-and-its-rows-slide-as-it-changes-as-the-sidebar-s-do"
+)]
 #[gpui_kit::test]
 fn the_rows_a_search_keeps_are_in_their_places_at_once_rather_than_sliding_there(cx: &mut TestAppContext) {
     let mut world = World::default();

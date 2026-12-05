@@ -58,7 +58,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "home-cache",
-        spec: "home.md",
+        spec: "home.md#a-row-shows-where-its-workspace-stands-as-its-row-in-the-sidebar-does, unconfirmed",
         world: Some(|| cached(with_lines(titled()), 51)),
         frame: Frame::Exactly(Part::Region(Region::Home), &[]),
         steps: &[Step::Select(FOCUS), Step::Click("home")],

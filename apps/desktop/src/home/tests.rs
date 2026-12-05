@@ -12,6 +12,7 @@ fn names(workspaces: &[Workspace], listed: &[usize]) -> Vec<String> {
     listed.iter().map(|&i| workspaces[i].name.clone()).collect()
 }
 
+#[spec_link::spec("home.md", "beside-the-search-you-choose-what-the-list-shows-and-its-order")]
 #[test]
 fn it_lists_the_workspace_last_worked_in_first_and_one_never_worked_in_by_when_it_was_made() {
     use WorkspaceStatus::Ready;
@@ -24,6 +25,7 @@ fn it_lists_the_workspace_last_worked_in_first_and_one_never_worked_in_by_when_i
     assert_eq!(names(&workspaces, &order), ["alder", "birch", "cedar"]);
 }
 
+#[spec_link::spec("home.md", "beside-the-search-you-choose-what-the-list-shows-and-its-order")]
 #[test]
 fn it_sorts_by_when_each_was_made_or_by_name_in_any_case() {
     use WorkspaceStatus::Ready;
@@ -37,6 +39,12 @@ fn it_sorts_by_when_each_was_made_or_by_name_in_any_case() {
     assert_eq!(names(&workspaces, &by_name), ["alder", "Birch", "cedar"]);
 }
 
+#[spec_link::spec("home.md", "each-row-is-a-workspace-with-its-mark-its-name-and-its-project")]
+#[spec_link::spec(
+    "home.md",
+    "archived-workspaces-are-listed-on-home-and-nowhere-else-once-you-choose-to-show-them-and-clicking-one-brings-it-back"
+)]
+#[spec_link::spec("home.md", "beside-the-search-you-choose-what-the-list-shows-and-its-order")]
 #[test]
 fn it_shows_archived_workspaces_only_when_asked_and_never_one_being_made() {
     use WorkspaceStatus::{Archived as Gone, Archiving, Creating, Ready, Restoring, Unknown};
@@ -56,6 +64,8 @@ fn it_shows_archived_workspaces_only_when_asked_and_never_one_being_made() {
     assert_eq!(shown(ArchiveFilter::Only), ["gone", "coming-back"]);
 }
 
+#[spec_link::spec("home.md", "the-search-along-the-top-narrows-the-list-as-you-type")]
+#[spec_link::spec("home.md", "beside-the-search-you-choose-what-the-list-shows-and-its-order")]
 #[test]
 fn it_narrows_to_a_repository_and_to_what_the_search_matches() {
     use WorkspaceStatus::Ready;

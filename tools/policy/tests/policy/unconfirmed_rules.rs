@@ -12,7 +12,6 @@ const MARKED: &[(&str, usize)] = &[
     ("components.md", 84),
     ("diff.md", 29),
     ("files.md", 16),
-    ("home.md", 8),
     ("hubs.md", 8),
     ("look.md", 14),
     ("menus.md", 20),

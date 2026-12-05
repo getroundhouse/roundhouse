@@ -11,7 +11,6 @@ const NOT_YET: &[&str] = &[
     "components.md",
     "diff.md",
     "files.md",
-    "home.md",
     "hubs.md",
     "look.md",
     "menus.md",
