@@ -347,6 +347,8 @@ jobs:
         run: >-
           cargo nextest run --profile mac --workspace --locked
           -E "($(python3 tools/ci/mac_tests.py)) & not test(/^gallery::/)"
+      - if: ${{ !cancelled() && hashFiles('target/nextest/mac/junit.xml') != '' }}
+        run: python3 .github/tests-over-limit.py target/nextest/mac/junit.xml
       # Fails the job for each hub or worker the tests left running.
       - if: ${{ !cancelled() }}
         run: .github/hubs-left-running.sh

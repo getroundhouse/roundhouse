@@ -11,6 +11,9 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use super::*;
 use crate::store::tests::store_with_session;
 
+/// Any limit longer than a test takes, since none of these tests lets a connection go silent.
+const SILENT_WITHIN: Duration = Duration::from_secs(3);
+
 const WITHIN: Duration = Duration::from_secs(10);
 
 async fn listening(dir: &std::path::Path) -> WorkerDial {
@@ -40,8 +43,8 @@ async fn a_ticket_admits_one_worker_once_and_that_worker_again_by_its_key() {
     let dir = tempfile::tempdir().unwrap();
     let dial = listening(dir.path()).await;
     let ticket = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
-    let worker = WorkerEndpoint::bind(&ticket.hub, None, None).await.unwrap();
-    let another = WorkerEndpoint::bind(&ticket.hub, None, None).await.unwrap();
+    let worker = WorkerEndpoint::bind(&ticket.hub, None, None, SILENT_WITHIN).await.unwrap();
+    let another = WorkerEndpoint::bind(&ticket.hub, None, None, SILENT_WITHIN).await.unwrap();
 
     let (_first, first) = dial_as(&worker, &ticket).await;
     let arrived = dial.worker(&"w".into(), WITHIN).await.unwrap();
@@ -62,7 +65,7 @@ async fn a_worker_dialing_again_is_heard_while_the_connection_it_left_is_open() 
     let dir = tempfile::tempdir().unwrap();
     let dial = listening(dir.path()).await;
     let ticket = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
-    let worker = WorkerEndpoint::bind(&ticket.hub, None, None).await.unwrap();
+    let worker = WorkerEndpoint::bind(&ticket.hub, None, None, SILENT_WITHIN).await.unwrap();
     let (_first, first) = dial_as(&worker, &ticket).await;
     admitted_as(first);
     let _taken = dial.worker(&"w".into(), WITHIN).await.unwrap();
@@ -84,7 +87,7 @@ async fn a_newer_ticket_for_an_instance_leaves_the_one_before_admitting_none() {
     let dial = listening(dir.path()).await;
     let older = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
     let newer = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
-    let worker = WorkerEndpoint::bind(&older.hub, None, None).await.unwrap();
+    let worker = WorkerEndpoint::bind(&older.hub, None, None, SILENT_WITHIN).await.unwrap();
 
     let (_, with_older) = dial_as(&worker, &older).await;
     let (_, with_newer) = dial_as(&worker, &newer).await;
@@ -142,7 +145,7 @@ async fn either_endpoint_admits_a_worker_by_a_ticket_the_other_made() {
     let dial = listening(dir.path()).await;
     let ticket = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
     let relayed = dial.listen(Endpoint::Relayed).await.unwrap().address().await;
-    let worker = WorkerEndpoint::bind(&relayed, None, None).await.unwrap();
+    let worker = WorkerEndpoint::bind(&relayed, None, None, SILENT_WITHIN).await.unwrap();
 
     let (_connection, outcome) = dial_as(&worker, &Ticket { hub: relayed, ..ticket }).await;
 

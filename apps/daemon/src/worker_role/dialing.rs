@@ -55,9 +55,10 @@ pub(crate) fn dial(
         return Ok(());
     };
     let stops_with = std::mem::replace(&mut given.config.stops_with, Box::pin(std::future::pending()));
+    let silent_within = given.config.worker_timers.hub_silent_within;
     let config = config(given, None)?;
     run_to_end(async move {
-        let endpoint = Arc::new(WorkerEndpoint::bind(&ticket.hub, port, advertise).await?);
+        let endpoint = Arc::new(WorkerEndpoint::bind(&ticket.hub, port, advertise, silent_within).await?);
         info!(name: "hub.dialing", key = endpoint.key(), port = ?port, advertise = ?advertise, "Dialing the hub");
         let looking_up = Arc::new(LookingUp { file: hub_address_file, told_of_another: AtomicBool::new(false) });
         let dial = || {
