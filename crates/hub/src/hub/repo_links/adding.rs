@@ -32,6 +32,7 @@ impl Hub {
         let RepositoryFound { id, said } = found;
         let name = said.repository.as_str().rsplit('/').next().unwrap_or_default().to_owned();
         let link = RepoLink::Github { id: id.clone(), by };
+        let _adding = self.links.adding.lock().await;
         // First, so a client that's told of the project has what it's called.
         self.observation_read::<GithubRepository>(id, said, now_ms()).await;
         self.add_linked(name, url, link).await
@@ -41,7 +42,7 @@ impl Hub {
         let id = RepoId::from(new_id());
         let repo = self.blocking(move |store| store.add_linked_repo(&id, &name, &url, &link, now_ms())).await?;
         self.notify(HubNotice::Repo(repo.clone()));
-        self.links_read.notify_one();
+        self.links.read.notify_one();
         Ok(repo)
     }
 

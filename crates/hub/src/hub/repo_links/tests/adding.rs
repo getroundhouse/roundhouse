@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use protocol::client::ErrorCode;
 use protocol::client::records::RepoToAdd;
 use protocol::model::{AddressForm, Linking, RepoLink, RepoOrigin};
@@ -25,6 +28,37 @@ async fn a_repository_picked_from_githubs_list_is_added_linked_by_its_id_with_no
         std::iter::from_fn(|| feed.try_recv().ok())
             .any(|notice| matches!(&*notice, protocol::client::HubNotice::Repo(repo) if repo.id == added.id))
     );
+    assert_eq!(hub.github_name_of(&added), Some(super::named("example/project")));
+    assert_eq!(hub.clone_url_of(&added, &"incus".into()).unwrap(), url("https://github.com/example/project"));
+}
+
+/// Connecting an account starts a pass, so one can read the links just as a project is added from GitHub's list.
+#[tokio::test]
+async fn a_pass_that_reads_the_links_as_a_project_is_added_keeps_what_github_said_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, repositories, _, _github) = hub_reading(dir.path(), "https://gitlab.com/ada/elsewhere.git").await;
+    repositories.set("R_project", "example/project");
+    holding(&hub, "a-token", 7);
+    let held = hub.holding_observations().await;
+    let adding = tokio::spawn({
+        let hub = Arc::clone(&hub);
+        async move { hub.repo_add_linked(RepoToAdd::Github { id: "R_project".into() }).await.unwrap() }
+    });
+    waiting::task::until(Duration::from_secs(10), "the add to keep what GitHub said", || {
+        hub.links.adding.try_lock().is_err()
+    })
+    .await;
+    let passing = tokio::spawn({
+        let hub = Arc::clone(&hub);
+        async move { hub.link_repos().await }
+    });
+    // Nothing shows a pass waiting for the lock it forgets under, or for the one this holds.
+    waiting::task::for_what_mustnt_happen(Duration::from_millis(100)).await;
+
+    drop(held);
+    let added = adding.await.unwrap();
+    passing.await.unwrap();
+
     assert_eq!(hub.github_name_of(&added), Some(super::named("example/project")));
     assert_eq!(hub.clone_url_of(&added, &"incus".into()).unwrap(), url("https://github.com/example/project"));
 }

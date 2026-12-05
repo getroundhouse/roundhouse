@@ -81,7 +81,7 @@ impl Checks {
                         Ok(()) => break,
                         Err(_) => return,
                     },
-                    () = self.hub.links_read.notified() => {
+                    () = self.hub.links.read.notified() => {
                         let read = self.newly_read().await;
                         self.check(&credential, read);
                     }

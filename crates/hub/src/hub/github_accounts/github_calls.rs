@@ -83,7 +83,7 @@ impl Hub {
         if changed {
             self.notify(HubNotice::GithubAccount(account.clone()));
             // It may see a repository no account could before.
-            self.links_wanted.notify_one();
+            self.links.wanted.notify_one();
         }
         if let Some(settings) = settings {
             self.notify(HubNotice::HubSettings(settings));

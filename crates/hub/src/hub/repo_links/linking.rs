@@ -5,6 +5,7 @@ use std::time::Duration;
 use github::{Leaving, RepositoryAnswer, RepositoryAsk, RepositoryFound};
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{AddressForm, GithubRepositoryId, GithubToken, Repo, RepoId, RepoLink, Unlinked};
+use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio::time::{Instant, MissedTickBehavior};
 use tracing::warn;
 
@@ -14,6 +15,19 @@ use crate::store::{RepoToLink, Store, now_ms};
 /// GitHub tells nobody when a repository is renamed, moved or transferred, so it's read again though nothing changed.
 /// As often as the check of a push, at one query for every hundred repositories. *Unconfirmed.*
 const READ_AGAIN_EVERY: Duration = Duration::from_mins(30);
+
+/// The passes of [`Hub::link_repos`] that link projects to GitHub's repositories.
+#[derive(Default)]
+pub(crate) struct Passes {
+    /// Asks for a pass.
+    pub(in crate::hub) wanted: Notify,
+    /// Says a pass is done.
+    pub(in crate::hub) read: Notify,
+    /// Held by an add from keeping what GitHub said of its repository until the project's record is written, and by a
+    /// pass from reading which repositories are linked until it has forgotten what GitHub said of the rest, so a pass
+    /// never forgets what an add has just kept. Taken before the lock every observation's change takes.
+    pub(super) adding: AsyncMutex<()>,
+}
 
 impl Hub {
     /// Where `again` says so, also reads as it starts and every [`READ_AGAIN_EVERY`], as every hub but a test's does.
@@ -30,14 +44,14 @@ impl Hub {
             credential.borrow_and_update();
             if look {
                 self.link_repos().await;
-                self.links_read.notify_one();
+                self.links.read.notify_one();
             }
             look = true;
             tokio::select! {
                 changed = credential.changed() => if changed.is_err() {
                     break;
                 },
-                () = self.links_wanted.notified() => {}
+                () = self.links.wanted.notified() => {}
                 _ = every.tick(), if again => {}
             }
         }
@@ -50,18 +64,7 @@ impl Hub {
     /// One no account finds keeps why it isn't linked as its observation, in GitHub's words to the first account. One
     /// that's linked and that no account sees now keeps its link, and what GitHub said of it last.
     pub(super) async fn link_repos(&self) {
-        let read = |store: &Store| Ok((store.repos_to_link()?, store.github_links()?));
-        let (mut finding, linked) = match self.blocking(read).await {
-            Ok(read) => read,
-            Err(e) => {
-                return warn!(
-                    name: "repo.links_unread",
-                    error = e.message,
-                    "Couldn't read which repositories to link to GitHub"
-                );
-            }
-        };
-        self.forget_unlinked_said(&linked).await;
+        let Some((mut finding, linked)) = self.read_links_forgetting_the_rest().await else { return };
         let logins = Arc::clone(&self.github_logins);
         let readers = match crate::hub::off_thread(move || logins.readers(now_ms())).await {
             Ok(readers) => readers,
@@ -91,8 +94,20 @@ impl Hub {
         }
     }
 
-    async fn forget_unlinked_said(&self, linked: &BTreeSet<GithubRepositoryId>) {
+    /// The repositories to find on GitHub and those linked, having forgotten what GitHub said of every other. `None`
+    /// once it has said why the store couldn't be read.
+    async fn read_links_forgetting_the_rest(&self) -> Option<(Vec<RepoToLink>, BTreeSet<GithubRepositoryId>)> {
+        let _adding = self.links.adding.lock().await;
+        let read = |store: &Store| Ok((store.repos_to_link()?, store.github_links()?));
+        let (finding, linked) = match self.blocking(read).await {
+            Ok(read) => read,
+            Err(e) => {
+                warn!(name: "repo.links_unread", error = e.message, "Couldn't read which repositories to link to GitHub");
+                return None;
+            }
+        };
         self.observations_gone_where::<GithubRepository>(|id| !linked.contains(id)).await;
+        Some((finding, linked))
     }
 
     /// Returns what it didn't find, keeping why in `heard`. A failure wins over anything said before, since asking

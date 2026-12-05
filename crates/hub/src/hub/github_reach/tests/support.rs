@@ -28,7 +28,7 @@ pub(super) async fn reads(hub: &Arc<Hub>, url: &str) {
         crate::hub::linked_on_github(hub, &read);
     }
     // As the hub's links tell it, once they've looked for the link.
-    hub.links_read.notify_one();
+    hub.links.read.notify_one();
 }
 
 pub(super) fn account(username: &str, token: &str) -> DefaultCredential {
