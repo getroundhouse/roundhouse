@@ -37,23 +37,26 @@ fn every_board_passes_its_check() {
     assert!(refused.is_empty(), "\n{}", said(&refused));
 }
 
+/// The settings a board's file is formatted with, from the repository's root, which give their own reasons.
+const FORMAT: &str = "design/boards/format.toml";
+
 /// `cargo fmt` doesn't reach a board's file, since the build takes each in whole rather than as a module it's told of,
 /// so `rustfmt` is run on them here.
 #[test]
-fn every_boards_file_is_formatted_as_rustfmt_formats_it() {
+fn every_boards_file_is_formatted_as_rustfmt_formats_a_board() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let files: Vec<PathBuf> = BOARDS.iter().map(|listed| root.join(listed.file())).collect();
 
     let checked = Command::new("rustfmt")
-        .args(["--check", "--edition", "2024", "--config-path"])
-        .arg(&root)
+        .args(["--check", "--config-path"])
+        .arg(root.join(FORMAT))
         .args(&files)
         .output()
         .unwrap();
 
     assert!(
         checked.status.success(),
-        "run `rustfmt --edition 2024` on each of these:\n{}{}",
+        "from the repository's root, run `rustfmt --config-path {FORMAT} FILE` on each of these:\n{}{}",
         String::from_utf8_lossy(&checked.stdout),
         String::from_utf8_lossy(&checked.stderr)
     );
