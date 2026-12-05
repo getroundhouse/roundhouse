@@ -10,6 +10,7 @@ license.workspace = true
 # product's code across the workspace, such as `cargo clippy --workspace --locked`, is as it ships.
 [dev-dependencies]
 clap.workspace = true
+local-hub = { workspace = true, features = ["testing"] }
 parking_lot.workspace = true
 protocol.workspace = true
 

@@ -2,8 +2,7 @@
 
 use super::super::steps::{Step, Target};
 use super::scrollbar;
-use crate::support::{Cells, first_labelled_in, in_window, menu_item, sidebar_loaded};
-use client_core::fake_hub::Serving;
+use crate::support::{Cells, Served, first_labelled_in, in_window, menu_item, sidebar_loaded};
 use desktop::app::{AppView, HubSource};
 use desktop::pull_request::Lookup;
 use desktop::updates::{Kind, Problem};
@@ -37,7 +36,7 @@ pub(super) struct Driver {
     /// It shares with the app's own copy whether someone stopped it.
     pub(super) hub: HubSource,
     /// Keeps the fake hub listening until the app's window has closed.
-    pub(super) _serving: Option<Serving>,
+    pub(super) _serving: Option<Served>,
 }
 
 /// It holds only the agent's own events, so how many there are isn't the session's last `seq`.

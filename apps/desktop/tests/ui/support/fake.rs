@@ -7,16 +7,17 @@ use desktop::app::HubSource;
 use desktop::checkout::Checkout;
 use gpui_kit::AppContext as _;
 use gpui_kit::TestAppContext;
-use local_hub::Daemon;
 use local_hub::service::{Definition, Manager};
+use local_hub::{Daemon, Door};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionId, SessionStatus};
+use protocol::paths::Paths;
 use tempfile::TempDir;
 
 use super::Ui;
 
 pub(crate) struct FakeHub {
-    _serving: Serving,
+    _served: Served,
     _dir: TempDir,
     hub: HubSource,
 }
@@ -26,9 +27,8 @@ impl FakeHub {
         // Under /tmp because of the socket path limit.
         let dir = tempfile::Builder::new().prefix("fake-").tempdir_in("/tmp").unwrap();
         let hub = hub_source(dir.path());
-        std::fs::create_dir_all(&hub.paths.data_dir).unwrap();
-        let serving = fake_hub::serve(&hub.paths.socket, world);
-        Self { _serving: serving, _dir: dir, hub }
+        let served = Served::at(&hub.paths, dir.path(), world);
+        Self { _served: served, _dir: dir, hub }
     }
 
     pub(crate) fn settings_file(&self) -> PathBuf {
@@ -37,6 +37,23 @@ impl FakeHub {
 
     pub(crate) fn source(&self) -> &HubSource {
         &self.hub
+    }
+}
+
+/// A fake hub the app reaches as it reaches a hub on this machine, through a door in front of the fake hub's socket.
+pub(crate) struct Served {
+    /// Closed first, so the app finds the hub gone before the fake hub stops answering.
+    _door: Door,
+    _serving: Serving,
+}
+
+impl Served {
+    /// The fake hub's socket goes in `dir`, which has to be short, as a socket's path is limited.
+    pub(crate) fn at(paths: &Paths, dir: &Path, world: World) -> Self {
+        std::fs::create_dir_all(&paths.data_dir).unwrap();
+        let socket = dir.join("fake-hub.sock");
+        let serving = fake_hub::serve(&socket, world);
+        Self { _door: Door::holding_the_lock(paths, &socket).unwrap(), _serving: serving }
     }
 }
 

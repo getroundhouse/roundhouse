@@ -253,10 +253,14 @@ fn stop(writer: &Writer, id: u64, paths: &Paths) -> ! {
 
 static LOCK: OnceLock<std::fs::File> = OnceLock::new();
 
+/// Where it listens in the hub's data directory, which its door passes clients on to. Shorter than the name of the
+/// hub's socket, which a socket's path limit allowed for.
+const LISTENS_AT: &str = "in.sock";
+
 /// Lets go of the lock before it exits, as a hub does, since a client that sees this go starts the next hub at once,
 /// and a process's files close as it exits in no promised order.
 fn go(paths: &Paths) -> ! {
-    let _ = std::fs::remove_file(&paths.socket);
+    let _ = std::fs::remove_file(paths.data_dir.join(LISTENS_AT));
     LOCK.get().unwrap().unlock().unwrap();
     std::process::exit(0);
 }
@@ -269,8 +273,14 @@ pub(super) fn main() {
     // Waits, as a hub does, since a client looking for a hub, such as the test waiting for this one to listen, holds a
     // shared lock for a moment.
     lock.lock().unwrap();
-    let _ = std::fs::remove_file(&paths.socket);
-    let listener = UnixListener::bind(&paths.socket).unwrap();
+    // As a hub does, since it's how a client tells this hub from the next, which can take the lock as soon as it goes.
+    let mut pid = lock;
+    pid.write_all(std::process::id().to_string().as_bytes()).unwrap();
+    let socket = paths.data_dir.join(LISTENS_AT);
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket).unwrap();
+    // A client reaches it as it reaches a hub, while it holds the lock. Open until it exits.
+    let _door = local_hub::Door::open(&paths, &socket).unwrap();
     for stream in listener.incoming() {
         let (stream, args, paths) = (stream.unwrap(), args.clone(), paths.clone());
         std::thread::spawn(move || serve(stream, &args, &paths));

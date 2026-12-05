@@ -12805,6 +12805,7 @@ name = "stand-in-hub"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "local-hub",
  "parking_lot",
  "protocol",
 ]

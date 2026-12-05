@@ -9,7 +9,7 @@ use super::scrollbar::ChatScroll;
 use client_core::fake_hub;
 
 use crate::gallery::frame;
-use crate::support::hub_source;
+use crate::support::{Served, hub_source};
 
 /// A world puts a chat's conversation on it to have it here.
 pub(crate) const THIS_MAC: &str = "this-mac";
@@ -29,7 +29,7 @@ pub(super) fn open(
         if !built.saved_hubs.is_empty() {
             write_saved_hubs(&hub.paths.data_dir, &built.saved_hubs);
         }
-        fake_hub::serve(&hub.paths.socket, built)
+        Served::at(&hub.paths, dir.path(), built)
     });
     let mut cx = HeadlessAppContext::with_platform(
         text_system.clone(),
