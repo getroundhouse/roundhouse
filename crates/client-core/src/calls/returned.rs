@@ -103,6 +103,7 @@ mod tests {
         CallOutput::Words { text: text.into() }
     }
 
+    #[spec_link::spec("chats/tool-calls.md", "a-call-that-failed-says-so-before-you-open-it")]
     #[test]
     fn only_a_result_is_one() {
         let failure = |block: &ContentBlock| {
@@ -115,6 +116,7 @@ mod tests {
         assert!(Returned::of(&call).is_none(), "not a result");
     }
 
+    #[spec_link::spec("chats/tool-calls/commands.md", "only-commands")]
     #[test]
     fn a_typed_command_that_failed_says_how_it_ended() {
         let label = |exit_code, ended| {
@@ -135,6 +137,8 @@ mod tests {
         assert_eq!(label(None, Ended::Exited).0, "Error");
     }
 
+    #[spec_link::spec("chats/tool-calls.md", "a-call-that-failed-says-so-before-you-open-it")]
+    #[spec_link::spec("chats/tool-calls/file-calls.md", "on-its-line")]
     #[test]
     fn a_typed_result_that_says_no_words_fails_with_no_message() {
         let file = FileOutcome { path: "a.rs".into(), change: None, moved_to: None, diagnostics: Vec::new() };
@@ -147,6 +151,7 @@ mod tests {
         assert_eq!(returned.text, "a.rs", "what came back is still there to show");
     }
 
+    #[spec_link::spec("chats/tool-calls.md", "a-call-that-failed-says-so-before-you-open-it")]
     #[test]
     fn a_typed_call_the_person_denied_did_not_fail() {
         let block = fixtures::typed_denied("c", "The user said no", Some("Not that"));
@@ -157,6 +162,7 @@ mod tests {
         assert_eq!(returned.denied.and_then(|denied| denied.said.as_deref()), Some("Not that"));
     }
 
+    #[spec_link::spec("chats/tool-calls/image-calls.md", "only-images")]
     #[test]
     fn a_typed_result_has_its_own_images_then_those_beside_it() {
         let content = vec![McpContent::Text { text: "two".into() }, McpContent::Image { image: image("sent") }];
@@ -170,6 +176,7 @@ mod tests {
         assert_eq!(returned.text, "two");
     }
 
+    #[spec_link::spec("chats/tool-calls/advisor-calls.md", "only-the-advisor")]
     #[test]
     fn a_result_for_the_model_alone_is_encrypted() {
         let encrypted = |block: ContentBlock| Returned::of(&block).unwrap().encrypted;
@@ -178,6 +185,19 @@ mod tests {
         assert!(!encrypted(fixtures::typed_result("c", words("a"), false)));
     }
 
+    /// What came back is the API's word for why, which is all the line under the call has to say.
+    #[spec_link::spec("chats/tool-calls/advisor-calls.md", "only-the-advisor")]
+    #[test]
+    fn a_call_to_the_advisor_that_failed_says_why() {
+        let block = fixtures::typed_result("srvtoolu-1", words("overloaded"), true);
+
+        let returned = Returned::of(&block).unwrap();
+        let failure = returned.failure().unwrap();
+
+        assert_eq!((failure.label().as_str(), failure.message), ("Error", "overloaded"));
+    }
+
+    #[spec_link::spec("chats/tool-calls/file-calls.md", "on-its-line")]
     #[test]
     fn a_typed_result_that_changed_one_file_says_how() {
         let file = |path: &str| FileOutcome {
@@ -192,6 +212,7 @@ mod tests {
         assert_eq!(Returned::of(&changed(vec![file("a.rs"), file("b.rs")])).unwrap().change, None);
     }
 
+    #[spec_link::spec("chats/tool-calls/commands.md", "only-commands")]
     #[test]
     fn a_command_that_goes_on_in_the_background_says_so() {
         let ended = Ended::Backgrounded { task: "t".into() };

@@ -22,7 +22,7 @@ const LIMITS: &[(&str, usize)] = &[
 /// As (path, the most words it can have). A ceiling only comes down: it stays within [`SLACK`] of the doc as the doc is
 /// shortened, and the doc comes off this list once it's within its kind's limit.
 const OVER: &[(&str, usize)] = &[
-    ("docs/spec/chats.md", 31_781),
+    ("docs/spec/chats.md", 27_045),
     ("docs/spec/diff.md", 3_743),
     ("docs/spec/files.md", 1_708),
     ("docs/spec/hubs.md", 1_086),

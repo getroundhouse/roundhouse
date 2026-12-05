@@ -8,7 +8,7 @@ use std::path::Path;
 /// As (file in `docs/spec/`, how many *Unconfirmed* marks its rules have). The number only comes down, and a file not
 /// listed has none.
 const MARKED: &[(&str, usize)] = &[
-    ("chats.md", 221),
+    ("chats.md", 180),
     ("components.md", 84),
     ("diff.md", 29),
     ("files.md", 16),

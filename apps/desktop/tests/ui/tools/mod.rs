@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 mod commands;
+mod kinds;
 mod wheel;
 
 mod opening;

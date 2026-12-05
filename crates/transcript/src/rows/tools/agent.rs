@@ -271,6 +271,7 @@ mod tests {
         Subagent { call: record.call.clone(), calls, apart: true, record: Some(Arc::new(record)), lately: Vec::new() }
     }
 
+    #[spec_link::spec("chats/subagents.md", "when-the-agent-starts-a-subagent-the-chat-shows-one-line-for-it")]
     #[test]
     fn a_subagent_s_line_says_how_it_ended_unless_it_finished_then_its_model_then_its_calls() {
         let haiku = Some(ModelName::named("claude-haiku-5-5"));
@@ -288,6 +289,7 @@ mod tests {
     }
 
     /// It outlives the call that started it, as when the agent carries on with it by another call.
+    #[spec_link::spec("chats/subagents.md", "an-open-button-on-the-subagent-s-line-opens-the-subagent-tab")]
     #[test]
     fn a_subagent_s_task_opens_the_subagent_it_names_or_else_the_one_its_call_started() {
         let task = |kind, call: Option<&str>, subagent: Option<&str>| AgentTask {

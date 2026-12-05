@@ -177,8 +177,10 @@ fn frame() -> Div {
 }
 
 impl Part {
-    pub(super) fn start_of(text: &str) -> Self {
-        Part::Summary(start(text).into())
+    /// The start of what a line opens to, such as a thought, which shows only while the line's closed, since opened,
+    /// all of it is under the line.
+    pub(super) fn start_while_closed(text: &str, open: bool) -> Option<Self> {
+        start_while_closed(text, open).map(|start| Part::Summary(start.into()))
     }
 
     /// Code, a note, a summary and counts go on the title's baseline. A pill and a chip are shapes, so they're centred.
@@ -348,15 +350,31 @@ fn start(text: &str) -> String {
     first_line(text).chars().filter(|c| !matches!(c, '`' | '*')).take(START_CHARS).collect()
 }
 
+fn start_while_closed(text: &str, open: bool) -> Option<String> {
+    (!open).then(|| start(text))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::start;
+    use super::{start, start_while_closed};
 
+    #[spec_link::spec("chats/thinking.md", "a-thought-shows-as-one-line-in-the-chat-like-a-tool-call")]
+    #[spec_link::spec("chats/tool-calls/advisor-calls.md", "on-its-line")]
+    #[test]
+    fn a_line_shows_the_start_of_what_it_opens_to_only_while_it_s_closed() {
+        let thought = "The junction comes before the sidings.\nThen each lever frame in its turn.";
+
+        assert_eq!(start_while_closed(thought, false).as_deref(), Some("The junction comes before the sidings."));
+        assert_eq!(start_while_closed(thought, true), None, "opened, it's under the line, so it isn't shown twice");
+    }
+
+    #[spec_link::spec("chats/thinking.md", "a-thought-shows-as-one-line-in-the-chat-like-a-tool-call")]
     #[test]
     fn the_start_of_prose_leaves_out_markdown_s_marks() {
         assert_eq!(start("`slow` takes a **target** speed\nand more"), "slow takes a target speed");
     }
 
+    #[spec_link::spec("chats/thinking.md", "a-thought-shows-as-one-line-in-the-chat-like-a-tool-call")]
     #[test]
     fn prose_that_starts_with_a_blank_line_starts_where_its_words_do() {
         assert_eq!(start("\n  \nThe test says a train should slow."), "The test says a train should slow.");

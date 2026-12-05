@@ -4,6 +4,7 @@ use client_core::fake_hub::events::{self, said, text, typed_call};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Bounds, Pixels, SharedString, TestAppContext};
 use protocol::capability::calls::Call;
+use protocol::capability::calls::call::{Fetch, Search, Shows};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures::{ApprovalRequest, approval_request, approve_plan, decided, plan as asking_for};
 use protocol::model::ToolUseId;
@@ -47,6 +48,10 @@ struct Kind {
 type Copied = (String, Vec<(String, usize)>);
 
 /// A plan is selected with the rest, once it's approved.
+#[spec_link::spec(
+    "chats/tool-calls.md",
+    "you-can-select-and-copy-the-text-inside-an-opened-call-along-with-the-replies-around-it"
+)]
 #[gpui_kit::test]
 fn each_kind_of_text_is_selected_with_the_rest_and_one_that_opens_only_while_it_s_open(cx: &mut TestAppContext) {
     let kinds = kinds();
@@ -79,6 +84,43 @@ fn each_kind_of_text_is_selected_with_the_rest_and_one_that_opens_only_while_it_
     // The prompt has the plan's words too, after what asks for it.
     assert!(all.contains(&format!("\n\n{PLAN}\n\n")), "the plan, between what's before and after it: {all:?}");
     assert!(all.ends_with(LAST), "to the last reply");
+}
+
+/// Each of these says what a block holds rather than what came back: a call's line, the red line under one that
+/// failed, a block's faint label, and what says there's nothing there.
+#[spec_link::spec(
+    "chats/tool-calls.md",
+    "you-can-select-and-copy-the-text-inside-an-opened-call-along-with-the-replies-around-it"
+)]
+#[gpui_kit::test]
+fn a_copy_of_opened_calls_has_only_what_came_back_and_what_was_run(cx: &mut TestAppContext) {
+    let (before, answer) = ("Before the calls.", "Only a red aspect means stop.");
+    // The red line under the search says `Error`, then the first line of this.
+    let wrong = "regex parse error:\n    Stop(";
+    let search = Search { pattern: "Stop(".into(), path: None, files: None, shows: Shows::Lines };
+    // Its address is the label over its answer.
+    let fetch = Fetch { url: "https://signals.example.com/aspects".into(), asking: None };
+    let did = vec![
+        text("msg-before", before),
+        events::command("msg-run", "toolu-run", "true", Some("Set the points")),
+        events::printed("toolu-run", ""),
+        typed_call("msg-search", "toolu-search", Call::Search(search)),
+        events::failed("toolu-search", wrong),
+        typed_call("msg-fetch", "toolu-fetch", Call::Fetch(fetch)),
+        said("toolu-fetch", answer),
+        text("msg-last", LAST),
+    ];
+    let prompt = "Check the points.";
+    let (_fake, mut ui, _, _) = open_on_chats_of(cx, vec![turns(vec![(prompt.to_owned(), did)])]);
+    for line in ["Set the points", "Search", "Fetch"] {
+        open_or_close(&mut ui, &Opens::Call(line), true);
+    }
+    let opened = ["no-output/", "error/", "answer/"].map(|part| ui.shown(part).len());
+    assert_eq!(opened, [1; 3], "each call is open: {}", ui.texts_shown());
+
+    let copied = everything_at_the_end(&mut ui, LAST);
+
+    assert_eq!(copied, [prompt, before, "true", wrong, answer, LAST].join("\n\n"));
 }
 
 fn kinds() -> [Kind; 5] {

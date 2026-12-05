@@ -64,6 +64,7 @@ mod tests {
 
     /// The hub names a subagent as its agent does, which needn't be its call, so its call's row finds its record by the
     /// call the record keeps.
+    #[spec_link::spec("chats/subagents.md", "a-subagent-s-calls-show-in-the-subagent-tab-not-in-the-chat")]
     #[test]
     fn a_call_s_row_finds_the_record_of_the_subagent_it_started_whatever_its_agent_named_it() {
         let log = log([event(Seq::new(1), subagents(&["agent"]))]);
@@ -81,6 +82,7 @@ mod tests {
         assert_eq!(unrecorded, SubagentId::from("other"), "one with no record is named by its call");
     }
 
+    #[spec_link::spec("chats/subagents.md", "subagents-look-the-same-whichever-agent-started-them")]
     #[test]
     fn a_call_s_row_keeps_no_work_apart_for_an_agent_that_doesn_t_record_its_subagents() {
         let log = log([event(Seq::new(1), subagents(&["agent"]))]);

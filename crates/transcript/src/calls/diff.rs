@@ -93,12 +93,13 @@ pub(crate) fn mark_changes(mut section: Section) -> Section {
 mod tests {
     use protocol::event::{Hunk, HunkLine, LineMark};
 
-    use super::{Counts, Mark, NumberedLine, counts, from_hunks, from_text, mark_changes};
+    use super::{Counts, Mark, NumberedLine, change_counts, counts, from_hunks, from_text, mark_changes};
 
     fn line(mark: LineMark, text: &str) -> HunkLine {
         HunkLine { mark, text: text.to_string() }
     }
 
+    #[spec_link::spec("chats/tool-calls/file-calls.md", "opened")]
     #[test]
     fn a_patch_s_lines_are_numbered_as_in_the_file() {
         let hunks = [Hunk {
@@ -125,6 +126,21 @@ mod tests {
         assert_eq!(added.changed.iter().map(|range| &added.text[range.clone()]).collect::<Vec<_>>(), ["approach with"]);
         assert!(marked[1].changed.is_empty(), "nothing was taken out of the old line");
         assert_eq!(counts(&sections), Counts { added: 1, removed: 1 });
+    }
+
+    #[spec_link::spec("chats/tool-calls/file-calls.md", "on-its-line")]
+    #[test]
+    fn a_change_counts_the_lines_it_added_and_removed() {
+        let lines = |mark, count: usize| Vec::from_fn(count, |n| line(mark, &format!("{mark:?} {n}")));
+        let changed = [lines(LineMark::Same, 3), lines(LineMark::Removed, 2), lines(LineMark::Added, 5)].concat();
+        let hunks = [Hunk { old_start: 4, new_start: 4, lines: changed }];
+
+        assert_eq!(change_counts(&hunks), Counts { added: 5, removed: 2 }, "from the patch the agent sent back");
+        assert_eq!(counts(&from_hunks(&hunks)), Counts { added: 5, removed: 2 });
+        let before_it_comes_back = from_text("a\nb\nc", "a\nB\nc\nd");
+        assert_eq!(counts(&[before_it_comes_back]), Counts { added: 2, removed: 1 }, "worked out from the edit");
+        let only_added = [Hunk { old_start: 1, new_start: 1, lines: lines(LineMark::Added, 4) }];
+        assert_eq!(change_counts(&only_added), Counts { added: 4, removed: 0 });
     }
 
     #[test]
@@ -158,6 +174,7 @@ mod tests {
         assert_eq!(counts(&[section]), Counts { added: 1, removed: 1 });
     }
 
+    #[spec_link::spec("chats/tool-calls/file-calls.md", "opened")]
     #[test]
     fn a_huge_change_shows_as_removed_then_added() {
         let old = "x\n".repeat(1500);

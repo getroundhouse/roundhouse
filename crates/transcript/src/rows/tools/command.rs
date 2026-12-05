@@ -56,35 +56,63 @@ fn output(answer: Option<&Answer>) -> Option<&str> {
     }
 }
 
-/// A faint line when it printed nothing, so a command that's done doesn't look as if it's still waiting. One that went
-/// on in the background says so last, since what it prints from then on goes to its task.
 fn opened(command: &Command, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> Div {
     // In the order they're shown, since a command nested in another call's row has its texts placed in the order
     // they're made.
     let command = command_part(command, toggle, cx);
-    let in_the_background = answer.is_some_and(Answer::in_the_background);
-    let printed = output(answer).and_then(|text| match text.trim() {
-        "" if in_the_background => None,
-        "" => Some(aside(toggle, "no-output", "No output", cx)),
-        _ => Some(block::lines(toggle, Text::Output, text, cx)),
-    });
-    let went_on = in_the_background.then(|| aside(toggle, "background", "Went on in the background", cx));
+    let printed = output(answer);
+    let lines = printed.filter(|text| !text.trim().is_empty()).map(|text| block::lines(toggle, Text::Output, text, cx));
+    let aside =
+        Aside::after(printed, answer.is_some_and(Answer::in_the_background)).map(|aside| aside.draw(toggle, cx));
     block::frame(cx)
         .child(command)
-        .children(printed.into_iter().chain(went_on).flat_map(|part| [block::separator().into_any_element(), part]))
+        .children(lines.into_iter().chain(aside).flat_map(|part| [block::separator().into_any_element(), part]))
 }
 
-/// It isn't selectable, so a copy never takes it for output.
-fn aside(toggle: &Toggle, id: &'static str, says: &'static str, cx: &App) -> AnyElement {
-    div()
-        .id(toggle.key.element(id))
-        .px(look::Space::Medium)
-        .py(look::Space::Small)
-        .typeset_code(cx)
-        .text_color(look::colors(cx).text_faint)
-        .child(says)
-        .test_support()
-        .into_any_element()
+/// What an opened command says faintly after what it printed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Aside {
+    NoOutput,
+    WentOn,
+}
+
+impl Aside {
+    /// `printed` is `None` for a command still running, which says nothing. One that's done and printed nothing says
+    /// so, so it doesn't look as if it's still waiting. One that went on in the background says that instead, since
+    /// what it prints from then on goes to its task.
+    fn after(printed: Option<&str>, in_the_background: bool) -> Option<Self> {
+        if in_the_background {
+            return Some(Aside::WentOn);
+        }
+        printed.filter(|text| text.trim().is_empty()).map(|_| Aside::NoOutput)
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Aside::NoOutput => "no-output",
+            Aside::WentOn => "background",
+        }
+    }
+
+    fn says(self) -> &'static str {
+        match self {
+            Aside::NoOutput => "No output",
+            Aside::WentOn => "Went on in the background",
+        }
+    }
+
+    /// It isn't selectable, so a copy never takes it for output.
+    fn draw(self, toggle: &Toggle, cx: &App) -> AnyElement {
+        div()
+            .id(toggle.key.element(self.name()))
+            .px(look::Space::Medium)
+            .py(look::Space::Small)
+            .typeset_code(cx)
+            .text_color(look::colors(cx).text_faint)
+            .child(self.says())
+            .test_support()
+            .into_any_element()
+    }
 }
 
 /// Wrapping under itself rather than under the `$`.
@@ -147,4 +175,22 @@ fn copy_button(id: &ElementId, full: SharedString, cx: &App) -> Option<impl Into
         .child(div().w_0().child("\u{a0}"))
         .child(div().h_0().flex().items_center().child(copy));
     Some(pinned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Aside;
+
+    #[spec_link::spec("chats/tool-calls.md", "an-opened-call-always-says-something")]
+    #[spec_link::spec("chats/tool-calls/commands.md", "only-commands")]
+    #[test]
+    fn an_opened_command_says_when_it_printed_nothing_or_went_on_in_the_background() {
+        let says = |printed, in_the_background| Aside::after(printed, in_the_background).map(Aside::says);
+
+        assert_eq!(says(Some("ok\n"), false), None, "what it printed is enough");
+        assert_eq!(says(Some(" \n"), false), Some("No output"));
+        assert_eq!(says(None, false), None, "one still running shows only itself");
+        assert_eq!(says(Some("Listening on 8080\n"), true), Some("Went on in the background"));
+        assert_eq!(says(Some(""), true), Some("Went on in the background"), "in place of `No output`");
+    }
 }

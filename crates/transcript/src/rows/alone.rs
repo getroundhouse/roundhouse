@@ -182,6 +182,7 @@ mod tests {
             .collect()
     }
 
+    #[spec_link::spec("chats/subagents.md", "an-open-button-on-the-subagent-s-line-opens-the-subagent-tab")]
     #[test]
     fn the_tab_leaves_out_last_words_only_when_its_report_says_all_of_them() {
         let m = tab(subagent(SubagentStatus::Finished, Some("Two places.\n\nBoth compare directly.")));
@@ -209,6 +210,7 @@ mod tests {
         );
     }
 
+    #[spec_link::spec("chats/subagents.md", "an-open-button-on-the-subagent-s-line-opens-the-subagent-tab")]
     #[test]
     fn where_a_subagent_stands_says_how_it_ended_its_model_its_calls_its_context_and_how_long_it_took() {
         let finished = subagent(SubagentStatus::Finished, Some("Done."));

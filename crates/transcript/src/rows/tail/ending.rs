@@ -119,13 +119,12 @@ fn still_writing(
                         Draws::default().references(&shared.references, Of::Tail),
                     ));
                 }
-                BlockKind::Thinking if thinking_open => {
-                    let thought_drawn = drawn(Part::Thinking, None, Draws::default());
-                    out.push(thought("Thinking…".to_string(), cx).into_any_element());
-                    out.push(thinking::text(&key, thought_drawn, cx).into_any_element());
-                }
                 BlockKind::Thinking => {
-                    out.push(thought(format!("Thinking… {}", last_line(&block.text)), cx).into_any_element());
+                    out.push(thought(still_thinking(&block.text, thinking_open), cx).into_any_element());
+                    if thinking_open {
+                        let thought_drawn = drawn(Part::Thinking, None, Draws::default());
+                        out.push(thinking::text(&key, thought_drawn, cx).into_any_element());
+                    }
                 }
                 BlockKind::ToolUse | BlockKind::Unknown => {}
             }
@@ -203,7 +202,27 @@ fn trying_again(retrying: &Retrying) -> String {
     format!("Trying the request again{which}{status}")
 }
 
+/// What the line of a thought still being written says. Closed, it goes on to the thought's newest line, since nothing
+/// under it shows the thought.
+fn still_thinking(thought: &str, open: bool) -> String {
+    if open { "Thinking…".to_string() } else { format!("Thinking… {}", last_line(thought)) }
+}
+
 fn last_line(text: &str) -> String {
     let line = text.lines().last().unwrap_or("");
     line.chars().rev().take(120).collect::<Vec<_>>().into_iter().rev().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::still_thinking;
+
+    #[spec_link::spec("chats/thinking.md", "a-thought-shows-as-one-line-in-the-chat-like-a-tool-call")]
+    #[test]
+    fn a_thought_still_being_written_says_it_s_thinking_and_closed_its_newest_line() {
+        let so_far = "The junction comes before the sidings.\nThen each lever frame";
+
+        assert_eq!(still_thinking(so_far, true), "Thinking…", "opened, the thought is under the line");
+        assert_eq!(still_thinking(so_far, false), "Thinking… Then each lever frame");
+    }
 }

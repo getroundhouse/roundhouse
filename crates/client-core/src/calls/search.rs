@@ -161,6 +161,7 @@ mod tests {
         }
     }
 
+    #[spec_link::spec("chats/tool-calls/searches.md", "opened")]
     #[test]
     fn a_typed_search_says_what_it_found_file_by_file() {
         let line = |path: &str, line, text: &str| FoundLine { path: path.into(), line, text: text.into() };
@@ -179,6 +180,7 @@ mod tests {
         found(&CallOutput::Found(output::Found::Lines { lines: Vec::new(), truncated: false }), &Found::Nothing, None);
     }
 
+    #[spec_link::spec("chats/tool-calls/searches.md", "on-its-line")]
     #[test]
     fn a_typed_search_s_files_or_count_are_what_it_found() {
         let paths =
@@ -200,6 +202,7 @@ mod tests {
         found(&CallOutput::Found(output::Found::Count { matches: 0, files: 0 }), &Found::Nothing, None);
     }
 
+    #[spec_link::spec("chats/tool-calls.md", "a-call-never-shows-what-roundhouse-doesn-t-know")]
     #[test]
     fn a_typed_search_said_in_words_is_kept_as_it_came() {
         let context = "src/a.rs:10:let a = 1;\nsrc/a.rs-11-let b = 2;";
@@ -209,6 +212,7 @@ mod tests {
     }
 
     /// Anything else stays as it came, even a list of files or "No matches found".
+    #[spec_link::spec("chats/tool-calls.md", "a-call-shows-what-the-agent-did-even-when-it-used-a-command-to-do-it")]
     #[test]
     fn what_a_command_that_only_searches_printed_is_read_as_ripgrep_prints_it() {
         let printed = |text: &str| fixtures::command_output(text, Some(0), Ended::Exited);

@@ -38,6 +38,7 @@ fn an_mcp_task_of_the_worker_tool_that_waits_is_a_wait() {
 
 /// A task names its server by the servers the CLI was launched with until its `init` lists them, since a resumed one
 /// lists its tasks first.
+#[spec_link::spec("chats/tool-calls/other-tools.md", "only-these-calls")]
 #[test]
 fn an_mcp_task_names_its_server_and_tool_and_no_other_task_does() {
     let launched = ToolServers {

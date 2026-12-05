@@ -5,7 +5,7 @@ use protocol::event::{ContentBlock, EventBody, ExitReason, TurnOutcome};
 use serde_json::{Value, json};
 
 use protocol::capability::Capabilities;
-use protocol::capability::calls::call::{Command, MessageSubagent, Read};
+use protocol::capability::calls::call::{Command, Fetch, MessageSubagent, Read};
 use protocol::capability::calls::output::{Ended, Lines};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::find::Needle;
@@ -166,6 +166,25 @@ fn a_call_s_prose_is_found_in_the_row_that_draws_it_in_the_order_it_shows() {
     assert_eq!(in_its_call(&unrecording), [Part::Asked, Part::Report], "for an agent that doesn't record them");
     assert_eq!(parts(&log, "parser", 1), [], "the result draws nothing itself");
     assert_eq!(parts(&log, "parser", 2), [Part::Advice]);
+}
+
+#[spec_link::spec("chats/tool-calls/web-calls.md", "opened")]
+#[test]
+fn a_fetch_opens_to_the_page_s_address_what_was_asked_of_it_and_the_answer_in_that_order() {
+    let asking = Some("Which aspects mean stop?".to_string());
+    let fetch = Fetch { url: "https://signals.example.com/aspects".into(), asking };
+    let answer = CallOutput::Words { text: "Of the aspects, only red means stop.".into() };
+    let log = log([
+        event(Seq::new(1), call("fetch", Call::Fetch(fetch))),
+        event(Seq::new(2), came_back(typed_result("fetch", answer, false))),
+    ]);
+
+    let found = of_row(&log, &Model::default(), &Needle::new("aspects").unwrap(), 0);
+
+    let parts: Vec<Part> = found.iter().map(|found| found.id.1).collect();
+    assert_eq!(parts, [Part::Label, Part::Ask, Part::Answer]);
+    let opened = found.iter().all(|found| found.opens == [(found.id.0.clone(), Fold::Output)]);
+    assert!(opened, "each is shown once the call is opened: {found:?}");
 }
 
 /// It never ran, so what the agent was told is found once, as what the person said.

@@ -70,6 +70,7 @@ mod sidebars;
 mod steering;
 mod steps;
 mod streaming;
+mod subagent_tab;
 mod subagents;
 #[cfg(test)]
 mod support;

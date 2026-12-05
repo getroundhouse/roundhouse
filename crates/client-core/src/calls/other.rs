@@ -113,11 +113,13 @@ mod tests {
         other
     }
 
+    #[spec_link::spec("chats/tool-calls/other-tools.md", "on-its-line")]
     #[test]
     fn a_tool_s_input_that_matters_most_is_its_detail() {
         assert_eq!(read("list", json!({ "labels": ["bug"] })).detail.as_deref(), Some("labels: [\"bug\"]"));
     }
 
+    #[spec_link::spec("chats/tool-calls/other-tools.md", "on-its-line")]
     #[test]
     fn names_are_made_readable_whatever_their_case() {
         assert_eq!(readable("GetWorkspaceDiff"), "Get workspace diff");
@@ -127,6 +129,7 @@ mod tests {
         assert_eq!(readable("WebFetch"), "Web fetch");
     }
 
+    #[spec_link::spec("chats/tool-calls/other-tools.md", "on-its-line")]
     #[test]
     fn the_agent_s_description_comes_first_with_the_tool_after_it() {
         let other = read("NotebookEdit", json!({ "description": "Fix the plot", "notebook_path": "a.ipynb" }));
@@ -136,6 +139,7 @@ mod tests {
         assert_eq!(other.detail.as_deref(), Some("notebook_path: \"a.ipynb\""));
     }
 
+    #[spec_link::spec("chats/tool-calls/other-tools.md", "on-its-line")]
     #[test]
     fn the_usual_input_is_shown_on_its_own() {
         let other = read("ToolSearch", json!({ "max_results": 2, "query": "select:Read\nmore" }));
@@ -144,6 +148,7 @@ mod tests {
         assert_eq!(read("Ping", json!({})).detail, None);
     }
 
+    #[spec_link::spec("chats/tool-calls/other-tools.md", "on-its-line")]
     #[test]
     fn a_typed_tool_with_no_kind_is_read_as_any_other() {
         let read = |call: &Call| {

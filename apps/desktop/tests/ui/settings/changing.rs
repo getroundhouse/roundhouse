@@ -103,6 +103,7 @@ fn a_workspace_selected_behind_settings_has_the_keys_once_settings_goes(cx: &mut
     assert_eq!(ui.composer_text(), "here", "and then the workspace showing");
 }
 
+#[spec_link::spec("chats/thinking.md", "a-thought-shows-as-one-line-in-the-chat-like-a-tool-call")]
 #[gpui_kit::test]
 fn always_expand_thinking_opens_thinking_and_is_saved(cx: &mut TestAppContext) {
     let (hub, mut ui) = in_a_workspace(cx);
