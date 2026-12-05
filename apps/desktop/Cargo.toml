@@ -111,6 +111,7 @@ update-feed = { workspace = true, features = ["testing"] }
 worker = { workspace = true, features = ["testing"] }
 terminal-view = { workspace = true, features = ["testing"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
+headless.workspace = true
 image = { workspace = true, features = ["png"] }
 video = { workspace = true, features = ["testing"] }
 tokio.workspace = true
