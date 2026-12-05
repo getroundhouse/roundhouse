@@ -273,16 +273,20 @@ fn status_is_already_current_when_an_event_is_delivered() {
     let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
     let mut idles = 0;
     client.session_prompt(&session.id, "say:0", None).unwrap();
-    let deadline = Instant::now() + TIMEOUT;
+    // Each turn has its own deadline, so it fails once turns stop ending rather than when 200 of them are slow.
+    let mut deadline = Instant::now() + TIMEOUT;
     while idles < 200 {
         let wait = deadline.saturating_duration_since(Instant::now());
-        let SubscriptionItem::Event(event) = subscription.items.recv_timeout(wait).expect("more events") else {
+        let item = subscription.items.recv_timeout(wait);
+        let SubscriptionItem::Event(event) = item.unwrap_or_else(|e| panic!("more events after {idles} turns: {e}"))
+        else {
             continue;
         };
         if matches!(event.body, EventBody::TurnEnded { .. }) {
             assert_eq!(client.session_get(&session.id).unwrap().status, SessionStatus::Idle, "after {idles} turns");
             idles += 1;
             client.session_prompt(&session.id, &format!("say:{idles}"), None).unwrap();
+            deadline = Instant::now() + TIMEOUT;
         }
     }
 }
