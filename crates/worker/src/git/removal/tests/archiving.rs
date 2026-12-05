@@ -1,5 +1,5 @@
 use super::super::*;
-use crate::git::tests::{new_repo, run};
+use crate::git::tests::{named, new_repo, run};
 use crate::git::{prepare_workspace, restore_workspace, worktree_there};
 use crate::testing::given;
 use protocol::worker::{RemoveWorkspace, RepoSource};
@@ -33,7 +33,8 @@ impl Archived {
         let dir = tempfile::tempdir().unwrap();
         let repo = new_repo(dir.path());
         let root = dir.path().join("ws");
-        let prepared = prepare_workspace(&given(), &root, "repo", &repo, "alder", &"alder".into(), None).await.unwrap();
+        let prepared =
+            prepare_workspace(&given(), named(&root, "repo", "alder"), &repo, &"alder".into(), None).await.unwrap();
         let path = PathBuf::from(prepared.path);
         std::fs::create_dir_all(path.join("ignored/deep")).unwrap();
         std::fs::write(path.join("ignored/deep/output"), "built\n").unwrap();

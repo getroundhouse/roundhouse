@@ -27,7 +27,8 @@ pub struct HelloReply {
     pub adapter: String,
     pub build: String,
     pub capabilities: Capabilities,
-    /// Omitted for separate ephemeral compute, the safe default for an adapter that doesn't say.
+    /// Omitted for separate ephemeral compute on machines workspaces may share, the safe default for an adapter that
+    /// doesn't say.
     #[serde(default, skip_serializing_if = "WorkerEnvironment::is_default")]
     pub environment: WorkerEnvironment,
 }
@@ -38,11 +39,17 @@ pub struct WorkerEnvironment {
     pub filesystem: WorkerFilesystem,
     #[serde(default)]
     pub clones: ClonePersistence,
+    #[serde(default, skip_serializing_if = "WorkerMachines::is_shared")]
+    pub machines: WorkerMachines,
 }
 
 impl WorkerEnvironment {
     /// The local provider's.
-    pub const HUB_MACHINE: Self = Self { filesystem: WorkerFilesystem::Hub, clones: ClonePersistence::Persistent };
+    pub const HUB_MACHINE: Self = Self {
+        filesystem: WorkerFilesystem::Hub,
+        clones: ClonePersistence::Persistent,
+        machines: WorkerMachines::Shared,
+    };
 
     #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes &T")]
     fn is_default(&self) -> bool {
@@ -72,6 +79,28 @@ pub enum ClonePersistence {
     Persistent,
     #[serde(other)]
     Unknown,
+}
+
+/// Whether each workspace has a machine to itself. The hub reads it from here rather than from [`ClonePersistence`],
+/// since a clone can go with its instance on a machine that several workspaces share, such as one of a pool.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkerMachines {
+    /// Several workspaces may be on one machine, so each workspace's worktree needs a folder of the workspace's name.
+    /// The safe default for an adapter that doesn't say.
+    #[default]
+    Shared,
+    /// Each workspace has a machine to itself, such as a VM or a sandbox, so no other workspace's files are there.
+    PerWorkspace,
+    #[serde(other)]
+    Unknown,
+}
+
+impl WorkerMachines {
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes &T")]
+    fn is_shared(&self) -> bool {
+        *self == Self::Shared
+    }
 }
 
 impl Reply for HelloReply {

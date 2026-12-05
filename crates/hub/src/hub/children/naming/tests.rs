@@ -18,10 +18,10 @@ fn first(tries: Result<Option<Vec<Try>>, NotKnown>) -> Result<Option<(String, St
 
 #[test]
 fn a_child_s_path_is_beside_the_workspace_s_worktree_and_spelled_as_it_is() {
-    assert_eq!(child_path("/w/repo/holly", "holly", "x"), "/w/repo/.children/holly/x");
-    assert_eq!(child_path("/w/repo/holly/", "holly", "x"), "/w/repo/.children/holly/x", "not inside it");
-    assert_eq!(child_path(r"C:\w\repo\holly", "holly", "x"), r"C:\w\repo\.children\holly\x");
-    assert_eq!(child_path("holly", "holly", "x"), ".children/holly/x", "beside it, wherever it is");
+    assert_eq!(child_path("/w/repo/holly", "x"), "/w/repo/.children/holly/x");
+    assert_eq!(child_path("/w/repo/holly/", "x"), "/w/repo/.children/holly/x", "not inside it");
+    assert_eq!(child_path(r"C:\w\repo\holly", "x"), r"C:\w\repo\.children\holly\x");
+    assert_eq!(child_path("holly", "x"), ".children/holly/x", "beside it, wherever it is");
 }
 
 #[test]
@@ -39,6 +39,10 @@ fn a_new_branch_goes_in_the_workspace_s_folder_and_a_taken_name_s_next_has_a_num
             ("alder/try-3", "/ws/.children/alder/try-3"),
         ]
     );
+    // For a workspace with its own machine, whose worktree is its repository's folder rather than a folder of its
+    // name.
+    let made = new_branches(&alder("alder/start"), Some(&has_had(&["alder/start"])), "/ws/repo", &name).unwrap();
+    assert_eq!((made[0].branch.as_str(), made[0].path.as_str()), ("alder/try", "/ws/.children/repo/try"));
 }
 
 /// Its new branches go beside it on its own branch, and on another branch its worktree has had. On another branch,

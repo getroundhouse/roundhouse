@@ -7,7 +7,9 @@ mod instances;
 mod preflight;
 pub use preflight::OpenPreflight;
 
-pub use hello::{Capabilities, ClonePersistence, Feature, Hello, HelloReply, WorkerEnvironment, WorkerFilesystem};
+pub use hello::{
+    Capabilities, ClonePersistence, Feature, Hello, HelloReply, WorkerEnvironment, WorkerFilesystem, WorkerMachines,
+};
 pub use instances::{
     Command, Create, Destroy, EndWorker, Instance, InstanceState, Instances, KillWorker, List, MakeBaseImage, Size,
     Start, WorkerLiveness, WorkerState, WorkerStateReply,

@@ -15,7 +15,7 @@ use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
 pub use protocol::provider::{
     Capabilities, ClonePersistence, Feature, Instance, InstanceState, OpenPreflight, PublishedWorker, Size,
-    WorkerBinary, WorkerBuild, WorkerBuilds, WorkerEnvironment, WorkerFilesystem, WorkerLiveness,
+    WorkerBinary, WorkerBuild, WorkerBuilds, WorkerEnvironment, WorkerFilesystem, WorkerLiveness, WorkerMachines,
 };
 
 pub type WorkerCommand = protocol::provider::Command;

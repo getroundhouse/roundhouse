@@ -192,7 +192,8 @@ impl Store {
     }
 
     /// Gives a workspace another name and branch, as when git already has a directory, a branch or a folder of branches
-    /// by the one it had. Only before it's ready, since a workspace's name is its worktree's directory once it has one.
+    /// by the one it had. Only before it's ready, since once it has a branch, the branch is in a folder of its name. So
+    /// is its worktree, unless the workspace has its own machine.
     /// `None` if another in its repository has the name, or it's no longer being made.
     pub fn rename_unready_workspace(
         &self,

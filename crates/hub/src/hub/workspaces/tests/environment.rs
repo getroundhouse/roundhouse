@@ -4,11 +4,11 @@ use protocol::client::{ErrorCode, HubNotice};
 use protocol::fixtures;
 use protocol::model::{AgentKind, Linking, Repo, RepoLink, RepoOrigin, RepoUrl, Rev, WorkspaceStatus};
 use protocol::prompt::Prompt;
-use protocol::provider::{ClonePersistence, WorkerEnvironment, WorkerFilesystem};
+use protocol::provider::{ClonePersistence, WorkerEnvironment, WorkerFilesystem, WorkerMachines};
 use protocol::terminal::TerminalSize;
 use protocol::worker::{
     AgentSpec, ArchiveScript, NamesGitHas, PrepareWorkspace, RemoveWorkspace, RepoSource, RestoreWorkspace,
-    SetupWorkspace, TerminalStart, WorkerRequest,
+    SetupWorkspace, TerminalStart, WorkerRequest, WorktreeFolder,
 };
 
 use crate::hub::repo_source::{resolve_placement, workspace_env_for};
@@ -31,7 +31,7 @@ fn assert_separate_env(env: &[(String, String)], what: &str) {
 #[tokio::test]
 async fn a_separate_workspace_uses_its_recorded_placement_without_re_querying_the_provider() {
     let dir = tempfile::tempdir().unwrap();
-    let separate = WorkerEnvironment { filesystem: WorkerFilesystem::Separate, clones: ClonePersistence::Persistent };
+    let separate = WorkerEnvironment { clones: ClonePersistence::Persistent, ..WorkerEnvironment::default() };
     let (hub, asked) = hub_with_environment(dir.path(), separate, vec![described()], |_| None);
     let url = remote_url();
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&url)).unwrap();
@@ -112,11 +112,15 @@ async fn creation_refuses_unusable_environments_before_recording_a_workspace_or_
         ("separate without remote address", WorkerEnvironment::default()),
         (
             "unknown filesystem",
-            WorkerEnvironment { filesystem: WorkerFilesystem::Unknown, clones: ClonePersistence::Persistent },
+            WorkerEnvironment { filesystem: WorkerFilesystem::Unknown, ..WorkerEnvironment::HUB_MACHINE },
         ),
         (
             "unknown clone persistence",
-            WorkerEnvironment { filesystem: WorkerFilesystem::Hub, clones: ClonePersistence::Unknown },
+            WorkerEnvironment { clones: ClonePersistence::Unknown, ..WorkerEnvironment::HUB_MACHINE },
+        ),
+        (
+            "unknown sharing of machines",
+            WorkerEnvironment { machines: WorkerMachines::Unknown, ..WorkerEnvironment::HUB_MACHINE },
         ),
     ];
     for (case, env) in cases {
@@ -132,6 +136,40 @@ async fn creation_refuses_unusable_environments_before_recording_a_workspace_or_
             .filter(|notice| matches!(notice, HubNotice::Workspace(_) | HubNotice::Removed { .. }))
             .collect();
         assert!(notices.is_empty(), "{case}: must not record or announce a workspace: {notices:?}");
+    }
+}
+
+/// An adapter that doesn't say is taken to have separate machines whose clones go with their instances, which is the
+/// second case. `NamesGitHas` carries the folder too, since which directories take a name follows where the worktree
+/// goes.
+#[tokio::test]
+async fn a_worktree_is_asked_for_in_its_repository_s_folder_only_where_a_provider_says_each_workspace_has_a_machine() {
+    use WorktreeFolder::{Repository, Workspace};
+    let per_workspace = WorkerEnvironment { machines: WorkerMachines::PerWorkspace, ..WorkerEnvironment::default() };
+    let on_the_hub = WorkerEnvironment { machines: WorkerMachines::PerWorkspace, ..WorkerEnvironment::HUB_MACHINE };
+    let cases = [
+        ("a provider that says each workspace has a machine", per_workspace, Repository),
+        ("a provider that doesn't say, though a clone goes with its instance", WorkerEnvironment::default(), Workspace),
+        ("the hub's filesystem, whatever its provider says of machines", on_the_hub, Workspace),
+    ];
+    for (case, environment, folder) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, asked) = hub_with_environment(dir.path(), environment, vec![described()], |_| None);
+        if environment.filesystem == WorkerFilesystem::Separate {
+            hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+        }
+
+        hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+
+        let folders = asked.requests(|asked| {
+            let (WorkerRequest::NamesGitHas(NamesGitHas { folder, .. })
+            | WorkerRequest::PrepareWorkspace(PrepareWorkspace { folder, .. })) = asked
+            else {
+                return None;
+            };
+            Some(*folder)
+        });
+        assert_eq!(folders, [folder, folder], "{case}");
     }
 }
 

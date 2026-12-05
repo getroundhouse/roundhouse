@@ -1,11 +1,12 @@
 //! What a workspace's worktree adds to what `making` tests: its path, its branch and its base.
 
-use super::super::{command, diff, git_ok, names_git_has, prepare_workspace, restore_workspace, status};
-use super::support::{cloned, new_repo, prepare, run};
+use super::super::{Place, command, diff, git_ok, names_git_has, prepare_workspace, restore_workspace, status};
+use super::support::{cloned, named, new_repo, prepare, run};
 use crate::git::worktrees::tests::while_one_is_made;
 use crate::testing::given;
 use protocol::client::ErrorCode;
 use protocol::model::CommitId;
+use protocol::worker::WorktreeFolder;
 use std::path::Path;
 
 #[tokio::test]
@@ -59,10 +60,29 @@ async fn a_workspace_s_path_that_s_taken_or_a_branch_git_can_t_name_is_refused()
     prepare(&root, &repo, "alder", None).await.unwrap();
 
     let again = prepare(&root, &repo, "alder", None).await;
-    let bad = prepare_workspace(&given(), &root, "repo", &repo, "x", &"--bad".into(), None).await;
+    let bad = prepare_workspace(&given(), named(&root, "repo", "x"), &repo, &"--bad".into(), None).await;
 
     assert_eq!(again.err().map(|e| e.code), Some(ErrorCode::NameTaken), "the same path and branch");
     assert_eq!(bad.err().map(|e| e.code), Some(ErrorCode::InvalidRequest), "a branch git can't name");
+}
+
+#[tokio::test]
+async fn a_worktree_in_its_repository_s_folder_is_there_whatever_its_workspace_is_named_and_takes_no_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = new_repo(dir.path());
+    let root = dir.path().join("ws");
+    let folder = WorktreeFolder::Repository;
+    let place = |workspace_name| Place { root: &root, repo_name: "repo", workspace_name, folder };
+
+    let made = prepare_workspace(&given(), place("alder"), &repo, &"alder/start".into(), None).await.unwrap();
+    let names = names_git_has(&given(), &root, "repo", folder, &repo).await.unwrap();
+    let second = prepare_workspace(&given(), place("birch"), &repo, &"birch/start".into(), None).await;
+
+    assert_eq!(Path::new(&made.path), root.join("repo"));
+    assert_eq!(run(Path::new(&made.path), &["branch", "--show-current"]), "alder/start");
+    assert_eq!(names, ["alder", "main"], "the worktree's own files are no workspace's name");
+    assert_eq!(second.err().map(|e| e.code), Some(ErrorCode::Conflict), "no other name finds the folder free");
+    assert_eq!(run(&repo, &["branch", "--list", "birch/*"]), "", "the second request left no branch");
 }
 
 /// Each is as git spells it, for the hub to compare whatever its case.
@@ -79,7 +99,7 @@ async fn the_names_git_has_are_each_branch_s_first_part_here_and_among_origin_s_
     let root = dir.path().join("ws");
     std::fs::create_dir_all(root.join("repo").join("Dogwood")).unwrap();
 
-    let names = names_git_has(&given(), &root, "repo", &clone).await.unwrap();
+    let names = names_git_has(&given(), &root, "repo", WorktreeFolder::Workspace, &clone).await.unwrap();
 
     assert_eq!(names, ["Alder", "Dogwood", "HEAD", "birch", "cedar", "main", "origin"], "each once, as it's spelled");
 }
@@ -90,7 +110,7 @@ async fn head_is_a_name_git_has_once_there_s_a_remote() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     let given = given();
-    let names = || names_git_has(&given, dir.path(), "none", &repo);
+    let names = || names_git_has(&given, dir.path(), "none", WorktreeFolder::Workspace, &repo);
 
     let with_no_remote = names().await.unwrap();
     run(&repo, &["remote", "add", "upstream", "https://example.invalid/repo.git"]);
@@ -186,7 +206,8 @@ async fn restoring_a_workspace_waits_for_a_worktree_being_made() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     let root = dir.path().join("ws");
-    let path = prepare_workspace(&given(), &root, "repo", &repo, "alder", &"alder".into(), None).await.unwrap().path;
+    let path =
+        prepare_workspace(&given(), named(&root, "repo", "alder"), &repo, &"alder".into(), None).await.unwrap().path;
     run(&repo, &["worktree", "remove", &path]);
 
     while_one_is_made(&repo, restore_workspace(&given(), &repo, &path, &"alder".into())).await.unwrap();

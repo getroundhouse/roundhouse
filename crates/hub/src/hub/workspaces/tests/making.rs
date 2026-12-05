@@ -7,7 +7,9 @@ use protocol::model::{
     AgentKind, Branch, Branches, ClientRequestId, Head, ObservationKey, RecordKey, SetupStatus, WorkspaceId,
     WorkspaceStatus,
 };
-use protocol::worker::{PrepareWorkspace, RepoSource, SetupDone, WorkerRequest, WorkerResponse, WorktreeThereReply};
+use protocol::worker::{
+    PrepareWorkspace, RepoSource, SetupDone, WorkerRequest, WorkerResponse, WorktreeFolder, WorktreeThereReply,
+};
 
 use crate::hub::stand_in_workers::{TIMEOUT, hub_whose_stand_ins_answer_first, hub_with_stand_in_workers};
 use crate::hub::tests::{described, hub_looking_often, serving};
@@ -34,6 +36,7 @@ async fn a_workspace_is_ready_where_its_worker_made_the_worktree_it_was_asked_fo
         workspace_name: "birch".to_string(),
         branch: "birch/start".into(),
         base_ref: Some("origin/next".to_string()),
+        folder: WorktreeFolder::Workspace,
     };
     assert_eq!(asked.requests(worktree_asked_for), [asked_for]);
     assert_eq!(

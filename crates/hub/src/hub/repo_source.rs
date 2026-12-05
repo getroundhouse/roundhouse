@@ -1,6 +1,6 @@
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{ProviderName, Repo, RepoUrl, Workspace, WorkspaceId};
-use protocol::provider::{ClonePersistence, WorkerEnvironment, WorkerFilesystem};
+use protocol::provider::{ClonePersistence, WorkerEnvironment, WorkerFilesystem, WorkerMachines};
 use protocol::worker::RepoSource;
 use providers::Provider;
 
@@ -16,7 +16,7 @@ pub(super) fn resolve_placement(
     provider_name: &str,
     environment: WorkerEnvironment,
 ) -> Result<WorkspacePlacement, ApiError> {
-    if environment.clones == ClonePersistence::Unknown {
+    if environment.clones == ClonePersistence::Unknown || environment.machines == WorkerMachines::Unknown {
         return Err(unknown_environment(provider_name));
     }
     let source = match (environment.filesystem, repo.origin.checkout()) {

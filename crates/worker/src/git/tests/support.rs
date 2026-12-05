@@ -1,8 +1,8 @@
-use super::super::prepare_workspace;
+use super::super::{Place, prepare_workspace};
 use crate::testing::given;
 use protocol::client::ApiError;
 use protocol::model::BranchName;
-use protocol::worker::WorkspaceReady;
+use protocol::worker::{WorkspaceReady, WorktreeFolder};
 use std::path::{Path, PathBuf};
 
 pub(crate) fn run(cwd: &Path, args: &[&str]) -> String {
@@ -34,6 +34,11 @@ pub(crate) fn cloned(dir: &Path) -> (PathBuf, PathBuf) {
     (origin, clone)
 }
 
+/// In a folder of the workspace's name, as on a machine with a repository's other workspaces.
+pub(crate) fn named<'a>(root: &'a Path, repo_name: &'a str, workspace_name: &'a str) -> Place<'a> {
+    Place { root, repo_name, workspace_name, folder: WorktreeFolder::Workspace }
+}
+
 pub(crate) async fn prepare(
     root: &Path,
     repo: &Path,
@@ -41,7 +46,7 @@ pub(crate) async fn prepare(
     base: Option<&str>,
 ) -> Result<WorkspaceReady, ApiError> {
     let branch = BranchName::from(format!("{name}/start"));
-    prepare_workspace(&given(), root, "repo", repo, name, &branch, base).await
+    prepare_workspace(&given(), named(root, "repo", name), repo, &branch, base).await
 }
 
 pub(crate) fn post_checkout_hook(repo: &Path, body: &str) {

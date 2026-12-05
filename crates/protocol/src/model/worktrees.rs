@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{BranchName, Branches, ChildWorktreeId, Rev, SessionId, SubagentId, WorkspaceId};
 
-/// Lives in [`CHILDREN`] beside the workspaces, in a folder named after its workspace. It isn't inside the workspace's
-/// own worktree, where it would show in `git status` and go along when archiving moves the worktree aside.
+/// Lives in [`CHILDREN`] beside its workspace's own worktree, in a folder named after that worktree's directory. It
+/// isn't inside the workspace's own worktree, where it would show in `git status` and go along when archiving moves
+/// the worktree aside.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ChildWorktree {
     pub id: ChildWorktreeId,

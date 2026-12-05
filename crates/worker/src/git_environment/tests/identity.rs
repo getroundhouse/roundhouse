@@ -11,7 +11,7 @@ use tempfile::TempDir;
 
 use super::super::files::{Files, Handed};
 use super::{ada, files, installation};
-use crate::git::tests::new_repo;
+use crate::git::tests::{named, new_repo};
 use crate::git::{Clones, prepare_workspace};
 use crate::testing::given;
 
@@ -129,7 +129,7 @@ async fn a_workspaces_worktree_commits_as_the_credentials_identity_from_a_checko
 
 async fn worktree(given: &Environment, root: &Path, repo: &Path, name: &str) -> PathBuf {
     let branch = BranchName::from(format!("{name}/start"));
-    let ready = prepare_workspace(given, root, "rails", repo, name, &branch, None).await.unwrap();
+    let ready = prepare_workspace(given, named(root, "rails", name), repo, &branch, None).await.unwrap();
     PathBuf::from(ready.path)
 }
 

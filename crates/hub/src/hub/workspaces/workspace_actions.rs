@@ -3,13 +3,13 @@ use super::super::{Hub, new_id};
 use super::naming;
 use crate::error::{internal, provider_failed};
 use crate::store::{Made, Store, WorkspacePlacement, now_ms};
-use naming::{Names, name_taken};
+use naming::{Names, name_taken, worktree_folder};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
     AgentKind, BranchName, ClientRequestId, GithubRepositoryName, ProviderName, RecordKey, Repo, RepoId, Rev,
     SetupStatus, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
 };
-use protocol::worker::{PrepareWorkspace, RepoSource, WorkspaceReady};
+use protocol::worker::{PrepareWorkspace, WorkspaceReady};
 use providers::Provider;
 use std::sync::Arc;
 use tracing::{error, warn};
@@ -59,7 +59,7 @@ impl Hub {
             Made::Earlier(made) => return Ok(made),
         };
         let made = self
-            .prepare_new_workspace(&repo, &placement.source, workspace.clone(), &mut names, base_ref, provider.as_ref())
+            .prepare_new_workspace(&repo, &placement, workspace.clone(), &mut names, base_ref, provider.as_ref())
             .await;
         if made.is_err() {
             self.discard_workspace(&workspace, provider.as_ref()).await;
@@ -137,7 +137,7 @@ impl Hub {
     pub(super) async fn prepare_new_workspace(
         self: &Arc<Self>,
         repo: &Repo,
-        source: &RepoSource,
+        placement: &WorkspacePlacement,
         mut workspace: Workspace,
         names: &mut Names,
         base_ref: Option<String>,
@@ -148,12 +148,13 @@ impl Hub {
         let reply = loop {
             let prepare = PrepareWorkspace {
                 repo_name: repo.name.clone(),
-                source: source.clone(),
+                source: placement.source.clone(),
                 workspace_name: workspace.name.clone(),
                 branch: workspace.branch.clone(),
                 base_ref: base_ref.clone(),
+                folder: worktree_folder(placement),
             };
-            let asked = match self.refuse_a_name_git_has(&link, repo, source, &workspace.name, names).await {
+            let asked = match self.refuse_a_name_git_has(&link, repo, placement, &workspace.name, names).await {
                 Ok(()) => link.call(prepare).await,
                 Err(refused) => Err(refused),
             };

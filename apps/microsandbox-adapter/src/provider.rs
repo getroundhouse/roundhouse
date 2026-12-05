@@ -9,7 +9,7 @@ use protocol::model::{HubId, InstanceId};
 use protocol::provider::Hello;
 use providers::{
     Capabilities, ClonePersistence, Feature, Instance, InstanceState, Provider, ProviderError, PublishedWorker, Size,
-    WorkerBinary, WorkerBuild, WorkerBuilds, WorkerEnvironment, WorkerFilesystem,
+    WorkerBinary, WorkerBuild, WorkerBuilds, WorkerEnvironment, WorkerFilesystem, WorkerMachines,
 };
 use tracing::{info, warn};
 
@@ -132,7 +132,11 @@ impl Provider for Microsandbox {
     }
 
     async fn environment(&self) -> Result<WorkerEnvironment, ProviderError> {
-        Ok(WorkerEnvironment { filesystem: WorkerFilesystem::Separate, clones: ClonePersistence::Ephemeral })
+        Ok(WorkerEnvironment {
+            filesystem: WorkerFilesystem::Separate,
+            clones: ClonePersistence::Ephemeral,
+            machines: WorkerMachines::PerWorkspace,
+        })
     }
 
     fn starts_or_stops_within(&self) -> Duration {
