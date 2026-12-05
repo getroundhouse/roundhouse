@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use gpui_kit::{SharedString, TestAppContext};
 use hub::{GithubAnswer, GithubScript};
-use protocol::model::{GithubAccount, GithubAccountId, GithubToken};
+use protocol::model::{GithubAccount, GithubAccountId, GithubToken, SentCredential};
 
 use super::open_settings;
 use crate::support::{Stack, Ui, files_holding};
@@ -31,6 +31,11 @@ pub(super) fn in_git<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
 
 pub(super) fn default(ui: &Ui<'_>) -> Option<GithubAccountId> {
     ui.view().records().hub_settings()?.github.as_ref()?.account.clone()
+}
+
+/// What workers are sent for the default, once the hub's settings say it for the default they name.
+fn sent(ui: &Ui<'_>) -> Option<SentCredential> {
+    ui.view().records().hub_settings()?.github.as_ref()?.sent_for_default().cloned()
 }
 
 /// The default account as the hub says when asked, rather than as the app shows it.
@@ -77,11 +82,15 @@ fn a_token_connected_here_becomes_the_default_only_the_hub_keeps_it_and_one_gith
     let account = ui.view().records().github_accounts()[0].clone();
     // What GitHub calls its user comes apart from its record, once the hub has asked.
     ui.wait("its username", |ui| ui.view().records().github_username(&account).to_string() == "ada");
-    // Which account is the default is on the hub's settings record, which reaches the app apart from the
-    // account's, so it's waited for rather than read as soon as the account is there.
-    ui.wait("the first account to be the default", |ui| default(ui) == Some(account.id.clone()));
+    // Which account is the default, and what workers are sent for it, are on the hub's settings record, which reaches
+    // the app apart from the account's. Until the hub has heard who GitHub says the user is, what's sent is a block,
+    // and the settings can say so after the username has reached the app, so it's what's sent that's waited for.
+    let its_login = SentCredential::Account { account: account.id.clone() };
+    ui.wait("the first account's login to be what workers are sent", |ui| sent(ui).as_ref() == Some(&its_login));
+    assert_eq!(default(&ui), Some(account.id.clone()), "it's the default");
     assert!(ui.has(more(&account.id)), "it's listed, with its menu");
-    assert!(!ui.has("git-none-added") && !ui.has("git-blocked"));
+    assert!(!ui.has("git-none-added"));
+    assert!(!ui.has("git-blocked"));
     let everything = stack.dir.path();
     assert_eq!(files_holding(everything, TOKEN, "github-logins"), Vec::<PathBuf>::new(), "nothing else has it");
     assert_eq!(files_holding(everything, TOKEN, "").len(), 1, "the hub's GitHub logins do");
