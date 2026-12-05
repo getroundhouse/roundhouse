@@ -1,5 +1,6 @@
 //! A rule of the spec has a test that names it, as `docs/spec/README.md` says, since the spec leaves a rule's detail to
-//! its tests. So a rule nothing holds shows here, and not when its detail has already been lost.
+//! its tests. So a rule nothing holds shows here, and not when its detail has already been lost. A file shows only a
+//! few pictures, too, since the rest are the gallery's, and each of those names the rule it's of.
 
 use std::path::Path;
 
@@ -23,6 +24,9 @@ const NOT_YET: &[&str] = &[
     "window.md",
     "workspaces.md",
 ];
+
+/// The most pictures a file shows.
+const MAX_PICTURES: usize = 3;
 
 /// As (file, rule's slug): the rules only a person can check, such as one about a permission the system asks them for.
 /// Each says beside it here how it's checked.
@@ -56,4 +60,23 @@ fn every_rule_of_the_spec_has_a_test_that_names_it() {
     assert!(rewritten.is_empty(), "gone, or every rule has a test now, so take these off `NOT_YET`: {rewritten:?}");
     let checked: Vec<_> = BY_HAND.iter().filter(|(file, rule)| !lacking(file).contains(rule)).collect();
     assert!(checked.is_empty(), "gone, or a test names it now, so take these off `BY_HAND`: {checked:?}");
+}
+
+#[test]
+fn a_file_of_the_spec_shows_only_a_few_pictures() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let index = spec_index::read(&repo.join("docs/spec")).unwrap();
+
+    let over: Vec<_> = index
+        .files()
+        .filter(|file| !NOT_YET.contains(&file.file.as_str()))
+        .map(|file| (file.file.as_str(), file.screens().count()))
+        .filter(|(_, shown)| *shown > MAX_PICTURES)
+        .collect();
+
+    assert!(
+        over.is_empty(),
+        "these show more than {MAX_PICTURES} pictures. Keep those that say what the feature is, and have each of the \
+         rest name the rule it's of where its gallery writes it, as `docs/spec/README.md` says: {over:?}"
+    );
 }

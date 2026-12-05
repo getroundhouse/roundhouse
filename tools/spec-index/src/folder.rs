@@ -67,7 +67,7 @@ fn places(path: &Path) -> Result<Places> {
     }
 }
 
-fn png_size(path: &Path) -> Option<Size> {
+pub(crate) fn png_size(path: &Path) -> Option<Size> {
     let mut header = [0; 24];
     std::io::Read::read_exact(&mut std::fs::File::open(path).ok()?, &mut header).ok()?;
     let png = header.starts_with(b"\x89PNG\r\n\x1a\n") && &header[12..16] == b"IHDR";

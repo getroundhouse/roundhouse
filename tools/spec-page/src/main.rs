@@ -12,6 +12,7 @@ fn main() -> Result<()> {
     let spec = repo.join("docs/spec");
     let mut index = spec_index::read(&spec)?;
     index.link(spec_index::linked_tests(&repo)?)?;
+    index.link_pictures(spec_index::linked_pictures(&repo)?)?;
     let out = repo.join(".context/spec");
     let page = page::write(&index, &spec, &out)?;
     let design = design::write(&index, &out)?;

@@ -13,6 +13,8 @@ mod found;
 mod index;
 mod link;
 mod linking;
+mod pictures;
+mod screen_spec;
 mod slug;
 
 #[cfg(test)]
@@ -20,9 +22,12 @@ use folder::listed;
 
 pub use document::area;
 pub use folder::read;
+pub(crate) use found::sources_with;
 pub use found::{Found, LinkedTest, in_source, linked_tests, sources};
 pub use index::{
     Area, Block, Confirmation, Index, NOT_BUILT, Place, Places, Screen, ScreenName, Section, Size, Table, UNCONFIRMED,
 };
 pub use link::Link;
+pub use pictures::{FoundPicture, LinkedPicture, linked_pictures};
+pub use screen_spec::{Named, ScreenSpec};
 pub use slug::slug;

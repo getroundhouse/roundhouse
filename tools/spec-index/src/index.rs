@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::LinkedTest;
+use crate::{LinkedPicture, LinkedTest};
 
 /// The mark can end there, or go on to say which part of a rule isn't confirmed, as "*Unconfirmed:* the copper." does.
 pub const UNCONFIRMED: &str = "<em>Unconfirmed";
@@ -47,6 +47,8 @@ pub struct Block {
     pub slug: Option<String>,
     /// The tests that name it, once [`Index::link`] has put them here.
     pub tests: Vec<LinkedTest>,
+    /// The pictures that name it, which its file doesn't show, once [`Index::link_pictures`] has put them here.
+    pub pictures: Vec<LinkedPicture>,
     /// Without its screens and their captions.
     pub html: String,
     /// How many words that is, as the spec writes it.

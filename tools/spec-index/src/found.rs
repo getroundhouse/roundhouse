@@ -36,24 +36,29 @@ pub fn linked_tests(repo: &Path) -> Result<Vec<Found>> {
     Ok(found)
 }
 
-/// Each Rust file that could name a rule, by its path from `repo`, with its text.
+/// Each Rust file that could name a rule from a test, by its path from `repo`, with its text.
 pub fn sources(repo: &Path) -> Result<Vec<(String, String)>> {
+    sources_with(repo, "spec(")
+}
+
+/// Each Rust file with `words` in it, by its path from `repo`, with its text.
+pub(crate) fn sources_with(repo: &Path, words: &str) -> Result<Vec<(String, String)>> {
     let mut sources = Vec::new();
     for folder in FOLDERS {
-        rust_in(repo, &repo.join(folder), &mut sources)?;
+        rust_in(repo, &repo.join(folder), words, &mut sources)?;
     }
     Ok(sources)
 }
 
-fn rust_in(repo: &Path, folder: &Path, sources: &mut Vec<(String, String)>) -> Result<()> {
+fn rust_in(repo: &Path, folder: &Path, words: &str, sources: &mut Vec<(String, String)>) -> Result<()> {
     for entry in std::fs::read_dir(folder).with_context(|| format!("reading {}", folder.display()))? {
         let path = entry?.path();
         let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
         if path.is_dir() && name != "target" && !name.starts_with('.') {
-            rust_in(repo, &path, sources)?;
+            rust_in(repo, &path, words, sources)?;
         } else if path.extension().is_some_and(|extension| extension == "rs") {
             let source = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-            if source.contains("spec(") {
+            if source.contains(words) {
                 let relative = path.strip_prefix(repo).unwrap_or(&path);
                 sources.push((relative.to_string_lossy().replace('\\', "/"), source));
             }

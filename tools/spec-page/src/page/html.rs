@@ -1,6 +1,8 @@
 use anyhow::{Context as _, Result};
 use maud::{DOCTYPE, Markup, PreEscaped, html};
-use spec_index::{Area, Block, Confirmation, Index, LinkedTest, NOT_BUILT, Screen, Section, UNCONFIRMED};
+use spec_index::{
+    Area, Block, Confirmation, Index, LinkedPicture, LinkedTest, NOT_BUILT, Screen, Section, UNCONFIRMED,
+};
 use std::path::{Path, PathBuf};
 
 const STYLE: &str = include_str!("../page.css");
@@ -60,7 +62,7 @@ pub(crate) fn draw(index: &Index) -> Markup {
                     div.title {
                         h1 { "The spec" }
                         p { (confirmed) " of " (all) " screens confirmed" }
-                        label { input type="checkbox" id="only-unconfirmed"; " Only what isn't confirmed" }
+                        label { input type="checkbox" id="only-unconfirmed"; " Only rules and tests to confirm" }
                         a.design href="design.html" { "The design system" }
                     }
                     nav {
@@ -85,7 +87,7 @@ fn draw_area(area: &Area) -> Markup {
     let (screens, confirmed) = counts(area);
     let unconfirmed_rules: usize = area.blocks().map(|block| block.unconfirmed).sum();
     let unconfirmed_tests = area.blocks().flat_map(|block| &block.tests).filter(|test| test.unconfirmed).count();
-    let unpictured = area.blocks().filter(|block| block.lead.is_some() && block.screens.is_empty()).count();
+    let unpictured = area.blocks().filter(|block| block.lead.is_some() && lacks_a_picture(block)).count();
     let untested = area.blocks().filter(|block| block.lacks_a_test()).count();
     html! {
         section.area id=(area.file) {
@@ -114,11 +116,10 @@ fn draw_section(section: &Section) -> Markup {
 
 fn draw_block(block: &Block) -> Markup {
     let unconfirmed = block.unconfirmed > 0 || block.tests.iter().any(|test| test.unconfirmed);
-    let to_confirm = unconfirmed || block.screens.iter().any(|screen| screen.confirmation != Confirmation::Confirmed);
     let on_their_own = block.html.is_empty();
     let caption = block.screens.first().and_then(|screen| screen.caption.as_deref()).filter(|_| on_their_own);
     html! {
-        div.row.to-confirm[to_confirm] {
+        div.row.to-confirm[unconfirmed] {
             div.words {
                 @if let Some(lead) = &block.lead {
                     details {
@@ -126,7 +127,9 @@ fn draw_block(block: &Block) -> Markup {
                             span.lead { (PreEscaped(lead)) }
                             @if unconfirmed { " " em.mark.unconfirmed { "Unconfirmed" } }
                             @if block.not_built { " " em.mark.not-built { "Not built" } }
-                            @if block.screens.is_empty() { " " span.no-picture { "No picture" } }
+                            @if lacks_a_picture(block) {
+                                " " span.no-picture { "No picture" }
+                            }
                             @if block.lacks_a_test() { " " span.no-test { "No test" } }
                         }
                         div.rest {
@@ -142,6 +145,7 @@ fn draw_block(block: &Block) -> Markup {
             }
             div.pictures {
                 @for screen in &block.screens { (draw_screen(screen, !on_their_own)) }
+                @for picture in &block.pictures { (draw_picture(picture)) }
             }
         }
     }
@@ -188,11 +192,37 @@ fn draw_screen(screen: &Screen, captioned: bool) -> Markup {
     }
 }
 
-/// All the area's screens, and those confirmed.
+/// Whether no picture goes with the rule: none its file shows under it, and none that names it.
+fn lacks_a_picture(block: &Block) -> bool {
+    block.screens.is_empty() && block.pictures.is_empty()
+}
+
+/// A picture its file doesn't show, which names the rule it's beside. It says where it names the rule, as a test does.
+fn draw_picture(picture: &LinkedPicture) -> Markup {
+    let (class, status) = if picture.unconfirmed { ("unconfirmed", "Unconfirmed") } else { ("confirmed", "Confirmed") };
+    let half = picture.size.map(|size| (size.width / 2, size.height / 2));
+    html! {
+        figure.screen.linked.(class) id={ "screen-" (picture.name) } {
+            a href=(picture.image) {
+                img src=(picture.image)
+                    width=[half.map(|(width, _)| width)]
+                    height=[half.map(|(_, height)| height)]
+                    alt=(picture.name)
+                    loading="lazy";
+            }
+            figcaption {
+                span.status { (status) } " " code { (picture.name) }
+                " " code.where { (picture.path) ":" (picture.line) }
+            }
+        }
+    }
+}
+
+/// All the file's pictures, those it shows and those that name a rule of it, and those confirmed.
 fn counts(area: &Area) -> (usize, usize) {
-    area.screens().fold((0, 0), |(all, confirmed), screen| {
-        (all + 1, confirmed + usize::from(screen.confirmation == Confirmation::Confirmed))
-    })
+    let shown = area.screens().map(|screen| screen.confirmation == Confirmation::Confirmed);
+    let linked = area.blocks().flat_map(|block| &block.pictures).map(|picture| !picture.unconfirmed);
+    shown.chain(linked).fold((0, 0), |(all, confirmed), is| (all + 1, confirmed + usize::from(is)))
 }
 
 /// `html` with its *Unconfirmed* and *Not built* marks styled. It isn't escaped again, since it's made from the

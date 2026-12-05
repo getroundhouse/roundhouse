@@ -166,7 +166,8 @@ fn every_screen_has_a_different_name() {
     report(&twice);
 }
 
-fn screens() -> impl Iterator<Item = &'static steps::Screen> {
+/// Every screen the gallery captures from the app. A sheet a gallery draws by itself isn't one.
+pub(crate) fn screens() -> impl Iterator<Item = &'static steps::Screen> {
     SCREENS
         .iter()
         .chain(super::codex_screens::SCREENS)
