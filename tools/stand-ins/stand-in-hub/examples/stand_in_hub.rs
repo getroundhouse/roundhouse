@@ -6,7 +6,7 @@
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use clap::Parser;
 use parking_lot::Mutex;
@@ -264,12 +264,27 @@ fn go(paths: &Paths) -> ! {
     std::process::exit(0);
 }
 
+/// Looks again for a moment if it's held, as a hub does, since a client looking whether a hub runs holds it shared
+/// for an instant, as the test does while it waits for this to listen.
+#[expect(clippy::disallowed_methods, reason = "the pace the stand-in looks again at a lock a client is probing")]
+fn take_lock(lock: &std::fs::File) {
+    let deadline = Instant::now() + Duration::from_millis(500);
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return,
+            Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(e) => panic!("couldn't take the hub's lock: {e}"),
+        }
+    }
+}
+
 fn main() {
     let args = Arc::new(Args::parse());
     let paths = Arc::new(protocol::paths::resolve(|name| std::env::var(name).ok()).expect("find the hub's paths"));
     std::fs::create_dir_all(&paths.data_dir).unwrap();
-    let lock = LOCK.get_or_init(|| std::fs::File::create(&paths.lock).unwrap());
-    lock.try_lock().unwrap();
+    take_lock(LOCK.get_or_init(|| std::fs::File::create(&paths.lock).unwrap()));
     let _ = std::fs::remove_file(&paths.socket);
     let listener = UnixListener::bind(&paths.socket).unwrap();
     for stream in listener.incoming() {
