@@ -32,20 +32,19 @@ fn start_worker(dir: &Path, ticket: &WorkerTicket) -> Child {
         .unwrap()
 }
 
-/// Admitted as instance `i` whatever it says, passing over a handshake the worker cut short, as the hub does.
+/// Admitted as instance `i` whatever it says, passing over a connection that ends before it says it, as the hub does.
+/// A worker that gives up on a slow handshake closes a connection the hub may already have accepted.
 async fn admit(
     hub: &HubEndpoint,
 ) -> (client_endpoint::Connection, client_endpoint::SendStream, client_endpoint::RecvStream, String, Admission) {
-    let connection = loop {
-        if let Ok(connection) = hub.accept().await.unwrap().await {
-            break connection;
-        }
-    };
-    let (mut send, mut recv) = connection.accept_bi().await.unwrap();
-    let admission: Admission = read_frame(&mut recv).await.unwrap();
-    write_frame(&mut send, &Outcome::Response(Admitted { instance_id: "i".into() })).await.unwrap();
-    let key = remote_key(&connection);
-    (connection, send, recv, key, admission)
+    loop {
+        let Ok(connection) = hub.accept().await.unwrap().await else { continue };
+        let Ok((mut send, mut recv)) = connection.accept_bi().await else { continue };
+        let Ok(admission) = read_frame::<Admission>(&mut recv).await else { continue };
+        write_frame(&mut send, &Outcome::Response(Admitted { instance_id: "i".into() })).await.unwrap();
+        let key = remote_key(&connection);
+        return (connection, send, recv, key, admission);
+    }
 }
 
 async fn call(
