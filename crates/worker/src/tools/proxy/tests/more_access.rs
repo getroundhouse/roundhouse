@@ -1,6 +1,7 @@
 //! Each scope is made up, so no answer an agent gets may have one.
 
 use http_body_util::{Either, Full};
+use hyper::header::HeaderValue;
 use hyper::{Response, StatusCode};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::ToolScopes;
@@ -17,7 +18,9 @@ const SIGN_IN_AGAIN: &str = "Sign in to it again from Settings › MCP servers."
 const NO_MORE: &str = "Signing in to it again would ask for no more, so the account signed in with may not have it.";
 
 fn reply(status: StatusCode, challenge: Option<&str>, asked: &Heard) -> Reply {
-    let reply = Response::builder().status(status).header("www-authenticate", challenge.unwrap_or("Bearer"));
+    // From bytes, since a header made from a string has to be ASCII, and a server can send any byte.
+    let challenge = HeaderValue::from_bytes(challenge.unwrap_or("Bearer").as_bytes()).unwrap();
+    let reply = Response::builder().status(status).header("www-authenticate", challenge);
     reply.body(Either::Left(Full::new(asked.body.clone()))).unwrap()
 }
 
