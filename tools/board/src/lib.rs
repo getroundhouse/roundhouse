@@ -23,5 +23,8 @@ pub use id::{BadId, Id};
 pub use listed::Listed;
 pub use program::run;
 pub use refusal::{Place, Problem, Refusal};
-pub use render::{RenderError, Rendered, inspect, render, render_in_pieces};
+pub use render::{
+    Changed, READ_WHOLE, RenderError, Rendered, Warning, changed, compare, look, outlined, overview, render,
+    render_in_pieces,
+};
 pub use screens::Screens;
