@@ -1,4 +1,4 @@
-//! A board laid out as its author says, each part of it drawn alone, what `inspect` says of one, and a board drawn
+//! A board laid out as its author says, each part of it drawn alone, what its outline says of one, and a board drawn
 //! whatever its size.
 
 use board::outline::Checked;
@@ -10,7 +10,7 @@ use image::RgbaImage;
 use crate::laid_out::laid_out;
 
 /// A board that shows none of the gallery's screens, checked.
-fn checked(made: fn() -> Board) -> Checked {
+pub(crate) fn checked(made: fn() -> Board) -> Checked {
     Checked::new(made, &Screens::in_folder("no screens")).unwrap()
 }
 
@@ -22,8 +22,8 @@ fn drawn(made: fn() -> Board, only: Option<&str>) -> RgbaImage {
     rendered(made, only).unwrap().image
 }
 
-fn inspected(made: fn() -> Board, only: Option<&str>) -> String {
-    board::inspect(&checked(made), only.map(|id| Id::new(id).unwrap()).as_ref()).unwrap()
+fn outlined(made: fn() -> Board, only: Option<&str>) -> String {
+    board::outlined(&checked(made), only.map(|id| Id::new(id).unwrap()).as_ref()).unwrap()
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn a_board_laid_out_by_its_author_draws_with_nothing_to_warn_of() {
 
     let rendered = rendered(laid_out, None).unwrap();
 
-    assert_eq!(rendered.warnings, [] as [String; 0]);
+    assert_eq!(rendered.warnings, []);
     assert!(rendered.image.width() > 2 * 560, "its two columns are side by side: {}", rendered.image.width());
 }
 
@@ -72,10 +72,10 @@ fn every_kind_of_text() -> Board {
 
 #[test]
 fn every_kind_of_text_draws_on_a_text_and_from_its_box() {
-    let said = inspected(every_kind_of_text, None);
+    let said = outlined(every_kind_of_text, None);
 
     assert_eq!(said.matches("text \"Set in its kind\"").count(), 7, "{said}");
-    assert!(said.ends_with("no warnings\n"), "{said}");
+    assert!(!said.contains("! "), "{said}");
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn a_section_a_question_an_option_and_a_component_are_each_drawn_alone() {
         assert!(image.width() > 0 && image.width() < whole.width(), "{id}: {} wide", image.width());
         assert!(image.height() > 0 && image.height() < whole.height(), "{id}: {} tall", image.height());
     }
-    assert!(matches!(rendered(laid_out, Some("nothing")), Err(RenderError::NoSuchElement(_))));
+    assert!(matches!(rendered(laid_out, Some("nothing")), Err(RenderError::NoSuchElement { .. })));
 }
 
 fn laid_out_badly() -> Board {
@@ -106,17 +106,37 @@ fn laid_out_badly() -> Board {
 }
 
 #[test]
-fn inspect_gives_each_elements_box_and_what_looks_wrong() {
-    let said = inspected(laid_out_badly, None);
+fn the_outline_gives_each_elements_box_and_sets_what_looks_wrong_under_it() {
+    let said = outlined(laid_out_badly, None);
 
-    assert!(said.contains("stack #target  32, "), "{said}");
-    assert!(
-        said.contains("note on target \"Pinned past what's beside it.\": its line crosses stack #between"),
+    let lines: Vec<&str> = said.lines().collect();
+    assert!(lines[0].starts_with("board \"T\"  0, 0, "), "{said}");
+    let after = |start: &str| {
+        let at = lines.iter().position(|line| line.trim_start().starts_with(start)).unwrap_or_else(|| panic!("{said}"));
+        (lines[at], lines[at + 1])
+    };
+    // Each line is indented two spaces more than what holds it, and a warning two more than what it's about.
+    assert!(after("stack #target").0.starts_with("      stack #target  32, "), "{said}");
+    assert_eq!(
+        after("note on target").1,
+        "    ! has a line that crosses stack #between. Write the note beside what it's pinned to",
         "{said}"
     );
-    assert!(said.contains("text #tall \"Words that won't fit a box this small\": its words don't fit"), "{said}");
-    let alone = inspected(laid_out_badly, Some("row"));
-    assert!(alone.contains("stack #between") && !alone.contains("#tall"), "{alone}");
+    assert!(after("text #tall").1.starts_with("        ! has words that don't fit its box, and run "), "{said}");
+    let alone = outlined(laid_out_badly, Some("row"));
+    assert!(alone.starts_with("across #row  32, ") && !alone.contains("#tall"), "{alone}");
+    assert!(alone.contains("\n  stack #between  80, "), "{alone}");
+}
+
+#[test]
+fn a_drawing_warns_of_what_looks_wrong_in_what_it_shows() {
+    let whole: Vec<String> = rendered(laid_out_badly, None).unwrap().warnings.iter().map(ToString::to_string).collect();
+    let row = rendered(laid_out_badly, Some("row")).unwrap().warnings;
+
+    assert!(
+        whole.iter().any(|warning| warning.starts_with("text #tall \"Words that won't fit a box this small\" has"))
+    );
+    assert_eq!(row, []);
 }
 
 fn wider_than_a_piece() -> Board {
