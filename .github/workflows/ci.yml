@@ -324,8 +324,23 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           echo CARGO_INCREMENTAL=1 >> "$GITHUB_ENV"
       - run: git config --global user.name ci && git config --global user.email ci@example.com
-      # The same two commands as tools/ci/warm-mac-image.sh builds with, so the image has built what they need.
+      # The same commands as tools/ci/warm-mac-image.sh builds with, so the image has built what they need.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The stand-ins the tests run, which the tests would otherwise build as the run starts, with the first tests
+      # waiting on them.
+      - if: ${{ !cancelled() }}
+        run: cargo build --workspace --examples --locked
+      # The tests' files on a RAM disk, in /tmp and TMPDIR. A hub forces some writes to disk, which on a Mac waits for
+      # the drive itself, and with many tests' hubs at once that made a test of GitHub accounts take 2 s, not 0.4 s.
+      - if: ${{ !cancelled() }}
+        run: |
+          disk=$(hdiutil attach -nomount ram://$((8 * 1024 * 1024 * 2)) | awk '{print $1}')
+          diskutil erasevolume APFS Tests "$disk"
+          volume=$(diskutil info /Volumes/Tests | awk '/Device Identifier/ {print $3}')
+          sudo diskutil unmount "$volume"
+          sudo mount_apfs "/dev/$volume" /private/tmp
+          sudo chmod 1777 /private/tmp
+          echo TMPDIR=/tmp/ >> "$GITHUB_ENV"
       # The gallery's images match the Mac that approved them, pixel for pixel, and a VM draws one line of text
       # differently.
       - if: ${{ !cancelled() }}

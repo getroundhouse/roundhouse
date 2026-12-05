@@ -15,7 +15,7 @@ mod whole_environment;
 mod workspace_build;
 
 pub use bundle::install_bundle;
-pub use example::Example;
+pub use example::{Example, stand_ins};
 pub use files_under::files_under;
 pub use git::{git, git_environment, git_in};
 pub use kept::kept;
@@ -28,4 +28,4 @@ pub use shipped::Shipped;
 pub use test_process::TestProcess;
 pub use tmp_dir::tmp_dir;
 pub use whole_environment::WholeEnvironment;
-pub use workspace_build::{once_per_run, the_examples, workspace_build};
+pub use workspace_build::{once_per_run, workspace_build};

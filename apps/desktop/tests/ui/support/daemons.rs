@@ -1,15 +1,10 @@
-use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::path::Path;
 
 use process::testing::WholeEnvironment;
 
 /// They live in other packages, so `cargo test -p desktop` wouldn't otherwise rebuild them.
-pub(crate) fn binaries() -> &'static PathBuf {
-    static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| {
-        let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
-        process::testing::the_examples(tmp, "ui-binaries", &["daemon_for_tests", "fake_claude", "stand_in_hub"])
-    })
+pub(crate) fn binaries() -> &'static Path {
+    process::testing::stand_ins()
 }
 
 /// The hub's environment, with its own home, so a real settings file or `gh` login can't change what these tests

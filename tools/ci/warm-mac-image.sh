@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Warms the macOS image that CI's self-hosted Mac runners start from. It installs the Rust, Zig and nextest
-# this commit pins, and builds the tests and Clippy's checks in WORKDIR. A job's checkout then rewrites only the files
-# its commit changed, so cargo rebuilds only the crates those touch, and a commit that changes no Rust builds nothing.
-# That needs actions/checkout's `clean: false`, since its default cleans target/ away.
+# this commit pins, and builds the tests, the programs they run and Clippy's checks in WORKDIR. A job's checkout then
+# rewrites only the files its commit changed, so cargo rebuilds only the crates those touch, and a commit that changes
+# no Rust builds nothing. That needs actions/checkout's `clean: false`, since its default cleans target/ away.
 #
 #   tools/ci/warm-mac-image.sh WORKDIR
 #
@@ -84,4 +84,5 @@ fi
 export CI=true CARGO_INCREMENTAL=1
 cd "$dir"
 cargo nextest run --profile mac --workspace --locked --no-run
+cargo build --workspace --examples --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
