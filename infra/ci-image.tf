@@ -11,6 +11,10 @@ data "aws_caller_identity" "current" {}
 locals {
   ci_image_environment = "ci-image"
 
+  # GitHub's token names the repository by the organization's ID and its own beside their names, since the repository
+  # has GitHub's immutable subject claims on.
+  github_subject = "repo:getroundhouse@354209264/${local.repository}@1448570175"
+
   # Each kind of thing a build makes or uses. An image and a snapshot have no account in their ARNs.
   ec2_owned    = "arn:aws:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}"
   ec2_images   = "arn:aws:ec2:${data.aws_region.current.region}::image/*"
@@ -40,7 +44,7 @@ data "aws_iam_policy_document" "ci_image_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:getroundhouse/${local.repository}:environment:${local.ci_image_environment}"]
+      values   = ["${local.github_subject}:environment:${local.ci_image_environment}"]
     }
   }
 }
