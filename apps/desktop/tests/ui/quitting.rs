@@ -182,6 +182,55 @@ fn quitting_waits_for_a_prompt_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     assert_eq!(last_prompt_text(&asked).as_deref(), Some("say:look"));
 }
 
+/// Something the app keeps on this device, saved only once the returned flag is set, after longer than GPUI gives
+/// quitting and well within the app's own wait.
+fn hold_a_save(ui: &mut Ui<'_>) -> Arc<AtomicBool> {
+    let (saving, saved) = flume::bounded::<()>(0);
+    ui.cx.update(|cx| desktop::quitting_waits_for(move |_| Some(saved.clone()), cx));
+    let released = Arc::new(AtomicBool::new(false));
+    let flag = released.clone();
+    std::thread::spawn(move || {
+        waiting::thread::for_what_mustnt_happen(Duration::from_millis(500));
+        flag.store(true, Ordering::SeqCst);
+        drop(saving);
+    });
+    released
+}
+
+/// What the app keeps on this computer, such as which workspace was open and where the window is, so a change made just
+/// before quitting isn't lost. From the menu, and by closing the window, which goes at once with nothing to lose, and
+/// the app quits once it's saved.
+#[spec_link::spec(
+    "menus.md",
+    "whatever-quits-first-waits-up-to-two-seconds-for-what-s-on-its-way-to-the-hub-or-being-saved-then-asks-if-quitting-would-still-lose-something"
+)]
+#[gpui_kit::test]
+fn quitting_waits_for_what_the_app_saves_on_this_device(
+    from_the_menu: &mut TestAppContext,
+    closing: &mut TestAppContext,
+) {
+    let (_fake, mut ui, _) = open_with_a_repo(from_the_menu);
+    let released = hold_a_save(&mut ui);
+
+    quit_from_the_menu(&mut ui);
+
+    ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
+    assert!(released.load(Ordering::SeqCst), "it quit from the menu before the save was done");
+
+    let (_fake, mut ui, _) = open_with_a_repo(closing);
+    let released = hold_a_save(&mut ui);
+
+    assert!(VisualTestContext::from_window(ui.handle, ui.cx).simulate_close(), "with nothing to lose, it closes");
+    // As the system closes it once it says it may.
+    ui.handle.update(ui.cx, |_, window, _| window.remove_window()).unwrap();
+
+    waiting::thread::until(crate::support::TIMEOUT, "quitting", || {
+        ui.cx.run_until_parked();
+        ui.quits() == 1
+    });
+    assert!(released.load(Ordering::SeqCst), "it quit as its window closed before the save was done");
+}
+
 #[gpui_kit::test]
 fn quitting_waits_for_a_call_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     let (_fake, mut ui, held) = open_with_a_repo(cx);

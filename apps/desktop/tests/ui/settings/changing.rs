@@ -131,7 +131,7 @@ fn a_setting_changed_just_before_quitting_is_saved(cx: &mut TestAppContext) {
 
     // Straight after, with nothing let run in between.
     ui.cx.update_window(ui.handle, |_, window, cx| support::click(window, id, cx)).unwrap();
-    ui.cx.update(gpui_kit::App::shutdown);
+    ui.quit();
 
     let saved = std::fs::read_to_string(hub.settings_file()).unwrap();
     assert!(saved.contains(r#""always_expand_thinking": true"#), "{saved}");

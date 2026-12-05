@@ -67,13 +67,13 @@ fn a_window_opened_for_a_picture_opens_in_its_usual_place_wherever_it_was_left(c
 #[gpui_kit::test]
 fn where_the_window_is_as_the_app_quits_is_saved(cx: &mut TestAppContext) {
     let fake = hub();
-    let ui = Ui::open_on(cx, &fake);
+    let mut ui = Ui::open_on(cx, &fake);
     let display = ui.cx.update(|cx| cx.primary_display().unwrap().uuid().unwrap().to_string());
 
     // Straight after, before the window has held still for long enough to be saved by itself.
     ui.cx.simulate_window_resize(ui.handle, FILLING);
     let at = ui.cx.update_window(ui.handle, |_, window, _| window.bounds().origin).unwrap();
-    ui.cx.update(gpui_kit::App::shutdown);
+    ui.quit();
 
     let saved = saved(&fake).unwrap();
     assert_eq!(saved["display"], display);

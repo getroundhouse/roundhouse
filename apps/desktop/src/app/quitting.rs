@@ -91,9 +91,9 @@ impl AppView {
         false
     }
 
-    /// Waits for the drafts and commands on their way to the hub, then gives `then` what's unsent. It waits at most
-    /// [`Timers::keeping`], and not at all with nothing on its way. One waits at a time, so pressing Quit or Restart to
-    /// update again meanwhile changes nothing.
+    /// Waits for the drafts and commands on their way to the hub, and for what the app keeps on this device to be saved,
+    /// then gives `then` what's unsent. It waits at most [`Timers::keeping`], and not at all with nothing on its way.
+    /// One waits at a time, so pressing Quit or Restart to update again meanwhile changes nothing.
     pub(super) fn once_kept(
         &mut self,
         cx: &mut Context<Self>,
@@ -106,6 +106,7 @@ impl AppView {
         let pending: Vec<_> = cx.try_global::<Started>().map_or_else(Vec::new, |started| {
             started.0.values().map(|(commands, drafts)| (drafts.flushed(), commands.finished())).collect()
         });
+        let saved = crate::saving::all_saved(cx);
         let wait = Timers::of(cx).keeping;
         cx.spawn(async move |this, cx| {
             // On one of the executor's threads rather than racing a timer, since a test's timers only move when the
@@ -116,6 +117,7 @@ impl AppView {
                     let _ = flushed.recv_deadline(by);
                     let _ = finished.recv_deadline(by);
                 }
+                crate::saving::wait_until_saved(saved, by);
             })
             .await;
             let _ = this.update(cx, |t, cx| {
