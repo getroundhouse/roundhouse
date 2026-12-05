@@ -100,7 +100,7 @@ fn a_rule_no_test_names_says_so() {
 fn a_feature_s_file_is_drawn_after_its_area_s_and_reached_from_the_header() {
     let mut index = index("# Menus\n\n- **A rule.** Its detail.\n");
     let feature = area("menus/tray.md", "The menu bar's item", "# The tray\n\n- **A rule of the tray.**\n").unwrap();
-    index.areas[0].features.push(feature);
+    index.areas[0].parts.push(feature);
 
     let page = draw(&index).into_string();
 

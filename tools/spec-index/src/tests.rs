@@ -245,11 +245,11 @@ fn no_two_rules_in_a_file_of_the_spec_start_with_the_same_words() {
     assert!(shared.is_empty(), "reword one of each, since a test names a rule by these words: {shared:?}");
 }
 
-/// A spec with one area, `chats.md`, whose file lists a feature, and names a file that isn't one.
-fn spec_with_a_feature() -> tempfile::TempDir {
+/// A spec with one area, `chats.md`, whose file lists a part, which lists one too, and names a file that isn't one.
+fn spec_with_parts() -> tempfile::TempDir {
     let spec = tempfile::tempdir().unwrap();
     let write = |file: &str, text: &str| std::fs::write(spec.path().join(file), text).unwrap();
-    std::fs::create_dir(spec.path().join("chats")).unwrap();
+    std::fs::create_dir_all(spec.path().join("chats/tool-calls")).unwrap();
     write("README.md", "| File | Covers |\n|---|---|\n| `chats.md` | Chats |\n");
     write(
         "chats.md",
@@ -258,38 +258,56 @@ fn spec_with_a_feature() -> tempfile::TempDir {
     );
     write(
         "chats/tool-calls.md",
-        "# Tool calls\n\n- **A failure is never hidden.** *Unconfirmed.*\n\n  ![A failure](../screens/failure.png)\n",
+        "# Tool calls\n\n- **A failure is never hidden.** *Unconfirmed.*\n\n  ![A failure](../screens/failure.png)\n\n\
+         | File | Covers |\n|---|---|\n| `chats/tool-calls/commands.md` | Commands |\n",
     );
+    write("chats/tool-calls/commands.md", "# Commands\n\n![A command](../../screens/command.png)\n");
     spec
 }
 
 #[test]
-fn an_area_s_file_lists_its_features_files_which_are_read_after_it() {
-    let spec = spec_with_a_feature();
+fn a_file_lists_its_parts_files_which_are_read_after_it_however_deep() {
+    let spec = spec_with_parts();
 
     let index = read(spec.path()).unwrap();
 
     let files: Vec<_> = index.files().map(|file| (file.file.as_str(), file.title.as_str())).collect();
-    assert_eq!(files, [("chats.md", "Chats"), ("chats/tool-calls.md", "Tool calls")]);
-    assert_eq!(index.areas[0].features[0].covers, "What the agent did");
+    let read =
+        [("chats.md", "Chats"), ("chats/tool-calls.md", "Tool calls"), ("chats/tool-calls/commands.md", "Commands")];
+    assert_eq!(files, read);
+    assert_eq!(index.areas[0].parts[0].covers, "What the agent did");
 }
 
-/// What holds the spec to having no rule marked *Unconfirmed* reads it with `files`, so it has to see a feature's.
+/// A file has one place to be listed, so that where it is says what it's a part of.
 #[test]
-fn a_rule_in_a_feature_s_file_is_read_with_its_mark_and_its_screen_from_the_spec() {
-    let spec = spec_with_a_feature();
+fn a_part_listed_by_a_file_above_the_one_its_folder_is_named_for_is_refused() {
+    let spec = spec_with_parts();
+    let chats = "# Chats\n\n| File | Covers |\n|---|---|\n| `chats/tool-calls.md` | What the agent did |\n\
+                 | `chats/tool-calls/commands.md` | Commands |\n";
+    std::fs::write(spec.path().join("chats.md"), chats).unwrap();
+    std::fs::write(spec.path().join("chats/tool-calls.md"), "# Tool calls\n").unwrap();
+
+    let error = read(spec.path()).err().expect("refused");
+
+    assert!(error.to_string().contains("\"chats/tool-calls/commands.md\""), "{error}");
+}
+
+/// What holds the spec to having no rule marked *Unconfirmed* reads it with `files`, so it has to see a part's.
+#[test]
+fn a_rule_in_a_part_s_file_is_read_with_its_mark_and_its_screen_from_the_spec() {
+    let spec = spec_with_parts();
 
     let index = read(spec.path()).unwrap();
 
     let marks: Vec<_> = index.files().map(|file| file.blocks().map(|block| block.unconfirmed).sum::<usize>()).collect();
-    assert_eq!(marks, [0, 1]);
+    assert_eq!(marks, [0, 1, 0]);
     let screens: Vec<_> = index.files().flat_map(super::Area::screens).map(|screen| screen.image.as_str()).collect();
-    assert_eq!(screens, ["screens/failure.png"]);
+    assert_eq!(screens, ["screens/failure.png", "screens/command.png"]);
 }
 
 #[test]
 fn a_file_nothing_lists_is_refused_so_none_goes_unread() {
-    let spec = spec_with_a_feature();
+    let spec = spec_with_parts();
     std::fs::write(spec.path().join("chats/thinking.md"), "# Thinking\n").unwrap();
 
     let error = read(spec.path()).err().expect("refused");

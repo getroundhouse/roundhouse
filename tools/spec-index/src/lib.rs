@@ -1,4 +1,4 @@
-//! The spec, read as its areas, their features, sections and rules, and the screens beside each rule. The spec's page
+//! The spec, read as its areas, their parts, sections and rules, and the screens beside each rule. The spec's page
 //! shows it, and writes it beside the page as JSON, so another viewer can be drawn from it too. A test names the rule
 //! it holds by the rule's slug, which `spec-link` checks against it.
 

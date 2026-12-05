@@ -8,13 +8,7 @@ impl Index {
     pub fn link(&mut self, found: Vec<Found>) -> Result<()> {
         let mut unknown = Vec::new();
         for Found { file, rule, test } in found {
-            let named = self.areas.iter_mut().find_map(|area| {
-                if area.file == file {
-                    Some(area)
-                } else {
-                    area.features.iter_mut().find(|feature| feature.file == file)
-                }
-            });
+            let named = self.file_mut(&file);
             let blocks = named.into_iter().flat_map(|file| &mut file.sections).flat_map(|section| &mut section.blocks);
             match blocks.into_iter().find(|block| block.slug.as_deref() == Some(rule.as_str())) {
                 Some(block) => block.tests.push(test),
@@ -51,16 +45,18 @@ mod tests {
     }
 
     #[test]
-    fn a_test_goes_under_a_rule_in_a_feature_s_file() {
+    fn a_test_goes_under_a_rule_in_the_file_of_a_part_however_deep() {
         let mut chats = area("chats.md", "Chats", "# Chats\n").unwrap();
         let text = "# Tool calls\n\n- **A call is one line,** whatever the tool.\n";
-        chats.features.push(area("chats/tool-calls.md", "What the agent did", text).unwrap());
+        let mut calls = area("chats/tool-calls.md", "What the agent did", "# Tool calls\n").unwrap();
+        calls.parts.push(area("chats/tool-calls/commands.md", "Commands", text).unwrap());
+        chats.parts.push(calls);
         let mut index = Index { areas: vec![chats] };
-        let named = Found { file: "chats/tool-calls.md".into(), ..found("a-call-is-one-line") };
+        let named = Found { file: "chats/tool-calls/commands.md".into(), ..found("a-call-is-one-line") };
 
         index.link(vec![named]).unwrap();
 
-        assert_eq!(index.areas[0].features[0].sections[0].blocks[0].tests.len(), 1);
+        assert_eq!(index.areas[0].parts[0].parts[0].sections[0].blocks[0].tests.len(), 1);
     }
 
     #[test]

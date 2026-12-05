@@ -87,8 +87,8 @@ impl Screens {
         text.contains(&self.shown_as(name, spec))
     }
 
-    /// How `spec`, a file of `docs/spec/`, points to the screen's image from its own folder. A feature's file is in its
-    /// area's folder, such as `chats/tool-calls.md`, so it's a folder below where the screens are.
+    /// How `spec`, a file of `docs/spec/`, points to the screen's image from its own folder. The file of an area's part
+    /// is in the area's folder, such as `chats/tool-calls.md`, so it's a folder below where the screens are.
     fn shown_as(&self, name: &str, spec: &str) -> String {
         let up = "../".repeat(spec.matches('/').count());
         let folder = self.folder.map_or_else(String::new, |folder| format!("{folder}/"));
@@ -157,6 +157,7 @@ mod tests {
         assert_eq!(DESKTOP.shown_as("chat", "chats.md"), "](screens/chat.png)");
         assert_eq!(DESKTOP.shown_as("tool-failures", "chats/tool-calls.md"), "](../screens/tool-failures.png)");
         assert_eq!(PHONE.shown_as("chat", "mobile/chat.md"), "](../screens/phone/chat.png)");
+        assert_eq!(DESKTOP.shown_as("tool-web", "chats/tool-calls/web-calls.md"), "](../../screens/tool-web.png)");
     }
 
     #[test]

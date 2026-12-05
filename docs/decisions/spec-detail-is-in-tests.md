@@ -13,7 +13,7 @@ Who decided a sentence doesn't change where it goes. A rule an agent writes wait
 fn a_command_with_no_description_says_it_runs_something() {
 ```
 
-The owner confirms each choice in its PR. `cargo run -p spec-page` lists each rule's tests under it, marking the unconfirmed ones, so one merged unconfirmed is confirmed with its feature. A file that runs long is split where a part could be approved or dropped by itself, into files in a folder named for its area, and only then cut. This holds for every area of the spec at once.
+The owner confirms each choice in its PR. `cargo run -p spec-page` lists each rule's tests under it, marking the unconfirmed ones, so one merged unconfirmed is confirmed with its feature. A file that runs long is split where a part could be approved or dropped by itself, into files in a folder named for it, and only then cut. This holds for every area of the spec at once.
 
 By 2026-12-04 the spec had about 121,000 words and 1,150 *Unconfirmed* marks, too long to read or confirm. Most of it was detail that tests already held.
 
