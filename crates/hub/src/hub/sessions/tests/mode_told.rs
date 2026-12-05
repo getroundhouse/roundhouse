@@ -54,6 +54,7 @@ async fn the_run_is_told_as_the_mode_is_turned_on_or_off_if_it_says_lines() {
     assert_eq!(told_as(&asked, &id, &[on, off]).await, [on, off], "moving it says nothing");
 
     hub.session_conversation_start(id.clone(), device("d2")).await.unwrap();
+    assert_eq!(told_as(&asked, &id, &[on, off, on]).await, [on, off, on]);
     hub.session_prompt(id.clone(), None, Prompt::new("never mind"), None).await.unwrap();
     assert_eq!(told_as(&asked, &id, &[on, off, on, off]).await, [on, off, on, off], "typing turns it off");
 }
