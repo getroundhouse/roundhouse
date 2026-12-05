@@ -15,7 +15,6 @@ The adapter only makes, starts, stops and destroys sandboxes. Each sandbox's wor
 
 How a sandbox gets what a workspace needs, until #2198 settles it for every provider:
 - **A stock image,** `ubuntu:24.04`, set up once it has booted by a script the adapter carries, within ten minutes. It installs `git` and `curl`, makes the user the worker runs as, and installs the agents' command lines. Neither the image nor the script can be changed with a flag, since the script, the user and the paths the adapter runs the worker at all assume them. *Unconfirmed.*
-- **16 CPUs and 10 GiB of memory,** whatever the repository, since the hub names no size, as the owner chose on #3217. Sandboxes share the host's cores, so CPUs cost little, but each holds its memory, about twice what it's given, as #3216 found.
 - **The worker** is the one the hub gives at `start`, as the provider protocol has it, written into the sandbox and kept while its checksum matches.
 - **No credentials** go into a sandbox, since the hub hands them to the worker at each launch.
 
