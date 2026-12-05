@@ -1,0 +1,18 @@
+# How a board's file is formatted: `rustfmt --config-path design/boards/format.toml design/boards/AREA/NAME.rs`.
+#
+# A board's sentences are strings, which rustfmt never breaks, and many are longer than the 120 columns the rest of the
+# repo keeps to. With that limit, rustfmt takes minutes on a board. So a line here is as wide as a sentence needs, and
+# each thing rustfmt lays out is still held to 120 columns: a call's arguments, a chain, an array. That's 120 columns
+# of the call or the chain, not of the line, so a line also runs as far past 120 as it's indented.
+#
+# It's found by this name, not as `rustfmt.toml`, which would format the crate's other files this way too.
+edition = "2024"
+max_width = 10000
+fn_call_width = 120
+attr_fn_like_width = 120
+struct_lit_width = 120
+struct_variant_width = 120
+array_width = 120
+chain_width = 120
+single_line_if_else_max_width = 120
+single_line_let_else_max_width = 120
