@@ -35,9 +35,10 @@ locals {
   }
 }
 
-# Only main's runs can enter either one, so a workflow a pull request changes can't read their secrets.
+# Only main's runs can enter any of them, so a workflow a pull request changes can't read their secrets, or take the
+# role ci-image.tf gives the last.
 resource "github_repository_environment" "main_only" {
-  for_each = toset(["release", "github-pages"])
+  for_each = toset(["release", "github-pages", local.ci_image_environment])
 
   repository  = local.repository
   environment = each.key
