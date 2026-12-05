@@ -1,6 +1,7 @@
-# Labels actionlint doesn't know: standard ones newer than its list.
+# Labels actionlint doesn't know: standard ones newer than its list, and the self-hosted Mac's.
 self-hosted-runner:
   labels:
     - ubuntu-26.04-arm
     - windows-11-vs2026-arm
     - xcode-27
+    - homelab-macos
