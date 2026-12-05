@@ -16,5 +16,5 @@ path = "junit.xml"
 
 [profile.mac]
 inherits = "ci"
-# Two per core on the self-hosted Mac's VMs of 12.
-test-threads = 24
+# Fewer than two per core on the self-hosted Mac's VMs of 12. At 24, 10 to 18 tests a run took over 10 s.
+test-threads = 16
