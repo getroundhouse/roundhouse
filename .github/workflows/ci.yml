@@ -1,4 +1,4 @@
-# docs/standards/merging.md's full checks, on Linux, for every PR and the queue.
+# docs/standards/merging.md's full checks, on Linux, and what only a Mac catches, for every PR and the queue.
 name: CI
 
 on:
@@ -23,6 +23,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # tools/ci/warm-mac-image.sh reads it from here.
   # renovate: datasource=crate depName=cargo-nextest
   NEXTEST_VERSION: 0.9.152
   # GPUI's packages, then ALSA for `cpal`, lld, which .cargo/config.toml links with on ARM64, and nasm for libvpx.
@@ -210,7 +211,7 @@ jobs:
           path: .zig-cache
           key: ${{ steps.zig.outputs.cache-primary-key }}
 
-  # release.yml and macos.yml can't block a merge, so their scripts' tests run here.
+  # release.yml can't block a merge, so its scripts' tests run here, with tools/ci's.
   publish:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -301,8 +302,40 @@ jobs:
           LINUX_PACKAGES: nasm
       - run: cargo test --locked -p video -p libvpx-build
 
+  # What only a Mac catches: compiling and linting the Mac's code, and the tests near code that compiles differently
+  # on a Mac, which tools/ci/mac_tests.py picks. `test` runs the rest. A fresh VM on the self-hosted Mac, started from
+  # an image that tools/ci/warm-mac-image.sh built main in.
+  macos:
+    needs: changes
+    if: needs.changes.outputs.run == 'true' && github.event_name != 'push'
+    runs-on: homelab-macos
+    timeout-minutes: 60
+    steps:
+      # Over the image's checkout, so only the files this commit changed are new to cargo. The default would clean
+      # target/ away.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
+      # The toolchain the image holds, and the environment it was built in, as tools/ci/warm-mac-image.sh says.
+      - run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo CARGO_INCREMENTAL=1 >> "$GITHUB_ENV"
+      - run: git config --global user.name ci && git config --global user.email ci@example.com
+      # The same two commands as tools/ci/warm-mac-image.sh builds with, so the image has built what they need.
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The gallery's images match the Mac that approved them, pixel for pixel, and a VM draws one line of text
+      # differently.
+      - if: ${{ !cancelled() }}
+        run: >-
+          cargo nextest run --profile mac --workspace --locked
+          -E "($(python3 tools/ci/mac_tests.py)) & not test(/^gallery::/)"
+      # Fails the job for each hub or worker the tests left running.
+      - if: ${{ !cancelled() }}
+        run: .github/hubs-left-running.sh
+
   checks:
-    needs: [changes, lint, test, publish, guide, kit, steps, x86]
+    needs: [changes, lint, test, publish, guide, kit, steps, x86, macos]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -312,7 +345,7 @@ jobs:
       - id: passed
         if: >-
           github.event_name == 'pull_request' && needs.lint.result == 'success' && needs.test.result == 'success' &&
-          needs.publish.result == 'success' && needs.x86.result == 'success'
+          needs.publish.result == 'success' && needs.x86.result == 'success' && needs.macos.result == 'success'
         run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/passed"
       # Losing it only costs the queue a recheck.
       - if: steps.passed.outcome == 'success'

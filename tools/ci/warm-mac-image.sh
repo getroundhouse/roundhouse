@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Warms the macOS image that the Mac workflow's self-hosted runners start from. It installs the Rust, Zig and nextest
+# Warms the macOS image that CI's self-hosted Mac runners start from. It installs the Rust, Zig and nextest
 # this commit pins, and builds the tests and Clippy's checks in WORKDIR. A job's checkout then rewrites only the files
 # its commit changed, so cargo rebuilds only the crates those touch, and a commit that changes no Rust builds nothing.
 # That needs actions/checkout's `clean: false`, since its default cleans target/ away.
@@ -41,7 +41,7 @@ pinned() {
   echo "$value"
 }
 zig_version="$(pinned version .github/actions/zig/action.yml)"
-nextest_version="$(pinned NEXTEST_VERSION .github/workflows/macos.yml)"
+nextest_version="$(pinned NEXTEST_VERSION .github/workflows/ci.yml)"
 
 # The job puts these first on its PATH too, in this order.
 mkdir -p "$HOME/.cargo/bin" "$HOME/.local/bin"
@@ -77,9 +77,10 @@ if ! grep -q "^cargo-nextest $nextest_version " <<<"$(cargo nextest --version 2>
   curl -fsSL "https://get.nexte.st/$nextest_version/mac" | tar -xzf - -C "$HOME/.cargo/bin"
 fi
 
-# What macos.yml's job builds, with its own commands and environment, since a build with any other options leaves what
-# the job builds unbuilt. GitHub's runner sets CI, which turns cargo's incremental compilation off, and the job turns it
-# back on: a small change rebuilds in half the time with it, and its cache can't grow, since every VM starts from here.
+# What ci.yml's macos job builds, with its own commands and environment, since a build with any other options leaves
+# what the job builds unbuilt. GitHub's runner sets CI, which turns cargo's incremental compilation off, and the job
+# turns it back on: a small change rebuilds in half the time with it, and its cache can't grow, since every VM starts
+# from here.
 export CI=true CARGO_INCREMENTAL=1
 cd "$dir"
 cargo nextest run --profile mac --workspace --locked --no-run
