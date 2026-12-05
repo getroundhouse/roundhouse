@@ -1,13 +1,10 @@
 //! The board's own parts, each a function named for what it is.
 
-use std::panic::Location;
-use std::path::Path;
-
 use design::Status;
 
 use super::part::{Part, What, here, id_of};
 use crate::id::Id;
-use crate::model::{Arrange, Decided, Picture, Said, Sizing};
+use crate::model::{Arrange, Decided, Said, Sizing};
 use crate::refusal::{Place, Problem, Refusal};
 
 /// A board, which its file's function returns: `board("Workspace row").of([…])`. It holds a `says` first, then
@@ -57,22 +54,12 @@ pub fn part(title: impl Into<String>) -> Part {
     Part::new(What::Group { id: None, title: title.into(), children: Vec::new(), sizing: Sizing::default() })
 }
 
-/// A picture of how it is now, found from the board's file, set at its true size, half its width in pixels.
+/// How a part is now: the gallery's approved picture of one of the app's screens, by the screen's name, such as
+/// `screen("request-failed")`, or `screen("phone/chat")` for the iPhone's. It's set at its true size, all of it unless
+/// `.cut(…)` says which part, with a caption that says it's the gallery's.
 #[track_caller]
-pub fn picture(src: &str) -> Part {
-    let file = Location::caller().file();
-    let path = Path::new(file).parent().unwrap_or(Path::new(".")).join(src);
-    let mut drawn = Part::new(What::Picture { id: None, picture: None });
-    match image::image_dimensions(&path) {
-        Ok((width, height)) => {
-            drawn.what = What::Picture {
-                id: None,
-                picture: Some(Picture { id: None, named: src.to_string(), path, width, height }),
-            };
-        }
-        Err(error) => drawn.refuse(Problem::NoPicture { src: src.to_string(), why: error.to_string() }),
-    }
-    drawn
+pub fn screen(name: impl Into<String>) -> Part {
+    Part::new(What::Screen { id: None, name: name.into(), cut: None })
 }
 
 /// An open question, which holds a `says`, what the options are judged against, two to four options and one

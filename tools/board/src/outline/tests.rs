@@ -3,12 +3,17 @@ use crate::model::{Length, Node, Part as Built};
 use crate::outline::Part;
 use crate::prelude::{
     Board, ChipKind, ChipSize, Color, KeyKind, RowSize, Space, Type, across, board, cost, decided, frame, holder, look,
-    note, option, question, recommend, reuse, says, section, stack, text,
+    note, option, question, recommend, reuse, says, screen, section, stack, text,
 };
-use crate::refusal::Refusal;
+use crate::refusal::{Problem, Refusal};
+use crate::screens::Screens;
+
+fn no_screens() -> Screens {
+    Screens::in_folder("no screens")
+}
 
 fn refused(board: Board) -> Vec<Refusal> {
-    board.built().unwrap_err()
+    board.built(&no_screens()).unwrap_err()
 }
 
 fn question_of_two() -> Part {
@@ -37,7 +42,7 @@ fn a_board_is_put_together_from_its_parts() {
         decided("2026-11-28", "Names only.").name("What search finds"),
     ]);
 
-    let built = board.built().unwrap();
+    let built = board.built(&no_screens()).unwrap();
 
     assert_eq!(
         (built.title.as_str(), built.says.as_ref().map(|says| says.words.as_str())),
@@ -78,7 +83,7 @@ fn what_a_part_cant_hold_or_take_is_refused_where_its_written() {
             (
                 1,
                 9,
-                "`option(…)` can't be in `section(…)`, which holds `says`, `part`, `picture`, `stack`, `across`, \
+                "`option(…)` can't be in `section(…)`, which holds `says`, `part`, `screen`, `stack`, `across`, \
                     `grid`, `panel`, `text`, `icon`, `shape`, `mark`, `frame`, `holder`, `words`, `note`"
                     .to_string()
             ),
@@ -121,13 +126,13 @@ fn what_the_check_finds_is_placed_where_its_part_was_written() {
 
 #[test]
 fn a_width_is_a_token_or_a_whole_number_of_points() {
-    let board = board("S").of([section("S").of([stack().width(Length::Sidebar).height(44)])]);
+    let board = board("S").of([section("S").of([stack().width(Length::Fill).height(44)])]);
 
-    let built = board.built().unwrap();
+    let built = board.built(&no_screens()).unwrap();
 
     let Built::Section(section) = &built.parts[0] else { unreachable!() };
     let [Node::Box(boxed)] = section.content.as_slice() else { unreachable!() };
-    assert_eq!(boxed.sizing.width, Some(Length::Sidebar));
+    assert_eq!(boxed.sizing.width, Some(Length::Fill));
     assert_eq!(boxed.sizing.height.and_then(Length::points).map(f32::from), Some(44.));
     assert_eq!(boxed.id, None::<Id>);
 }
@@ -139,7 +144,7 @@ fn a_reused_part_has_its_own_ids_each_time_its_used() {
         note("york.row", "The second."),
     ]);
 
-    let built = board.built().unwrap();
+    let built = board.built(&no_screens()).unwrap();
 
     let Built::Section(section) = &built.parts[0] else { unreachable!() };
     let ids: Vec<String> = section.content.iter().map(|node| node.id().unwrap().to_string()).collect();
@@ -154,4 +159,37 @@ fn a_part_used_twice_without_reuse_is_refused_for_its_ids() {
 
     let said = found[0].problem.to_string();
     assert!(said.contains("reuse(\"…\", …)"), "{said}");
+}
+
+#[test]
+fn a_screen_is_one_the_gallery_has_by_name_whether_or_not_its_image_is_fetched() {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir(folder.path().join("phone")).unwrap();
+    for file in ["request-failed.png", "retrying.png", "phone/chat.png"] {
+        // What Git LFS leaves where a checkout hasn't fetched an image.
+        std::fs::write(folder.path().join(file), "version https://git-lfs.github.com/spec/v1\n").unwrap();
+    }
+    let line = line!() + 2;
+    let board = board("Search").of([section("Now").of([
+        screen("request-failed").id("now"),
+        screen("phone/chat").cut(0, 62, 402, 200),
+        screen("reqest-failed"),
+        screen("chat"),
+        screen("retrying").cut(0, 0, 0, 40),
+        text("Hi").cut(0, 0, 40, 40),
+    ])]);
+
+    let found = board.built(&Screens::in_folder(folder.path())).unwrap_err();
+
+    let said: Vec<(u32, Problem)> =
+        found.into_iter().map(|refusal| (refusal.at.line - line, refusal.problem)).collect();
+    assert_eq!(
+        said,
+        [
+            (4, Problem::EmptyCut),
+            (5, Problem::NotFor { method: "cut", part: "text", goes_on: &["screen"] }),
+            (2, Problem::NoSuchScreen { name: "reqest-failed".into(), nearest: vec!["request-failed".into()] }),
+            (3, Problem::NoSuchScreen { name: "chat".into(), nearest: Vec::new() }),
+        ]
+    );
 }

@@ -50,12 +50,7 @@ pub enum Length {
     Fill,
     Card(CardWidth),
     Dialog(DialogWidth),
-    /// The sidebar's, as wide as the app first opens it.
-    Sidebar,
 }
-
-/// As the app's sidebar opens, which `look` has no token for, since only the app lays out its sides.
-const SIDEBAR: Pixels = px(290.);
 
 impl Length {
     /// How long it is, or `None` for one that's as long as what it's in or what it holds.
@@ -65,7 +60,6 @@ impl Length {
             Length::Fill => None,
             Length::Card(width) => width.width(),
             Length::Dialog(width) => Some(width.width()),
-            Length::Sidebar => Some(SIDEBAR),
         }
     }
 }

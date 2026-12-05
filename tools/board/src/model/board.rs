@@ -17,13 +17,6 @@ pub(crate) struct Board {
     pub parts: Vec<Part>,
 }
 
-impl Board {
-    /// One with nothing on it.
-    pub(crate) fn untitled() -> Self {
-        Board { title: String::new(), status: Status::Exploring, says: None, parts: Vec::new() }
-    }
-}
-
 #[derive(Clone, Debug)]
 pub(crate) enum Part {
     Section(Section),

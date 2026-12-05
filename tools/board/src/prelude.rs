@@ -14,5 +14,5 @@ pub use look;
 pub use crate::model::{Align, Arrange, Flex, Justify, Length, Sides};
 pub use crate::outline::{
     Board, Part, Shape, across, board, cost, decided, frame, grid, holder, icon, mark, note, option, panel, part,
-    picture, question, rail, recommend, reuse, says, section, shape, stack, text, words,
+    question, rail, recommend, reuse, says, screen, section, shape, stack, text, words,
 };
