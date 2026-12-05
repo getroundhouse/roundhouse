@@ -42,6 +42,19 @@ A runner that can't get a Spot instance starts on-demand, at several times the p
 
 `.github/workflows/linux-image.yml` builds an image for the runners with Packer, from `tools/ci/linux-image/`. It's RunsOn's `ubuntu26-full-arm64` with what `tools/ci/warm-linux-image.sh` installs: the OS packages, and the Rust and Zig CI pins, which a job otherwise installs as it starts. A job still installs whatever its runner lacks, so an image built before a version was raised makes a job slower, not wrong.
 
+`.github/runs-on.yml` names the image `ci-ubuntu26-arm64`, and the `arm64-16` runner starts from it. Of the images in the account that the name matches, RunsOn takes the one whose name sorts last, which is the newest, since each name ends in the time of its build. So a new image reaches every job as soon as it's built, and nothing tries it first.
+
+**If jobs stop starting, or fail before their first step, after a build,** that build's image is one runners can't use. Deregister it and delete its snapshot, and the next job starts from the image before it:
+
+```sh
+aws ec2 describe-images --owners self --filters Name=tag:purpose,Values=ci-image \
+  --query 'sort_by(Images, &Name)[].[ImageId, Name, BlockDeviceMappings[0].Ebs.SnapshotId]' --output text
+aws ec2 deregister-image --image-id ami-…
+aws ec2 delete-snapshot --snapshot-id snap-…
+```
+
+**If jobs fail on the image before it too,** the fault is in what the script installs, and every image holds it. Set the runner's `image` back to `ubuntu26-full-arm64` in `.github/runs-on.yml`, so that jobs install everything themselves. RunsOn reads that file from `main`, so the change's own checks still run on the image it replaces, and only the owner can merge it past them.
+
 The workflow runs weekly, and when what the image holds changes on `main`. Each build starts from RunsOn's newest image, which brings a newer runner agent, and GitHub stops sending jobs to an agent over 30 days old. So an image nobody has rebuilt for a month stops the jobs that start from it. The workflow keeps the newest three images and deletes the rest.
 
 Its job takes the `ci-image` role through GitHub's OIDC, so GitHub holds no AWS key. Only a job in the `ci-image` environment can take the role, and only `main`'s runs enter that. The role can launch the build's one kind of VM, and can change or delete only what a build made, which `ci-image.tf` tells by a tag.
