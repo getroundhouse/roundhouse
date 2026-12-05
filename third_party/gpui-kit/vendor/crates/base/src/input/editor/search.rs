@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use crate::input::InputModeKind;
 use aho_corasick::AhoCorasick;
 use gpui::{Context, Window};
@@ -202,6 +203,19 @@ impl<M: InputModeKind> InputBaseState<M> {
     pub fn close_search(&mut self, cx: &mut Context<Self>) {
         self.search_session.close();
         cx.notify();
+    }
+
+    /// Scroll the current match into view, as stepping to it does, and
+    /// return it, or `None` without a match.
+    ///
+    /// A custom search UI calls this after [`InputBaseState::set_search_query`]
+    /// to show the match it starts at, which can be below the viewport.
+    pub fn reveal_search_match(&mut self, cx: &mut Context<Self>) -> Option<Range<usize>> {
+        self.sync_search_matcher();
+        let matcher = &self.search_session.matcher;
+        let range = matcher.matched_ranges().get(matcher.current()?).cloned()?;
+        self.scroll_to_with_padding(range.end, None, ScrollPadding::SurroundingLines, cx);
+        Some(range)
     }
 
     pub fn next_search_match(&mut self, cx: &mut Context<Self>) -> Option<Range<usize>> {

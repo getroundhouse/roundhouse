@@ -2,6 +2,10 @@
 
 All files, the sidebar on the right's list of every file in a workspace's worktree, and a file opened from it in the workspace's file tab. The tabs that switch the sidebar between the changes and All files are in `diff.md`.
 
+| File | Covers |
+|---|---|
+| `files/lines.md` | A file's lines: how they're coloured, selecting and copying them, the keys, and finding in them |
+
 ## All files
 
 - **All files lists every file in the worktree, ignored ones too.** It lists tracked, new and ignored files, so the code around a change can be read as well as the change. So can what's built or kept beside it, such as `.context`.
@@ -26,7 +30,6 @@ All files, the sidebar on the right's list of every file in a workspace's worktr
 
   ![A file opened from All files](screens/file-opened.png)
 
-- **Its lines are numbered and highlighted for its language, as a diff's are,** and scroll both ways, so a long line can be read to its end. A big file shows plain at once and in colour once it's highlighted, and one over 1 MB stays plain, since highlighting it would take seconds. *Unconfirmed.*
 - **A Markdown file shows rendered, in the chat's column, as the chat draws Markdown,** so a README or a doc the agent wrote reads as it will where it's published. It selects and copies as a reply does, each block a blank line apart. A switch at the right end of the bar above it, where a diff keeps its views, shows its source instead, its lines as any file's. Every workspace shares the choice until the app quits, as it does a diff's. An SVG drawing shares it too, as the rule on images says. A file is Markdown by its name, ending `.md` or `.markdown`. A link in it opens as one in a reply does, and an image it points to shows nothing. *Not built:* showing the worktree's images, and opening a link to another of its files in the file tab, which meanwhile is handed to the system as it's written, as one in a reply is. *Unconfirmed:* everything else in this rule.
 
   **A Markdown file opened from All files, rendered.** *Unconfirmed.*

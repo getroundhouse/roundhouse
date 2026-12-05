@@ -141,7 +141,7 @@ actions!(
         NextChat,
         PreviousChat,
         TogglePlanMode,
-        FindInChat,
+        Find,
         FindNext,
         FindPrevious,
         ChatPageUp,

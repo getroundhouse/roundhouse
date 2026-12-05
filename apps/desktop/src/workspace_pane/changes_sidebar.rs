@@ -118,7 +118,7 @@ impl WorkspacePane {
         let readable = self.worktree_readable();
         let review = cx.new(|cx| Review::new(hub.clone(), id.clone(), comments, readable, cx));
         let file = cx.new(|cx| FileDiff::new(review.clone(), cx));
-        let viewer = cx.new(|cx| FileView::new(hub.clone(), id.clone(), cx));
+        let viewer = cx.new(|cx| FileView::new(hub.clone(), id.clone(), self.window, cx));
         let changes = cx.new(|cx| Changes::new(review.clone(), cx));
         let all_files = cx.new(|_| AllFiles::new(hub, id));
         let review_events = cx.subscribe(&review, |this, _, event: &ReviewEvent, cx| match event {

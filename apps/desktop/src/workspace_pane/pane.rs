@@ -310,18 +310,6 @@ impl WorkspacePane {
         });
     }
 
-    pub fn find_in_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(transcript) = self.transcript() {
-            transcript.update(cx, |t, cx| t.open_find(window, cx));
-        }
-    }
-
-    pub fn find_next(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(transcript) = self.transcript() {
-            transcript.update(cx, |t, cx| t.find_next(forward, window, cx));
-        }
-    }
-
     pub fn stop_agent(&mut self, cx: &mut Context<Self>) {
         if let Some(transcript) = self.transcript() {
             transcript.update(cx, Transcript::cancel);

@@ -12,9 +12,9 @@ use crate::menus;
 use crate::sides::{Side, Sidebar};
 use crate::workspace_pane::{Showing, WorkspacePane};
 use crate::{
-    AddRepository, ArchiveWorkspace, CloseChat, ConversationMode, CreatePullRequest, FindInChat, FindNext,
-    FindPrevious, GoBack, GoForward, MarkWorkspace, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace,
-    PreviousChat, PreviousWorkspace, StopAgent, ToggleDiff, ToggleSidebar,
+    AddRepository, ArchiveWorkspace, CloseChat, ConversationMode, CreatePullRequest, Find, FindNext, FindPrevious,
+    GoBack, GoForward, MarkWorkspace, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace, PreviousChat,
+    PreviousWorkspace, StopAgent, ToggleDiff, ToggleSidebar,
 };
 
 impl AppView {
@@ -48,12 +48,18 @@ impl AppView {
                 }))
             })
             .when(self.chat_showing(cx), |root| with_chat_shortcuts(root, cx))
+            .when(self.find_showing(cx), |root| with_find_shortcuts(root, cx))
     }
 
     /// `None` while there's no reply in it to mark, or Home hides it.
     fn marking_showing(&self, cx: &Context<Self>) -> Option<Mark> {
         let id = self.selected().filter(|_| self.selected_pane().is_some() && !self.home_showing())?;
         self.workspace_marking(id, cx).map(|(mark, _)| mark)
+    }
+
+    fn find_showing(&self, cx: &Context<Self>) -> bool {
+        let pane = self.selected_pane().filter(|_| !self.home_showing()).map(|pane| pane.read(cx));
+        pane.is_some_and(|pane| pane.can_find(cx))
     }
 
     fn chat_showing(&self, cx: &Context<Self>) -> bool {
@@ -101,9 +107,11 @@ fn with_chat_shortcuts(root: Div, cx: &mut Context<AppView>) -> Div {
         .on_action(cx.listener(|t, _: &ConversationMode, window, cx| {
             t.update_selected_pane(cx, |pane, cx| pane.start_conversation(window, cx));
         }))
-        .on_action(cx.listener(|t, _: &FindInChat, window, cx| {
-            t.update_selected_pane(cx, |pane, cx| pane.find_in_chat(window, cx));
-        }))
+}
+
+/// Find is there while what shows can be looked in, as `WorkspacePane::can_find` says.
+fn with_find_shortcuts(root: Div, cx: &mut Context<AppView>) -> Div {
+    root.on_action(cx.listener(|t, _: &Find, window, cx| t.update_selected_pane(cx, |p, cx| p.find(window, cx))))
         .on_action(cx.listener(|t, _: &FindNext, window, cx| {
             t.update_selected_pane(cx, |pane, cx| pane.find_next(true, window, cx));
         }))

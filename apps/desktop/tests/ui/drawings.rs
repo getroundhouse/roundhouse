@@ -10,6 +10,7 @@ use protocol::model::{CommitId, FileContents, GitDiff, WorktreeFiles};
 use crate::images::in_a_workspace;
 use crate::support::Ui;
 use desktop::file_diff::DiffView;
+use desktop::file_view::FileView;
 use desktop::image_diff::Shown;
 
 /// 40 by 30, with a square 4 wide whose left is at `x`, on one line, so moving it changes one line.
@@ -46,7 +47,7 @@ fn an_svg_opened_from_all_files_shows_as_its_picture_and_source_shows_its_lines(
     assert_eq!(picture(&mut ui), Some(described(&svg)));
     ui.click("file-source");
     assert_eq!(picture(&mut ui), None);
-    assert_eq!(ui.cx.read_entity(&viewer, |v, _| v.shown_text()), Some(svg.trim_end().to_string()));
+    assert_eq!(ui.cx.read_entity(&viewer, FileView::shown_text), Some(svg.clone()));
     ui.click("file-preview");
     assert_eq!(picture(&mut ui), Some(described(&svg)));
 }

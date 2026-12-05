@@ -13,8 +13,8 @@ use protocol::model::{CommitId, PageLine};
 
 use super::FileDiff;
 use super::sides::{Extent, Run, Sides, Versions};
-use crate::file_view::HIGHLIGHT_UP_TO;
 use crate::patch::{FilePatch, Hunk};
+use code_view::COLOURED_UP_TO;
 
 type Base = (CommitId, SharedString);
 
@@ -90,7 +90,7 @@ impl FileDiff {
         cx.spawn(async move |this, cx| {
             let making = cx.background_spawn(async move {
                 let lines: usize = file.hunks().iter().flat_map(Hunk::lines).map(|line| line.text.len()).sum();
-                let hunks = (lines <= HIGHLIGHT_UP_TO).then_some(language.as_str());
+                let hunks = (lines <= COLOURED_UP_TO).then_some(language.as_str());
                 let sides = match &old {
                     Some(Opening::Text(text)) if is_whole(text) => {
                         Sides::with_base(&file, &whole(text), Some(&language))
@@ -186,7 +186,7 @@ impl FileDiff {
             let colouring = cx.background_spawn(async move {
                 let coloured = |(index, lines, page): (u32, Range<u32>, Vec<PageLine>)| {
                     let bytes: usize = page.iter().map(|line: &PageLine| line.text.len()).sum();
-                    (index, Run::from_page(&lines, &page, (bytes <= HIGHLIGHT_UP_TO).then_some(&*language)))
+                    (index, Run::from_page(&lines, &page, (bytes <= COLOURED_UP_TO).then_some(&*language)))
                 };
                 new.into_iter().map(coloured).collect::<Vec<_>>()
             });

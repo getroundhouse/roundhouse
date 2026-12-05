@@ -28,6 +28,7 @@ mod conversing;
 mod dictating;
 mod event;
 mod file_tab;
+mod finding;
 mod focus;
 mod front;
 mod keeping;

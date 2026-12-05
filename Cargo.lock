@@ -1983,6 +1983,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "code-view"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "look",
+ "proptest",
+ "similar",
+ "spec-link",
+]
+
+[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2936,6 +2947,7 @@ dependencies = [
  "client-dial",
  "client-endpoint",
  "client-ui",
+ "code-view",
  "conversation",
  "desktop",
  "dictation",

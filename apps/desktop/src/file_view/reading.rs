@@ -3,23 +3,18 @@
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 use client_core::ClientError;
-use gpui_kit::{AppContext as _, AsyncApp, Context, SharedString, SvgRenderer, WeakEntity};
+use code_view::{CodeView, Colours, Lines};
+use gpui_kit::{AppContext as _, AsyncApp, Context, SharedString, SvgRenderer, WeakEntity, Window};
 use protocol::attachment::{MediaType, describe_size};
 use protocol::client::ErrorCode;
 use protocol::client::files::WorkspaceFileRead;
 use protocol::model::FileContents;
 use transcript::{VideoPlayer, VideoSource};
 
-use super::lines::Lines;
 use super::preview::{is_drawing, is_markdown};
 use super::video::FileVideo;
 use super::{Contents, FileView};
 use crate::file_image::FileImage;
-
-/// Above this, a file is highlighted only after it's shown plain, since highlighting it takes a noticeable moment.
-const QUICK_BYTES: usize = 64 * 1024;
-/// Above this, a file is left plain, since highlighting it would take seconds.
-pub(crate) const HIGHLIGHT_UP_TO: usize = 1024 * 1024;
 
 pub(crate) enum Read {
     Text(String),
@@ -156,48 +151,55 @@ async fn show_text(
     drawn_with: SvgRenderer,
 ) {
     let drawing = is_drawing(path);
+    let colours = Colours::Language(look::language(path).to_string().into());
     let read_text = cx.background_spawn(async move {
         let hash = hash(text.as_bytes());
-        let drawn =
-            if drawing && shown != Some(hash) { FileImage::drawn(text.as_bytes(), hash, drawn_with) } else { None };
-        (hash, text, drawn)
+        if shown == Some(hash) {
+            return None;
+        }
+        let drawn = if drawing { FileImage::drawn(text.as_bytes(), hash, drawn_with) } else { None };
+        Some((hash, Lines::new(text, colours), drawn))
     });
-    let (hash, text, drawn) = read_text.await;
-    if shown == Some(hash) {
-        return;
-    }
-    // An SVG that can't be drawn shows only as its lines.
-    let held = move |lines| match &drawn {
-        Some(image) => Contents::Drawing(image.clone(), lines),
-        None => Contents::Lines(lines),
-    };
-    if is_markdown(path) {
-        let (name, rendered) = (path.clone(), SharedString::from(text.clone()));
+    let Some((hash, lines, drawn)) = read_text.await else { return };
+    let Ok(window) = this.read_with(cx, |t, _| t.window) else { return };
+    let rendered = lines.text();
+    let _ = cx.update_window(window, |_, window, cx| {
         let _ = this.update(cx, |t, cx| {
-            if t.reads == read {
-                t.document.update(cx, |document, cx| document.show(name, rendered, cx));
+            if is_markdown(path) && t.reads == read {
+                t.document.update(cx, |document, cx| document.show(path.clone(), rendered, cx));
             }
+            t.show_lines(read, lines, drawn, hash, window, cx);
         });
-    }
-    let language = (text.len() <= HIGHLIGHT_UP_TO).then(|| look::language(path).to_string());
-    // A big file is shown plain first, the first time. Read again, what's shown stays, in its colours, until the new
-    // lines are.
-    let Some(language) = language else {
-        let lines = cx.background_spawn(async move { Lines::new(&text, None) }).await;
-        let _ = this.update(cx, |t, cx| t.set_contents(read, held(lines), Some(hash), cx));
-        return;
-    };
-    if text.len() > QUICK_BYTES && shown.is_none() {
-        let plain = text.clone();
-        let lines = cx.background_spawn(async move { Lines::new(&plain, None) }).await;
-        let current = this.update(cx, |t, cx| t.set_contents(read, held(lines), None, cx));
-        // Not highlighted for nothing once another file, or another read, has taken its place.
-        if !current.unwrap_or(false) {
+    });
+}
+
+impl FileView {
+    /// Lines read again show in the viewer they showed in, which changes only what changed. An SVG that can't be
+    /// drawn shows only as its lines.
+    fn show_lines(
+        &mut self,
+        read: u64,
+        lines: Lines,
+        drawn: Option<FileImage>,
+        hash: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if read != self.reads {
             return;
         }
+        let viewer = match self.contents.lines() {
+            Some(viewer) => viewer.clone(),
+            None => cx.new(|cx| CodeView::new(window, cx)),
+        };
+        viewer.update(cx, |viewer, cx| viewer.show(lines, window, cx));
+        let contents = match drawn {
+            Some(image) => Contents::Drawing(image, viewer.clone()),
+            None => Contents::Lines(viewer.clone()),
+        };
+        self.set_contents(read, contents, Some(hash), cx);
+        self.place_the_keyboard(window, cx);
     }
-    let lines = cx.background_spawn(async move { Lines::new(&text, Some(&language)) }).await;
-    let _ = this.update(cx, |t, cx| t.set_contents(read, held(lines), Some(hash), cx));
 }
 
 pub(crate) fn hash(bytes: &[u8]) -> u64 {

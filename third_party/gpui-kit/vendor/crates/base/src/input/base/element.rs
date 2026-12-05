@@ -1,7 +1,7 @@
 // Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use crate::input::{
-    DisplayMap, EditorLineNumberRenderer, FoldRange, InputExtras as _, InputModeKind,
-    OverviewRulerLane,
+    DisplayMap, EditorLineNumberRenderer, FoldRange, InputEditorStyle, InputExtras as _,
+    InputModeKind, OverviewRulerLane,
 };
 use gpui::Corners;
 use gpui::Half;
@@ -1026,6 +1026,23 @@ pub(super) fn cursor_surrounding_padding(
 /// Reveal the whole visual row without changing the usual edge clearance.
 /// Reserve the row's height below its insertion position before allocating
 /// top padding. A viewport shorter than a row can only align its start.
+/// The fills a search match is painted with, in order: the style's match
+/// colours, or the selection's colour washed out, with the selection's colour
+/// over the current match.
+fn search_match_fills(style: &InputEditorStyle, current: bool) -> impl Iterator<Item = Hsla> {
+    let washed = Hsla {
+        s: 0.1,
+        ..style.selection
+    };
+    let fill = style.search_match.unwrap_or(washed);
+    let (under, over) = match (current, style.search_match_current) {
+        (true, Some(current)) => (current, None),
+        (true, None) => (fill, Some(style.selection)),
+        (false, _) => (fill, None),
+    };
+    std::iter::once(under).chain(over)
+}
+
 pub(super) fn reveal_row_f64(
     offset: f64,
     row_top: f64,
@@ -4690,10 +4707,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                     ..editor_style.selection
                 };
                 for (path, is_active) in prepaint.search_match_paths.iter() {
-                    window.paint_path(path.clone(), secondary_selection);
-
-                    if *is_active {
-                        window.paint_path(path.clone(), editor_style.selection);
+                    for fill in search_match_fills(&editor_style, *is_active) {
+                        window.paint_path(path.clone(), fill);
                     }
                 }
 
@@ -5193,6 +5208,33 @@ mod tests {
         AppContext as _, Context, EntityInputHandler as _, ListAlignment, ListOffset, ListState,
         Render, TestAppContext, VisualTestContext, div, list,
     };
+
+    #[test]
+    fn search_matches_take_the_style_s_colours_or_the_selection_s() {
+        let selection = gpui::hsla(0.6, 0.8, 0.5, 0.4);
+        let washed = Hsla {
+            s: 0.1,
+            ..selection
+        };
+        let mut style = InputEditorStyle {
+            selection,
+            ..Default::default()
+        };
+        let fills = |style: &InputEditorStyle, current| {
+            search_match_fills(style, current).collect::<Vec<_>>()
+        };
+        assert_eq!(fills(&style, false), [washed]);
+        assert_eq!(fills(&style, true), [washed, selection]);
+
+        let (found, here) = (
+            gpui::hsla(0.1, 0.5, 0.5, 0.3),
+            gpui::hsla(0.1, 0.9, 0.5, 0.6),
+        );
+        style.search_match = Some(found);
+        style.search_match_current = Some(here);
+        assert_eq!(fills(&style, false), [found]);
+        assert_eq!(fills(&style, true), [here], "painted alone");
+    }
 
     #[test]
     fn line_number_column_stays_at_three_digits_then_grows_up_to_nine() {

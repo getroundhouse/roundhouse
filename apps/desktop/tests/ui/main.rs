@@ -24,6 +24,7 @@ mod dictation;
 mod diff_lines;
 mod drafts;
 mod drawings;
+mod file_lines;
 mod finding;
 #[cfg(target_os = "macos")]
 mod gallery;

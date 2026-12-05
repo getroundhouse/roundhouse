@@ -1,4 +1,4 @@
-use crate::file_view::{HIGHLIGHT_UP_TO, Line, Lines, TAB};
+use super::coloured::{Line, TAB, coloured_lines};
 use crate::patch::{FilePatch, Hunk, LineKind, PatchLine};
 use gpui_kit::SharedString;
 use protocol::model::PageLine;
@@ -71,7 +71,7 @@ impl Run {
     pub(in super::super) fn new(start: u32, text: &str, language: Option<&str>) -> Self {
         let numbered = (start..).zip(text.lines());
         let tabbed = numbered.filter(|(_, line)| line.contains('\t')).map(|(n, line)| (n, line.into())).collect();
-        Self { start, lines: Lines::new(text, language).lines, tabbed }
+        Self { start, lines: coloured_lines(text, language), tabbed }
     }
 
     /// A line that was cut short ends in an ellipsis.
@@ -208,7 +208,7 @@ impl Sides {
     /// When the hunks don't match `base`, it's left out, since the hunks can be trusted.
     pub(in super::super) fn with_base(file: &FilePatch, base: &str, language: Option<&str>) -> Self {
         let Some(new) = changed_into(base, file.hunks()) else { return Self::from_patch(file, language) };
-        let language = language.filter(|_| base.len().max(new.len()) <= HIGHLIGHT_UP_TO);
+        let language = language.filter(|_| base.len().max(new.len()) <= code_view::COLOURED_UP_TO);
         let length = u32::try_from(base.lines().count()).unwrap_or(u32::MAX);
         let (old, new) = (Side::new([(1, base.to_string())], language), Side::new([(1, new)], language));
         Self::sized(old, new, Extent::Whole(length)).marked(file)
