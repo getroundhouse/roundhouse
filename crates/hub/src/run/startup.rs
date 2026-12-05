@@ -14,7 +14,7 @@ use process::Environment;
 use protocol::Build;
 use protocol::client::HubStart;
 use protocol::model::{AgentDescription, WorkspaceId};
-use protocol::paths::Paths;
+use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
 use std::path::{Path, PathBuf};
@@ -94,8 +94,18 @@ impl Drop for HubLock {
 /// closes its files.
 const LOCK_LOOK_AGAIN_FOR: Duration = Duration::from_millis(500);
 
-async fn take_lock(paths: &Paths) -> Result<std::fs::File, HubError> {
-    take_lock_at(&paths.lock, &paths.socket).await
+/// Then forgets where the last hub's loopback endpoint was. A client dials by the address file as soon as it finds the
+/// lock held, so with the last hub's file it would dial an address nobody listens at until this hub binds its endpoint,
+/// and wait out a handshake that's lost. With no file, it looks for the hub again a moment later.
+pub(super) async fn take_lock(paths: &Paths) -> Result<std::fs::File, HubError> {
+    let lock = take_lock_at(&paths.lock, &paths.socket).await?;
+    let address_file = paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
+    if let Err(e) = std::fs::remove_file(&address_file)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        warn!(name: "endpoint.last_address_kept", error = %e, "Couldn't remove where the last hub's loopback endpoint was");
+    }
+    Ok(lock)
 }
 
 /// Retries for [`LOCK_LOOK_AGAIN_FOR`] if it's held. The process ID it writes is how a client tells this hub from the

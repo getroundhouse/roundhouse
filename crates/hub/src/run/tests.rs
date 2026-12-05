@@ -160,6 +160,22 @@ async fn a_starting_hub_waits_out_a_brief_hold_on_its_lock_and_refuses_a_lasting
 }
 
 #[tokio::test]
+async fn a_hub_that_takes_its_lock_forgets_where_the_last_hub_listened() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().to_str().unwrap().to_string();
+    let paths = protocol::paths::resolve(|name| {
+        matches!(name, protocol::paths::ENV_HOME | protocol::paths::HOME_VAR).then(|| home.clone())
+    })
+    .unwrap();
+    let address_file = paths.data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);
+    std::fs::write(&address_file, "where the last hub listened").unwrap();
+
+    let _held = startup::take_lock(&paths).await.unwrap();
+
+    assert!(!address_file.exists());
+}
+
+#[tokio::test]
 async fn a_hub_with_its_lock_has_its_process_id_in_it_and_a_refused_one_leaves_it() {
     let dir = tempfile::tempdir().unwrap();
     let lock = dir.path().join("hub.lock");
