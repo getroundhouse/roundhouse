@@ -15,10 +15,6 @@ final-status-level = "slow"
 path = "junit.xml"
 
 [profile.mac]
-fail-fast = false
-retries = 0
-# Two per core on the self-hosted Mac's VMs of 12, as on CI's Linux runner.
+inherits = "ci"
+# Two per core on the self-hosted Mac's VMs of 12.
 test-threads = 24
-# A UI test took up to about 35 s on GitHub's 3-core Mac runner, so only one over 30 s is marked.
-slow-timeout = { period = "30s", terminate-after = 4 }
-final-status-level = "slow"

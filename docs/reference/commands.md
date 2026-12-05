@@ -9,6 +9,7 @@ The galleries need Git LFS, which holds the spec's screens, as `docs/decisions/s
 ```sh
 cargo test                        # The backend, with a fake agent. Needs no GPUI, so it runs on Linux too
 cargo test --workspace            # Also the transcript and the desktop app's UI tests
+cargo nextest run --profile mac --workspace -E "$(python3 tools/ci/mac_tests.py)"   # The tests CI runs on a Mac: those near code that compiles differently there, and the desktop app's UI tests. Needs cargo-nextest
 cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, and the hub it starts, which `cargo run` alone doesn't build. Its sidebar and title name this checkout and say the note
 cargo run -p desktop --example look -- <workspace> diff --note "What it shows"   # The app, opened on a view, for screenshots
 cargo test -p desktop --test ui gallery   # Every screen, from made-up data, against its image in docs/spec/screens, and every size of both styles of the app icon. No hub, no window
