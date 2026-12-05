@@ -65,7 +65,27 @@ const ALIASES: &[(&str, &[&str])] = &[
     ),
     ("powershell", &["ps1", "psm1", "psd1", "pwsh"]),
     ("erlang", &["erl", "hrl"]),
-    ("ini", &["cfg", "editorconfig", "gitconfig", "desktop", "service", "properties"]),
+    // systemd's units, and the ones Podman's Quadlet turns into units, are written as INI. Not `build`, since that's
+    // also `meson.build`'s, nor `path` or `target`, which say too little to be sure of.
+    (
+        "ini",
+        &[
+            "cfg",
+            "editorconfig",
+            "gitconfig",
+            "desktop",
+            "properties",
+            "service",
+            "socket",
+            "timer",
+            "mount",
+            "container",
+            "pod",
+            "kube",
+            "volume",
+            "network",
+        ],
+    ),
     ("starlark", &["bzl", "bazel", "star", "tiltfile"]),
     ("haskell", &["hs"]),
     ("jsonnet", &["libsonnet"]),
