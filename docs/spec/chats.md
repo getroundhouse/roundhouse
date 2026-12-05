@@ -197,7 +197,7 @@
 
 - **Every agent is told to show the person an image this way,** and to draw a diagram in Mermaid. It's told to save an image it made in the workspace, rather than in the system's temporary directory, where the image wouldn't show. *Unconfirmed:* in the workspace's `.context/`, where it keeps whatever else it makes for its own use, in folders named for what they hold, such as `.context/screenshots/`. *Unconfirmed:* to show a video the same way, saved as a WebM in VP8 or VP9, not in 10 or 12 bits.
 
-- **A click on an image in a reply opens it over the window, as a prompt's image opens.** That way a screenshot made smaller to fit the column, or the height of the text, can be seen as big as it is. An image in a link goes where its link does instead, as a badge does. One in a heading, a table or a footnote, and one written with its address given elsewhere in the text, as `![The board][board]` is, opens nothing. Nor do images in a paragraph that holds them with no words but isn't one image alone, such as two in one bold with nothing between them. Nor does one beside nothing but a tag of HTML, or one in what a subagent did shown under its call. *Unconfirmed.*
+- **A click on an image in a reply opens it over the window, as a prompt's image opens.** That way a screenshot made smaller to fit the column, or the height of the text, can be seen as big as it is, and zoomed, as the rule on an opened image below says. An image in a link goes where its link does instead, as a badge does. One in a heading, a table or a footnote, and one written with its address given elsewhere in the text, as `![The board][board]` is, opens nothing. Nor do images in a paragraph that holds them with no words but isn't one image alone, such as two in one bold with nothing between them. Nor does one beside nothing but a tag of HTML, or one in what a subagent did shown under its call. *Unconfirmed.*
 
   **The board's screenshot, opened.** *Unconfirmed.*
 
@@ -336,6 +336,9 @@
   **The screenshot, opened.** *Unconfirmed.*
 
   ![An attached image, opened](screens/attachment-opened.png)
+
+- **An image opened over the window zooms and moves as one in the file tab does,** with the same pinch, wheel, drag and keys, as `files.md` says. That holds for a prompt's image, one a reply or a proposal points to, a diagram, and one a tool sent back. So a design's board far taller than the window can be read at its own size from the reply that shows it. It's in a panel as big as the window allows, on the inset colour, under a bar that says the zoom and ends in the switch of Fit and 100%. It opens fitted, which is as big as it is, up to what fits. A click still closes it, unless the pointer moved between pressing and letting go, which moves the image instead. A GIF plays there, as it does in the reply. A drawing or a diagram zooms as the picture it was drawn as, which has twice the pixels it says, or fewer for a very large one, so it blurs past that. *Unconfirmed.*
+- **An image shows however many pixels it has.** One with a side over 8,192 pixels, which not every GPU holds as one picture, is drawn in the chat from a smaller copy, and opened from all of its pixels, in pieces, as `files.md` says. *Unconfirmed.*
 
 ## Dictation
 

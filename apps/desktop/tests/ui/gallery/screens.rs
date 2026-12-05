@@ -89,7 +89,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         spec: "chats.md",
         world: Some(attachments),
         frame: Frame::Dialog,
-        steps: &[Step::Select(FOCUS), Step::Click("picture/attachment/shot-1")],
+        steps: &[Step::Select(FOCUS), Step::Click("picture/attachment/shot-1"), Step::WaitFor("opened-in-tiles")],
     },
     Screen {
         name: "background",

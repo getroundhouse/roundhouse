@@ -1,6 +1,7 @@
 use super::{drawings, drawn};
-use crate::attachments::image_format;
+use crate::attachments::{image_format, size_of};
 use crate::diagrams::{self, NotDrawn, Palette};
+use crate::images_that_open::Decoded;
 use crate::transcript::Transcript;
 use crate::videos::{Still, VideoPlayer, VideoSource, still};
 use client_core::{Hub, Round};
@@ -42,7 +43,7 @@ type Arrived<W> = Box<dyn Fn(Vec<W>, &mut App) + Send + Sync>;
 
 pub(super) enum Linked<W> {
     Loading(Vec<W>),
-    Ready(Arc<RenderImage>, (u32, u32)),
+    Ready(Decoded, (u32, u32)),
     /// Plays where it's drawn alone, and its still is drawn anywhere else.
     Video(Entity<VideoPlayer>, Drawn),
     /// It couldn't be read, so it's not asked for again until a new connection has caught up.
@@ -51,7 +52,7 @@ pub(super) enum Linked<W> {
     NotDrawn(NotDrawn),
 }
 
-pub(super) type Drawn = (Arc<RenderImage>, (u32, u32));
+pub(super) type Drawn = (Decoded, (u32, u32));
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Source {
@@ -173,7 +174,7 @@ impl<W: Waiter> LinkedImages<W> {
     ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
         let mut images = self.0.images.lock();
         match images.get_mut(source) {
-            Some(Linked::Ready(image, _) | Linked::Video(_, (image, _))) => return Some(Ok(image.clone())),
+            Some(Linked::Ready(image, _) | Linked::Video(_, (image, _))) => return Some(Ok(image.drawn.clone())),
             Some(Linked::Unreadable | Linked::NotDrawn(_)) => {
                 return Some(Err(ImageCacheError::Asset("it can't be shown".into())));
             }
@@ -211,9 +212,14 @@ impl<W: Waiter> LinkedImages<W> {
             let bytes = bytes?;
             let format = image_format(MediaType::sniff(&bytes))?;
             let Drawable { bytes, says } = drawable(format, bytes)?;
-            let image = Image::from_bytes(format, bytes).to_image_data(renderer).ok()?;
+            let image = Arc::new(Image::from_bytes(format, bytes));
+            // Drawn whole, one too big to draw as one picture would show nothing, so it's held as a smaller copy.
+            if let Some(covers) = size_of(image.bytes()).filter(|covers| !image_view::fits_one_picture(*covers)) {
+                return Decoded::shrunk(&image).map(|shrunk| Read::Image(shrunk, covers));
+            }
+            let image = image.to_image_data(renderer).ok()?;
             let covers = says.or_else(|| pixels(&image))?;
-            Some(Read::Image(image, covers))
+            Some(Read::Image(image.into(), covers))
         });
         cx.spawn(async move |cx| {
             let read = loading.await;
@@ -221,7 +227,7 @@ impl<W: Waiter> LinkedImages<W> {
                 Some(Read::Image(image, covers)) => Some(Linked::Ready(image, covers)),
                 Some(Read::NotDrawn(why)) => Some(Linked::NotDrawn(why)),
                 Some(Read::Video(video, still)) => {
-                    let drawn = (still.image.clone(), still.covers);
+                    let drawn = (still.image.clone().into(), still.covers);
                     Some(Linked::Video(cx.new(|cx| VideoPlayer::new(video, still, cx)), drawn))
                 }
                 // Read on a connection before the one that has caught up now, so it's asked for again as it's next
@@ -246,7 +252,7 @@ impl<W: Waiter> LinkedImages<W> {
 }
 
 enum Read {
-    Image(Arc<RenderImage>, (u32, u32)),
+    Image(Decoded, (u32, u32)),
     Video(VideoSource, Still),
     NotDrawn(NotDrawn),
 }

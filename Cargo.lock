@@ -13821,6 +13821,7 @@ dependencies = [
  "flume",
  "gpui-kit",
  "image",
+ "image-view",
  "look",
  "markdown",
  "merman",

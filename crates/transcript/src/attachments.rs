@@ -20,7 +20,7 @@ use look::{IconSizing as _, Shaped as _, Typeset as _, pixels};
 use protocol::attachment::{Attachment, MediaType, describe_size};
 use protocol::model::Seq;
 
-use crate::images_that_open;
+use crate::images_that_open::{self, Held};
 use crate::item_key::ItemKey;
 use crate::transcript::{Model, Transcript};
 
@@ -35,7 +35,7 @@ pub(crate) enum Picture {
     /// Asked for, and not back yet.
     Loading,
     /// `width` and `height` are its pixels, the way it's drawn.
-    Ready { image: Arc<Image>, width: u32, height: u32 },
+    Ready { image: Held, width: u32, height: u32 },
     /// The hub couldn't give it, or it couldn't be read.
     Unreadable,
 }
@@ -46,9 +46,27 @@ impl Picture {
         let Some(format) = image_format(media_type) else { return Picture::Unreadable };
         match size_of(&bytes) {
             Some((width, height)) => {
-                Picture::Ready { image: Arc::new(Image::from_bytes(format, bytes)), width, height }
+                Picture::Ready { image: Held::Carried(Arc::new(Image::from_bytes(format, bytes))), width, height }
             }
             None => Picture::Unreadable,
+        }
+    }
+
+    /// With a smaller copy to draw in the chat, if it's too big to draw as one picture. Decoding it takes a while, so
+    /// it's for a background thread.
+    pub(crate) fn drawable(self) -> Picture {
+        match self {
+            Picture::Ready { image, width, height } => {
+                Picture::Ready { image: image.drawable((width, height)), width, height }
+            }
+            Picture::Loading | Picture::Unreadable => self,
+        }
+    }
+
+    pub(crate) fn fits_one_picture(&self) -> bool {
+        match self {
+            Picture::Ready { width, height, .. } => image_view::fits_one_picture((*width, *height)),
+            Picture::Loading | Picture::Unreadable => true,
         }
     }
 }
@@ -67,7 +85,7 @@ pub fn image_format(media_type: MediaType) -> Option<ImageFormat> {
 }
 
 /// An image's width and height, which a photo's orientation can swap.
-fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
     let mut decoder = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
     let (width, height) = decoder.dimensions();
     let turned = matches!(
@@ -144,10 +162,11 @@ pub(crate) fn whole(file: &Carried, cx: &App) -> AnyElement {
 fn thumbnail(file: &Carried, cx: &App) -> AnyElement {
     let Some((image, width, height)) = ready(file) else { return not_ready(file, cx) };
     let shape = pixels(width) / pixels(height);
-    images_that_open::opening(frame(file, cx), image.clone(), (width, height))
+    let drawn = img(image.inline()).size_full().object_fit(ObjectFit::Cover);
+    images_that_open::opening(frame(file, cx), image, (width, height))
         .h(px(THUMBNAIL_HEIGHT))
         .w(px((THUMBNAIL_HEIGHT * shape).clamp(32., THUMBNAIL_MAX_WIDTH)))
-        .child(img(image).size_full().object_fit(ObjectFit::Cover))
+        .child(drawn)
         .test_support()
         .into_any_element()
 }
@@ -164,7 +183,7 @@ fn frame(file: &Carried, cx: &App) -> Stateful<Div> {
         .bg(colors.inset)
 }
 
-fn ready(file: &Carried) -> Option<(Arc<Image>, u32, u32)> {
+fn ready(file: &Carried) -> Option<(Held, u32, u32)> {
     match &file.picture {
         Some(Picture::Ready { image, width, height }) => Some((image.clone(), *width, *height)),
         Some(Picture::Loading | Picture::Unreadable) | None => None,

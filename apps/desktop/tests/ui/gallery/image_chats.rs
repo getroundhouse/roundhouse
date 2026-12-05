@@ -85,7 +85,7 @@ pub(super) fn diagrammed() -> World {
     pointing("How does a prompt reach the agent now? Draw it.", reply, Vec::new())
 }
 
-fn pointing(prompt: &str, reply: &str, kept: Vec<(&str, MediaType, Vec<u8>)>) -> World {
+pub(super) fn pointing(prompt: &str, reply: &str, kept: Vec<(&str, MediaType, Vec<u8>)>) -> World {
     let attachment = |(address, media_type, bytes): &(&str, MediaType, Vec<u8>)| Attachment {
         id: AttachmentId::from(format!("kept-{address}")),
         name: address.rsplit('/').next().unwrap_or(address).into(),
