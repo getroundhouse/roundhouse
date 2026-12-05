@@ -5,7 +5,7 @@ use std::path::Path;
 
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{finished_turn, first_turn, text_pointing, typed_call, user_prompt};
-use gpui_kit::{AppContext as _, Pixels, TestAppContext, px};
+use gpui_kit::{AppContext as _, ClipboardItem, Pixels, TestAppContext, px};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::calls::Call;
 use protocol::event::{ContentBlock, EventBody, LinkedImage};
@@ -158,13 +158,29 @@ fn a_diagram_in_a_reply_is_drawn_as_a_picture_that_opens(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
-fn a_diagram_that_cant_be_drawn_is_its_code(cx: &mut TestAppContext) {
+fn a_diagram_that_cant_be_drawn_is_its_code_with_why_under_it(cx: &mut TestAppContext) {
     let reply = "How it flows:\n\n```mermaid\nflowchart TD\n  A[Ask --> B\n```";
     let (_hub, mut ui) = replied_with(cx, reply, &[]);
 
     ui.wait("its code", |ui| ui.shown("code-block-actions").len() == 1);
     assert_eq!(ui.shown("diagram/").len(), 1, "taken as a diagram, and drawn as its code");
     assert!(ui.shown("opened-picture").is_empty());
+    let why = ui.label("diagram-not-drawn");
+    assert_eq!(why.as_deref(), Some("Not drawn: Line 2: Unterminated node label (missing `]`)"), "a line under it");
+
+    let diagram = ui.shown("diagram/").remove(0);
+    ui.click(diagram);
+    ui.press("secondary-a");
+    ui.cx.write_to_clipboard(ClipboardItem::new_string(String::new()));
+    ui.press("secondary-c");
+    let copied = ui.cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
+    assert!(copied.contains("A[Ask --> B") && !copied.contains("Not drawn"), "a copy has its code alone: {copied}");
+    let says = |ui: &Ui<'_>| ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.find_says());
+    crate::finding::find(&mut ui, "Ask --> B");
+    ui.wait("its code found", |ui| says(ui).as_deref() == Some("1 of 1"));
+    ui.press("escape");
+    crate::finding::find(&mut ui, "Unterminated");
+    ui.wait("not why", |ui| says(ui).is_some_and(|says| says.contains("No matches")));
 }
 
 #[gpui_kit::test]

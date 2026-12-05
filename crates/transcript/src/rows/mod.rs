@@ -28,6 +28,7 @@ pub(crate) use around::{NEAR, blocks_of, redrawn_with, retry_at};
 use column::column;
 pub(crate) use column::room_under;
 pub use column::{ABOVE_THE_COMPOSER, around_column, in_column};
+pub(crate) use line::failed_line;
 pub(in crate::rows) use message::InRow;
 use message::render_block;
 use notices::exit_output;
