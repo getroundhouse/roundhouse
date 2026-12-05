@@ -14,7 +14,7 @@ dialing.workspace = true
 process = { workspace = true, features = ["testing"] }
 protocol.workspace = true
 tokio.workspace = true
-worker.workspace = true
+worker = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

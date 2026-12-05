@@ -2,6 +2,9 @@ use client_endpoint::{ClientEndpoint, ClientKey, DialError as ClientDialError, n
 
 use super::*;
 
+/// Any limit longer than a test takes, since none of these tests lets a connection go silent.
+const SILENT_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+
 #[tokio::test]
 async fn a_hub_endpoint_keeps_its_key_and_its_port() {
     let dir = tempfile::tempdir().unwrap();
@@ -51,7 +54,7 @@ async fn a_loopback_endpoint_whose_port_was_taken_binds_another_of_its_range() {
 async fn a_worker_dials_the_address_a_ticket_names_and_the_hub_sees_its_key() {
     let dir = tempfile::tempdir().unwrap();
     let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
-    let worker = WorkerEndpoint::bind(&hub.address().await, None, None).await.unwrap();
+    let worker = WorkerEndpoint::bind(&hub.address().await, None, None, SILENT_WITHIN).await.unwrap();
 
     let (dialed, accepted) = tokio::join!(worker.dial(), async { hub.accept().await.unwrap().await.unwrap() });
 
@@ -64,7 +67,7 @@ async fn a_worker_whose_hub_is_on_loopback_binds_only_to_loopback() {
     let dir = tempfile::tempdir().unwrap();
     let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
 
-    let worker = WorkerEndpoint::bind(&hub.address().await, None, None).await.unwrap();
+    let worker = WorkerEndpoint::bind(&hub.address().await, None, None, SILENT_WITHIN).await.unwrap();
 
     let bound = worker.endpoint.bound_sockets();
     assert!(!bound.is_empty() && bound.iter().all(|socket| socket.ip().is_loopback()), "{bound:?}");
@@ -76,7 +79,7 @@ async fn a_worker_dials_where_the_address_file_says_its_hub_is_and_no_other_hub(
     let file = dir.path().join("endpoint.json");
     let first = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap();
     let ticket = first.address().await;
-    let worker = WorkerEndpoint::bind(&ticket, None, None).await.unwrap();
+    let worker = WorkerEndpoint::bind(&ticket, None, None, SILENT_WITHIN).await.unwrap();
     // The next hub, with the same key, while the port it kept is held.
     let next = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap();
     first.close().await;
@@ -118,7 +121,7 @@ async fn a_worker_reaches_its_hub_through_the_relay_the_hub_names() {
     let address = hub.address().await;
     // Only the key and relay, as a worker that can't reach the hub's own addresses has.
     let ticket = protocol::dialing::HubAddress { direct: Vec::new(), ..address.clone() };
-    let worker = WorkerEndpoint::bind(&ticket, None, None).await.unwrap();
+    let worker = WorkerEndpoint::bind(&ticket, None, None, SILENT_WITHIN).await.unwrap();
     let (dialed, accepted) = tokio::join!(worker.dial(), async { hub.accept().await.unwrap().await.unwrap() });
 
     let named: Option<iroh::RelayUrl> = address.relay.map(|relay| relay.parse().unwrap());

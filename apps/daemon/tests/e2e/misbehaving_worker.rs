@@ -9,6 +9,13 @@ use process::ProcessRecord;
 
 use crate::support::{Stack, TIMEOUT, assistant_text, patient_with_workers, wait_for_turn_end, wait_until};
 
+/// Each end of a worker's connection finds a killed other end gone only once the connection has been silent for this
+/// long. These tests kill workers and hubs, and waiting out 3 s at each kill took one past the 10 s a test may take on
+/// a busy runner, so they shorten it. Its keep-alives still cross it three times.
+fn quick_to_find_one_gone() -> (&'static str, String) {
+    worker::Timers { hub_silent_within: Duration::from_secs(1), ..worker::Timers::FOR_TESTS }.env()
+}
+
 fn misbehaving(how: &str) -> (&'static str, String) {
     ("MISBEHAVING_WORKER", how.to_string())
 }
@@ -55,7 +62,7 @@ fn answer<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Optio
 
 #[test]
 fn a_worker_speaking_another_version_only_blocks_until_it_is_replaced() {
-    let mut stack = Stack::start_with(vec![misbehaving("another-version")]);
+    let mut stack = Stack::start_with(vec![quick_to_find_one_gone(), misbehaving("another-version")]);
     let exe = hub_from_copy(&mut stack);
     let client = stack.client();
     let (workspace, session) = stack.workspace(&client);
@@ -79,7 +86,7 @@ fn a_worker_speaking_another_version_only_blocks_until_it_is_replaced() {
 #[test]
 fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() {
     let patient = Timers { hello_within: Duration::from_mins(10), ..patient_with_workers() };
-    let mut stack = Stack::start_with(vec![patient.env(), misbehaving("silent")]);
+    let mut stack = Stack::start_with(vec![quick_to_find_one_gone(), patient.env(), misbehaving("silent")]);
     let exe = hub_from_copy(&mut stack);
     let client = stack.client();
     let (hung, _) = stack.workspace(&client);
@@ -120,8 +127,11 @@ fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
     // Long enough for every real worker this test starts, the last of them the first run of a binary just copied into
     // place, which macOS checks first.
     let hello = Duration::from_secs(3);
-    let mut stack =
-        Stack::start_with(vec![Timers { hello_within: hello, ..patient_with_workers() }.env(), misbehaving("silent")]);
+    let mut stack = Stack::start_with(vec![
+        quick_to_find_one_gone(),
+        Timers { hello_within: hello, ..patient_with_workers() }.env(),
+        misbehaving("silent"),
+    ]);
     let exe = hub_from_copy(&mut stack);
     let client = stack.client();
     let (hung, _) = stack.workspace(&client);
@@ -144,7 +154,7 @@ fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
 /// on, since it then ends the worker, which nothing wants.
 #[test]
 fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_for_and_not_ended() {
-    let mut stack = Stack::start_with(vec![misbehaving("drops-when-asked-what-it-runs")]);
+    let mut stack = Stack::start_with(vec![quick_to_find_one_gone(), misbehaving("drops-when-asked-what-it-runs")]);
     let exe = hub_from_copy(&mut stack);
     let client = stack.client();
     let (workspace, _) = stack.workspace(&client);
@@ -181,7 +191,7 @@ fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_fo
 #[test]
 #[cfg(unix)]
 fn a_prompt_sent_while_an_older_worker_cant_be_reached_is_recorded_as_dropped() {
-    let mut stack = Stack::start_with(vec![misbehaving("older-and-quiet")]);
+    let mut stack = Stack::start_with(vec![quick_to_find_one_gone(), misbehaving("older-and-quiet")]);
     let exe = hub_from_copy(&mut stack);
     let client = stack.client();
     let (workspace, session) = stack.workspace(&client);

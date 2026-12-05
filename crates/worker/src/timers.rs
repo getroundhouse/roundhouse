@@ -11,6 +11,11 @@ pub struct Timers {
     pub terminal_stop_grace: Duration,
     pub look_in_front_every: Duration,
     pub agent_drain: Duration,
+    /// How long the connection to the hub may go silent before the worker takes the hub to be gone. A killed hub says
+    /// nothing, so it's how a worker finds it gone, within the 5 s the next hub waits for the last one's workers. The
+    /// connection takes the shorter of its two ends' limits, so it's also how the hub finds a killed worker gone.
+    /// iroh's own 30 s is for a path across networks, which can go quiet and come back.
+    pub hub_silent_within: Duration,
 }
 
 impl Timers {
@@ -24,6 +29,7 @@ impl Timers {
         // Asking is one system call, and the record is written only once another job is in front.
         look_in_front_every: Duration::from_secs(1),
         agent_drain: agents::DrainGrace::DEFAULT.0,
+        hub_silent_within: Duration::from_secs(3),
     };
 }
 
@@ -70,12 +76,14 @@ mod tests {
             (grace_secs, grace_nanos) in (any::<u64>(), 0..1_000_000_000u32),
             (look_secs, look_nanos) in (any::<u64>(), 0..1_000_000_000u32),
             (drain_secs, drain_nanos) in (any::<u64>(), 0..1_000_000_000u32),
+            (silent_secs, silent_nanos) in (any::<u64>(), 0..1_000_000_000u32),
         ) {
             let given = Timers {
                 wait_poll: Duration::new(secs, nanos),
                 terminal_stop_grace: Duration::new(grace_secs, grace_nanos),
                 look_in_front_every: Duration::new(look_secs, look_nanos),
                 agent_drain: Duration::new(drain_secs, drain_nanos),
+                hub_silent_within: Duration::new(silent_secs, silent_nanos),
             };
             let (name, value) = given.env();
 

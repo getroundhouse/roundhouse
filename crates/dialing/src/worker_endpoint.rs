@@ -13,12 +13,9 @@ use protocol::model::InstanceId;
 use crate::DialError;
 use client_endpoint::no_relay_transport;
 
-/// A killed hub says nothing, so this is how a worker finds it gone, within the 5 s the next hub waits for the last
-/// one's workers. iroh's own 30 s is for a path across networks, which can go quiet and come back.
-const NO_RELAY_IDLE_WITHIN: Duration = Duration::from_secs(3);
-
 /// A loopback handshake takes a few milliseconds at most. Without this, a dial to a port the hub has left waits out
-/// [`NO_RELAY_IDLE_WITHIN`] before the worker reads the hub's address file, against the 5 s the next hub waits for it.
+/// the connection's silence limit before the worker reads the hub's address file, against the 5 s the next hub waits
+/// for it.
 const NO_RELAY_HANDSHAKE_WITHIN: Duration = Duration::from_millis(250);
 
 pub struct Admitted {
@@ -37,8 +34,14 @@ pub struct WorkerEndpoint {
 impl WorkerEndpoint {
     /// Advertises `external` as an address the hub can reach it at directly, such as the host's end of a port forwarded
     /// into a VM. Given neither `port` nor `external`, with a hub only on loopback, it binds only to loopback, since on
-    /// the network Windows' firewall would ask whether each build's copy of the program may take connections.
-    pub async fn bind(hub: &HubAddress, port: Option<u16>, external: Option<SocketAddr>) -> Result<Self, DialError> {
+    /// the network Windows' firewall would ask whether each build's copy of the program may take connections. Without a
+    /// relay, the connection is taken to be gone once it's silent for `silent_within`, as `worker::Timers` says.
+    pub async fn bind(
+        hub: &HubAddress,
+        port: Option<u16>,
+        external: Option<SocketAddr>,
+        silent_within: Duration,
+    ) -> Result<Self, DialError> {
         let ticket = |e: &dyn std::fmt::Display| client_endpoint::DialError::Ticket(e.to_string());
         let id: EndpointId = hub.key.parse().map_err(|e| ticket(&e))?;
         let mut addr = EndpointAddr::new(id);
@@ -59,7 +62,7 @@ impl WorkerEndpoint {
             builder
                 .relay_mode(RelayMode::Disabled)
                 .portmapper_config(PortmapperConfig::Disabled)
-                .transport_config(no_relay_transport(NO_RELAY_IDLE_WITHIN)?)
+                .transport_config(no_relay_transport(silent_within)?)
         };
         let builder = if on_loopback {
             builder.clear_ip_transports().bind_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
