@@ -4,7 +4,7 @@ Some models share what they thought before answering. The chat shows it, so you 
 
 - **A thought shows as one line in the chat, like a tool call.** The line says `Thinking` and the first words of the thought. Clicking it opens the whole thought.
 
-  **Thinking among calls: a long thought opened, and a short one closed.** *Unconfirmed.*
+  **Thinking among calls: a long thought opened, and a short one closed.**
 
   ![Thinking, one opened in full and one closed](../screens/thinking.png)
 

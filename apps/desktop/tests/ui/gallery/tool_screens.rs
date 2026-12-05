@@ -32,7 +32,7 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "tool-commands",
-        spec: "chats/tool-calls/commands.md",
+        spec: "chats/tool-calls/commands.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, tool_chats::commands())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open(tool_chats::FORMAT_LINE), Step::Open(tool_chats::SEARCH_LINE)],
@@ -74,7 +74,7 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "tool-any",
-        spec: "chats/tool-calls/other-tools.md",
+        spec: "chats/tool-calls/other-tools.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, tool_chats::any_tool())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Create issue")],
@@ -95,14 +95,14 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "tool-files",
-        spec: "chats/tool-calls/file-calls.md",
+        spec: "chats/tool-calls/file-calls.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, file_chats::files())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Edit")],
     },
     Screen {
         name: "tool-edit-preview",
-        spec: "chats/tool-calls/file-calls.md",
+        spec: "chats/tool-calls/file-calls.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, file_chats::files())),
         // The preview reaches past the chat, over the sidebar of changes.
         frame: Frame::Around(Part::Line("Edit"), &[Part::Region(Region::EditPreview)]),
@@ -124,21 +124,21 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "tool-made-image",
-        spec: "chats/tool-calls/image-calls.md",
+        spec: "chats/tool-calls/image-calls.md, unconfirmed",
         world: Some(made_image),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Make an image")],
     },
     Screen {
         name: "tool-search",
-        spec: "chats/tool-calls/searches.md",
+        spec: "chats/tool-calls/searches.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, file_chats::searches())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Search")],
     },
     Screen {
         name: "tool-failures",
-        spec: "chats/tool-calls.md",
+        spec: "chats/tool-calls.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, file_chats::failures())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Edit"), Step::Open("Search")],
@@ -188,7 +188,7 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "thinking",
-        spec: "chats/thinking.md",
+        spec: "chats/thinking.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, chats::thinking())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Thinking")],
@@ -209,14 +209,14 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "tool-web",
-        spec: "chats/tool-calls/web-calls.md",
+        spec: "chats/tool-calls/web-calls.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, tool_chats::web())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Search the web"), Step::Open("Fetch")],
     },
     Screen {
         name: "tool-advisor",
-        spec: "chats/tool-calls/advisor-calls.md",
+        spec: "chats/tool-calls/advisor-calls.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, tool_chats::advisor())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Ask the advisor")],

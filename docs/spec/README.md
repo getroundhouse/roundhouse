@@ -33,7 +33,7 @@ A rewritten file shows up to three screens, those that say what its feature is, 
 
 Each image shows only what its screen is about, such as a sidebar, the composer, or what's in the chat, so a change shows in the images of what it changed rather than in every image of the window. A few show the whole window: those about how it's laid out, and those with a dialog, which dims all of it. The screens about what's in the chat, such as its rows and the composer, are drawn in a window wide enough that the chat's column is at its widest whatever the sidebars' widths, so widening a sidebar doesn't change them. The rest, which are as wide as the window lets them be, such as the tabs, are drawn at the size the app opens at, and a sidebar's width changes those.
 
-A screen is confirmed when the owner has seen that it's what the design shows. One an agent adds, or changes before the owner has approved it, ends with *Unconfirmed*, or says `unconfirmed` after the rule it names. Changing a confirmed screen's image needs the owner's approval, in the PR that changes it, which shows the drawing it's built from beside it.
+A screen is confirmed when the owner has seen that it's what the design shows. One an agent adds, or changes before the owner has approved it, says `unconfirmed` in its gallery, after its file or its rule. Changing a confirmed screen's image needs the owner's approval, in the PR that changes it, which shows the drawing it's built from beside it.
 
 A screen that shows a rule goes under it, in the rule's list item, with its own caption. A screen about no one rule, such as the window before there's a project, goes on its own, after the rules it goes with. *Unconfirmed.*
 

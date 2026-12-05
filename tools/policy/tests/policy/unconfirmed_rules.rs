@@ -1,12 +1,14 @@
 //! A rule an agent writes into the spec waits for the owner's approval in its PR rather than going in marked
 //! *Unconfirmed*, as `docs/standards/who-decides.md` says. So no file of the spec gains a mark, and the marks there go
-//! as each area is rewritten. A screen's caption isn't counted, since screens are confirmed as their images are.
+//! as each area is rewritten. A screen's caption isn't counted, since a screen is the design's to confirm. Once a file
+//! has no marked rule, a screen it shows says `unconfirmed` in its gallery and not in its caption, so nothing in the
+//! file reads as words still to confirm.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 /// As (file in `docs/spec/`, how many *Unconfirmed* marks its rules have). The number only comes down, and a file not
-/// listed has none.
+/// listed has none, on a rule or on a screen's caption.
 const MARKED: &[(&str, usize)] = &[
     ("chats.md", 180),
     ("components.md", 84),
@@ -47,4 +49,25 @@ fn no_rule_of_the_spec_gains_an_unconfirmed_mark() {
         .map(|(file, _)| format!("(\"{file}\", {}),", marks.get(file).copied().unwrap_or(0)))
         .collect();
     assert!(stale.is_empty(), "fewer marks now, so lower these in `MARKED`:\n{}", stale.join("\n"));
+}
+
+#[test]
+fn a_file_with_no_marked_rule_has_no_marked_caption() {
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec");
+    let index = spec_index::read(&spec).unwrap();
+    let marked = |screen: &&spec_index::Screen| {
+        screen.caption.as_deref().is_some_and(|caption| caption.contains(spec_index::UNCONFIRMED))
+    };
+
+    let captions: Vec<String> = index
+        .files()
+        .filter(|file| !MARKED.iter().any(|(listed, _)| *listed == file.file))
+        .flat_map(|file| file.screens().filter(marked).map(|screen| format!("{}: {}", file.file, screen.name.as_str())))
+        .collect();
+
+    assert!(
+        captions.is_empty(),
+        "a screen that isn't confirmed says so where its gallery writes it, as `spec: \"file.md, unconfirmed\"`, and \
+         not in its caption, as `docs/spec/README.md` says: {captions:?}"
+    );
 }

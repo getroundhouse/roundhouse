@@ -9,7 +9,7 @@ When the agent runs a command, reads a file or uses any other tool, the chat sho
 - **An opened call always says something.** When there's nothing to show, the call says that in words. A command that printed nothing says `No output`, so a call that finished doesn't look as if it never answered.
 - **A call that failed says so before you open it.** A red line under the call says how it failed, such as `Exit 1`, and gives the first line of the error. Opening the call shows the whole error.
 
-  **An edit and a search that failed, opened to all of what went wrong.** *Unconfirmed.*
+  **An edit and a search that failed, opened to all of what went wrong.**
 
   ![An edit and a search that failed, opened](../screens/tool-failures.png)
 

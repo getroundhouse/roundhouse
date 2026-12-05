@@ -81,7 +81,8 @@ impl Screens {
     }
 
     /// What's wrong with where the spec has the screen, if anything. `spec` is a file of `docs/spec/` that shows its
-    /// picture, or a rule of a file that doesn't, which the picture is of, as [`ScreenSpec`] says. Nothing here draws,
+    /// picture, or a rule of a file that doesn't, which the picture is of, and whether the picture is unconfirmed, as
+    /// [`ScreenSpec`] says. Nothing here draws,
     /// so it's checked wherever the tests run, though a gallery draws only on the Mac that approved its images.
     pub fn misplaced(&self, name: &str, spec: &str) -> Option<String> {
         let spec = match ScreenSpec::parse(spec) {
@@ -95,12 +96,12 @@ impl Screens {
     fn misplaced_in(&self, name: &str, spec: &ScreenSpec, text: &str) -> Option<String> {
         let file = spec.file;
         let shown = text.contains(&self.shown_as(name, file));
-        let Some(rule) = &spec.rule else {
+        let Some(rule) = spec.rule else {
             return (!shown).then(|| format!("docs/spec/{file} doesn't show {name}"));
         };
         let folder = self.folder.map_or_else(String::new, |folder| format!("{folder}/"));
         match spec_index::area(file, "", text) {
-            Ok(read) => read.misnamed_by(name, &format!("screens/{folder}{name}.png"), rule.slug),
+            Ok(read) => read.misnamed_by(name, &format!("screens/{folder}{name}.png"), rule),
             Err(error) => Some(format!("{name} names a rule of docs/spec/{file}: {error:#}")),
         }
     }
@@ -185,6 +186,8 @@ mod tests {
         let misplaced = |name: &str, spec: &str| DESKTOP.misplaced_in(name, &ScreenSpec::parse(spec).unwrap(), text);
 
         assert_eq!(misplaced("tool-web", file), None);
+        assert_eq!(misplaced("tool-web", &format!("{file}, unconfirmed")), None);
+        assert!(misplaced("tool-fetch", &format!("{file}, unconfirmed")).unwrap().ends_with("doesn't show tool-fetch"));
         assert_eq!(misplaced("tool-fetch", &format!("{file}#on-its-line")), None);
         assert!(misplaced("tool-fetch", file).unwrap().ends_with("web-calls.md doesn't show tool-fetch"));
         assert!(misplaced("tool-fetch", &format!("{file}#opened")).unwrap().contains("has no rule \"opened\""));
