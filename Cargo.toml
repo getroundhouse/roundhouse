@@ -50,6 +50,8 @@ members = [
     "tools/design",
     "tools/guide",
     "tools/kit-sync",
+    "tools/spec-index",
+    "tools/spec-link",
     "tools/spec-page",
     "tools/update-steps",
     "tools/dictation-eval",
@@ -109,6 +111,8 @@ default-members = [
     "tools/design",
     "tools/guide",
     "tools/kit-sync",
+    "tools/spec-index",
+    "tools/spec-link",
     "tools/spec-page",
     "tools/update-steps",
     "tools/dictation-eval",
@@ -188,6 +192,8 @@ design = { path = "tools/design" }
 board = { path = "tools/board" }
 board-files = { path = "tools/board-files" }
 kit-sync = { path = "tools/kit-sync" }
+spec-index = { path = "tools/spec-index" }
+spec-link = { path = "tools/spec-link" }
 
 anyhow = "1.0.105"
 async-trait = "0.1.92"

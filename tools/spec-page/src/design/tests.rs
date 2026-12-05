@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::index::{Area, Index, Place, Size, area, read};
+use spec_index::{Area, Index, Place, Size, area, read};
 
 use super::html::{COLOURS, COMPONENTS, FOUNDATIONS, STYLE, all_named, colours, text};
 use super::{draw, write};

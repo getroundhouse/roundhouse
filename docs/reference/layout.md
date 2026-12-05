@@ -112,6 +112,9 @@ design/boards/     `boards`, which holds a design's boards, each a Rust file in 
 tools/             Checks, builds and packaging, as `docs/reference/commands.md` lists
   board/           A board's parts, the Rust one is written in, the check that refuses one, and its renderer, which `boards` runs
   board-files/     Finding the boards in design/boards and making each a module, for the build of `boards`
+  spec-index/      The spec read as its areas, their features, sections and rules, each rule with its slug and its screens
+  spec-link/       `#[spec(file, rule)]`, which names the rule a test holds and fails the build when it's gone
+  spec-page/       The spec, and the design system, as pages for a browser
 third_party/       Copies of other projects' code, as `third_party/README.md` says
 ```
 

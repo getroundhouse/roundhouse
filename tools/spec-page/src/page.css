@@ -66,7 +66,9 @@ summary::marker { color: var(--muted); }
 .rest > p:first-child > strong:first-child { display: none; }
 .rest > :first-child { margin-top: 4px; }
 .rest { padding-left: 16px; }
-.no-picture { color: var(--muted); font-size: 12px; }
+.no-picture, .no-test { color: var(--muted); font-size: 12px; }
+.tests { margin: 8px 0 0; padding-left: 16px; font-size: 13px; }
+.tests .where { color: var(--muted); font-size: 11px; }
 .pictures { display: flex; flex-direction: column; gap: 24px; }
 .screen { margin: 0; }
 .screen img {

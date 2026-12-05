@@ -1,4 +1,4 @@
-use crate::index::{Index, Size, area};
+use spec_index::{Index, LinkedTest, Size, area};
 
 use super::{draw, write};
 
@@ -33,7 +33,7 @@ fn each_screen_shows_its_status_at_its_size_in_the_app_with_its_marks_picked_out
 
     let rule = "<div class=\"row to-confirm\"><div class=\"words\"><details><summary><span class=\"lead\">\
                 <strong>A rule.</strong></span> <em class=\"mark unconfirmed\">Unconfirmed</em> \
-                <span class=\"no-picture\">No picture</span></summary>";
+                <span class=\"no-picture\">No picture</span> <span class=\"no-test\">No test</span></summary>";
     assert!(page.contains(rule), "{page}");
 
     assert!(page.contains("<figure class=\"screen unconfirmed\" id=\"screen-menu\">"), "{page}");
@@ -70,4 +70,42 @@ fn a_heading_under_a_heading_is_drawn_a_level_down_and_the_page_links_the_design
     assert!(page.contains("<div class=\"part\"><h3>Space and shape</h3></div>"), "{page}");
     assert!(page.contains("<div class=\"part\"><h4>Space</h4>"), "{page}");
     assert!(page.contains("<a class=\"design\" href=\"design.html\">The design system</a>"), "{page}");
+}
+
+#[test]
+fn a_rule_lists_its_tests_and_one_holding_an_agent_s_choice_puts_it_up_to_confirm() {
+    let mut index = index("# Menus\n\n- **A rule.** Its detail.\n");
+    let test =
+        LinkedTest { name: "holds_a_choice".into(), path: "crates/x/src/lib.rs".into(), line: 3, unconfirmed: true };
+    index.areas[0].sections[0].blocks[0].tests.push(test);
+
+    let page = draw(&index).into_string();
+
+    assert!(page.contains("<div class=\"row to-confirm\">"), "{page}");
+    assert!(page.contains("<strong>A rule.</strong></span> <em class=\"mark unconfirmed\">Unconfirmed</em>"), "{page}");
+    assert!(page.contains("<li>holds a choice <em class=\"mark unconfirmed\">Unconfirmed</em> "), "{page}");
+    assert!(page.contains("<code class=\"where\">crates/x/src/lib.rs:3</code>"), "{page}");
+    assert!(!page.contains("No test") && page.contains("0 rules with no test"), "{page}");
+}
+
+#[test]
+fn a_rule_no_test_names_says_so() {
+    let page = draw(&index("# Menus\n\n- **A rule.** Its detail.\n- **Another.** *Not built.*\n")).into_string();
+
+    assert_eq!(page.matches("<span class=\"no-test\">No test</span>").count(), 1, "{page}");
+    assert!(page.contains("1 rules with no test"), "{page}");
+}
+
+#[test]
+fn a_feature_s_file_is_drawn_after_its_area_s_and_reached_from_the_header() {
+    let mut index = index("# Menus\n\n- **A rule.** Its detail.\n");
+    let feature = area("menus/tray.md", "The menu bar's item", "# The tray\n\n- **A rule of the tray.**\n").unwrap();
+    index.areas[0].features.push(feature);
+
+    let page = draw(&index).into_string();
+
+    let (area, feature) = (page.find("<section class=\"area\" id=\"menus.md\">"), page.find("id=\"menus/tray.md\">"));
+    assert!(area.is_some() && area < feature, "{page}");
+    assert!(page.contains("<a href=\"#menus/tray.md\">The tray</a>"), "{page}");
+    assert!(page.contains("<a href=\"../../docs/spec/menus/tray.md\">menus/tray.md</a>"), "{page}");
 }

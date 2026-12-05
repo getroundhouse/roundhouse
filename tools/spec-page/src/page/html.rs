@@ -1,6 +1,6 @@
-use crate::index::{Area, Block, Confirmation, Index, NOT_BUILT, Screen, Section, UNCONFIRMED};
 use anyhow::{Context as _, Result};
 use maud::{DOCTYPE, Markup, PreEscaped, html};
+use spec_index::{Area, Block, Confirmation, Index, LinkedTest, NOT_BUILT, Screen, Section, UNCONFIRMED};
 use std::path::{Path, PathBuf};
 
 const STYLE: &str = include_str!("../page.css");
@@ -42,8 +42,7 @@ pub(crate) fn write(index: &Index, spec: &Path, out: &Path) -> Result<PathBuf> {
 
 pub(crate) fn draw(index: &Index) -> Markup {
     let (all, confirmed) = index
-        .areas
-        .iter()
+        .files()
         .map(counts)
         .fold((0, 0), |(all, confirmed), (screens, of_them)| (all + screens, confirmed + of_them));
     html! {
@@ -66,15 +65,16 @@ pub(crate) fn draw(index: &Index) -> Markup {
                     }
                     nav {
                         ul {
-                            @for area in &index.areas {
-                                @let (screens, confirmed) = counts(area);
-                                li { a href={ "#" (area.file) } { (area.title) } " " span { (confirmed) " of " (screens) } }
+                            // A feature's file comes after its area's, as it does down the page.
+                            @for file in index.files() {
+                                @let (screens, confirmed) = counts(file);
+                                li { a href={ "#" (file.file) } { (file.title) } " " span { (confirmed) " of " (screens) } }
                             }
                         }
                     }
                 }
                 main {
-                    @for area in &index.areas { (draw_area(area)) }
+                    @for file in index.files() { (draw_area(file)) }
                 }
             }
         }
@@ -83,16 +83,18 @@ pub(crate) fn draw(index: &Index) -> Markup {
 
 fn draw_area(area: &Area) -> Markup {
     let (screens, confirmed) = counts(area);
-    let blocks = || area.sections.iter().flat_map(|section| &section.blocks);
-    let unconfirmed_rules: usize = blocks().map(|block| block.unconfirmed).sum();
-    let unpictured = blocks().filter(|block| block.lead.is_some() && block.screens.is_empty()).count();
+    let unconfirmed_rules: usize = area.blocks().map(|block| block.unconfirmed).sum();
+    let unconfirmed_tests = area.blocks().flat_map(|block| &block.tests).filter(|test| test.unconfirmed).count();
+    let unpictured = area.blocks().filter(|block| block.lead.is_some() && block.screens.is_empty()).count();
+    let untested = area.blocks().filter(|block| block.lacks_a_test()).count();
     html! {
         section.area id=(area.file) {
             h2 { (area.title) }
             p.about { (area.covers.trim_end_matches('.')) ". " a href={ (TO_THE_SPEC) (area.file) } { (area.file) } }
             p.counts {
                 (confirmed) " of " (screens) " screens confirmed, " (unconfirmed_rules) " rules unconfirmed, "
-                (unpictured) " rules with no picture"
+                (unconfirmed_tests) " tests unconfirmed, " (unpictured) " rules with no picture, "
+                (untested) " rules with no test"
             }
             @for section in &area.sections { (draw_section(section)) }
         }
@@ -111,8 +113,8 @@ fn draw_section(section: &Section) -> Markup {
 }
 
 fn draw_block(block: &Block) -> Markup {
-    let to_confirm =
-        block.unconfirmed > 0 || block.screens.iter().any(|screen| screen.confirmation != Confirmation::Confirmed);
+    let unconfirmed = block.unconfirmed > 0 || block.tests.iter().any(|test| test.unconfirmed);
+    let to_confirm = unconfirmed || block.screens.iter().any(|screen| screen.confirmation != Confirmation::Confirmed);
     let on_their_own = block.html.is_empty();
     let caption = block.screens.first().and_then(|screen| screen.caption.as_deref()).filter(|_| on_their_own);
     html! {
@@ -122,11 +124,15 @@ fn draw_block(block: &Block) -> Markup {
                     details {
                         summary {
                             span.lead { (PreEscaped(lead)) }
-                            @if block.unconfirmed > 0 { " " em.mark.unconfirmed { "Unconfirmed" } }
+                            @if unconfirmed { " " em.mark.unconfirmed { "Unconfirmed" } }
                             @if block.not_built { " " em.mark.not-built { "Not built" } }
                             @if block.screens.is_empty() { " " span.no-picture { "No picture" } }
+                            @if block.lacks_a_test() { " " span.no-test { "No test" } }
                         }
-                        div.rest { (marked(&block.html)) }
+                        div.rest {
+                            (marked(&block.html))
+                            @if !block.tests.is_empty() { (draw_tests(&block.tests)) }
+                        }
                     }
                 } @else if let Some(caption) = caption {
                     (marked(caption))
@@ -136,6 +142,21 @@ fn draw_block(block: &Block) -> Markup {
             }
             div.pictures {
                 @for screen in &block.screens { (draw_screen(screen, !on_their_own)) }
+            }
+        }
+    }
+}
+
+/// The tests that hold a rule's detail, by their names, which say what each holds.
+fn draw_tests(tests: &[LinkedTest]) -> Markup {
+    html! {
+        ul.tests {
+            @for test in tests {
+                li {
+                    (test.name.replace('_', " "))
+                    @if test.unconfirmed { " " em.mark.unconfirmed { "Unconfirmed" } }
+                    " " code.where { (test.path) ":" (test.line) }
+                }
             }
         }
     }

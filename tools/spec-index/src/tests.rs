@@ -134,7 +134,7 @@ fn the_spec_reads_with_every_area_it_lists() {
 
     assert_eq!(index.areas.len(), listed(&readme).len());
     assert!(index.areas.iter().all(|area| !area.title.is_empty() && !area.sections.is_empty()));
-    let images = index.areas.iter().flat_map(super::Area::screens);
+    let images = index.files().flat_map(super::Area::screens);
     let missing = images.filter(|screen| screen.size.is_none() && !lfs_pointer(&spec.join(&screen.image)));
     let missing: Vec<_> = missing.map(|screen| &screen.image).collect();
     assert!(
@@ -212,4 +212,97 @@ fn places_that_cant_be_read_are_refused() {
     let error = read(spec.path()).err().expect("refused");
 
     assert!(error.to_string().contains("spaces.json"), "{error}");
+}
+
+#[test]
+fn a_rule_is_named_by_its_bold_words_and_a_caption_is_not() {
+    let text = "# Chats\n\n- **A command's title is what the agent said it's doing,** with the command beside it.\n\n  \
+                **Commands, one opened.**\n\n  ![Commands](screens/tool-commands.png)\n\n- A rule with no words in bold.\n";
+
+    let area = area("chats.md", "Chats", text).unwrap();
+
+    let slugs: Vec<_> = area.sections[0].blocks.iter().map(|block| block.slug.as_deref()).collect();
+    assert_eq!(slugs, [Some("a-command-s-title-is-what-the-agent-said-it-s-doing"), None]);
+}
+
+/// A test names a rule by its slug, which would be ambiguous if two rules in a file shared it.
+#[test]
+fn no_two_rules_in_a_file_of_the_spec_start_with_the_same_words() {
+    let index = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec")).unwrap();
+    assert!(index.areas.len() > 10, "found only {} areas, so this isn't reading the spec", index.areas.len());
+
+    let shared: Vec<_> = index
+        .files()
+        .flat_map(|area| {
+            let mut slugs: Vec<_> = area.blocks().flat_map(|block| &block.slug).collect();
+            slugs.sort();
+            let shared: Vec<_> =
+                slugs.windows(2).filter(|pair| pair[0] == pair[1]).map(|pair| pair[0].clone()).collect();
+            shared.into_iter().map(|slug| format!("{}: {slug}", area.file))
+        })
+        .collect();
+
+    assert!(shared.is_empty(), "reword one of each, since a test names a rule by these words: {shared:?}");
+}
+
+/// A spec with one area, `chats.md`, whose file lists a feature, and names a file that isn't one.
+fn spec_with_a_feature() -> tempfile::TempDir {
+    let spec = tempfile::tempdir().unwrap();
+    let write = |file: &str, text: &str| std::fs::write(spec.path().join(file), text).unwrap();
+    std::fs::create_dir(spec.path().join("chats")).unwrap();
+    write("README.md", "| File | Covers |\n|---|---|\n| `chats.md` | Chats |\n");
+    write(
+        "chats.md",
+        "# Chats\n\n| File | Covers |\n|---|---|\n| `chats/tool-calls.md` | What the agent did |\n\
+         | `CLAUDE.md` | A file an agent reads |\n",
+    );
+    write(
+        "chats/tool-calls.md",
+        "# Tool calls\n\n- **A failure is never hidden.** *Unconfirmed.*\n\n  ![A failure](../screens/failure.png)\n",
+    );
+    spec
+}
+
+#[test]
+fn an_area_s_file_lists_its_features_files_which_are_read_after_it() {
+    let spec = spec_with_a_feature();
+
+    let index = read(spec.path()).unwrap();
+
+    let files: Vec<_> = index.files().map(|file| (file.file.as_str(), file.title.as_str())).collect();
+    assert_eq!(files, [("chats.md", "Chats"), ("chats/tool-calls.md", "Tool calls")]);
+    assert_eq!(index.areas[0].features[0].covers, "What the agent did");
+}
+
+/// What holds the spec to having no rule marked *Unconfirmed* reads it with `files`, so it has to see a feature's.
+#[test]
+fn a_rule_in_a_feature_s_file_is_read_with_its_mark_and_its_screen_from_the_spec() {
+    let spec = spec_with_a_feature();
+
+    let index = read(spec.path()).unwrap();
+
+    let marks: Vec<_> = index.files().map(|file| file.blocks().map(|block| block.unconfirmed).sum::<usize>()).collect();
+    assert_eq!(marks, [0, 1]);
+    let screens: Vec<_> = index.files().flat_map(super::Area::screens).map(|screen| screen.image.as_str()).collect();
+    assert_eq!(screens, ["screens/failure.png"]);
+}
+
+#[test]
+fn a_file_nothing_lists_is_refused_so_none_goes_unread() {
+    let spec = spec_with_a_feature();
+    std::fs::write(spec.path().join("chats/thinking.md"), "# Thinking\n").unwrap();
+
+    let error = read(spec.path()).err().expect("refused");
+
+    assert!(error.to_string().contains("\"chats/thinking.md\""), "{error}");
+    assert!(!error.to_string().contains("tool-calls.md"), "{error}");
+}
+
+#[test]
+fn an_image_is_found_from_the_spec_whichever_folder_its_file_is_in() {
+    let from = super::document::from_the_spec;
+
+    assert_eq!(from("chats.md", "screens/chat.png"), "screens/chat.png");
+    assert_eq!(from("chats/tool-calls.md", "../screens/phone/chat.png"), "screens/phone/chat.png");
+    assert_eq!(from("chats.md", "../../apps/desktop/icon.png"), "../../apps/desktop/icon.png");
 }

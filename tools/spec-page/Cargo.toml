@@ -7,10 +7,9 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-markdown.workspace = true
 maud.workspace = true
-serde.workspace = true
 serde_json.workspace = true
+spec-index.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
