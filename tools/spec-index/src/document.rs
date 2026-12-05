@@ -1,165 +1,12 @@
+use std::path::Path;
+
 use anyhow::{Context as _, Result, anyhow};
 use markdown::mdast::{self, Image, ListItem, Node};
 use markdown::{Options, ParseOptions};
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::path::Path;
 
-/// The mark can end there, or go on to say which part of a rule isn't confirmed, as "*Unconfirmed:* the copper." does.
-pub(crate) const UNCONFIRMED: &str = "<em>Unconfirmed";
+use crate::{Area, Block, Confirmation, NOT_BUILT, Places, Screen, ScreenName, Section, Table, UNCONFIRMED, slug};
 
-pub(crate) const NOT_BUILT: &str = "<em>Not built";
-
-#[derive(Serialize)]
-pub(crate) struct Index {
-    pub(crate) areas: Vec<Area>,
-}
-
-#[derive(Serialize)]
-pub(crate) struct Area {
-    /// Its file in `docs/spec/`, such as `chats.md`.
-    pub(crate) file: String,
-    pub(crate) title: String,
-    pub(crate) covers: String,
-    pub(crate) sections: Vec<Section>,
-}
-
-#[derive(Serialize)]
-pub(crate) struct Section {
-    /// `None` for what comes before the area's first heading.
-    pub(crate) title: Option<String>,
-    /// 2 for a heading under the area's title, and for what comes before the first heading.
-    pub(crate) depth: u8,
-    pub(crate) blocks: Vec<Block>,
-}
-
-/// Screens shown on their own, with their own captions, are a block with no words.
-#[derive(Serialize)]
-pub(crate) struct Block {
-    /// The words in bold it starts with, as HTML.
-    pub(crate) lead: Option<String>,
-    /// Without its screens and their captions.
-    pub(crate) html: String,
-    /// How many times its words are marked *Unconfirmed*.
-    pub(crate) unconfirmed: usize,
-    pub(crate) not_built: bool,
-    pub(crate) screens: Vec<Screen>,
-    pub(crate) table: Option<Table>,
-}
-
-/// Each cell as HTML, without a paragraph around it.
-#[derive(Serialize)]
-pub(crate) struct Table {
-    pub(crate) header: Vec<String>,
-    pub(crate) rows: Vec<Vec<String>>,
-}
-
-#[derive(Serialize)]
-pub(crate) struct Screen {
-    pub(crate) name: ScreenName,
-    /// From `docs/spec/`, as the spec gives it.
-    pub(crate) image: String,
-    pub(crate) alt: String,
-    pub(crate) size: Option<Size>,
-    pub(crate) caption: Option<String>,
-    pub(crate) confirmation: Confirmation,
-    /// Empty unless it's one of the gallery's sheets of the foundations.
-    #[serde(skip_serializing_if = "Places::is_empty")]
-    pub(crate) places: Places,
-}
-
-/// Where a sheet draws each name it shows: by the type that gives them, such as `look::Space`, as the
-/// spec's table of them names it, then by each one's name, such as `Medium`.
-pub(crate) type Places = BTreeMap<String, BTreeMap<String, Place>>;
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Place {
-    pub(crate) x: u32,
-    pub(crate) y: u32,
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-}
-
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Size {
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-}
-
-/// The image's name without its extension, which is the gallery's name for the screen.
-#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
-#[serde(transparent)]
-pub(crate) struct ScreenName(pub(super) String);
-
-impl ScreenName {
-    pub(crate) fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Confirmation {
-    Confirmed,
-    Unconfirmed,
-    /// Nothing says whether the owner has confirmed it.
-    NoCaption,
-}
-
-impl Area {
-    pub(crate) fn screens(&self) -> impl Iterator<Item = &Screen> {
-        self.sections.iter().flat_map(|section| &section.blocks).flat_map(|block| &block.screens)
-    }
-}
-
-/// Every area the spec's README lists, in its order.
-pub(crate) fn read(spec: &Path) -> Result<Index> {
-    let read = |file: &str| {
-        let path = spec.join(file);
-        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
-    };
-    let readme = read("README.md")?;
-    let areas = listed(&readme).into_iter().map(|(file, covers)| area(&file, &covers, &read(&file)?));
-    let mut areas = areas.collect::<Result<Vec<_>>>()?;
-    let blocks = areas.iter_mut().flat_map(|area| area.sections.iter_mut().flat_map(|section| &mut section.blocks));
-    for screen in blocks.flat_map(|block| &mut block.screens) {
-        let image = spec.join(&screen.image);
-        screen.size = png_size(&image);
-        screen.places = places(&image.with_extension("json"))?;
-    }
-    Ok(Index { areas })
-}
-
-/// Empty if the gallery keeps nothing at `path`, as for any screen but a sheet.
-fn places(path: &Path) -> Result<Places> {
-    let read = || format!("reading {}", path.display());
-    match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).with_context(read),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Places::new()),
-        Err(error) => Err(error).with_context(read),
-    }
-}
-
-fn png_size(path: &Path) -> Option<Size> {
-    let mut header = [0; 24];
-    std::io::Read::read_exact(&mut std::fs::File::open(path).ok()?, &mut header).ok()?;
-    let png = header.starts_with(b"\x89PNG\r\n\x1a\n") && &header[12..16] == b"IHDR";
-    let number = |at: usize| header[at..at + 4].try_into().ok().map(u32::from_be_bytes);
-    png.then(|| Some(Size { width: number(16)?, height: number(20)? })).flatten()
-}
-
-/// Each Markdown file `readme` lists, with what it covers, read from rows such as `| `chats.md` | Chats |`.
-pub(super) fn listed(readme: &str) -> Vec<(String, String)> {
-    let row = |line: &str| {
-        let (file, covers) = line.strip_prefix("| `")?.split_once("` | ")?;
-        let covers = covers.strip_suffix(" |")?;
-        let markdown = Path::new(file).extension().is_some_and(|extension| extension == "md");
-        markdown.then(|| (file.to_string(), covers.to_string()))
-    };
-    readme.lines().filter_map(row).collect()
-}
-
-pub(crate) fn area(file: &str, covers: &str, text: &str) -> Result<Area> {
+pub fn area(file: &str, covers: &str, text: &str) -> Result<Area> {
     // The parser panics on some texts, as the comment on it in the workspace's manifest says.
     let tree = std::panic::catch_unwind(|| markdown::to_mdast(text, &ParseOptions::gfm()))
         .map_err(|_| anyhow!("{file}: the parser panicked"))?
@@ -169,6 +16,7 @@ pub(crate) fn area(file: &str, covers: &str, text: &str) -> Result<Area> {
     let mut title = None;
     let mut sections = vec![Section { title: None, depth: 2, blocks: Vec::new() }];
     for (ix, node) in nodes.iter().enumerate() {
+        #[expect(clippy::wildcard_enum_match_arm, reason = "only a heading starts a section")]
         let blocks = match node {
             Node::Heading(heading) if heading.depth == 1 => {
                 title = Some(node.to_string());
@@ -180,6 +28,7 @@ pub(crate) fn area(file: &str, covers: &str, text: &str) -> Result<Area> {
             }
             _ => &mut sections.last_mut().context("there's always a section")?.blocks,
         };
+        #[expect(clippy::wildcard_enum_match_arm, reason = "only a list holds several rules")]
         match node {
             // Each rule on its own. A numbered list is steps in order, which read together.
             Node::List(list) if !list.ordered => {
@@ -196,6 +45,7 @@ pub(crate) fn area(file: &str, covers: &str, text: &str) -> Result<Area> {
         file: file.to_string(),
         title,
         covers: covers.to_string(),
+        features: Vec::new(),
         // A heading is kept with nothing under it but deeper headings, so theirs are read under it.
         sections: sections
             .into_iter()
@@ -216,7 +66,7 @@ impl Reader<'_> {
         let in_a_run = ix > 0 && images(&nodes[ix - 1]).is_some();
         if let Some(images) = images(node) {
             let caption = self.caption(nodes, ix)?;
-            let screens = images.into_iter().map(|image| screen(image, caption.clone()));
+            let screens = images.into_iter().map(|image| self.screen(image, caption.clone()));
             match blocks.last_mut() {
                 Some(run) if in_a_run => run.screens.extend(screens),
                 _ => blocks.push(Block { screens: screens.collect(), ..self.block(None, "")? }),
@@ -227,6 +77,24 @@ impl Reader<'_> {
         Ok(())
     }
 
+    fn screen(&self, image: &Image, caption: Option<String>) -> Screen {
+        let name = Path::new(&image.url).file_stem().map_or_else(|| image.url.clone(), |s| s.to_string_lossy().into());
+        let confirmation = match &caption {
+            None => Confirmation::NoCaption,
+            Some(caption) if caption.contains(UNCONFIRMED) => Confirmation::Unconfirmed,
+            Some(_) => Confirmation::Confirmed,
+        };
+        Screen {
+            name: ScreenName(name),
+            image: from_the_spec(self.file, &image.url),
+            alt: image.alt.clone(),
+            size: None,
+            caption,
+            confirmation,
+            places: Places::new(),
+        }
+    }
+
     pub(super) fn item(&self, item: &ListItem) -> Result<Block> {
         let children = &item.children;
         let mut words = Vec::new();
@@ -234,7 +102,7 @@ impl Reader<'_> {
         for (ix, child) in children.iter().enumerate() {
             if let Some(images) = images(child) {
                 let caption = self.caption(children, ix)?;
-                screens.extend(images.into_iter().map(|image| screen(image, caption.clone())));
+                screens.extend(images.into_iter().map(|image| self.screen(image, caption.clone())));
             } else if ix == 0 || !captions_the_next(children, ix) {
                 // The rule's own words, even when they caption the screens right under them.
                 words.push(self.unindented(child)?);
@@ -245,19 +113,21 @@ impl Reader<'_> {
 
     pub(super) fn block(&self, first: Option<&Node>, markdown: &str) -> Result<Block> {
         let html = if markdown.is_empty() { String::new() } else { self.html(markdown)? };
-        let lead = match first {
-            Some(Node::Paragraph(paragraph)) => match paragraph.children.first() {
-                Some(strong @ Node::Strong(_)) => Some(self.words(self.source(strong)?)?),
-                _ => None,
-            },
+        let strong = match first {
+            Some(Node::Paragraph(paragraph)) => {
+                paragraph.children.first().filter(|first| matches!(first, Node::Strong(_)))
+            }
             _ => None,
         };
+        let lead = strong.map(|strong| self.words(self.source(strong)?)).transpose()?;
         let table = match first {
             Some(Node::Table(table)) => Some(self.table(table)?),
             _ => None,
         };
         Ok(Block {
             lead,
+            slug: strong.map(|strong| slug(&strong.to_string())),
+            tests: Vec::new(),
             unconfirmed: html.matches(UNCONFIRMED).count(),
             not_built: html.contains(NOT_BUILT),
             html,
@@ -321,22 +191,18 @@ impl Reader<'_> {
     }
 }
 
-fn screen(image: &Image, caption: Option<String>) -> Screen {
-    let name = Path::new(&image.url).file_stem().map_or_else(|| image.url.clone(), |s| s.to_string_lossy().into());
-    let confirmation = match &caption {
-        None => Confirmation::NoCaption,
-        Some(caption) if caption.contains(UNCONFIRMED) => Confirmation::Unconfirmed,
-        Some(_) => Confirmation::Confirmed,
-    };
-    Screen {
-        name: ScreenName(name),
-        image: image.url.clone(),
-        alt: image.alt.clone(),
-        size: None,
-        caption,
-        confirmation,
-        places: Places::new(),
+/// `url`, which the file at `file` gives from its own folder, as a path from `docs/spec/`. So `../screens/chat.png` in
+/// `chats/tool-calls.md` is `screens/chat.png`, as it is in `chats.md`.
+pub(super) fn from_the_spec(file: &str, url: &str) -> String {
+    let mut parts: Vec<&str> = file.split('/').collect();
+    parts.pop();
+    for part in url.split('/') {
+        match part {
+            ".." if parts.last().is_some_and(|last| *last != "..") => drop(parts.pop()),
+            part => parts.push(part),
+        }
     }
+    parts.join("/")
 }
 
 /// The images, if the block is a paragraph of nothing else.
@@ -344,6 +210,7 @@ fn images(block: &Node) -> Option<Vec<&Image>> {
     let Node::Paragraph(paragraph) = block else { return None };
     let mut images = Vec::new();
     for child in &paragraph.children {
+        #[expect(clippy::wildcard_enum_match_arm, reason = "anything but an image or a space is words")]
         match child {
             Node::Image(image) => images.push(image),
             Node::Text(text) if text.value.trim().is_empty() => {}

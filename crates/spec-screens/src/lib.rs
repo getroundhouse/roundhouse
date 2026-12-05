@@ -84,8 +84,15 @@ impl Screens {
 
     pub fn shown_in(&self, name: &str, spec: &str) -> bool {
         let text = std::fs::read_to_string(root().join("docs/spec").join(spec)).unwrap_or_default();
+        text.contains(&self.shown_as(name, spec))
+    }
+
+    /// How `spec`, a file of `docs/spec/`, points to the screen's image from its own folder. A feature's file is in its
+    /// area's folder, such as `chats/tool-calls.md`, so it's a folder below where the screens are.
+    fn shown_as(&self, name: &str, spec: &str) -> String {
+        let up = "../".repeat(spec.matches('/').count());
         let folder = self.folder.map_or_else(String::new, |folder| format!("{folder}/"));
-        text.contains(&format!("](screens/{folder}{name}.png)"))
+        format!("]({up}screens/{folder}{name}.png)")
     }
 
     /// A file kept beside the screens' images, by `name` with its extension.
@@ -144,6 +151,13 @@ fn root() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_points_to_a_screen_from_its_own_folder() {
+        assert_eq!(DESKTOP.shown_as("chat", "chats.md"), "](screens/chat.png)");
+        assert_eq!(DESKTOP.shown_as("tool-failures", "chats/tool-calls.md"), "](../screens/tool-failures.png)");
+        assert_eq!(PHONE.shown_as("chat", "mobile/chat.md"), "](../screens/phone/chat.png)");
+    }
 
     #[test]
     #[should_panic(expected = "is Git LFS's pointer to the image")]

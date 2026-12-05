@@ -59,6 +59,7 @@ A decision record holds one large, one-off choice among real alternatives, such 
 | [pause-media-through-perl.md](pause-media-through-perl.md) | The app pauses what's playing with its own library, which `/usr/bin/perl` loads |
 | [worker-holds-the-only-terminal.md](worker-holds-the-only-terminal.md) | The worker holds the only copy of a terminal, and clients show the rows it sends |
 | [screens-in-lfs.md](screens-in-lfs.md) | The spec's screens are in Git LFS, so a clone holds only the versions it checks out |
+| [tests-name-their-spec-rule.md](tests-name-their-spec-rule.md) | A test names the spec rule it holds with an attribute the build checks, by the rule's words in bold |
 
 ## Chosen, with no reason recorded
 

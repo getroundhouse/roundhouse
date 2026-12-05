@@ -1878,6 +1878,7 @@ dependencies = [
  "protocol",
  "serde",
  "serde_json",
+ "spec-link",
  "tempfile",
  "terminal-state",
  "thiserror 2.0.21",
@@ -12467,14 +12468,36 @@ dependencies = [
 ]
 
 [[package]]
-name = "spec-page"
+name = "spec-index"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "markdown",
- "maud",
+ "proc-macro2",
  "serde",
  "serde_json",
+ "syn 3.0.10",
+ "tempfile",
+]
+
+[[package]]
+name = "spec-link"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "spec-index",
+ "strsim",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "spec-page"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "maud",
+ "serde_json",
+ "spec-index",
  "tempfile",
 ]
 
@@ -13795,6 +13818,7 @@ dependencies = [
  "rustybuzz",
  "serde_json",
  "similar",
+ "spec-link",
  "tempfile",
  "unicode-segmentation",
  "usvg",

@@ -255,6 +255,7 @@ mod tests {
         assert_eq!(runs("   Compiling\n    Finished"), ["   Compiling", "    Finished"]);
     }
 
+    #[spec_link::spec("chats.md", "what-a-command-printed-has-a-little-space-between-its-lines")]
     #[test]
     fn output_is_drawn_a_line_at_a_time_only_while_it_s_short() {
         let lines = |count: usize| (1..=count).map(|n| n.to_string()).collect::<Vec<_>>().join("\n");

@@ -34,6 +34,7 @@ impl<'a> Command<'a> {
 mod tests {
     use protocol::capability::calls::Call;
     use protocol::fixtures;
+    use spec_link::spec;
 
     use super::super::{Recorded, ToolCall};
 
@@ -47,6 +48,7 @@ mod tests {
         (command.title().to_string(), command.summary().to_string())
     }
 
+    #[spec("chats.md", "a-command-s-title-is-what-the-agent-said-it-s-doing")]
     #[test]
     fn the_title_is_what_the_agent_said_it_is_doing() {
         assert_eq!(
@@ -55,6 +57,7 @@ mod tests {
         );
     }
 
+    #[spec("chats.md", "a-command-s-title-is-what-the-agent-said-it-s-doing")]
     #[test]
     fn a_command_with_no_description_says_it_runs_something() {
         for description in [None, Some("  ")] {

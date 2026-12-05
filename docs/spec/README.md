@@ -6,6 +6,8 @@ The desktop app is first-class on macOS, Linux and Windows, as the owner decided
 
 A rule can end with *Not built*, when it's decided and not in the product yet, or *Unconfirmed*, when an agent chose it and the owner hasn't confirmed it.
 
+A test names a rule by its words in bold, as `docs/standards/testing.md` says. So rewording them fails the build until each test naming the rule is changed, and no two rules in a file start with the same words. An area's file can list a file for each of its features, in a folder named for the area, such as `chats/tool-calls.md`, in a table like the one below.
+
 | File | Covers |
 |---|---|
 | `workspaces.md` | Creating, setting up and archiving workspaces, their titles, and their pull requests |
@@ -35,7 +37,7 @@ A screen is confirmed when the owner has seen that it's what the design shows. O
 
 A screen that shows a rule goes under it, in the rule's list item, with its own caption. That way each rule is read beside the pictures of what it says. A rule that describes several states has a screen for each. A screen about no one rule, such as the window before there's a project, goes on its own, after the rules it goes with. *Unconfirmed.*
 
-`cargo run -p spec-page` draws the spec as a page for a browser, rule by rule, each beside the screens that show it, so an area is read and confirmed at one sitting, and with only what isn't confirmed if asked. A rule shows its words in bold, and the rest of it a click away, and says when it has no picture. It shows nothing the spec doesn't. It takes a screen's caption to be the paragraph right above it that starts in bold, or above the run of images it's in, and a screen with no caption shows as having none. A screen in a rule's list item, under the rule, shows beside that rule, and one on its own shows beside its caption. *Unconfirmed.*
+`cargo run -p spec-page` draws the spec as a page for a browser, rule by rule, each beside the screens that show it, so an area is read and confirmed at one sitting, and with only what isn't confirmed if asked. A rule shows its words in bold, and the rest of it a click away, and says when it has no picture. With the rest, it lists the tests that name the rule, marking those that hold a choice the owner hasn't confirmed, so they're confirmed with the rule. It shows nothing the spec and those tests don't. It takes a screen's caption to be the paragraph right above it that starts in bold, or above the run of images it's in, and a screen with no caption shows as having none. A screen in a rule's list item, under the rule, shows beside that rule, and one on its own shows beside its caption. *Unconfirmed.*
 
 Beside it, the same command draws the design system's page, which lays out `look.md`'s foundations and then `components.md`'s components, to look a name up by itself, its value or what it's for. Each of their tables whose caption names a type in `look`, such as `look::Space`, shows each name in it beside its own piece of the gallery's sheet of that type, cut out where the gallery drew it. The gallery keeps where it drew each name beside the sheet's image, in `screens/`, in a JSON file of the same name, and checks and accepts it with the image. The page shows nothing the spec doesn't, and it's in the app's own colours, from `look.md`'s table of them.
 

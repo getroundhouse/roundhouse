@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 
-use crate::index::{Area, Block, Index, Place, Screen, Section, Table};
 use crate::page::marked;
+use spec_index::{Area, Block, Index, Place, Screen, Section, Table, slug};
 
 pub(super) const STYLE: &str = include_str!("../design.css");
 const SCRIPT: &str = include_str!("../design.js");
@@ -355,9 +355,4 @@ pub(super) fn text(html: &str) -> String {
         }
     }
     text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
-}
-
-fn slug(title: &str) -> String {
-    let words = title.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
-    words.map(str::to_lowercase).collect::<Vec<_>>().join("-")
 }
