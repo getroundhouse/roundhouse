@@ -1,6 +1,6 @@
 [package]
 name = "headless"
-description = "Draws a view into a picture with no screen, as the app draws it, for the gallery's sheets."
+description = "Draws a view into a picture with no screen, as the app draws it, for the gallery's sheets and a design's boards."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

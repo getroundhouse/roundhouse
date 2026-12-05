@@ -1392,6 +1392,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "board"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "design",
+ "gpui-kit",
+ "gpui-pre-apple",
+ "headless",
+ "image",
+ "look",
+ "proc-macro2",
+ "strsim",
+ "syn 3.0.10",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "board-files"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "boards"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "board",
+ "board-files",
+ "spec-screens",
+]
+
+[[package]]
 name = "borsh"
 version = "1.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

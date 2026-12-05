@@ -8,9 +8,8 @@ license.workspace = true
 build = "build/main.rs"
 
 [features]
-# What only tests use: holding the marks and the time still for pictures, setting off a scroll by a test's clock, and
-# the lists of the colours, the kinds of text, the corners and the sizes of a button, a bar, a row and an icon, for the
-# sheets that show them.
+# What only tests use: setting off a scroll by a test's clock, and the lists of the colours, the kinds of text, the
+# corners and the sizes of a button, a bar, a row and an icon, for the sheets that show them.
 testing = []
 
 [dependencies]

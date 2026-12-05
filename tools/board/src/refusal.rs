@@ -1,0 +1,155 @@
+use std::fmt;
+use std::path::Path;
+
+use crate::id::Id;
+use crate::outline::Code;
+
+/// What a board is refused for, and where in its file, so whoever wrote it can fix it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub at: Place,
+    pub problem: Problem,
+}
+
+/// Counting from 1, as an editor does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub line: u32,
+    pub column: u32,
+}
+
+/// Each names the board's parts as a board writes them, such as `cost(…)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Problem {
+    /// A part where it can't be, such as an option in a section.
+    NotAllowedHere {
+        part: &'static str,
+        within: &'static str,
+        allowed: &'static [&'static str],
+    },
+    /// `given_to` is the part or the method the ID was given to, such as `frame` or `.id`.
+    NotAnId {
+        given_to: &'static str,
+        value: String,
+    },
+    NoRecommendation {
+        question: Id,
+    },
+    TwoRecommendations {
+        question: Id,
+    },
+    OptionsOutOfRange {
+        question: Id,
+        options: usize,
+    },
+    NoCost {
+        option: Id,
+    },
+    /// A picture that can't be read, or isn't a picture.
+    NoPicture {
+        src: String,
+        why: String,
+    },
+    DuplicateId(Id),
+    /// A part names an ID, as a note does, that nothing on the board has. `named_by` is the part, such as `note`.
+    NothingWithId {
+        named_by: &'static str,
+        id: Id,
+        nearest: Vec<String>,
+    },
+    /// A note is pinned to another note, which isn't drawn in a section or a question.
+    NotPinnable {
+        on: Id,
+    },
+    /// A width or a height that's no whole number of points more than none.
+    NoLength {
+        method: &'static str,
+    },
+    /// A method given to a part that doesn't take it, such as `.gap` to a text.
+    NotFor {
+        method: &'static str,
+        part: &'static str,
+        goes_on: &'static [&'static str],
+    },
+    /// A board with more than one rail.
+    TwoRails,
+    /// A grid of no columns.
+    NoColumns,
+    /// A component given what it can't be drawn with, such as lines on a small chip, as `look` says it.
+    CantDraw {
+        component: &'static str,
+        why: String,
+    },
+    /// What a board's file can't have, such as a `let`.
+    Code(Code),
+}
+
+impl Refusal {
+    /// As `file:line:column: what's wrong`, which editors and agents follow.
+    pub fn in_file<'a>(&'a self, file: &'a Path) -> impl fmt::Display + 'a {
+        InFile { refusal: self, file }
+    }
+}
+
+struct InFile<'a> {
+    refusal: &'a Refusal,
+    file: &'a Path,
+}
+
+impl fmt::Display for InFile<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Refusal { at: Place { line, column }, problem } = self.refusal;
+        write!(f, "{}:{line}:{column}: {problem}", self.file.display())
+    }
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Problem::NotAllowedHere { part, within, allowed } => {
+                write!(f, "`{part}(…)` can't be in `{within}(…)`, which holds {}", listed(allowed))
+            }
+            Problem::NotAnId { given_to, value } => {
+                write!(f, "`{given_to}(…)` takes an ID, of letters, digits, `-`, `_` and `.`, not `{value}`")
+            }
+            Problem::NoRecommendation { question } => write!(
+                f,
+                "question {question} needs a `recommend(\"…\", \"…\")` naming the option it recommends, and why"
+            ),
+            Problem::TwoRecommendations { question } => {
+                write!(f, "question {question} has two `recommend(…)`, and has one")
+            }
+            Problem::OptionsOutOfRange { question, options } => {
+                write!(f, "question {question} has {options} options, and has two to four")
+            }
+            Problem::NoCost { option } => {
+                write!(f, "option {option} needs a `cost(\"…\")` saying what choosing it costs")
+            }
+            Problem::NoPicture { src, why } => write!(f, "can't read the picture `{src}`: {why}"),
+            Problem::DuplicateId(id) => write!(
+                f,
+                "two elements have the ID {id}. Where they're in a helper called twice, give each call its own ID with \
+                 `reuse(\"…\", …)`, which puts it before the IDs in it"
+            ),
+            Problem::NothingWithId { named_by, id, nearest } => {
+                write!(f, "`{named_by}(…)` names {id}, which nothing here has")?;
+                if nearest.is_empty() { Ok(()) } else { write!(f, ". Did you mean {}?", listed(nearest)) }
+            }
+            Problem::NotPinnable { on } => {
+                write!(f, "a note is pinned to {on}, another note, and is pinned to something in a section or question")
+            }
+            Problem::NoLength { method } => write!(f, "`.{method}(…)` takes a whole number of points more than 0"),
+            Problem::NotFor { method, part, goes_on } => {
+                write!(f, "`.{method}(…)` doesn't go on `{part}(…)`. It goes on {}", listed(goes_on))
+            }
+            Problem::TwoRails => write!(f, "a board has one rail, and this is a second"),
+            Problem::NoColumns => write!(f, "a grid has at least one column"),
+            Problem::CantDraw { component, why } => write!(f, "this {component} can't be drawn: {why}"),
+            Problem::Code(code) => code.fmt(f),
+        }
+    }
+}
+
+pub(crate) fn listed(names: &[impl fmt::Display]) -> String {
+    names.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ")
+}

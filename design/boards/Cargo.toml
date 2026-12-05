@@ -1,0 +1,26 @@
+[package]
+name = "boards"
+description = "The repo's boards, each a Rust file in a folder for its area of the spec, and the program that draws one by its name, as the app draws it, on a Mac. Every board is a module of it, so each is compiled wherever the workspace is."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "boards"
+path = "main.rs"
+
+[dependencies]
+board.workspace = true
+
+[build-dependencies]
+anyhow.workspace = true
+board-files.workspace = true
+
+# Compares the gallery's sheet drawn as a board with its approved picture, which is exact to a Mac.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+spec-screens.workspace = true
+
+[lints]
+workspace = true

@@ -101,14 +101,17 @@ crates/
   waiting/         How tests wait
   written-counts/  A count as a person reads it, whole or shortened, for every client and for look
   spec-screens/    The spec's screens, for the galleries that draw them: approving a picture, and what the screens' chats say
-  headless/        Drawing a view into a picture with no screen, as the app draws it, for the gallery's sheets
+  headless/        Drawing a view into a picture with no screen, as the app draws it, for the gallery's sheets and a design's boards
 apps/
   daemon/          `roundhoused`, which runs as a hub or a worker
   cli/             `roundhouse`, the command-line client
   desktop/         `roundhouse-desktop`, the desktop app
   mobile-ios/      `roundhouse-ios`, the iPhone app
   microsandbox-adapter/  `roundhouse-microsandbox`, the adapter of the provider that runs each workspace in a microVM
+design/boards/     `boards`, which holds a design's boards, each a Rust file in a folder for its area of the spec, and draws one
 tools/             Checks, builds and packaging, as `docs/reference/commands.md` lists
+  board/           A board's parts, the Rust one is written in, the check that refuses one, and its renderer, which `boards` runs
+  board-files/     Finding the boards in design/boards and making each a module, for the build of `boards`
 third_party/       Copies of other projects' code, as `third_party/README.md` says
 ```
 

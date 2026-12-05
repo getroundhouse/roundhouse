@@ -1,0 +1,8 @@
+#![cfg(test)]
+
+// A board is drawn only on a Mac, so only there is there a layout or a picture to test.
+#[cfg(target_os = "macos")]
+#[expect(clippy::too_many_lines, reason = "a board is one expression, with a line for each of its parts")]
+mod laid_out;
+#[cfg(target_os = "macos")]
+mod layout;

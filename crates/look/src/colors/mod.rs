@@ -16,5 +16,5 @@ mod strength;
 pub use palette::NamedColor;
 #[cfg(test)]
 use palette::hsla;
-pub use palette::{Colors, colors};
+pub use palette::{Color, Colors, colors};
 pub use strength::Strength;

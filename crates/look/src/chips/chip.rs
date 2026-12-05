@@ -94,22 +94,27 @@ impl Chip {
         })
     }
 
+    /// What it's been given that it can't be drawn with, such as lines on a small chip, as a sentence. A caller that
+    /// builds one from what someone wrote, as a design's board does, refuses it with this rather than draw it.
+    pub fn fault(&self) -> Option<String> {
+        if self.size == ChipSize::Small && (self.lines.is_some() || self.changed.is_some()) {
+            return Some(
+                "a small chip has no lines or what changed, since code's type doesn't come as small as its words"
+                    .to_string(),
+            );
+        }
+        let fits = matches!(
+            (self.kind, self.state),
+            (_, None)
+                | (ChipKind::Issue, Some(GithubState::Issue(_)))
+                | (ChipKind::PullRequest, Some(GithubState::PullRequest(_)))
+        );
+        (!fits).then(|| format!("{:?}'s chip given {:?}, which is another kind's state", self.kind, self.state))
+    }
+
     fn check(&self) {
-        debug_assert!(
-            self.size == ChipSize::Regular || (self.lines.is_none() && self.changed.is_none()),
-            "a small chip has no lines or what changed, since code's type doesn't come as small as its words"
-        );
-        debug_assert!(
-            matches!(
-                (self.kind, self.state),
-                (_, None)
-                    | (ChipKind::Issue, Some(GithubState::Issue(_)))
-                    | (ChipKind::PullRequest, Some(GithubState::PullRequest(_)))
-            ),
-            "{:?}'s chip given {:?}, which is another kind's state",
-            self.kind,
-            self.state
-        );
+        let fault = self.fault();
+        debug_assert!(fault.is_none(), "{}", fault.unwrap_or_default());
     }
 
     fn state_mark(&self, unknown: IconName, cx: &App) -> AnyElement {

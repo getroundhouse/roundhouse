@@ -6,7 +6,7 @@ use super::oklab::Oklab;
 use super::palette::DARK;
 use super::ramp::{Lightness, Stop};
 use super::srgb::Srgb;
-use super::{Colors, Strength, hsla};
+use super::{Color, Colors, Strength, hsla};
 use crate::spec_table;
 use crate::theme::hex;
 
@@ -59,6 +59,15 @@ proptest! {
         prop_assert!(has >= wanted, "Lc {has} for {wanted}");
         prop_assert!(has < wanted + 2.0, "Lc {has} for {wanted}");
     }
+}
+
+#[test]
+fn a_role_named_by_itself_is_that_role_of_the_theme() {
+    let colors = Colors::dark();
+
+    assert_eq!(Color::text_muted().of(&colors), colors.text_muted);
+    assert_eq!(Color::pr_merged().of(&colors), colors.pr_merged);
+    assert_ne!(Color::text_muted().of(&colors), Color::text().of(&colors));
 }
 
 /// The Oklab values match the ones CSS Color 4 gives.

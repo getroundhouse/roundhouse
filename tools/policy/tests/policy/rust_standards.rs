@@ -12,6 +12,24 @@ const MAX_FILE_LINES: usize = 400;
 /// As (path from the repo root, why).
 const LONG_FILES: &[(&str, &str)] = &[];
 
+/// A design's board: a file in a folder of `design/boards` named for its area of the spec, such as
+/// `design/boards/chats/something-went-wrong.rs`. It's a document written as one expression, with a line for each of
+/// its parts, so splitting it would only move where a section starts, and it's left out of the limit. The program
+/// beside the folders, such as `design/boards/main.rs`, is code like any other.
+fn is_a_board(root: &Path, file: &Path) -> bool {
+    file.strip_prefix(root.join("design/boards")).is_ok_and(|within| within.components().count() == 2)
+}
+
+#[test]
+fn a_board_is_a_file_in_an_areas_folder_of_the_boards() {
+    let root = Path::new("/repo");
+    let is = |file: &str| is_a_board(root, &root.join(file));
+
+    assert!(is("design/boards/chats/something-went-wrong.rs"));
+    assert!(!is("design/boards/main.rs"));
+    assert!(!is("tools/board/src/outline/parts.rs"));
+}
+
 pub(super) fn covered_crates(metadata: &Value) -> Vec<PathBuf> {
     let members: HashSet<&str> =
         metadata["workspace_members"].as_array().unwrap().iter().map(|id| id.as_str().unwrap()).collect();
@@ -46,6 +64,7 @@ fn every_file_stays_within_the_length_limit() {
     assert!(files.len() > 100, "found only {} files, so this isn't looking in the right place", files.len());
     let long: BTreeMap<String, usize> = files
         .iter()
+        .filter(|file| !is_a_board(root, file))
         .map(|file| (file, std::fs::read_to_string(file).unwrap().lines().count()))
         .filter(|(_, lines)| *lines > MAX_FILE_LINES)
         .map(|(file, lines)| (file.strip_prefix(root).unwrap().display().to_string(), lines))
