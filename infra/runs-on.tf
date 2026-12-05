@@ -2,7 +2,7 @@
 # .github/runs-on.yml's runners.
 module "runs_on" {
   source  = "runs-on/runs-on/aws//modules/flex"
-  version = "v3.6.1"
+  version = "v3.7.0"
 
   github_organization = "getroundhouse"
   license_key         = local.secrets["runs_on_license_key"]
@@ -28,8 +28,9 @@ module "runs_on" {
   enable_cache_isolation = true
   # No job uses sticky disks, so the runners' role needs no EBS access.
   enable_stickydisk_isolation = true
-  # main saves the tests' cache only when a dependency changes, and a restore doesn't extend an entry.
-  cache_expiration_days = 30
+  # main saves the tests' cache each time a dependency changes, and jobs restore only the newest. A restore doesn't
+  # extend an entry, so the tests build cold once a week passes with no dependency change, until the next one.
+  cache_expiration_days = 7
   # A fixed name, runs-on-cache-<account>-<region>-an, rather than a random suffix.
   cache_bucket_namespace = "account-regional"
   # Only caches and logs.
