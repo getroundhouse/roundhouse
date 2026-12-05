@@ -17,8 +17,7 @@ path = "junit.xml"
 [profile.mac]
 fail-fast = false
 retries = 0
-# Two per core on the Mac runners' 3 cores, as on CI's.
-test-threads = 6
-# A UI test takes up to about 35 s on a Mac runner, so only one over 30 s is marked.
+# macos.yml sets how many run at once, two per core, since its runners differ in cores.
+# A UI test took up to about 35 s on GitHub's 3-core Mac runner, so only one over 30 s is marked.
 slow-timeout = { period = "30s", terminate-after = 4 }
 final-status-level = "slow"

@@ -210,7 +210,7 @@ jobs:
           path: .zig-cache
           key: ${{ steps.zig.outputs.cache-primary-key }}
 
-  # release.yml can't block a merge, so its scripts' tests run here.
+  # release.yml and macos.yml can't block a merge, so their scripts' tests run here.
   publish:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -219,6 +219,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 -m unittest discover -s tools/package -v
+      - run: python3 -m unittest discover -s tools/ci -v
 
   guide:
     needs: changes

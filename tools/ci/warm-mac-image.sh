@@ -78,10 +78,8 @@ if ! grep -q "^cargo-nextest $nextest_version " <<<"$(cargo nextest --version 2>
 fi
 
 # What macos.yml's job builds, with its own commands and environment, since a build with any other options leaves what
-# the job builds unbuilt. GitHub's runner sets CI, which turns cargo's incremental compilation off. The job on the
-# self-hosted runners turns it back on, as here: after a one-line change to the hub, the tests rebuilt in 22 s with it
-# and 50 s without, and Clippy in 9 s and 21 s. Its usual cost in CI, a cache that grows with every build, doesn't
-# arise, since every job's VM starts from this image.
+# the job builds unbuilt. GitHub's runner sets CI, which turns cargo's incremental compilation off, and the job turns it
+# back on: a small change rebuilds in half the time with it, and its cache can't grow, since every VM starts from here.
 export CI=true CARGO_INCREMENTAL=1
 cd "$dir"
 cargo nextest run --profile mac --workspace --locked --no-run
