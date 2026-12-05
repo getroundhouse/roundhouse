@@ -3,6 +3,7 @@
 
 mod adding;
 mod linking;
+pub(crate) use linking::Passes;
 mod listing;
 pub(crate) use listing::SeenLately;
 #[cfg(test)]

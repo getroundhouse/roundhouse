@@ -264,7 +264,7 @@ async fn a_repository_that_isnt_linked_says_what_a_push_meets_by_why_without_ask
     let not_found = Unlinked::NotFound { said: "Could not resolve to a Repository.".into() };
     hub.observations.keep_as_read::<RepositoryUnlinked>("r".into(), not_found, 6);
     // As the hub's links tell it, once they've looked for the link again as the new account.
-    hub.links_read.notify_one();
+    hub.links.read.notify_one();
     let not_found = told(&mut feed).await;
 
     assert_eq!(blocked.reach(), Reach::Blocked { repository: CLI, reason: "Connect one".into() });
