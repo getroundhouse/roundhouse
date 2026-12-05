@@ -45,7 +45,7 @@ pub fn area(file: &str, covers: &str, text: &str) -> Result<Area> {
         file: file.to_string(),
         title,
         covers: covers.to_string(),
-        features: Vec::new(),
+        parts: Vec::new(),
         // A heading is kept with nothing under it but deeper headings, so theirs are read under it.
         sections: sections
             .into_iter()

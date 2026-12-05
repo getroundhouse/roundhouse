@@ -2,26 +2,15 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result, bail};
 
-use crate::{Index, Places, Size, area};
+use crate::{Area, Index, Places, Size, area};
 
-/// Every area the spec's README lists, in its order, each with the features its file lists, in the area's folder. A
-/// file nothing lists is refused, so whatever reads the spec with this reads all of it.
+/// Every area the spec's README lists, in its order, each with the parts its file lists, and theirs. A file nothing
+/// lists is refused, so whatever reads the spec with this reads all of it.
 pub fn read(spec: &Path) -> Result<Index> {
-    let read = |file: &str| {
-        let path = spec.join(file);
-        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
-    };
-    let mut areas = Vec::new();
-    for (file, covers) in listed(&read("README.md")?) {
-        let text = read(&file)?;
-        let mut area = area(&file, &covers, &text)?;
-        let folder = format!("{}/", file.trim_end_matches(".md"));
-        for (feature, covers) in listed(&text).into_iter().filter(|(feature, _)| feature.starts_with(&folder)) {
-            area.features.push(crate::area(&feature, &covers, &read(&feature)?)?);
-        }
-        areas.push(area);
-    }
-    let mut index = Index { areas };
+    let readme = spec.join("README.md");
+    let readme = std::fs::read_to_string(&readme).with_context(|| format!("reading {}", readme.display()))?;
+    let areas = listed(&readme).into_iter().map(|(file, covers)| with_its_parts(spec, &file, &covers));
+    let mut index = Index { areas: areas.collect::<Result<_>>()? };
     for screen in index.blocks_mut().flat_map(|block| &mut block.screens) {
         let image = spec.join(&screen.image);
         screen.size = png_size(&image);
@@ -32,11 +21,25 @@ pub fn read(spec: &Path) -> Result<Index> {
     unlisted.retain(|file| file != "README.md" && index.files().all(|listed| listed.file != *file));
     if !unlisted.is_empty() {
         bail!(
-            "nothing lists these files of docs/spec/: {unlisted:?}. The README lists each area's file, and an area's \
-             file lists its features' files, in the folder named for it"
+            "nothing lists these files of docs/spec/: {unlisted:?}. The README lists each area's file, and a file \
+             lists the files of its parts, which are in the folder named for it"
         );
     }
     Ok(index)
+}
+
+/// The file at `file`, from `docs/spec/`, with each part it lists, and theirs. Its parts are the files it lists that are
+/// in the folder named for it, as `chats/tool-calls.md` is a part of `chats.md`, so a file has one place to be listed.
+fn with_its_parts(spec: &Path, file: &str, covers: &str) -> Result<Area> {
+    let path = spec.join(file);
+    let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let mut read = area(file, covers, &text)?;
+    let folder = format!("{}/", file.trim_end_matches(".md"));
+    let in_its_folder = |part: &str| part.strip_prefix(&folder).is_some_and(|name| !name.contains('/'));
+    for (part, covers) in listed(&text).into_iter().filter(|(part, _)| in_its_folder(part)) {
+        read.parts.push(with_its_parts(spec, &part, &covers)?);
+    }
+    Ok(read)
 }
 
 /// Each Markdown file under `folder` of the spec, by its path from `docs/spec/`.
@@ -73,7 +76,7 @@ fn png_size(path: &Path) -> Option<Size> {
 }
 
 /// Each Markdown file `list` lists, with what it covers, read from rows such as `| `chats.md` | Chats |`. The README
-/// lists the areas' files so, and an area's file its features'.
+/// lists the areas' files so, and a file its parts'.
 pub(crate) fn listed(list: &str) -> Vec<(String, String)> {
     let row = |line: &str| {
         let (file, covers) = line.strip_prefix("| `")?.split_once("` | ")?;

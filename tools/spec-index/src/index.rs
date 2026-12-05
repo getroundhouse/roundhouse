@@ -17,16 +17,16 @@ pub struct Index {
     pub areas: Vec<Area>,
 }
 
-/// An area's file, or the file of one of its features.
+/// An area's file, or the file of a part of one: a feature of it, or a part of a feature.
 #[derive(Serialize)]
 pub struct Area {
-    /// From `docs/spec/`, such as `chats.md`, or `chats/tool-calls.md` for a feature of it.
+    /// From `docs/spec/`, such as `chats.md`, or `chats/tool-calls.md` for a part of it.
     pub file: String,
     pub title: String,
     pub covers: String,
     pub sections: Vec<Section>,
-    /// The files of its features, in the order its file lists them. A feature's file has none.
-    pub features: Vec<Self>,
+    /// The files of its parts, in the order its file lists them, each in the folder named for this file.
+    pub parts: Vec<Self>,
 }
 
 #[derive(Serialize)]
@@ -118,17 +118,25 @@ pub enum Confirmation {
 }
 
 impl Index {
-    /// Every file of the spec: each area's, and then its features'.
+    /// Every file of the spec: each area's, then each of its parts' with theirs after it.
     pub fn files(&self) -> impl Iterator<Item = &Area> {
-        self.areas.iter().flat_map(|area| std::iter::once(area).chain(&area.features))
+        let mut files = Vec::new();
+        for area in &self.areas {
+            area.with_its_parts(&mut files);
+        }
+        files.into_iter()
+    }
+
+    pub(crate) fn file_mut(&mut self, file: &str) -> Option<&mut Area> {
+        self.areas.iter_mut().find_map(|area| area.named_mut(file))
     }
 
     pub(crate) fn blocks_mut(&mut self) -> impl Iterator<Item = &mut Block> {
-        let files = self.areas.iter_mut().flat_map(|area| {
-            let Area { sections, features, .. } = area;
-            sections.iter_mut().chain(features.iter_mut().flat_map(|feature| &mut feature.sections))
-        });
-        files.flat_map(|section| &mut section.blocks)
+        let mut blocks = Vec::new();
+        for area in &mut self.areas {
+            area.blocks_mut(&mut blocks);
+        }
+        blocks.into_iter()
     }
 }
 
@@ -141,6 +149,27 @@ impl Block {
 }
 
 impl Area {
+    fn with_its_parts<'a>(&'a self, files: &mut Vec<&'a Self>) {
+        files.push(self);
+        for part in &self.parts {
+            part.with_its_parts(files);
+        }
+    }
+
+    fn named_mut(&mut self, file: &str) -> Option<&mut Self> {
+        if self.file == file {
+            return Some(self);
+        }
+        self.parts.iter_mut().find_map(|part| part.named_mut(file))
+    }
+
+    fn blocks_mut<'a>(&'a mut self, blocks: &mut Vec<&'a mut Block>) {
+        blocks.extend(self.sections.iter_mut().flat_map(|section| &mut section.blocks));
+        for part in &mut self.parts {
+            part.blocks_mut(blocks);
+        }
+    }
+
     pub fn blocks(&self) -> impl Iterator<Item = &Block> {
         self.sections.iter().flat_map(|section| &section.blocks)
     }
