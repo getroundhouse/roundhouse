@@ -5,19 +5,23 @@
 use super::super::LinkedImages;
 use super::super::loading::{Source, Waiter};
 use super::placement::Reading;
-use crate::diagrams::{self, Palette};
+use crate::diagrams::{self, NotDrawn, Palette};
 use crate::images_that_open;
+use crate::rows::failed_line;
 use gpui_kit::base::text::editor_host::{BlockNode, CodeBlock, FlowPosition};
 use gpui_kit::component::text::markdown_ast::Node;
 use gpui_kit::component::text::{MarkdownNode, MarkdownParseContext};
 use gpui_kit::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _, TestSupportExt as _,
-    Window, div,
+    AnyElement, App, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _, Role,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
+use look::Space;
 use parking_lot::Mutex;
 use std::sync::Arc;
 
 pub(super) const DIAGRAM: &str = "mermaid-diagram";
+const NOT_DRAWN: &str = "Not drawn";
+const NOT_DRAWN_LINE: &str = "diagram-not-drawn";
 
 /// Where it starts in the text names the diagram's element, since no other block in the text shares it.
 pub(crate) struct Diagram {
@@ -63,19 +67,21 @@ fn closed(written: &str) -> bool {
 }
 
 impl<W: Waiter> LinkedImages<W> {
-    /// Nothing while it's drawn, or its code block, if it can't be drawn.
+    /// Nothing while it's drawn, or its code block with why under it, if it can't be drawn.
     pub(super) fn diagram(&self, node: &MarkdownNode, waiter: W, window: &mut Window, cx: &mut App) -> AnyElement {
         let Some(diagram) = node.data::<Diagram>() else { return div().into_any_element() };
         let source = Source::Diagram(diagram.text.clone(), Palette::of(cx));
         match self.drawn(&source, waiter, cx) {
             Some(Ok((image, covers))) => images_that_open::whole(div().id(diagram.element()), image, covers),
-            Some(Err(_)) => as_code(diagram, window, cx),
+            Some(Err(_)) => as_code(diagram, self.not_drawn(&source), window, cx),
             None => div().into_any_element(),
         }
     }
 }
 
-fn as_code(diagram: &Diagram, window: &mut Window, cx: &mut App) -> AnyElement {
+/// Why it isn't drawn goes under it, on the line a failed call has, so a mistake isn't taken for code the agent meant
+/// to show.
+fn as_code(diagram: &Diagram, why: Option<NotDrawn>, window: &mut Window, cx: &mut App) -> AnyElement {
     let mut code = CodeBlock::from_code(diagram.text.clone(), Some(diagrams::LANGUAGE));
     if let Some(leaf) = *diagram.leaf.lock() {
         code = code.with_leaf_key(leaf);
@@ -83,5 +89,9 @@ fn as_code(diagram: &Diagram, window: &mut Window, cx: &mut App) -> AnyElement {
     let block = BlockNode::CodeBlock(code);
     let at = FlowPosition::at(&[&block], 0, true);
     let drawn = block.render_with_id("code", at, &crate::texts::code_context(cx), window, cx);
-    div().id(diagram.element()).child(drawn).test_support().into_any_element()
+    let said = why.map_or_else(String::new, |why| why.said());
+    let label = if said.is_empty() { NOT_DRAWN.to_string() } else { format!("{NOT_DRAWN}: {said}") };
+    let why = failed_line(NOT_DRAWN, &said, cx).id(NOT_DRAWN_LINE).role(Role::Label).aria_label(label);
+    let why = why.mt(Space::XSmall).test_support();
+    div().id(diagram.element()).child(drawn).child(why).test_support().into_any_element()
 }

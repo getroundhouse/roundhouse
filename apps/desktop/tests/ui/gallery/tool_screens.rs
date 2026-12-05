@@ -5,8 +5,8 @@ use protocol::model::SessionStatus;
 
 use super::frame::{CHAT, Frame, Part};
 use super::image_chats::{
-    AFTER_DRAWN, DIAGRAM_DRAWN, VIDEO_DRAWN, diagrammed, pointed, pointed_among_words, pointed_at_a_video,
-    pointed_on_lines,
+    AFTER_DRAWN, DIAGRAM_DRAWN, NOT_DRAWN_SHOWN, VIDEO_DRAWN, diagrammed, not_drawn, pointed, pointed_among_words,
+    pointed_at_a_video, pointed_on_lines,
 };
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
@@ -178,6 +178,13 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
         world: Some(diagrammed),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::WaitFor(DIAGRAM_DRAWN)],
+    },
+    Screen {
+        name: "reply-diagram-not-drawn",
+        spec: "chats.md",
+        world: Some(not_drawn),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS), Step::WaitFor(NOT_DRAWN_SHOWN)],
     },
     Screen {
         name: "thinking",

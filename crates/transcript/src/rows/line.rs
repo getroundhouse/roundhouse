@@ -298,14 +298,16 @@ pub(super) fn shown_failure(answer: Option<&Answer>, shows_output: bool, key: &I
 }
 
 fn failure(failure: &Failure, cx: &App) -> AnyElement {
+    failed_line(failure.label(), failure.message, cx).into_any_element()
+}
+
+/// Red, with `label` and the start of what went wrong, such as under a call that failed.
+pub(crate) fn failed_line(label: impl Into<SharedString>, message: &str, cx: &App) -> Div {
     let error_colour = look::colors(cx).error;
     frame()
         .child(Icon::new(IconName::CircleX).flex_none().sized(ICON).text_color(error_colour))
-        .child(div().flex_none().text_color(error_colour).child(failure.label()))
-        .when(!failure.message.is_empty(), |d| {
-            d.child(look::pill(look::PillKind::Failure, failure.message.to_string()))
-        })
-        .into_any_element()
+        .child(div().flex_none().text_color(error_colour).child(label.into()))
+        .when(!message.is_empty(), |d| d.child(look::pill(look::PillKind::Failure, message.to_string())))
 }
 
 fn denied(answer: &Answer) -> Option<&Denied> {

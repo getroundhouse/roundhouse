@@ -16,6 +16,8 @@ pub(super) const AFTER_DRAWN: &str = "linked-image/91";
 
 pub(super) const DIAGRAM_DRAWN: &str = "diagram/44";
 
+pub(super) const NOT_DRAWN_SHOWN: &str = "diagram/42";
+
 pub(super) const VIDEO_DRAWN: &str = "linked-image/91";
 
 const RECORDING: &str = ".context/recordings/setting-up.webm";
@@ -97,4 +99,19 @@ fn pointing(prompt: &str, reply: &str, kept: Vec<(&str, MediaType, Vec<u8>)>) ->
     let mut world = chat_world(SessionStatus::Idle, events);
     world.attachments.extend(ids.into_iter().zip(kept.into_iter().map(|(_, _, bytes)| bytes)));
     world
+}
+
+/// Its second edge's label is quoted only in part, which Mermaid refuses.
+pub(super) fn not_drawn() -> World {
+    let reply = "Here's where a train's route is checked:\n\n\
+                 ```mermaid\n\
+                 flowchart LR\n  \
+                   R[Route asked for] --> S{Signals clear?}\n  \
+                   S -- \"yes\", and points set --> G[Green aspect]\n  \
+                   S -->|No| H[Held at the signal]\n\
+                 ```\n\n\
+                 The depot asks the same check before a train leaves.";
+    let drawn = reply.find("```").map(|starts| format!("diagram/{starts}"));
+    assert_eq!(drawn.as_deref(), Some(NOT_DRAWN_SHOWN), "the diagram is known by where it starts in the reply");
+    pointing("Where does a train's route get checked? Draw it.", reply, Vec::new())
 }

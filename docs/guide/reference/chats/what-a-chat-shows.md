@@ -160,9 +160,11 @@ An image the agent's reply points to shows in the reply, if it's in the workspac
 
 An image anywhere else on the machine, or on the web, shows nothing.
 
-A diagram the agent writes in Mermaid, in a code block whose language is `mermaid`, shows in the reply as a picture, once the reply has it all. One the app can't draw shows as its code.
+A diagram the agent writes in Mermaid, in a code block whose language is `mermaid`, shows in the reply as a picture, once the reply has it all. One the app can't draw shows as its code, with a red line under it that says why, such as where the mistake in it is.
 
 ![A reply that draws a diagram](../../../spec/screens/reply-diagram.png)
+
+![A reply whose diagram has a mistake in it](../../../spec/screens/reply-diagram-not-drawn.png)
 
 ![A reply that points to a screenshot in the workspace](../../../spec/screens/reply-image.png)
 

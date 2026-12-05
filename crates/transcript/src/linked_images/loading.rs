@@ -1,6 +1,6 @@
 use super::{drawings, drawn};
 use crate::attachments::image_format;
-use crate::diagrams::{self, Palette};
+use crate::diagrams::{self, NotDrawn, Palette};
 use crate::transcript::Transcript;
 use crate::videos::{Still, VideoPlayer, VideoSource, still};
 use client_core::{Hub, Round};
@@ -47,6 +47,8 @@ pub(super) enum Linked<W> {
     Video(Entity<VideoPlayer>, Drawn),
     /// It couldn't be read, so it's not asked for again until a new connection has caught up.
     Unreadable,
+    /// A diagram that can't be drawn, which nothing changes, since it's drawn from its text.
+    NotDrawn(NotDrawn),
 }
 
 pub(super) type Drawn = (Arc<RenderImage>, (u32, u32));
@@ -98,7 +100,7 @@ impl<W: Waiter> LinkedImages<W> {
                 true
             }
             Linked::Unreadable => matches!(source, Source::Diagram(..)),
-            Linked::Ready(..) | Linked::Loading(_) => true,
+            Linked::Ready(..) | Linked::Loading(_) | Linked::NotDrawn(_) => true,
         });
         for player in players {
             player.update(cx, VideoPlayer::stop_for_new_connection);
@@ -127,6 +129,14 @@ impl<W: Waiter> LinkedImages<W> {
         match self.0.images.lock().get(source) {
             Some(Linked::Ready(image, covers)) => Some(Ok((image.clone(), *covers))),
             Some(Linked::Video(_, drawn)) => Some(Ok(drawn.clone())),
+            _ => None,
+        }
+    }
+
+    /// Why the diagram drawn from `source` isn't drawn, when it isn't, and something says why.
+    pub(super) fn not_drawn(&self, source: &Source) -> Option<NotDrawn> {
+        match self.0.images.lock().get(source) {
+            Some(Linked::NotDrawn(why)) => Some(why.clone()),
             _ => None,
         }
     }
@@ -164,7 +174,9 @@ impl<W: Waiter> LinkedImages<W> {
         let mut images = self.0.images.lock();
         match images.get_mut(source) {
             Some(Linked::Ready(image, _) | Linked::Video(_, (image, _))) => return Some(Ok(image.clone())),
-            Some(Linked::Unreadable) => return Some(Err(ImageCacheError::Asset("it can't be shown".into()))),
+            Some(Linked::Unreadable | Linked::NotDrawn(_)) => {
+                return Some(Err(ImageCacheError::Asset("it can't be shown".into())));
+            }
             Some(Linked::Loading(waiting)) => {
                 if !waiting.contains(&waiter) {
                     waiting.push(waiter);
@@ -191,7 +203,10 @@ impl<W: Waiter> LinkedImages<W> {
                     return still(&video).map(|still| Read::Video(video, still));
                 }
                 Source::Embedded(uri) => embedded(&uri),
-                Source::Diagram(text, palette) => diagrams::svg(&text, &palette),
+                Source::Diagram(text, palette) => match diagrams::svg(&text, &palette) {
+                    Ok(svg) => Some(svg),
+                    Err(why) => return Some(Read::NotDrawn(why)),
+                },
             };
             let bytes = bytes?;
             let format = image_format(MediaType::sniff(&bytes))?;
@@ -204,6 +219,7 @@ impl<W: Waiter> LinkedImages<W> {
             let read = loading.await;
             let linked = cx.update(|cx| match read {
                 Some(Read::Image(image, covers)) => Some(Linked::Ready(image, covers)),
+                Some(Read::NotDrawn(why)) => Some(Linked::NotDrawn(why)),
                 Some(Read::Video(video, still)) => {
                     let drawn = (still.image.clone(), still.covers);
                     Some(Linked::Video(cx.new(|cx| VideoPlayer::new(video, still, cx)), drawn))
@@ -232,6 +248,7 @@ impl<W: Waiter> LinkedImages<W> {
 enum Read {
     Image(Arc<RenderImage>, (u32, u32)),
     Video(VideoSource, Still),
+    NotDrawn(NotDrawn),
 }
 
 /// The size it says it is, if it's a drawing, since GPUI keeps that to itself: it draws one at twice that, and smaller
