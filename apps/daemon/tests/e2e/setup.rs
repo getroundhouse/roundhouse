@@ -6,8 +6,10 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use client_core::{ClientError, Connection};
+use process::ProcessRecord;
 use protocol::client::ErrorCode;
 use protocol::model::{PORTS_PER_WORKSPACE, SetupStatus, Workspace};
+use protocol::paths::AGENTS_DIR;
 
 use crate::cut_off::{cut_off, mended};
 use crate::support::{
@@ -132,6 +134,13 @@ fn wait_for_pid(what: &str, pattern: &str) -> u32 {
     found.unwrap()
 }
 
+/// Whether the workspace's worker has recorded `pid` as a process that would outlive it.
+fn recorded(stack: &Stack, workspace: &Workspace, pid: u32) -> bool {
+    let instance = stack.paths().instances_dir.join(workspace.instance_id.to_string());
+    let records = std::fs::read_dir(instance.join(AGENTS_DIR)).into_iter().flatten().flatten();
+    records.filter_map(|record| ProcessRecord::read(&record.path())).any(|record| record.pid == pid)
+}
+
 /// Unique to this run, since another checkout's tests can be running at once.
 fn a_sleep_unique_to_this_run() -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
@@ -211,6 +220,8 @@ fn a_setup_script_stops_with_its_hub_and_with_a_killed_worker() {
     );
     client.workspace_rerun_setup(&workspace.id).unwrap();
     let script = wait_for_pid("the script to start again", &needle);
+    // Only what the worker has recorded can be stopped after it, and it records the script just after starting it.
+    wait_until("the worker to record the script", || recorded(&stack, &workspace, script));
     // The script's parent, which runs it in its own process group.
     signal(parent_of(script), libc::SIGKILL);
     wait_until("the script to be stopped", || !is_alive(script));
