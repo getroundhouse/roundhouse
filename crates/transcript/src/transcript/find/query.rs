@@ -12,7 +12,6 @@ use protocol::find::Needle;
 use std::collections::BTreeSet;
 use std::ops::Range;
 use std::rc::Rc;
-use written_counts::whole;
 
 pub(crate) struct Finding {
     pub(super) bar: Bar,
@@ -64,37 +63,15 @@ impl Query {
         if self.counting.is_some() { Searched::Underway } else { self.search.searched() }
     }
 
-    pub(super) fn says(&self, everything_held: bool) -> String {
-        let more = match self.searched() {
-            _ if self.complete(everything_held) => More::No,
-            Searched::Underway => More::Counting,
-            Searched::Done | Searched::TooShort | Searched::Failed => More::Unlooked,
+    /// Only what the log holds is looked through when the hub wasn't asked or failed.
+    pub(super) fn found(&self, everything_held: bool) -> look::Found {
+        let counted = match self.searched() {
+            _ if self.complete(everything_held) => look::Counted::All,
+            Searched::Underway => look::Counted::Counting,
+            Searched::Done | Searched::TooShort | Searched::Failed => look::Counted::Loaded,
         };
-        says(self.at.and_then(|at| self.counts.place(at)), self.counts.total(), more)
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum More {
-    No,
-    Counting,
-    /// Only what the log holds was looked through.
-    Unlooked,
-}
-
-/// `…` while there may be more counted, and `+` when there may be more that weren't looked for.
-pub(super) fn says(place: Option<usize>, total: usize, more: More) -> String {
-    let mark = match more {
-        More::No => "",
-        More::Counting => "…",
-        More::Unlooked => "+",
-    };
-    match (place, more) {
-        (Some(place), _) => format!("{} of {}{mark}", whole(place + 1), whole(total)),
-        (None, _) if total > 0 => format!("{} found{mark}", whole(total)),
-        (None, More::No) => "No matches".to_string(),
-        (None, More::Counting) => "Finding…".to_string(),
-        (None, More::Unlooked) => "No matches loaded".to_string(),
+        let shown = self.at.and_then(|at| self.counts.place(at));
+        look::Found { shown, total: self.counts.total(), counted }
     }
 }
 
@@ -118,7 +95,7 @@ impl Transcript {
     pub fn find_says(&self) -> Option<String> {
         let finding = self.finding.as_ref()?;
         let everything_held = self.log.holds_every_event();
-        Some(finding.query.as_ref().map_or_default(|query| query.says(everything_held)))
+        Some(finding.query.as_ref().map_or_default(|query| query.found(everything_held).said()))
     }
 
     pub fn found_row(&self) -> Option<usize> {

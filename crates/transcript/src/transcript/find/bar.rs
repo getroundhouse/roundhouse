@@ -1,27 +1,14 @@
 use std::time::Duration;
 
-use gpui_kit::component::input::{Escape, InputEvent, InputState};
-use gpui_kit::component::{IconName, h_flex};
-use gpui_kit::{
-    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Styled as _,
-    Subscription, Task, TestSupportExt as _, Window, div, px,
-};
-use look::{InRegion as _, Region, Typeset as _};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::{AppContext as _, Context, Entity, Pixels, Subscription, Task, Window, px};
 
 use crate::transcript::Transcript;
 
 /// How long finding waits after a key, so a word isn't looked for a letter at a time.
 const PAUSE: Duration = Duration::from_millis(150);
-/// Wide enough for a few words and "999 of 1,000": a card's regular width, as what opens over the chat is.
-const WIDTH: Pixels = px(380.);
 /// Clear of the outline's ticks.
 const RIGHT: Pixels = px(32.);
-const TOP: look::Space = look::Space::Medium;
-const HEIGHT: Pixels = px(36.);
-
-pub(super) fn bottom() -> Pixels {
-    TOP.size() + HEIGHT
-}
 
 pub(crate) struct Bar {
     input: Entity<InputState>,
@@ -73,53 +60,16 @@ impl Transcript {
         })
     }
 
-    pub(crate) fn find_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    pub(crate) fn find_bar(&self, cx: &mut Context<Self>) -> Option<look::FindBar> {
         let finding = self.finding.as_ref()?;
-        let colors = look::colors(cx);
-        let muted = colors.text_muted;
         let everything_held = self.log.holds_every_event();
-        let says = finding.query.as_ref().map_or_default(|query| query.says(everything_held));
-        let none = finding.query.as_ref().is_none_or(|query| query.counts.total() == 0);
-        let step = |id: &'static str, icon: IconName, what: &'static str, forward: bool| {
-            look::icon_button(id, look::ButtonKind::Borderless, look::ControlSize::Small, icon)
-                .off(none)
-                .tooltip(what)
-                .on_click(cx.listener(move |t, _, window, cx| t.find_next(forward, window, cx)))
-        };
-        let up = step("find-previous", IconName::ChevronUp, "Previous match", false);
-        let down = step("find-next", IconName::ChevronDown, "Next match", true);
-        let close =
-            look::icon_button("find-close", look::ButtonKind::Borderless, look::ControlSize::Small, IconName::Close)
-                .tooltip("Close")
-                .on_click(cx.listener(|t, _, _, cx| t.close_find(cx)));
-        let bar = h_flex()
-            .w(WIDTH)
-            .h(HEIGHT)
-            .pl(look::Space::Small)
-            .pr(look::Space::XSmall)
-            .gap(look::Space::XSmall)
-            .child(
-                look::field("find-field", &finding.bar.input, look::FieldKind::Bare, look::ControlSize::Small)
-                    .icon(IconName::Search)
-                    .grows(),
-            )
-            .child(
-                div()
-                    .id("find-says")
-                    .flex_none()
-                    .typeset(look::Type::Detail)
-                    .text_color(muted)
-                    .child(says)
-                    .test_support(),
-            )
-            .child(up)
-            .child(down)
-            .child(close);
-        let raised = look::raised(cx)
-            .region(Region::FindBar)
-            .on_action(cx.listener(|t, _: &Escape, _, cx| t.close_find(cx)))
-            .child(bar);
-        // A press on it goes to the bar, not the chat under it, but the wheel still scrolls the chat.
-        Some(div().absolute().top(TOP).right(RIGHT).block_mouse_except_scroll().child(raised))
+        let found = finding.query.as_ref().map(|query| query.found(everything_held));
+        let bar = look::find_bar(&finding.bar.input, found)
+            .clear_right(RIGHT)
+            .on_step(cx.listener(|t, step: &look::FindStep, window, cx| {
+                t.find_next(*step == look::FindStep::Next, window, cx);
+            }))
+            .on_close(cx.listener(|t, (): &(), _, cx| t.close_find(cx)));
+        Some(bar)
     }
 }

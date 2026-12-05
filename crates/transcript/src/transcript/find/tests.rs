@@ -15,7 +15,7 @@ use protocol::prompt::Prompt;
 
 use super::count::{At, Counts};
 use super::stretch::{Known, counted_in};
-use super::{More, changed_to_count, count_held, first_match, held_to_count, says};
+use super::{changed_to_count, count_held, first_match, held_to_count};
 use crate::fixtures::{event, log, record, subagents};
 use crate::transcript::{Model, SubagentRecords};
 use protocol::prompt::PromptFrom;
@@ -187,19 +187,6 @@ fn the_first_match_is_shown_once_nothing_above_it_can_hold_another() {
         Some(At { row: 10, nth: 0 }),
         "none below: the first of all"
     );
-}
-
-#[test]
-fn the_bar_says_whether_there_may_be_more() {
-    assert_eq!(says(Some(0), 3, More::No), "1 of 3");
-    assert_eq!(says(Some(0), 3, More::Counting), "1 of 3…");
-    assert_eq!(says(Some(0), 3, More::Unlooked), "1 of 3+");
-    assert_eq!(says(None, 2, More::Unlooked), "2 found+");
-    assert_eq!(says(Some(999), 1_212, More::No), "1,000 of 1,212", "each count whole");
-    assert_eq!(says(None, 1_212, More::Counting), "1,212 found…");
-    assert_eq!(says(None, 0, More::No), "No matches");
-    assert_eq!(says(None, 0, More::Counting), "Finding…");
-    assert_eq!(says(None, 0, More::Unlooked), "No matches loaded");
 }
 
 fn typed(id: &str, call: Call) -> EventBody {

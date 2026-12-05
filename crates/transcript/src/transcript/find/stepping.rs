@@ -4,7 +4,7 @@ use client_core::session_log::Row;
 use gpui_kit::{Bounds, Context, Pixels, Window, point, size};
 
 use super::count::At;
-use super::{bar, is_loaded};
+use super::is_loaded;
 use crate::find::{FindLook, Spot};
 use crate::reveal::Wanted;
 use crate::rows::found_in_row;
@@ -99,7 +99,7 @@ pub(in crate::transcript) fn in_view(open: bool, visible: Bounds<Pixels>) -> Bou
     if !open {
         return visible;
     }
-    let under = bar::bottom().min(visible.size.height / 2.);
+    let under = look::FindBar::bottom().min(visible.size.height / 2.);
     Bounds::new(
         point(visible.origin.x, visible.origin.y + under),
         size(visible.size.width, visible.size.height - under),
