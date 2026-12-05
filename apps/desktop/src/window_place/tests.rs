@@ -73,6 +73,12 @@ fn openings() -> Vec<(String, Place, Opens)> {
     named.chain(not_sizes.into_iter().map(not_a_size)).collect()
 }
 
+#[spec_link::spec("window/opening.md", "the-window-opens-where-it-was-left")]
+#[spec_link::spec(
+    "window/opening.md",
+    "a-window-whose-display-has-gone-or-that-would-open-out-of-reach-opens-in-the-middle-of-the-main-display-at-the-size-the-app-first-opens-at",
+    unconfirmed
+)]
 #[test]
 fn a_window_opens_where_it_was_left_unless_it_would_be_out_of_reach() {
     for (name, left, want) in openings() {
@@ -82,6 +88,10 @@ fn a_window_opens_where_it_was_left_unless_it_would_be_out_of_reach() {
     }
 }
 
+#[spec_link::spec(
+    "window/opening.md",
+    "a-window-that-opened-in-the-middle-because-its-display-had-gone-opens-on-that-display-again-the-next-time-the-app-opens-with-the-display-attached"
+)]
 #[test]
 fn a_window_still_in_its_usual_place_isnt_saved_and_one_that_moved_is() {
     let usual = place("built-in", (96., 61.), (1320., 860.), Mode::Windowed);
@@ -94,6 +104,7 @@ fn a_window_still_in_its_usual_place_isnt_saved_and_one_that_moved_is() {
     assert!(!moved.is_news(Some(&moved), None));
 }
 
+#[spec_link::spec("window/opening.md", "the-window-opens-where-it-was-left")]
 #[test]
 fn leaving_full_screen_is_saved_though_the_window_is_back_where_it_opened() {
     // A window left in full screen opens where it goes back to, then goes into full screen.
@@ -103,6 +114,7 @@ fn leaving_full_screen_is_saved_though_the_window_is_back_where_it_opened() {
     assert!(back_out.is_news(Some(&in_full_screen), None));
 }
 
+#[spec_link::spec("window/opening.md", "the-window-opens-where-it-was-left")]
 #[test]
 fn what_is_saved_reads_back_the_same() {
     let dir = tempfile::tempdir().unwrap();

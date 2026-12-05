@@ -47,10 +47,10 @@ pub use hub_source::{HubSource, Stopped};
 pub use quitting::Quitting;
 pub(crate) use quitting::{quit, quit_for_good};
 pub use restarts::UpdateQuestion;
-pub(crate) use title_bar::TOP_STRIP;
 pub use title_bar::TitleBar;
 #[cfg(any(test, feature = "testing"))]
 pub use title_bar::the_title_bar_is;
+pub(crate) use title_bar::{TOP_STRIP, system_title_bar};
 
 #[cfg(test)]
 mod tests;

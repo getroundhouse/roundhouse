@@ -136,7 +136,8 @@ fn region_in_the_column(region: Region) -> bool {
         | Region::WarningsCard
         | Region::AccountCard
         | Region::BuildLineCard
-        | Region::CheckoutDetails => false,
+        | Region::CheckoutDetails
+        | Region::WindowButtons => false,
     }
 }
 
