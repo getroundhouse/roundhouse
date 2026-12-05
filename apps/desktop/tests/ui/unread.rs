@@ -122,6 +122,10 @@ fn a_reply_in_the_chat_showing_is_read_as_it_comes(cx: &mut TestAppContext) {
     ui.wait("the app to have it read", |ui| !row_unread(ui, &workspace) && !tab_unread(ui, &chat));
 }
 
+#[spec_link::spec(
+    "home.md",
+    "home-at-the-top-of-the-sidebar-shows-every-workspace-in-one-list-in-the-main-pane-beside-the-sidebar"
+)]
 #[gpui_kit::test]
 fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: &mut TestAppContext) {
     let mut world = World::default();

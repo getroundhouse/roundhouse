@@ -67,6 +67,7 @@ mod tests {
         assert_eq!(said(37_412, 0, true), "37,412 lines added, as last read");
     }
 
+    #[spec_link::spec("home.md", "a-row-shows-where-its-workspace-stands-as-its-row-in-the-sidebar-does")]
     #[test]
     fn lines_are_drawn_only_once_known_in_a_workspace_that_is_ready_and_has_changes() {
         let counts = LineCounts { added: 12, removed: 3 };

@@ -21,7 +21,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "home-archived",
-        spec: "home.md",
+        spec: "home.md#archived-workspaces-are-listed-on-home-and-nowhere-else-once-you-choose-to-show-them-and-clicking-one-brings-it-back, unconfirmed",
         world: Some(|| with_lines(titled())),
         frame: HOME,
         steps: &[
@@ -42,7 +42,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "home-archiving",
-        spec: "home.md",
+        spec: "home.md#a-row-s-button-archives-its-workspace-and-home-stays-showing, unconfirmed",
         world: Some(archiving),
         frame: HOME,
         steps: &[Step::Select(FOCUS), Step::Click("home")],
