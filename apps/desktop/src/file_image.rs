@@ -1,23 +1,16 @@
-//! Each window that draws an image keeps a copy of it on the GPU until it's released.
-
 use std::io::Cursor;
 use std::sync::Arc;
 
-use gpui_kit::component::h_flex;
-use gpui_kit::{
-    AnyElement, App, AvailableSpace, DevicePixels, Div, IntoElement, ObjectFit, ParentElement as _, Pixels,
-    RenderImage, Styled, StyledImage as _, SvgRenderer, SvgSize, canvas, checkerboard, div, img, px, size,
-};
-use image::{DynamicImage, Frame, ImageDecoder as _, ImageReader, RgbaImage};
-use look::{fit, pixels};
+use gpui_kit::{App, DevicePixels, Div, ParentElement as _, Styled as _, SvgRenderer, SvgSize, div, px, size};
+use image::{DynamicImage, ImageDecoder as _, ImageReader, RgbaImage};
+use look::pixels;
 use protocol::attachment::{MediaType, describe_size};
 
-const SQUARE: f32 = 8.;
+use image_view::{Tiled, edged, on_checkerboard, swap_red_and_blue};
 
 #[derive(Clone)]
 pub(crate) struct FileImage {
-    /// In GPUI's order of channels.
-    picture: Arc<RenderImage>,
+    picture: Tiled,
     media_type: MediaType,
     /// The way it's drawn, as a photo's orientation turns it.
     pub(crate) width: u32,
@@ -58,10 +51,8 @@ impl FileImage {
         let orientation = decoder.orientation().ok()?;
         let mut frame = DynamicImage::from_decoder(decoder).ok()?;
         frame.apply_orientation(orientation);
-        let mut pixels = frame.into_rgba8();
-        let (width, height) = pixels.dimensions();
-        swap_red_and_blue(&mut pixels);
-        let picture = Arc::new(RenderImage::new(vec![Frame::new(pixels)]));
+        let (width, height) = (frame.width(), frame.height());
+        let picture = Tiled::cut(frame);
         Some(FileImage { picture, media_type, width, height, bytes: length(data), hash, drawing: None })
     }
 
@@ -69,7 +60,7 @@ impl FileImage {
     /// `None` when it isn't one, or has no size.
     pub(crate) fn drawn(svg: &[u8], hash: u64, renderer: SvgRenderer) -> Option<FileImage> {
         let safe = transcript::drawings::safe(svg)?;
-        let picture = renderer.render_single_frame(&safe.svg, 1.).ok()?;
+        let picture = Tiled::whole(renderer.render_single_frame(&safe.svg, 1.).ok()?);
         let (width, height) = safe.size;
         let drawing = Some(Drawing { svg: safe.svg.into(), renderer });
         Some(FileImage { picture, media_type: MediaType::Svg, width, height, bytes: length(svg), hash, drawing })
@@ -80,24 +71,30 @@ impl FileImage {
     pub(crate) fn pixels(&self) -> Option<RgbaImage> {
         let mut pixels = match &self.drawing {
             Some(drawing) => drawing.at_its_size(self.width, self.height)?,
-            None => RgbaImage::from_raw(self.width, self.height, self.picture.as_bytes(0)?.to_vec())?,
+            None => self.picture.pixels()?,
         };
         swap_red_and_blue(&mut pixels);
         Some(pixels)
     }
 
+    /// Every tile of it, at every size it's kept at.
     #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn picture(&self) -> Arc<RenderImage> {
+    pub(crate) fn pictures(&self) -> Vec<Arc<gpui_kit::RenderImage>> {
+        self.picture.pictures()
+    }
+
+    /// What it's drawn from, for a view that zooms it.
+    pub(crate) fn picture(&self) -> Tiled {
         self.picture.clone()
     }
 
     /// The same picture, which releasing one would take from the other.
     pub(crate) fn is(&self, other: &FileImage) -> bool {
-        Arc::ptr_eq(&self.picture, &other.picture)
+        self.picture.is(&other.picture)
     }
 
     pub(crate) fn release(&self, cx: &mut App) {
-        release(self.picture.clone(), cx);
+        self.picture.release(cx);
     }
 
     /// As `PNG · 1440 × 900 · 214 KB`.
@@ -157,75 +154,4 @@ impl Drawing {
 
 fn length(data: &[u8]) -> u64 {
     u64::try_from(data.len()).unwrap_or(u64::MAX)
-}
-
-/// Lets GPUI drop `picture` once the window being updated, which GPUI leaves out, is back among the rest.
-pub(crate) fn release(picture: Arc<RenderImage>, cx: &mut App) {
-    cx.defer(move |cx| cx.drop_image(picture, None));
-}
-
-/// GPUI draws what it's given as blue, green, red and alpha, and an image is read as red, green, blue and alpha.
-fn swap_red_and_blue(pixels: &mut RgbaImage) {
-    for pixel in pixels.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
-    }
-}
-
-pub(crate) fn on_checkerboard(picture: Arc<RenderImage>, covers: (u32, u32), scale: f32, cx: &App) -> Div {
-    let drawn = img(picture).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Fill);
-    frame(covers, scale).relative().child(checkered(cx)).child(drawn)
-}
-
-fn frame((width, height): (u32, u32), scale: f32) -> Div {
-    div().w(px(pixels(width) * scale)).h(px(pixels(height) * scale))
-}
-
-fn checkered(cx: &App) -> Div {
-    let colors = look::colors(cx);
-    div().size_full().bg(colors.inset).child(div().size_full().bg(checkerboard(colors.edge, SQUARE)))
-}
-
-/// Puts an edge around `drawn`, so an image shows where it ends even when its own colour at its sides is the pane's.
-pub(crate) fn edged(drawn: Div, cx: &App) -> Div {
-    div().flex_none().border(look::EDGE).border_color(look::colors(cx).edge).child(drawn)
-}
-
-/// Down: across, it's always in the middle.
-#[derive(Clone, Copy)]
-pub(crate) enum Placed {
-    Top,
-    Middle,
-}
-
-/// Never bigger than `covers`. Fitting takes the room's size, which layout alone can't give, so it's laid out once
-/// that's known, and the element itself takes no room.
-pub(crate) fn fitted(
-    covers: (u32, u32),
-    placed: Placed,
-    draw: impl FnOnce(f32, &App) -> Div + 'static,
-) -> impl IntoElement + Styled {
-    fitted_over(covers, px(0.), placed, draw)
-}
-
-/// Less `below` at its foot for what's drawn under them at its own size, such as a video's bar.
-pub(crate) fn fitted_over(
-    covers: (u32, u32),
-    below: Pixels,
-    placed: Placed,
-    draw: impl FnOnce(f32, &App) -> Div + 'static,
-) -> impl IntoElement + Styled {
-    canvas(
-        move |bounds, window, cx| {
-            let row = h_flex().size_full().justify_center();
-            let row = match placed {
-                Placed::Top => row.items_start(),
-                Placed::Middle => row.items_center(),
-            };
-            let room = size(bounds.size.width, (bounds.size.height - below).max(px(0.)));
-            let mut element: AnyElement = row.child(draw(fit(covers, room), cx)).into_any_element();
-            element.prepaint_as_root(bounds.origin, bounds.size.map(AvailableSpace::Definite), window, cx);
-            element
-        },
-        |_, mut element, window, cx| element.paint(window, cx),
-    )
 }

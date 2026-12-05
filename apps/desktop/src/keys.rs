@@ -113,6 +113,7 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-shift-g", FindPrevious, None, cx),
     ];
     cx.bind_keys(bindings);
+    image_view::bind_keys(cx);
     for bind in
         [bind_selecting, bind_scrolling, look::bind_hover_card_keys, dictation_ui::bind_keys, terminal_view::bind_keys]
     {

@@ -203,6 +203,7 @@ fn screens() -> impl Iterator<Item = &'static steps::Screen> {
         .chain(component_screens::SCREENS)
         .chain(super::prompt_screens::SCREENS)
         .chain(super::steps_screens::SCREENS)
+        .chain(super::tall_image::SCREENS)
 }
 
 #[test]

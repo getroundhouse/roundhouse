@@ -42,6 +42,7 @@ members = [
     "crates/spec-screens",
     "crates/headless",
     "crates/terminal-view",
+    "crates/image-view",
     "crates/video",
     "crates/kept-recordings",
     "crates/hint-words",
@@ -180,6 +181,7 @@ spec-screens = { path = "crates/spec-screens" }
 headless = { path = "crates/headless" }
 terminal-state = { path = "crates/terminal-state" }
 terminal-view = { path = "crates/terminal-view" }
+image-view = { path = "crates/image-view" }
 video = { path = "crates/video" }
 libvpx-build = { path = "crates/libvpx-build" }
 desktop = { path = "apps/desktop" }

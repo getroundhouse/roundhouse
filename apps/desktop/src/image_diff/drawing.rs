@@ -12,9 +12,10 @@ use look::{Shaped as _, Typeset as _};
 
 use super::{Comparison, ImageDiff, Outcome, Shown, Side, comparison, has_lines_too, stacked};
 use crate::file_header::{bar, copy_path};
-use crate::file_image::{FileImage, Placed, fitted};
+use crate::file_image::FileImage;
 use crate::file_view::FilePreview;
 use crate::shared_choice::{OnASwitch as _, choose};
+use image_view::{Placed, fitted};
 
 impl Render for ImageDiff {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
