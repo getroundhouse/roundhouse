@@ -1,31 +1,49 @@
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{Context, ElementId, HeadlessAppContext, Pixels, Point, Size, point, px, size};
+use gpui_kit::{Bounds, Context, ElementId, HeadlessAppContext, Pixels, Point, Size, point, px, size};
 use image::{RgbaImage, imageops};
 
 use super::error::RenderError;
 use super::icons::Icons;
-use super::laid::{Laid, inspected, warnings};
+use super::laid::Laid;
+use super::placed::{Placed, placed};
 use super::screens::{cuts_fit, images};
 use super::text_system::text_system;
+use super::warnings::{Warning, warnings};
 use crate::id::Id;
-use crate::model::find;
+use crate::model::{Address, Board, elements, find};
+use crate::nearest::nearest;
 use crate::outline::Checked;
 use crate::view::{BoardView, DRAWN, Measured, Pins};
 
 pub struct Rendered {
     pub image: RgbaImage,
-    /// What's laid out but looks wrong, such as a note's line across another part, a sentence for each.
-    pub warnings: Vec<String>,
+    /// What's laid out but looks wrong in what the picture shows, such as a note's line across another part.
+    pub warnings: Vec<Warning>,
+    /// How big the picture is beside its true size, which is two pixels to a point: 1, or less for one shrunk so it's
+    /// read whole.
+    pub scale: f32,
+    /// Each element with an ID that the picture shows, where it is in it.
+    pub(super) placed: Vec<Placed>,
+}
+
+impl Rendered {
+    /// The IDs of what the element the picture is of holds, each the outermost that has one, for a picture of one
+    /// element, such as `look` makes.
+    pub fn holds(&self) -> Vec<&Id> {
+        let Some((of, held)) = self.placed.split_first() else { return Vec::new() };
+        let inner = |each: &Placed| held.iter().any(|other| other != each && other.address.holds(&each.address));
+        held.iter().filter(|each| of.address.holds(&each.address) && !inner(each)).map(|each| &each.id).collect()
+    }
 }
 
 /// Pixels to a point, as the gallery's pictures are.
-const SCALE: f32 = 2.;
+pub(super) const SCALE: f32 = 2.;
 /// What a board is laid out in before it's drawn, wider than most boards, so nothing in it wraps for want of room. A
 /// board drawn a piece at a time is drawn in windows this wide, so each is laid out as it was measured.
 const MEASURING: Size<Pixels> = Size { width: px(4096.), height: px(1024.) };
 /// The widest and tallest piece a board is drawn in, well inside the largest picture the GPU draws at two pixels to a
 /// point, 16,384 pixels.
-const PIECE: f32 = 4096.;
+pub(super) const PIECE: f32 = 4096.;
 /// Drawn round each piece and thrown away, so nothing kept is at a window's edge.
 const MARGIN: f32 = 64.;
 /// The widest and tallest board drawn, in points. A picture this big is 32,768 pixels on a side, which is 4 GB.
@@ -43,66 +61,82 @@ pub fn render(board: &Checked, only: Option<&Id>) -> Result<Rendered, RenderErro
 /// gives it small pieces, to see that they join without a seam.
 pub fn render_in_pieces(board: &Checked, only: Option<&Id>, piece: f32) -> Result<Rendered, RenderError> {
     let (mut cx, laid) = lay_out(board, only)?;
+    let image = whole(&mut cx, board, &laid, only, piece)?;
+    let made = board.board();
+    let within: Vec<Address> = only.and_then(|id| find(&made, id)).map(|walked| walked.address).into_iter().collect();
+    let placed = placed(&made, &laid, laid.drawn);
+    Ok(Rendered { image, warnings: warnings(&made, &laid, &within), scale: 1., placed })
+}
+
+/// All of what's laid out, at its true size: in one window where it fits a piece, and a piece at a time where it
+/// doesn't.
+pub(super) fn whole(
+    cx: &mut HeadlessAppContext,
+    board: &Checked,
+    laid: &Laid,
+    only: Option<&Id>,
+    piece: f32,
+) -> Result<RgbaImage, RenderError> {
     let drawn = laid.drawn.size;
     if drawn.width > px(LARGEST) || drawn.height > px(LARGEST) {
         return Err(RenderError::TooBig { width: f32::from(drawn.width), height: f32::from(drawn.height) });
     }
-    let view = |from| {
-        let (board, pins, only) = (board.clone(), laid.pins.clone(), only.cloned());
-        move |_: &mut Context<BoardView>| BoardView::new(board, pins, only).from(from, drawn)
-    };
-    let image = if drawn.width <= px(piece) && drawn.height <= px(piece) {
-        let (board, pins, only) = (board.clone(), laid.pins.clone(), only.cloned());
-        let whole = size(drawn.width.ceil(), drawn.height.ceil());
-        let picture = headless::draw(&mut cx, whole, move |_| BoardView::new(board, pins, only))?;
-        if !picture.settled {
-            return Err(RenderError::Unsettled);
-        }
-        picture.image
-    } else {
-        in_pieces(&mut cx, drawn, piece, view)?
-    };
-    Ok(Rendered { image, warnings: warnings(&board.board(), &laid, only) })
-}
-
-/// Each element of the board, or of the element with the ID `only` and what it holds, with its box in points from the
-/// board's top left, and what looks wrong in its layout, as plain text.
-pub fn inspect(board: &Checked, only: Option<&Id>) -> Result<String, RenderError> {
-    let (_, laid) = lay_out(board, None)?;
-    let board = board.board();
-    if let Some(id) = only
-        && find(&board, id).is_none()
-    {
-        return Err(RenderError::NoSuchElement(id.clone()));
+    let whole = Bounds::new(laid.drawn.origin, size(drawn.width.ceil(), drawn.height.ceil()));
+    if drawn.width > px(piece) || drawn.height > px(piece) {
+        return in_pieces(cx, board, laid, only, whole, piece);
     }
-    Ok(inspected(&board, &laid, only))
+    let (board, pins, only) = (board.clone(), laid.pins.clone(), only.cloned());
+    let picture = headless::draw(cx, whole.size, move |_| BoardView::new(board, pins, only))?;
+    if picture.settled { Ok(picture.image) } else { Err(RenderError::Unsettled) }
 }
 
-/// Each piece drawn in a window `piece` points on a side and `MARGIN` more all round, with the board moved so the piece
-/// is inside the margin, and only the piece kept. Text drawn at a window's very edge isn't set quite as it is inside
-/// one, so no piece is cut at its window's edge.
-fn in_pieces<F: FnOnce(&mut Context<BoardView>) -> BoardView + 'static>(
+/// The board as a tree of its elements, or of the element with the ID `only` and what it holds: a line for each, with
+/// what it is, its ID and its box in points from the board's top left, and under it what looks wrong with it.
+pub fn outlined(board: &Checked, only: Option<&Id>) -> Result<String, RenderError> {
+    let (_, laid) = lay_out(board, None)?;
+    let made = board.board();
+    let only = only.map(|id| address(&made, id)).transpose()?;
+    Ok(super::outlined::outlined(&made, &laid, only.as_ref()))
+}
+
+/// Where the element with the ID `id` is in the board's tree.
+pub(super) fn address(board: &Board, id: &Id) -> Result<Address, RenderError> {
+    find(board, id).map(|walked| walked.address).ok_or_else(|| {
+        let all = elements(board);
+        let ids = all.iter().filter_map(|walked| walked.element.id()).map(Id::as_str);
+        RenderError::NoSuchElement { id: id.clone(), nearest: nearest(id.as_str(), ids) }
+    })
+}
+
+/// What's inside `region` of the laid-out board, which is in whole points of the window it was laid out in. It's drawn
+/// a piece at a time, each in a window `MARGIN` bigger all round, with the board moved so the piece is inside the
+/// margin, and only the piece kept. Text drawn at a window's very edge isn't set quite as it is inside one, so no piece
+/// is cut at its window's edge.
+pub(super) fn in_pieces(
     cx: &mut HeadlessAppContext,
-    drawn: Size<Pixels>,
+    board: &Checked,
+    laid: &Laid,
+    only: Option<&Id>,
+    region: Bounds<Pixels>,
     piece: f32,
-    view: impl Fn(Point<Pixels>) -> F,
 ) -> Result<RgbaImage, RenderError> {
-    let pixels = |points: Pixels| whole_pixels(f32::from(points.ceil()));
-    let mut image = RgbaImage::new(pixels(drawn.width), pixels(drawn.height));
-    let window = size(px(piece + 2. * MARGIN), px(piece + 2. * MARGIN));
-    let (margin, whole) = (whole_pixels(MARGIN), whole_pixels(piece));
+    let (across, down) = (f32::from(region.size.width), f32::from(region.size.height));
+    let mut image = RgbaImage::new(whole_pixels(across), whole_pixels(down));
+    let margin = whole_pixels(MARGIN);
     let mut top = 0.;
-    while top < f32::from(drawn.height) {
+    while top < down {
+        let tall = piece.min(down - top);
         let mut left = 0.;
-        while left < f32::from(drawn.width) {
-            let picture = headless::draw(cx, window, view(point(px(left - MARGIN), px(top - MARGIN))))?;
+        while left < across {
+            let wide = piece.min(across - left);
+            let from = region.origin + point(px(left - MARGIN), px(top - MARGIN));
+            let window = size(px(wide + 2. * MARGIN), px(tall + 2. * MARGIN));
+            let picture = headless::draw(cx, window, view(board, laid, only, from))?;
             if !picture.settled {
                 return Err(RenderError::Unsettled);
             }
-            let (x, y) = (whole_pixels(left), whole_pixels(top));
-            let (width, height) = (whole.min(image.width() - x), whole.min(image.height() - y));
-            let cut = imageops::crop_imm(&picture.image, margin, margin, width, height).to_image();
-            imageops::replace(&mut image, &cut, x.into(), y.into());
+            let cut = imageops::crop_imm(&picture.image, margin, margin, whole_pixels(wide), whole_pixels(tall));
+            imageops::replace(&mut image, &cut.to_image(), whole_pixels(left).into(), whole_pixels(top).into());
             left += piece;
         }
         top += piece;
@@ -110,19 +144,26 @@ fn in_pieces<F: FnOnce(&mut Context<BoardView>) -> BoardView + 'static>(
     Ok(image)
 }
 
+/// The board with the window's top left at `from` on it, laid out as it was measured.
+fn view(
+    board: &Checked,
+    laid: &Laid,
+    only: Option<&Id>,
+    from: Point<Pixels>,
+) -> impl FnOnce(&mut Context<BoardView>) -> BoardView + 'static {
+    let (board, pins, only, drawn) = (board.clone(), laid.pins.clone(), only.cloned(), laid.drawn.size);
+    move |_| BoardView::new(board, pins, only).from(from, drawn)
+}
+
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "whole points inside a board's picture")]
-fn whole_pixels(points: f32) -> u32 {
+pub(super) fn whole_pixels(points: f32) -> u32 {
     (points * SCALE).round() as u32
 }
 
 /// Lays the board out until its notes stay where they are, measuring every element.
-fn lay_out(board: &Checked, only: Option<&Id>) -> Result<(HeadlessAppContext, Laid), RenderError> {
+pub(super) fn lay_out(board: &Checked, only: Option<&Id>) -> Result<(HeadlessAppContext, Laid), RenderError> {
     let made = board.board();
-    if let Some(id) = only
-        && find(&made, id).is_none()
-    {
-        return Err(RenderError::NoSuchElement(id.clone()));
-    }
+    only.map(|id| address(&made, id)).transpose()?;
     let mut cx = headless::app(&text_system()?, Icons);
     let shown = images(&made, board.screens())?;
     cx.update(|cx| {

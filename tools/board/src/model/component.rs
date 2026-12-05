@@ -12,7 +12,7 @@ use crate::id::Id;
 pub(crate) struct Component {
     /// What a note is pinned to.
     pub id: Id,
-    /// As `look` names its type, such as `Chip`, which `inspect` calls it by.
+    /// As `look` names its type, such as `Chip`, which the outline calls it by.
     pub name: &'static str,
     /// What it holds that the board draws, such as a list row's words.
     pub children: Vec<Node>,

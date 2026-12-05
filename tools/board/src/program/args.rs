@@ -7,7 +7,9 @@ use crate::id::Id;
 #[derive(Parser)]
 #[command(
     name = "boards",
-    about = "Draws one of the boards in design/boards as the app draws it, or says what's wrong with it"
+    about = "Draws one of the boards in design/boards as the app draws it, whole or a part at a time, or says what's \
+             wrong with it. A board is named by its folder and file in design/boards, without `.rs`, such as \
+             `components/chip-kinds`, and a part by its ID. Pictures are PNGs, and every command but `check` needs a Mac"
 )]
 pub(super) struct Cli {
     #[command(subcommand)]
@@ -16,22 +18,34 @@ pub(super) struct Cli {
 
 #[derive(Subcommand)]
 pub(super) enum Command {
-    /// Draws the board into a PNG at two pixels to a point, on a Mac, and warns of what looks wrong in its layout.
-    Render {
-        /// Its folder and file in design/boards, without `.rs`, such as `components/chip-kinds`.
+    /// Says what's wrong with the board, without drawing it.
+    Check { board: String },
+    /// Prints the board as a tree: each element, what it is, its ID and its left, top, width and height in points,
+    /// and under it, after `!`, what looks wrong with it, such as words cut off or parts that overlap.
+    Outline {
         board: String,
-        out: PathBuf,
-        /// Draws only the element with this ID, at its own size.
+        /// Prints only the element with this ID and what it holds.
         #[arg(long)]
         only: Option<Id>,
     },
-    /// Says what's wrong with the board, without drawing it.
-    Check { board: String },
-    /// Lays the board out, on a Mac, and prints each element, what it is, its ID and its box in points, then what
-    /// looks wrong, such as words cut off, parts that overlap or a note's line across another part.
-    Inspect {
+    /// Draws one element at its true size, two pixels to a point, where it is on the board, with a margin of what's
+    /// round it.
+    Look { board: String, id: Id, out: PathBuf },
+    /// Draws the whole board small enough to read as one picture, with each section and question marked with its ID.
+    Overview { board: String, out: PathBuf },
+    /// Draws the elements named on one picture at one scale, each under its ID, as a question's options are judged.
+    Compare {
         board: String,
-        /// Prints only the element with this ID and what it holds.
+        #[arg(required = true, num_args = 1..)]
+        ids: Vec<Id>,
+        out: PathBuf,
+    },
+    /// Draws the whole board at two pixels to a point. Written over a picture, it says which elements' pixels
+    /// changed, and writes the part that changed beside it, as `OUT.changed.png`.
+    Render {
+        board: String,
+        out: PathBuf,
+        /// Draws only the element with this ID, alone, at its own size.
         #[arg(long)]
         only: Option<Id>,
     },
