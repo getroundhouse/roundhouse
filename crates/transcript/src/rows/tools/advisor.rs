@@ -25,8 +25,7 @@ const EMPTY: &str = "The advisor's reply was empty.";
 pub(super) fn draw(reply: &Reply, toggle: &Toggle, cx: &App) -> AnyElement {
     let answer = reply.result();
     let advice = advice(answer);
-    // Its start, while it's closed, as a thought's is, so it isn't shown twice.
-    let start = advice.filter(|_| !toggle.open).map(Part::start_of);
+    let start = advice.and_then(|advice| Part::start_while_closed(advice, toggle.open));
     let dropped = matches!(reply, Reply::Dropped).then(|| Part::Note(DROPPED_NOTE.into()));
     let line =
         Line::new(IconName::Lightbulb, TITLE).copies(advice.unwrap_or(TITLE).to_string()).part(start).part(dropped);

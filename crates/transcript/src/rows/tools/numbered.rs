@@ -219,6 +219,7 @@ mod tests {
     use super::{expand_tabs, fitted};
     use crate::calls::lines::{NumberedLine, Section};
 
+    #[spec_link::spec("chats/tool-calls/file-calls.md", "opened")]
     #[test]
     fn what_doesn_t_fit_is_counted_by_its_lines() {
         let section = |n: u32| -> Section { (1..=n).map(|number| NumberedLine::same(number, "x")).collect() };
@@ -227,6 +228,7 @@ mod tests {
         assert_eq!(fitted(&[section(3), section(4)], 300), (vec![3, 4], 0));
     }
 
+    #[spec_link::spec("chats/tool-calls/file-calls.md", "opened")]
     #[test]
     fn a_tab_moves_what_comes_after_it_to_where_it_is_drawn() {
         let line = "\tlet x = \"ééé\";";

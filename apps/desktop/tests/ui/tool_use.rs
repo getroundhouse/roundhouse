@@ -122,6 +122,7 @@ fn the_command_asked_about_can_be_selected_and_copied_while_the_typing_row_has_f
     assert_eq!(copied.as_deref(), Some(REMOVAL));
 }
 
+#[spec_link::spec("chats/tool-calls/other-tools.md", "only-these-calls")]
 #[gpui_kit::test]
 fn a_request_to_use_a_servers_tool_names_it_as_the_person_does_and_follows_the_hubs_servers(cx: &mut TestAppContext) {
     let input = json!({ "title": "Signals should say why a train stopped" });

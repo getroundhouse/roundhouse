@@ -24,6 +24,7 @@ fn called(ui: &Ui<'_>, server: &str) -> String {
     ui.cx.read_entity(&transcript, |transcript, _| transcript.server_shown(&server.into()))
 }
 
+#[spec_link::spec("chats/tool-calls/other-tools.md", "only-these-calls")]
 #[gpui_kit::test]
 fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
@@ -78,6 +79,7 @@ pub(crate) fn said(name: &str, hubs: Option<&str>, state: ServerState) -> ToolSe
     }
 }
 
+#[spec_link::spec("chats/tool-calls/other-tools.md", "only-these-calls")]
 #[gpui_kit::test]
 fn the_line_of_a_background_task_of_an_mcp_servers_tool_has_the_persons_name_for_the_server(cx: &mut TestAppContext) {
     let mut export = task(TaskKind::Command, "toolu-1", "Linear_Northwind/export_issues");

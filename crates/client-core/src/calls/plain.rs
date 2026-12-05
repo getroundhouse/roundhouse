@@ -59,6 +59,7 @@ mod tests {
 
     use crate::calls::{Recorded, ToolCall, typed};
 
+    #[spec_link::spec("chats/tool-calls/other-tools.md", "only-these-calls")]
     #[test]
     fn every_other_kind_of_typed_call_is_said_in_words() {
         let said = |call: Call| (typed::title(&call), Recorded::Typed(&call).summary());

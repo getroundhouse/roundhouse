@@ -18,14 +18,14 @@ use spec_screens::chats;
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "tool-output-alone",
-        spec: "chats.md",
+        spec: "chats/tool-calls.md#everything-a-tool-sent-back-to-the-agent-can-be-seen-in-the-chat, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, output_alone())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Output")],
     },
     Screen {
         name: "tool-advisor-waiting",
-        spec: "chats.md",
+        spec: "chats/tool-calls.md#an-opened-call-always-says-something, unconfirmed",
         world: Some(advisor_waiting),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Ask the advisor")],

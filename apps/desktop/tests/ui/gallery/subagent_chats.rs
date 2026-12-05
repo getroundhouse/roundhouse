@@ -20,35 +20,35 @@ use spec_screens::subagent_chats::subagents;
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "tool-subagent",
-        spec: "chats.md",
+        spec: "chats/subagents.md",
         world: Some(|| chat_world(SessionStatus::Running, subagents(true))),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Find checks for a stop signal"), Step::Open("Review the change")],
     },
     Screen {
         name: "tool-subagent-typed",
-        spec: "chats.md",
+        spec: "chats/subagents.md#subagents-look-the-same-whichever-agent-started-them, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, typed_subagent())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open(REVIEWER)],
     },
     Screen {
         name: "tool-subagent-typed-working",
-        spec: "chats.md",
+        spec: "chats/subagents.md#subagents-look-the-same-whichever-agent-started-them, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Running, typed_subagent_working())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open(REVIEWER)],
     },
     Screen {
         name: "tool-subagent-messaged",
-        spec: "chats.md",
+        spec: "chats/subagents.md#when-the-agent-messages-a-subagent-waits-for-one-or-stops-one-the-chat-names-that-subagent, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Running, messaged_subagents())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Message")],
     },
     Screen {
         name: "subagent-tab",
-        spec: "chats.md",
+        spec: "chats/subagents.md",
         world: Some(|| chat_world(SessionStatus::Idle, subagents(false))),
         frame: TABS_AND_CHAT,
         steps: &[
@@ -60,7 +60,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "subagent-tab-working",
-        spec: "chats.md",
+        spec: "chats/subagents.md#an-open-button-on-the-subagent-s-line-opens-the-subagent-tab, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Running, subagents(true))),
         frame: TABS_AND_CHAT,
         steps: &[

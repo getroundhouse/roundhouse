@@ -8,6 +8,7 @@ use serde_json::json;
 use super::harness::Harness;
 use crate::{AgentOutput, AgentProcess};
 
+#[spec_link::spec("chats/thinking.md", "roundhouse-asks-each-model-for-its-thinking")]
 #[tokio::test]
 async fn thinking_is_requested_from_codex_and_preserved_as_summary_text() {
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":[

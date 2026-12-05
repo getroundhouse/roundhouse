@@ -27,6 +27,7 @@ The spec says what the product does, in product and design terms only. Everythin
 | Is it a one-off choice among real alternatives, such as a framework? | A decision record, in `docs/decisions/` | Owner |
 | Is it a fact about a system this project doesn't own, such as GitHub or an agent's CLI? | A reference doc | Agents |
 | Is it how a rule of the spec is carried out, such as a value, a word on screen or one case? | The test that holds it, linked to the rule | Owner |
+| Is it how a rule that isn't built yet will be carried out? | The issue that tracks building it, which the rule names | Owner |
 | None of those | The code, with a comment where the reason isn't plain from it | Agents |
 
 Three things the questions leave open:

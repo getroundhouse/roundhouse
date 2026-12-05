@@ -255,6 +255,7 @@ fn each_state_is_said_in_a_few_words_and_only_whats_in_the_way_is_a_problem() {
     }
 }
 
+#[spec_link::spec("chats/tool-calls/other-tools.md", "only-these-calls")]
 #[test]
 fn a_server_is_shown_by_the_persons_name_for_it_as_the_hub_has_it_now() {
     let names = ToolServerNames::of(&[named("t-1", "Linear (Northwind)"), named("t-2", "Docs")], None);
@@ -266,6 +267,7 @@ fn a_server_is_shown_by_the_persons_name_for_it_as_the_hub_has_it_now() {
     assert_eq!(shown("github"), "github");
 }
 
+#[spec_link::spec("chats/tool-calls/other-tools.md", "only-these-calls")]
 #[test]
 fn a_server_the_run_says_it_has_is_shown_as_the_one_its_worker_says_it_is() {
     let hub = vec![named("t-1", "Linear (Northwind)"), named("t-2", "Docs!")];

@@ -6,9 +6,9 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::call::Read;
-use protocol::capability::calls::output::Ended;
+use protocol::capability::calls::output::{Ended, FileOutcome};
 use protocol::capability::calls::{Call, CallOutput};
-use protocol::event::{ContentBlock, EventBody};
+use protocol::event::{ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark};
 use protocol::fixtures::{approval_request, cancelled, decided, deny, question as asked_as};
 use protocol::model::{Lately, LatelyCall, LatelyResult, OpenApproval, Seq, Subagent, SubagentStatus};
 
@@ -176,6 +176,7 @@ fn an_approvals_card_is_open_as_the_record_says_whatever_is_loaded_after_it() {
     assert!(Around::read(&with_a_gap, &recorded(open), Seq::new(1), &request).approval_open);
 }
 
+#[spec_link::spec("chats/tool-calls.md", "everything-a-tool-sent-back-to-the-agent-can-be-seen-in-the-chat")]
 #[test]
 fn calls_made_at_once_each_get_their_own_result() {
     let log =
@@ -202,6 +203,7 @@ fn with_an_image(id: &str) -> EventBody {
     shown
 }
 
+#[spec_link::spec("chats/tool-calls/other-tools.md", "only-these-calls")]
 #[test]
 fn a_call_to_an_mcp_servers_tool_has_the_persons_name_for_the_server() {
     let call = |server: &str| {
@@ -226,6 +228,7 @@ fn a_call_to_an_mcp_servers_tool_has_the_persons_name_for_the_server() {
     assert_eq!(shown(calls(&["a"])), None);
 }
 
+#[spec_link::spec("chats/tool-calls/image-calls.md", "only-images")]
 #[test]
 fn a_call_s_images_are_fetched_only_once_it_s_open() {
     let log = log([event(Seq::new(1), calls(&["a"])), event(Seq::new(2), with_an_image("a"))]);
@@ -237,6 +240,10 @@ fn a_call_s_images_are_fetched_only_once_it_s_open() {
     assert_eq!(Around::read(&log, &m, Seq::new(1), &calls(&["a"])).images().len(), 1, "open");
 }
 
+#[spec_link::spec(
+    "chats/subagents.md",
+    "opening-that-line-shows-what-the-subagent-was-asked-and-its-report-once-it-s-done"
+)]
 #[test]
 fn a_working_subagent_s_latest_images_are_fetched_once_its_call_under_working_on_is_open() {
     let agent = subagents(&["agent"]);
@@ -260,6 +267,7 @@ fn working(call: &str, lately: Lately) -> Subagent {
     Subagent { calls: 1, lately: Some(lately), ..record(call, SubagentStatus::Working) }
 }
 
+#[spec_link::spec("chats/tool-calls.md", "everything-a-tool-sent-back-to-the-agent-can-be-seen-in-the-chat")]
 #[test]
 fn a_result_from_the_agent_is_its_call_s_result_too() {
     let sent = from_the_agent(result("a"));
@@ -300,6 +308,7 @@ fn a_change_of_mode_knows_the_mode_it_changed_from() {
     assert_eq!(around.mode_before, Some(protocol::fixtures::plan_mode()));
 }
 
+#[spec_link::spec("chats/tool-calls.md", "everything-a-tool-sent-back-to-the-agent-can-be-seen-in-the-chat")]
 #[test]
 fn a_result_without_its_call_nearby_is_drawn_where_it_is() {
     let log = log([event(Seq::new(1), calls(&["a"])), event(Seq::new(2), result("elsewhere"))]);
@@ -313,6 +322,7 @@ fn a_result_without_its_call_nearby_is_drawn_where_it_is() {
     );
 }
 
+#[spec_link::spec("chats/tool-calls.md", "a-call-that-failed-says-so-before-you-open-it")]
 #[test]
 fn a_failed_result_says_how_its_command_exited() {
     let output = protocol::fixtures::command_output("no rule to make it", Some(2), Ended::Exited);
@@ -321,6 +331,25 @@ fn a_failed_result_says_how_its_command_exited() {
     let reply = Reply::of(&block, &Model::default());
     let failure = reply.result().and_then(Answer::failure).unwrap();
     assert_eq!((failure.label().as_str(), failure.output), ("Exit 2", "no rule to make it"));
+}
+
+/// A write's line counts the lines these say it changed, so one that made a new file, which has none, shows no counts.
+#[spec_link::spec("chats/tool-calls/file-calls.md", "on-its-line")]
+#[test]
+fn only_a_change_to_a_file_that_was_there_has_lines_to_count() {
+    let wrote = |change: FileChange| {
+        let path = "signal.rs".to_string();
+        let file = FileOutcome { path, change: Some(change), moved_to: None, diagnostics: Vec::new() };
+        let block = protocol::fixtures::typed_result("w", CallOutput::Changed { files: vec![file] }, false);
+        Reply::of(&block, &Model::default())
+    };
+    let added = HunkLine { mark: LineMark::Added, text: "fn clear() {}".into() };
+    let hunk = Hunk { old_start: 1, new_start: 1, lines: vec![added] };
+
+    let (made, over) = (wrote(FileChange::Created), wrote(FileChange::Changed { hunks: vec![hunk.clone()] }));
+
+    assert_eq!(made.result().and_then(Answer::hunks), None, "all of a new file is new");
+    assert_eq!(over.result().and_then(Answer::hunks), Some(&[hunk][..]));
 }
 
 /// Only the card the turn ended on has it, and only while the agent is still stopped there.

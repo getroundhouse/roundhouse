@@ -22,6 +22,8 @@ pub(crate) const COMMAND_LINE: &str = "Run";
 /// The advisor's call, which the API runs rather than the agent.
 const ADVISOR_LINE: &str = "Ask the advisor";
 
+#[spec_link::spec("chats/tool-calls.md", "an-opened-call-always-says-something")]
+#[spec_link::spec("chats/tool-calls.md", "clicking-a-call-opens-it-where-it-is-to-show-what-it-did")]
 #[gpui_kit::test]
 fn a_call_opens_to_what_it_did_and_closes_again(cx: &mut TestAppContext) {
     // The hub records nothing for what `true` printed, where the CLI sends a sentence saying it printed nothing.
@@ -50,6 +52,8 @@ fn a_call_opens_to_what_it_did_and_closes_again(cx: &mut TestAppContext) {
 
 /// A read of an image opens to the image the hub kept, on a real hub, as the one window test of an image a tool sent
 /// back reaching the window from where the hub keeps it.
+#[spec_link::spec("chats/tool-calls/image-calls.md", "only-images")]
+#[spec_link::spec("chats/tool-calls/image-calls.md", "opened")]
 #[gpui_kit::test]
 fn a_read_of_an_image_opens_to_the_image_the_hub_kept_which_opens_over_the_window(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -159,6 +163,9 @@ fn command_open(ui: &mut Ui<'_>, n: usize) -> Option<bool> {
     ui.labelled(COMMAND_LINE).get(n).and_then(ElementSnapshot::expanded)
 }
 
+#[spec_link::spec("chats/tool-calls/advisor-calls.md", "only-the-advisor")]
+#[spec_link::spec("chats/tool-calls/advisor-calls.md", "on-its-line")]
+#[spec_link::spec("chats/tool-calls/advisor-calls.md", "opened")]
 #[gpui_kit::test]
 fn a_call_to_the_advisor_opens_to_its_advice_or_a_line_saying_why_there_is_none(cx: &mut TestAppContext) {
     let advisor = |id: &str| typed_call(&format!("msg-{id}"), id, Call::Advisor);
@@ -203,6 +210,7 @@ fn a_call_to_the_advisor_opens_to_its_advice_or_a_line_saying_why_there_is_none(
     }
 }
 
+#[spec_link::spec("chats/tool-calls.md", "a-call-never-shows-what-roundhouse-doesn-t-know")]
 #[gpui_kit::test]
 fn a_web_search_without_details_stays_still_and_shows_no_empty_frame(cx: &mut TestAppContext) {
     let search = |id: &str, query: &str| {
@@ -260,6 +268,35 @@ fn a_web_search_without_details_stays_still_and_shows_no_empty_frame(cx: &mut Te
 
     ui.click_labelled("Search the web", 2);
     assert_eq!(ui.shown("error/").len(), 1, "failed search still opens to its full error output");
+}
+
+#[spec_link::spec("chats/tool-calls/web-calls.md", "only-web-calls")]
+#[gpui_kit::test]
+fn a_click_on_a_page_a_web_search_found_opens_it_in_the_browser(cx: &mut TestAppContext) {
+    let search = WebSearch { query: "cargo workspaces".into(), only_domains: Vec::new(), not_domains: Vec::new() };
+    let page =
+        WebResult { title: "Cargo workspaces".into(), url: "https://doc.rust-lang.org/cargo".into(), snippet: None };
+    let found = CallOutput::WebResults { results: vec![page], summary: None };
+    let did = vec![typed_call("msg-ws-1", "ws-1", Call::WebSearch(search)), typed_result("ws-1", found, false)];
+    let (_fake, mut ui) = open_on_a_turn(cx, did);
+    ui.click_labelled("Search the web", 0);
+
+    ui.click_labelled("Cargo workspaces", 0);
+
+    assert_eq!(ui.cx.opened_url().as_deref(), Some("https://doc.rust-lang.org/cargo"));
+}
+
+#[spec_link::spec("chats/tool-calls/other-tools.md", "opened")]
+#[gpui_kit::test]
+fn a_tool_with_no_drawing_opens_to_what_the_agent_sent_then_what_came_back(cx: &mut TestAppContext) {
+    let call = events::mcp("msg-1", "toolu-1", "github", "create_issue", serde_json::json!({ "title": "A bug" }));
+    let (_fake, mut ui) = open_on_a_turn(cx, vec![call, events::mcp_said("toolu-1", "Created #12", false)]);
+    let parts = |ui: &mut Ui<'_>| [ui.shown("input/").len(), ui.shown("output/").len()];
+    assert_eq!(parts(&mut ui), [0, 0], "a call starts closed");
+
+    ui.click_labelled("Create issue", 0);
+
+    assert_eq!(parts(&mut ui), [1, 1], "what the agent sent, then what came back");
 }
 
 pub(super) fn to_the_end(ui: &mut Ui<'_>) {

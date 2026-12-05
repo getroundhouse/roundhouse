@@ -117,6 +117,7 @@ video = { workspace = true, features = ["testing"] }
 tokio.workspace = true
 proptest.workspace = true
 similar.workspace = true
+spec-link.workspace = true
 spec-screens.workspace = true
 waiting.workspace = true
 

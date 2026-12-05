@@ -132,6 +132,8 @@ pub(in super::super) fn shown_result(key: &ItemKey, answer: &Answer, gather: &mu
 mod tests {
     use super::amount;
 
+    #[spec_link::spec("chats/tool-calls/file-calls.md", "on-its-line")]
+    #[spec_link::spec("chats/tool-calls/image-calls.md", "on-its-line")]
     #[test]
     fn how_much_came_back_says_lines_images_or_both() {
         assert_eq!(amount(0, 0), None);

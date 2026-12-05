@@ -128,6 +128,7 @@ fn a_draft_keeps_an_answer_by_name() {
     assert_eq!(ToolUseAnswer::of(UseChoice::Unknown), None, "one this build doesn't know");
 }
 
+#[spec_link::spec("chats/tool-calls.md", "a-call-shows-what-the-agent-did-even-when-it-used-a-command-to-do-it")]
 #[test]
 fn a_typed_command_that_only_reads_is_asked_about_as_a_command() {
     use protocol::capability::calls::call::CommandPart;

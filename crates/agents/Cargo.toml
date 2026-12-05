@@ -36,6 +36,7 @@ hyper = { workspace = true, optional = true }
 hyper-util = { workspace = true, optional = true }
 
 [dev-dependencies]
+spec-link.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 agents = { workspace = true, features = ["testing"] }
 logging = { workspace = true, features = ["testing"] }

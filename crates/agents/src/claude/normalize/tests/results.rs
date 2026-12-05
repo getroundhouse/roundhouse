@@ -128,6 +128,7 @@ fn a_call_to_the_advisor_is_a_call_like_any_other() {
     assert_eq!(kind, BlockKind::ToolUse);
 }
 
+#[spec_link::spec("chats/tool-calls/advisor-calls.md", "only-the-advisor")]
 #[test]
 fn the_advisor_s_result_has_its_advice_only_when_it_can_be_read() {
     let result = |content: Value| {
