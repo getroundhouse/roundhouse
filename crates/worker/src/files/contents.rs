@@ -121,26 +121,47 @@ pub(crate) fn read_folder(worktree: &Path, folder: &str) -> Result<WorktreeFiles
 pub(crate) fn read(worktree: &Path, path: &str) -> Result<FileContents, ApiError> {
     relative(path)?;
     let file = crate::worktree_file::find(worktree, path)?;
+    Ok(read_found(&file, path)?.sent())
+}
+
+/// What a file holds, as [`read`] sends it, but for a text's bytes, which are as they are.
+pub(super) enum Held {
+    Text(Vec<u8>),
+    /// Sent in place of a text: an image, a video, a file that isn't text, or one too big to send.
+    Instead(FileContents),
+}
+
+impl Held {
+    fn sent(self) -> FileContents {
+        match self {
+            Held::Text(data) => FileContents::Text { text: String::from_utf8_lossy_owned(data) },
+            Held::Instead(contents) => contents,
+        }
+    }
+}
+
+/// `file` is where [`crate::worktree_file::find`] found `path`.
+pub(super) fn read_found(file: &Path, path: &str) -> Result<Held, ApiError> {
     let failed = |e: io::Error| ApiError::new(ErrorCode::Worker, format!("couldn't read {path}: {e}"));
-    let opened = std::fs::File::open(&file).map_err(failed)?;
+    let opened = std::fs::File::open(file).map_err(failed)?;
     let size = |opened: &std::fs::File| opened.metadata().map(|metadata| metadata.len()).map_err(failed);
     let mut data = Vec::new();
     (&opened).take(length(SNIFF_BYTES)).read_to_end(&mut data).map_err(failed)?;
     let bytes = size(&opened)?;
     let media_type = MediaType::sniff(&data);
     if media_type.is_video() {
-        return Ok(FileContents::Video { media_type, bytes });
+        return Ok(Held::Instead(FileContents::Video { media_type, bytes }));
     }
     let most = most_sent(&data);
     if bytes > most {
-        return Ok(FileContents::TooBig { bytes });
+        return Ok(Held::Instead(FileContents::TooBig { bytes }));
     }
     // A byte past the limit, so a file that has grown since it was measured is caught rather than cut short.
     (&opened).take((most + 1).saturating_sub(length(data.len()))).read_to_end(&mut data).map_err(failed)?;
     if length(data.len()) > most {
-        return Ok(FileContents::TooBig { bytes: size(&opened)? });
+        return Ok(Held::Instead(FileContents::TooBig { bytes: size(&opened)? }));
     }
-    Ok(contents(data))
+    Ok(held(data))
 }
 
 /// A link isn't followed, so it holds the path it leads to.
@@ -157,26 +178,26 @@ pub(crate) async fn read_at(
     if blob.bytes > MAX_TEXT_BYTES && blob.bytes > most_sent(&blob.start(worktree, SNIFF_BYTES).await?) {
         return Ok(FileContents::TooBig { bytes: blob.bytes });
     }
-    Ok(contents(blob.read(worktree).await?))
+    Ok(held(blob.read(worktree).await?).sent())
 }
 
 fn most_sent(start: &[u8]) -> u64 {
     if MediaType::sniff(&start[..start.len().min(SNIFF_BYTES)]).is_bitmap() { MAX_IMAGE_BYTES } else { MAX_TEXT_BYTES }
 }
 
-fn contents(data: Vec<u8>) -> FileContents {
+fn held(data: Vec<u8>) -> Held {
     let start = &data[..data.len().min(SNIFF_BYTES)];
     let media_type = MediaType::sniff(start);
     if media_type.is_bitmap() {
-        return FileContents::Image { media_type, data: AttachmentBytes::new(data) };
+        return Held::Instead(FileContents::Image { media_type, data: AttachmentBytes::new(data) });
     }
     if length(data.len()) > MAX_TEXT_BYTES {
-        return FileContents::TooBig { bytes: length(data.len()) };
+        return Held::Instead(FileContents::TooBig { bytes: length(data.len()) });
     }
     if start.contains(&0) {
-        return FileContents::Binary;
+        return Held::Instead(FileContents::Binary);
     }
-    FileContents::Text { text: String::from_utf8_lossy_owned(data) }
+    Held::Text(data)
 }
 
 fn length(bytes: usize) -> u64 {

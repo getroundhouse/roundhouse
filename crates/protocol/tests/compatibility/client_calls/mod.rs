@@ -1,5 +1,6 @@
 mod devices;
 mod file_diffs;
+mod file_patches;
 mod github_apps;
 mod linked_repos;
 mod pinned;

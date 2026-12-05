@@ -108,6 +108,7 @@ fn carried(response: &ClientResponse) -> Vec<Record> {
         | ClientResponse::FileOpened(_)
         | ClientResponse::FilePages(_)
         | ClientResponse::FileRange(_)
+        | ClientResponse::FilePatched(_)
         // A proposal's revisions, but for its newest, which only the proposal carries.
         | ClientResponse::ProposalRevisions(_) => Vec::new(),
     }

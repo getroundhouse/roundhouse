@@ -45,8 +45,9 @@ pub use workspaces::{
     WorktreeThereReply,
 };
 pub use worktree::{
-    AttachmentWrite, AttachmentWritten, DiffFile, FileOpenAt, FilePages, FileRead, FileReadAt, FileReadRange,
-    FolderRead, GitDiff, GitStatus, ListChangedFiles, ListFiles, SummarizeChanges, WatchBranches, WatchChanges,
+    AttachmentWrite, AttachmentWritten, DiffFile, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
+    FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ListFiles, SummarizeChanges, WatchBranches,
+    WatchChanges,
 };
 
 mod messages;

@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use process::Environment;
@@ -7,6 +7,7 @@ use protocol::model::GithubToken;
 use protocol::worker::{GitCredential, GitIdentity, GithubCredential};
 
 use super::settings;
+use crate::replacing::replace;
 
 const DIR: &str = "git-credential";
 const CONFIG: &str = "config";
@@ -58,8 +59,7 @@ impl Files {
     }
 
     /// The git config goes last, after the files it sends git to, and each is renamed over the one it replaces, so a
-    /// process never reads part of one. Git passes over an include of a file that isn't there. None is synced, since
-    /// the worker removes them all as it starts. *Unconfirmed:* not syncing.
+    /// process never reads part of one. Git passes over an include of a file that isn't there.
     pub(super) fn write(&self, handed: &Handed) -> io::Result<()> {
         let gh = self.dir.join(GH);
         private_files::create_dir_all(&gh)?;
@@ -67,10 +67,10 @@ impl Files {
             Handed::Account(credential) => GithubCredential::Account(credential.clone()),
             Handed::Blocked(reason) => GithubCredential::Blocked { reason: reason.clone() },
         };
-        replace(&self.dir.join(ANSWER), &serde_json::to_vec(&answer).map_err(io::Error::other)?)?;
+        replace(&self.dir.join(ANSWER), &serde_json::to_vec(&answer).map_err(io::Error::other)?, None)?;
         let identity = match handed {
             Handed::Account(credential) => {
-                replace(&gh.join(HOSTS), hosts(credential).as_bytes())?;
+                replace(&gh.join(HOSTS), hosts(credential).as_bytes(), None)?;
                 credential.identity.as_ref()
             }
             Handed::Blocked(_) => {
@@ -79,15 +79,15 @@ impl Files {
                     token: GithubToken::new(BLOCKED_TOKEN),
                     identity: None,
                 };
-                replace(&gh.join(HOSTS), hosts(&refused).as_bytes())?;
+                replace(&gh.join(HOSTS), hosts(&refused).as_bytes(), None)?;
                 None
             }
         };
         match identity {
-            Some(identity) => replace(&self.dir.join(IDENTITY), &identity_config(identity))?,
+            Some(identity) => replace(&self.dir.join(IDENTITY), &identity_config(identity), None)?,
             None => remove_file(&self.dir.join(IDENTITY))?,
         }
-        replace(&self.dir.join(CONFIG), &self.config())
+        replace(&self.dir.join(CONFIG), &self.config(), None)
     }
 
     /// The git config first, so a process that reads it meanwhile goes on with the machine's git config.
@@ -179,14 +179,6 @@ fn config_quoted(value: &[u8]) -> Vec<u8> {
     }
     quoted.push(b'"');
     quoted
-}
-
-fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut partial = path.as_os_str().to_owned();
-    partial.push(".partial");
-    let partial = PathBuf::from(partial);
-    private_files::file_options().write(true).create(true).truncate(true).open(&partial)?.write_all(bytes)?;
-    std::fs::rename(&partial, path)
 }
 
 fn remove_file(path: &Path) -> io::Result<()> {

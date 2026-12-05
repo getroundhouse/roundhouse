@@ -21,7 +21,7 @@ use protocol::model::{ByteRange, RunId, SessionId};
 use protocol::paths::AGENTS_DIR;
 use protocol::prompt::Prompt;
 use protocol::worker::{
-    AccountFor, AgentStop, AttachmentWrite, AttachmentWritten, FileOpenAt, FilePages, FileRead, FileReadAt,
+    AccountFor, AgentStop, AttachmentWrite, AttachmentWritten, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
     FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ReadRepoUrl, Received, ServeTools, SetupLog,
     SetupLogReply, SummarizeChanges, TerminalStop, TitleFor, ToolsServing, WorkerFrame, WorkerRequest, WorkerResponse,
 };
@@ -83,6 +83,10 @@ pub(super) struct State {
     pub(super) agents: Mutex<HashMap<SessionId, RunningAgent>>,
     /// Serializes starts, so two requests can't launch two processes for one conversation.
     pub(super) start_lock: tokio::sync::Mutex<()>,
+    /// Serializes every patch the worker applies, so two saves of one file can't both read it before either writes.
+    /// One for all files, since a patch is quick: finding a hunk takes a step for each place its rarest line is, after
+    /// steps linear in the file's length, which is at most a read's 4 MB.
+    pub(super) patch_lock: tokio::sync::Mutex<()>,
     /// Set under `start_lock` once the worker is stopping, so a start still in flight can't add an agent after the
     /// worker has decided what to stop.
     pub(super) shutting_down: AtomicBool,
@@ -138,6 +142,7 @@ impl Worker {
         let state = Arc::new(State {
             agents: Mutex::new(HashMap::new()),
             start_lock: tokio::sync::Mutex::new(()),
+            patch_lock: tokio::sync::Mutex::new(()),
             shutting_down: AtomicBool::new(false),
             setup: Arc::new(Mutex::new(Setup::Idle)),
             stopping: watch::Sender::new(false),
@@ -335,6 +340,14 @@ pub(super) async fn handle(
         WorkerRequest::FilePages(FilePages { path, commit, file, page_lines, pages }) => {
             let pages = crate::files::pages(&given, Path::new(&path), &commit, &file, page_lines, &pages).await?;
             Ok(WorkerResponse::FilePages(pages))
+        }
+        WorkerRequest::FilePatch(FilePatch { path, file, patch: hunks, made_from }) => {
+            let _alone = state.patch_lock.lock().await;
+            let patching = move || crate::files::patch(Path::new(&path), &file, &hunks, &made_from);
+            let patched = tokio::task::spawn_blocking(patching)
+                .await
+                .map_err(|e| ApiError::new(ErrorCode::Internal, format!("patching a file stopped: {e}")))??;
+            Ok(WorkerResponse::FilePatched(patched))
         }
         WorkerRequest::AgentControl(request) => control_agent(state, request).await,
         WorkerRequest::AgentStart(spec) => start_agent(state, forwarders, spec).await,

@@ -9758,6 +9758,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 
 [[package]]
+name = "patching"
+version = "0.1.0"
+dependencies = [
+ "protocol",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "pathfinder_geometry"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10511,6 +10519,7 @@ dependencies = [
  "protocol",
  "serde",
  "serde_json",
+ "sha1_smol",
  "spec-link",
  "thiserror 2.0.21",
  "unicode-properties",
@@ -16155,6 +16164,7 @@ dependencies = [
  "memchr",
  "notify 8.2.2",
  "parking_lot",
+ "patching",
  "percent-encoding",
  "portable-pty",
  "private-files",

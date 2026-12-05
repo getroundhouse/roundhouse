@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
-use crate::model::{CommitId, FileContents, FileOpened, FilePages, FileRange, WorkspaceId, WorktreeFiles};
+use crate::model::{
+    CommitId, FileContents, FileOpened, FilePages, FilePatched, FileRange, TextHash, WorkspaceId, WorktreeFiles,
+};
 
 /// Tracked, new and ignored, apart from what's in a folder git ignores whole, or that's a nested repository, which is
 /// listed as a folder for `WorkspaceFolderRead`.
@@ -52,6 +54,56 @@ impl Request for WorkspaceFileRead {
 
     fn into_request(self) -> ClientRequest {
         ClientRequest::WorkspaceFileRead(self)
+    }
+}
+
+/// Saves an edit of a file in the worktree as a patch against the text last read of it, which the worker applies with
+/// its context matched exactly. `patch` is the hunks of a unified diff of that one file, each line with its line ending,
+/// and may start with git's `diff --git`, `index`, `---` and `+++` lines, which aren't read. `made_from` is the
+/// [`TextHash`] of the text it was made from.
+///
+/// Each hunk has a line before its changes unless they start the text, and one after them unless they end it, as a
+/// diff with context has, since a hunk with none before is taken to start the text and one with none after to end it.
+/// A diff made with no context, as `git diff -U0` makes, is refused, unless it's one hunk of the whole text.
+///
+/// The worker doesn't have the text the patch was made from, and finds a hunk by its lines alone, so the patch is made
+/// with each hunk's lines found once in that text, and the hunk as the patch leaves it nowhere there. Then a change
+/// meanwhile to other lines leaves each hunk where it was made, and one to a hunk's own lines can make them fit a place
+/// nearby, where the hunk is applied.
+///
+/// Safe to send again: a file that's exactly what the patch makes, from a first send whose reply was lost, is found
+/// applied and isn't changed. After another change too, the patch isn't applied, since a hunk found as the patch leaves
+/// it could be that change's. Two patches made from one text can't be told apart by it, so a patch that arrives after
+/// another client's patch put the file back to that text applies again.
+///
+/// The file is replaced whole: written beside it, synced, and renamed over it. That doesn't guard an agent's write
+/// between the worker reading the file and replacing it, which is lost. The file becomes the worker's user's, loses its
+/// extended attributes, and no longer shares its text with a hard link to it, and a crash can leave the partial file
+/// beside it, as `.<name>.<random>.partial`, which nothing removes. Nothing else in the worktree is written or removed.
+///
+/// Refused as `WorkspaceFileRead` is, with `InvalidRequest` when the file or what the patch makes of it isn't UTF-8
+/// text a read would send, when the file is read-only, when the patch can't be read, and when the file is the text
+/// `made_from` names and the patch doesn't fit it. A hub or worker older than this refuses it as unsupported.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct WorkspaceFilePatch {
+    pub id: WorkspaceId,
+    pub path: String,
+    pub patch: String,
+    pub made_from: TextHash,
+}
+
+impl Request for WorkspaceFilePatch {
+    type Reply = FilePatched;
+
+    fn into_request(self) -> ClientRequest {
+        ClientRequest::WorkspaceFilePatch(self)
+    }
+}
+
+impl Reply for FilePatched {
+    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
+        let ClientResponse::FilePatched(patched) = response else { return Err(response) };
+        Ok(patched)
     }
 }
 
