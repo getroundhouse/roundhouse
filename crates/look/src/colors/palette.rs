@@ -7,8 +7,8 @@ use super::ramp::{Chroma, Lightness, Ramp, Stop};
 use super::srgb::Srgb;
 use super::strength::Strength;
 
-/// Makes the struct, the list the spec's table and the sheet are checked against, and the dark theme from one list of
-/// roles, so they can't disagree about which roles there are.
+/// Makes the struct, the list the spec's table and the sheet are checked against, a role named by itself, and the dark
+/// theme from one list of roles, so they can't disagree about which roles there are.
 macro_rules! colors {
     ($($group:literal { $($(#[doc = $doc:literal])+ $role:ident = $made:expr,)+ })+) => {
         /// The colours of the theme the app draws with, which [`colors`](fn@crate::colors) gives.
@@ -27,7 +27,25 @@ macro_rules! colors {
                 vec![$($(NamedColor { group: $group, name: stringify!($role), color: self.$role },)+)+]
             }
         }
+
+        impl Color {
+            $($($(#[doc = $doc])+ pub fn $role() -> Self {
+                Color(|colors| colors.$role)
+            })+)+
+        }
     };
+}
+
+/// A role of [`Colors`] named by itself, such as `Color::text_muted()`, for what says which colour something is drawn
+/// in before there's a theme to take it from, as a design's board does.
+#[derive(Clone, Copy, Debug)]
+pub struct Color(fn(&Colors) -> Hsla);
+
+impl Color {
+    /// The role's colour in the theme `colors` is.
+    pub fn of(self, colors: &Colors) -> Hsla {
+        (self.0)(colors)
+    }
 }
 
 #[cfg(any(test, feature = "testing"))]

@@ -131,8 +131,8 @@ pub(super) fn day_and_time_from(at: &ZonedDateTime, now: &ZonedDateTime) -> Stri
 }
 
 /// Holds what's drawn still, by turning Reduce Motion on and holding the time at `at_ms`. Marks stay where they are,
-/// and anything else shows as it ends.
-#[cfg(any(test, feature = "testing"))]
+/// and anything else shows as it ends. It's for a picture that has to come out the same each time it's drawn, such as
+/// a test's or a design board's.
 pub fn hold_still(at_ms: i64, cx: &mut App) {
     cx.set_reduce_motion(true);
     cx.set_global(Still { at_ms });

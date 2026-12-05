@@ -1,0 +1,20 @@
+//! A board as a tree of its parts, which [`crate::outline`] builds from a board's Rust and [`crate::view`] draws, and
+//! the check every board passes.
+
+mod board;
+mod check;
+mod component;
+mod layout;
+mod node;
+mod walk;
+
+pub use board::Arrange;
+pub(crate) use board::{Arranged, Board, Choice, Decided, Note, Part, Question, Rail, Recommend, Said, Section};
+pub(crate) use check::{About, check};
+pub(crate) use component::{Component, Draw};
+pub use layout::{Align, Flex, IntoLength, Justify, Length, Sides};
+pub(crate) use layout::{At, Edge, Sizing};
+pub(crate) use node::{
+    BoxKind, Boxed, Group, Icon, Layout, Mark, Node, Picture, Shape, ShapeKind, Surface, Text, TextStyle, purpose,
+};
+pub(crate) use walk::{Address, Element, Step, Walked, elements, find};

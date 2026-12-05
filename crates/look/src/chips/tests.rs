@@ -54,3 +54,17 @@ fn a_chips_lines_are_written_as_a_place_in_a_file() {
     assert_eq!(file().lines(12, None).lines_written().as_deref(), Some(":12\u{2013}"));
     assert_eq!(file().lines_written(), None);
 }
+
+#[test]
+fn a_chip_says_what_it_cant_be_drawn_with() {
+    let small = chip(ChipKind::File, ChipSize::Small, "src/model.rs");
+    let issue = chip(ChipKind::Issue, ChipSize::Regular, "#1021");
+
+    assert_eq!(small.fault(), None);
+    assert_eq!(issue.fault(), None);
+    assert_eq!(chip(ChipKind::Issue, ChipSize::Regular, "#1021").state(IssueState::Open).fault(), None);
+    assert!(chip(ChipKind::File, ChipSize::Small, "src/model.rs").lines(12, None).fault().is_some());
+    assert!(chip(ChipKind::File, ChipSize::Small, "src/model.rs").changed(12, 3).fault().is_some());
+    assert!(issue.state(PullRequestState::Open).fault().is_some());
+    assert!(small.state(IssueState::Open).fault().is_some());
+}

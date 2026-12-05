@@ -74,15 +74,13 @@ pub use baseline::{LineText, Placed};
 pub use cache::{CacheMark, cache_mark, expires_in, minutes_left, next_minute_in_ms};
 pub use cards::{Card, CardHeading, CardKind, CardWidth, card, card_heading};
 pub use chips::{Chip, ChipKind, ChipSize, GithubState, IssueState, PullRequestState, chip};
-#[cfg(any(test, feature = "testing"))]
-pub use clock::hold_still;
 pub use clock::{
-    ago, changes_in_ms, date, date_and_time, day_ago, day_and_time, days_apart, local_time, months_apart,
+    ago, changes_in_ms, date, date_and_time, day_ago, day_and_time, days_apart, hold_still, local_time, months_apart,
     next_day_at_ms, now_ms, time_of_day,
 };
 #[cfg(any(test, feature = "testing"))]
 pub use colors::NamedColor;
-pub use colors::{Colors, Strength, colors};
+pub use colors::{Color, Colors, Strength, colors};
 pub use control_sizes::ControlSize;
 pub use controls::{Button, ButtonKind, MenuButton, Side, Sizing, button, glyph_button, icon_button, stop_button};
 pub use copy::{copy_button, copy_button_shown_while_over, in_the_cutout};

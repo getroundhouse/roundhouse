@@ -55,6 +55,9 @@ members = [
     "tools/dictation-eval",
     "tools/speech-eval",
     "tools/iphone",
+    "tools/board",
+    "tools/board-files",
+    "design/boards",
     "tools/stand-ins/daemon-for-tests",
     "tools/stand-ins/environment-printer",
     "tools/stand-ins/fake-claude",
@@ -110,6 +113,7 @@ default-members = [
     "tools/update-steps",
     "tools/dictation-eval",
     "tools/speech-eval",
+    "tools/board-files",
     "tools/stand-ins/daemon-for-tests",
     "tools/stand-ins/environment-printer",
     "tools/stand-ins/fake-claude",
@@ -181,6 +185,8 @@ libvpx-build = { path = "crates/libvpx-build" }
 desktop = { path = "apps/desktop" }
 mobile-ios = { path = "apps/mobile-ios" }
 design = { path = "tools/design" }
+board = { path = "tools/board" }
+board-files = { path = "tools/board-files" }
 kit-sync = { path = "tools/kit-sync" }
 
 anyhow = "1.0.105"
@@ -304,6 +310,10 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["raw_value"] }
 sha1_smol = "1.0.1"
 similar = "2.7.0"
+# The names nearest a misspelt one, which a board's check suggests.
+strsim = "0.11.1"
+# Reads a board's Rust, to refuse what would make it code rather than the board's parts.
+syn = { version = "3.0.10", default-features = false, features = ["full", "parsing", "printing"] }
 tar = { version = "0.4.46", default-features = false }
 tempfile = "3.27.0"
 thiserror = "2.0.21"

@@ -38,6 +38,21 @@ pub fn draw_and_measure<V: Render, T>(
     draw_pointing(cx, size, scale, view, &[], measure)
 }
 
+/// Lays the view out once, with no picture taken, for what only its layout says, such as how big it is.
+pub fn measure<V: Render, T>(
+    cx: &mut HeadlessAppContext,
+    size: Size<Pixels>,
+    view: impl FnOnce(&mut Context<V>) -> V + 'static,
+    measure: impl FnOnce(&Window) -> T,
+) -> Result<T, Error> {
+    let handle = open(cx, size, None, view)?;
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| window.render_frame(cx)).map_err(Error::gpui("lay it out"))?;
+    let measured = cx.update_window(handle, |_, window, _| measure(window)).map_err(Error::gpui("measure it"))?;
+    close(cx, handle)?;
+    Ok(measured)
+}
+
 #[derive(Clone, Copy)]
 pub enum Pointer {
     Over,
