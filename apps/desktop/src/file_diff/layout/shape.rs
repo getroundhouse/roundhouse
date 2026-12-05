@@ -10,17 +10,16 @@ pub(in super::super) const STEP: u32 = 20;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in super::super) enum Row {
     /// A line in one column: one both sides have, or one only the old or the new side has.
-    Line {
-        kind: LineKind,
-        old: Option<u32>,
-        new: Option<u32>,
-    },
+    Line { kind: LineKind, old: Option<u32>, new: Option<u32> },
     /// The old side's line beside the new side's, either of which can be missing, or one line both sides have.
-    Pair {
-        old: Option<u32>,
-        new: Option<u32>,
-        same: bool,
-    },
+    Pair { old: Option<u32>, new: Option<u32>, same: bool },
+    /// What's drawn between lines.
+    Band(Band),
+}
+
+/// What the diff draws between its lines, across the code: a fold, a comment, or the comment being written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in super::super) enum Band {
     Fold(Fold),
     Comment(CommentId),
     /// The comment being written.
@@ -43,7 +42,7 @@ pub(in super::super) struct Fold {
 pub(in super::super) struct Note {
     pub(in super::super) side: DiffSide,
     pub(in super::super) line: u32,
-    pub(in super::super) row: Row,
+    pub(in super::super) row: Band,
 }
 
 pub(in super::super) struct Shape<'a> {
@@ -73,25 +72,6 @@ impl Old<'_> {
             Self::Hunks => None,
             Self::Whole(lines) | Self::InPart { lines, .. } => Some(lines),
         }
-    }
-}
-
-/// Where row `row` of `was` is in `now`: the same row, or for one that's gone, the first at or after its line, on the old
-/// side if it has one, since a line's number there stays the same however the file changes after the diff's commit.
-pub(in super::super) fn same_row(was: &[Row], now: &[Row], row: usize) -> Option<usize> {
-    let row = was.get(row)?;
-    if let Some(same) = now.iter().position(|other| other == row) {
-        return Some(same);
-    }
-    let lines = |row: &Row| match row {
-        Row::Line { old, new, .. } | Row::Pair { old, new, .. } => (*old, *new),
-        Row::Fold(fold) => (Some(fold.old.start), Some(fold.new_start)),
-        Row::Comment(_) | Row::Draft => (None, None),
-    };
-    match lines(row) {
-        (Some(old), _) => now.iter().position(|other| lines(other).0.is_some_and(|line| line >= old)),
-        (None, Some(new)) => now.iter().position(|other| lines(other).1.is_some_and(|line| line >= new)),
-        (None, None) => None,
     }
 }
 
@@ -141,7 +121,7 @@ impl<'a> Rows<'a> {
     pub(super) fn notes_on(&mut self, old: bool, line: u32) {
         for &ix in self.notes.get(&(old, line)).map_or(&[][..], Vec::as_slice) {
             if !std::mem::replace(&mut self.placed[ix], true) {
-                self.laid_out.push(self.shape.notes[ix].row.clone());
+                self.laid_out.push(Row::Band(self.shape.notes[ix].row.clone()));
             }
         }
     }
@@ -201,7 +181,7 @@ impl<'a> Rows<'a> {
         let (top, end, opens) =
             (old.start == 1, length.is_some_and(|length| old.end == length.saturating_add(1)), length.is_some());
         let new_start = gap.to_new(old.start);
-        self.laid_out.push(Row::Fold(Fold { old: old.clone(), new_start, top, end, opens }));
+        self.laid_out.push(Row::Band(Band::Fold(Fold { old: old.clone(), new_start, top, end, opens })));
         for line in old {
             self.notes_on(true, line);
             self.notes_on(false, gap.to_new(line));
@@ -263,7 +243,7 @@ impl<'a> Rows<'a> {
 
     pub(super) fn finish(mut self) -> Laid {
         let left = self.shape.notes.iter().zip(&self.placed).filter(|(_, placed)| !**placed);
-        self.laid_out.extend(left.map(|(note, _)| note.row.clone()));
+        self.laid_out.extend(left.map(|(note, _)| Row::Band(note.row.clone())));
         self.missing.sort_by_key(|lines| lines.start);
         let missing = self.missing.into_iter().fold(Vec::<Range<u32>>::new(), |mut joined, lines| {
             match joined.last_mut() {

@@ -22,6 +22,8 @@ mod context;
 mod core_loop;
 mod dictation;
 mod diff_lines;
+mod diff_read_again;
+mod diff_reading;
 mod drafts;
 mod drawings;
 mod file_lines;

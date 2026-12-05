@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::{ops::Range, rc::Rc};
 
 use gpui::{App, Context, Hsla};
@@ -16,6 +17,7 @@ pub struct Spacer {
     rows: usize,
     above: bool,
     background: Option<Hsla>,
+    key: Option<u64>,
 }
 
 impl Spacer {
@@ -27,6 +29,7 @@ impl Spacer {
             rows,
             above: false,
             background: None,
+            key: None,
         }
     }
 
@@ -63,6 +66,19 @@ impl Spacer {
     pub fn with_background(mut self, color: Hsla) -> Self {
         self.background = Some(color);
         self
+    }
+
+    /// Name the rows with `key`, so the app can find where they are drawn
+    /// with [`InputBaseState::spacers_in_view`] and draw its own content
+    /// over them.
+    pub fn with_key(mut self, key: u64) -> Self {
+        self.key = Some(key);
+        self
+    }
+
+    /// The key the rows were named with, if any.
+    pub fn key(&self) -> Option<u64> {
+        self.key
     }
 }
 

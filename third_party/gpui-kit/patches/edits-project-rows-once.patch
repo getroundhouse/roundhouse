@@ -1,0 +1,95 @@
+diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
+index 766cf47..321244f 100644
+--- a/crates/base/src/input/base/state.rs
++++ b/crates/base/src/input/base/state.rs
+@@ -4966,8 +4966,18 @@ impl<M: InputModeKind> InputBaseState<M> {
+             if *range == (0..old_text.len()) {
+                 self.adopt_gutter_wrap_width(&old_text, window);
+             }
+-            self.display_map
+-                .on_text_changed(&self.text, range, &Rope::from(*new_text), cx);
++            // Several edits project the folds and spacers once, after the last.
++            if group {
++                self.display_map.on_text_changed_in_batch(
++                    &self.text,
++                    range,
++                    &Rope::from(*new_text),
++                    cx,
++                );
++            } else {
++                self.display_map
++                    .on_text_changed(&self.text, range, &Rope::from(*new_text), cx);
++            }
+ 
+             let edit = super::mode::replacement_input_edit(&old_text, &self.text, range, new_text);
+             if self.emit_events || self.replaying_history {
+@@ -4997,6 +5007,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+         }
+ 
+         if group {
++            self.display_map.after_text_changes();
+             self.mode
+                 .update_highlighter_batch::<M>(&highlighter_edits, window, cx);
+ 
+@@ -10193,6 +10204,28 @@ mod tests {
+         });
+     }
+ 
++    /// Several edits at once leave the editor's rows up to date, though
++    /// they're counted again only after the last.
++    #[gpui::test]
++    fn test_apply_edits_counts_the_rows_once_for_several(cx: &mut TestAppContext) {
++        let input_view = InputView::build_editor(cx, |state| state.default_value("a\nb\nc"));
++        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
++        let input = input_view.input;
++
++        cx.update(|window, cx| {
++            input.update(cx, |s, cx| {
++                s.apply_edits(
++                    &[(5..5, "\nd\ne".to_string()), (1..1, "\nx".to_string())],
++                    window,
++                    cx,
++                );
++
++                assert_eq!(s.value(), "a\nx\nb\nc\nd\ne");
++                assert_eq!(s.display_map.display_row_count(), 6);
++            });
++        });
++    }
++
+     /// The line at the top of the viewport stays there as lines are added
+     /// above it, and an edit below it doesn't scroll.
+     #[gpui::test]
+diff --git a/crates/base/src/input/editor/display_map/display_map.rs b/crates/base/src/input/editor/display_map/display_map.rs
+index 32feb7b..5d30bb9 100644
+--- a/crates/base/src/input/editor/display_map/display_map.rs
++++ b/crates/base/src/input/editor/display_map/display_map.rs
+@@ -414,9 +414,28 @@ impl DisplayMap {
+         range: &Range<usize>,
+         new_text: &Rope,
+         cx: &mut App,
++    ) {
++        self.on_text_changed_in_batch(changed_text, range, new_text, cx);
++        self.after_text_changes();
++    }
++
++    /// As [`Self::on_text_changed`], for one of several edits made together,
++    /// leaving what's projected from the wrapped rows for
++    /// [`Self::after_text_changes`] to bring up to date once they're all made.
++    pub(crate) fn on_text_changed_in_batch(
++        &mut self,
++        changed_text: &Rope,
++        range: &Range<usize>,
++        new_text: &Rope,
++        cx: &mut App,
+     ) {
+         self.wrap_map
+             .on_text_changed(changed_text, range, new_text, cx);
++    }
++
++    /// Brings the folds and spacers up to date with the edits made by
++    /// [`Self::on_text_changed_in_batch`].
++    pub(crate) fn after_text_changes(&mut self) {
+         self.rebuild_fold_projection();
+     }
+ 

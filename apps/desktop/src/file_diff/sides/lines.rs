@@ -1,4 +1,4 @@
-use super::coloured::{Line, TAB, coloured_lines};
+use super::coloured::{Line, coloured_lines};
 use crate::patch::{FilePatch, Hunk, LineKind, PatchLine};
 use gpui_kit::SharedString;
 use protocol::model::PageLine;
@@ -10,8 +10,6 @@ pub(in super::super) struct Sides {
     pub(in super::super) old: Side,
     pub(in super::super) new: Side,
     pub(in super::super) extent: Extent,
-    /// How many characters the longest line has, which sets how far the code scrolls sideways.
-    pub(in super::super) widest: usize,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -51,6 +49,7 @@ pub(in super::super) enum Extent {
 }
 
 impl Extent {
+    /// How many lines the file has, if that's known.
     pub(in super::super) fn lines(self) -> Option<u32> {
         match self {
             Self::Hunks => None,
@@ -63,15 +62,12 @@ impl Extent {
 pub(in super::super) struct Run {
     pub(super) start: u32,
     pub(super) lines: Vec<Line>,
-    pub(super) tabbed: Vec<(u32, SharedString)>,
 }
 
 impl Run {
     /// Coloured, which is for a background thread.
     pub(in super::super) fn new(start: u32, text: &str, language: Option<&str>) -> Self {
-        let numbered = (start..).zip(text.lines());
-        let tabbed = numbered.filter(|(_, line)| line.contains('\t')).map(|(n, line)| (n, line.into())).collect();
-        Self { start, lines: coloured_lines(text, language), tabbed }
+        Self { start, lines: coloured_lines(text, language) }
     }
 
     /// A line that was cut short ends in an ellipsis.
@@ -93,10 +89,8 @@ impl Run {
 #[derive(Clone, Debug, Default)]
 pub(in super::super) struct Side {
     pub(super) runs: Vec<(u32, Vec<Line>)>,
-    /// By byte range of its text as it's drawn. A line with none isn't here.
+    /// By byte range of its text. A line with none isn't here.
     pub(super) changed: HashMap<u32, Vec<Range<usize>>>,
-    /// Each line with a tab, by number, as the file has it, since it's drawn with spaces for its tabs.
-    pub(super) tabbed: HashMap<u32, SharedString>,
 }
 
 impl Side {
@@ -104,13 +98,13 @@ impl Side {
         let mut side = Self::default();
         for (start, text) in texts {
             let run = Run::new(start, &text, language);
-            side.insert(run.start, &run.lines, run.tabbed);
+            side.insert(run.start, &run.lines);
         }
         side
     }
 
     /// Lines numbered from `start`, apart from those it has already.
-    pub(super) fn insert(&mut self, start: u32, lines: &[Line], tabbed: impl IntoIterator<Item = (u32, SharedString)>) {
+    pub(super) fn insert(&mut self, start: u32, lines: &[Line]) {
         let end = start.saturating_add(count(lines));
         let (mut at, mut next) = (start, self.runs.partition_point(|(first, run)| first + count(run) <= start));
         let mut missing = Vec::new();
@@ -132,30 +126,10 @@ impl Side {
             let place = self.runs.partition_point(|(first, _)| *first < lines_missing.start);
             self.runs.insert(place, (lines_missing.start, run));
         }
-        let new = tabbed.into_iter().filter(|(number, _)| missing.iter().any(|lines| lines.contains(number)));
-        self.tabbed.extend(new);
     }
 
     pub(super) fn known(&self) -> impl Iterator<Item = Range<u32>> {
         self.runs.iter().map(|(first, run)| *first..first + count(run))
-    }
-
-    /// The part of line `number` at `range` of its text as it's drawn, as the file has it.
-    pub(in super::super) fn as_in_the_file(&self, number: u32, range: Range<usize>) -> Option<String> {
-        let Some(original) = self.tabbed.get(&number) else {
-            return self.line(number)?.text.get(range).map(ToString::to_string);
-        };
-        // How far into the line as the file has it a place in the line as it's drawn is.
-        let in_the_file = |drawn: usize| {
-            let mut so_far = 0;
-            let found = original.char_indices().find(|(_, character)| {
-                let past = so_far >= drawn;
-                so_far += if *character == '\t' { TAB.len() } else { character.len_utf8() };
-                past
-            });
-            found.map_or(original.len(), |(ix, _)| ix)
-        };
-        original.get(in_the_file(range.start)..in_the_file(range.end)).map(ToString::to_string)
     }
 
     pub(in super::super) fn line(&self, number: u32) -> Option<&Line> {
@@ -170,10 +144,6 @@ impl Side {
 
     pub(in super::super) fn changed(&self, number: u32) -> &[Range<usize>] {
         self.changed.get(&number).map_or(&[], Vec::as_slice)
-    }
-
-    pub(super) fn widest(&self) -> usize {
-        self.runs.iter().flat_map(|(_, lines)| lines).map(|line| line.text.chars().count()).max().unwrap_or(0)
     }
 }
 
@@ -228,12 +198,9 @@ impl Sides {
             }
             let ix = |number: u32| usize::try_from(number - run.start).unwrap_or(usize::MAX);
             let part = &run.lines[ix(lines.start)..ix(lines.end)];
-            let tabbed = run.tabbed.iter().filter(|(number, _)| lines.contains(number)).cloned();
-            self.old.insert(lines.start, part, tabbed.clone());
-            self.new.insert(gap.to_new(lines.start), part, tabbed.map(|(number, text)| (gap.to_new(number), text)));
+            self.old.insert(lines.start, part);
+            self.new.insert(gap.to_new(lines.start), part);
         }
-        let widest = run.lines.iter().map(|line| line.text.chars().count()).max().unwrap_or(0);
-        self.widest = self.widest.max(widest);
     }
 
     pub(in super::super) fn known(&self) -> Option<Vec<Range<u32>>> {
@@ -241,8 +208,7 @@ impl Sides {
     }
 
     pub(super) fn sized(old: Side, new: Side, extent: Extent) -> Self {
-        let widest = old.widest().max(new.widest());
-        Self { old, new, extent, widest }
+        Self { old, new, extent }
     }
 
     pub(super) fn marked(mut self, file: &FilePatch) -> Self {

@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 75db9cb..4209cf5 100644
+index 75db9cb..798ec36 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
 @@ -431,6 +431,47 @@ impl PrepaintCaretGeometry {
@@ -50,7 +50,7 @@ index 75db9cb..4209cf5 100644
  /// The shared text-editing engine behind [`crate::input::InputState`],
  /// [`crate::input::TextareaState`] and [`crate::input::EditorState`].
  ///
-@@ -4670,9 +4711,99 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4670,9 +4711,102 @@ impl<M: InputModeKind> InputBaseState<M> {
          window: &mut Window,
          cx: &mut Context<Self>,
      ) {
@@ -103,7 +103,10 @@ index 75db9cb..4209cf5 100644
 +    /// starts. `None` before the first layout.
 +    fn viewport_top(&self) -> Option<ViewportTop> {
 +        let line_height = f64::from(f32::from(self.last_layout.as_ref()?.line_height));
-+        let scrolled = -self.effective_scroll_y_f64();
++        // Where it's to be scrolled to, if that's waiting for the next layout.
++        let scrolled = -self
++            .deferred_scroll_y_f64
++            .unwrap_or_else(|| self.effective_scroll_y_f64());
 +        let row = (scrolled / line_height).floor().max(0.0) as usize;
 +        let line = self.display_map.display_row_to_buffer_line(row);
 +        Some(ViewportTop {
@@ -151,7 +154,7 @@ index 75db9cb..4209cf5 100644
  
          // Every edit invalidates provider responses for the previous document,
          // including deletion and indentation which do not trigger completion.
-@@ -4822,21 +4953,78 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4822,21 +4956,78 @@ impl<M: InputModeKind> InputBaseState<M> {
          M::refresh_language_features(self, window, cx);
          self.update_search(cx);
  
@@ -239,7 +242,7 @@ index 75db9cb..4209cf5 100644
          for selection in original_selections {
              if let Ok(index) = edit_results
                  .binary_search_by_key(&(selection.start, selection.end), |(range, _)| {
-@@ -4860,30 +5048,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4860,30 +5051,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                  ));
              }
          }
@@ -271,7 +274,7 @@ index 75db9cb..4209cf5 100644
      }
  
      /// Replacing the whole text can change how many digits the line-number gutter shows, and so
-@@ -9792,6 +9957,133 @@ mod tests {
+@@ -9792,6 +9960,133 @@ mod tests {
          });
      }
  

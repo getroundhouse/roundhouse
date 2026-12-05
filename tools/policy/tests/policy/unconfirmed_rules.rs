@@ -12,7 +12,8 @@ use std::path::Path;
 const MARKED: &[(&str, usize)] = &[
     ("chats.md", 180),
     ("components.md", 84),
-    ("diff.md", 29),
+    ("diff.md", 28),
+    ("diff/lines.md", 1),
     ("files.md", 15),
     ("files/lines.md", 1),
     ("hubs.md", 8),

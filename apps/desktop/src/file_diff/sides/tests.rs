@@ -26,14 +26,15 @@ fn a_file_as_it_was_that_doesnt_match_the_hunks_is_left_out() {
 }
 
 #[test]
-fn a_line_with_tabs_is_drawn_with_spaces_and_copied_with_its_tabs() {
+fn a_line_keeps_its_tabs_and_the_words_that_changed_are_where_they_are_in_it() {
     let changed = file("--- a/f\n+++ b/f\n@@ -1 +1 @@\n-\tlet x = 1;\n+\tlet x = 2;\n");
 
     let sides = Sides::from_patch(&changed, None);
 
-    assert_eq!(sides.new.line(1).map(|line| line.text.as_ref()), Some("    let x = 2;"));
-    assert_eq!(sides.new.as_in_the_file(1, 4..7).as_deref(), Some("let"));
-    assert_eq!(sides.new.as_in_the_file(1, 0..14).as_deref(), Some("\tlet x = 2;"));
+    let line = sides.new.line(1).map(|line| line.text.to_string());
+    assert_eq!(line.as_deref(), Some("\tlet x = 2;"));
+    let changed: Vec<&str> = sides.new.changed(1).iter().map(|range| &"\tlet x = 2;"[range.clone()]).collect();
+    assert_eq!(changed, ["2"]);
 }
 
 #[test]
@@ -50,7 +51,7 @@ fn lines_read_on_their_own_go_on_both_sides_between_the_hunks() {
     assert_eq!([text(&sides.old, 5), text(&sides.new, 6)], [Some("e".into()), Some("e".into())]);
     assert_eq!(text(&sides.old, 4).as_deref(), Some("d"), "the hunk's own line, rather than what was read again");
     assert_eq!(text(&sides.new, 8).as_deref(), Some("g"), "read again in part, and only the new part kept");
-    assert_eq!(sides.new.as_in_the_file(7, 0..5).as_deref(), Some("\tf"), "with its tab as the file has it");
+    assert_eq!(text(&sides.new, 7).as_deref(), Some("\tf"), "with its tab");
     assert_eq!((text(&sides.old, 1), sides.extent), (None, Extent::InPart(10)), "and nothing that wasn't read");
 }
 

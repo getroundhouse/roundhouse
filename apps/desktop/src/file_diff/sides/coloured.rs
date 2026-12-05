@@ -4,9 +4,6 @@ use std::ops::Range;
 
 use gpui_kit::{HighlightStyle, SharedString};
 
-/// Drawn in place of a tab, as the transcript draws a file's lines.
-pub(super) const TAB: &str = "    ";
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Line {
     pub(crate) text: SharedString,
@@ -16,8 +13,7 @@ pub(crate) struct Line {
 
 /// Waits for the highlighter, so it's for a background thread. A line ending at the very end doesn't start another.
 pub(super) fn coloured_lines(text: &str, language: Option<&str>) -> Vec<Line> {
-    let text = text.replace('\t', TAB);
-    let spans = language.map_or_default(|language| look::highlight(language, &text));
+    let spans = language.map_or_default(|language| look::highlight(language, text));
     let mut ranges = Vec::new();
     let mut start = 0;
     for line in text.split_inclusive('\n') {
@@ -65,8 +61,8 @@ mod tests {
     }
 
     #[test]
-    fn a_tab_is_drawn_as_spaces() {
-        assert_eq!(texts(&coloured_lines("\tlet x = 1;\n", None)), ["    let x = 1;"]);
+    fn a_tab_is_kept() {
+        assert_eq!(texts(&coloured_lines("\tlet x = 1;\n", None)), ["\tlet x = 1;"]);
     }
 
     #[test]

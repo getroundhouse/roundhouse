@@ -1,10 +1,12 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::{ops::Range, rc::Rc};
 
-use gpui::{Bounds, Pixels, ShapedLine, TextAlign, px};
+use gpui::{Bounds, Pixels, ShapedLine, TextAlign, point, px, size};
 
 use crate::Side;
 
 use super::{WrappingIndent, display_map::LineLayout};
+use crate::input::{EditorMode, InputBaseState};
 
 #[derive(Clone, Default)]
 pub(crate) struct WhitespaceIndicators {
@@ -116,6 +118,9 @@ pub(super) struct LastLayout {
     /// How many spacer rows stand above and below each laid-out row, in
     /// `visible_buffer_lines` order; empty when the editor has no spacers.
     pub(super) spacer_rows: Vec<(usize, usize)>,
+    /// The top, relative to the content origin, the height and the key of
+    /// each spacer with a key beside a laid-out row, in display order.
+    pub(super) keyed_spacers: Vec<(Pixels, Pixels, u64)>,
     pub(super) gutter_side: Side,
     pub(super) gutter_order: [GutterColumn; 4],
     /// The x of the text, relative to the input bounds.
@@ -206,5 +211,33 @@ impl LastLayout {
     pub(super) fn display_row_y(&self, display_row: usize) -> Pixels {
         let delta = display_row as f64 - self.anchor_display_row as f64;
         self.visible_top + px((f64::from(f32::from(self.line_height)) * delta) as f32)
+    }
+}
+
+impl InputBaseState<EditorMode> {
+    /// Where the spacers with a [key](crate::input::Spacer::with_key) beside
+    /// the rows on screen were last painted: each one's key and bounds, in
+    /// window coordinates and in display order.
+    ///
+    /// The bounds span the input from the gutter to the right edge, as
+    /// [`Self::row_bounds`] does, and don't move as the text scrolls
+    /// sideways. A spacer partly scrolled out of view keeps its whole height,
+    /// so its bounds can reach past the input. Empty before the first layout.
+    pub fn spacers_in_view(&self) -> Vec<(u64, Bounds<Pixels>)> {
+        let (Some(layout), Some(last_bounds)) = (self.last_layout.as_ref(), self.last_bounds)
+        else {
+            return Vec::new();
+        };
+        layout
+            .keyed_spacers
+            .iter()
+            .map(|&(top, height, key)| {
+                let origin = point(self.input_bounds.origin.x, last_bounds.origin.y + top);
+                (
+                    key,
+                    Bounds::new(origin, size(self.input_bounds.size.width, height)),
+                )
+            })
+            .collect()
     }
 }

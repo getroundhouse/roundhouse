@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 /// SpacerMap: Spacer projection layer (Fold rows → Display rows).
 ///
 /// This module adds blank rows above or below buffer lines, the inverse of
@@ -23,6 +24,7 @@ pub(super) struct SpacerRows {
     pub(super) above: bool,
     pub(super) rows: usize,
     pub(super) background: Option<Hsla>,
+    pub(super) key: Option<u64>,
     /// How many spacer rows the runs before this one hold.
     rows_before: usize,
 }
@@ -81,6 +83,7 @@ impl SpacerMap {
                     above: spacer.is_above(),
                     rows: spacer.rows(),
                     background: spacer.background(),
+                    key: spacer.key(),
                     rows_before: 0,
                 })
             })

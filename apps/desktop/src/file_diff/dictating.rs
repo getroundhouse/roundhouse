@@ -33,10 +33,9 @@ impl FileDiff {
                 dictation_ui::Event::Error(message) => cx.emit(FileDiffEvent::Error(message.clone())),
             };
         let place = dictation_ui::Place::DiffComment;
+        // Attached, the diff is told each time the field changes, and the comment's box is measured again then.
         let (field, attached) = dictation_ui::Field::attach(input, place, enabled, about, on_event, window, cx);
-        // Its live words change the comment's height, so the rows are laid out again.
-        let laid_out = cx.observe(&field, |this, _, cx| this.lay_out_again(cx));
-        (field, attached.into_iter().chain([laid_out]).collect())
+        (field, Vec::from(attached))
     }
 
     pub(super) fn dictated_within(&self, cx: &App) -> dictation_ui::Within {

@@ -39,7 +39,7 @@ Clicking a file shows it in the workspace's file tab: its diff from Changes, or 
 - **It covers the chat until a chat's tab is clicked,** and stays open behind the chats until it's closed.
 - **`Cmd-W` closes it while it shows,** and `Ctrl-Tab` comes to it after the last chat.
 - **The bar at its top has the file's path,** and a button after it that copies the path while the pointer is on the bar.
-- **A file's lines select and copy as an editor's do,** and the arrow keys move a caret through them. Typing changes nothing, since the file tab only reads files. [Keys](keys.md) lists the keys.
+- **A file's lines select and copy as an editor's do,** and the arrow keys move through them. Typing changes nothing, since the file tab only reads files, so no caret shows. [Keys](keys.md) lists the keys.
 - **`Cmd-F` finds in a file's lines,** in the bar the chat has, as it's typed. What's selected stays selected when the file is read again at the end of a turn.
 
 ![Finding text in a file](../../spec/screens/file-finding.png)
@@ -49,7 +49,9 @@ Clicking a file shows it in the workspace's file tab: its diff from Changes, or 
 - **Changes show with three lines either side,** and the lines between fold into a row that says how many there are.
 - **Arrows on that row show 20 more lines at a time,** or all of them when there are no more than 20.
 - **Lines added and removed are tinted green and red,** and the words that changed more strongly.
-- **A switch at the right end of the bar** shows the diff in one column, side by side, or as the whole file.
+- **A switch at the right end of the bar** shows the diff in one column, side by side, or as the whole file. Switching between one column and side by side keeps your place, and the find bar open.
+- **A diff's lines select and copy as a file's do,** tabs and all. Side by side, what you select keeps to its side, and the two sides scroll as one.
+- **`Cmd-F` finds in the lines shown,** in both sides at once side by side. Folded lines aren't found until you open them.
 - **A Markdown file's diff can show rendered,** the fourth choice on the switch: what the change removed is struck through on red, and what it added is on green, each where it was. A paragraph that changed shows as it was, then as it is. A table shows once, with only the rows and columns that changed marked, and a row that changed shows once too, with the words it lost struck through before the words that took their place.
 - **The file shown is read again when it changes,** whoever changes it.
 - **What you've opened stays open** when the diff is read again.
