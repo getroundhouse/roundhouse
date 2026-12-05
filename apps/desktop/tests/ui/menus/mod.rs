@@ -13,6 +13,6 @@ mod expected;
 #[cfg(not(target_os = "macos"))]
 use bindings::with_a_repository;
 pub(crate) use bindings::{
-    CHECK_FOR_UPDATES, QUIT, SETTINGS, bound_where_focus_is, choose, every_key_bound_where_focus_is, items,
+    CHECK_FOR_UPDATES, QUIT, SETTINGS, bound_where_focus_is, can_find, choose, every_key_bound_where_focus_is, items,
 };
-use bindings::{can_find, enabled, in_a_workspace, key, keyed, on};
+use bindings::{enabled, in_a_workspace, key, keyed, on};

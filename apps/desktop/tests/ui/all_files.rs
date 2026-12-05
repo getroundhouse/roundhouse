@@ -63,7 +63,7 @@ fn browse<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
 }
 
 /// Two workspaces each make that change.
-fn browsing_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
+pub(crate) fn browsing_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
     let strings = |names: &[&str]| Vec::from_iter(names.iter().map(ToString::to_string));
     let listed = |paths: &[&str], folders: &[&str]| WorktreeFiles {
         paths: strings(paths),
@@ -113,12 +113,12 @@ fn show_all_files(ui: &mut Ui<'_>) {
     ui.wait("All files to list them", |ui| ui.has("all-file-a.txt"));
 }
 
-fn viewer(ui: &Ui<'_>) -> Entity<FileView> {
+pub(crate) fn viewer(ui: &Ui<'_>) -> Entity<FileView> {
     ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.viewer.clone())).unwrap()
 }
 
-fn shown_text(ui: &Ui<'_>) -> Option<String> {
-    ui.cx.read_entity(&viewer(ui), |viewer, _| viewer.shown_text())
+pub(crate) fn shown_text(ui: &Ui<'_>) -> Option<String> {
+    ui.cx.read_entity(&viewer(ui), FileView::shown_text)
 }
 
 fn views(ui: &Ui<'_>) -> (Option<String>, Option<String>) {
@@ -132,10 +132,10 @@ fn tab(ui: &Ui<'_>) -> (Showing, Option<String>, Option<Opened>) {
     ui.cx.read_entity(&pane, |p, _| (p.showing(), p.file_tab().map(String::from), p.file_tab_opened()))
 }
 
-fn open_lib(ui: &mut Ui<'_>) {
+pub(crate) fn open_lib(ui: &mut Ui<'_>) {
     ui.click("all-folder-src");
     ui.click("all-file-src/lib.rs");
-    ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("mod app;"));
+    ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("mod app;\n"));
 }
 
 #[gpui_kit::test]
@@ -198,7 +198,7 @@ fn a_folder_git_ignores_is_read_as_it_opens(cx: &mut TestAppContext) {
     ui.wait("what's in that", |ui| ui.has("all-file-build/out/app.txt"));
     ui.click("all-file-build/out/app.txt");
 
-    ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("built"));
+    ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("built\n"));
 }
 
 /// The composer isn't drawn while the file tab shows a file, so the file has to get the focus.
@@ -228,7 +228,7 @@ fn a_turn_s_end_reads_the_files_and_the_one_shown_again(cx: &mut TestAppContext)
     ui.have_the_agent_run("echo '// more' >> src/lib.rs && echo new > new.txt");
     ui.wait("the turn to end", |ui| ui.session_status() == Some(SessionStatus::Idle) && ui.has("all-file-new.txt"));
 
-    ui.wait("the file to show what changed", |ui| shown_text(ui).as_deref() == Some("mod app;\n// more"));
+    ui.wait("the file to show what changed", |ui| shown_text(ui).as_deref() == Some("mod app;\n// more\n"));
 }
 
 fn list_again(ui: &mut Ui<'_>, file: &str) {
@@ -288,7 +288,7 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
     local_hub::connect_or_start(&stack.hub.paths, &daemon, "test").unwrap();
     ui.click("try-hub-again");
     ui.wait("what's in the folder", |ui| ui.has("all-folder-build/out"));
-    ui.wait("the file", |ui| shown_text(ui).as_deref() == Some("mod app;"));
+    ui.wait("the file", |ui| shown_text(ui).as_deref() == Some("mod app;\n"));
 }
 
 /// A Markdown file opens rendered, so a copy has its words and not its marks.
@@ -301,7 +301,7 @@ fn a_markdown_file_opens_rendered_and_source_shows_its_lines(cx: &mut TestAppCon
     ui.click("file-source");
 
     assert_eq!(rendered(&ui), None);
-    assert_eq!(shown_text(&ui).as_deref(), Some("# Notes\n\nThe **sidebar** lists them."));
+    assert_eq!(shown_text(&ui).as_deref(), Some(NOTES));
     ui.click("file-preview");
     ui.wait("the file, rendered again", |ui| rendered(ui).is_some());
 }
@@ -319,6 +319,6 @@ fn a_long_markdown_file_draws_what_s_in_sight_and_copies_all_of_it(cx: &mut Test
     assert!(!shown.contains(&format!("Paragraph {LONG}.")), "{shown}");
 }
 
-fn rendered(ui: &Ui<'_>) -> Option<String> {
+pub(crate) fn rendered(ui: &Ui<'_>) -> Option<String> {
     ui.cx.read_entity(&viewer(ui), FileView::rendered)
 }

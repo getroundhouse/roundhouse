@@ -1,35 +1,30 @@
 use super::preview::{FilePreview, is_markdown};
+use super::reading;
 use super::video::FileVideo;
-use super::{lines, reading};
 use crate::file_header::file_header;
 use crate::file_image::{FileImage, Placed, fitted};
 use crate::shared_choice::{Chosen, chosen, switch};
 use client_core::{Hub, Round};
+use code_view::CodeView;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
-    ListHorizontalSizingBehavior, ParentElement as _, Pixels, Render, SharedString, Styled as _, StyledText,
-    Subscription, UniformListScrollHandle, Window, div, px, uniform_list,
+    AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, FocusHandle, Focusable,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription,
+    TestSupportExt as _, Window, div,
 };
-use lines::Lines;
-use look::Typeset as _;
 use protocol::model::WorkspaceId;
 use reading::Unshown;
 use std::path::PathBuf;
 use tempfile::TempPath;
 use transcript::Document;
 
-/// The height of a file's lines, the same as a diff's, so the two read alike.
-pub(crate) fn line_height() -> Pixels {
-    look::CodeLines::File.height()
-}
-
 pub(super) enum Contents {
     Loading,
-    Lines(Lines),
+    /// A file's lines, in the viewer that draws them, kept while the same file is read again.
+    Lines(Entity<CodeView>),
     Image(FileImage),
     /// An SVG, which shows as its picture or as its lines.
-    Drawing(FileImage, Lines),
+    Drawing(FileImage, Entity<CodeView>),
     Video(FileVideo),
     Instead(Unshown),
 }
@@ -42,7 +37,7 @@ impl Contents {
         }
     }
 
-    fn lines(&self) -> Option<&Lines> {
+    pub(super) fn lines(&self) -> Option<&Entity<CodeView>> {
         match self {
             Contents::Lines(lines) | Contents::Drawing(_, lines) => Some(lines),
             Contents::Loading | Contents::Image(_) | Contents::Video(_) | Contents::Instead(_) => None,
@@ -56,8 +51,9 @@ pub struct FileView {
     pub(super) workspace_id: WorkspaceId,
     pub path: Option<SharedString>,
     pub(super) contents: Contents,
-    pub(super) scroll: UniformListScrollHandle,
     pub(super) focus: FocusHandle,
+    /// The window it's drawn in, which a file's lines are shown with once they've been read.
+    pub(super) window: AnyWindowHandle,
     /// Counts the reads asked for, so only the newest answer is shown.
     pub(super) reads: u64,
     pub(super) shown: Option<u64>,
@@ -70,14 +66,18 @@ pub struct FileView {
     _choosing: Subscription,
 }
 
+/// The keyboard goes to a file's lines while they show, so they can be selected, copied and scrolled from it.
 impl Focusable for FileView {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        match self.lines_shown(cx) {
+            Some(lines) => lines.focus_handle(cx),
+            None => self.focus.clone(),
+        }
     }
 }
 
 impl FileView {
-    pub fn new(hub: Hub, workspace_id: WorkspaceId, cx: &mut Context<Self>) -> Self {
+    pub fn new(hub: Hub, workspace_id: WorkspaceId, window: AnyWindowHandle, cx: &mut Context<Self>) -> Self {
         let releasing = cx.on_release(|t, cx| {
             if let Some(image) = t.contents.image() {
                 image.release(cx);
@@ -89,15 +89,18 @@ impl FileView {
             workspace_id,
             path: None,
             contents: Contents::Loading,
-            scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle(),
+            window,
             reads: 0,
             shown: None,
             document: cx.new(Document::new),
             worktree_here: None,
             copy: None,
             _releasing: releasing,
-            _choosing: cx.observe_global::<Chosen<FilePreview>>(|_, cx| cx.notify()),
+            _choosing: cx.observe_global::<Chosen<FilePreview>>(|t, cx| {
+                t.in_window(cx, Self::place_the_keyboard);
+                cx.notify();
+            }),
         }
     }
 
@@ -126,9 +129,18 @@ impl FileView {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn shown_text(&self) -> Option<String> {
-        let lines = self.contents.lines()?;
-        Some(lines.lines.iter().map(|line| line.text.as_ref()).collect::<Vec<_>>().join("\n"))
+    pub fn shown_text(&self, cx: &App) -> Option<String> {
+        Some(self.contents.lines()?.read(cx).text(cx).to_string())
+    }
+
+    /// The viewer of the file's lines, while they show rather than its picture or its rendered Markdown.
+    pub fn lines_shown(&self, cx: &App) -> Option<Entity<CodeView>> {
+        match &self.contents {
+            Contents::Lines(_) if self.shows_rendered(cx) => None,
+            Contents::Drawing(..) if previewed(cx) => None,
+            Contents::Lines(lines) | Contents::Drawing(_, lines) => Some(lines.clone()),
+            Contents::Loading | Contents::Image(_) | Contents::Video(_) | Contents::Instead(_) => None,
+        }
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -164,13 +176,12 @@ impl FileView {
             // So what's being read of the file before is dropped when it comes, and isn't kept for nothing.
             self.reads += 1;
             self.set_contents(self.reads, Contents::Loading, None, cx);
-            self.scroll = UniformListScrollHandle::new();
             self.read(cx);
         }
         cx.notify();
     }
 
-    /// Keeps what's shown, and where it's scrolled to, until it's read.
+    /// Keeps what's shown, and where it's scrolled to, until it's read, and then changes only what changed.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.caught_up_again(cx);
         self.read(cx);
@@ -199,34 +210,6 @@ impl FileView {
         true
     }
 
-    pub(super) fn draw_lines(&self, range: std::ops::Range<usize>, cx: &App) -> Vec<AnyElement> {
-        let colors = look::colors(cx);
-        let Some(lines) = self.contents.lines() else { return Vec::new() };
-        let numbers = numbers_width(lines.lines.len());
-        let foreground = colors.text;
-        range
-            .filter_map(|index| {
-                let line = lines.lines.get(index)?;
-                let text = StyledText::new(line.text.clone()).with_highlights(line.styles.iter().cloned());
-                let row = h_flex()
-                    .h(line_height())
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(numbers)
-                            .pr(look::Space::Large)
-                            .text_right()
-                            .text_color(colors.text_faint)
-                            .child((index + 1).to_string()),
-                    )
-                    .child(
-                        div().flex_none().pr(look::Space::Large).whitespace_nowrap().text_color(foreground).child(text),
-                    );
-                Some(row.into_any_element())
-            })
-            .collect()
-    }
-
     pub(super) fn header(&self, cx: &App) -> Option<AnyElement> {
         let path = self.path.as_ref()?;
         let about = |said: String| div().flex_none().text_color(look::colors(cx).text_muted).child(said);
@@ -248,31 +231,49 @@ impl FileView {
 }
 
 impl FileView {
-    fn shows_rendered(&self, cx: &App) -> bool {
-        self.path.as_deref().is_some_and(is_markdown) && previewed(cx)
+    /// The keyboard stays on what's drawn: in the lines while they show, and otherwise on the view itself, so a
+    /// Markdown file's source has it once it's chosen, and its rendering once that is. It moves only while the view has
+    /// it, and is left in the lines, or their find bar, while they show.
+    pub(super) fn place_the_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.has_the_keyboard(window, cx) {
+            return;
+        }
+        match self.lines_shown(cx) {
+            Some(lines) if !lines.read(cx).has_the_keyboard(window, cx) => window.focus(&lines.focus_handle(cx), cx),
+            Some(_) => {}
+            None => window.focus(&self.focus, cx),
+        }
     }
 
-    fn drawn_lines(&self, lines: &Lines, cx: &mut Context<Self>) -> AnyElement {
-        uniform_list("file-lines", lines.lines.len(), cx.processor(|t, range, _, cx| t.draw_lines(range, cx)))
-            .track_scroll(&self.scroll)
-            .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-            .with_width_from_item(Some(lines.widest))
-            .flex_1()
-            .w_full()
-            .py(look::Space::XSmall)
-            .typeset_code(cx)
-            .into_any_element()
+    /// Whether the view, or what's in it, has the keyboard. What it drew last time may be gone from the window's last
+    /// frame by the time a choice is followed, so the lines and the rendering are asked as well.
+    fn has_the_keyboard(&self, window: &Window, cx: &App) -> bool {
+        self.focus.contains_focused(window, cx)
+            || self.document.focus_handle(cx).is_focused(window)
+            || self.contents.lines().is_some_and(|lines| lines.read(cx).has_the_keyboard(window, cx))
+    }
+
+    /// Something that changed outside the window, such as a choice every file shares, is followed in it just after.
+    fn in_window(
+        &self,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let (handle, this) = (self.window, cx.weak_entity());
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = this.update(cx, |t, cx| then(t, window, cx));
+            });
+        });
+    }
+
+    fn shows_rendered(&self, cx: &App) -> bool {
+        self.path.as_deref().is_some_and(is_markdown) && previewed(cx)
     }
 }
 
 fn previewed(cx: &App) -> bool {
     chosen::<FilePreview>(cx) == FilePreview::Preview
-}
-
-#[expect(clippy::cast_precision_loss, reason = "a line number has a handful of digits")]
-pub(crate) fn numbers_width(lines: usize) -> Pixels {
-    let digits = lines.max(1).to_string().len().max(3);
-    px(digits as f32 * 8. + 20.)
 }
 
 impl Render for FileView {
@@ -284,7 +285,14 @@ impl Render for FileView {
             Contents::Video(video) => video.drawn(cx),
             Contents::Instead(why) => look::nothing_to_show(why.said()).into_any_element(),
             Contents::Lines(_) if self.shows_rendered(cx) => self.document.clone().into_any_element(),
-            Contents::Lines(lines) | Contents::Drawing(_, lines) => self.drawn_lines(lines, cx),
+            Contents::Lines(lines) | Contents::Drawing(_, lines) => div()
+                .id("file-lines")
+                .flex_1()
+                .w_full()
+                .min_h_0()
+                .child(lines.clone())
+                .test_support()
+                .into_any_element(),
         };
         v_flex().track_focus(&self.focus).size_full().children(self.header(cx)).child(body)
     }

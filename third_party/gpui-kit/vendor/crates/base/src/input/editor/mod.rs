@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use gpui::{
     App, Div, Entity, EntityId, InteractiveElement as _, IntoElement, Pixels, ShapedLine,
     SharedString, Stateful, TextRun, TextStyle, View, ViewElement, Window, px,
@@ -5,12 +6,12 @@ use gpui::{
 
 use super::{EditorMode, InputBaseState, InputModeKind, element::LINE_NUMBER_RIGHT_MARGIN};
 
-/// Supplies computed line-number geometry and glyphs for a single rendered frame.
+/// Supplies computed line-number geometry and glyphs for a single rendered frame,
+/// for an app that draws the unstyled [`Editor`]'s line numbers its own way.
 ///
 /// The element owns this renderer, never the editing state: application styling
 /// must not become retained Base data. Measurement runs before wrapping; shaping
 /// runs only for visible buffer lines after wrapping and folding are resolved.
-#[doc(hidden)]
 pub trait EditorLineNumberRenderer: 'static {
     /// Returns the number lane width (excluding the gap) and resolved gap.
     /// A zero digit count requests only the gap when line numbers are hidden.
@@ -338,7 +339,6 @@ impl Editor {
 
 impl<R: EditorLineNumberRenderer> Editor<R> {
     /// Supplies presentation for this element's frame without changing editor state.
-    #[doc(hidden)]
     pub fn with_line_number_renderer<T: EditorLineNumberRenderer>(self, renderer: T) -> Editor<T> {
         Editor {
             state: self.state,

@@ -24,7 +24,7 @@ The app's keyboard shortcuts. They're written as a Mac's. On Windows and Linux, 
 | `Cmd-W` | Close the chat, or the file tab, subagent tab, proposal tab or terminal while it shows |
 | `Cmd-Shift-]`, `Cmd-Shift-[` | The tab after, and before |
 | `Ctrl-Tab`, `Ctrl-Shift-Tab` | The tab after, and before, too |
-| `Cmd-F` | Find in the chat |
+| `Cmd-F` | Find in the chat, or in a file's lines while the file tab shows them |
 | `Cmd-G`, `Cmd-Shift-G` | The next match, and the one before |
 | `F3`, `Shift-F3` | On Windows and Linux, the next match, and the one before, too |
 | `Enter`, `Shift-Enter` | In Find's bar, the next match, and the one before |
@@ -36,6 +36,20 @@ The app's keyboard shortcuts. They're written as a Mac's. On Windows and Linux, 
 | `Shift` and an arrow | Make what's selected in the chat, a rendered Markdown file or a proposal longer or shorter, a character or a line at a time, at the end you moved last |
 | `Option-Shift` and left or right | The same, a word at a time. `Ctrl-Shift` on Windows and Linux |
 | `Option-Shift-Up`, `Option-Shift-Down` | The same, to the start of the prompt, the heading or the part before, and the one after. `Alt-Shift` on Windows and Linux |
+
+## A file's lines
+
+In the file tab, once a file's lines show. Typing changes nothing, since the file tab only reads files. On Windows and Linux, `Ctrl` takes the place of `Cmd`.
+
+| Key | Action |
+|---|---|
+| `Cmd-F` | Find in the file. `Enter` and `Cmd-G` go to the next match, `Shift-Enter` and `Cmd-Shift-G` to the one before, and Escape closes the bar |
+| Arrows | Move the caret a character or a line |
+| `Page Up`, `Page Down` | Move it a screen |
+| `Home`, `End` | Move it to the start of its line, and the end |
+| `Cmd-Up`, `Cmd-Down` | Move it to the first line, and the last. `Ctrl-Home` and `Ctrl-End` on Windows and Linux |
+| `Shift` and any of these | Select as it moves |
+| `Cmd-A`, `Cmd-C` | Select every line, and copy what's selected |
 
 ## A terminal
 
@@ -53,7 +67,7 @@ Every key typed in a terminal goes to its program, as in a terminal app, but the
 
 On Windows and Linux, `Ctrl` with a letter goes to the program, as `Ctrl-W` deletes a word in a shell, so in a terminal the app's own keys take `Shift` too: `Ctrl-Shift-W` closes the terminal, `Ctrl-Shift-N` makes a new workspace and `Ctrl-Shift-Q` quits. The app's other keys go to the program there, `F10`, `Ctrl-,` and `Ctrl-B` too, so New chat, Settings, hiding the sidebar, Back, Forward and the workspace above and below are in the menus, which the button in the corner opens. `Ctrl-Shift-C`, `Ctrl-Shift-V` and `Ctrl-Shift-A` copy, paste and select all there, so Archive is in the File menu.
 
-Find and stopping the agent are for a chat, so they do nothing unless the chat shows, such as while a terminal, a file tab or a subagent tab does.
+Stopping the agent is for a chat, so it does nothing unless the chat shows, such as while a terminal, the file tab or a subagent tab does. Find works in the chat, and in a file's lines in the file tab.
 
 ## The composer
 

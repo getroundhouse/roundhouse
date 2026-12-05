@@ -128,6 +128,11 @@ pub struct InputEditorStyle {
     pub editor_active_line: Option<Hsla>,
     pub editor_gutter_background: Option<Hsla>,
     pub fold_icon_renderer: Option<FoldIconRenderer>,
+    /// A search match's fill, or `selection` washed out when unset.
+    pub search_match: Option<Hsla>,
+    /// The current search match's fill, painted alone. When unset, the
+    /// current match is painted as any match is, with `selection` over it.
+    pub search_match_current: Option<Hsla>,
 }
 
 impl InputEditorStyle {
@@ -190,6 +195,8 @@ impl Default for InputEditorStyle {
             editor_active_line: None,
             editor_gutter_background: None,
             fold_icon_renderer: None,
+            search_match: None,
+            search_match_current: None,
         }
     }
 }

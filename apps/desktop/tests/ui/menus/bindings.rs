@@ -203,12 +203,12 @@ fn every_menu_has_its_items_each_with_its_action_and_key_and_about_says_which_bu
         assert_eq!(key(&ui, menu, item), keys.map(|keys| keyed(&ui, keys)), "{menu}, {item}: its key");
     }
     the_edit_menu_has_the_text_boxs_actions(&ui);
-    has_find_for_the_chat_showing(&ui);
+    has_find_for_what_shows(&ui);
     about_says_which_build_this_is(&mut ui);
 }
 
-/// What it does is tested by pressing its keys, in `finding.rs`.
-fn has_find_for_the_chat_showing(ui: &Ui<'_>) {
+/// What it does is tested by pressing its keys, in `finding.rs` for a chat and `all_files.rs` for a file's lines.
+fn has_find_for_what_shows(ui: &Ui<'_>) {
     let Some(OwnedMenuItem::Submenu(find)) = menu(ui, "Edit").items.into_iter().last() else {
         panic!("Find isn't a menu at the end of Edit")
     };
@@ -221,7 +221,7 @@ fn has_find_for_the_chat_showing(ui: &Ui<'_>) {
         })
         .collect();
     let wanted: [(&str, &dyn Action, &str); 3] = [
-        ("Find…", &desktop::FindInChat, "secondary-f"),
+        ("Find…", &desktop::Find, "secondary-f"),
         ("Find Next", &desktop::FindNext, "secondary-g"),
         ("Find Previous", &desktop::FindPrevious, "secondary-shift-g"),
     ];
@@ -233,9 +233,9 @@ fn has_find_for_the_chat_showing(ui: &Ui<'_>) {
     }
 }
 
-pub(super) fn can_find(ui: &mut Ui<'_>) -> bool {
+pub(crate) fn can_find(ui: &mut Ui<'_>) -> bool {
     ui.frame();
-    ui.cx.update(|cx| cx.is_action_available(&desktop::FindInChat))
+    ui.cx.update(|cx| cx.is_action_available(&desktop::Find))
 }
 
 /// Off the Mac, Cmd is the Windows or Super key, which the system keeps, so what only a Mac does has no key there. Find

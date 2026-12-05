@@ -10,7 +10,6 @@ use gpui_kit::{
 };
 
 use super::{Height, State};
-use crate::file_view::line_height;
 
 type DrawRow = Box<dyn FnMut(usize, &mut Window, &mut App) -> AnyElement>;
 
@@ -137,7 +136,7 @@ impl Element for ListElement {
             if phase != DispatchPhase::Bubble || !hitbox.should_handle_scroll(window) {
                 return;
             }
-            let delta = event.delta.pixel_delta(line_height());
+            let delta = event.delta.pixel_delta(look::CodeLines::File.height());
             if delta.x.abs() <= delta.y.abs() {
                 return;
             }

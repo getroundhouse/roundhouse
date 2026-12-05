@@ -116,7 +116,8 @@ pub(crate) enum Step {
     /// Clicks the line in the chat with this label, the first if there are several, then has the chat go back to its
     /// end and moves the pointer away, so the picture shows what it opened to.
     Open(&'static str),
-    /// Waits for every match to be counted and the first to be shown.
+    /// Finds in the chat, or in the file's lines while they show, and waits for every match to be counted and the
+    /// first to be shown.
     Find(&'static str),
     /// Waits for what it selected to show.
     SelectInTerminal {

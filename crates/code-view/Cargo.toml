@@ -1,0 +1,21 @@
+[package]
+name = "code-view"
+description = "Lines of code in GPUI, on gpui-kit's editor: numbered and coloured as look has them, selected, copied and found in with the find bar, and kept in place as the text they show changes."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+look.workspace = true
+# Finds the lines that changed in a text shown again, to change it by edits.
+similar.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
+proptest.workspace = true
+spec-link.workspace = true
+
+[lints]
+workspace = true

@@ -22,10 +22,10 @@ use transcript::{SelectStepBack, SelectStepOn, StepBack, StepOn};
 use crate::workspace_pane::CHAT_KEY_CONTEXT;
 use crate::{
     ArchiveWorkspace, BackToComposer, ChatPageDown, ChatPageUp, CloseChat, CloseSettings, CloseSettingsPanel,
-    ConversationMode, CreatePullRequest, FindInChat, FindNext, FindPrevious, FindSetting, FlipImage, GoBack, GoForward,
-    Hide, HideOthers, MarkWorkspace, Minimize, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace,
-    OpenSettings, PreviousChat, PreviousWorkspace, Quit, StopAgent, ToggleDiff, ToggleMenus, TogglePlanMode,
-    ToggleSidebar, composing, file_diff, image_diff, settings,
+    ConversationMode, CreatePullRequest, Find, FindNext, FindPrevious, FindSetting, FlipImage, GoBack, GoForward, Hide,
+    HideOthers, MarkWorkspace, Minimize, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace, OpenSettings,
+    PreviousChat, PreviousWorkspace, Quit, StopAgent, ToggleDiff, ToggleMenus, TogglePlanMode, ToggleSidebar,
+    composing, file_diff, image_diff, settings,
 };
 
 /// Only a Mac hides an app, and elsewhere the system minimizes a window itself.
@@ -106,9 +106,9 @@ pub(crate) fn set(cx: &mut App) {
         key("ctrl-shift-tab", PreviousChat, None, cx),
         // Bound after the text field's own Shift-Tab, which outdents, so this one wins where a prompt is written.
         key("shift-tab", TogglePlanMode, Some(&in_a_prompt), cx),
-        // Left out of a terminal, as the app's other keys on Ctrl and a letter are, though Find is a chat's, so it's
-        // never there to take them from the program.
-        key("secondary-f", FindInChat, outside_a_terminal, cx),
+        // Left out of a terminal, as the app's other keys on Ctrl and a letter are, though nothing in a terminal is
+        // found, so it's never there to take them from the program.
+        key("secondary-f", Find, outside_a_terminal, cx),
         key("secondary-g", FindNext, outside_a_terminal, cx),
         key("secondary-shift-g", FindPrevious, None, cx),
     ];

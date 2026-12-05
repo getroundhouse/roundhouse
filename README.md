@@ -95,7 +95,7 @@ Roundhouse keeps its data in `~/Library/Application Support/roundhouse`, and put
 | `Cmd-Shift-T` | New terminal |
 | `Cmd-W` | Close a chat, a terminal, or the file tab |
 | `Cmd-Shift-[`, `Cmd-Shift-]` | Move between chats and terminals. `Ctrl-Tab` does too |
-| `Cmd-F` | Find in the chat |
+| `Cmd-F` | Find in the chat, or in a file's lines |
 | `Cmd-B` | Show or hide the sidebar |
 | `Cmd-Shift-B` | Show or hide the diff |
 | `Cmd-Shift-P` | Ask the agent for a PR |

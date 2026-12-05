@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! A text input field that allows the user to enter text.
 //!
 //! Based on the `Input` example from the `gpui` crate.
@@ -429,6 +430,47 @@ impl PrepaintCaretGeometry {
     pub fn scroll_offset(&self) -> Point<Pixels> {
         self.scroll_offset
     }
+}
+
+/// Where the selections end up after a batch of edits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SelectionsAfterEdit {
+    /// One collapsed cursor at the end of each edit, as after typing.
+    AtEditEnds,
+    /// Each where it was in the text around it, as after an edit made elsewhere.
+    Kept,
+}
+
+/// Where the viewport starts, held across edits by the line it starts in.
+#[derive(Clone, Copy, Debug)]
+struct ViewportTop {
+    /// The start of the buffer line at the top.
+    offset: usize,
+    rows_above: usize,
+    into_row: f64,
+    line_height: f64,
+}
+
+/// Where `offset` is after `made`, edits in ascending order, each with the
+/// length of its replacement. An offset inside a replaced range moves to the
+/// start of its replacement, and one at the start of a replaced range stays
+/// there. One where text is put in without replacing any goes before it with
+/// [`Bias::Left`], as the end of a selection stays with the text before it,
+/// and after it with [`Bias::Right`], as the start of a selection, or the line
+/// at the top of the viewport, stays with the text after it.
+fn offset_after_edits(offset: usize, made: &[(Range<usize>, usize)], bias: Bias) -> usize {
+    let mut delta: isize = 0;
+    for (range, new_len) in made {
+        let put_in_here = range.is_empty() && offset == range.start && bias == Bias::Right;
+        if offset <= range.start && !put_in_here {
+            break;
+        }
+        if offset < range.end {
+            return (range.start as isize + delta) as usize;
+        }
+        delta += *new_len as isize - range.len() as isize;
+    }
+    (offset as isize + delta) as usize
 }
 
 /// The shared text-editing engine behind [`crate::input::InputState`],
@@ -1253,7 +1295,9 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// Set presentation padding for multi-line text and its scrollbar layout.
-    #[doc(hidden)]
+    ///
+    /// The styled input sets this from its size, and an app that draws the
+    /// unstyled editor sets them itself.
     pub fn set_editor_paddings(&mut self, paddings: Edges<Pixels>) {
         self.editor_paddings = paddings;
     }
@@ -4670,8 +4714,98 @@ impl<M: InputModeKind> InputBaseState<M> {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.is_editable() || edits.is_empty() {
+        if !self.is_editable() {
             return;
+        }
+        self.edit_ranges(edits, SelectionsAfterEdit::AtEditEnds, window, cx);
+    }
+
+    /// Apply edits made outside the input, such as to a file it shows that
+    /// changed on disk, keeping the view where it is.
+    ///
+    /// `edits` are `(byte range in the current text, replacement)` pairs that
+    /// don't overlap, in any order. The selections, decorations and folds
+    /// move with the text around them, and an end of a selection inside a
+    /// replaced range moves to the start of its replacement. The line at the
+    /// top of the viewport stays there, unless it was replaced.
+    ///
+    /// The edits are made whether or not the input is editable, and emit no
+    /// [`InputEvent::Change`]. They can't be undone, and they clear the editing
+    /// history, as [`Self::set_value`] does, since its entries were recorded
+    /// against the text before them.
+    pub fn apply_edits(
+        &mut self,
+        edits: &[(Range<usize>, String)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if edits.is_empty() {
+            return;
+        }
+        let top = self.viewport_top();
+        let emitting = std::mem::replace(&mut self.emit_events, false);
+        self.undo_manager.set_ignoring(true);
+        let mut made = Vec::new();
+        self.with_edits_allowed(|state| {
+            made = state.edit_ranges(edits, SelectionsAfterEdit::Kept, window, cx);
+        });
+        self.undo_manager.set_ignoring(false);
+        self.undo_manager.clear();
+        self.emit_events = emitting;
+        if let Some(top) = top {
+            self.keep_viewport_top(top, &made, cx);
+        }
+    }
+
+    /// The buffer line at the top of the viewport, how many display rows of
+    /// it are above the viewport, and how far into the next row the viewport
+    /// starts. `None` before the first layout.
+    fn viewport_top(&self) -> Option<ViewportTop> {
+        let line_height = f64::from(f32::from(self.last_layout.as_ref()?.line_height));
+        let scrolled = -self.effective_scroll_y_f64();
+        let row = (scrolled / line_height).floor().max(0.0) as usize;
+        let line = self.display_map.display_row_to_buffer_line(row);
+        Some(ViewportTop {
+            offset: self.text.line_start_offset(line),
+            rows_above: row.saturating_sub(self.first_display_row(line)),
+            into_row: scrolled - row as f64 * line_height,
+            line_height,
+        })
+    }
+
+    /// Scrolls so the line that was at the top of the viewport before `made`,
+    /// the edits as [`Self::edit_ranges`] returns them, is there again.
+    fn keep_viewport_top(
+        &mut self,
+        top: ViewportTop,
+        made: &[(Range<usize>, usize)],
+        cx: &mut Context<Self>,
+    ) {
+        let offset = offset_after_edits(top.offset, made, Bias::Right);
+        let line = self.text.offset_to_point(offset).row;
+        let row = self.first_display_row(line) + top.rows_above;
+        self.set_scroll_y_f64(-(row as f64 * top.line_height + top.into_row), cx);
+    }
+
+    /// The first display row of a buffer line, its spacers above it included.
+    fn first_display_row(&self, line: usize) -> usize {
+        let (above, _) = self.display_map.spacer_rows_beside(line);
+        self.display_map
+            .buffer_line_to_display_row(line)
+            .saturating_sub(above)
+    }
+
+    /// Applies `edits` as one change, and returns them as they were made: in
+    /// ascending order, each with the length of its replacement.
+    fn edit_ranges(
+        &mut self,
+        edits: &[(Range<usize>, String)],
+        selections_after: SelectionsAfterEdit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<(Range<usize>, usize)> {
+        if edits.is_empty() {
+            return Vec::new();
         }
 
         // Every edit invalidates provider responses for the previous document,
@@ -4822,44 +4956,32 @@ impl<M: InputModeKind> InputBaseState<M> {
         M::refresh_language_features(self, window, cx);
         self.update_search(cx);
 
-        // Compute the resulting cursors.
-        // One collapsed cursor per edit, at the end of its inserted text.
-        let mut ascending: Vec<(Range<usize>, &str)> = sorted.clone();
-        ascending.sort_by_key(|edit| edit.0.start);
-        let text_len = self.text.len();
-        let mut delta: isize = 0;
-        let mut edit_results = Vec::with_capacity(ascending.len());
-        for (range, new_text) in &ascending {
-            let offset = ((range.start as isize + delta) as usize + new_text.len()).min(text_len);
-            edit_results.push((range.clone(), offset));
-            delta += new_text.len() as isize - (range.end as isize - range.start as isize);
-        }
-
-        let mut used = vec![false; edit_results.len()];
-        let mut new_selections: Vec<CursorSelection> = Vec::with_capacity(ascending.len());
-        for selection in original_selections {
-            if let Ok(index) = edit_results
-                .binary_search_by_key(&(selection.start, selection.end), |(range, _)| {
-                    (range.start, range.end)
+        let mut made: Vec<(Range<usize>, usize)> = sorted
+            .iter()
+            .map(|(range, new_text)| (range.clone(), new_text.len()))
+            .collect();
+        made.sort_by_key(|edit| edit.0.start);
+        let new_selections = match selections_after {
+            SelectionsAfterEdit::AtEditEnds => {
+                self.selections_at_edit_ends(original_selections, &made)
+            }
+            SelectionsAfterEdit::Kept => original_selections
+                .into_iter()
+                .map(|mut selection| {
+                    // A caret stays with the text after it, as the start of a
+                    // selection does.
+                    let end_bias = if selection.start == selection.end {
+                        Bias::Right
+                    } else {
+                        Bias::Left
+                    };
+                    selection.start = offset_after_edits(selection.start, &made, Bias::Right);
+                    selection.end = offset_after_edits(selection.end, &made, end_bias);
+                    selection.column_anchor = None;
+                    selection
                 })
-                && !used[index]
-            {
-                let offset = edit_results[index].1;
-                used[index] = true;
-                let mut selection = selection;
-                selection.place_at(offset, None);
-                new_selections.push(selection);
-            }
-        }
-        for (index, (_, offset)) in edit_results.into_iter().enumerate() {
-            if !used[index] {
-                new_selections.push(CursorSelection::new(
-                    self.selections.generate_id(),
-                    offset,
-                    offset,
-                ));
-            }
-        }
+                .collect(),
+        };
         self.selections.replace_all(new_selections);
         self.selections.merge_overlapping();
 
@@ -4884,6 +5006,52 @@ impl<M: InputModeKind> InputBaseState<M> {
             self.emit_change(cx);
         }
         cx.notify();
+        made
+    }
+
+    /// One collapsed cursor per edit, at the end of its replacement, keeping
+    /// the identity of a cursor that covered exactly the range it replaced.
+    /// `made` is in ascending order, each edit with its replacement's length.
+    fn selections_at_edit_ends(
+        &mut self,
+        original_selections: Vec<CursorSelection>,
+        made: &[(Range<usize>, usize)],
+    ) -> Vec<CursorSelection> {
+        let text_len = self.text.len();
+        let mut delta: isize = 0;
+        let mut edit_results = Vec::with_capacity(made.len());
+        for (range, new_len) in made {
+            let offset = ((range.start as isize + delta) as usize + new_len).min(text_len);
+            edit_results.push((range.clone(), offset));
+            delta += *new_len as isize - (range.end as isize - range.start as isize);
+        }
+
+        let mut used = vec![false; edit_results.len()];
+        let mut new_selections: Vec<CursorSelection> = Vec::with_capacity(made.len());
+        for selection in original_selections {
+            if let Ok(index) = edit_results
+                .binary_search_by_key(&(selection.start, selection.end), |(range, _)| {
+                    (range.start, range.end)
+                })
+                && !used[index]
+            {
+                let offset = edit_results[index].1;
+                used[index] = true;
+                let mut selection = selection;
+                selection.place_at(offset, None);
+                new_selections.push(selection);
+            }
+        }
+        for (index, (_, offset)) in edit_results.into_iter().enumerate() {
+            if !used[index] {
+                new_selections.push(CursorSelection::new(
+                    self.selections.generate_id(),
+                    offset,
+                    offset,
+                ));
+            }
+        }
+        new_selections
     }
 
     /// Replacing the whole text can change how many digits the line-number gutter shows, and so
@@ -8416,6 +8584,55 @@ mod tests {
         });
     }
 
+    /// A query set without the panel can start at a match below the
+    /// viewport, which revealing it brings into view.
+    #[gpui::test]
+    fn test_reveal_search_match_shows_the_match_a_query_starts_at(cx: &mut TestAppContext) {
+        let input_view = InputView::build_editor(cx, |state| state.searchable(false));
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        let input = input_view.input;
+        let text = (0..160)
+            .map(|row| {
+                if row == 100 {
+                    "the match".to_string()
+                } else {
+                    format!("line {row}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let start = text.find("match").unwrap();
+        cx.update(|window, cx| {
+            input.update(cx, |state, cx| state.set_value(text, window, cx));
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            input.update(cx, |state, cx| {
+                state.set_search_query("match", true, cx);
+                assert!(
+                    state.visible_row_range().unwrap().end <= 100,
+                    "below the viewport"
+                );
+
+                assert_eq!(
+                    state.reveal_search_match(cx),
+                    Some(start..start + "match".len())
+                );
+            });
+        });
+        cx.run_until_parked();
+
+        input.read_with(&cx, |state, _| {
+            assert!(state.visible_row_range().unwrap().contains(&100));
+        });
+        cx.update(|_, cx| {
+            input.update(cx, |state, cx| {
+                state.set_search_query("nowhere", true, cx);
+                assert_eq!(state.reveal_search_match(cx), None);
+            });
+        });
+    }
+
     /// A closed search skips rescanning on edits, so every path that reads
     /// the matches again must see the edited text, not the text at close.
     #[gpui::test]
@@ -9790,6 +10007,133 @@ mod tests {
                 assert_eq!(s.value(), "X bbb Y");
             });
         });
+    }
+
+    /// Edits made outside the input move each selection with the text around
+    /// it, are made in a read-only input, and can't be undone.
+    #[gpui::test]
+    fn test_apply_edits_keeps_selections_and_stays_out_of_history(cx: &mut TestAppContext) {
+        let input_view =
+            InputView::build_editor(cx, |state| state.default_value("one two three four"));
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        let input = input_view.input;
+
+        cx.update(|window, cx| {
+            input.update(cx, |s, cx| {
+                s.replace_text_in_ranges(&[(0..0, "zero ".to_string())], window, cx);
+                assert_eq!(s.undo_manager.undo_count(), 1);
+                s.apply_edits(&[], window, cx);
+                assert_eq!(
+                    s.undo_manager.undo_count(),
+                    1,
+                    "no edits, so nothing changes"
+                );
+                s.set_readonly(true, cx);
+
+                s.apply_edits(&[(0..4, "nil".to_string())], window, cx);
+
+                assert_eq!(s.value(), "nil one two three four");
+                assert_eq!(s.undo_manager.undo_count(), 0);
+                s.undo(&Undo, window, cx);
+                assert_eq!(s.value(), "nil one two three four");
+
+                // "two", and from inside "two" to inside "three".
+                for (selected, kept) in [(8..11, 4..7), (9..14, 5..8)] {
+                    s.set_value("nil one two three four", window, cx);
+                    s.set_selected_range(selected, cx);
+
+                    s.apply_edits(
+                        &[(12..17, "3".to_string()), (0..4, String::new())],
+                        window,
+                        cx,
+                    );
+
+                    assert_eq!(s.value(), "one two 3 four");
+                    assert_eq!(s.selected_range(), kept);
+                }
+
+                // A line put in just above a selected line, or a caret at its
+                // start, goes before it, and one just below goes after it.
+                for (selected, kept) in [(2..4, 6..8), (2..2, 6..6)] {
+                    s.set_value("a\nb\nc\n", window, cx);
+                    s.set_selected_range(selected, cx);
+
+                    s.apply_edits(
+                        &[(4..4, "below\n".to_string()), (2..2, "new\n".to_string())],
+                        window,
+                        cx,
+                    );
+
+                    assert_eq!(s.value(), "a\nnew\nb\nbelow\nc\n");
+                    assert_eq!(s.selected_range(), kept);
+                }
+            });
+        });
+    }
+
+    /// The line at the top of the viewport stays there as lines are added
+    /// above it, and an edit below it doesn't scroll.
+    #[gpui::test]
+    fn test_apply_edits_keeps_the_line_at_the_top_of_the_viewport(cx: &mut TestAppContext) {
+        let text: String = (0..200).map(|n| format!("line {n}\n")).collect();
+        let view = InputView::build_editor(cx, move |state| state.default_value(text));
+        let mut visual = VisualTestContext::from_window(view.window_handle.into(), cx);
+        let input = view.input;
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+        let line_height = input.read_with(&visual, |s, _| {
+            f64::from(f32::from(s.line_height().unwrap()))
+        });
+        input.update(&mut visual, |s, cx| {
+            s.set_scroll_y_f64(-line_height * 50.5, cx)
+        });
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+
+        let added = "added\n".repeat(10);
+        visual.update(|window, cx| {
+            input.update(cx, |s, cx| s.apply_edits(&[(0..0, added)], window, cx));
+        });
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+
+        let scrolled = input.read_with(&visual, |s, _| s.scroll_y_f64());
+        assert!((scrolled + line_height * 60.5).abs() < 0.01, "{scrolled}");
+        let below = input.read_with(&visual, |s, _| s.text().line_start_offset(150));
+        visual.update(|window, cx| {
+            input.update(cx, |s, cx| {
+                s.apply_edits(&[(below..below, "more\n".to_string())], window, cx)
+            });
+        });
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+        let scrolled = input.read_with(&visual, |s, _| s.scroll_y_f64());
+        assert!((scrolled + line_height * 60.5).abs() < 0.01, "{scrolled}");
+
+        // A line put in just above the line at the top goes above it.
+        let top = input.read_with(&visual, |s, _| s.text().line_start_offset(60));
+        visual.update(|window, cx| {
+            input.update(cx, |s, cx| {
+                s.apply_edits(&[(top..top, "just above\n".to_string())], window, cx)
+            });
+        });
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+        let scrolled = input.read_with(&visual, |s, _| s.scroll_y_f64());
+        assert!((scrolled + line_height * 61.5).abs() < 0.01, "{scrolled}");
+    }
+
+    #[test]
+    fn test_offset_after_edits() {
+        // "abcdef" with "cd" replaced by "XYZ" and "x" put before "f".
+        let made = [(2..4, 3), (5..5, 1)];
+        for (offset, after) in [(0, 0), (2, 2), (3, 2), (4, 5), (6, 8)] {
+            for bias in [Bias::Left, Bias::Right] {
+                assert_eq!(
+                    super::offset_after_edits(offset, &made, bias),
+                    after,
+                    "{offset}"
+                );
+            }
+        }
+        // Where "x" was put in, before it or after it.
+        assert_eq!(super::offset_after_edits(5, &made, Bias::Left), 6);
+        assert_eq!(super::offset_after_edits(5, &made, Bias::Right), 7);
     }
 
     /// A multi-edit change reaches the highlighter once, with every edit in

@@ -39,6 +39,10 @@ Clicking a file shows it in the workspace's file tab: its diff from Changes, or 
 - **It covers the chat until a chat's tab is clicked,** and stays open behind the chats until it's closed.
 - **`Cmd-W` closes it while it shows,** and `Ctrl-Tab` comes to it after the last chat.
 - **The bar at its top has the file's path,** and a button after it that copies the path while the pointer is on the bar.
+- **A file's lines select and copy as an editor's do,** and the arrow keys move a caret through them. Typing changes nothing, since the file tab only reads files. [Keys](keys.md) lists the keys.
+- **`Cmd-F` finds in a file's lines,** in the bar the chat has, as it's typed. What's selected stays selected when the file is read again at the end of a turn.
+
+![Finding text in a file](../../spec/screens/file-finding.png)
 
 ## A file's diff
 

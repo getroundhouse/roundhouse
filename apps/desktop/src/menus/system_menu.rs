@@ -1,6 +1,6 @@
 use crate::workspace_pane::Showing;
 use crate::{
-    About, AddRepository, ArchiveWorkspace, CheckForUpdates, CloseChat, FindInChat, FindNext, FindPrevious, GoBack,
+    About, AddRepository, ArchiveWorkspace, CheckForUpdates, CloseChat, Find, FindNext, FindPrevious, GoBack,
     GoForward, Hide, HideOthers, MarkWorkspace, Minimize, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace,
     OpenSettings, PreviousChat, PreviousWorkspace, Quit, ShowAll, ToggleDiff, ToggleSidebar, Zoom,
 };
@@ -148,7 +148,7 @@ fn edit_menu() -> Menu {
         MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
         MenuItem::separator(),
         MenuItem::submenu(Menu::new("Find").items([
-            MenuItem::action("Find…", FindInChat),
+            MenuItem::action("Find…", Find),
             MenuItem::action("Find Next", FindNext),
             MenuItem::action("Find Previous", FindPrevious),
         ])),

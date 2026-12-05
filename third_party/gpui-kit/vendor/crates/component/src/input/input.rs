@@ -736,6 +736,8 @@ impl RenderOnce for Input {
                         .selected(is_folded)
                         .into_any_element()
                 })),
+                search_match: None,
+                search_match_current: None,
             },
             cx,
         );

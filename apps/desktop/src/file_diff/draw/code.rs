@@ -4,9 +4,9 @@ use gpui_kit::{
     AnyElement, App, HighlightStyle, Hsla, IntoElement as _, ParentElement as _, Styled as _, StyledText, div,
 };
 
+use super::super::sides::Line;
 use super::Drawing;
 use crate::file_diff::selection::Drawn;
-use crate::file_view::Line;
 
 pub(super) struct Code<'a> {
     pub(super) row: usize,

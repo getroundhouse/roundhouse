@@ -1,0 +1,84 @@
+diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
+index b068a7d..b03f4af 100644
+--- a/crates/base/src/input/base/state.rs
++++ b/crates/base/src/input/base/state.rs
+@@ -8583,6 +8583,55 @@ mod tests {
+         });
+     }
+ 
++    /// A query set without the panel can start at a match below the
++    /// viewport, which revealing it brings into view.
++    #[gpui::test]
++    fn test_reveal_search_match_shows_the_match_a_query_starts_at(cx: &mut TestAppContext) {
++        let input_view = InputView::build_editor(cx, |state| state.searchable(false));
++        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
++        let input = input_view.input;
++        let text = (0..160)
++            .map(|row| {
++                if row == 100 {
++                    "the match".to_string()
++                } else {
++                    format!("line {row}")
++                }
++            })
++            .collect::<Vec<_>>()
++            .join("\n");
++        let start = text.find("match").unwrap();
++        cx.update(|window, cx| {
++            input.update(cx, |state, cx| state.set_value(text, window, cx));
++        });
++        cx.run_until_parked();
++        cx.update(|_, cx| {
++            input.update(cx, |state, cx| {
++                state.set_search_query("match", true, cx);
++                assert!(
++                    state.visible_row_range().unwrap().end <= 100,
++                    "below the viewport"
++                );
++
++                assert_eq!(
++                    state.reveal_search_match(cx),
++                    Some(start..start + "match".len())
++                );
++            });
++        });
++        cx.run_until_parked();
++
++        input.read_with(&cx, |state, _| {
++            assert!(state.visible_row_range().unwrap().contains(&100));
++        });
++        cx.update(|_, cx| {
++            input.update(cx, |state, cx| {
++                state.set_search_query("nowhere", true, cx);
++                assert_eq!(state.reveal_search_match(cx), None);
++            });
++        });
++    }
++
+     /// A closed search skips rescanning on edits, so every path that reads
+     /// the matches again must see the edited text, not the text at close.
+     #[gpui::test]
+diff --git a/crates/base/src/input/editor/search.rs b/crates/base/src/input/editor/search.rs
+index 6468035..fb47923 100644
+--- a/crates/base/src/input/editor/search.rs
++++ b/crates/base/src/input/editor/search.rs
+@@ -204,6 +204,19 @@ impl<M: InputModeKind> InputBaseState<M> {
+         cx.notify();
+     }
+ 
++    /// Scroll the current match into view, as stepping to it does, and
++    /// return it, or `None` without a match.
++    ///
++    /// A custom search UI calls this after [`InputBaseState::set_search_query`]
++    /// to show the match it starts at, which can be below the viewport.
++    pub fn reveal_search_match(&mut self, cx: &mut Context<Self>) -> Option<Range<usize>> {
++        self.sync_search_matcher();
++        let matcher = &self.search_session.matcher;
++        let range = matcher.matched_ranges().get(matcher.current()?).cloned()?;
++        self.scroll_to_with_padding(range.end, None, ScrollPadding::SurroundingLines, cx);
++        Some(range)
++    }
++
+     pub fn next_search_match(&mut self, cx: &mut Context<Self>) -> Option<Range<usize>> {
+         self.sync_search_matcher();
+         let range = self.search_session.matcher.next()?;

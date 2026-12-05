@@ -5,7 +5,6 @@ use super::super::layout::{Fold, Row, STEP};
 use super::super::selection::{DrawnLines, Selection};
 use super::super::sides::Sides;
 use super::code;
-use crate::file_view::{line_height, numbers_width};
 use crate::patch::LineKind;
 use code::Code;
 use gpui_kit::component::input::TextareaState;
@@ -48,7 +47,7 @@ pub(in super::super) fn row(ix: usize, row: &Row, drawing: &Drawing, cx: &App) -
         Row::Line { kind, old, new } => line(ix, *kind, *old, *new, drawing, cx),
         Row::Pair { old, new, same } => h_flex()
             .w_full()
-            .h(line_height())
+            .h(look::CodeLines::File.height())
             .typeset_code(cx)
             .child(half(ix, true, *old, *new, *same, drawing, cx))
             .child(half(ix, false, *new, *new, *same, drawing, cx).line_left(cx))
@@ -83,7 +82,7 @@ fn line(ix: usize, kind: LineKind, old: Option<u32>, new: Option<u32>, drawing: 
     h_flex()
         .group(LINE)
         .w_full()
-        .h(line_height())
+        .h(look::CodeLines::File.height())
         .typeset_code(cx)
         .when_some(background(kind, at, drawing, cx), Styled::bg)
         .child(number(old, drawing.numbers, cx))
@@ -182,7 +181,7 @@ fn add_button((side, line): (DiffSide, u32), marked: bool, drawing: &Drawing, cx
         .absolute()
         .top_0()
         .left_0()
-        .size(line_height())
+        .size(look::CodeLines::File.height())
         .flex()
         .items_center()
         .justify_center()
@@ -259,4 +258,10 @@ pub(in super::super) fn gutter(highest: usize, split: bool) -> (Pixels, Pixels) 
     } else {
         (numbers, numbers * 2.)
     }
+}
+
+#[expect(clippy::cast_precision_loss, reason = "a line number has a handful of digits")]
+fn numbers_width(lines: usize) -> Pixels {
+    let digits = lines.max(1).to_string().len().max(3);
+    px(digits as f32 * 8. + 20.)
 }

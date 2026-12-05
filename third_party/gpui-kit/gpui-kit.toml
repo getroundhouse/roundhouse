@@ -48,4 +48,8 @@ patches = [
     "upstream-fmt",
     "redundant-clones",
     "button-focus-visible",
+    "editor-programmatic-edits",
+    "editor-presentation-hooks",
+    "search-reveal-match",
+    "editor-search-match-colors",
 ]

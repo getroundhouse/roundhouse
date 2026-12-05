@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{finished_turn, first_turn, text, turn, user_prompt};
 use desktop::app::AppView;
+use desktop::file_view::FileView;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::settings::ModelCatalog;
@@ -107,7 +108,7 @@ fn what_a_chat_couldn_t_read_or_find_while_catching_up_is_asked_again_once_it_ha
 
 fn shown_text(ui: &Ui<'_>) -> Option<String> {
     let viewer = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.viewer.clone())).unwrap();
-    ui.cx.read_entity(&viewer, |viewer, _| viewer.shown_text())
+    ui.cx.read_entity(&viewer, FileView::shown_text)
 }
 
 #[gpui_kit::test]
@@ -133,7 +134,7 @@ fn a_file_opened_while_catching_up_is_read_once_it_has(cx: &mut TestAppContext) 
 
     assert_eq!(asked.count("workspace_file_read"), 0, "nothing was asked");
     held.let_go();
-    ui.wait("the file, once it has caught up", |ui| shown_text(ui).as_deref() == Some("read at last"));
+    ui.wait("the file, once it has caught up", |ui| shown_text(ui).as_deref() == Some("read at last\n"));
 }
 
 fn kept_shot(world: &mut World) -> Attachment {

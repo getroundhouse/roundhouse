@@ -125,7 +125,7 @@ impl Driver {
             Step::OpenSettings => self.open_settings(),
             Step::Permissions(standings) => self.permissions(standings),
             Step::Open(label) => self.open(label),
-            Step::Find(query) => self.find_in_chat(query),
+            Step::Find(query) => self.find_text(query),
             Step::SelectInTerminal { from, to } => self.select_in_terminal(*from, *to),
             Step::OpenSetupLog => self.open_setup_log(),
         }
