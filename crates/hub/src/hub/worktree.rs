@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use protocol::client::{ApiError, files, workspaces};
 use protocol::model::{
-    ByteRange, CommitId, FileContents, FileDiff, FileOpened, FilePages, FileRange, GitDiff, GitStatus, WorkspaceId,
-    WorktreeFiles,
+    ByteRange, CommitId, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GitDiff, GitStatus,
+    WorkspaceId, WorktreeFiles,
 };
 use protocol::worker;
 
@@ -71,6 +71,17 @@ impl Hub {
         worktree.link().call(worker::FileReadRange { path, file, start, length }).await
     }
 
+    /// A worker older than this refuses it as unsupported, which the client is told.
+    pub(crate) async fn workspace_file_patch(
+        self: &Arc<Self>,
+        asked: files::WorkspaceFilePatch,
+    ) -> Result<FilePatched, ApiError> {
+        let files::WorkspaceFilePatch { id, path: file, patch: hunks, made_from } = asked;
+        let worktree = self.ready_worktree(&id).await?;
+        let path = worktree.path().to_owned();
+        worktree.link().call(worker::FilePatch { path, file, patch: hunks, made_from }).await
+    }
+
     pub(crate) async fn workspace_file_read_at(
         self: &Arc<Self>,
         id: WorkspaceId,
@@ -101,5 +112,55 @@ impl Hub {
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();
         worktree.link().call(worker::FilePages { path, commit, file, page_lines, pages }).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use protocol::client::{ErrorCode, files};
+    use protocol::model::{FilePatched, TextHash};
+    use protocol::worker::{FilePatch, WorkerRequest, WorkerResponse};
+
+    use super::super::tests::{hub_with_worktree, serving};
+    use crate::worker_link::WorkerLink;
+
+    fn asked() -> files::WorkspaceFilePatch {
+        let patch = "@@ -1 +1 @@\n-one\n+1\n".to_string();
+        files::WorkspaceFilePatch { id: "w".into(), path: "a.txt".into(), patch, made_from: TextHash::of("one\n") }
+    }
+
+    #[tokio::test]
+    async fn a_patch_goes_to_the_workspace_s_worker_for_its_worktree() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_with_worktree(dir.path());
+        let sent = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let kept = sent.clone();
+        serving(
+            &hub,
+            &WorkerLink::answering(move |request| {
+                kept.lock().push(request);
+                Some(Ok(WorkerResponse::FilePatched(FilePatched::AppliedOverChanges)))
+            }),
+        );
+
+        let patched = hub.workspace_file_patch(asked()).await;
+
+        assert_eq!(patched.unwrap(), FilePatched::AppliedOverChanges);
+        let files::WorkspaceFilePatch { path: file, patch, made_from, .. } = asked();
+        assert_eq!(*sent.lock(), [WorkerRequest::FilePatch(FilePatch { path: "/w".into(), file, patch, made_from })]);
+    }
+
+    #[tokio::test]
+    async fn a_worker_older_than_patches_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_with_worktree(dir.path());
+        let older = |_| Some(Err(protocol::client::ApiError::new(ErrorCode::Unsupported, "doesn't know that request")));
+        serving(&hub, &WorkerLink::answering(older));
+
+        let refused = hub.workspace_file_patch(asked()).await.unwrap_err();
+
+        assert_eq!(refused.code, ErrorCode::Unsupported);
     }
 }

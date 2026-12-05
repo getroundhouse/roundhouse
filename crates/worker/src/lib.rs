@@ -18,6 +18,7 @@ mod git_environment;
 mod images;
 mod instructions;
 mod linked_images;
+mod replacing;
 mod serve;
 mod settling;
 pub mod setup;

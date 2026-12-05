@@ -319,7 +319,8 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         | R::ToolSignInCancel(_)
         | R::NewWorkspaceDraftKeep(_)
         | R::NewWorkspaceDraftFileAdd(_)
-        | R::NewWorkspaceDraftFileRemove(_) => Err(read_only("change anything")),
+        | R::NewWorkspaceDraftFileRemove(_)
+        | R::WorkspaceFilePatch(_) => Err(read_only("change anything")),
         R::SessionRestartAgent(restart) => super::restarts::restart_agent(world, &restart),
         R::SessionReloadToolServer(_) => world.tool_server_reload_refused.clone().map_or_else(|| reply(C::Ok), Err),
         R::ToolServerSave(save) => match world.tool_server_save.clone() {

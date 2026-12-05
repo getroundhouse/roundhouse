@@ -158,6 +158,7 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::FileContents(_)
         | C::FileOpened(_)
         | C::FilePages(_)
+        | C::FilePatched(_)
         | C::FileRange(_)
         | C::TerminalRows(_)
         | C::TerminalBounds(_)

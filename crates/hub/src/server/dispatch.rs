@@ -114,6 +114,7 @@ pub(super) async fn handle(
         R::WorkspaceFileReadRange(files::WorkspaceFileReadRange { id, path, start, length }) => {
             C::FileRange(hub.workspace_file_read_range(id, path, ByteRange::new(start, length)?).await?)
         }
+        R::WorkspaceFilePatch(asked) => C::FilePatched(hub.workspace_file_patch(asked).await?),
         R::WorkspaceSetupLog(workspaces::WorkspaceSetupLog { id }) => {
             C::SetupLog(workspaces::SetupLog { text: hub.workspace_setup_log(id).await? })
         }

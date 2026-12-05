@@ -68,6 +68,7 @@ One Cargo workspace. Each crate's own doc comment says more.
 ```
 crates/
   protocol/        The client, worker and provider protocols' types
+  patching/        Reading a patch of one file and applying it with its lines matched exactly, for the app and the worker alike
   hub/             The hub
   github/          The hub's calls to GitHub
   tool-sign-in/    The hub's signing in to MCP servers, as an OAuth client, and asking one for its tools

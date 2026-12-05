@@ -6,9 +6,9 @@ use crate::attachment::Attachment;
 use crate::event::SessionEvent;
 use crate::find::Found;
 use crate::model::{
-    Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FileRange, GhLogin, GitDiff, GitStatus,
-    GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, Proposal, Repo, Session,
-    Terminal, Workspace, WorktreeFiles,
+    Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin, GitDiff,
+    GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, Proposal, Repo,
+    Session, Terminal, Workspace, WorktreeFiles,
 };
 use crate::tail::{StreamDelta, Tail};
 use crate::terminal::{
@@ -116,6 +116,7 @@ pub enum ClientResponse {
     FileOpened(FileOpened),
     FilePages(FilePages),
     FileRange(FileRange),
+    FilePatched(FilePatched),
     Terminal(Terminal),
     TerminalRows(TerminalRowsReply),
     TerminalBounds(TerminalBoundsReply),

@@ -4,7 +4,7 @@ use super::{
 };
 use crate::client::Outcome;
 use crate::model;
-use crate::model::{AgentAccount, FileContents, FileOpened, WorktreeFiles};
+use crate::model::{AgentAccount, FileContents, FileOpened, FilePatched, WorktreeFiles};
 use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
 use crate::versions::Versions;
 #[cfg(test)]
@@ -34,8 +34,9 @@ use workspaces::{
     SetupLog, SetupLogReply, SetupWorkspace, WorkspaceReady, WorktreeThere, WorktreeThereReply,
 };
 use worktree::{
-    AttachmentWrite, AttachmentWritten, DiffFile, FileOpenAt, FilePages, FileRead, FileReadAt, FileReadRange,
-    FolderRead, GitDiff, GitStatus, ListChangedFiles, ListFiles, SummarizeChanges, WatchBranches, WatchChanges,
+    AttachmentWrite, AttachmentWritten, DiffFile, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
+    FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ListFiles, SummarizeChanges, WatchBranches,
+    WatchChanges,
 };
 
 /// Apart from the client protocol's, so a break in one doesn't break the other.
@@ -109,6 +110,7 @@ pub enum WorkerRequest {
     FileReadAt(FileReadAt),
     FileOpenAt(FileOpenAt),
     FilePages(FilePages),
+    FilePatch(FilePatch),
     AgentStart(AgentSpec),
     AgentControl(AgentControl),
     AgentStop(AgentStop),
@@ -156,6 +158,7 @@ pub enum WorkerResponse {
     FileOpened(FileOpened),
     FilePages(model::FilePages),
     FileRange(model::FileRange),
+    FilePatched(FilePatched),
     AgentStarted(AgentStarted),
     AgentNotRunning,
     AfterTheTurn,

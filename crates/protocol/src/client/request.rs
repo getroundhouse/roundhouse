@@ -107,6 +107,7 @@ pub enum ClientRequest {
     WorkspaceFileOpenAt(files::WorkspaceFileOpenAt),
     WorkspaceFilePages(files::WorkspaceFilePages),
     WorkspaceFileReadRange(files::WorkspaceFileReadRange),
+    WorkspaceFilePatch(files::WorkspaceFilePatch),
     SessionQueue(queue::SessionQueue),
     SessionChangeQueued(queue::SessionChangeQueued),
     SessionUnqueue(queue::SessionUnqueue),

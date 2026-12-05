@@ -7,8 +7,8 @@ use protocol::attachment::MediaType;
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::EventBody;
 use protocol::model::{
-    AgentKind, ChangedFileAt, ClientRequestId, DiffSide, FileContents, FileDiffBody, FileOpened, FilePage, PageLine,
-    SessionStatus, WorkspaceStatus,
+    AgentKind, ChangedFileAt, ClientRequestId, DiffSide, FileContents, FileDiffBody, FileOpened, FilePage, FilePatched,
+    PageLine, SessionStatus, TextHash, WorkspaceStatus,
 };
 
 use crate::support::{
@@ -133,7 +133,7 @@ fn status_and_diff_come_from_the_worker() {
 }
 
 #[test]
-fn a_client_browses_the_worktree_s_files_through_the_hub() {
+fn a_client_browses_and_patches_the_worktree_s_files_through_the_hub() {
     let stack = Stack::start();
     let client = stack.client();
     let (workspace, session) = stack.workspace(&client);
@@ -155,6 +155,10 @@ fn a_client_browses_the_worktree_s_files_through_the_hub() {
     let pages = client.workspace_file_pages(&workspace.id, &base, "a.txt", opened.page_lines, &[0]).unwrap();
     let video = client.workspace_file_read(&workspace.id, "board.webm").unwrap();
     let part = client.workspace_file_read_range(&workspace.id, "board.webm", 4, 8).unwrap();
+    let edit = "@@ -1 +1 @@\n-fn main() {}\n+fn main() { run(); }\n".to_string();
+    let made_from = TextHash::of("fn main() {}\n");
+    let patched = client.workspace_file_patch(&workspace.id, "src/main.rs", edit, made_from).unwrap();
+    let saved = client.workspace_file_read(&workspace.id, "src/main.rs").unwrap();
 
     assert!(files.paths.iter().any(|path| path == "a.txt"), "a tracked file: {:?}", files.paths);
     assert!(files.paths.iter().any(|path| path == "src/main.rs"), "a new one: {:?}", files.paths);
@@ -167,6 +171,8 @@ fn a_client_browses_the_worktree_s_files_through_the_hub() {
     assert_eq!(pages.pages, one, "and read a page at a time");
     assert_eq!(video, FileContents::Video { media_type: MediaType::Webm, bytes: 2000 });
     assert_eq!(part.data.as_slice(), &webm[4..12], "and read a part at a time");
+    assert_eq!(patched, FilePatched::Applied);
+    assert_eq!(saved, FileContents::Text { text: "fn main() { run(); }\n".to_string() }, "and patched");
 }
 
 #[test]

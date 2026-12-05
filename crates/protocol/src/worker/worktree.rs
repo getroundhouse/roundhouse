@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Reply, Request, WorkerRequest, WorkerResponse};
 use crate::attachment::AttachmentBytes;
-use crate::model::{self, CommitId, FileContents, FileOpened, WorktreeFiles};
+use crate::model::{self, CommitId, FileContents, FileOpened, FilePatched, TextHash, WorktreeFiles};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GitStatus {
@@ -273,6 +273,30 @@ impl Reply for FileContents {
     fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
         let WorkerResponse::FileContents(contents) = response else { return Err(response) };
         Ok(contents)
+    }
+}
+
+/// Applies a patch to `file`, as [`crate::client::files::WorkspaceFilePatch`] says, and is refused as it is.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct FilePatch {
+    pub path: String,
+    pub file: String,
+    pub patch: String,
+    pub made_from: TextHash,
+}
+
+impl Request for FilePatch {
+    type Reply = FilePatched;
+
+    fn into_request(self) -> WorkerRequest {
+        WorkerRequest::FilePatch(self)
+    }
+}
+
+impl Reply for FilePatched {
+    fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
+        let WorkerResponse::FilePatched(patched) = response else { return Err(response) };
+        Ok(patched)
     }
 }
 

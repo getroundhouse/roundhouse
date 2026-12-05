@@ -8,6 +8,7 @@ mod compaction_line;
 mod context;
 mod counters;
 mod draft;
+mod file_patches;
 mod files;
 mod git;
 mod github_account;
@@ -55,6 +56,7 @@ pub use draft::{
     AnswerSoFar, CommentDraft, DecisionDraft, Draft, DraftToKeep, NewWorkspaceDraft, NewWorkspaceDraftToKeep, SoFar,
     UseChoice,
 };
+pub use file_patches::{FilePatched, TextHash};
 pub use files::{
     ByteRange, FileContents, FileOpened, FilePage, FilePages, FileRange, MAX_RANGE_BYTES, OpenedText, PageLine,
     WorktreeFiles,

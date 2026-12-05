@@ -1,6 +1,8 @@
 mod pages;
+mod patch;
 
 pub(crate) use pages::{open_at, pages};
+pub(crate) use patch::patch;
 
 #[cfg(test)]
 mod tests;

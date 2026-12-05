@@ -4,6 +4,7 @@ members = [
     "crates/process",
     "crates/private-files",
     "crates/protocol",
+    "crates/patching",
     "crates/agents",
     "crates/providers",
     "crates/client-dial",
@@ -76,6 +77,7 @@ default-members = [
     "crates/process",
     "crates/private-files",
     "crates/protocol",
+    "crates/patching",
     "crates/agents",
     "crates/providers",
     "crates/client-dial",
@@ -149,6 +151,7 @@ license = "Apache-2.0"
 process = { path = "crates/process" }
 private-files = { path = "crates/private-files" }
 protocol = { path = "crates/protocol" }
+patching = { path = "crates/patching" }
 agents = { path = "crates/agents" }
 providers = { path = "crates/providers" }
 client-dial = { path = "crates/client-dial" }
