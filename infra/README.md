@@ -29,7 +29,7 @@ Working on it needs Terraform 1.10 or later, SOPS 3.9 or later, the AWS CLI, and
 
 ## Runners
 
-A job names a runner in its label, as in `runs-on: runs-on=${{ github.run_id }}/runner=arm64-16-gen8`, and the label can override the runner's settings, as in `/spot=false`. A job that caches runs `runs-on/action` first, so `actions/cache` reaches the stack's bucket rather than GitHub's. A run can save only to its own branch's cache, and reads `main`'s too, as on GitHub.
+A job names a runner in its label, as in `runs-on: runs-on=${{ github.run_id }}/runner=arm64-16`, and the label can override the runner's settings, as in `/spot=false`. A job that caches runs `runs-on/action` first, so `actions/cache` reaches the stack's bucket rather than GitHub's. A run can save only to its own branch's cache, and reads `main`'s too, as on GitHub.
 
 RunsOn reads `.github/runs-on.yml` only from `main`, since the repository is public, so a change to a runner reaches every job that names it once it merges, without a PR having run on it. To change a runner jobs use, add one under a new name, merge it, and move the jobs to it in another PR, whose CI runs on it. Delete the old one in a later PR, once no open branch names it: a PR whose base isn't `main` runs the workflows of its merge with that base, and a re-run runs the workflows of the run it repeats, so either can still ask for the old runner.
 
@@ -69,7 +69,7 @@ To change a value, edit it the same way, and apply. A variable, whose value the 
 
 ## Setting it up
 
-A new account can run only 5 vCPUs of Spot instances and 5 of on-demand ones, which is less than one `arm64-16-gen8` runner. Quotas are raised by hand. When one passes 80% or 95%, `quotas.tf` has Service Quotas raise an AWS Health event, and AWS Health emails it to the account's root address. A run of CI takes two runners, one for the tests and one for the lints. Ask for room for 16 runners on Spot and 4 on-demand, which covers Spot when it has no capacity or its quota is full, and the jobs RunsOn reruns when AWS reclaims an instance:
+A new account can run only 5 vCPUs of Spot instances and 5 of on-demand ones, which is less than one `arm64-16` runner. Quotas are raised by hand. When one passes 80% or 95%, `quotas.tf` has Service Quotas raise an AWS Health event, and AWS Health emails it to the account's root address. A run of CI takes two runners, one for the tests and one for the lints. Ask for room for 16 runners on Spot and 4 on-demand, which covers Spot when it has no capacity or its quota is full, and the jobs RunsOn reruns when AWS reclaims an instance:
 
 ```sh
 aws service-quotas request-service-quota-increase --region us-east-2 --service-code ec2 --quota-code L-34B43A08 --desired-value 256
