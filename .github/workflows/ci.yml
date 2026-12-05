@@ -100,19 +100,21 @@ jobs:
           fi
           { echo "run=$run"; echo "guide=$guide"; echo "kit=$kit"; echo "steps=$steps"; echo "tree=$tree"; } >> "$GITHUB_OUTPUT"
 
-  # The free runner, which still finishes before the tests.
+  # On the tests' runner, since a PR waits for the slower of the two, which this is on GitHub's free 4-core runner.
   lint:
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-26.04-arm
+    runs-on: runs-on=${{ github.run_id }}/runner=arm64-16-gen8
     timeout-minutes: 60
     steps:
+      # Sends the cache steps below to RunsOn's S3 bucket, beside the runner, rather than to GitHub's.
+      - uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: .github/install-linux-packages.sh
       - id: zig
         uses: ./.github/actions/zig
         with:
-          cache-name: lint-linux-arm64-ubuntu-26.04-arm
+          cache-name: lint-linux-arm64-runs-on-arm64-16-gen8
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -123,9 +125,9 @@ jobs:
             target/
           # Named for the runner, since a target/ fits only the image it was built on. Every Cargo.toml too, since a
           # profile or a feature changes what's built without changing Cargo.lock.
-          key: lint-linux-arm64-ubuntu-26.04-arm-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          key: lint-linux-arm64-runs-on-arm64-16-gen8-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
           # Main starts from nothing when the key changes, so a cache holds one lockfile's build.
-          restore-keys: ${{ github.ref != 'refs/heads/main' && 'lint-linux-arm64-ubuntu-26.04-arm-' || '' }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && 'lint-linux-arm64-runs-on-arm64-16-gen8-' || '' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # As shipped, since the tests' `testing` features can hide what only tests use.
@@ -160,7 +162,6 @@ jobs:
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16-gen8
     timeout-minutes: 60
     steps:
-      # Sends the cache steps below to RunsOn's S3 bucket, beside the runner, rather than to GitHub's.
       - uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: .github/install-linux-packages.sh
