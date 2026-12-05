@@ -14,7 +14,7 @@ The adapter only makes, starts, stops and destroys sandboxes. Each sandbox's wor
 - **Before it starts the worker, the adapter checks it's the hub's build,** by its `--version`, and fails the start saying so if it isn't, since `providers.json` names the builds by hand until #2032 and #600 tie them to the hub's. *Unconfirmed.*
 
 How a sandbox gets what a workspace needs, until #2198 settles it for every provider:
-- **A stock image,** `ubuntu:24.04`, set up once it has booted by a script the adapter carries, within ten minutes. It installs `git` and `curl`, makes the user the worker runs as, and installs the agents' command lines. Neither the image nor the script can be changed with a flag, since the script, the user and the paths the adapter runs the worker at all assume them. *Unconfirmed.*
+- **A stock image,** `ubuntu:24.04`, set up once it has booted by a script the adapter carries, within ten minutes. It installs `git` and `curl`, makes the user the worker runs as, who can `sudo` without a password, and installs the agents' command lines. Neither the image nor the script can be changed with a flag, since the script, the user and the paths the adapter runs the worker at all assume them. *Unconfirmed.*
 - **The worker** is the one the hub gives at `start`, as the provider protocol has it, written into the sandbox and kept while its checksum matches.
 - **No credentials** go into a sandbox, since the hub hands them to the worker at each launch.
 
