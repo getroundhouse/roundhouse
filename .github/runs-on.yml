@@ -3,33 +3,17 @@ runners:
   arm64-16:
     cpu: 16
     ram: [32, 128]
-    # Many families, for Spot capacity. `.*` leaves out the pricier variants with local disks or faster networks.
+    # Graviton's 8th generation on. Many families, for Spot capacity. `.*` leaves out the pricier variants with local
+    # disks or faster networks.
     family:
-      - c7g.*
       - c8g.*
       - c9g.*
-      - m7g.*
       - m8g.*
       - m9g.*
-      - r7g.*
       - r8g.*
       - r9g.*
     image: ubuntu26-full-arm64
     # gp3 needs 4,000 IOPS for 1,000 MiB/s.
-    volume: 80gb:gp3:1000mbs:4000iops
-    spot: price-capacity-optimized
-    extras: [s3-cache]
-  arm64-16-gen8:
-    cpu: 16
-    ram: [32, 128]
-    family:
-      - c8g.*
-      - c9g.*
-      - m8g.*
-      - m9g.*
-      - r8g.*
-      - r9g.*
-    image: ubuntu26-full-arm64
     volume: 80gb:gp3:1000mbs:4000iops
     spot: price-capacity-optimized
     extras: [s3-cache]
