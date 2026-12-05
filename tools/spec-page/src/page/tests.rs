@@ -1,4 +1,4 @@
-use spec_index::{Index, LinkedTest, Size, area};
+use spec_index::{Index, LinkedPicture, LinkedTest, Size, area};
 
 use super::{draw, write};
 
@@ -108,4 +108,28 @@ fn a_feature_s_file_is_drawn_after_its_area_s_and_reached_from_the_header() {
     assert!(area.is_some() && area < feature, "{page}");
     assert!(page.contains("<a href=\"#menus/tray.md\">The tray</a>"), "{page}");
     assert!(page.contains("<a href=\"../../docs/spec/menus/tray.md\">menus/tray.md</a>"), "{page}");
+}
+
+#[test]
+fn a_picture_that_names_a_rule_shows_beside_it_though_its_file_doesn_t_show_it() {
+    let mut index = index("# Menus\n\n- **A rule.** Its detail.\n");
+    let picture = LinkedPicture {
+        name: "menu-open".into(),
+        image: "screens/menu-open.png".into(),
+        size: Some(Size { width: 1200, height: 800 }),
+        unconfirmed: true,
+        path: "apps/desktop/tests/ui/gallery/menus.rs".into(),
+        line: 12,
+    };
+    index.areas[0].sections[0].blocks[0].pictures.push(picture);
+
+    let page = draw(&index).into_string();
+
+    assert!(page.contains("<figure class=\"screen linked unconfirmed\" id=\"screen-menu-open\">"), "{page}");
+    assert!(page.contains("src=\"screens/menu-open.png\" width=\"600\" height=\"400\""), "{page}");
+    assert!(page.contains("<code class=\"where\">apps/desktop/tests/ui/gallery/menus.rs:12</code>"), "{page}");
+    assert!(!page.contains("No picture") && page.contains("0 of 1 screens confirmed"), "{page}");
+    assert!(page.contains("0 rules with no picture"), "{page}");
+    let up_to_confirm = page.contains("<div class=\"row to-confirm\">");
+    assert!(!up_to_confirm, "a picture is the design's to confirm, so it doesn't put its rule up to confirm");
 }

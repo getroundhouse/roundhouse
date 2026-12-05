@@ -128,6 +128,7 @@ impl Reader<'_> {
             lead,
             slug: strong.map(|strong| slug(&strong.to_string())),
             tests: Vec::new(),
+            pictures: Vec::new(),
             unconfirmed: html.matches(UNCONFIRMED).count(),
             not_built: html.contains(NOT_BUILT),
             html,

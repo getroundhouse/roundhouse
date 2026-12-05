@@ -81,6 +81,7 @@ summary::marker { color: var(--muted); }
 }
 .screen figcaption { margin-top: 6px; color: var(--muted); }
 .screen figcaption p { display: inline; margin: 0; }
+.screen figcaption .where { font-size: 11px; }
 /* The badge says it. */
 .screen figcaption .mark { display: none; }
 .status {
@@ -99,7 +100,6 @@ summary::marker { color: var(--muted); }
 code { font-size: 13px; }
 table { border-collapse: collapse; }
 td, th { padding: 4px 8px; border: 1px solid var(--line); text-align: left; }
-body:has(#only-unconfirmed:checked) .screen.confirmed,
 body:has(#only-unconfirmed:checked) .row:not(.to-confirm),
 body:has(#only-unconfirmed:checked) .part:not(:has(.to-confirm)),
 body:has(#only-unconfirmed:checked) .area:not(:has(.to-confirm)) {

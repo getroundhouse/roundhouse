@@ -12511,6 +12511,7 @@ dependencies = [
  "image",
  "protocol",
  "serde_json",
+ "spec-index",
  "tempfile",
 ]
 

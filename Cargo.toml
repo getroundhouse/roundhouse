@@ -319,7 +319,7 @@ similar = "2.7.0"
 # The names nearest a misspelt one, which a board's check suggests.
 strsim = "0.11.1"
 # Reads a board's Rust, to refuse what would make it code rather than the board's parts.
-syn = { version = "3.0.10", default-features = false, features = ["full", "parsing", "printing"] }
+syn = { version = "3.0.10", default-features = false, features = ["full", "parsing", "printing", "visit"] }
 tar = { version = "0.4.46", default-features = false }
 tempfile = "3.27.0"
 thiserror = "2.0.21"

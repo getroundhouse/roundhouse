@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 headless.workspace = true
 image = { workspace = true, features = ["png"] }
+spec-index.workspace = true
 # socket, so the chats are built only where it is.
 [target.'cfg(unix)'.dependencies]
 client-core = { workspace = true, features = ["testing"] }
