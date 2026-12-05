@@ -4,7 +4,7 @@
 
 use client_core::fake_hub::World;
 use client_core::this_device::Preferences;
-use gpui_kit::{App, TestAppContext};
+use gpui_kit::TestAppContext;
 use protocol::model::{WorkspaceId, WorkspaceStatus};
 
 use crate::support::{FakeHub, TIMEOUT, Ui, project_row, sidebar_row, two_projects_world, with_a_chat};
@@ -24,7 +24,7 @@ fn the_window_opens_on_the_workspace_it_was_left_on_in_a_project_still_collapsed
         ui.wait("the workspace", |ui| ui.view().selected() == Some(workspace));
     }
     ui.click(project_row(&project));
-    ui.cx.update(App::shutdown);
+    ui.quit();
 
     let mut ui = Ui::open_on(again, &fake);
 

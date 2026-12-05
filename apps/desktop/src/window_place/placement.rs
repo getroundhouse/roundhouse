@@ -238,17 +238,14 @@ fn load(data_dir: &Path, cx: &mut App) -> Option<Opening> {
     let (opened_at, window, last_seen, settling) = (None, None, None, None);
     cx.set_global(Kept { saver, saved: left, in_usual_place, opened_at, window, last_seen, settling });
     // Quitting doesn't give the wait for the window to settle its turn, so this saves where it is now.
-    cx.on_app_quit(|cx| {
-        let all_saved = cx.has_global::<Kept>().then(|| {
-            save(cx);
-            cx.global::<Kept>().saver.saved()
-        });
-        async move {
-            if let Some(all_saved) = all_saved {
-                let _ = all_saved.recv_async().await;
-            }
-        }
-    })
-    .detach();
+    crate::saving::saving_before_quitting(
+        |cx| {
+            cx.has_global::<Kept>().then(|| {
+                save(cx);
+                cx.global::<Kept>().saver.saved()
+            })
+        },
+        cx,
+    );
     opening
 }

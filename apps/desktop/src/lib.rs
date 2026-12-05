@@ -80,6 +80,9 @@ pub use window_place::Opens;
 pub const ORDER_HOLDS_FOR: std::time::Duration = reorder::HOLDS_FOR;
 
 #[cfg(any(test, feature = "testing"))]
+pub use saving::quitting_waits_for;
+
+#[cfg(any(test, feature = "testing"))]
 pub const WINDOW_SETTLES_AFTER: std::time::Duration = window_place::SETTLES_AFTER;
 
 #[cfg(any(test, feature = "testing"))]
