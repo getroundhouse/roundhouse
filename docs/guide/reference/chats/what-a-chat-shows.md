@@ -61,7 +61,7 @@ Each call is a line: what it is, and what it's about. Click it to open it.
 - **Hovering an edit shows its diff,** without opening it.
 - **An opened call's text is selected with the rest of the chat,** such as a command and what it printed, what went wrong, and a question and its answer. So a drag from one reply into the next takes in a call opened between them, and `Cmd-A` takes in every opened call. A tool's input, a file's numbered lines, a diff, a search's matching lines, a web search's pages, what a fetch asked, what you told the agent when you denied a call, and output over 16 KB aren't selected.
 - **A command has a button that copies all of it,** to run elsewhere.
-- **An image a call sent back, such as one it read, opens with a click,** as big as it is, up to what fits in the window. Escape or a click closes it.
+- **An image a call sent back, such as one it read, opens with a click,** as big as it is, up to what fits in the window, and [zooms and moves](#an-opened-image) there. Escape or a click closes it.
 
 ![File calls, an edit opened to its diff](../../../spec/screens/tool-files.png)
 
@@ -92,7 +92,7 @@ When an agent needs you to decide something too large for a question, such as wh
 - **The proposal opens in the proposal tab,** beside the chats, by itself the first time, without taking you from what you're doing, and from `Open` at the end of its line.
 - **The tab has an outline of the proposal on the left.** Click a part to go to it.
 - **Each option is a card,** with its letter, its title, and `Recommended` on the one the agent recommends.
-- **The images and videos the agent points to show on the page,** such as a diagram, a screenshot or a recording in the workspace, as they were when it proposed, and so do the diagrams it writes in Mermaid. A video plays where it is if it's a WebM, as one in a reply does.
+- **The images and videos the agent points to show on the page,** such as a diagram, a screenshot or a recording in the workspace, as they were when it proposed, and so do the diagrams it writes in Mermaid. A video plays where it is if it's a WebM, as one in a reply does. A click on an image opens it, where it [zooms and moves](#an-opened-image).
 - **The agent can go on working, or stop, while you read it.** Ask it about the options in the chat meanwhile.
 - **A workspace has one proposal tab.** Opening another proposal shows that one in the same tab. `Cmd-W` closes it.
 
@@ -169,10 +169,22 @@ A diagram the agent writes in Mermaid, in a code block whose language is `mermai
 ![A reply that points to a screenshot in the workspace](../../../spec/screens/reply-image.png)
 
 - **A click opens it,** as big as it is, up to what fits in the window, whether it's alone on a line or among the reply's words. Escape or a click closes it.
+- **An image of any size shows.** A very big one, such as a design's board, is drawn smaller in the reply, and opens at all of its pixels.
 - **An image in a link goes where the link does** instead, as a badge does.
 - **Some images open nothing:** one in a heading, a table or a footnote, one written with its address given elsewhere in the reply, as `![The board][board]` is, several together in bold or italics with no words, one beside nothing but HTML, and one in what a subagent did, shown under its call.
 
 ![The board's screenshot, opened](../../../spec/screens/reply-image-opened.png)
+
+### An opened image
+
+An image opened from a chat or a proposal's page zooms and moves, so one far bigger than the window can be read at its own size.
+
+- **Pinch to zoom it,** or turn the wheel with `Cmd` held, which is `Ctrl` on Windows and Linux. It zooms about the pointer.
+- **Drag it, or turn the wheel, to move it.**
+- **The bar says the zoom, and its switch goes back to Fit, or to 100%,** where each of the image's pixels is on one of the screen's.
+- **A click that doesn't drag closes it,** and so does Escape.
+
+[Keys](../keys.md#an-image) has its keys.
 
 ## Videos in a reply
 

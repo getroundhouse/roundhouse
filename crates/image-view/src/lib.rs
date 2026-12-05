@@ -9,5 +9,8 @@ mod view;
 mod zoom;
 
 pub use keys::{ZoomIn, ZoomOut, ZoomToActualSize, ZoomToFit, bind_keys};
-pub use picture::{Placed, Tiled, edged, fitted, fitted_over, on_checkerboard, swap_red_and_blue};
+pub use picture::{
+    Placed, Tiled, decoded, edged, fits_one_picture, fitted, fitted_over, on_checkerboard, one_picture,
+    swap_red_and_blue,
+};
 pub use view::{IMAGE_ID, ImageView, VIEW_ID};

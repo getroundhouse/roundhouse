@@ -142,7 +142,7 @@ fn a_video_a_proposal_points_to_in_the_worktree_plays_on_its_page(cx: &mut TestA
 }
 
 #[gpui_kit::test]
-fn a_diagram_in_a_proposal_is_drawn_on_its_page(cx: &mut TestAppContext) {
+fn a_diagram_in_a_proposal_is_drawn_on_its_page_and_opens_in_the_view_that_zooms(cx: &mut TestAppContext) {
     let call = ("toolu-p1", "prop-1", "Holding a train");
     let (_fake, mut ui, chat) = open_with_propose_calls(cx, &[call]);
     let context = "Trains wait a minute.\n\n```mermaid\nflowchart TD\n  A[Wait] --> B[Go]\n```";
@@ -155,7 +155,16 @@ fn a_diagram_in_a_proposal_is_drawn_on_its_page(cx: &mut TestAppContext) {
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
     ui.wait("the diagram", |ui| ui.shown("diagram/").len() == 1);
     let diagram = ui.shown("diagram/").remove(0);
-    assert!(ui.bounds(diagram).size.height > gpui_kit::px(80.), "two boxes, one under the other");
+    assert!(ui.bounds(diagram.clone()).size.height > gpui_kit::px(80.), "two boxes, one under the other");
+
+    ui.click(diagram);
+
+    assert!(ui.has_dialog() && ui.has(image_view::IMAGE_ID), "a click opens it in the view an image zooms in");
+    let fitted = ui.bounds(image_view::IMAGE_ID);
+    ui.press("secondary-=");
+    assert!(ui.bounds(image_view::IMAGE_ID).size.width > fitted.size.width, "where the keys zoom it");
+    ui.press("escape");
+    assert!(!ui.has_dialog(), "and Escape closes it");
 }
 
 #[gpui_kit::test]

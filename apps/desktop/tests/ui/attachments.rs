@@ -7,8 +7,8 @@ use client_core::fake_hub::World;
 use client_core::fake_hub::events::{finished_turn, first_turn, text};
 use gpui_kit::component::TITLE_BAR_HEIGHT;
 use gpui_kit::{
-    AppContext as _, Bounds, ClipboardEntry, ClipboardItem, ElementId, ExternalPaths, Image, ImageFormat, SharedString,
-    TestAppContext, point, px, size,
+    AppContext as _, Bounds, ClipboardEntry, ClipboardItem, ElementId, ExternalPaths, Image, ImageFormat, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, SharedString, TestAppContext, point, px, size,
 };
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
@@ -188,7 +188,7 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
 /// A prompt's image opens over the window rather than in the chat, so nothing in the chat moves, and it shows even when
 /// its prompt is at the bottom of the window.
 #[gpui_kit::test]
-fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_closes_it(cx: &mut TestAppContext) {
+fn a_prompts_image_opens_over_the_window_as_big_as_fits_zooms_and_a_click_or_escape_closes_it(cx: &mut TestAppContext) {
     // Wider than any window.
     let shot = sized(4000, 100, image::ImageFormat::Png);
     let size_bytes = u64::try_from(shot.len()).unwrap();
@@ -223,17 +223,31 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_cl
     ui.click(thumbnail.clone());
 
     assert!(ui.has_dialog(), "it opens over the window");
-    let (opened, dialog) = (ui.bounds("opened-picture"), ui.bounds("surface"));
+    let (dialog, opened) = (ui.bounds("opened-picture"), image(&mut ui));
     let window = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size()).unwrap();
     let clear = TITLE_BAR_HEIGHT * 2.;
     let room =
         Bounds::new(point(TITLE_BAR_HEIGHT, TITLE_BAR_HEIGHT), size(window.width - clear, window.height - clear));
-    assert!(room.contains(&opened.origin) && room.contains(&opened.bottom_right()), "{opened:?} fits in {room:?}");
+    assert_eq!(dialog, room, "the dialog is all of the window but the strips around it");
+    assert_eq!(ui.bounds("surface"), dialog, "and it's all the dialog is");
+    assert!(dialog.contains(&opened.origin) && dialog.contains(&opened.bottom_right()), "{opened:?} fits in it");
     assert!((opened.size.height - opened.size.width / 40.).abs() < px(1.), "{opened:?} keeps its shape");
-    assert_eq!(dialog, opened.dilate(px(1.)), "the dialog is the image and its edge");
-    let off_middle = opened.center() - point(window.width / 2., window.height / 2.);
-    assert!(off_middle.x.abs() < px(1.) && off_middle.y.abs() < px(1.), "{opened:?} is in the middle of {window:?}");
     assert_eq!(ui.bounds(thumbnail.clone()), before, "nothing in the chat moves");
+
+    // One example of the view's keys and of moving it reaching an image opened here. The file tab's tests have the
+    // rest.
+    ui.press("secondary-0");
+    let zoomed = image(&mut ui);
+    assert!(zoomed.size.width > dialog.size.width, "{zoomed:?} is at its own pixels, wider than the window");
+    let from = dialog.center();
+    let to = from + point(px(-40.), px(0.));
+    ui.send(MouseDownEvent { button: MouseButton::Left, position: from, click_count: 1, ..Default::default() });
+    ui.send(MouseMoveEvent { position: to, pressed_button: Some(MouseButton::Left), ..Default::default() });
+    ui.send(MouseUpEvent { button: MouseButton::Left, position: to, click_count: 1, ..Default::default() });
+    assert_eq!(image(&mut ui).origin, zoomed.origin + point(px(-40.), px(0.)), "it follows the pointer held on it");
+    assert!(ui.has_dialog(), "and a drag isn't a click, so it stays open");
+    ui.click("image-fit");
+    assert_eq!(image(&mut ui), opened, "and the bar's switch fits it again");
     ui.press("escape");
     assert!(!ui.has_dialog(), "Escape closes it");
 
@@ -242,6 +256,15 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_cl
     assert!(!ui.has_dialog(), "and so does a click on it");
 
     ui.click(thumbnail);
-    ui.click_at(point(opened.center().x, opened.bottom() + px(20.)));
+    ui.click_at(point(dialog.center().x, dialog.bottom() + px(10.)));
     assert!(!ui.has_dialog(), "or around it");
+}
+
+/// The opened image inside its edge, in the window.
+fn image(ui: &mut Ui<'_>) -> Bounds<Pixels> {
+    let edged = ui.bounds(image_view::IMAGE_ID);
+    Bounds::from_corners(
+        edged.origin + point(look::EDGE, look::EDGE),
+        edged.bottom_right() - point(look::EDGE, look::EDGE),
+    )
 }

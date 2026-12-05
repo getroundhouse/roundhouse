@@ -307,6 +307,20 @@ impl Transcript {
         cx.notify();
     }
 
+    /// Swaps in a smaller copy to draw of a picture that's here already and too big to draw as one picture, once it's
+    /// decoded, which takes a while. Until then it draws nothing.
+    pub(crate) fn make_drawable(id: protocol::model::AttachmentId, picture: Picture, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let picture = cx.background_spawn(async move { picture.drawable() }).await;
+            let _ = this.update(cx, |t, cx| {
+                t.model.borrow_mut().pictures.insert(id, picture);
+                t.list.all_out_of_date();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// Its shape can change the row's height: one a tool sent back is as tall as its shape makes it, and a prompt's can
     /// take the next one onto another line.
     pub(crate) fn load_picture(&mut self, seq: Option<Seq>, attachment: Attachment, cx: &mut Context<Self>) {
@@ -317,7 +331,12 @@ impl Transcript {
                 .background_spawn(async move {
                     let round = hub.round();
                     let read = hub.read_attachment(&session, &attachment.id);
-                    (read.map_or(Picture::Unreadable, |bytes| Picture::read(attachment.media_type, bytes)), round)
+                    (
+                        read.map_or(Picture::Unreadable, |bytes| {
+                            Picture::read(attachment.media_type, bytes).drawable()
+                        }),
+                        round,
+                    )
                 })
                 .await;
             let _ = this.update(cx, |t, cx| {

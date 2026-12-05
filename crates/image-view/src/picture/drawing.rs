@@ -7,13 +7,14 @@ use gpui_kit::{
 };
 use look::{fit, pixels};
 
+use super::frames::frame_now;
 use super::tiled::{Level, Tile, Tiled};
 
 const SQUARE: f32 = 8.;
 
 impl Tiled {
     /// Fills `bounds` with the image, from the tiles of it in sight, at the level that suits how big it's drawn.
-    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window) {
+    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
         let scale = window.scale_factor();
         let device_pixels = (f32::from(bounds.size.width) * scale, f32::from(bounds.size.height) * scale);
         let Some(level) = self.level_for(device_pixels) else { return };
@@ -21,9 +22,11 @@ impl Tiled {
         let mut drawn = Vec::new();
         for (index, tile) in level.tiles.iter().enumerate() {
             let place = level.place(tile, bounds, scale);
-            if place.intersects(&in_sight)
-                && window.paint_image(place, place, Corners::default(), tile.picture.clone(), 0, false).is_ok()
-            {
+            if !place.intersects(&in_sight) {
+                continue;
+            }
+            let frame = frame_now(&tile.picture, window, cx);
+            if window.paint_image(place, place, Corners::default(), tile.picture.clone(), frame, false).is_ok() {
                 drawn.push(index);
             }
         }
@@ -53,7 +56,7 @@ pub(super) fn edge(at: u32, side: u32, from: Pixels, length: Pixels, scale: f32)
 }
 
 pub fn on_checkerboard(picture: Tiled, covers: (u32, u32), scale: f32, cx: &App) -> Div {
-    let drawn = canvas(|_, _, _| {}, move |bounds, (), window, _| picture.paint(bounds, window));
+    let drawn = canvas(|_, _, _| {}, move |bounds, (), window, cx| picture.paint(bounds, window, cx));
     frame(covers, scale).relative().child(checkered(cx)).child(drawn.absolute().top_0().left_0().size_full())
 }
 
