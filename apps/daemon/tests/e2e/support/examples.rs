@@ -30,20 +30,8 @@ fn recording_adapter() -> &'static Path {
     ADAPTER.get_or_init(|| example("recording_adapter"))
 }
 
-/// `cargo test --test e2e` doesn't build examples, so a plain path could run an out-of-date one without saying so.
-/// Built with the whole workspace's features, as `docs/standards/testing.md` says.
-fn example(name: &str) -> PathBuf {
-    let bin_dir = Path::new(env!("CARGO_BIN_EXE_roundhoused")).parent().unwrap();
-    let mut build = process::testing::workspace_build();
-    build.args(["--example", name]);
-    if bin_dir.file_name().is_some_and(|name| name == "release") {
-        build.arg("--release");
-    }
-    process::testing::once_per_run(Path::new(env!("CARGO_TARGET_TMPDIR")), &format!("e2e-{name}"), || {
-        let output = build.output().unwrap();
-        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    });
-    bin_dir.join("examples").join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+fn example(name: &'static str) -> PathBuf {
+    process::testing::Example::new(name).path()
 }
 
 impl Stack {

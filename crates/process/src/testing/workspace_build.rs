@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -35,29 +35,6 @@ pub fn once_per_run(dir: &Path, name: &str, build: impl FnOnce()) {
     }
     build();
     std::fs::write(last_run, run).unwrap_or_else(|e| failed("say which run built it", e));
-}
-
-/// The folder Cargo says it built `examples` in, since where Cargo puts a build isn't something it promises.
-pub fn the_examples(dir: &Path, name: &str, examples: &[&str]) -> PathBuf {
-    let failed = |doing: &str, e: &dyn std::fmt::Display| -> ! { panic!("couldn't {doing}: {e}") };
-    let said = dir.join(format!("{name}.dir"));
-    once_per_run(dir, name, || {
-        let mut build = workspace_build();
-        build.arg("--message-format=json-render-diagnostics");
-        for example in examples {
-            build.args(["--example", example]);
-        }
-        let output = build.output().unwrap_or_else(|e| failed("run cargo", &e));
-        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-        let folder = (output.stdout.split(|&byte| byte == b'\n'))
-            .filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
-            .filter(|message| message["reason"] == "compiler-artifact")
-            .filter(|message| examples.iter().any(|example| message["target"]["name"] == *example))
-            .find_map(|message| Some(PathBuf::from(message["executable"].as_str()?).parent()?.to_path_buf()))
-            .unwrap_or_else(|| failed("find where Cargo built the examples", &"it didn't say"));
-        keep(&said, folder.as_os_str().as_encoded_bytes()).unwrap_or_else(|e| failed("keep the folder", &e));
-    });
-    PathBuf::from(std::fs::read_to_string(&said).unwrap_or_else(|e| failed("read the folder", &e)))
 }
 
 /// Written beside `said` and renamed over it, since under `cargo test` another test can read it as this one writes it.

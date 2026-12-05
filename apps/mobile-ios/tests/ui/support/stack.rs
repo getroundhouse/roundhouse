@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use client_core::Connection;
@@ -12,12 +11,8 @@ use tempfile::TempDir;
 use super::phone::TIMEOUT;
 
 /// The hub and the fake agent live in other packages, so `cargo test -p mobile-ios` wouldn't otherwise build them.
-fn binaries() -> &'static PathBuf {
-    static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| {
-        let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
-        process::testing::the_examples(tmp, "phone-binaries", &["daemon_for_tests", "fake_claude"])
-    })
+fn binaries() -> &'static Path {
+    process::testing::stand_ins()
 }
 
 /// A hub for one test, with a repository, which stops with the test. It keeps its key and port through restarts, so a

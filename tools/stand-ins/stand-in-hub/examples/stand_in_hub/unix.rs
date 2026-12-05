@@ -1,6 +1,3 @@
-//! Stands in for a hub of another build, which a test can't otherwise get. Unless it `--speaks-this-protocol`, it
-//! refuses every hello, as across a real protocol break, and can only be seen and stopped.
-
 #![expect(clippy::unwrap_used, clippy::expect_used, reason = "a test program, so failing loudly is what it should do")]
 
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -264,7 +261,7 @@ fn go(paths: &Paths) -> ! {
     std::process::exit(0);
 }
 
-fn main() {
+pub(super) fn main() {
     let args = Arc::new(Args::parse());
     let paths = Arc::new(protocol::paths::resolve(|name| std::env::var(name).ok()).expect("find the hub's paths"));
     std::fs::create_dir_all(&paths.data_dir).unwrap();
