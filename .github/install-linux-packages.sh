@@ -3,6 +3,14 @@
 # hours. apt checks every list against Ubuntu's signing key, so a mirror can't change what's installed.
 set -euo pipefail
 
+# An image that already holds every package, as CI's image for RunsOn does, asks no mirror for anything.
+installed() { [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2> /dev/null)" = installed ]; }
+missing=false
+for package in $LINUX_PACKAGES; do
+  if ! installed "$package"; then missing=true; fi
+done
+if ! $missing; then exit 0; fi
+
 # The fastest first. Since 26.04, arm64 is in the same archive as amd64, so each serves both.
 fallbacks=(http://mirrors.ocf.berkeley.edu/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/ https://mirrors.mit.edu/ubuntu/)
 

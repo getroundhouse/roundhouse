@@ -12,6 +12,7 @@ It also sets what the repository's workflows read from GitHub: the `release` and
 | `aws.tf` | The AWS provider, which refuses any other account, and the same in us-east-1 for what has to be there |
 | `runs-on.tf` | RunsOn's stack, and the VPC its runners start in |
 | `state.tf` | The bucket this root's state is kept in |
+| `ci-image.tf` | The role `.github/workflows/linux-image.yml` builds the runners' image with, and GitHub's OIDC provider it trusts |
 | `quotas.tf` | Service Quotas' notice when a quota nears its limit, and the Region notifications are stored in |
 | `secrets.tf` | The KMS key that encrypts `secrets.enc.yaml`, and the values Terraform reads from it |
 | `vultr.tf` | The provider for the relay's machines, with the API key from `secrets.enc.yaml` |
@@ -36,6 +37,23 @@ RunsOn reads `.github/runs-on.yml` only from `main`, since the repository is pub
 A runner says what it is, not what uses it, so nothing in `.github/runs-on.yml` points to a job or a setting. A setting that depends on the runner its job names says so where it's set, and the comment on the job points to it, as the test job's points to how many tests `.config/nextest.toml` runs at once. So a PR that moves a job to another runner finds, from the job, what depends on its runner.
 
 A runner that can't get a Spot instance starts on-demand, at several times the price. When it's the account's Spot quota that stops it, RunsOn emails `alert_email`, and for the next 5 minutes starts every runner that quota covers on-demand. So a Spot quota that's too low makes CI cost more, not wait. A job waits for a runner while its runner has to start on-demand and the on-demand quota is full, or while the stack can't start one at all, for up to the 24 hours GitHub lets a job wait for a self-hosted runner. To run CI without the stack, point each job's `runs-on` back at one of GitHub's runners, such as `ubuntu-26.04-arm`, and name its caches for that runner. The test job has fewer cores there, so see how long the tests take against the limit `.config/nextest.toml` sets, since the slowest may go over it.
+
+## The runners' image
+
+`.github/workflows/linux-image.yml` builds an image for the runners with Packer, from `tools/ci/linux-image/`. It's RunsOn's `ubuntu26-full-arm64` with what `tools/ci/warm-linux-image.sh` installs: the OS packages, and the Rust and Zig CI pins, which a job otherwise installs as it starts. A job still installs whatever its runner lacks, so an image built before a version was raised makes a job slower, not wrong.
+
+The workflow runs weekly, and when what the image holds changes on `main`. Each build starts from RunsOn's newest image, which brings a newer runner agent, and GitHub stops sending jobs to an agent over 30 days old. So an image nobody has rebuilt for a month stops the jobs that start from it. The workflow keeps the newest three images and deletes the rest.
+
+Its job takes the `ci-image` role through GitHub's OIDC, so GitHub holds no AWS key. Only a job in the `ci-image` environment can take the role, and only `main`'s runs enter that. The role can launch the build's one kind of VM, and can change or delete only what a build made, which `ci-image.tf` tells by a tag.
+
+To build an image by hand, with Packer installed and `AWS_PROFILE` naming a profile for the account:
+
+```sh
+packer init tools/ci/linux-image
+packer build -var "commit=$(git rev-parse origin/main)" tools/ci/linux-image
+```
+
+The build's VM fetches that commit from GitHub, so it has to be pushed.
 
 ## Planning and applying
 

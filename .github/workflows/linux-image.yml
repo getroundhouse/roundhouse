@@ -1,0 +1,74 @@
+# Builds the image CI's RunsOn runners start from, with what tools/ci/warm-linux-image.sh installs, so a job doesn't
+# install it as it starts. infra/README.md says how the runners use the image, and how to build one by hand.
+name: Linux image
+
+on:
+  # RunsOn's image, which this one is built on, brings a newer runner agent, and GitHub stops sending jobs to one over
+  # 30 days old.
+  schedule:
+    # Off the hour, when GitHub's scheduled runs crowd.
+    - cron: "17 9 * * 1"
+  push:
+    branches: [main]
+    # What the image holds, and what builds it. ci.yml's package list isn't here, since most changes to that file
+    # aren't to the list: a job installs a new package itself until the next build.
+    paths:
+      - rust-toolchain.toml
+      - .github/actions/zig/action.yml
+      - .github/install-linux-packages.sh
+      - .github/workflows/linux-image.yml
+      - tools/ci/warm-linux-image.sh
+      - tools/ci/linux-image/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One build at a time, each to its end, so no build's VM is left running.
+concurrency:
+  group: linux-image
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-2
+  # renovate: datasource=github-releases depName=hashicorp/packer
+  PACKER_VERSION: 1.16.3
+  # renovate: datasource=github-releases depName=hashicorp/packer-plugin-amazon
+  PACKER_AMAZON_VERSION: 1.8.4
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Only main's runs enter it, and only a job in it can take the role below, as infra/ci-image.tf says.
+    environment: ci-image
+    permissions:
+      contents: read
+      # For the OIDC token the role trusts.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::752393545121:role/ci-image
+          aws-region: ${{ env.AWS_REGION }}
+      # The checksum comes from the same site as the download, so it catches a broken one rather than a forged one.
+      - name: Install Packer
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://releases.hashicorp.com/packer/$PACKER_VERSION/packer_${PACKER_VERSION}_linux_amd64.zip"
+          curl -fsSL "https://releases.hashicorp.com/packer/$PACKER_VERSION/packer_${PACKER_VERSION}_SHA256SUMS" |
+            grep "packer_${PACKER_VERSION}_linux_amd64.zip" | sha256sum -c -
+          mkdir bin && unzip -q "packer_${PACKER_VERSION}_linux_amd64.zip" packer -d bin
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: packer plugins install github.com/hashicorp/amazon "$PACKER_AMAZON_VERSION"
+      - run: packer build -color=false -var "commit=$GITHUB_SHA" tools/ci/linux-image
+      # RunsOn starts a runner from the newest, and the two before it are there to go back to.
+      - name: Delete all but the newest three images
+        run: |
+          aws ec2 describe-images --owners self --filters Name=tag:purpose,Values=ci-image --output text \
+            --query 'sort_by(Images, &CreationDate)[:-3].[ImageId, BlockDeviceMappings[0].Ebs.SnapshotId]' |
+            while read -r image snapshot; do
+              aws ec2 deregister-image --image-id "$image"
+              aws ec2 delete-snapshot --snapshot-id "$snapshot"
+            done
