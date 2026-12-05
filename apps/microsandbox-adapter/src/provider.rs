@@ -17,7 +17,11 @@ use crate::guest;
 use crate::naming::{HUB_LABEL, Names};
 use crate::sandbox::{forwarded_port, free_udp_port, run, run_given, run_worker, running, status};
 
-const DEFAULT_SIZE: Size = Size { cpus: 4, memory_mib: 4096 };
+/// What a sandbox is given when the hub names no size, which it never does yet, as the owner chose on #3217. CPUs are
+/// generous, since sandboxes share the host's cores and building this repository with 16 took under 5 minutes. Memory
+/// is tight, since a sandbox holds about twice what it's given of the host's, as #3216 found. That build used at most
+/// 11 GiB with 16 CPUs, so whether 10 is enough for a clean one isn't known yet.
+const DEFAULT_SIZE: Size = Size { cpus: 16, memory_mib: 10 * 1024 };
 
 /// The most space a sandbox's files can take on the hub's machine, rather than space each sandbox is given. A
 /// sandbox's disk takes space there only as it fills, and gives no space back until the sandbox is destroyed. About
