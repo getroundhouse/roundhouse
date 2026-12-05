@@ -32,11 +32,12 @@ fn start_worker(dir: &Path, ticket: &WorkerTicket) -> Child {
         .unwrap()
 }
 
+type AdmittedWorker =
+    (client_endpoint::Connection, client_endpoint::SendStream, client_endpoint::RecvStream, String, Admission);
+
 /// Admitted as instance `i` whatever it says, passing over a connection that ends before it says it, as the hub does.
 /// A worker that gives up on a slow handshake closes a connection the hub may already have accepted.
-async fn admit(
-    hub: &HubEndpoint,
-) -> (client_endpoint::Connection, client_endpoint::SendStream, client_endpoint::RecvStream, String, Admission) {
+async fn admit(hub: &HubEndpoint) -> AdmittedWorker {
     loop {
         let Ok(connection) = hub.accept().await.unwrap().await else { continue };
         let Ok((mut send, mut recv)) = connection.accept_bi().await else { continue };
@@ -168,21 +169,9 @@ fn a_worker_started_detached_returns_at_once_and_dials_from_its_port() {
             secret: TicketSecret::from("the-secret".to_string()),
         });
         for ticket_on_stdin in [false, true] {
-            let worker_dir = tempfile::tempdir_in(dir.path()).unwrap();
-            let port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-            let ticket_arg = if ticket_on_stdin { "-" } else { ticket.as_str() };
-            let mut launcher = detached_worker(worker_dir.path(), port, ticket_arg);
-            let mut stdin = launcher.stdin.take();
-            if let Some(pipe) = &mut stdin {
-                pipe.write_all(ticket.line_for_stdin().as_bytes()).await.unwrap();
-            }
-
-            let started = tokio::time::timeout(TIMEOUT, launcher.wait_with_output())
-                .await
-                .expect("the launcher should exit while its ticket pipe is still open")
-                .unwrap();
-            assert!(started.status.success(), "{started:?}");
-            let (_connection, mut send, mut recv, _, _) = tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
+            let (worker_dir, port, admitted, stdin) =
+                start_detached_on_a_free_port(&hub, dir.path(), &ticket, ticket_on_stdin).await;
+            let (_connection, mut send, mut recv, _, _) = admitted;
             drop(stdin);
             // On every address, as the worker binds it, since Windows lets one address take a port bound on every
             // address, and then has that one's datagrams.
@@ -196,6 +185,81 @@ fn a_worker_started_detached_returns_at_once_and_dials_from_its_port() {
             assert!(log.contains("\"event\":\"hub.dialing\""), "{log}");
         }
     });
+}
+
+/// Once it's detached, its stderr goes nowhere, so its log is the one place it can say why it stopped.
+#[test]
+fn a_detached_worker_that_cant_bind_its_port_says_why_in_its_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        let hub =
+            HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
+        let ticket = WorkerTicket::from(&Ticket {
+            hub: hub.address().await,
+            secret: TicketSecret::from("the-secret".to_string()),
+        });
+        let taken = std::net::UdpSocket::bind(("0.0.0.0", 0)).unwrap();
+
+        let started = start_detached(&hub, dir.path(), taken.local_addr().unwrap().port(), &ticket, false).await;
+
+        assert!(started.is_none(), "it dialed from another port");
+    });
+}
+
+/// Admitted, with the pipe it may have been given its ticket on still open. A port picked as free can be taken before
+/// the worker binds it, as by another test picking one, so then it's started again on another.
+async fn start_detached_on_a_free_port(
+    hub: &HubEndpoint,
+    dir: &Path,
+    ticket: &WorkerTicket,
+    ticket_on_stdin: bool,
+) -> (tempfile::TempDir, u16, AdmittedWorker, Option<tokio::process::ChildStdin>) {
+    for _ in 0..PORTS_TRIED {
+        let worker_dir = tempfile::tempdir_in(dir).unwrap();
+        // As the worker binds it.
+        let port = std::net::UdpSocket::bind(("0.0.0.0", 0)).unwrap().local_addr().unwrap().port();
+        if let Some((admitted, stdin)) = start_detached(hub, worker_dir.path(), port, ticket, ticket_on_stdin).await {
+            return (worker_dir, port, admitted, stdin);
+        }
+    }
+    panic!("something took each of {PORTS_TRIED} free ports before the worker bound it");
+}
+
+/// Something taking one free port just as the worker binds it is rare, and taking several in a row is a fault.
+const PORTS_TRIED: usize = 3;
+
+/// `None` if the worker couldn't bind `port`.
+async fn start_detached(
+    hub: &HubEndpoint,
+    worker_dir: &Path,
+    port: u16,
+    ticket: &WorkerTicket,
+    ticket_on_stdin: bool,
+) -> Option<(AdmittedWorker, Option<tokio::process::ChildStdin>)> {
+    let ticket_arg = if ticket_on_stdin { "-" } else { ticket.as_str() };
+    let mut launcher = detached_worker(worker_dir, port, ticket_arg);
+    let mut stdin = launcher.stdin.take();
+    if let Some(pipe) = &mut stdin {
+        pipe.write_all(ticket.line_for_stdin().as_bytes()).await.unwrap();
+    }
+    let started = tokio::time::timeout(TIMEOUT, launcher.wait_with_output())
+        .await
+        .expect("the launcher should exit while its ticket pipe is still open")
+        .unwrap();
+    assert!(started.status.success(), "{started:?}");
+    let log = worker_dir.join("worker.log");
+    let read = || std::fs::read_to_string(&log).unwrap_or_default();
+    let failed = || read().contains("\"event\":\"worker.failed\"");
+    tokio::select! {
+        admitted = admit(hub) => Some((admitted, stdin)),
+        failed = waiting::task::up_to(TIMEOUT, failed) => {
+            let log = read();
+            assert!(failed, "the worker didn't dial its hub: {log}");
+            assert!(log.contains("binding the endpoint"), "the worker failed otherwise: {log}");
+            None
+        }
+    }
 }
 
 fn detached_worker(dir: &Path, port: u16, ticket_arg: &str) -> tokio::process::Child {

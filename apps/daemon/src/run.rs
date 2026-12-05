@@ -204,6 +204,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     if matches!(args.role, Role::Worker { .. } | Role::Preflight { .. }) && !detaches {
         forget_hub_variables(config.also_forgotten);
     }
+    let logs_to_its_file = matches!(args.role, Role::Worker { log: Some(_), .. });
     // Only a hub says something by how it exits.
     let ran = match args.role {
         Role::Hub { on_demand, service } => return hub_role::run(hub_start(on_demand, service), config),
@@ -234,6 +235,12 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
             },
         ),
     };
+    // Its stderr may go nowhere, as a detached one's does, so it says why it stopped where it says the rest.
+    if let Err(e) = &ran
+        && logs_to_its_file
+    {
+        tracing::error!(name: "worker.failed", error = format!("{e:#}"), "The worker stopped on an error");
+    }
     ran.map(|()| ExitCode::SUCCESS)
 }
 
