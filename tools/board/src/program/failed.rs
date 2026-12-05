@@ -12,7 +12,7 @@ pub(super) enum Failed {
     #[error("the board is refused")]
     Refused { file: PathBuf, refusals: Vec<Refusal> },
     #[error(transparent)]
-    Render(#[from] RenderError),
+    Render(RenderError),
     #[error("couldn't write {}", .out.display())]
     Write {
         out: PathBuf,

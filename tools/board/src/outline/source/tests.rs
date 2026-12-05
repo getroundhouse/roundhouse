@@ -23,7 +23,7 @@ fn a_board_of_calls_arrays_paths_and_literals_passes_and_names_its_function() {
     let source = board_with(
         r##"    board("Search").of([
         section("Now").of([
-            stack().width(Length::Sidebar).gap(Space::Small).of([
+            stack().width(Length::Fill).gap(Space::Small).of([
                 text("2 of 14").typeset(Type::Detail).ink(Color::text_faint()),
                 frame("search", look::chip(ChipKind::Issue, ChipSize::Regular, "#1021").state(IssueState::Open)),
             ]),

@@ -1,4 +1,7 @@
+use std::path::PathBuf;
+
 use crate::id::Id;
+use crate::refusal::Refusal;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RenderError {
@@ -15,6 +18,17 @@ pub enum RenderError {
          parts in more columns or rows, so it's less wide or tall, or draw part of it with `--only`"
     )]
     TooBig { width: f32, height: f32 },
+    #[error(
+        "{} is Git LFS's pointer to the screen's image, not the image, since this checkout hasn't fetched it. Install \
+         git-lfs, then run `git lfs install` and `git lfs pull`",
+        .file.display()
+    )]
+    NotFetched { file: PathBuf },
+    #[error("couldn't read the screen's image {}: {why}", .file.display())]
+    Unreadable { file: PathBuf, why: String },
+    /// What's refused of the board only once its screens' images are read, such as a cut that runs past its screen.
+    #[error("the board is refused")]
+    Refused(Vec<Refusal>),
     #[error("the board changed between two frames, such as by moving, so its picture wouldn't be the same each time")]
     Unsettled,
 }

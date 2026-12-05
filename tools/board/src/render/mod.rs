@@ -4,6 +4,7 @@ mod drawing;
 mod error;
 mod icons;
 mod laid;
+mod screens;
 mod text_system;
 
 pub use drawing::{Rendered, inspect, render, render_in_pieces};

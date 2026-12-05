@@ -1,6 +1,7 @@
 //! A board written in Rust, as an outline: each line is one of the board's parts, a function named for what it is, and
 //! what a part holds is the array in `.of([…])`, so the file's indentation is the board's tree. A real component is
-//! `look`'s own builder in `frame(…)` or `holder(…)`, and anything else is a draft.
+//! `look`'s own builder in `frame(…)` or `holder(…)`, a screen as it is now is the gallery's picture of it in
+//! `screen(…)`, and anything else is a draft.
 
 mod assemble;
 mod checked;
@@ -19,6 +20,6 @@ pub use drafts::{PartSize, Shape, across, grid, icon, mark, panel, shape, stack,
 pub use frame::{frame, holder};
 pub use part::Part;
 pub use parts::{
-    Board, board, cost, decided, note, option, part, picture, question, rail, recommend, reuse, says, section,
+    Board, board, cost, decided, note, option, part, question, rail, recommend, reuse, says, screen, section,
 };
 pub use source::Code;

@@ -43,7 +43,7 @@ fn label(walked: &Walked<'_>) -> String {
         Element::Node(node) => match node {
             Node::Says(says) => ("says".into(), Some(&says.words)),
             Node::Group(group) => ("part".into(), Some(&group.title)),
-            Node::Picture(picture) => ("picture".into(), Some(&picture.named)),
+            Node::Screen(screen) => ("screen".into(), Some(&screen.name)),
             Node::Box(boxed) => (boxed.kind.name().into(), None),
             Node::Text(text) => ("text".into(), Some(&text.words)),
             Node::Icon(icon) => (format!("icon {:?}", icon.name), None),
@@ -229,7 +229,7 @@ fn cut(one: (Point<Pixels>, Point<Pixels>), two: (Point<Pixels>, Point<Pixels>))
     x > left + px(TOUCHING) && x < right - px(TOUCHING) && y > top + px(TOUCHING) && y < bottom - px(TOUCHING)
 }
 
-fn points(value: Pixels) -> String {
+pub(super) fn points(value: Pixels) -> String {
     let value = (f32::from(value) * 10.).round() / 10.;
     if value.fract() == 0. { format!("{value:.0}") } else { format!("{value:.1}") }
 }
