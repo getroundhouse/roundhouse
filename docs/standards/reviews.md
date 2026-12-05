@@ -138,7 +138,7 @@ Whether every doc is still true after the change. It looks for:
 - A rule in the spec that the code doesn't keep, detail or a technical guarantee written into the spec, and *Not built* and *Unconfirmed* marks that are wrong. A choice an agent made is marked, in a test's link with `unconfirmed`, and in the principles or the standards with *Unconfirmed*. A new rule in the spec has no mark, and its PR has `needs/owner`.
 - What `docs/standards/documentation.md` keeps out of docs, such as a date, "yet" or an issue number.
 - A new word, or a new sense of one, missing from `docs/reference/terms.md`.
-- Text that breaks `docs/standards/writing.md`, in a doc, a comment or the PR's description: a thing described where it has a name, an everyday word standing in for a technical one, an opening that starts from the code rather than from what happens, or more than the reader will act on. It quotes the passage and gives the rewrite, or says what to cut.
+- Text that breaks `docs/standards/writing.md`, in a doc, a comment or the PR's description: a thing described where it has a name, an everyday word standing in for a technical one, an opening that starts from the code rather than from what happens, a sentence shortened until the reader has to work out what a phrase refers to, or more than the reader will act on. It reads a changed doc before the PR's description, so that it meets each passage as its reader will. It quotes the passage and gives the rewrite, or says which point to take out.
 
 ### Stack
 
