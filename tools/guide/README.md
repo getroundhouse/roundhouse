@@ -21,7 +21,7 @@ The guide is for someone using Roundhouse. What the product does and why is in `
 
 ## How a page is written
 
-- **Everything a page says the app does is a rule in `docs/spec/` that isn't marked *Not built*.** Check a claim there before adding it, and change the page in the PR that changes the rule it rests on. A rule's *Unconfirmed* mark doesn't matter here, since it's about who approved the rule, not whether it's built. What the spec doesn't cover comes from the README and the code: what installing needs, repository settings, the command line, and where data is kept.
+- **Everything a page says the app does is a rule in `docs/spec/` that isn't marked *Not built*, or a test that names one.** Check a claim there before adding it, and change the page in the PR that changes what it rests on. A rule's *Unconfirmed* mark doesn't matter here, since it's about who approved the rule, not whether it's built. What the spec doesn't cover comes from the README and the code: what installing needs, repository settings, the command line, and where data is kept.
 - **What isn't built is said in one place, the roadmap.** No other page mentions it, but where someone would look for it, such as a difference on Windows.
 - **It's written to the person using the app,** as "you", in the words the app shows, which `docs/reference/terms.md` lists: a chat, not a session, and a project where the app says one. Keys are written as the README writes them, such as `Cmd-N`.
 - **A page starts with its title and one paragraph saying what it's for,** which the site sets apart, and which a search engine shows.

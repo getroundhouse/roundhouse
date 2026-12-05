@@ -84,7 +84,7 @@ Something that could go wrong has no kind, since "watched" has no end. In our co
 
 **Needs: at most one,** when someone other than an agent has to move it next. Agents leave these alone until that happens.
 
-- **`needs/owner`:** only the owner can move it, because it needs their decision, their account or device, or their judgment by hand. A PR that changes an owner doc, or a file that enforces a standard, gets it too, and waits for the owner's approval.
+- **`needs/owner`:** only the owner can move it, because it needs their decision, their account or device, or their judgment by hand. A PR that changes an owner doc or a file that enforces a standard, or holds a choice for the owner to confirm, gets it too, and waits for the owner's approval.
 - **`needs/upstream`:** it waits on a project this repo doesn't own, such as a change of ours to offer gpui-kit or Zed, or a release of an agent's CLI. The issue says where it stands there, such as the link to the pull request it was offered in.
 
 **Platform: each it happens on, when that's not all of them.** `platform/macos`, `platform/windows`, `platform/linux` and `platform/ios`. An area says which code an issue is in and a platform which system it shows on, so a bug in the iPhone app is `area/mobile` and `platform/ios`, and a bug in `client-core` seen only on Windows is `area/client-core` and `platform/windows`. A platform gets its label once something of ours runs there.
