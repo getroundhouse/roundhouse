@@ -7,24 +7,44 @@ use super::part::{Part, What};
 use super::parts::Board;
 use crate::id::Id;
 use crate::model::{
-    self, About, Arranged, Choice, Group, Node, Note, Picture, Question, Rail, Recommend, Said, Section, check, purpose,
+    self, About, Arranged, Choice, Group, Node, Note, Question, Rail, Recommend, Said, Screen, Section, check, purpose,
 };
 use crate::refusal::{Place, Problem, Refusal};
+use crate::screens::Screens;
 
 const IN_A_BOARD: &[&str] =
     &["says", "section", "question", "note", "decided", "rail", "stack", "across", "grid", "panel"];
 const IN_AN_ARRANGEMENT: &[&str] =
     &["section", "question", "note", "decided", "rail", "stack", "across", "grid", "panel"];
 const CONTENT: &[&str] = &[
-    "says", "part", "picture", "stack", "across", "grid", "panel", "text", "icon", "shape", "mark", "frame", "holder",
+    "says", "part", "screen", "stack", "across", "grid", "panel", "text", "icon", "shape", "mark", "frame", "holder",
     "words", "note",
 ];
 const IN_A_QUESTION: &[&str] = &["says", "option", "recommend", "what the options are judged against"];
 const IN_AN_OPTION: &[&str] = &["cost", "what shows it"];
 
 impl Board {
-    /// The board it says, or every refusal of it, both of how it's written and of the board it says.
-    pub(crate) fn built(self) -> Result<model::Board, Vec<Refusal>> {
+    /// The board it says, or every refusal of it, both of how it's written and of the board it says, whose screens
+    /// are each one of `screens`.
+    pub(crate) fn built(self, screens: &Screens) -> Result<model::Board, Vec<Refusal>> {
+        let at = self.at;
+        let (board, mut assembly) = self.assembled();
+        for (about, problem) in check(&board, &screens.names()) {
+            let at = match about {
+                About::Element(id) => assembly.places.get(&id).copied().unwrap_or(at),
+                About::Written(at) => at,
+            };
+            assembly.refused.push(Refusal { at, problem });
+        }
+        if assembly.refused.is_empty() { Ok(board) } else { Err(assembly.refused) }
+    }
+
+    /// The board it says, whatever is refused of it, which is nothing for a board that passed the check.
+    pub(crate) fn passed(self) -> model::Board {
+        self.assembled().0
+    }
+
+    fn assembled(self) -> (model::Board, Assembly) {
         let mut assembly = Assembly { refused: self.refused, places: HashMap::new() };
         let mut says: Option<Said> = None;
         let mut parts = Vec::new();
@@ -34,15 +54,7 @@ impl Board {
                 (what, at) => parts.extend(assembly.part(what, at, "board", IN_A_BOARD)),
             }
         }
-        let board = model::Board { title: self.title, status: self.status, says, parts };
-        for (about, problem) in check(&board) {
-            let at = match about {
-                About::Element(id) => assembly.places.get(&id).copied().unwrap_or(self.at),
-                About::Written(at) => at,
-            };
-            assembly.refused.push(Refusal { at, problem });
-        }
-        if assembly.refused.is_empty() { Ok(board) } else { Err(assembly.refused) }
+        (model::Board { title: self.title, status: self.status, says, parts }, assembly)
     }
 }
 
@@ -126,7 +138,7 @@ impl Assembly {
                 let (says, content) = purpose(self.content(children, "part"));
                 Node::Group(Group { id, title, says, content, sizing })
             }
-            What::Picture { id, picture } => Node::Picture(Picture { id, ..picture? }),
+            What::Screen { id, name, cut } => Node::Screen(Screen { id, name, cut, written: at }),
             What::Box { mut boxed, children } => {
                 boxed.children = self.content(children, name);
                 Node::Box(boxed)
@@ -184,7 +196,7 @@ impl Assembly {
                 }
                 other @ (What::Says(_)
                 | What::Group { .. }
-                | What::Picture { .. }
+                | What::Screen { .. }
                 | What::Box { .. }
                 | What::Text(_)
                 | What::Icon(_)

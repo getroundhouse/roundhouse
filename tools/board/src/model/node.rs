@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use gpui_kit::assets::IconName;
 use look::{Color, Corner, IconSize, Signal, Space, Strength, Type, Work};
 
@@ -7,6 +5,7 @@ use super::board::{Note, Said};
 use super::component::Component;
 use super::layout::{Align, Edge, Justify, Sizing};
 use crate::id::Id;
+use crate::refusal::Place;
 
 /// What's in a section, an option or a box: a real component, or a draft of what isn't built. A draft's ID is
 /// `None` unless it's given one, since only what a note is pinned to needs one.
@@ -16,8 +15,8 @@ pub(crate) enum Node {
     Says(Said),
     /// A part of a section, under its own heading.
     Group(Group),
-    /// A picture of how it is now, such as the gallery's, at its true size.
-    Picture(Picture),
+    /// How it is now: the gallery's approved picture of one of the app's screens, at its true size.
+    Screen(Screen),
     Box(Boxed),
     Text(Text),
     Icon(Icon),
@@ -34,7 +33,7 @@ impl Node {
     pub(crate) fn id(&self) -> Option<&Id> {
         match self {
             Node::Group(group) => group.id.as_ref(),
-            Node::Picture(picture) => picture.id.as_ref(),
+            Node::Screen(screen) => screen.id.as_ref(),
             Node::Box(boxed) => boxed.id.as_ref(),
             Node::Text(text) => text.id.as_ref(),
             Node::Icon(icon) => icon.id.as_ref(),
@@ -52,7 +51,7 @@ impl Node {
             Node::Box(boxed) => &boxed.children,
             Node::Group(group) => &group.content,
             Node::Component(component) => &component.children,
-            Node::Picture(_)
+            Node::Screen(_)
             | Node::Says(_)
             | Node::Text(_)
             | Node::Icon(_)
@@ -87,14 +86,23 @@ pub(crate) struct Group {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Picture {
+pub(crate) struct Screen {
     pub id: Option<Id>,
-    /// Where it is, as the board names it, which its caption says.
-    pub named: String,
-    pub path: PathBuf,
-    /// In pixels, at two to a point.
-    pub width: u32,
-    pub height: u32,
+    /// As the gallery names it, such as `request-failed`, or `phone/chat` for the iPhone's.
+    pub name: String,
+    /// The part of it that's shown, or `None` for all of it.
+    pub cut: Option<Cut>,
+    /// Where it was written, which a refusal of its name or its cut says.
+    pub written: Place,
+}
+
+/// A box in whole points of a screen, from its top left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Cut {
+    pub x: u16,
+    pub y: u16,
+    pub width: u16,
+    pub height: u16,
 }
 
 /// A draft's box, which holds others.

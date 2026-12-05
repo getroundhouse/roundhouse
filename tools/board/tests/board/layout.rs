@@ -4,13 +4,18 @@
 use board::outline::Checked;
 use board::outline::source::{Source, check};
 use board::prelude::*;
-use board::{Id, RenderError, Rendered};
+use board::{Id, RenderError, Rendered, Screens};
 use image::RgbaImage;
 
 use crate::laid_out::laid_out;
 
+/// A board that shows none of the gallery's screens, checked.
+fn checked(made: fn() -> Board) -> Checked {
+    Checked::new(made, &Screens::in_folder("no screens")).unwrap()
+}
+
 fn rendered(made: fn() -> Board, only: Option<&str>) -> Result<Rendered, RenderError> {
-    board::render(Checked::new(made).unwrap(), only.map(|id| Id::new(id).unwrap()).as_ref())
+    board::render(&checked(made), only.map(|id| Id::new(id).unwrap()).as_ref())
 }
 
 fn drawn(made: fn() -> Board, only: Option<&str>) -> RgbaImage {
@@ -18,7 +23,7 @@ fn drawn(made: fn() -> Board, only: Option<&str>) -> RgbaImage {
 }
 
 fn inspected(made: fn() -> Board, only: Option<&str>) -> String {
-    board::inspect(Checked::new(made).unwrap(), only.map(|id| Id::new(id).unwrap()).as_ref()).unwrap()
+    board::inspect(&checked(made), only.map(|id| Id::new(id).unwrap()).as_ref()).unwrap()
 }
 
 #[test]
@@ -114,21 +119,6 @@ fn inspect_gives_each_elements_box_and_what_looks_wrong() {
     assert!(alone.contains("stack #between") && !alone.contains("#tall"), "{alone}");
 }
 
-/// The gallery's sheet of chips, which is 1,124 pixels wide. A board names a picture from its own folder, which a test's
-/// file isn't found by, since Cargo runs a test in its package's folder, so this one is named from the root.
-fn a_picture() -> Board {
-    let sheet = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/spec/screens/chip-kinds.png");
-    board("T").of([section("S").of([picture(sheet).id("pic")]), note("pic", "On it.")])
-}
-
-#[test]
-fn a_picture_is_as_wide_as_itself_so_its_note_lands_on_it() {
-    let said = inspected(a_picture, Some("pic"));
-
-    let line = said.lines().find(|line| line.contains("picture #pic")).unwrap();
-    assert!(line.contains("  32, 182, 562 × "), "half its 1,124 pixels across: {said}");
-}
-
 fn wider_than_a_piece() -> Board {
     let wide = stack().width(9000).height(40).fill(Color::raised());
     let last = stack().width(40).height(40).fill(Color::done());
@@ -151,7 +141,7 @@ fn a_board_wider_than_a_piece_is_drawn_in_pieces_and_joined() {
 fn a_board_drawn_in_small_pieces_is_the_board_drawn_whole() {
     let whole = drawn(laid_out, None);
 
-    let in_pieces = board::render_in_pieces(Checked::new(laid_out).unwrap(), None, 150.).unwrap().image;
+    let in_pieces = board::render_in_pieces(&checked(laid_out), None, 150.).unwrap().image;
 
     assert_eq!(in_pieces.dimensions(), whole.dimensions());
     assert!(in_pieces == whole, "the pieces don't join into the board drawn whole");

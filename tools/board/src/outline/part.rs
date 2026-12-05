@@ -1,7 +1,7 @@
 use std::panic::Location;
 
 use crate::id::Id;
-use crate::model::{Arrange, At, Boxed, Component, Decided, Icon, Mark, Picture, Said, Shape, Sizing, Text, TextStyle};
+use crate::model::{Arrange, At, Boxed, Component, Cut, Decided, Icon, Mark, Said, Shape, Sizing, Text, TextStyle};
 use crate::refusal::{Place, Problem, Refusal};
 
 /// One part of a board, any of them, so the parts a part holds can be written as one array, `.of([…])`. Where it was
@@ -29,10 +29,11 @@ pub(super) enum What {
         children: Vec<Part>,
         sizing: Sizing,
     },
-    /// `None` once it's refused, such as for a file that isn't there.
-    Picture {
+    /// One of the gallery's screens, by its name.
+    Screen {
         id: Option<Id>,
-        picture: Option<Picture>,
+        name: String,
+        cut: Option<Cut>,
     },
     Question {
         id: Option<Id>,
@@ -86,7 +87,7 @@ impl What {
             What::Says(_) => "says",
             What::Section { .. } => "section",
             What::Group { .. } => "part",
-            What::Picture { .. } => "picture",
+            What::Screen { .. } => "screen",
             What::Question { .. } => "question",
             What::Choice { .. } => "option",
             What::Cost(_) => "cost",
@@ -127,7 +128,7 @@ impl What {
     #[expect(clippy::wildcard_enum_match_arm, reason = "only those an ID is optional for take `.id(…)`")]
     pub(super) fn id_slot(&mut self) -> Option<&mut Option<Id>> {
         match self {
-            What::Section { id, .. } | What::Group { id, .. } | What::Note { id, .. } | What::Picture { id, .. } => {
+            What::Section { id, .. } | What::Group { id, .. } | What::Note { id, .. } | What::Screen { id, .. } => {
                 Some(id)
             }
             What::Box { boxed, .. } => Some(&mut boxed.id),
@@ -193,7 +194,7 @@ impl Part {
         match &mut self.what {
             What::Section { id, .. }
             | What::Group { id, .. }
-            | What::Picture { id, .. }
+            | What::Screen { id, .. }
             | What::Question { id, .. }
             | What::Choice { id, .. } => with(id),
             What::Recommend { option, .. } => with(option),

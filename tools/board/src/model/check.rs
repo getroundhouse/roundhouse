@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use super::board::{Board, Question};
+use super::node::Node;
 use super::walk::{Element, elements};
 use crate::id::Id;
 use crate::nearest::nearest;
@@ -15,8 +16,8 @@ pub(crate) enum About {
 }
 
 /// What's wrong with a board, each with what it's about: two elements with one ID, a note pinned to nothing, a second
-/// rail, or a question whose options don't add up.
-pub(crate) fn check(board: &Board) -> Vec<(About, Problem)> {
+/// rail, a question whose options don't add up, or a screen that's none of `screens`, the gallery's by name.
+pub(crate) fn check(board: &Board, screens: &[String]) -> Vec<(About, Problem)> {
     let all = elements(board);
     let ids: Vec<&Id> = all.iter().filter_map(|walked| walked.element.id()).collect();
     let mut seen = HashSet::new();
@@ -47,6 +48,11 @@ pub(crate) fn check(board: &Board) -> Vec<(About, Problem)> {
                 if rails > 1 {
                     problems.push((About::Written(rail.written), Problem::TwoRails));
                 }
+            }
+            Element::Node(Node::Screen(screen)) if !screens.contains(&screen.name) => {
+                let nearest = nearest(&screen.name, screens.iter().map(String::as_str));
+                let problem = Problem::NoSuchScreen { name: screen.name.clone(), nearest };
+                problems.push((About::Written(screen.written), problem));
             }
             Element::Section(_) | Element::Choice(_) | Element::Note(_) | Element::Arranged(_) | Element::Node(_) => {}
         }

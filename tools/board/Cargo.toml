@@ -25,5 +25,8 @@ thiserror.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 gpui-pre-apple.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

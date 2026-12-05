@@ -14,7 +14,9 @@ fn the_chips_sheet_written_as_a_board_matches_the_gallerys_pixel_for_pixel() {
     let approved = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/screens/chip-kinds.png");
     let sheet = Id::new("chip-kinds").unwrap();
 
-    let drawn = board::render(Checked::new(chip_kinds).unwrap(), Some(&sheet)).unwrap().image;
+    let board = Checked::new(chip_kinds, &board::Screens::in_folder(super::SCREENS)).unwrap();
+
+    let drawn = board::render(&board, Some(&sheet)).unwrap().image;
 
     let verdict = spec_screens::compare_file(&approved, &drawn);
     assert!(
