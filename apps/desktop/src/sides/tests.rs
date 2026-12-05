@@ -165,6 +165,7 @@ fn insets(start: f32, end: f32) -> Insets {
     Insets { start: px(start), end: px(end) }
 }
 
+#[spec_link::spec("window/windows-buttons.md", "nothing-in-the-strip-runs-under-the-window-s-buttons")]
 #[test]
 fn the_header_ends_before_as_much_of_windows_buttons_as_the_sidebar_of_changes_leaves_uncovered() {
     // None of it, part of it, and then more than the three buttons.
@@ -188,6 +189,7 @@ fn with_the_sidebar_hidden_the_header_starts_after_the_button_that_shows_it() {
     assert_eq!(on_linux.of(AtTheTop::Header), insets(64., 0.), "as on Windows, with no window buttons there");
 }
 
+#[spec_link::spec("window/windows-buttons.md", "nothing-in-the-strip-runs-under-the-window-s-buttons")]
 #[test]
 fn under_an_error_the_header_and_the_sidebars_top_are_below_the_buttons_and_the_error_clears_them() {
     let under = on_windows((0., 50.), true);
@@ -198,6 +200,7 @@ fn under_an_error_the_header_and_the_sidebars_top_are_below_the_buttons_and_the_
 }
 
 /// Its bar is laid out at the sidebar's whole width, so it isn't laid out again on every frame of a slide.
+#[spec_link::spec("window/windows-buttons.md", "nothing-in-the-strip-runs-under-the-window-s-buttons")]
 #[test]
 fn the_top_of_the_sidebar_of_changes_ends_before_all_of_windows_buttons_however_much_of_it_shows() {
     for shown in [50., 300., 432.] {

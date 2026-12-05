@@ -10,6 +10,11 @@ use protocol::model::{WorkspaceId, WorkspaceStatus};
 use crate::support::{FakeHub, TIMEOUT, Ui, project_row, sidebar_row, two_projects_world, with_a_chat};
 
 /// Each test app has its own memory, so the second has only what the first saved.
+#[spec_link::spec("window/opening.md", "the-window-opens-on-the-workspace-that-was-selected-when-the-app-quit")]
+#[spec_link::spec(
+    "window/opening.md",
+    "for-each-hub-the-app-remembers-which-workspace-was-last-selected-as-it-remembers-where-the-window-was"
+)]
 #[gpui_kit::test]
 fn the_window_opens_on_the_workspace_it_was_left_on_in_a_project_still_collapsed(
     first: &mut TestAppContext,
@@ -24,17 +29,44 @@ fn the_window_opens_on_the_workspace_it_was_left_on_in_a_project_still_collapsed
         ui.wait("the workspace", |ui| ui.view().selected() == Some(workspace));
     }
     ui.click(project_row(&project));
+    ui.click("home");
+    ui.wait("Home", |ui| ui.has("home-page"));
+    ui.cx.update(|cx| cx.dispatch_action(&desktop::OpenSettings));
+    ui.wait("Settings", |ui| ui.has("settings-back"));
     ui.quit();
 
     let mut ui = Ui::open_on(again, &fake);
 
     ui.wait("the workspace's chat", |ui| ui.transcript().is_some());
     assert_eq!(ui.view().selected(), Some(&lower));
+    assert!(!ui.has("home-page") && !ui.has("settings-back"), "the workspace, rather than Home or Settings");
     assert!(!ui.has(sidebar_row(&lower)) && ui.has(sidebar_row(&third)), "its project is still collapsed");
     assert!(!ui.cx.update(|cx| cx.is_action_available(&desktop::GoBack)), "it's where the window starts");
 }
 
+/// Settings opened over Home is in `the_window_opens_on_the_workspace_it_was_left_on_in_a_project_still_collapsed`.
+#[spec_link::spec("window/opening.md", "the-window-opens-on-the-workspace-that-was-selected-when-the-app-quit")]
+#[gpui_kit::test]
+fn a_window_left_on_home_opens_on_the_workspace_under_it(first: &mut TestAppContext, again: &mut TestAppContext) {
+    let (world, _, [upper, lower, _, _]) = two_projects_world();
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(first, &fake);
+    ui.wait("the top of the sidebar", |ui| ui.view().selected() == Some(&upper));
+    ui.click(sidebar_row(&lower));
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&lower));
+    ui.click("home");
+    ui.wait("Home", |ui| ui.has("home-page"));
+    ui.quit();
+
+    let mut ui = Ui::open_on(again, &fake);
+
+    ui.wait("the workspace's chat", |ui| ui.transcript().is_some());
+    assert_eq!(ui.view().selected(), Some(&lower));
+    assert!(!ui.has("home-page"), "the workspace, rather than Home");
+}
+
 /// That's the top of what the sidebar shows, not of a collapsed project above it.
+#[spec_link::spec("window/opening.md", "the-window-opens-on-the-workspace-that-was-selected-when-the-app-quit")]
 #[gpui_kit::test]
 fn a_window_left_on_a_workspace_archived_since_opens_on_the_first_of_its_project_or_else_the_top_of_the_sidebar(
     one_left: &mut TestAppContext,

@@ -110,6 +110,10 @@ mod tests {
         HubKey::from("hub-one")
     }
 
+    #[spec_link::spec(
+        "window/opening.md",
+        "for-each-hub-the-app-remembers-which-workspace-was-last-selected-as-it-remembers-where-the-window-was"
+    )]
     #[test]
     fn each_hub_keeps_its_last_workspace_once_the_app_opens_again() {
         let (dir, paired) = (tempfile::tempdir().unwrap(), paired_hub());

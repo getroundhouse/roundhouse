@@ -93,6 +93,11 @@ impl Driver {
             }
             Step::WaitOutTyping => self.cx.advance_clock(client_core::add_project::SEARCH_PAUSE),
             Step::OnAPairedHub => self.on_a_paired_hub(),
+            Step::OnWindows => {
+                self.cx.update(|cx| desktop::app::the_title_bar_is(desktop::app::TitleBar::Windows, cx));
+                self.frame();
+            }
+            Step::AnotherWindowInFront => self.another_window_in_front(),
             Step::Press(keys) => self.press(keys),
             Step::Hover { on, shows } => self.hover(*on, shows),
             Step::Dictate { with, said, shows } => self.dictate(with, said, shows),
@@ -128,6 +133,13 @@ impl Driver {
             Step::SelectInTerminal { from, to } => self.select_in_terminal(*from, *to),
             Step::OpenSetupLog => self.open_setup_log(),
         }
+    }
+
+    fn another_window_in_front(&mut self) {
+        use gpui_kit::AppContext as _;
+        let other = self.cx.open_window(gpui_kit::size(px(200.), px(100.)), |_, cx| cx.new(|_| Elsewhere)).unwrap();
+        self.cx.update_window(other.into(), |_, window, _| window.activate_window()).unwrap();
+        self.frame();
     }
 
     fn open_settings(&mut self) {
@@ -360,4 +372,13 @@ fn attached(view: &AppView, dialog: bool, cx: &App) -> usize {
 
 pub(super) fn selected_pane(view: &AppView) -> Option<Entity<WorkspacePane>> {
     view.selected().and_then(|id| view.panes.get(id).cloned())
+}
+
+/// Another app's window, for one that has come in front of the app's.
+struct Elsewhere;
+
+impl gpui_kit::Render for Elsewhere {
+    fn render(&mut self, _: &mut gpui_kit::Window, _: &mut gpui_kit::Context<Self>) -> impl gpui_kit::IntoElement {
+        gpui_kit::div()
+    }
 }

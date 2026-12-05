@@ -48,6 +48,10 @@ const STRETCHED: (Rect, Rect) =
     (Rect { left: 654, top: 394, right: 3415, bottom: 1695 }, Rect { left: 654, top: 0, right: 3415, bottom: 2097 });
 const STRETCHED_FRAME: Frame = (11, 5, 11, 6);
 
+#[spec_link::spec(
+    "window/opening.md",
+    "a-window-snapped-to-an-edge-or-a-corner-or-stretched-to-the-display-s-full-height-opens-in-the-same-place-and-at-the-same-size"
+)]
 #[test]
 fn a_window_stretched_to_its_displays_height_is_where_it_is_rather_than_where_it_goes_back_to() {
     let (placed_at, now) = STRETCHED;
@@ -60,6 +64,10 @@ fn a_window_stretched_to_its_displays_height_is_where_it_is_rather_than_where_it
     assert_eq!((pixels.origin.x.0, pixels.origin.y.0, pixels.size.width.0, pixels.size.height.0), (665, 5, 2739, 2086));
 }
 
+#[spec_link::spec(
+    "window/opening.md",
+    "a-window-closed-while-it-was-minimized-opens-as-it-was-before-it-was-minimized"
+)]
 #[test]
 fn a_minimized_window_has_no_bounds_however_it_goes_back() {
     let usual = gpui_bounds(rect(100, 100, 1320, 860), STRETCHED_FRAME, 1.);
@@ -69,6 +77,7 @@ fn a_minimized_window_has_no_bounds_however_it_goes_back() {
     }
 }
 
+#[spec_link::spec("window/opening.md", "the-window-opens-where-it-was-left", unconfirmed)]
 #[test]
 fn a_window_windows_has_destroyed_has_no_bounds_rather_than_those_gpui_makes_up() {
     // What GPUI gives as Windows fails to read the window's placement, measured as the app quit.
@@ -77,6 +86,7 @@ fn a_window_windows_has_destroyed_has_no_bounds_rather_than_those_gpui_makes_up(
     assert_eq!(bounds(WindowBounds::Windowed(made_up), Shown::Gone, 1.5), None);
 }
 
+#[spec_link::spec("window/opening.md", "the-window-opens-where-it-was-left")]
 #[test]
 fn a_window_maximized_or_in_full_screen_keeps_gpuis_bounds() {
     let (placed_at, now) = STRETCHED;
@@ -88,6 +98,11 @@ fn a_window_maximized_or_in_full_screen_keeps_gpuis_bounds() {
     }
 }
 
+#[spec_link::spec(
+    "window/opening.md",
+    "a-window-snapped-to-an-edge-or-a-corner-or-stretched-to-the-display-s-full-height-opens-in-the-same-place-and-at-the-same-size",
+    unconfirmed
+)]
 #[test]
 fn a_window_at_its_placements_size_keeps_gpuis_bounds_even_where_its_rect_isnt_its_placements() {
     // As a window would be, if a placement's terms weren't what `in_placement_terms` takes them to be.
@@ -100,6 +115,11 @@ fn a_window_at_its_placements_size_keeps_gpuis_bounds_even_where_its_rect_isnt_i
     assert_eq!(bounds(gpui, Shown::Otherwise, 1.25), Some(gpui));
 }
 
+#[spec_link::spec(
+    "window/opening.md",
+    "a-window-snapped-to-an-edge-or-a-corner-or-stretched-to-the-display-s-full-height-opens-in-the-same-place-and-at-the-same-size",
+    unconfirmed
+)]
 #[test]
 fn a_placement_leaves_out_a_taskbar_along_the_top_or_left_of_the_windows_display() {
     let main = rect(0, 0, 2560, 1440);

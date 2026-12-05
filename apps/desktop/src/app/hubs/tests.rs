@@ -141,3 +141,64 @@ fn background_hub_changes_notify_the_selected_hubs_view(cx: &mut TestAppContext)
 
     assert_eq!(notified.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+/// Each hub's view stays while the window does, with what it showed. A hub first chosen since the app opened shows the
+/// one remembered for it, as `a_hub_first_chosen_since_the_app_opened_shows_the_workspace_remembered_for_it` says.
+#[spec_link::spec(
+    "sidebar.md",
+    "the-hub-switcher-sits-above-home-create-and-search-in-the-same-top-block",
+    unconfirmed
+)]
+#[spec_link::spec(
+    "sidebar.md",
+    "the-hub-switcher-sits-above-home-create-and-search-in-the-same-top-block",
+    unconfirmed
+)]
+#[spec_link::spec(
+    "sidebar.md",
+    "the-hub-switcher-sits-above-home-create-and-search-in-the-same-top-block",
+    unconfirmed
+)]
+#[gpui_kit::test]
+fn choosing_a_hub_again_shows_the_workspace_last_selected_on_it(cx: &mut TestAppContext) {
+    let (_dir, window, host) = host(cx);
+    let local = cx.read(|cx| host.read(cx).active());
+    local.update(cx, |view, _| view.selection.choose("here".into()));
+    let other = pick(Some(remote("other")), window, &host, cx);
+    other.update(cx, |view, _| view.selection.choose("there".into()));
+
+    let back = pick(None, window, &host, cx);
+    let selected = |view: &Entity<AppView>, cx: &mut TestAppContext| cx.read(|cx| view.read(cx).selected().cloned());
+
+    assert_eq!(selected(&back, cx), Some("here".into()));
+    let other_again = pick(Some(remote("other")), window, &host, cx);
+    assert_eq!(selected(&other_again, cx), Some("there".into()));
+}
+
+/// One chosen again while the window stays open shows what its view still holds, as
+/// `choosing_a_hub_again_shows_the_workspace_last_selected_on_it` says.
+#[spec_link::spec(
+    "window/opening.md",
+    "for-each-hub-the-app-remembers-which-workspace-was-last-selected-as-it-remembers-where-the-window-was"
+)]
+#[gpui_kit::test]
+fn a_hub_first_chosen_since_the_app_opened_shows_the_workspace_remembered_for_it(cx: &mut TestAppContext) {
+    let (_dir, window, host) = host(cx);
+    let other = remote("other");
+    cx.update(|cx| {
+        let data_dir = host.read(cx).active().read(cx).hub.paths.data_dir.clone();
+        crate::preferences::load(crate::window_place::Opens::WhereItWasLeft, &data_dir, cx);
+        crate::preferences::left_on(Some(&other.hub_key), &"there".into(), cx);
+    });
+    let mut held = client_core::records::HubRecords::default();
+    let workspaces = vec![protocol::fixtures::workspace("first"), protocol::fixtures::workspace("there")];
+    held.apply_list(protocol::model::Records { workspaces, ..protocol::model::Records::default() });
+
+    let view = pick(Some(other), window, &host, cx);
+    view.update(cx, |view, cx| {
+        view.records = held.snapshot();
+        view.select_a_fall_back(cx);
+    });
+
+    assert_eq!(cx.read(|cx| view.read(cx).selected().cloned()), Some("there".into()));
+}

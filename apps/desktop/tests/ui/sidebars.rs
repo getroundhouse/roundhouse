@@ -119,6 +119,7 @@ fn the_button_beside_the_windows_buttons_hides_the_sidebar_and_shows_it_again(cx
 
 /// Each edge is dragged in the strip along the top too, where a press that nothing takes moves the window, which the
 /// test window panics at.
+#[spec_link::spec("window.md", "a-press-on-something-in-the-strip-goes-to-that-thing-and-doesn-t-move-the-window")]
 #[gpui_kit::test]
 fn a_sidebar_is_as_wide_as_its_edge_was_dragged_to_in_every_workspace_and_in_settings(cx: &mut TestAppContext) {
     let (_hub, mut ui, other) = with_two_workspaces(cx);
