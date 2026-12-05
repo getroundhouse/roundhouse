@@ -249,19 +249,19 @@ gpui-pre-apple = { version = "=0.3.15", features = ["font-kit"] }
 gpui_ios = { package = "gpui-pre-ios", version = "=0.3.15", features = ["runtime_shaders"] }
 # The version GPUI is on, since it hands back screenshots as this crate's images.
 image = { version = "0.25.10", default-features = false }
-http = "1.5.0"
+http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.0", features = ["http1", "server"] }
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "native-tokio", "ring", "tls12"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
-jiff = "1.0.3"
+jiff = "1.1.0"
 libc = "0.2.191"
 log = "0.4.35"
 mach2 = "0.6.0"
 # Pinned to the commit that builds Ghostty 1.0.1, which isn't on crates.io yet. Its build script needs Zig 0.17 on
 # the PATH.
 libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "483ea3d5247b214060da58ef6037a95f30ae89fb" }
-microsandbox = { version = "0.8.3", default-features = false, features = ["local", "net"] }
+microsandbox = { version = "0.8.4", default-features = false, features = ["local", "net"] }
 rustybuzz = "0.20.1"
 usvg = { version = "0.49.0", default-features = false, features = ["text"] }
 # 1.0.0 panics on some texts, as wooorm/markdown-rs#275 says, so each call into it, directly or through the kit's
