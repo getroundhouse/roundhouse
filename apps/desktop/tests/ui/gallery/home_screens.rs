@@ -14,7 +14,7 @@ const HOME: Frame = Frame::Exactly(Part::Region(Region::Home), &[]);
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "home-unread",
-        spec: "home.md",
+        spec: "home.md, unconfirmed",
         world: Some(|| with_lines(unread_titled())),
         frame: HOME,
         steps: &[Step::Select(FOCUS), Step::Click("home")],
@@ -34,7 +34,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "home-search",
-        spec: "home.md",
+        spec: "home.md, unconfirmed",
         world: Some(|| with_lines(titled())),
         frame: HOME,
         // The search has the keys while Home shows.

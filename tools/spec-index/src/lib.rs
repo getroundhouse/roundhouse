@@ -29,5 +29,5 @@ pub use index::{
 };
 pub use link::Link;
 pub use pictures::{FoundPicture, LinkedPicture, linked_pictures};
-pub use screen_spec::{Named, ScreenSpec};
+pub use screen_spec::ScreenSpec;
 pub use slug::slug;

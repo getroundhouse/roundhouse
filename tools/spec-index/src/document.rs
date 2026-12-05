@@ -79,6 +79,8 @@ impl Reader<'_> {
 
     fn screen(&self, image: &Image, caption: Option<String>) -> Screen {
         let name = Path::new(&image.url).file_stem().map_or_else(|| image.url.clone(), |s| s.to_string_lossy().into());
+        // A caption says so only in a file not yet rewritten. In any other, the screen's gallery does, which
+        // `Index::link_pictures` reads.
         let confirmation = match &caption {
             None => Confirmation::NoCaption,
             Some(caption) if caption.contains(UNCONFIRMED) => Confirmation::Unconfirmed,

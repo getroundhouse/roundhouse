@@ -5,7 +5,7 @@ A tool Roundhouse has no drawing for, such as an MCP server's, or one an agent a
 - **On its line:** the tool's name in plain words, then the MCP server it's from, then the most telling thing the agent sent it. A call to `create_issue` says "Create issue". When the agent described the call, the description comes first.
 - **Opened:** what the agent sent, as JSON, then what came back. This is the only place a call shows JSON.
 
-  **Tools with no drawing made for them: one from an MCP server opened, one that failed, and a built-in one.** *Unconfirmed.*
+  **Tools with no drawing made for them: one from an MCP server opened, one that failed, and a built-in one.**
 
   ![Other tools, one opened to its input and output](../../screens/tool-any.png)
 

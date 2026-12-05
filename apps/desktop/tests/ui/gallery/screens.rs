@@ -260,7 +260,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "home",
-        spec: "home.md",
+        spec: "home.md, unconfirmed",
         world: Some(|| with_lines(titled())),
         frame: Frame::Exactly(Part::Region(Region::Home), &[]),
         steps: &[Step::Select(FOCUS), Step::Click("home")],

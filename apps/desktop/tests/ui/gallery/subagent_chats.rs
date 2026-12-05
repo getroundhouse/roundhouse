@@ -20,7 +20,7 @@ use spec_screens::subagent_chats::subagents;
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "tool-subagent",
-        spec: "chats/subagents.md",
+        spec: "chats/subagents.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Running, subagents(true))),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Find checks for a stop signal"), Step::Open("Review the change")],
@@ -48,7 +48,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "subagent-tab",
-        spec: "chats/subagents.md",
+        spec: "chats/subagents.md, unconfirmed",
         world: Some(|| chat_world(SessionStatus::Idle, subagents(false))),
         frame: TABS_AND_CHAT,
         steps: &[
