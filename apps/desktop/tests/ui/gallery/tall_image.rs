@@ -1,0 +1,132 @@
+//! An image taller than one of the GPU's textures holds, which only the real renderer refuses, so what's drawn of it
+//! is checked here, where the gallery draws with it.
+
+#![cfg(test)]
+
+use std::io::Cursor;
+use std::sync::Arc;
+
+use gpui_kit::{PlatformTextSystem, px};
+use image::{GenericImageView as _, Rgba, RgbaImage};
+use protocol::model::WorktreeFiles;
+
+use super::frame::FILE;
+use super::screens::FOCUS;
+use super::steps::{Screen, Step};
+use super::worlds::diff;
+use super::{capture, worktree};
+use client_core::fake_hub::World;
+
+const BOARD: &str = ".context/gallery/board.png";
+
+/// Taller than the 16,384 pixels a Mac's GPU holds in one texture, and wider than one of the tiles it's drawn from.
+const SIZE: (u32, u32) = (1090, 16_800);
+const CARD: u32 = 600;
+/// A colour nothing else in the window has, so the mark is found wherever the image is drawn.
+const MARK: Rgba<u8> = Rgba([0x2f, 0xc4, 0xb2, 0xff]);
+/// The mark's top left, in the last card.
+const MARK_AT: (u32, u32) = (900, SIZE.1 - 160);
+
+const PANE: Rgba<u8> = Rgba([0x15, 0x13, 0x12, 0xff]);
+const RAISED: Rgba<u8> = Rgba([0x1a, 0x17, 0x15, 0xff]);
+const EDGE: Rgba<u8> = Rgba([0x2a, 0x26, 0x24, 0xff]);
+const TEXT: Rgba<u8> = Rgba([0x8a, 0x84, 0x7f, 0xff]);
+const FAINT: Rgba<u8> = Rgba([0x4a, 0x45, 0x41, 0xff]);
+const STRIPES: [Rgba<u8>; 4] = [
+    Rgba([0x3f, 0xb9, 0x50, 0xff]),
+    Rgba([0xd8, 0x9a, 0x3a, 0xff]),
+    Rgba([0xd0, 0x4a, 0x4a, 0xff]),
+    Rgba([0x4a, 0x8f, 0xd0, 0xff]),
+];
+
+/// The pane's colour but for each of `spans`, which is its left, its width and its colour.
+fn row(spans: &[(u32, u32, Rgba<u8>)]) -> Vec<u8> {
+    let mut row = PANE.0.repeat(SIZE.0 as usize);
+    for (left, width, colour) in spans {
+        for pixel in row.as_chunks_mut::<4>().0.iter_mut().skip(*left as usize).take(*width as usize) {
+            *pixel = colour.0;
+        }
+    }
+    row
+}
+
+/// A card's row `y`, with a stripe of the card's colour down its left, a heading and eight lines.
+fn card_row(card: u32, y: u32, last: bool) -> Vec<u8> {
+    let (left, across) = (40, SIZE.0 - 80);
+    if !(40..CARD - 40).contains(&y) {
+        return row(&[]);
+    }
+    if y == 40 || y == CARD - 41 {
+        return row(&[(left, across, EDGE)]);
+    }
+    let stripe = STRIPES[card as usize % STRIPES.len()];
+    let mut spans =
+        vec![(left, 1, EDGE), (left + 1, 6, stripe), (left + 7, across - 8, RAISED), (left + across - 1, 1, EDGE)];
+    if (80..92).contains(&y) {
+        spans.push((80, 240 + 30 * (card % 5), TEXT));
+    }
+    if let Some(line) = (0..8).find(|line| (140 + 44 * line..148 + 44 * line).contains(&y)) {
+        spans.push((80, 420 + 60 * ((card + line) % 7), FAINT));
+    }
+    if last && (MARK_AT.1 % CARD..MARK_AT.1 % CARD + 40).contains(&y) {
+        spans.push((MARK_AT.0, 120, MARK));
+    }
+    row(&spans)
+}
+
+/// Cards down a board, with [`MARK`] in the last. Made a row at a time, since a pixel at a time takes seconds.
+fn board() -> RgbaImage {
+    let cards = SIZE.1 / CARD;
+    let rows = (0..cards).flat_map(|card| (0..CARD).map(move |y| card_row(card, y, card + 1 == cards)));
+    RgbaImage::from_raw(SIZE.0, SIZE.1, rows.flatten().collect()).unwrap()
+}
+
+fn tall_image() -> World {
+    let mut world = diff();
+    let mut png = Cursor::new(Vec::new());
+    board().write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let paths = vec![BOARD.to_string(), worktree::PICTURE.to_string()];
+    let listed = WorktreeFiles { paths, folders: Vec::new(), truncated: false };
+    world.worktree_folders.insert(".context/gallery".to_string(), listed);
+    world.worktree_files.insert(BOARD.to_string(), worktree::png(png.into_inner()));
+    world
+}
+
+pub(crate) const SCREENS: &[Screen] = &[Screen {
+    name: "image-zoomed",
+    spec: "files.md",
+    world: Some(tall_image),
+    frame: FILE,
+    // At its own pixels, and then as far down as it goes, which is far past where one texture would end.
+    steps: &[
+        Step::Select(FOCUS),
+        Step::AllFiles,
+        Step::Click("all-folder-.context"),
+        Step::WaitFor("all-folder-.context/gallery"),
+        Step::Click("all-folder-.context/gallery"),
+        Step::ViewFile(BOARD),
+        Step::Press("secondary-0"),
+        Step::WheelDown(image_view::VIEW_ID, px(100_000.)),
+        Step::MoveAway,
+    ],
+}];
+
+/// At its own pixels each is on one of the screen's, so what's drawn is the image's pixels exactly, across the edges
+/// of the tiles it's drawn from, which meet 416 pixels above its foot and 66 from its right.
+#[test]
+fn an_image_taller_than_a_texture_is_drawn_to_its_foot_pixel_for_pixel() {
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let board = board();
+
+    let (picture, problems) = capture::take(&SCREENS[0], &text_system);
+
+    assert_eq!(problems, Vec::<String>::new());
+    let drawn = picture.image;
+    let marks = drawn.enumerate_pixels().find(|(_, _, pixel)| **pixel == MARK);
+    let (x, y, _) = marks.expect("the mark at the image's foot is drawn");
+    let (left, rows) = (x - MARK_AT.0, 1000);
+    let foot = board.view(0, SIZE.1 - rows, SIZE.0, rows).to_image();
+    let drawn_foot = drawn.view(left, y + (SIZE.1 - MARK_AT.1) - rows, SIZE.0, rows).to_image();
+    let differs = drawn_foot.enumerate_pixels().zip(foot.pixels()).find(|((_, _, drawn), was)| drawn != was);
+    assert_eq!(differs, None, "the first pixel of the image's last {rows} rows that isn't drawn as it is");
+}

@@ -1,0 +1,13 @@
+//! One picture and one view of it for every place that shows an image, so an image of any size draws wherever it's
+//! shown, and zooms and moves the same way wherever it's opened. A host decides only where the view goes, and what
+//! its bar says beside the zoom.
+#![warn(clippy::wildcard_enum_match_arm)]
+
+mod keys;
+mod picture;
+mod view;
+mod zoom;
+
+pub use keys::{ZoomIn, ZoomOut, ZoomToActualSize, ZoomToFit, bind_keys};
+pub use picture::{Placed, Tiled, edged, fitted, fitted_over, on_checkerboard, swap_red_and_blue};
+pub use view::{IMAGE_ID, ImageView, VIEW_ID};

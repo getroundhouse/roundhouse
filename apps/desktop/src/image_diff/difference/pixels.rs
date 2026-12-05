@@ -1,6 +1,7 @@
 use crate::file_image::FileImage;
-use gpui_kit::{Hsla, RenderImage};
-use image::{Frame, Rgba, RgbaImage};
+use gpui_kit::Hsla;
+use image::{Rgba, RgbaImage};
+use image_view::Tiled;
 use std::cell::RefCell;
 use std::sync::Arc;
 
@@ -17,8 +18,7 @@ const DARKEST: f32 = 16.;
 const TINT: f32 = 0.6;
 
 pub(crate) struct Difference {
-    /// In GPUI's order of channels.
-    pub(crate) picture: Arc<RenderImage>,
+    pub(crate) picture: Tiled,
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) changed: u64,
@@ -43,13 +43,9 @@ impl Difference {
         let (before, after) = (before.pixels()?, after.pixels()?);
         let changes = Changes::between(&before, &after);
         let sizes = [before.dimensions(), after.dimensions()];
-        let mut picture = changes.picture(&before, &after, colour);
-        // GPUI draws what it's given as blue, green, red and alpha.
-        for pixel in picture.as_chunks_mut::<4>().0 {
-            pixel.swap(0, 2);
-        }
+        let picture = changes.picture(&before, &after, colour);
         Some(Difference {
-            picture: Arc::new(RenderImage::new(vec![Frame::new(picture)])),
+            picture: Tiled::cut(picture.into()),
             width: changes.width,
             height: changes.height,
             changed: changes.count(),

@@ -89,6 +89,7 @@ crates/
   client-ui/       What every app draws of workspaces and chats but the transcript, such as their marks, in GPUI
   terminal-state/  The worker's copy of each terminal, on Ghostty's terminal core
   terminal-view/   A terminal, in GPUI
+  image-view/      An image of any size, fitted or zoomed and moved, in GPUI
   look/            The design system: colours, type, sizes, components and icons
   dictation/       Speech to text on the device
   dictation-ui/    Dictation in a text field, in GPUI
