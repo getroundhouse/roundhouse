@@ -87,14 +87,12 @@ fn where_the_window_is_as_the_app_quits_is_saved(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_window_that_changed_without_saying_and_is_then_closed_is_saved_as_it_was(cx: &mut TestAppContext) {
     let fake = hub();
-    let ui = Ui::open_on(cx, &fake);
+    let mut ui = Ui::open_on(cx, &fake);
     ui.cx.simulate_window_resize(ui.handle, size(px(1500.), px(900.)));
     // With nothing said, as when a window has finished leaving full screen.
     ui.cx.update_window(ui.handle, |_, window, _| window.resize(FILLING)).unwrap();
 
-    gpui_kit::VisualTestContext::from_window(ui.handle, ui.cx).simulate_close();
-    ui.cx.update_window(ui.handle, |_, window, _| window.remove_window()).unwrap();
-    ui.cx.update(gpui_kit::App::shutdown);
+    ui.close_to_quit();
 
     assert_eq!(saved(&fake).unwrap()["width"], 1728.0);
 }

@@ -220,14 +220,8 @@ fn quitting_waits_for_what_the_app_saves_on_this_device(
     let (_fake, mut ui, _) = open_with_a_repo(closing);
     let released = hold_a_save(&mut ui);
 
-    assert!(VisualTestContext::from_window(ui.handle, ui.cx).simulate_close(), "with nothing to lose, it closes");
-    // As the system closes it once it says it may.
-    ui.handle.update(ui.cx, |_, window, _| window.remove_window()).unwrap();
+    ui.close_to_quit();
 
-    waiting::thread::until(crate::support::TIMEOUT, "quitting", || {
-        ui.cx.run_until_parked();
-        ui.quits() == 1
-    });
     assert!(released.load(Ordering::SeqCst), "it quit as its window closed before the save was done");
 }
 

@@ -3,7 +3,7 @@
 #![cfg(test)]
 
 use desktop::app::Quitting;
-use gpui_kit::{App, Global};
+use gpui_kit::{App, Global, VisualTestContext};
 
 use super::Ui;
 use crate::menus::{QUIT, choose};
@@ -24,6 +24,20 @@ impl Ui<'_> {
 }
 
 impl Ui<'_> {
+    /// As a person closes the window, and the system then does once the app says it may, so it quits once what it
+    /// saves is saved, as it does then.
+    pub(crate) fn close_to_quit(&mut self) {
+        assert!(
+            VisualTestContext::from_window(self.handle, self.cx).simulate_close(),
+            "with nothing to lose, it closes"
+        );
+        self.handle.update(self.cx, |_, window, _| window.remove_window()).unwrap();
+        waiting::thread::until(super::TIMEOUT, "quitting", || {
+            self.cx.run_until_parked();
+            self.quits() == 1
+        });
+    }
+
     /// From the menu, as a person quits, so quitting waits for what's on its way. Then the app goes, as a test's app
     /// does only once it's told to.
     pub(crate) fn quit(&mut self) {
