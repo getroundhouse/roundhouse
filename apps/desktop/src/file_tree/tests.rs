@@ -20,6 +20,10 @@ fn file(index: usize, depth: usize) -> Row {
     Row::File { index, depth }
 }
 
+#[spec_link::spec(
+    "diff/changes.md",
+    "the-files-show-as-a-list-of-paths-or-in-folders-and-a-button-at-the-right-end-of-the-tabs-switches-between-them"
+)]
 #[test]
 fn folders_come_first_and_a_folder_that_holds_only_a_folder_shares_its_row() {
     let rows = Tree::new(PATHS).rows(|_| true);
@@ -42,6 +46,10 @@ fn folders_come_first_and_a_folder_that_holds_only_a_folder_shares_its_row() {
     );
 }
 
+#[spec_link::spec(
+    "diff/changes.md",
+    "the-files-show-as-a-list-of-paths-or-in-folders-and-a-button-at-the-right-end-of-the-tabs-switches-between-them"
+)]
 #[test]
 fn a_closed_folder_hides_what_it_holds() {
     let closed = HashSet::from(["apps/desktop/src".to_string()]);
@@ -103,6 +111,10 @@ fn a_folder_read_when_it_s_opened_keeps_its_own_row() {
     );
 }
 
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "a-bar-along-the-top-of-the-file-tab-names-the-file-with-its-folders-before-its-name-and-says-what-a-renamed-file-was-called"
+)]
 #[test]
 fn a_path_splits_into_its_folders_and_its_name() {
     assert_eq!(split("apps/desktop/src/app.rs"), ("apps/desktop/src/", "app.rs"));

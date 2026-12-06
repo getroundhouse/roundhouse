@@ -133,6 +133,10 @@ fn summarized_row(file: &ChangedFile) -> ChangedRow {
 mod tests {
     use super::*;
 
+    #[spec_link::spec(
+        "diff/changes.md",
+        "changes-lists-every-file-the-workspace-changes-with-how-many-lines-each-adds-and-removes"
+    )]
     #[test]
     fn a_summarized_file_lists_with_the_status_a_patch_would_give_it() {
         let file = |status| ChangedFile {

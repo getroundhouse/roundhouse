@@ -28,6 +28,10 @@ index 0000000..814f4a4
 +kept
 ";
 
+#[spec_link::spec(
+    "diff/changes.md",
+    "changes-lists-every-file-the-workspace-changes-with-how-many-lines-each-adds-and-removes"
+)]
 #[gpui_kit::test]
 fn each_file_at_a_path_listed_twice_shows_its_own_diff(cx: &mut TestAppContext) {
     let listed = |status, lines: (u64, u64), version: Option<&str>| ChangedFile {

@@ -127,6 +127,10 @@ async fn a_summary_against_a_base_ref_that_s_gone_is_against_head() {
 }
 
 /// Only Linux lets a name have a byte that isn't UTF-8.
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "a-file-whose-name-isn-t-valid-utf-8-says-its-changes-can-t-be-shown-in-place-of-its-diff"
+)]
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_file_whose_name_isn_t_utf_8_is_read_by_its_bytes_and_marked() {

@@ -1,6 +1,6 @@
 # Files
 
-All files, the sidebar on the right's list of every file in a workspace's worktree, and a file opened from it in the workspace's file tab. The tabs that switch the sidebar between the changes and All files are in `diff.md`.
+All files, the sidebar on the right's list of every file in a workspace's worktree, and a file opened from it in the workspace's file tab. The tabs that switch the sidebar between the changes and All files are in `diff/changes.md`.
 
 | File | Covers |
 |---|---|
@@ -24,7 +24,7 @@ All files, the sidebar on the right's list of every file in a workspace's worktr
 
 ## A file opened from All files
 
-- **Clicking a file shows it as it is in the worktree, in the workspace's file tab,** in place of whatever the tab showed. Clicking a file in Changes shows its diff there in place of the file. So one tab holds either, and browsing leaves no trail of tabs, as reviewing doesn't. Its row is marked while it shows, and its path is above its lines, on the bar a diff has, as `diff.md` says. *Unconfirmed:* the row marked, and the path above.
+- **Clicking a file shows it as it is in the worktree, in the workspace's file tab,** in place of whatever the tab showed. Clicking a file in Changes shows its diff there in place of the file. So one tab holds either, and browsing leaves no trail of tabs, as reviewing doesn't. Its row is marked while it shows, and its path is above its lines, on the bar a diff has, as `diff/file-tab.md` says. *Unconfirmed:* the row marked, and the path above.
 
   **A file opened from All files.** *Unconfirmed.*
 
@@ -48,7 +48,7 @@ All files, the sidebar on the right's list of every file in a workspace's worktr
 
   ![An image opened from All files](screens/image-opened.png)
 
-- **An SVG drawing shows as its picture, as an image does, at the size it says it is, as sharp as the screen allows.** A diagram or an icon an agent drew is then seen as it's drawn. Beside what it is, it has the switch a Markdown file has, which shows its source instead, as the owner asked. The two share the choice, and so does a drawing's diff, as the owner decided and `diff.md` says. A file is a drawing by its name, ending `.svg`, as a Markdown file is. It goes by the name because the worker sends it as the text it is. One that can't be drawn, or has no size, shows only as its lines. It's made safe before it's drawn, as one a reply points to is, so it shows no other file it names. *Unconfirmed:* going by its name, and the lines of one that can't be drawn.
+- **An SVG drawing shows as its picture, as an image does, at the size it says it is, as sharp as the screen allows.** A diagram or an icon an agent drew is then seen as it's drawn. Beside what it is, it has the switch a Markdown file has, which shows its source instead, as the owner asked. The two share the choice, and so does a drawing's diff, as the owner decided and `diff/images.md` says. A file is a drawing by its name, ending `.svg`, as a Markdown file is. It goes by the name because the worker sends it as the text it is. One that can't be drawn, or has no size, shows only as its lines. It's made safe before it's drawn, as one a reply points to is, so it shows no other file it names. *Unconfirmed:* going by its name, and the lines of one that can't be drawn.
 
   **An SVG drawing opened from All files.** *Unconfirmed.*
 

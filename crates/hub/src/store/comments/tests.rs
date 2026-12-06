@@ -30,6 +30,10 @@ fn being_written(store: &Store) -> Option<CommentDraft> {
 
 /// It does so in the same commit, so one that stops between saving and clearing doesn't bring it back to be saved
 /// twice.
+#[spec_link::spec(
+    "diff/comments.md",
+    "a-comment-being-written-is-kept-until-it-s-saved-or-cancelled-while-another-file-shows-and-after-the-app-quits"
+)]
 #[test]
 fn saving_a_comment_takes_the_one_being_written_with_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -91,6 +95,10 @@ fn saving_a_change_to_a_comment_takes_the_one_being_written_with_it_if_it_says_w
 }
 
 /// Saving it would fail with the comment gone.
+#[spec_link::spec(
+    "diff/comments.md",
+    "a-comment-being-written-is-kept-until-it-s-saved-or-cancelled-while-another-file-shows-and-after-the-app-quits"
+)]
 #[test]
 fn deleting_the_comment_being_changed_leaves_what_was_typed_as_a_new_one() {
     let dir = tempfile::tempdir().unwrap();

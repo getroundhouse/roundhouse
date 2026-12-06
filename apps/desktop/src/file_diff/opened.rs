@@ -45,6 +45,10 @@ impl Opened {
 mod tests {
     use super::*;
 
+    #[spec_link::spec(
+        "diff/file-tab.md",
+        "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+    )]
     #[test]
     fn what_touches_what_was_opened_joins_it() {
         let commit = CommitId::from("c1");
@@ -59,6 +63,10 @@ mod tests {
         assert_eq!(opened.within(Some(&commit), 15..35), vec![15..35]);
     }
 
+    #[spec_link::spec(
+        "diff/file-tab.md",
+        "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+    )]
     #[test]
     fn lines_opened_on_another_commit_are_forgotten() {
         let (first, second) = (CommitId::from("c1"), CommitId::from("c2"));

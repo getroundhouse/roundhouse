@@ -39,6 +39,10 @@ fn note(side: DiffSide, line: u32, id: &str) -> Note {
     Note { side, line, row: Row::Comment(CommentId::from(id)) }
 }
 
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "a-file-s-changes-show-with-three-lines-either-side-and-the-lines-between-fold-into-a-row-that-says-how-many-there-are"
+)]
 #[test]
 fn the_lines_git_left_out_fold_above_and_below_the_change() {
     let file = changing_line_30();
@@ -57,6 +61,7 @@ fn the_lines_git_left_out_fold_above_and_below_the_change() {
     assert_eq!((top.top, top.end, end.top, end.end), (true, false, false, true));
 }
 
+#[spec_link::spec("diff/file-tab.md", "every-fold-opens-however-big-the-file-is")]
 #[test]
 fn without_the_file_as_it_was_the_lines_above_fold_shut_and_those_below_arent_known() {
     let file = changing_line_30();
@@ -70,6 +75,10 @@ fn without_the_file_as_it_was_the_lines_above_fold_shut_and_those_below_arent_kn
     );
 }
 
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+)]
 #[test]
 fn what_was_opened_shows_between_what_stays_folded() {
     let file = changing_line_30();
@@ -83,6 +92,7 @@ fn what_was_opened_shows_between_what_stays_folded() {
     assert_eq!(rows[rows.len() - 3..], ["Same 34 34", "Same 35 35", "fold 36..41"]);
 }
 
+#[spec_link::spec("diff/comments.md", "a-line-with-a-comment-always-shows-rather-than-folding-away")]
 #[test]
 fn a_line_with_a_comment_shows_even_where_it_would_fold() {
     let file = changing_line_30();
@@ -98,6 +108,7 @@ fn a_line_with_a_comment_shows_even_where_it_would_fold() {
     assert_eq!(rows.last().map(String::as_str), Some("comment gone"), "its line isn't there now");
 }
 
+#[spec_link::spec("diff/views.md", "the-switch-shows-the-diff-in-one-column-side-by-side-or-as-the-whole-file")]
 #[test]
 fn side_by_side_each_removed_line_is_beside_the_one_that_took_its_place() {
     let file = parse("--- a/f\n+++ b/f\n@@ -1,4 +1,3 @@\n a\n-b\n-c\n+B\n d\n").unwrap().remove(0);
@@ -108,6 +119,7 @@ fn side_by_side_each_removed_line_is_beside_the_one_that_took_its_place() {
     assert_eq!(briefly(&rows), ["same 1 1", "pair 2 2", "pair 3 -", "same 4 3"]);
 }
 
+#[spec_link::spec("diff/views.md", "the-switch-shows-the-diff-in-one-column-side-by-side-or-as-the-whole-file")]
 #[test]
 fn the_whole_file_folds_nothing() {
     let file = changing_line_30();
@@ -119,6 +131,10 @@ fn the_whole_file_folds_nothing() {
     assert_eq!(rows.len(), 41, "every line, and the one removed");
 }
 
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+)]
 #[test]
 fn a_row_laid_out_again_is_found_by_its_line_when_its_gone() {
     let file = changing_line_30();
@@ -133,6 +149,8 @@ fn a_row_laid_out_again_is_found_by_its_line_when_its_gone() {
     assert_eq!(briefly(&now[at..=at]), ["Same 34 34"], "the fold at the end opened into its first line");
 }
 
+#[spec_link::spec("diff/comments.md", "a-line-with-a-comment-always-shows-rather-than-folding-away")]
+#[spec_link::spec("diff/file-tab.md", "every-fold-opens-however-big-the-file-is")]
 #[test]
 fn lines_not_read_stay_folded_and_are_missing_until_they_are() {
     let file = changing_line_30();

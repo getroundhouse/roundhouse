@@ -88,6 +88,10 @@ fn a_draft_with_nothing_chosen_or_typed_is_kept_as_none() {
     assert!(!store.set_decision_draft(&id(), None).unwrap().changed, "it's the same as none");
 }
 
+#[spec_link::spec(
+    "diff/comments.md",
+    "a-comment-being-written-is-kept-until-it-s-saved-or-cancelled-while-another-file-shows-and-after-the-app-quits"
+)]
 #[test]
 fn a_comment_being_written_is_kept_on_its_workspace_until_none_clears_it() {
     let dir = tempfile::tempdir().unwrap();

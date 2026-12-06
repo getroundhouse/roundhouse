@@ -258,7 +258,7 @@ fn column(side: &Side, covers: (u32, u32)) -> Div {
     v_flex().flex_1().min_w_0().h_full().child(body)
 }
 
-fn covers<const N: usize>(sides: [&Side; N]) -> (u32, u32) {
+pub(super) fn covers<const N: usize>(sides: [&Side; N]) -> (u32, u32) {
     sides.into_iter().fold((1, 1), |(width, height), side| match side {
         Side::Image(image) => (width.max(image.width), height.max(image.height)),
         Side::Loading | Side::Absent | Side::Other(_) => (width, height),

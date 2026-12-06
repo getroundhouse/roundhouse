@@ -52,6 +52,10 @@ fn answering(approval: &protocol::model::ApprovalId, so_far: AnswerSoFar) -> Dec
 /// Two options and a row to type another answer.
 const A_QUESTION: &str = "ask:Which day?=Monday/Tuesday";
 
+#[spec_link::spec(
+    "diff/comments.md",
+    "a-comment-being-written-is-kept-until-it-s-saved-or-cancelled-while-another-file-shows-and-after-the-app-quits"
+)]
 #[gpui_kit::test]
 fn a_comment_being_written_is_there_when_the_app_opens_again_until_its_saved(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -114,6 +118,10 @@ fn whats_kept_in_answer_is_taken_as_the_question_is_asked_though_no_record_chang
 
 /// One that can't be saved comes back in its box, and the hub keeps it until a save reaches it. A diff made only after
 /// a comment was written on it elsewhere opens its box.
+#[spec_link::spec(
+    "diff/comments.md",
+    "a-comment-being-written-is-kept-until-it-s-saved-or-cancelled-while-another-file-shows-and-after-the-app-quits"
+)]
 #[gpui_kit::test]
 fn a_comment_written_elsewhere_shows_in_the_box_on_the_diff_and_one_that_couldnt_be_saved_comes_back(
     cx: &mut TestAppContext,
@@ -283,4 +291,30 @@ fn whats_chosen_and_typed_for_a_tools_use_is_kept_and_shows_wherever_its_asked(c
 
     decision_draft_elsewhere(&mut ui, &chat, None);
     ui.wait("it to go here", |ui| so_far(ui).is_none());
+}
+
+#[spec_link::spec(
+    "diff/comments.md",
+    "a-comment-being-written-is-kept-until-it-s-saved-or-cancelled-while-another-file-shows-and-after-the-app-quits"
+)]
+#[gpui_kit::test]
+fn a_comment_being_written_comes_back_with_its_file_and_cancelling_it_lets_the_hub_go_of_it(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let workspace = ui.new_workspace();
+    std::fs::write(ui.worktree(&workspace).join("b.txt"), "other\n").unwrap();
+    let diff = open_a_diff(&mut ui);
+    ui.start_comment(&diff, "a.txt", 2);
+    ui.input("Why this word?");
+    ui.wait("the hub to keep it", |_| kept_comment(&stack, &workspace).is_some());
+
+    ui.open_diff_of(&diff, "b.txt");
+    assert!(!ui.has("save-comment"), "its box shows only on its file");
+    ui.open_diff_of(&diff, "a.txt");
+    assert!(ui.has("save-comment"));
+    assert_eq!(writing(&ui, &diff).map(|w| (w.line, w.text)), Some((2, "Why this word?".to_string())));
+    ui.click("cancel-comment");
+
+    ui.wait("cancelling it to clear what's kept", |_| kept_comment(&stack, &workspace).is_none());
+    assert!(!ui.has("save-comment") && ui.comments(&diff).is_empty(), "nothing saved");
 }

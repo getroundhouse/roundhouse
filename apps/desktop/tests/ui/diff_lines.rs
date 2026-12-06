@@ -2,13 +2,14 @@
 
 #![cfg(test)]
 
-use std::fmt::Write as _;
-
 use client_core::fake_hub::{WorkerReads, World};
 use desktop::file_diff::{DiffView, FileDiff};
 use desktop::shared_choice::OnASwitch as _;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
-use gpui_kit::{AppContext as _, ElementId, MouseButton, ScrollDelta, SharedString, TestAppContext, point, px};
+use gpui_kit::{
+    AppContext as _, ElementId, Modifiers, MouseButton, MouseMoveEvent, ScrollDelta, SharedString, TestAppContext,
+    point, px,
+};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileContents, FileDiff as ProtocolFileDiff,
     FileDiffBody, FileVersion, GitDiff, LineCounts, Observation, Observed, Rev, SessionStatus, WorkspaceId,
@@ -16,11 +17,11 @@ use protocol::model::{
 
 use crate::support::{Diff, FakeHub, Ui};
 
-const BASE: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
+pub(crate) const BASE: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
 
 /// A change to line 30 of `long.txt`, 40 lines long, with three lines either side, one that adds `other.txt`, and one
 /// that adds a line to `a.txt`.
-const PATCH: &str = "diff --git a/a.txt b/a.txt
+pub(crate) const PATCH: &str = "diff --git a/a.txt b/a.txt
 index 5626abf..814f4a4 100644
 --- a/a.txt
 +++ b/a.txt
@@ -50,7 +51,7 @@ index 0000000..9d8c7b6
 ";
 
 /// Opens on a fake hub whose workspaces' diffs are `patch`, with one of two workspaces showing.
-fn changed_on_a_fake_hub<'a>(
+pub(crate) fn changed_on_a_fake_hub<'a>(
     cx: &'a mut TestAppContext,
     patch: &str,
     base: &[(&str, String)],
@@ -76,7 +77,7 @@ fn changed_on_a_fake_hub<'a>(
     (fake, ui, diff, other)
 }
 
-fn a_long_file_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, WorkspaceId) {
+pub(crate) fn a_long_file_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, WorkspaceId) {
     let long = Vec::from_fn(40, |n| format!("line {}\n", n + 1)).concat();
     let (fake, mut ui, diff, other) =
         changed_on_a_fake_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".to_string())]);
@@ -84,11 +85,11 @@ fn a_long_file_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff,
     (fake, ui, diff, other)
 }
 
-fn up_at_the_top() -> ElementId {
+pub(crate) fn up_at_the_top() -> ElementId {
     ("fold-up", 1_usize).into()
 }
 
-fn down_at_the_end() -> ElementId {
+pub(crate) fn down_at_the_end() -> ElementId {
     ("fold-down", 34_usize).into()
 }
 
@@ -96,22 +97,7 @@ fn shown_as(ui: &Ui<'_>, diff: &Diff) -> DiffView {
     ui.cx.read_entity(&diff.file, FileDiff::shown_as)
 }
 
-#[gpui_kit::test]
-fn the_lines_git_left_out_open_from_the_change_a_step_at_a_time(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
-    assert!(ui.cx.read_entity(&diff.file, |f, _| f.has_read_the_base()), "the file as it was fills in the folds");
-    assert!(ui.has(up_at_the_top()) && ui.has(down_at_the_end()));
-
-    ui.click(up_at_the_top());
-
-    assert!(ui.has(up_at_the_top()), "twenty of the 26 lines above the change show, and the rest stay folded");
-    ui.click(up_at_the_top());
-    assert!(!ui.has(up_at_the_top()), "and the rest show the next time");
-    ui.click(down_at_the_end());
-    assert!(!ui.has(down_at_the_end()), "the seven below show at once, as there are fewer than twenty");
-}
-
-fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> Observation {
+pub(crate) fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> Observation {
     let file = ChangedFile {
         path: path.into(),
         from: None,
@@ -128,7 +114,7 @@ fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> O
     }
 }
 
-fn reloading_file_on_a_fake_hub<'a>(
+pub(crate) fn reloading_file_on_a_fake_hub<'a>(
     cx: &'a mut TestAppContext,
     path: &str,
     base: String,
@@ -159,90 +145,7 @@ fn reloading_file_on_a_fake_hub<'a>(
     (fake, ui, diff, workspace)
 }
 
-/// A file over the 4 MB of text the hub sends at once is too big to read whole, so its lines are read as they open.
-#[gpui_kit::test]
-fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut TestAppContext) {
-    let lines = (1..=200_000).fold(String::new(), |mut text, n| {
-        let _ = writeln!(text, "line {n:>20}");
-        text
-    });
-    let line = |n: u32| format!("line {n:>20}");
-    let head = "diff --git a/big.txt b/big.txt\nindex 1111111..2222222 100644\n--- a/big.txt\n+++ b/big.txt\n";
-    let hunk_mid = format!(
-        "@@ -99997,7 +99997,8 @@\n {}\n {}\n {}\n-{}\n+line one hundred thousand\n+and one\n {}\n {}\n {}\n",
-        line(99_997),
-        line(99_998),
-        line(99_999),
-        line(100_000),
-        line(100_001),
-        line(100_002),
-        line(100_003),
-    );
-    let hunk_top =
-        format!("@@ -1,5 +1,5 @@\n {}\n-{}\n+line two\n {}\n {}\n {}\n", line(1), line(2), line(3), line(4), line(5));
-    let first_hunk = format!("{head}{hunk_mid}");
-    let two_hunks = format!("{head}{hunk_top}{hunk_mid}");
-    let (_fake, mut ui, diff, workspace) =
-        reloading_file_on_a_fake_hub(cx, "big.txt", lines, vec![("v1", first_hunk), ("v2", two_hunks)]);
-    let (below, further) = (("fold-down", 100_004_usize), ("fold-down", 100_024_usize));
-    ui.wait("how many lines it has", |ui| ui.cx.read_entity(&diff.file, |f, _| f.has_read_the_base()));
-    assert!(ui.has(below) && ui.has(("fold-up", 1_usize)), "folds that open, above the change and to the end");
-
-    ui.click(below);
-
-    let last = format!("line {:>20}", 100_023);
-    ui.wait("the twenty lines below the change", |ui| {
-        ui.cx.read_entity(&diff.file, |f, _| f.shows_line(100_024)).is_some_and(|line| line == last)
-    });
-    assert!(ui.has(further) && !ui.has(below), "the fold starts after them");
-
-    // A change near the top makes the sides again, which keep what was read.
-    ui.view().feed().unwrap().take_observation(summary_of(&workspace, "big.txt", "v2", 2));
-    ui.wait("the sides made again with the change near the top", |ui| {
-        ui.cx.read_entity(&diff.file, |f, cx| f.is_ready() && f.file(cx).is_some_and(|f| f.hunks().len() == 2))
-    });
-    let shown = ui.cx.read_entity(&diff.file, |f, _| f.shows_line(100_024));
-    assert_eq!(shown.as_deref(), Some(&*last), "the lines read still show, without being read again");
-}
-
-#[gpui_kit::test]
-fn what_was_opened_stays_open_when_the_diff_loads_again(cx: &mut TestAppContext) {
-    let lines = (1..=40).map(|n| format!("line {n}\n")).collect::<Vec<_>>().concat();
-    let one_hunk = "diff --git a/long.txt b/long.txt\nindex 1f2e3d4..5c6b7a8 100644\n--- a/long.txt\n+++ b/long.txt\n\
-         @@ -27,7 +27,7 @@\n line 27\n line 28\n line 29\n-line 30\n+line thirty\n line 31\n line 32\n line 33\n";
-    let two_hunks = "diff --git a/long.txt b/long.txt\nindex 1f2e3d4..9999999 100644\n--- a/long.txt\n+++ b/long.txt\n\
-         @@ -1,5 +1,5 @@\n line 1\n-line 2\n+line two\n line 3\n line 4\n line 5\n\
-         @@ -27,7 +27,7 @@\n line 27\n line 28\n line 29\n-line 30\n+line thirty\n line 31\n line 32\n line 33\n";
-    let (_fake, mut ui, diff, workspace) = reloading_file_on_a_fake_hub(
-        cx,
-        "long.txt",
-        lines,
-        vec![("v1", one_hunk.to_string()), ("v2", two_hunks.to_string())],
-    );
-    ui.click(down_at_the_end());
-
-    ui.view().feed().unwrap().take_observation(summary_of(&workspace, "long.txt", "v2", 2));
-
-    ui.wait("the change near the top", |ui| {
-        ui.cx.read_entity(&diff.file, |f, cx| f.file(cx).is_some_and(|f| f.hunks().len() == 2))
-    });
-    assert!(!ui.has(down_at_the_end()), "the lines opened below the change are still open");
-}
-
-#[gpui_kit::test]
-fn what_was_opened_stays_open_while_another_file_shows_and_folds_once_the_tab_closes(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
-    ui.click(down_at_the_end());
-
-    ui.open_diff_of(&diff, "other.txt");
-    ui.open_diff_of(&diff, "long.txt");
-    assert!(!ui.has(down_at_the_end()), "the lines opened below the change are still open");
-    ui.press("secondary-w");
-    ui.open_diff_of(&diff, "long.txt");
-
-    assert!(ui.has(down_at_the_end()), "and fold again once the tab has closed");
-}
-
+#[spec_link::spec("diff/views.md", "the-switch-shows-the-diff-in-one-column-side-by-side-or-as-the-whole-file")]
 #[gpui_kit::test]
 fn the_view_chosen_shows_in_every_workspace(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, second) = a_long_file_on_a_fake_hub(cx);
@@ -293,6 +196,7 @@ fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext)
     assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some(copied));
 }
 
+#[spec_link::spec("diff/views.md", "long-lines-scroll-sideways-while-the-line-numbers-stay-where-they-are")]
 #[gpui_kit::test]
 fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     // Far wider than the diff, by more than the most it's scrolled. A longer line would only cost time to lay out.
@@ -325,53 +229,51 @@ fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     assert_eq!(across(&ui), px(0.), "another file starts at the start of its lines");
 }
 
-const MARKDOWN: &str = "diff --git a/notes.md b/notes.md
-index 1a2b3c4..5d6e7f8 100644
---- a/notes.md
-+++ b/notes.md
-@@ -1,5 +1,5 @@
- # Notes
- 
--One.
-+One, changed.
- 
- The end.
-diff --git a/new.md b/new.md
-new file mode 100644
-index 0000000..9d8c7b6
---- /dev/null
-+++ b/new.md
-@@ -0,0 +1 @@
-+A new file.
-";
-
+#[spec_link::spec("diff/views.md", "switching-views-keeps-what-you-ve-opened")]
 #[gpui_kit::test]
-fn a_markdown_file_s_diff_shows_rendered_and_another_file_its_lines(cx: &mut TestAppContext) {
-    let notes = "# Notes\n\nOne.\n\nThe end.\n".to_string();
-    let (_hub, mut ui, diff, _) =
-        changed_on_a_fake_hub(cx, &format!("{MARKDOWN}{PATCH}"), &[("notes.md", notes), ("a.txt", "one\n".into())]);
-    let rendered = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::rendered);
-    ui.open_diff_of(&diff, "notes.md");
-    ui.click(DiffView::Rendered.id());
-    ui.wait("the diff, rendered", |ui| rendered(ui).as_deref() == Some("Notes\n\nOne.\n\nOne, changed.\n\nThe end."));
+fn switching_views_keeps_what_was_opened(cx: &mut TestAppContext) {
+    let (_hub, mut ui, _diff, _) = a_long_file_on_a_fake_hub(cx);
+    ui.click(down_at_the_end());
+    assert!(!ui.has(down_at_the_end()) && ui.has(up_at_the_top()));
 
-    ui.open_diff_of(&diff, "new.md");
-    ui.wait("the file it adds, rendered", |ui| rendered(ui).as_deref() == Some("A new file."));
-
-    ui.open_diff_of(&diff, "notes.md");
-    ui.wait("the modified file opened in Rendered", |ui| {
-        rendered(ui).as_deref() == Some("Notes\n\nOne.\n\nOne, changed.\n\nThe end.")
-    });
+    ui.click(DiffView::Split.id());
+    assert!(!ui.has(down_at_the_end()) && ui.has(up_at_the_top()), "side by side keeps open what was open");
+    ui.click(DiffView::WholeFile.id());
     ui.click(DiffView::Unified.id());
-    ui.wait("unified sides built after leaving Rendered", |ui| {
-        ui.cx.read_entity(&diff.file, |file, _| {
-            file.is_ready() && file.shows_line(3).as_deref() == Some("One, changed.")
-        })
-    });
-    ui.click(DiffView::Rendered.id());
 
-    ui.open_diff_of(&diff, "a.txt");
-    ui.wait("a file that isn't Markdown", |ui| ui.cx.read_entity(&diff.file, |file, _| file.shows_line(2).is_some()));
-    assert!(!ui.has(DiffView::Rendered.id()), "with no view rendered to choose");
-    assert_eq!(rendered(&ui), None);
+    assert!(!ui.has(down_at_the_end()), "leaving the whole file, what was open is still open");
+    assert!(ui.has(up_at_the_top()), "and what was folded is folded again");
+}
+
+/// The button is over the start of the line's code, and shows while the line is hovered.
+#[spec_link::spec("diff/comments.md", "to-comment-on-a-line-hover-it-and-click-its-add-button")]
+#[gpui_kit::test]
+fn a_line_s_add_button_starts_a_comment_on_it_and_one_on_a_line_both_sides_have_goes_on_the_new_side(
+    cx: &mut TestAppContext,
+) {
+    let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
+    let writing = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::writing);
+    let on = |side, line| protocol::model::CommentDraft {
+        path: "long.txt".into(),
+        side,
+        line,
+        editing: None,
+        text: String::new(),
+    };
+    assert!(ui.has("add-comment-new-28") && !ui.has("add-comment-old-28"), "line 28 is on both sides");
+
+    hovered(&mut ui, "add-comment-new-28");
+    ui.click("add-comment-new-28");
+
+    assert_eq!(writing(&ui), Some(on(protocol::model::DiffSide::New, 28)), "on the file as it is now");
+    assert!(ui.has("save-comment") && ui.has("cancel-comment"), "its box is open");
+    hovered(&mut ui, "add-comment-old-30");
+    ui.click("add-comment-old-30");
+    assert_eq!(writing(&ui), Some(on(protocol::model::DiffSide::Old, 30)), "a removed line has only its old side");
+}
+
+/// The pointer on the line `button` adds a comment to, which shows the button.
+fn hovered(ui: &mut Ui<'_>, button: &'static str) {
+    let position = ui.bounds(button).center();
+    ui.send(MouseMoveEvent { position, pressed_button: None, modifiers: Modifiers::default() });
 }

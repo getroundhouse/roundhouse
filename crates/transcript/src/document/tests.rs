@@ -46,6 +46,14 @@ fn a_step_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppConte
 }
 
 /// A list differs item by item, since one changed item shouldn't mark the rest.
+#[spec_link::spec(
+    "diff/views.md",
+    "a-rendered-diff-compares-a-list-item-by-item-and-a-table-row-by-row-and-cell-by-cell"
+)]
+#[spec_link::spec(
+    "diff/views.md",
+    "a-changed-markdown-file-s-diff-can-show-rendered-a-fourth-choice-on-the-switch-so-a-doc-reads-as-it-will-where-it-s-published"
+)]
 #[test]
 fn what_changed_shows_block_by_block_and_a_list_item_by_item() {
     let was = "# Notes\n\nOne.\n\n- x\n- y\n\n1. first\n2. second\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nThe end.\n";
@@ -140,6 +148,10 @@ fn table_cases() -> [TableCase; 6] {
     ]
 }
 
+#[spec_link::spec(
+    "diff/views.md",
+    "a-rendered-diff-compares-a-list-item-by-item-and-a-table-row-by-row-and-cell-by-cell"
+)]
 #[test]
 fn a_table_that_changed_is_drawn_once_with_its_rows_and_columns_marked() {
     let words_of = |block: &TopBlock, marks: &TableMarks| -> Vec<String> {

@@ -27,5 +27,5 @@ pub enum FileDiffBody {
     Unknown,
 }
 
-/// The 4 MB past which the file tab reads a file a page of lines at a time, as `docs/spec/diff.md` says.
+/// The most of one file's diff the worker sends in a page, so a file tab reads a bigger diff a page at a time.
 pub const MOST_PATCH_PAGE_BYTES: usize = 4 * 1024 * 1024;

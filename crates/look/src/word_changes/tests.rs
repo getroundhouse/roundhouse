@@ -29,6 +29,10 @@ fn a_change_to_code_marks_only_the_part_that_changed() {
     assert_eq!((field, method), (vec![vec!["clear"]], vec![vec!["drain"]]));
 }
 
+#[spec_link::spec(
+    "diff/views.md",
+    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-in-them-more-strongly"
+)]
 #[test]
 fn a_word_shared_by_chance_between_bigger_changes_is_marked_with_them() {
     let removed = ["Signals say whether the train may pass"];
@@ -53,6 +57,10 @@ fn what_s_kept_is_let_go_once_what_changed_around_it_outweighs_it() {
     assert_eq!(kept, (vec![vec!["aaaaaa", "b"]], vec![vec!["xxxxxx", "c"]]));
 }
 
+#[spec_link::spec(
+    "diff/views.md",
+    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-in-them-more-strongly"
+)]
 #[test]
 fn words_that_moved_to_another_line_are_not_marked() {
     let removed = ["# Builds the app from each merge and publishes it", "# as an update."];
@@ -88,6 +96,10 @@ fn indentation_is_not_marked_on_lines_that_were_joined_or_wrapped_again() {
     assert_eq!(wrapped, none(2, 2));
 }
 
+#[spec_link::spec(
+    "diff/views.md",
+    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-in-them-more-strongly"
+)]
 #[test]
 fn runs_with_nothing_in_common_or_too_long_have_nothing_marked() {
     assert_eq!(marked(&["one two"], &["three four"]), none(1, 1));
@@ -103,6 +115,10 @@ fn a_word_with_wide_characters_is_marked_whole() {
     assert_eq!((removed, added), (vec![vec!["wörld"]], vec![vec!["wérld"]]));
 }
 
+#[spec_link::spec(
+    "diff/views.md",
+    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-in-them-more-strongly"
+)]
 #[test]
 fn each_run_of_removed_lines_is_compared_with_the_added_lines_after_it() {
     let lines = [

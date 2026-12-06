@@ -143,6 +143,18 @@ fn an_image_opened_from_all_files_says_what_kind_it_is_and_how_big(cx: &mut Test
     assert_eq!(ui.cx.read_entity(&viewer, desktop::file_view::FileView::shown_image), Some(described(&shot, 30, 20)));
 }
 
+#[spec_link::spec(
+    "diff/images.md",
+    "a-strip-under-the-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
+)]
+#[spec_link::spec(
+    "diff/images.md",
+    "a-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
+)]
+#[spec_link::spec(
+    "diff/images.md",
+    "a-changed-image-shows-as-it-was-in-the-commit-the-diff-was-taken-from-as-before-and-as-it-is-in-the-worktree-as-after"
+)]
 #[gpui_kit::test]
 fn a_changed_image_shows_as_it_was_and_as_it_is_side_by_side_to_start_with(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, [before, after, _]) = changing_an_image(cx);
@@ -156,6 +168,14 @@ fn a_changed_image_shows_as_it_was_and_as_it_is_side_by_side_to_start_with(cx: &
     assert_eq!(said(&mut ui, &diff), each, "each over its column");
 }
 
+#[spec_link::spec(
+    "diff/images.md",
+    "before-and-after-show-one-side-at-a-time-so-flipping-between-them-makes-what-changed-jump-out"
+)]
+#[spec_link::spec(
+    "diff/images.md",
+    "a-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
+)]
 #[gpui_kit::test]
 fn a_changed_image_flips_between_its_sides_in_one_place(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, [before, after, _]) = changing_an_image(cx);
@@ -179,6 +199,14 @@ fn a_changed_image_flips_between_its_sides_in_one_place(cx: &mut TestAppContext)
 }
 
 /// The images are compared from their top left, so the ten columns only the image after has aren't counted.
+#[spec_link::spec(
+    "diff/images.md",
+    "difference-shows-after-faded-to-grey-with-each-pixel-that-changed-tinted-yellow-and-each-place-that-changed-outlined"
+)]
+#[spec_link::spec(
+    "diff/images.md",
+    "a-strip-under-the-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
+)]
 #[gpui_kit::test]
 fn a_changed_image_shows_what_changed_pixel_for_pixel(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, [before, after, _]) = changing_an_image(cx);
@@ -197,6 +225,14 @@ fn a_changed_image_shows_what_changed_pixel_for_pixel(cx: &mut TestAppContext) {
     assert_eq!(said(&mut ui, &diff), told, "both, without what kind, since they're the same");
 }
 
+#[spec_link::spec(
+    "diff/images.md",
+    "a-strip-under-the-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
+)]
+#[spec_link::spec(
+    "diff/images.md",
+    "a-changed-image-shows-as-it-was-in-the-commit-the-diff-was-taken-from-as-before-and-as-it-is-in-the-worktree-as-after"
+)]
 #[gpui_kit::test]
 fn an_added_image_has_only_the_side_after(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, [_, _, added]) = changing_an_image(cx);
@@ -208,6 +244,14 @@ fn an_added_image_has_only_the_side_after(cx: &mut TestAppContext) {
     assert_eq!(said(&mut ui, &diff), [format!("Added {}", described(&added, 10, 10))]);
 }
 
+#[spec_link::spec(
+    "diff/images.md",
+    "a-strip-under-the-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
+)]
+#[spec_link::spec(
+    "diff/images.md",
+    "a-changed-image-shows-as-it-was-in-the-commit-the-diff-was-taken-from-as-before-and-as-it-is-in-the-worktree-as-after"
+)]
 #[gpui_kit::test]
 fn a_removed_image_has_only_the_side_before(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, _) = changing_an_image(cx);
@@ -219,6 +263,10 @@ fn a_removed_image_has_only_the_side_before(cx: &mut TestAppContext) {
     assert_eq!(said(&mut ui, &diff), [format!("Removed {}", described(&gone, 20, 10))]);
 }
 
+#[spec_link::spec(
+    "diff/images.md",
+    "a-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
+)]
 #[gpui_kit::test]
 fn a_file_opened_while_before_is_chosen_starts_at_after(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, _) = changing_an_image(cx);
@@ -260,6 +308,10 @@ fn a_changed_image_lets_go_of_its_pictures_once_its_tab_closes(cx: &mut TestAppC
     ui.wait("them to be let go of", |ui| on_gpu(ui) == 0);
 }
 
+#[spec_link::spec(
+    "diff/images.md",
+    "a-changed-image-shows-as-it-was-in-the-commit-the-diff-was-taken-from-as-before-and-as-it-is-in-the-worktree-as-after"
+)]
 #[gpui_kit::test]
 fn the_image_after_is_read_again_with_the_diff(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -272,4 +324,23 @@ fn the_image_after_is_read_again_with_the_diff(cx: &mut TestAppContext) {
 
     ui.wait("the new image", |ui| sides(ui, &diff).1 == described(&again, 50, 20));
     assert_eq!(sides(&ui, &diff).0, described(&before, 30, 20), "the base hasn't changed");
+}
+
+#[spec_link::spec("diff/images.md", "any-other-file-that-isn-t-text-says-so-in-place-of-a-diff-and-takes-no-comments")]
+#[gpui_kit::test]
+fn a_changed_file_that_isn_t_text_or_an_image_says_so_and_takes_no_comments(cx: &mut TestAppContext) {
+    let patch = "diff --git a/data.bin b/data.bin\nindex 1a2b3c4..5d6e7f8 100644\nBinary files a/data.bin and b/data.bin differ\n";
+    let (_hub, mut ui) = in_a_workspace(cx, |world, workspace| {
+        let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
+        world.diffs.insert(workspace.clone(), GitDiff { base_commit, patch: patch.to_string(), truncated: false });
+        world.base_files.insert("data.bin".to_string(), FileContents::Binary);
+        world.worktree_files.insert("data.bin".to_string(), FileContents::Binary);
+    });
+    let diff = ui.open_changes();
+
+    ui.open_diff_of(&diff, "data.bin");
+
+    let said = "This file isn't text, so it can't be shown".to_string();
+    ui.wait("each side to say it isn't text", |ui| sides(ui, &diff) == (said.clone(), said.clone()));
+    assert!(!ui.has("add-comment-new-1") && !ui.has("add-comment-old-1"), "no line to comment on");
 }

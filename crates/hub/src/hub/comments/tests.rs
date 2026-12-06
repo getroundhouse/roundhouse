@@ -46,6 +46,10 @@ async fn saving_the_comment_being_written_tells_the_feed_it_has_gone() {
 }
 
 /// The edited copy is newer, and an empty edit is refused.
+#[spec_link::spec(
+    "diff/comments.md",
+    "a-saved-comment-shows-below-its-line-with-edit-delete-and-add-to-chat-beside-it"
+)]
 #[tokio::test]
 async fn a_comment_is_edited_in_place_and_not_once_its_gone() {
     let dir = tempfile::tempdir().unwrap();

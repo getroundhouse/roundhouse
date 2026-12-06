@@ -19,7 +19,9 @@ impl FileDiff {
         let versions = self.shown.as_ref().and_then(|shown| shown.versions.clone());
         let Some(versions) = versions else {
             return if self.shown.as_ref().is_some_and(Shown::old_opened) {
-                look::nothing_to_show("This file can't be read whole, so it can't show rendered").into_any_element()
+                look::nothing_to_show("This file can't be read whole, so it can't show rendered")
+                    .id("not-rendered")
+                    .into_any_element()
             } else {
                 look::nothing_to_show("Loading…").into_any_element()
             };

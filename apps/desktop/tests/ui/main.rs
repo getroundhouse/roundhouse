@@ -21,10 +21,13 @@ mod checkout;
 mod context;
 mod core_loop;
 mod dictation;
+mod diff_folds;
 mod diff_lines;
+mod diff_rendered;
 mod drafts;
 mod drawings;
 mod file_lines;
+mod file_tab;
 mod finding;
 #[cfg(target_os = "macos")]
 mod gallery;
