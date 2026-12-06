@@ -130,20 +130,17 @@ pub(crate) async fn build_base_image(state: &Arc<State>, asked: BuildBaseImage) 
     for warning in &warnings {
         setup::append_log(&log, &format!("Warning: {warning}"));
     }
-    let code = match settings.base_image {
-        Some(script) => {
-            setup::append_log(&log, "Running the base image script");
-            let code = setup::run_script(&given, &script, &path, &env, &log, |_| {}).await?.code();
-            match code {
-                Some(code) => setup::append_log(&log, &format!("The base image script exited with {code}")),
-                None => setup::append_log(&log, "The base image script was stopped"),
-            }
-            code
+    let code = if let Some(script) = settings.base_image {
+        setup::append_log(&log, "Running the base image script");
+        let code = setup::run_script(&given, &script, &path, &env, &log, |_| {}).await?.code();
+        match code {
+            Some(code) => setup::append_log(&log, &format!("The base image script exited with {code}")),
+            None => setup::append_log(&log, "The base image script was stopped"),
         }
-        None => {
-            setup::append_log(&log, "The repository names no base image script");
-            Some(0)
-        }
+        code
+    } else {
+        setup::append_log(&log, "The repository names no base image script");
+        Some(0)
     };
     Ok(WorkerResponse::BaseImageBuilt(BaseImageBuilt { code, base_ref: base, commit }))
 }
