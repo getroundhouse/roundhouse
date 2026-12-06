@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::paths::AGENTS_DIR;
-use protocol::worker::{RepoSource, SetupDone, WorkerResponse};
+use protocol::worker::{BaseImageBuilt, BuildBaseImage, RepoSource, SetupDone, WorkerResponse};
 
 use super::State;
-use crate::setup;
+use crate::{git, setup};
 
 pub(crate) enum Setup {
     Idle,
@@ -113,4 +113,34 @@ pub(crate) async fn run_archive_script(
         ErrorCode::NeedsForce,
         format!("the archive script failed with {:?}. Fix it, or archive with force", status.code()),
     ))
+}
+
+/// Runs what the default branch's settings name, as the repository commits them: a person's own settings have no say
+/// in a machine that every workspace of the repository starts as a copy of.
+pub(crate) async fn build_base_image(state: &Arc<State>, asked: BuildBaseImage) -> Result<WorkerResponse, ApiError> {
+    let BuildBaseImage { repo_name, source, env } = asked;
+    let given = state.git_environment.current();
+    let log = setup::setup_log_path(&state.config.state_dir);
+    let _ = std::fs::remove_file(&log);
+    let repo = state.clones.made_for(&given, &source).await?;
+    let place = git::Place::of_repository(&state.config.workspaces_root, &repo_name);
+    let git::BaseImageWorktree { path, base, commit, mut warnings } =
+        git::make_base_image_worktree(&given, place, &repo).await?;
+    let settings = setup::load_settings(None, &path, None, state.config.provider.as_ref(), &mut warnings);
+    for warning in &warnings {
+        setup::append_log(&log, &format!("Warning: {warning}"));
+    }
+    let code = if let Some(script) = settings.base_image {
+        setup::append_log(&log, "Running the base image script");
+        let code = setup::run_script(&given, &script, &path, &env, &log, |_| {}).await?.code();
+        match code {
+            Some(code) => setup::append_log(&log, &format!("The base image script exited with {code}")),
+            None => setup::append_log(&log, "The base image script was stopped"),
+        }
+        code
+    } else {
+        setup::append_log(&log, "The repository names no base image script");
+        Some(0)
+    };
+    Ok(WorkerResponse::BaseImageBuilt(BaseImageBuilt { code, base_ref: base, commit }))
 }
