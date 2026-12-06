@@ -106,8 +106,6 @@ const fn dir_name(debug_build: bool) -> &'static str {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Paths {
     pub data_dir: PathBuf,
-    /// Where clients reach the hub: a Unix socket in the data directory, or on Windows a named pipe named for it.
-    pub socket: PathBuf,
     pub lock: PathBuf,
     pub database: PathBuf,
     /// Copies of the database from before each migration, so an older build has one it can open.
@@ -137,9 +135,6 @@ pub struct Paths {
     pub workspaces_root: PathBuf,
 }
 
-/// macOS limits a socket path to 103 bytes.
-pub const MAX_SOCKET_PATH_BYTES: usize = 103;
-
 pub fn resolve(env: impl Fn(&str) -> Option<String>) -> Result<Paths, String> {
     let home = env(HOME_VAR).filter(|h| !h.is_empty()).map(PathBuf::from);
     let no_home = || format!("{HOME_VAR} is not set");
@@ -165,15 +160,7 @@ pub fn resolve(env: impl Fn(&str) -> Option<String>) -> Result<Paths, String> {
         Some(dir) => PathBuf::from(dir),
         None => home.ok_or_else(no_home)?.join(DIR_NAME).join("workspaces"),
     };
-    if cfg!(windows) {
-        // The pipe is named for the path as it's spelled, and a client hands the hub it starts a whole one, so from a
-        // relative one the two would make different pipes.
-        absolute(&data_dir)?;
-        absolute(&workspaces_root)?;
-    }
-    let socket = if cfg!(windows) { pipe(&data_dir) } else { socket_in(&data_dir)? };
     Ok(Paths {
-        socket,
         lock: data_dir.join("hub.lock"),
         database: data_dir.join("hub.db"),
         backups_dir: data_dir.join("backups"),
@@ -192,45 +179,6 @@ pub fn resolve(env: impl Fn(&str) -> Option<String>) -> Result<Paths, String> {
         workspaces_root,
         data_dir,
     })
-}
-
-fn absolute(path: &Path) -> Result<(), String> {
-    if path.is_absolute() {
-        return Ok(());
-    }
-    Err(format!(
-        "{} isn't a whole path, from the drive down, which Windows needs. Set {ENV_HOME} and {ENV_WORKSPACES} to ones \
-         that are",
-        path.display()
-    ))
-}
-
-fn socket_in(data_dir: &Path) -> Result<PathBuf, String> {
-    let socket = data_dir.join("hub.sock");
-    if socket.as_os_str().len() > MAX_SOCKET_PATH_BYTES {
-        return Err(format!(
-            "socket path {} is longer than the {MAX_SOCKET_PATH_BYTES} bytes the OS allows. Set {ENV_HOME} to a shorter path",
-            socket.display()
-        ));
-    }
-    Ok(socket)
-}
-
-/// The named pipe of the hub that keeps its files in `data_dir`. A pipe has no place in a directory, so its name is
-/// made from the directory's, one pipe for each as there's one socket in each elsewhere, and a checkout's hub is
-/// still out of an installed app's reach. Windows ignores case in a path and takes either slash, so those don't
-/// change the name. Any other two spellings of one directory do, such as one that goes through `..`. *Unconfirmed.*
-fn pipe(data_dir: &Path) -> PathBuf {
-    let spelled = data_dir.to_string_lossy().to_lowercase().replace('/', "\\");
-    PathBuf::from(format!(r"\\.\pipe\{DIR_NAME}-{:016x}", fnv1a(spelled.trim_end_matches('\\').as_bytes())))
-}
-
-/// 64-bit FNV-1a. Written out, because a client only finds a hub from another build if both make the same name, and
-/// std doesn't promise its own hash stays the same from one release of Rust to the next.
-fn fnv1a(bytes: &[u8]) -> u64 {
-    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0100_0000_01b3;
-    bytes.iter().fold(OFFSET, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(PRIME))
 }
 
 /// The optional relays the hub's endpoint for other machines' workers uses, as comma-separated URLs, which `dialing`
@@ -263,9 +211,7 @@ mod tests {
 
         let paths = resolve(env_of(&[(HOME_VAR, &home), (ENV_HOME, &data), (ENV_WORKSPACES, &workspaces)])).unwrap();
 
-        let socket = if cfg!(windows) { pipe(Path::new(&data)) } else { PathBuf::from("/d/hub.sock") };
         assert_eq!(paths.data_dir, PathBuf::from(data));
-        assert_eq!(paths.socket, socket);
         assert_eq!(paths.workspaces_root, PathBuf::from(workspaces));
     }
 
@@ -279,51 +225,9 @@ mod tests {
     }
 
     #[test]
-    fn only_a_whole_path_counts_as_absolute() {
-        assert_eq!(absolute(Path::new(&whole("/d"))), Ok(()));
-        assert!(absolute(Path::new("d")).is_err());
-        assert!(absolute(Path::new("../d")).is_err());
-    }
-
-    /// Runs only on Windows, where the pipe is named for the directory as it's spelled.
-    #[cfg(windows)]
-    #[test]
-    fn a_relative_data_directory_or_workspaces_folder_is_refused() {
-        let (home, data) = (whole("/h"), whole("/d"));
-
-        assert!(resolve(env_of(&[(HOME_VAR, &home), (ENV_HOME, "d")])).is_err());
-        assert!(resolve(env_of(&[(HOME_VAR, &home), (ENV_HOME, &data), (ENV_WORKSPACES, "w")])).is_err());
-    }
-
-    #[test]
-    fn a_pipe_is_named_for_its_data_directory_however_the_directory_is_spelled() {
-        let named = pipe(Path::new(r"C:\Users\Someone\AppData\Local\roundhouse-data"));
-
-        // Pinned, since a build that named it differently couldn't find a hub that another build started.
-        assert_eq!(named, PathBuf::from(format!(r"\\.\pipe\{DIR_NAME}-aa12b68e414427bf")));
-        assert_eq!(pipe(Path::new("c:/users/someone/appdata/local/roundhouse-data/")), named);
-        assert_ne!(pipe(Path::new(r"C:\Users\Someone\AppData\Local\roundhouse-dev-data")), named);
-    }
-
-    #[test]
-    fn the_hash_is_fnv1a() {
-        assert_eq!(fnv1a(b""), 0xcbf2_9ce4_8422_2325);
-        assert_eq!(fnv1a(b"a"), 0xaf63_dc4c_8601_ec8c);
-        assert_eq!(fnv1a(b"foobar"), 0x8594_4171_f739_67e8);
-    }
-
-    #[test]
     fn only_a_release_build_defaults_to_the_real_data() {
         assert_eq!(dir_name(false), "roundhouse");
         assert_eq!(dir_name(true), "roundhouse-dev");
         assert_eq!(DIR_NAME, dir_name(cfg!(debug_assertions)));
-    }
-
-    /// Runs only where the hub is on a socket, which has a path.
-    #[cfg(unix)]
-    #[test]
-    fn a_socket_path_the_os_would_reject_is_an_error_up_front() {
-        let long = format!("/{}", "x".repeat(120));
-        assert!(resolve(env_of(&[("HOME", "/h"), (ENV_HOME, &long)])).is_err());
     }
 }

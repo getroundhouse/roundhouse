@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use protocol::client::{ErrorCode, HubStatus, admin};
@@ -8,18 +7,14 @@ use super::{ClientError, Connection, Result, hub_is_missing};
 /// Longer than a hub waits for a stuck worker, which is 15 seconds.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A connection that doesn't say hello, so it works across a protocol break, when [`Connection::connect`] is refused.
-/// It can only see the hub and stop it, since those requests never change.
+/// A connection that doesn't say hello, so it works across a protocol break, when a hello is refused. It can only see
+/// the hub and stop it, since those requests never change.
 pub struct HubAdmin {
     connection: Connection,
 }
 
 impl HubAdmin {
-    pub fn connect(socket: &Path) -> Result<Self> {
-        Ok(Self { connection: Connection::open(socket)? })
-    }
-
-    /// Uses a `connection` that hasn't said hello, for a hub dialed another way than by its socket.
+    /// Uses a `connection` that hasn't said hello.
     #[must_use]
     pub fn over(connection: Connection) -> Self {
         Self { connection }
@@ -84,10 +79,6 @@ pub fn restart_hub(connection: &Connection) -> Result<Restart> {
 }
 
 /// A hub that has already gone isn't an error.
-pub fn stop_hub(socket: &Path) -> Result<()> {
-    stop_hub_by(|| HubAdmin::connect(socket))
-}
-
 pub fn stop_hub_by(connect: impl FnOnce() -> Result<HubAdmin>) -> Result<()> {
     match connect() {
         Ok(hub) => hub.stop(),
@@ -96,12 +87,8 @@ pub fn stop_hub_by(connect: impl FnOnce() -> Result<HubAdmin>) -> Result<()> {
     }
 }
 
-/// Stops the hub on `socket` only if it's still the one with this `pid`, such as one someone was asked about. Another
-/// hub there, or none, isn't an error.
-pub fn stop_hub_if_still(socket: &Path, pid: u32) -> Result<()> {
-    stop_hub_if_still_by(|| HubAdmin::connect(socket), pid)
-}
-
+/// Stops the hub `connect` reaches only if it's still the one with this `pid`, such as one someone was asked about.
+/// Another hub there, or none, isn't an error.
 pub fn stop_hub_if_still_by(connect: impl FnOnce() -> Result<HubAdmin>, pid: u32) -> Result<()> {
     let hub = match connect() {
         Ok(hub) => hub,

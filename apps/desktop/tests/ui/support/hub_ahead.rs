@@ -35,7 +35,7 @@ impl Stack {
 }
 
 impl Drop for HubAhead {
-    /// The way the app stops a hub, so it has removed its socket by the time the stack looks. Before the stack goes, so
+    /// The way the app stops a hub, so it has let go of its lock by the time the stack looks. Before the stack goes, so
     /// a stand-in the hub calls is still there as it stops.
     fn drop(&mut self) {
         let _ = local_hub::stop_hub(&self.paths);

@@ -1,7 +1,7 @@
 //! No IO and no async runtime, so everything can depend on this crate.
 //!
-//! The wire format is newline-delimited JSON over any byte stream: between client and hub, a Unix socket, a named pipe
-//! on Windows, or iroh, the stream a client or a worker dials its hub on, and stdio between hub and provider adapter.
+//! The wire format is newline-delimited JSON over any byte stream: the iroh stream a client or a worker dials its hub
+//! on, and stdio between hub and provider adapter.
 //! Each of these protocols has a version, and both sides say hello first and use the newest version they both speak, as
 //! [`versions`] works out. Fields, enum variants and requests can all be added without a version bump, because unknown
 //! fields are ignored, unknown variants decode as `Unknown`, and a hub, a worker or a provider adapter answers a

@@ -23,7 +23,6 @@ mod places;
 mod prompts;
 mod queueing;
 mod sent_call;
-mod stream;
 mod terminals;
 mod tool_server;
 mod tool_server_saving;
@@ -31,10 +30,7 @@ mod tool_sign_in;
 mod typed;
 mod workspace_level;
 
-pub use admin::{
-    HubAdmin, IdleStop, Restart, restart_hub, stop_hub, stop_hub_by, stop_hub_if_idle, stop_hub_if_still,
-    stop_hub_if_still_by,
-};
+pub use admin::{HubAdmin, IdleStop, Restart, restart_hub, stop_hub_by, stop_hub_if_idle, stop_hub_if_still_by};
 pub use api::{new_attachment_id, new_device_id, new_message_id, new_request_id, new_terminal_id};
 pub use commands::{Commands, Reply};
 pub use feed::RecordsFeed;

@@ -17,7 +17,6 @@ use protocol::tail::{StreamDelta, Tail};
 use protocol::terminal::{TerminalPicture, TerminalUpdate};
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
-use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
@@ -158,11 +157,6 @@ pub struct Connection {
 }
 
 impl Connection {
-    /// A connection that hasn't said hello, which a hub only answers a little on. See [`HubAdmin`](super::HubAdmin).
-    pub fn open(socket: &Path) -> Result<Connection> {
-        Self::over(Transport::local(socket)?)
-    }
-
     pub(super) fn hub_has_gone(&self, deadline: Instant) -> bool {
         self.closer.hub_has_gone(deadline)
     }

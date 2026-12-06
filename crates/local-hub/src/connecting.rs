@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, Introduction, Result, hub_is_missing};
@@ -6,6 +5,7 @@ use protocol::paths::Paths;
 
 use crate::Daemon;
 use crate::daemon::start_hub;
+use crate::dialed::hub_runs;
 use crate::old_copies;
 use crate::service::Manager;
 
@@ -73,15 +73,6 @@ pub fn connect(
     Ok(client)
 }
 
-/// A stopping hub still holds it briefly after its socket has gone, and a starting one before it listens. Never creates
-/// the file.
-fn hub_holds_lock(lock: &Path) -> bool {
-    let Ok(file) = std::fs::File::open(lock) else {
-        return false;
-    };
-    matches!(file.try_lock_shared(), Err(std::fs::TryLockError::WouldBlock))
-}
-
 /// `None` once the hub holding the lock lets go of it, so the caller starts the next hub without racing the stopping
 /// one for its lock.
 #[expect(
@@ -92,17 +83,17 @@ fn wait_while_locked(
     paths: &Paths,
     introduction: &Introduction,
 ) -> std::result::Result<Option<Connection>, ConnectError> {
-    if !hub_holds_lock(&paths.lock) {
+    if !hub_runs(&paths.lock) {
         return Ok(None);
     }
     let deadline = Instant::now() + STARTING;
     loop {
         std::thread::sleep(Duration::from_millis(25));
-        match Connection::connect(&paths.socket, introduction.clone()) {
+        match crate::connect_local(paths, introduction.clone()) {
             Ok(client) => return Ok(Some(client)),
             Err(e) if !hub_is_missing(&e) => return Err(e.into()),
             Err(e) => {
-                if !hub_holds_lock(&paths.lock) {
+                if !hub_runs(&paths.lock) {
                     return Ok(None);
                 }
                 if Instant::now() >= deadline {
@@ -186,23 +177,26 @@ mod tests {
 
     #[test]
     fn a_client_joins_a_starting_hub_holding_the_lock_without_starting_another() {
+        crate::tests::use_test_keys();
         let dir = tempfile::tempdir().unwrap();
         let paths = crate::tests::paths_in(dir.path());
         std::fs::create_dir_all(&paths.data_dir).unwrap();
         let lock = std::fs::File::create(&paths.lock).unwrap();
         lock.try_lock().unwrap();
-        let socket = paths.socket.clone();
-        let starting = std::thread::spawn(move || {
-            waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
-            client_core::stand_in_hub::listen(&socket, |_| client_core::stand_in_hub::Does::Nothing);
-            lock
+        let starting = std::thread::spawn({
+            let (paths, stand_in) = (paths.clone(), dir.path().join("stand-in.sock"));
+            move || {
+                waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+                client_core::stand_in_hub::listen(&stand_in, |_| client_core::stand_in_hub::Does::Nothing);
+                (lock, crate::Door::open(&paths, &stand_in).unwrap())
+            }
         });
         // Starting a hub here would fail.
         let daemon = Daemon::in_place(dir.path().join("no-daemon-here")).in_environment(std::iter::empty());
 
         let joined = connect_or_start(&paths, &daemon, "test").map(drop);
 
-        let _lock = starting.join().unwrap();
+        let _hub = starting.join().unwrap();
         assert!(joined.is_ok(), "{joined:?}");
     }
 

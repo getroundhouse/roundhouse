@@ -27,7 +27,7 @@ impl Connection {
     pub(in crate::server) fn open(hub: &Arc<Hub>) -> Self {
         let (client, served) = tokio::io::duplex(1 << 16);
         let (read, write) = tokio::io::split(served);
-        tokio::spawn(serve_connection(hub.clone(), read, write, Gate::local(hub)));
+        tokio::spawn(serve_connection(hub.clone(), read, write, Gate::on_this_machine(hub)));
         let (replies, frames) = tokio::io::split(client);
         Self { replies: BufReader::new(replies).lines(), frames, sent: Vec::new() }
     }

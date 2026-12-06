@@ -162,17 +162,9 @@ mod tests {
 
     #[test]
     fn a_client_reaches_a_stand_in_through_its_door_as_it_reaches_a_hub_until_it_closes() {
-        static KEYS: std::sync::Once = std::sync::Once::new();
-        KEYS.call_once(|| {
-            let keys = Box::leak(Box::new(tempfile::tempdir().unwrap()));
-            crate::use_client_keys(crate::ClientKeys::in_file_at(keys.path().join("cli.key")));
-        });
+        crate::tests::use_test_keys();
         let dir = tempfile::tempdir().unwrap();
-        let home = dir.path().join("home").to_str().unwrap().to_string();
-        let paths = protocol::paths::resolve(|name| {
-            matches!(name, protocol::paths::ENV_HOME | protocol::paths::HOME_VAR).then(|| home.clone())
-        })
-        .unwrap();
+        let paths = crate::tests::paths_in(dir.path());
         let stand_in = dir.path().join("stand-in.sock");
         let asked = stand_in_hub::listen(&stand_in, |_| Does::Nothing);
         let door = Door::holding_the_lock(&paths, &stand_in).unwrap();

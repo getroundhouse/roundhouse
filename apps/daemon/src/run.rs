@@ -18,7 +18,7 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Role {
-    /// Owns state and serves clients on a local socket.
+    /// Owns state and serves the clients that dial it.
     Hub {
         /// Say that a client started this because it needed one, so a client may restart it.
         #[arg(long, conflicts_with = "service")]

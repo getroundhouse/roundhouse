@@ -93,7 +93,7 @@ fn a_hub_that_goes_before_its_reply_to_stop_gets_out_has_stopped() {
     let socket = dir.path().join("hub.sock");
     let asked = stand_in_hub::listen(&socket, |_| Does::HangsUp);
 
-    stop_hub(&socket).unwrap();
+    stop_hub_by(|| stand_in_hub::open_at(&socket).map(HubAdmin::over)).unwrap();
 
     let first = asked.recv_timeout(Duration::from_secs(10)).unwrap();
     assert!(matches!(first, ClientRequest::HubShutdown), "it was asked to stop: {first:?}");

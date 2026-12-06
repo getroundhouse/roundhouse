@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use client_core::{ClientError, Connection, Ended};
+use client_core::{ClientError, Ended};
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, Request};
 use protocol::event::EventBody;
 use protocol::model::Seq;
@@ -74,11 +74,12 @@ fn mode(path: &Path) -> u32 {
 fn only_this_user_can_reach_the_hub_or_read_its_data() {
     let stack = Stack::start_from_nothing();
     assert_eq!(mode(&stack.path("home")), 0o700);
-    assert_eq!(mode(&stack.socket()), 0o600);
     assert_eq!(mode(&stack.path("home/hub.db")), 0o600);
-    // Created once there's something to write, and they must not be any looser.
+    // Created once there's something to write, and they must not be any looser. The hub admits whoever's key is in
+    // the list of clients.
     let client = stack.client();
     stack.workspace(&client);
+    assert_eq!(mode(&stack.paths().authorized_clients), 0o600);
     assert_eq!(mode(&stack.path("home/hub.db-wal")), 0o600);
 }
 
@@ -93,11 +94,16 @@ fn a_directory_the_user_pointed_us_at_keeps_its_permissions() {
     let mut command = stack.command();
     command.env("ROUNDHOUSE_HOME", &shared);
     let mut hub = command.spawn().unwrap();
-    let socket = shared.join("hub.sock");
-    wait_until("the hub", || Connection::connect(&socket, "test").is_ok());
+    let paths = protocol::paths::resolve(|name| match name {
+        protocol::paths::ENV_HOME => Some(shared.to_str().unwrap().to_string()),
+        protocol::paths::ENV_WORKSPACES => Some(stack.path("workspaces").to_str().unwrap().to_string()),
+        _ => None,
+    })
+    .unwrap();
+    wait_until("the hub", || local_hub::connect_local(&paths, "test").is_ok());
     assert_eq!(mode(&shared), 0o755);
-    assert_eq!(mode(&socket), 0o600);
-    assert_eq!(mode(&shared.join("hub.db")), 0o600);
+    assert_eq!(mode(&paths.authorized_clients), 0o600);
+    assert_eq!(mode(&paths.database), 0o600);
     terminate(hub.id());
     wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));
 }

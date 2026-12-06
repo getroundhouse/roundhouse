@@ -32,7 +32,8 @@ fn a_clean_hub_stop_stops_workers_and_agents_and_the_next_hub_resumes() {
     // Long before the hub would give up on a stuck worker, so this was a clean stop.
     wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));
     assert!(!is_alive(agent_pid));
-    assert!(!stack.socket().exists(), "the socket should be removed");
+    let found = local_hub::connect_local(&stack.paths(), "test");
+    assert!(found.is_err_and(|e| client_core::hub_is_missing(&e)), "a client should find no hub");
 
     stack.start_hub();
     let client = stack.client();
