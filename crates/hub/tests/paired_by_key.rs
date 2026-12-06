@@ -98,6 +98,7 @@ fn devices(reply: ReplyOutcome) -> Vec<protocol::pairing::Device> {
 }
 
 /// The hub records the key the handshake proved, under the name it paired with, whatever the hello says.
+#[spec_link::spec("hubs.md", "you-pair-a-device-with-your-hub-by-opening-a-link-that-works-once")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_that_paired_is_listed_and_admitted_on_both_endpoints_by_the_key_it_proved() {
     let running = Running::start().await;
@@ -134,6 +135,22 @@ async fn a_device_that_paired_is_listed_and_admitted_on_both_endpoints_by_the_ke
     assert_eq!(ids(&seen_from_loopback), ids(&listed));
 }
 
+/// It would otherwise hold its place among the few that may be pairing at once for as long as it stayed connected. The
+/// code it was given still works.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_never_says_its_code_is_let_go_of_once_its_time_to_pair_is_up() {
+    let timers = hub::Timers { pair_within: Duration::from_millis(200), ..hub::Timers::DEFAULT };
+    let running = Running::start_timed(timers).await;
+    let pairing = running.local.pairing_start().unwrap();
+    let device = Device::of(&pairing.link).await;
+    let silent = device.endpoint.connect_to_pair(&device.hub).await.unwrap();
+
+    let closed = tokio::time::timeout(Duration::from_secs(5), silent.closed()).await;
+
+    assert!(closed.is_ok(), "the hub kept a connection that said nothing");
+    assert!(device.pair(pairing.code.as_str(), "Ada’s iPhone").await.is_ok(), "the code still works");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() {
     let running = Running::start().await;
@@ -152,24 +169,36 @@ async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() 
     assert!(refused(on_the_hubs_machine).await, "the loopback endpoint admitted an unlisted key");
 }
 
+#[spec_link::spec("hubs.md", "pairing-a-device-trusts-it-with-the-hub-s-machine")]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
+async fn a_paired_device_can_change_the_hubs_settings_manage_devices_and_stop_the_hub() {
     let mut running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
     device.pair(pairing.code.as_str(), "Ada’s iPhone").await.unwrap();
+    let other_pairing = running.local.pairing_start().unwrap();
+    let other = Device::of(&other_pairing.link).await;
+    let other_id = other.pair(other_pairing.code.as_str(), "Ada’s iPad").await.unwrap();
     let mut asking = dialed(&device).await;
+    let settings = protocol::model::HubSettingsChange { keep_awake: Some(false), ..Default::default() };
 
     let next = asking.ask(ClientRequest::PairingStart).await;
+    let configured = asking.ask(ClientRequest::HubConfigure(protocol::client::admin::HubConfigure { settings })).await;
+    let revoked =
+        asking.ask(ClientRequest::DeviceRevoke(protocol::client::devices::DeviceRevoke { id: other_id })).await;
     let status = asking.ask(ClientRequest::HubStatus).await;
     let shutdown = asking.ask(ClientRequest::HubShutdown).await;
 
     assert!(matches!(next, ReplyOutcome::Response(ClientResponse::Pairing(_))), "{next:?}");
+    assert!(matches!(configured, ReplyOutcome::Response(ClientResponse::HubSettings(_))), "{configured:?}");
+    assert!(matches!(revoked, ReplyOutcome::Response(_)), "{revoked:?}");
+    assert!(!running.list().contains(&other.key.public()), "{}", running.list());
     assert!(matches!(status, ReplyOutcome::Response(ClientResponse::HubStatus(_))), "{status:?}");
     assert!(matches!(shutdown, ReplyOutcome::Response(_)), "{shutdown:?}");
     running.stopped();
 }
 
+#[spec_link::spec("hubs.md", "on-the-hub-s-machine-you-can-list-the-paired-devices-and-revoke-any-of-them")]
 #[tokio::test(flavor = "multi_thread")]
 async fn revoking_a_device_closes_its_live_connection_at_once() {
     let running = Running::start().await;
@@ -189,6 +218,7 @@ async fn revoking_a_device_closes_its_live_connection_at_once() {
 }
 
 /// A client on the hub's machine that listed itself is admitted, but isn't a device that paired.
+#[spec_link::spec("hubs.md", "on-the-hub-s-machine-you-can-list-the-paired-devices-and-revoke-any-of-them")]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_device_list_holds_only_those_that_paired() {
     let running = Running::start().await;
@@ -275,6 +305,11 @@ impl client_core::link::Connect for Paired {
 }
 
 /// What's typed while the device is revoked is kept once it pairs again, which leaves its key as it was.
+#[spec_link::spec("hubs.md", "on-the-hub-s-machine-you-can-list-the-paired-devices-and-revoke-any-of-them")]
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+)]
 #[tokio::test(flavor = "multi_thread")]
 async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
     use client_core::link::{Link, LinkState, Waits};
@@ -339,6 +374,7 @@ fn answers(connection: &Connection) -> bool {
 }
 
 /// Whether the second hub is on the first's relay or its own relay, the device stays connected to both.
+#[spec_link::spec("hubs.md", "a-paired-device-reaches-its-hub-wherever-both-have-the-internet")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_connected_to_a_hub_stays_so_as_it_pairs_with_and_connects_to_another() {
     for same_relay in [true, false] {

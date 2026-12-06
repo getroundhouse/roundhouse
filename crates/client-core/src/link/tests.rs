@@ -104,6 +104,7 @@ fn ready_on<C: Connect>(link: &Link<C>, which: &str) {
     waiting::thread::until(TIMEOUT, format!("never ready on {which}"), || link.state().is_ready());
 }
 
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
 #[test]
 fn the_wait_before_trying_again_doubles_from_a_second_up_to_thirty() {
     let waits: Vec<u64> = (0..8).map(|failures| Waits::EVERY_CLIENT.before_try(failures).as_secs()).collect();
@@ -112,6 +113,14 @@ fn the_wait_before_trying_again_doubles_from_a_second_up_to_thirty() {
 }
 
 /// An older hub is retried, since someone may update it.
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+)]
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "across-a-protocol-break-with-a-paired-hub-the-app-says-whether-the-hub-or-the-app-needs-updating"
+)]
 #[test]
 fn only_what_trying_again_cant_fix_needs_a_person() {
     let newer = Versions { oldest: CLIENT_PROTOCOL_VERSION + 1, newest: CLIENT_PROTOCOL_VERSION + 2 };
@@ -133,6 +142,7 @@ fn only_what_trying_again_cant_fix_needs_a_person() {
     }
 }
 
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
 #[test]
 fn a_failure_trying_again_may_fix_is_tried_again_after_each_wait() {
     let tries = Tries::of(Vec::new());
@@ -148,6 +158,10 @@ fn a_failure_trying_again_may_fix_is_tried_again_after_each_wait() {
     assert!(matches!(link.state(), LinkState::Waiting(_) | LinkState::Connecting(Some(_))));
 }
 
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+)]
 #[test]
 fn a_failure_only_a_person_can_fix_waits_until_the_link_is_asked_to_connect() {
     let dir = tempfile::tempdir().unwrap();
@@ -162,6 +176,7 @@ fn a_failure_only_a_person_can_fix_waits_until_the_link_is_asked_to_connect() {
     ready_on(&link, "the second try");
 }
 
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
 #[test]
 fn a_connection_that_goes_is_made_again_at_once_and_the_records_carry_on_on_the_next() {
     let dir = tempfile::tempdir().unwrap();
@@ -180,6 +195,7 @@ fn a_connection_that_goes_is_made_again_at_once_and_the_records_carry_on_on_the_
     assert!(feed.connected(), "the same records, on the new connection");
 }
 
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
 #[test]
 fn a_new_connection_that_closes_before_catching_up_is_made_again_at_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -192,6 +208,7 @@ fn a_new_connection_that_closes_before_catching_up_is_made_again_at_once() {
     assert_eq!(tries.count(), 2);
 }
 
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
 #[test]
 fn a_new_connection_that_doesnt_catch_up_in_time_is_dropped_and_tried_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -309,4 +326,60 @@ fn a_connection_made_while_the_one_before_catches_up_is_caught_up_on_only_once_i
     );
     assert!(!caught_up, "caught up on the next while its list was held");
     waiting::thread::until(TIMEOUT, "never caught up once its list was in", || hub.caught_up());
+}
+
+/// Following the records can fail on a connection that caught up, and the link tries again unless only a person can fix
+/// why, as it does a failure to connect.
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
+#[test]
+fn what_stops_the_records_being_followed_is_tried_again_unless_only_a_person_can_fix_it() {
+    let following = |error| Lost::Following(crate::FollowError::Following(error));
+    let asked = |error| Lost::Following(crate::FollowError::Asked(error));
+    let cases = [
+        ("following, unreachable", following(ClientError::Disconnected), true),
+        ("following, a key the hub doesn't list", following(refused(ErrorCode::Unauthorized)), false),
+        ("what was asked, refused otherwise", asked(refused(ErrorCode::Internal)), true),
+        ("what was asked, a key the hub doesn't list", asked(refused(ErrorCode::Unauthorized)), false),
+        ("not caught up in time", Lost::CatchingUp, true),
+    ];
+
+    for (name, lost, again) in cases {
+        assert_eq!(lost.again(), again, "{name}");
+    }
+}
+
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
+#[test]
+fn a_connection_dropped_for_not_catching_up_waits_before_the_next_try() {
+    let dir = tempfile::tempdir().unwrap();
+    let silent = silent_hub(&dir.path().join("first.sock"));
+    let tries = Tries::of(vec![Ok(silent), Ok(hub(&dir.path().join("second.sock")))]);
+    let waits = Waits::retrying(NEVER, NEVER).catching_up_within(Duration::from_millis(50));
+
+    let link = Link::start_waiting(tries.clone(), waits);
+
+    waiting::thread::until(TIMEOUT, "never dropped", || matches!(link.state(), LinkState::Waiting(_)));
+    waiting::thread::for_what_mustnt_happen(Duration::from_millis(200));
+    assert_eq!(tries.count(), 1, "tried again at once");
+}
+
+/// Whether the connection there is has gone without a word, as a phone's does while it sleeps, isn't known, so it's let
+/// go, and the waits start from the first again.
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
+#[test]
+fn asking_to_connect_drops_the_connection_there_is_and_starts_the_waits_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = hub(&dir.path().join("first.sock"));
+    let tries = Tries::of(vec![Ok(first.clone())]);
+    // Doubling from a millisecond, so the wait after the eleventh failure in a row is over a second.
+    let link = Link::start_waiting(tries.clone(), Waits::retrying(Duration::from_millis(1), NEVER));
+    ready_on(&link, "the first");
+
+    link.connect_now();
+    waiting::thread::until(TIMEOUT, "the first was never let go", || first.is_disconnected());
+    waiting::thread::until(TIMEOUT, "never failed eleven times in a row", || tries.count() >= 12);
+    let before = tries.count();
+    link.connect_now();
+
+    waiting::thread::until(Duration::from_millis(500), "the waits didn't start over", || tries.count() >= before + 2);
 }

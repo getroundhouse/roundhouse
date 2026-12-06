@@ -210,6 +210,10 @@ mod tests {
 
     /// A paired hub knows the app by the key the store gives, so it's waited for however long that takes, and a refusal is
     /// an error, not a file.
+    #[spec_link::spec(
+        "hubs/connecting.md",
+        "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+    )]
     #[test]
     #[expect(
         clippy::disallowed_methods,

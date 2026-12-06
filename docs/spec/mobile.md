@@ -27,7 +27,7 @@ Each paired hub's workspaces and chats, on a phone or an iPad, for keeping work 
   ![The app saying it can't reach the hub](screens/phone/unreachable.png)
 
 - **What the phone keeps is enough to connect again and open where it was left, and no more.** The phone's own key is in the Keychain, for this phone only, so no backup carries it to another, and it's the same for every hub. Each hub's name, key and relay, which hub shows, and which workspace the app was left on in each, are in the app's own files, and none is secret. Forgetting a hub forgets what's kept of it, but not the key.
-- **A lost connection comes back without asking, unless only a person can bring it back,** by the rule every client follows, in `hubs.md`, and the app says it's trying. Where only a person can bring it back, the hub screen says why. Coming back to the app after 20 seconds away connects again at once, since a phone that slept may hold a connection that's gone without a word. What's typed and what's shown stay as they were. *Unconfirmed.*
+- **A lost connection comes back without asking, unless only a person can bring it back,** by the rule every client follows, in `hubs/connecting.md`, and the app says it's trying. Where only a person can bring it back, the hub screen says why. Coming back to the app after 20 seconds away connects again at once, since a phone that slept may hold a connection that's gone without a word. What's typed and what's shown stay as they were. *Unconfirmed.*
 
   **Connecting, before the hub has answered.** *Unconfirmed.*
 

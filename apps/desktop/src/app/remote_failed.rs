@@ -126,22 +126,55 @@ fn across_a_break(hub_name: &str, app: &str, older: &OlderSide, own: &OwnUpdate<
 mod tests {
     use super::*;
 
+    /// What the app says after what `needs_updating` says, which says which side is older and both releases.
+    #[spec_link::spec("hubs/connecting.md", "when-the-app-is-the-older-side-the-desktop-app-offers-to-update-itself")]
+    #[spec_link::spec(
+        "hubs/connecting.md",
+        "across-a-protocol-break-with-a-paired-hub-the-app-says-whether-the-hub-or-the-app-needs-updating"
+    )]
     #[test]
     fn the_app_offers_its_own_update_only_while_it_is_the_older_side() {
         let app = OlderSide::Client { hub_version: "0.1.9".to_string() };
         let hub = OlderSide::Hub { version: Some("0.1.1".to_string()) };
+        let downloaded = "Roundhouse 0.1.9 is downloaded.".to_string();
+        let nothing_newer = format!("No newer release was found for this {MACHINE}.");
+        let update_by_hand = format!("Update Roundhouse on this {MACHINE} to reconnect.");
         let cases = [
-            (&app, OwnUpdate::Ready("0.1.9"), Then::RestartToUpdate),
-            (&app, OwnUpdate::Checking, Then::CheckForUpdates { checking: true }),
-            (&app, OwnUpdate::NothingNewer, Then::CheckForUpdates { checking: false }),
-            (&app, OwnUpdate::NotFound, Then::CheckForUpdates { checking: false }),
-            (&app, OwnUpdate::Never, Then::TryAgain),
-            (&hub, OwnUpdate::Ready("0.1.9"), Then::TryAgain),
+            (&app, OwnUpdate::Ready("0.1.9"), Then::RestartToUpdate, Some(downloaded)),
+            (&app, OwnUpdate::Checking, Then::CheckForUpdates { checking: true }, None),
+            (&app, OwnUpdate::NothingNewer, Then::CheckForUpdates { checking: false }, Some(nothing_newer)),
+            (&app, OwnUpdate::NotFound, Then::CheckForUpdates { checking: false }, None),
+            (&app, OwnUpdate::Never, Then::TryAgain, Some(update_by_hand)),
+            (&hub, OwnUpdate::Ready("0.1.9"), Then::TryAgain, None),
         ];
 
-        for (older, own, then) in cases {
+        for (older, own, then, more) in cases {
             let failure = ConnectionFailure::RemoteProtocolBreak(older.clone());
-            assert_eq!(words("Studio", "0.1.5", &failure, &own).then, then, "{older:?} with {own:?}");
+            let said = words("Studio", "0.1.5", &failure, &own);
+            let needs_updating = needs_updating("Studio", MACHINE, Some("0.1.5"), older);
+            let says =
+                more.map_or_else(|| needs_updating.says.clone(), |more| format!("{} {more}", needs_updating.says));
+            assert_eq!((said.heading, said.says, said.then), (needs_updating.heading, says, then), "{older:?} {own:?}");
         }
+    }
+
+    /// Each says why, and its button does what's needed: pairing again for a hub that doesn't list this computer,
+    /// and trying again once the system gives the app its key.
+    #[spec_link::spec(
+        "hubs/connecting.md",
+        "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+    )]
+    #[test]
+    fn a_failure_only_a_person_can_fix_says_why_with_the_button_that_fixes_it() {
+        let own = OwnUpdate::NotFound;
+        let revoked = words("Studio", "0.1.5", &ConnectionFailure::Revoked, &own);
+        let no_key = words("Studio", "0.1.5", &ConnectionFailure::NoKey("The keychain refused".into()), &own);
+
+        assert_eq!(revoked.heading, "Access to Studio was revoked");
+        assert!(revoked.says.starts_with("Studio doesn’t list this computer"), "{}", revoked.says);
+        assert_eq!(revoked.then, Then::PairAgain);
+        assert_eq!(no_key.heading, "Can’t use this computer’s key");
+        assert!(no_key.says.starts_with("The keychain refused."), "{}", no_key.says);
+        assert_eq!(no_key.then, Then::TryAgain);
     }
 }

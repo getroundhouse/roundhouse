@@ -252,6 +252,10 @@ fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut T
     assert!(local_hub::connect_local(&stack.hub.paths, "test").is_err(), "no hub is running");
 }
 
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+)]
 #[gpui_kit::test]
 fn a_hub_newer_than_the_app_is_not_offered_for_restart(cx: &mut TestAppContext) {
     let stack = Stack::new();

@@ -137,6 +137,10 @@ fn a_hub_started_while_the_app_s_is_stopped_is_connected_to(cx: &mut gpui_kit::T
     ui.wait("the app to connect", |ui| matches!(ui.view().linking(), Linking::Ready));
 }
 
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+)]
 #[gpui_kit::test]
 fn stopping_the_app_s_hub_from_the_item_keeps_it_stopped_until_it_s_started(cx: &mut gpui_kit::TestAppContext) {
     let stack = Stack::new();

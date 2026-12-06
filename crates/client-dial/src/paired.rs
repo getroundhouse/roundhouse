@@ -32,7 +32,7 @@ pub struct PairedHub {
 }
 
 impl PairedHub {
-    fn address(&self) -> HubAddress {
+    pub(crate) fn address(&self) -> HubAddress {
         HubAddress { key: self.hub_key.to_string(), relay: self.relay.clone(), direct: self.direct.clone() }
     }
 }
@@ -129,37 +129,12 @@ fn refused_or_unreached(e: DialError) -> ClientError {
 
 #[cfg(test)]
 mod tests {
-    use dialing::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays, client_list};
-
     use super::*;
-
-    /// A hub on loopback that lists `listed` and says nothing to any stream a client opens, and what a device keeps of it.
-    async fn silent_hub(dir: &std::path::Path, listed: Option<&ClientKey>) -> (PairedHub, tokio::task::JoinHandle<()>) {
-        let list = dir.join("authorized-clients");
-        if let Some(key) = listed {
-            client_list::add(&list, &key.public(), "test").unwrap();
-        }
-        let clients = Clients { list, pairing: false };
-        let hub =
-            HubEndpoint::bind(&dir.join("endpoint.json"), Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
-        let address = hub.address().await;
-        let paired =
-            PairedHub { hub_name: "Studio".into(), hub_key: address.key.into(), relay: None, direct: address.direct };
-        let holding = tokio::spawn(async move {
-            // Held, so the connection and its stream stay open and nothing is said on them.
-            let mut held = Vec::new();
-            while let Some(incoming) = hub.accept().await {
-                if let Ok(connection) = incoming.await {
-                    let stream = connection.accept_bi().await;
-                    held.push((connection, stream));
-                }
-            }
-        });
-        (paired, holding)
-    }
+    use crate::silent_hub::silent_hub;
 
     /// A hub that finishes the handshake and takes the stream but never answers the hello doesn't hold the connection on
     /// connecting: the dial's own time covers the hello too.
+    #[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
     #[test]
     fn a_hub_that_never_answers_the_hello_is_given_up_on_when_the_dial_runs_out() {
         let dir = tempfile::tempdir().unwrap();
@@ -177,6 +152,10 @@ mod tests {
 
     /// A hub that doesn't list the device's key, because it was revoked or never paired, is refused, which is something only
     /// a person can fix, and not a hub that can't be reached, which would be tried again for ever.
+    #[spec_link::spec(
+        "hubs/connecting.md",
+        "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+    )]
     #[test]
     fn a_hub_that_doesnt_list_the_key_refuses_the_device_as_unauthorized_not_as_unreachable() {
         let dir = tempfile::tempdir().unwrap();

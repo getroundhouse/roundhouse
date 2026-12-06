@@ -61,6 +61,10 @@ fn followed(heard: &flume::Receiver<ClientRequest>, on: &str) {
 
 /// Before the connection has caught up, a request fails at once and isn't sent later, as do a prompt through an open
 /// chat, what's asked once what's typed is kept, and opening a file. The round moves only once it has caught up.
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
+)]
 #[test]
 fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     let dir = tempfile::tempdir().unwrap();
@@ -97,6 +101,23 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     assert_eq!(asked, 1, "only what was asked once it had caught up was sent");
     assert!(!heard.iter().any(|request| matches!(request, ClientRequest::SessionPrompt(_))), "the prompt was sent");
     assert_ne!(hub.round(), round_catching_up, "a connection that has caught up is a new round");
+}
+
+/// As while the hub is gone, and not only while a new connection catches up.
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
+)]
+#[test]
+fn with_no_connection_at_all_a_request_fails_at_once() {
+    let unreachable = ClientError::Io(std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "no hub"));
+    let link = Link::start_waiting(Tries::of(vec![Err(unreachable)]), Waits::retrying(NEVER, NEVER));
+    let hub = link.hub();
+    waiting::thread::until(TIMEOUT, "the try never failed", || matches!(link.state(), LinkState::Waiting(_)));
+
+    let asked = hub.ask(RepoList).wait();
+
+    assert!(matches!(asked, Err(ClientError::Disconnected)), "{asked:?}");
 }
 
 #[test]

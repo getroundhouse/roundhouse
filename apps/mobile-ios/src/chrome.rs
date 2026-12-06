@@ -92,3 +92,19 @@ pub(crate) fn branch_under_name(workspace: &Workspace) -> Option<SharedString> {
     let branch = workspace.branch.to_string();
     (branch != workspace.label()).then(|| branch.into())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// While the phone tries again by itself it says so, and once only a person can fix it, it doesn't.
+    #[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
+    #[test]
+    fn the_phone_says_it_is_trying_again_while_it_is() {
+        let said = |state| connection(&state).to_string();
+
+        assert_eq!(said(LinkState::Unreachable("timed out".into())), "Can't reach it. Trying again");
+        assert_eq!(said(LinkState::HubOlder("Studio needs updating".into())), "Can't connect. Trying again");
+        assert_eq!(said(LinkState::Refused("revoked".into())), "Can't connect");
+    }
+}

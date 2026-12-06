@@ -10,6 +10,7 @@ const PAIR: &str =
     if cfg!(target_os = "macos") { "Pair a device with this Mac…" } else { "Pair a device with this computer…" };
 const CONNECT: &str = "Connect another hub…";
 
+#[spec_link::spec("hubs.md", "you-pair-a-device-with-your-hub-by-opening-a-link-that-works-once")]
 #[gpui_kit::test]
 fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -36,6 +37,12 @@ fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &m
     assert!(!ui.has_dialog());
 }
 
+#[spec_link::spec("hubs.md", "you-pair-a-device-with-your-hub-by-opening-a-link-that-works-once")]
+#[spec_link::spec("hubs.md", "pairing-a-device-trusts-it-with-the-hub-s-machine")]
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+)]
 #[gpui_kit::test]
 fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this_computers_name(
     cx: &mut TestAppContext,
@@ -92,7 +99,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.wait("the app to switch to the remote hub", |ui| !ui.has_dialog() && ui.has("first-add-project"));
     adds_a_project_there_by_its_address(&mut ui, &remote, &local);
 
-    // The hub lists every client it admits by its key, the test's own among them, so this looks for the one that paired.
+    // Only devices that paired are listed, and this computer paired by the name the test gave it.
     let devices = remote.client().device_list().unwrap();
     let paired: Vec<_> = devices.iter().filter(|device| device.name == "Ada’s MacBook Air").collect();
     assert_eq!(paired.len(), 1, "{devices:?}");
@@ -101,11 +108,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     local.client().session_prompt(&local_session.id, "say:look here", None).unwrap();
     ui.wait("the background hub's unread count on the switcher", |ui| ui.has("hub-switcher-needs-a-look"));
 
-    ui.click("hub-switcher");
-    ui.click_menu_item(PAIR);
-    ui.wait("the local hub's pairing link", |ui| ui.has("copy-pairing-link"));
-    ui.click("cancel-share-hub");
-    assert!(!ui.has_dialog());
+    pairs_a_device_with_this_computers_hub(&mut ui, &local);
 
     // The remote hub is still listening, so revoking this computer's credential returns Unauthorized.
     let _still_listening = remote.client().pairing_start().unwrap();
@@ -117,6 +120,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.wait("back on this computer's hub", |ui| ui.has(sidebar_row(&local_ws.id)));
 }
 
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
 #[gpui_kit::test]
 fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(cx: &mut TestAppContext) {
     let local = Stack::new();
@@ -142,6 +146,20 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
         ui.shows_label("hub-switcher", &format!("Switch hub: {}, Offline", pairing.link.hub_name))
     });
     assert!(ui.has(look::Region::Composer.id()), "the open workspace stays on screen while unreachable");
+}
+
+/// Pairing is only on the hub's machine, so with a paired hub selected, the app makes a link to this computer's.
+fn pairs_a_device_with_this_computers_hub(ui: &mut Ui<'_>, local: &Stack) {
+    ui.click("hub-switcher");
+    ui.click_menu_item(PAIR);
+    ui.wait("the local hub's pairing link", |ui| ui.has("copy-pairing-link"));
+    ui.click("copy-pairing-link");
+    let copied = ui.cx.read(|cx| cx.read_from_clipboard().and_then(|item| item.text())).unwrap();
+    let local_key = local.client().pairing_start().unwrap().link.hub_key;
+
+    assert_eq!(PairingLink::parse(&copied).unwrap().hub_key, local_key, "a link to this computer’s hub");
+    ui.click("cancel-share-hub");
+    assert!(!ui.has_dialog());
 }
 
 fn adds_a_project_there_by_its_address(ui: &mut Ui<'_>, remote: &Stack, local: &Stack) {

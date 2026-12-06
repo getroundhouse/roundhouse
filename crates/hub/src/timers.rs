@@ -17,6 +17,8 @@ pub struct Timers {
     /// have to let it go.
     pub shutdown_grace: Duration,
     pub hello_within: Duration,
+    /// How long a device that's pairing has, from connecting, to say its code, and then to be told it paired.
+    pub pair_within: Duration,
     /// The provider protocol's `HELLO_ANSWERED_WITHIN`.
     pub adapter_hello_within: Duration,
     /// How long the hub waits as it starts for a provider to list its instances, and for a worker an earlier hub left
@@ -60,6 +62,9 @@ impl Timers {
         shutdown_grace: Duration::from_secs(15),
         // A worker on this machine answers in milliseconds. Hitting this means something is wrong with it.
         hello_within: Duration::from_secs(10),
+        // A device says its code as it connects, so only one that never will reaches this, and it holds a place among
+        // the few that may be pairing at once until it does.
+        pair_within: Duration::from_secs(10),
         adapter_hello_within: protocol::provider::HELLO_ANSWERED_WITHIN,
         // The local provider answers in milliseconds, so this is reached by a provider that's stuck, or slow enough
         // that waiting for it would keep every client waiting.
@@ -139,12 +144,13 @@ mod tests {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
         #[test]
-        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform14(duration())) {
+        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform15(duration())) {
             let [
                 agent_spacing,
                 picks_up_within,
                 shutdown_grace,
                 hello_within,
+                pair_within,
                 adapter_hello_within,
                 before_serving,
                 look_every,
@@ -161,6 +167,7 @@ mod tests {
                 picks_up_within,
                 shutdown_grace,
                 hello_within,
+                pair_within,
                 adapter_hello_within,
                 before_serving,
                 look_every,

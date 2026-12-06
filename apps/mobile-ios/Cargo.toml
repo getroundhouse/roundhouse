@@ -55,6 +55,7 @@ gpui-kit = { workspace = true, features = ["test-support"] }
 hub = { workspace = true, features = ["testing"] }
 local-hub.workspace = true
 look = { workspace = true, features = ["testing"] }
+spec-link.workspace = true
 spec-screens.workspace = true
 image = { workspace = true, features = ["png"] }
 tempfile.workspace = true
