@@ -109,6 +109,11 @@ fn every_request_about_the_workspace_keeps_its_form() {
         WorkerRequest::ArchiveScript(worker::ArchiveScript { source: checkout(), path: "/w".into(), env: vec![] }),
         r#"{"method":"archive_script","source":{"kind":"checkout","path":"/r"},"path":"/w","env":[]}"#,
     );
+    let building = worker::BuildBaseImage { repo_name: "r".into(), source: checkout(), env: vec![] };
+    asked(
+        WorkerRequest::BuildBaseImage(building),
+        r#"{"method":"build_base_image","repo_name":"r","source":{"kind":"checkout","path":"/r"},"env":[]}"#,
+    );
 }
 
 #[test]
@@ -319,6 +324,11 @@ fn every_reply_about_the_connection_and_the_workspace_keeps_its_form() {
     answered(WorkerResponse::SetupDone(worker::SetupDone { code: None }), r#"{"result":"setup_done","code":null}"#);
     let log = WorkerResponse::SetupLog(worker::SetupLogReply { text: "Running the setup script\n".into() });
     answered(log, r#"{"result":"setup_log","text":"Running the setup script\n"}"#);
+    let built = worker::BaseImageBuilt { code: Some(0), base_ref: "origin/main".into(), commit: "abc123".into() };
+    answered(
+        WorkerResponse::BaseImageBuilt(built),
+        r#"{"result":"base_image_built","code":0,"base_ref":"origin/main","commit":"abc123"}"#,
+    );
     answered(
         WorkerResponse::ToolsServing(worker::ToolsServing { port: 50_123 }),
         r#"{"result":"tools_serving","port":50123}"#,
