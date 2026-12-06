@@ -37,7 +37,7 @@ mod reading;
 
 #[cfg(test)]
 pub(crate) use at_once::ANSWERED_WITHIN;
-pub(crate) use at_once::answered_at_once;
+pub(crate) use at_once::{READ_ANSWERED_WITHIN, SAVE_ANSWERED_WITHIN, answered_at_once};
 pub(crate) use reaching::Opening;
 #[cfg(test)]
 pub(crate) use reaching::dial_unless_gone;

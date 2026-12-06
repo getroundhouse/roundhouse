@@ -8,6 +8,7 @@ use protocol::model::{
 use protocol::worker;
 
 use super::Hub;
+use crate::worker_link::{READ_ANSWERED_WITHIN, SAVE_ANSWERED_WITHIN};
 
 impl Hub {
     pub(crate) async fn workspace_status(self: &Arc<Self>, id: WorkspaceId) -> Result<GitStatus, ApiError> {
@@ -48,6 +49,8 @@ impl Hub {
         worktree.link().call(worker::FolderRead { path, folder }).await
     }
 
+    /// A person waits for it with the file in front of them, and a save the worker refused waits for it, so a worker
+    /// that doesn't answer is given up on, after as long as the largest file takes to come.
     pub(crate) async fn workspace_file_read(
         self: &Arc<Self>,
         id: WorkspaceId,
@@ -55,7 +58,7 @@ impl Hub {
     ) -> Result<FileContents, ApiError> {
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();
-        worktree.link().call(worker::FileRead { path, file }).await
+        worktree.link().call_within(READ_ANSWERED_WITHIN, worker::FileRead { path, file }).await?
     }
 
     /// A worker older than this refuses it as unsupported, which the client is told.
@@ -71,7 +74,9 @@ impl Hub {
         worktree.link().call(worker::FileReadRange { path, file, start, length }).await
     }
 
-    /// A worker older than this refuses it as unsupported, which the client is told.
+    /// A worker older than this refuses it as unsupported, which the client is told. A person waits for it with the
+    /// file in front of them, so a worker that doesn't answer is given up on, and the client is told so, though the save
+    /// may still be made.
     pub(crate) async fn workspace_file_patch(
         self: &Arc<Self>,
         asked: files::WorkspaceFilePatch,
@@ -79,7 +84,8 @@ impl Hub {
         let files::WorkspaceFilePatch { id, path: file, patch: hunks, made_from } = asked;
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();
-        worktree.link().call(worker::FilePatch { path, file, patch: hunks, made_from }).await
+        let save = worker::FilePatch { path, file, patch: hunks, made_from };
+        worktree.link().call_within(SAVE_ANSWERED_WITHIN, save).await?
     }
 
     pub(crate) async fn workspace_file_read_at(
@@ -124,7 +130,7 @@ mod tests {
     use protocol::worker::{FilePatch, WorkerRequest, WorkerResponse};
 
     use super::super::tests::{hub_with_worktree, serving};
-    use crate::worker_link::WorkerLink;
+    use crate::worker_link::{READ_ANSWERED_WITHIN, SAVE_ANSWERED_WITHIN, WorkerLink};
 
     fn asked() -> files::WorkspaceFilePatch {
         let patch = "@@ -1 +1 @@\n-one\n+1\n".to_string();
@@ -150,6 +156,22 @@ mod tests {
         assert_eq!(patched.unwrap(), FilePatched::AppliedOverChanges);
         let files::WorkspaceFilePatch { path: file, patch, made_from, .. } = asked();
         assert_eq!(*sent.lock(), [WorkerRequest::FilePatch(FilePatch { path: "/w".into(), file, patch, made_from })]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_worker_that_never_answers_a_patch_or_a_read_is_given_up_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_with_worktree(dir.path());
+        serving(&hub, &WorkerLink::answering(|_| None));
+        let asked_at = tokio::time::Instant::now();
+
+        let patching = hub.workspace_file_patch(asked()).await.unwrap_err();
+        let reading = hub.workspace_file_read("w".into(), "a.txt".into()).await.unwrap_err();
+
+        assert_eq!((patching.code, reading.code), (ErrorCode::Worker, ErrorCode::Worker));
+        assert_eq!(patching.message, "the worker didn't answer within 30s");
+        assert_eq!(reading.message, "the worker didn't answer within 120s");
+        assert_eq!(asked_at.elapsed(), SAVE_ANSWERED_WITHIN + READ_ANSWERED_WITHIN);
     }
 
     #[tokio::test]
