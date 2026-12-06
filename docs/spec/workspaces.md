@@ -146,18 +146,15 @@
 
   ![The card a workspace's name opens, with a warning that Roundhouse can't see the repository, above where the workspace is](screens/workspace-card-warning.png)
 
-## Settings from Conductor
+## A repository's settings
 
-A repository set up for Conductor works here unchanged, because Roundhouse reads its settings and sets its variables under Conductor's names. Roundhouse has no other names for these.
-
-- **Settings:** `.conductor/settings.local.toml` in the repository, then `.conductor/settings.toml` in the worktree, then `~/.conductor/settings.toml`. The first to set a value wins.
-- **Scripts:** `[scripts]` with `setup` and `archive`. Run scripts, `run_mode` and managed settings aren't read.
-- **Files to copy:** `.worktreeinclude`, then `file_include_globs`, then the default `.env*` pattern.
-- **Variables** for scripts and agents: `CONDUCTOR_WORKSPACE_NAME`, `CONDUCTOR_WORKSPACE_ID`, `CONDUCTOR_WORKSPACE_PATH`, `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_DEFAULT_BRANCH`, `CONDUCTOR_PORT`, the first of ten ports for the workspace, and `CONDUCTOR_IS_LOCAL`. `CONDUCTOR_IS_LOCAL` is `1` for a workspace on the hub's machine and `0` for one on another. `CONDUCTOR_ROOT_PATH` is the checkout the workspace was made from, and isn't set for a workspace made from a clone, which has none.
+| File | Covers |
+|---|---|
+| `workspaces/repository-settings.md` | What a repository says about its workspaces: its settings files, a section in them for each kind of provider, and the variables its scripts and agents are given |
 
 ## What a workspace runs in
 
-- **Everything a workspace runs on the hub's machine has what the person's login shell exports once it has read their profile, over what the hub was started with.** So its agents, its setup and archive scripts, its git and its terminals have it however the hub was started. A `GH_TOKEN` or `AWS_PROFILE` exported in `.zshrc` reaches the agents of a hub the app started from the Dock, and a hub installed as a service gives its agents the profile on top of what its service definition sets. The workspace's variables, above, go over both. A terminal's shell reads the profile again, as `chats.md` says. A workspace on another machine has that machine's environment, as its provider reaches it.
+- **Everything a workspace runs on the hub's machine has what the person's login shell exports once it has read their profile, over what the hub was started with.** So its agents, its setup and archive scripts, its git and its terminals have it however the hub was started. A `GH_TOKEN` or `AWS_PROFILE` exported in `.zshrc` reaches the agents of a hub the app started from the Dock, and a hub installed as a service gives its agents the profile on top of what its service definition sets. The workspace's variables, in `workspaces/repository-settings.md`, go over both. A terminal's shell reads the profile again, as `chats.md` says. A workspace on another machine has that machine's environment, as its provider reaches it.
 - **The profile builds on what the hub was started with, as it would in a terminal,** since the hub asks the login shell once, as it starts, started in the hub's environment and in the person's home. A variable the profile doesn't set keeps the hub's value, and one it sets from another, such as `export PATH="$HOME/bin:$PATH"`, builds on the hub's. `PATH` has the login shell's entries first, then any of the hub's it doesn't have, since a system's profile can set `PATH` outright. A variable the profile unsets still reaches a workspace with the hub's value. *Unconfirmed:* the order of `PATH`, and a variable the profile unsets.
 - **None of a parent Claude session's own variables, such as `CLAUDECODE`, reach a workspace,** whether the hub was started from inside one, as by an agent, or the profile exports them. They're kept out because a Claude CLI that has them takes itself for part of that session. *Unconfirmed.*
 - **A Claude agent on the machine's own login gets whatever Claude login settings the profile or what started the hub sets, and one on an account connected in Settings gets none that would outrank its login.** Claude's login settings include `ANTHROPIC_API_KEY`, the Bedrock and Vertex settings, `ANTHROPIC_BASE_URL` and `CLAUDE_CODE_OAUTH_TOKEN`. In the same way, `gh` gets the person's `GH_TOKEN` unless the hub holds a GitHub login. So with no account connected, an agent uses a key the profile exports, and bills it. Someone who wants agents on their subscription connects it as an account and makes it the default. The owner decided this on 2026-11-22, in place of keeping these settings from every agent.

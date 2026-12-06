@@ -180,7 +180,8 @@ async fn connect_answers_with_the_hubs_own_worker_for_the_instance() {
     assert_eq!(command.program, "/bin/roundhoused");
     let state_dir = text(dir.path().join("instances/i"));
     let (workspaces, clones) = (text(dir.path().join("workspaces")), text(dir.path().join("clones")));
-    let given = ["--workspaces-root", &workspaces, "--state-dir", &state_dir, "--clones-dir", &clones];
+    let given =
+        ["--workspaces-root", &workspaces, "--state-dir", &state_dir, "--clones-dir", &clones, "--provider", "local"];
     assert_eq!(command.args, [&["worker", "--stdio"][..], &given].concat());
     assert_eq!(command.env, [], "the hub gives it the machine's environment");
 }
@@ -225,6 +226,7 @@ async fn a_worker_that_dials_is_given_its_ticket_on_stdin_and_not_in_its_argumen
     assert!(args.contains(&"--detach"), "so it outlives the hub: {args:?}");
     let log = dir.path().join("worker-logs/i.log");
     assert_eq!(after("--log"), Some(log.to_str().unwrap()));
+    assert_eq!(after("--provider"), Some("local"), "so a repository's settings for this kind of provider apply");
     assert_eq!(std::fs::read_to_string(said.with_extension("stdin")).unwrap(), "the-secret-ticket\n");
     assert_eq!(std::fs::read_to_string(said.with_extension("env")).unwrap(), "the machine's");
 }

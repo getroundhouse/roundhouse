@@ -5,6 +5,7 @@ use crate::branch_watch::Whose;
 use crate::deleting::Deleter;
 use crate::git::{ChangeSummaries, Clones};
 use crate::git_environment::{CredentialHelper, GitEnvironment};
+use crate::setup::ProviderKind;
 use crate::terminals::Terminals;
 use crate::tools::Tools;
 use crate::{git, setup};
@@ -62,6 +63,9 @@ pub struct Config {
     /// credential: `Environment::NONE` in the product, and a test's whole environment in a test. The worker takes git's
     /// repository variables out of it, as `git::in_no_repository` says.
     pub machine: process::Environment,
+    /// Which of a repository's settings apply here, and what `ROUNDHOUSE_PROVIDER` says to every process the worker
+    /// starts. `None` when whatever started the worker didn't say, and then neither does anything.
+    pub provider: Option<ProviderKind>,
     /// Set when another worker serves the instance already. This one answers every request with it rather than exit,
     /// since the hub ends the instance of a worker that failed to start, which would end the one serving it.
     pub refused: Option<String>,
@@ -133,7 +137,11 @@ impl Worker {
         let (asking, asked) = mpsc::channel::<WorkerFrame>(QUEUED_ASKS);
         tokio::spawn(send_asks(asked, outbox.clone()));
         let asks = Arc::new(Asks::new(asking));
-        let git_environment = GitEnvironment::new(&config.state_dir, &config.credential_helper, config.machine.clone());
+        let machine = match &config.provider {
+            Some(kind) => config.machine.clone().with(ProviderKind::VARIABLE, kind.as_str()),
+            None => config.machine.clone(),
+        };
+        let git_environment = GitEnvironment::new(&config.state_dir, &config.credential_helper, machine);
         // What the last worker left, if it was killed. Not a refused worker's, since the state directory is another
         // worker's, which is serving it.
         if config.refused.is_none() {
