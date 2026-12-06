@@ -230,6 +230,38 @@ impl Hub {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hub::tests::hub_in;
+
+    #[spec_link::spec("hubs.md", "you-pair-a-device-with-your-hub-by-opening-a-link-that-works-once")]
+    #[tokio::test]
+    async fn a_pairing_link_works_for_ten_minutes() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+
+        let before = now_ms();
+        let pairing = hub.pairing_start().await.unwrap();
+
+        let life = pairing.expires_at_ms - before;
+        assert!((600_000..600_000 + 5_000).contains(&life), "the link works for {life} ms");
+    }
+
+    /// The relay is how a device on another machine finds the hub, so a hub with none paired reaches it only once it
+    /// makes a link that names it.
+    #[tokio::test]
+    async fn a_hub_reaches_its_relay_as_it_starts_only_with_a_device_paired_and_otherwise_once_it_makes_a_link() {
+        let (dir, paired_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (hub, paired) = (hub_in(dir.path()), hub_in(paired_dir.path()));
+        paired.blocking(|store| store.add_paired_device("a-device", 1)).await.unwrap();
+
+        hub.listen_if_paired().await;
+        paired.listen_if_paired().await;
+        let unpaired_at_start = hub.dial.is_bound(Endpoint::Relayed);
+        hub.pairing_start().await.unwrap();
+
+        assert!(!unpaired_at_start, "a hub with no device reached its relay as it started");
+        assert!(hub.dial.is_bound(Endpoint::Relayed), "making a link didn't reach the relay it names");
+        assert!(paired.dial.is_bound(Endpoint::Relayed), "a hub with a device didn't reach its relay as it started");
+    }
 
     #[test]
     fn a_device_name_is_trimmed_and_has_no_control_or_format_characters() {

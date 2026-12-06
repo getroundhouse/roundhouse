@@ -3,6 +3,8 @@
 //! doesn't link, since it starts hubs.
 
 mod paired;
+#[cfg(test)]
+mod silent_hub;
 mod wire;
 
 pub use paired::{PairedHub, connect, pair, where_it_is};

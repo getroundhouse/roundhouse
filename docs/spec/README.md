@@ -16,7 +16,7 @@ Each file says what a person experiences of one feature, as "Where a sentence go
 | `proposals.md` | Proposals, which ask the person to decide something too large for a question, and the proposal tab |
 | `files.md` | All files, which lists every file in a workspace, and a file opened from it |
 | `sidebar.md` | The sidebar |
-| `hubs.md` | Pairing with and authorizing network clients |
+| `hubs.md` | Pairing devices, and connecting to hubs |
 | `mobile.md` | The iPhone app: reaching its hub, its workspaces, a chat, and how it looks |
 | `home.md` | Home, which lists every workspace |
 | `updates.md` | What someone sees when the app or its hub updates, or when there's no hub |

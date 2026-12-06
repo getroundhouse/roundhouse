@@ -19,6 +19,7 @@ pub(crate) struct Running {
     pub(crate) paths: Paths,
     pub(crate) _relay: Option<iroh_relay::server::Server>,
     pub(crate) dir: tempfile::TempDir,
+    timers: hub::Timers,
 }
 
 /// So the tests' connections on the hub's machine use a key apart from the command line's.
@@ -31,7 +32,12 @@ fn keep_this_processs_client_key_apart() {
     });
 }
 
-fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::JoinHandle<()>, Connection) {
+fn launch(
+    url: &str,
+    root: &std::path::Path,
+    paths: &Paths,
+    timers: hub::Timers,
+) -> (std::thread::JoinHandle<()>, Connection) {
     let config = hub::HubConfig {
         build: protocol::Build::UNSTAMPED,
         relays: Relays::Named(dialing::RelayUrls::parse(url).unwrap()),
@@ -45,7 +51,7 @@ fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::Joi
         update_feed: None,
         released_hubs: hub::ReleasedHubs::published(),
         agents: Vec::new(),
-        timers: hub::Timers::DEFAULT,
+        timers,
         watchers: hub::Watchers::NONE,
         github: hub::GithubConfig::at("http://127.0.0.1:9".into()),
     };
@@ -63,19 +69,24 @@ fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::Joi
 
 impl Running {
     pub(crate) async fn start() -> Self {
+        Self::start_timed(hub::Timers::DEFAULT).await
+    }
+
+    /// A hub that runs with `timers`, on its own relay.
+    pub(crate) async fn start_timed(timers: hub::Timers) -> Self {
         let mut config = iroh_relay::server::ServerConfig::default();
         config.relay = Some(iroh_relay::server::RelayConfig::new((std::net::Ipv4Addr::LOCALHOST, 0)));
         let relay = iroh_relay::server::Server::spawn(config).await.unwrap();
         let url = format!("http://{}", relay.http_addr().unwrap());
-        Self::on(url, Some(relay))
+        Self::on(url, Some(relay), timers)
     }
 
     /// Another hub on this one's relay, which stays as long as this one does.
     pub(crate) fn beside(&self) -> Self {
-        Self::on(self.url.clone(), None)
+        Self::on(self.url.clone(), None, hub::Timers::DEFAULT)
     }
 
-    fn on(url: String, relay: Option<iroh_relay::server::Server>) -> Self {
+    fn on(url: String, relay: Option<iroh_relay::server::Server>, timers: hub::Timers) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let paths = protocol::paths::resolve(|name| match name {
             protocol::paths::ENV_HOME => Some(dir.path().join("data").display().to_string()),
@@ -83,15 +94,15 @@ impl Running {
             _ => None,
         })
         .unwrap();
-        let (task, local) = launch(&url, dir.path(), &paths);
-        Self { local, task: Some(task), url, paths, _relay: relay, dir }
+        let (task, local) = launch(&url, dir.path(), &paths, timers);
+        Self { local, task: Some(task), url, paths, _relay: relay, dir, timers }
     }
 
     /// Stops the hub by what its clients can ask of it, and starts the next on the same files, as an update does.
     pub(crate) fn restart(&mut self) {
         self.local.hub_shutdown().unwrap();
         self.task.take().unwrap().join().unwrap();
-        let (task, local) = launch(&self.url, self.dir.path(), &self.paths);
+        let (task, local) = launch(&self.url, self.dir.path(), &self.paths, self.timers);
         self.task = Some(task);
         self.local = local;
     }

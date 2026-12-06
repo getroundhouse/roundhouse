@@ -14,7 +14,7 @@ fn start_renaming(ui: &mut Ui<'_>, id: &str, title: &str) {
     ui.input(title);
 }
 
-fn catching_up(ui: &mut Ui<'_>, held: &client_core::fake_hub::HeldList) {
+pub(crate) fn catching_up(ui: &mut Ui<'_>, held: &client_core::fake_hub::HeldList) {
     held.hold();
     connect_again(ui);
     crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
@@ -50,6 +50,10 @@ fn a_rename_waits(
     assert_eq!(asked["title"], "Kept while away", "what was typed while the hub was away");
 }
 
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
+)]
 #[gpui_kit::test]
 fn a_chat_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut TestAppContext) {
     let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
@@ -61,6 +65,10 @@ fn a_chat_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut
     a_rename_waits(&mut ui, &asked, &held, "session_rename");
 }
 
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
+)]
 #[gpui_kit::test]
 fn a_workspace_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -103,6 +111,10 @@ fn rename_goes_off_once_the_link_stops_being_caught_up_after_connecting_was_show
     assert!(ui.off("rename-confirm"), "once the window has heard the link let go");
 }
 
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
+)]
 #[gpui_kit::test]
 fn a_queued_prompt_s_edit_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
@@ -136,4 +148,80 @@ fn a_queued_prompt_s_edit_keeps_what_s_typed_while_a_new_connection_catches_up(c
     crate::support::wait_until("the hub to be asked for the change", || asked.count("session_change_queued") > 0);
     let changed = asked.last("session_change_queued").expect("the change was asked");
     assert_eq!(changed["text"], "say:kept while away", "what was typed while the hub was away");
+}
+
+/// What a click asks fails at once while the connection catches up, and says so. Nothing is lost, since nothing was
+/// typed, so it can be pressed again once the connection has caught up, which asks the hub.
+pub(crate) fn a_click_says_it_couldnt_and_can_be_pressed_again(
+    ui: &mut Ui<'_>,
+    asked: &client_core::fake_hub::Asked,
+    held: &client_core::fake_hub::HeldList,
+    press: impl Fn(&mut Ui<'_>),
+    (method, couldnt): (&str, &str),
+) {
+    catching_up(ui, held);
+
+    press(ui);
+
+    ui.wait("it to say it couldn't", |ui| ui.view().error.as_deref().is_some_and(|error| error.starts_with(couldnt)));
+    assert_eq!(asked.count(method), 0, "nothing was asked");
+    held.let_go();
+    ui.wait("the records to catch up", |ui| ui.view().feed().is_some_and(|feed| feed.connected()));
+    press(ui);
+    crate::support::wait_until("the hub to be asked", || asked.count(method) > 0);
+}
+
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
+)]
+#[gpui_kit::test]
+fn stop_says_it_couldnt_while_a_new_connection_catches_up_and_can_be_pressed_again(cx: &mut TestAppContext) {
+    let (world, chat) = one_chat(SessionStatus::Running, Vec::new());
+    let (held, asked) = (world.held_list.clone(), world.asked.clone());
+    let (_hub, mut ui) = open_on_the_chat(cx, world, &chat);
+    let stop = SharedString::from("stop");
+    ui.wait("the Stop button", |ui| ui.has(stop.clone()));
+
+    a_click_says_it_couldnt_and_can_be_pressed_again(
+        &mut ui,
+        &asked,
+        &held,
+        |ui| ui.click(stop.clone()),
+        ("session_cancel", "Couldn't stop the agent"),
+    );
+}
+
+#[spec_link::spec(
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
+)]
+#[gpui_kit::test]
+fn closing_a_terminals_tab_says_it_couldnt_while_a_new_connection_catches_up_and_can_be_pressed_again(
+    cx: &mut TestAppContext,
+) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let size = protocol::terminal::TerminalSize { cols: 80, rows: 8 };
+    let terminal = world.terminal(&workspace, size, b"$ ");
+    let (held, asked) = (world.held_list.clone(), world.asked.clone());
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    let tab = SharedString::from(format!("terminal-{terminal}"));
+    ui.wait("the terminal's tab", |ui| ui.has(tab.clone()));
+    // Its close button shows only while the pointer is over the tab.
+    let close = |ui: &mut Ui<'_>| {
+        ui.hover(tab.clone());
+        ui.click(SharedString::from(format!("close-terminal-{terminal}")));
+    };
+
+    a_click_says_it_couldnt_and_can_be_pressed_again(
+        &mut ui,
+        &asked,
+        &held,
+        close,
+        ("terminal_close", "Couldn't close the terminal"),
+    );
 }

@@ -92,6 +92,7 @@ mod tests {
         Device { id: "d".into(), name: "phone".into(), paired_at_ms: 1, last_seen_ms: 1, connections: 0 }
     }
 
+    #[spec_link::spec("hubs.md", "you-pair-a-device-with-your-hub-by-opening-a-link-that-works-once")]
     #[test]
     fn a_code_pairs_once() {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
@@ -105,6 +106,7 @@ mod tests {
         assert!(!codes.claim(&PairingCode::from("never made"), now));
     }
 
+    #[spec_link::spec("hubs.md", "you-pair-a-device-with-your-hub-by-opening-a-link-that-works-once")]
     #[test]
     fn a_code_whose_pairing_failed_works_again() {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
@@ -119,6 +121,7 @@ mod tests {
         assert!(!codes.claim(&code, now), "a code that paired a device stays used");
     }
 
+    #[spec_link::spec("hubs.md", "you-pair-a-device-with-your-hub-by-opening-a-link-that-works-once")]
     #[test]
     fn a_code_stops_working_when_it_expires() {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
