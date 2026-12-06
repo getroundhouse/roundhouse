@@ -54,6 +54,7 @@ pub(crate) fn assert_one_agent_said_it_all_once(events: &[SessionEvent], said: &
     "once-the-app-is-on-a-new-version-it-restarts-its-hub-on-that-version-at-once-and-no-agent-stops"
 )]
 #[spec_link::spec("updates.md", "updating-never-stops-running-agents-unless-you-choose-to")]
+#[spec_link::spec("updates/updating-a-hub.md", "updating-the-hub-stops-no-agents")]
 #[test]
 fn a_restart_leaves_the_agent_at_work_and_the_next_hub_carries_on_with_it() {
     let mut stack = Stack::start();

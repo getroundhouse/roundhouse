@@ -91,6 +91,10 @@ fn offer(version: Option<&str>) -> ReleaseOffer {
     ReleaseOffer { version: version.map(str::to_string) }
 }
 
+#[spec_link::spec(
+    "updates/updating-a-hub.md",
+    "the-hub-looks-for-a-newer-release-itself-and-tells-every-client-what-it-found"
+)]
 #[tokio::test]
 async fn a_hub_tells_its_clients_the_release_it_would_update_to() {
     let dir = tempfile::tempdir().unwrap();
@@ -115,6 +119,10 @@ async fn a_hub_tells_its_clients_the_release_it_would_update_to() {
 }
 
 /// The adapter has said nothing when the hub first looks, as when a hub starts, so the look is what asks it.
+#[spec_link::spec(
+    "updates/updating-a-hub.md",
+    "the-release-offered-is-the-newest-that-every-workspace-of-the-hub-can-move-to"
+)]
 #[tokio::test]
 async fn a_hub_offers_the_newest_release_that_published_a_worker_for_its_adapters_machines() {
     let dir = tempfile::tempdir().unwrap();
@@ -131,6 +139,10 @@ async fn a_hub_offers_the_newest_release_that_published_a_worker_for_its_adapter
     assert_eq!(listed(&hub).await.unwrap().problem, None);
 }
 
+#[spec_link::spec(
+    "updates/updating-a-hub.md",
+    "the-hub-looks-for-a-newer-release-itself-and-tells-every-client-what-it-found"
+)]
 #[tokio::test]
 async fn a_hub_on_the_newest_release_says_none_is_newer() {
     let dir = tempfile::tempdir().unwrap();
@@ -144,6 +156,10 @@ async fn a_hub_on_the_newest_release_says_none_is_newer() {
     assert_eq!(offered(&hub).await, Some(Observed::Current { value: offer(None) }));
 }
 
+#[spec_link::spec(
+    "updates/updating-a-hub.md",
+    "the-hub-looks-for-a-newer-release-itself-and-tells-every-client-what-it-found"
+)]
 #[tokio::test]
 async fn a_feed_signed_with_another_key_changes_nothing_but_says_why() {
     let dir = tempfile::tempdir().unwrap();
@@ -230,6 +246,7 @@ fn under_way() -> UpdateAttempt {
     UpdateAttempt::UnderWay { to: "0.1.9".into() }
 }
 
+#[spec_link::spec("updates/updating-a-hub.md", "the-hub-downloads-the-release-checks-it-and-restarts-on-it")]
 #[cfg(unix)]
 #[tokio::test]
 async fn a_hub_asked_to_update_places_the_release_and_restarts() {
@@ -321,6 +338,7 @@ async fn a_hub_that_doesnt_read_the_feed_refuses_to_update() {
     assert_eq!(refused.code, ErrorCode::InvalidRequest, "{refused:?}");
 }
 
+#[spec_link::spec("updates/updating-a-hub.md", "the-hub-downloads-the-release-checks-it-and-restarts-on-it")]
 #[tokio::test]
 async fn an_archive_other_than_the_feeds_is_never_placed() {
     let dir = tempfile::tempdir().unwrap();
@@ -343,6 +361,7 @@ async fn an_archive_other_than_the_feeds_is_never_placed() {
     hub.update_to("0.1.9".into()).await.expect("tried again");
 }
 
+#[spec_link::spec("updates/updating-a-hub.md", "the-hub-downloads-the-release-checks-it-and-restarts-on-it")]
 #[cfg(unix)]
 #[tokio::test]
 async fn a_release_whose_daemon_is_another_build_is_never_placed() {

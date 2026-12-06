@@ -44,14 +44,48 @@ fn kickstart(for_up_to: Duration) -> io::Result<()> {
     if output.status.success() {
         return Ok(());
     }
-    if output.status.code() == Some(NOT_LOADED) {
+    Err(kickstart_failed(output.status.code(), &output.stderr))
+}
+
+/// Why `launchctl kickstart` didn't start the hub's service, from what it exited with and what it said.
+fn kickstart_failed(code: Option<i32>, stderr: &[u8]) -> io::Error {
+    if code == Some(NOT_LOADED) {
         let how = format!(
             "launchd has the hub's service unloaded. An administrator can load it again with \"sudo launchctl \
              bootstrap system {}\"",
             launchd::PLIST
         );
-        return Err(io::Error::new(io::ErrorKind::NotFound, how));
+        return io::Error::new(io::ErrorKind::NotFound, how);
     }
-    let says = String::from_utf8_lossy(&output.stderr);
-    Err(io::Error::other(format!("launchctl kickstart {} failed: {}", launchd::TARGET, says.trim())))
+    let says = String::from_utf8_lossy(stderr);
+    io::Error::other(format!("launchctl kickstart {} failed: {}", launchd::TARGET, says.trim()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[spec_link::spec("updates/no-hub.md", "start-starts-the-hub-and-the-app-connects-once-the-hub-is-listening")]
+    #[test]
+    fn a_service_launchd_has_unloaded_is_said_with_the_command_that_loads_it_again() {
+        let unloaded = kickstart_failed(Some(NOT_LOADED), b"Could not find service").to_string();
+
+        assert_eq!(
+            unloaded,
+            "launchd has the hub's service unloaded. An administrator can load it again with \"sudo launchctl \
+             bootstrap system /Library/LaunchDaemons/dev.getroundhouse.hub.plist\""
+        );
+    }
+
+    #[spec_link::spec(
+        "updates/no-hub.md",
+        "start-starts-the-hub-and-the-app-connects-once-the-hub-is-listening",
+        unconfirmed
+    )]
+    #[test]
+    fn launchctl_failing_otherwise_is_said_with_what_it_said() {
+        let other = kickstart_failed(Some(1), b"Operation not permitted\n").to_string();
+
+        assert_eq!(other, "launchctl kickstart system/dev.getroundhouse.hub failed: Operation not permitted");
+    }
 }

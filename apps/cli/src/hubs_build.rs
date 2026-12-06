@@ -145,6 +145,10 @@ mod tests {
         }
     }
 
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "a-command-typed-by-the-user-the-hub-runs-as-is-run-by-the-release-the-hub-is-on"
+    )]
     #[test]
     fn the_hub_s_user_is_handed_to_the_build_their_service_is_on() {
         let machine = Machine::new();
@@ -155,6 +159,10 @@ mod tests {
     }
 
     /// Or it would run itself again without end.
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "a-command-typed-by-the-user-the-hub-runs-as-is-run-by-the-release-the-hub-is-on"
+    )]
     #[test]
     fn the_build_handed_to_runs_the_command_itself_however_its_path_is_spelled() {
         let machine = Machine::new();
@@ -166,6 +174,10 @@ mod tests {
         }
     }
 
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "a-command-typed-by-the-user-the-hub-runs-as-is-run-by-the-release-the-hub-is-on"
+    )]
     #[test]
     fn root_and_a_data_directory_s_guest_run_this_build() {
         let machine = Machine::new();

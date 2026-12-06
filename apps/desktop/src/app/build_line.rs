@@ -219,6 +219,10 @@ mod tests {
         BuildLine::new("abc", Some("def"), false, NOTHING, downloaded, &holding(found), asked)
     }
 
+    #[spec_link::spec(
+        "updates/updating-a-hub.md",
+        "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-the-app-s-update"
+    )]
     #[test]
     fn a_hub_s_update_shows_after_the_app_s_update_and_says_when_it_s_updating() {
         let under_way = Some(UpdateAttempt::UnderWay { to: "ghi".to_string() });
@@ -239,6 +243,11 @@ mod tests {
         assert_eq!(unconnected, line(None, None));
     }
 
+    #[spec_link::spec("updates/updating-a-hub.md", "the-hub-downloads-the-release-checks-it-and-restarts-on-it")]
+    #[spec_link::spec(
+        "updates/updating-a-hub.md",
+        "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-the-app-s-update"
+    )]
     #[test]
     fn a_hub_s_update_the_app_asked_for_is_updating_until_it_s_refused_or_fails() {
         let asked = HubUpdateAsk::Asked { next: "ghi".to_string(), rev: Rev::new(2) };
