@@ -24,7 +24,6 @@ const LIMITS: &[(&str, usize)] = &[
 const OVER: &[(&str, usize)] = &[
     ("docs/spec/chats.md", 27_045),
     ("docs/spec/diff.md", 3_743),
-    ("docs/spec/files.md", 1_708),
     ("docs/spec/hubs.md", 1_086),
     ("docs/spec/menus.md", 2_769),
     ("docs/spec/mobile.md", 3_611),

@@ -22,6 +22,10 @@ mod tests {
     use super::fit;
 
     #[test]
+    #[spec_link::spec(
+        "files/images-and-videos.md",
+        "an-image-shows-as-itself-as-big-as-it-is-or-smaller-to-fit-the-tab-never-bigger"
+    )]
     fn an_image_is_fitted_both_ways_and_never_drawn_bigger_than_it_is() {
         let room = size(px(802.), px(602.));
 

@@ -8,6 +8,10 @@ use crate::selection::Way;
 use crate::step_keys::Steps as _;
 use crate::texts::{Of, TopBlock};
 
+#[spec_link::spec(
+    "files.md",
+    "a-file-open-in-the-file-tab-is-read-again-when-the-agent-s-turn-ends-even-while-you-look-at-something-else"
+)]
 #[gpui_kit::test]
 fn a_text_shown_again_under_its_name_keeps_where_it_s_scrolled_to(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);

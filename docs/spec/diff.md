@@ -35,7 +35,7 @@ A workspace's changes against its base, listed in a sidebar on the right, each f
 
   ![The sidebar of changes in folders](screens/changes-tree.png)
 
-- **A folder's name is in the mono font, muted, as a path, and a file's in the body font,** since each changed file is what's read and reviewed, with its lines added and removed beside it. All files, a tree to browse, has every name in mono, as `files.md` says.
+- **A folder's name is in the mono font, muted, as a path, and a file's in the body font,** since each changed file is what's read and reviewed, with its lines added and removed beside it. All files, a tree to browse, has every name in mono.
 - **A modified file's icon is yellow, and the other icons are muted,** with lines added and removed in green and red, as `look.md` says the diff's colours are.
 - **A file with comments shows a comment's icon and how many it has, before its lines added and removed,** so it can be found from the list and opened to read them, edit them or add them to the chat. A closed folder shows how many the files in it have, and an open one leaves it to them. A comment on a file the branch no longer changes has no row, so it isn't counted. *Unconfirmed:* the icon, in the muted colour of the row's other icons, and its place.
 

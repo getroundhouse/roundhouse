@@ -109,6 +109,7 @@ fn escape_goes_from_the_chat_back_to_the_composer_once_find_s_bar_has_closed(cx:
     assert!(composer_focused(&mut ui), "and the next goes back to the composer");
 }
 
+#[spec_link::spec("files/markdown.md", "a-rendered-markdown-file-scrolls-with-the-keys-a-chat-does")]
 #[gpui_kit::test]
 fn the_keys_scroll_a_rendered_markdown_file(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, &paragraphs("Paragraph"));
@@ -117,15 +118,29 @@ fn the_keys_scroll_a_rendered_markdown_file(cx: &mut TestAppContext) {
     let first = on_the_first(&mut ui, "Paragraph");
     ui.click_at(first);
     let shown = last_shown(&mut ui, "Paragraph");
+    let top = |ui: &mut Ui<'_>| painted(ui, "Paragraph 1.").map(|bounds| bounds.top());
+    let at_first = top(&mut ui);
 
+    ui.press("down");
+    let a_line_on = top(&mut ui);
+    ui.press("up");
+    let a_line_back = top(&mut ui);
     ui.press("pagedown");
     let a_screen_on = painted(&mut ui, &format!("Paragraph {}.", shown + 1)).is_some();
     ui.press("end");
     let at_the_end = painted(&mut ui, &format!("Paragraph {PARAGRAPHS}.")).is_some();
+    ui.press("pageup");
+    let a_screen_back = painted(&mut ui, &format!("Paragraph {PARAGRAPHS}.")).is_none();
     ui.press("home");
 
+    assert!(
+        a_line_on.zip(at_first).is_some_and(|(on, was)| on < was),
+        "Down scrolls it on: {a_line_on:?} from {at_first:?}"
+    );
+    assert_eq!(a_line_back, at_first, "and Up back");
     assert!(a_screen_on, "Page Down shows the paragraph after the last that showed");
     assert!(at_the_end, "End shows the last");
+    assert!(a_screen_back, "Page Up scrolls the last out of view");
     assert!(painted(&mut ui, "Paragraph 1.").is_some(), "and Home the first again");
 }
 
@@ -168,6 +183,7 @@ fn sections() -> String {
 }
 
 /// `Option-Up` goes first to the top of the heading's part the file is scrolled into, and then to the one before.
+#[spec_link::spec("files/markdown.md", "a-rendered-markdown-file-scrolls-with-the-keys-a-chat-does")]
 #[gpui_kit::test]
 fn option_up_and_down_step_a_rendered_markdown_file_between_its_headings(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, &sections());
@@ -209,6 +225,7 @@ fn option_up_and_down_step_a_proposal_between_its_parts(cx: &mut TestAppContext)
     assert!(painted(&mut ui, "Context 1.").is_some(), "and back to the context");
 }
 
+#[spec_link::spec("files/markdown.md", "a-rendered-markdown-file-scrolls-with-the-keys-a-chat-does")]
 #[gpui_kit::test]
 fn option_shift_up_and_down_move_the_end_to_the_start_of_a_heading(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, &sections());

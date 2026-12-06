@@ -46,3 +46,42 @@ pub(crate) fn is_markdown(path: &str) -> bool {
 pub(crate) fn is_drawing(path: &str) -> bool {
     look::language(path).eq_ignore_ascii_case("svg")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{FilePreview, is_drawing, is_markdown};
+    use crate::shared_choice::OnASwitch as _;
+
+    /// The switch shows them in this order, each an icon with its name as its tooltip.
+    #[spec_link::spec(
+        "files.md",
+        "a-markdown-file-or-an-svg-drawing-can-show-as-its-source-instead-with-a-switch-at-the-right-end-of-the-file-bar"
+    )]
+    #[test]
+    fn the_switch_s_choices_are_preview_and_source() {
+        let names: Vec<&str> = FilePreview::ALL.iter().map(|choice| choice.name()).collect();
+
+        assert_eq!(names, ["Preview", "Source"]);
+        assert_eq!(FilePreview::default(), FilePreview::Preview, "a file shows rendered until Source is chosen");
+    }
+
+    #[spec_link::spec(
+        "files/markdown.md",
+        "a-markdown-file-shows-rendered-in-a-column-as-wide-as-the-chat-s-as-the-chat-draws-markdown"
+    )]
+    #[test]
+    fn a_file_is_markdown_by_its_name() {
+        assert!(is_markdown("README.md") && is_markdown("docs/notes.markdown") && is_markdown("NOTES.MD"));
+        assert!(!is_markdown("notes.txt") && !is_markdown("docs.md/notes.txt"));
+    }
+
+    #[spec_link::spec(
+        "files/images-and-videos.md",
+        "an-svg-drawing-shows-as-its-picture-as-an-image-does-at-the-size-it-says-it-is"
+    )]
+    #[test]
+    fn a_file_is_a_drawing_by_its_name() {
+        assert!(is_drawing("logo.svg") && is_drawing("icons/Logo.SVG"));
+        assert!(!is_drawing("logo.png") && !is_drawing("logo.svg.txt"));
+    }
+}

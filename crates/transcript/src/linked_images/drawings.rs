@@ -45,6 +45,10 @@ mod tests {
     use protocol::attachment::AttachmentBytes;
 
     #[test]
+    #[spec_link::spec(
+        "files/images-and-videos.md",
+        "an-svg-drawing-shows-as-its-picture-as-an-image-does-at-the-size-it-says-it-is"
+    )]
     fn a_drawing_shows_no_file_it_names_by_its_path() {
         let dir = tempfile::tempdir().unwrap();
         let elsewhere = dir.path().join("elsewhere.png");
@@ -69,6 +73,10 @@ mod tests {
     }
 
     #[test]
+    #[spec_link::spec(
+        "files/images-and-videos.md",
+        "an-svg-drawing-shows-as-its-picture-as-an-image-does-at-the-size-it-says-it-is"
+    )]
     fn what_isnt_a_drawing_is_none() {
         assert!(safe(b"not a drawing").is_none());
         assert!(safe(br#"<svg xmlns="http://www.w3.org/2000/svg" width="0" height="10"/>"#).is_none(), "no size");

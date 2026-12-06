@@ -20,6 +20,7 @@ fn file(index: usize, depth: usize) -> Row {
     Row::File { index, depth }
 }
 
+#[spec_link::spec("files/all-files.md", "the-files-show-in-folders-which-start-closed")]
 #[test]
 fn folders_come_first_and_a_folder_that_holds_only_a_folder_shares_its_row() {
     let rows = Tree::new(PATHS).rows(|_| true);
@@ -42,6 +43,7 @@ fn folders_come_first_and_a_folder_that_holds_only_a_folder_shares_its_row() {
     );
 }
 
+#[spec_link::spec("files/all-files.md", "the-files-show-in-folders-which-start-closed")]
 #[test]
 fn a_closed_folder_hides_what_it_holds() {
     let closed = HashSet::from(["apps/desktop/src".to_string()]);
@@ -84,6 +86,10 @@ fn a_row_of_folders_is_open_only_while_each_of_them_is() {
     assert_eq!(changes[9], file(0, 0), "and what's in it doesn't show");
 }
 
+#[spec_link::spec(
+    "files/all-files.md",
+    "a-folder-git-ignores-whole-such-as-target-or-node-modules-is-read-only-when-it-s-opened"
+)]
 #[test]
 fn a_folder_read_when_it_s_opened_keeps_its_own_row() {
     let open = HashSet::from([".context".to_string()]);

@@ -10,7 +10,7 @@ use std::io::Read as _;
 use std::path::Path;
 
 /// Far more than a repository an agent works in usually has, and few enough that a client lays them out in a moment.
-const MAX_FILES: usize = 50_000;
+pub(super) const MAX_FILES: usize = 50_000;
 /// About a hundred thousand lines, more than anyone reads in a viewer, and small enough to send at once.
 pub(super) const MAX_TEXT_BYTES: u64 = 4 * 1024 * 1024;
 /// Far bigger than a screenshot or a photo, since an image can't be shown in part, and still a third of a frame once
@@ -22,6 +22,11 @@ pub(super) const SNIFF_BYTES: usize = 8000;
 /// A folder git ignores whole, or that's a nested repository, is listed as a folder rather than by its files, since
 /// one such as `target` can hold hundreds of thousands.
 pub(crate) async fn list(given: &Environment, worktree: &Path) -> Result<WorktreeFiles, ApiError> {
+    list_up_to(given, worktree, MAX_FILES).await
+}
+
+/// As [`list`], with at most `most` files.
+pub(super) async fn list_up_to(given: &Environment, worktree: &Path, most: usize) -> Result<WorktreeFiles, ApiError> {
     let entries = entries(given, worktree).await?;
     let (mut tracked, mut folders) = (Vec::new(), Vec::new());
     for (path, kind) in entries.tracked.into_iter().filter(|(path, _)| !entries.deleted.contains(path)) {
@@ -37,7 +42,7 @@ pub(crate) async fn list(given: &Environment, worktree: &Path) -> Result<Worktre
     let (ignored, ignored_folders) = split_folders(entries.ignored);
     let (ignored, mut ignored_folders) = outside(ignored, ignored_folders);
     let ignored = links_to_folders(worktree, ignored, &mut ignored_folders);
-    let (paths, truncated) = bounded([tracked, untracked, ignored], MAX_FILES);
+    let (paths, truncated) = bounded([tracked, untracked, ignored], most);
     folders.extend(ignored_folders);
     folders.sort_unstable();
     folders.dedup();
@@ -90,6 +95,11 @@ pub(super) fn bounded<const N: usize>(kinds: [Vec<String>; N], max: usize) -> (V
 
 /// A name that isn't UTF-8 is left out, since it couldn't be asked for again.
 pub(crate) fn read_folder(worktree: &Path, folder: &str) -> Result<WorktreeFiles, ApiError> {
+    read_folder_up_to(worktree, folder, MAX_FILES)
+}
+
+/// As [`read_folder`], with at most `most` files and folders.
+pub(super) fn read_folder_up_to(worktree: &Path, folder: &str, most: usize) -> Result<WorktreeFiles, ApiError> {
     relative(folder)?;
     let found = crate::worktree_file::find_folder(worktree, folder)?;
     let failed = |e: io::Error| ApiError::new(ErrorCode::Worker, format!("couldn't read {folder}: {e}"));
@@ -110,9 +120,9 @@ pub(crate) fn read_folder(worktree: &Path, folder: &str) -> Result<WorktreeFiles
         }
     }
     folders.sort_unstable();
-    let truncated = paths.len() + folders.len() > MAX_FILES;
-    folders.truncate(MAX_FILES);
-    let (paths, _) = bounded([paths], MAX_FILES - folders.len());
+    let truncated = paths.len() + folders.len() > most;
+    folders.truncate(most);
+    let (paths, _) = bounded([paths], most - folders.len());
     Ok(WorktreeFiles { paths, folders, truncated })
 }
 

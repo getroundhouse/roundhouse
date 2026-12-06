@@ -57,6 +57,7 @@ fn every_icon_is_in_its_colours_and_of_the_size_it_s_drawn_at() {
     assert!(unfilled.is_empty(), "colours not filled in: {unfilled:?}");
 }
 
+#[spec_link::spec("files/all-files.md", "each-file-has-a-coloured-icon-for-its-kind-as-editors-show-them")]
 #[test]
 fn the_plain_file_and_the_folders_are_drawn_in_one_colour() {
     // They're drawn as icons in the text colour they're given, which keeps only their shape.
@@ -69,6 +70,7 @@ fn the_plain_file_and_the_folders_are_drawn_in_one_colour() {
     }
 }
 
+#[spec_link::spec("files/all-files.md", "each-file-has-a-coloured-icon-for-its-kind-as-editors-show-them")]
 #[test]
 fn a_file_gets_the_icon_the_manifest_gives_its_name_and_then_its_longest_extension() {
     for (path, icon) in [

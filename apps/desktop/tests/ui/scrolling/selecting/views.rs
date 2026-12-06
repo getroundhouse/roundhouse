@@ -111,6 +111,24 @@ fn a_key_past_the_end_of_a_short_markdown_file_stops(cx: &mut TestAppContext) {
     assert_eq!(copy(&mut ui), "And its last.", "to the end of the file, and no further");
 }
 
+/// A link to another file in the worktree goes to the system too, as it's written, until the file tab opens it.
+#[spec_link::spec("files/markdown.md", "a-web-link-in-a-rendered-file-opens-in-your-browser-as-one-in-a-reply-does")]
+#[gpui_kit::test]
+fn a_click_opens_a_link_in_a_rendered_markdown_file_as_one_in_a_reply(cx: &mut TestAppContext) {
+    let (_fake, mut ui) = with_a_file(cx, "[The site](https://example.com/site)\n\n[The guide](docs/guide.md)");
+    ui.click("all-file-long.md");
+    ui.wait("the file, rendered", |ui| painted(ui, "The guide").is_some());
+
+    let site = on_the_first_of(&mut ui, "The site");
+    click(&mut ui, site, 1);
+    let opened = ui.cx.opened_url();
+    let guide = on_the_first_of(&mut ui, "The guide");
+    click(&mut ui, guide, 1);
+
+    assert_eq!(opened.as_deref(), Some("https://example.com/site"));
+    assert_eq!(ui.cx.opened_url().as_deref(), Some("docs/guide.md"));
+}
+
 #[gpui_kit::test]
 fn a_key_past_the_end_of_a_proposal_stops(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal(cx, "Only one paragraph.");

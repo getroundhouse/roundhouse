@@ -126,6 +126,10 @@ fn changing_an_image_on_disk<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (
 }
 
 /// What it is goes by its bytes, so a screenshot saved without `.png` is still drawn.
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "an-image-shows-as-itself-as-big-as-it-is-or-smaller-to-fit-the-tab-never-bigger"
+)]
 #[gpui_kit::test]
 fn an_image_opened_from_all_files_says_what_kind_it_is_and_how_big(cx: &mut TestAppContext) {
     let shot = png(30, 20);

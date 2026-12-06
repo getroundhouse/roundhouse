@@ -229,3 +229,53 @@ pub(crate) fn fitted_over(
         |_, mut element, window, cx| element.paint(window, cx),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gpui_kit::SvgRenderer;
+    use image::codecs::gif::GifEncoder;
+    use image::{Delay, Rgba, RgbaImage};
+    use protocol::attachment::MediaType;
+
+    use super::FileImage;
+
+    /// So a window showing one is idle, and draws nothing.
+    #[spec_link::spec(
+        "files/images-and-videos.md",
+        "an-image-shows-as-itself-as-big-as-it-is-or-smaller-to-fit-the-tab-never-bigger"
+    )]
+    #[test]
+    fn a_gif_holds_still_on_its_first_frame() {
+        let frame = |colour| {
+            let pixels = RgbaImage::from_pixel(4, 3, Rgba(colour));
+            image::Frame::from_parts(pixels, 0, 0, Delay::from_numer_denom_ms(100, 1))
+        };
+        let mut gif = Vec::new();
+        GifEncoder::new(&mut gif).encode_frames([frame([200, 30, 30, 255]), frame([30, 30, 200, 255])]).unwrap();
+
+        let image = FileImage::read(MediaType::Gif, &gif, 0).unwrap();
+
+        assert_eq!(image.picture().frame_count(), 1);
+        assert_eq!((image.width, image.height), (4, 3));
+        let [red, _, blue, _] = image.pixels().unwrap().get_pixel(0, 0).0;
+        assert!(red > blue, "the first frame, which is red: {red} and {blue}");
+    }
+
+    #[spec_link::spec(
+        "files/images-and-videos.md",
+        "an-svg-drawing-shows-as-its-picture-as-an-image-does-at-the-size-it-says-it-is"
+    )]
+    #[test]
+    fn a_drawing_is_drawn_at_twice_the_size_it_says() {
+        let svg =
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="4" height="4"/></svg>"#;
+
+        let drawing = FileImage::drawn(svg, 0, SvgRenderer::new(Arc::new(()))).unwrap();
+
+        assert_eq!((drawing.width, drawing.height), (40, 30), "the size it says");
+        let drawn = drawing.picture().size(0);
+        assert_eq!((drawn.width.0, drawn.height.0), (80, 60), "drawn at twice that");
+    }
+}

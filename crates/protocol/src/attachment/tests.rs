@@ -29,6 +29,10 @@ proptest! {
     }
 }
 
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "an-image-shows-as-itself-as-big-as-it-is-or-smaller-to-fit-the-tab-never-bigger"
+)]
 #[test]
 fn a_file_is_known_by_what_it_starts_with() {
     assert_eq!(MediaType::sniff(PNG), MediaType::Png);
@@ -41,6 +45,10 @@ fn a_file_is_known_by_what_it_starts_with() {
     assert_eq!(MediaType::sniff(b"RIFF\x10\0\0\0WAVEfmt "), MediaType::Other, "a RIFF that isn't WebP");
 }
 
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "a-webm-video-in-vp8-or-vp9-in-8-bits-plays-in-the-tab-as-one-in-a-reply-does"
+)]
 #[test]
 fn a_video_is_known_by_its_container() {
     let matroska = [&WEBM[..23], b"\x88matroska"].concat();

@@ -72,6 +72,10 @@ fn the_keys_move_the_caret_and_the_view_follows_it(cx: &mut TestAppContext) {
     assert_eq!(cx.read_entity(&view, CodeView::selected), "line 0\nline 1\n");
 }
 
+#[spec_link::spec(
+    "files.md",
+    "a-file-open-in-the-file-tab-is-read-again-when-the-agent-s-turn-ends-even-while-you-look-at-something-else"
+)]
 #[gpui_kit::test]
 #[spec("files/lines.md", "what-s-selected-stays-selected-when-the-file-is-read-again")]
 fn what_s_selected_and_the_line_at_the_top_stay_as_the_file_is_read_again(cx: &mut TestAppContext) {
