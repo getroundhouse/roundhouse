@@ -212,7 +212,7 @@ mod tests {
 
     #[spec_link::spec(
         "diff/images.md",
-        "a-changed-image-shows-as-it-was-in-the-commit-the-diff-was-taken-from-as-before-and-as-it-is-in-the-worktree-as-after"
+        "a-changed-image-shows-as-it-was-at-the-base-as-before-and-as-it-is-in-the-worktree-as-after"
     )]
     #[tokio::test]
     async fn a_file_git_lfs_keeps_is_the_file_and_as_big_as_it() {

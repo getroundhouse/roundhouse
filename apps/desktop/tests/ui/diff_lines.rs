@@ -229,6 +229,44 @@ fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     assert_eq!(across(&ui), px(0.), "another file starts at the start of its lines");
 }
 
+#[spec_link::spec("diff/views.md", "long-lines-scroll-sideways-while-the-line-numbers-stay-where-they-are")]
+#[gpui_kit::test]
+fn a_comment_stays_where_it_is_as_its_long_line_scrolls_sideways(cx: &mut TestAppContext) {
+    let long = "long ".repeat(60);
+    let patch = format!(
+        "diff --git a/wide.txt b/wide.txt\nnew file mode 100644\nindex 0000000..4b5c6d7\n--- /dev/null\n+++ b/wide.txt\n\
+         @@ -0,0 +1,2 @@\n+short\n+{long}\n"
+    );
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    world.diffs.insert(workspace.clone(), GitDiff { base_commit: CommitId::from(BASE), patch, truncated: false });
+    let comment = protocol::model::DiffComment {
+        id: "c1".into(),
+        workspace_id: workspace.clone(),
+        path: "wide.txt".into(),
+        side: protocol::model::DiffSide::New,
+        line: 2,
+        text: "Shorter?".into(),
+        created_at_ms: 1,
+        rev: Rev::new(1),
+    };
+    world.comments.insert(workspace, vec![comment]);
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
+    let diff = ui.open_changes();
+    ui.open_diff_of(&diff, "wide.txt");
+    ui.wait("the comment", |ui| ui.has("edit-c1"));
+    let edit = ui.bounds("edit-c1");
+
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.), px(0.))));
+
+    assert_eq!(ui.cx.read_entity(&diff.file, |f, _| f.scrolled_across()), px(120.));
+    assert_eq!(ui.bounds("edit-c1"), edit, "the comment, with its buttons, where it was");
+}
+
 #[spec_link::spec("diff/views.md", "switching-views-keeps-what-you-ve-opened")]
 #[gpui_kit::test]
 fn switching_views_keeps_what_was_opened(cx: &mut TestAppContext) {
@@ -267,6 +305,10 @@ fn a_line_s_add_button_starts_a_comment_on_it_and_one_on_a_line_both_sides_have_
 
     assert_eq!(writing(&ui), Some(on(protocol::model::DiffSide::New, 28)), "on the file as it is now");
     assert!(ui.has("save-comment") && ui.has("cancel-comment"), "its box is open");
+    assert!(ui.bounds("save-comment").top() > ui.bounds("add-comment-new-28").bottom(), "below its line");
+    ui.send(MouseMoveEvent { position: point(px(1.), px(1.)), pressed_button: None, modifiers: Modifiers::default() });
+    assert!(ui.visible("add-comment-new-28"), "the line's add button still shows, with the pointer off it");
+    assert!(!ui.visible("add-comment-new-27"), "as another line's doesn't");
     hovered(&mut ui, "add-comment-old-30");
     ui.click("add-comment-old-30");
     assert_eq!(writing(&ui), Some(on(protocol::model::DiffSide::Old, 30)), "a removed line has only its old side");

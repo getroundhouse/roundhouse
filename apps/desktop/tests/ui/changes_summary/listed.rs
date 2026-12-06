@@ -41,7 +41,10 @@ fn changes_lists_the_summary_and_says_how_many_files_it_leaves_out(cx: &mut Test
 }
 
 /// The summary is as of an earlier read, as while no worker runs. Neither the whole diff nor any file's is read.
-#[spec_link::spec("diff/changes.md", "changes-lists-the-files-as-they-were-last-read-so-showing-it-reads-nothing")]
+#[spec_link::spec(
+    "diff/changes.md",
+    "changes-shows-at-once-with-the-files-as-they-were-when-the-list-was-last-brought-up-to-date"
+)]
 #[gpui_kit::test]
 fn a_summary_as_of_an_earlier_read_is_listed_as_read_and_nothing_is_read(cx: &mut TestAppContext) {
     let as_of = |value| Observed::AsOf { value, as_of_ms: 1 };
@@ -56,7 +59,10 @@ fn a_summary_as_of_an_earlier_read_is_listed_as_read_and_nothing_is_read(cx: &mu
 }
 
 /// The summary isn't known, as for a workspace whose worker hasn't run since the hub's cache was emptied.
-#[spec_link::spec("diff/changes.md", "changes-lists-the-files-as-they-were-last-read-so-showing-it-reads-nothing")]
+#[spec_link::spec(
+    "diff/changes.md",
+    "changes-shows-at-once-with-the-files-as-they-were-when-the-list-was-last-brought-up-to-date"
+)]
 #[gpui_kit::test]
 fn a_summary_that_isnt_known_lists_nothing_until_one_comes(cx: &mut TestAppContext) {
     let not_known = |_| Observed::NotKnown;

@@ -200,6 +200,7 @@ fn a_file_with_comments_is_marked_in_the_list_until_theyre_deleted(cx: &mut Test
     assert!(ui.has("comments-src"), "a closed folder says it holds one");
     ui.click(SharedString::from(format!("delete-{}", comment.id)));
     ui.wait("the mark to go with the comment", |ui| !ui.has("comments-a.txt"));
+    assert!(!ui.has(SharedString::from(format!("edit-{}", comment.id))), "and the comment off the diff");
 }
 
 /// Saving a comment takes its box away, and focus with it.
@@ -267,7 +268,7 @@ fn space_is_typed_in_a_comment(cx: &mut TestAppContext) {
 
 #[spec_link::spec(
     "diff/changes.md",
-    "the-sidebar-is-open-from-the-start-and-cmd-shift-b-or-the-button-at-the-right-end-of-the-header-hides-it"
+    "the-sidebar-is-open-from-the-start-and-cmd-shift-b-or-the-button-at-the-right-end-of-the-workspace-s-header-hides-it"
 )]
 #[gpui_kit::test]
 fn hiding_the_sidebar_of_changes_hides_it_in_every_workspace(cx: &mut TestAppContext) {
@@ -297,4 +298,21 @@ fn the_list_or_the_folders_chosen_shows_in_every_workspace(cx: &mut TestAppConte
     show(&mut ui, &other);
 
     ui.wait("the other workspace's changes, in folders", |ui| ui.has("folder-src") && ui.has("file-a.txt"));
+}
+
+/// The workspace's worker runs once it's made, as it does while the agent works.
+#[spec_link::spec(
+    "diff/changes.md",
+    "changes-shows-at-once-with-the-files-as-they-were-when-the-list-was-last-brought-up-to-date"
+)]
+#[gpui_kit::test]
+fn a_file_written_while_changes_shows_is_listed(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let (mut ui, _diff) = reviewing(cx, &stack);
+    let workspace = ui.view().selected().cloned().unwrap();
+    assert!(!ui.has("file-later.txt"));
+
+    std::fs::write(ui.worktree(&workspace).join("later.txt"), "later\n").unwrap();
+
+    ui.wait("the file written, listed", |ui| ui.has("file-later.txt"));
 }

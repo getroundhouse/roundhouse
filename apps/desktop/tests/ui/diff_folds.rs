@@ -34,9 +34,12 @@ fn the_lines_git_left_out_open_from_the_change_a_step_at_a_time(cx: &mut TestApp
 /// A file over the 4 MB of text the hub sends at once is too big to read whole, so its lines are read as they open.
 #[spec_link::spec(
     "diff/file-tab.md",
-    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-updates-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
 )]
-#[spec_link::spec("diff/file-tab.md", "every-fold-opens-however-big-the-file-is")]
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "a-file-s-folds-open-however-big-the-file-is-unless-the-file-as-it-was-at-the-base-can-t-be-read"
+)]
 #[gpui_kit::test]
 fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut TestAppContext) {
     let lines = (1..=200_000).fold(String::new(), |mut text, n| {
@@ -84,7 +87,7 @@ fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut Test
 
 #[spec_link::spec(
     "diff/file-tab.md",
-    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-updates-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
 )]
 #[gpui_kit::test]
 fn what_was_opened_stays_open_when_the_diff_loads_again(cx: &mut TestAppContext) {
@@ -112,7 +115,7 @@ fn what_was_opened_stays_open_when_the_diff_loads_again(cx: &mut TestAppContext)
 
 #[spec_link::spec(
     "diff/file-tab.md",
-    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-updates-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
 )]
 #[gpui_kit::test]
 fn what_was_opened_stays_open_while_another_file_shows_and_folds_once_the_tab_closes(cx: &mut TestAppContext) {

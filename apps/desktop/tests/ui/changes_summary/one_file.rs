@@ -25,7 +25,10 @@ use crate::support::{Diff, Ui};
     "diff/changes.md",
     "two-tabs-under-the-pull-request-s-bar-all-files-and-changes-switch-what-the-sidebar-lists"
 )]
-#[spec_link::spec("diff/changes.md", "changes-lists-the-files-as-they-were-last-read-so-showing-it-reads-nothing")]
+#[spec_link::spec(
+    "diff/changes.md",
+    "changes-shows-at-once-with-the-files-as-they-were-when-the-list-was-last-brought-up-to-date"
+)]
 #[gpui_kit::test]
 fn the_file_shown_is_read_on_its_own_and_again_only_when_the_summary_moves_it(cx: &mut TestAppContext) {
     let reads = reading_a_txt();
@@ -76,7 +79,10 @@ fn the_file_shown_is_read_on_its_own_and_again_only_when_the_summary_moves_it(cx
 }
 
 /// The hub refuses every read of its worktree.
-#[spec_link::spec("diff/file-tab.md", "nothing-more-is-read-of-a-workspace-s-changes-while-it-s-being-archived")]
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "while-a-workspace-is-being-archived-a-file-whose-diff-you-ve-already-opened-still-shows-it-and-any-other-file-says-its-changes-couldn-t-be-read"
+)]
 #[gpui_kit::test]
 fn nothing_is_read_of_a_workspace_being_archived(cx: &mut TestAppContext) {
     let reads = reading_a_txt();

@@ -115,7 +115,7 @@ index 1111111..2222222 100644
 
 #[spec_link::spec(
     "diff/file-tab.md",
-    "a-bar-along-the-top-of-the-file-tab-names-the-file-with-its-folders-before-its-name-and-says-what-a-renamed-file-was-called"
+    "the-file-bar-along-the-top-of-the-file-tab-names-the-file-with-its-folders-before-its-name-and-says-what-a-renamed-file-was-called"
 )]
 #[gpui_kit::test]
 fn the_bar_says_what_a_renamed_file_was_called_and_copies_its_path_while_the_pointer_is_on_it(cx: &mut TestAppContext) {

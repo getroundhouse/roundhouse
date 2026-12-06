@@ -76,7 +76,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "file-path-copy",
-        spec: "diff/file-tab.md#a-bar-along-the-top-of-the-file-tab-names-the-file-with-its-folders-before-its-name-and-says-what-a-renamed-file-was-called, unconfirmed",
+        spec: "diff/file-tab.md#the-file-bar-along-the-top-of-the-file-tab-names-the-file-with-its-folders-before-its-name-and-says-what-a-renamed-file-was-called, unconfirmed",
         world: Some(diff),
         frame: Frame::Around(Part::Region(Region::TabBar), &[Part::Region(Region::FileBar)]),
         steps: &[

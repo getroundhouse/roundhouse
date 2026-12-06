@@ -18,6 +18,7 @@ use gpui_kit::{
 use look::Lined as _;
 use look::{Hand as _, IconSizing as _, Shaped as _, Typeset as _};
 use protocol::model::{DiffComment, DiffSide};
+use std::ops::Range;
 use std::sync::Arc;
 use written_counts::whole;
 
@@ -198,10 +199,34 @@ fn add_button((side, line): (DiffSide, u32), marked: bool, drawing: &Drawing, cx
         .into_any_element()
 }
 
-/// The arrows in the line numbers' column open [`STEP`] lines at a time, up from the change below or down from the
-/// change above, or all of them at once when there are no more than that between two changes.
+/// The arrows of [`arrows`] sit in the line numbers' column.
 fn fold_row(fold: &Fold, drawing: &Drawing, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
+    let lines = fold.old.end - fold.old.start;
+    let start = fold.old.start;
+    let arrows = arrows(fold).into_iter().map(|(id, icon, tooltip, opens)| {
+        let view = drawing.view.clone();
+        look::icon_button((id, start), look::ButtonKind::Borderless, look::ControlSize::Small, icon)
+            .tooltip(tooltip)
+            .on_click(move |_, _, cx| {
+                let _ = view.update(cx, |t, cx| t.open(opens.clone(), cx));
+            })
+    });
+    let said = unchanged(lines);
+    h_flex()
+        .w_full()
+        .h(FOLD.height())
+        .bg(colors.inset)
+        .text_color(colors.text_muted)
+        .child(h_flex().flex_none().w(drawing.gutter).justify_center().gap(BETWEEN_ARROWS).children(arrows))
+        .child(div().pl(SIGN).typeset(look::Type::Detail).child(said))
+        .into_any_element()
+}
+
+/// A fold's arrows, each with what it says while the pointer is on it and the lines it opens. They open [`STEP`] lines
+/// at a time, up from the change below or down from the change above, or all of them at once when there are no more
+/// than that between two changes. A fold that can't open has none.
+pub(super) fn arrows(fold: &Fold) -> Vec<(&'static str, IconName, String, Range<u32>)> {
     let lines = fold.old.end - fold.old.start;
     let (start, end) = (fold.old.start, fold.old.end);
     let mut arrows = Vec::new();
@@ -227,23 +252,12 @@ fn fold_row(fold: &Fold, drawing: &Drawing, cx: &App) -> AnyElement {
             ));
         }
     }
-    let arrows = arrows.into_iter().map(|(id, icon, tooltip, opens)| {
-        let view = drawing.view.clone();
-        look::icon_button((id, start), look::ButtonKind::Borderless, look::ControlSize::Small, icon)
-            .tooltip(tooltip)
-            .on_click(move |_, _, cx| {
-                let _ = view.update(cx, |t, cx| t.open(opens.clone(), cx));
-            })
-    });
-    let said = format!("{} unchanged line{}", whole(lines), if lines == 1 { "" } else { "s" });
-    h_flex()
-        .w_full()
-        .h(FOLD.height())
-        .bg(colors.inset)
-        .text_color(colors.text_muted)
-        .child(h_flex().flex_none().w(drawing.gutter).justify_center().gap(BETWEEN_ARROWS).children(arrows))
-        .child(div().pl(SIGN).typeset(look::Type::Detail).child(said))
-        .into_any_element()
+    arrows
+}
+
+/// What a fold's row says of the lines in it.
+pub(super) fn unchanged(lines: u32) -> String {
+    format!("{} unchanged line{}", whole(lines), if lines == 1 { "" } else { "s" })
 }
 
 pub(super) const BETWEEN_ARROWS: look::Space = look::Space::XSmall;

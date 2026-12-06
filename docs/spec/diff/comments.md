@@ -2,7 +2,7 @@
 
 A comment is a note on one line of a diff, for the agent to read. You can ask the agent to address the diff's comments, or add one to the chat yourself.
 
-- **To comment on a line, hover it and click its add button.** The comment's box opens below the line, which stays marked while you write. Enter saves the comment. A comment on a line both sides have goes on the file as it is now, since that's what the agent reads.
+- **To comment on a line, hover it and click its add button.** The add button is a + that shows over the line's number while the pointer is on the line. The comment's box opens below the line, which stays marked, with its add button showing, while you write. Enter saves the comment. A comment on a line the change didn't touch, which is in both the old file and the new one, goes on the new one, since that's what the agent reads.
 
   **Writing a comment on a changed line, with one already left below it.**
 
@@ -12,5 +12,5 @@ A comment is a note on one line of a diff, for the agent to read. You can ask th
 - **A line with a comment always shows, rather than folding away.** A comment whose line isn't in the file any more shows at the end of the diff.
 - **Add to chat puts a comment in the chat's composer, after what's typed there, so you can say more with it.** The chat then shows. The comment stays on the diff until you delete it.
 - **The agent reads every saved comment with Roundhouse's tools when you ask it to, such as to address them.** It reads them oldest first. Each says its file and line, whether that line is one the change removed, and what the comment says.
-- **A comment being written is kept until it's saved or cancelled, while another file shows and after the app quits.** The hub keeps it, so it shows in any other client too, and a change made there shows here. A comment that couldn't be saved comes back in its box. If someone deletes a comment while you change it, what you typed stays as a new comment on its line.
-- **You can dictate a comment as you dictate a prompt, by holding Space or `Option-Space` while it has focus.** While it records, dictation's buttons take the place of the box's. Finish dictation keeps the words without saving, and Enter saves them with the last words heard. Cancel dictation puts back what was there before. Hiding the diff or showing another file ends the recording, and keeps the words already final.
+- **A comment being written is kept until it's saved or cancelled, while another file shows and after the app quits.** The hub keeps it, so it shows in any other client too, and a change made there shows here. A comment that couldn't be saved comes back in its box. If someone deletes a comment while you change it, what you typed stays in the box, unsaved, as a new comment on its line.
+- **You can dictate a comment as you dictate a prompt, by holding Space or `Option-Space` while it has focus.** `chats.md` says how dictating works. While it records, Finish dictation and Cancel dictation take the place of the box's Cancel and Comment. Finish dictation keeps the words without saving, and Enter saves them with the last words heard. Cancel dictation puts back what was there before. Hiding the diff, showing another file, starting another comment or changing this one from another client ends the recording, and keeps the words already final. *Mac only.*

@@ -36,7 +36,10 @@ fn a_line_with_tabs_is_drawn_with_spaces_and_copied_with_its_tabs() {
     assert_eq!(sides.new.as_in_the_file(1, 0..14).as_deref(), Some("\tlet x = 2;"));
 }
 
-#[spec_link::spec("diff/file-tab.md", "every-fold-opens-however-big-the-file-is")]
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "a-file-s-folds-open-however-big-the-file-is-unless-the-file-as-it-was-at-the-base-can-t-be-read"
+)]
 #[test]
 fn lines_read_on_their_own_go_on_both_sides_between_the_hunks() {
     // Line 3 becomes two lines, so what's after it is a line further down on the new side.
@@ -55,7 +58,10 @@ fn lines_read_on_their_own_go_on_both_sides_between_the_hunks() {
     assert_eq!((text(&sides.old, 1), sides.extent), (None, Extent::InPart(10)), "and nothing that wasn't read");
 }
 
-#[spec_link::spec("diff/file-tab.md", "every-fold-opens-however-big-the-file-is")]
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "a-file-s-folds-open-however-big-the-file-is-unless-the-file-as-it-was-at-the-base-can-t-be-read"
+)]
 #[test]
 fn a_line_cut_short_in_a_page_ends_in_an_ellipsis() {
     let page = [PageLine { text: "short".into(), cut: None }, PageLine { text: "lo".into(), cut: Some(70_000) }];
@@ -102,7 +108,7 @@ fn marks_are_where_each_hunk_s_lines_are_drawn() {
     assert_eq!(marked(&sides.new, 11..12), [vec!["two".to_string()]], "a line further down on the new side");
 }
 
-#[spec_link::spec("diff/views.md", "only-a-markdown-file-shows-rendered-once-both-its-versions-have-been-read-whole")]
+#[spec_link::spec("diff/views.md", "only-a-markdown-file-shows-rendered")]
 #[test]
 fn versions_come_from_the_patch_or_base_without_building_sides() {
     let added = file("--- /dev/null\n+++ b/new.md\n@@ -0,0 +1 @@\n+hello\n");

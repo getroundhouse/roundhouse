@@ -61,7 +61,10 @@ fn the_lines_git_left_out_fold_above_and_below_the_change() {
     assert_eq!((top.top, top.end, end.top, end.end), (true, false, false, true));
 }
 
-#[spec_link::spec("diff/file-tab.md", "every-fold-opens-however-big-the-file-is")]
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "a-file-s-folds-open-however-big-the-file-is-unless-the-file-as-it-was-at-the-base-can-t-be-read"
+)]
 #[test]
 fn without_the_file_as_it_was_the_lines_above_fold_shut_and_those_below_arent_known() {
     let file = changing_line_30();
@@ -77,7 +80,7 @@ fn without_the_file_as_it_was_the_lines_above_fold_shut_and_those_below_arent_kn
 
 #[spec_link::spec(
     "diff/file-tab.md",
-    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-updates-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
 )]
 #[test]
 fn what_was_opened_shows_between_what_stays_folded() {
@@ -133,7 +136,7 @@ fn the_whole_file_folds_nothing() {
 
 #[spec_link::spec(
     "diff/file-tab.md",
-    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-updates-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
 )]
 #[test]
 fn a_row_laid_out_again_is_found_by_its_line_when_its_gone() {
@@ -150,7 +153,10 @@ fn a_row_laid_out_again_is_found_by_its_line_when_its_gone() {
 }
 
 #[spec_link::spec("diff/comments.md", "a-line-with-a-comment-always-shows-rather-than-folding-away")]
-#[spec_link::spec("diff/file-tab.md", "every-fold-opens-however-big-the-file-is")]
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "a-file-s-folds-open-however-big-the-file-is-unless-the-file-as-it-was-at-the-base-can-t-be-read"
+)]
 #[test]
 fn lines_not_read_stay_folded_and_are_missing_until_they_are() {
     let file = changing_line_30();

@@ -113,7 +113,7 @@ fn a_folder_read_when_it_s_opened_keeps_its_own_row() {
 
 #[spec_link::spec(
     "diff/file-tab.md",
-    "a-bar-along-the-top-of-the-file-tab-names-the-file-with-its-folders-before-its-name-and-says-what-a-renamed-file-was-called"
+    "the-file-bar-along-the-top-of-the-file-tab-names-the-file-with-its-folders-before-its-name-and-says-what-a-renamed-file-was-called"
 )]
 #[test]
 fn a_path_splits_into_its_folders_and_its_name() {

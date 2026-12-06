@@ -61,7 +61,11 @@ fn an_svg_opened_from_all_files_shows_as_its_picture_and_source_shows_its_lines(
 )]
 #[spec_link::spec(
     "diff/images.md",
-    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-and-source-at-the-end-of-its-bar-shows-its-lines"
+    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-and-source-at-the-end-of-its-file-bar-shows-its-lines"
+)]
+#[spec_link::spec(
+    "diff/images.md",
+    "choosing-source-or-preview-for-a-drawing-here-also-chooses-it-for-a-file-opened-from-all-files-and-the-other-way-round"
 )]
 #[gpui_kit::test]
 fn a_changed_svg_compares_as_pictures_and_source_shows_its_lines(cx: &mut TestAppContext) {
@@ -102,7 +106,7 @@ fn a_changed_svg_compares_as_pictures_and_source_shows_its_lines(cx: &mut TestAp
 /// Source chosen for a file opened from All files shows a changed drawing's lines in its diff too.
 #[spec_link::spec(
     "diff/images.md",
-    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-and-source-at-the-end-of-its-bar-shows-its-lines"
+    "choosing-source-or-preview-for-a-drawing-here-also-chooses-it-for-a-file-opened-from-all-files-and-the-other-way-round"
 )]
 #[gpui_kit::test]
 fn source_chosen_in_all_files_shows_a_changed_drawing_s_lines(cx: &mut TestAppContext) {
@@ -132,4 +136,90 @@ fn source_chosen_in_all_files_shows_a_changed_drawing_s_lines(cx: &mut TestAppCo
     ui.wait("its lines", |ui| line(ui).is_some());
     assert_eq!(line(&ui).as_deref(), Some(after.trim_end()));
     assert!(!ui.has("images-side-by-side"), "rather than its pictures");
+}
+
+/// A diff of `logo.svg` from `before` to `after`, which git says of as `patch` does.
+fn drawing_changed<'a>(
+    cx: &'a mut TestAppContext,
+    patch: String,
+    before: Option<&str>,
+    after: Option<&str>,
+) -> (crate::support::FakeHub, Ui<'a>, crate::support::Diff) {
+    let (hub, mut ui) = in_a_workspace(cx, |world, workspace| {
+        let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
+        world.diffs.insert(workspace.clone(), GitDiff { base_commit, patch, truncated: false });
+        if let Some(before) = before {
+            world.base_files.insert("logo.svg".to_string(), as_text(before));
+        }
+        if let Some(after) = after {
+            world.worktree_files.insert("logo.svg".to_string(), as_text(after));
+        }
+    });
+    let diff = ui.open_changes();
+    ui.open_diff_of(&diff, "logo.svg");
+    (hub, ui, diff)
+}
+
+fn sides(ui: &Ui<'_>, diff: &crate::support::Diff) -> (String, String) {
+    let image = ui.cx.read_entity(&diff.file, |f, _| f.image.clone());
+    ui.cx.read_entity(&image, |image, _| image.described())
+}
+
+fn drawn(ui: &mut Ui<'_>, diff: &crate::support::Diff) {
+    ui.wait("both sides", |ui| {
+        let (before, after) = sides(ui, diff);
+        before != "loading" && after != "loading"
+    });
+}
+
+#[spec_link::spec(
+    "diff/images.md",
+    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-and-source-at-the-end-of-its-file-bar-shows-its-lines"
+)]
+#[gpui_kit::test]
+fn a_drawing_the_branch_adds_has_only_source_on_its_file_bar(cx: &mut TestAppContext) {
+    let after = drawing(20);
+    let patch = format!(
+        "diff --git a/logo.svg b/logo.svg\nnew file mode 100644\nindex 0000000..5d6e7f8\n--- /dev/null\n+++ b/logo.svg\n@@ -0,0 +1 @@\n+{after}"
+    );
+    let (_hub, mut ui, diff) = drawing_changed(cx, patch, None, Some(&after));
+
+    drawn(&mut ui, &diff);
+
+    assert_eq!(sides(&ui, &diff), ("none".to_string(), described(&after)));
+    assert!(ui.has("file-source"), "Source, to show its lines");
+    assert!(!ui.has("images-side-by-side") && !ui.has("image-before"), "and nothing to compare it with");
+}
+
+#[spec_link::spec(
+    "diff/images.md",
+    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-and-source-at-the-end-of-its-file-bar-shows-its-lines"
+)]
+#[gpui_kit::test]
+fn a_side_of_a_drawing_that_can_t_be_drawn_says_so(cx: &mut TestAppContext) {
+    let (before, after) = ("<svg\n", drawing(20));
+    let patch = format!(
+        "diff --git a/logo.svg b/logo.svg\nindex 1a2b3c4..5d6e7f8 100644\n--- a/logo.svg\n+++ b/logo.svg\n@@ -1 +1 @@\n-{before}+{after}"
+    );
+    let (_hub, mut ui, diff) = drawing_changed(cx, patch, Some(before), Some(&after));
+
+    drawn(&mut ui, &diff);
+
+    assert_eq!(sides(&ui, &diff), ("This image couldn't be read".to_string(), described(&after)));
+}
+
+#[spec_link::spec(
+    "diff/images.md",
+    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-and-source-at-the-end-of-its-file-bar-shows-its-lines"
+)]
+#[gpui_kit::test]
+fn a_drawing_git_holds_as_binary_has_no_source(cx: &mut TestAppContext) {
+    let patch = "diff --git a/logo.svg b/logo.svg\nindex 1a2b3c4..5d6e7f8 100644\nBinary files a/logo.svg and b/logo.svg differ\n";
+    let (before, after) = (drawing(10), drawing(20));
+    let (_hub, mut ui, diff) = drawing_changed(cx, patch.to_string(), Some(&before), Some(&after));
+
+    drawn(&mut ui, &diff);
+
+    assert!(!ui.has("file-source"));
+    assert!(ui.has("images-side-by-side"), "its pictures, compared");
 }

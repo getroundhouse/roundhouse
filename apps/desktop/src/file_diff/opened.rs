@@ -47,7 +47,7 @@ mod tests {
 
     #[spec_link::spec(
         "diff/file-tab.md",
-        "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+        "what-you-ve-opened-of-a-file-stays-open-when-its-diff-updates-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
     )]
     #[test]
     fn what_touches_what_was_opened_joins_it() {
@@ -65,7 +65,7 @@ mod tests {
 
     #[spec_link::spec(
         "diff/file-tab.md",
-        "what-you-ve-opened-of-a-file-stays-open-when-its-diff-is-read-again-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+        "what-you-ve-opened-of-a-file-stays-open-when-its-diff-updates-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
     )]
     #[test]
     fn lines_opened_on_another_commit_are_forgotten() {

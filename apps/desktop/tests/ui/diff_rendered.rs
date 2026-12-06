@@ -33,7 +33,7 @@ index 0000000..9d8c7b6
 +A new file.
 ";
 
-#[spec_link::spec("diff/views.md", "only-a-markdown-file-shows-rendered-once-both-its-versions-have-been-read-whole")]
+#[spec_link::spec("diff/views.md", "only-a-markdown-file-shows-rendered")]
 #[spec_link::spec(
     "diff/views.md",
     "a-changed-markdown-file-s-diff-can-show-rendered-a-fourth-choice-on-the-switch-so-a-doc-reads-as-it-will-where-it-s-published"
@@ -70,7 +70,7 @@ fn a_markdown_file_s_diff_shows_rendered_and_another_file_its_lines(cx: &mut Tes
 }
 
 /// The file as it was is over the 4 MB the hub sends at once, so it's read a page at a time and never whole.
-#[spec_link::spec("diff/views.md", "only-a-markdown-file-shows-rendered-once-both-its-versions-have-been-read-whole")]
+#[spec_link::spec("diff/views.md", "only-a-markdown-file-shows-rendered")]
 #[gpui_kit::test]
 fn a_markdown_file_too_big_to_read_whole_says_it_can_t_show_rendered(cx: &mut TestAppContext) {
     let lines = (1..=200_000).fold(String::new(), |mut text, n| {
@@ -93,7 +93,7 @@ fn a_markdown_file_too_big_to_read_whole_says_it_can_t_show_rendered(cx: &mut Te
     assert_eq!(ui.cx.read_entity(&diff.file, FileDiff::rendered), None);
 }
 
-#[spec_link::spec("diff/views.md", "only-a-markdown-file-shows-rendered-once-both-its-versions-have-been-read-whole")]
+#[spec_link::spec("diff/views.md", "only-a-markdown-file-shows-rendered")]
 #[gpui_kit::test]
 fn comments_don_t_show_on_a_rendered_diff(cx: &mut TestAppContext) {
     let mut world = World::default();

@@ -1,5 +1,5 @@
 use super::{draft, draw, layout, list, opened, selection, shown, sides, view};
-use crate::file_header::file_header;
+use crate::file_header::{file_header, renamed_from};
 use crate::file_view::FilePreview;
 use crate::image_diff::{ImageDiff, has_lines_too, shows_pictures};
 use crate::patch::FilePatch;
@@ -337,7 +337,7 @@ impl Render for FileDiff {
         let content = match shows {
             Ok(_) if pictured => self.image.clone().into_any_element(),
             Ok(file) => {
-                let renamed = file.old_path().filter(|old| *old != file.path()).map(|old| format!("from {old}"));
+                let renamed = renamed_from(file.old_path().map(AsRef::as_ref), file.path());
                 let view = self.view(cx);
                 let mut choices = switch_of(DiffView::for_file(file.path()), view);
                 // An SVG's lines show while the file tab's Source is chosen, and its Preview shows its pictures.

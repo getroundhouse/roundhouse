@@ -145,15 +145,15 @@ fn an_image_opened_from_all_files_says_what_kind_it_is_and_how_big(cx: &mut Test
 
 #[spec_link::spec(
     "diff/images.md",
-    "a-strip-under-the-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
+    "a-strip-under-the-file-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
 )]
 #[spec_link::spec(
     "diff/images.md",
-    "a-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
+    "the-file-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
 )]
 #[spec_link::spec(
     "diff/images.md",
-    "a-changed-image-shows-as-it-was-in-the-commit-the-diff-was-taken-from-as-before-and-as-it-is-in-the-worktree-as-after"
+    "a-changed-image-shows-as-it-was-at-the-base-as-before-and-as-it-is-in-the-worktree-as-after"
 )]
 #[gpui_kit::test]
 fn a_changed_image_shows_as_it_was_and_as_it_is_side_by_side_to_start_with(cx: &mut TestAppContext) {
@@ -174,7 +174,7 @@ fn a_changed_image_shows_as_it_was_and_as_it_is_side_by_side_to_start_with(cx: &
 )]
 #[spec_link::spec(
     "diff/images.md",
-    "a-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
+    "the-file-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
 )]
 #[gpui_kit::test]
 fn a_changed_image_flips_between_its_sides_in_one_place(cx: &mut TestAppContext) {
@@ -205,7 +205,7 @@ fn a_changed_image_flips_between_its_sides_in_one_place(cx: &mut TestAppContext)
 )]
 #[spec_link::spec(
     "diff/images.md",
-    "a-strip-under-the-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
+    "a-strip-under-the-file-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
 )]
 #[gpui_kit::test]
 fn a_changed_image_shows_what_changed_pixel_for_pixel(cx: &mut TestAppContext) {
@@ -227,11 +227,15 @@ fn a_changed_image_shows_what_changed_pixel_for_pixel(cx: &mut TestAppContext) {
 
 #[spec_link::spec(
     "diff/images.md",
-    "a-strip-under-the-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
+    "a-strip-under-the-file-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
 )]
 #[spec_link::spec(
     "diff/images.md",
-    "a-changed-image-shows-as-it-was-in-the-commit-the-diff-was-taken-from-as-before-and-as-it-is-in-the-worktree-as-after"
+    "a-changed-image-shows-as-it-was-at-the-base-as-before-and-as-it-is-in-the-worktree-as-after"
+)]
+#[spec_link::spec(
+    "diff/images.md",
+    "the-file-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
 )]
 #[gpui_kit::test]
 fn an_added_image_has_only_the_side_after(cx: &mut TestAppContext) {
@@ -246,11 +250,11 @@ fn an_added_image_has_only_the_side_after(cx: &mut TestAppContext) {
 
 #[spec_link::spec(
     "diff/images.md",
-    "a-strip-under-the-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
+    "a-strip-under-the-file-bar-says-what-kind-of-image-each-side-is-how-many-pixels-it-has-and-how-big-a-file-it-is"
 )]
 #[spec_link::spec(
     "diff/images.md",
-    "a-changed-image-shows-as-it-was-in-the-commit-the-diff-was-taken-from-as-before-and-as-it-is-in-the-worktree-as-after"
+    "a-changed-image-shows-as-it-was-at-the-base-as-before-and-as-it-is-in-the-worktree-as-after"
 )]
 #[gpui_kit::test]
 fn a_removed_image_has_only_the_side_before(cx: &mut TestAppContext) {
@@ -265,7 +269,7 @@ fn a_removed_image_has_only_the_side_before(cx: &mut TestAppContext) {
 
 #[spec_link::spec(
     "diff/images.md",
-    "a-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
+    "the-file-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
 )]
 #[gpui_kit::test]
 fn a_file_opened_while_before_is_chosen_starts_at_after(cx: &mut TestAppContext) {
@@ -280,6 +284,23 @@ fn a_file_opened_while_before_is_chosen_starts_at_after(cx: &mut TestAppContext)
 
     assert_eq!(ui.cx.read_entity(&image, |image, _| image.shown()), Shown::After);
     assert_eq!(ui.cx.update(|cx| comparison(cx)), Comparison::Flip, "still flipped between them");
+}
+
+/// As a diff's file bar does, with the button showing while the pointer is on the bar.
+#[spec_link::spec(
+    "diff/images.md",
+    "the-file-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
+)]
+#[gpui_kit::test]
+fn a_changed_image_s_file_bar_copies_its_path(cx: &mut TestAppContext) {
+    let (_hub, mut ui, diff, _) = changing_an_image(cx);
+    compare(&mut ui, &diff, "shot.png");
+
+    ui.hover(look::Region::FileBar.id());
+    ui.click_labelled("Copy path", 0);
+
+    let copied = ui.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("shot.png"));
 }
 
 /// Cmd-W closes the tab while the window is being updated, which GPUI leaves out of letting go of an image then.
@@ -310,7 +331,7 @@ fn a_changed_image_lets_go_of_its_pictures_once_its_tab_closes(cx: &mut TestAppC
 
 #[spec_link::spec(
     "diff/images.md",
-    "a-changed-image-shows-as-it-was-in-the-commit-the-diff-was-taken-from-as-before-and-as-it-is-in-the-worktree-as-after"
+    "a-changed-image-shows-as-it-was-at-the-base-as-before-and-as-it-is-in-the-worktree-as-after"
 )]
 #[gpui_kit::test]
 fn the_image_after_is_read_again_with_the_diff(cx: &mut TestAppContext) {
@@ -326,7 +347,7 @@ fn the_image_after_is_read_again_with_the_diff(cx: &mut TestAppContext) {
     assert_eq!(sides(&ui, &diff).0, described(&before, 30, 20), "the base hasn't changed");
 }
 
-#[spec_link::spec("diff/images.md", "any-other-file-that-isn-t-text-says-so-in-place-of-a-diff-and-takes-no-comments")]
+#[spec_link::spec("diff/images.md", "any-other-file-that-isn-t-text-says-so-on-each-side-and-takes-no-comments")]
 #[gpui_kit::test]
 fn a_changed_file_that_isn_t_text_or_an_image_says_so_and_takes_no_comments(cx: &mut TestAppContext) {
     let patch = "diff --git a/data.bin b/data.bin\nindex 1a2b3c4..5d6e7f8 100644\nBinary files a/data.bin and b/data.bin differ\n";

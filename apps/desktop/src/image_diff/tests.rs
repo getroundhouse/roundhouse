@@ -51,7 +51,7 @@ fn an_image_read_again_is_left_as_it_is_unless_it_changed() {
 /// The worker sends an SVG as its text, which only an SVG's diff draws.
 #[spec_link::spec(
     "diff/images.md",
-    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-and-source-at-the-end-of-its-bar-shows-its-lines"
+    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-and-source-at-the-end-of-its-file-bar-shows-its-lines"
 )]
 #[test]
 fn an_svg_is_drawn_at_the_size_it_says_and_other_text_isnt() {
@@ -70,7 +70,7 @@ fn an_svg_is_drawn_at_the_size_it_says_and_other_text_isnt() {
 /// Compared at the drawing's size, so a square that moved is where it is, at the size it says.
 #[spec_link::spec(
     "diff/images.md",
-    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-and-source-at-the-end-of-its-bar-shows-its-lines"
+    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-and-source-at-the-end-of-its-file-bar-shows-its-lines"
 )]
 #[test]
 fn a_shape_that_moved_in_an_svg_is_where_it_moved() {
@@ -88,7 +88,7 @@ fn a_shape_that_moved_in_an_svg_is_where_it_moved() {
 /// place in each, and the side that's bigger is drawn bigger.
 #[spec_link::spec(
     "diff/images.md",
-    "a-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
+    "the-file-bar-above-the-image-chooses-side-by-side-before-after-or-difference-and-it-starts-side-by-side"
 )]
 #[test]
 fn both_sides_are_drawn_within_what_both_cover() {
