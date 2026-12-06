@@ -2,7 +2,6 @@
 
 #![cfg(test)]
 
-use client_core::Connection;
 use client_core::fake_hub::{self, HubBuild, World};
 use desktop::app::{Agents, BuildLine, Linking, Quitting, StoppedHub, Updating};
 use desktop::menu_bar::{Choice, Entry};
@@ -225,7 +224,7 @@ fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: 
     let mut hub = crate::support::hub_source(dir.path());
     let definition = install_a_service(&hub.paths, &dir.path().join(crate::support::SERVICE));
     hub.daemon = hub.daemon.with_service_defined_at(definition);
-    let socket = hub.paths.socket.clone();
+    let paths = hub.paths.clone();
 
     let mut ui = Ui::open_window(cx, hub, None);
 
@@ -233,7 +232,7 @@ fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: 
         matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
     });
     assert!(ui.shows_label("start-hub", "Start the hub"));
-    assert!(Connection::connect(&socket, "test").is_err(), "no hub is running");
+    assert!(local_hub::connect_local(&paths, "test").is_err(), "no hub is running");
 }
 
 #[gpui_kit::test]
@@ -250,7 +249,7 @@ fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut T
         matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
     });
     assert!(ui.has("workspace-title") && ui.has("start-hub-strip") && !ui.has("start-hub"));
-    assert!(Connection::connect(&stack.hub.paths.socket, "test").is_err(), "no hub is running");
+    assert!(local_hub::connect_local(&stack.hub.paths, "test").is_err(), "no hub is running");
 }
 
 #[gpui_kit::test]

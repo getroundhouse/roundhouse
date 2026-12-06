@@ -38,7 +38,7 @@ impl Hub {
 /// introduction names.
 pub fn connect_dialed(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
     let introduction = introduction.into();
-    let connection = Connection::over(transport(paths)?)?;
+    let connection = Connection::over(dial(paths)?)?;
     connection.hello(introduction)?;
     Ok(connection)
 }
@@ -54,7 +54,7 @@ pub fn connect_local(paths: &Paths, introduction: impl Into<Introduction>) -> cl
 /// of the build before has none, and a client has to be able to stop and restart it. Only a hub holding its lock is
 /// dialed, so a stand-in for a hub, which holds none, is reached by its socket. It hasn't said hello.
 pub fn open_local(paths: &Paths) -> client_core::Result<Connection> {
-    let dialed = hub_runs(&paths.lock).then(|| transport(paths)).and_then(Result::ok);
+    let dialed = hub_runs(&paths.lock).then(|| dial(paths)).and_then(Result::ok);
     match dialed {
         Some(dialed) => Connection::over(dialed),
         None => Connection::open(&paths.socket),
@@ -74,8 +74,9 @@ pub fn stop_hub_if_still(paths: &Paths, pid: u32) -> client_core::Result<()> {
     client_core::stop_hub_if_still_by(|| admin(paths), pid)
 }
 
-/// An error of kind [`io::ErrorKind::NotFound`] is a hub that hasn't bound its endpoint, as one that's starting hasn't.
-fn transport(paths: &Paths) -> Result<Transport, ClientError> {
+/// Dials the hub on this machine by its address file, and lists this client's key for it to admit. An error of kind
+/// [`io::ErrorKind::NotFound`] is a hub that hasn't bound its endpoint, as one that's starting hasn't.
+pub fn dial(paths: &Paths) -> Result<Transport, ClientError> {
     let other = |e: &dyn std::fmt::Display| io::Error::other(e.to_string());
     let address_file = paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
     if !address_file.exists() {

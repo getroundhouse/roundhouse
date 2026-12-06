@@ -1,5 +1,5 @@
-use std::io::{BufRead as _, BufReader, ErrorKind, Write as _};
-use std::os::unix::net::UnixStream;
+use std::io::{BufRead as _, BufReader, Write};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use protocol::client::subscriptions::{Follow, Subscribe, Subscription};
@@ -8,19 +8,21 @@ use protocol::model::{ChangeSummary, Observation, Observed};
 
 use super::{Stack, TIMEOUT};
 
+/// A connection to the stack's hub that writes the protocol's lines as they're given, as a client of another version
+/// would, and reads what the hub sends a frame at a time.
 pub(crate) struct RawConnection {
-    socket: UnixStream,
-    replies: BufReader<UnixStream>,
+    writer: Box<dyn Write + Send>,
+    /// Each frame the hub sends, as a thread reads it, which ends once the hub closes the connection.
+    frames: mpsc::Receiver<HubFrame>,
+    _open: client_core::Open,
     /// What the hub has sent but replies, in order.
     pub(crate) sent: Vec<HubFrame>,
 }
 
 impl RawConnection {
     pub(crate) fn open(stack: &Stack) -> Self {
-        let socket = UnixStream::connect(stack.socket()).unwrap();
-        socket.set_read_timeout(Some(TIMEOUT)).unwrap();
-        let replies = BufReader::new(socket.try_clone().unwrap());
-        Self { socket, replies, sent: Vec::new() }
+        let (reader, writer, open) = local_hub::dial(&stack.paths()).unwrap().into_parts();
+        Self { writer, frames: read_frames(reader), _open: open, sent: Vec::new() }
     }
 
     pub(crate) fn ask(&mut self, id: u64, request: &str) -> ReplyOutcome {
@@ -34,7 +36,7 @@ impl RawConnection {
 
     /// `None` if the hub closes the connection before it replies. Keeps in `sent` whatever else the hub sends first.
     pub(crate) fn ask_unless_closed(&mut self, id: u64, request: &str) -> Option<ReplyOutcome> {
-        writeln!(self.socket, r#"{{"id":{id},"request":{request}}}"#).unwrap();
+        writeln!(self.writer, r#"{{"id":{id},"request":{request}}}"#).unwrap();
         loop {
             match self.next()? {
                 HubFrame::Reply { id: answered, outcome } if answered == id => return Some(outcome),
@@ -50,30 +52,36 @@ impl RawConnection {
         }
     }
 
+    /// What the hub sends until it has sent nothing for `bound`.
     pub(crate) fn within(&mut self, bound: Duration) -> &[HubFrame] {
         let before = self.sent.len();
-        self.socket.set_read_timeout(Some(bound)).unwrap();
-        loop {
-            let mut line = String::new();
-            match self.replies.read_line(&mut line) {
-                Ok(0) => break,
-                Ok(_) => self.sent.push(protocol::frame::decode(line.as_bytes()).unwrap()),
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => break,
-                Err(e) => panic!("reading what the hub sent: {e}"),
-            }
+        while let Ok(frame) = self.frames.recv_timeout(bound) {
+            self.sent.push(frame);
         }
-        self.socket.set_read_timeout(Some(TIMEOUT)).unwrap();
         &self.sent[before..]
     }
 
     /// The next frame the hub sends, or `None` once it has closed the connection.
     fn next(&mut self) -> Option<HubFrame> {
-        let mut line = String::new();
-        if self.replies.read_line(&mut line).unwrap() == 0 {
-            return None;
+        match self.frames.recv_timeout(TIMEOUT) {
+            Ok(frame) => Some(frame),
+            Err(RecvTimeoutError::Disconnected) => None,
+            Err(RecvTimeoutError::Timeout) => panic!("the hub sent nothing within {TIMEOUT:?}"),
         }
-        Some(protocol::frame::decode(line.as_bytes()).unwrap())
     }
+}
+
+/// Each frame `reader` gives, from a thread that reads it until the hub closes the connection.
+pub(crate) fn read_frames(reader: impl std::io::Read + Send + 'static) -> mpsc::Receiver<HubFrame> {
+    let (frames, read) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(reader).lines().map_while(Result::ok) {
+            if frames.send(protocol::frame::decode(line.as_bytes()).unwrap()).is_err() {
+                return;
+            }
+        }
+    });
+    read
 }
 
 pub(crate) fn following(stack: &Stack, follows: Vec<Follow>) -> RawConnection {

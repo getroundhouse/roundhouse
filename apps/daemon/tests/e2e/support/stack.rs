@@ -123,7 +123,7 @@ impl Stack {
     }
 
     pub(crate) fn start_hub_with(&mut self, args: &[&str]) {
-        let (socket, log) = (self.socket(), self.hub_log());
+        let (paths, log) = (self.paths(), self.hub_log());
         let logged_before = std::fs::metadata(&log).map_or(0, |log| log.len());
         let hub = self.hub.insert(self.command().args(args).spawn().unwrap().into());
         wait_until("the hub to accept connections", || {
@@ -135,7 +135,7 @@ impl Stack {
                     String::from_utf8_lossy(own)
                 );
             }
-            Connection::connect(&socket, "test").is_ok()
+            local_hub::connect_dialed(&paths, "test").is_ok()
         });
     }
 

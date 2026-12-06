@@ -35,7 +35,7 @@ pub use connecting::{ConnectError, Starting, connect, connect_or_start};
 pub use daemon::Daemon;
 #[cfg(test)]
 use daemon::start_hub;
-pub use dialed::{admin, connect_dialed, connect_local, open_local, stop_hub, stop_hub_if_still};
+pub use dialed::{admin, connect_dialed, connect_local, dial, open_local, stop_hub, stop_hub_if_still};
 use new_copy::temporary_prefix;
 #[cfg(any(test, feature = "testing"))]
 pub use started::StartedHubs;

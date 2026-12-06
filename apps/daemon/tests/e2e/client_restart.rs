@@ -201,13 +201,13 @@ fn common_prefix(a: &str, b: &str) -> usize {
 #[test]
 fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
     use protocol::client::{ClientFrame, HubFrame};
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::Write;
     let stack = Stack::start();
     let client = stack.client();
     let (_, session) = stack.workspace(&client);
 
-    // A client that subscribes, then doesn't read its socket until everything has finished.
-    let mut stream = std::os::unix::net::UnixStream::connect(stack.socket()).unwrap();
+    // A client that subscribes, then doesn't read what the hub sends until everything has finished.
+    let (reader, mut writer, _open) = local_hub::dial(&stack.paths()).unwrap().into_parts();
     let requests = [
         ClientRequest::Hello(Hello {
             protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
@@ -227,26 +227,24 @@ fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
         }),
     ];
     for (id, request) in requests.into_iter().enumerate() {
-        stream.write_all(&protocol::frame::encode(&ClientFrame { id: id as u64, request }).unwrap()).unwrap();
+        writer.write_all(&protocol::frame::encode(&ClientFrame { id: id as u64, request }).unwrap()).unwrap();
     }
     // An event read ahead of the deltas before it would let them land after the agent's exit, and nothing would clear
-    // them. Sized to overflow the connection's queue without overflowing the live buffer, which would resync instead.
-    let mut script = Vec::from_fn(500, |i| format!("say:message {i}"));
+    // them. The first message is longer than the 1.25 MB a QUIC stream takes before its reader reads, so the hub waits
+    // on this client from there, and the short ones after it overflow the connection's queue without overflowing the
+    // live buffer, which would resync instead.
+    let mut script = vec![format!("whole:{}", "x".repeat(3 << 19))];
+    script.extend((0..500).map(|i| format!("say:message {i}")));
     script.extend(["partial:cut off".to_string(), "crash:3".to_string()]);
     client.session_prompt(&session.id, &script.join("; "), None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
 
-    stream.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
-    let mut reader = BufReader::new(stream);
+    // Read only now, until the hub has sent nothing for a second.
+    let frames = crate::support::read_frames(reader);
     let mut tail = Tail::default();
-    let mut line = String::new();
     let mut ended = false;
-    loop {
-        line.clear();
-        if reader.read_line(&mut line).is_err() || line.is_empty() {
-            break;
-        }
-        match serde_json::from_str::<HubFrame>(&line).unwrap() {
+    while let Ok(frame) = frames.recv_timeout(Duration::from_secs(1)) {
+        match frame {
             HubFrame::Event { event, .. } => {
                 ended |= matches!(event.body, EventBody::AgentExited { .. });
                 tail.on_event(event.seq, event.run, &event.body);

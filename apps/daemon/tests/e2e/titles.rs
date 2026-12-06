@@ -76,9 +76,9 @@ fn archiving_stops_a_title_call_under_way_and_what_it_started() {
     let pids: Vec<u32> =
         std::fs::read_to_string(state.join("title-pids")).unwrap().split(' ').map(|pid| pid.parse().unwrap()).collect();
 
-    let (socket, id, (archived, archiving)) = (stack.socket(), made.id.clone(), std::sync::mpsc::channel());
+    let (paths, id, (archived, archiving)) = (stack.paths(), made.id.clone(), std::sync::mpsc::channel());
     std::thread::spawn(move || {
-        let answer = Connection::connect(&socket, "test").unwrap().workspace_archive(&id, true);
+        let answer = local_hub::connect_dialed(&paths, "test").unwrap().workspace_archive(&id, true);
         archived.send(answer.map(drop).map_err(|e| e.to_string()))
     });
 

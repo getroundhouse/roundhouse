@@ -25,7 +25,7 @@ mod processes;
 #[cfg(unix)]
 mod raw;
 #[cfg(unix)]
-pub(crate) use raw::{RawConnection, changes_in, following};
+pub(crate) use raw::{RawConnection, changes_in, following, read_frames};
 
 mod stack;
 pub(crate) use follower::Follower;

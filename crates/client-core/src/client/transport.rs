@@ -47,6 +47,19 @@ impl Transport {
     }
 }
 
+#[cfg(any(test, feature = "testing"))]
+impl Transport {
+    /// What it reads and what it writes, apart, for a test that writes the protocol's lines as they are, as a client of
+    /// another version would. The connection stays open as long as the [`Open`] is held.
+    pub fn into_parts(self) -> (Box<dyn Read + Send>, Box<dyn Write + Send>, Open) {
+        (self.reader, self.writer, Open(self.closer))
+    }
+}
+
+/// Holds open a connection taken apart by [`Transport::into_parts`].
+#[cfg(any(test, feature = "testing"))]
+pub struct Open(#[expect(dead_code, reason = "held only to close the connection as it's dropped")] Closer);
+
 /// Shuts the socket down when dropped, which also ends the reader's wait on it.
 pub(super) struct Closer(Socket);
 

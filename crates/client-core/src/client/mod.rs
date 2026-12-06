@@ -53,6 +53,8 @@ pub(crate) use queueing::Shown;
 pub use tool_server::new_tool_server_id;
 pub use tool_server_saving::ToolServerSaving;
 pub use tool_sign_in::new_tool_sign_in_id;
+#[cfg(any(test, feature = "testing"))]
+pub use transport::Open;
 pub use transport::{Ends, Transport};
 pub use workspace_level::FollowedWorkspace;
 

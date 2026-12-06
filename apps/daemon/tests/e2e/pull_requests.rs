@@ -280,10 +280,12 @@ fn a_read_asked_for_while_another_waits_shares_its_answer() {
     client.workspace_pull_request(&workspace.id).unwrap();
     let (asked, a_read) = (github.queries(), github.queries() - before);
     github.hold();
-    let socket = stack.socket();
+    let paths = stack.paths();
     let ask = |id: WorkspaceId| {
-        let socket = socket.clone();
-        std::thread::spawn(move || Connection::connect(&socket, "test").unwrap().workspace_pull_request(&id).unwrap())
+        let paths = paths.clone();
+        std::thread::spawn(move || {
+            local_hub::connect_dialed(&paths, "test").unwrap().workspace_pull_request(&id).unwrap()
+        })
     };
     let first = ask(workspace.id.clone());
     wait_until("the first to reach GitHub", || github.queries() == asked + 1);
