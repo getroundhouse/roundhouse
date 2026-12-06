@@ -9,7 +9,7 @@ use gpui_kit::{
 
 use super::TOP_STRIP;
 use crate::sides::{self, WindowButtons};
-use look::IconSizing as _;
+use look::{IconSizing as _, InRegion as _};
 
 /// Segoe MDL2 Assets has the same glyphs at the same code points, on Windows 10.
 const ICON_FONTS: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
@@ -27,6 +27,11 @@ enum Button {
 }
 
 impl Button {
+    /// The middle one, which restores a maximized window and maximizes any other.
+    fn maximize_or_restore(maximized: bool) -> Self {
+        if maximized { Button::Restore } else { Button::Maximize }
+    }
+
     fn id(self) -> &'static str {
         match self {
             Button::Minimize => "window-minimize",
@@ -80,19 +85,24 @@ pub(super) fn of_windows(window: &Window, cx: &mut App) -> Option<impl IntoEleme
     }
     let glyphs = Glyphs::of(cx);
     let colors = look::colors(cx);
-    // Dimmed while another window is active, as Windows dims its windows' buttons.
-    let colour = if window.is_window_active() { colors.text } else { colors.text_muted };
+    let colour = glyph_colour(colors, window.is_window_active());
     let (faint, red) = shades(colors, colour);
     let drawn = |button: Button, shade: Shade| drawn(button, glyphs.as_ref(), colour, shade);
-    let maximize = if window.is_maximized() { Button::Restore } else { Button::Maximize };
+    let maximize = Button::maximize_or_restore(window.is_maximized());
     // A third of the room `sides` leaves them each.
     let buttons = h_flex()
+        .region(look::Region::WindowButtons)
         .w(sides::WINDOWS_BUTTONS_WIDTH)
         .h(TOP_STRIP.height())
         .child(drawn(Button::Minimize, faint))
         .child(drawn(maximize, faint))
         .child(drawn(Button::Close, red));
     Some(div().absolute().top_0().right_0().child(deferred(buttons).with_priority(PRIORITY)))
+}
+
+/// Dimmed while another window is active, as Windows dims its windows' buttons.
+fn glyph_colour(colors: &look::Colors, active: bool) -> Hsla {
+    if active { colors.text } else { colors.text_muted }
 }
 
 #[expect(clippy::disallowed_methods, reason = "Windows' own shades for its caption buttons, not strengths")]
@@ -143,11 +153,15 @@ impl Glyphs {
         if let Some(Glyphs(found)) = cx.try_global::<Glyphs>() {
             return found.clone();
         }
-        let installed = cx.text_system().all_font_names();
-        let found = ICON_FONTS.into_iter().find(|family| installed.iter().any(|name| name == family)).map(font);
+        let found = icon_font(&cx.text_system().all_font_names()).map(font);
         cx.set_global(Glyphs(found.clone()));
         found
     }
+}
+
+/// The first of Windows' icon fonts that's installed, or `None` for the kit's icons.
+fn icon_font(installed: &[String]) -> Option<&'static str> {
+    ICON_FONTS.into_iter().find(|family| installed.iter().any(|name| name == family))
 }
 
 #[cfg(target_os = "windows")]
@@ -178,4 +192,69 @@ mod system {
 mod system {
     /// Only Windows draws the buttons, and a test that stands in for it elsewhere can't ask for an accessible action.
     pub(super) fn press(_: super::Button, _: &gpui_kit::Window) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Button, glyph_colour, icon_font, shades};
+    use gpui_kit::WindowControlArea;
+
+    #[spec_link::spec(
+        "window/windows-buttons.md",
+        "the-window-has-windows-three-buttons-at-the-right-end-of-the-strip"
+    )]
+    #[test]
+    fn the_middle_button_restores_a_maximized_window_and_maximizes_any_other() {
+        assert_eq!(Button::maximize_or_restore(true).says(), "Restore");
+        assert_eq!(Button::maximize_or_restore(false).says(), "Maximize");
+    }
+
+    #[spec_link::spec(
+        "window/windows-buttons.md",
+        "the-window-has-windows-three-buttons-at-the-right-end-of-the-strip"
+    )]
+    #[test]
+    fn the_glyphs_are_windows_icon_font_or_else_windows_10s_or_else_the_kits_icons() {
+        let installed = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
+
+        let on_windows_11 = installed(&["Segoe UI", "Segoe MDL2 Assets", "Segoe Fluent Icons"]);
+        assert_eq!(icon_font(&on_windows_11), Some("Segoe Fluent Icons"));
+        assert_eq!(icon_font(&installed(&["Segoe UI", "Segoe MDL2 Assets"])), Some("Segoe MDL2 Assets"), "Windows 10");
+        assert_eq!(icon_font(&installed(&["Segoe UI"])), None, "the kit's icons");
+    }
+
+    #[spec_link::spec(
+        "window/windows-buttons.md",
+        "the-window-has-windows-three-buttons-at-the-right-end-of-the-strip"
+    )]
+    #[test]
+    fn each_button_is_marked_as_the_windows_control_it_is() {
+        let areas = [Button::Minimize, Button::Maximize, Button::Restore, Button::Close].map(Button::area);
+
+        let windows =
+            [WindowControlArea::Min, WindowControlArea::Max, WindowControlArea::Max, WindowControlArea::Close];
+        assert_eq!(areas, windows);
+    }
+
+    #[spec_link::spec("window/windows-buttons.md", "the-window-s-buttons-look-as-windows-draws-its-windows-buttons")]
+    #[test]
+    fn the_symbols_are_in_the_texts_colour_dimmed_while_another_window_is_active() {
+        let colors = look::Colors::dark();
+
+        assert_eq!(glyph_colour(&colors, true), colors.text);
+        assert_eq!(glyph_colour(&colors, false), colors.text_muted);
+    }
+
+    #[spec_link::spec("window/windows-buttons.md", "the-window-s-buttons-look-as-windows-draws-its-windows-buttons")]
+    #[test]
+    #[expect(clippy::disallowed_methods, reason = "Windows' own shades for its caption buttons, not strengths")]
+    fn under_the_pointer_a_button_has_a_faint_shade_and_close_turns_windows_red_with_a_white_symbol() {
+        let colors = look::Colors::dark();
+
+        let (faint, red) = shades(&colors, colors.text_muted);
+
+        assert_eq!(faint.hover, colors.text.opacity(0.06), "a faint shade of the text's colour");
+        assert_eq!(faint.text, colors.text_muted, "the symbol keeps its colour");
+        assert_eq!((red.hover, red.text), (colors.windows_close, colors.on_windows_close));
+    }
 }

@@ -71,7 +71,7 @@ pub use dictation_ui::{CancelDictation, HoldToDictate};
 pub use permissions::{Permission, Standing};
 
 use checkout::Checkout;
-use gpui_kit::{AnyWindowHandle, App, AppContext, Entity, TitlebarOptions, WindowOptions, actions, point};
+use gpui_kit::{AnyWindowHandle, App, AppContext, Entity, WindowOptions, actions};
 pub use main_window::quit_once_it_closes;
 pub use timers::Timers;
 pub use window_place::Opens;
@@ -173,13 +173,10 @@ pub fn open_main_window(
     let options = WindowOptions {
         window_bounds: Some(window_bounds),
         display_id,
-        // No system title bar: the sidebar and the workspace header run to the top edge. The title still names the
-        // window in the Window menu and Mission Control.
-        titlebar: Some(TitlebarOptions {
-            title: Some(checkout.as_ref().map_or_else(|| "Roundhouse".to_string(), Checkout::window_title).into()),
-            appears_transparent: true,
-            traffic_light_position: Some(point(sides::WINDOW_BUTTONS_INSET, sides::WINDOW_BUTTONS_INSET)),
-        }),
+        // No system title bar: the sidebar and the workspace header run to the top edge.
+        titlebar: Some(app::system_title_bar(
+            checkout.as_ref().map_or_else(|| "Roundhouse".to_string(), Checkout::window_title).into(),
+        )),
         // The app moves the window itself, from the strip along the top. GPUI says AppKit's own handling
         // there holds back each click while it waits for a double click, from macOS 27 on.
         app_owns_titlebar_drag: true,

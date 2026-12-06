@@ -55,6 +55,10 @@ pub(crate) enum Step {
     WaitOutTyping,
     /// Shows the app as if on a paired hub, for what it offers on one.
     OnAPairedHub,
+    /// Draws the strip as on Windows, with the window's buttons the app draws there.
+    OnWindows,
+    /// Opens another window and brings it to the front, so the app's window is no longer the active one.
+    AnotherWindowInFront,
     /// Presses these keys, written as GPUI writes them, such as `secondary-f` for `Cmd-F` on a Mac.
     Press(&'static str),
     /// Waits for the element with the ID `shows`, such as its tooltip.

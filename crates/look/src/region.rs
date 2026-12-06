@@ -43,6 +43,8 @@ pub enum Region {
     BuildLineCard,
     CheckoutDetails,
     ReferenceCard,
+    /// The window's buttons that the app draws, on Windows.
+    WindowButtons,
 }
 
 impl Region {
@@ -86,6 +88,7 @@ impl Region {
             Region::BuildLineCard => "build-line-card",
             Region::CheckoutDetails => "checkout-details-card",
             Region::ReferenceCard => "reference-card",
+            Region::WindowButtons => "window-buttons",
         }
     }
 }

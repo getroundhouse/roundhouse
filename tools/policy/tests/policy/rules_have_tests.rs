@@ -20,7 +20,6 @@ const NOT_YET: &[&str] = &[
     "sidebar.md",
     "speed.md",
     "updates.md",
-    "window.md",
     "workspaces.md",
 ];
 

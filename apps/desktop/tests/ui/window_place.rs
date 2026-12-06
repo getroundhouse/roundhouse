@@ -48,6 +48,7 @@ fn opened_again(ui: &mut Ui<'_>, fake: &FakeHub, opens: desktop::Opens) -> Size<
     ui.cx.update_window(again, measure).unwrap()
 }
 
+#[spec_link::spec("window/opening.md", "the-window-opens-where-it-was-left")]
 #[gpui_kit::test]
 fn the_window_opens_at_the_size_it_was_left_at(cx: &mut TestAppContext) {
     let fake = hub();
@@ -64,6 +65,7 @@ fn a_window_opened_for_a_picture_opens_in_its_usual_place_wherever_it_was_left(c
     assert_eq!(opened_again(&mut ui, &fake, desktop::Opens::InItsUsualPlace), size(px(1320.), px(860.)));
 }
 
+#[spec_link::spec("window/opening.md", "the-window-opens-where-it-was-left")]
 #[gpui_kit::test]
 fn where_the_window_is_as_the_app_quits_is_saved(cx: &mut TestAppContext) {
     let fake = hub();
@@ -84,6 +86,7 @@ fn where_the_window_is_as_the_app_quits_is_saved(cx: &mut TestAppContext) {
 }
 
 /// Closing the window quits the app, and by then the window can't be asked where it is.
+#[spec_link::spec("window/opening.md", "the-window-opens-where-it-was-left")]
 #[gpui_kit::test]
 fn a_window_that_changed_without_saying_and_is_then_closed_is_saved_as_it_was(cx: &mut TestAppContext) {
     let fake = hub();
@@ -97,6 +100,7 @@ fn a_window_that_changed_without_saying_and_is_then_closed_is_saved_as_it_was(cx
     assert_eq!(saved(&fake).unwrap()["width"], 1728.0);
 }
 
+#[spec_link::spec("window/opening.md", "the-window-opens-where-it-was-left", unconfirmed)]
 #[gpui_kit::test]
 fn a_closed_window_isnt_saved_as_it_was_before_it_was_last_saved(cx: &mut TestAppContext) {
     let fake = hub();
@@ -113,6 +117,10 @@ fn a_closed_window_isnt_saved_as_it_was_before_it_was_last_saved(cx: &mut TestAp
     assert_eq!(saved(&fake).unwrap()["width"], 1728.0);
 }
 
+#[spec_link::spec(
+    "window/opening.md",
+    "a-window-that-opened-in-the-middle-because-its-display-had-gone-opens-on-that-display-again-the-next-time-the-app-opens-with-the-display-attached"
+)]
 #[gpui_kit::test]
 fn a_window_that_never_moved_saves_nothing(cx: &mut TestAppContext) {
     let fake = hub();
@@ -127,6 +135,7 @@ fn a_window_that_never_moved_saves_nothing(cx: &mut TestAppContext) {
     assert!(!window_file(&fake).exists());
 }
 
+#[spec_link::spec("window/opening.md", "the-window-opens-where-it-was-left")]
 #[gpui_kit::test]
 fn a_window_left_in_full_screen_that_has_since_left_it_is_saved_as_a_window(cx: &mut TestAppContext) {
     let fake = hub();
@@ -146,4 +155,31 @@ fn a_window_left_in_full_screen_that_has_since_left_it_is_saved_as_a_window(cx: 
     ui.wait("the window to be saved as one that isn't in full screen", |_| {
         std::fs::read_to_string(window_file(&fake)).is_ok_and(|saved| saved.contains(r#""mode": "windowed""#))
     });
+}
+
+#[spec_link::spec(
+    "window/opening.md",
+    "a-window-whose-display-has-gone-or-that-would-open-out-of-reach-opens-in-the-middle-of-the-main-display-at-the-size-the-app-first-opens-at",
+    unconfirmed
+)]
+#[spec_link::spec(
+    "window/opening.md",
+    "a-window-that-opened-in-the-middle-because-its-display-had-gone-opens-on-that-display-again-the-next-time-the-app-opens-with-the-display-attached"
+)]
+#[gpui_kit::test]
+fn a_window_left_on_a_display_thats_gone_opens_at_its_usual_size_in_the_middle_of_the_main_display(
+    cx: &mut TestAppContext,
+) {
+    let fake = hub();
+    let left = r#"{"display": "gone", "x": 40, "y": 60, "width": 1728, "height": 1079, "mode": "windowed"}"#;
+    std::fs::write(window_file(&fake), left).unwrap();
+
+    let mut ui = Ui::open_on(cx, &fake);
+
+    let opened = ui.cx.update_window(ui.handle, |_, window, _| window.bounds()).unwrap();
+    let main = ui.cx.update(|cx| cx.primary_display().unwrap().bounds());
+    assert_eq!(opened.size, size(px(1320.), px(860.)), "its usual size");
+    assert_eq!(opened.center(), main.center(), "in the middle of the main display");
+    ui.quit();
+    assert_eq!(saved(&fake).unwrap()["display"], "gone", "so it opens there again once that display is back");
 }
