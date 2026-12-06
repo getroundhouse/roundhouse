@@ -18,6 +18,10 @@ pub(super) fn in_the_note(ui: &mut Ui<'_>) -> Entity<ProposalView> {
     ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.proposal_tab_view()).unwrap()
 }
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "you-can-dictate-into-the-note-as-into-a-question-s-written-answer-while-the-tab-is-in-front"
+)]
 #[gpui_kit::test]
 fn a_dictated_note_goes_with_the_answer_once_its_last_words_are_in(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -42,6 +46,10 @@ fn a_dictated_note_goes_with_the_answer_once_its_last_words_are_in(cx: &mut Test
     assert!(live(&mut ui).is_none());
 }
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "you-can-dictate-into-the-note-as-into-a-question-s-written-answer-while-the-tab-is-in-front"
+)]
 #[gpui_kit::test]
 fn leaving_the_tab_ends_the_notes_recording_and_keeps_only_what_went_in(cx: &mut TestAppContext) {
     let stack = Stack::new();

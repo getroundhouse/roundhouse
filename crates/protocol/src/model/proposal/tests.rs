@@ -22,6 +22,10 @@ fn proposed(questions: usize) -> Proposed {
     }
 }
 
+#[spec_link::spec(
+    "proposals.md",
+    "a-proposal-has-a-title-its-context-and-one-to-four-questions-each-with-two-to-four-options"
+)]
 #[test]
 fn a_proposal_has_one_to_four_questions_of_two_to_four_options() {
     assert_eq!(proposed(1).check(), Ok(()));
@@ -65,6 +69,10 @@ fn letter(written: &str) -> OptionLetter {
     OptionLetter::read(written).unwrap()
 }
 
+#[spec_link::spec(
+    "proposals.md",
+    "a-proposal-has-a-title-its-context-and-one-to-four-questions-each-with-two-to-four-options"
+)]
 #[test]
 fn an_option_is_named_by_a_letter_from_a() {
     let three = question(3);
@@ -79,6 +87,10 @@ fn an_option_is_named_by_a_letter_from_a() {
     }
 }
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "a-bar-at-the-foot-of-the-tab-holds-a-note-what-you-ve-chosen-for-each-question-another-round-and-send"
+)]
 #[test]
 fn an_answer_chooses_one_of_each_questions_options() {
     let two = proposed(2);
@@ -92,6 +104,10 @@ fn an_answer_chooses_one_of_each_questions_options() {
     assert_eq!(two.check_answer(&[OptionPlace(0), OptionPlace(0)], &long), Err(AnswerProblem::LongNote(long.len())));
 }
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "another-round-asks-the-agent-to-write-the-proposal-again-without-choosing"
+)]
 #[test]
 fn another_round_needs_a_note_that_fits() {
     let round = |note: &str| Response::AnotherRound(Round { note: note.into(), at_ms: 0 });
@@ -123,6 +139,10 @@ fn what_was_chosen_names_each_option_by_its_question_when_there_are_several() {
     assert_eq!(ProposalRevision { response: None, ..answered(1, vec![]) }.chosen_in_words(), None);
 }
 
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "an-option-keeps-its-letter-from-one-revision-to-the-next-so-you-can-name-it-as-you-did-before"
+)]
 #[test]
 fn an_option_can_name_its_letter_and_the_rest_take_what_is_free() {
     let named = |written: Option<&str>| ProposalOption { letter: written.map(letter), ..option("o") };

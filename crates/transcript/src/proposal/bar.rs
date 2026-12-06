@@ -5,7 +5,9 @@ use gpui_kit::{
     TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, Shaped as _, Typeset as _};
-use protocol::model::{Choice, RevisionStanding, Round};
+use protocol::model::{
+    Choice, OptionPlace, Proposal, ProposalQuestion, ProposalRevision, RevisionNumber, RevisionStanding, Round,
+};
 
 use super::answering::Sending;
 use super::view::{COLUMN, ProposalView};
@@ -89,11 +91,7 @@ impl ProposalView {
         let several = proposed.questions.len() > 1;
         let picks = proposed.questions.iter().enumerate().map(|(at, question)| {
             let chosen = self.answering.chosen.get(at).copied().flatten();
-            let said = match chosen.and_then(|place| question.named(place)) {
-                Some((letter, option)) => format!("{letter} · {}", option.label.trim()),
-                None => "Not chosen".to_string(),
-            };
-            let said = if several { format!("{}: {said}", question.header.trim()) } else { said };
+            let said = picked(question, chosen, several);
             div()
                 .min_w_0()
                 .truncate()
@@ -121,12 +119,11 @@ impl ProposalView {
 
     fn chose_bar(&self, choice: &Choice, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
-        let chosen = self.proposal.current.chosen_in_words().unwrap_or_default();
-        let note = Some(choice.note.clone()).filter(|note| !note.is_empty());
+        let (chose, note) = answered(&self.proposal.current, choice);
         v_flex()
             .w_full()
             .gap(look::Space::XSmall)
-            .child(div().child(format!("Chose {chosen}")))
+            .child(div().child(chose))
             .children(note.map(|note| div().text_color(colors.text_muted).child(note)))
             .into_any_element()
     }
@@ -140,22 +137,10 @@ impl ProposalView {
                 look::button("show-newest-revision", look::ButtonKind::Borderless, look::ControlSize::Small, show)
                     .off(self.answering.going())
                     .on_click(cx.listener(|this, _, _, cx| this.show_newest(cx)));
-            let said = format!("The agent wrote revision {newest}, so this one can't be answered.");
+            let said = held_back_said(newest);
             return Some(look::banner(look::BannerKind::Note).id("proposal-revised-since").child(said).answer(show));
         }
-        let (id, said) = match self.proposal.standing() {
-            RevisionStanding::AnotherRound(_) => {
-                let next = self.proposal.current.number.next();
-                (
-                    "proposal-another-round",
-                    format!("You asked for another round. Revision {next} shows here once the agent writes it."),
-                )
-            }
-            RevisionStanding::Withdrawn(withdrawal) => {
-                ("proposal-withdrawn", format!("Withdrawn by the agent: {}", withdrawal.why.trim()))
-            }
-            RevisionStanding::Waiting | RevisionStanding::Chose(_) | RevisionStanding::Responded => return None,
-        };
+        let (id, said) = banner_said(&self.proposal)?;
         Some(look::banner(look::BannerKind::Note).id(id).child(said))
     }
 
@@ -181,4 +166,39 @@ fn round_bar(round: &Round, cx: &App) -> AnyElement {
         .child(asked)
         .child(div().text_color(colors.text_muted).child(round.note.clone()))
         .into_any_element()
+}
+
+/// What the bar says is picked for `question`, by its header when there are several.
+pub(super) fn picked(question: &ProposalQuestion, chosen: Option<OptionPlace>, several: bool) -> String {
+    let said = match chosen.and_then(|place| question.named(place)) {
+        Some((letter, option)) => format!("{letter} · {}", option.label.trim()),
+        None => "Not chosen".to_string(),
+    };
+    if several { format!("{}: {said}", question.header.trim()) } else { said }
+}
+
+/// What the bar says once `choice` answered `revision`: what was chosen, then the note, if one went with it.
+pub(super) fn answered(revision: &ProposalRevision, choice: &Choice) -> (String, Option<String>) {
+    let chosen = revision.chosen_in_words().unwrap_or_default();
+    (format!("Chose {chosen}"), Some(choice.note.clone()).filter(|note| !note.is_empty()))
+}
+
+/// What the banner says while the page stays on a revision the agent has replaced with `newest`.
+pub(super) fn held_back_said(newest: RevisionNumber) -> String {
+    format!("The agent wrote revision {newest}, so this one can't be answered.")
+}
+
+/// The banner's ID and what it says, once another round is asked for or the agent has withdrawn the proposal.
+pub(super) fn banner_said(proposal: &Proposal) -> Option<(&'static str, String)> {
+    match proposal.standing() {
+        RevisionStanding::AnotherRound(_) => {
+            let next = proposal.current.number.next();
+            let said = format!("You asked for another round. Revision {next} shows here once the agent writes it.");
+            Some(("proposal-another-round", said))
+        }
+        RevisionStanding::Withdrawn(withdrawal) => {
+            Some(("proposal-withdrawn", format!("Withdrawn by the agent: {}", withdrawal.why.trim())))
+        }
+        RevisionStanding::Waiting | RevisionStanding::Chose(_) | RevisionStanding::Responded => None,
+    }
 }

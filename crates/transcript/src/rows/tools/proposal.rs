@@ -183,10 +183,18 @@ fn open(proposal: &ProposalId, button: ElementId, shared: &Shared) -> AnyElement
 
 #[cfg(test)]
 mod tests {
-    use protocol::model::{Proposal, Response, RevisionNumber, Round, Withdrawal};
+    use protocol::model::{Choice, OptionPlace, Proposal, Response, RevisionNumber, Round, Withdrawal};
 
     /// Withdrawn after the person asked for another round, as the agent may when the round shows it isn't needed: the
     /// proposal's line says withdrawn, as its tab does, rather than what was said to it.
+    #[spec_link::spec(
+        "proposals/in-the-chat.md",
+        "when-the-agent-withdraws-a-proposal-the-call-that-withdrew-it-has-a-line-that-says-withdrew-the-proposal-s-title-and-why"
+    )]
+    #[spec_link::spec(
+        "proposals/in-the-chat.md",
+        "when-you-ask-for-another-round-your-request-shows-as-a-line-like-an-answer-s-which-says-replied-and-another-round-with-a-note"
+    )]
     #[test]
     fn a_line_says_withdrawn_whatever_was_said_to_the_newest() {
         let mut proposal = protocol::fixtures::proposal("p");
@@ -199,5 +207,77 @@ mod tests {
         let said = [&asked, &withdrawn].map(|proposal| super::standing(proposal, RevisionNumber::FIRST));
 
         assert_eq!(said, ["Another round, with a note", "2 options · withdrawn"]);
+    }
+
+    fn chose(proposal: &mut Proposal, option: u8, note: &str) {
+        let choice = Choice { chosen: vec![OptionPlace(option)], note: note.into(), at_ms: 0 };
+        proposal.current.response = Some(Response::Chose(choice));
+        proposal.revisions = vec![proposal.current.summary()];
+    }
+
+    #[spec_link::spec(
+        "proposals/in-the-chat.md",
+        "the-call-that-made-a-proposal-has-a-line-that-says-proposed-the-proposal-s-title-how-many-options-it-has-and-that-it-s-waiting-for-you"
+    )]
+    #[test]
+    fn a_proposals_line_says_what_it_asks_and_that_it_waits_until_its_answered() {
+        let waiting = protocol::fixtures::proposal("p");
+        let mut two_questions = waiting.clone();
+        let question = two_questions.current.proposed.questions[0].clone();
+        two_questions.current.proposed.questions.push(question);
+        let (mut answered, mut noted) = (waiting.clone(), waiting.clone());
+        chose(&mut answered, 1, "");
+        chose(&mut noted, 1, "Keep it small.");
+
+        let said = [&waiting, &two_questions, &answered, &noted]
+            .map(|proposal| super::standing(proposal, RevisionNumber::FIRST));
+
+        assert_eq!(
+            said,
+            [
+                "2 options · waiting for you",
+                "2 questions · waiting for you",
+                "Chose B, In each client",
+                "Chose B, In each client · with a note",
+            ]
+        );
+    }
+
+    /// The first revision answered nothing before the second replaced it, and the second was answered.
+    #[spec_link::spec(
+        "proposals/in-the-chat.md",
+        "each-revision-the-agent-writes-has-a-line-at-the-call-that-wrote-it-which-says-revised"
+    )]
+    #[spec_link::spec(
+        "proposals/in-the-chat.md",
+        "your-answer-shows-in-the-chat-as-a-line-like-the-proposal-s-rather-than-as-something-you-said"
+    )]
+    #[test]
+    fn once_a_proposal_is_revised_each_line_says_which_revision_and_what_became_of_it() {
+        let mut proposal = protocol::fixtures::proposal("p");
+        let first = proposal.current.summary();
+        proposal.current.number = RevisionNumber(2);
+        let waiting = Proposal { revisions: vec![first.clone(), proposal.current.summary()], ..proposal.clone() };
+        chose(&mut proposal, 0, "");
+        let answered = Proposal { revisions: vec![first, proposal.current.summary()], ..proposal };
+
+        let first_line = super::standing(&waiting, RevisionNumber::FIRST);
+        let lines = [&waiting, &answered].map(|proposal| super::standing(proposal, RevisionNumber(2)));
+        let told = super::response_line(Some(&answered), RevisionNumber(2));
+
+        assert_eq!(first_line, "Revision 1 · replaced by revision 2");
+        assert_eq!(lines, ["Revision 2 · 2 options · waiting for you", "Revision 2 · Chose A, On the hub"]);
+        assert_eq!((told.verb, told.said.as_str()), ("Answered", "Chose A, On the hub, in revision 2"));
+    }
+
+    #[spec_link::spec(
+        "proposals/in-the-chat.md",
+        "until-a-proposal-reaches-the-app-the-call-that-made-it-is-drawn-as-any-other-tool-s-call-is"
+    )]
+    #[test]
+    fn an_answer_whose_proposal_hasnt_come_says_only_that_it_answered_one() {
+        let line = super::response_line(None, RevisionNumber::FIRST);
+
+        assert_eq!((line.verb, line.title, line.said.as_str()), ("Answered", None, "a proposal"));
     }
 }

@@ -15,6 +15,7 @@ fn a_model_is_asked_about_every_prompt_in_order_under_what_to_make_of_them() {
     assert_eq!(asked, expected, "a prompt that only carried files says nothing, so it's passed over");
 }
 
+#[spec_link::spec("proposals.md", "the-prompt-with-your-answer-is-never-taken-for-something-you-said")]
 #[test]
 fn a_model_is_asked_only_about_what_the_person_wrote() {
     let mut prompts = lines(&["Fix the login", "I chose B, in your proposal", "Now add a test"]);

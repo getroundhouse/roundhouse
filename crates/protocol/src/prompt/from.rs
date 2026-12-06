@@ -32,6 +32,7 @@ mod tests {
     use super::PromptFrom;
     use crate::model::RevisionNumber;
 
+    #[spec_link::spec("proposals.md", "the-prompt-with-your-answer-is-never-taken-for-something-you-said")]
     #[test]
     fn the_hubs_answer_says_its_proposal_and_one_from_a_newer_hub_isnt_the_persons() {
         let answer = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber(2) };

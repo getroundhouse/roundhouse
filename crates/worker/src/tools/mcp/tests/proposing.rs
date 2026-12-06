@@ -29,6 +29,10 @@ async fn a_proposal_is_asked_for_by_the_call_that_made_it() {
 }
 
 /// Each image goes once, however many parts point to it, as it is now, so the proposal keeps what it showed.
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "a-picture-or-a-video-the-proposal-points-to-in-the-workspace-shows-on-its-page-as-the-file-was-when-the-agent-proposed"
+)]
 #[tokio::test]
 async fn a_proposal_carries_the_images_it_points_to_in_the_worktree() {
     let worktree = tempfile::tempdir().unwrap();

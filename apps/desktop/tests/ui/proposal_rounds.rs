@@ -10,6 +10,14 @@ use crate::subagents::showing;
 use crate::support::{Stack, Ui};
 use crate::tools::in_a_new_workspace;
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "another-round-asks-the-agent-to-write-the-proposal-again-without-choosing"
+)]
+#[spec_link::spec(
+    "proposals/in-the-chat.md",
+    "when-you-ask-for-another-round-your-request-shows-as-a-line-like-an-answer-s-which-says-replied-and-another-round-with-a-note"
+)]
 #[gpui_kit::test]
 fn another_round_is_asked_for_with_a_note_and_drawn_in_the_chat_as_a_reply(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -49,6 +57,18 @@ fn outline(part: u64) -> ElementId {
     ElementId::NamedInteger("proposal-outline".into(), part)
 }
 
+#[spec_link::spec(
+    "proposals/in-the-chat.md",
+    "each-revision-the-agent-writes-has-a-line-at-the-call-that-wrote-it-which-says-revised"
+)]
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "the-tab-shows-the-newest-revision-which-starts-with-what-changed-since-the-one-before"
+)]
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "an-option-keeps-its-letter-from-one-revision-to-the-next-so-you-can-name-it-as-you-did-before"
+)]
 #[gpui_kit::test]
 fn a_revision_gets_a_line_and_the_tab_shows_it(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -68,12 +88,27 @@ fn a_revision_gets_a_line_and_the_tab_shows_it(cx: &mut TestAppContext) {
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
     // What changed, the context, the question, its two options and the recommendation.
     ui.wait("a part for what changed, besides the rest", |ui| ui.has(outline(5)) && !ui.has(outline(6)));
+    let page = ui.texts_shown();
+    let (changed, context) = (page.find("Dropped B."), page.find("Trains wait a minute."));
+    assert!(changed.is_some() && changed < context, "what changed, before the context: {page}");
     let view = ui.view();
     let question = &view.records().proposals(&chat)[0].current.proposed.questions[0];
     assert_eq!(question.letter(OptionPlace(1)).map(|letter| letter.to_string()).as_deref(), Some("C"));
 }
 
 /// Send is off while the tab shows the first revision, since the hub would refuse an answer to it.
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "a-revision-the-agent-writes-while-you-re-answering-waits-until-you-show-it"
+)]
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "the-banner-s-button-shows-the-newer-revision-and-so-does-open-on-any-of-the-proposal-s-lines-in-the-chat"
+)]
+#[spec_link::spec(
+    "proposals/answering.md",
+    "once-you-ve-answered-the-bar-says-what-you-chose-with-your-note-and-only-the-option-you-chose-keeps-its-button-as-chosen"
+)]
 #[gpui_kit::test]
 fn a_revision_written_while_the_person_answers_waits_to_be_shown(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -97,6 +132,7 @@ fn a_revision_written_while_the_person_answers_waits_to_be_shown(cx: &mut TestAp
 
     ui.wait("the banner that says a newer revision is there", |ui| ui.has("proposal-revised-since"));
     assert!(ui.off("send-proposal-answer"), "the hub would refuse an answer to the first revision");
+    assert!(ui.off("another-round"), "nor another round, though the note says something");
     assert!(!ui.has(outline(5)), "the first revision, which has no part for what changed");
     let view = ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.proposal_tab_view()).unwrap();
     assert_eq!(ui.cx.read_entity(&view, ProposalView::note_text), "While the platform clears too.");
@@ -110,8 +146,17 @@ fn a_revision_written_while_the_person_answers_waits_to_be_shown(cx: &mut TestAp
     let Some(Response::Chose(choice)) = second.response else { panic!("{:?}", second.response) };
     assert_eq!(second.number, RevisionNumber(2));
     assert_eq!((choice.chosen, choice.note.as_str()), (vec![OptionPlace(0)], "While the platform clears too."));
+    ui.wait("only what was chosen keeps its button", |ui| ui.label("choose-0-0").as_deref() == Some("Chosen"));
 }
 
+#[spec_link::spec(
+    "proposals/in-the-chat.md",
+    "when-the-agent-withdraws-a-proposal-the-call-that-withdrew-it-has-a-line-that-says-withdrew-the-proposal-s-title-and-why"
+)]
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "a-withdrawn-proposal-s-tab-says-why-in-a-banner-across-the-top-of-its-page-and-nothing-more-can-be-said-to-it"
+)]
 #[gpui_kit::test]
 fn a_withdrawn_proposal_says_why_and_takes_no_answer(cx: &mut TestAppContext) {
     let stack = Stack::new();

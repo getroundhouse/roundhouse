@@ -16,6 +16,14 @@ fn answer(request: &str, chosen: u8, note: &str) -> ProposalAnswer {
     }
 }
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "if-the-hub-couldn-t-take-your-answer-the-bar-says-why-and-send-sends-the-same-answer-again"
+)]
+#[spec_link::spec(
+    "proposals/answering.md",
+    "once-you-ve-answered-the-bar-says-what-you-chose-with-your-note-and-only-the-option-you-chose-keeps-its-button-as-chosen"
+)]
 #[tokio::test]
 async fn an_answer_is_kept_once_and_the_feed_is_told() {
     let dir = tempfile::tempdir().unwrap();
@@ -44,6 +52,10 @@ async fn an_answer_is_kept_once_and_the_feed_is_told() {
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [answered]);
 }
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "each-option-s-card-has-a-choose-button-which-picks-that-option-for-its-question"
+)]
 #[tokio::test]
 async fn an_answer_that_doesnt_choose_one_of_the_options_is_refused_and_nothing_is_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -57,6 +69,7 @@ async fn an_answer_that_doesnt_choose_one_of_the_options_is_refused_and_nothing_
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals[0].current.response, None);
 }
 
+#[spec_link::spec("proposals.md", "your-answer-reaches-the-agent-as-a-prompt-from-the-hub-which-says-what-you-chose")]
 #[tokio::test]
 async fn the_agent_is_told_what_was_chosen_and_where_the_note_is() {
     let dir = tempfile::tempdir().unwrap();

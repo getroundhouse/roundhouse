@@ -129,6 +129,10 @@ fn the_keys_scroll_a_rendered_markdown_file(cx: &mut TestAppContext) {
     assert!(painted(&mut ui, "Paragraph 1.").is_some(), "and Home the first again");
 }
 
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "the-page-scrolls-with-the-keys-a-chat-does-and-option-up-and-option-down-step-it-to-the-part-before-and-the-part-after"
+)]
 #[gpui_kit::test]
 fn the_keys_scroll_a_proposal(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal(cx, &paragraphs("Context"));
@@ -192,6 +196,10 @@ fn option_up_and_down_step_a_rendered_markdown_file_between_its_headings(cx: &mu
     assert_eq!(at_the_top(&mut ui).as_deref(), Some("Section 2"), "and then to the one before");
 }
 
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "the-page-scrolls-with-the-keys-a-chat-does-and-option-up-and-option-down-step-it-to-the-part-before-and-the-part-after"
+)]
 #[gpui_kit::test]
 fn option_up_and_down_step_a_proposal_between_its_parts(cx: &mut TestAppContext) {
     // The question's details, which are Markdown, unlike what it asks, are far longer than a screen.
@@ -226,6 +234,10 @@ fn option_shift_up_and_down_move_the_end_to_the_start_of_a_heading(cx: &mut Test
     assert!(back.starts_with("Section 1\n\nParagraph 1.1."), "and back to Section 1: {back:?}");
 }
 
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "the-page-scrolls-with-the-keys-a-chat-does-and-option-up-and-option-down-step-it-to-the-part-before-and-the-part-after"
+)]
 #[gpui_kit::test]
 fn option_shift_up_moves_the_end_to_the_start_of_a_proposal_s_part(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal_asking(cx, "Context 1.\n\nContext 2.", &paragraphs("Detail"));

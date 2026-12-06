@@ -74,6 +74,10 @@ fn record(watch: &mut QueueWatch, body: &EventBody, from: SessionStatus, to: Ses
     }
 }
 
+#[spec_link::spec(
+    "proposals.md",
+    "while-the-chat-s-queue-is-held-your-answer-waits-in-it-and-taking-it-out-of-the-queue-takes-the-answer-back"
+)]
 #[test]
 fn a_stop_holds_the_queue_until_the_person_sends_a_prompt() {
     use SessionStatus::{Idle, Running};

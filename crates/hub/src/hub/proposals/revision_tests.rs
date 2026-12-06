@@ -24,6 +24,14 @@ fn revising(id: &protocol::model::ProposalId, key: &str) -> Revise {
     }
 }
 
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "the-agent-revises-a-proposal-rather-than-proposing-it-again-whether-or-not-you-ve-answered-it"
+)]
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "an-option-keeps-its-letter-from-one-revision-to-the-next-so-you-can-name-it-as-you-did-before"
+)]
 #[tokio::test]
 async fn a_revision_is_written_once_after_the_newest_and_the_record_sums_up_each() {
     let dir = tempfile::tempdir().unwrap();
@@ -59,6 +67,10 @@ async fn a_revision_is_written_once_after_the_newest_and_the_record_sums_up_each
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [revised], "and it's read back so");
 }
 
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "a-revision-the-agent-writes-while-you-re-answering-waits-until-you-show-it"
+)]
 #[tokio::test]
 async fn an_answer_to_a_revision_since_revised_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -78,6 +90,10 @@ async fn an_answer_to_a_revision_since_revised_is_refused() {
     assert_eq!(refused.message, AnswerProblem::Revised { newest: RevisionNumber(2) }.to_string());
 }
 
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "the-agent-revises-a-proposal-rather-than-proposing-it-again-whether-or-not-you-ve-answered-it"
+)]
 #[tokio::test]
 async fn a_revision_without_what_changed_or_of_another_chats_proposal_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -96,6 +112,7 @@ async fn a_revision_without_what_changed_or_of_another_chats_proposal_is_refused
     assert_eq!(listed[0].current.number, RevisionNumber::FIRST, "nothing written");
 }
 
+#[spec_link::spec("proposals.md", "your-answer-reaches-the-agent-as-a-prompt-from-the-hub-which-says-what-you-chose")]
 #[tokio::test]
 async fn the_answer_to_a_revision_names_it() {
     let dir = tempfile::tempdir().unwrap();

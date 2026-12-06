@@ -39,6 +39,11 @@ fn proposals(feed: &RecordsFeed, chat: &SessionId) -> Vec<Arc<Proposal>> {
     feed.snapshot().proposals(chat).to_vec()
 }
 
+#[spec_link::spec(
+    "proposals.md",
+    "a-proposal-has-a-title-its-context-and-one-to-four-questions-each-with-two-to-four-options"
+)]
+#[spec_link::spec("proposals.md", "the-agent-carries-on-while-you-read-a-proposal")]
 #[test]
 fn a_proposal_is_kept_for_the_call_that_made_it_shown_to_a_client_following_its_chat_and_read_back() {
     let stack = Stack::start();
@@ -68,6 +73,10 @@ fn a_proposal_is_kept_for_the_call_that_made_it_shown_to_a_client_following_its_
     assert!(text.contains("You recommended A. It's fast."), "{text}");
 }
 
+#[spec_link::spec(
+    "proposals/in-the-chat.md",
+    "until-a-proposal-reaches-the-app-the-call-that-made-it-is-drawn-as-any-other-tool-s-call-is"
+)]
 #[test]
 fn a_proposal_the_hub_refuses_says_why_and_keeps_nothing() {
     let stack = Stack::start();
@@ -82,6 +91,12 @@ fn a_proposal_the_hub_refuses_says_why_and_keeps_nothing() {
     assert!(session_records(&client, &chat.id).proposals.is_empty());
 }
 
+#[spec_link::spec("proposals.md", "your-answer-reaches-the-agent-as-a-prompt-from-the-hub-which-says-what-you-chose")]
+#[spec_link::spec("proposals.md", "your-answer-goes-to-the-agent-at-once-even-while-it-s-working")]
+#[spec_link::spec(
+    "proposals/answering.md",
+    "if-the-hub-couldn-t-take-your-answer-the-bar-says-why-and-send-sends-the-same-answer-again"
+)]
 #[test]
 fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note() {
     let stack = Stack::start();
@@ -132,6 +147,14 @@ fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note()
     assert!(text.ends_with("The person chose B, The logs, and wrote:\nKeep it small."), "{text}");
 }
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "another-round-asks-the-agent-to-write-the-proposal-again-without-choosing"
+)]
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "the-agent-revises-a-proposal-rather-than-proposing-it-again-whether-or-not-you-ve-answered-it"
+)]
 #[test]
 fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
     let stack = Stack::start();

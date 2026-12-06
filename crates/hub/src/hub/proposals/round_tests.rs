@@ -28,6 +28,10 @@ fn revising(id: &ProposalId) -> Revise {
     }
 }
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "another-round-asks-the-agent-to-write-the-proposal-again-without-choosing"
+)]
 #[tokio::test]
 async fn another_round_is_kept_once_with_its_note_and_the_next_revision_waits() {
     let dir = tempfile::tempdir().unwrap();
@@ -58,6 +62,10 @@ async fn another_round_is_kept_once_with_its_note_and_the_next_revision_waits() 
     assert_eq!(note, "Could the board own it?");
 }
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "another-round-asks-the-agent-to-write-the-proposal-again-without-choosing"
+)]
 #[tokio::test]
 async fn another_round_without_a_note_is_refused_and_nothing_is_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -71,6 +79,10 @@ async fn another_round_without_a_note_is_refused_and_nothing_is_kept() {
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals[0].current.response, None);
 }
 
+#[spec_link::spec(
+    "proposals/answering.md",
+    "another-round-asks-the-agent-to-write-the-proposal-again-without-choosing"
+)]
 #[tokio::test]
 async fn the_agent_is_told_of_another_round_and_where_its_note_is() {
     let dir = tempfile::tempdir().unwrap();

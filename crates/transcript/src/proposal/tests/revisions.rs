@@ -1,11 +1,15 @@
 use std::sync::Arc;
 
 use gpui_kit::TestAppContext;
-use protocol::model::{OptionLetter, OptionPlace, Proposal, ProposalOption, ProposalRevision, RevisionNumber};
+use protocol::model::{
+    OptionLetter, OptionPlace, Proposal, ProposalOption, ProposalRevision, Response, RevisionNumber, Round,
+};
 
 use super::super::ProposalView;
+use super::super::bar::held_back_said;
+use super::super::document::changed_heading;
 use super::super::held::carried;
-use super::support::{Hub, answered, answers, sent_anything, until_heard, view, view_on};
+use super::support::{Hub, answered, answers, responded, sent_anything, until_heard, view, view_on};
 
 /// The fixture's options are A, On the hub, and B, In each client.
 fn revised(options: &[(&str, &str)]) -> Arc<Proposal> {
@@ -25,6 +29,10 @@ fn revised_as_it_was() -> Arc<Proposal> {
     revised(&[("On the hub", "A"), ("In each client", "B")])
 }
 
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "a-revision-the-agent-writes-while-you-re-answering-waits-until-you-show-it"
+)]
 #[gpui_kit::test]
 fn a_revision_is_held_back_while_the_tab_is_in_sight_or_holds_something_unsent(cx: &mut TestAppContext) {
     for in_sight in [true, false] {
@@ -47,26 +55,41 @@ fn a_revision_is_held_back_while_the_tab_is_in_sight_or_holds_something_unsent(c
     }
 }
 
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "when-you-aren-t-answering-a-newer-revision-takes-the-tab-s-place-at-once"
+)]
+#[spec_link::spec(
+    "proposals/answering.md",
+    "another-round-asks-the-agent-to-write-the-proposal-again-without-choosing"
+)]
 #[gpui_kit::test]
 fn a_revision_takes_the_page_at_once_when_nothing_would_be_lost(cx: &mut TestAppContext) {
-    for responded_to in [false, true] {
+    let round = Response::AnotherRound(Round { note: "Could the board own it?".into(), at_ms: 0 });
+    for (said, responded_to) in
+        [("nothing", None), ("an answer", Some(answered())), ("another round", Some(responded(round)))]
+    {
         let (view, _) = view(cx);
 
         view.update(cx, |view, cx| {
-            if responded_to {
+            if let Some(responded_to) = responded_to {
                 view.set_in_sight(true, cx);
                 view.choose(0, Some(OptionPlace(1)), cx);
-                view.set_proposal(answered(), cx);
+                view.set_proposal(responded_to, cx);
             }
             view.set_proposal(revised_as_it_was(), cx);
         });
 
         let (shown, held) = view.read_with(cx, |view, _| (view.proposal().current.number, view.held_back()));
-        assert_eq!((shown, held), (RevisionNumber(2), None), "responded to: {responded_to}");
+        assert_eq!((shown, held), (RevisionNumber(2), None), "after {said}");
         assert!(!view.read_with(cx, ProposalView::has_unsent), "what was chosen was sent, so it isn't chosen again");
     }
 }
 
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "the-banner-s-button-shows-the-newer-revision-and-so-does-open-on-any-of-the-proposal-s-lines-in-the-chat"
+)]
 #[gpui_kit::test]
 fn showing_the_newest_keeps_what_was_chosen_under_its_letter(cx: &mut TestAppContext) {
     let (view, asked) = view(cx);
@@ -85,6 +108,10 @@ fn showing_the_newest_keeps_what_was_chosen_under_its_letter(cx: &mut TestAppCon
     assert_eq!(view.read_with(cx, |view, _| view.held_back()), None);
 }
 
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "the-banner-s-button-shows-the-newer-revision-and-so-does-open-on-any-of-the-proposal-s-lines-in-the-chat"
+)]
 #[test]
 fn what_was_chosen_goes_on_only_to_the_same_question_and_letter() {
     let first = protocol::fixtures::proposal("p").current.proposed;
@@ -105,6 +132,10 @@ fn what_was_chosen_goes_on_only_to_the_same_question_and_letter() {
     assert_eq!(carried(&[], &first, &first), [None], "nothing was chosen");
 }
 
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "when-you-aren-t-answering-a-newer-revision-takes-the-tab-s-place-at-once"
+)]
 #[gpui_kit::test]
 fn an_answer_kept_before_the_agent_revised_isnt_carried_on(cx: &mut TestAppContext) {
     let (view, asked) = view_on(Hub::Keeps, cx);
@@ -123,4 +154,18 @@ fn an_answer_kept_before_the_agent_revised_isnt_carried_on(cx: &mut TestAppConte
     assert_eq!(asked.len(), 1);
     assert_eq!(view.read_with(cx, |view, _| view.proposal().current.number), RevisionNumber(2));
     assert!(!view.read_with(cx, ProposalView::has_unsent));
+}
+
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "the-tab-shows-the-newest-revision-which-starts-with-what-changed-since-the-one-before"
+)]
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "a-revision-the-agent-writes-while-you-re-answering-waits-until-you-show-it"
+)]
+#[test]
+fn the_page_names_the_revision_before_and_the_banner_the_newer_one() {
+    assert_eq!(changed_heading(RevisionNumber(2)), "What changed since revision 1");
+    assert_eq!(held_back_said(RevisionNumber(3)), "The agent wrote revision 3, so this one can't be answered.");
 }

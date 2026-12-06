@@ -66,6 +66,10 @@ fn an_argument_a_cli_adds_at_the_top_is_ignored() {
     assert!(proposed(&arguments(&added)).is_ok());
 }
 
+#[spec_link::spec(
+    "proposals.md",
+    "a-proposal-has-a-title-its-context-and-one-to-four-questions-each-with-two-to-four-options"
+)]
 #[test]
 fn a_proposal_read_back_says_each_option_by_its_letter_and_what_was_recommended() {
     let mut proposal = fixtures::proposal("p1");
@@ -83,6 +87,7 @@ fn a_proposal_read_back_says_each_option_by_its_letter_and_what_was_recommended(
 }
 
 /// The prompt says only what was chosen, or that another round is asked for, so the agent reads the note here.
+#[spec_link::spec("proposals.md", "your-answer-reaches-the-agent-as-a-prompt-from-the-hub-which-says-what-you-chose")]
 #[test]
 fn a_proposal_read_back_once_answered_says_what_was_chosen_and_the_note() {
     let mut proposal = fixtures::proposal("p1");
@@ -151,6 +156,7 @@ fn a_revision_read_back_says_which_it_is_and_what_changed() {
 
 /// An answer to the first revision names none, so when it reaches the agent after it revised, reading the newest
 /// points it to the revision the person answered, where the note is.
+#[spec_link::spec("proposals.md", "your-answer-reaches-the-agent-as-a-prompt-from-the-hub-which-says-what-you-chose")]
 #[test]
 fn the_newest_read_back_points_to_an_answer_to_an_earlier_revision() {
     let mut first = fixtures::proposal("p1");
@@ -170,4 +176,52 @@ fn the_newest_read_back_points_to_an_answer_to_an_earlier_revision() {
         ),
         "{newest}"
     );
+}
+
+/// What every agent is told when Roundhouse serves it tools, and what each tool's description says.
+#[spec_link::spec(
+    "proposals.md",
+    "an-agent-proposes-rather-than-asking-a-question-when-an-option-needs-more-than-a-sentence-to-describe"
+)]
+#[spec_link::spec("proposals.md", "the-agent-carries-on-while-you-read-a-proposal")]
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "the-agent-revises-a-proposal-rather-than-proposing-it-again-whether-or-not-you-ve-answered-it"
+)]
+#[spec_link::spec("proposals/revising-and-withdrawing.md", "the-agent-withdraws-a-proposal-it-won-t-use-and-says-why")]
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "a-picture-or-a-video-the-proposal-points-to-in-the-workspace-shows-on-its-page-as-the-file-was-when-the-agent-proposed"
+)]
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "a-diagram-the-proposal-draws-in-mermaid-shows-on-its-page-as-a-picture"
+)]
+#[test]
+fn every_agent_is_told_when_to_propose_and_to_revise_or_withdraw_rather_than_propose_again() {
+    let told = crate::instructions::instructions(protocol::model::AgentKind::Codex, None);
+    let described = |name: &str| {
+        let tool = definitions().into_iter().find(|tool| tool["name"] == name).unwrap();
+        tool["description"].as_str().unwrap().to_string()
+    };
+    let (propose, revise, withdraw) = (described(PROPOSE), described(REVISE), described(WITHDRAW));
+
+    for said in [&told, &propose] {
+        assert!(said.contains("more than a sentence to describe"), "{said}");
+        assert!(said.contains("a comparison, code or a picture to judge"), "{said}");
+        assert!(said.contains("rather than asking in the chat"), "{said}");
+        assert!(said.contains("carry on with other work"), "{said}");
+    }
+    assert!(propose.contains("It returns at once"), "{propose}");
+    assert!(told.contains("revise it rather than proposing again"), "{told}");
+    assert!(told.contains("withdraw it once it's obsolete or you won't use it"), "{told}");
+    assert!(
+        revise.contains("revise it rather than proposing again") && revise.contains("say what changed"),
+        "{revise}"
+    );
+    assert!(revise.contains("whether or not the person has answered the newest"), "{revise}");
+    assert!(withdraw.contains("Withdraw every proposal of yours that won't be answered"), "{withdraw}");
+    assert!(withdraw.contains("Say why in a sentence"), "{withdraw}");
+    assert!(propose.contains("Draw a diagram in Mermaid"), "{propose}");
+    assert!(propose.contains("point to it with a Markdown image"), "{propose}");
 }
