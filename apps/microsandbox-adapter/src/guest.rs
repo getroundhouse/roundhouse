@@ -73,6 +73,15 @@ pub(crate) fn end_worker_script(now: bool) -> String {
     format!("test -e {WORKER} || exit 0; exec {WORKER} end-worker --state-dir {STATE_DIR}{now}")
 }
 
+/// Ends the worker and removes its records and its log, so a sandbox made from this one's disk starts as one no worker
+/// has run in. The clones and the worktree stay, which are what a base image is for.
+pub(crate) fn forget_worker_script() -> String {
+    format!(
+        "if test -e {WORKER}; then {WORKER} end-worker --state-dir {STATE_DIR} --now; fi && rm -rf {STATE_DIR} \
+         {WORKER_LOG} && sync"
+    )
+}
+
 pub(crate) const WORKER_SHA256: &str = "sha256sum /opt/roundhouse/roundhoused 2> /dev/null | cut -d ' ' -f 1";
 
 /// Prints nothing where there's no worker to run.

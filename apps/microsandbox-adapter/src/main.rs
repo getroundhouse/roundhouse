@@ -6,6 +6,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod base_image;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod guest;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod naming;
