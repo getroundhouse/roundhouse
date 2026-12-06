@@ -1,19 +1,22 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::{Entity, TestAppContext};
+use gpui_kit::{AppContext as _, Entity, TestAppContext};
 use protocol::model::{
-    Choice, OptionLetter, OptionPlace, Proposal, ProposalRevision, Response, RevisionNumber, Round, Withdrawal,
+    Choice, OptionLetter, OptionPlace, Proposal, ProposalQuestion, ProposalRevision, Response, RevisionNumber, Round,
+    Withdrawal,
 };
 
 use super::super::ProposalView;
 use super::super::answering::{Choosing, Sending};
-use super::super::bar::{answered as answered_said, banner_said, picked};
-use super::support::{Hub, answered, answers, responded, sent_anything, until_heard, view, view_on};
+use super::super::bar::{answered as answered_said, banner_said, picked, round_said};
+use super::support::{
+    Hub, answered, answers, failure, responded, rounds, sent_anything, stand_in, until_heard, view, view_on, write_note,
+};
 
 #[spec_link::spec(
     "proposals/answering.md",
-    "if-the-hub-couldn-t-take-your-answer-the-bar-says-why-and-send-sends-the-same-answer-again"
+    "if-the-hub-couldn-t-save-your-answer-or-your-request-for-another-round-the-bar-says-why-and-the-same-button-sends-it-again"
 )]
 #[gpui_kit::test]
 fn an_answer_sent_again_after_a_failure_is_the_same_request(cx: &mut TestAppContext) {
@@ -40,7 +43,7 @@ fn an_answer_sent_again_after_a_failure_is_the_same_request(cx: &mut TestAppCont
 
 #[spec_link::spec(
     "proposals/answering.md",
-    "if-the-hub-couldn-t-take-your-answer-the-bar-says-why-and-send-sends-the-same-answer-again"
+    "if-the-hub-couldn-t-save-your-answer-or-your-request-for-another-round-the-bar-says-why-and-the-same-button-sends-it-again"
 )]
 #[gpui_kit::test]
 fn an_answer_changed_after_a_failure_is_a_new_request(cx: &mut TestAppContext) {
@@ -68,7 +71,7 @@ fn an_answer_changed_after_a_failure_is_a_new_request(cx: &mut TestAppContext) {
 )]
 #[spec_link::spec(
     "proposals/revising-and-withdrawing.md",
-    "a-withdrawn-proposal-s-tab-says-why-in-a-banner-across-the-top-of-its-page-and-nothing-more-can-be-said-to-it"
+    "a-withdrawn-proposal-s-tab-says-why-in-a-banner-across-the-top-of-its-page-and-you-can-t-answer-it-or-ask-for-another-round"
 )]
 #[gpui_kit::test]
 fn nothing_is_sent_once_its_responded_to_or_withdrawn(cx: &mut TestAppContext) {
@@ -111,7 +114,7 @@ fn another_round_is_drawn_as_a_reply_with_a_note() {
     assert_eq!((line.verb, line.said.as_str()), ("Replied", "Another round, with a note"));
 }
 
-#[spec_link::spec("proposals/answering.md", "what-you-choose-and-write-is-kept-only-until-you-send-it")]
+#[spec_link::spec("proposals/answering.md", "what-you-choose-and-write-isn-t-saved-before-you-send-it")]
 #[gpui_kit::test]
 fn an_answer_is_unsent_while_anything_is_chosen_and_not_once_its_answered(cx: &mut TestAppContext) {
     let (view, _hub) = view(cx);
@@ -122,11 +125,14 @@ fn an_answer_is_unsent_while_anything_is_chosen_and_not_once_its_answered(cx: &m
     assert!(unsent(&view, cx));
     view.update(cx, |view, cx| view.set_proposal(answered(), cx));
     assert!(!unsent(&view, cx));
+    let (noted, _hub) = super::support::view(cx);
+    write_note(&noted, "Could the board own it?", cx);
+    assert!(unsent(&noted, cx), "a note with nothing chosen is unsent too");
 }
 
 #[spec_link::spec(
     "proposals/answering.md",
-    "if-the-hub-couldn-t-take-your-answer-the-bar-says-why-and-send-sends-the-same-answer-again"
+    "if-the-hub-couldn-t-save-your-answer-or-your-request-for-another-round-the-bar-says-why-and-the-same-button-sends-it-again"
 )]
 #[gpui_kit::test]
 fn an_answer_on_its_way_isnt_sent_again(cx: &mut TestAppContext) {
@@ -171,7 +177,7 @@ fn a_response_other_than_a_choice_leaves_nothing_to_choose(cx: &mut TestAppConte
 
 #[spec_link::spec(
     "proposals/answering.md",
-    "a-bar-at-the-foot-of-the-tab-holds-a-note-what-you-ve-chosen-for-each-question-another-round-and-send"
+    "a-bar-at-the-foot-of-the-tab-has-a-box-for-a-note-to-the-agent-what-you-ve-chosen-for-each-question-another-round-and-send"
 )]
 #[test]
 fn the_bar_says_whats_picked_for_each_question_by_its_header_when_there_are_several() {
@@ -205,7 +211,7 @@ fn once_answered_the_bar_says_what_was_chosen_then_the_note() {
 )]
 #[spec_link::spec(
     "proposals/revising-and-withdrawing.md",
-    "a-withdrawn-proposal-s-tab-says-why-in-a-banner-across-the-top-of-its-page-and-nothing-more-can-be-said-to-it"
+    "a-withdrawn-proposal-s-tab-says-why-in-a-banner-across-the-top-of-its-page-and-you-can-t-answer-it-or-ask-for-another-round"
 )]
 #[test]
 fn a_banner_says_another_round_was_asked_for_or_why_the_agent_withdrew() {
@@ -219,4 +225,64 @@ fn a_banner_says_another_round_was_asked_for_or_why_the_agent_withdrew() {
     assert_eq!(said[0], Some(("proposal-another-round", round.to_string())));
     assert_eq!(said[1], Some(("proposal-withdrawn", "Withdrawn by the agent: Dispatch decides now.".to_string())));
     assert_eq!(said[2], None, "none while it waits");
+}
+
+#[spec_link::spec(
+    "proposals/answering.md",
+    "if-the-hub-couldn-t-save-your-answer-or-your-request-for-another-round-the-bar-says-why-and-the-same-button-sends-it-again"
+)]
+#[gpui_kit::test]
+fn another_round_sent_again_after_a_failure_says_why_and_is_the_same_request(cx: &mut TestAppContext) {
+    let (view, asked) = view(cx);
+    write_note(&view, "Could the board own it?", cx);
+
+    view.update(cx, ProposalView::another_round);
+    until_heard(1, &view, &asked, cx);
+    let failed = failure(&view, cx);
+    view.update(cx, ProposalView::another_round);
+    until_heard(2, &view, &asked, cx);
+
+    assert_eq!(failed, "Couldn't ask for another round: the hub went away", "the bar says why");
+    let rounds = rounds(&asked);
+    assert_eq!(rounds.len(), 2);
+    assert_eq!(rounds[0].note, "Could the board own it?");
+    assert_eq!(rounds[1], rounds[0], "the same request");
+}
+
+#[spec_link::spec(
+    "proposals/answering.md",
+    "another-round-asks-the-agent-to-write-the-proposal-again-without-choosing"
+)]
+#[test]
+fn once_another_round_is_asked_for_the_bar_says_so_then_the_note() {
+    let round = Round { note: "Could the board own it?".into(), at_ms: 0 };
+
+    assert_eq!(round_said(&round), ("Another round", "Could the board own it?".to_string()));
+}
+
+#[spec_link::spec(
+    "proposals/answering.md",
+    "a-bar-at-the-foot-of-the-tab-has-a-box-for-a-note-to-the-agent-what-you-ve-chosen-for-each-question-another-round-and-send"
+)]
+#[gpui_kit::test]
+fn an_answer_is_sent_only_once_each_question_has_an_option(cx: &mut TestAppContext) {
+    let mut proposal = protocol::fixtures::proposal("p");
+    let holding = proposal.current.proposed.questions[0].clone();
+    proposal.current.proposed.questions.push(ProposalQuestion { header: "Clearing".into(), ..holding });
+    let (hub, asked) = stand_in(Hub::Refuses, cx);
+    let view = cx.update(|cx| cx.new(|cx| ProposalView::new(Arc::new(proposal), hub, cx)));
+
+    view.update(cx, |view, cx| {
+        view.choose(0, Some(OptionPlace(1)), cx);
+        view.send(cx);
+    });
+    let sent_with_one = sent_anything(&view, cx);
+    view.update(cx, |view, cx| {
+        view.choose(1, Some(OptionPlace(0)), cx);
+        view.send(cx);
+    });
+    until_heard(1, &view, &asked, cx);
+
+    assert!(!sent_with_one, "not with the second question unanswered");
+    assert_eq!(answers(&asked)[0].chosen, [OptionPlace(1), OptionPlace(0)]);
 }

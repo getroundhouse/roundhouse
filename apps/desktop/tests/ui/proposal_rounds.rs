@@ -59,15 +59,15 @@ fn outline(part: u64) -> ElementId {
 
 #[spec_link::spec(
     "proposals/in-the-chat.md",
-    "each-revision-the-agent-writes-has-a-line-at-the-call-that-wrote-it-which-says-revised"
+    "each-revision-of-a-proposal-has-a-line-where-the-call-that-wrote-it-is-in-the-chat-which-says-revised"
 )]
 #[spec_link::spec(
     "proposals/revising-and-withdrawing.md",
-    "the-tab-shows-the-newest-revision-which-starts-with-what-changed-since-the-one-before"
+    "the-tab-shows-the-proposal-s-newest-revision-which-starts-with-what-changed-since-the-one-before"
 )]
 #[spec_link::spec(
-    "proposals/revising-and-withdrawing.md",
-    "an-option-keeps-its-letter-from-one-revision-to-the-next-so-you-can-name-it-as-you-did-before"
+    "proposals.md",
+    "the-agent-gives-each-option-its-letter-from-a-on-so-the-letters-can-skip-one-as-a-c-d"
 )]
 #[gpui_kit::test]
 fn a_revision_gets_a_line_and_the_tab_shows_it(cx: &mut TestAppContext) {
@@ -82,6 +82,8 @@ fn a_revision_gets_a_line_and_the_tab_shows_it(cx: &mut TestAppContext) {
 
     ui.wait_idle_with("the turn to finish", |text| text.contains("revised"));
     ui.wait("the revision's line", |ui| ui.has(SharedString::from(format!("revised/{id}/2"))));
+    let revised = "Revised Holding a train: Revision 2 · 2 options · waiting for you";
+    assert_eq!(ui.labelled(revised).len(), 1, "the line says Revised, which revision, and that it waits");
     let replaced = "Proposed Holding a train: Revision 1 · replaced by revision 2";
     ui.wait("the first's line says the second replaced it", |ui| !ui.labelled(replaced).is_empty());
     ui.click(SharedString::from(format!("open-proposal/{id}/2")));
@@ -99,11 +101,11 @@ fn a_revision_gets_a_line_and_the_tab_shows_it(cx: &mut TestAppContext) {
 /// Send is off while the tab shows the first revision, since the hub would refuse an answer to it.
 #[spec_link::spec(
     "proposals/revising-and-withdrawing.md",
-    "a-revision-the-agent-writes-while-you-re-answering-waits-until-you-show-it"
+    "a-revision-of-the-proposal-that-the-agent-writes-while-you-re-answering-waits-until-you-show-it"
 )]
 #[spec_link::spec(
     "proposals/revising-and-withdrawing.md",
-    "the-banner-s-button-shows-the-newer-revision-and-so-does-open-on-any-of-the-proposal-s-lines-in-the-chat"
+    "the-banner-s-button-such-as-show-revision-2-shows-the-newer-revision-from-its-top-and-so-does-the-open-button-on-a-line-of-the-proposal-in-the-chat"
 )]
 #[spec_link::spec(
     "proposals/answering.md",
@@ -155,7 +157,7 @@ fn a_revision_written_while_the_person_answers_waits_to_be_shown(cx: &mut TestAp
 )]
 #[spec_link::spec(
     "proposals/revising-and-withdrawing.md",
-    "a-withdrawn-proposal-s-tab-says-why-in-a-banner-across-the-top-of-its-page-and-nothing-more-can-be-said-to-it"
+    "a-withdrawn-proposal-s-tab-says-why-in-a-banner-across-the-top-of-its-page-and-you-can-t-answer-it-or-ask-for-another-round"
 )]
 #[gpui_kit::test]
 fn a_withdrawn_proposal_says_why_and_takes_no_answer(cx: &mut TestAppContext) {

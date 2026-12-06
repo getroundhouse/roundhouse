@@ -87,7 +87,10 @@ fn a_proposal_read_back_says_each_option_by_its_letter_and_what_was_recommended(
 }
 
 /// The prompt says only what was chosen, or that another round is asked for, so the agent reads the note here.
-#[spec_link::spec("proposals.md", "your-answer-reaches-the-agent-as-a-prompt-from-the-hub-which-says-what-you-chose")]
+#[spec_link::spec(
+    "proposals.md",
+    "your-answer-reaches-the-agent-as-a-prompt-which-names-the-proposal-and-says-what-you-chose"
+)]
 #[test]
 fn a_proposal_read_back_once_answered_says_what_was_chosen_and_the_note() {
     let mut proposal = fixtures::proposal("p1");
@@ -156,7 +159,10 @@ fn a_revision_read_back_says_which_it_is_and_what_changed() {
 
 /// An answer to the first revision names none, so when it reaches the agent after it revised, reading the newest
 /// points it to the revision the person answered, where the note is.
-#[spec_link::spec("proposals.md", "your-answer-reaches-the-agent-as-a-prompt-from-the-hub-which-says-what-you-chose")]
+#[spec_link::spec(
+    "proposals.md",
+    "your-answer-reaches-the-agent-as-a-prompt-which-names-the-proposal-and-says-what-you-chose"
+)]
 #[test]
 fn the_newest_read_back_points_to_an_answer_to_an_earlier_revision() {
     let mut first = fixtures::proposal("p1");
@@ -190,12 +196,8 @@ fn the_newest_read_back_points_to_an_answer_to_an_earlier_revision() {
 )]
 #[spec_link::spec("proposals/revising-and-withdrawing.md", "the-agent-withdraws-a-proposal-it-won-t-use-and-says-why")]
 #[spec_link::spec(
-    "proposals/the-proposal-tab.md",
-    "a-picture-or-a-video-the-proposal-points-to-in-the-workspace-shows-on-its-page-as-the-file-was-when-the-agent-proposed"
-)]
-#[spec_link::spec(
-    "proposals/the-proposal-tab.md",
-    "a-diagram-the-proposal-draws-in-mermaid-shows-on-its-page-as-a-picture"
+    "proposals/answering.md",
+    "once-you-ve-answered-the-bar-says-what-you-chose-with-your-note-and-only-the-option-you-chose-keeps-its-button-as-chosen"
 )]
 #[test]
 fn every_agent_is_told_when_to_propose_and_to_revise_or_withdraw_rather_than_propose_again() {
@@ -222,6 +224,9 @@ fn every_agent_is_told_when_to_propose_and_to_revise_or_withdraw_rather_than_pro
     assert!(revise.contains("whether or not the person has answered the newest"), "{revise}");
     assert!(withdraw.contains("Withdraw every proposal of yours that won't be answered"), "{withdraw}");
     assert!(withdraw.contains("Say why in a sentence"), "{withdraw}");
-    assert!(propose.contains("Draw a diagram in Mermaid"), "{propose}");
-    assert!(propose.contains("point to it with a Markdown image"), "{propose}");
+    for when in ["you learned something that changes the options", "they want to decide again what they answered"] {
+        assert!(revise.contains(when), "{revise}");
+    }
+    assert!(revise.contains("Write the whole proposal again"), "{revise}");
+    assert!(withdraw.contains("propose again instead"), "{withdraw}");
 }

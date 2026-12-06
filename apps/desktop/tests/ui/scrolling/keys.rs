@@ -239,7 +239,7 @@ fn option_shift_up_and_down_move_the_end_to_the_start_of_a_heading(cx: &mut Test
     "the-page-scrolls-with-the-keys-a-chat-does-and-option-up-and-option-down-step-it-to-the-part-before-and-the-part-after"
 )]
 #[gpui_kit::test]
-fn option_shift_up_moves_the_end_to_the_start_of_a_proposal_s_part(cx: &mut TestAppContext) {
+fn option_shift_up_and_down_move_the_end_to_the_start_of_a_proposal_s_part(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal_asking(cx, "Context 1.\n\nContext 2.", &paragraphs("Detail"));
     ui.wait("the context", |ui| painted(ui, "Context 1.").is_some());
     let word = painted(&mut ui, "Detail 3.").unwrap();
@@ -252,4 +252,7 @@ fn option_shift_up_moves_the_end_to_the_start_of_a_proposal_s_part(cx: &mut Test
     assert!(to_its_part.starts_with("Where does a held train's wait live?"), "its question: {to_its_part:?}");
     let to_the_one_before = copy(&mut ui);
     assert!(to_the_one_before.starts_with("Context 1."), "then the context: {to_the_one_before:?}");
+    ui.press("alt-shift-down");
+    let to_the_one_after = copy(&mut ui);
+    assert!(to_the_one_after.starts_with("Where does a held train's wait live?"), "{to_the_one_after:?}");
 }

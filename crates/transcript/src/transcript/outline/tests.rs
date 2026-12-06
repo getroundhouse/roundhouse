@@ -108,7 +108,7 @@ fn a_tick_at_the_chats_own_end_is_not_faded() {
 /// only a record changed.
 #[spec_link::spec(
     "proposals/in-the-chat.md",
-    "your-answer-shows-in-the-chat-as-a-line-like-the-proposal-s-rather-than-as-something-you-said"
+    "your-answer-shows-in-the-chat-as-a-line-like-the-proposal-s-rather-than-as-a-prompt-you-typed"
 )]
 #[test]
 fn a_responses_mark_follows_its_proposals_record() {

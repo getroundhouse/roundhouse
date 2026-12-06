@@ -246,11 +246,11 @@ mod tests {
     /// The first revision answered nothing before the second replaced it, and the second was answered.
     #[spec_link::spec(
         "proposals/in-the-chat.md",
-        "each-revision-the-agent-writes-has-a-line-at-the-call-that-wrote-it-which-says-revised"
+        "each-revision-of-a-proposal-has-a-line-where-the-call-that-wrote-it-is-in-the-chat-which-says-revised"
     )]
     #[spec_link::spec(
         "proposals/in-the-chat.md",
-        "your-answer-shows-in-the-chat-as-a-line-like-the-proposal-s-rather-than-as-something-you-said"
+        "your-answer-shows-in-the-chat-as-a-line-like-the-proposal-s-rather-than-as-a-prompt-you-typed"
     )]
     #[test]
     fn once_a_proposal_is_revised_each_line_says_which_revision_and_what_became_of_it() {
@@ -268,12 +268,16 @@ mod tests {
         assert_eq!(first_line, "Revision 1 · replaced by revision 2");
         assert_eq!(lines, ["Revision 2 · 2 options · waiting for you", "Revision 2 · Chose A, On the hub"]);
         assert_eq!((told.verb, told.said.as_str()), ("Answered", "Chose A, On the hub, in revision 2"));
+        let mut earlier = protocol::fixtures::proposal("p");
+        chose(&mut earlier, 1, "");
+        let answered_first = earlier.current.summary();
+        earlier.current.number = RevisionNumber(2);
+        earlier.current.response = None;
+        let revised_after = Proposal { revisions: vec![answered_first, earlier.current.summary()], ..earlier };
+        let first_line = super::standing(&revised_after, RevisionNumber::FIRST);
+        assert_eq!(first_line, "Revision 1 · Chose B, In each client", "an earlier one says what was chosen");
     }
 
-    #[spec_link::spec(
-        "proposals/in-the-chat.md",
-        "until-a-proposal-reaches-the-app-the-call-that-made-it-is-drawn-as-any-other-tool-s-call-is"
-    )]
     #[test]
     fn an_answer_whose_proposal_hasnt_come_says_only_that_it_answered_one() {
         let line = super::response_line(None, RevisionNumber::FIRST);

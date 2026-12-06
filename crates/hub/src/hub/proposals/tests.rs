@@ -35,7 +35,7 @@ fn pointing(key: &str, address: &str, id: &str) -> Propose {
 
 #[spec_link::spec(
     "proposals/the-proposal-tab.md",
-    "a-picture-or-a-video-the-proposal-points-to-in-the-workspace-shows-on-its-page-as-the-file-was-when-the-agent-proposed"
+    "a-picture-a-video-or-a-diagram-in-the-proposal-shows-on-its-page-as-one-in-a-reply-does"
 )]
 #[tokio::test]
 async fn the_images_a_proposal_points_to_are_kept_with_it_once() {

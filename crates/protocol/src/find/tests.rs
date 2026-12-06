@@ -72,7 +72,7 @@ fn an_event_holds_what_it_records_of_a_call_and_its_result() {
 
 #[spec_link::spec(
     "proposals/in-the-chat.md",
-    "your-answer-shows-in-the-chat-as-a-line-like-the-proposal-s-rather-than-as-something-you-said"
+    "your-answer-shows-in-the-chat-as-a-line-like-the-proposal-s-rather-than-as-a-prompt-you-typed"
 )]
 #[test]
 fn the_person_s_prompt_holds_its_words_and_the_one_telling_an_answer_doesnt() {

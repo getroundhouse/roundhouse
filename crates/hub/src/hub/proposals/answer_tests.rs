@@ -18,11 +18,15 @@ fn answer(request: &str, chosen: u8, note: &str) -> ProposalAnswer {
 
 #[spec_link::spec(
     "proposals/answering.md",
-    "if-the-hub-couldn-t-take-your-answer-the-bar-says-why-and-send-sends-the-same-answer-again"
+    "if-the-hub-couldn-t-save-your-answer-or-your-request-for-another-round-the-bar-says-why-and-the-same-button-sends-it-again"
 )]
 #[spec_link::spec(
     "proposals/answering.md",
     "once-you-ve-answered-the-bar-says-what-you-chose-with-your-note-and-only-the-option-you-chose-keeps-its-button-as-chosen"
+)]
+#[spec_link::spec(
+    "proposals.md",
+    "your-answer-reaches-the-agent-as-a-prompt-which-names-the-proposal-and-says-what-you-chose"
 )]
 #[tokio::test]
 async fn an_answer_is_kept_once_and_the_feed_is_told() {
@@ -52,10 +56,6 @@ async fn an_answer_is_kept_once_and_the_feed_is_told() {
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [answered]);
 }
 
-#[spec_link::spec(
-    "proposals/answering.md",
-    "each-option-s-card-has-a-choose-button-which-picks-that-option-for-its-question"
-)]
 #[tokio::test]
 async fn an_answer_that_doesnt_choose_one_of_the_options_is_refused_and_nothing_is_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -69,7 +69,10 @@ async fn an_answer_that_doesnt_choose_one_of_the_options_is_refused_and_nothing_
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals[0].current.response, None);
 }
 
-#[spec_link::spec("proposals.md", "your-answer-reaches-the-agent-as-a-prompt-from-the-hub-which-says-what-you-chose")]
+#[spec_link::spec(
+    "proposals.md",
+    "your-answer-reaches-the-agent-as-a-prompt-which-names-the-proposal-and-says-what-you-chose"
+)]
 #[tokio::test]
 async fn the_agent_is_told_what_was_chosen_and_where_the_note_is() {
     let dir = tempfile::tempdir().unwrap();

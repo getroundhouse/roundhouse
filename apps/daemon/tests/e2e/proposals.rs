@@ -73,10 +73,6 @@ fn a_proposal_is_kept_for_the_call_that_made_it_shown_to_a_client_following_its_
     assert!(text.contains("You recommended A. It's fast."), "{text}");
 }
 
-#[spec_link::spec(
-    "proposals/in-the-chat.md",
-    "until-a-proposal-reaches-the-app-the-call-that-made-it-is-drawn-as-any-other-tool-s-call-is"
-)]
 #[test]
 fn a_proposal_the_hub_refuses_says_why_and_keeps_nothing() {
     let stack = Stack::start();
@@ -91,11 +87,14 @@ fn a_proposal_the_hub_refuses_says_why_and_keeps_nothing() {
     assert!(session_records(&client, &chat.id).proposals.is_empty());
 }
 
-#[spec_link::spec("proposals.md", "your-answer-reaches-the-agent-as-a-prompt-from-the-hub-which-says-what-you-chose")]
+#[spec_link::spec(
+    "proposals.md",
+    "your-answer-reaches-the-agent-as-a-prompt-which-names-the-proposal-and-says-what-you-chose"
+)]
 #[spec_link::spec("proposals.md", "your-answer-goes-to-the-agent-at-once-even-while-it-s-working")]
 #[spec_link::spec(
     "proposals/answering.md",
-    "if-the-hub-couldn-t-take-your-answer-the-bar-says-why-and-send-sends-the-same-answer-again"
+    "if-the-hub-couldn-t-save-your-answer-or-your-request-for-another-round-the-bar-says-why-and-the-same-button-sends-it-again"
 )]
 #[test]
 fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note() {

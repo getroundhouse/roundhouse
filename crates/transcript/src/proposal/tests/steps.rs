@@ -9,10 +9,6 @@ use crate::selection::Way;
 use crate::step_keys::Steps as _;
 use crate::texts::Of;
 
-#[spec_link::spec(
-    "proposals/the-proposal-tab.md",
-    "the-page-scrolls-with-the-keys-a-chat-does-and-option-up-and-option-down-step-it-to-the-part-before-and-the-part-after"
-)]
 #[gpui_kit::test]
 fn a_step_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
     cx.update(|cx| {

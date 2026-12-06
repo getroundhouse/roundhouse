@@ -155,17 +155,23 @@ impl ProposalView {
 
 fn round_bar(round: &Round, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
+    let (asked, note) = round_said(round);
     let asked = h_flex()
         .gap(look::Space::Small)
         .items_center()
         .child(gpui_kit::component::Icon::new(gpui_kit::assets::IconName::RotateCw).sized(look::IconSize::Regular))
-        .child("Another round");
+        .child(asked);
     v_flex()
         .w_full()
         .gap(look::Space::XSmall)
         .child(asked)
-        .child(div().text_color(colors.text_muted).child(round.note.clone()))
+        .child(div().text_color(colors.text_muted).child(note))
         .into_any_element()
+}
+
+/// What the bar says once another round is asked for: that it was, then the note that asked.
+pub(super) fn round_said(round: &Round) -> (&'static str, String) {
+    ("Another round", round.note.clone())
 }
 
 /// What the bar says is picked for `question`, by its header when there are several.

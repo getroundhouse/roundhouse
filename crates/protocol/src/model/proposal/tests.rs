@@ -87,10 +87,6 @@ fn an_option_is_named_by_a_letter_from_a() {
     }
 }
 
-#[spec_link::spec(
-    "proposals/answering.md",
-    "a-bar-at-the-foot-of-the-tab-holds-a-note-what-you-ve-chosen-for-each-question-another-round-and-send"
-)]
 #[test]
 fn an_answer_chooses_one_of_each_questions_options() {
     let two = proposed(2);
@@ -140,8 +136,8 @@ fn what_was_chosen_names_each_option_by_its_question_when_there_are_several() {
 }
 
 #[spec_link::spec(
-    "proposals/revising-and-withdrawing.md",
-    "an-option-keeps-its-letter-from-one-revision-to-the-next-so-you-can-name-it-as-you-did-before"
+    "proposals.md",
+    "the-agent-gives-each-option-its-letter-from-a-on-so-the-letters-can-skip-one-as-a-c-d"
 )]
 #[test]
 fn an_option_can_name_its_letter_and_the_rest_take_what_is_free() {
@@ -153,6 +149,10 @@ fn an_option_can_name_its_letter_and_the_rest_take_what_is_free() {
 
     assert_eq!(letters, ["B", "A", "D", "C"]);
     assert_eq!(asked.place_of(letter("D")), Some(OptionPlace(2)));
+    let skipping =
+        ProposalQuestion { options: vec![named(Some("A")), named(Some("C")), named(Some("D"))], ..question(0) };
+    let letters: Vec<_> = skipping.places().map(|place| skipping.letter(place).unwrap().to_string()).collect();
+    assert_eq!(letters, ["A", "C", "D"], "B is left out, as the agent wrote them");
     let twice = ProposalQuestion { options: vec![named(Some("B")), named(None), named(Some("B"))], ..question(0) };
     let check = Proposed { questions: vec![twice], ..proposed(1) }.check();
     assert_eq!(check, Err(ProposalProblem::SameLetter { question: 1, letter: letter("B") }));

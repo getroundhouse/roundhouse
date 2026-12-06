@@ -118,10 +118,6 @@ fn an_answer_hints_what_s_typed_its_question_the_workspace_then_the_chat() {
     );
 }
 
-#[spec_link::spec(
-    "proposals/answering.md",
-    "you-can-dictate-into-the-note-as-into-a-question-s-written-answer-while-the-tab-is-in-front"
-)]
 #[test]
 fn a_proposal_note_hints_what_s_typed_its_proposal_the_workspace_then_the_chat() {
     let (shown, chat, pull_request) = (sample_workspace(), sample_log(), pull_request());

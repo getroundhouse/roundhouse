@@ -63,21 +63,25 @@ pub(crate) fn open_with_propose_calls<'a>(
 )]
 #[spec_link::spec(
     "proposals/the-proposal-tab.md",
-    "an-outline-of-the-proposal-s-parts-runs-down-the-left-of-the-page-and-pressing-a-part-scrolls-the-page-to-it"
+    "a-list-of-the-proposal-s-parts-runs-down-the-left-of-the-page-and-clicking-a-part-scrolls-the-page-to-it"
 )]
 #[spec_link::spec(
     "proposals/in-the-chat.md",
-    "open-at-the-end-of-a-proposal-s-line-opens-the-proposal-in-the-proposal-tab"
-)]
-#[spec_link::spec(
-    "proposals/in-the-chat.md",
-    "until-a-proposal-reaches-the-app-the-call-that-made-it-is-drawn-as-any-other-tool-s-call-is"
+    "the-open-button-at-the-end-of-a-proposal-s-line-opens-the-proposal-in-the-proposal-tab"
 )]
 #[spec_link::spec(
     "proposals/the-proposal-tab.md",
     "each-option-is-a-card-with-its-letter-its-label-the-line-that-describes-it-and-its-body"
 )]
 #[spec_link::spec("proposals.md", "the-agent-carries-on-while-you-read-a-proposal")]
+#[spec_link::spec(
+    "proposals/in-the-chat.md",
+    "the-call-that-made-a-proposal-has-a-line-that-says-proposed-the-proposal-s-title-how-many-options-it-has-and-that-it-s-waiting-for-you"
+)]
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "the-tab-is-a-page-about-one-proposal-with-a-band-along-its-top-that-names-the-chat-it-s-from-and-the-proposal-s-title"
+)]
 #[gpui_kit::test]
 fn a_proposal_opens_its_tab_behind_the_chat_and_open_brings_it_to_the_front(cx: &mut TestAppContext) {
     let call = ("toolu-p1", "prop-1", "Holding a train");
@@ -91,8 +95,11 @@ fn a_proposal_opens_its_tab_behind_the_chat_and_open_brings_it_to_the_front(cx: 
     ui.wait("the line's Open", |ui| ui.has(open.clone()));
     ui.wait("the tab to open by itself", |ui| ui.has("show-proposal-tab"));
     assert_eq!(showing(&ui), Showing::Chat, "behind the chat");
-    assert!(ui.has("composer"), "the composer stays, to ask the agent about the proposal");
-    assert!(ui.has(SharedString::from(line)), "a line that doesn't open, since the tab shows what it would");
+    assert!(ui.has("composer"), "unlike a question, a proposal leaves the composer where it is");
+    let proposed = "Proposed Holding a train: 2 options · waiting for you";
+    assert_eq!(ui.labelled(proposed).len(), 1, "the line says what the proposal asks, and that it waits");
+    ui.click(SharedString::from(line));
+    assert_eq!(showing(&ui), Showing::Chat, "the line itself doesn't open the proposal");
     // As Open on an answer's line does before the proposal's record has come.
     let pane = ui.pane().unwrap();
     ui.cx.update_entity(&pane, |pane, cx| pane.open_proposal_tab(chat.clone(), &"not-come-yet".into(), true, cx));
@@ -101,6 +108,11 @@ fn a_proposal_opens_its_tab_behind_the_chat_and_open_brings_it_to_the_front(cx: 
     ui.click(open);
 
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
+    assert!(!ui.has("composer"), "the tab covers the composer");
+    ui.press("secondary-f");
+    assert!(!ui.has("find-bar"), "Find can't be opened over the tab");
+    let from = ui.view().records().session(&chat).unwrap().label().to_string();
+    assert_eq!(ui.label("proposal-band-chat"), Some(from), "the band names the chat it's from");
     let on_the_page = ui.texts_shown();
     for said in ["Choose A", "The signal counts down", "Choose B", "Nothing new is kept."] {
         assert!(on_the_page.contains(said), "each option's card, with its letter and body: {said:?} in {on_the_page}");
@@ -116,17 +128,19 @@ fn a_proposal_opens_its_tab_behind_the_chat_and_open_brings_it_to_the_front(cx: 
     ui.press("secondary-w");
     assert_eq!(showing(&ui), Showing::Chat);
     assert!(!ui.has("show-proposal-tab"));
-    let newer = fake_proposal(&ui, &chat, call, "Trains wait two minutes.", 11);
+    let renamed = ("toolu-p1", "prop-1", "Holding a train longer");
+    let newer = fake_proposal(&ui, &chat, renamed, "Trains wait two minutes.", 11);
     ui.view().feed().unwrap().take_record(Record::Proposal(newer));
-    ui.wait("the newer record", |ui| ui.view().records().proposals(&chat)[0].rev == Rev::new(11));
-    ui.frame();
+    // The pane passes a record on to the chat's lines as it decides whether to open the tab.
+    let renamed_line = "Proposed Holding a train longer: 2 options · waiting for you";
+    ui.wait("the pane to have the newer record", |ui| ui.labelled(renamed_line).len() == 1);
     ui.frame();
     assert!(!ui.has("show-proposal-tab"), "a proposal opens the tab by itself once, so a closed tab stays closed");
 }
 
 #[spec_link::spec(
     "proposals/the-proposal-tab.md",
-    "a-diagram-the-proposal-draws-in-mermaid-shows-on-its-page-as-a-picture"
+    "a-picture-a-video-or-a-diagram-in-the-proposal-shows-on-its-page-as-one-in-a-reply-does"
 )]
 #[gpui_kit::test]
 fn a_diagram_in_a_proposal_is_drawn_on_its_page(cx: &mut TestAppContext) {
@@ -157,7 +171,7 @@ fn tab_shows(ui: &Ui<'_>) -> Option<ProposalId> {
     "proposals/the-proposal-tab.md",
     "the-tab-opens-by-itself-for-a-proposal-the-workspace-hasn-t-shown-yet-behind-the-chat-you-re-in"
 )]
-#[spec_link::spec("proposals/answering.md", "what-you-choose-and-write-is-kept-only-until-you-send-it")]
+#[spec_link::spec("proposals/answering.md", "what-you-choose-and-write-isn-t-saved-before-you-send-it")]
 #[gpui_kit::test]
 fn a_new_proposal_takes_the_tabs_place_only_where_nothing_is_lost(cx: &mut TestAppContext) {
     let calls = [
@@ -207,8 +221,12 @@ const CALL: (&str, &str, &str) = ("toolu-p1", "prop-1", "Holding a train");
 
 /// The proposal tab in front, on a proposal with two options, A and B, and with what the window asks of the hub.
 fn in_the_tab(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, SessionId, Asked) {
+    in_the_tab_on(cx, "Trains wait a minute.")
+}
+
+fn in_the_tab_on<'a>(cx: &'a mut TestAppContext, context: &str) -> (FakeHub, Ui<'a>, SessionId, Asked) {
     let (fake, mut ui, chat, asked) = open_with_propose_calls(cx, &[CALL]);
-    let record = fake_proposal(&ui, &chat, CALL, "Trains wait a minute.", 10);
+    let record = fake_proposal(&ui, &chat, CALL, context, 10);
     ui.view().feed().unwrap().take_record(Record::Proposal(record));
     let open = SharedString::from("open-proposal/prop-1");
     ui.wait("the line's Open", |ui| ui.has(open.clone()));
@@ -229,32 +247,46 @@ fn said(a: &str, b: &str) -> [Option<String>; 2] {
     "proposals/answering.md",
     "each-option-s-card-has-a-choose-button-which-picks-that-option-for-its-question"
 )]
+#[spec_link::spec(
+    "proposals/answering.md",
+    "a-bar-at-the-foot-of-the-tab-has-a-box-for-a-note-to-the-agent-what-you-ve-chosen-for-each-question-another-round-and-send"
+)]
 #[gpui_kit::test]
 fn choose_picks_an_option_in_place_of_the_one_before_and_chosen_picks_nothing(cx: &mut TestAppContext) {
     let (_fake, mut ui, _, _) = in_the_tab(cx);
+    let send_before = ui.off("send-proposal-answer");
     ui.click("choose-0-0");
     let first = buttons(&mut ui);
+    let send_after = ui.on("send-proposal-answer");
     ui.click("choose-0-1");
     let second = buttons(&mut ui);
     ui.click("choose-0-1");
 
     assert_eq!(first, said("Chosen", "Choose B"));
     assert_eq!(second, said("Choose A", "Chosen"), "B in place of A");
+    assert!(send_before && send_after, "Send is on once an option is chosen for the question");
     assert_eq!(buttons(&mut ui), said("Choose A", "Choose B"), "Chosen picks nothing again");
 }
 
 #[spec_link::spec(
     "proposals/answering.md",
-    "a-bar-at-the-foot-of-the-tab-holds-a-note-what-you-ve-chosen-for-each-question-another-round-and-send"
+    "a-bar-at-the-foot-of-the-tab-has-a-box-for-a-note-to-the-agent-what-you-ve-chosen-for-each-question-another-round-and-send"
+)]
+#[spec_link::spec(
+    "proposals/answering.md",
+    "another-round-asks-the-agent-to-write-the-proposal-again-without-choosing"
 )]
 #[gpui_kit::test]
 fn enter_in_the_note_sends_the_answer_and_shift_enter_starts_a_new_line(cx: &mut TestAppContext) {
     let (_fake, mut ui, _, asked) = in_the_tab(cx);
+    let round_before = ui.off("another-round");
     ui.click("proposal-note");
     ui.input("Hold it");
+    let round_with_a_note = ui.on("another-round");
     ui.press("enter");
     let unchosen = asked.count("proposal_answer");
     ui.click("choose-0-1");
+    let round_with_a_choice = ui.on("another-round");
     ui.click("proposal-note");
     ui.press("end");
 
@@ -263,13 +295,15 @@ fn enter_in_the_note_sends_the_answer_and_shift_enter_starts_a_new_line(cx: &mut
     ui.press("enter");
 
     ui.wait("the answer, asked of the hub", |_| asked.count("proposal_answer") == 1);
+    assert!(round_before && round_with_a_note, "Another round is on once a note is written");
+    assert!(round_with_a_choice, "whatever's chosen");
     assert_eq!(unchosen, 0, "nothing's sent until an option is chosen for each question");
     let answer = asked.last("proposal_answer").unwrap();
     assert_eq!(answer["chosen"], json!([1]), "{answer}");
     assert_eq!(answer["note"], "Hold it\nwhile the platform clears.", "{answer}");
 }
 
-#[spec_link::spec("proposals/answering.md", "what-you-choose-and-write-is-kept-only-until-you-send-it")]
+#[spec_link::spec("proposals/answering.md", "what-you-choose-and-write-isn-t-saved-before-you-send-it")]
 #[gpui_kit::test]
 fn whats_chosen_is_lost_once_the_tab_shows_another_proposal_or_closes(cx: &mut TestAppContext) {
     let calls = [CALL, ("toolu-p2", "prop-2", "Clearing a platform")];
@@ -305,7 +339,7 @@ fn whats_chosen_is_lost_once_the_tab_shows_another_proposal_or_closes(cx: &mut T
 
 #[spec_link::spec(
     "proposals/revising-and-withdrawing.md",
-    "the-banner-s-button-shows-the-newer-revision-and-so-does-open-on-any-of-the-proposal-s-lines-in-the-chat"
+    "the-banner-s-button-such-as-show-revision-2-shows-the-newer-revision-from-its-top-and-so-does-the-open-button-on-a-line-of-the-proposal-in-the-chat"
 )]
 #[gpui_kit::test]
 fn open_on_a_proposals_line_shows_the_revision_the_tab_held_back(cx: &mut TestAppContext) {
@@ -313,13 +347,7 @@ fn open_on_a_proposals_line_shows_the_revision_the_tab_held_back(cx: &mut TestAp
     ui.click("choose-0-0");
     ui.click("proposal-note");
     ui.input("While the platform clears too.");
-    let mut revised = fake_proposal(&ui, &chat, CALL, "Trains wait a minute.", 11);
-    let first = revised.current.summary();
-    revised.current.number = RevisionNumber(2);
-    revised.current.changed = "Said what each costs.".into();
-    revised.current.call = Some("toolu-p2".into());
-    revised.revisions = vec![first, revised.current.summary()];
-    ui.view().feed().unwrap().take_record(Record::Proposal(revised));
+    ui.view().feed().unwrap().take_record(Record::Proposal(revised(&ui, &chat, "Trains wait a minute.")));
     ui.wait("the banner that says a newer revision is there", |ui| ui.has("proposal-revised-since"));
     ui.click("proposal-band-chat");
 
@@ -332,4 +360,36 @@ fn open_on_a_proposals_line_shows_the_revision_the_tab_held_back(cx: &mut TestAp
     assert_eq!(ui.cx.read_entity(&view, |view, _| view.proposal().current.number), RevisionNumber(2));
     assert_eq!(ui.cx.read_entity(&view, ProposalView::note_text), "While the platform clears too.");
     assert_eq!(buttons(&mut ui), said("Chosen", "Choose B"), "what was chosen, under the same letter");
+}
+
+/// The second revision of the proposal `in_the_tab` shows, which says what changed.
+fn revised(ui: &Ui<'_>, chat: &SessionId, context: &str) -> Proposal {
+    let mut revised = fake_proposal(ui, chat, CALL, context, 11);
+    let first = revised.current.summary();
+    revised.current.number = RevisionNumber(2);
+    revised.current.changed = "Said what each costs.".into();
+    revised.current.call = Some("toolu-p2".into());
+    revised.revisions = vec![first, revised.current.summary()];
+    revised
+}
+
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "the-banner-s-button-such-as-show-revision-2-shows-the-newer-revision-from-its-top-and-so-does-the-open-button-on-a-line-of-the-proposal-in-the-chat"
+)]
+#[gpui_kit::test]
+fn the_banners_button_shows_the_newer_revision_from_its_top(cx: &mut TestAppContext) {
+    let context = Vec::from_fn(60, |n| format!("Line **{}**.", n + 1)).join("\n\n");
+    let (_fake, mut ui, chat, _) = in_the_tab_on(cx, &context);
+    ui.click(ElementId::NamedInteger("proposal-outline".into(), 2));
+    ui.click("choose-0-0");
+    let scrolled_on = !ui.texts_shown().contains("Line 1.");
+    ui.view().feed().unwrap().take_record(Record::Proposal(revised(&ui, &chat, &context)));
+    ui.wait("the banner that says a newer revision is there", |ui| ui.has("proposal-revised-since"));
+
+    ui.click("show-newest-revision");
+
+    ui.wait("the newer revision", |ui| !ui.has("proposal-revised-since"));
+    assert!(scrolled_on, "the page was scrolled on to the first option");
+    ui.wait("the page, from its top", |ui| ui.texts_shown().contains("Said what each costs."));
 }

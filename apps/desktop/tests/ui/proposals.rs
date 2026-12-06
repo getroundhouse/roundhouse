@@ -34,7 +34,7 @@ fn proposing(ui: &mut Ui<'_>, propose: &str) -> SharedString {
 
 #[spec_link::spec(
     "proposals/the-proposal-tab.md",
-    "a-picture-or-a-video-the-proposal-points-to-in-the-workspace-shows-on-its-page-as-the-file-was-when-the-agent-proposed"
+    "a-picture-a-video-or-a-diagram-in-the-proposal-shows-on-its-page-as-one-in-a-reply-does"
 )]
 #[gpui_kit::test]
 fn an_image_a_proposal_points_to_in_the_worktree_is_drawn_on_its_page(cx: &mut TestAppContext) {
@@ -46,18 +46,19 @@ fn an_image_a_proposal_points_to_in_the_worktree_is_drawn_on_its_page(cx: &mut T
     let propose = PROPOSE.replace("Trains wait a minute.", "Trains wait a minute.\\n\\n![How it flows](flow.svg)");
 
     let open = proposing(&mut ui, &propose);
+    std::fs::write(ui.worktree(&workspace).join("flow.svg"), drawing.replace("140", "60")).unwrap();
     ui.click(open);
 
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
     ui.wait("the drawing, from the hub", |ui| ui.shown("linked-image/").len() == 1);
     let image = ui.shown("linked-image/").remove(0);
     let drawn = ui.bounds(image);
-    assert_eq!(drawn.size.height, gpui_kit::px(140.), "at the size it says: {drawn:?}");
+    assert_eq!(drawn.size.height, gpui_kit::px(140.), "as it was when the agent proposed: {drawn:?}");
 }
 
 #[spec_link::spec(
     "proposals/the-proposal-tab.md",
-    "a-picture-or-a-video-the-proposal-points-to-in-the-workspace-shows-on-its-page-as-the-file-was-when-the-agent-proposed"
+    "a-picture-a-video-or-a-diagram-in-the-proposal-shows-on-its-page-as-one-in-a-reply-does"
 )]
 #[gpui_kit::test]
 fn a_video_a_proposal_points_to_in_the_worktree_plays_on_its_page(cx: &mut TestAppContext) {
@@ -131,12 +132,15 @@ fn the_proposal_tab_sits_just_after_the_subagent_tab_and_ctrl_tab_comes_to_it(cx
 
 #[spec_link::spec(
     "proposals/in-the-chat.md",
-    "your-answer-shows-in-the-chat-as-a-line-like-the-proposal-s-rather-than-as-something-you-said"
+    "your-answer-shows-in-the-chat-as-a-line-like-the-proposal-s-rather-than-as-a-prompt-you-typed"
 )]
-#[spec_link::spec("proposals.md", "the-prompt-with-your-answer-is-never-taken-for-something-you-said")]
+#[spec_link::spec(
+    "proposals.md",
+    "the-chat-never-shows-your-answer-as-a-prompt-you-typed-and-never-makes-its-title-from-it"
+)]
 #[spec_link::spec(
     "proposals/answering.md",
-    "a-bar-at-the-foot-of-the-tab-holds-a-note-what-you-ve-chosen-for-each-question-another-round-and-send"
+    "a-bar-at-the-foot-of-the-tab-has-a-box-for-a-note-to-the-agent-what-you-ve-chosen-for-each-question-another-round-and-send"
 )]
 #[spec_link::spec(
     "proposals/answering.md",
@@ -180,12 +184,15 @@ fn an_answer_chosen_in_the_tab_is_sent_and_drawn_in_the_chat_as_the_proposals_li
     let (seq, message) = told(&mut ui).unwrap();
     ui.wait("its line", |ui| ui.has(SharedString::from(format!("answered-proposal/{seq}"))));
     assert!(!ui.has(SharedString::from(format!("bubble/prompt/{message}"))), "not as the person's prompt");
-    let proposal = ui.view().records().proposals(&chat)[0].clone();
-    let line = transcript::proposal_response_line(Some(&proposal), proposal.current.number);
-    let said = format!("Answered {}: {}", line.title.unwrap_or_default(), line.said);
-    ui.wait("it says what was chosen", |ui| !ui.labelled(&said).is_empty());
+    let said = "Answered Holding a train: Chose B, The train";
+    ui.wait("it says what was chosen", |ui| !ui.labelled(said).is_empty());
+    let answered_line = ui.bounds(SharedString::from(format!("answered-proposal/{seq}")));
+    let proposed_line = ui.bounds(SharedString::from(format!("proposed/{id}")));
+    assert!(answered_line.top() > proposed_line.top(), "where the agent took it, after the proposal");
     ui.wait("its mark in the outline", |ui| !ui.labelled("Answered Holding a train").is_empty());
     assert!(!ui.labelled("Prompt 1 of 1").is_empty(), "and not counted among the person's prompts");
+    ui.click(SharedString::from(format!("open-response/{seq}")));
+    ui.wait("the proposal tab, from the answer's Open", |ui| showing(ui) == Showing::Proposal);
 }
 
 fn send_an_answer(ui: &mut Ui<'_>, open: SharedString) {
@@ -238,7 +245,7 @@ fn an_answer_given_while_the_agent_works_is_sent_into_its_turn(cx: &mut TestAppC
 
 #[spec_link::spec(
     "proposals.md",
-    "if-the-agent-stops-before-it-reads-your-answer-the-answer-s-line-in-the-chat-says-the-agent-never-got-it"
+    "if-the-agent-never-reads-your-answer-such-as-when-you-stop-it-first-the-answer-s-line-in-the-chat-says-the-agent-never-got-it"
 )]
 #[gpui_kit::test]
 fn an_answer_the_agent_never_got_says_so(cx: &mut TestAppContext) {
@@ -265,7 +272,7 @@ fn an_answer_the_agent_never_got_says_so(cx: &mut TestAppContext) {
 
 #[spec_link::spec(
     "proposals.md",
-    "while-the-chat-s-queue-is-held-your-answer-waits-in-it-and-taking-it-out-of-the-queue-takes-the-answer-back"
+    "while-the-chat-s-queue-is-held-such-as-after-you-stop-the-agent-your-answer-waits-in-the-queue"
 )]
 #[gpui_kit::test]
 fn an_answer_given_while_the_queue_is_held_waits_there_and_can_be_taken_back(cx: &mut TestAppContext) {
@@ -292,7 +299,11 @@ fn an_answer_given_while_the_queue_is_held_waits_there_and_can_be_taken_back(cx:
     ui.wait("the answer taken back with it", |ui| queued(ui).is_empty() && !answered(ui));
     ui.click(open);
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
+    assert_eq!(ui.label("choose-0-1").as_deref(), Some("Chosen"), "what was chosen is still chosen");
+    ui.click("choose-0-0");
     ui.click("send-proposal-answer");
-    ui.wait("the same answer queued again", |ui| queued(ui).len() == 1 && answered(ui));
+    ui.wait("the changed answer queued", |ui| queued(ui).len() == 1 && answered(ui));
+    let chosen = ui.view().records().proposals(&chat)[0].current.choice().unwrap().chosen.clone();
+    assert_eq!(chosen, [OptionPlace(0)], "changed before it was sent again");
     assert!(told(&mut ui).is_none(), "the agent's told nothing while the queue's held");
 }

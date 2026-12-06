@@ -36,7 +36,7 @@ fn a_drag_held_past_the_bottom_of_a_rendered_markdown_file_scrolls_it_on(cx: &mu
 
 #[spec_link::spec(
     "proposals/the-proposal-tab.md",
-    "what-the-agent-wrote-is-drawn-as-a-reply-in-the-chat-is-with-its-tables-and-code-and-you-can-select-and-copy-it"
+    "the-proposal-s-words-are-drawn-the-way-the-agent-s-replies-are-with-their-tables-and-code"
 )]
 #[gpui_kit::test]
 fn a_drag_held_past_the_bottom_of_a_proposal_scrolls_it_on(cx: &mut TestAppContext) {
@@ -89,7 +89,7 @@ fn a_key_brings_the_end_back_after_a_rendered_markdown_file_is_scrolled_away(cx:
 
 #[spec_link::spec(
     "proposals/the-proposal-tab.md",
-    "what-the-agent-wrote-is-drawn-as-a-reply-in-the-chat-is-with-its-tables-and-code-and-you-can-select-and-copy-it"
+    "the-proposal-s-words-are-drawn-the-way-the-agent-s-replies-are-with-their-tables-and-code"
 )]
 #[gpui_kit::test]
 fn shift_down_goes_on_past_the_bottom_of_a_proposal(cx: &mut TestAppContext) {
@@ -121,7 +121,7 @@ fn a_key_past_the_end_of_a_short_markdown_file_stops(cx: &mut TestAppContext) {
 
 #[spec_link::spec(
     "proposals/the-proposal-tab.md",
-    "what-the-agent-wrote-is-drawn-as-a-reply-in-the-chat-is-with-its-tables-and-code-and-you-can-select-and-copy-it"
+    "the-proposal-s-words-are-drawn-the-way-the-agent-s-replies-are-with-their-tables-and-code"
 )]
 #[gpui_kit::test]
 fn a_key_past_the_end_of_a_proposal_stops(cx: &mut TestAppContext) {

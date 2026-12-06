@@ -48,7 +48,10 @@ fn a_proposal_is_kept_once_for_its_ask_and_listed_by_its_chat_oldest_first() {
 }
 
 /// The hub wrote the prompt, for the proposal, and gave it an ID apart from the request's.
-#[spec_link::spec("proposals.md", "your-answer-reaches-the-agent-as-a-prompt-from-the-hub-which-says-what-you-chose")]
+#[spec_link::spec(
+    "proposals.md",
+    "your-answer-reaches-the-agent-as-a-prompt-which-names-the-proposal-and-says-what-you-chose"
+)]
 #[test]
 fn a_proposal_is_answered_once_with_its_prompt_queued_in_its_chat() {
     let dir = tempfile::tempdir().unwrap();
@@ -97,7 +100,7 @@ fn a_proposal_is_answered_once_with_its_prompt_queued_in_its_chat() {
 
 #[spec_link::spec(
     "proposals.md",
-    "while-the-chat-s-queue-is-held-your-answer-waits-in-it-and-taking-it-out-of-the-queue-takes-the-answer-back"
+    "while-the-chat-s-queue-is-held-such-as-after-you-stop-the-agent-your-answer-waits-in-the-queue"
 )]
 #[test]
 fn an_answer_whose_prompt_is_taken_out_of_the_queue_is_taken_back() {

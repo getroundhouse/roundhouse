@@ -26,7 +26,7 @@ fn answer(id: &ProposalId) -> ProposalAnswer {
 #[spec_link::spec("proposals/revising-and-withdrawing.md", "the-agent-withdraws-a-proposal-it-won-t-use-and-says-why")]
 #[spec_link::spec(
     "proposals/revising-and-withdrawing.md",
-    "a-withdrawn-proposal-s-tab-says-why-in-a-banner-across-the-top-of-its-page-and-nothing-more-can-be-said-to-it"
+    "a-withdrawn-proposal-s-tab-says-why-in-a-banner-across-the-top-of-its-page-and-you-can-t-answer-it-or-ask-for-another-round"
 )]
 #[tokio::test]
 async fn a_withdrawn_proposal_takes_no_answer_or_revision() {
