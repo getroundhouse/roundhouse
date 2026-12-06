@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use client_core::Connection;
 use client_core::fake_hub::{self, Serving, World};
+use client_core::stand_in_hub;
 use client_dial::PairedHub;
 use gpui_kit::TestAppContext;
 use mobile::{MemoryVault, Vault as _};
@@ -25,7 +25,7 @@ impl<'a> Phone<'a> {
         let serving = fake_hub::serve(&socket, world);
         let vault = Arc::new(MemoryVault::default());
         vault.save(&paired()).unwrap();
-        let connect = move |_: &PairedHub| Connection::connect(&socket, "roundhouse-ios");
+        let connect = move |_: &PairedHub| stand_in_hub::connect_at(&socket, "roundhouse-ios");
         let phone = Phone::opening(cx, vault, |vault, opened, options, cx| {
             mobile::open_window_connecting(vault, opened, connect, options, cx)
         });

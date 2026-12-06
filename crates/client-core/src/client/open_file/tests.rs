@@ -12,8 +12,8 @@ use protocol::model::{CommitId, FileOpened, FilePage, FilePages, OpenedText, Pag
 
 use super::{OpenFile, Opening};
 use crate::Hub;
-use crate::client::Connection;
 use crate::client::open_session::tests::{refused, start_hub_answering};
+use crate::stand_in_hub;
 
 const LINES: u32 = 600;
 const PAGE_LINES: u32 = 256;
@@ -41,7 +41,7 @@ fn page(index: u32) -> FilePage {
 }
 
 fn start(socket: &Path) -> (Hub, OpenFile) {
-    let hub = Hub::caught_up_on(&Connection::connect(socket, "test").unwrap());
+    let hub = Hub::caught_up_on(&stand_in_hub::connect_at(socket, "test").unwrap());
     let open = hub.open_file(&WorkspaceId::from("w"), &CommitId::from("c"), "f");
     (hub, open)
 }
@@ -96,7 +96,7 @@ fn a_file_that_couldnt_be_opened_is_opened_again_on_the_next_connection() {
     let (hub, failed) = start(&failing);
 
     wait_for(&failed, "it to fail", |opening| matches!(opening, Opening::Failed));
-    hub.carry_on_to(&Connection::connect(&newer, "test").unwrap());
+    hub.carry_on_to(&stand_in_hub::connect_at(&newer, "test").unwrap());
     assert!(failed.open_again(), "opened again");
 
     wait_for(&failed, "it to open", |opening| matches!(opening, Opening::Text(_)));

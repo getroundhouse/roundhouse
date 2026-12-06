@@ -254,7 +254,7 @@ fn hub_listing_after(socket: &Path, list: flume::Receiver<()>) -> (Connection, f
         });
         if of_the_hub { Does::After(list.clone(), Box::new(listed)) } else { listed }
     });
-    (Connection::connect(socket, "test").unwrap(), heard)
+    (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
 }
 
 fn follows(request: &ClientRequest, follow: impl Fn(&Follow) -> bool) -> bool {
@@ -280,7 +280,7 @@ fn a_connection_made_while_the_one_before_catches_up_is_caught_up_on_only_once_i
             Does::Nothing
         }
     });
-    let first = Connection::connect(&first_socket, "test").unwrap();
+    let first = stand_in_hub::connect_at(&first_socket, "test").unwrap();
     let (list, listed) = flume::bounded(1);
     let (next, next_heard) = hub_listing_after(&dir.path().join("next.sock"), listed);
     let link = Link::start_waiting(Tries::of(vec![Ok(first), Ok(next)]), Waits::retrying(NEVER, NEVER));

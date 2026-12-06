@@ -14,7 +14,7 @@ use protocol::client::{
 };
 use protocol::frame;
 
-use crate::Connection;
+use crate::{Connection, Ends, Introduction, Transport};
 
 pub enum Does {
     Answers(Box<ReplyOutcome>),
@@ -112,7 +112,42 @@ pub fn starts(heard: &flume::Receiver<ClientRequest>) -> Vec<usize> {
 
 pub fn connect(socket: &Path, does: impl FnMut(ClientRequest) -> Does + Send + 'static) -> Connection {
     listen(socket, does);
-    Connection::connect(socket, "test").unwrap()
+    connect_at(socket, "test").unwrap()
+}
+
+/// A connection to a stand-in listening at `socket`, before it's said hello. A test that isn't about how a client finds
+/// its hub reaches a stand-in this way, without the endpoint a client dials.
+///
+/// # Errors
+///
+/// If nothing listens there.
+pub fn open_at(socket: &Path) -> crate::Result<Connection> {
+    let stream = UnixStream::connect(socket)?;
+    Connection::over(Transport::new(stream.try_clone()?, stream.try_clone()?, Stream(stream)))
+}
+
+/// Says hello on a connection [`open_at`] makes.
+///
+/// # Errors
+///
+/// If nothing listens there, or it refuses the hello.
+pub fn connect_at(socket: &Path, introduction: impl Into<Introduction>) -> crate::Result<Connection> {
+    let connection = open_at(socket)?;
+    connection.hello(introduction.into())?;
+    Ok(connection)
+}
+
+/// Shut down to end the connection, as a hub's going does.
+struct Stream(UnixStream);
+
+impl Ends for Stream {
+    fn end(&self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
+    }
+
+    fn on_this_machine(&self) -> bool {
+        true
+    }
 }
 
 /// Serves only the first client to connect.

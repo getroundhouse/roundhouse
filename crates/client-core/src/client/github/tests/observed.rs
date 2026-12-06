@@ -10,6 +10,7 @@ use protocol::model::{
 
 use crate::fake_hub::{Serving, World, serve};
 use crate::records::{HubRecords, Snapshot};
+use crate::stand_in_hub;
 use crate::{Connection, FollowedWorkspace, RecordsFeed};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -39,7 +40,7 @@ fn served() -> ((Serving, tempfile::TempDir), Connection) {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub");
     let serving = serve(&socket, world);
-    let client = Connection::connect(&socket, "test").unwrap();
+    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
     ((serving, dir), client)
 }
 

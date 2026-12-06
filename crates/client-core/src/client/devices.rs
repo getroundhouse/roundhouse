@@ -96,6 +96,7 @@ mod tests {
     use protocol::frame;
 
     use super::*;
+    use crate::stand_in_hub;
 
     #[test]
     fn dropping_pairing_wait_closes_its_connection_at_once() {
@@ -103,8 +104,10 @@ mod tests {
         let socket = dir.path().join("hub.sock");
         let listener = UnixListener::bind(&socket).unwrap();
 
-        let wait =
-            PairingWait::start(move || Connection::connect(&socket, "pairing-wait"), PairingCode::from("code-123"));
+        let wait = PairingWait::start(
+            move || stand_in_hub::connect_at(&socket, "pairing-wait"),
+            PairingCode::from("code-123"),
+        );
         let (stream, _) = listener.accept().unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let mut writer = stream.try_clone().unwrap();

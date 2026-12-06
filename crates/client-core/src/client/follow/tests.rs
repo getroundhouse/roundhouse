@@ -9,6 +9,7 @@ use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
 
 use super::{Following, Source};
 use crate::client::{Connection, Result, Subscription, SubscriptionItem};
+use crate::stand_in_hub;
 use crate::stand_in_hub::{Does, listen, subscribed};
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -91,12 +92,13 @@ fn a_source_not_wanted_is_let_go_until_it_is_wanted_again_on_the_connection_it_t
     let (first_asked, second_asked) = (start_hub(&first), start_hub(&second));
     let seen = Arc::new(Mutex::new(Vec::new()));
     let made = Made { seen: seen.clone() };
-    let follow = Following::start(Some(&Connection::connect(&first, "test").unwrap()), Wanted::default(), move || made);
+    let follow =
+        Following::start(Some(&stand_in_hub::connect_at(&first, "test").unwrap()), Wanted::default(), move || made);
     assert!(starts(&next(&first_asked, "the first watch")));
 
     want_until(&follow, Some(Instant::now() + Duration::from_millis(50)));
     let let_go = next(&first_asked, "letting go once it wasn't wanted");
-    follow.reconnect(&Connection::connect(&second, "test").unwrap());
+    follow.reconnect(&stand_in_hub::connect_at(&second, "test").unwrap());
     waiting::thread::until(WAIT, "the new connection was never asked on", || {
         seen.lock().ends_with(&[Seen::Reconnected, Seen::Asked { connected: true }])
     });
@@ -145,10 +147,10 @@ fn a_follow_says_it_has_caught_up_only_on_the_newest_connection() {
     let (open, gate) = flume::unbounded();
     let gated = Gated { entered, gate };
     let follow =
-        Following::start(Some(&Connection::connect(&first, "test").unwrap()), Wanted::default(), move || gated);
+        Following::start(Some(&stand_in_hub::connect_at(&first, "test").unwrap()), Wanted::default(), move || gated);
     resuming.recv_timeout(WAIT).expect("it never resumed on the first");
 
-    follow.reconnect(&Connection::connect(&second, "test").unwrap());
+    follow.reconnect(&stand_in_hub::connect_at(&second, "test").unwrap());
     open.send(()).unwrap();
     resuming.recv_timeout(WAIT).expect("it never resumed on the second");
     let while_the_second_catches_up = follow.connected();
