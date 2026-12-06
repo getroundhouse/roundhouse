@@ -15,7 +15,7 @@ const SAMPLE_PAIR_LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&key=5f2d
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "sidebar-on-home",
-        spec: "sidebar.md",
+        spec: "sidebar.md, unconfirmed",
         world: Some(|| with_lines(conversation())),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::Type(DRAFT), Step::Click("home"), Step::MoveAway],
@@ -29,7 +29,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "sidebar-edge",
-        spec: "sidebar.md",
+        spec: "sidebar/hiding-and-widening.md, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::Point("left-sidebar-edge")],
@@ -62,14 +62,14 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "hub-switcher-menu",
-        spec: "sidebar.md",
+        spec: "sidebar/hub-switcher.md, unconfirmed",
         world: Some(with_saved_hub),
         frame: SIDEBAR_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("hub-switcher"), Step::MoveAway],
     },
     Screen {
         name: "connect-hub",
-        spec: "sidebar.md",
+        spec: "sidebar/hub-switcher.md, unconfirmed",
         world: Some(conversation),
         frame: Frame::Dialog,
         steps: &[
@@ -84,7 +84,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "pair-device",
-        spec: "sidebar.md",
+        spec: "sidebar/hub-switcher.md, unconfirmed",
         world: Some(pairing_waiting),
         frame: Frame::Dialog,
         steps: &[
@@ -97,7 +97,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "pair-device-paired",
-        spec: "sidebar.md",
+        spec: "sidebar/hub-switcher.md#pair-a-device-with-this-mac-makes-a-link-that-another-device-pairs-with-to-reach-this-mac-s-hub, unconfirmed",
         world: Some(pairing_connected),
         frame: Frame::Dialog,
         steps: &[

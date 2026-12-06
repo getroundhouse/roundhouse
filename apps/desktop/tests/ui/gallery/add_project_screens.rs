@@ -8,7 +8,7 @@ use super::worlds::{conversation, repositories_reading, repositories_seen, repos
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "add-project",
-        spec: "sidebar.md",
+        spec: "sidebar/add-project.md, unconfirmed",
         world: Some(repositories_seen),
         frame: Frame::Dialog,
         steps: &[
@@ -21,7 +21,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "add-project-remote",
-        spec: "sidebar.md",
+        spec: "sidebar/add-project.md, unconfirmed",
         world: Some(repositories_seen),
         frame: Frame::Dialog,
         steps: &[
@@ -34,7 +34,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "add-project-failed",
-        spec: "sidebar.md",
+        spec: "sidebar/add-project.md#when-adding-fails-the-dialog-says-why-under-the-address-and-stays-open, unconfirmed",
         world: Some(repository_gone),
         frame: Frame::Dialog,
         steps: &[
@@ -49,14 +49,14 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "add-project-reading",
-        spec: "sidebar.md",
+        spec: "sidebar/add-project.md#the-list-says-why-it-has-no-repositories-to-show, unconfirmed",
         world: Some(repositories_reading),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::Click("add-project"), Step::WaitFor("add-project-reading"), Step::MoveAway],
     },
     Screen {
         name: "add-project-no-account",
-        spec: "sidebar.md",
+        spec: "sidebar/add-project.md, unconfirmed",
         world: Some(conversation),
         frame: Frame::Dialog,
         steps: &[
@@ -68,7 +68,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "add-project-no-match",
-        spec: "sidebar.md",
+        spec: "sidebar/add-project.md#typing-in-the-search-narrows-the-list-to-the-repositories-with-what-s-typed-in-their-owner-or-name, unconfirmed",
         world: Some(repositories_seen),
         frame: Frame::Dialog,
         steps: &[
@@ -83,7 +83,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "add-project-unread",
-        spec: "sidebar.md",
+        spec: "sidebar/add-project.md#the-list-says-why-it-has-no-repositories-to-show, unconfirmed",
         world: Some(repositories_unread),
         frame: Frame::Dialog,
         steps: &[

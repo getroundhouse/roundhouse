@@ -153,6 +153,14 @@ fn clicking_a_workspace_switches_to_it_and_typing_goes_to_the_right_place(cx: &m
     assert!(!ui.assistant_text().contains("in the first"));
 }
 
+#[spec_link::spec(
+    "sidebar.md",
+    "cmd-option-up-and-cmd-option-down-go-to-the-workspace-above-and-below-in-the-order-the-sidebar-shows"
+)]
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "the-button-at-the-window-s-top-left-hides-the-sidebar-and-shows-it-again"
+)]
 #[gpui_kit::test]
 fn the_keyboard_moves_between_workspaces_and_opens_the_diff(cx: &mut TestAppContext) {
     let stack = Stack::new();

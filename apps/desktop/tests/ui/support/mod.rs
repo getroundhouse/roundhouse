@@ -55,7 +55,6 @@ pub(crate) use fake::Served;
 pub(crate) use labels::first_labelled_in;
 #[cfg(target_os = "macos")]
 pub(crate) use labels::menu_item;
-#[cfg(not(target_os = "macos"))]
 pub(crate) use labels::open_menu_item;
 pub(crate) use order::{
     MORE_THAN_FIT, after_every_workspace, archive_elsewhere, order, three_workspaces, three_workspaces_on_a_fake_hub,

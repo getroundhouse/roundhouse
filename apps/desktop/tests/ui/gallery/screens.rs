@@ -252,7 +252,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "unread-tab", spec: "sidebar.md", world: Some(unread), frame: TABS, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "sidebar-hidden",
-        spec: "sidebar.md",
+        spec: "sidebar/hiding-and-widening.md, unconfirmed",
         world: Some(conversation),
         // The pointer is left on the workspace's name, which has nothing to show for it, rather than on the button.
         frame: Frame::Layout,

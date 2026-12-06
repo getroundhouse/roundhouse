@@ -32,9 +32,7 @@ impl Hubs {
         cx.set_global(OpenHubs(weak));
         let view = cx.new(|cx| AppView::new(local.clone(), checkout.clone(), window, cx));
         Self::watch_background(&view, cx);
-        let settings = crate::settings::get(cx);
-        if let Some(saved) = settings.hubs.into_iter().find(|hub| Some(&hub.hub_key) == settings.selected_hub.as_ref())
-        {
+        if let Some(saved) = left_on(crate::settings::get(cx)) {
             let handle = window.window_handle();
             cx.defer(move |cx| {
                 let initial = cx
@@ -163,4 +161,9 @@ pub(crate) fn local_view(cx: &App) -> Option<Entity<AppView>> {
 pub(crate) fn shown_view(cx: &App) -> Option<Entity<AppView>> {
     let host = cx.try_global::<OpenHubs>()?.0.upgrade()?;
     Some(host.read(cx).active())
+}
+
+/// The saved hub the window showed as the app last quit, which it opens on again.
+pub(super) fn left_on(settings: crate::settings::Settings) -> Option<PairedHub> {
+    settings.hubs.into_iter().find(|hub| Some(&hub.hub_key) == settings.selected_hub.as_ref())
 }

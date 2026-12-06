@@ -57,6 +57,10 @@ mod tests {
 
     const LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&key=abababababababababababababababababababababababababababababababab&code=c0de";
 
+    #[spec_link::spec(
+        "sidebar/hub-switcher.md",
+        "connect-another-hub-adds-a-hub-on-another-machine-from-the-pairing-link-that-pair-a-device-made-there"
+    )]
     #[test]
     fn parse_input_distinguishes_empty_invalid_and_valid_links() {
         assert_eq!(parse_input("   "), ParsedInput::Empty);
@@ -67,6 +71,7 @@ mod tests {
         assert!(matches!(parse_input(&keyless), ParsedInput::Invalid(why) if why.contains("hub key")));
     }
 
+    #[spec_link::spec("sidebar/hub-switcher.md", "when-connecting-fails-the-dialog-says-why-and-stays-open")]
     #[test]
     fn unreachable_errors_keep_the_link_while_unauthorized_asks_for_a_new_one() {
         let link = PairingLink::parse(LINK).unwrap();

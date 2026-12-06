@@ -33,11 +33,14 @@ pub(crate) fn client_key_credential(data: &std::path::Path) -> String {
 pub(crate) fn keep(hub: &PairedHub, cx: &mut AsyncApp) {
     let hub = hub.clone();
     cx.update(|cx| {
-        crate::settings::change(cx, |settings| {
-            settings.hubs.retain(|old| old.hub_key != hub.hub_key);
-            settings.hubs.push(hub);
-        });
+        crate::settings::change(cx, |settings| saved_in(&mut settings.hubs, hub));
     });
+}
+
+/// A hub is the same hub as one saved when it has the same key, which a pairing link from another machine doesn't.
+fn saved_in(hubs: &mut Vec<PairedHub>, hub: PairedHub) {
+    hubs.retain(|old| old.hub_key != hub.hub_key);
+    hubs.push(hub);
 }
 
 /// Selects `saved`.
@@ -85,5 +88,26 @@ mod tests {
 
         assert_eq!(serde_json::from_str::<PairedHub>(&json).unwrap(), hub);
         assert!(!json.contains("fingerprint") && !json.contains("hosts") && !json.contains("token"), "{json}");
+    }
+
+    #[spec_link::spec("sidebar/hub-switcher.md", "once-paired-the-hub-is-saved-and-the-window-shows-it")]
+    #[test]
+    fn a_hub_with_another_key_is_saved_beside_the_first_and_one_with_the_same_key_in_its_place() {
+        let relay = |name: &str| Some(format!("https://{name}.example/"));
+        let studio = PairedHub {
+            hub_name: "Studio".into(),
+            hub_key: "ab".repeat(32).into(),
+            relay: relay("one"),
+            direct: Vec::new(),
+        };
+        let den = PairedHub { hub_name: "Den".into(), hub_key: "cd".repeat(32).into(), ..studio.clone() };
+        let renewed = PairedHub { relay: relay("two"), ..studio.clone() };
+
+        let mut hubs = Vec::new();
+        for hub in [&studio, &den, &renewed] {
+            saved_in(&mut hubs, hub.clone());
+        }
+
+        assert_eq!(hubs, [den, renewed]);
     }
 }

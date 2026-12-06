@@ -154,6 +154,7 @@ mod tests {
     use super::*;
     use local_hub::service::Manager;
 
+    #[spec_link::spec("sidebar/hub-switcher.md", "a-hub-that-can-t-be-reached-stays-showing")]
     #[test]
     fn a_hub_tried_again_by_itself_keeps_showing_why_it_failed() {
         let unreachable = || Unconnected::Failed(ConnectionFailure::Unreachable);

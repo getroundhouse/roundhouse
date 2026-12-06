@@ -155,6 +155,10 @@ fn stopping_the_app_s_hub_from_the_item_keeps_it_stopped_until_it_s_started(cx: 
     assert!(hub_runs(&stack.hub));
 }
 
+#[spec_link::spec(
+    "sidebar/hub-switcher.md",
+    "the-switcher-says-why-the-hub-showing-isn-t-ready-and-how-many-workspaces-on-other-hubs-need-a-look"
+)]
 #[gpui_kit::test]
 fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx: &mut gpui_kit::TestAppContext) {
     let stack = Stack::new();
