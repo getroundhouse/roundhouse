@@ -63,7 +63,7 @@ See [Who agents are on GitHub](../concepts/who-agents-are-on-github.md).
 
 A failed setup warns, and doesn't block: the workspace is made and the agent still gets your prompt. The chat shows the script's log.
 
-Fix the script in the repository's `.conductor/settings.toml`. Setup runs again for each new workspace, and when a workspace is restored. [Set up your repository](../get-started/set-up-your-repository.md) says how it works.
+Fix the script in the repository's `.roundhouse/settings.toml`, or its `.conductor/settings.toml`. Setup runs again for each new workspace, and when a workspace is restored. [Set up your repository](../get-started/set-up-your-repository.md) says how it works.
 
 ## Archiving is refused
 

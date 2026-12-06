@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Stdio;
 
 use protocol::dialing::WorkerTicket;
-use protocol::model::InstanceId;
+use protocol::model::{InstanceId, ProviderName};
 use tokio::io::AsyncWriteExt as _;
 
 use super::provider::LocalConfig;
@@ -35,6 +35,7 @@ pub(super) async fn start_dialing(
         .arg(state_dir)
         .arg("--clones-dir")
         .arg(&config.clones_dir)
+        .args(["--provider", ProviderName::LOCAL])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())

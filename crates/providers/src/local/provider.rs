@@ -283,6 +283,8 @@ impl Provider for LocalProvider {
                 text(&dir),
                 "--clones-dir".into(),
                 text(&self.config.clones_dir),
+                "--provider".into(),
+                ProviderName::LOCAL.into(),
             ],
             // The hub gives every command it runs the machine's environment.
             env: Vec::new(),

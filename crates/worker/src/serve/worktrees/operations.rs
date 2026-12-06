@@ -146,7 +146,13 @@ pub(in super::super) async fn add_child(state: &State, asked: AddChildWorktree) 
     let given = state.git_environment.current();
     let commit = git::add_child_worktree(&given, Path::new(&asked.own), path, &asked.on, &mut warnings).await?;
     // Copying skips what's there, so one made before keeps what's changed in it since.
-    let settings = setup::load_settings(checkout, path, state.config.home.as_deref(), &mut warnings);
+    let settings = setup::load_settings(
+        checkout,
+        path,
+        state.config.home.as_deref(),
+        state.config.provider.as_ref(),
+        &mut warnings,
+    );
     let copied = setup::copy_local_files(&given, checkout, path, &settings, &mut warnings).await;
     let branches = git::branches::read_now(&given, path).await.ok();
     Ok(WorkerResponse::ChildWorktreeAdded(ChildWorktreeAdded { commit, copied, warnings, branches }))

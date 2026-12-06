@@ -10,6 +10,7 @@ use protocol::worker::{
     AgentSpec, ArchiveScript, NamesGitHas, PrepareWorkspace, RemoveWorkspace, RepoSource, RestoreWorkspace,
     SetupWorkspace, TerminalStart, WorkerRequest, WorktreeFolder,
 };
+use spec_link::spec;
 
 use crate::hub::repo_source::{resolve_placement, workspace_env_for};
 use crate::hub::stand_in_workers::{TIMEOUT, a_turn, answering_first, hub_with_environment};
@@ -174,6 +175,10 @@ async fn a_worktree_is_asked_for_in_its_repository_s_folder_only_where_a_provide
 }
 
 #[test]
+#[spec(
+    "workspaces/repository-settings.md",
+    "scripts-and-agents-are-told-about-their-workspace-in-variables-with-conductor-s-names"
+)]
 fn hub_machine_uses_clone_source_for_remote_only_repo_and_omits_root_path() {
     let url = remote_url();
     let repo = Repo {
