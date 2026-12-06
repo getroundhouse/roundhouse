@@ -16,6 +16,7 @@ fn an_app_it_can_replace_has_no_problem() {
     assert_eq!(cant_install(&bundle), None);
 }
 
+#[spec_link::spec("updates/build-line.md", "an-app-that-can-t-replace-itself-where-it-is-says-so-as-it-opens")]
 #[test]
 fn an_app_macos_translocated_is_asked_to_move() {
     let bundle = PathBuf::from("/private/var/folders/xy/T/AppTranslocation/0A1B/d/Roundhouse.app");
@@ -23,6 +24,7 @@ fn an_app_macos_translocated_is_asked_to_move() {
     assert_eq!(cant_install(&bundle).map(|problem| problem.kind), Some(Kind::Translocated));
 }
 
+#[spec_link::spec("updates/build-line.md", "an-app-that-can-t-replace-itself-where-it-is-says-so-as-it-opens")]
 #[test]
 fn an_app_in_a_folder_this_user_cant_change_says_so() {
     let (dir, bundle) = bundle_in_a_folder();

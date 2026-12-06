@@ -13,6 +13,7 @@ fn started(build: Option<&str>) -> EventBody {
     }
 }
 
+#[spec_link::spec("updates/new-version.md", "a-chat-says-where-its-agent-moved-to-a-new-version-with-a-rule-across-it")]
 #[test]
 fn a_chat_s_last_build_is_its_newest_agent_s() {
     let dir = tempfile::tempdir().unwrap();

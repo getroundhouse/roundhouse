@@ -52,6 +52,7 @@ logging = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 protocol = { workspace = true, features = ["testing"] }
+spec-link.workspace = true
 tempfile.workspace = true
 # For tests that pause time, so a timeout passes without being waited for.
 tokio = { workspace = true, features = ["test-util"] }

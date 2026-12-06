@@ -253,6 +253,10 @@ async fn a_hub_asked_to_update_places_the_release_and_restarts() {
 
 /// Its own request was answered as it started, so a request under way is another client's.
 #[cfg(unix)]
+#[spec_link::spec(
+    "updates/new-version.md",
+    "once-the-app-is-on-a-new-version-it-restarts-its-hub-on-that-version-at-once-and-no-agent-stops"
+)]
 #[tokio::test]
 async fn an_update_restarts_only_once_no_request_is_under_way() {
     let dir = tempfile::tempdir().unwrap();

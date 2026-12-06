@@ -140,6 +140,10 @@ mod tests {
     }
 
     /// The hub names a worker's build only when it isn't the hub's build.
+    #[spec_link::spec(
+        "updates/new-version.md",
+        "a-workspace-s-card-says-when-the-workspace-is-still-on-the-version-before"
+    )]
     #[test]
     fn a_workspace_whose_worker_isn_t_known_says_no_version() {
         let said = said_of(&aspen(), None, "1.0.0");
@@ -151,6 +155,10 @@ mod tests {
         assert_eq!(said.path.as_deref(), Some("/workspaces/aspen"));
     }
 
+    #[spec_link::spec(
+        "updates/new-version.md",
+        "a-workspace-s-card-says-when-the-workspace-is-still-on-the-version-before"
+    )]
     #[test]
     fn a_workspace_still_on_another_build_says_which_and_what_it_moves_to() {
         let said = said_of(&aspen(), Some(OtherBuild { said: Some("0.9.0".into()) }), "1.0.0");

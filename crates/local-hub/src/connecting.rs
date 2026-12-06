@@ -150,6 +150,10 @@ mod tests {
     }
 
     /// A service installed for another data directory, such as another user's, leaves it to start one.
+    #[spec_link::spec(
+        "updates.md",
+        "the-app-manages-one-hub-this-computer-s-and-leaves-every-other-to-whoever-runs-it"
+    )]
     #[test]
     fn a_client_starts_no_hub_where_a_service_is_installed_to_run_it() {
         let dir = tempfile::tempdir().unwrap();

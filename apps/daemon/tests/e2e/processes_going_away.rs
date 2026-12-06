@@ -17,6 +17,11 @@ use crate::support::{
 
 /// The agent goes with its hub, as when the machine goes down. A hub that only crashed leaves the agent running, as
 /// `carrying_on` tests.
+#[spec_link::spec("updates/new-version.md", "a-chat-says-where-its-agent-moved-to-a-new-version-with-a-rule-across-it")]
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-without-waiting-for-it"
+)]
 #[test]
 fn an_agent_gone_with_its_hub_is_interrupted_and_the_next_hub_resumes_the_conversation() {
     let mut stack = Stack::start();

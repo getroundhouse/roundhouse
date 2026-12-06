@@ -320,6 +320,14 @@ mod tests {
         assert!(refused.again);
     }
 
+    #[spec_link::spec(
+        "updates.md",
+        "the-app-manages-one-hub-this-computer-s-and-leaves-every-other-to-whoever-runs-it"
+    )]
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+    )]
     #[test]
     fn the_app_restarts_only_an_older_hub_a_client_started_and_without_asking_only_one_that_loses_nothing() {
         for (name, hub, app, want) in restarts() {

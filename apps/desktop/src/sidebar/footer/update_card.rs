@@ -69,8 +69,8 @@ fn card_text(title: &str, detail: impl IntoElement, cx: &App) -> Stateful<Div> {
         .child(div().typeset(look::Type::Detail).text_color(look::colors(cx).text_muted).child(detail))
 }
 
-/// The page it opens doesn't exist yet, so it opens nothing, as `docs/spec/updates.md` says.
-fn whats_new(cx: &App) -> Stateful<Div> {
+/// The page it opens doesn't exist yet, so it opens nothing, as `docs/spec/updates/update-card.md` says.
+fn whats_new(cx: &App) -> impl IntoElement {
     div()
         .id("whats-new")
         .typeset(look::Type::Detail)
@@ -78,6 +78,7 @@ fn whats_new(cx: &App) -> Stateful<Div> {
         .hand()
         .hover(gpui_kit::Styled::underline)
         .child("What's new")
+        .test_support()
 }
 
 fn ready_card(
@@ -85,8 +86,8 @@ fn ready_card(
     question: Option<&UpdateQuestion>,
     cx: &mut Context<AppView>,
 ) -> (Stateful<Div>, Option<AnyElement>) {
-    let title = question.map_or("Update ready", UpdateQuestion::title);
-    let version = h_flex().gap(look::Space::XSmall).child(format!("Roundhouse {next} ·")).child(whats_new(cx));
+    let (title, version) = ready_words(next, question);
+    let version = h_flex().gap(look::Space::XSmall).child(version).child(whats_new(cx));
     let about = card_text(title, version, cx);
     let action = if let Some(question) = question {
         asking(question, "Keep working", "Restart", AppView::restart_to_update_anyway, cx)
@@ -122,7 +123,8 @@ fn hub_card(
 fn finishing_card(agents: Agents, terminals: usize, cx: &mut Context<AppView>) -> Stateful<Div> {
     // Under the text, and in line with it, past the button's own room.
     let now = h_flex().pt(look::Space::XSmall).ml(-look::ControlSize::Small.padding()).child(restart_now(cx));
-    card_text("Finishing update", waiting_on(agents, terminals), cx).child(now)
+    let (title, waiting) = finishing_words(agents, terminals);
+    card_text(title, waiting, cx).child(now)
 }
 
 fn asking(
@@ -146,6 +148,17 @@ fn asking(
         .child(h_flex().gap(look::Space::Small).child(stay).child(go))
         .test_support()
         .into_any_element()
+}
+
+/// The card's title, and what it says before `What's new`, once an update is downloaded. The title asks when
+/// restarting would lose something.
+fn ready_words(next: &str, question: Option<&UpdateQuestion>) -> (&'static str, String) {
+    (question.map_or("Update ready", UpdateQuestion::title), format!("Roundhouse {next} ·"))
+}
+
+/// The card's title, and what the update is waiting on, while it finishes.
+fn finishing_words(agents: Agents, terminals: usize) -> (&'static str, String) {
+    ("Finishing update", waiting_on(agents, terminals))
 }
 
 /// An agent waiting on you is said apart, since the update waits on you then and would read as stuck.
@@ -189,6 +202,10 @@ mod tests {
         waiting_on(Agents { working, waiting_on_you }, 0)
     }
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+    )]
     #[test]
     fn agents_at_work_are_what_it_waits_on() {
         assert_eq!(says(1, 0), "Waiting on 1 agent");
@@ -196,6 +213,10 @@ mod tests {
     }
 
     /// Such an agent never finishes by itself, so "Waiting on 1 agent" would have the update wait for good.
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+    )]
     #[test]
     fn an_agent_waiting_on_you_is_said_to_be() {
         assert_eq!(says(0, 1), "1 agent is waiting on you");
@@ -204,17 +225,49 @@ mod tests {
         assert_eq!(says(2, 3), "Waiting on 2 agents. 3 more are waiting on you.");
     }
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "once-the-app-has-updated-the-card-says-finishing-update-until-the-hub-is-on-the-new-version"
+    )]
     #[test]
     fn with_no_agents_it_waits_on_other_work() {
         assert_eq!(says(0, 0), "Waiting on other work");
     }
 
     /// A terminal never ends by itself, so the update would wait for good, with nothing to say what to close.
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+    )]
     #[test]
     fn the_terminals_restarting_would_end_are_said_to_be_open() {
         let (none, working) = (Agents::default(), Agents { working: 2, waiting_on_you: 1 });
         assert_eq!(waiting_on(none, 1), "1 terminal is open");
         assert_eq!(waiting_on(none, 3), "3 terminals are open");
         assert_eq!(waiting_on(working, 1), "Waiting on 2 agents. 1 more is waiting on you. 1 terminal is open.");
+    }
+
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "once-an-update-is-downloaded-the-card-says-update-ready-and-restart-to-update-installs-it"
+    )]
+    #[test]
+    fn a_downloaded_update_says_it_s_ready_and_names_its_version() {
+        let asking = UpdateQuestion::Restart { chats: 0, comments: 1 };
+
+        assert_eq!(ready_words("1.0.1", None), ("Update ready", "Roundhouse 1.0.1 ·".to_string()));
+        assert_eq!(ready_words("1.0.1", Some(&asking)).0, "Restart to update?", "asking first");
+    }
+
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "once-the-app-has-updated-the-card-says-finishing-update-until-the-hub-is-on-the-new-version"
+    )]
+    #[test]
+    fn an_update_finishing_says_so_and_what_it_waits_on() {
+        let one = Agents { working: 1, waiting_on_you: 0 };
+
+        assert_eq!(finishing_words(Agents::default(), 0), ("Finishing update", "Waiting on other work".to_string()));
+        assert_eq!(finishing_words(one, 0).1, "Waiting on 1 agent");
     }
 }

@@ -174,6 +174,14 @@ mod tests {
         ]
     }
 
+    #[spec_link::spec(
+        "updates/build-line.md",
+        "the-build-line-at-the-bottom-of-the-sidebar-says-which-version-of-the-app-is-running"
+    )]
+    #[spec_link::spec(
+        "updates/build-line.md",
+        "a-hub-on-another-version-that-the-app-leaves-alone-is-named-beside-the-app-s-version"
+    )]
     #[test]
     fn the_line_names_the_hub_only_when_its_another_the_app_leaves_alone_and_says_where_an_update_has_got_to() {
         for (name, hub, may_restart, holding, downloaded, want) in lines() {
@@ -211,6 +219,10 @@ mod tests {
         BuildLine::new("abc", Some("def"), false, NOTHING, downloaded, &holding(found), asked)
     }
 
+    #[spec_link::spec(
+        "updates/build-line.md",
+        "a-hub-on-another-version-that-the-app-leaves-alone-is-named-beside-the-app-s-version"
+    )]
     #[test]
     fn a_hub_s_update_shows_after_the_app_s_update_and_says_when_it_s_updating() {
         let under_way = Some(UpdateAttempt::UnderWay { to: "ghi".to_string() });
@@ -256,6 +268,10 @@ mod tests {
         AgentTask::new("t", kind)
     }
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+    )]
     #[test]
     fn an_agent_waiting_on_you_is_counted_apart_from_those_working() {
         let command = [task(TaskKind::Command)];
@@ -266,6 +282,10 @@ mod tests {
         assert_eq!(agents, Agents { working: 2, waiting_on_you: 2 });
     }
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+    )]
     #[test]
     fn the_agents_counted_are_the_ones_the_hub_counts_as_running() {
         let (command, wait) = ([task(TaskKind::Command)], [task(TaskKind::Wait)]);
@@ -278,6 +298,10 @@ mod tests {
         assert_eq!(Agents::of([(Background, &wait[..])]), NONE);
     }
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "once-the-app-has-updated-the-card-says-finishing-update-until-the-hub-is-on-the-new-version"
+    )]
     #[test]
     fn an_update_waits_on_no_agent_or_terminal_of_an_older_hub_restarting() {
         let command = [task(TaskKind::Command)];

@@ -18,6 +18,11 @@ fn update(stack: &mut Stack) {
     stack.start_hub();
 }
 
+#[spec_link::spec(
+    "updates/new-version.md",
+    "each-workspace-moves-to-the-new-version-by-itself-once-nothing-in-it-is-at-work"
+)]
+#[spec_link::spec("updates/new-version.md", "a-chat-says-where-its-agent-moved-to-a-new-version-with-a-rule-across-it")]
 #[test]
 fn a_worker_from_another_build_is_replaced_once_nothing_in_its_workspace_is_at_work() {
     let mut stack = Stack::start_with(vec![(protocol::testing::ENV_TEST_BUILD, "older".to_string())]);

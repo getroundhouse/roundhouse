@@ -214,6 +214,7 @@ fn a_wait_lasts_across_the_hub_stopping_and_starting_again() {
 
 /// The app stops an older hub to update it only if that cuts nothing off, which a chat whose only work is a wait
 /// doesn't.
+#[spec_link::spec("updates/update-card.md", "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish")]
 #[test]
 fn a_wait_lasts_across_the_hub_stopping_for_an_update() {
     let stop = |stack: &mut Stack| {

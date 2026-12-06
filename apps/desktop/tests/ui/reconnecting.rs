@@ -8,6 +8,7 @@ use protocol::model::SessionStatus;
 
 use crate::support::{Diff, Stack, TIMEOUT, Ui};
 
+#[spec_link::spec("updates/new-version.md", "a-workspace-stays-on-screen-while-the-app-connects-to-its-hub-again")]
 #[gpui_kit::test]
 fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typed(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -190,6 +191,7 @@ fn losing_the_hub_with_nothing_open_still_reconnects(cx: &mut TestAppContext) {
 }
 
 /// Enter waits, since the hub may be one being stopped, which would take the prompt and then cut its agent off.
+#[spec_link::spec("updates/new-version.md", "a-workspace-stays-on-screen-while-the-app-connects-to-its-hub-again")]
 #[gpui_kit::test]
 fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut TestAppContext) {
     let stack = Stack::new();

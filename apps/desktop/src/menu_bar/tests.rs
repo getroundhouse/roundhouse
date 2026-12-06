@@ -31,6 +31,7 @@ fn status() -> [Entry; 4] {
 
 /// The app stops and restarts its hub, and starts it once it's stopped, a service updates itself when it has found a
 /// release, and a hub started by hand is its owner's.
+#[spec_link::spec("updates.md", "the-app-manages-one-hub-this-computer-s-and-leaves-every-other-to-whoever-runs-it")]
 #[test]
 fn what_the_item_offers_depends_on_who_manages_the_hub() {
     let offered = ServiceUpdate::Offered("0.1.410".to_string());
