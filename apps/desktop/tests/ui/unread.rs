@@ -123,6 +123,10 @@ fn a_reply_in_the_chat_showing_is_read_as_it_comes(cx: &mut TestAppContext) {
 }
 
 #[spec_link::spec(
+    "diff/file-tab.md",
+    "the-file-tab-covers-the-chat-and-its-composer-until-you-click-a-chat-s-tab-and-stays-open-behind-the-chats-until-you-close-it"
+)]
+#[spec_link::spec(
     "home.md",
     "home-at-the-top-of-the-sidebar-shows-every-workspace-in-one-list-in-the-main-pane-beside-the-sidebar"
 )]

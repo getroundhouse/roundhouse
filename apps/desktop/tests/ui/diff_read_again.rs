@@ -17,7 +17,7 @@ use spec_link::spec;
 use crate::diff_lines::down_at_the_end;
 use crate::support::{Diff, FakeHub, Ui};
 
-const BASE: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
+pub(crate) const BASE: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
 
 fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> Observation {
     let file = ChangedFile {
@@ -36,7 +36,7 @@ fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> O
     }
 }
 
-fn reloading_file_on_a_fake_hub<'a>(
+pub(crate) fn reloading_file_on_a_fake_hub<'a>(
     cx: &'a mut TestAppContext,
     path: &str,
     base: String,
@@ -69,6 +69,14 @@ fn reloading_file_on_a_fake_hub<'a>(
 
 /// A file over the 4 MB of text the hub sends at once is too big to read whole, so its lines are read as they open.
 #[gpui_kit::test]
+#[spec(
+    "diff/file-tab.md",
+    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-updates-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+)]
+#[spec(
+    "diff/file-tab.md",
+    "a-file-s-folds-open-however-big-the-file-is-unless-the-file-as-it-was-at-the-base-can-t-be-read"
+)]
 fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut TestAppContext) {
     let lines = (1..=200_000).fold(String::new(), |mut text, n| {
         let _ = writeln!(text, "line {n:>20}");
@@ -135,6 +143,10 @@ fn read_again(ui: &mut Ui<'_>, diff: &Diff, workspace: &WorkspaceId) {
 }
 
 #[gpui_kit::test]
+#[spec(
+    "diff/file-tab.md",
+    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-updates-such-as-at-the-end-of-a-turn-and-while-another-file-shows"
+)]
 fn what_was_opened_stays_open_when_the_diff_loads_again(cx: &mut TestAppContext) {
     let (_fake, mut ui, diff, workspace) = a_long_file_read_again(cx, 40);
     ui.click(down_at_the_end());
@@ -146,8 +158,8 @@ fn what_was_opened_stays_open_when_the_diff_loads_again(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 #[spec(
-    "diff.md",
-    "what-s-opened-of-a-file-stays-open-when-the-diff-is-read-again-and-when-another-file-has-shown-in-between",
+    "diff/file-tab.md",
+    "what-you-ve-opened-of-a-file-stays-open-when-its-diff-updates-such-as-at-the-end-of-a-turn-and-while-another-file-shows",
     unconfirmed
 )]
 fn the_line_at_the_top_stays_where_it_is_as_the_diff_is_read_again_with_a_change_above_it(cx: &mut TestAppContext) {

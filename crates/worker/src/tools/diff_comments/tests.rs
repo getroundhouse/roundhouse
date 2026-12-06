@@ -15,11 +15,19 @@ fn comment(path: &str, side: DiffSide, line: u32, text: &str) -> DiffComment {
     }
 }
 
+#[spec_link::spec(
+    "diff/comments.md",
+    "the-agent-reads-every-saved-comment-with-roundhouse-s-tools-when-you-ask-it-to-such-as-to-address-them"
+)]
 #[test]
 fn no_comments_is_said_rather_than_left_empty() {
     assert_eq!(describe(&[]), "There are no comments on this workspace's diff.");
 }
 
+#[spec_link::spec(
+    "diff/comments.md",
+    "the-agent-reads-every-saved-comment-with-roundhouse-s-tools-when-you-ask-it-to-such-as-to-address-them"
+)]
 #[test]
 fn each_comment_is_a_line_that_says_where_it_is_and_what_it_says() {
     let text = describe(&[

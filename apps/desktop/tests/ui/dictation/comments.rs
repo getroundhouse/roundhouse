@@ -6,6 +6,10 @@ use spec_link::spec;
 use super::support::{hear, hearing, hold_option_space, let_go, live, ready};
 use crate::support::{Stack, Ui};
 
+#[spec_link::spec(
+    "diff/comments.md",
+    "you-can-dictate-a-comment-as-you-dictate-a-prompt-by-holding-space-or-option-space-while-it-has-focus"
+)]
 #[gpui_kit::test]
 fn a_comment_can_be_dictated_cancelled_and_saved_with_its_last_words(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -67,6 +71,10 @@ fn a_comment_s_box_grows_with_the_words_being_dictated_and_stays_above_the_line_
     assert!(band.bottom() <= line, "{band:?} over the line below it at {line:?}");
 }
 
+#[spec_link::spec(
+    "diff/comments.md",
+    "you-can-dictate-a-comment-as-you-dictate-a-prompt-by-holding-space-or-option-space-while-it-has-focus"
+)]
 #[gpui_kit::test]
 fn hiding_the_diff_ends_its_recording_and_keeps_only_final_text(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -92,6 +100,10 @@ fn hiding_the_diff_ends_its_recording_and_keeps_only_final_text(cx: &mut TestApp
     assert!(ui.has("save-comment"));
 }
 
+#[spec_link::spec(
+    "diff/comments.md",
+    "you-can-dictate-a-comment-as-you-dictate-a-prompt-by-holding-space-or-option-space-while-it-has-focus"
+)]
 #[gpui_kit::test]
 fn a_refresh_that_removes_the_diff_ends_dictation_in_its_retained_comment(cx: &mut TestAppContext) {
     let stack = Stack::new();

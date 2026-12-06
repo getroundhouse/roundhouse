@@ -9,6 +9,10 @@ use crate::hub::tests::hub_with_worktree;
 use crate::hub::workspace_lines;
 use crate::store::now_ms;
 
+#[spec_link::spec(
+    "diff/changes.md",
+    "changes-shows-at-once-with-the-files-as-they-were-when-the-list-was-last-brought-up-to-date"
+)]
 #[tokio::test]
 async fn a_followed_workspace_s_worker_watches_its_worktree_until_nothing_follows_it() {
     let dir = tempfile::tempdir().unwrap();

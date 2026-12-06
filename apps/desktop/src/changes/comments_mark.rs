@@ -59,6 +59,10 @@ mod tests {
         }
     }
 
+    #[spec_link::spec(
+        "diff/changes.md",
+        "a-file-with-comments-shows-a-comment-s-icon-and-how-many-it-has-so-you-can-find-them-from-the-list"
+    )]
     #[test]
     fn a_closed_folder_counts_the_comments_on_the_changed_files_under_it() {
         let row = |path: &'static str| ChangedRow {

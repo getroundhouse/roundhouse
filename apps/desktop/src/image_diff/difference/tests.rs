@@ -16,6 +16,10 @@ fn with_changes(mut image: RgbaImage, pixels: &[(u32, u32)]) -> RgbaImage {
     image
 }
 
+#[spec_link::spec(
+    "diff/images.md",
+    "difference-shows-after-faded-to-grey-with-each-pixel-that-changed-tinted-yellow-and-each-place-that-changed-outlined"
+)]
 #[test]
 fn the_same_image_has_nothing_changed_and_is_drawn_faded() {
     let image = white(40, 30);
@@ -27,6 +31,10 @@ fn the_same_image_has_nothing_changed_and_is_drawn_faded() {
 }
 
 /// The least difference there is counts, as it does for the gallery.
+#[spec_link::spec(
+    "diff/images.md",
+    "difference-shows-after-faded-to-grey-with-each-pixel-that-changed-tinted-yellow-and-each-place-that-changed-outlined"
+)]
 #[test]
 fn a_pixel_a_shade_off_is_a_change_tinted_its_own_colour() {
     let (before, after) = (white(40, 30), with_changes(white(40, 30), &[(25, 7)]));
@@ -40,6 +48,10 @@ fn a_pixel_a_shade_off_is_a_change_tinted_its_own_colour() {
 }
 
 /// Changes are told apart by the boxes around them, wherever they fall in the squares changes are first gathered in.
+#[spec_link::spec(
+    "diff/images.md",
+    "difference-shows-after-faded-to-grey-with-each-pixel-that-changed-tinted-yellow-and-each-place-that-changed-outlined"
+)]
 #[test]
 fn changes_up_to_a_cell_apart_are_one_place_and_farther_two() {
     let before = white(200, 100);
@@ -60,6 +72,10 @@ fn changes_up_to_a_cell_apart_are_one_place_and_farther_two() {
 }
 
 /// A box inside another, across it or against it would be read as a change inside a change, or the two as one box.
+#[spec_link::spec(
+    "diff/images.md",
+    "difference-shows-after-faded-to-grey-with-each-pixel-that-changed-tinted-yellow-and-each-place-that-changed-outlined"
+)]
 #[test]
 fn places_whose_boxes_meet_or_nearly_are_one() {
     let edges: Vec<_> = (0..100).flat_map(|at| [(at, 0), (0, at)]).collect();
@@ -75,6 +91,10 @@ fn places_whose_boxes_meet_or_nearly_are_one() {
 
 /// The images line up from their top left, so what only the wider one covers is set apart, and only what both cover
 /// is compared.
+#[spec_link::spec(
+    "diff/images.md",
+    "difference-shows-after-faded-to-grey-with-each-pixel-that-changed-tinted-yellow-and-each-place-that-changed-outlined"
+)]
 #[test]
 fn what_only_one_image_covers_is_set_apart_and_not_compared() {
     let (before, after) = (white(10, 10), with_changes(white(12, 10), &[(3, 3), (11, 4)]));
@@ -100,6 +120,10 @@ fn what_only_one_covers_is_found_whichever_way_each_is_bigger() {
 
 /// Outlines stand off their places on the screen, which is more of the image the smaller it's drawn, so places as far
 /// apart as that are drawn as one.
+#[spec_link::spec(
+    "diff/images.md",
+    "difference-shows-after-faded-to-grey-with-each-pixel-that-changed-tinted-yellow-and-each-place-that-changed-outlined"
+)]
 #[test]
 fn places_drawn_small_are_joined_as_far_apart_as_their_outlines_would_meet() {
     let changes = Changes::between(&white(200, 100), &with_changes(white(200, 100), &[(2, 2), (40, 2), (150, 80)]));

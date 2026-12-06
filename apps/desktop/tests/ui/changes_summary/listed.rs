@@ -7,6 +7,14 @@ use super::world::{BASE, VERSION, counted, current, every_file, listing, reading
 use crate::support::Ui;
 
 /// A row at its end says how many files the summary leaves out, which a click doesn't read.
+#[spec_link::spec(
+    "diff/changes.md",
+    "a-workspace-that-changes-over-5-000-files-lists-5-000-with-a-row-at-the-end-that-says-how-many-more-there-are"
+)]
+#[spec_link::spec(
+    "diff/changes.md",
+    "changes-lists-every-file-the-workspace-changes-with-how-many-lines-each-adds-and-removes"
+)]
 #[gpui_kit::test]
 fn changes_lists_the_summary_and_says_how_many_files_it_leaves_out(cx: &mut TestAppContext) {
     let (_hub, mut ui, _diff, _asked) = summarized(cx, (versioned(every_file(), VERSION), 2), reading_a_txt(), current);
@@ -33,6 +41,10 @@ fn changes_lists_the_summary_and_says_how_many_files_it_leaves_out(cx: &mut Test
 }
 
 /// The summary is as of an earlier read, as while no worker runs. Neither the whole diff nor any file's is read.
+#[spec_link::spec(
+    "diff/changes.md",
+    "changes-shows-at-once-with-the-files-as-they-were-when-the-list-was-last-brought-up-to-date"
+)]
 #[gpui_kit::test]
 fn a_summary_as_of_an_earlier_read_is_listed_as_read_and_nothing_is_read(cx: &mut TestAppContext) {
     let as_of = |value| Observed::AsOf { value, as_of_ms: 1 };
@@ -47,6 +59,10 @@ fn a_summary_as_of_an_earlier_read_is_listed_as_read_and_nothing_is_read(cx: &mu
 }
 
 /// The summary isn't known, as for a workspace whose worker hasn't run since the hub's cache was emptied.
+#[spec_link::spec(
+    "diff/changes.md",
+    "changes-shows-at-once-with-the-files-as-they-were-when-the-list-was-last-brought-up-to-date"
+)]
 #[gpui_kit::test]
 fn a_summary_that_isnt_known_lists_nothing_until_one_comes(cx: &mut TestAppContext) {
     let not_known = |_| Observed::NotKnown;

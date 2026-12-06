@@ -23,6 +23,7 @@ fn line(kind: LineKind, old: Option<u32>, new: Option<u32>) -> Row {
 
 #[test]
 #[spec("diff/lines.md", "a-fold-is-one-line-tall")]
+#[spec("diff/comments.md", "to-comment-on-a-line-hover-it-and-click-its-add-button")]
 #[spec(
     "diff/lines.md",
     "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly",
@@ -59,6 +60,7 @@ fn one_column_has_each_line_once_with_both_numbers_its_tint_and_where_a_comment_
 }
 
 #[test]
+#[spec("diff/comments.md", "to-comment-on-a-line-hover-it-and-click-its-add-button")]
 fn side_by_side_a_side_with_no_line_beside_the_other_s_has_filler_rows_and_shares_the_rows_between() {
     let rows = [
         Row::Pair { old: Some(1), new: Some(1), same: true },

@@ -128,6 +128,10 @@ mod tests {
         assert_eq!(split, ["  ", "self", ".", "opened_2", ".", "clear", "(", "é", ")", ";"]);
     }
 
+    #[spec_link::spec(
+        "diff/lines.md",
+        "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly"
+    )]
     #[test]
     fn a_run_with_too_many_words_isnt_split() {
         let line = "a ".repeat(MOST_WORDS / 2);

@@ -18,6 +18,10 @@ fn a_summary_s_lines_are_the_sums_of_its_files_and_a_file_with_none_counted_adds
     assert_eq!(summary.left_out, 0);
 }
 
+#[spec_link::spec(
+    "diff/changes.md",
+    "a-workspace-that-changes-over-5-000-files-lists-5-000-with-a-row-at-the-end-that-says-how-many-more-there-are"
+)]
 #[test]
 fn a_summary_lists_tracked_files_first_up_to_its_bound_and_sums_those_it_leaves_out() {
     let one = Some(LineCounts { added: 1, removed: 0 });
