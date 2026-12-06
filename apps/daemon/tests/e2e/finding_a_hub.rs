@@ -240,8 +240,9 @@ fn nothing_in_a_workspace_inherits_which_hub_this_is() {
     for file in ["setup-env.txt", "agent-env.txt", "hook-env.txt"] {
         let env = std::fs::read_to_string(worktree.join(file)).unwrap();
         assert!(env.lines().any(|line| line.starts_with("PATH=")), "{file} isn't an environment: {env}");
-        let leaked: Vec<_> = env.lines().filter(|line| line.starts_with("ROUNDHOUSE_")).collect();
-        assert!(leaked.is_empty(), "{file}: {leaked:?}");
+        let ours: Vec<_> = env.lines().filter(|line| line.starts_with("ROUNDHOUSE_")).collect();
+        // The kind of provider is all Roundhouse tells a workspace under its name, and it's the same for every hub.
+        assert_eq!(ours, ["ROUNDHOUSE_PROVIDER=local"], "{file}");
     }
 }
 
