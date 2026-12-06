@@ -44,6 +44,11 @@ pub(crate) fn file_header(path: &str, note: Option<String>, end: Option<AnyEleme
         .into_any_element()
 }
 
+/// What the file bar says after a renamed file's path, which is where it was renamed from.
+pub(crate) fn renamed_from(old: Option<&str>, path: &str) -> Option<String> {
+    old.filter(|old| *old != path).map(|old| format!("from {old}"))
+}
+
 const GROUP: &str = "file-bar";
 
 pub(crate) fn bar() -> look::Bar {
@@ -54,4 +59,20 @@ pub(crate) fn bar() -> look::Bar {
 pub(crate) fn copy_path(path: &str, cx: &App) -> AnyElement {
     let copy = look::copy_button("copy-file-path", path.to_string(), "Copy path", cx);
     div().flex_none().invisible().group_hover(GROUP, Styled::visible).child(copy).into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::renamed_from;
+
+    #[spec_link::spec(
+        "diff/file-tab.md",
+        "the-file-bar-along-the-top-of-the-file-tab-names-the-file-with-its-folders-before-its-name-and-says-what-a-renamed-file-was-called"
+    )]
+    #[test]
+    fn a_renamed_file_s_bar_says_where_it_was_renamed_from() {
+        assert_eq!(renamed_from(Some("old.txt"), "docs/new.txt").as_deref(), Some("from old.txt"));
+        assert_eq!(renamed_from(Some("a.txt"), "a.txt"), None, "a file that kept its path");
+        assert_eq!(renamed_from(None, "a.txt"), None);
+    }
 }

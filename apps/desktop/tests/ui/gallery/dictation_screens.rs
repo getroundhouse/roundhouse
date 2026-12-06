@@ -13,7 +13,7 @@ use spec_screens::{chats, question_chats};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "comment-dictation",
-        spec: "diff.md",
+        spec: "diff/comments.md#you-can-dictate-a-comment-as-you-dictate-a-prompt-by-holding-space-or-option-space-while-it-has-focus, unconfirmed",
         world: Some(super::worlds::diff),
         frame: super::frame::FILE,
         steps: &[

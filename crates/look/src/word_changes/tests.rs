@@ -125,6 +125,10 @@ fn a_word_with_wide_characters_is_marked_whole() {
     assert_eq!((removed, added), (vec![vec!["wörld"]], vec![vec!["wérld"]]));
 }
 
+#[spec_link::spec(
+    "diff/lines.md",
+    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly"
+)]
 #[test]
 fn each_run_of_removed_lines_is_compared_with_the_added_lines_after_it() {
     let lines = [

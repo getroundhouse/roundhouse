@@ -54,6 +54,10 @@ mod tests {
         }
     }
 
+    #[spec_link::spec(
+        "diff/comments.md",
+        "the-agent-reads-every-saved-comment-with-roundhouse-s-tools-when-you-ask-it-to-such-as-to-address-them"
+    )]
     #[test]
     fn an_agent_reads_where_a_comment_is_and_whether_its_line_was_removed() {
         let added = comment("src/a.rs", DiffSide::New, 12, "Rename this");

@@ -6,3 +6,6 @@ mod control;
 
 pub(super) use between::{between, gutter};
 pub(super) use control::add_button;
+
+#[cfg(test)]
+mod tests;

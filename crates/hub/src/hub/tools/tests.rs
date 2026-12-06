@@ -28,6 +28,10 @@ async fn a_worker_is_refused_what_it_asks_for_a_chat_in_another_workspace() {
     assert_eq!(refused.code, ErrorCode::NotFound, "{refused:?}");
 }
 
+#[spec_link::spec(
+    "diff/comments.md",
+    "the-agent-reads-every-saved-comment-with-roundhouse-s-tools-when-you-ask-it-to-such-as-to-address-them"
+)]
 #[tokio::test]
 async fn a_worker_asking_for_the_diffs_comments_hears_its_own_workspaces_oldest_first() {
     let dir = tempfile::tempdir().unwrap();

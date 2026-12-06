@@ -38,6 +38,10 @@ fn changed_file(path: &str) -> ChangedFile {
     }
 }
 
+#[spec_link::spec(
+    "diff/changes.md",
+    "a-workspace-that-changes-nothing-shows-all-files-and-one-that-changes-something-shows-changes"
+)]
 #[gpui_kit::test]
 fn a_tab_clicked_gives_way_to_the_first_change_and_one_clicked_after_it_stays(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -77,6 +81,10 @@ fn a_tab_clicked_gives_way_to_the_first_change_and_one_clicked_after_it_stays(cx
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles), "a later change leaves the tab clicked");
 }
 
+#[spec_link::spec(
+    "diff/changes.md",
+    "a-workspace-that-changes-nothing-shows-all-files-and-one-that-changes-something-shows-changes"
+)]
 #[gpui_kit::test]
 fn each_workspace_starts_on_all_files_and_shows_changes_from_its_own_first_change_on(cx: &mut TestAppContext) {
     let stack = Stack::new();

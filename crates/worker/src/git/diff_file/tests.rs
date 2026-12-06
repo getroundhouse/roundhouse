@@ -84,6 +84,10 @@ fn changing_each_kind(dir: &Path) -> std::path::PathBuf {
 
 /// A file taken out of git's index and left in the worktree is two entries, a deletion and an untracked file, each read
 /// apart. An untracked file asked for without saying so is read as a request from before `untracked`.
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "a-file-s-changes-show-with-three-lines-either-side-and-the-lines-between-fold-into-a-row-that-says-how-many-there-are"
+)]
 #[tokio::test]
 async fn diff_file_takes_each_kind_of_change_against_the_summary_s_base_with_its_version() {
     let dir = tempfile::tempdir().unwrap();
@@ -97,7 +101,12 @@ async fn diff_file_takes_each_kind_of_change_against_the_summary_s_base_with_its
         (("untracked.bin", true), None, Expected::Binary),
         (("big.txt", false), None, Expected::Binary),
         (("in_lfs.png", false), None, Expected::Binary),
-        (("new.txt", false), Some("old.txt"), patch(&["rename from old.txt\n", "+six\n"], &[])),
+        // Git's three lines before the change, and none further.
+        (
+            ("new.txt", false),
+            Some("old.txt"),
+            patch(&["rename from old.txt\n", " three\n four\n five\n+six\n"], &["\n two\n"]),
+        ),
         (("rewritten.txt", false), Some("gone.txt"), patch(&["+nothing like it\n"], &["gone.txt", "-one\n"])),
         (("deleted.txt", false), None, patch(&["-doomed\n"], &[])),
         (("unindexed.txt", false), None, patch(&["-kept on disk\n"], &["+kept on disk\n"])),

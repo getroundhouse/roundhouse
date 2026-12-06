@@ -57,6 +57,11 @@ fn review_and_comment(ui: &mut Ui<'_>, stack: &Stack, id: &WorkspaceId) {
     ui.wait_for_turn_after(before);
 }
 
+#[spec_link::spec("diff/comments.md", "to-comment-on-a-line-hover-it-and-click-its-add-button")]
+#[spec_link::spec(
+    "diff/comments.md",
+    "add-to-chat-puts-a-comment-in-the-chat-s-composer-after-what-s-typed-there-so-you-can-say-more-with-it"
+)]
 #[spec_link::spec(
     "home.md",
     "archived-workspaces-are-listed-on-home-and-nowhere-else-once-you-choose-to-show-them-and-clicking-one-brings-it-back"
@@ -153,6 +158,10 @@ fn clicking_a_workspace_switches_to_it_and_typing_goes_to_the_right_place(cx: &m
     assert!(!ui.assistant_text().contains("in the first"));
 }
 
+#[spec_link::spec(
+    "diff/changes.md",
+    "the-sidebar-is-open-from-the-start-and-cmd-shift-b-or-the-button-at-the-right-end-of-the-workspace-s-header-hides-it"
+)]
 #[gpui_kit::test]
 fn the_keyboard_moves_between_workspaces_and_opens_the_diff(cx: &mut TestAppContext) {
     let stack = Stack::new();

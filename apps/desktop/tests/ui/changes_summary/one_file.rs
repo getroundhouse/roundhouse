@@ -21,6 +21,14 @@ use crate::support::{Diff, Ui};
 
 /// It's read again when the summary gives it another version, and not when it gives another file one. Once the
 /// summary is as of an earlier read, the whole diff is never read.
+#[spec_link::spec(
+    "diff/changes.md",
+    "two-tabs-under-the-pull-request-s-bar-all-files-and-changes-switch-what-the-sidebar-lists"
+)]
+#[spec_link::spec(
+    "diff/changes.md",
+    "changes-shows-at-once-with-the-files-as-they-were-when-the-list-was-last-brought-up-to-date"
+)]
 #[gpui_kit::test]
 fn the_file_shown_is_read_on_its_own_and_again_only_when_the_summary_moves_it(cx: &mut TestAppContext) {
     let reads = reading_a_txt();
@@ -71,6 +79,10 @@ fn the_file_shown_is_read_on_its_own_and_again_only_when_the_summary_moves_it(cx
 }
 
 /// The hub refuses every read of its worktree.
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "while-a-workspace-is-being-archived-a-file-whose-diff-you-ve-already-opened-still-shows-it-and-any-other-file-says-its-changes-couldn-t-be-read"
+)]
 #[gpui_kit::test]
 fn nothing_is_read_of_a_workspace_being_archived(cx: &mut TestAppContext) {
     let reads = reading_a_txt();
@@ -222,6 +234,10 @@ fn see(ui: &mut Ui<'_>, diff: &Diff, path: &str, shows: Shows) {
 
 /// Its pages are joined only where each is a patch of the version the first is of, and otherwise read again from the
 /// first, but for a file that keeps changing as it's read.
+#[spec_link::spec(
+    "diff/file-tab.md",
+    "a-file-whose-name-isn-t-valid-utf-8-says-its-changes-can-t-be-shown-in-place-of-its-diff"
+)]
 #[gpui_kit::test]
 fn the_file_tab_draws_what_one_file_s_diff_says_of_the_file(cx: &mut TestAppContext) {
     let rows = read_and_shown();

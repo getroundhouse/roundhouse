@@ -117,6 +117,10 @@ mod tests {
         shown.tab()
     }
 
+    #[spec_link::spec(
+        "diff/changes.md",
+        "a-workspace-that-changes-nothing-shows-all-files-and-one-that-changes-something-shows-changes"
+    )]
     #[test]
     fn all_files_shows_for_no_changes_and_changes_for_some() {
         let mut shown = TabShown::default();
@@ -127,6 +131,10 @@ mod tests {
         assert_eq!(after(&mut shown, &[0]), Some(AllFiles), "and once they've gone");
     }
 
+    #[spec_link::spec(
+        "diff/changes.md",
+        "a-workspace-that-changes-nothing-shows-all-files-and-one-that-changes-something-shows-changes"
+    )]
     #[test]
     fn a_tab_clicked_stays_until_a_first_change() {
         let mut shown = TabShown::default();
@@ -138,6 +146,10 @@ mod tests {
         assert_eq!(after(&mut shown, &[1]), Some(Changes), "until there are changes again");
     }
 
+    #[spec_link::spec(
+        "diff/changes.md",
+        "a-workspace-that-changes-nothing-shows-all-files-and-one-that-changes-something-shows-changes"
+    )]
     #[test]
     fn a_click_that_finds_the_first_change_keeps_its_tab() {
         let mut shown = TabShown::default();
@@ -148,6 +160,10 @@ mod tests {
         assert_eq!(after(&mut shown, &[1]), Some(AllFiles));
     }
 
+    #[spec_link::spec(
+        "diff/changes.md",
+        "a-workspace-that-changes-nothing-shows-all-files-and-one-that-changes-something-shows-changes"
+    )]
     #[test]
     fn changes_that_cant_be_read_show_changes_until_they_can() {
         let mut shown = TabShown::default();

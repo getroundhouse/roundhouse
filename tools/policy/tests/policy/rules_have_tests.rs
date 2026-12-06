@@ -9,7 +9,6 @@ use std::path::Path;
 const NOT_YET: &[&str] = &[
     "chats.md",
     "components.md",
-    "diff.md",
     "files.md",
     "hubs.md",
     "look.md",

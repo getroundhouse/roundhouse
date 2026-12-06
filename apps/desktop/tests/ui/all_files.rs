@@ -237,6 +237,10 @@ fn list_again(ui: &mut Ui<'_>, file: &str) {
 }
 
 /// Each step writes what only it waits for.
+#[spec_link::spec(
+    "diff/changes.md",
+    "two-tabs-under-the-pull-request-s-bar-all-files-and-changes-switch-what-the-sidebar-lists"
+)]
 #[gpui_kit::test]
 fn what_s_open_in_all_files_is_read_again_and_stays_open_as_the_worktree_changes(cx: &mut TestAppContext) {
     let stack = Stack::new();

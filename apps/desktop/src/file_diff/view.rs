@@ -67,3 +67,17 @@ impl DiffView {
         self == Self::WholeFile
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::DiffView;
+
+    #[spec_link::spec("diff/views.md", "only-a-markdown-file-shows-rendered")]
+    #[test]
+    fn rendered_shows_only_a_markdown_file_and_any_other_in_one_column() {
+        assert_eq!(DiffView::Rendered.of("docs/notes.md"), DiffView::Rendered);
+        assert_eq!(DiffView::Rendered.of("src/lib.rs"), DiffView::Unified);
+        assert_eq!(DiffView::Split.of("src/lib.rs"), DiffView::Split, "the other views show any file");
+        assert_eq!(DiffView::for_file("src/lib.rs"), [DiffView::Unified, DiffView::Split, DiffView::WholeFile]);
+    }
+}

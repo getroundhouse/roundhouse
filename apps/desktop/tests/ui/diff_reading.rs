@@ -196,7 +196,7 @@ fn a_comment_box_grows_as_it_s_typed_in_side_by_side_and_keeps_its_keys_from_the
 }
 
 #[gpui_kit::test]
-#[spec("diff.md", "to-comment-hover-a-line-and-click-its-add-button", unconfirmed)]
+#[spec("diff/comments.md", "to-comment-on-a-line-hover-it-and-click-its-add-button")]
 fn a_line_s_add_button_starts_a_comment_on_it_on_either_side_scrolled_sideways_and_under_lines_opened(
     cx: &mut TestAppContext,
 ) {
@@ -243,11 +243,7 @@ fn a_line_s_add_button_starts_a_comment_on_it_on_either_side_scrolled_sideways_a
 }
 
 #[gpui_kit::test]
-#[spec(
-    "diff.md",
-    "a-switch-at-the-right-end-of-the-bar-shows-the-diff-in-one-column-side-by-side-or-as-the-whole-file",
-    unconfirmed
-)]
+#[spec("diff/views.md", "switching-views-keeps-what-you-ve-opened")]
 fn switching_to_side_by_side_and_back_keeps_the_line_at_the_top_and_the_find_bar(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff) = a_long_file(cx, None);
     ui.click("diff-unified");
