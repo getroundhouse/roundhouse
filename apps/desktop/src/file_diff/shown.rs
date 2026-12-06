@@ -221,9 +221,11 @@ impl FileDiff {
         }
     }
 
-    /// Whether the file shows as it will: in colour, and with the file as it was if that could be opened.
+    /// Whether the file shows as it will: in colour, with the file as it was if that could be opened, and with no
+    /// lines still being made for the rows laid out last.
     pub fn is_ready(&self) -> bool {
-        self.making.from.is_none() && self.shown.as_ref().is_some_and(|shown| shown.settled)
+        let settled = self.shown.as_ref().is_some_and(|shown| shown.settled);
+        self.making.from.is_none() && settled && self.feeding.is_none()
     }
 
     #[cfg(any(test, feature = "testing"))]

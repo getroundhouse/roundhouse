@@ -149,12 +149,12 @@ impl FileDiff {
     }
 
     /// Puts a comment that wasn't saved back in its box, unless another has opened since. It takes the focus back only
-    /// from the diff, where saving left it.
+    /// from the diff, where saving left it: the tab or its lines.
     pub fn give_back_writing(&mut self, saving: CommentDraft, window: &mut Window, cx: &mut Context<Self>) {
         if self.draft.is_some() {
             return;
         }
-        let refocus = self.focus.is_focused(window);
+        let refocus = self.focus.contains_focused(window, cx);
         let position = LineAt { path: saving.path.into(), side: saving.side, line: saving.line };
         self.write(position, saving.editing, saving.text, window, cx);
         if refocus {

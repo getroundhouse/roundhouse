@@ -352,7 +352,7 @@ fn connecting_to(
 }
 
 fn connect(socket: &Path) -> Result<Connection, ClientError> {
-    Connection::connect(socket, "roundhouse-ios")
+    stand_in_hub::connect_at(socket, "roundhouse-ios")
 }
 
 fn unreachable(_: &PairedHub) -> ClientError {

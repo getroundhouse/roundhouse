@@ -175,6 +175,16 @@ impl<'a> Ui<'a> {
         waiting::thread::until_or_say(TIMEOUT, what, self, frame_then, Ui::texts_shown);
     }
 
+    /// Waits as `wait` does, running one task at a time rather than all that can run, for a test of what shows
+    /// between two of them, such as the frame after a file is read and before its lines are made.
+    pub(crate) fn wait_a_task_at_a_time(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
+        let task_then = |ui: &mut Self| {
+            ui.cx.executor().tick();
+            done(ui)
+        };
+        waiting::thread::until_or_say(TIMEOUT, what, self, task_then, Ui::texts_shown);
+    }
+
     /// Waits as `wait` does, and says what `said` gives too if it times out, for a wait on what the window doesn't
     /// show, such as which of a chat's rows are loaded.
     #[track_caller]

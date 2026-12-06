@@ -9,7 +9,7 @@ use crate::store::StoreError;
 /// Failures of a single request are [`ApiError`]s.
 #[derive(Debug, thiserror::Error)]
 pub enum HubError {
-    #[error("another hub is already running on {0}")]
+    #[error("another hub already holds {0}")]
     AlreadyRunning(String),
     #[error("opening the database")]
     OpenDatabase(#[source] StoreError),

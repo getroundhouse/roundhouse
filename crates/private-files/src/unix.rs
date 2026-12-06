@@ -20,8 +20,7 @@ pub fn file_options() -> OpenOptions {
     options
 }
 
-/// Gives `path` the mode of a private file, for a file made another way than with [`file_options`], such as a socket or
-/// a copy.
+/// Gives `path` the mode of a private file, for a file made another way than with [`file_options`], such as a copy.
 pub fn restrict(path: &Path) -> io::Result<()> {
     std::fs::set_permissions(path, Permissions::from_mode(FILE_MODE))
 }

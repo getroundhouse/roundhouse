@@ -1,4 +1,4 @@
-use gpui_kit::{AppContext as _, ClipboardItem, TestAppContext};
+use gpui_kit::{AppContext as _, ClipboardItem, TestAppContext, VisualTestContext};
 use spec_link::spec;
 
 use crate::testing::{
@@ -30,6 +30,23 @@ fn typing_pasting_and_cutting_change_nothing(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter backspace tab secondary-v secondary-a secondary-x delete");
 
     assert_eq!(cx.read_entity(&view, CodeView::text), TABBED);
+}
+
+/// The window is active and the lines have the keyboard, as a caret is drawn only then.
+#[gpui_kit::test]
+#[spec("files/lines.md", "lines-that-can-t-be-edited-show-no-caret")]
+fn lines_that_can_t_be_edited_draw_no_caret_and_still_select_from_it(cx: &mut TestAppContext) {
+    let (view, cx) = showing(cx, TABBED);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let editor = editor(&view, cx);
+    let caret_drawn = |cx: &mut VisualTestContext| cx.update(|window, cx| editor.read(cx).show_cursor(window, cx));
+    assert!(cx.update(|window, cx| view.read(cx).has_the_keyboard(window, cx)));
+
+    assert!(!caret_drawn(cx));
+    cx.simulate_keystrokes("shift-right shift-right");
+    assert_eq!(cx.read_entity(&view, CodeView::selected), "fn");
+    assert!(!caret_drawn(cx), "nor as it selects");
 }
 
 #[gpui_kit::test]
@@ -88,12 +105,12 @@ fn what_s_selected_and_the_line_at_the_top_stay_as_the_file_is_read_again(cx: &m
 fn a_file_s_colours_move_with_its_text_as_it_s_changed(cx: &mut TestAppContext) {
     let text = "fn main() {}\n";
     let (view, cx) = showing_lines(cx, Lines::new(text, Colours::Language("rust".into())));
-    let before = cx.read_entity(&view, |view, _| view.coloured.borrow().styles(&(0..text.len())));
+    let before = cx.read_entity(&view, |view, _| view.sides[0].coloured.borrow().styles(&(0..text.len())));
     let editor = editor(&view, cx);
 
     editor.update_in(cx, |editor, window, cx| editor.apply_edits(&[(0..0, "\n\n".to_string())], window, cx));
 
-    let after = cx.read_entity(&view, |view, _| view.coloured.borrow().styles(&(2..text.len() + 2)));
+    let after = cx.read_entity(&view, |view, _| view.sides[0].coloured.borrow().styles(&(2..text.len() + 2)));
     let moved: Vec<_> = before.into_iter().map(|(range, style)| (range.start + 2..range.end + 2, style)).collect();
     assert_eq!(after, moved, "the editor's highlighter moved them");
 }
@@ -122,7 +139,7 @@ fn a_small_file_is_in_colour_from_its_first_frame(cx: &mut TestAppContext) {
 
     let coloured = view.update_in(cx, |view, window, cx| {
         view.show(Lines::new(small, Colours::Language("rust".into())), window, cx);
-        view.coloured.borrow().styles(&(0..small.len())).iter().any(|(_, style)| style.color.is_some())
+        view.sides[0].coloured.borrow().styles(&(0..small.len())).iter().any(|(_, style)| style.color.is_some())
     });
 
     assert!(coloured, "coloured as it's shown, before a frame is drawn");

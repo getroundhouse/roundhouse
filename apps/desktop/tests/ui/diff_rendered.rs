@@ -10,7 +10,8 @@ use desktop::shared_choice::OnASwitch as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{CommitId, FileContents, GitDiff, Rev, SessionStatus};
 
-use crate::diff_lines::{BASE, PATCH, changed_on_a_fake_hub, reloading_file_on_a_fake_hub};
+use crate::diff_lines::{PATCH, changed_on_a_fake_hub};
+use crate::diff_read_again::{BASE, reloading_file_on_a_fake_hub};
 use crate::support::{FakeHub, Ui};
 
 const MARKDOWN: &str = "diff --git a/notes.md b/notes.md

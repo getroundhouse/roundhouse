@@ -21,7 +21,7 @@ fn source_of(
     answers: impl Fn(&ClientRequest) -> ReplyOutcome + Send + 'static,
 ) -> (Connection, LevelSource<WorkspaceId>, Unstarted<HubRecords>, flume::Receiver<ClientRequest>) {
     let heard = stand_in_hub::listen(socket, move |request| Does::Answers(Box::new(answers(&request))));
-    let client = Connection::connect(socket, "test").unwrap();
+    let client = stand_in_hub::connect_at(socket, "test").unwrap();
     let records = Following::unstarted(HubRecords::default());
     let source = LevelSource::new(records.reach());
     (client, source, records, heard)

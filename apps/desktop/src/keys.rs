@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use gpui_kit::base::actions::{SelectDown, SelectLeft, SelectRight, SelectUp};
 use gpui_kit::component::input::{
-    Copy, MoveDown, MovePageDown, MovePageUp, MoveToEnd, MoveToStart, MoveUp, SelectAll, SelectToNextWordEnd,
+    MoveDown, MovePageDown, MovePageUp, MoveToEnd, MoveToStart, MoveUp, SelectAll, SelectToNextWordEnd,
     SelectToPreviousWordStart,
 };
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate};
@@ -25,7 +25,7 @@ use crate::{
     ConversationMode, CreatePullRequest, Find, FindNext, FindPrevious, FindSetting, FlipImage, GoBack, GoForward, Hide,
     HideOthers, MarkWorkspace, Minimize, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace, OpenSettings,
     PreviousChat, PreviousWorkspace, Quit, StopAgent, ToggleDiff, ToggleMenus, TogglePlanMode, ToggleSidebar,
-    composing, file_diff, image_diff, settings,
+    composing, image_diff, settings,
 };
 
 /// Only a Mac hides an app, and elsewhere the system minimizes a window itself.
@@ -78,9 +78,6 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-b", ToggleSidebar, outside_a_terminal, cx),
         key("secondary-shift-b", ToggleDiff, None, cx),
         key("space", FlipImage, Some(image_diff::KEY_CONTEXT), cx),
-        // As the kit binds them in what's typed in, so the diff's text copies as any other text does.
-        key("secondary-c", Copy, Some(file_diff::KEY_CONTEXT), cx),
-        key("secondary-a", SelectAll, Some(file_diff::KEY_CONTEXT), cx),
         key("secondary-shift-p", CreatePullRequest, None, cx),
         // Left out of a terminal, whose Select All is Ctrl+Shift+A off the Mac. The terminal's binding is bound last,
         // so it would win anyway, but this keeps that from hanging on the order they're bound in.

@@ -1,6 +1,6 @@
-//! What a connection has to do before anything else, and what a client may ask. Every admitted client, by key or by the
-//! socket, is the hub's user and may ask anything, as `docs/decisions/clients-dial-the-hub.md` says. Each says hello first,
-//! but for what works without one.
+//! What a connection has to do before anything else, and what a client may ask. Every client admitted by its key is the
+//! hub's user and may ask anything, as `docs/decisions/clients-dial-the-hub.md` says. Each says hello first, but for
+//! what works without one.
 
 use std::sync::Arc;
 
@@ -16,14 +16,12 @@ use crate::hub::Hub;
 use crate::remote::{DeviceLink, Revoke};
 use crate::worker_dial::Endpoint;
 
-/// Where a connection comes from, which decides which device it's on. Every one is the hub's user and may ask anything: the
-/// Unix socket, which only this user can open, and either endpoint, which admits a client only if its key is listed.
+/// Which endpoint a connection came through, which decides which device it's on. Every one is the hub's user and may ask
+/// anything, since either endpoint admits a client only if its key is listed.
 enum Origin {
-    /// The Unix socket, from a client on the hub's machine, which says which device it's on in its hello, such as the
-    /// app's own machine, and `said` is what it said, if it said one the hub can show.
-    Socket { said: Option<ClientDevice> },
-    /// The hub's loopback endpoint, from a client on the hub's machine, which says which device it's on in its hello as
-    /// the socket's does. `link` notes the key it was admitted by, so revoking it closes the connection.
+    /// The hub's loopback endpoint, from a client on the hub's machine, which says which device it's on in its hello,
+    /// such as the app's own machine, and `said` is what it said, if it said one the hub can show. `link` notes the key
+    /// it was admitted by, so revoking it closes the connection.
     Loopback { link: DeviceLink, said: Option<ClientDevice> },
     /// The endpoint with relays, from a client that may be on another machine, which is the device its key is, whatever
     /// its hello says. `link` notes the key it was admitted by, so revoking it closes the connection.
@@ -34,16 +32,15 @@ impl Origin {
     /// The device a connection's client is on, as [`Gate::client_device`] says.
     fn device(&self) -> Option<ClientDevice> {
         match self {
-            Self::Socket { said } | Self::Loopback { said, .. } => said.clone(),
+            Self::Loopback { said, .. } => said.clone(),
             Self::Relayed { link } => Some(ClientDevice { id: link.device_id.clone(), name: link.device_name.clone() }),
         }
     }
 
-    /// The key the connection is noted as, if it came through an endpoint.
-    fn link(&self) -> Option<&DeviceLink> {
+    /// The key the connection is noted as.
+    fn link(&self) -> &DeviceLink {
         match self {
-            Self::Socket { .. } => None,
-            Self::Loopback { link, .. } | Self::Relayed { link } => Some(link),
+            Self::Loopback { link, .. } | Self::Relayed { link } => link,
         }
     }
 }
@@ -73,16 +70,6 @@ pub(super) enum Admit {
 }
 
 impl Gate {
-    /// A connection on the Unix socket, which only this user can open.
-    pub(super) fn local(hub: &Arc<Hub>) -> Gate {
-        Gate {
-            origin: Origin::Socket { said: None },
-            greeted: false,
-            _counted: Counted::client(hub),
-            revoke: Arc::new(watch::Sender::new(false)),
-        }
-    }
-
     /// A connection from a client admitted by the key `link` names, which `revoke` closes, to `endpoint`. One that came
     /// through the endpoint with relays is the device its key is, and one on the hub's machine says its device in its
     /// hello.
@@ -104,8 +91,8 @@ impl Gate {
         self.origin.device()
     }
 
-    /// The key the connection is noted as, if it came through an endpoint, which revoking closes it by.
-    pub(super) fn link(&self) -> Option<&DeviceLink> {
+    /// The key the connection is noted as, which revoking closes it by.
+    pub(super) fn link(&self) -> &DeviceLink {
         self.origin.link()
     }
 
@@ -123,7 +110,7 @@ impl Gate {
                 Ok(reply) => {
                     self.greeted = true;
                     // Only a client on the hub's machine says which device it's on. Any other is the one it proved.
-                    if let Origin::Socket { said } | Origin::Loopback { said, .. } = &mut self.origin {
+                    if let Origin::Loopback { said, .. } = &mut self.origin {
                         *said = said_device(&request);
                     }
                     Admit::Answer(ReplyOutcome::Response(ClientResponse::Hello(reply)))
@@ -176,6 +163,16 @@ fn hello(hub: &Hub, request: &ClientRequest) -> Result<HelloReply, ApiError> {
 }
 
 #[cfg(test)]
+impl Gate {
+    /// A connection from a client on the hub's machine, as the loopback endpoint admits one, for a test that serves it
+    /// on an in-memory stream.
+    pub(super) fn on_this_machine(hub: &Arc<Hub>) -> Gate {
+        let link = DeviceLink::named("a-test-key", "test");
+        Gate::dialed(hub, link, Arc::new(watch::Sender::new(false)), Endpoint::Loopback)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -190,16 +187,12 @@ mod tests {
         let link = || DeviceLink::named("the-key", "Ada’s iPhone");
         let said = Some(device("what-it-said", "Whatever"));
 
-        let on_the_socket = Origin::Socket { said: said.clone() };
         let on_loopback = Origin::Loopback { link: link(), said: said.clone() };
         let on_loopback_saying_nothing = Origin::Loopback { link: link(), said: None };
         let through_the_relay = Origin::Relayed { link: link() };
 
-        assert_eq!(on_the_socket.device(), said);
         assert_eq!(on_loopback.device(), said);
         assert_eq!(on_loopback_saying_nothing.device(), None);
         assert_eq!(through_the_relay.device(), Some(device("the-key", "Ada’s iPhone")));
-        assert!(on_the_socket.link().is_none());
-        assert!(on_loopback.link().is_some() && through_the_relay.link().is_some());
     }
 }

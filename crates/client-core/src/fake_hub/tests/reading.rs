@@ -15,6 +15,7 @@ use super::super::events::{subagent_ended, subagent_started, taken, task, text, 
 use super::super::{Following, World};
 use super::served::served;
 use crate::session_log::Row;
+use crate::stand_in_hub;
 use crate::{ClientError, Connection, OpenSession, RecordsFeed, SubscriptionItem, View};
 
 #[test]
@@ -299,7 +300,7 @@ fn a_session_s_records_go_into_the_copy_its_view_is_handed() {
         world.chat(&workspace, SessionStatus::Running, vec![subagent_started("toolu_1", "explore", "Look", "Look")]);
     let session = world.sessions.iter().find(|session| session.id == chat).unwrap().clone();
     let ((_serving, dir), _client) = served(world);
-    let elsewhere = Connection::connect(&dir.path().join("hub"), "test").unwrap();
+    let elsewhere = stand_in_hub::connect_at(&dir.path().join("hub"), "test").unwrap();
     let hub = Hub::caught_up_on(&elsewhere);
     let feed = hub.records().unwrap();
 

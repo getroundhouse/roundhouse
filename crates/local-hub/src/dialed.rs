@@ -33,32 +33,17 @@ impl Hub {
     }
 }
 
-/// Connects to the hub and says hello, over iroh and never the socket, so it works only where the hub serves clients
-/// over iroh. The client lists its key under the name of the process it's in, `cli` or `desktop`, whatever the
-/// introduction names.
-pub fn connect_dialed(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
-    let introduction = introduction.into();
-    let connection = Connection::over(transport(paths)?)?;
-    connection.hello(introduction)?;
-    Ok(connection)
-}
-
+/// Connects to the hub on this machine and says hello. The client lists its key under the name of the process it's in,
+/// `cli` or `desktop`, whatever the introduction names.
 pub fn connect_local(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
-    let introduction = introduction.into();
     let connection = open_local(paths)?;
-    connection.hello(introduction)?;
+    connection.hello(introduction.into())?;
     Ok(connection)
 }
 
-/// Opens a connection to the hub over iroh, or by the socket where the hub has no endpoint a client may dial, as a hub
-/// of the build before has none, and a client has to be able to stop and restart it. Only a hub holding its lock is
-/// dialed, so a stand-in for a hub, which holds none, is reached by its socket. It hasn't said hello.
+/// Opens a connection to the hub on this machine, which hasn't said hello.
 pub fn open_local(paths: &Paths) -> client_core::Result<Connection> {
-    let dialed = hub_runs(&paths.lock).then(|| transport(paths)).and_then(Result::ok);
-    match dialed {
-        Some(dialed) => Connection::over(dialed),
-        None => Connection::open(&paths.socket),
-    }
+    Connection::over(dial(paths)?)
 }
 
 pub fn admin(paths: &Paths) -> client_core::Result<HubAdmin> {
@@ -74,9 +59,14 @@ pub fn stop_hub_if_still(paths: &Paths, pid: u32) -> client_core::Result<()> {
     client_core::stop_hub_if_still_by(|| admin(paths), pid)
 }
 
-/// An error of kind [`io::ErrorKind::NotFound`] is a hub that has never bound its endpoint.
-fn transport(paths: &Paths) -> Result<Transport, ClientError> {
+/// Dials the hub on this machine by its address file, and lists this client's key for it to admit. Only a hub holding
+/// its lock is dialed, since one that has gone leaves its address file behind. An error of kind
+/// [`io::ErrorKind::NotFound`] is no hub, or one that hasn't bound its endpoint, as one that's starting hasn't.
+pub fn dial(paths: &Paths) -> Result<Transport, ClientError> {
     let other = |e: &dyn std::fmt::Display| io::Error::other(e.to_string());
+    if !hub_runs(&paths.lock) {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "no hub is running").into());
+    }
     let address_file = paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
     if !address_file.exists() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the hub has no address file").into());
@@ -105,8 +95,9 @@ fn transport(paths: &Paths) -> Result<Transport, ClientError> {
     Ok(transport)
 }
 
-/// The hub holds its lock for as long as it runs, and takes it before it binds the socket or the endpoint.
-fn hub_runs(lock: &Path) -> bool {
+/// The hub holds its lock for as long as it runs, and takes it before it binds its endpoint. A stopping hub still holds
+/// it briefly after its endpoint has gone.
+pub(crate) fn hub_runs(lock: &Path) -> bool {
     let Ok(file) = std::fs::File::open(lock) else { return false };
     matches!(file.try_lock_shared(), Err(std::fs::TryLockError::WouldBlock))
 }
@@ -136,18 +127,9 @@ fn close_when_the_hub_goes(hub: Hub, connection: Dialed) {
 
 #[cfg(test)]
 mod tests {
-    use client_core::stand_in_hub::{self, Does};
-    use protocol::client::ClientRequest;
+    use client_core::stand_in_hub::{self, Does, StandIn};
 
     use super::*;
-
-    fn paths_in(dir: &Path) -> Paths {
-        let home = dir.to_str().unwrap().to_string();
-        protocol::paths::resolve(|name| {
-            matches!(name, protocol::paths::ENV_HOME | protocol::paths::HOME_VAR).then(|| home.clone())
-        })
-        .unwrap()
-    }
 
     #[test]
     fn a_hub_is_gone_once_another_holds_the_lock() {
@@ -180,51 +162,48 @@ mod tests {
         waiting::thread::until(Duration::from_secs(10), "the lock is still held", || !hub_runs(&lock));
     }
 
-    /// A hub of the build before the client endpoint, whose loopback endpoint speaks no client protocol.
+    /// Only the hub's user can write its address file, so a client dials only the key it names, and another endpoint
+    /// where it says isn't taken for the hub, as another user's named pipe could be on Windows (#430).
     #[test]
-    fn a_hub_with_no_endpoint_for_clients_is_reached_by_its_socket() {
-        static KEYS: std::sync::Once = std::sync::Once::new();
-        let dir = tempfile::tempdir().unwrap();
-        let paths = paths_in(dir.path());
-        // Keys made for the tests, not the user's, set once for the process.
-        KEYS.call_once(|| {
-            let keys = Box::leak(Box::new(tempfile::tempdir().unwrap()));
-            crate::use_client_keys(crate::ClientKeys::in_file_at(keys.path().join("cli.key")));
-        });
-        let lock = std::fs::File::create(&paths.lock).unwrap();
-        lock.lock().unwrap();
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let endpoint = runtime
-            .block_on(dialing::HubEndpoint::bind(
-                &dir.path().join("endpoint.json"),
-                dialing::Relays::None,
-                dialing::LOOPBACK_PORTS,
-                None,
-            ))
-            .unwrap();
-        let address = runtime.block_on(endpoint.address());
-        runtime.spawn(async move {
-            while let Some(incoming) = endpoint.accept().await {
-                let _ = incoming.await;
-            }
-        });
-        dialing::address_file::write(&dir.path().join(LOOPBACK_WORKER_ADDRESS_FILE), &address).unwrap();
-        let asked = stand_in_hub::listen(&paths.socket, |_| Does::Nothing);
+    fn a_client_reaches_only_the_hub_whose_key_its_address_file_names() {
+        crate::tests::use_test_keys();
+        let (dir, elsewhere) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (paths, other) = (crate::tests::paths_in(dir.path()), crate::tests::paths_in(elsewhere.path()));
+        let (stand_in, other_stand_in) = (dir.path().join("stand-in.sock"), elsewhere.path().join("stand-in.sock"));
+        stand_in_hub::listen(&stand_in, |_| Does::Nothing);
+        StandIn::of_build("another").to_every_connection().listen(&other_stand_in, |_| Does::Nothing);
+        let _hub = crate::Door::holding_the_lock(&paths, &stand_in).unwrap();
+        let _other = crate::Door::holding_the_lock(&other, &other_stand_in).unwrap();
+        // The other admits this client, so only the key can tell them apart.
+        connect_local(&other, "test").unwrap();
+        let address_file = |paths: &Paths| paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
+        let address = |paths: &Paths| client_endpoint::address_file::read(&address_file(paths)).unwrap();
+        let other_place = protocol::dialing::HubAddress { direct: address(&other).direct, ..address(&paths) };
+        dialing::address_file::write(&address_file(&paths), &other_place).unwrap();
 
-        let client = connect_local(&paths, "test").unwrap();
-        let hello = asked.recv_timeout(Duration::from_secs(10)).unwrap();
+        let reached = connect_local(&paths, "test");
 
-        assert!(matches!(hello, ClientRequest::Hello(_)), "the stand-in on the socket was the hub reached: {hello:?}");
-        assert!(client.hub_on_this_machine());
+        assert!(reached.is_err(), "it took the other for the hub");
     }
 
+    /// One that has gone leaves its address file behind, and something else can be listening where it says. A client
+    /// closes a connection to a hub whose lock isn't held anyway, but not before dialing it, which can take as long as a
+    /// handshake may.
     #[test]
-    fn a_hub_whose_lock_nothing_holds_is_reached_by_its_socket_alone() {
+    fn a_hub_whose_lock_nothing_holds_isnt_dialed() {
+        crate::tests::use_test_keys();
         let dir = tempfile::tempdir().unwrap();
-        let paths = paths_in(dir.path());
+        let paths = crate::tests::paths_in(dir.path());
+        std::fs::create_dir_all(&paths.data_dir).unwrap();
+        let stand_in = dir.path().join("stand-in.sock");
+        stand_in_hub::listen(&stand_in, |_| Does::Nothing);
+        let _door = crate::Door::open(&paths, &stand_in).unwrap();
 
-        let refused = connect_local(&paths, "test");
+        let refused = connect_local(&paths, "test").err().unwrap();
 
-        assert!(client_core::hub_is_missing(&refused.err().unwrap()));
+        assert!(
+            matches!(&refused, ClientError::Io(e) if e.kind() == io::ErrorKind::NotFound),
+            "it dialed: {refused:?}"
+        );
     }
 }

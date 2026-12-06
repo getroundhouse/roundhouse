@@ -1885,7 +1885,6 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "waiting",
- "windows-sys 0.61.2",
  "written-counts",
 ]
 
@@ -5706,6 +5705,7 @@ dependencies = [
  "iroh-relay",
  "jiff",
  "libc",
+ "local-hub",
  "logging",
  "parking_lot",
  "private-files",
@@ -7996,6 +7996,7 @@ dependencies = [
  "gpui-pre-ios",
  "hub",
  "image",
+ "local-hub",
  "look",
  "mobile-ios",
  "models",
@@ -12825,6 +12826,7 @@ name = "stand-in-hub"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "local-hub",
  "parking_lot",
  "protocol",
 ]

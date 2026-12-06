@@ -1,4 +1,4 @@
-//! Serving clients, on the Unix socket and over iroh. Each connection reads its requests in order,
+//! Serving clients over iroh. Each connection reads its requests in order,
 //! and answers them alongside one another, but for what `super::in_order` takes in the order it was sent.
 
 use super::counted::Counted;
@@ -11,7 +11,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use crate::listener::Listener;
 use parking_lot::Mutex;
 use protocol::client::{ClientRequest, HubFrame, Outcome, ReplyOutcome};
 use protocol::dialing::{DevicePaired, PAIR_ALPN, PairRequest};
@@ -35,24 +34,6 @@ static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(0);
 
 /// Bounded, so a client that stops reading holds back only its own subscriptions.
 const CONNECTION_QUEUE: usize = 1024;
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the pause after a connection that couldn't be accepted, for what it needed to come free"
-)]
-pub(crate) async fn accept_loop(hub: Arc<Hub>, mut listener: Listener) {
-    loop {
-        match listener.accept().await {
-            Ok((read, write)) => {
-                tokio::spawn(serve_connection(hub.clone(), read, write, Gate::local(&hub)));
-            }
-            Err(e) => {
-                warn!(name: "client.connection_failed", error = %e, "Couldn't accept a connection");
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-        }
-    }
-}
 
 /// How long a client that has dialed over iroh has to open its stream, which a client does as it connects.
 const STREAM_WITHIN: Duration = Duration::from_secs(10);
@@ -78,8 +59,8 @@ pub(crate) async fn accept_dialed_clients(hub: Arc<Hub>, mut arrived: mpsc::Unbo
     }
 }
 
-/// Serves the client protocol on the one stream a client opens on `connection`, as on the socket. The connection is closed
-/// at once if the client is revoked.
+/// Serves the client protocol on the one stream a client opens on `connection`. The connection is closed at once if the
+/// client is revoked.
 async fn serve_dialed(hub: Arc<Hub>, connection: client_endpoint::Connection, endpoint: Endpoint) {
     let Ok(Ok((send, recv))) = tokio::time::timeout(STREAM_WITHIN, connection.accept_bi()).await else {
         connection.close(0u32.into(), b"no stream opened");
@@ -218,9 +199,7 @@ pub(super) async fn serve_connection(
         // Nothing more is sent, and the stream closes as its halves are dropped.
         writer.abort();
     }
-    if let Some(device) = gate.link() {
-        hub.device_disconnected(device).await;
-    }
+    hub.device_disconnected(gate.link()).await;
     // Last, so it stops counting among the hub's clients once everything else is done.
     drop(gate);
 }

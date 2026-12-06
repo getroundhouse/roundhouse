@@ -52,4 +52,10 @@ patches = [
     "editor-presentation-hooks",
     "search-reveal-match",
     "editor-search-match-colors",
+    "spacer-keys",
+    "spacers-keep-the-view",
+    "search-choose-match",
+    "editor-least-text-width",
+    "edits-project-rows-once",
+    "readonly-draws-no-caret",
 ]

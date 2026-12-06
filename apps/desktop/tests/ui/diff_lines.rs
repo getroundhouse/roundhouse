@@ -2,7 +2,7 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::{WorkerReads, World};
+use client_core::fake_hub::World;
 use desktop::file_diff::{DiffView, FileDiff};
 use desktop::shared_choice::OnASwitch as _;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
@@ -10,14 +10,11 @@ use gpui_kit::{
     AppContext as _, ElementId, Modifiers, MouseButton, MouseMoveEvent, ScrollDelta, SharedString, TestAppContext,
     point, px,
 };
-use protocol::model::{
-    ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileContents, FileDiff as ProtocolFileDiff,
-    FileDiffBody, FileVersion, GitDiff, LineCounts, Observation, Observed, Rev, SessionStatus, WorkspaceId,
-};
+use protocol::model::{CommitId, DiffSide, FileContents, GitDiff, Rev, SessionStatus, WorkspaceId};
+use spec_link::spec;
 
+use crate::diff_read_again::BASE;
 use crate::support::{Diff, FakeHub, Ui};
-
-pub(crate) const BASE: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
 
 /// A change to line 30 of `long.txt`, 40 lines long, with three lines either side, one that adds `other.txt`, and one
 /// that adds a line to `a.txt`.
@@ -97,56 +94,38 @@ fn shown_as(ui: &Ui<'_>, diff: &Diff) -> DiffView {
     ui.cx.read_entity(&diff.file, FileDiff::shown_as)
 }
 
-pub(crate) fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> Observation {
-    let file = ChangedFile {
-        path: path.into(),
-        from: None,
-        status: ChangeStatus::Modified,
-        lines: Some(LineCounts { added: 2, removed: 1 }),
-        version: Some(FileVersion::from(version.to_string())),
-        name_not_utf8: false,
-    };
-    let summary = ChangeSummary::listing_at_most(CommitId::from(BASE), vec![file], 100);
-    Observation::WorkspaceChanges {
-        workspace_id: workspace.clone(),
-        changes: Observed::Current { value: summary },
-        rev: Rev::new(rev),
-    }
-}
-
-pub(crate) fn reloading_file_on_a_fake_hub<'a>(
-    cx: &'a mut TestAppContext,
-    path: &str,
-    base: String,
-    diffs: Vec<(&str, String)>,
-) -> (FakeHub, Ui<'a>, Diff, WorkspaceId) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    world.base_files.insert(path.to_string(), FileContents::Text { text: base });
-    let mut reads = WorkerReads::default();
-    let pages = diffs
-        .into_iter()
-        .map(|(version, patch)| ProtocolFileDiff {
-            base_commit: CommitId::from(BASE),
-            version: Some(FileVersion::from(version.to_string())),
-            body: FileDiffBody::Patch { patch, next_line: None },
-        })
-        .collect();
-    reads.file_diffs.insert((ChangedFileAt { untracked: false, path: path.to_string() }, 0), pages);
-    world.worker_reads.insert(workspace.clone(), reads);
-    world.observations = vec![summary_of(&workspace, path, "v1", 1)];
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
-    ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
-    let diff = ui.open_changes();
-    ui.open_diff_of(&diff, path);
-    (fake, ui, diff, workspace)
-}
-
-#[spec_link::spec("diff/views.md", "the-switch-shows-the-diff-in-one-column-side-by-side-or-as-the-whole-file")]
+/// A fold is a line tall, and its arrows, small buttons, reach a little past it, over the lines either side.
 #[gpui_kit::test]
+#[spec("diff/lines.md", "a-fold-is-one-line-tall")]
+fn a_fold_s_arrows_reach_past_it_but_not_over_a_line_s_add_button_or_out_of_the_view(cx: &mut TestAppContext) {
+    let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
+    ui.click("diff-unified");
+    let (lines, up) = (ui.bounds("diff-lines"), ui.bounds(up_at_the_top()));
+    assert!(up.top() >= lines.top(), "the top fold's arrow is whole: {up:?} in {lines:?}");
+
+    ui.click_at(point(up.center().x, up.top() + px(1.)));
+    let shown = |ui: &Ui<'_>, line: u32| ui.cx.read_entity(&diff.file, |f, _| f.shows_line(line));
+    assert_eq!(shown(&ui, 7).as_deref(), Some("line 7"), "a click at its top edge opens it");
+
+    // Side by side, where the numbers' column is only as wide as two arrows, and the old side's numbers are under
+    // the fold's.
+    ui.click("diff-split");
+    let add = ui.add_button(0, "new", 33);
+    let down = ui.bounds(down_at_the_end());
+    let both = down.intersect(&add);
+    assert!(
+        both.size.height > px(0.) && both.size.width > px(0.),
+        "the arrow below line 33 reaches it: {down:?} {add:?}"
+    );
+    // At its left, since a click lets go a pixel to the right of where it pressed.
+    ui.click_at(point(both.left() + px(0.25), both.center().y));
+    let writing = ui.cx.read_entity(&diff.file, FileDiff::writing).map(|draft| (draft.side, draft.line));
+    assert_eq!(writing, Some((DiffSide::New, 33)), "the line's add button has the click");
+    assert!(ui.has(down_at_the_end()), "and the fold stays shut");
+}
+
+#[gpui_kit::test]
+#[spec("diff/views.md", "the-switch-shows-the-diff-in-one-column-side-by-side-or-as-the-whole-file")]
 fn the_view_chosen_shows_in_every_workspace(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, second) = a_long_file_on_a_fake_hub(cx);
     assert_eq!(shown_as(&ui, &diff), DiffView::Unified);
@@ -188,16 +167,12 @@ fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext)
     ui.press("secondary-c");
 
     let copied = "line 28\nline 29\nline 30\nline thirty\nline 31";
-    assert_eq!(
-        ui.cx.read_entity(&diff.file, |f, _| f.selected_text()).as_deref(),
-        Some(copied),
-        "the line removed too"
-    );
+    assert_eq!(ui.cx.read_entity(&diff.file, FileDiff::selected_text).as_deref(), Some(copied), "the line removed too");
     assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some(copied));
 }
 
-#[spec_link::spec("diff/views.md", "long-lines-scroll-sideways-while-the-line-numbers-stay-where-they-are")]
 #[gpui_kit::test]
+#[spec("diff/views.md", "long-lines-scroll-sideways-while-the-line-numbers-stay-where-they-are")]
 fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     // Far wider than the diff, by more than the most it's scrolled. A longer line would only cost time to lay out.
     let long = "long ".repeat(60);
@@ -210,7 +185,7 @@ fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     let patch = [added("also-wide.txt"), added("wide.txt")].concat();
     let (_hub, mut ui, diff, _) = changed_on_a_fake_hub(cx, &patch, &[]);
     ui.open_diff_of(&diff, "wide.txt");
-    let across = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, |f, _| f.scrolled_across());
+    let across = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::scrolled_across);
     let button = |ui: &mut Ui<'_>| {
         ui.frame();
         let id = ElementId::Name("add-comment-new-1".into());
@@ -229,8 +204,8 @@ fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     assert_eq!(across(&ui), px(0.), "another file starts at the start of its lines");
 }
 
-#[spec_link::spec("diff/views.md", "long-lines-scroll-sideways-while-the-line-numbers-stay-where-they-are")]
 #[gpui_kit::test]
+#[spec("diff/views.md", "long-lines-scroll-sideways-while-the-line-numbers-stay-where-they-are")]
 fn a_comment_stays_where_it_is_as_its_long_line_scrolls_sideways(cx: &mut TestAppContext) {
     let long = "long ".repeat(60);
     let patch = format!(
@@ -246,7 +221,7 @@ fn a_comment_stays_where_it_is_as_its_long_line_scrolls_sideways(cx: &mut TestAp
         id: "c1".into(),
         workspace_id: workspace.clone(),
         path: "wide.txt".into(),
-        side: protocol::model::DiffSide::New,
+        side: DiffSide::New,
         line: 2,
         text: "Shorter?".into(),
         created_at_ms: 1,
@@ -263,12 +238,12 @@ fn a_comment_stays_where_it_is_as_its_long_line_scrolls_sideways(cx: &mut TestAp
 
     ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.), px(0.))));
 
-    assert_eq!(ui.cx.read_entity(&diff.file, |f, _| f.scrolled_across()), px(120.));
+    assert_eq!(ui.cx.read_entity(&diff.file, FileDiff::scrolled_across), px(120.));
     assert_eq!(ui.bounds("edit-c1"), edit, "the comment, with its buttons, where it was");
 }
 
-#[spec_link::spec("diff/views.md", "switching-views-keeps-what-you-ve-opened")]
 #[gpui_kit::test]
+#[spec("diff/views.md", "switching-views-keeps-what-you-ve-opened")]
 fn switching_views_keeps_what_was_opened(cx: &mut TestAppContext) {
     let (_hub, mut ui, _diff, _) = a_long_file_on_a_fake_hub(cx);
     ui.click(down_at_the_end());
@@ -283,39 +258,26 @@ fn switching_views_keeps_what_was_opened(cx: &mut TestAppContext) {
     assert!(ui.has(up_at_the_top()), "and what was folded is folded again");
 }
 
-/// The button is over the start of the line's code, and shows while the line is hovered.
-#[spec_link::spec("diff/comments.md", "to-comment-on-a-line-hover-it-and-click-its-add-button")]
+/// The button is in the line's gutter, and shows while the pointer is on the line, or while it's being commented on.
 #[gpui_kit::test]
-fn a_line_s_add_button_starts_a_comment_on_it_and_one_on_a_line_both_sides_have_goes_on_the_new_side(
-    cx: &mut TestAppContext,
-) {
+#[spec("diff/comments.md", "to-comment-on-a-line-hover-it-and-click-its-add-button")]
+fn the_line_being_commented_on_stays_marked_with_its_add_button_and_its_box_below_it(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
-    let writing = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::writing);
-    let on = |side, line| protocol::model::CommentDraft {
-        path: "long.txt".into(),
-        side,
-        line,
-        editing: None,
-        text: String::new(),
+    ui.click(DiffView::Unified.id());
+    let pointer_at = |ui: &mut Ui<'_>, position| {
+        ui.send(MouseMoveEvent { position, pressed_button: None, modifiers: Modifiers::default() });
     };
-    assert!(ui.has("add-comment-new-28") && !ui.has("add-comment-old-28"), "line 28 is on both sides");
+    let line = ui.bounds("add-comment-new-28").center();
+    pointer_at(&mut ui, line);
+    assert!(ui.visible("add-comment-new-28") && !ui.visible("add-comment-new-27"), "on the line the pointer is on");
 
-    hovered(&mut ui, "add-comment-new-28");
     ui.click("add-comment-new-28");
 
-    assert_eq!(writing(&ui), Some(on(protocol::model::DiffSide::New, 28)), "on the file as it is now");
+    let writing = ui.cx.read_entity(&diff.file, FileDiff::writing).map(|draft| (draft.side, draft.line));
+    assert_eq!(writing, Some((DiffSide::New, 28)));
     assert!(ui.has("save-comment") && ui.has("cancel-comment"), "its box is open");
     assert!(ui.bounds("save-comment").top() > ui.bounds("add-comment-new-28").bottom(), "below its line");
-    ui.send(MouseMoveEvent { position: point(px(1.), px(1.)), pressed_button: None, modifiers: Modifiers::default() });
+    pointer_at(&mut ui, point(px(1.), px(1.)));
     assert!(ui.visible("add-comment-new-28"), "the line's add button still shows, with the pointer off it");
     assert!(!ui.visible("add-comment-new-27"), "as another line's doesn't");
-    hovered(&mut ui, "add-comment-old-30");
-    ui.click("add-comment-old-30");
-    assert_eq!(writing(&ui), Some(on(protocol::model::DiffSide::Old, 30)), "a removed line has only its old side");
-}
-
-/// The pointer on the line `button` adds a comment to, which shows the button.
-fn hovered(ui: &mut Ui<'_>, button: &'static str) {
-    let position = ui.bounds(button).center();
-    ui.send(MouseMoveEvent { position, pressed_button: None, modifiers: Modifiers::default() });
 }

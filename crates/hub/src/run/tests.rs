@@ -142,7 +142,6 @@ async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() 
 async fn a_starting_hub_waits_out_a_brief_hold_on_its_lock_and_refuses_a_lasting_one() {
     let dir = tempfile::tempdir().unwrap();
     let lock = dir.path().join("hub.lock");
-    let socket = dir.path().join("hub.sock");
     std::fs::write(&lock, "").unwrap();
     let probe = std::fs::File::open(&lock).unwrap();
     probe.try_lock_shared().unwrap();
@@ -151,23 +150,38 @@ async fn a_starting_hub_waits_out_a_brief_hold_on_its_lock_and_refuses_a_lasting
         drop(probe);
     });
 
-    let held = startup::take_lock_at(&lock, &socket).await;
+    let held = startup::take_lock_at(&lock).await;
 
     releasing.join().unwrap();
     let _held = held.expect("waited out the brief shared lock");
-    let refused = startup::take_lock_at(&lock, &socket).await;
+    let refused = startup::take_lock_at(&lock).await;
     assert!(matches!(refused, Err(crate::error::HubError::AlreadyRunning(_))), "{refused:?}");
+}
+
+#[tokio::test]
+async fn a_hub_that_takes_its_lock_forgets_where_the_last_hub_listened() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().to_str().unwrap().to_string();
+    let paths = protocol::paths::resolve(|name| {
+        matches!(name, protocol::paths::ENV_HOME | protocol::paths::HOME_VAR).then(|| home.clone())
+    })
+    .unwrap();
+    let address_file = paths.data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);
+    std::fs::write(&address_file, "where the last hub listened").unwrap();
+
+    let _held = startup::take_lock(&paths).await.unwrap();
+
+    assert!(!address_file.exists());
 }
 
 #[tokio::test]
 async fn a_hub_with_its_lock_has_its_process_id_in_it_and_a_refused_one_leaves_it() {
     let dir = tempfile::tempdir().unwrap();
     let lock = dir.path().join("hub.lock");
-    let socket = dir.path().join("hub.sock");
     std::fs::write(&lock, "a longer text than an ID, left by the hub before").unwrap();
 
-    let _held = startup::take_lock_at(&lock, &socket).await.unwrap();
-    let refused = startup::take_lock_at(&lock, &socket).await;
+    let _held = startup::take_lock_at(&lock).await.unwrap();
+    let refused = startup::take_lock_at(&lock).await;
 
     assert!(refused.is_err());
     assert_eq!(std::fs::read_to_string(&lock).unwrap(), std::process::id().to_string());

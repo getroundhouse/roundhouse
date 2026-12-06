@@ -1,7 +1,5 @@
 use crate::error::HubError;
 use crate::hub::{Hub, HubDirs, LeftAtWork, UpdateFeed};
-use crate::listener;
-use crate::listener::Listener;
 use crate::machine_environment::{LoginShell, MachineEnvironment};
 use crate::provider_set::ProviderSet;
 use crate::published_workers::{PublishedWorkers, ReleasedHubs};
@@ -14,7 +12,7 @@ use process::Environment;
 use protocol::Build;
 use protocol::client::HubStart;
 use protocol::model::{AgentDescription, WorkspaceId};
-use protocol::paths::Paths;
+use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
 use std::path::{Path, PathBuf};
@@ -94,8 +92,18 @@ impl Drop for HubLock {
 /// closes its files.
 const LOCK_LOOK_AGAIN_FOR: Duration = Duration::from_millis(500);
 
-async fn take_lock(paths: &Paths) -> Result<std::fs::File, HubError> {
-    take_lock_at(&paths.lock, &paths.socket).await
+/// Then forgets where the last hub's loopback endpoint was. A client dials by the address file as soon as it finds the
+/// lock held, so with the last hub's file it would dial an address nobody listens at until this hub binds its endpoint,
+/// and wait out a handshake that's lost. With no file, it looks for the hub again a moment later.
+pub(super) async fn take_lock(paths: &Paths) -> Result<std::fs::File, HubError> {
+    let lock = take_lock_at(&paths.lock).await?;
+    let address_file = paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
+    if let Err(e) = std::fs::remove_file(&address_file)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        warn!(name: "endpoint.last_address_kept", error = %e, "Couldn't remove where the last hub's loopback endpoint was");
+    }
+    Ok(lock)
 }
 
 /// Retries for [`LOCK_LOOK_AGAIN_FOR`] if it's held. The process ID it writes is how a client tells this hub from the
@@ -105,7 +113,7 @@ async fn take_lock(paths: &Paths) -> Result<std::fs::File, HubError> {
     clippy::disallowed_methods,
     reason = "the pace a held hub lock is looked at again, in case a client is probing it or a dying hub is releasing it"
 )]
-pub(super) async fn take_lock_at(lock_path: &Path, socket_path: &Path) -> Result<std::fs::File, HubError> {
+pub(super) async fn take_lock_at(lock_path: &Path) -> Result<std::fs::File, HubError> {
     use std::io::Write as _;
     let lock_file = std::fs::OpenOptions::new()
         .create(true)
@@ -127,7 +135,7 @@ pub(super) async fn take_lock_at(lock_path: &Path, socket_path: &Path) -> Result
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
             Err(std::fs::TryLockError::WouldBlock) => {
-                return Err(HubError::AlreadyRunning(socket_path.display().to_string()));
+                return Err(HubError::AlreadyRunning(lock_path.display().to_string()));
             }
             Err(std::fs::TryLockError::Error(e)) => return Err(HubError::io("locking the hub lock", e)),
         }
@@ -212,28 +220,18 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     serving.spawn(hub.tell_of_what_workers_are_sent());
     hub.listen_if_paired().await;
 
-    // Before the socket, so a client that finds the socket finds the endpoint's address file as this hub wrote it.
-    let accept_dialed = serve_clients_that_dial(&hub).await;
-    // The lock is held, so nothing else is serving here.
-    let listener =
-        Listener::bind(&paths.socket).map_err(|e| HubError::io(format!("binding {}", paths.socket.display()), e))?;
-    info!(name: "hub.listening", socket = %paths.socket.display(), pid = std::process::id(), "Hub listening");
+    let accept = serve_clients_that_dial(&hub).await?;
+    info!(name: "hub.listening", pid = std::process::id(), "Hub listening");
     tokio::spawn(hub.clone().settle_providers(unfinished.instances));
     tokio::spawn(hub.clone().settle_moves(unfinished.moves));
 
-    let accept = {
-        let hub = hub.clone();
-        tokio::spawn(crate::server::accept_loop(hub, listener))
-    };
     watch_while_serving(&hub, watchers, &mut serving);
     let watching_github_logins = watchers.github_logins.then(|| tokio::spawn(hub.clone().watch_github_logins()));
     let mut terminate = Terminate::listen().map_err(|e| HubError::io("listening for a signal to stop", e))?;
     let signalled = asked_to_go(&hub, &mut terminate, stops_with).await;
     accept.abort();
-    accept_dialed.iter().for_each(tokio::task::JoinHandle::abort);
     serving.abort_all();
     hub.stop_jobs();
-    listener::unbind(&paths.socket);
     // Before the lock goes, so what a renewal under way is given is written before the next hub can start.
     tokio::join!(stop_github_logins(&hub, watching_github_logins), hub.stop_renewing_tool_sign_ins());
     let ended = end_workers(&hub, signalled).await;
@@ -247,14 +245,12 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
 }
 
 /// Binds the hub's loopback endpoint, which the clients on its machine dial, and serves every client either endpoint admits
-/// by its key. The socket serves clients as well, so a hub that can't bind it goes on without.
-async fn serve_clients_that_dial(hub: &Arc<Hub>) -> Option<tokio::task::JoinHandle<()>> {
-    if let Err(e) = hub.dial.listen(crate::worker_dial::Endpoint::Loopback).await {
-        warn!(name: "endpoint.clients_unserved", error = %e.message, "Couldn't bind the endpoint clients dial, so only the socket serves them");
-        return None;
-    }
-    let arrived = hub.dial.take_clients()?;
-    Some(tokio::spawn(crate::server::accept_dialed_clients(hub.clone(), arrived)))
+/// by its key. It's the only way a client reaches the hub, so a hub that can't bind it doesn't start.
+async fn serve_clients_that_dial(hub: &Arc<Hub>) -> Result<tokio::task::JoinHandle<()>, HubError> {
+    let failed = |why: String| HubError::io("binding the endpoint clients dial", std::io::Error::other(why));
+    hub.dial.listen(crate::worker_dial::Endpoint::Loopback).await.map_err(|e| failed(e.message))?;
+    let arrived = hub.dial.take_clients().ok_or_else(|| failed("its clients were already being served".to_string()))?;
+    Ok(tokio::spawn(crate::server::accept_dialed_clients(hub.clone(), arrived)))
 }
 
 /// Lets go of the hub's lock once every observation the hub changed is written to the cache file, so the next hub,

@@ -5,7 +5,7 @@ use gpui_kit::{App, Edges, px};
 pub(crate) const TAB: TabSize = TabSize { tab_size: 4, hard_tabs: true };
 
 /// The editor in `look`'s colours. A line's own colours come from its highlighter, and its number's from
-/// [`crate::numbers::Numbers`].
+/// [`crate::Numbers`].
 pub(crate) fn editor_style(cx: &App) -> InputEditorStyle {
     let colors = look::colors(cx);
     InputEditorStyle {

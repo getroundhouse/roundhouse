@@ -13,10 +13,9 @@ A map for finding your way before reading code: the parts and what connects them
   client-core: each hub's records, open sessions and open terminals, kept in sync
                      │
                      │  client protocol: JSON lines over iroh to a hub on the same
-                     │  machine, which admits each client by its key, or over its Unix
-                     │  socket, a named pipe on Windows, for a client or a hub of the
-                     │  build before. A paired device dials a hub over iroh through a
-                     │  relay, as a client on the hub's machine does
+                     │  machine, which admits each client by its key. A paired
+                     │  device dials a hub over iroh through a relay, as a client
+                     │  on the hub's machine does
                      ▼
  HUBS: one client can connect to several
  ┌─────────────────────────────────────┐  ┌────────────────────────────┐
@@ -79,7 +78,7 @@ crates/
   client-endpoint/ The iroh endpoint a client dials a hub with and the client's key, which the phone links, with nothing of `private-files`
   dialing/         The hub's iroh endpoints, the list of clients it admits, and the worker's endpoint, built on client-endpoint
   process/         Starting, signalling and recording processes
-  private-files/   Files and sockets only their user can open
+  private-files/   Files and directories only their user can open
   client-core/     A client's connection, its copy of each hub's state, and what an app keeps on its device
   client-dial/     A client's blocking connection to a hub over iroh, pairing with a hub on another machine, and what a device keeps of one
   local-hub/       Reaching a hub on this machine over iroh, and starting one, for the desktop app and the CLI, unless a service runs it
@@ -90,7 +89,7 @@ crates/
   client-ui/       What every app draws of workspaces and chats but the transcript, such as their marks, in GPUI
   terminal-state/  The worker's copy of each terminal, on Ghostty's terminal core
   terminal-view/   A terminal, in GPUI
-  code-view/       Lines of code, in GPUI: numbered, coloured, selected, copied and found in, for every place that shows them
+  code-view/       Lines of code, in GPUI: numbered, coloured, selected, copied and found in, alone or two side by side with what a host draws between them, for every place that shows them
   look/            The design system: colours, type, sizes, components and icons
   dictation/       Speech to text on the device
   dictation-ui/    Dictation in a text field, in GPUI

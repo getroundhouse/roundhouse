@@ -219,11 +219,11 @@ fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut Test
 fn a_test_that_ends_with_its_app_open_leaves_no_hub_running(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let mut ui = Ui::open(cx, &stack);
-    let (dir, socket) = (stack.dir.path().to_path_buf(), stack.hub.paths.socket.clone());
+    let (dir, paths) = (stack.dir.path().to_path_buf(), stack.hub.paths.clone());
 
     drop(stack);
 
     ui.wait("the app to be refused a hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
-    assert!(client_core::Connection::connect(&socket, "test").is_err(), "no hub is running there");
+    assert!(local_hub::connect_local(&paths, "test").is_err(), "no hub is running there");
     assert!(!dir.exists(), "nothing made its directory again");
 }

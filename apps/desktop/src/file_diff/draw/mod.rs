@@ -1,13 +1,11 @@
-use code::code;
+//! What the diff draws in its lines' viewer: the rows between lines, its folds, comments and the comment being
+//! written, and the button in a line's gutter that adds a comment to it.
 
-mod code;
+mod between;
+mod control;
 
-mod painting;
-pub(super) use painting::{Drawing, FOLD, SIGN, row};
+pub(super) use between::{between, gutter};
+pub(super) use control::add_button;
 
 #[cfg(test)]
 mod tests;
-
-pub(super) use painting::gutter;
-#[cfg(test)]
-use painting::{BETWEEN_ARROWS, arrows, unchanged};

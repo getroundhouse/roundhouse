@@ -104,7 +104,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("hub");
         let serving = serve(&socket, World::default());
-        let client = crate::Connection::connect(&socket, "test").unwrap();
+        let client = crate::stand_in_hub::connect_at(&socket, "test").unwrap();
 
         drop(serving);
 

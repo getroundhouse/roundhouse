@@ -1,5 +1,6 @@
-//! Tests only on Unix reach the hub or what it runs through a Unix socket, a signal or `ps`, which the tests have no
-//! way of on Windows yet, but for `attaching` and `hub_copies`, as only Unix's earlier builds left a worker listening.
+//! Tests only on Unix stand in for a hub on a Unix socket, or reach what the hub runs with a signal or `ps`, which the
+//! tests have no way of on Windows yet, but for `attaching` and `hub_copies`, as only Unix's earlier builds left a
+//! worker listening.
 
 #![cfg(test)]
 

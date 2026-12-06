@@ -67,15 +67,15 @@ impl Stack {
             .spawn()
             .unwrap();
         self.hub = Some(hub);
-        let socket = &self.paths.socket;
+        keep_this_processs_client_key_apart();
         waiting::thread::until(TIMEOUT, "timed out waiting for the hub to start", || {
-            Connection::connect(socket, "test").is_ok()
+            local_hub::connect_local(&self.paths, "test").is_ok()
         });
     }
 
     pub(crate) fn stop_hub(&mut self) {
         let Some(mut hub) = self.hub.take() else { return };
-        let stopped = client_core::stop_hub(&self.paths.socket);
+        let stopped = local_hub::stop_hub(&self.paths);
         // Not again in a test that failed, since a panic as it unwinds would end the run without saying why.
         assert!(stopped.is_ok() || std::thread::panicking(), "the hub didn't stop: {stopped:?}");
         waiting::thread::up_to(Duration::from_secs(5), || !matches!(hub.try_wait(), Ok(None)));
@@ -84,13 +84,23 @@ impl Stack {
     }
 
     pub(crate) fn client(&self) -> Connection {
-        Connection::connect(&self.paths.socket, "test").unwrap()
+        local_hub::connect_local(&self.paths, "test").unwrap()
     }
 
     /// The link in the hub's QR code, which names where the hub is on loopback, since it has no relay.
     pub(crate) fn pairing_link(&self) -> String {
         self.client().pairing_start().unwrap().link.to_string()
     }
+}
+
+/// So the tests' connections to the hub use a key apart from the command line's.
+fn keep_this_processs_client_key_apart() {
+    static KEYS: std::sync::Once = std::sync::Once::new();
+    KEYS.call_once(|| {
+        // Left, as the process ends with its tests.
+        let dir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
+        local_hub::use_client_keys(local_hub::ClientKeys::in_file_at(dir.path().join("cli.key")));
+    });
 }
 
 impl Drop for Stack {

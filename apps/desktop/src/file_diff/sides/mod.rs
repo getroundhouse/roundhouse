@@ -14,6 +14,5 @@ mod tests;
 mod coloured;
 mod lines;
 pub(super) use coloured::Line;
-#[cfg(test)]
 pub(super) use lines::Side;
 pub(super) use lines::{Extent, Run, Sides, Versions};

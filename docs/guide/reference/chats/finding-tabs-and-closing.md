@@ -18,7 +18,7 @@ A chat scrolled away from its end also shows a button at its bottom left, which 
 
 ## Finding text
 
-`Cmd-F` opens a bar at the top right of the chat. While the file tab shows a file's lines, it finds in those instead, as [The diff](../the-diff.md) says.
+`Cmd-F` opens a bar at the top right of the chat. While the file tab shows a file's lines, or a diff's, it finds in those instead, as [The diff](../the-diff.md) says.
 
 | Key | What it does |
 |---|---|

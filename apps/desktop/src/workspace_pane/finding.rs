@@ -1,6 +1,8 @@
-//! Find looks in a file's lines while the file tab shows them, and in the chat while it shows.
+//! Find looks in a file's lines while the file tab shows them, a file's or its diff's, and in the chat while it shows.
 
 use code_view::CodeView;
+
+use crate::file_diff::FileDiff;
 use gpui_kit::{App, Context, Entity, Window};
 use transcript::Transcript;
 
@@ -11,17 +13,22 @@ use super::pane::Showing;
 enum FoundIn {
     Chat(Entity<Transcript>),
     Lines(Entity<CodeView>),
+    Diff(Entity<FileDiff>),
 }
 
 impl WorkspacePane {
-    /// Nothing is found in a diff, a picture, a rendered Markdown file, a terminal, the subagent tab or a proposal.
+    /// Nothing is found in a picture, a rendered Markdown file, a terminal, the subagent tab or a proposal.
     fn found_in(&self, cx: &App) -> Option<FoundIn> {
         match self.showing() {
             Showing::Chat => self.transcript().map(FoundIn::Chat),
             Showing::File if self.file_tab_opened() == Some(Opened::File) => {
                 self.diff.as_ref()?.viewer.read(cx).lines_shown(cx).map(FoundIn::Lines)
             }
-            Showing::File | Showing::Subagent | Showing::Terminal | Showing::Proposal => None,
+            Showing::File => {
+                let diff = &self.diff.as_ref()?.file;
+                diff.read(cx).shows_lines(cx).then(|| FoundIn::Diff(diff.clone()))
+            }
+            Showing::Subagent | Showing::Terminal | Showing::Proposal => None,
         }
     }
 
@@ -34,6 +41,7 @@ impl WorkspacePane {
         match self.found_in(cx) {
             Some(FoundIn::Chat(transcript)) => transcript.update(cx, |t, cx| t.open_find(window, cx)),
             Some(FoundIn::Lines(lines)) => lines.update(cx, |lines, cx| lines.find(window, cx)),
+            Some(FoundIn::Diff(diff)) => diff.update(cx, |diff, cx| diff.find(window, cx)),
             None => {}
         }
     }
@@ -42,6 +50,7 @@ impl WorkspacePane {
         match self.found_in(cx) {
             Some(FoundIn::Chat(transcript)) => transcript.update(cx, |t, cx| t.find_next(forward, window, cx)),
             Some(FoundIn::Lines(lines)) => lines.update(cx, |lines, cx| lines.find_next(forward, window, cx)),
+            Some(FoundIn::Diff(diff)) => diff.update(cx, |diff, cx| diff.find_next(forward, window, cx)),
             None => {}
         }
     }

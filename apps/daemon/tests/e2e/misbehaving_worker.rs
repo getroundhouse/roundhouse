@@ -99,9 +99,9 @@ fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() 
     replace_with_misbehaving(&exe);
     let (answered, answers) = std::sync::mpsc::channel();
     for id in [hung.id.clone(), also_hung.id.clone()] {
-        let (socket, answered) = (stack.socket(), answered.clone());
+        let (paths, answered) = (stack.paths(), answered.clone());
         std::thread::spawn(move || {
-            let answer = Connection::connect(&socket, "test").unwrap().workspace_status(&id).map(drop);
+            let answer = local_hub::connect_local(&paths, "test").unwrap().workspace_status(&id).map(drop);
             let _ = answered.send((id, answer.map_err(|e| e.to_string())));
         });
     }
@@ -112,11 +112,11 @@ fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() 
         workers(&stack).len() == 3
     });
 
-    let socket = stack.socket();
-    let status = answer(move || Connection::connect(&socket, "test").unwrap().hub_status().unwrap());
+    let paths = stack.paths();
+    let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().hub_status().unwrap());
     assert!(status.is_some(), "hub status waited on one workspace's worker");
-    let (socket, fine_id) = (stack.socket(), fine.id.clone());
-    let status = answer(move || Connection::connect(&socket, "test").unwrap().workspace_status(&fine_id).unwrap());
+    let (paths, fine_id) = (stack.paths(), fine.id.clone());
+    let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().workspace_status(&fine_id).unwrap());
     assert!(status.is_some(), "another workspace waited on it");
     // So the workers that never answer don't outlive the test.
     kill_workers(&stack, &client);
@@ -138,8 +138,8 @@ fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
     kill_workers(&stack, &client);
 
     replace_with_misbehaving(&exe);
-    let (socket, hung_id) = (stack.socket(), hung.id.clone());
-    let status = answer(move || Connection::connect(&socket, "test").unwrap().workspace_status(&hung_id).map(drop));
+    let (paths, hung_id) = (stack.paths(), hung.id.clone());
+    let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().workspace_status(&hung_id).map(drop));
 
     let err = status.expect("its start never gave up on it").unwrap_err();
     assert!(err.to_string().contains("didn't answer within"), "{err}");

@@ -25,6 +25,15 @@ pub(super) fn paths_in(dir: &Path) -> Paths {
     .unwrap()
 }
 
+/// Keys made for the tests, not the user's, set once for the process.
+pub(super) fn use_test_keys() {
+    static KEYS: std::sync::Once = std::sync::Once::new();
+    KEYS.call_once(|| {
+        let keys = Box::leak(Box::new(tempfile::tempdir().unwrap()));
+        crate::use_client_keys(crate::ClientKeys::in_file_at(keys.path().join("cli.key")));
+    });
+}
+
 /// Installs `script` as the daemon in a folder `name` of `dir`, through a rename, as an update replaces it.
 pub(super) fn install(dir: &Path, name: &str, script: &str) -> PathBuf {
     let app = dir.join(name);
@@ -202,6 +211,7 @@ fn a_build_whose_copy_cannot_be_made_is_not_started_at_all() {
 
 #[test]
 fn a_client_that_cannot_start_its_hub_joins_one_started_meanwhile() {
+    use_test_keys();
     let dir = tempfile::tempdir().unwrap();
     let paths = paths_in(dir.path());
     let original = dir.path().join("pipe");
@@ -214,7 +224,9 @@ fn a_client_that_cannot_start_its_hub_joins_one_started_meanwhile() {
     let mut pipe = wait_for("the copy to open the original", || {
         OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&original).ok()
     });
-    stand_in_hub::listen(&paths.socket, |_| Does::Nothing);
+    let stand_in = dir.path().join("stand-in.sock");
+    stand_in_hub::listen(&stand_in, |_| Does::Nothing);
+    let _door = Door::holding_the_lock(&paths, &stand_in).unwrap();
     pipe.write_all(daemon_script("another build", "").as_bytes()).unwrap();
     drop(pipe);
 

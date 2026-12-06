@@ -48,6 +48,7 @@ hub = { workspace = true, features = ["testing"] }
 iroh-relay = { workspace = true, features = ["server"] }
 # For the times GitHub gives, as a stand-in for it says them.
 jiff.workspace = true
+local-hub.workspace = true
 logging = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 proptest.workspace = true

@@ -10,7 +10,7 @@ use protocol::paths::Paths;
 
 pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 
-/// A hub running in this process, reached by its socket, with a relay that a device reaches it through: its own relay,
+/// A hub running in this process, reached by its loopback endpoint, with a relay that a device reaches it through: its own relay,
 /// or, for one started [`Running::beside`] another, that hub's.
 pub(crate) struct Running {
     pub(crate) local: Connection,
@@ -19,6 +19,16 @@ pub(crate) struct Running {
     pub(crate) paths: Paths,
     pub(crate) _relay: Option<iroh_relay::server::Server>,
     pub(crate) dir: tempfile::TempDir,
+}
+
+/// So the tests' connections on the hub's machine use a key apart from the command line's.
+fn keep_this_processs_client_key_apart() {
+    static KEYS: std::sync::Once = std::sync::Once::new();
+    KEYS.call_once(|| {
+        // Left, as the process ends with its tests.
+        let dir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
+        local_hub::use_client_keys(local_hub::ClientKeys::in_file_at(dir.path().join("cli.key")));
+    });
 }
 
 fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::JoinHandle<()>, Connection) {
@@ -44,9 +54,9 @@ fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::Joi
         runtime.block_on(hub::run(config, std::future::pending())).unwrap();
         runtime.shutdown_timeout(Duration::from_secs(1));
     });
-    let socket = paths.socket.clone();
+    keep_this_processs_client_key_apart();
     let local = waiting::thread::until_ok(WITHIN, || {
-        Connection::connect(&socket, "paired-test").map_err(|error| format!("hub did not start: {error}"))
+        local_hub::connect_local(paths, "paired-test").map_err(|error| format!("hub did not start: {error}"))
     });
     (task, local)
 }

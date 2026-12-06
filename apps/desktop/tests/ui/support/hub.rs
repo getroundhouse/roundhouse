@@ -3,7 +3,6 @@
 use std::path::Path;
 use std::process::Command;
 
-use client_core::Connection;
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, ElementId};
 use local_hub::Daemon;
@@ -33,7 +32,7 @@ pub(crate) fn install_a_service(paths: &Paths, at: &Path) -> Definition {
 impl Stack {
     /// Kills the hub with no chance to tidy up. Returns the pid it had.
     pub(crate) fn crash_hub(&self) -> u32 {
-        let pid = Connection::connect(&self.hub.paths.socket, "test").unwrap().hub_status().unwrap().pid;
+        let pid = local_hub::connect_local(&self.hub.paths, "test").unwrap().hub_status().unwrap().pid;
         assert!(Command::new("kill").args(["-9", &pid.to_string()]).status().unwrap().success());
         pid
     }
@@ -66,14 +65,14 @@ impl Ui<'_> {
         self.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
     }
 
-    /// It asks with `Connection::connect`, never `stack.client()`, which would start that hub itself if it asked before
-    /// the app had noticed the old one go.
+    /// It asks with `local_hub::connect_local`, never `stack.client()`, which would start that hub itself if it asked
+    /// before the app had noticed the old one go.
     pub(crate) fn wait_for_new_hub(&mut self, stack: &Stack, pid: u32) {
         self.wait_saying(
             "a new hub",
             |ui| {
                 matches!(ui.view().linking(), Linking::Ready)
-                    && Connection::connect(&stack.hub.paths.socket, "test")
+                    && local_hub::connect_local(&stack.hub.paths, "test")
                         .is_ok_and(|c| c.hub_status().is_ok_and(|s| s.pid != pid))
             },
             |ui| {
@@ -85,7 +84,7 @@ impl Ui<'_> {
                     Linking::Stopped(stopped) => format!("Stopped({stopped:?})"),
                 };
                 let probe =
-                    Connection::connect(&stack.hub.paths.socket, "test").and_then(|c| c.hub_status()).map(|s| s.pid);
+                    local_hub::connect_local(&stack.hub.paths, "test").and_then(|c| c.hub_status()).map(|s| s.pid);
                 let log = std::fs::read_to_string(&stack.hub.paths.log).unwrap_or_else(|e| format!("<{e}>"));
                 format!("linking={linking}, old_pid={pid}, probe={probe:?}, hub.log:\n{log}")
             },

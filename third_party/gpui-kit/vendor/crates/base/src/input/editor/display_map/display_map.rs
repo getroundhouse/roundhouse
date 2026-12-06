@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 /// DisplayMap: Public facade for Editor/Input display mapping.
 ///
 /// This combines WrapMap, FoldMap and SpacerMap to provide a unified API:
@@ -198,15 +199,17 @@ impl DisplayMap {
 
     // ==================== Spacers ====================
 
-    /// Replace the spacers. They are placed again whenever the rows move.
-    pub(crate) fn set_spacers(&mut self, spacers: Vec<Spacer>) {
+    /// Replace the spacers, and return whether they changed. They are placed
+    /// again whenever the rows move.
+    pub(crate) fn set_spacers(&mut self, spacers: Vec<Spacer>) -> bool {
         if spacers == self.spacers {
-            return;
+            return false;
         }
         self.spacers = spacers;
         self.spacers_version = self.spacers_version.wrapping_add(1);
         self.spacers_projected = None;
         self.project_spacers();
+        true
     }
 
     /// How many spacer rows there are, beside lines not hidden by a fold.
@@ -238,6 +241,17 @@ impl DisplayMap {
         self.spacer_map
             .runs_beside(lines)
             .filter_map(|(start, run)| Some((start..start + run.rows, run.background?)))
+    }
+
+    /// The spacers that have a key, beside the buffer lines within `lines`:
+    /// the display rows each takes, and its key.
+    pub(crate) fn keyed_spacers(
+        &self,
+        lines: Range<usize>,
+    ) -> impl Iterator<Item = (Range<usize>, u64)> + '_ {
+        self.spacer_map
+            .runs_beside(lines)
+            .filter_map(|(start, run)| Some((start..start + run.rows, run.key?)))
     }
 
     /// The display row of text nearest a display row: the row itself when it
@@ -402,8 +416,27 @@ impl DisplayMap {
         new_text: &Rope,
         cx: &mut App,
     ) {
+        self.on_text_changed_in_batch(changed_text, range, new_text, cx);
+        self.after_text_changes();
+    }
+
+    /// As [`Self::on_text_changed`], for one of several edits made together,
+    /// leaving what's projected from the wrapped rows for
+    /// [`Self::after_text_changes`] to bring up to date once they're all made.
+    pub(crate) fn on_text_changed_in_batch(
+        &mut self,
+        changed_text: &Rope,
+        range: &Range<usize>,
+        new_text: &Rope,
+        cx: &mut App,
+    ) {
         self.wrap_map
             .on_text_changed(changed_text, range, new_text, cx);
+    }
+
+    /// Brings the folds and spacers up to date with the edits made by
+    /// [`Self::on_text_changed_in_batch`].
+    pub(crate) fn after_text_changes(&mut self) {
         self.rebuild_fold_projection();
     }
 

@@ -12,7 +12,7 @@ use crate::gallery::steps::Step;
 use client_core::fake_hub::World;
 
 impl Driver {
-    /// Finds in the chat showing, or in the file's lines while the file tab shows them.
+    /// Finds in the chat showing, or in the file's lines or a diff's while the file tab shows them.
     pub(super) fn find_text(&mut self, query: &str) {
         let find = Box::new(desktop::Find);
         self.cx.update_window(self.handle, |_, window, cx| window.dispatch_action(find, cx)).unwrap();
@@ -26,7 +26,8 @@ impl Driver {
             let in_lines = pane
                 .and_then(|pane| pane.diff.as_ref()?.viewer.read(cx).lines_shown(cx))
                 .and_then(|lines| lines.read(cx).find_says(cx));
-            in_chat.or(in_lines).is_some_and(|says| says.contains(" of ") && !says.ends_with('…'))
+            let in_diff = pane.and_then(|pane| pane.diff.as_ref()?.file.read(cx).find_says(cx));
+            in_chat.or(in_lines).or(in_diff).is_some_and(|says| says.contains(" of ") && !says.ends_with('…'))
         });
     }
 }

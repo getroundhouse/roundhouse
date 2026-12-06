@@ -23,6 +23,8 @@ mod core_loop;
 mod dictation;
 mod diff_folds;
 mod diff_lines;
+mod diff_read_again;
+mod diff_reading;
 mod diff_rendered;
 mod drafts;
 mod drawings;

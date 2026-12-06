@@ -79,10 +79,6 @@ impl Stack {
         self.path("repo")
     }
 
-    pub(crate) fn socket(&self) -> PathBuf {
-        self.paths().socket
-    }
-
     pub(crate) fn paths(&self) -> Paths {
         protocol::paths::resolve(|name| match name {
             protocol::paths::ENV_HOME => Some(self.path("home").to_str().unwrap().to_string()),
@@ -123,7 +119,7 @@ impl Stack {
     }
 
     pub(crate) fn start_hub_with(&mut self, args: &[&str]) {
-        let (socket, log) = (self.socket(), self.hub_log());
+        let (paths, log) = (self.paths(), self.hub_log());
         let logged_before = std::fs::metadata(&log).map_or(0, |log| log.len());
         let hub = self.hub.insert(self.command().args(args).spawn().unwrap().into());
         wait_until("the hub to accept connections", || {
@@ -135,12 +131,12 @@ impl Stack {
                     String::from_utf8_lossy(own)
                 );
             }
-            Connection::connect(&socket, "test").is_ok()
+            local_hub::connect_local(&paths, "test").is_ok()
         });
     }
 
     pub(crate) fn client(&self) -> Connection {
-        local_hub::connect_dialed(&self.paths(), "test").unwrap()
+        local_hub::connect_local(&self.paths(), "test").unwrap()
     }
 
     /// Connects again by itself whenever the connection goes, for as long as it's held.
