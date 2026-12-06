@@ -284,7 +284,7 @@ fn a_read_asked_for_while_another_waits_shares_its_answer() {
     let ask = |id: WorkspaceId| {
         let paths = paths.clone();
         std::thread::spawn(move || {
-            local_hub::connect_dialed(&paths, "test").unwrap().workspace_pull_request(&id).unwrap()
+            local_hub::connect_local(&paths, "test").unwrap().workspace_pull_request(&id).unwrap()
         })
     };
     let first = ask(workspace.id.clone());

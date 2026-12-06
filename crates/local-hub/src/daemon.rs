@@ -170,7 +170,7 @@ fn at_fixed_path(paths: &Paths, copy: PathBuf, mut log: &File) -> PathBuf {
     }
 }
 
-/// One that's absolute already is left as it's spelled, since a Windows hub's pipe is named for the spelling.
+/// One that's absolute already is left as it is.
 fn whole(path: &Path) -> io::Result<PathBuf> {
     if path.is_absolute() {
         return Ok(path.to_path_buf());

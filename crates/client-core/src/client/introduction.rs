@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::time::Instant;
 
 use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, Hello, HelloReply, HubRefusing};
@@ -27,13 +26,8 @@ impl From<&str> for Introduction {
 }
 
 impl Connection {
-    pub fn connect(socket: &Path, introduction: impl Into<Introduction>) -> Result<Connection> {
-        let connection = Connection::open(socket)?;
-        connection.hello(introduction.into())?;
-        Ok(connection)
-    }
-
-    /// Says hello on a connection made with [`Connection::open`] or [`Connection::over`].
+    /// Says hello on a connection made with [`Connection::over`], before which a hub only answers a little on it, as
+    /// [`HubAdmin`](super::HubAdmin) says.
     pub fn hello(&self, introduction: Introduction) -> Result<()> {
         self.hello_until(introduction, None)
     }

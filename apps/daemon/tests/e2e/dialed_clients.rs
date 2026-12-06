@@ -11,7 +11,7 @@ fn a_client_lists_its_key_and_the_hub_serves_it_over_iroh() {
     let mut stack = Stack::start();
     let paths = stack.paths();
 
-    let client = local_hub::connect_dialed(&paths, "test").unwrap();
+    let client = local_hub::connect_local(&paths, "test").unwrap();
 
     assert_eq!(client.hub_version(), protocol::this_build!().version());
     assert_eq!(client.hub_status().unwrap().pid, stack.hub_pid());
@@ -22,7 +22,7 @@ fn a_client_lists_its_key_and_the_hub_serves_it_over_iroh() {
     // A hub that comes up again, where its address file says, serves the same client by the key it listed.
     drop(client);
     stack.restart_hub();
-    let again = local_hub::connect_dialed(&paths, "test").unwrap();
+    let again = local_hub::connect_local(&paths, "test").unwrap();
     assert_eq!(again.hub_status().unwrap().pid, stack.hub_pid());
 }
 
@@ -48,19 +48,6 @@ async fn a_client_that_hasnt_listed_its_key_is_refused() {
     assert!(!list.contains(&client.key()), "{list:?}");
 }
 
-/// Such a client can still use the hub, and, across a break, check, stop and restart it, as
-/// `docs/principles/versions.md` says.
-#[test]
-fn a_client_that_knows_only_the_socket_is_still_served_there() {
-    let stack = Stack::start();
-    let paths = stack.paths();
-
-    let client = client_core::Connection::connect(&paths.socket, "test").unwrap();
-
-    assert_eq!(client.hub_status().unwrap().pid, stack.hub_pid());
-    assert_eq!(local_hub::admin(&paths).unwrap().status().unwrap().pid, stack.hub_pid());
-}
-
 /// The hub's list names the client that holds the key, whatever the connection is for, so the command line's key isn't
 /// listed as `admin` because its first command was `hub status`.
 #[test]
@@ -83,7 +70,7 @@ fn a_client_on_the_hubs_machine_reaches_a_hub_with_an_endpoint_over_iroh_and_is_
 #[test]
 fn a_client_over_iroh_learns_at_once_that_a_killed_hub_has_gone() {
     let mut stack = Stack::start();
-    let client = local_hub::connect_dialed(&stack.paths(), "test").unwrap();
+    let client = local_hub::connect_local(&stack.paths(), "test").unwrap();
     assert!(!client.is_disconnected());
 
     stack.kill_hub();

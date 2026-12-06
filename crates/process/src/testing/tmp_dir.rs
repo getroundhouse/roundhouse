@@ -22,7 +22,7 @@ pub fn tmp_dir(prefix: &str) -> TempDir {
 }
 
 /// `/tmp` on Unix, since a path under Cargo's target directory, or in a Mac's per-user temporary folder, can be too
-/// long for a hub's socket. On Windows a hub's pipe is a name, not a path.
+/// long for a socket in it, such as a stand-in hub's.
 fn parent() -> PathBuf {
     if cfg!(unix) { PathBuf::from("/tmp") } else { std::env::temp_dir() }
 }

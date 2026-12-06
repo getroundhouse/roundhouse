@@ -56,7 +56,7 @@ fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::Joi
     });
     keep_this_processs_client_key_apart();
     let local = waiting::thread::until_ok(WITHIN, || {
-        local_hub::connect_dialed(paths, "paired-test").map_err(|error| format!("hub did not start: {error}"))
+        local_hub::connect_local(paths, "paired-test").map_err(|error| format!("hub did not start: {error}"))
     });
     (task, local)
 }

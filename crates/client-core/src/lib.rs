@@ -60,6 +60,6 @@ pub use client::{
     IdleStop, Introduction, LiveItem, LiveLog, OlderSide, OpenFile, OpenSession, OpenTerminal, Opening, PairingWait,
     Pointer, RecordsFeed, Reply, Restart, Result, Search, Searched, SelectBy, Stretch, Subscription, SubscriptionItem,
     ToolServerSaving, Transport, View, hub_is_missing, new_attachment_id, new_device_id, new_github_sign_in_id,
-    new_message_id, new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id, restart_hub, stop_hub,
-    stop_hub_by, stop_hub_if_idle, stop_hub_if_still, stop_hub_if_still_by,
+    new_message_id, new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id, restart_hub, stop_hub_by,
+    stop_hub_if_idle, stop_hub_if_still_by,
 };

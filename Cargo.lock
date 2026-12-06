@@ -1885,7 +1885,6 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "waiting",
- "windows-sys 0.61.2",
  "written-counts",
 ]
 

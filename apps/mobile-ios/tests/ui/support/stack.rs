@@ -69,7 +69,7 @@ impl Stack {
         self.hub = Some(hub);
         keep_this_processs_client_key_apart();
         waiting::thread::until(TIMEOUT, "timed out waiting for the hub to start", || {
-            local_hub::connect_dialed(&self.paths, "test").is_ok()
+            local_hub::connect_local(&self.paths, "test").is_ok()
         });
     }
 
@@ -84,7 +84,7 @@ impl Stack {
     }
 
     pub(crate) fn client(&self) -> Connection {
-        local_hub::connect_dialed(&self.paths, "test").unwrap()
+        local_hub::connect_local(&self.paths, "test").unwrap()
     }
 
     /// The link in the hub's QR code, which names where the hub is on loopback, since it has no relay.

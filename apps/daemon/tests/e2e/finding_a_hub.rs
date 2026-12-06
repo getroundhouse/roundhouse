@@ -259,19 +259,17 @@ fn a_hub_that_drops_the_connection_after_reading_it_is_replaced() {
 fn replaces_a_hub_that_drops_the_connection(reads_hello_first: bool) {
     let mut stack = Stack::start();
     stack.kill_hub();
-    let socket = stack.socket();
-    let _ = std::fs::remove_file(&socket);
+    let socket = stack.path("dying.sock");
     let dying = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    let path = socket.clone();
+    let door = local_hub::Door::holding_the_lock(&stack.paths(), &socket).unwrap();
     let hub_going_away = std::thread::spawn(move || {
         let (connection, _) = dying.accept().unwrap();
         if reads_hello_first {
             let mut hello = String::new();
             std::io::BufRead::read_line(&mut std::io::BufReader::new(&connection), &mut hello).unwrap();
         }
-        // In this order, so the socket has gone before the client finds out and starts a real hub.
-        drop(dying);
-        std::fs::remove_file(path).unwrap();
+        // In this order, so the hub has gone before the client finds out and starts a real one.
+        drop(door);
         drop(connection);
     });
 
