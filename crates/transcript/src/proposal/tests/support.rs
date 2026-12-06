@@ -4,7 +4,7 @@ use std::time::Duration;
 use client_core::stand_in_hub::Does;
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
 use parking_lot::Mutex;
-use protocol::client::proposals::ProposalAnswer;
+use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
 use protocol::model::{Choice, OptionPlace, Proposal, ProposalRevision, Response};
 
@@ -95,6 +95,31 @@ pub(super) fn answers(asked: &Heard) -> Vec<ProposalAnswer> {
         ProposalRequest::AnotherRound(_) => None,
     };
     asked.requests.lock().iter().filter_map(answer).collect()
+}
+
+pub(super) fn rounds(asked: &Heard) -> Vec<ProposalAnotherRound> {
+    let round = |request: &ProposalRequest| match request {
+        ProposalRequest::AnotherRound(round) => Some(round.clone()),
+        ProposalRequest::Answer(_) => None,
+    };
+    asked.requests.lock().iter().filter_map(round).collect()
+}
+
+/// Writes `note` in the view's note, as typing does, in a window, since the box the note is written in needs one.
+pub(super) fn write_note(view: &Entity<ProposalView>, note: &str, cx: &mut TestAppContext) {
+    let window = cx.add_empty_window();
+    window.update(|window, cx| {
+        let (input, _) = view.update(cx, |view, cx| view.note(window, cx));
+        input.update(cx, |input, cx| input.set_value(note.to_string(), window, cx));
+    });
+}
+
+/// Why the bar says the last request failed, or nothing if it didn't.
+pub(super) fn failure(view: &Entity<ProposalView>, cx: &mut TestAppContext) -> String {
+    view.read_with(cx, |view, _| match &view.answering.sending {
+        Sending::Failed(why) => why.clone(),
+        Sending::Idle | Sending::Going => String::new(),
+    })
 }
 
 pub(super) fn responded(response: Response) -> Arc<Proposal> {

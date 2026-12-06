@@ -70,6 +70,10 @@ fn an_event_holds_what_it_records_of_a_call_and_its_result() {
     assert!(!needle("granted").is_in_event(&EventBody::PromptTaken { prompt: Seq::new(1) }));
 }
 
+#[spec_link::spec(
+    "proposals/in-the-chat.md",
+    "your-answer-shows-in-the-chat-as-a-line-like-the-proposal-s-rather-than-as-a-prompt-you-typed"
+)]
 #[test]
 fn the_person_s_prompt_holds_its_words_and_the_one_telling_an_answer_doesnt() {
     let said = |from| EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("I chose B"), from };

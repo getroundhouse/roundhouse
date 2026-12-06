@@ -18,21 +18,21 @@ use spec_screens::proposal_chats::{self, ID, events, first, proposed};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "proposal-line",
-        spec: "proposals.md",
+        spec: "proposals/in-the-chat.md, unconfirmed",
         world: Some(world),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "proposal-tab",
-        spec: "proposals.md",
+        spec: "proposals/the-proposal-tab.md, unconfirmed",
         world: Some(world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
     Screen {
         name: "proposal-choosing",
-        spec: "proposals.md",
+        spec: "proposals/answering.md, unconfirmed",
         world: Some(world),
         frame: PROPOSAL,
         steps: &[
@@ -44,7 +44,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "proposal-dictation",
-        spec: "proposals.md",
+        spec: "proposals/answering.md, unconfirmed",
         world: Some(world),
         frame: PROPOSAL,
         steps: &[
@@ -63,7 +63,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "proposal-held",
-        spec: "proposals.md",
+        spec: "proposals/revising-and-withdrawing.md, unconfirmed",
         world: Some(world),
         frame: PROPOSAL,
         steps: &[
@@ -78,42 +78,42 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "proposal-answered",
-        spec: "proposals.md",
+        spec: "proposals/in-the-chat.md, unconfirmed",
         world: Some(answered_world),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "proposal-another-round",
-        spec: "proposals.md",
+        spec: "proposals/answering.md, unconfirmed",
         world: Some(asked_world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
     Screen {
         name: "proposal-withdrawn-line",
-        spec: "proposals.md",
+        spec: "proposals/in-the-chat.md#when-the-agent-withdraws-a-proposal-the-call-that-withdrew-it-has-a-line-that-says-withdrew-the-proposal-s-title-and-why, unconfirmed",
         world: Some(withdrawn_world),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "proposal-withdrawn",
-        spec: "proposals.md",
+        spec: "proposals/revising-and-withdrawing.md, unconfirmed",
         world: Some(withdrawn_world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
     Screen {
         name: "proposal-revised-line",
-        spec: "proposals.md",
+        spec: "proposals/in-the-chat.md, unconfirmed",
         world: Some(revised_world),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "proposal-revised",
-        spec: "proposals.md",
+        spec: "proposals/revising-and-withdrawing.md, unconfirmed",
         world: Some(revised_world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal/2"), Step::MoveAway],

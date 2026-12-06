@@ -23,6 +23,11 @@ fn answer(id: &ProposalId) -> ProposalAnswer {
     }
 }
 
+#[spec_link::spec("proposals/revising-and-withdrawing.md", "the-agent-withdraws-a-proposal-it-won-t-use-and-says-why")]
+#[spec_link::spec(
+    "proposals/revising-and-withdrawing.md",
+    "a-withdrawn-proposal-s-tab-says-why-in-a-banner-across-the-top-of-its-page-and-you-can-t-answer-it-or-ask-for-another-round"
+)]
 #[tokio::test]
 async fn a_withdrawn_proposal_takes_no_answer_or_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -56,6 +61,7 @@ async fn a_withdrawn_proposal_takes_no_answer_or_revision() {
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [withdrawn], "and it's read back so");
 }
 
+#[spec_link::spec("proposals/revising-and-withdrawing.md", "the-agent-withdraws-a-proposal-it-won-t-use-and-says-why")]
 #[tokio::test]
 async fn a_withdrawal_without_why_of_another_chats_or_once_chosen_is_refused() {
     let dir = tempfile::tempdir().unwrap();

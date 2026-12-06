@@ -4,6 +4,7 @@ mod cost;
 mod keys;
 mod late_heights;
 mod latest;
+mod proposal_page;
 mod selecting;
 
 mod history;
