@@ -1,10 +1,10 @@
 # The iPhone app
 
-One hub's workspaces and chats, on a phone or an iPad, for keeping work moving away from the desk. It does less than the desktop app on purpose: it shows what the agents are doing, answers them, and starts new work, and leaves reviewing and merging to the desktop.
+Each paired hub's workspaces and chats, on a phone or an iPad, for keeping work moving away from the desk. It does less than the desktop app on purpose: it shows what the agents are doing, answers them, and starts new work, and leaves reviewing and merging to the desktop.
 
 ## Reaching the hub
 
-- **A phone pairs with one hub, by scanning a QR code with the Camera app.** `roundhouse device pair`, on the hub's computer, shows the code and waits. The code opens the app with a link, and the app pairs without anything to type. The link can be pasted too, for a phone that can't scan. Pairing with another hub replaces the first, so a link opened while paired asks first, since any app can open one. *Unconfirmed.*
+- **A phone pairs with a hub by scanning a QR code with the Camera app, and keeps every hub it pairs with.** `roundhouse device pair`, on the hub's computer, shows the code and waits. The code opens the app with a link, and the app pairs without anything to type. The link can be pasted too, for a phone that can't scan. A link to another hub adds it and shows it without asking, as the owner decided, since nothing is replaced.
 
   **A phone that has never paired.** *Unconfirmed.*
 
@@ -14,18 +14,20 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
 
   ![Pairing, saying why the link didn't work](screens/phone/pairing-failed.png)
 
-  **A link to another hub, which asks before it replaces the first.** *Unconfirmed.*
+- **The hub's name, at the top of its workspaces, opens the hub switcher, which shows another hub, as the desktop's does.** The phone shows one hub at a time, as the owner decided. A hub stays connected while another shows, until the app quits, so what was asked of it and what's typed for it are kept.
 
-  ![Asking before pairing with another hub](screens/phone/pairing-another.png)
+  **The hub switcher, with a second hub paired.**
 
-- **The phone reaches the hub from anywhere it has the internet,** while the hub's computer is awake, as `hubs.md` says. The hub's QR code holds the hub's key and its relay, or, for a hub that has reached no relay, the addresses it has on its own network, so that a phone on that network still reaches it. The phone dials the hub by its key through the relay, and iroh moves it to a direct path once one forms, so it needs no VPN, and no address of the hub's but that. *Unconfirmed.*
+  ![The hub switcher](screens/phone/hub-switcher.png)
+
+- **The phone reaches the hub from anywhere it has the internet,** while the hub's computer is awake, as `hubs.md` says. The hub's QR code holds the hub's key and its relay, or, for a hub that has reached no relay, the addresses it has on its own network, so that a phone on that network still reaches it. *Unconfirmed.*
 
   **A hub the phone can't reach.** *Unconfirmed.*
 
   ![The app saying it can't reach the hub](screens/phone/unreachable.png)
 
-- **What the phone keeps is enough to connect again and open where it was left, and no more.** The phone's own key is in the Keychain, for this phone only, so no backup carries it to another, and it's the same for every hub. The hub's name, key and relay, and which workspace the app was left on, are in the app's own files, and none is secret. Forgetting the hub, or replacing it, forgets them, but not the key. Removing the phone on the hub, with `roundhouse device revoke`, closes its connections at once and has the hub refuse the phone's key until it pairs again. *Unconfirmed.*
-- **A lost connection comes back without asking, unless only a person can bring it back,** by the rule every client follows, in `hubs.md`, and the app says it's trying. A hub that doesn't list the phone's key, or is ahead of this app across a protocol break isn't tried again until the app comes back to the front, and the hub screen says why. Coming back to the app after 20 seconds away connects again at once, since a phone that slept may hold a connection that's gone without a word. What's typed and what's shown stay as they were. *Unconfirmed.*
+- **What the phone keeps is enough to connect again and open where it was left, and no more.** The phone's own key is in the Keychain, for this phone only, so no backup carries it to another, and it's the same for every hub. Each hub's name, key and relay, which hub shows, and which workspace the app was left on in each, are in the app's own files, and none is secret. Forgetting a hub forgets what's kept of it, but not the key.
+- **A lost connection comes back without asking, unless only a person can bring it back,** by the rule every client follows, in `hubs.md`, and the app says it's trying. Where only a person can bring it back, the hub screen says why. Coming back to the app after 20 seconds away connects again at once, since a phone that slept may hold a connection that's gone without a word. What's typed and what's shown stay as they were. *Unconfirmed.*
 
   **Connecting, before the hub has answered.** *Unconfirmed.*
 
@@ -39,7 +41,7 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
 
   ![The workspaces, with the hub lost](screens/phone/hub-lost.png)
 
-- **The hub screen says how the connection stands and where the phone looks for the hub.** It has a reminder that the hub's computer needs to be awake and online, and the phone too, and no VPN. It has a button to forget the hub and pair again. A hub the phone couldn't forget, such as when the Keychain refuses, stays, since the app would follow it again the next time it starts. The screen says why. Forgetting leaves the phone's key listed on the hub until it's revoked there. *Unconfirmed.*
+- **The hub screen says how the connection stands and where the phone looks for the hub.** It has a reminder that the hub's computer needs to be awake and online, and the phone too, and no VPN. It has a button to forget the hub, which then shows the next hub, or pairing once there's none. A hub the phone couldn't forget, such as when its file can't be written, stays, since the app would follow it again the next time it starts. The screen says why. Forgetting leaves the phone's key listed on the hub until it's revoked there.
 
   **The hub screen.** *Unconfirmed.*
 

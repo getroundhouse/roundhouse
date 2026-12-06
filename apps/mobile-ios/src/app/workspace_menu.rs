@@ -45,7 +45,7 @@ impl MobileApp {
         });
         let (renamed, retitled, archived) = (workspace.id.clone(), workspace.id.clone(), workspace.id.clone());
         let named = SharedString::from(workspace.label().to_string());
-        let (retitling, archiving) = self.followed.as_ref().map_or((false, false), |followed| {
+        let (retitling, archiving) = self.followed().map_or((false, false), |followed| {
             (followed.retitling.contains(&workspace.id), followed.archiving.contains(&workspace.id))
         });
         client_ui::WorkspaceMenu {
@@ -79,8 +79,8 @@ impl MobileApp {
     }
 
     fn regenerate_title(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
-        let Some(hub) = self.ready_hub(cx) else { return };
-        let Some(followed) = &mut self.followed else { return };
+        let (Some(hub), Some(key)) = (self.ready_hub(cx), self.shown_key()) else { return };
+        let Some(followed) = self.followed.get_mut(&key) else { return };
         if !followed.retitling.insert(id.clone()) {
             return;
         }
@@ -88,7 +88,7 @@ impl MobileApp {
         cx.spawn(async move |this, cx| {
             let retitled = asking.recv().await;
             let _ = this.update(cx, |app, cx| {
-                if let Some(followed) = &mut app.followed {
+                if let Some(followed) = app.followed.get_mut(&key) {
                     followed.retitling.remove(&id);
                 }
                 if let Err(e) = retitled {
@@ -101,7 +101,7 @@ impl MobileApp {
     }
 
     pub(super) fn ask(&mut self, asking: Option<Asking>, cx: &mut Context<Self>) {
-        if let Some(followed) = &mut self.followed {
+        if let Some(followed) = self.followed_mut() {
             followed.asking = asking;
         }
         cx.notify();
@@ -109,23 +109,23 @@ impl MobileApp {
 
     /// With no connection the sheet stays, to be tried again once the hub's back.
     fn archive(&mut self, id: WorkspaceId, force: bool, cx: &mut Context<Self>) {
-        let Some(hub) = self.ready_hub(cx) else {
+        let (Some(hub), Some(key)) = (self.ready_hub(cx), self.shown_key()) else {
             return self.say(client_core::refusals::couldnt("archive", &ClientError::Disconnected), cx);
         };
         self.ask(None, cx);
-        let Some(followed) = &mut self.followed else { return };
+        let Some(followed) = self.followed.get_mut(&key) else { return };
         followed.archiving.insert(id.clone());
         let archiving = hub.ask(WorkspaceArchive { id: id.clone(), force });
         cx.spawn(async move |this, cx| {
             let archived = archiving.recv().await;
             let _ = this.update(cx, |app, cx| {
-                if let Some(followed) = &mut app.followed {
-                    followed.archiving.remove(&id);
-                }
+                let Some(followed) = app.followed.get_mut(&key) else { return };
+                followed.archiving.remove(&id);
                 if let Err(e) = archived {
                     match e.would_lose().filter(|_| !force) {
+                        // Over that hub's workspaces, whenever they show.
                         Some(reason) => {
-                            app.ask(Some(Asking::ArchiveAnyway { id, reason: reason.to_owned().into() }), cx);
+                            followed.asking = Some(Asking::ArchiveAnyway { id, reason: reason.to_owned().into() });
                         }
                         None => app.say(client_core::refusals::couldnt("archive", &e), cx),
                     }
@@ -137,7 +137,7 @@ impl MobileApp {
     }
 
     pub(super) fn asking_sheet(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let asking = self.followed.as_ref()?.asking.as_ref()?;
+        let asking = self.followed()?.asking.as_ref()?;
         let bottom = safe_area::insets(window, cx).safe_area.bottom;
         let cancel = cx.listener(|app, _, _, cx| app.ask(None, cx));
         let sheet = match asking {
@@ -169,14 +169,14 @@ impl MobileApp {
             field.select_all(window, cx);
             field.focus(window, cx);
         });
-        if let Some(followed) = &mut self.followed {
+        if let Some(followed) = self.followed_mut() {
             followed.renaming = Some(Renaming { id: id.clone(), field });
         }
         cx.notify();
     }
 
     fn rename(&mut self, cx: &mut Context<Self>) {
-        let Some(followed) = &mut self.followed else { return };
+        let Some(followed) = self.followed_mut() else { return };
         let Some(renaming) = &followed.renaming else { return };
         let title = renaming.field.read(cx).value().to_string();
         if Title::typed(&title) == Err(TitleError::Empty) {
@@ -186,7 +186,7 @@ impl MobileApp {
         let Some(hub) = self.hub(cx).filter(client_core::Hub::caught_up) else {
             return self.say(client_core::refusals::couldnt("rename the workspace", &ClientError::Disconnected), cx);
         };
-        if let Some(followed) = &mut self.followed {
+        if let Some(followed) = self.followed_mut() {
             followed.renaming = None;
         }
         cx.notify();
@@ -201,7 +201,7 @@ impl MobileApp {
     }
 
     pub(super) fn renaming_sheet(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let renaming = self.followed.as_ref()?.renaming.as_ref()?;
+        let renaming = self.followed()?.renaming.as_ref()?;
         let bottom = safe_area::insets(window, cx).effective().bottom;
         let rename = look::button("rename-confirm", ButtonKind::Main, ControlSize::Large, "Rename")
             .on_click(cx.listener(|app, _, _, cx| app.rename(cx)));
@@ -215,7 +215,7 @@ impl MobileApp {
             .title("Rename workspace")
             .clear(bottom)
             .on_close(cx.listener(|app, _, _, cx| {
-                if let Some(followed) = &mut app.followed {
+                if let Some(followed) = app.followed_mut() {
                     followed.renaming = None;
                 }
                 cx.notify();

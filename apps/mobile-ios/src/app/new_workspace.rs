@@ -8,7 +8,7 @@ use gpui_kit::{
 use look::{IconSize, IconSizing as _, RowSize, Type, Typeset as _};
 use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::client::new_workspace::NewWorkspaceMade;
-use protocol::model::{NewWorkspaceDraftToKeep, Repo, RepoId};
+use protocol::model::{HubKey, NewWorkspaceDraftToKeep, Repo, RepoId};
 
 use super::{Creating, Followed, MobileApp};
 use crate::chat::ChatView;
@@ -64,9 +64,10 @@ impl MobileApp {
             .into_any_element()
     }
 
-    /// The task is the followed hub's, so forgetting or replacing the hub stops it.
+    /// The task is the followed hub's, so forgetting the hub, or pairing with it again, stops it.
     fn create_workspace(&mut self, repo: RepoId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(followed) = &mut self.followed else { return };
+        let Some(key) = self.shown_key() else { return };
+        let Some(followed) = self.followed.get_mut(&key) else { return };
         let link = followed.link.read(cx);
         let Some(hub) = link.is_ready().then(|| link.hub().clone()) else { return };
         if followed.creating.is_some() {
@@ -76,16 +77,22 @@ impl MobileApp {
         let made = hub.ask(NewWorkspaceCreate { made_of, client_request_id: client_core::new_request_id() });
         let task = cx.spawn_in(window, async move |this, cx| {
             let made = made.recv().await;
-            let _ = this.update_in(cx, |app, window, cx| app.created(made, window, cx));
+            let _ = this.update_in(cx, |app, window, cx| app.created(&key, made, window, cx));
         });
         followed.creating = Some(Creating { repo, _task: task });
         self.error = None;
         cx.notify();
     }
 
-    fn created(&mut self, made: Result<NewWorkspaceMade, ClientError>, window: &mut Window, cx: &mut Context<Self>) {
+    fn created(
+        &mut self,
+        key: &HubKey,
+        made: Result<NewWorkspaceMade, ClientError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.notify();
-        let Some(followed) = &mut self.followed else { return };
+        let Some(followed) = self.followed.get_mut(key) else { return };
         followed.creating = None;
         let link = followed.link.clone();
         let NewWorkspaceMade { workspace, session, .. } = match made {
@@ -95,7 +102,10 @@ impl MobileApp {
                 return;
             }
         };
-        // The connection it was made on may have been replaced since.
+        // The connection it was made on may have been replaced since, and another hub may show.
+        if !self.shows(key) {
+            return;
+        }
         if let (Some(super::Panel::NewWorkspace), Some(hub)) = (self.open.panel, link.read(cx).ready()) {
             let chat = cx.new(|cx| ChatView::new(workspace, Some(session), hub, window, cx));
             self.open_chat(chat, window, cx);

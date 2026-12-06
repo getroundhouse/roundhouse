@@ -8,6 +8,8 @@ use crate::chat::ChatView;
 pub(super) enum Panel {
     Hub,
     NewWorkspace,
+    /// Pairing with another hub, while one's paired.
+    Pairing,
     Settings,
 }
 

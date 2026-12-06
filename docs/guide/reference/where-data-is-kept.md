@@ -47,7 +47,8 @@ The app keeps its own files in its Application Support folder, which only it can
 
 | | |
 |---|---|
-| `preferences.json` | The workspace it was left on, so it opens there again |
+| `hubs.json` | The hubs it's paired with, by name, key and relay, and which one it shows |
+| `preferences.json` | The workspace it was left on in each hub, so it opens there again |
 | `settings.json` | What's chosen in its Settings, such as Dictation and its language |
 | `dictation/` | Dictation's model, 1.2 GB, downloaded once dictation is on. iCloud's backups leave it out, since it can be downloaded again. **Delete the model**, in Settings, deletes it |
 

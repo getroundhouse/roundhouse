@@ -1,11 +1,15 @@
 #![cfg(test)]
 
-use gpui_kit::{ElementId, TestAppContext};
-use mobile::Vault as _;
-use protocol::capability::settings::Settings;
-use protocol::model::{AgentKind, Workspace, WorkspaceStatus};
+use std::sync::Arc;
 
-use crate::support::{Phone, Stack};
+use client_core::this_device::Preferences;
+use gpui_kit::{ElementId, TestAppContext};
+use mobile::{MemoryVault, Vault as _};
+use protocol::capability::settings::Settings;
+use protocol::model::{AgentKind, HubKey, Workspace, WorkspaceStatus};
+use protocol::pairing::PairingLink;
+
+use crate::support::{Phone, Stack, asleep, pair_in};
 
 #[gpui_kit::test]
 fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContext) {
@@ -15,7 +19,7 @@ fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContex
 
     phone.links.send("roundhouse://pair?not-a-real-link".into()).unwrap();
     phone.wait("pairing to fail", |phone| phone.has("pairing-failed"));
-    assert!(phone.vault.load().is_none());
+    assert!(phone.vault.load().all().is_empty());
 
     // What the Camera app opens.
     phone.links.send(stack.pairing_link()).unwrap();
@@ -27,27 +31,34 @@ fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
-fn a_link_opened_while_paired_asks_before_replacing_the_hub(cx: &mut TestAppContext) {
+fn a_link_to_another_hub_adds_it_and_the_hub_switcher_shows_either_while_the_other_stays_connected(
+    cx: &mut TestAppContext,
+) {
     let stack = Stack::new();
-    let mut phone = Phone::paired(cx, &stack);
-    phone.wait("the connection", |phone| phone.is_connected());
-    let first = phone.vault.load().unwrap();
-    let key = protocol::model::DeviceId::from(phone.vault.key().unwrap().public());
+    let vault = Arc::new(MemoryVault::default());
+    vault.keep(asleep());
+    let mut phone = Phone::open(cx, vault, Preferences::in_memory());
+    let link = stack.pairing_link();
+    let paired = PairingLink::parse(&link).unwrap();
+    let key = HubKey::from(paired.hub_key.clone());
 
-    phone.links.send(stack.pairing_link()).unwrap();
-    phone.wait("the question", |phone| phone.has("confirm-pair"));
-    phone.tap("keep-hub");
-    assert!(phone.has("hub"));
-    assert_eq!(phone.vault.load().unwrap(), first);
+    phone.links.send(link).unwrap();
+    phone.wait("the new hub's workspaces", |phone| phone.has("hub") && phone.is_connected());
+    let kept = phone.vault.load();
+    let keys: Vec<_> = kept.all().iter().map(|hub| &hub.hub_key).collect();
+    assert_eq!(keys, [&asleep().hub_key, &key]);
+    assert_eq!(kept.shown().map(|hub| &hub.hub_key), Some(&key));
 
-    phone.links.send(stack.pairing_link()).unwrap();
-    phone.wait("the question", |phone| phone.has("confirm-pair"));
-    phone.tap("confirm-pair");
-    phone.wait("the new pairing", |phone| !phone.has("confirm-pair") && phone.has("hub") && phone.is_connected());
-    // The phone has one key for every hub, so pairing the same hub again lists it once, as the one device.
-    let phones: Vec<_> = stack.client().device_list().unwrap().into_iter().filter(|d| d.name == "iPhone").collect();
-    assert_eq!(phones.len(), 1, "{phones:?}");
-    assert_eq!(phones[0].id, key);
+    phone.tap("hubs");
+    phone.choose(&asleep().hub_name);
+    assert_eq!(phone.hub_shown(), Some(asleep().hub_key));
+    assert!(!phone.is_connected());
+    assert_eq!(phone.vault.load().shown().map(|hub| &hub.hub_key), Some(&asleep().hub_key));
+
+    phone.tap("hubs");
+    phone.choose(&paired.hub_name);
+    assert_eq!(phone.hub_shown(), Some(key));
+    assert!(phone.is_connected(), "connected while the other showed");
 }
 
 #[gpui_kit::test]
@@ -59,7 +70,7 @@ fn pairs_from_a_pasted_link(cx: &mut TestAppContext) {
     phone.tap("pair");
 
     phone.wait("the hub's workspaces", |phone| phone.has("hub") && phone.is_connected());
-    assert!(phone.vault.load().is_some());
+    assert!(phone.vault.load().shown().is_some());
 }
 
 #[gpui_kit::test]
@@ -98,22 +109,33 @@ fn lists_a_repositorys_workspaces_last_active_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn forgetting_the_hub_goes_back_to_pairing_once_its_forgotten(cx: &mut TestAppContext) {
+fn forgetting_a_hub_shows_the_next_once_its_forgotten_and_forgetting_the_last_goes_back_to_pairing(
+    cx: &mut TestAppContext,
+) {
     let stack = Stack::new();
-    let mut phone = Phone::paired(cx, &stack);
+    let vault = Arc::new(MemoryVault::default());
+    vault.keep(asleep());
+    pair_in(&vault, &stack);
+    let mut phone = Phone::open(cx, vault, Preferences::in_memory());
     phone.wait("the connection", |phone| phone.is_connected());
     phone.tap("hub");
     assert!(phone.has("forget"));
 
-    phone.vault.refuse_to_forget(true);
+    phone.vault.refuse_to_save(true);
     phone.tap("forget");
     assert!(phone.has("forget") && phone.has("error"), "still on the hub's screen, saying why");
-    assert!(phone.vault.load().is_some());
+    assert_eq!(phone.vault.load().all().len(), 2);
 
-    phone.vault.refuse_to_forget(false);
+    phone.vault.refuse_to_save(false);
+    phone.tap("forget");
+    assert!(phone.has("hub") && !phone.has("error"), "the next hub's workspaces");
+    assert_eq!(phone.hub_shown(), Some(asleep().hub_key));
+    assert_eq!(phone.vault.load().all(), [asleep()]);
+
+    phone.tap("hub");
     phone.tap("forget");
     assert!(phone.has("pair"));
-    assert!(phone.vault.load().is_none());
+    assert!(phone.vault.load().all().is_empty());
 }
 
 #[gpui_kit::test]

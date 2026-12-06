@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use client_core::this_device::Preferences;
 use client_core::{ClientError, Connection, fake_hub, stand_in_hub};
 use client_dial::PairedHub;
 use dictation::empty_model;
@@ -17,7 +18,7 @@ use gpui_kit::{
     size,
 };
 use image::RgbaImage;
-use mobile::{MemoryVault, MobileApp, Vault as _};
+use mobile::{MemoryVault, MobileApp, PairedHubs, Vault as _};
 use models::ModelFile;
 use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, HubRefusing};
 use protocol::versions::Versions;
@@ -52,7 +53,6 @@ struct Phone {
     cx: HeadlessAppContext,
     handle: AnyWindowHandle,
     app: Entity<MobileApp>,
-    links: flume::Sender<String>,
     reachable: Arc<AtomicBool>,
     network: mobile::Told,
     _serving: Option<fake_hub::Serving>,
@@ -81,23 +81,23 @@ impl Phone {
         let serving = match hub {
             Hub::Unpaired => None,
             Hub::Holds(world) => {
-                vault.save(&paired()).unwrap();
+                vault.save(&kept()).unwrap();
                 Some(fake_hub::serve(&socket, world()))
             }
             Hub::NeverAnswers => {
                 stand_in_hub::listen(&socket, |_| stand_in_hub::Does::Nothing);
-                vault.save(&paired()).unwrap();
+                vault.save(&kept()).unwrap();
                 None
             }
             Hub::Older => {
                 reachable.store(false, Ordering::Relaxed);
                 fails = older;
-                vault.save(&paired()).unwrap();
+                vault.save(&kept()).unwrap();
                 None
             }
             Hub::Unreachable => {
                 reachable.store(false, Ordering::Relaxed);
-                vault.save(&paired()).unwrap();
+                vault.save(&kept()).unwrap();
                 None
             }
         };
@@ -119,13 +119,15 @@ impl Phone {
         });
         // The app loads the highlighter on a separate thread, and draws code plain until it has.
         look::preload_highlighting();
-        let (links, opened) = flume::unbounded();
+        // No app opens a link here.
+        let (_, opened) = flume::unbounded();
         let connect = connecting_to(socket, reachable.clone(), fails);
         let options = window_on(device);
-        let (handle, app) =
-            cx.update(|cx| mobile::open_window_connecting(vault, opened, connect, options, cx)).unwrap();
+        let (handle, app) = cx
+            .update(|cx| mobile::open_window_connecting(vault, Preferences::in_memory(), opened, connect, options, cx))
+            .unwrap();
         let network = mobile::Told::on_wifi();
-        let mut phone = Phone { cx, handle, app, links, reachable, network, _serving: serving, dir };
+        let mut phone = Phone { cx, handle, app, reachable, network, _serving: serving, dir };
         if let Hub::Holds(_) = hub {
             phone.until("the app to connect", |phone| phone.cx.update(|cx| phone.app.read(cx).is_connected(cx)));
         }
@@ -150,9 +152,6 @@ impl Phone {
             Step::Type(text) => {
                 self.frame();
                 self.cx.update_window(self.handle, |_, window, cx| window.input(text, cx)).unwrap();
-            }
-            Step::OpenLink(link) => {
-                self.links.send(link()).unwrap();
             }
             Step::WaitFor(id) => self.wait_for(&id_of(id)),
             Step::PressLong(id) => self.press_long(id_of(id)),
@@ -332,13 +331,20 @@ fn loaded(transcript: Option<gpui_kit::Entity<transcript::Transcript>>, cx: &gpu
     })
 }
 
-fn paired() -> PairedHub {
-    PairedHub {
+/// The hub the screens are of, shown, with another paired after it, which only the hub switcher shows.
+fn kept() -> PairedHubs {
+    let shown = PairedHub {
         hub_name: HUB_NAME.to_string(),
         hub_key: "ab".repeat(32).into(),
         relay: Some(HUB_RELAY.to_string()),
         direct: Vec::new(),
-    }
+    };
+    let another = PairedHub { hub_name: "Studio".to_string(), hub_key: "cd".repeat(32).into(), ..shown.clone() };
+    let mut hubs = PairedHubs::default();
+    hubs.keep(shown.clone());
+    hubs.keep(another);
+    hubs.show(&shown.hub_key);
+    hubs
 }
 
 fn connecting_to(

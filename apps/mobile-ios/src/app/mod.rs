@@ -1,4 +1,5 @@
 mod hub_info;
+mod hubs;
 mod mobile_app;
 mod new_workspace;
 mod open;
@@ -12,5 +13,5 @@ mod workspaces;
 pub use mobile_app::open_window_connecting;
 use mobile_app::{Creating, Followed, Pairing};
 pub use mobile_app::{MobileApp, open_window};
-use open::Panel;
+use open::{Open, Panel};
 pub use settings_screen::{DICTATION, LANGUAGE};

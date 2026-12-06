@@ -7,6 +7,7 @@ mod chrome;
 mod dictating;
 mod hub_link;
 mod network;
+mod paired_hubs;
 mod safe_area;
 mod settings;
 mod vault;
@@ -24,6 +25,7 @@ pub use hub_link::the_retry_waits_are;
 #[cfg(target_os = "ios")]
 pub use network::this_phones;
 pub use network::{Network, Told};
+pub use paired_hubs::PairedHubs;
 #[cfg(feature = "testing")]
 pub use safe_area::the_safe_area_is;
 pub use settings::Settings;

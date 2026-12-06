@@ -2,13 +2,16 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use client_core::fake_hub::World;
+use client_core::fake_hub::events::{first_turn, text, user_prompt};
 use client_core::this_device::Preferences;
 use gpui_kit::{ElementId, TestAppContext};
 use mobile::{MemoryVault, Vault as _};
-use protocol::model::{HubKey, Workspace, WorkspaceId};
+use protocol::model::{HubKey, SessionStatus, Workspace, WorkspaceId};
 
-use crate::support::{Phone, Stack, TIMEOUT, paired_vault};
+use crate::support::{Phone, Stack, TIMEOUT, den, paired, paired_vault};
 
 fn row(workspace: &Workspace) -> ElementId {
     ElementId::Name(format!("workspace-{}", workspace.id).into())
@@ -20,9 +23,13 @@ fn kept_in(dir: &Path) -> Preferences {
 
 fn left_on(workspace: &Workspace, vault: &MemoryVault, dir: &Path) -> Preferences {
     let mut preferences = kept_in(dir);
-    preferences.left_on(Some(&vault.load().unwrap().hub_key), Some(&workspace.id));
+    preferences.left_on(Some(&shown(vault)), Some(&workspace.id));
     preferences.saved().recv_timeout(TIMEOUT).unwrap();
     preferences
+}
+
+fn shown(vault: &MemoryVault) -> HubKey {
+    vault.load().shown().unwrap().hub_key.clone()
 }
 
 fn wait_until_kept(phone: &mut Phone, hub: &HubKey, dir: &Path, workspace: Option<&WorkspaceId>) {
@@ -38,7 +45,7 @@ fn the_app_opens_on_the_chat_it_was_left_on_until_someone_goes_back_to_the_list(
 ) {
     let (stack, dir) = (Stack::new(), tempfile::tempdir().unwrap());
     let (vault, workspace) = (paired_vault(&stack), stack.workspace());
-    let hub = vault.load().unwrap().hub_key;
+    let hub = shown(&vault);
     let open = |cx| Phone::open(cx, Arc::clone(&vault), kept_in(dir.path()));
     let mut phone = open(first);
     phone.open_chat(&workspace);
@@ -93,14 +100,14 @@ fn what_someone_opened_before_the_hub_was_reached_stays_open(cx: &mut TestAppCon
 
 /// The hub is stopped, since the list, which is the way to its screen, isn't where the app was left.
 #[gpui_kit::test]
-fn forgetting_the_hub_or_replacing_it_forgets_where_the_app_was_left_on_it(
+fn forgetting_a_hub_forgets_where_the_app_was_left_on_it_and_pairing_with_another_keeps_it(
     forgetting: &mut TestAppContext,
-    replacing: &mut TestAppContext,
+    pairing: &mut TestAppContext,
 ) {
     let (mut stack, other, dir) = (Stack::new(), Stack::new(), tempfile::tempdir().unwrap());
     let (vault, workspace) = (paired_vault(&stack), stack.workspace());
-    let replaced = paired_vault(&stack);
-    let hub = vault.load().unwrap().hub_key;
+    let kept = paired_vault(&stack);
+    let hub = shown(&vault);
     stack.stop_hub();
 
     let preferences = left_on(&workspace, &vault, dir.path());
@@ -109,10 +116,33 @@ fn forgetting_the_hub_or_replacing_it_forgets_where_the_app_was_left_on_it(
     phone.tap("forget");
     wait_until_kept(&mut phone, &hub, dir.path(), None);
 
-    let preferences = left_on(&workspace, &replaced, dir.path());
-    let mut phone = Phone::open(replacing, replaced, preferences);
+    let preferences = left_on(&workspace, &kept, dir.path());
+    let mut phone = Phone::open(pairing, kept, preferences);
     phone.links.send(other.pairing_link()).unwrap();
-    phone.wait("the question", |phone| phone.has("confirm-pair"));
-    phone.tap("confirm-pair");
-    wait_until_kept(&mut phone, &hub, dir.path(), None);
+    phone.wait("the other hub", |phone| phone.hub_shown() != Some(hub.clone()) && phone.is_connected());
+    assert_eq!(kept_in(dir.path()).last_workspace(Some(&hub)), Some(&workspace.id));
+}
+
+#[gpui_kit::test]
+fn a_hub_that_caught_up_while_another_showed_opens_where_it_was_left_once_its_shown(cx: &mut TestAppContext) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let id = world.workspace(&repo, "ledger");
+    world.chat(&id, SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    let workspace = world.workspaces.iter().find(|w| w.id == id).unwrap().clone();
+    let mut preferences = Preferences::in_memory();
+    preferences.left_on(Some(&paired().hub_key), Some(&workspace.id));
+    let reachable = Arc::new(AtomicBool::new(false));
+    let (_hub, mut phone) = Phone::on_a_fake_hub_paired_twice(cx, world, preferences, reachable.clone());
+    phone.tap("hubs");
+    phone.choose(&den().hub_name);
+    phone.wait("the other hub", |phone| phone.is_connected());
+    reachable.store(true, Ordering::Relaxed);
+    phone.wait("the first hub, in the background", |phone| phone.is_connected_to(&paired().hub_key));
+    assert_eq!(phone.chat_title(), None, "the one shown stays as it was");
+
+    phone.tap("hubs");
+    phone.choose(&paired().hub_name);
+
+    assert_eq!(phone.chat_title().as_deref(), Some(workspace.label()));
 }
