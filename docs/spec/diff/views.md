@@ -1,6 +1,6 @@
 # How a diff shows
 
-A switch at the right end of the file bar chooses how a diff shows.
+A switch at the right end of the file bar chooses how a diff shows. How its lines are tinted, selected, scrolled side by side and found in is in `diff/lines.md`.
 
 - **The switch shows the diff in one column, side by side, or as the whole file.** Side by side, each removed line is beside the line that took its place. The whole file shows every line, with its changes where they are. The choice holds in every workspace until the app quits.
 
@@ -12,9 +12,8 @@ A switch at the right end of the file bar chooses how a diff shows.
 
   ![A file's diff as the whole file](../screens/diff-whole-file.png)
 
-- **Switching views keeps what you've opened.** Leaving the whole file shows the folds as they were before. Moving between one column and side by side keeps open what was open.
-- **Long lines scroll sideways, while the line numbers stay where they are.** So you can read a long line to its end and still see which line it is. The comments stay where they are too.
-- **Lines added and removed are tinted green and red, and the words that changed in them more strongly.** So a small edit to a long line stands out. A word that only moved to another line, as when a paragraph is wrapped again, isn't marked.
+- **Switching views keeps what you've opened.** Leaving the whole file shows the folds as they were before. Moving between one column and side by side keeps open what was open, the line at the top of the view, and the find bar with what it's looking for.
+- **In one column, long lines scroll sideways, while the line numbers and the comments stay where they are.** So you can read a long line to its end and still see which line it is. Side by side, the two sides scroll as one, as `diff/lines.md` says.
 - **A changed Markdown file's diff can show rendered, a fourth choice on the switch, so a doc reads as it will where it's published.** Each paragraph, heading, list or table shows where it is in the file. One the change kept shows once, as it is. One it removed is struck through on red, and one it added is on green, so one it changed shows as it was, then as it is.
 
   **A changed spec's diff rendered: an item it changed, as it was and as it is, and a table with a row it changed and one it added.**

@@ -2,7 +2,7 @@
 
 A comment is a note on one line of a diff, for the agent to read. You can ask the agent to address the diff's comments, or add one to the chat yourself.
 
-- **To comment on a line, hover it and click its add button.** The add button is a + that shows over the line's number while the pointer is on the line. The comment's box opens below the line, which stays marked, with its add button showing, while you write. Enter saves the comment. A comment on a line the change didn't touch, which is in both the old file and the new one, goes on the new one, since that's what the agent reads.
+- **To comment on a line, hover it and click its add button.** The add button is a + at the end of the line's numbers, just before its code, and shows while the pointer is on the line. Side by side, each side's lines have one. The comment's box opens below the line, which stays marked, with its add button showing, while you write. Enter saves the comment. A comment on a line the change didn't touch, which is in both the old file and the new one, goes on the new one, since that's what the agent reads.
 
   **Writing a comment on a changed line, with one already left below it.**
 

@@ -79,8 +79,8 @@ fn marked(side: &Side, numbers: Range<u32>) -> Vec<Vec<String>> {
 }
 
 #[spec_link::spec(
-    "diff/views.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-in-them-more-strongly"
+    "diff/lines.md",
+    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly"
 )]
 #[test]
 fn the_words_that_changed_are_marked_in_each_run_of_lines_that_took_another_s_place() {
@@ -94,8 +94,8 @@ fn the_words_that_changed_are_marked_in_each_run_of_lines_that_took_another_s_pl
 }
 
 #[spec_link::spec(
-    "diff/views.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-in-them-more-strongly"
+    "diff/lines.md",
+    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly"
 )]
 #[test]
 fn marks_are_where_each_hunk_s_lines_are_drawn() {

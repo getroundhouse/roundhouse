@@ -172,7 +172,10 @@ fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
-#[spec("diff/views.md", "long-lines-scroll-sideways-while-the-line-numbers-stay-where-they-are")]
+#[spec(
+    "diff/views.md",
+    "in-one-column-long-lines-scroll-sideways-while-the-line-numbers-and-the-comments-stay-where-they-are"
+)]
 fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     // Far wider than the diff, by more than the most it's scrolled. A longer line would only cost time to lay out.
     let long = "long ".repeat(60);
@@ -205,7 +208,10 @@ fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("diff/views.md", "long-lines-scroll-sideways-while-the-line-numbers-stay-where-they-are")]
+#[spec(
+    "diff/views.md",
+    "in-one-column-long-lines-scroll-sideways-while-the-line-numbers-and-the-comments-stay-where-they-are"
+)]
 fn a_comment_stays_where_it_is_as_its_long_line_scrolls_sideways(cx: &mut TestAppContext) {
     let long = "long ".repeat(60);
     let patch = format!(

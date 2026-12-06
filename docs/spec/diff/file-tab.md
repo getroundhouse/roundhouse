@@ -10,7 +10,7 @@ The file tab is the workspace's one tab for a file. Clicking a file in Changes s
 
 - **The file tab covers the chat and its composer until you click a chat's tab, and stays open behind the chats until you close it.** `Cmd-W` closes the file tab while it shows, rather than the chat behind it. `Ctrl-Tab`, which steps through the tabs, reaches it after the last chat. A reply that comes in the chat it covers stays unread until that chat shows.
 - **The file bar along the top of the file tab names the file, with its folders before its name, and says what a renamed file was called.** After the name, a renamed file's bar says `from` and its old path. A button after the path copies it. The button shows only while the pointer is on the file bar.
-- **A file's changes show with three lines either side, and the lines between fold into a row that says how many there are.** The lines that fold are the unchanged ones between two changes, and those before the first change and after the last. Arrows on the row show 20 more lines at a time, or all of them when there are no more than 20. Each arrow says what it shows while the pointer is on it.
+- **A file's changes show with three lines either side, and the lines between fold into a row that says how many there are.** The lines that fold are the unchanged ones between two changes, and those before the first change and after the last. Arrows on the row show 20 more lines at a time, or all of them when there are no more than 20. Each arrow says what it shows while the pointer is on it. How the row is drawn is in `diff/lines.md`.
 
   **A file's diff in the file tab, with a comment on a changed line, and the lines far from the change folded.**
 

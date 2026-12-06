@@ -36,10 +36,6 @@ fn a_change_to_code_marks_only_the_part_that_changed() {
     assert_eq!((field, method), (vec![vec!["clear"]], vec![vec!["drain"]]));
 }
 
-#[spec_link::spec(
-    "diff/views.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-in-them-more-strongly"
-)]
 #[test]
 #[spec(
     "diff/lines.md",
@@ -69,10 +65,6 @@ fn what_s_kept_is_let_go_once_what_changed_around_it_outweighs_it() {
     assert_eq!(kept, (vec![vec!["aaaaaa", "b"]], vec![vec!["xxxxxx", "c"]]));
 }
 
-#[spec_link::spec(
-    "diff/views.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-in-them-more-strongly"
-)]
 #[test]
 #[spec(
     "diff/lines.md",
@@ -113,10 +105,6 @@ fn indentation_is_not_marked_on_lines_that_were_joined_or_wrapped_again() {
     assert_eq!(wrapped, none(2, 2));
 }
 
-#[spec_link::spec(
-    "diff/views.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-in-them-more-strongly"
-)]
 #[test]
 #[spec(
     "diff/lines.md",
@@ -138,8 +126,8 @@ fn a_word_with_wide_characters_is_marked_whole() {
 }
 
 #[spec_link::spec(
-    "diff/views.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-in-them-more-strongly"
+    "diff/lines.md",
+    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly"
 )]
 #[test]
 fn each_run_of_removed_lines_is_compared_with_the_added_lines_after_it() {
