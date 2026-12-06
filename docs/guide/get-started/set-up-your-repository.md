@@ -13,7 +13,7 @@ Setup runs in the background. A prompt you send meanwhile is recorded at once, a
 
 ## Add a setup script
 
-Commit a `.conductor/settings.toml` to the repository:
+Commit a `.roundhouse/settings.toml` to the repository:
 
 ```toml
 [scripts]
@@ -37,7 +37,7 @@ Both scripts get variables that say which workspace they're in, such as `CONDUCT
 setup = "echo \"PORT=$CONDUCTOR_PORT\" >> .env.local"
 ```
 
-[Repository settings](../reference/repository-settings.md) lists every variable. The names are Conductor's, as [Coming from Conductor](coming-from-conductor.md) says.
+[Repository settings](../reference/repository-settings.md) lists every variable. Most have Conductor's names, as [Coming from Conductor](coming-from-conductor.md) says.
 
 ## Choose which files are copied
 
@@ -58,4 +58,4 @@ A failed setup warns, and never blocks. The workspace is still made, the agent s
 
 ## Settings that aren't committed
 
-To override a repository's settings without committing anything, put a `.conductor/settings.local.toml` in the repository. For defaults across every repository, use `~/.conductor/settings.toml`. [Repository settings](../reference/repository-settings.md) says which wins.
+To override a repository's settings without committing anything, put a `.roundhouse/settings.local.toml` in the repository. For defaults across every repository, use `~/.conductor/settings.toml`. [Repository settings](../reference/repository-settings.md) says which wins.

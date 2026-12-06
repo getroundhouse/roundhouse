@@ -14,6 +14,7 @@ pub(crate) struct Given {
     pub workspaces_root: PathBuf,
     pub state_dir: PathBuf,
     pub clones_dir: PathBuf,
+    pub provider: Option<String>,
     pub claude_bin: Option<PathBuf>,
     pub codex_bin: Option<PathBuf>,
     pub antigravity_bin: Option<PathBuf>,
@@ -57,6 +58,7 @@ pub(super) fn config(given: Given, refused: Option<String>) -> anyhow::Result<wo
         credential_helper: worker::CredentialHelper::new(exe, ["git-credential", "--"]),
         // This process's own environment, as the provider started it.
         machine: process::Environment::NONE,
+        provider: given.provider.map(worker::setup::ProviderKind::new),
         refused,
         timers: given.config.worker_timers,
     })

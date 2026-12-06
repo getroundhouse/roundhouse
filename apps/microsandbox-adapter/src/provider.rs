@@ -143,7 +143,7 @@ impl Microsandbox {
 #[async_trait]
 impl Provider for Microsandbox {
     fn name(&self) -> &'static str {
-        "microsandbox"
+        guest::PROVIDER
     }
 
     fn capabilities(&self) -> Capabilities {

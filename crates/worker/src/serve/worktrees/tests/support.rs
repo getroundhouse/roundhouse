@@ -14,6 +14,7 @@ use crate::branch_watch::Whose;
 use crate::branch_watch::tests::PATIENCE;
 use crate::git::tests::{new_repo, prepare, run};
 use crate::serve::{Outgoing, Worker};
+use crate::setup::ProviderKind;
 use crate::{Config, CredentialHelper, Deleter};
 
 pub(super) fn watch() -> AbortHandle {
@@ -57,6 +58,7 @@ pub(super) fn config(dir: &Path) -> Config {
         // Never run here, since nothing these start asks git for a credential.
         credential_helper: CredentialHelper::new("/bin/false", ["--"]),
         machine: crate::testing::given(),
+        provider: None,
         refused: None,
         timers: crate::Timers::DEFAULT,
     }
@@ -72,12 +74,17 @@ pub(super) struct Served {
 }
 
 pub(super) async fn served() -> Served {
+    served_on(None).await
+}
+
+/// As [`served`], by a worker told which kind of provider it's on.
+pub(super) async fn served_on(provider: Option<ProviderKind>) -> Served {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     std::fs::write(repo.join(".gitignore"), "ignored/\n.env\n").unwrap();
     run(&repo, &["commit", "-qam", "ignore .env"]);
     std::fs::write(repo.join(".env"), "SECRET=1\n").unwrap();
-    let worker = Worker::new(config(dir.path()));
+    let worker = Worker::new(Config { provider, ..config(dir.path()) });
     let own = prepare(&dir.path().join("ws"), &repo, "alder", None).await.unwrap().path;
     Served { worker, source: RepoSource::Checkout { path: repo.to_str().unwrap().to_string() }, own, dir }
 }

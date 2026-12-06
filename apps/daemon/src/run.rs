@@ -87,6 +87,10 @@ enum Role {
         /// provider runs on this machine shares.
         #[arg(long)]
         clones_dir: PathBuf,
+        /// The kind of provider that started the worker, such as `microsandbox`. It picks which of a repository's
+        /// settings apply, and every process the worker starts is told it in `ROUNDHOUSE_PROVIDER`.
+        #[arg(long)]
+        provider: Option<String>,
     },
 }
 
@@ -222,12 +226,13 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
         }
         Role::PrintEnvironment => Ok(process::print_environment(std::env::vars_os(), &mut std::io::stdout().lock())?),
         Role::Delete { paths } => delete(&paths),
-        Role::Worker { reach, log: _, detach, workspaces_root, state_dir, clones_dir } => worker_role::run(
+        Role::Worker { reach, log: _, detach, workspaces_root, state_dir, clones_dir, provider } => worker_role::run(
             reach.transport(detach),
             worker_role::Given {
                 workspaces_root,
                 state_dir,
                 clones_dir,
+                provider,
                 claude_bin,
                 codex_bin,
                 antigravity_bin,
