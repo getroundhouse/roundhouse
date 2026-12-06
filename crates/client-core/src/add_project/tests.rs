@@ -38,6 +38,8 @@ fn read_and_picked() -> AddProject {
     adding
 }
 
+#[spec_link::spec("sidebar/add-project.md", "the-list-says-why-it-has-no-repositories-to-show")]
+#[spec_link::spec("sidebar/add-project.md", "with-no-github-account-connected-the-list-says-so-with-open-settings")]
 #[test]
 fn it_asks_for_every_repository_as_it_opens_and_for_nothing_with_no_account_to_list_as() {
     let (with, ask) = AddProject::open(true);
@@ -49,6 +51,10 @@ fn it_asks_for_every_repository_as_it_opens_and_for_nothing_with_no_account_to_l
     assert_eq!(none, None);
 }
 
+#[spec_link::spec(
+    "sidebar/add-project.md",
+    "typing-in-the-search-narrows-the-list-to-the-repositories-with-what-s-typed-in-their-owner-or-name"
+)]
 #[test]
 fn a_search_is_asked_once_typing_pauses_and_a_reply_to_one_typed_over_is_dropped() {
     let (mut adding, first) = AddProject::open(true);
@@ -70,6 +76,7 @@ fn a_search_is_asked_once_typing_pauses_and_a_reply_to_one_typed_over_is_dropped
     assert_eq!(adding.search_typed("not"), None, "the same search isn't asked again");
 }
 
+#[spec_link::spec("sidebar/add-project.md", "a-long-list-is-read-a-page-at-a-time")]
 #[test]
 fn the_list_pages_once_at_a_time_as_its_end_is_reached_until_the_hub_has_no_more() {
     let (mut adding, first) = AddProject::open(true);
@@ -86,6 +93,7 @@ fn the_list_pages_once_at_a_time_as_its_end_is_reached_until_the_hub_has_no_more
     assert_eq!(adding.more(), None, "the hub has no more");
 }
 
+#[spec_link::spec("sidebar/add-project.md", "the-list-says-why-it-has-no-repositories-to-show")]
 #[test]
 fn a_page_that_fails_keeps_what_was_read_and_says_why_and_one_that_fails_first_is_tried_again() {
     let (mut adding, first) = AddProject::open(true);
@@ -105,6 +113,7 @@ fn a_page_that_fails_keeps_what_was_read_and_says_why_and_one_that_fails_first_i
     assert_eq!(adding.try_again(), None, "only a list that failed is tried again");
 }
 
+#[spec_link::spec("sidebar/add-project.md", "add-or-return-adds-the-repository-picked-or-the-address-typed")]
 #[test]
 fn what_was_picked_is_added_by_its_id_and_an_address_typed_is_added_in_its_place() {
     let mut picked = read_and_picked();
@@ -122,6 +131,7 @@ fn what_was_picked_is_added_by_its_id_and_an_address_typed_is_added_in_its_place
     assert_eq!(picked.add(), None);
 }
 
+#[spec_link::spec("sidebar/add-project.md", "add-or-return-adds-the-repository-picked-or-the-address-typed")]
 #[test]
 fn picking_empties_the_address_and_a_new_search_keeps_the_pick_only_while_it_lists_it() {
     let mut adding = read_and_picked();
@@ -138,6 +148,7 @@ fn picking_empties_the_address_and_a_new_search_keeps_the_pick_only_while_it_lis
     assert!(!adding.can_add(), "neither an address nor a pick");
 }
 
+#[spec_link::spec("sidebar/add-project.md", "when-adding-fails-the-dialog-says-why-under-the-address-and-stays-open")]
 #[test]
 fn an_address_that_cant_be_one_and_a_refusal_each_say_why_and_a_project_already_there_is_returned() {
     let mut credential = read_and_picked();
@@ -160,6 +171,7 @@ fn an_address_that_cant_be_one_and_a_refusal_each_say_why_and_a_project_already_
     assert_eq!(shown, Some(project));
 }
 
+#[spec_link::spec("sidebar/add-project.md", "each-repository-s-row-names-it-and-the-accounts-that-can-see-it")]
 #[test]
 fn the_accounts_that_see_a_repository_are_named_as_github_calls_them_or_by_number_until_its_known() {
     let account = |id: &str, number: u64| GithubAccount { user: github_user(number), ..github_account(id) };
@@ -181,6 +193,7 @@ fn the_accounts_that_see_a_repository_are_named_as_github_calls_them_or_by_numbe
     assert!(!accounts_connected(&HubRecords::default().snapshot()));
 }
 
+#[spec_link::spec("sidebar/add-project.md", "a-long-list-is-read-a-page-at-a-time")]
 #[test]
 fn a_next_page_is_asked_only_of_the_search_the_list_shows_and_what_it_failed_with_goes_with_that_list() {
     let (mut adding, first) = AddProject::open(true);
@@ -204,6 +217,7 @@ fn a_next_page_is_asked_only_of_the_search_the_list_shows_and_what_it_failed_wit
     assert_eq!(ids(&adding), ["R_c"]);
 }
 
+#[spec_link::spec("sidebar/add-project.md", "down-and-up-in-the-search-move-the-pick-through-the-list-a-row-at-a-time")]
 #[test]
 fn the_pick_moves_a_row_at_a_time_from_the_first_stays_in_the_list_and_reads_more_at_its_end() {
     let (mut adding, first) = AddProject::open(true);

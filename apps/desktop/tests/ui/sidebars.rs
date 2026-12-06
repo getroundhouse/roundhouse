@@ -78,6 +78,15 @@ pub(crate) fn show_an_error(ui: &mut Ui) {
 }
 
 /// The tests run under Reduce Motion, which skips the slide.
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "the-button-at-the-window-s-top-left-hides-the-sidebar-and-shows-it-again"
+)]
+#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-has-its-room")]
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "both-sidebars-slide-open-and-shut-each-moving-out-past-its-edge-of-the-window"
+)]
 #[gpui_kit::test]
 fn the_button_beside_the_windows_buttons_hides_the_sidebar_and_shows_it_again(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
@@ -119,6 +128,7 @@ fn the_button_beside_the_windows_buttons_hides_the_sidebar_and_shows_it_again(cx
 
 /// Each edge is dragged in the strip along the top too, where a press that nothing takes moves the window, which the
 /// test window panics at.
+#[spec_link::spec("sidebar/hiding-and-widening.md", "dragging-a-sidebar-s-inner-edge-makes-it-wider-or-narrower")]
 #[gpui_kit::test]
 fn a_sidebar_is_as_wide_as_its_edge_was_dragged_to_in_every_workspace_and_in_settings(cx: &mut TestAppContext) {
     let (_hub, mut ui, other) = with_two_workspaces(cx);
@@ -152,6 +162,10 @@ fn a_sidebar_is_as_wide_as_its_edge_was_dragged_to_in_every_workspace_and_in_set
     assert_eq!(ui.bounds("settings-back").right(), px(360. - 12.), "Settings has Back at its top right");
 }
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "both-sidebars-slide-open-and-shut-each-moving-out-past-its-edge-of-the-window"
+)]
 #[gpui_kit::test]
 fn a_sidebar_slides_shut_and_whats_beside_it_moves_with_it(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
@@ -183,6 +197,10 @@ fn a_sidebar_slides_shut_and_whats_beside_it_moves_with_it(cx: &mut TestAppConte
     assert_eq!(slide_on(&mut ui, 0.1), 0, "and nothing asks for another frame");
 }
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "both-sidebars-slide-open-and-shut-each-moving-out-past-its-edge-of-the-window"
+)]
 #[gpui_kit::test]
 fn a_sidebar_turned_back_partway_slides_from_where_it_had_got_to(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
@@ -202,6 +220,10 @@ fn a_sidebar_turned_back_partway_slides_from_where_it_had_got_to(cx: &mut TestAp
     assert!(!ui.has(LEFT_EDGE));
 }
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "both-sidebars-slide-open-and-shut-each-moving-out-past-its-edge-of-the-window"
+)]
 #[gpui_kit::test]
 fn a_workspace_shown_partway_through_a_slide_starts_its_header_where_the_sidebar_is(cx: &mut TestAppContext) {
     let (_hub, mut ui, other) = with_two_workspaces(cx);
@@ -219,6 +241,10 @@ fn a_workspace_shown_partway_through_a_slide_starts_its_header_where_the_sidebar
     assert_eq!(title, left + px(16.));
 }
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "in-a-window-too-narrow-for-both-sidebars-at-their-widths-the-sidebar-of-changes-gives-way-first-and-then-the-sidebar-on-the-left"
+)]
 #[gpui_kit::test]
 fn in_a_narrow_window_a_sidebar_leaves_its_room_where_its_not_drawn_and_as_it_slides_away(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
@@ -247,6 +273,7 @@ fn in_a_narrow_window_a_sidebar_leaves_its_room_where_its_not_drawn_and_as_it_sl
     assert_eq!(right_shown(&mut ui), RIGHT_USUALLY, "and the one on the right has its usual width once it's gone");
 }
 
+#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-has-its-room")]
 #[gpui_kit::test]
 fn under_an_error_the_header_starts_at_the_windows_edge_and_the_button_leaves_the_error_alone(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
@@ -266,4 +293,17 @@ fn under_an_error_the_header_starts_at_the_windows_edge_and_the_button_leaves_th
 
     assert!(ui.has(LEFT_EDGE), "the sidebar shows again");
     assert!(ui.view().error.is_some(), "and the error is still there");
+}
+
+#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-has-its-room")]
+#[gpui_kit::test]
+fn a_hidden_sidebar_stays_hidden_in_another_workspace(cx: &mut TestAppContext) {
+    let (_hub, mut ui, other) = with_two_workspaces(cx);
+
+    ui.click("toggle-sidebar");
+    let view = ui.view.clone();
+    ui.cx.update(|cx| view.update(cx, |view, cx| view.select(other.clone(), cx)));
+    ui.wait("the other workspace", |ui| ui.view().selected() == Some(&other) && ui.pane().is_some());
+
+    assert!(!ui.has(LEFT_EDGE) && !ui.has("add-project"), "still hidden");
 }

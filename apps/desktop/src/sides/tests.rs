@@ -13,6 +13,7 @@ fn sides(left: f32, right: f32) -> Sides {
     Sides { left: chosen(left), right: chosen(right), placed }
 }
 
+#[spec_link::spec("sidebar/hiding-and-widening.md", "a-sidebar-dragged-close-to-its-usual-width-takes-it-exactly")]
 #[test]
 fn a_sidebar_dragged_close_to_its_usual_width_takes_it() {
     assert_eq!(dragged(Side::Left, px(283.), WIDE), px(290.));
@@ -23,6 +24,7 @@ fn a_sidebar_dragged_close_to_its_usual_width_takes_it() {
     assert_eq!(dragged(Side::Left, px(299.), WIDE), px(299.));
 }
 
+#[spec_link::spec("sidebar/hiding-and-widening.md", "a-sidebar-dragged-close-to-its-usual-width-takes-it-exactly")]
 #[gpui_kit::test]
 fn a_sidebars_edge_taps_once_as_it_takes_its_usual_width(cx: &mut TestAppContext) {
     use Change::{Dragged, ToUsual, Unchanged};
@@ -34,6 +36,7 @@ fn a_sidebars_edge_taps_once_as_it_takes_its_usual_width(cx: &mut TestAppContext
     assert_eq!(changes, [Unchanged, Dragged, ToUsual, Unchanged, Unchanged, Unchanged, Dragged, ToUsual]);
 }
 
+#[spec_link::spec("sidebar/hiding-and-widening.md", "dragging-a-sidebar-s-inner-edge-makes-it-wider-or-narrower")]
 #[test]
 fn a_sidebar_drags_to_whole_pixels_within_its_limits() {
     assert_eq!(dragged(Side::Left, px(350.4), WIDE), px(350.));
@@ -43,6 +46,7 @@ fn a_sidebar_drags_to_whole_pixels_within_its_limits() {
     assert_eq!(dragged(Side::Right, px(1900.), WIDE), px(800.));
 }
 
+#[spec_link::spec("sidebar/hiding-and-widening.md", "dragging-a-sidebar-s-inner-edge-makes-it-wider-or-narrower")]
 #[test]
 fn dragging_a_sidebar_leaves_room_between_the_two() {
     assert_eq!(dragged(Side::Right, px(700.), px(1000.)), px(640.));
@@ -54,6 +58,10 @@ fn dragging_a_sidebar_leaves_room_between_the_two() {
 
 const OPEN: (f32, f32) = (1., 1.);
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "in-a-window-too-narrow-for-both-sidebars-at-their-widths-the-sidebar-of-changes-gives-way-first-and-then-the-sidebar-on-the-left"
+)]
 #[test]
 fn sidebars_are_as_wide_as_chosen_while_the_window_has_room_between_them() {
     assert_eq!(sides(290., 432.).fitted(px(1320.), OPEN), (px(290.), px(432.)));
@@ -63,6 +71,10 @@ fn sidebars_are_as_wide_as_chosen_while_the_window_has_room_between_them() {
     assert_eq!(sides(480., 800.).fitted(px(1320.), (0., 1.)), (px(480.), px(800.)));
 }
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "in-a-window-too-narrow-for-both-sidebars-at-their-widths-the-sidebar-of-changes-gives-way-first-and-then-the-sidebar-on-the-left"
+)]
 #[test]
 fn in_a_window_too_narrow_for_both_the_right_sidebar_gives_way_first_and_then_the_left() {
     assert_eq!(sides(480., 800.).fitted(px(1320.), OPEN), (px(480.), px(480.)));
@@ -77,6 +89,10 @@ fn shown(sides: Sides, across: f32, open: (f32, f32)) -> (f32, f32) {
     (f32::from(left) * open.0, f32::from(right) * open.1)
 }
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "in-a-window-too-narrow-for-both-sidebars-at-their-widths-the-sidebar-of-changes-gives-way-first-and-then-the-sidebar-on-the-left"
+)]
 #[test]
 fn a_sidebar_sliding_in_a_narrow_window_moves_nothing_by_more_than_it_moves_itself() {
     let steps: Vec<f32> = (0..=100_u8).map(|step| f32::from(step) / 100.).collect();
@@ -106,6 +122,10 @@ fn a_sidebar_that_isnt_showing_takes_none_of_the_window() {
 }
 
 /// Settings stands in for the sidebar on the left at its width, whether or not it's hidden.
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "in-a-window-too-narrow-for-both-sidebars-at-their-widths-the-sidebar-of-changes-gives-way-first-and-then-the-sidebar-on-the-left"
+)]
 #[test]
 fn a_hidden_sidebar_is_as_wide_as_the_window_leaves_it() {
     assert_eq!(sides(480., 432.).fitted(px(700.), (0., 0.)).0, px(340.), "700 less 360 between");
@@ -125,6 +145,7 @@ fn dragged_beside(cx: &mut TestAppContext, sides: Sides, side: Side, width: f32,
     })
 }
 
+#[spec_link::spec("sidebar/hiding-and-widening.md", "dragging-a-sidebar-s-inner-edge-makes-it-wider-or-narrower")]
 #[gpui_kit::test]
 fn the_left_sidebar_drags_as_wide_as_leaves_the_right_its_narrowest(cx: &mut TestAppContext) {
     let both = sides(290., 432.);
@@ -145,6 +166,10 @@ fn the_left_sidebar_drags_as_wide_as_leaves_the_right_its_narrowest(cx: &mut Tes
     assert_eq!(right, px(800.), "the right too, wider than fits beside the left");
 }
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "in-a-window-too-narrow-for-both-sidebars-at-their-widths-the-sidebar-of-changes-gives-way-first-and-then-the-sidebar-on-the-left"
+)]
 #[gpui_kit::test]
 fn an_edge_dragged_in_and_back_out_gets_back_the_width_it_had(cx: &mut TestAppContext) {
     let mut both = sides(290., 432.);
@@ -175,6 +200,11 @@ fn the_header_ends_before_as_much_of_windows_buttons_as_the_sidebar_of_changes_l
     assert_eq!(ends, [138., 88., 1., 0., 0.]);
 }
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "the-button-at-the-window-s-top-left-hides-the-sidebar-and-shows-it-again"
+)]
+#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-has-its-room")]
 #[test]
 fn with_the_sidebar_hidden_the_header_starts_after_the_button_that_shows_it() {
     let hidden = on_windows((0., 300.), false).of(AtTheTop::Header);
@@ -184,10 +214,13 @@ fn with_the_sidebar_hidden_the_header_starts_after_the_button_that_shows_it() {
 
     let on_a_mac = Clearance::new(WindowButtons::InTheCorner, MenusButton::Absent, (px(0.), px(300.)), false);
     assert_eq!(on_a_mac.of(AtTheTop::Header), insets(102., 0.), "after macOS's buttons, 6px, and the button");
+    let in_full_screen = Clearance::new(WindowButtons::Absent, MenusButton::Absent, (px(0.), px(300.)), false);
+    assert_eq!(in_full_screen.of(AtTheTop::Header), insets(36., 0.), "the button where macOS's buttons were");
     let on_linux = Clearance::new(WindowButtons::Absent, MenusButton::InTheCorner, (px(0.), px(300.)), false);
     assert_eq!(on_linux.of(AtTheTop::Header), insets(64., 0.), "as on Windows, with no window buttons there");
 }
 
+#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-has-its-room")]
 #[test]
 fn under_an_error_the_header_and_the_sidebars_top_are_below_the_buttons_and_the_error_clears_them() {
     let under = on_windows((0., 50.), true);

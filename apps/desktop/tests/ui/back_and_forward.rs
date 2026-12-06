@@ -7,7 +7,7 @@ use client_core::fake_hub::{NOW_MS, World};
 use gpui_kit::{Action, TestAppContext};
 use protocol::model::{WorkspaceId, WorkspaceStatus};
 
-use crate::support::{Ui, archive_elsewhere, open_on_the_world, sidebar_row, with_a_chat};
+use crate::support::{Ui, archive_elsewhere, home_row, open_on_the_world, sidebar_row, with_a_chat};
 
 /// Whether `action` is offered, which is whether anything where focus is takes it.
 fn offered(ui: &mut Ui<'_>, action: &dyn Action) -> bool {
@@ -25,6 +25,11 @@ fn show_home(ui: &mut Ui<'_>) {
     ui.wait("Home", |ui| ui.has("home-page"));
 }
 
+#[spec_link::spec(
+    "sidebar.md",
+    "cmd-and-cmd-go-back-and-forward-through-the-workspaces-the-window-has-shown-as-a-browser-s-back-and-forward-do"
+)]
+#[spec_link::spec("sidebar.md", "going-back-and-then-choosing-another-workspace-forgets-the-ones-back-came-back-from")]
 #[gpui_kit::test]
 fn back_and_forward_go_through_the_workspaces_shown_in_the_order_they_were(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -60,4 +65,33 @@ fn back_and_forward_go_through_the_workspaces_shown_in_the_order_they_were(cx: &
         ui.view().records().workspaces().iter().any(|w| w.id == second && w.status == WorkspaceStatus::Archived)
     });
     assert!(!offered(&mut ui, &desktop::GoBack), "past the second, archived, is the first, which shows");
+}
+
+#[spec_link::spec(
+    "sidebar.md",
+    "cmd-and-cmd-go-back-and-forward-through-the-workspaces-the-window-has-shown-as-a-browser-s-back-and-forward-do"
+)]
+#[spec_link::spec(
+    "sidebar.md",
+    "cmd-option-up-and-cmd-option-down-go-to-the-workspace-above-and-below-in-the-order-the-sidebar-shows"
+)]
+#[gpui_kit::test]
+fn choosing_a_workspace_from_homes_list_or_with_the_keys_is_a_step_back_comes_back_from(cx: &mut TestAppContext) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&mut world, &repo, name));
+    world.workspace_mut(&first).user_active_at_ms = Some(NOW_MS);
+    let (_fake, mut ui) = open_on_the_world(cx, world);
+    ui.wait("the first workspace", |ui| ui.view().selected() == Some(&first) && ui.pane().is_some());
+
+    show_home(&mut ui);
+    ui.click(home_row(&second));
+    ui.wait("the second, from Home", |ui| ui.view().selected() == Some(&second) && !ui.has("home-page"));
+    press_to(&mut ui, "secondary-[", &first);
+    press_to(&mut ui, "secondary-]", &second);
+    // First, then the newest, which is third, then second, as the sidebar shows them.
+    press_to(&mut ui, "alt-secondary-up", &third);
+
+    press_to(&mut ui, "secondary-[", &second);
+    press_to(&mut ui, "secondary-[", &first);
 }

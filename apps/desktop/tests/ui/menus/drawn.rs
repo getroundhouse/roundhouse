@@ -105,6 +105,10 @@ fn pressing_the_button_again_closes_the_menus(cx: &mut TestAppContext) {
     assert!(!open(&mut ui));
 }
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "the-button-at-the-window-s-top-left-hides-the-sidebar-and-shows-it-again"
+)]
 #[gpui_kit::test]
 fn the_button_stays_where_it_is(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});

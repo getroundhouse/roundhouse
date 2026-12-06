@@ -2,7 +2,8 @@
 
 use client_core::add_project::SEARCH_PAUSE;
 use client_core::fake_hub::{RepositoriesSaid, World};
-use gpui_kit::{ScrollDelta, TestAppContext, point, px};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::client::github_repositories::GithubRepositorySeen;
 use protocol::fixtures::{github_account, observed};
 use protocol::model::{GithubRepositoryName, Observation, Observed, Rev};
@@ -10,6 +11,7 @@ use protocol::model::{GithubRepositoryName, Observation, Observed, Rev};
 use crate::support::{FakeHub, Stack, Ui};
 
 /// Picking it again closes the dialog on the project already there.
+#[spec_link::spec("sidebar/add-project.md", "add-or-return-adds-the-repository-picked-or-the-address-typed")]
 #[gpui_kit::test]
 fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -42,6 +44,16 @@ fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(
     assert!(names.contains(&"elsewhere".to_owned()), "{names:?}");
 }
 
+#[spec_link::spec(
+    "sidebar/add-project.md",
+    "add-project-at-the-right-end-of-the-sidebar-s-heading-opens-the-same-dialog-on-every-hub"
+)]
+#[spec_link::spec(
+    "sidebar/add-project.md",
+    "typing-in-the-search-narrows-the-list-to-the-repositories-with-what-s-typed-in-their-owner-or-name"
+)]
+#[spec_link::spec("sidebar/add-project.md", "down-and-up-in-the-search-move-the-pick-through-the-list-a-row-at-a-time")]
+#[spec_link::spec("sidebar/add-project.md", "add-or-return-adds-the-repository-picked-or-the-address-typed")]
 #[gpui_kit::test]
 fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -52,7 +64,8 @@ fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppCon
     ui.click("add-project");
     ui.wait("the repositories ada can see", |ui| ui.has("github-repository-R_notes"));
 
-    ui.input("sig");
+    // Typed into the search as the dialog opened, in capitals, which the hub matches all the same.
+    ui.input("SIG");
     ui.cx.executor().advance_clock(SEARCH_PAUSE);
     ui.wait("what the search finds", |ui| !ui.has("github-repository-R_notes"));
     ui.press("down");
@@ -64,6 +77,7 @@ fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppCon
     assert_eq!(names, ["signals"]);
 }
 
+#[spec_link::spec("sidebar/add-project.md", "a-long-list-is-read-a-page-at-a-time")]
 #[gpui_kit::test]
 fn the_list_reads_the_next_page_as_its_end_is_scrolled_to(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -84,6 +98,8 @@ fn the_list_reads_the_next_page_as_its_end_is_scrolled_to(cx: &mut TestAppContex
     assert!(!ui.has("github-repositories-more"), "the hub has no more");
 }
 
+#[spec_link::spec("sidebar/add-project.md", "when-adding-fails-the-dialog-says-why-under-the-address-and-stays-open")]
+#[spec_link::spec("sidebar/add-project.md", "the-list-says-why-it-has-no-repositories-to-show")]
 #[gpui_kit::test]
 fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -105,8 +121,13 @@ fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
     assert!(ui.has_dialog());
     assert!(ui.view().records().repos().is_empty());
     assert!(ui.on("add-project-confirm"), "it can be tried again");
+    assert!(ui.bounds("add-project-failure").top() >= ui.bounds("add-project-address").bottom(), "under the address");
 }
 
+#[spec_link::spec(
+    "sidebar/add-project.md",
+    "typing-in-the-search-narrows-the-list-to-the-repositories-with-what-s-typed-in-their-owner-or-name"
+)]
 #[gpui_kit::test]
 fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
     let mut world = with_an_account();
@@ -123,21 +144,25 @@ fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
         ui.frame();
     }
     let while_typing = asked.count("github_repository_list");
+    let kept = ui.has("github-repository-R_notes");
     ui.cx.executor().advance_clock(SEARCH_PAUSE);
     ui.wait("what the search finds", |ui| !ui.has("github-repository-R_notes"));
 
     assert_eq!(while_typing, 1, "only the list as it opened");
+    assert!(kept, "the list keeps what it showed until the hub answers");
     assert_eq!(asked.count("github_repository_list"), 2);
     let last = asked.last("github_repository_list").unwrap();
     assert_eq!(last["search"], "sig");
     assert!(ui.has("github-repository-R_signals"));
 }
 
+#[spec_link::spec("sidebar/add-project.md", "each-repository-s-row-names-it-and-the-accounts-that-can-see-it")]
 #[gpui_kit::test]
 fn an_account_named_while_the_dialog_is_open_is_named_in_its_rows(cx: &mut TestAppContext) {
     let mut world = World::default();
     world.github_accounts.push(github_account("g1"));
-    world.github_says.repositories = RepositoriesSaid::Listed(vec![seen("R_ledger", "northwind/ledger")]);
+    let vault = GithubRepositorySeen { private: true, ..seen("R_vault", "northwind/vault") };
+    world.github_says.repositories = RepositoriesSaid::Listed(vec![seen("R_ledger", "northwind/ledger"), vault]);
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);
     ui.click("add-project");
@@ -153,8 +178,11 @@ fn an_account_named_while_the_dialog_is_open_is_named_in_its_rows(cx: &mut TestA
 
     ui.wait("the account's name", |ui| ui.texts_shown().contains("ada"));
     assert!(ui.has_dialog());
+    assert_eq!(ui.labelled("northwind/ledger, ada").len(), 1, "{}", ui.texts_shown());
+    assert_eq!(ui.labelled("northwind/vault, Private · ada").len(), 1, "{}", ui.texts_shown());
 }
 
+#[spec_link::spec("sidebar/add-project.md", "with-no-github-account-connected-the-list-says-so-with-open-settings")]
 #[gpui_kit::test]
 fn with_no_github_account_it_offers_to_connect_one(cx: &mut TestAppContext) {
     let world = World::default();
@@ -164,6 +192,10 @@ fn with_no_github_account_it_offers_to_connect_one(cx: &mut TestAppContext) {
 
     ui.click("add-project");
     ui.wait("why there's no list", |ui| ui.has("add-project-no-account"));
+    assert!(ui.off("add-project-confirm"), "nothing to add yet");
+    ui.click("add-project-address");
+    ui.input("https://gitlab.com/ada/elsewhere.git");
+    assert!(ui.on("add-project-confirm"), "an address can still be added");
     ui.click("add-project-connect");
     ui.wait("Settings", |ui| ui.has("settings-page-git"));
 
@@ -172,6 +204,9 @@ fn with_no_github_account_it_offers_to_connect_one(cx: &mut TestAppContext) {
 }
 
 /// Create, at the sidebar's top, is off until there's one to make a workspace in.
+#[spec_link::spec("sidebar/add-project.md", "on-this-mac-s-hub-choose-a-folder-adds-a-checkout-on-this-mac")]
+#[spec_link::spec("sidebar.md", "create-opens-the-new-workspace-dialog-for-the-selected-workspace-s-project")]
+#[spec_link::spec("sidebar.md", "add-project-is-at-the-right-end-of-the-heading-in-words")]
 #[gpui_kit::test]
 fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -204,4 +239,79 @@ fn seen(id: &str, repository: &'static str) -> GithubRepositorySeen {
         private: false,
         seen_by: vec!["g1".into()],
     }
+}
+
+#[spec_link::spec(
+    "sidebar/add-project.md",
+    "typing-in-the-search-narrows-the-list-to-the-repositories-with-what-s-typed-in-their-owner-or-name"
+)]
+#[gpui_kit::test]
+fn with_nothing_matching_the_search_the_list_says_so_naming_it(cx: &mut TestAppContext) {
+    let mut world = with_an_account();
+    world.github_says.repositories = RepositoriesSaid::Listed(vec![seen("R_notes", "ada/notes")]);
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.click("add-project");
+    ui.wait("every repository", |ui| ui.has("github-repository-R_notes"));
+
+    ui.input("timber");
+    ui.cx.executor().advance_clock(SEARCH_PAUSE);
+    ui.wait("nothing to list", |ui| ui.has("add-project-none"));
+
+    assert!(!ui.has("github-repository-R_notes"));
+}
+
+#[spec_link::spec("sidebar/add-project.md", "the-list-says-why-it-has-no-repositories-to-show")]
+#[gpui_kit::test]
+fn while_the_list_is_first_read_it_says_so(cx: &mut TestAppContext) {
+    let mut world = with_an_account();
+    world.github_says.repositories = RepositoriesSaid::Reading;
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+
+    ui.click("add-project");
+    ui.wait("the list being read", |ui| ui.has("add-project-reading"));
+
+    assert!(!ui.has("add-project-no-account") && !ui.has("add-project-unlisted"));
+}
+
+fn picked(ui: &mut Ui<'_>, at: usize) -> bool {
+    let id = gpui_kit::ElementId::Name(format!("github-repository-R_{at:02}").into());
+    ui.frame();
+    ui.cx.update_window(ui.handle, |_, window, _| window.try_find(id).and_then(|row| row.selected())).unwrap()
+        == Some(true)
+}
+
+#[spec_link::spec("sidebar/add-project.md", "down-and-up-in-the-search-move-the-pick-through-the-list-a-row-at-a-time")]
+#[gpui_kit::test]
+fn down_and_up_move_the_pick_a_row_at_a_time_and_the_list_keeps_it_in_sight(cx: &mut TestAppContext) {
+    let mut world = with_an_account();
+    let listed = (0..40).map(|at| seen(&format!("R_{at:02}"), "ada/notes")).collect();
+    world.github_says.repositories = RepositoriesSaid::Listed(listed);
+    let asked = world.asked.clone();
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.click("add-project");
+    ui.wait("the list", |ui| ui.has("github-repository-R_00"));
+    ui.press("up");
+    assert!(!picked(&mut ui, 0), "Up with nothing picked picks nothing");
+
+    for _ in 0..30 {
+        ui.press("down");
+    }
+    let at_29 = (picked(&mut ui, 29), ui.visible("github-repository-R_29"));
+    ui.press("up");
+    let at_28 = picked(&mut ui, 28);
+    for _ in 0..30 {
+        ui.press("up");
+    }
+    let at_first = picked(&mut ui, 0);
+    ui.input("x");
+    ui.cx.executor().advance_clock(SEARCH_PAUSE);
+    ui.wait("the search", |_| asked.count("github_repository_list") == 2);
+
+    assert_eq!(at_29, (true, true), "the thirtieth row, scrolled into sight");
+    assert!(at_28, "and back a row");
+    assert!(at_first, "the pick stops at the first row");
+    assert_eq!(asked.last("github_repository_list").unwrap()["search"], "x", "typing still goes into the search");
 }

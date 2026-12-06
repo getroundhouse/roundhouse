@@ -91,6 +91,7 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
     assert_eq!(ui.composer_text(), "say:still here");
 }
 
+#[spec_link::spec("sidebar.md", "add-project-is-at-the-right-end-of-the-heading-in-words")]
 #[gpui_kit::test]
 fn a_pane_shown_while_the_hub_is_gone_catches_up_once_it_is_back(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
