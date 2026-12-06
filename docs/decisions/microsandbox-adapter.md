@@ -17,6 +17,7 @@ How a sandbox gets what a workspace needs, until #2198 settles it for every prov
 - **A stock image,** `ubuntu:24.04`, set up once it has booted by a script the adapter carries, within ten minutes. It installs `git` and `curl`, makes the user the worker runs as, who can `sudo` without a password, and installs the agents' command lines. Neither the image nor the script can be changed with a flag, since the script, the user and the paths the adapter runs the worker at all assume them. *Unconfirmed.*
 - **The worker** is the one the hub gives at `start`, as the provider protocol has it, written into the sandbox and kept while its checksum matches.
 - **No credentials** go into a sandbox, since the hub hands them to the worker at each launch.
+- **A base image** is a snapshot of a stopped sandbox's disk, named as the sandbox was, which is then removed. *Unconfirmed.*
 
 ## Chosen over
 
