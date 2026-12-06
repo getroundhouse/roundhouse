@@ -105,6 +105,10 @@ fn a_newer_release_in_a_signed_feed_downloads_and_passes_its_checks() {
     assert_eq!(std::fs::read(installed.PackagesDir.join(package_name("0.1.6"))).unwrap(), new);
 }
 
+#[spec_link::spec(
+    "updates/build-line.md",
+    "a-problem-updating-shows-in-place-of-the-version-until-a-later-check-works"
+)]
 #[test]
 fn a_feed_signed_with_another_key_is_refused_and_nothing_is_downloaded() {
     let (_dir, installed) = installed();
@@ -128,6 +132,10 @@ fn a_feed_of_older_releases_offers_nothing() {
     assert!(downloaded(&installed).is_empty());
 }
 
+#[spec_link::spec(
+    "updates/build-line.md",
+    "a-problem-updating-shows-in-place-of-the-version-until-a-later-check-works"
+)]
 #[test]
 fn a_package_changed_from_the_one_the_feed_names_is_refused() {
     let (_dir, installed) = installed();
@@ -166,6 +174,7 @@ pub(super) fn feeds_read(server: &Server) -> usize {
     server.asked().iter().filter(|path| *path == "releases.macos-arm64.json").count()
 }
 
+#[spec_link::spec("updates/build-line.md", "check-for-updates-checks-for-a-newer-version-at-once")]
 #[test]
 fn asking_looks_again_without_waiting_for_the_hour() {
     let (_dir, installed) = installed();

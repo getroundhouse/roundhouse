@@ -74,9 +74,7 @@ impl Said {
             h_flex().gap(look::Space::Small).text_color(colors.text_muted).child(text).child(copy)
         });
         let version = self.version.clone().map(|version| {
-            let moving = self.moving_to.clone().map(|to| {
-                div().text_color(colors.text_faint).child(format!("Moves to {to} once nothing in it is at work"))
-            });
+            let moving = self.moving_to.as_deref().map(|to| div().text_color(colors.text_faint).child(moves_to(to)));
             let said = match &self.moving_to {
                 Some(to) => format!("Version {version}, moves to {to} once nothing in it is at work"),
                 None => format!("Version {version}"),
@@ -111,6 +109,11 @@ fn row(label: &'static str, said: String, value: Div, cx: &App) -> Stateful<Div>
         .child(value.flex_1().min_w_0())
 }
 
+/// Under the version a workspace is still on, the hub's, which it moves to.
+fn moves_to(to: &str) -> String {
+    format!("Moves to {to} once nothing in it is at work")
+}
+
 #[cfg(test)]
 mod tests {
     use client_core::records::HubRecords;
@@ -140,6 +143,10 @@ mod tests {
     }
 
     /// The hub names a worker's build only when it isn't the hub's build.
+    #[spec_link::spec(
+        "updates/new-version.md",
+        "a-workspace-s-card-says-when-the-workspace-is-still-on-the-version-before"
+    )]
     #[test]
     fn a_workspace_whose_worker_isn_t_known_says_no_version() {
         let said = said_of(&aspen(), None, "1.0.0");
@@ -151,11 +158,16 @@ mod tests {
         assert_eq!(said.path.as_deref(), Some("/workspaces/aspen"));
     }
 
+    #[spec_link::spec(
+        "updates/new-version.md",
+        "a-workspace-s-card-says-when-the-workspace-is-still-on-the-version-before"
+    )]
     #[test]
     fn a_workspace_still_on_another_build_says_which_and_what_it_moves_to() {
         let said = said_of(&aspen(), Some(OtherBuild { said: Some("0.9.0".into()) }), "1.0.0");
 
         assert_eq!((said.version.as_deref(), said.moving_to.as_deref()), (Some("0.9.0"), Some("1.0.0")));
+        assert_eq!(moves_to("1.0.0"), "Moves to 1.0.0 once nothing in it is at work");
     }
 
     #[test]

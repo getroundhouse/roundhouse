@@ -52,6 +52,11 @@ impl Details {
         Some(Self { from: from.clone(), to: to.clone(), what_happens })
     }
 
+    /// The version the update is from, then the one it's to.
+    fn heading(&self) -> String {
+        format!("{} → {}", self.from, self.to)
+    }
+
     pub(super) fn mark(shown: &Entity<Shown>, cx: &App) -> AnyElement {
         let icon = Icon::new(IconName::Info).sized(look::IconSize::Regular).text_color(look::colors(cx).text_muted);
         let shown = shown.clone();
@@ -82,7 +87,7 @@ impl Details {
             div().typeset(look::Type::Detail).text_color(colors.text_muted).child(self.what_happens.clone());
         let details = look::card(look::CardKind::Over, look::CardWidth::Fills)
             .region(Region::UpdateDetails)
-            .heading(look::card_heading(format!("{} → {}", self.from, self.to)))
+            .heading(look::card_heading(self.heading()))
             .under_heading(what_happens);
         // The card's edge is drawn outside its measured width, so the details reach past it by an edge on each side.
         let details = div().w(shown.card_width + look::EDGE * 2.).child(details);
@@ -148,13 +153,26 @@ mod tests {
         Details::of(line).map(|details| (details.from, details.to))
     }
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+    )]
     #[test]
     fn a_downloaded_update_goes_from_this_build_to_the_one_downloaded() {
         let line = updating(Updating::Ready { next: "1.0.1".to_string() });
 
         assert_eq!(versions(&line), Some(("1.0.0".to_string(), "1.0.1".to_string())));
+        assert_eq!(
+            Details::of(&line).map(|details| details.heading()).as_deref(),
+            Some("1.0.0 → 1.0.1"),
+            "its heading"
+        );
     }
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+    )]
     #[test]
     fn finishing_goes_from_the_hubs_build_to_the_apps() {
         for working in [0, 2] {
@@ -164,6 +182,10 @@ mod tests {
         }
     }
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+    )]
     #[test]
     fn a_hub_with_nothing_to_finish_says_what_else_it_waits_on() {
         let what_happens = what_happens(Agents::default());
@@ -172,6 +194,10 @@ mod tests {
     }
 
     /// Only the agents that work get done by themselves, so "once they're done" alone would be wrong for the rest.
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+    )]
     #[test]
     fn agents_waiting_on_you_are_said_to_be() {
         for (working, waiting_on_you) in [(0, 1), (2, 1)] {
@@ -187,6 +213,10 @@ mod tests {
         BuildLine { app: "1.0.0".to_string(), other_hub: None, update: Some(update) }
     }
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+    )]
     #[test]
     fn open_terminals_are_said_to_hold_it_up() {
         let line = |agents, terminals| updating(Updating::Finishing { hub: "0.9.0".to_string(), agents, terminals });

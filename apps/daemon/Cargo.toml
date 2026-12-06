@@ -37,6 +37,7 @@ process = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
 local-hub = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
+spec-link.workspace = true
 worker = { workspace = true, features = ["testing"] }
 flume.workspace = true
 libc.workspace = true

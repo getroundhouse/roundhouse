@@ -66,6 +66,10 @@ async fn a_prompt_recorded_as_the_worker_is_replaced_isnt_interrupted_by_its_age
     assert_eq!(live.status(), SessionStatus::Running);
 }
 
+#[spec_link::spec(
+    "updates/new-version.md",
+    "each-workspace-moves-to-the-new-version-by-itself-once-nothing-in-it-is-at-work"
+)]
 #[tokio::test]
 async fn a_worker_whose_workspace_has_a_session_at_work_isnt_replaced() {
     let dir = tempfile::tempdir().unwrap();
@@ -79,6 +83,10 @@ async fn a_worker_whose_workspace_has_a_session_at_work_isnt_replaced() {
     assert!(hub.existing_worker(&w()).is_some());
 }
 
+#[spec_link::spec(
+    "updates/new-version.md",
+    "each-workspace-moves-to-the-new-version-by-itself-once-nothing-in-it-is-at-work"
+)]
 #[tokio::test]
 async fn a_worker_with_a_terminal_open_isnt_replaced() {
     let dir = tempfile::tempdir().unwrap();
@@ -110,6 +118,11 @@ async fn a_worker_with_a_call_under_way_isnt_replaced() {
 
 /// Checks halfway between looks: idle, at work, idle, then replaced at the fourth. A setup script is what's at work,
 /// since recording anything would let paused time run on.
+#[spec_link::spec(
+    "updates/new-version.md",
+    "each-workspace-moves-to-the-new-version-by-itself-once-nothing-in-it-is-at-work",
+    unconfirmed
+)]
 #[tokio::test(start_paused = true)]
 #[expect(
     clippy::disallowed_methods,

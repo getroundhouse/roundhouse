@@ -55,11 +55,6 @@ pub fn start(data_dir: &Path, cx: &mut App) {
     {
         return show(problem, cx);
     }
-    cx.on_app_quit(|cx| {
-        install(cx);
-        async {}
-    })
-    .detach();
     keep_up_to_date(manager, keeping, OutOfReach::in_dir(data_dir), cx);
 }
 
@@ -106,6 +101,12 @@ fn look_again(kept: Kept, cx: &mut App) {
 }
 
 pub(super) fn keep_up_to_date(manager: UpdateManager, keeping: ToKeep, out_of_reach: OutOfReach, cx: &mut App) {
+    // Quitting installs what has downloaded, without opening the app again.
+    cx.on_app_quit(|cx| {
+        install(cx);
+        async {}
+    })
+    .detach();
     // Asking again before a look starts adds nothing, so one is enough.
     let (look_now, asked) = flume::bounded(1);
     cx.set_global(Shown::default());

@@ -52,6 +52,10 @@ fn answering(approval: &protocol::model::ApprovalId, so_far: AnswerSoFar) -> Dec
 /// Two options and a row to type another answer.
 const A_QUESTION: &str = "ask:Which day?=Monday/Tuesday";
 
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+)]
 #[gpui_kit::test]
 fn a_comment_being_written_is_there_when_the_app_opens_again_until_its_saved(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -73,6 +77,10 @@ fn a_comment_being_written_is_there_when_the_app_opens_again_until_its_saved(cx:
     ui.wait("saving it to clear what's kept", |_| kept_comment(&stack, &workspace).is_none());
 }
 
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+)]
 #[gpui_kit::test]
 fn whats_typed_in_answer_is_there_when_the_app_opens_again_until_its_sent(cx: &mut TestAppContext) {
     let stack = Stack::new();

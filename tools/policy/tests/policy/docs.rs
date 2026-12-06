@@ -31,7 +31,7 @@ const OVER: &[(&str, usize)] = &[
     ("docs/spec/proposals.md", 3_334),
     ("docs/spec/settings.md", 17_300),
     ("docs/spec/sidebar.md", 4_735),
-    ("docs/spec/updates.md", 5_194),
+    ("docs/spec/updates.md", 3_005),
     ("docs/spec/workspaces.md", 9_313),
     ("docs/standards/components.md", 4_500),
     ("docs/standards/gpui.md", 3_000),

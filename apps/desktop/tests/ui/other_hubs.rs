@@ -9,6 +9,7 @@ use gpui_kit::TestAppContext;
 
 use crate::support::{Stack, StandInHub, Ui, install_a_service, open_on_the_world};
 
+#[spec_link::spec("updates.md", "an-older-hub-keeps-working-with-a-newer-app")]
 #[gpui_kit::test]
 fn a_hub_across_a_real_break_is_explained_and_can_be_restarted(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -41,6 +42,15 @@ fn an_older_hub_with_nothing_running_is_replaced_when_the_app_connects(cx: &mut 
 }
 
 /// A restart stops none of its agents, so the app doesn't wait for them.
+#[spec_link::spec("updates.md", "updating-never-stops-running-agents-unless-you-choose-to")]
+#[spec_link::spec(
+    "updates/new-version.md",
+    "once-the-app-is-on-a-new-version-it-restarts-its-hub-on-that-version-at-once-and-no-agent-stops"
+)]
+#[spec_link::spec(
+    "updates/update-card.md",
+    "once-the-app-has-updated-the-card-says-finishing-update-only-while-its-hub-waits-to-restart"
+)]
 #[gpui_kit::test]
 fn an_older_hub_that_keeps_its_workers_is_restarted_at_once_with_agents_running(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -52,8 +62,17 @@ fn an_older_hub_that_keeps_its_workers_is_restarted_at_once_with_agents_running(
 
     wait_for_the_apps_own_hub(&mut ui, &mut older);
     assert!(older.restarted(), "asked to restart, rather than to stop");
+    assert!(!ui.has("update-card"), "restarted before the app connected, so there was no card to show");
 }
 
+#[spec_link::spec(
+    "updates/update-card.md",
+    "once-the-app-has-updated-the-card-says-finishing-update-only-while-its-hub-waits-to-restart"
+)]
+#[spec_link::spec(
+    "updates/new-version.md",
+    "once-the-app-is-on-a-new-version-it-restarts-its-hub-on-that-version-at-once-and-no-agent-stops"
+)]
 #[gpui_kit::test]
 fn an_older_hub_that_keeps_its_workers_restarts_once_its_setup_script_is_done(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -88,6 +107,10 @@ fn an_older_hub_that_goes_as_the_app_joins_it_leaves_the_app_on_its_own_hub(cx: 
 }
 
 /// It finishes even with the window in front, since waiting for someone to leave had the update look stuck.
+#[spec_link::spec(
+    "updates/update-card.md",
+    "a-hub-from-a-release-whose-agents-stop-when-it-restarts-waits-for-them-to-finish"
+)]
 #[gpui_kit::test]
 fn an_older_hub_with_an_agent_running_is_kept_and_the_update_finishes_once_it_is_done(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -106,6 +129,10 @@ fn an_older_hub_with_an_agent_running_is_kept_and_the_update_finishes_once_it_is
 }
 
 /// The records don't show a request ending, such as one creating a workspace, so the app looks every so often.
+#[spec_link::spec(
+    "updates/update-card.md",
+    "a-hub-from-a-release-whose-agents-stop-when-it-restarts-waits-for-them-to-finish"
+)]
 #[gpui_kit::test]
 fn an_update_finishes_by_itself_once_nothing_else_is_under_way_on_the_older_hub(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -143,6 +170,10 @@ fn an_update_finishes_on_the_look_after_one_that_was_under_way_as_the_hub_went_i
 }
 
 /// A prompt sent between the app seeing the hub idle and stopping it starts an agent, which mustn't be stopped.
+#[spec_link::spec(
+    "updates/update-card.md",
+    "a-hub-from-a-release-whose-agents-stop-when-it-restarts-waits-for-them-to-finish"
+)]
 #[gpui_kit::test]
 fn an_older_hub_that_is_busy_once_asked_to_stop_is_kept(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -172,6 +203,10 @@ pub(crate) fn wait_for_the_apps_own_hub(ui: &mut Ui<'_>, older: &mut StandInHub)
     ui.wait("the app's own hub", |ui| on_its_own_build(&ui.build_line()));
 }
 
+#[spec_link::spec(
+    "updates/build-line.md",
+    "a-hub-on-another-version-that-the-app-leaves-alone-is-named-beside-the-app-s-version"
+)]
 #[gpui_kit::test]
 fn an_older_hub_started_by_hand_is_not_offered_to_finish(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -182,6 +217,7 @@ fn an_older_hub_started_by_hand_is_not_offered_to_finish(cx: &mut TestAppContext
     ui.wait("the build line to name the older hub", |ui| ui.build_line().other_hub.is_some());
     assert!(!ui.has("finish-update"));
 }
+#[spec_link::spec("updates.md", "the-app-manages-one-hub-this-mac-s-and-leaves-every-other-to-whoever-runs-it")]
 #[gpui_kit::test]
 fn a_hub_started_by_hand_is_explained_and_left_alone(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -218,6 +254,7 @@ fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
     assert!(other.0.try_wait().unwrap().is_none(), "the hub was stopped");
 }
 
+#[spec_link::spec("updates.md", "the-app-manages-one-hub-this-mac-s-and-leaves-every-other-to-whoever-runs-it")]
 #[gpui_kit::test]
 fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: &mut TestAppContext) {
     let dir = process::testing::tmp_dir("ahui-service-");

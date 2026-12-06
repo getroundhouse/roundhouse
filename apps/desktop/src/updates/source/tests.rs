@@ -195,6 +195,7 @@ fn kept_for(oldest: u32) -> Vec<String> {
     kept_of(SPEAKING, "0.1.4", Some(oldest))
 }
 
+#[spec_link::spec("updates.md", "an-app-that-s-far-behind-still-updates-in-steps")]
 #[test]
 fn the_feed_keeps_only_releases_whose_hub_speaks_the_workers_to_keep() {
     assert_eq!(kept_for(3), ["0.1.6 Full"]);
@@ -211,6 +212,7 @@ const UPDATING_FROM: &str = r#"{"Assets":[
 
 /// An app that's further behind takes the release before first, which its hub can migrate the database of, whether or
 /// not it has workers to keep, as on a hub whose workers stop with it.
+#[spec_link::spec("updates.md", "an-app-that-s-far-behind-still-updates-in-steps")]
 #[test]
 fn the_feed_keeps_only_releases_that_update_from_the_app_s_release() {
     for workers in [Some(3), None] {
@@ -253,6 +255,7 @@ fn read_from(app: &str, hub: Hub<'_>) -> Vec<String> {
 
 /// Until the app has heard from its hub, its database may be older than any floor, so the update takes no release
 /// that says the oldest release it updates from.
+#[spec_link::spec("updates.md", "an-app-that-s-far-behind-still-updates-in-steps")]
 #[test]
 fn the_app_s_release_and_its_hub_s_are_where_its_update_goes_from() {
     assert_eq!(read_from("0.1.5", Hub::Heard("0.1.5")), ["0.1.6 Full"]);
@@ -262,6 +265,7 @@ fn the_app_s_release_and_its_hub_s_are_where_its_update_goes_from() {
 }
 
 /// A release that fixes a broken hub still arrives, though the hub's database may be older than its floor.
+#[spec_link::spec("updates.md", "an-app-that-s-far-behind-still-updates-in-steps")]
 #[test]
 fn once_its_hub_has_failed_to_start_the_app_s_update_goes_by_the_app_s_release_alone() {
     assert_eq!(read_from("0.1.6", Hub::FailedToStart), ["0.1.6 Full", "0.1.7 Delta", "0.1.7 Full"]);

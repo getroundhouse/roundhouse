@@ -13,6 +13,10 @@ use desktop::workspace_pane::Showing;
 
 use crate::support::{Stack, Ui, git, home_row};
 
+#[spec_link::spec(
+    "updates/build-line.md",
+    "the-build-line-at-the-bottom-of-the-sidebar-says-which-version-of-the-app-is-running"
+)]
 #[gpui_kit::test]
 fn starts_empty_and_dark_says_which_build_is_running_and_shows_a_repository_added_from_elsewhere(
     cx: &mut TestAppContext,

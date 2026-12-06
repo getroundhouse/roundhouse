@@ -75,7 +75,7 @@ impl AppView {
         }
         match self.linking() {
             Linking::Connecting if self.pane_to_draw().is_none() => {
-                look::nothing_to_show("Connecting…").into_any_element()
+                look::nothing_to_show("Connecting…").id("connecting").into_any_element()
             }
             Linking::Failed(ConnectionFailure::Local(reason)) => failed(reason, cx),
             Linking::Failed(failure) if self.pane_to_draw().is_none() => self.remote_failed(failure, cx),

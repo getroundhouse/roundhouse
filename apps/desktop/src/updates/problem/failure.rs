@@ -108,6 +108,17 @@ pub(crate) enum Said<'a> {
     Problem(&'a Problem),
 }
 
+impl Said<'_> {
+    /// What the build line says in place of the version.
+    pub(crate) fn words(&self) -> String {
+        match self {
+            Self::Checking => "Checking for updates…".to_string(),
+            Self::Answer(answer) => answer.text().to_string(),
+            Self::Problem(problem) => problem.summary(),
+        }
+    }
+}
+
 impl Shown {
     /// A check someone asked for comes first, since they're waiting on it. A problem lasts until a later look works,
     /// so a check under way hides it until the check ends.

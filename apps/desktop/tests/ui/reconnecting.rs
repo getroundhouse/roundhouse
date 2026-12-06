@@ -8,6 +8,7 @@ use protocol::model::SessionStatus;
 
 use crate::support::{Diff, Stack, TIMEOUT, Ui};
 
+#[spec_link::spec("updates/new-version.md", "a-workspace-stays-on-screen-while-the-app-connects-to-its-hub-again")]
 #[gpui_kit::test]
 fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typed(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -190,6 +191,7 @@ fn losing_the_hub_with_nothing_open_still_reconnects(cx: &mut TestAppContext) {
 }
 
 /// Enter waits, since the hub may be one being stopped, which would take the prompt and then cut its agent off.
+#[spec_link::spec("updates/new-version.md", "a-workspace-stays-on-screen-while-the-app-connects-to-its-hub-again")]
 #[gpui_kit::test]
 fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -207,6 +209,9 @@ fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut Test
     ui.press("enter");
 
     assert_eq!(ui.composer_text(), "say:before", "typed, and not sent");
+    assert!(ui.off("send"), "Send is off while the hub is away");
+    assert!(!ui.has("connecting"), "the workspace stays on screen, rather than Connecting…");
+    assert!(matches!(ui.view().linking(), Linking::Connecting), "still connecting as it was drawn");
     ui.wait_for_new_hub(&stack, pid);
     assert_eq!(ui.composer_text(), "say:before");
     assert!(ui.events().is_empty(), "nothing reached either hub");
@@ -226,4 +231,21 @@ fn a_test_that_ends_with_its_app_open_leaves_no_hub_running(cx: &mut TestAppCont
     ui.wait("the app to be refused a hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
     assert!(local_hub::connect_local(&paths, "test").is_err(), "no hub is running there");
     assert!(!dir.exists(), "nothing made its directory again");
+}
+
+/// With no workspace open, there's nothing else to show in the main pane while the app connects again.
+#[spec_link::spec("updates/new-version.md", "a-workspace-stays-on-screen-while-the-app-connects-to-its-hub-again")]
+#[gpui_kit::test]
+fn with_nothing_else_to_show_the_main_pane_says_it_s_connecting(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let mut ui = Ui::open(cx, &stack);
+    assert!(!ui.has("connecting"), "connected");
+    let pid = stack.client().hub_status().unwrap().pid;
+
+    ui.cx.update(|cx| ui.view.update(cx, |view, cx| view.restart_hub(pid, cx)));
+
+    assert!(ui.has("connecting"));
+    assert!(matches!(ui.view().linking(), Linking::Connecting), "still connecting as it was drawn");
+    ui.wait_for_new_hub(&stack, pid);
+    ui.wait("Connecting… to go", |ui| !ui.has("connecting"));
 }

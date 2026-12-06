@@ -56,9 +56,9 @@ fn over_the_line(line: impl IntoElement, heading: Option<String>, says: Vec<Stri
 /// A download that isn't what the release workflow signed is red, since it may be someone tampering with the update.
 fn about_updating(said: Said<'_>, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
+    let words = said.words();
     match said {
         Said::Checking => {
-            let words = "Checking for updates…";
             let ring = look::task_ring(TaskRing::Running, cx);
             in_the_versions_place("checking-for-updates", ring, words, Pointed::Words, colors.text_faint, cx)
         }
@@ -67,7 +67,6 @@ fn about_updating(said: Said<'_>, cx: &App) -> AnyElement {
                 Answer::UpToDate => IconName::Check,
                 Answer::NotUpdating => IconName::Info,
             };
-            let words = answer.text();
             in_the_versions_place(
                 "update-answer",
                 Icon::new(icon).sized(look::IconSize::Small),
@@ -79,7 +78,7 @@ fn about_updating(said: Said<'_>, cx: &App) -> AnyElement {
         }
         Said::Problem(problem) => {
             let color = if matches!(problem.kind, Kind::Refused(_)) { colors.error } else { colors.text_muted };
-            let (words, icon) = (problem.summary(), Icon::new(IconName::TriangleAlert).sized(look::IconSize::Small));
+            let icon = Icon::new(IconName::TriangleAlert).sized(look::IconSize::Small);
             let pointed = Pointed::Card { heading: words.clone(), says: vec![problem.detail.clone()] };
             in_the_versions_place("update-problem", icon, words, pointed, color, cx)
         }
@@ -90,12 +89,27 @@ fn version(line: &BuildLine, cx: &App) -> AnyElement {
     let text = div().id("version").truncate().text_color(look::colors(cx).text_faint);
     let BuildLine { app, other_hub, .. } = line;
     let Some(hub) = other_hub else { return text.child(app.clone()).test_support().into_any_element() };
-    let says = vec![
-        "The app leaves a hub someone started themselves for them to update, and never restarts a newer one."
-            .to_string(),
-    ];
-    let heading = format!("The hub is {hub}, and this app is {app}");
-    over_the_line(text.child(format!("{app} · hub {hub}")).test_support(), Some(heading), says)
+    let AnotherHub { line, heading, says } = AnotherHub::of(app, hub);
+    over_the_line(text.child(line).test_support(), Some(heading), vec![says])
+}
+
+/// What the build line says of a hub on another version that the app leaves alone, and what its card says.
+#[derive(Debug, PartialEq, Eq)]
+struct AnotherHub {
+    line: String,
+    heading: String,
+    says: String,
+}
+
+impl AnotherHub {
+    fn of(app: &str, hub: &str) -> Self {
+        Self {
+            line: format!("{app} · hub {hub}"),
+            heading: format!("The hub is {hub}, and this app is {app}"),
+            says: "The app leaves a hub someone started themselves for them to update, and never restarts a newer one."
+                .to_string(),
+        }
+    }
 }
 
 fn checkout_card(checkout: &Checkout, data_dir: &Path, cx: &App) -> AnyElement {
@@ -145,4 +159,24 @@ pub(in super::super) fn footer(app: &AppView, cx: &mut Context<AppView>) -> impl
         .when_some(checkout, ParentElement::child)
         .when_some(card, ParentElement::child)
         .child(build_line(&build, cx))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[spec_link::spec(
+        "updates/build-line.md",
+        "a-hub-on-another-version-that-the-app-leaves-alone-is-named-beside-the-app-s-version"
+    )]
+    #[test]
+    fn another_hub_is_named_beside_the_app_s_version_and_its_card_says_which_is_which() {
+        let said = AnotherHub::of("1.0.0", "0.9.0");
+
+        assert_eq!(said.line, "1.0.0 · hub 0.9.0");
+        assert_eq!(said.heading, "The hub is 0.9.0, and this app is 1.0.0");
+        let says =
+            "The app leaves a hub someone started themselves for them to update, and never restarts a newer one.";
+        assert_eq!(said.says, says);
+    }
 }

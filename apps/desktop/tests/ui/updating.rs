@@ -12,6 +12,15 @@ fn on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     open_on_the_world(cx, World::default())
 }
 
+#[spec_link::spec("updates.md", "the-app-downloads-each-update-in-the-background-and-installs-it-when-you-quit")]
+#[spec_link::spec(
+    "updates/update-card.md",
+    "the-update-card-shows-over-the-build-line-while-an-update-is-ready-finishing-or-asking-something"
+)]
+#[spec_link::spec(
+    "updates/update-card.md",
+    "once-an-update-is-downloaded-the-card-says-update-ready-and-restart-to-update-installs-it"
+)]
 #[gpui_kit::test]
 fn a_downloaded_update_shows_as_a_card_over_the_version(cx: &mut TestAppContext) {
     let (_fake, mut ui) = on_a_fake_hub(cx);
@@ -24,6 +33,10 @@ fn a_downloaded_update_shows_as_a_card_over_the_version(cx: &mut TestAppContext)
     assert!(ui.bounds("update-card").bottom() <= ui.bounds("build-line").top());
 }
 
+#[spec_link::spec(
+    "updates/build-line.md",
+    "what-the-build-line-says-about-updating-takes-the-version-s-place-and-nothing-else-in-the-sidebar-moves"
+)]
 #[gpui_kit::test]
 fn what_a_check_says_takes_the_versions_place_without_moving_the_sidebar(cx: &mut TestAppContext) {
     let (_fake, mut ui) = on_a_fake_hub(cx);
@@ -62,6 +75,7 @@ fn in_the_versions_place(ui: &mut Ui<'_>, at_rest: &Places, id: &'static str, sh
 }
 
 /// An assistive app finds it by its name, since it shows only a gear.
+#[spec_link::spec("updates/build-line.md", "the-build-line-ends-with-two-buttons-a-question-mark-and-then-a-gear")]
 #[gpui_kit::test]
 fn the_gear_opens_settings(cx: &mut TestAppContext) {
     let (_fake, mut ui) = on_a_fake_hub(cx);
@@ -72,6 +86,8 @@ fn the_gear_opens_settings(cx: &mut TestAppContext) {
     ui.wait("Settings", |ui| ui.has("settings-back"));
 }
 
+#[spec_link::spec("updates/build-line.md", "the-build-line-ends-with-two-buttons-a-question-mark-and-then-a-gear")]
+#[spec_link::spec("updates/build-line.md", "check-for-updates-checks-for-a-newer-version-at-once")]
 #[gpui_kit::test]
 fn check_for_updates_in_the_question_marks_menu_looks_now(cx: &mut TestAppContext) {
     let (_fake, mut ui) = on_a_fake_hub(cx);
@@ -85,6 +101,7 @@ fn check_for_updates_in_the_question_marks_menu_looks_now(cx: &mut TestAppContex
 }
 
 /// Each merge to `main` is the next version, so its history is the changelog until there's a page of one.
+#[spec_link::spec("updates/build-line.md", "the-build-line-ends-with-two-buttons-a-question-mark-and-then-a-gear")]
 #[gpui_kit::test]
 fn changelog_in_the_question_marks_menu_opens_the_history_of_main(cx: &mut TestAppContext) {
     let (_fake, mut ui) = on_a_fake_hub(cx);
@@ -147,6 +164,11 @@ fn typing_with_an_update_ready_on_a_fake_hub<'a>(
     (fake, ui, asked)
 }
 
+#[spec_link::spec("updates.md", "nothing-about-updating-opens-a-dialog-of-the-system-s-or-a-notification")]
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+)]
 #[gpui_kit::test]
 fn restarting_to_update_asks_first_when_something_would_be_lost(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = typing_with_an_update_ready_on_a_fake_hub(cx, "say:not sent yet");
@@ -166,6 +188,7 @@ fn restarting_to_update_asks_first_when_something_would_be_lost(cx: &mut TestApp
     assert_eq!(title, "Restart to update?");
     assert_eq!(detail, "Something in 1 comment hasn't been sent, and restarting loses it.");
     assert!(ui.has("update-question"));
+    assert!(ui.shows_label("update-not-now", "Keep working") && ui.shows_label("update-go-ahead", "Restart"));
     assert!(!ui.has("restart-to-update"));
     assert!(ui.asked().is_none());
     ui.click("update-not-now");
@@ -175,6 +198,10 @@ fn restarting_to_update_asks_first_when_something_would_be_lost(cx: &mut TestApp
     assert_eq!(ui.composer_text(), "say:not sent yet");
 }
 
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+)]
 #[gpui_kit::test]
 fn restarting_to_update_doesnt_ask_about_whats_typed_or_attached_in_a_composer(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -189,6 +216,10 @@ fn restarting_to_update_doesnt_ask_about_whats_typed_or_attached_in_a_composer(c
     assert_eq!(restart_question(&ui), None);
 }
 
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+)]
 #[gpui_kit::test]
 fn restarting_to_update_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     let (_fake, mut ui, asked) = typing_with_an_update_ready_on_a_fake_hub(cx, "say:kept");
@@ -204,6 +235,10 @@ fn restarting_to_update_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppCo
     assert_eq!(sent.as_deref(), Some("say:kept!"));
 }
 
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+)]
 #[gpui_kit::test]
 fn restarting_to_update_doesnt_ask_about_a_comment_the_hub_has(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -228,6 +263,10 @@ fn the_dialog_with_an_update_ready<'a>(cx: &'a mut TestAppContext, stack: &Stack
     ui
 }
 
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+)]
 #[gpui_kit::test]
 fn restarting_to_update_counts_what_the_hub_hasnt_had_of_the_new_workspace_dialog(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -243,6 +282,10 @@ fn restarting_to_update_counts_what_the_hub_hasnt_had_of_the_new_workspace_dialo
     assert_eq!(detail, "Something in 1 chat hasn't been sent, and restarting loses it.");
 }
 
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+)]
 #[gpui_kit::test]
 fn restarting_to_update_doesnt_ask_about_whats_in_the_new_workspace_dialog_once_the_hub_has_it(
     cx: &mut TestAppContext,
@@ -258,6 +301,10 @@ fn restarting_to_update_doesnt_ask_about_whats_in_the_new_workspace_dialog_once_
     assert_eq!(restart_question(&ui), None);
 }
 
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+)]
 #[gpui_kit::test]
 fn restarting_anyway_asks_again_when_more_would_be_lost_since_it_asked(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -279,6 +326,10 @@ fn restarting_anyway_asks_again_when_more_would_be_lost_since_it_asked(cx: &mut 
     assert!(ui.has("update-problem"));
 }
 
+#[spec_link::spec(
+    "updates/update-card.md",
+    "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+)]
 #[gpui_kit::test]
 fn restarting_to_update_with_nothing_typed_asks_nothing(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = typing_with_an_update_ready_on_a_fake_hub(cx, "  ");
@@ -290,6 +341,7 @@ fn restarting_to_update_with_nothing_typed_asks_nothing(cx: &mut TestAppContext)
     assert_eq!(restart_question(&ui), None);
 }
 
+#[spec_link::spec("updates/build-line.md", "check-for-updates-checks-for-a-newer-version-at-once")]
 #[gpui_kit::test]
 fn checking_for_updates_in_a_build_that_doesnt_update_says_so_in_the_sidebar(cx: &mut TestAppContext) {
     let (_fake, mut ui) = on_a_fake_hub(cx);
@@ -301,6 +353,7 @@ fn checking_for_updates_in_a_build_that_doesnt_update_says_so_in_the_sidebar(cx:
     assert!(ui.asked().is_none());
 }
 
+#[spec_link::spec("updates/build-line.md", "an-app-that-can-t-replace-itself-where-it-s-installed-says-so-as-it-opens")]
 #[gpui_kit::test]
 fn checking_for_updates_where_the_app_cant_update_adds_nothing_to_why(cx: &mut TestAppContext) {
     let (_fake, mut ui) = on_a_fake_hub(cx);
