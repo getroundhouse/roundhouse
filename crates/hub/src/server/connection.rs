@@ -57,9 +57,6 @@ pub(crate) async fn accept_loop(hub: Arc<Hub>, mut listener: Listener) {
 /// How long a client that has dialed over iroh has to open its stream, which a client does as it connects.
 const STREAM_WITHIN: Duration = Duration::from_secs(10);
 
-/// How long a device that's pairing has, from connecting, to say its code and be answered.
-const PAIR_WITHIN: Duration = Duration::from_secs(10);
-
 /// How long the hub gives a client that's been served to close its end, which it does once it has read the last
 /// of what the hub sent, before the hub closes it, so that last isn't cut off.
 const CLOSED_WITHIN: Duration = Duration::from_secs(1);
@@ -105,6 +102,7 @@ async fn serve_dialed(hub: Arc<Hub>, connection: client_endpoint::Connection, en
 /// no list yet, and this is the only ALPN the endpoint takes for such a key.
 async fn pair_dialed(hub: Arc<Hub>, connection: client_endpoint::Connection) {
     let key = dialing::remote_key(&connection);
+    let within = hub.timers.pair_within;
     // Held until it's answered, so connections that never say a code can't use up the hub's descriptors.
     let Ok(_unproven) = hub.remote.pairing.clone().try_acquire_owned() else {
         connection.close(0u32.into(), b"too many are pairing");
@@ -113,7 +111,7 @@ async fn pair_dialed(hub: Arc<Hub>, connection: client_endpoint::Connection) {
     // The time allowed limits only what a device that never says its code can hold up, which is reading its request.
     // Once it has one, pairing it is all or nothing, so a device that's listed is never told it wasn't, because of a
     // clock.
-    let asked = tokio::time::timeout(PAIR_WITHIN, async {
+    let asked = tokio::time::timeout(within, async {
         let (send, mut recv) = connection.accept_bi().await.map_err(|e| e.to_string())?;
         let request: PairRequest = client_endpoint::read_frame(&mut recv).await.map_err(|e| e.to_string())?;
         Ok::<_, String>((send, request))
@@ -125,7 +123,7 @@ async fn pair_dialed(hub: Arc<Hub>, connection: client_endpoint::Connection) {
                 Ok(device) => Outcome::Response(DevicePaired { device_id: device.id }),
                 Err(refused) => Outcome::Error(refused),
             };
-            let answered = tokio::time::timeout(PAIR_WITHIN, async {
+            let answered = tokio::time::timeout(within, async {
                 client_endpoint::write_frame(&mut send, &outcome).await.map_err(|e| e.to_string())?;
                 let _ = send.finish();
                 // So the device reads the answer before the connection closes.

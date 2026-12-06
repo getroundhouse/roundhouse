@@ -7023,6 +7023,7 @@ dependencies = [
  "private-files",
  "process",
  "protocol",
+ "spec-link",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

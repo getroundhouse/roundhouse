@@ -254,7 +254,7 @@ fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut T
 }
 
 #[spec_link::spec(
-    "hubs.md",
+    "hubs/connecting.md",
     "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
 )]
 #[gpui_kit::test]

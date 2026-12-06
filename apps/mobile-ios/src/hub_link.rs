@@ -211,7 +211,7 @@ mod tests {
 
     /// The phone has no update of the app to offer, so it says to update it, and waits until it comes back to the
     /// front, while it keeps trying a hub that's the older side.
-    #[spec_link::spec("hubs.md", "when-the-app-is-the-older-side-it-offers-its-own-update")]
+    #[spec_link::spec("hubs/connecting.md", "when-the-app-is-the-older-side-the-desktop-app-offers-to-update-itself")]
     #[test]
     fn a_phone_older_than_its_hub_says_to_update_roundhouse_on_the_iphone() {
         let hub = PairedHub { hub_name: "Studio".into(), hub_key: "key".into(), relay: None, direct: vec![] };

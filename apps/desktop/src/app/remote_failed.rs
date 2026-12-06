@@ -127,9 +127,9 @@ mod tests {
     use super::*;
 
     /// What the app says after what `needs_updating` says, which says which side is older and both releases.
-    #[spec_link::spec("hubs.md", "when-the-app-is-the-older-side-it-offers-its-own-update")]
+    #[spec_link::spec("hubs/connecting.md", "when-the-app-is-the-older-side-the-desktop-app-offers-to-update-itself")]
     #[spec_link::spec(
-        "hubs.md",
+        "hubs/connecting.md",
         "across-a-protocol-break-with-a-paired-hub-the-app-says-whether-the-hub-or-the-app-needs-updating"
     )]
     #[test]
@@ -161,7 +161,7 @@ mod tests {
     /// Each says why, and its button does what's needed: pairing again for a hub that doesn't list this computer,
     /// and trying again once the system gives the app its key.
     #[spec_link::spec(
-        "hubs.md",
+        "hubs/connecting.md",
         "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
     )]
     #[test]

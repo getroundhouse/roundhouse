@@ -37,8 +37,8 @@ pub(crate) fn throughout(ui: &mut Ui<'_>, what: &str, mut holds: impl FnMut(&mut
 
 /// Nothing typed is sent meanwhile, since the hub's first list may be about to make it wrong.
 #[spec_link::spec(
-    "hubs.md",
-    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
 )]
 #[gpui_kit::test]
 fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppContext) {

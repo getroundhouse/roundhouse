@@ -135,6 +135,22 @@ async fn a_device_that_paired_is_listed_and_admitted_on_both_endpoints_by_the_ke
     assert_eq!(ids(&seen_from_loopback), ids(&listed));
 }
 
+/// It would otherwise hold its place among the few that may be pairing at once for as long as it stayed connected. The
+/// code it was given still works.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_never_says_its_code_is_let_go_of_once_its_time_to_pair_is_up() {
+    let timers = hub::Timers { pair_within: Duration::from_millis(200), ..hub::Timers::DEFAULT };
+    let running = Running::start_timed(timers).await;
+    let pairing = running.local.pairing_start().unwrap();
+    let device = Device::of(&pairing.link).await;
+    let silent = device.endpoint.connect_to_pair(&device.hub).await.unwrap();
+
+    let closed = tokio::time::timeout(Duration::from_secs(5), silent.closed()).await;
+
+    assert!(closed.is_ok(), "the hub kept a connection that said nothing");
+    assert!(device.pair(pairing.code.as_str(), "Ada’s iPhone").await.is_ok(), "the code still works");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() {
     let running = Running::start().await;
@@ -153,7 +169,7 @@ async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() 
     assert!(refused(on_the_hubs_machine).await, "the loopback endpoint admitted an unlisted key");
 }
 
-#[spec_link::spec("hubs.md", "a-paired-device-can-do-everything-you-can-do-in-the-app-on-the-hub-s-machine")]
+#[spec_link::spec("hubs.md", "pairing-a-device-trusts-it-with-the-hub-s-machine")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paired_device_can_change_the_hubs_settings_manage_devices_and_stop_the_hub() {
     let mut running = Running::start().await;
@@ -291,7 +307,7 @@ impl client_core::link::Connect for Paired {
 /// What's typed while the device is revoked is kept once it pairs again, which leaves its key as it was.
 #[spec_link::spec("hubs.md", "on-the-hub-s-machine-you-can-list-the-paired-devices-and-revoke-any-of-them")]
 #[spec_link::spec(
-    "hubs.md",
+    "hubs/connecting.md",
     "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
 )]
 #[tokio::test(flavor = "multi_thread")]

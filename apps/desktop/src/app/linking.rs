@@ -154,7 +154,7 @@ mod tests {
     use super::*;
     use local_hub::service::Manager;
 
-    #[spec_link::spec("hubs.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
+    #[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
     #[test]
     fn a_hub_tried_again_by_itself_keeps_showing_why_it_failed() {
         let unreachable = || Unconnected::Failed(ConnectionFailure::Unreachable);

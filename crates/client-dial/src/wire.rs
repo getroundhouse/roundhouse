@@ -63,6 +63,8 @@ struct Reader {
 struct Writer {
     send: SendStream,
     connection: Dialed,
+    /// How long one write has: [`WRITE_WITHIN`], but for a test that can't wait that long.
+    within: Duration,
 }
 
 /// The stream a dialed connection opened, as the bytes `client-core` reads and writes. `hub_runs` is given for a hub on this
@@ -74,7 +76,7 @@ pub fn wire(
 ) -> Transport {
     let connection = dialed.connection;
     let reader = Reader { recv: dialed.recv, connection: connection.clone() };
-    let writer = Writer { send: dialed.send, connection: connection.clone() };
+    let writer = Writer { send: dialed.send, connection: connection.clone(), within: WRITE_WITHIN };
     Transport::new(reader, writer, Link { connection, endpoint: Some(endpoint), hub_runs })
 }
 
@@ -141,17 +143,53 @@ impl Read for Reader {
 
 impl Write for Writer {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        match block_on(async { tokio::time::timeout(WRITE_WITHIN, self.send.write(buf)).await })? {
+        match block_on(async { tokio::time::timeout(self.within, self.send.write(buf)).await })? {
             Ok(Ok(written)) => Ok(written),
             Ok(Err(e)) => Err(failed(&self.connection, &e)),
             Err(_) => {
                 self.connection.close(0u32.into(), b"the hub didn't take what was sent");
-                Err(io::Error::new(io::ErrorKind::TimedOut, format!("the hub took nothing sent in {WRITE_WITHIN:?}")))
+                Err(io::Error::new(io::ErrorKind::TimedOut, format!("the hub took nothing sent in {:?}", self.within)))
             }
         }
     }
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use client_endpoint::{ClientKey, PairedEndpoint, Route};
+
+    use super::*;
+    use crate::silent_hub::silent_hub;
+
+    /// A hub that has stopped reading would otherwise hold the write for as long as the connection lasted, and the client
+    /// would never learn the hub had gone.
+    #[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
+    #[test]
+    fn a_write_the_hub_doesnt_take_in_time_fails_and_closes_the_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = ClientKey::make();
+        let (hub, holding) = block_on(silent_hub(dir.path(), Some(&key))).unwrap();
+        let address = hub.address();
+        let (_endpoint, dialed) = block_on(async move {
+            let endpoint = PairedEndpoint::of(&key, Route::Any, &address).await.unwrap();
+            let dialed = endpoint.dial(&address).await.unwrap();
+            (endpoint, dialed)
+        })
+        .unwrap();
+        let connection = dialed.connection.clone();
+        let mut writer =
+            Writer { send: dialed.send, connection: dialed.connection, within: Duration::from_millis(100) };
+        let chunk = vec![0; 1 << 16];
+
+        // Up to 64 MiB, far more than the hub's window for the stream, which fills as it reads none.
+        let failed = (0..1_000).find_map(|_| writer.write(&chunk).err()).expect("every write was taken");
+
+        assert_eq!(failed.kind(), io::ErrorKind::TimedOut, "{failed}");
+        assert!(connection.close_reason().is_some(), "the connection is closed, so the client connects again");
+        holding.abort();
     }
 }

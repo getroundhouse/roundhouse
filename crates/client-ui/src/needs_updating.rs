@@ -33,10 +33,10 @@ mod tests {
     use super::*;
 
     #[spec_link::spec(
-        "hubs.md",
+        "hubs/connecting.md",
         "across-a-protocol-break-with-a-paired-hub-the-app-says-whether-the-hub-or-the-app-needs-updating"
     )]
-    #[spec_link::spec("hubs.md", "when-the-app-is-the-older-side-it-offers-its-own-update")]
+    #[spec_link::spec("hubs/connecting.md", "when-the-app-is-the-older-side-the-desktop-app-offers-to-update-itself")]
     #[test]
     fn the_older_side_is_the_one_to_update() {
         let hub = |version: Option<&str>| OlderSide::Hub { version: version.map(str::to_string) };

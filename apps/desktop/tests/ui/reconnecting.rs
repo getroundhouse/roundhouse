@@ -9,7 +9,7 @@ use protocol::model::SessionStatus;
 
 use crate::support::{Diff, Stack, TIMEOUT, Ui};
 
-#[spec_link::spec("hubs.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
 #[gpui_kit::test]
 fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typed(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -138,7 +138,7 @@ fn shows_changes(ui: &Ui<'_>, diff: &Diff) -> bool {
 /// A hub the app couldn't start waits for Try again, since only a person can fix why it didn't start, so a hub
 /// started meanwhile isn't connected to by itself.
 #[spec_link::spec(
-    "hubs.md",
+    "hubs/connecting.md",
     "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
 )]
 #[gpui_kit::test]
@@ -192,7 +192,7 @@ fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContex
     });
 }
 
-#[spec_link::spec("hubs.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
+#[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
 #[gpui_kit::test]
 fn losing_the_hub_with_nothing_open_still_reconnects(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -206,8 +206,8 @@ fn losing_the_hub_with_nothing_open_still_reconnects(cx: &mut TestAppContext) {
 
 /// Enter waits, since the hub may be one being stopped, which would take the prompt and then cut its agent off.
 #[spec_link::spec(
-    "hubs.md",
-    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
 )]
 #[gpui_kit::test]
 fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut TestAppContext) {

@@ -141,6 +141,13 @@ impl PairedEndpoint {
         }
     }
 
+    /// Connects to `hub` to pair, as [`PairedEndpoint::pair`] does, and says nothing on it, as a device that never says
+    /// its code would.
+    #[cfg(any(test, feature = "testing"))]
+    pub async fn connect_to_pair(&self, hub: &HubAddress) -> Result<Connection, DialError> {
+        dial_paired(&self.0, hub, PAIR_ALPN).await
+    }
+
     /// What closes this endpoint once nothing else holds it, for a connection that outlives this.
     pub fn closer(&self) -> Closer {
         Closer(self.0.clone())

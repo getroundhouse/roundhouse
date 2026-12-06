@@ -106,6 +106,7 @@ mod tests {
         assert!(!codes.claim(&PairingCode::from("never made"), now));
     }
 
+    #[spec_link::spec("hubs.md", "you-pair-a-device-with-your-hub-by-opening-a-link-that-works-once")]
     #[test]
     fn a_code_whose_pairing_failed_works_again() {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));

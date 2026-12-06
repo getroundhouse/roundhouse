@@ -323,8 +323,8 @@ fn hiding_the_sidebar_of_changes_hides_it_in_every_workspace(cx: &mut TestAppCon
 }
 
 #[spec_link::spec(
-    "hubs.md",
-    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
 )]
 #[gpui_kit::test]
 fn deleting_a_comment_says_it_couldnt_while_a_new_connection_catches_up_and_can_be_pressed_again(

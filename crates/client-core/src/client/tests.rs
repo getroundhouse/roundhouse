@@ -73,10 +73,6 @@ fn a_subscription_whose_reader_falls_behind_ends_rather_than_queueing_without_li
     assert_eq!(subscription.ended(), Some(Ended::FellBehind));
 }
 
-#[spec_link::spec(
-    "hubs.md",
-    "across-a-protocol-break-with-a-paired-hub-the-app-says-whether-the-hub-or-the-app-needs-updating"
-)]
 #[test]
 fn a_hub_that_chose_another_version_is_refused() {
     let dir = tempfile::tempdir().unwrap();

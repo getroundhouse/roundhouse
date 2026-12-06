@@ -99,3 +99,28 @@ impl ConnectionFailure {
         matches!(self, Self::Revoked | Self::NoKey(_) | Self::RemoteProtocolBreak(_))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use protocol::client::{ApiError, ErrorCode};
+
+    use super::*;
+
+    /// What the hub switcher says of a paired hub the app can't connect to, from why the last try failed.
+    #[spec_link::spec("hubs/connecting.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
+    #[test]
+    fn the_hub_switcher_says_why_the_last_try_failed() {
+        let failed = |error: ClientError| ConnectionFailure::of(false, &error).switcher_label();
+        let unreached = std::io::Error::new(std::io::ErrorKind::TimedOut, "timed out");
+        let across_a_break = ApiError::new(ErrorCode::VersionMismatch, "refused");
+
+        let said = [
+            failed(ClientError::Io(unreached)),
+            failed(ApiError::new(ErrorCode::Unauthorized, "not listed").into()),
+            failed(ClientError::NoKey("the keychain refused".into())),
+            failed(across_a_break.into()),
+        ];
+
+        assert_eq!(said, ["Offline", "Access revoked", "No key", "Update required"]);
+    }
+}

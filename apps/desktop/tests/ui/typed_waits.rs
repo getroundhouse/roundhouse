@@ -51,8 +51,8 @@ fn a_rename_waits(
 }
 
 #[spec_link::spec(
-    "hubs.md",
-    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
 )]
 #[gpui_kit::test]
 fn a_chat_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut TestAppContext) {
@@ -66,8 +66,8 @@ fn a_chat_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut
 }
 
 #[spec_link::spec(
-    "hubs.md",
-    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
 )]
 #[gpui_kit::test]
 fn a_workspace_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut TestAppContext) {
@@ -112,8 +112,8 @@ fn rename_goes_off_once_the_link_stops_being_caught_up_after_connecting_was_show
 }
 
 #[spec_link::spec(
-    "hubs.md",
-    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
 )]
 #[gpui_kit::test]
 fn a_queued_prompt_s_edit_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut TestAppContext) {
@@ -172,8 +172,8 @@ pub(crate) fn a_click_says_it_couldnt_and_can_be_pressed_again(
 }
 
 #[spec_link::spec(
-    "hubs.md",
-    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
 )]
 #[gpui_kit::test]
 fn stop_says_it_couldnt_while_a_new_connection_catches_up_and_can_be_pressed_again(cx: &mut TestAppContext) {
@@ -193,8 +193,8 @@ fn stop_says_it_couldnt_while_a_new_connection_catches_up_and_can_be_pressed_aga
 }
 
 #[spec_link::spec(
-    "hubs.md",
-    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+    "hubs/connecting.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-a-button-that-asks-the-hub-for-something-says-it-couldn-t"
 )]
 #[gpui_kit::test]
 fn closing_a_terminals_tab_says_it_couldnt_while_a_new_connection_catches_up_and_can_be_pressed_again(
