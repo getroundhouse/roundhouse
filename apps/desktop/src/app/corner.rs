@@ -37,11 +37,16 @@ fn in_the_corner(starts: Pixels) -> Div {
     div().absolute().top_0().left(starts).h(TOP_STRIP.height()).flex().items_center()
 }
 
-fn sidebar_toggle(cx: &mut Context<AppView>) -> look::Button {
-    let says = match Side::Left.chosen(cx).sidebar {
+/// The button's tooltip says this, with the key that does the same.
+fn toggle_says(sidebar: Sidebar) -> &'static str {
+    match sidebar {
         Sidebar::Open => "Hide sidebar",
         Sidebar::Hidden => "Show sidebar",
-    };
+    }
+}
+
+fn sidebar_toggle(cx: &mut Context<AppView>) -> look::Button {
+    let says = toggle_says(Side::Left.chosen(cx).sidebar);
     look::icon_button("toggle-sidebar", look::ButtonKind::Borderless, look::ControlSize::Small, IconName::PanelLeft)
         .tooltip_with_action(says, &ToggleSidebar, None)
         .on_click(cx.listener(|_, _, _, cx| {
@@ -55,4 +60,19 @@ fn sidebar_toggle(cx: &mut Context<AppView>) -> look::Button {
 pub(super) fn toggle_sidebar(cx: &mut Context<AppView>) {
     Side::Left.toggle(cx);
     cx.notify();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[spec_link::spec(
+        "sidebar/hiding-and-widening.md",
+        "the-button-at-the-window-s-top-left-hides-the-sidebar-and-shows-it-again"
+    )]
+    #[test]
+    fn the_buttons_tooltip_says_what_a_press_does() {
+        assert_eq!(toggle_says(Sidebar::Open), "Hide sidebar");
+        assert_eq!(toggle_says(Sidebar::Hidden), "Show sidebar");
+    }
 }
