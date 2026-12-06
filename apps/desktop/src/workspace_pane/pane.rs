@@ -46,6 +46,8 @@ pub struct Diff {
     pub(super) sidebar_tab: TabShown,
     /// Here so there's never a file tab without a view to show in it.
     pub(super) tab: Option<FileTab>,
+    /// Where the tab goes once the file it shows can be left, as asked while what's typed in it is saved.
+    pub(super) leaving_for: Option<file_tab::TabTo>,
     /// A turn ended while the pane wasn't on screen, so the files are listed again once it is.
     pub(super) files_behind: bool,
 }

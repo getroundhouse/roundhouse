@@ -119,6 +119,10 @@ pub(crate) enum Step {
     /// Finds in the chat, or in the file's lines while they show, and waits for every match to be counted and the
     /// first to be shown.
     Find(&'static str),
+    /// The agent writes the file at this path whole, as this, and the file tab reads it again, as at a turn's end.
+    FileChanged(&'static str, fn() -> String),
+    /// The file at this path can't be written to, so a save of it is refused.
+    FileReadOnly(&'static str),
     /// Waits for what it selected to show.
     SelectInTerminal {
         from: Cells,

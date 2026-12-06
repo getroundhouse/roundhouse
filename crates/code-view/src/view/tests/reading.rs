@@ -2,10 +2,9 @@ use gpui_kit::{AppContext as _, ClipboardItem, TestAppContext, VisualTestContext
 use spec_link::spec;
 
 use crate::testing::{
-    TO_THE_FIRST_LINE, TO_THE_LAST_LINE, caret_line, editor, in_colour, in_view, numbered, showing, showing_lines,
-    showing_nothing, top_line,
+    caret_line, editor, in_colour, in_view, numbered, showing, showing_lines, showing_nothing, top_line,
 };
-use crate::{CodeView, Colours, Lines};
+use crate::{CodeView, Colours, Lines, TO_THE_FIRST_LINE, TO_THE_LAST_LINE};
 
 const TABBED: &str = "fn main() {\n\tlet x = 1;\n}\n";
 
@@ -21,7 +20,10 @@ fn cmd_a_and_cmd_c_copy_every_line_with_its_tabs(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "typing-pasting-and-cutting-change-nothing")]
+#[spec(
+    "files/lines.md",
+    "lines-that-can-t-be-typed-in-show-no-caret-and-typing-pasting-and-cutting-change-nothing-in-them"
+)]
 fn typing_pasting_and_cutting_change_nothing(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, TABBED);
     cx.write_to_clipboard(ClipboardItem::new_string("pasted".into()));
@@ -29,12 +31,15 @@ fn typing_pasting_and_cutting_change_nothing(cx: &mut TestAppContext) {
     cx.simulate_input("typed");
     cx.simulate_keystrokes("enter backspace tab secondary-v secondary-a secondary-x delete");
 
-    assert_eq!(cx.read_entity(&view, CodeView::text), TABBED);
+    assert_eq!(cx.read_entity(&view, |view, _| view.text()), TABBED);
 }
 
 /// The window is active and the lines have the keyboard, as a caret is drawn only then.
 #[gpui_kit::test]
-#[spec("files/lines.md", "lines-that-can-t-be-edited-show-no-caret")]
+#[spec(
+    "files/lines.md",
+    "lines-that-can-t-be-typed-in-show-no-caret-and-typing-pasting-and-cutting-change-nothing-in-them"
+)]
 fn lines_that_can_t_be_edited_draw_no_caret_and_still_select_from_it(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, TABBED);
     cx.update(|window, _| window.activate_window());
@@ -94,7 +99,7 @@ fn what_s_selected_and_the_line_at_the_top_stay_as_the_file_is_read_again(cx: &m
     view.update_in(cx, |view, window, cx| view.show(Lines::new(again.clone(), Colours::Plain), window, cx));
     cx.run_until_parked();
 
-    assert_eq!(cx.read_entity(&view, CodeView::text), again);
+    assert_eq!(cx.read_entity(&view, |view, _| view.text()), again);
     assert_eq!(cx.read_entity(&view, CodeView::selected), selected, "the line just above isn't selected");
     assert_eq!(top_line(&view, cx), top + 3, "line 100 is still at the top, below the three put in above it");
 }
@@ -128,7 +133,7 @@ fn a_file_with_windows_line_endings_keeps_them_in_what_s_copied(cx: &mut TestApp
     cx.simulate_keystrokes("secondary-a secondary-c");
 
     assert_eq!(cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some(crlf));
-    assert_eq!(cx.read_entity(&view, CodeView::text), crlf);
+    assert_eq!(cx.read_entity(&view, |view, _| view.text()), crlf);
 }
 
 #[gpui_kit::test]
@@ -154,7 +159,7 @@ fn a_big_file_shows_plain_at_once_and_in_colour_once_it_s_coloured(cx: &mut Test
     view.update_in(cx, |view, window, cx| {
         view.show(Lines::new(big.clone(), Colours::Language("rust".into())), window, cx);
     });
-    assert_eq!(cx.read_entity(&view, CodeView::text), big, "shown at once");
+    assert_eq!(cx.read_entity(&view, |view, _| view.text()), big, "shown at once");
     assert!(!in_colour(&view, cx, big.len()), "plain until its colours are worked out");
     cx.run_until_parked();
 

@@ -60,6 +60,12 @@ impl Changes {
         cx.notify();
     }
 
+    /// The changed file whose row is marked as the one the file tab shows.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn marked(&self) -> Option<SharedString> {
+        self.showing.as_ref().map(|entry| entry.path.clone())
+    }
+
     /// Each folder it stands for too, so it stays closed if a new file splits it.
     pub(super) fn toggle_folder(&mut self, path: &str, names: &[String], cx: &mut Context<Self>) {
         let folders = chain(path, names);

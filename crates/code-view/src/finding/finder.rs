@@ -35,7 +35,8 @@ pub(crate) fn find(this: &mut CodeView, window: &mut Window, cx: &mut Context<Co
             cx.subscribe_in(&field, window, |t: &mut CodeView, _, event: &InputEvent, window, cx| match event {
                 InputEvent::Change => look_for(t, cx),
                 InputEvent::PressEnter { shift, .. } => find_next(t, !shift, window, cx),
-                InputEvent::Focus | InputEvent::Blur => {}
+                InputEvent::Blur => t.keyboard_may_have_left(window, cx),
+                InputEvent::Focus => {}
             });
         this.finding = Some(Finder { field, looked_for: SharedString::default(), shown: None, _typing: typing });
         this.make_room(super::under_the_bar(), window, cx);

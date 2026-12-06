@@ -50,6 +50,7 @@ fn a_hunk_found_only_as_the_patch_leaves_it_isnt_taken_as_applied() {
     let mine = "@@ -1,5 +1,5 @@\n c\n-a\n+z\n c\n c\n c\n";
     let theirs = "c\na\nc\nz\nc\nc\nc\na\na\na\na\na\n";
 
+    assert_eq!(Patch::between(text, &text.replacen('a', "z", 1)).unwrap().to_string(), mine, "as it's made");
     assert_eq!(applied(mine, theirs, text), Err(NotApplied::Conflict));
 }
 

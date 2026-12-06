@@ -14,7 +14,7 @@ pub(crate) fn put_in(world: &mut World) {
         let files = WorktreeFiles { paths: strings(paths), folders: strings(folders), truncated: false };
         world.worktree_folders.insert((*folder).to_string(), files);
     }
-    world.worktree_files.insert(OPENED.to_string(), FileContents::Text { text: MODEL.to_string() });
+    world.worktree_texts.write(OPENED, MODEL);
     world.worktree_files.insert(README.to_string(), FileContents::Text { text: README_TEXT.to_string() });
     world.worktree_files.insert(PICTURE.to_string(), png(pictures::badge(SHOT_HEIGHT, false)));
 }
@@ -85,6 +85,14 @@ pub(crate) const IN_FOLDERS: &[(&str, &[&str], &[&str])] = &[
 ];
 
 pub(crate) const OPENED: &str = "crates/protocol/src/model.rs";
+
+/// [`MODEL`] as the agent changed it, at its first line, which the file editing screens type in too.
+pub(crate) fn model_changed() -> String {
+    MODEL.replace("Records the hub owns and serves.", "Records the hub keeps, and serves to every client.")
+}
+
+/// Typed at the end of [`MODEL`]'s first line.
+pub(crate) const TYPED: &str = " Each is keyed on its own ID.";
 
 pub(crate) const MODEL: &str = r#"//! Records the hub owns and serves.
 

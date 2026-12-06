@@ -1,0 +1,146 @@
+#![cfg(test)]
+
+use std::fmt::Write as _;
+
+use client_core::fake_hub::{Asked, HangsUp, HeldList, WorktreeTexts};
+use code_view::TO_THE_FIRST_LINE;
+use desktop::workspace_pane::WorkspacePane;
+use gpui_kit::{AppContext as _, SharedString, TestAppContext};
+use protocol::model::WorkspaceId;
+
+use crate::all_files::{browsing_on_a_fake_hub_with, shown_text, viewer};
+use crate::file_lines::wait_for_the_keyboard_in_the_lines;
+use crate::support::{FakeHub, Ui};
+
+/// The file the hub saves to, in All files' first row of files.
+pub(super) const PATH: &str = "a.txt";
+
+/// `line 1` to `line {count}`, each with a line break.
+pub(super) fn numbered(count: usize) -> String {
+    (1..=count).fold(String::new(), |mut text, n| {
+        _ = writeln!(text, "line {n}");
+        text
+    })
+}
+
+pub(super) struct Editing<'a> {
+    _fake: FakeHub,
+    pub(super) ui: Ui<'a>,
+    /// The workspace the window doesn't show.
+    pub(super) other: WorkspaceId,
+    pub(super) texts: WorktreeTexts,
+    pub(super) asked: Asked,
+    pub(super) held: HeldList,
+    /// Hangs up as the file is read, and holds back the next connection's list.
+    pub(super) hangs_up: HangsUp,
+    pub(super) list: HeldList,
+}
+
+/// `a.txt` holds `text` for the hub to save, and shows ready to type in, with the caret at its start.
+pub(super) fn editing<'a>(cx: &'a mut TestAppContext, text: &str) -> Editing<'a> {
+    let (texts, asked, held) = (WorktreeTexts::default(), Asked::default(), HeldList::default());
+    let (hangs_up, list) = (HangsUp::default(), HeldList::default());
+    texts.write(PATH, text);
+    let (fake, mut ui, other) = browsing_on_a_fake_hub_with(cx, |world| {
+        world.worktree_texts = texts.clone();
+        world.asked = asked.clone();
+        world.held_replies = held.clone();
+        world.hangs_up_reading = hangs_up.clone();
+        world.held_list = list.clone();
+    });
+    open(&mut ui, PATH, text);
+    Editing { _fake: fake, ui, other, texts, asked, held, hangs_up, list }
+}
+
+pub(super) fn open(ui: &mut Ui<'_>, path: &str, text: &str) {
+    ui.click(SharedString::from(format!("all-file-{path}")));
+    ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some(text));
+    wait_for_the_keyboard_in_the_lines(ui);
+}
+
+impl Editing<'_> {
+    /// Types `typed` at the end of line `line`, counted from 1.
+    pub(super) fn type_at_the_end_of(&mut self, line: usize, typed: &str) {
+        self.ui.press(TO_THE_FIRST_LINE);
+        for _ in 1..line {
+            self.ui.press("down");
+        }
+        self.ui.press("end");
+        self.ui.input(typed);
+        self.ui.frame();
+    }
+
+    pub(super) fn saves(&self) -> usize {
+        self.asked.count("workspace_file_patch")
+    }
+
+    /// How many saves reached the hub, once every call the app started has ended, so none is still on its way.
+    pub(super) fn saves_made(&mut self) -> usize {
+        self.ui.wait_for_every_call();
+        self.saves()
+    }
+
+    /// The patch the last save sent.
+    pub(super) fn patch(&self) -> String {
+        let asked = self.asked.last("workspace_file_patch").unwrap();
+        asked["patch"].as_str().unwrap().to_string()
+    }
+
+    pub(super) fn saved(&self) -> String {
+        self.texts.text(PATH).unwrap()
+    }
+
+    pub(super) fn wait_for_the_save(&mut self, what: &str, text: &str) {
+        let texts = self.texts.clone();
+        self.ui.wait(what, |ui| texts.text(PATH).as_deref() == Some(text) && bar_says(ui).is_none());
+        assert_eq!(says(&mut self.ui), None);
+    }
+
+    pub(super) fn shown(&self) -> String {
+        shown_text(&self.ui).unwrap()
+    }
+
+    /// As at a turn's end, the file tab reads the file again.
+    pub(super) fn read_again(&mut self) {
+        let pane = self.ui.pane().unwrap();
+        pane.update(self.ui.cx, WorkspacePane::shown);
+        self.ui.frame();
+    }
+}
+
+/// What the file's bar says of what's typed, and that it's drawn, once nothing is on its way that could change it
+/// between the two.
+pub(super) fn says(ui: &mut Ui<'_>) -> Option<&'static str> {
+    let drawn = ui.has("file-saving");
+    let says = bar_says(ui);
+    assert_eq!(drawn, says.is_some(), "drawn as it says");
+    says
+}
+
+/// What the bar over the lines says, while nothing typed can be saved.
+pub(super) fn blocked_says(ui: &Ui<'_>) -> Option<String> {
+    ui.cx.read_entity(&viewer(ui), |viewer, _| viewer.blocked_says())
+}
+
+/// The file the tab names, the file its view shows, and the files All files and Changes mark, which only ever move
+/// together.
+pub(super) fn where_it_is(ui: &Ui<'_>) -> [Option<String>; 4] {
+    let pane = ui.pane().unwrap();
+    let named = ui.cx.read_entity(&pane, |p, _| p.file_tab().map(String::from));
+    let (all_files, changes) =
+        ui.cx.read_entity(&pane, |p, _| p.diff.as_ref().map(|d| (d.all_files.clone(), d.changes.clone()))).unwrap();
+    let viewed = ui.cx.read_entity(&viewer(ui), |v, _| v.path.as_ref().map(ToString::to_string));
+    let in_all_files = ui.cx.read_entity(&all_files, |a, _| a.marked().map(String::from));
+    let in_changes = ui.cx.read_entity(&changes, |c, _| c.marked().map(String::from));
+    [named, viewed, in_all_files, in_changes]
+}
+
+/// Where the file tab is while `path`, opened from All files, shows in it.
+pub(super) fn at(path: &str) -> [Option<String>; 4] {
+    [Some(path.to_string()), Some(path.to_string()), Some(path.to_string()), None]
+}
+
+/// What the file's bar says of what's typed.
+fn bar_says(ui: &Ui<'_>) -> Option<&'static str> {
+    ui.cx.read_entity(&viewer(ui), |viewer, _| viewer.says_of_what_s_typed())
+}

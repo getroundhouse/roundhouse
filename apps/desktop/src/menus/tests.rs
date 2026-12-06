@@ -76,6 +76,7 @@ fn off_the_mac_the_menus_are_arranged_as_windows_arranges_them() {
             "Add Project…",
             "-",
             "Close Chat",
+            "Save",
             "Mark as Unread",
             "Archive Workspace",
             "-",
@@ -132,6 +133,7 @@ fn a_mac_has_its_app_menu_and_its_window_menu() {
         "Add Project…",
         "-",
         "Close Chat",
+        "Save",
         "Mark as Unread",
         "Archive Workspace",
     ];

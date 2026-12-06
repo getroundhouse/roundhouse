@@ -44,8 +44,12 @@ fn serve_requests(world: &World, connection: u64, stream: &Arc<UnixStream>) {
         let Ok(ClientFrame { id, request }) = frame::decode::<ClientFrame>(&line) else { return };
         world.asked.heard(&request);
         let lists_the_hub = follows_the_hub(&request);
-        let reads_a_file =
-            matches!(request, ClientRequest::AttachmentRead(_) | ClientRequest::NewWorkspaceDraftFileRead(_));
+        let reads_a_file = matches!(
+            request,
+            ClientRequest::AttachmentRead(_)
+                | ClientRequest::NewWorkspaceDraftFileRead(_)
+                | ClientRequest::WorkspaceFileRead(_)
+        );
         if reads_a_file && world.hangs_up_reading.now() {
             world.held_list.hold();
             return;
@@ -240,9 +244,15 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
             reply(C::WorktreeFiles(files.clone()))
         }
         R::WorkspaceFileRead(files::WorkspaceFileRead { path, .. }) => {
+            if let Some(text) = world.worktree_texts.read(&path)? {
+                return reply(C::FileContents(text));
+            }
             let file =
                 world.worktree_files.get(&path).ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such file"))?;
             reply(C::FileContents(file.clone()))
+        }
+        R::WorkspaceFilePatch(files::WorkspaceFilePatch { path, patch, made_from, .. }) => {
+            reply(C::FilePatched(world.worktree_texts.patch(&path, &patch, &made_from)?))
         }
         R::WorkspaceFileReadAt(files::WorkspaceFileReadAt { path, .. }) => {
             let file =
@@ -319,8 +329,7 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         | R::ToolSignInCancel(_)
         | R::NewWorkspaceDraftKeep(_)
         | R::NewWorkspaceDraftFileAdd(_)
-        | R::NewWorkspaceDraftFileRemove(_)
-        | R::WorkspaceFilePatch(_) => Err(read_only("change anything")),
+        | R::NewWorkspaceDraftFileRemove(_) => Err(read_only("change anything")),
         R::SessionRestartAgent(restart) => super::restarts::restart_agent(world, &restart),
         R::SessionReloadToolServer(_) => world.tool_server_reload_refused.clone().map_or_else(|| reply(C::Ok), Err),
         R::ToolServerSave(save) => match world.tool_server_save.clone() {

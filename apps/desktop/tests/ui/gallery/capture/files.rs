@@ -1,4 +1,5 @@
 use desktop::file_diff::LineAt;
+use desktop::workspace_pane::WorkspacePane;
 use protocol::model::DiffSide;
 
 use super::{Driver, selected_pane};
@@ -37,6 +38,11 @@ impl Driver {
                         || viewer.shown_video().is_some())
             })
         });
+    }
+
+    pub(super) fn file_changed(&mut self, path: &str, text: &str) {
+        self.worktree_texts.as_ref().expect("a screen on a hub").write(path, text);
+        self.update_pane(WorkspacePane::shown);
     }
 
     pub(super) fn start_comment(&mut self, line: u32) {

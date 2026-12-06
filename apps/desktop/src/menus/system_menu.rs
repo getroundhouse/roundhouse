@@ -2,7 +2,7 @@ use crate::workspace_pane::Showing;
 use crate::{
     About, AddRepository, ArchiveWorkspace, CheckForUpdates, CloseChat, Find, FindNext, FindPrevious, GoBack,
     GoForward, Hide, HideOthers, MarkWorkspace, Minimize, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace,
-    OpenSettings, PreviousChat, PreviousWorkspace, Quit, ShowAll, ToggleDiff, ToggleSidebar, Zoom,
+    OpenSettings, PreviousChat, PreviousWorkspace, Quit, SaveFile, ShowAll, ToggleDiff, ToggleSidebar, Zoom,
 };
 use client_core::marking::Mark;
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
@@ -89,7 +89,8 @@ fn app_menu() -> Menu {
 }
 
 /// ⌘W closes the file tab, the subagent tab or the proposal tab while it shows, so the item says so then. Marking is
-/// here since a right-click menu shows no keys, and archiving for a terminal off the Mac, where its key is taken.
+/// here since a right-click menu shows no keys, and archiving for a terminal off the Mac, where its key is taken. Save
+/// saves what's typed in a file, and is greyed out elsewhere, since only the file tab takes it.
 fn file_menu(system: System, says: Says) -> Menu {
     let close = match says.showing {
         Showing::Chat => "Close Chat",
@@ -105,6 +106,7 @@ fn file_menu(system: System, says: Says) -> Menu {
         MenuItem::action("Add Project…", AddRepository),
         MenuItem::separator(),
         MenuItem::action(close, CloseChat),
+        MenuItem::action("Save", SaveFile),
         MenuItem::action(marks(says.marking), MarkWorkspace),
         MenuItem::action("Archive Workspace", ArchiveWorkspace),
     ];

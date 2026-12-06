@@ -1,6 +1,7 @@
 //! A hub as a view holds it, kept over every connection its [`Link`](crate::link::Link) makes, so no view is handed
 //! a connection to pass on when there's a new one.
 
+mod edit_saving;
 mod file_diff;
 mod handle;
 mod kept;

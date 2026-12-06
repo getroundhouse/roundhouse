@@ -26,6 +26,7 @@ mod diff_read_again;
 mod diff_reading;
 mod drafts;
 mod drawings;
+mod file_editing;
 mod file_lines;
 mod finding;
 #[cfg(target_os = "macos")]

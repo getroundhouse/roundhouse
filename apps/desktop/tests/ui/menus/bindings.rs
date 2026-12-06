@@ -117,7 +117,7 @@ pub(crate) fn every_key_bound_where_focus_is(ui: &mut Ui<'_>) -> Vec<(Keystroke,
 }
 
 /// Whether the item is enabled, which is whether anything where focus is takes its action.
-pub(super) fn enabled(ui: &mut Ui<'_>, menu_name: &str, name: &str) -> bool {
+pub(crate) fn enabled(ui: &mut Ui<'_>, menu_name: &str, name: &str) -> bool {
     let action = action(ui, menu_name, name);
     ui.frame();
     ui.cx.update(|cx| cx.is_action_available(action.as_ref()))

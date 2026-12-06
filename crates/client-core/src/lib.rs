@@ -24,6 +24,7 @@ pub mod tool_server_checks;
 pub mod tool_server_edits;
 pub mod tool_servers;
 pub mod tool_sign_ins;
+pub mod unsaved_edit;
 pub mod waits;
 pub mod workspace_lines;
 pub mod workspace_order;

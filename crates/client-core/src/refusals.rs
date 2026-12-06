@@ -22,7 +22,12 @@ pub fn reason(e: &ClientError) -> String {
 }
 
 pub fn couldnt(what: &str, e: &ClientError) -> String {
-    format!("Couldn't {what}: {}", reason(e))
+    couldnt_because(what, &reason(e))
+}
+
+/// `why` is worded as [`reason`] words one.
+pub fn couldnt_because(what: &str, why: &str) -> String {
+    format!("Couldn't {what}: {why}")
 }
 
 pub fn gone(thing: &str) -> String {

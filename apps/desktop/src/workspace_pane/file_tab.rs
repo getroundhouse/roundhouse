@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use super::{Showing, WorkspacePane, tab};
 use crate::file_diff::FileDiff;
+use crate::file_view::{FileView, Leaving};
 use crate::review::ChangedEntry;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +25,13 @@ pub(super) struct FileTab {
     pub(super) in_front: bool,
 }
 
+/// Where the file tab goes, as asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum TabTo {
+    Open(Opened, SharedString),
+    Close,
+}
+
 impl WorkspacePane {
     pub fn file_tab(&self) -> Option<SharedString> {
         self.diff.as_ref()?.tab.as_ref().map(|tab| tab.path.clone())
@@ -34,13 +42,11 @@ impl WorkspacePane {
     }
 
     pub fn open_diff(&mut self, entry: ChangedEntry, cx: &mut Context<Self>) {
-        self.set_file_tab(Some((Opened::Diff { untracked: entry.untracked }, entry.path)), cx);
-        self.bring_to_front(Showing::File, cx);
+        self.go(TabTo::Open(Opened::Diff { untracked: entry.untracked }, entry.path), cx);
     }
 
     pub fn open_file(&mut self, path: SharedString, cx: &mut Context<Self>) {
-        self.set_file_tab(Some((Opened::File, path)), cx);
-        self.bring_to_front(Showing::File, cx);
+        self.go(TabTo::Open(Opened::File, path), cx);
     }
 
     pub fn show_file_tab(&mut self, cx: &mut Context<Self>) {
@@ -48,19 +54,69 @@ impl WorkspacePane {
     }
 
     pub fn close_file_tab(&mut self, cx: &mut Context<Self>) {
-        self.set_file_tab(None, cx);
-        if let Some(diff) = &self.diff {
-            diff.file.update(cx, FileDiff::fold_all);
+        self.go(TabTo::Close, cx);
+    }
+
+    /// Asks the file the tab shows whether it can be left, and goes where `to` says once it can. Until then the tab,
+    /// the sidebar's marked row and what's in front stay as they are, and while what's typed can't be saved, the file
+    /// stays shown.
+    fn go(&mut self, to: TabTo, cx: &mut Context<Self>) {
+        let Some(diff) = &mut self.diff else { return };
+        let here = diff.tab.as_ref().map(|tab| TabTo::Open(tab.opened, tab.path.clone()));
+        // Asking to go anywhere replaces where a leave waiting was to go, and asking for the file shown drops it.
+        diff.leaving_for = None;
+        if here.as_ref() == Some(&to) {
+            return self.bring_to_front(Showing::File, cx);
         }
-        self.bring_to_front(Showing::Chat, cx);
+        let leaving = match here {
+            Some(TabTo::Open(Opened::File, _)) => diff.viewer.update(cx, FileView::leave),
+            Some(TabTo::Open(Opened::Diff { .. }, _) | TabTo::Close) | None => Leaving::Now,
+        };
+        match leaving {
+            Leaving::Now => self.move_file_tab(&to, cx),
+            Leaving::Later => diff.leaving_for = Some(to),
+            Leaving::Kept => self.bring_to_front(Showing::File, cx),
+        }
+    }
+
+    /// Going elsewhere drops a leave waiting for what's typed to be saved, so a file that's moved to once its save is in
+    /// only ever moves while the file tab is in front, and never takes another tab's place.
+    pub(super) fn leave_dropped_unless_in_front(&mut self) {
+        if !self.in_front() {
+            self.stays();
+        }
+    }
+
+    /// The file the tab shows can be left for where it was asked to go, now that what's typed in it is saved. Another
+    /// tab or workspace coming in front since dropped where it was to go.
+    pub(super) fn may_leave(&mut self, cx: &mut Context<Self>) {
+        if let Some(to) = self.diff.as_mut().and_then(|diff| diff.leaving_for.take()) {
+            self.move_file_tab(&to, cx);
+        }
+    }
+
+    fn in_front(&self) -> bool {
+        self.drawn() && self.showing() == Showing::File
+    }
+
+    /// What's typed in the file the tab shows can't be saved, or the person typed in it again or went elsewhere, so it
+    /// stays, and where it was asked to go is dropped.
+    pub(super) fn stays(&mut self) {
+        if let Some(diff) = &mut self.diff {
+            diff.leaving_for = None;
+        }
     }
 
     /// The only way the tab's file changes, so the tab's view and the sidebar's marked row always say the same file.
-    fn set_file_tab(&mut self, tab: Option<(Opened, SharedString)>, cx: &mut Context<Self>) {
+    fn move_file_tab(&mut self, to: &TabTo, cx: &mut Context<Self>) {
         let workspace = self.workspace();
         let worktree_here = workspace.provider.is_local().then(|| workspace.path.clone().map(PathBuf::from)).flatten();
         let Some(diff) = &mut self.diff else { return };
         let in_front = diff.tab.as_ref().is_some_and(|tab| tab.in_front);
+        let tab = match to {
+            TabTo::Open(opened, path) => Some((*opened, path.clone())),
+            TabTo::Close => None,
+        };
         diff.tab = tab.clone().map(|(opened, path)| FileTab { path, opened, in_front });
         let (diffed, viewed) = match tab {
             Some((Opened::Diff { untracked }, path)) => (Some(ChangedEntry { path, untracked }), None),
@@ -75,6 +131,13 @@ impl WorkspacePane {
             v.show(viewed.clone(), cx);
         });
         diff.all_files.update(cx, |a, cx| a.set_showing(viewed, cx));
+        match to {
+            TabTo::Open(..) => self.bring_to_front(Showing::File, cx),
+            TabTo::Close => {
+                diff.file.update(cx, FileDiff::fold_all);
+                self.bring_to_front(Showing::Chat, cx);
+            }
+        }
     }
 
     /// Adds `text` to the composer on a new line, and shows the chat with the composer ready to say more.

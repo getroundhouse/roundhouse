@@ -97,7 +97,7 @@ impl FileDiff {
     pub fn line_at_the_top(&self, cx: &App) -> Option<String> {
         let lines = self.viewer.as_ref()?.read(cx);
         let top = lines.in_view(cx)?.start;
-        lines.text(cx).lines().nth(top).map(ToString::to_string)
+        lines.text().lines().nth(top).map(ToString::to_string)
     }
 
     /// Opens the folded lines `lines`, by their numbers on the old side, as a fold's arrow does.

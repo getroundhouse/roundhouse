@@ -4,28 +4,39 @@ use gpui_kit::AppContext as _;
 
 use super::{Stack, TIMEOUT, Ui, sidebar_loaded};
 
-/// A process stopped, as a hub that doesn't answer, until this goes.
-pub(crate) struct Frozen(String);
+/// A process stopped, as a hub that doesn't answer, until this goes, or until it's killed.
+pub(crate) struct Frozen {
+    pid: String,
+    killed: bool,
+}
 
 impl Frozen {
     /// Linux hands `SIGSTOP` to one thread, and stops the rest only once that one runs, so on a busy machine another
     /// can still answer after `kill` has returned.
     pub(crate) fn stop(pid: u32) -> Self {
-        let frozen = Self(pid.to_string());
+        let frozen = Self { pid: pid.to_string(), killed: false };
         frozen.signal("-STOP");
-        waiting::thread::until(TIMEOUT, format!("process {} never stopped", frozen.0), || stopped(&frozen.0));
+        waiting::thread::until(TIMEOUT, format!("process {} never stopped", frozen.pid), || stopped(&frozen.pid));
         frozen
     }
 
+    /// Ends it without its going on first, as a hub that crashed while it was asked something.
+    pub(crate) fn kill(mut self) {
+        self.signal("-KILL");
+        self.killed = true;
+    }
+
     fn signal(&self, signal: &str) {
-        let sent = std::process::Command::new("kill").args([signal, &self.0]).status().unwrap();
-        assert!(sent.success(), "kill {signal} {}", self.0);
+        let sent = std::process::Command::new("kill").args([signal, &self.pid]).status().unwrap();
+        assert!(sent.success(), "kill {signal} {}", self.pid);
     }
 }
 
 impl Drop for Frozen {
     fn drop(&mut self) {
-        self.signal("-CONT");
+        if !self.killed {
+            self.signal("-CONT");
+        }
     }
 }
 

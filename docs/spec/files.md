@@ -5,6 +5,8 @@ All files, the sidebar on the right's list of every file in a workspace's worktr
 | File | Covers |
 |---|---|
 | `files/lines.md` | A file's lines: how they're coloured, selecting and copying them, the keys, and finding in them |
+| `files/editing.md` | Typing in a file and saving what's typed |
+| `files/merging.md` | What an agent's change to a file meanwhile does to what's typed in it |
 
 ## All files
 
@@ -66,4 +68,4 @@ All files, the sidebar on the right's list of every file in a workspace's worktr
 
   ![A video for the system's player opened from All files](screens/video-for-the-system.png)
 
-- **A file that can't be shown says why, in its place.** It says it isn't text, an image or a video, or it's too big to send at once. Or it says it's empty, it's an image that can't be read, or it's gone since it was listed. *Unconfirmed.*
+- **A file that can't be shown says why, in its place.** It says it isn't text, an image or a video, or it's too big to send at once. Or it says it's an image that can't be read, or it's gone since it was listed. *Unconfirmed.*

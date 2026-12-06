@@ -11,6 +11,7 @@ testing = ["protocol/testing", "dep:terminal-state"]
 
 [dependencies]
 parking_lot.workspace = true
+patching.workspace = true
 protocol.workspace = true
 flume.workspace = true
 hint-words.workspace = true

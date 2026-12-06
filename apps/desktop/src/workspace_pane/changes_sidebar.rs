@@ -8,7 +8,7 @@ use super::{Diff, Opened, PaneEvent, WorkspacePane};
 use crate::all_files::{AllFiles, AllFilesEvent};
 use crate::changes::{Changes, ChangesEvent};
 use crate::file_diff::{FileDiff, FileDiffEvent};
-use crate::file_view::FileView;
+use crate::file_view::{FileView, FileViewEvent};
 use crate::review::{Listing, Review, ReviewEvent};
 use crate::sidebar_tabs::{self, SidebarTab, TabShown};
 use crate::sides::{self, Side, Sidebar};
@@ -69,6 +69,16 @@ impl WorkspacePane {
             None if open => self.make_diff(cx),
             Some(_) | None => {}
         }
+    }
+
+    /// Whether the file tab has something typed and not saved, which quitting saves first.
+    pub(crate) fn has_unsaved(&self, cx: &App) -> bool {
+        self.diff.as_ref().is_some_and(|diff| diff.viewer.read(cx).has_unsaved())
+    }
+
+    /// Saves what's typed in the file tab, as quitting does. The receiver hears once nothing's left that can be saved.
+    pub(crate) fn finish_typing(&mut self, cx: &mut Context<Self>) -> Option<flume::Receiver<()>> {
+        self.diff.as_ref()?.viewer.update(cx, FileView::finish)
     }
 
     pub(super) fn reread_worktree(&mut self, cx: &mut Context<Self>) {
@@ -143,9 +153,14 @@ impl WorkspacePane {
             AllFilesEvent::Open(path) => this.open_file(path.clone(), cx),
             AllFilesEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
         });
-        self.subscriptions.extend([review_events, file_events, changes_events, all_files_events]);
-        let (tab, files_behind, sidebar_tab) = (None, false, TabShown::default());
-        self.diff = Some(Diff { review, file, viewer, changes, all_files, sidebar_tab, tab, files_behind });
+        let viewer_events = cx.subscribe(&viewer, |this, _, event: &FileViewEvent, cx| match event {
+            FileViewEvent::Saved => this.may_leave(cx),
+            FileViewEvent::Blocked | FileViewEvent::Typed => this.stays(),
+        });
+        self.subscriptions.extend([review_events, file_events, changes_events, all_files_events, viewer_events]);
+        let (tab, leaving_for, files_behind, sidebar_tab) = (None, None, false, TabShown::default());
+        self.diff =
+            Some(Diff { review, file, viewer, changes, all_files, sidebar_tab, tab, leaving_for, files_behind });
         // From the hub's summary, where it sends one, rather than waiting for the whole diff.
         self.take_changed_files(cx);
         if let Some(diff) = &self.diff {

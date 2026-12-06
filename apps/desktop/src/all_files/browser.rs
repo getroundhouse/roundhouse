@@ -185,6 +185,12 @@ impl AllFiles {
         cx.notify();
     }
 
+    /// The file whose row is marked as the one the file tab shows.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn marked(&self) -> Option<SharedString> {
+        self.showing.clone()
+    }
+
     /// One whose files weren't listed is read each time it opens, so it shows what's in it now.
     pub(super) fn toggle_folder(&mut self, path: &str, names: &[String], cx: &mut Context<Self>) {
         let folders = chain(path, names);

@@ -28,7 +28,8 @@ pub struct Lines {
     pub(crate) text: SharedString,
     /// `None` while they're still to be worked out.
     pub(crate) coloured: Option<Coloured>,
-    /// The language its colours are still to be worked out in.
+    /// The language its colours are worked out in, which they're still to be worked out in where `coloured` is `None`,
+    /// and which text typed into it is coloured in again.
     pub(crate) language: Option<SharedString>,
     pub(crate) feed: Feed,
 }
@@ -43,7 +44,7 @@ impl Lines {
             Colours::Plain => (Some(Coloured::default()), None),
             Colours::Language(_) if text.len() > COLOURED_UP_TO => (Some(Coloured::default()), None),
             Colours::Language(language) if text.len() > COLOURED_AT_ONCE_UP_TO => (None, Some(language)),
-            Colours::Language(language) => (Some(Coloured::new(look::highlight(&language, &text))), None),
+            Colours::Language(language) => (Some(Coloured::new(look::highlight(&language, &text))), Some(language)),
             Colours::Given(spans) => (Some(Coloured::new(spans)), None),
         };
         Self { text, coloured, language, feed: Feed::default() }

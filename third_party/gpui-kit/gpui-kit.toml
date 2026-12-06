@@ -58,4 +58,6 @@ patches = [
     "editor-least-text-width",
     "edits-project-rows-once",
     "readonly-draws-no-caret",
+    "edits-keep-the-history",
+    "editor-line-ending",
 ]

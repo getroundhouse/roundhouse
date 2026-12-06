@@ -39,10 +39,30 @@ Clicking a file shows it in the workspace's file tab: its diff from Changes, or 
 - **It covers the chat until a chat's tab is clicked,** and stays open behind the chats until it's closed.
 - **`Cmd-W` closes it while it shows,** and `Ctrl-Tab` comes to it after the last chat.
 - **The bar at its top has the file's path,** and a button after it that copies the path while the pointer is on the bar.
-- **A file's lines select and copy as an editor's do,** and the arrow keys move through them. Typing changes nothing, since the file tab only reads files, so no caret shows. [Keys](keys.md) lists the keys.
+- **A file's lines select and copy as an editor's do,** and the arrow keys move through them. [Keys](keys.md) lists the keys.
 - **`Cmd-F` finds in a file's lines,** in the bar the chat has, as it's typed. What's selected stays selected when the file is read again at the end of a turn.
 
 ![Finding text in a file](../../spec/screens/file-finding.png)
+
+## Editing a file
+
+A file opened from All files can be typed in, as in an editor, with a caret. A diff's lines can't, and nor can a Markdown file while it shows rendered, a picture or a file over 4 MB.
+
+- **What you type is saved to the worktree when you press `Cmd-S`, or choose Save in the File menu,** and when you leave the lines: a click elsewhere, another file, tab or workspace, or another app in front. Until then the file's bar says `Not saved`, and `Saving…` while it's on its way.
+- **Only the lines you typed in are saved,** so what the agent changed in other lines meanwhile stays.
+- **What you type isn't on the hub until it's saved,** so another device doesn't show it. Quitting saves it first, and waits for the save, but what can't be saved, such as what clashes with the agent's change, is lost unless you choose first. Quitting from the Dock, or as the Mac logs out, saves it too, but waits only a moment, so a slow save can be lost.
+- **When the agent changes the file you're typing in, its change comes in under what you typed,** with your caret where it was, where it changed other lines, even the very next one.
+- **When it changed the same lines, what you typed stays,** and a bar over the lines offers `Use the worktree's version`, which drops what you typed, and `Save mine over it`. That saves what you typed where the two touch, with the agent's change everywhere else. Where you both replaced lines with as many, only the lines you both replaced touch. A line you put in next to a line the agent changed doesn't touch it. One you put in among lines it took away, or replaced with more or fewer, does, and so does one you both put in at the same place. Where either of you took lines away, or put in more or fewer than were there, what you typed wins across the whole run of lines you both changed. If a very large file changed too much to compare in time, the bar shows however far apart the changes are, and `Save mine over it` saves what you typed whole, without the agent's change. Nothing is saved until you choose.
+- **A save that fails says why on the same bar,** such as that the file is read-only, or that the worker didn't answer within 30 seconds, and what you typed stays. `Try again` saves it again, as `Cmd-S` does then, and `Discard` puts back the lines as they were read, though a save that wasn't answered may still have been written. Nothing is saved until you choose.
+- **While what you typed can't be saved, the file stays in the tab.** Opening another file, a change in Changes or closing the tab leaves it where it is, so you choose first. Another file you open while a save is on its way shows once it's saved, unless you type again or bring another tab or workspace in front first.
+- **`Cmd-Z` takes back what you typed,** after the agent's change too, but never the agent's change. `Cmd-[` and `Cmd-]` still go back and forward, rather than moving the line in or out.
+- **Lines keep their endings,** such as Windows's CRLF, and a line break you type is written as the file's first line ends. A file over 1 MB isn't highlighted as you type, as it isn't as it shows.
+
+![A file being typed in](../../spec/screens/file-editing.png)
+
+![The bar after the agent changed a line you typed in](../../spec/screens/file-conflict.png)
+
+![The bar after a save failed](../../spec/screens/file-not-saved.png)
 
 ## A file's diff
 

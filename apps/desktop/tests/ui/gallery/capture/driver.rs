@@ -3,6 +3,7 @@
 use super::super::steps::{Step, Target};
 use super::scrollbar;
 use crate::support::{Cells, Served, first_labelled_in, in_window, menu_item, sidebar_loaded};
+use client_core::fake_hub::WorktreeTexts;
 use desktop::app::{AppView, HubSource};
 use desktop::pull_request::Lookup;
 use desktop::updates::{Kind, Problem};
@@ -37,6 +38,8 @@ pub(super) struct Driver {
     pub(super) hub: HubSource,
     /// Keeps the fake hub listening until the app's window has closed.
     pub(super) _serving: Option<Served>,
+    /// The texts of the fake hub's worktree that a save changes, and a step changes as the agent would.
+    pub(super) worktree_texts: Option<WorktreeTexts>,
 }
 
 /// It holds only the agent's own events, so how many there are isn't the session's last `seq`.
@@ -125,6 +128,8 @@ impl Driver {
             Step::Permissions(standings) => self.permissions(standings),
             Step::Open(label) => self.open(label),
             Step::Find(query) => self.find_text(query),
+            Step::FileChanged(path, text) => self.file_changed(path, &text()),
+            Step::FileReadOnly(path) => self.worktree_texts.as_ref().expect("a screen on a hub").make_read_only(path),
             Step::SelectInTerminal { from, to } => self.select_in_terminal(*from, *to),
             Step::OpenSetupLog => self.open_setup_log(),
         }

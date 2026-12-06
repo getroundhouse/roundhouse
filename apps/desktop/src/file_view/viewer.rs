@@ -1,12 +1,16 @@
+use super::editing::Editing;
 use super::preview::{FilePreview, is_markdown};
 use super::reading;
 use super::video::FileVideo;
+use crate::SaveFile;
 use crate::file_header::file_header;
 use crate::file_image::{FileImage, Placed, fitted};
 use crate::shared_choice::{Chosen, chosen, switch};
+use client_core::unsaved_edit::State;
 use client_core::{Hub, Round};
 use code_view::CodeView;
 use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription,
@@ -20,11 +24,11 @@ use transcript::Document;
 
 pub(super) enum Contents {
     Loading,
-    /// A file's lines, in the viewer that draws them, kept while the same file is read again.
-    Lines(Entity<CodeView>),
+    /// A file's lines, which the person types in, kept while the same file is read again.
+    Lines(Editing),
     Image(FileImage),
     /// An SVG, which shows as its picture or as its lines.
-    Drawing(FileImage, Entity<CodeView>),
+    Drawing(FileImage, Editing),
     Video(FileVideo),
     Instead(Unshown),
 }
@@ -38,8 +42,19 @@ impl Contents {
     }
 
     pub(super) fn lines(&self) -> Option<&Entity<CodeView>> {
+        Some(&self.editing()?.lines)
+    }
+
+    pub(super) fn editing(&self) -> Option<&Editing> {
         match self {
-            Contents::Lines(lines) | Contents::Drawing(_, lines) => Some(lines),
+            Contents::Lines(editing) | Contents::Drawing(_, editing) => Some(editing),
+            Contents::Loading | Contents::Image(_) | Contents::Video(_) | Contents::Instead(_) => None,
+        }
+    }
+
+    pub(super) fn editing_mut(&mut self) -> Option<&mut Editing> {
+        match self {
+            Contents::Lines(editing) | Contents::Drawing(_, editing) => Some(editing),
             Contents::Loading | Contents::Image(_) | Contents::Video(_) | Contents::Instead(_) => None,
         }
     }
@@ -54,8 +69,11 @@ pub struct FileView {
     pub(super) focus: FocusHandle,
     /// The window it's drawn in, which a file's lines are shown with once they've been read.
     pub(super) window: AnyWindowHandle,
-    /// Counts the reads asked for, so only the newest answer is shown.
+    /// Counts the reads asked for, so only the newest answer is shown, but for a text read with the lines shown,
+    /// which the edit takes by its ticket.
     pub(super) reads: u64,
+    /// The hash of what was last read of the file, so an image, a video, a drawing's picture or a Markdown file's
+    /// rendering isn't made again of the same bytes. The lines' text is the edit's.
     pub(super) shown: Option<u64>,
     pub(super) document: Entity<Document>,
     /// If its worker is on the hub's machine, which the app's hub may be on, so a video can be opened where it is.
@@ -98,6 +116,8 @@ impl FileView {
             copy: None,
             _releasing: releasing,
             _choosing: cx.observe_global::<Chosen<FilePreview>>(|t, cx| {
+                // A rendering in place of the lines leaves them undrawn, so they hear nothing of the keyboard leaving.
+                t.keyboard_left(cx);
                 t.in_window(cx, Self::place_the_keyboard);
                 cx.notify();
             }),
@@ -130,7 +150,18 @@ impl FileView {
 
     #[cfg(any(test, feature = "testing"))]
     pub fn shown_text(&self, cx: &App) -> Option<String> {
-        Some(self.contents.lines()?.read(cx).text(cx).to_string())
+        Some(self.contents.lines()?.read(cx).text().to_string())
+    }
+
+    /// What the file's bar says of what's typed in its lines.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn says_of_what_s_typed(&self) -> Option<&'static str> {
+        self.says_of_typing()
+    }
+
+    /// Whether something typed in the file's lines isn't saved, which quitting saves first.
+    pub fn has_unsaved(&self) -> bool {
+        self.typed().is_some_and(|state| state != State::Saved)
     }
 
     /// The viewer of the file's lines, while they show rather than its picture or its rendered Markdown.
@@ -138,7 +169,7 @@ impl FileView {
         match &self.contents {
             Contents::Lines(_) if self.shows_rendered(cx) => None,
             Contents::Drawing(..) if previewed(cx) => None,
-            Contents::Lines(lines) | Contents::Drawing(_, lines) => Some(lines.clone()),
+            Contents::Lines(editing) | Contents::Drawing(_, editing) => Some(editing.lines.clone()),
             Contents::Loading | Contents::Image(_) | Contents::Video(_) | Contents::Instead(_) => None,
         }
     }
@@ -170,6 +201,8 @@ impl FileView {
         }
     }
 
+    /// Shows the file at `path`, dropping what's typed in the one that shows, which [`FileView::leave`] says when it
+    /// can be.
     pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
         if self.path != path {
             self.path = path;
@@ -199,20 +232,25 @@ impl FileView {
             return false;
         }
         let was = std::mem::replace(&mut self.contents, contents);
-        // A drawing highlighted once it's shown plain keeps its picture.
-        if let Some(image) = was.image()
-            && self.contents.image().is_none_or(|image_now| !image_now.is(image))
-        {
-            image.release(cx);
-        }
+        self.release_unless_shown(was.image(), cx);
         self.shown = shown;
         cx.notify();
         true
     }
 
+    /// A drawing highlighted once it's shown plain keeps its picture.
+    pub(super) fn release_unless_shown(&self, image: Option<&FileImage>, cx: &mut App) {
+        if let Some(image) = image
+            && self.contents.image().is_none_or(|image_now| !image_now.is(image))
+        {
+            image.release(cx);
+        }
+    }
+
     pub(super) fn header(&self, cx: &App) -> Option<AnyElement> {
         let path = self.path.as_ref()?;
         let about = |said: String| div().flex_none().text_color(look::colors(cx).text_muted).child(said);
+        let typed = self.says_of_typing().map(|says| about(says.to_string()).id("file-saving").test_support());
         let end = match &self.contents {
             Contents::Image(image) => Some(about(image.describe()).into_any_element()),
             Contents::Drawing(image, _) => Some(
@@ -225,6 +263,12 @@ impl FileView {
             Contents::Video(video) => Some(about(video.describe()).into_any_element()),
             Contents::Lines(_) if is_markdown(path) => Some(switch::<FilePreview>(cx)),
             _ => None,
+        };
+        let end = match (typed, end) {
+            (Some(typed), Some(end)) => {
+                Some(h_flex().gap(look::Space::Large).child(typed).child(end).into_any_element())
+            }
+            (typed, end) => typed.map(IntoElement::into_any_element).or(end),
         };
         Some(file_header(path, None, end, cx))
     }
@@ -285,18 +329,29 @@ impl Render for FileView {
             Contents::Video(video) => video.drawn(cx),
             Contents::Instead(why) => look::nothing_to_show(why.said()).into_any_element(),
             Contents::Lines(_) if self.shows_rendered(cx) => self.document.clone().into_any_element(),
-            Contents::Lines(lines) | Contents::Drawing(_, lines) => div()
-                .id("file-lines")
+            Contents::Lines(editing) | Contents::Drawing(_, editing) => v_flex()
                 .flex_1()
                 .w_full()
                 .min_h_0()
-                .child(lines.clone())
-                .test_support()
+                .children(self.blocked_bar(cx))
+                .child(div().id("file-lines").flex_1().w_full().min_h_0().child(editing.lines.clone()).test_support())
                 .into_any_element(),
         };
-        v_flex().track_focus(&self.focus).size_full().children(self.header(cx)).child(body)
+        v_flex()
+            .track_focus(&self.focus)
+            .key_context(KEY_CONTEXT)
+            // Greyed out in the File menu where nothing can be typed.
+            .when(self.lines_shown(cx).is_some(), |view| {
+                view.on_action(cx.listener(|t, _: &SaveFile, _, cx| t.save(cx)))
+            })
+            .size_full()
+            .children(self.header(cx))
+            .child(body)
     }
 }
+
+/// Where a file's lines leave ⌘[ and ⌘] to Back and Forward.
+pub(crate) const KEY_CONTEXT: &str = "FileTab";
 
 fn picture(image: &FileImage) -> AnyElement {
     let (image, covers) = (image.clone(), (image.width, image.height));

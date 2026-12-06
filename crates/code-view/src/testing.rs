@@ -8,10 +8,6 @@ use gpui_kit::{AppContext as _, Entity, Focusable as _, TestAppContext, VisualTe
 
 use crate::{CodeView, Colours, Lines};
 
-/// The keys that move the caret to the first line and the last, as each platform has them.
-pub(crate) const TO_THE_FIRST_LINE: &str = if cfg!(target_os = "macos") { "cmd-up" } else { "ctrl-home" };
-pub(crate) const TO_THE_LAST_LINE: &str = if cfg!(target_os = "macos") { "cmd-down" } else { "ctrl-end" };
-
 /// `count` numbered lines, far more than the window shows when it's 200.
 pub(crate) fn numbered(count: usize) -> String {
     (0..count).fold(String::new(), |mut text, n| {

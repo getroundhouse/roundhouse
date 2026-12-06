@@ -1,12 +1,14 @@
 //! Lines of code, drawn by one viewer that every place showing them hosts, as `docs/principles/layers.md` says. A
 //! host gives it the text, how to colour it and what to show beside it, and it numbers, colours, selects, copies,
-//! scrolls and finds, on gpui-kit's editor.
+//! scrolls and finds, on gpui-kit's editor. A host that saves what's typed lets the person type in it.
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod colouring;
 mod feed;
 mod finding;
 mod in_place;
+#[cfg(any(test, feature = "testing"))]
+mod keys;
 mod layered;
 mod lines;
 mod style;
@@ -15,6 +17,8 @@ mod testing;
 mod view;
 
 pub use feed::{At, Between, Change, Feed, Gutter, Height, Numbers, Rows, Tint};
+#[cfg(any(test, feature = "testing"))]
+pub use keys::{TO_THE_FIRST_LINE, TO_THE_LAST_LINE};
 pub use layered::{DrawRows, LineControl};
 pub use lines::{COLOURED_UP_TO, Colours, Lines};
-pub use view::CodeView;
+pub use view::{CodeView, CodeViewEvent, Replacement};
