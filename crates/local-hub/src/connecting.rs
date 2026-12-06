@@ -149,10 +149,20 @@ mod tests {
         Definition { manager: Manager::Launchd, path: path.to_path_buf() }
     }
 
-    /// A service installed for another data directory, such as another user's, leaves it to start one.
+    /// A service installed for another data directory, such as another user's, leaves it to start one, and so does none,
+    /// as once the service is uninstalled.
     #[spec_link::spec(
         "updates/no-hub.md",
         "a-hub-installed-as-a-service-that-someone-has-stopped-stays-stopped-and-the-app-starts-no-hub-in-its-place"
+    )]
+    #[spec_link::spec("updates/no-hub.md", "a-roundhouse-command-typed-while-the-service-s-hub-is-stopped-says-so")]
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "on-a-machine-whose-hub-is-installed-as-a-service-a-command-typed-by-another-user-starts-no-hub-and-says-who-the-hub-runs-as"
+    )]
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "installing-takes-over-the-hub-the-app-started-for-that-user-and-uninstalling-hands-it-back"
     )]
     #[test]
     fn a_client_starts_no_hub_where_a_service_is_installed_to_run_it() {
@@ -170,12 +180,15 @@ mod tests {
         let tried = connect_or_start(&paths, &theirs, "test").map(drop);
         assert!(matches!(tried, Err(ConnectError::Client(_))), "{tried:?}");
         assert!(paths.data_dir.exists(), "it made the data directory to start a hub in");
+        std::fs::remove_file(&definition).unwrap();
+        let uninstalled = connect_or_start(&paths, &ours, "test").map(drop);
+        assert!(matches!(uninstalled, Err(ConnectError::Client(_))), "{uninstalled:?}");
     }
 
-    #[spec_link::spec("updates/no-hub.md", "the-command-line-says-the-hub-is-stopped-too")]
+    #[spec_link::spec("updates/no-hub.md", "a-roundhouse-command-typed-while-the-service-s-hub-is-stopped-says-so")]
     #[spec_link::spec(
-        "updates/installing-a-hub.md",
-        "a-command-typed-by-another-user-starts-no-hub-and-says-who-the-machine-s-hub-runs-as"
+        "updates/typing-roundhouse.md",
+        "on-a-machine-whose-hub-is-installed-as-a-service-a-command-typed-by-another-user-starts-no-hub-and-says-who-the-hub-runs-as"
     )]
     #[test]
     fn a_client_told_to_start_none_starts_none_and_connects_to_one_running() {
@@ -198,7 +211,7 @@ mod tests {
         assert!(running.is_ok(), "{running:?}");
     }
 
-    #[spec_link::spec("updates/no-hub.md", "the-command-line-says-the-hub-is-stopped-too")]
+    #[spec_link::spec("updates/no-hub.md", "a-roundhouse-command-typed-while-the-service-s-hub-is-stopped-says-so")]
     #[test]
     fn a_client_that_finds_its_service_stopped_says_how_to_start_it() {
         let says = "the hub is installed as a service, and it's stopped. Start it with";

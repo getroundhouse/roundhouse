@@ -99,6 +99,10 @@ mod tests {
     use super::*;
     use crate::service::escaping;
 
+    #[spec_link::spec(
+        "updates/no-hub.md",
+        "a-hub-installed-as-a-service-that-someone-has-stopped-stays-stopped-and-the-app-starts-no-hub-in-its-place"
+    )]
     #[test]
     fn a_systemd_unit_runs_the_hub_as_its_user_and_stops_only_the_hub() {
         let unit = systemd_unit(&escaping());

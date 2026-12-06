@@ -213,7 +213,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/updating-a-hub.md",
-        "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-its-own-update"
+        "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-the-app-s-update"
     )]
     #[test]
     fn a_hub_s_update_shows_after_the_app_s_update_and_says_when_it_s_updating() {
@@ -238,7 +238,7 @@ mod tests {
     #[spec_link::spec("updates/updating-a-hub.md", "the-hub-downloads-the-release-checks-it-and-restarts-on-it")]
     #[spec_link::spec(
         "updates/updating-a-hub.md",
-        "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-its-own-update"
+        "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-the-app-s-update"
     )]
     #[test]
     fn a_hub_s_update_the_app_asked_for_is_updating_until_it_s_refused_or_fails() {

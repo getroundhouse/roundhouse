@@ -287,7 +287,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/installing-a-hub.md",
-        "once-a-hub-is-installed-every-user-of-the-machine-can-type-roundhouse"
+        "installing-takes-over-the-hub-the-app-started-for-that-user-and-uninstalling-hands-it-back"
     )]
     #[test]
     fn removing_takes_the_folder_and_the_command_only_where_it_s_a_link_into_it() {

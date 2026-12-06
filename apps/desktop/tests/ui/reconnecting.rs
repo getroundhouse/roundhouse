@@ -136,7 +136,7 @@ fn shows_changes(ui: &Ui<'_>, diff: &Diff) -> bool {
 
 #[spec_link::spec(
     "updates/no-hub.md",
-    "when-the-app-can-t-reach-this-computer-s-hub-or-start-one-the-main-pane-says-so-with-why-and-try-again"
+    "when-the-app-can-t-reach-this-computer-s-hub-or-start-one-the-main-pane-says-why-and-has-a-button-try-again"
 )]
 #[gpui_kit::test]
 fn a_failed_connection_can_be_tried_again(cx: &mut TestAppContext) {

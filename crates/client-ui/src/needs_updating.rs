@@ -34,7 +34,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/updating-a-hub.md",
-        "a-hub-that-s-a-protocol-break-behind-a-device-is-updated-on-its-machine"
+        "a-hub-that-s-a-protocol-break-behind-a-device-s-app-is-updated-on-the-hub-s-machine"
     )]
     #[test]
     fn the_older_side_is_the_one_to_update() {

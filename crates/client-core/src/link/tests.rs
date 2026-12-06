@@ -112,7 +112,6 @@ fn the_wait_before_trying_again_doubles_from_a_second_up_to_thirty() {
 }
 
 /// An older hub is retried, since someone may update it.
-#[spec_link::spec("updates/updating-a-hub.md", "updating-the-hub-doesn-t-wait-for-its-other-devices-or-warn-of-them")]
 #[test]
 fn only_what_trying_again_cant_fix_needs_a_person() {
     let newer = Versions { oldest: CLIENT_PROTOCOL_VERSION + 1, newest: CLIENT_PROTOCOL_VERSION + 2 };

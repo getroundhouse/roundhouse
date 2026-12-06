@@ -121,7 +121,7 @@ async fn a_hub_tells_its_clients_the_release_it_would_update_to() {
 /// The adapter has said nothing when the hub first looks, as when a hub starts, so the look is what asks it.
 #[spec_link::spec(
     "updates/updating-a-hub.md",
-    "the-release-offered-is-the-newest-that-the-hub-s-workers-and-the-machines-they-run-on-can-move-to"
+    "the-release-offered-is-the-newest-that-every-workspace-of-the-hub-can-move-to"
 )]
 #[tokio::test]
 async fn a_hub_offers_the_newest_release_that_published_a_worker_for_its_adapters_machines() {
@@ -246,7 +246,6 @@ fn under_way() -> UpdateAttempt {
     UpdateAttempt::UnderWay { to: "0.1.9".into() }
 }
 
-#[spec_link::spec("updates/updating-a-hub.md", "updating-the-hub-stops-no-agents")]
 #[spec_link::spec("updates/updating-a-hub.md", "the-hub-downloads-the-release-checks-it-and-restarts-on-it")]
 #[cfg(unix)]
 #[tokio::test]

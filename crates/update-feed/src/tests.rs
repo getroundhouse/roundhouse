@@ -37,7 +37,6 @@ fn assets(packages: &[String]) -> Feed {
 }
 
 /// `tools/package/test_publish.py` checks the same file, so the two can't name the fields differently.
-#[spec_link::spec("updates/installing-a-hub.md", "one-line-typed-on-the-machine-installs-a-hub-as-a-service")]
 #[test]
 fn the_fixture_the_publisher_s_tests_check_says_its_floors_and_where_its_archive_is() {
     let feed: Feed = serde_json::from_slice(crate::fixture::FEED).unwrap();
@@ -139,7 +138,7 @@ fn newest_update<'a>(feed: &'a Feed, running: &str, oldest: u32) -> Option<&'a s
 
 #[spec_link::spec(
     "updates/updating-a-hub.md",
-    "the-release-offered-is-the-newest-that-the-hub-s-workers-and-the-machines-they-run-on-can-move-to"
+    "the-release-offered-is-the-newest-that-every-workspace-of-the-hub-can-move-to"
 )]
 #[test]
 fn a_hub_s_updates_are_the_newer_releases_with_an_archive_newest_first() {
@@ -162,7 +161,7 @@ fn a_hub_that_s_the_newest_has_no_update() {
 
 #[spec_link::spec(
     "updates/updating-a-hub.md",
-    "the-release-offered-is-the-newest-that-the-hub-s-workers-and-the-machines-they-run-on-can-move-to"
+    "the-release-offered-is-the-newest-that-every-workspace-of-the-hub-can-move-to"
 )]
 #[test]
 fn a_hub_updates_only_to_a_release_that_speaks_its_oldest_worker() {
@@ -220,7 +219,7 @@ fn only_a_hub_on_the_same_release_or_a_newer_one_is_past_every_floor_of_another(
 
 #[spec_link::spec(
     "updates/updating-a-hub.md",
-    "the-release-offered-is-the-newest-that-the-hub-s-workers-and-the-machines-they-run-on-can-move-to"
+    "the-release-offered-is-the-newest-that-every-workspace-of-the-hub-can-move-to"
 )]
 #[test]
 fn a_hub_updates_only_to_a_release_that_updates_from_it() {

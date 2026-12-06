@@ -225,7 +225,7 @@ fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
 )]
 #[spec_link::spec(
     "updates/no-hub.md",
-    "a-stopped-hub-leaves-the-workspace-on-screen-under-a-strip-along-the-window-s-top-that-says-the-hub-is-stopped"
+    "a-stopped-hub-leaves-the-workspace-on-screen-and-the-strip-along-the-window-s-top-says-the-hub-is-stopped"
 )]
 #[gpui_kit::test]
 fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: &mut TestAppContext) {
@@ -248,7 +248,7 @@ fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: 
 /// itself.
 #[spec_link::spec(
     "updates/no-hub.md",
-    "a-stopped-hub-leaves-the-workspace-on-screen-under-a-strip-along-the-window-s-top-that-says-the-hub-is-stopped"
+    "a-stopped-hub-leaves-the-workspace-on-screen-and-the-strip-along-the-window-s-top-says-the-hub-is-stopped"
 )]
 #[spec_link::spec("updates/no-hub.md", "start-starts-the-hub-and-the-app-connects-once-the-hub-is-listening")]
 #[gpui_kit::test]
@@ -302,7 +302,7 @@ fn restarting_a_hub_that_has_already_gone_still_connects(cx: &mut TestAppContext
 
 #[spec_link::spec(
     "updates/updating-a-hub.md",
-    "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-its-own-update"
+    "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-the-app-s-update"
 )]
 #[gpui_kit::test]
 fn a_hub_that_found_an_update_offers_it_and_says_why_it_refused(cx: &mut TestAppContext) {

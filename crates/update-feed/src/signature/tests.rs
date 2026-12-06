@@ -71,3 +71,17 @@ fn the_published_feed_s_key_and_address_decode() {
     assert!(URL.starts_with("https://"), "{URL}");
     assert_ne!(KEY.0, [0; 32]);
 }
+
+/// The script that installs a hub checks what it downloads against the update feed, with the key and at the address
+/// every app and hub is built with, so it installs only what Roundhouse released.
+#[spec_link::spec("updates/installing-a-hub.md", "one-line-typed-on-the-machine-installs-a-hub-as-a-service")]
+#[test]
+fn the_install_script_checks_the_feed_every_app_and_hub_checks() {
+    let script = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../site/hub/install.sh")).unwrap();
+    let says: Vec<&str> = script.lines().collect();
+
+    let address = format!("releases={}", include_str!("../../update-feed.url").trim_ascii());
+    let key = format!("key={}", include_str!("../../update-feed.key").trim_ascii());
+    assert!(says.contains(&address.as_str()), "{address}");
+    assert!(says.contains(&key.as_str()), "{key}");
+}

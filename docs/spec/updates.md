@@ -1,12 +1,13 @@
 # Updates
 
-What someone using the desktop app sees when it or its hub updates, or when there is no hub to reach.
+What someone sees when the app or its hub updates, how a hub is installed, or when there's no hub.
 
 | File | Covers |
 |---|---|
-| `updates/installing-a-hub.md` | Installing a hub as a service, and typing `roundhouse` on its machine |
-| `updates/updating-a-hub.md` | Updating a hub installed as a service, from any of its clients |
-| `updates/no-hub.md` | A stopped hub, and a hub the app couldn't reach or start |
+| `updates/installing-a-hub.md` | Installing and uninstalling a hub as a service |
+| `updates/typing-roundhouse.md` | Typing `roundhouse` on a service's machine |
+| `updates/updating-a-hub.md` | Updating a hub installed as a service |
+| `updates/no-hub.md` | A stopped hub, or one the app couldn't reach or start |
 
 - **Updating never stops running agents unless you choose to.** An update looks like this:
   1. The app downloads an update in the background and installs it when you quit, without relaunching. While the app keeps running in the menu bar, that's the item's Quit, as `menus.md` says, since closing the window and ⌘Q leave the app running. Everything shows as before, and running agents keep going on the old hub. *Unconfirmed:* `Restart to update` installs it sooner, and opens the app again.

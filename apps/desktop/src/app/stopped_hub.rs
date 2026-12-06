@@ -130,7 +130,8 @@ mod tests {
 
     #[spec_link::spec(
         "updates/no-hub.md",
-        "a-stopped-hub-leaves-the-workspace-on-screen-under-a-strip-along-the-window-s-top-that-says-the-hub-is-stopped"
+        "a-stopped-hub-leaves-the-workspace-on-screen-and-the-strip-along-the-window-s-top-says-the-hub-is-stopped",
+        unconfirmed
     )]
     #[test]
     fn the_strip_and_the_pane_say_the_hub_is_stopped_and_a_service_s_is_installed_as_one() {

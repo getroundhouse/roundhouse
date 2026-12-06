@@ -66,7 +66,7 @@ fn what_the_item_offers_depends_on_who_manages_the_hub() {
 /// failed to start, and a service's that its manager starts for whoever asks, which launchd does and systemd doesn't.
 #[spec_link::spec(
     "updates/no-hub.md",
-    "a-stopped-hub-leaves-the-workspace-on-screen-under-a-strip-along-the-window-s-top-that-says-the-hub-is-stopped"
+    "a-stopped-hub-leaves-the-workspace-on-screen-and-the-strip-along-the-window-s-top-says-the-hub-is-stopped"
 )]
 #[test]
 fn a_hub_that_isnt_running_says_so_and_the_app_s_hub_can_be_started() {

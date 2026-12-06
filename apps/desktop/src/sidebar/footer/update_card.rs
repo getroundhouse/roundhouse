@@ -201,7 +201,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/updating-a-hub.md",
-        "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-its-own-update"
+        "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-the-app-s-update"
     )]
     #[test]
     fn the_hub_s_card_says_its_release_or_why_its_update_didn_t_go_ahead() {

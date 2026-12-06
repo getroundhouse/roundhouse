@@ -69,13 +69,23 @@ mod tests {
     #[test]
     fn a_service_launchd_has_unloaded_is_said_with_the_command_that_loads_it_again() {
         let unloaded = kickstart_failed(Some(NOT_LOADED), b"Could not find service").to_string();
-        let other = kickstart_failed(Some(1), b"Operation not permitted\n").to_string();
 
         assert_eq!(
             unloaded,
             "launchd has the hub's service unloaded. An administrator can load it again with \"sudo launchctl \
              bootstrap system /Library/LaunchDaemons/dev.getroundhouse.hub.plist\""
         );
+    }
+
+    #[spec_link::spec(
+        "updates/no-hub.md",
+        "start-starts-the-hub-and-the-app-connects-once-the-hub-is-listening",
+        unconfirmed
+    )]
+    #[test]
+    fn launchctl_failing_otherwise_is_said_with_what_it_said() {
+        let other = kickstart_failed(Some(1), b"Operation not permitted\n").to_string();
+
         assert_eq!(other, "launchctl kickstart system/dev.getroundhouse.hub failed: Operation not permitted");
     }
 }

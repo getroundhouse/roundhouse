@@ -163,7 +163,7 @@ fn stopping_the_app_s_hub_from_the_item_keeps_it_stopped_until_it_s_started(cx: 
 #[spec_link::spec("updates/no-hub.md", "start-starts-the-hub-and-the-app-connects-once-the-hub-is-listening")]
 #[spec_link::spec(
     "updates/no-hub.md",
-    "a-stopped-hub-leaves-the-workspace-on-screen-under-a-strip-along-the-window-s-top-that-says-the-hub-is-stopped"
+    "a-stopped-hub-leaves-the-workspace-on-screen-and-the-strip-along-the-window-s-top-says-the-hub-is-stopped"
 )]
 #[gpui_kit::test]
 fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx: &mut gpui_kit::TestAppContext) {

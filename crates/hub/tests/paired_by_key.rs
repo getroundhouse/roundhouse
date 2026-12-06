@@ -154,7 +154,7 @@ async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() 
 
 /// This hub reads no update feed, so an update a device asks for is refused as it is for a client on the hub's machine,
 /// and never as one the device may not ask for.
-#[spec_link::spec("updates/updating-a-hub.md", "any-paired-device-can-update-the-hub")]
+#[spec_link::spec("hubs.md", "a-paired-device-can-do-what-you-can-in-the-app")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paired_device_can_update_and_stop_the_hub_and_manage_devices() {
     let mut running = Running::start().await;
