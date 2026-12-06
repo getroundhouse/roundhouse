@@ -57,15 +57,7 @@ pub(crate) fn install(named: Option<&str>) -> anyhow::Result<()> {
     stop_the_apps_hub(&as_user)?;
     manager::start()?;
     let status = answered(&as_user, &paths.log).context("waiting for the service's hub to start")?;
-    if stays {
-        println!(
-            "installed the service again, running as {user}, and left its hub on the build it was on, which is newer \
-             than this one, {}",
-            build.version()
-        );
-    } else {
-        println!("installed build {} as a service, running as {user}, which started its hub", build.version());
-    }
+    println!("{}", installed(&user, build.version(), stays));
     println!("pid {}  version {}", status.pid, status.hub_version);
     println!("its log is {}", paths.log.display());
     println!("roundhouse is a command for every user here, at {}", command.display());
@@ -80,14 +72,19 @@ pub(crate) fn uninstall() -> anyhow::Result<()> {
     anyhow::ensure!(service_user::is_administrator(), "removing a service takes an administrator. Run it with sudo");
     let service = manager::unregister()?;
     let command = system.remove()?;
+    println!("{}", uninstalled(service, command)?);
+    Ok(())
+}
+
+/// What the uninstall says it removed, as `service` and `command` say whether each was there to remove.
+fn uninstalled(service: bool, command: bool) -> anyhow::Result<String> {
     let removed = match (service, command) {
         (true, true) => "the service, which stopped its hub, and the roundhouse command",
         (true, false) => "the service, which stopped its hub",
         (false, true) => "the roundhouse command, which had no service",
         (false, false) => anyhow::bail!("no hub is installed as a service here"),
     };
-    println!("removed {removed}. The hub's data and builds are still in its user's data directory");
-    Ok(())
+    Ok(format!("removed {removed}. The hub's data and builds are still in its user's data directory"))
 }
 
 /// Who the hub runs as: whoever `--user` names, or else whoever ran `sudo`. Root only where it's named, since a hub
@@ -97,6 +94,19 @@ fn hubs_user(named: Option<&str>, by_sudo: Option<&str>) -> anyhow::Result<Strin
         (Some(user), _) => Ok(user.to_owned()),
         (None, Some(user)) if !user.is_empty() && user != "root" => Ok(user.to_owned()),
         (None, _) => anyhow::bail!("say who the hub runs as, with --user <name>"),
+    }
+}
+
+/// What the install says it did, as `user`, from build `version`. `stays` where the service's hub was on a newer build,
+/// which it's left on.
+fn installed(user: &str, version: &str, stays: bool) -> String {
+    if stays {
+        format!(
+            "installed the service again, running as {user}, and left its hub on the build it was on, which is newer \
+             than this one, {version}"
+        )
+    } else {
+        format!("installed build {version} as a service, running as {user}, which started its hub")
     }
 }
 
@@ -209,6 +219,7 @@ mod tests {
     use super::*;
     use crate::service::testing::{link, paths_in};
 
+    #[spec_link::spec("updates/installing-a-hub.md", "installing-can-run-with-nobody-there-to-answer-it")]
     #[test]
     fn a_hub_runs_as_whoever_is_named_or_else_whoever_ran_sudo_and_as_root_only_if_named() {
         assert_eq!(hubs_user(Some("agent"), Some("ada")).unwrap(), "agent");
@@ -220,6 +231,11 @@ mod tests {
         }
     }
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "once-a-hub-is-installed-every-user-of-the-machine-can-type-roundhouse"
+    )]
+    #[spec_link::spec("updates/installing-a-hub.md", "installing-can-run-with-nobody-there-to-answer-it")]
     #[test]
     fn whoever_installed_a_hub_is_told_how_to_pair_a_device_as_its_user() {
         assert_eq!(to_pair("ada", Some("ada")), "roundhouse device pair");
@@ -228,8 +244,9 @@ mod tests {
     }
 
     /// As a hub that has updated itself is, when `hub install` is typed again from the command on the PATH.
+    #[spec_link::spec("updates/installing-a-hub.md", "installing-again-leaves-the-hub-on-the-newest-release-it-has")]
     #[test]
-    fn a_service_on_a_newer_build_than_the_one_installed_stays_on_it() {
+    fn a_service_on_a_newer_build_than_the_one_installed_stays_on_it_and_the_install_says_so() {
         let this = StampedBuild::new("0.1.8", 8).unwrap();
         let on = |placed: Option<&str>| {
             let dir = tempfile::tempdir().unwrap();
@@ -246,8 +263,21 @@ mod tests {
         assert!(!on(Some("0.1.7-7")), "an older build");
         assert!(!on(Some("somewhere")), "a link to no build");
         assert!(!on(None), "nothing placed");
+        assert_eq!(
+            installed("agent", "0.1.8", true),
+            "installed the service again, running as agent, and left its hub on the build it was on, which is newer \
+             than this one, 0.1.8"
+        );
+        assert_eq!(
+            installed("agent", "0.1.8", false),
+            "installed build 0.1.8 as a service, running as agent, which started its hub"
+        );
     }
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "installing-takes-over-the-hub-the-app-started-for-that-user-and-uninstalling-hands-it-back"
+    )]
     #[test]
     fn install_stops_only_the_app_s_hub_and_refuses_over_one_started_by_hand() {
         assert!(handed_over(HubStart::OnDemand, 7).unwrap());
@@ -257,6 +287,7 @@ mod tests {
     }
 
     /// Its user is one every Unix has.
+    #[spec_link::spec("updates/updating-a-hub.md", "macos-asks-about-the-hub-once-and-not-again-after-each-update")]
     #[cfg(unix)]
     #[test]
     fn a_service_runs_the_daemon_as_it_ships_through_the_link_to_its_build() {
@@ -273,10 +304,33 @@ mod tests {
         assert_eq!(runs(&bundle), current.join("Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub"));
     }
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "installing-takes-over-the-hub-the-app-started-for-that-user-and-uninstalling-hands-it-back"
+    )]
     #[test]
     fn only_the_service_s_hub_answers_for_it() {
         assert!(is_the_services(HubStart::AsService));
         assert!(!is_the_services(HubStart::OnDemand));
         assert!(!is_the_services(HubStart::ByHand));
+    }
+
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "installing-takes-over-the-hub-the-app-started-for-that-user-and-uninstalling-hands-it-back"
+    )]
+    #[test]
+    fn uninstalling_says_it_removed_the_service_and_the_command_and_left_the_hub_s_data() {
+        let left = "The hub's data and builds are still in its user's data directory";
+
+        let both = uninstalled(true, true).unwrap();
+        let neither = uninstalled(false, false).unwrap_err().to_string();
+
+        assert_eq!(both, format!("removed the service, which stopped its hub, and the roundhouse command. {left}"));
+        assert_eq!(
+            uninstalled(false, true).unwrap(),
+            format!("removed the roundhouse command, which had no service. {left}")
+        );
+        assert_eq!(neither, "no hub is installed as a service here");
     }
 }

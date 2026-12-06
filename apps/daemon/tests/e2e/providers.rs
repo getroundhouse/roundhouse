@@ -203,6 +203,7 @@ fn a_hub_gives_an_adapter_the_worker_builds_its_providers_file_names() {
     assert_eq!(stack.workers_started(), [protocol::provider::WorkerBuilds { files: vec![given], published: vec![] }]);
 }
 
+#[spec_link::spec("updates/updating-a-hub.md", "updating-the-hub-stops-no-agents")]
 #[test]
 fn an_adapters_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_on() {
     let mut stack = Stack::start();

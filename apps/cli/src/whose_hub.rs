@@ -175,6 +175,10 @@ mod tests {
         Who { id, name: Some(name.to_owned()) }
     }
 
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "on-a-machine-whose-hub-is-installed-as-a-service-a-command-typed-by-another-user-starts-no-hub-and-says-who-the-hub-runs-as"
+    )]
     #[test]
     fn a_command_is_said_as_a_shell_takes_it_to_run_as_another_user() {
         let sent = Typed::of(&["roundhouse", "send", "euston", "Fix the login's redirect", ""]);
@@ -187,6 +191,10 @@ mod tests {
         );
     }
 
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "a-command-that-would-use-another-user-s-data-directory-is-refused"
+    )]
     #[test]
     fn a_data_directory_is_refused_only_to_someone_who_does_not_own_it() {
         let dir = Path::new("/Users/ada/Library/Application Support/roundhouse");
@@ -207,6 +215,10 @@ mod tests {
         assert!(for_zach.ends_with(&format!("and this is running as zach. {as_ada}")), "{for_zach}");
     }
 
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "a-command-that-would-use-another-user-s-data-directory-is-refused"
+    )]
     #[test]
     fn a_user_the_machine_has_no_name_for_is_said_by_their_id() {
         let dir = Path::new("/data");
@@ -222,6 +234,10 @@ mod tests {
         );
     }
 
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "a-command-that-would-use-another-user-s-data-directory-is-refused"
+    )]
     #[cfg(unix)]
     #[test]
     fn the_caller_s_own_data_directory_is_taken_and_so_is_one_not_made_yet() {
@@ -241,6 +257,10 @@ mod tests {
         assert!(check_owner(&paths_in(&dir.path().join("not made")), &nothing).is_ok());
     }
 
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "on-a-machine-whose-hub-is-installed-as-a-service-a-command-typed-by-another-user-starts-no-hub-and-says-who-the-hub-runs-as"
+    )]
     #[test]
     fn someone_a_machine_s_hub_is_not_installed_for_is_told_who_it_runs_as() {
         let data_dir = PathBuf::from("/Users/agent/Library/Application Support/roundhouse");

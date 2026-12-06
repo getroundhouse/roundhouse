@@ -99,3 +99,40 @@ impl ConnectionFailure {
         matches!(self, Self::Revoked | Self::NoKey(_) | Self::RemoteProtocolBreak(_))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[spec_link::spec("updates/updating-a-hub.md", "updating-the-hub-doesn-t-wait-for-its-devices")]
+    #[test]
+    fn a_paired_hub_across_a_protocol_break_says_an_update_is_required_whichever_side_is_older() {
+        let app_older = ConnectionFailure::RemoteProtocolBreak(OlderSide::Client { hub_version: "0.1.9".to_string() });
+        let hub_older = ConnectionFailure::RemoteProtocolBreak(OlderSide::Hub { version: None });
+
+        assert_eq!(app_older.switcher_label(), "Update required");
+        assert_eq!(hub_older.switcher_label(), "Update required");
+        assert_eq!(ConnectionFailure::Unreachable.switcher_label(), "Offline");
+    }
+
+    /// systemd starts a service only for an administrator, so the strip, the main pane, the hub switcher and the item
+    /// offer no Start for one, and say the command that starts it.
+    #[spec_link::spec(
+        "updates/no-hub.md",
+        "a-stopped-hub-leaves-the-workspace-on-screen-and-the-strip-along-the-window-s-top-says-the-hub-is-stopped"
+    )]
+    #[spec_link::spec("updates/no-hub.md", "start-starts-the-hub-and-the-app-connects-once-the-hub-is-listening")]
+    #[test]
+    fn the_app_starts_its_own_hub_and_a_service_launchd_runs_but_not_one_systemd_runs() {
+        let (own, launchd, systemd) =
+            (StoppedHub::Own, StoppedHub::Service(Manager::Launchd), StoppedHub::Service(Manager::Systemd));
+
+        assert!(own.can_start() && own.started_by_hand().is_none());
+        assert!(launchd.can_start() && launchd.started_by_hand().is_none());
+        assert!(!systemd.can_start());
+        assert_eq!(
+            systemd.started_by_hand().as_deref(),
+            Some("Start it from a terminal with \"sudo systemctl start roundhouse-hub.service\".")
+        );
+    }
+}

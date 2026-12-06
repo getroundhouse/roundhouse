@@ -140,7 +140,21 @@ mod tests {
         Definition { manager: Manager::Launchd, path: path.to_path_buf() }
     }
 
-    /// A service installed for another data directory, such as another user's, leaves it to start one.
+    /// A service installed for another data directory, such as another user's, leaves it to start one, and so does none,
+    /// as once the service is uninstalled.
+    #[spec_link::spec(
+        "updates/no-hub.md",
+        "a-hub-installed-as-a-service-that-someone-has-stopped-stays-stopped-and-the-app-starts-no-hub-in-its-place"
+    )]
+    #[spec_link::spec("updates/no-hub.md", "a-roundhouse-command-typed-while-the-service-s-hub-is-stopped-says-so")]
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "on-a-machine-whose-hub-is-installed-as-a-service-a-command-typed-by-another-user-starts-no-hub-and-says-who-the-hub-runs-as"
+    )]
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "installing-takes-over-the-hub-the-app-started-for-that-user-and-uninstalling-hands-it-back"
+    )]
     #[spec_link::spec("updates.md", "the-app-manages-one-hub-this-mac-s-and-leaves-every-other-to-whoever-runs-it")]
     #[test]
     fn a_client_starts_no_hub_where_a_service_is_installed_to_run_it() {
@@ -158,10 +172,19 @@ mod tests {
         let tried = connect_or_start(&paths, &theirs, "test").map(drop);
         assert!(matches!(tried, Err(ConnectError::Client(_))), "{tried:?}");
         assert!(paths.data_dir.exists(), "it made the data directory to start a hub in");
+        std::fs::remove_file(&definition).unwrap();
+        let uninstalled = connect_or_start(&paths, &ours, "test").map(drop);
+        assert!(matches!(uninstalled, Err(ConnectError::Client(_))), "{uninstalled:?}");
     }
 
+    #[spec_link::spec("updates/no-hub.md", "a-roundhouse-command-typed-while-the-service-s-hub-is-stopped-says-so")]
+    #[spec_link::spec(
+        "updates/typing-roundhouse.md",
+        "on-a-machine-whose-hub-is-installed-as-a-service-a-command-typed-by-another-user-starts-no-hub-and-says-who-the-hub-runs-as"
+    )]
     #[test]
-    fn a_client_told_to_start_none_starts_none() {
+    fn a_client_told_to_start_none_starts_none_and_connects_to_one_running() {
+        crate::tests::use_test_keys();
         let dir = tempfile::tempdir().unwrap();
         let paths = crate::tests::paths_in(dir.path());
         let daemon = Daemon::in_place(dir.path().join("no-daemon-here"));
@@ -174,6 +197,24 @@ mod tests {
         let service = daemon.with_service_defined_at(launch_daemon_at(&definition, &paths.data_dir));
         let refused = connect(&paths, &service, "test", Starting::Never).map(drop);
         assert!(matches!(refused, Err(ConnectError::ServiceStopped(Manager::Launchd))), "{refused:?}");
+
+        let stand_in = dir.path().join("stand-in.sock");
+        let _asked = client_core::stand_in_hub::listen(&stand_in, |_| client_core::stand_in_hub::Does::Nothing);
+        let _door = crate::Door::holding_the_lock(&paths, &stand_in).unwrap();
+        let running = connect(&paths, &service, "test", Starting::Never).map(drop);
+        assert!(running.is_ok(), "{running:?}");
+    }
+
+    #[spec_link::spec("updates/no-hub.md", "a-roundhouse-command-typed-while-the-service-s-hub-is-stopped-says-so")]
+    #[test]
+    fn a_client_that_finds_its_service_stopped_says_how_to_start_it() {
+        let says = "the hub is installed as a service, and it's stopped. Start it with";
+
+        let launchd = ConnectError::ServiceStopped(Manager::Launchd).to_string();
+        let systemd = ConnectError::ServiceStopped(Manager::Systemd).to_string();
+
+        assert_eq!(launchd, format!("{says} \"launchctl kickstart system/dev.getroundhouse.hub\""));
+        assert_eq!(systemd, format!("{says} \"sudo systemctl start roundhouse-hub.service\""));
     }
 
     #[test]

@@ -152,20 +152,29 @@ async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() 
     assert!(refused(on_the_hubs_machine).await, "the loopback endpoint admitted an unlisted key");
 }
 
+/// This hub reads no update feed, so an update a device asks for is refused as it is for a client on the hub's machine,
+/// and never as one the device may not ask for.
+#[spec_link::spec("hubs.md", "a-paired-device-can-do-what-you-can-in-the-app")]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
+async fn a_paired_device_can_update_and_stop_the_hub_and_manage_devices() {
     let mut running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
     device.pair(pairing.code.as_str(), "Ada’s iPhone").await.unwrap();
     let mut asking = dialed(&device).await;
+    let update = ClientRequest::HubUpdateTo(protocol::client::admin::HubUpdateTo { version: "0.1.9".into() });
 
     let next = asking.ask(ClientRequest::PairingStart).await;
     let status = asking.ask(ClientRequest::HubStatus).await;
+    let updating = asking.ask(update).await;
     let shutdown = asking.ask(ClientRequest::HubShutdown).await;
 
     assert!(matches!(next, ReplyOutcome::Response(ClientResponse::Pairing(_))), "{next:?}");
     assert!(matches!(status, ReplyOutcome::Response(ClientResponse::HubStatus(_))), "{status:?}");
+    let reads_no_feed = |error: &protocol::client::ApiError| {
+        error.code == ErrorCode::InvalidRequest && error.message.contains("doesn't read the update feed")
+    };
+    assert!(matches!(&updating, ReplyOutcome::Error(error) if reads_no_feed(error)), "{updating:?}");
     assert!(matches!(shutdown, ReplyOutcome::Response(_)), "{shutdown:?}");
     running.stopped();
 }

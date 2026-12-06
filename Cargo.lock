@@ -1864,6 +1864,7 @@ dependencies = [
  "protocol",
  "qrcode",
  "serde_json",
+ "spec-link",
  "tempfile",
 ]
 
@@ -1924,6 +1925,7 @@ dependencies = [
  "gpui-kit",
  "look",
  "protocol",
+ "spec-link",
  "tracing",
 ]
 
@@ -14616,6 +14618,7 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
+ "spec-link",
  "thiserror 2.0.21",
 ]
 

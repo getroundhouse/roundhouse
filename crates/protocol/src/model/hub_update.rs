@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 use super::Rev;
 
 /// How a hub installed as a service's reads of the update feed, and an update a client asked for, are going, as
-/// `docs/spec/updates.md` says. The release offered is the observation `ReleaseOffered`. A hub that doesn't read the
-/// feed has none. *Unconfirmed:* the shape.
+/// `docs/spec/updates/updating-a-hub.md` says. The release offered is the observation `ReleaseOffered`. A hub
+/// that doesn't read the feed has none. *Unconfirmed:* the shape.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubUpdate {
     /// When the hub last read the feed, or tried to, by the hub's clock.

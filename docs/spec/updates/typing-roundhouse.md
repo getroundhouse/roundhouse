@@ -1,0 +1,13 @@
+# Typing `roundhouse` on a hub's machine
+
+What someone typing a `roundhouse` command can count on, on a machine whose hub is installed as a service. A command acts on the hub of whoever types it, in their data directory. `updates/installing-a-hub.md` says how such a hub is installed, which is on a Mac or on Linux, and not yet on Windows (#2117).
+
+- **A command typed by the user the hub runs as is run by the release the hub is on.** The hub updates when someone says so, and the `roundhouse` on the PATH stays the copy that was installed. So that copy hands what was typed to the hub's release. For example, `roundhouse device pair` typed a month after installing pairs as the hub's release does, rather than as an older one. A command added since the install works too, and `--help` and `--version` answer with the commands and the version of the hub's release. `hub install`, `hub uninstall` and `hub stop` are run by the copy they're typed from. So is a command typed by root, or in another user's data directory, since the hub's release is a program the user the hub runs as can change.
+- **On a machine whose hub is installed as a service, a command typed by another user starts no hub, and says who the hub runs as.** Otherwise `roundhouse device pair`, typed by the administrator who installed the service, would start a second hub, and pair a device with that one. So the command says how to run it as the user the hub runs as, such as `sudo -u agent -H roundhouse device pair`. Typed with `sudo` by that user, it says to run it without `sudo`. `roundhouse hub status` says the same, where it would otherwise say that no hub is running. Someone who already has a hub running, such as one their app started, still uses it. The desktop app, opened by another user, starts a hub for them, as it does on any machine.
+- **A command that would use another user's data directory is refused.** It would leave files there that their hub can't open. The command says whose data directory it is, and how to run it as them, or to run it without `sudo` where `sudo` is why. `hub install` and `hub uninstall` aren't refused, since they're run with `sudo` for another user's hub.
+
+  | Platform | A command typed with `sudo` |
+  |---|---|
+  | Mac | `sudo` keeps the caller's home, so `sudo roundhouse device pair` would use the caller's data directory as root, and is refused |
+  | Linux | `sudo` gives root's home, so the command uses root's data directory, and isn't refused. Typed by the user the hub runs as, it says to run it without `sudo`, as the rule above says |
+  | Windows | There's no `sudo`, and no hub is installed as a service for another user (#2117) |

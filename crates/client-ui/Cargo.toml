@@ -16,6 +16,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 protocol = { workspace = true, features = ["testing"] }
+spec-link.workspace = true
 
 [lints]
 workspace = true

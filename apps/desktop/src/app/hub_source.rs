@@ -288,6 +288,7 @@ mod tests {
         ]
     }
 
+    #[spec_link::spec("updates/no-hub.md", "start-starts-the-hub-and-the-app-connects-once-the-hub-is-listening")]
     #[test]
     fn a_stopped_service_is_tried_again_by_itself() {
         let dir = tempfile::Builder::new().prefix("stopped-").tempdir_in("/tmp").unwrap();

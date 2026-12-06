@@ -9,6 +9,7 @@ use protocol::model::SessionStatus;
 use crate::support::{Diff, Stack, TIMEOUT, Ui};
 
 #[spec_link::spec("updates/new-version.md", "a-workspace-stays-on-screen-while-the-app-connects-to-its-hub-again")]
+#[spec_link::spec("updates/updating-a-hub.md", "updating-the-hub-stops-no-agents")]
 #[gpui_kit::test]
 fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typed(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -134,12 +135,17 @@ fn shows_changes(ui: &Ui<'_>, diff: &Diff) -> bool {
     ui.cx.read_entity(&diff.review, |r, _| r.listing().is_some_and(|listing| listing.changed() > 0))
 }
 
+#[spec_link::spec(
+    "updates/no-hub.md",
+    "when-the-app-can-t-reach-this-computer-s-hub-or-start-one-the-main-pane-says-why-and-has-a-button-try-again"
+)]
 #[gpui_kit::test]
 fn a_failed_connection_can_be_tried_again(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
     let daemon = stack.without_a_daemon();
     let mut ui = Ui::open_without_waiting(cx, &stack);
     ui.wait("the failure", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
+    assert!(ui.shows_label("try-hub-again", "Try again"));
     let _hub = local_hub::connect_or_start(&stack.hub.paths, &daemon, "test").unwrap();
 
     ui.click("try-hub-again");
