@@ -137,6 +137,11 @@ fn a_hub_started_while_the_app_s_is_stopped_is_connected_to(cx: &mut gpui_kit::T
     ui.wait("the app to connect", |ui| matches!(ui.view().linking(), Linking::Ready));
 }
 
+#[spec_link::spec("updates/no-hub.md", "start-starts-the-hub-and-the-app-connects-once-the-hub-is-listening")]
+#[spec_link::spec(
+    "updates/no-hub.md",
+    "a-hub-installed-as-a-service-that-someone-has-stopped-stays-stopped-and-the-app-starts-no-hub-in-its-place"
+)]
 #[gpui_kit::test]
 fn stopping_the_app_s_hub_from_the_item_keeps_it_stopped_until_it_s_started(cx: &mut gpui_kit::TestAppContext) {
     let stack = Stack::new();
@@ -155,6 +160,11 @@ fn stopping_the_app_s_hub_from_the_item_keeps_it_stopped_until_it_s_started(cx: 
     assert!(hub_runs(&stack.hub));
 }
 
+#[spec_link::spec("updates/no-hub.md", "start-starts-the-hub-and-the-app-connects-once-the-hub-is-listening")]
+#[spec_link::spec(
+    "updates/no-hub.md",
+    "a-stopped-hub-leaves-the-workspace-on-screen-under-a-strip-along-the-window-s-top-that-says-the-hub-is-stopped"
+)]
 #[gpui_kit::test]
 fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx: &mut gpui_kit::TestAppContext) {
     let stack = Stack::new();

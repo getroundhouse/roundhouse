@@ -99,3 +99,22 @@ impl ConnectionFailure {
         matches!(self, Self::Revoked | Self::NoKey(_) | Self::RemoteProtocolBreak(_))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[spec_link::spec(
+        "updates/updating-a-hub.md",
+        "updating-the-hub-doesn-t-wait-for-its-other-devices-or-warn-of-them"
+    )]
+    #[test]
+    fn a_paired_hub_across_a_protocol_break_says_an_update_is_required_whichever_side_is_older() {
+        let app_older = ConnectionFailure::RemoteProtocolBreak(OlderSide::Client { hub_version: "0.1.9".to_string() });
+        let hub_older = ConnectionFailure::RemoteProtocolBreak(OlderSide::Hub { version: None });
+
+        assert_eq!(app_older.switcher_label(), "Update required");
+        assert_eq!(hub_older.switcher_label(), "Update required");
+        assert_eq!(ConnectionFailure::Unreachable.switcher_label(), "Offline");
+    }
+}

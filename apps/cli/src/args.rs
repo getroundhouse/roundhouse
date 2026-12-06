@@ -302,6 +302,14 @@ mod tests {
 
     /// `hub install` runs the first three as the hub's user, and a hub updating itself runs `hub place`, each of the
     /// build being put in place.
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "a-command-typed-with-sudo-that-would-use-another-user-s-data-directory-is-refused"
+    )]
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "a-command-the-hub-s-user-types-is-run-by-the-build-their-hub-is-on"
+    )]
     #[test]
     fn what_an_installer_runs_of_the_build_it_installs_stays_that_build_s() {
         let acts = |typed: &[&str]| Args::try_parse_from(typed).unwrap().command.acts();

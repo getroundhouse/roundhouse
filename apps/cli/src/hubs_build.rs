@@ -145,6 +145,10 @@ mod tests {
         }
     }
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "a-command-the-hub-s-user-types-is-run-by-the-build-their-hub-is-on"
+    )]
     #[test]
     fn the_hub_s_user_is_handed_to_the_build_their_service_is_on() {
         let machine = Machine::new();
@@ -155,6 +159,10 @@ mod tests {
     }
 
     /// Or it would run itself again without end.
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "a-command-the-hub-s-user-types-is-run-by-the-build-their-hub-is-on"
+    )]
     #[test]
     fn the_build_handed_to_runs_the_command_itself_however_its_path_is_spelled() {
         let machine = Machine::new();

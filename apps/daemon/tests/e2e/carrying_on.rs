@@ -49,6 +49,7 @@ pub(crate) fn assert_one_agent_said_it_all_once(events: &[SessionEvent], said: &
     assert_eq!(count(events, |b| matches!(b, EventBody::TurnEnded { .. })), 1, "{events:#?}");
 }
 
+#[spec_link::spec("updates/updating-a-hub.md", "updating-the-hub-stops-no-agents")]
 #[test]
 fn a_restart_leaves_the_agent_at_work_and_the_next_hub_carries_on_with_it() {
     let mut stack = Stack::start();

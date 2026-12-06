@@ -86,6 +86,10 @@ mod tests {
     }
 
     /// The data directory's name has what each manager's files escape.
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "a-command-typed-by-another-user-starts-no-hub-and-says-who-the-machine-s-hub-runs-as"
+    )]
     #[test]
     fn a_service_runs_the_hub_of_the_data_directory_its_definition_gives_and_no_other() {
         let dir = tempfile::tempdir().unwrap();

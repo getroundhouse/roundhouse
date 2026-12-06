@@ -126,6 +126,14 @@ fn across_a_break(hub_name: &str, app: &str, older: &OlderSide, own: &OwnUpdate<
 mod tests {
     use super::*;
 
+    #[spec_link::spec(
+        "updates/updating-a-hub.md",
+        "a-hub-that-s-a-protocol-break-behind-a-device-is-updated-on-its-machine"
+    )]
+    #[spec_link::spec(
+        "updates/updating-a-hub.md",
+        "updating-the-hub-doesn-t-wait-for-its-other-devices-or-warn-of-them"
+    )]
     #[test]
     fn the_app_offers_its_own_update_only_while_it_is_the_older_side() {
         let app = OlderSide::Client { hub_version: "0.1.9".to_string() };

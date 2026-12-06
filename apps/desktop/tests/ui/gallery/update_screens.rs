@@ -14,7 +14,7 @@ use client_core::fake_hub::events::{next_seq, replied, taken, text, user_prompt}
 use client_core::fake_hub::{BUILD, World};
 
 pub(crate) const UPDATE_SCREENS: &[Screen] = &[
-    Screen { name: "no-hub", spec: "updates.md", world: None, frame: Frame::Layout, steps: &[] },
+    Screen { name: "no-hub", spec: "updates/no-hub.md, unconfirmed", world: None, frame: Frame::Layout, steps: &[] },
     Screen { name: "hub-stopped", spec: "menus.md", world: None, frame: Frame::Layout, steps: &[Step::HubStopped] },
     Screen {
         name: "hub-stopped-strip",
@@ -25,7 +25,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "service-stopped",
-        spec: "updates.md",
+        spec: "updates/no-hub.md, unconfirmed",
         world: None,
         frame: Frame::Layout,
         steps: &[Step::ServiceStopped],
@@ -129,7 +129,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     Screen { name: "own-hub", spec: "updates.md", world: Some(own_hub), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "hub-update-ready",
-        spec: "updates.md",
+        spec: "updates/updating-a-hub.md, unconfirmed",
         world: Some(hub_update_found),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS)],

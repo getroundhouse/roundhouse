@@ -26,6 +26,10 @@ fn a_feed_openssl_signed_checks_out() {
     assert!(checked.is_ok(), "{checked:?}");
 }
 
+#[spec_link::spec(
+    "updates/updating-a-hub.md",
+    "the-hub-looks-for-a-newer-release-itself-and-tells-every-client-what-it-found"
+)]
 #[test]
 fn a_changed_feed_is_refused() {
     let (signature, key) = signed(FEED);
@@ -35,6 +39,10 @@ fn a_changed_feed_is_refused() {
     assert!(key.verify(changed.as_bytes(), &signature).is_err());
 }
 
+#[spec_link::spec(
+    "updates/updating-a-hub.md",
+    "the-hub-looks-for-a-newer-release-itself-and-tells-every-client-what-it-found"
+)]
 #[test]
 fn a_feed_signed_with_another_key_is_refused() {
     let (signature, _) = signed(FEED);

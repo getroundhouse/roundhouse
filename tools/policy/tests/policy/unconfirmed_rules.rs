@@ -23,7 +23,7 @@ const MARKED: &[(&str, usize)] = &[
     ("settings.md", 138),
     ("sidebar.md", 51),
     ("speed.md", 1),
-    ("updates.md", 26),
+    ("updates.md", 14),
     ("window.md", 2),
     ("workspaces.md", 73),
 ];

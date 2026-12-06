@@ -1864,6 +1864,7 @@ dependencies = [
  "protocol",
  "qrcode",
  "serde_json",
+ "spec-link",
  "tempfile",
 ]
 
@@ -1925,6 +1926,7 @@ dependencies = [
  "gpui-kit",
  "look",
  "protocol",
+ "spec-link",
  "tracing",
 ]
 
@@ -2692,6 +2694,7 @@ dependencies = [
  "protocol",
  "providers",
  "serde_json",
+ "spec-link",
  "tempfile",
  "tokio",
  "tracing",
@@ -5717,6 +5720,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "spec-link",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -7031,6 +7035,7 @@ dependencies = [
  "private-files",
  "process",
  "protocol",
+ "spec-link",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -14611,6 +14616,7 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
+ "spec-link",
  "thiserror 2.0.21",
 ]
 

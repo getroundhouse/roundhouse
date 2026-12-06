@@ -81,6 +81,7 @@ mod tests {
 
     /// A worker of an earlier build marks the daemon it runs from, which keeps that build's command line too, and all
     /// of a bundle.
+    #[spec_link::spec("updates/updating-a-hub.md", "the-hub-downloads-the-release-checks-it-and-restarts-on-it")]
     #[test]
     fn a_build_goes_once_nothing_runs_from_it_but_this_ones_and_the_one_the_service_names() {
         for shipped in Shipped::EACH {

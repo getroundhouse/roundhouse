@@ -150,6 +150,10 @@ mod tests {
     }
 
     /// A service installed for another data directory, such as another user's, leaves it to start one.
+    #[spec_link::spec(
+        "updates/no-hub.md",
+        "a-hub-installed-as-a-service-that-someone-has-stopped-stays-stopped-and-the-app-starts-no-hub-in-its-place"
+    )]
     #[test]
     fn a_client_starts_no_hub_where_a_service_is_installed_to_run_it() {
         let dir = tempfile::tempdir().unwrap();
@@ -168,8 +172,13 @@ mod tests {
         assert!(paths.data_dir.exists(), "it made the data directory to start a hub in");
     }
 
+    #[spec_link::spec("updates/no-hub.md", "the-command-line-says-the-hub-is-stopped-too")]
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "a-command-typed-by-another-user-starts-no-hub-and-says-who-the-machine-s-hub-runs-as"
+    )]
     #[test]
-    fn a_client_told_to_start_none_starts_none() {
+    fn a_client_told_to_start_none_starts_none_and_connects_to_one_running() {
         let dir = tempfile::tempdir().unwrap();
         let paths = crate::tests::paths_in(dir.path());
         let daemon = Daemon::in_place(dir.path().join("no-daemon-here"));
@@ -182,6 +191,23 @@ mod tests {
         let service = daemon.with_service_defined_at(launch_daemon_at(&definition, &paths.data_dir));
         let refused = connect(&paths, &service, "test", Starting::Never).map(drop);
         assert!(matches!(refused, Err(ConnectError::ServiceStopped(Manager::Launchd))), "{refused:?}");
+
+        std::fs::create_dir_all(paths.socket.parent().unwrap()).unwrap();
+        let _asked = client_core::stand_in_hub::listen(&paths.socket, |_| client_core::stand_in_hub::Does::Nothing);
+        let running = connect(&paths, &service, "test", Starting::Never).map(drop);
+        assert!(running.is_ok(), "{running:?}");
+    }
+
+    #[spec_link::spec("updates/no-hub.md", "the-command-line-says-the-hub-is-stopped-too")]
+    #[test]
+    fn a_client_that_finds_its_service_stopped_says_how_to_start_it() {
+        let says = "the hub is installed as a service, and it's stopped. Start it with";
+
+        let launchd = ConnectError::ServiceStopped(Manager::Launchd).to_string();
+        let systemd = ConnectError::ServiceStopped(Manager::Systemd).to_string();
+
+        assert_eq!(launchd, format!("{says} \"launchctl kickstart system/dev.getroundhouse.hub\""));
+        assert_eq!(systemd, format!("{says} \"sudo systemctl start roundhouse-hub.service\""));
     }
 
     #[test]

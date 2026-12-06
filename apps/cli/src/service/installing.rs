@@ -57,15 +57,7 @@ pub(crate) fn install(named: Option<&str>) -> anyhow::Result<()> {
     stop_the_apps_hub(&as_user)?;
     manager::start()?;
     let status = answered(&as_user, &paths.log).context("waiting for the service's hub to start")?;
-    if stays {
-        println!(
-            "installed the service again, running as {user}, and left its hub on the build it was on, which is newer \
-             than this one, {}",
-            build.version()
-        );
-    } else {
-        println!("installed build {} as a service, running as {user}, which started its hub", build.version());
-    }
+    println!("{}", installed(&user, build.version(), stays));
     println!("pid {}  version {}", status.pid, status.hub_version);
     println!("its log is {}", paths.log.display());
     println!("roundhouse is a command for every user here, at {}", command.display());
@@ -97,6 +89,19 @@ fn hubs_user(named: Option<&str>, by_sudo: Option<&str>) -> anyhow::Result<Strin
         (Some(user), _) => Ok(user.to_owned()),
         (None, Some(user)) if !user.is_empty() && user != "root" => Ok(user.to_owned()),
         (None, _) => anyhow::bail!("say who the hub runs as, with --user <name>"),
+    }
+}
+
+/// What the install says it did, as `user`, from build `version`. `stays` where the service's hub was on a newer build,
+/// which it's left on.
+fn installed(user: &str, version: &str, stays: bool) -> String {
+    if stays {
+        format!(
+            "installed the service again, running as {user}, and left its hub on the build it was on, which is newer \
+             than this one, {version}"
+        )
+    } else {
+        format!("installed build {version} as a service, running as {user}, which started its hub")
     }
 }
 
@@ -209,6 +214,10 @@ mod tests {
     use super::*;
     use crate::service::testing::{link, paths_in};
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "installing-asks-nothing-and-needs-no-terminal-so-a-script-can-install-a-hub-with-nobody-there"
+    )]
     #[test]
     fn a_hub_runs_as_whoever_is_named_or_else_whoever_ran_sudo_and_as_root_only_if_named() {
         assert_eq!(hubs_user(Some("agent"), Some("ada")).unwrap(), "agent");
@@ -220,6 +229,14 @@ mod tests {
         }
     }
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "once-a-hub-is-installed-every-user-of-the-machine-can-type-roundhouse"
+    )]
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "installing-asks-nothing-and-needs-no-terminal-so-a-script-can-install-a-hub-with-nobody-there"
+    )]
     #[test]
     fn whoever_installed_a_hub_is_told_how_to_pair_a_device_as_its_user() {
         assert_eq!(to_pair("ada", Some("ada")), "roundhouse device pair");
@@ -228,8 +245,12 @@ mod tests {
     }
 
     /// As a hub that has updated itself is, when `hub install` is typed again from the command on the PATH.
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "once-a-hub-is-installed-every-user-of-the-machine-can-type-roundhouse"
+    )]
     #[test]
-    fn a_service_on_a_newer_build_than_the_one_installed_stays_on_it() {
+    fn a_service_on_a_newer_build_than_the_one_installed_stays_on_it_and_the_install_says_so() {
         let this = StampedBuild::new("0.1.8", 8).unwrap();
         let on = |placed: Option<&str>| {
             let dir = tempfile::tempdir().unwrap();
@@ -246,6 +267,15 @@ mod tests {
         assert!(!on(Some("0.1.7-7")), "an older build");
         assert!(!on(Some("somewhere")), "a link to no build");
         assert!(!on(None), "nothing placed");
+        assert_eq!(
+            installed("agent", "0.1.8", true),
+            "installed the service again, running as agent, and left its hub on the build it was on, which is newer \
+             than this one, 0.1.8"
+        );
+        assert_eq!(
+            installed("agent", "0.1.8", false),
+            "installed build 0.1.8 as a service, running as agent, which started its hub"
+        );
     }
 
     #[test]
@@ -257,6 +287,10 @@ mod tests {
     }
 
     /// Its user is one every Unix has.
+    #[spec_link::spec(
+        "updates/updating-a-hub.md",
+        "on-a-mac-macos-asks-about-the-hub-once-and-not-again-after-each-update"
+    )]
     #[cfg(unix)]
     #[test]
     fn a_service_runs_the_daemon_as_it_ships_through_the_link_to_its_build() {
@@ -273,6 +307,10 @@ mod tests {
         assert_eq!(runs(&bundle), current.join("Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub"));
     }
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "installing-asks-nothing-and-needs-no-terminal-so-a-script-can-install-a-hub-with-nobody-there"
+    )]
     #[test]
     fn only_the_service_s_hub_answers_for_it() {
         assert!(is_the_services(HubStart::AsService));

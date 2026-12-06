@@ -20,6 +20,10 @@ fn refused_with_no_home(arguments: &[&str]) -> String {
 /// A machine's service manager runs a script as root with no home named, and a hub is installed from one. Only
 /// `hub install` is run here, and for a user no machine has, since run by an administrator `hub uninstall` would
 /// remove a service.
+#[spec_link::spec(
+    "updates/installing-a-hub.md",
+    "installing-asks-nothing-and-needs-no-terminal-so-a-script-can-install-a-hub-with-nobody-there"
+)]
 #[test]
 fn a_command_for_another_s_hub_runs_where_its_caller_has_no_home_named() {
     let on_their_own_hub = refused_with_no_home(&["hub", "status"]);

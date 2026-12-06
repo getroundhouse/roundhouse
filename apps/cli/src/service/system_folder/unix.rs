@@ -172,6 +172,10 @@ mod tests {
         StampedBuild::new("0.1.9", number).unwrap()
     }
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "once-a-hub-is-installed-every-user-of-the-machine-can-type-roundhouse"
+    )]
     #[test]
     fn a_staged_build_is_whole_and_the_command_is_of_it_only_once_it_s_published() {
         for shipped in Shipped::EACH {
@@ -231,6 +235,10 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&system.command).unwrap(), "first");
     }
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "once-a-hub-is-installed-every-user-of-the-machine-can-type-roundhouse"
+    )]
     #[test]
     fn a_refused_install_leaves_the_folder_as_it_was() {
         let dir = tempfile::tempdir().unwrap();
@@ -251,6 +259,10 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&system.command).unwrap(), "first");
     }
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "once-a-hub-is-installed-every-user-of-the-machine-can-type-roundhouse"
+    )]
     #[test]
     fn someone_else_s_program_by_the_command_s_name_is_refused_and_a_link_is_replaced() {
         let dir = tempfile::tempdir().unwrap();
@@ -273,6 +285,10 @@ mod tests {
         );
     }
 
+    #[spec_link::spec(
+        "updates/installing-a-hub.md",
+        "once-a-hub-is-installed-every-user-of-the-machine-can-type-roundhouse"
+    )]
     #[test]
     fn removing_takes_the_folder_and_the_command_only_where_it_s_a_link_into_it() {
         let dir = tempfile::tempdir().unwrap();

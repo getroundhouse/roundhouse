@@ -1,0 +1,18 @@
+# Updating a hub
+
+A hub installed as a service updates only when someone using one of its clients says so. A hub that updated by itself could get ahead of its clients and cut off one that hasn't updated yet, so whoever is using them chooses when. `updates/installing-a-hub.md` says how such a hub is installed.
+
+- **The hub looks for a newer release itself, and tells every client what it found,** so each client shows the same. It reads the update feed as it starts and again every few minutes. If a read fails, the hub keeps what the last read found, and says why, such as a feed whose signature doesn't match. So a hub never takes a release that Roundhouse didn't sign. `roundhouse hub status` says what the hub found, and when the last read failed.
+- **The app shows the hub's update as a card at the bottom of the sidebar, as it shows its own update.** The card shows once the hub the app is connected to has found a newer release. It says `Hub update ready`, with the version, and `Update hub` is its main action. Once it's pressed, until the hub has restarted on the new release, the card says `Updating hub`, with no button. If the hub refuses the update, the reason takes the version's place in the client that asked. If the update fails, the reason takes its place in every client. `roundhouse hub update`, typed on the hub's machine, does the same as `Update hub`.
+
+  **The card once the hub has found a newer release.**
+
+  ![Hub update ready](../screens/hub-update-ready.png)
+
+- **Any paired device can update the hub,** since a hub installed as a service is used from other machines, as `hubs.md` says.
+- **The release offered is the newest that the hub's workers and the machines they run on can move to.** It crosses at most one protocol break, as the app's own update does. If a newer release updates only from an earlier one, the hub is offered that earlier one first. It's also a release that published a worker for every kind of machine the hub's providers make, since each machine fetches its worker from the release. A newer release that hasn't is passed over until it has.
+- **The hub downloads the release, checks it, and restarts on it.** It checks that what it downloaded is the release the update feed lists before it runs any of it. While the hub updates, every client says so. An update that fails leaves the hub as it was, says why in every client, and can be tried again. Once the hub has restarted, it removes the builds that nothing runs from any more.
+- **On a Mac, macOS asks about the hub once, and not again after each update.** It knows every build of the hub as Roundhouse Hub. So an answer such as that the hub may open files on an external drive holds for every build after.
+- **Updating the hub stops no agents.** Each agent carries on where it was, on the build it started on, and each workspace moves to the new build once nothing in it is at work, as `updates/new-version.md` says. The workspace on screen stays there while the app connects to the new hub, and every client of the hub connects again by itself.
+- **Updating the hub doesn't wait for its other devices, or warn of them.** An update that crosses a protocol break cuts off any device still one break behind. That device says `Update required` until its app has updated itself. Asking first would hold up whoever is updating for a device that may be sitting unused. *Not built:* warning of the devices an update would cut off (#2150).
+- **A hub that's a protocol break behind a device is updated on its machine,** by installing a newer release's hub there, since the device can't reach the hub to update it. The device's app names that machine, and says to update Roundhouse there.

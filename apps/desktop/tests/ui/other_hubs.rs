@@ -219,6 +219,14 @@ fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
     assert!(other.0.try_wait().unwrap().is_none(), "the hub was stopped");
 }
 
+#[spec_link::spec(
+    "updates/no-hub.md",
+    "a-hub-installed-as-a-service-that-someone-has-stopped-stays-stopped-and-the-app-starts-no-hub-in-its-place"
+)]
+#[spec_link::spec(
+    "updates/no-hub.md",
+    "a-stopped-hub-leaves-the-workspace-on-screen-under-a-strip-along-the-window-s-top-that-says-the-hub-is-stopped"
+)]
 #[gpui_kit::test]
 fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: &mut TestAppContext) {
     let dir = process::testing::tmp_dir("ahui-service-");
@@ -236,8 +244,15 @@ fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: 
     assert!(Connection::connect(&socket, "test").is_err(), "no hub is running");
 }
 
+/// Started some other way, as from a terminal, the service's hub is found by the app's next look, which it makes by
+/// itself.
+#[spec_link::spec(
+    "updates/no-hub.md",
+    "a-stopped-hub-leaves-the-workspace-on-screen-under-a-strip-along-the-window-s-top-that-says-the-hub-is-stopped"
+)]
+#[spec_link::spec("updates/no-hub.md", "start-starts-the-hub-and-the-app-connects-once-the-hub-is-listening")]
 #[gpui_kit::test]
-fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut TestAppContext) {
+fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip_until_it_s_started(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
     let service = stack.look_for_a_service();
     let mut ui = Ui::open_with_a_repository(cx, &stack);
@@ -250,7 +265,14 @@ fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut T
         matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
     });
     assert!(ui.has("workspace-title") && ui.has("start-hub-strip") && !ui.has("start-hub"));
+    let switcher = ui.labels_in("hub-switcher");
+    assert!(switcher.iter().any(|label| label.ends_with(", Stopped")), "{switcher:?}");
     assert!(Connection::connect(&stack.hub.paths.socket, "test").is_err(), "no hub is running");
+
+    let _started = stack.start_hub_ahead(&crate::support::hub_environment());
+
+    ui.wait("the app to connect by itself", |ui| matches!(ui.view().linking(), Linking::Ready));
+    assert!(ui.has("workspace-title") && !ui.has("stopped-strip"), "the workspace stayed, and the strip went");
 }
 
 #[gpui_kit::test]
@@ -278,6 +300,10 @@ fn restarting_a_hub_that_has_already_gone_still_connects(cx: &mut TestAppContext
     ui.wait("a new hub", |ui| matches!(ui.view().linking(), Linking::Ready));
 }
 
+#[spec_link::spec(
+    "updates/updating-a-hub.md",
+    "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-its-own-update"
+)]
 #[gpui_kit::test]
 fn a_hub_that_found_an_update_offers_it_and_says_why_it_refused(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -291,6 +317,7 @@ fn a_hub_that_found_an_update_offers_it_and_says_why_it_refused(cx: &mut TestApp
     });
     let (_fake, mut ui) = open_on_the_world(cx, world);
     ui.wait("the card to offer the hub's update", |ui| ui.has("update-hub"));
+    assert!(ui.shows_label("update-hub", "Update hub"));
 
     ui.click("update-hub");
 

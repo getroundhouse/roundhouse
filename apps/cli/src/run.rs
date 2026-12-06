@@ -352,6 +352,11 @@ mod tests {
         assert!(stopped(3).starts_with("hub stopped, with the 3 agents at work on it"), "{}", stopped(3));
     }
 
+    #[spec_link::spec("updates/updating-a-hub.md", "the-hub-downloads-the-release-checks-it-and-restarts-on-it")]
+    #[spec_link::spec(
+        "updates/updating-a-hub.md",
+        "the-hub-looks-for-a-newer-release-itself-and-tells-every-client-what-it-found"
+    )]
     #[test]
     fn a_service_s_status_says_what_it_found_in_the_update_feed() {
         let found_with = |version: Option<&str>, problem: Option<&str>, attempt: Option<UpdateAttempt>| {

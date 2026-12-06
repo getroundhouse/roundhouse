@@ -184,4 +184,13 @@ mod tests {
     fn a_hub_given_none_runs_with_the_defaults() {
         assert_eq!(Timers::from_env(|_| None), Timers::DEFAULT);
     }
+
+    #[spec_link::spec(
+        "updates/updating-a-hub.md",
+        "the-hub-looks-for-a-newer-release-itself-and-tells-every-client-what-it-found"
+    )]
+    #[test]
+    fn a_hub_looks_for_a_newer_release_every_10_minutes() {
+        assert_eq!(Timers::DEFAULT.look_for_updates_every, Duration::from_mins(10));
+    }
 }

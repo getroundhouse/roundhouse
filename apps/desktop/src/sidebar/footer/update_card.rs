@@ -106,17 +106,27 @@ fn hub_card(
     problem: Option<&str>,
     cx: &mut Context<AppView>,
 ) -> (Stateful<Div>, Option<AnyElement>) {
-    let version = format!("Roundhouse hub {next}");
+    let (title, says) = hub_card_says(next, updating, problem);
+    let about = card_text(title, says, cx);
     if updating {
-        return (card_text("Updating hub", version, cx), None);
+        return (about, None);
     }
-    let about = card_text("Hub update ready", problem.map_or(version, str::to_owned), cx);
     let update = cx.listener(|t, _, _, cx| t.update_hub(cx));
     let button = look::button("update-hub", look::ButtonKind::Main, look::ControlSize::Regular, "Update hub")
         .full_width()
         .on_click(update)
         .into_any_element();
     (about, Some(button))
+}
+
+/// The hub's card's title, and what it says under it: the release it's updating to, or why its update didn't go
+/// ahead in the release's place.
+fn hub_card_says(next: &str, updating: bool, problem: Option<&str>) -> (&'static str, String) {
+    let version = format!("Roundhouse hub {next}");
+    if updating {
+        return ("Updating hub", version);
+    }
+    ("Hub update ready", problem.map_or(version, str::to_owned))
 }
 
 fn finishing_card(agents: Agents, terminals: usize, cx: &mut Context<AppView>) -> Stateful<Div> {
@@ -187,6 +197,21 @@ mod tests {
 
     fn says(working: usize, waiting_on_you: usize) -> String {
         waiting_on(Agents { working, waiting_on_you }, 0)
+    }
+
+    #[spec_link::spec(
+        "updates/updating-a-hub.md",
+        "the-app-shows-the-hub-s-update-as-a-card-at-the-bottom-of-the-sidebar-as-it-shows-its-own-update"
+    )]
+    #[test]
+    fn the_hub_s_card_says_its_release_or_why_its_update_didn_t_go_ahead() {
+        let ready = hub_card_says("0.1.9", false, None);
+        let updating = hub_card_says("0.1.9", true, None);
+        let refused = hub_card_says("0.1.9", false, Some("offline"));
+
+        assert_eq!(ready, ("Hub update ready", "Roundhouse hub 0.1.9".to_string()));
+        assert_eq!(updating, ("Updating hub", "Roundhouse hub 0.1.9".to_string()));
+        assert_eq!(refused, ("Hub update ready", "offline".to_string()), "in the release's place");
     }
 
     #[test]
