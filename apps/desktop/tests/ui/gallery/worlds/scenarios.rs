@@ -333,8 +333,12 @@ pub(in super::super) fn diff() -> World {
         GitDiff { base_commit: CommitId::from(patch::BASE_COMMIT), patch: patch::patch(), truncated: false },
     );
     // So the lines git left out of the file the screens open can be shown.
-    world.base_files.insert(worktree::OPENED.to_string(), FileContents::Text { text: worktree::MODEL.to_string() });
-    world.base_files.insert(patch::SPEC.to_string(), FileContents::Text { text: patch::SPEC_BEFORE.to_string() });
+    world
+        .base_files
+        .insert(worktree::OPENED.to_string(), FileContents::Text { text: worktree::MODEL.to_string(), version: None });
+    world
+        .base_files
+        .insert(patch::SPEC.to_string(), FileContents::Text { text: patch::SPEC_BEFORE.to_string(), version: None });
     world.comments.insert(
         focus.clone(),
         vec![DiffComment {

@@ -1,5 +1,5 @@
 use protocol::client::ErrorCode;
-use protocol::model::{FilePatched, MAX_TEXT_BYTES, TextHash};
+use protocol::model::{FilePatched, FileVersion, MAX_TEXT_BYTES, TextHash};
 
 use crate::{Found, Saved, save};
 
@@ -18,11 +18,13 @@ fn saved(found: Found<'_>, hunks: &str, made_from: &str) -> Result<Saved, (Error
 #[test]
 fn a_patch_that_applies_is_written_and_one_that_changes_nothing_or_doesnt_apply_isnt() {
     let changed = THREE.replace("two", "TWO");
+    // What the patch makes, by the version a summary gives it.
+    let applied = FilePatched::Applied { version: Some(FileVersion::of(b"one\n2\nthree\n")) };
 
     let cases = [
-        (THREE, Some("one\n2\nthree\n"), FilePatched::Applied),
+        (THREE, Some("one\n2\nthree\n"), applied.clone()),
         (&*format!("zero\n{THREE}"), Some("zero\none\n2\nthree\n"), FilePatched::AppliedOverChanges),
-        ("one\n2\nthree\n", None, FilePatched::Applied),
+        ("one\n2\nthree\n", None, applied),
         (&*changed, None, FilePatched::NotApplied),
     ];
 

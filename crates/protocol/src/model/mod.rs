@@ -46,7 +46,7 @@ pub use branches::{Apart, Branch, Branches, Head, Upstream};
 pub use cache::{CACHE_WORTH_TELLING_TOKENS, CacheRequest, CacheState, CacheTtl, PromptCache};
 pub use changes::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, ChangedFilesPage, FileDiff, FileDiffBody, FileVersion,
-    LineCounts, MOST_FILES_LISTED, MOST_PATCH_PAGE_BYTES,
+    LineCounts, MOST_FILES_LISTED, MOST_PATCH_PAGE_BYTES, Versioning,
 };
 pub use client_device::ClientDevice;
 pub use compaction_line::CompactionLine;

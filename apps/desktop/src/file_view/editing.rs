@@ -191,7 +191,15 @@ impl FileView {
     fn saved(&mut self, ticket: Ticket, answer: Result<FilePatched, ClientError>, cx: &mut Context<Self>) {
         let Some(editing) = self.contents.editing_mut() else { return };
         editing.saving = None;
+        // The file holds what was saved, so a summary that says so costs no read. Any other answer reads the file.
+        let saved = match &answer {
+            Ok(FilePatched::Applied { version }) => Some(version.clone()),
+            Ok(FilePatched::AppliedOverChanges | FilePatched::NotApplied | FilePatched::Unknown) | Err(_) => None,
+        };
         let steps = editing.edit.saved(ticket, answer);
+        if let Some(version) = saved {
+            self.following.shows(version);
+        }
         self.follow(steps, cx);
         // A Markdown file's rendering and a drawing's picture are of the file as it's read.
         if self.path.as_deref().is_some_and(|path| is_markdown(path) || is_drawing(path)) {
@@ -224,6 +232,10 @@ impl FileView {
             && let Some(put_in) = put_in
         {
             editing.lines.update(cx, |lines, cx| lines.put_in(put_in, window, cx));
+        }
+        // A read the edit drops, as older than a save answered since, or for a choice made meanwhile, isn't what shows.
+        if let Some(read) = landed.read {
+            self.following.shows(read.version);
         }
         self.follow(landed.then, cx);
     }

@@ -4,6 +4,7 @@
 #![cfg(test)]
 
 mod blocked;
+mod changed;
 mod editing;
 mod leaving;
 mod read_again;

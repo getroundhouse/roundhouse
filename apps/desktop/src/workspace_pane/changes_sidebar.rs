@@ -48,7 +48,7 @@ impl WorkspacePane {
     }
 
     /// The hub refuses once the workspace is on its way out, so what was last read of it stays until it's gone.
-    fn worktree_readable(&self) -> bool {
+    pub(super) fn worktree_readable(&self) -> bool {
         self.workspace().status == WorkspaceStatus::Ready
     }
 
@@ -173,6 +173,9 @@ impl WorkspacePane {
         let Some(diff) = &self.diff else { return };
         let summary = self.shown.all().workspace_changes(&self.workspace().id);
         diff.review.update(cx, |r, cx| r.take_summary(summary, cx));
+        if self.worktree_readable() {
+            diff.viewer.update(cx, |v, cx| v.take_summary(summary, cx));
+        }
     }
 
     pub(crate) fn lists_changes(&self) -> bool {

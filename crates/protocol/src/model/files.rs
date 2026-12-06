@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::attachment::{AttachmentBytes, MediaType};
 use crate::client::{ApiError, ErrorCode};
+use crate::model::FileVersion;
 
 /// Files tracked, new or ignored, and the folders whose files are only listed once someone asks, since one such as
 /// `target` or `node_modules` can hold hundreds of thousands.
@@ -17,14 +18,27 @@ pub struct WorktreeFiles {
     pub truncated: bool,
 }
 
+/// A read of a worktree's file gives a text or an image the version a summary of the worktree's changes gives the
+/// bytes it read, so a client tells whether what it shows is what the summary lists. It's `None` from a worker from
+/// before the field, for a file reached through a link, whose version a summary gives as the link's, and from a read
+/// of a commit's file. A video has none, since its bytes aren't read.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FileContents {
     /// Bytes that aren't UTF-8 are replaced.
-    Text { text: String },
+    Text {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<FileVersion>,
+    },
     /// By what its bytes start with rather than by its name. It's sent up to a bigger size than text, since it can't be
     /// shown in part.
-    Image { media_type: MediaType, data: AttachmentBytes },
+    Image {
+        media_type: MediaType,
+        data: AttachmentBytes,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<FileVersion>,
+    },
     /// With none of its bytes, which a player reads with `WorkspaceFileReadRange`.
     Video { media_type: MediaType, bytes: u64 },
     /// By a NUL byte near its start, as git decides.
@@ -33,6 +47,17 @@ pub enum FileContents {
     TooBig { bytes: u64 },
     #[serde(other)]
     Unknown,
+}
+
+impl FileContents {
+    pub fn version(&self) -> Option<&FileVersion> {
+        match self {
+            FileContents::Text { version, .. } | FileContents::Image { version, .. } => version.as_ref(),
+            FileContents::Video { .. } | FileContents::Binary | FileContents::TooBig { .. } | FileContents::Unknown => {
+                None
+            }
+        }
+    }
 }
 
 /// The most text a read sends whole, and a save may make a file: about a hundred thousand lines, more than anyone reads
@@ -148,13 +173,14 @@ mod tests {
         let text: FileContents = serde_json::from_str(r#"{"kind":"text","text":"one"}"#).unwrap();
         let newer: FileContents = serde_json::from_str(r#"{"kind":"audio","media_type":"audio/ogg"}"#).unwrap();
 
-        assert_eq!(text, FileContents::Text { text: "one".to_string() });
+        assert_eq!(text, FileContents::Text { text: "one".to_string(), version: None });
         assert_eq!(newer, FileContents::Unknown);
     }
 
     #[test]
     fn an_image_travels_as_its_kind_and_its_bytes_in_base64() {
-        let image = FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(b"\x89PNG".to_vec()) };
+        let data = AttachmentBytes::new(b"\x89PNG".to_vec());
+        let image = FileContents::Image { media_type: MediaType::Png, data, version: None };
 
         let sent = serde_json::to_value(&image).unwrap();
 

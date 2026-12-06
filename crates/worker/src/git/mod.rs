@@ -21,6 +21,8 @@ pub(crate) mod tests;
 mod worktrees;
 
 pub(crate) use changes::ChangeSummaries;
+#[cfg(test)]
+pub(crate) use changes::version_now;
 pub(crate) use children::add_child_worktree;
 pub(crate) use clones::{Clones, capture_archived, restore_archived};
 pub(crate) use diff_file::diff_file;

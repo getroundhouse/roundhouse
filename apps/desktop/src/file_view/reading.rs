@@ -11,13 +11,14 @@ use gpui_kit::{AppContext as _, AsyncApp, Context, SharedString, SvgRenderer, We
 use protocol::attachment::{MediaType, describe_size};
 use protocol::client::ErrorCode;
 use protocol::client::files::WorkspaceFileRead;
-use protocol::model::FileContents;
+use protocol::model::{ChangeSummary, FileContents, FileVersion, Observed};
 use transcript::{VideoPlayer, VideoSource};
 
 use super::preview::{is_drawing, is_markdown};
 use super::video::FileVideo;
 use super::{Contents, FileView};
 use crate::file_image::FileImage;
+use crate::review::Held;
 
 pub(crate) enum Read {
     Text(String),
@@ -67,6 +68,14 @@ struct Asked {
     edit: Option<Ticket>,
 }
 
+/// A text read, as it's taken in.
+struct Taken {
+    came: Came,
+    picture: Picture,
+    hash: u64,
+    version: Option<FileVersion>,
+}
+
 /// A file's text read, for lines shown for the first time, or for the edit of the lines that show.
 enum Came {
     New(Box<Lines>),
@@ -83,14 +92,40 @@ enum Picture {
 }
 
 impl FileView {
-    pub(super) fn read(&mut self, cx: &mut Context<Self>) {
-        let ticket = self.contents.editing_mut().map(|editing| editing.edit.to_read());
-        self.read_with(ticket, cx);
+    /// Reads the file again where the summary says the worktree holds something else at its path than what shows, as
+    /// [`super::following`] says.
+    pub fn take_summary(&mut self, changes: Option<&Observed<ChangeSummary>>, cx: &mut Context<Self>) {
+        if self.following.summary(self.held_in(changes)) {
+            self.read(cx);
+        }
     }
 
-    /// Reads the file, for the edit, as asked for with `ticket`, while the lines show.
+    pub(super) fn held_in(&self, changes: Option<&Observed<ChangeSummary>>) -> Option<Held> {
+        let path = self.path.as_ref()?;
+        match changes? {
+            Observed::Current { value } | Observed::AsOf { value, .. } => Some(Held::at(value, path)),
+            Observed::NotKnown | Observed::Unknown => None,
+        }
+    }
+
+    /// Reads the file again, or, while what's typed in it is being saved, once the save is answered.
+    pub(super) fn read(&mut self, cx: &mut Context<Self>) {
+        match self.contents.editing_mut() {
+            Some(editing) => {
+                let steps = editing.edit.read_again();
+                self.follow(steps, cx);
+            }
+            None => self.read_with(None, cx),
+        }
+    }
+
+    /// Reads the file, for the edit, as asked for with `ticket`, while the lines show. While a read is out, it's read
+    /// once more as that one lands, through the edit, whose newer ticket answers what it waits for.
     pub(super) fn read_with(&mut self, ticket: Option<Ticket>, cx: &mut Context<Self>) {
         let Some(path) = self.path.clone() else { return };
+        if !self.following.ask(self.reads + 1) {
+            return;
+        }
         self.reads += 1;
         let asked = Asked { read: self.reads, shown: self.shown, edit: ticket };
         let (hub, id, renderer) = (self.hub.clone(), self.workspace_id.clone(), cx.svg_renderer());
@@ -98,26 +133,51 @@ impl FileView {
             let file = WorkspaceFileRead { id: id.clone(), path: path.to_string() };
             let reading = hub.clone();
             let contents = cx.background_spawn(async move { reading.call(file) }).await;
+            let version = contents.as_ref().ok().and_then(FileContents::version).cloned();
             match what_it_gives(contents) {
                 Read::Lost => {
                     let _ = this.update(cx, |t, cx| t.not_read(asked, cx));
                 }
                 Read::Instead(why) => {
-                    let _ = this.update(cx, |t, cx| t.show_instead(asked, Contents::Instead(why), None, cx));
+                    let _ = this.update(cx, |t, cx| t.show_instead(asked, Contents::Instead(why), None, None, cx));
                 }
-                Read::Image(media_type, data) => show_image(&this, cx, asked, media_type, data).await,
+                Read::Image(media_type, data) => show_image(&this, cx, asked, media_type, data, version).await,
                 Read::Video(media_type, bytes) => {
                     let source = VideoSource::Worktree { hub, workspace: id, path: path.to_string() };
                     show_video(&this, cx, asked, media_type, bytes, source).await;
                 }
-                Read::Text(text) => show_text(&this, cx, asked, &path, text, renderer).await,
+                Read::Text(text) => show_text(&this, cx, asked, &path, text, version, renderer).await,
             }
+            let _ = this.update(cx, |t, cx| t.landed(asked, cx));
         })
         .detach();
     }
 
+    /// Whatever the read found, whether or not it shows, so the next can go.
+    fn landed(&mut self, asked: Asked, cx: &mut Context<Self>) {
+        let editing = self.contents.editing().zip(asked.edit);
+        let merging = editing.and_then(|(editing, ticket)| editing.edit.merging(ticket));
+        if self.following.landed(asked.read, merging) {
+            self.read(cx);
+        }
+    }
+
+    /// A read found what shows already, of `version`.
+    fn found_unchanged(&mut self, asked: Asked, version: Option<FileVersion>) {
+        if asked.read == self.reads && asked.edit.is_none() {
+            self.following.shows(version);
+        }
+    }
+
     /// Shows what a read gives in place of the lines, if the edit says nothing typed is lost.
-    fn show_instead(&mut self, asked: Asked, contents: Contents, shown: Option<u64>, cx: &mut Context<Self>) {
+    fn show_instead(
+        &mut self,
+        asked: Asked,
+        contents: Contents,
+        shown: Option<u64>,
+        version: Option<FileVersion>,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(editing) = self.contents.editing_mut() {
             let Some(ticket) = asked.edit else { return };
             let path = self.path.as_deref().unwrap_or_default();
@@ -126,7 +186,7 @@ impl FileView {
                 return;
             }
         }
-        self.set_contents(asked.read, contents, shown, cx);
+        self.set_contents(asked.read, contents, shown, version, cx);
     }
 
     /// The connection went before the read was answered, so a save that waits for it goes on without it.
@@ -155,8 +215,8 @@ fn why_not_text(path: &str, contents: &Contents) -> String {
 pub(crate) fn what_it_gives(contents: Result<FileContents, ClientError>) -> Read {
     match contents {
         Err(ClientError::Disconnected) => Read::Lost,
-        Ok(FileContents::Text { text }) => Read::Text(text),
-        Ok(FileContents::Image { media_type, data }) => Read::Image(media_type, data.into_vec()),
+        Ok(FileContents::Text { text, .. }) => Read::Text(text),
+        Ok(FileContents::Image { media_type, data, .. }) => Read::Image(media_type, data.into_vec()),
         Ok(FileContents::Video { media_type, bytes }) => Read::Video(media_type, bytes),
         Ok(FileContents::Binary | FileContents::Unknown) => Read::Instead(Unshown::Binary),
         Ok(FileContents::TooBig { bytes }) => Read::Instead(Unshown::TooBig(bytes)),
@@ -171,14 +231,18 @@ async fn show_image(
     asked: Asked,
     media_type: MediaType,
     data: Vec<u8>,
+    version: Option<FileVersion>,
 ) {
     let decoded = cx.background_spawn(async move {
         let hash = hash(&data);
         (asked.shown != Some(hash)).then(|| (hash, FileImage::read(media_type, &data, hash)))
     });
-    let Some((hash, image)) = decoded.await else { return };
+    let Some((hash, image)) = decoded.await else {
+        let _ = this.update(cx, |t, _| t.found_unchanged(asked, version));
+        return;
+    };
     let contents = image.map_or(Contents::Instead(Unshown::Unreadable), Contents::Image);
-    let _ = this.update(cx, |t, cx| t.show_instead(asked, contents, Some(hash), cx));
+    let _ = this.update(cx, |t, cx| t.show_instead(asked, contents, Some(hash), version, cx));
 }
 
 /// Shows a video, known only by its kind and its size, so a video read again whose kind and size are the same is taken
@@ -208,7 +272,7 @@ async fn show_video(
         let about = cx.background_spawn(async move { source.about().unwrap_or_default() }).await;
         FileVideo::elsewhere(media_type, bytes, about)
     };
-    let _ = this.update(cx, |t, cx| t.show_instead(asked, Contents::Video(contents), Some(hash), cx));
+    let _ = this.update(cx, |t, cx| t.show_instead(asked, Contents::Video(contents), Some(hash), None, cx));
 }
 
 async fn show_text(
@@ -217,6 +281,7 @@ async fn show_text(
     asked: Asked,
     path: &SharedString,
     text: String,
+    version: Option<FileVersion>,
     drawn_with: SvgRenderer,
 ) {
     let drawing = is_drawing(path);
@@ -245,7 +310,7 @@ async fn show_text(
             if let Some(rendered) = rendered.filter(|_| is_markdown(path) && t.reads == asked.read) {
                 t.document.update(cx, |document, cx| document.show(path.clone(), rendered, cx));
             }
-            t.take_text(asked, came, picture, hash, window, cx);
+            t.take_text(asked, Taken { came, picture, hash, version }, window, cx);
         });
     });
 }
@@ -253,15 +318,8 @@ async fn show_text(
 impl FileView {
     /// Lines read for the first time show, and a text read again goes to the edit of the lines that show, which takes
     /// it in under what's typed. An SVG that can't be drawn shows only as its lines.
-    fn take_text(
-        &mut self,
-        asked: Asked,
-        came: Came,
-        picture: Picture,
-        hash: u64,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn take_text(&mut self, asked: Asked, taken: Taken, window: &mut Window, cx: &mut Context<Self>) {
+        let Taken { came, picture, hash, version } = taken;
         match came {
             Came::New(lines) if asked.read == self.reads => {
                 let editing = Self::lines_to_type_in(*lines, window, cx);
@@ -269,13 +327,13 @@ impl FileView {
                     Picture::Drawn(image) => Contents::Drawing(image, editing),
                     Picture::AsItIs | Picture::None => Contents::Lines(editing),
                 };
-                self.set_contents(asked.read, contents, Some(hash), cx);
+                self.set_contents(asked.read, contents, Some(hash), version, cx);
                 self.place_the_keyboard(window, cx);
             }
             Came::New(_) => {}
             Came::Again(text) => {
                 let (Some(editing), Some(ticket)) = (self.contents.editing_mut(), asked.edit) else { return };
-                let steps = editing.edit.read(ticket, edit::Read::Text(text));
+                let steps = editing.edit.read(ticket, edit::Read::Text(text, version));
                 self.follow(steps, cx);
                 // Only the newest read's picture, so an older one answered late doesn't take its place.
                 if asked.read == self.reads {

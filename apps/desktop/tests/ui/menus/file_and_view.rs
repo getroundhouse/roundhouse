@@ -54,7 +54,7 @@ fn in_a_workspace_every_item_can_be_chosen_and_says_what_it_does_to_what_shows(c
         let patch = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";
         let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
         world.diffs.insert(workspace.clone(), GitDiff { base_commit, patch: patch.to_string(), truncated: false });
-        world.base_files.insert("a.txt".to_string(), FileContents::Text { text: "one\n".to_string() });
+        world.base_files.insert("a.txt".to_string(), FileContents::Text { text: "one\n".to_string(), version: None });
     });
     for (menu, item) in NEEDS_A_WORKSPACE {
         let item = if item == "Show Diff" { "Hide Diff" } else { item };

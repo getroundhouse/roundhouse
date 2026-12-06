@@ -130,6 +130,38 @@ fn what_s_typed_while_a_save_is_on_its_way_is_saved_after_it(cx: &mut TestAppCon
     assert_eq!(e.shown(), both);
 }
 
+/// Each save meets the file being written, so writes nothing, and the file is read again and saved again once for
+/// each, until one holds still, rather than reading or saving more often.
+#[gpui_kit::test]
+#[spec("files/merging.md", "only-the-lines-typed-are-saved-as-a-change-to-the-file-as-it-was-last-read")]
+fn a_save_that_meets_the_file_being_written_reads_and_saves_again_once_each_time(cx: &mut TestAppContext) {
+    let mut e = editing(cx, &numbered(3));
+    let reads = e.reads();
+    e.texts.write_through_the_next_saves(PATH, 3);
+
+    e.type_at_the_end_of(1, "A");
+    e.ui.press("secondary-s");
+
+    e.wait_for_the_save("the fourth save", &numbered(3).replace("line 1\n", "line 1A\n"));
+    assert_eq!((e.saves_made(), e.reads()), (4, reads + 3));
+}
+
+/// A file written without pause has the saves stop after five in a row, and the bar say why, with what's typed kept.
+#[gpui_kit::test]
+#[spec("files/editing.md", "a-save-that-fails-leaves-what-s-typed-and-nothing-is-saved-until-the-person-chooses")]
+fn saves_that_keep_meeting_the_file_being_written_stop_and_say_why(cx: &mut TestAppContext) {
+    let mut e = editing(cx, &numbered(3));
+    e.texts.write_through_the_next_saves(PATH, usize::MAX);
+
+    e.type_at_the_end_of(1, "A");
+    e.ui.press("secondary-s");
+
+    let keeps_changing = Some("Couldn't save: the file keeps changing".to_string());
+    e.ui.wait("the bar", |ui| blocked_says(ui) == keeps_changing);
+    assert_eq!((e.saves_made(), e.saved()), (5, numbered(3)));
+    assert_eq!(e.shown(), numbered(3).replace("line 1\n", "line 1A\n"));
+}
+
 /// What has the hub refuse a save.
 type Refusal = fn(&WorktreeTexts);
 

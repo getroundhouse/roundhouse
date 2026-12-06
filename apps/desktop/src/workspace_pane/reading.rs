@@ -51,6 +51,7 @@ impl WorkspacePane {
     /// holds, or whether it's drawn or read.
     pub(super) fn showing_changed(&mut self, cx: &mut Context<Self>) {
         self.leave_dropped_unless_in_front();
+        self.file_tab_follows(cx);
         self.dictation_follows_its_composer(cx);
         self.read_showing(cx);
         self.follow_models(false, cx);

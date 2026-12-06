@@ -6,7 +6,10 @@ use client_core::fake_hub::{Asked, HangsUp, HeldList, WorktreeTexts};
 use code_view::TO_THE_FIRST_LINE;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
-use protocol::model::WorkspaceId;
+use protocol::model::{
+    ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileVersion, LineCounts, Observation, Observed, Rev,
+    WorkspaceId,
+};
 
 use crate::all_files::{browsing_on_a_fake_hub_with, shown_text, viewer};
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
@@ -14,6 +17,9 @@ use crate::support::{FakeHub, Ui};
 
 /// The file the hub saves to, in All files' first row of files.
 pub(super) const PATH: &str = "a.txt";
+
+/// The commit the workspace's changes are from, unless a test moves it.
+pub(super) const BASE: &str = "0000000";
 
 /// `line 1` to `line {count}`, each with a line break.
 pub(super) fn numbered(count: usize) -> String {
@@ -26,8 +32,12 @@ pub(super) fn numbered(count: usize) -> String {
 pub(super) struct Editing<'a> {
     _fake: FakeHub,
     pub(super) ui: Ui<'a>,
+    /// The workspace the window shows, which `a.txt` is opened in.
+    pub(super) showing: WorkspaceId,
     /// The workspace the window doesn't show.
     pub(super) other: WorkspaceId,
+    /// How many summaries of the workspace's changes the test has sent.
+    summaries: u64,
     pub(super) texts: WorktreeTexts,
     pub(super) asked: Asked,
     pub(super) held: HeldList,
@@ -48,8 +58,9 @@ pub(super) fn editing<'a>(cx: &'a mut TestAppContext, text: &str) -> Editing<'a>
         world.hangs_up_reading = hangs_up.clone();
         world.held_list = list.clone();
     });
+    let showing = ui.view().selected().cloned().unwrap();
     open(&mut ui, PATH, text);
-    Editing { _fake: fake, ui, other, texts, asked, held, hangs_up, list }
+    Editing { _fake: fake, ui, showing, other, summaries: 0, texts, asked, held, hangs_up, list }
 }
 
 pub(super) fn open(ui: &mut Ui<'_>, path: &str, text: &str) {
@@ -98,6 +109,58 @@ impl Editing<'_> {
 
     pub(super) fn shown(&self) -> String {
         shown_text(&self.ui).unwrap()
+    }
+
+    /// How many times the file was read, once every call the app started has ended.
+    pub(super) fn reads(&mut self) -> usize {
+        self.ui.wait_for_every_call();
+        self.asked.count("workspace_file_read")
+    }
+
+    /// As an agent writes the file, which the hub's summary of the workspace's changes then lists as it's written.
+    pub(super) fn agent_writes(&mut self, text: &str) {
+        self.texts.write(PATH, text);
+        self.summarized(&[(PATH, text)]);
+    }
+
+    /// The hub's summary of the changes of the workspace `a.txt` is opened in, listing each path as holding its text,
+    /// which it gives the version a worker would.
+    pub(super) fn summarized(&mut self, files: &[(&str, &str)]) {
+        let showing = self.showing.clone();
+        self.summarized_in(&showing, BASE, files);
+    }
+
+    /// Waits for the window's records to hold it, unless the window doesn't follow the workspace closely enough to
+    /// have its summary, as for one it doesn't show.
+    pub(super) fn summarized_in(&mut self, workspace: &WorkspaceId, base: &str, files: &[(&str, &str)]) {
+        let file = |(path, text): &(&str, &str)| ChangedFile {
+            path: (*path).to_string(),
+            from: None,
+            status: ChangeStatus::Modified,
+            lines: Some(LineCounts { added: 1, removed: 1 }),
+            version: Some(FileVersion::of(text.as_bytes())),
+            name_not_utf8: false,
+        };
+        let summary = ChangeSummary::new(CommitId::from(base), files.iter().map(file).collect());
+        self.observed(workspace, &Observed::Current { value: summary });
+    }
+
+    /// As the hub stops knowing what the workspace changes, as when it's moved.
+    pub(super) fn not_known(&mut self) {
+        let showing = self.showing.clone();
+        self.observed(&showing, &Observed::NotKnown);
+    }
+
+    fn observed(&mut self, workspace: &WorkspaceId, changes: &Observed<ChangeSummary>) {
+        self.summaries += 1;
+        // After the revision the hub listed the workspace's level at.
+        let rev = Rev::new(self.summaries + 1);
+        let workspace_id = workspace.clone();
+        let observation = Observation::WorkspaceChanges { workspace_id, changes: changes.clone(), rev };
+        self.ui.view().feed().unwrap().take_observation(observation);
+        self.ui.wait("the summary taken in", |ui| {
+            ui.view().records().workspace_changes(workspace).is_none_or(|held| held == changes)
+        });
     }
 
     /// As at a turn's end, the file tab reads the file again.

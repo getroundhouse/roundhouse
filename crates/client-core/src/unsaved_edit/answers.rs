@@ -2,17 +2,28 @@
 
 use std::sync::Arc;
 
-use protocol::model::FilePatched;
+use protocol::model::{FilePatched, FileVersion};
 
 use super::edit::{Block, Saving};
-use super::jobs::Way;
-use super::{Landed, Merge, Step, Steps, Ticket, UnsavedEdit};
+use super::jobs::{OfRead, Way};
+use super::{Landed, Merge, ReadIn, Step, Steps, Ticket, UnsavedEdit};
 use crate::ClientError;
+
+/// How many saves in a row may go unapplied before the edit stops saving and says why, rather than go round for as
+/// long as the file keeps changing. One goes unapplied where an agent changed the lines around what's typed, and the
+/// next is made from the file read again, so it's applied unless the file changed again meanwhile. Five in a row is the
+/// file changing under every read and save for a second or more, as the worker pauses for each, which is long enough to
+/// tell a file written without pause from an agent's write or two, and short enough that the bar says so soon.
+pub(super) const NOT_APPLIED_AT_MOST: usize = 5;
+
+/// Why a save stops after [`NOT_APPLIED_AT_MOST`], worded to follow "Couldn't save: ".
+const KEEPS_CHANGING: &str = "the file keeps changing";
 
 /// What a read of the file found.
 #[derive(Clone, Debug)]
 pub enum Read {
-    Text(Arc<str>),
+    /// With the version the read gave it.
+    Text(Arc<str>, Option<FileVersion>),
     /// Gone, too big, an image or a video, or the hub couldn't read it, with why, worded to follow "Couldn't save: ".
     NotText(String),
     /// It couldn't be read, as when the connection went, so nothing is known of it.
@@ -21,20 +32,26 @@ pub enum Read {
 
 impl UnsavedEdit {
     /// The reply to the save given `ticket`. One that isn't applied is saved again once the file is read again and the
-    /// edit merged with it, and one that failed blocks the edit with why, worded for the person.
+    /// edit merged with it, up to [`NOT_APPLIED_AT_MOST`] in a row, and one that failed blocks the edit with why, worded
+    /// for the person.
     pub fn saved(&mut self, ticket: Ticket, reply: Result<FilePatched, ClientError>) -> Steps {
         let Some(Saving { sent, read_meanwhile, .. }) = self.answered(ticket) else { return Steps::default() };
         let read_again = match reply {
-            Ok(FilePatched::Applied) => {
-                (self.read, self.unanswered) = (sent, None);
+            Ok(FilePatched::Applied { .. }) => {
+                (self.read, self.unanswered, self.not_applied) = (sent, None, 0);
                 read_meanwhile
             }
             Ok(FilePatched::AppliedOverChanges) => {
-                (self.read, self.unanswered) = (sent, None);
+                (self.read, self.unanswered, self.not_applied) = (sent, None, 0);
                 true
             }
             Ok(FilePatched::NotApplied) => {
-                self.wants.save = true;
+                self.not_applied += 1;
+                if self.not_applied < NOT_APPLIED_AT_MOST {
+                    self.wants.save = true;
+                } else {
+                    self.block = Some(Block::Failed(crate::refusals::couldnt_because("save", KEEPS_CHANGING)));
+                }
                 true
             }
             Ok(FilePatched::Unknown) => {
@@ -45,7 +62,7 @@ impl UnsavedEdit {
             Err(e) => {
                 self.unanswered = Some(sent);
                 self.block = Some(Block::Failed(crate::refusals::couldnt("save", &e)));
-                false
+                read_meanwhile
             }
         };
         let mut steps = Steps::default();
@@ -62,7 +79,7 @@ impl UnsavedEdit {
     /// rather than go again from the text it was refused for. A save waiting for a read that failed goes, and says why
     /// it fails.
     pub fn read(&mut self, ticket: Ticket, read: Read) -> Steps {
-        let newer_merging = self.job.as_ref().and_then(|job| job.of).is_some_and(|of| ticket < of);
+        let newer_merging = self.job.as_ref().and_then(|job| job.of.as_ref()).is_some_and(|of| ticket < of.ticket);
         if ticket < self.known_from || newer_merging {
             return Steps::default();
         }
@@ -73,10 +90,10 @@ impl UnsavedEdit {
         let awaited = self.awaiting.take_if(|awaiting| *awaiting <= ticket).is_some();
         let mut steps = Steps::default();
         match read {
-            Read::Text(text) => {
+            Read::Text(text, version) => {
                 // A choice being made goes on over the newer text, as the person chose.
                 let way = self.job.as_ref().map_or(Way::Merge, |job| job.way);
-                steps.push(Step::Merge(self.job(Some(ticket), way, text)));
+                steps.push(Step::Merge(self.job(Some(OfRead { ticket, read: ReadIn { version } }), way, text)));
             }
             Read::NotText(why) if awaited && self.wants.save => {
                 self.block = Some(Block::Failed(crate::refusals::couldnt_because("save", &why)));
@@ -92,15 +109,15 @@ impl UnsavedEdit {
     pub fn merged(&mut self, merge: Merge) -> Landed {
         let Merge { of, merged } = merge;
         if self.job.as_ref().is_none_or(|job| job.job != of.job) {
-            return Landed { put_in: false, then: Steps::default() };
+            return Landed { put_in: false, then: Steps::default(), read: None };
         }
         if of.edited != self.edited {
             let again = self.job(of.of, of.way, of.text);
-            return Landed { put_in: false, then: Steps(vec![Step::Merge(again)]) };
+            return Landed { put_in: false, then: Steps(vec![Step::Merge(again)]), read: None };
         }
         self.job = None;
-        if let Some(read) = of.of {
-            self.known_from = read.after();
+        if let Some(read) = &of.of {
+            self.known_from = read.ticket.after();
         }
         // The file was read, or chosen over what was sent, so what a lost save sent tells nothing any more.
         if of.of.is_some() || of.way == Way::Take {
@@ -115,7 +132,8 @@ impl UnsavedEdit {
         } else {
             self.block = Some(Block::Clash(of.text));
         }
-        Landed { put_in, then: self.carry_on(Steps::default()) }
+        let read = of.of.map(|of| of.read);
+        Landed { put_in, then: self.carry_on(Steps::default()), read }
     }
 
     /// The save that's out, if it's the one given `ticket`, which is answered now, so every read asked for till now may

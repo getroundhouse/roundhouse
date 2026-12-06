@@ -99,6 +99,15 @@ impl WorkspacePane {
         self.drawn() && self.showing() == Showing::File
     }
 
+    /// The file is read for the summary of the workspace's changes only while its tab is in front, and while there's a
+    /// worktree to read it from.
+    pub(super) fn file_tab_follows(&mut self, cx: &mut Context<Self>) {
+        let in_front = self.in_front() && self.worktree_readable();
+        if let Some(diff) = &self.diff {
+            diff.viewer.update(cx, |v, cx| v.set_in_front(in_front, cx));
+        }
+    }
+
     /// What's typed in the file the tab shows can't be saved, or the person typed in it again or went elsewhere, so it
     /// stays, and where it was asked to go is dropped.
     pub(super) fn stays(&mut self) {
@@ -111,6 +120,7 @@ impl WorkspacePane {
     fn move_file_tab(&mut self, to: &TabTo, cx: &mut Context<Self>) {
         let workspace = self.workspace();
         let worktree_here = workspace.provider.is_local().then(|| workspace.path.clone().map(PathBuf::from)).flatten();
+        let changes = self.shown.all().workspace_changes(&workspace.id);
         let Some(diff) = &mut self.diff else { return };
         let in_front = diff.tab.as_ref().is_some_and(|tab| tab.in_front);
         let tab = match to {
@@ -128,7 +138,7 @@ impl WorkspacePane {
         diff.changes.update(cx, |c, cx| c.set_showing(diffed, cx));
         diff.viewer.update(cx, |v, cx| {
             v.set_worktree_here(worktree_here);
-            v.show(viewed.clone(), cx);
+            v.show(viewed.clone(), changes, cx);
         });
         diff.all_files.update(cx, |a, cx| a.set_showing(viewed, cx));
         match to {

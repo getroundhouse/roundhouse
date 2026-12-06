@@ -137,7 +137,7 @@ pub(in crate::scrolling) fn with_a_file<'a>(cx: &'a mut TestAppContext, text: &s
     let workspace = world.workspace(&repo, "ledger");
     world.chat(&workspace, SessionStatus::Idle, Vec::new());
     world.worktree = WorktreeFiles { paths: vec!["long.md".to_owned()], folders: Vec::new(), truncated: false };
-    world.worktree_files.insert("long.md".to_owned(), FileContents::Text { text: text.to_owned() });
+    world.worktree_files.insert("long.md".to_owned(), FileContents::Text { text: text.to_owned(), version: None });
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());

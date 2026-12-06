@@ -63,7 +63,7 @@ fn reviewing_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, W
         let diff = GitDiff { base_commit: base_commit.clone(), patch: PATCH.to_string(), truncated: false };
         world.diffs.insert(workspace.clone(), diff);
     }
-    world.base_files.insert("a.txt".to_string(), FileContents::Text { text: "one\n".to_string() });
+    world.base_files.insert("a.txt".to_string(), FileContents::Text { text: "one\n".to_string(), version: None });
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());

@@ -27,7 +27,7 @@ fn described(svg: &str) -> String {
 }
 
 fn as_text(svg: &str) -> FileContents {
-    FileContents::Text { text: svg.to_string() }
+    FileContents::Text { text: svg.to_string(), version: None }
 }
 
 #[gpui_kit::test]

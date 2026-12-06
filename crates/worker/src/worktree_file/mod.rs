@@ -5,4 +5,4 @@
 mod tests;
 
 mod paths;
-pub(crate) use paths::{Last, find, find_folder, inside, relative};
+pub(crate) use paths::{Last, ends_in_a_link, find, find_folder, inside, relative};

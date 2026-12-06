@@ -69,7 +69,7 @@ fn a_read_that_finds_no_text_fails_the_save_waiting_for_it() {
 #[test]
 fn a_read_asked_for_by_another_edit_is_passed_over() {
     let mut before = UnsavedEdit::new(READ);
-    let theirs = before.to_read();
+    let theirs = before.ask_to_read();
     let mut edit = UnsavedEdit::new(READ);
     assert!(edit.type_in(&edited(READ, 1, "TWO")).is_nothing());
 
@@ -119,12 +119,12 @@ fn an_agent_s_change_that_looks_like_the_edit_merges_and_saves_again() {
 #[test]
 fn a_read_older_than_what_s_known_of_the_file_is_passed_over() {
     let mut edit = UnsavedEdit::new(READ);
-    let before_the_save = edit.to_read();
+    let before_the_save = edit.ask_to_read();
     assert!(edit.type_in(&edited(READ, 1, "TWO")).is_nothing());
     let steps = edit.keyboard_left();
     let save = follow(&mut edit, steps).save();
-    assert!(edit.reply(&save, Ok(FilePatched::Applied)).is_nothing());
-    let (earlier, later) = (edit.to_read(), edit.to_read());
+    assert!(edit.reply(&save, Ok(FilePatched::Applied { version: None })).is_nothing());
+    let (earlier, later) = (edit.ask_to_read(), edit.ask_to_read());
 
     let both = edited(&edited(READ, 8, "NINE"), 1, "TWO");
 
@@ -140,8 +140,8 @@ fn a_read_older_than_what_s_known_of_the_file_is_passed_over() {
 fn a_merge_made_while_the_person_typed_is_made_again_from_what_they_typed() {
     let mut edit = UnsavedEdit::new(READ);
     assert!(edit.type_in(&edited(READ, 1, "TWO")).is_nothing());
-    let ticket = edit.to_read();
-    let merging = held(edit.read(ticket, Read::Text(edited(READ, 8, "NINE").into())));
+    let ticket = edit.ask_to_read();
+    let merging = held(edit.read(ticket, Read::Text(edited(READ, 8, "NINE").into(), None)));
 
     assert!(edit.type_in(&edited(READ, 1, "TWO!")).is_nothing());
     let landed = edit.merged(merging.made());
@@ -154,8 +154,8 @@ fn a_merge_made_while_the_person_typed_is_made_again_from_what_they_typed() {
 #[test]
 fn a_merge_overtaken_by_a_newer_read_is_passed_over() {
     let mut edit = UnsavedEdit::new(READ);
-    let (first, second) = (edit.to_read(), edit.to_read());
-    let older = held(edit.read(first, Read::Text(edited(READ, 8, "NINE").into())));
+    let (first, second) = (edit.ask_to_read(), edit.ask_to_read());
+    let older = held(edit.read(first, Read::Text(edited(READ, 8, "NINE").into(), None)));
 
     let newer = edit.read_as(second, Some(&edited(READ, 9, "TEN")));
     let landed = edit.merged(older.made());
@@ -169,8 +169,8 @@ fn a_merge_overtaken_by_a_newer_read_is_passed_over() {
 #[test]
 fn a_read_older_than_one_being_merged_is_passed_over() {
     let mut edit = UnsavedEdit::new(READ);
-    let (first, second) = (edit.to_read(), edit.to_read());
-    let newer = held(edit.read(second, Read::Text(edited(READ, 9, "TEN").into())));
+    let (first, second) = (edit.ask_to_read(), edit.ask_to_read());
+    let newer = held(edit.read(second, Read::Text(edited(READ, 9, "TEN").into(), None)));
 
     assert!(edit.read_as(first, Some(&edited(READ, 8, "NINE"))).is_nothing());
     let landed = edit.merged(newer.made());
@@ -184,17 +184,20 @@ fn a_read_older_than_one_being_merged_is_passed_over() {
 #[test]
 fn a_read_that_isn_t_text_lets_the_lines_go_only_if_nothing_typed_is_lost() {
     let mut nothing_typed = UnsavedEdit::new(READ);
-    assert!(nothing_typed.to_read() < nothing_typed.to_read());
-    let ticket = nothing_typed.to_read();
+    assert!(nothing_typed.ask_to_read() < nothing_typed.ask_to_read());
+    let ticket = nothing_typed.ask_to_read();
     assert!(nothing_typed.read_as(ticket, None).lets_go());
 
-    let (mut saving, save) = saving_two();
-    let ticket = saving.to_read();
-    assert!(saving.read_as(ticket, None).is_nothing(), "waits for the save's reply");
+    let mut saving = UnsavedEdit::new(READ);
+    let asked = saving.ask_to_read();
+    assert!(saving.type_in(&edited(READ, 1, "TWO")).is_nothing());
+    let steps = saving.keyboard_left();
+    let save = follow(&mut saving, steps).save();
+    assert!(saving.read_as(asked, None).is_nothing(), "waits for the save's reply");
 
     let mut typed = UnsavedEdit::new(READ);
     assert!(typed.type_in(&edited(READ, 1, "TWO")).is_nothing());
-    let ticket = typed.to_read();
+    let ticket = typed.ask_to_read();
     assert!(typed.read_as(ticket, None).is_nothing());
     let steps = typed.keyboard_left();
     let save_typed = follow(&mut typed, steps).save();

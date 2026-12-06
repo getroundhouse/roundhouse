@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::jobs::Way;
-use super::{Blocked, State, Step, Steps, ToMerge, ToSave};
+use super::jobs::{OfRead, Way};
+use super::{Blocked, ReadIn, State, Step, Steps, ToMerge, ToSave};
 
 /// A worktree's file as the app last read it, and as the person has typed in it, saved as a patch against the text
 /// read, so an agent's change to other lines meanwhile is kept, and kept the other way round when the file is read
@@ -29,6 +29,8 @@ pub struct UnsavedEdit {
     pub(super) awaiting: Option<Ticket>,
     pub(super) block: Option<Block>,
     pub(super) wants: Wants,
+    /// Saves in a row that weren't applied, since the person last did anything, as the file kept changing under them.
+    pub(super) not_applied: usize,
 }
 
 /// When a save or a read of the file was asked for, among the others, so an answer to one asked for before what's
@@ -55,8 +57,8 @@ impl Ticket {
 pub(super) struct Saving {
     pub(super) ticket: Ticket,
     pub(super) sent: Arc<str>,
-    /// A read asked for while it's out could be read before its write or after, as could one answered while it's out,
-    /// so once it's answered the file is read again.
+    /// The file may have changed while it's out, as a read answered meanwhile, or [`UnsavedEdit::read_again`], says. A
+    /// read then could find it before the save's write or after, so it's read once the save is answered.
     pub(super) read_meanwhile: bool,
 }
 
@@ -90,6 +92,7 @@ impl UnsavedEdit {
             awaiting: None,
             block: None,
             wants: Wants::default(),
+            not_applied: 0,
         }
     }
 
@@ -103,12 +106,23 @@ impl UnsavedEdit {
         }
     }
 
-    /// To take as the file is asked for, and give [`UnsavedEdit::read`] with what's read.
-    pub fn to_read(&mut self) -> Ticket {
-        if let Some(saving) = &mut self.saving {
-            saving.read_meanwhile = true;
+    /// The file may have changed in the worktree, so it's read now, or once the save that's out is answered, since a
+    /// read meanwhile could find the file before the save's write or after.
+    pub fn read_again(&mut self) -> Steps {
+        match &mut self.saving {
+            Some(saving) => {
+                saving.read_meanwhile = true;
+                Steps::default()
+            }
+            None => Steps(vec![Step::Read(Ticket::next())]),
         }
-        Ticket::next()
+    }
+
+    /// The read asked for with `ticket`, while what's typed is taking in its text, so what the edit knows of the file
+    /// once that merge lands. `None` where it's taking in no such read.
+    pub fn merging(&self, ticket: Ticket) -> Option<&ReadIn> {
+        let of = self.job.as_ref()?.of.as_ref().filter(|of| of.ticket == ticket)?;
+        Some(&of.read)
     }
 
     /// Whether the lines hold what the file, as far as it's known, doesn't.
@@ -123,7 +137,7 @@ impl UnsavedEdit {
         self.block.is_none() && self.saving.is_none() && !self.wants.save && (!self.is_changed() || dropping)
     }
 
-    pub(super) fn job(&mut self, of: Option<Ticket>, way: Way, text: Arc<str>) -> ToMerge {
+    pub(super) fn job(&mut self, of: Option<OfRead>, way: Way, text: Arc<str>) -> ToMerge {
         let job = ToMerge {
             job: Ticket::next(),
             of,

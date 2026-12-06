@@ -24,7 +24,7 @@ pub(super) fn paged(world: &World, path: &str, page_lines: u32, pages: &[u32]) -
 
 fn base_text<'a>(world: &'a World, path: &str) -> Result<&'a str, ApiError> {
     match world.base_files.get(path) {
-        Some(FileContents::Text { text }) => Ok(text),
+        Some(FileContents::Text { text, .. }) => Ok(text),
         _ => Err(ApiError::new(ErrorCode::NotFound, "no text in the base")),
     }
 }

@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use gpui_kit::{Context, SharedString};
-use protocol::model::{ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, LineCounts, Observed, WorkspaceId};
+use protocol::model::{
+    ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileVersion, LineCounts, Observed, WorkspaceId,
+};
 
 use super::Review;
 use super::listed::Summary;
@@ -24,13 +26,47 @@ impl ChangedEntry {
     }
 
     pub(super) fn in_summary<'a>(&self, summary: &'a ChangeSummary) -> Option<&'a ChangedFile> {
-        let shared = summary.files.iter().filter(|file| file.path == self.path.as_ref()).count() > 1;
-        summary.files.iter().find(|file| self.is(&file.path, file.at().untracked, shared))
+        let shared = listed_at(summary, &self.path).count() > 1;
+        listed_at(summary, &self.path).find(|file| self.is(&file.path, file.at().untracked, shared))
     }
 
     pub(super) fn at(&self) -> ChangedFileAt {
         ChangedFileAt { untracked: self.untracked, path: self.path.to_string() }
     }
+}
+
+/// What a summary says the worktree holds at a path. It changes whenever the file there does, as far as the summary can
+/// tell, and not as git's index takes the file, which changes only its diff. A listed file's doesn't change as the base
+/// moves, and an unlisted one's does, since that's what it holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Held {
+    /// Listed nowhere: as this base has it, ignored by git, or past the most a summary lists.
+    Unlisted(CommitId),
+    /// Deleted, or renamed to another path.
+    Gone,
+    /// Changed or new, at a version that's `None` where the worker couldn't read it.
+    Changed(Option<FileVersion>),
+}
+
+impl Held {
+    /// Where the path is listed twice, as a deletion from git's index and the untracked file left in the worktree, the
+    /// untracked file is what's there.
+    pub fn at(summary: &ChangeSummary, path: &str) -> Held {
+        let there = listed_at(summary, path).find(|file| file.status != ChangeStatus::Deleted);
+        if let Some(file) = there {
+            return Held::Changed(file.version.clone());
+        }
+        let moved_away = summary.files.iter().any(|file| file.from.as_deref() == Some(path));
+        if moved_away || listed_at(summary, path).next().is_some() {
+            Held::Gone
+        } else {
+            Held::Unlisted(summary.base_commit.clone())
+        }
+    }
+}
+
+fn listed_at<'a>(summary: &'a ChangeSummary, path: &str) -> impl Iterator<Item = &'a ChangedFile> {
+    summary.files.iter().filter(move |file| file.path == path)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -156,6 +192,42 @@ mod tests {
         for (status, listed) in cases {
             let row = summarized_row(&file(status));
             assert_eq!((row.status, row.added, row.removed), (listed, 2, 1), "{status:?}");
+        }
+    }
+
+    #[test]
+    fn what_s_held_at_a_path_is_the_version_of_the_file_there_and_not_its_status() {
+        let file = |path: &str, from: Option<&str>, status, version: Option<&str>| ChangedFile {
+            path: path.into(),
+            from: from.map(Into::into),
+            status,
+            lines: None,
+            version: version.map(|version| FileVersion::from(version.to_string())),
+            name_not_utf8: false,
+        };
+        let changed = |version: &str| Held::Changed(Some(FileVersion::from(version.to_string())));
+        let cases = [
+            (vec![], Held::Unlisted(CommitId::from("0000000"))),
+            (vec![file("b.rs", None, ChangeStatus::Modified, Some("1"))], Held::Unlisted(CommitId::from("0000000"))),
+            (vec![file("a.rs", None, ChangeStatus::Modified, Some("1"))], changed("1")),
+            (vec![file("a.rs", None, ChangeStatus::Added, Some("1"))], changed("1")),
+            (vec![file("a.rs", None, ChangeStatus::Untracked, Some("1"))], changed("1")),
+            (vec![file("a.rs", Some("z.rs"), ChangeStatus::Renamed, Some("1"))], changed("1")),
+            (vec![file("a.rs", None, ChangeStatus::Modified, None)], Held::Changed(None)),
+            (vec![file("a.rs", None, ChangeStatus::Deleted, None)], Held::Gone),
+            (vec![file("b.rs", Some("a.rs"), ChangeStatus::Renamed, Some("1"))], Held::Gone),
+            (
+                vec![
+                    file("a.rs", None, ChangeStatus::Deleted, None),
+                    file("a.rs", None, ChangeStatus::Untracked, Some("2")),
+                ],
+                changed("2"),
+            ),
+        ];
+
+        for (files, held) in cases {
+            let summary = ChangeSummary::new(CommitId::from("0000000"), files.clone());
+            assert_eq!(Held::at(&summary, "a.rs"), held, "{files:?}");
         }
     }
 }

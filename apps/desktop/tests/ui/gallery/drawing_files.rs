@@ -52,7 +52,7 @@ pub(super) fn changed_drawing() -> World {
     let base_commit = CommitId::from(patch::BASE_COMMIT);
     world.diffs.insert(focus, GitDiff { base_commit, patch: changed(), truncated: false });
     world.worktree = WorktreeFiles { paths: vec![DRAWING.to_string()], folders: Vec::new(), truncated: false };
-    world.base_files.insert(DRAWING.to_string(), FileContents::Text { text: BEFORE.to_string() });
-    world.worktree_files.insert(DRAWING.to_string(), FileContents::Text { text: AFTER.to_string() });
+    world.base_files.insert(DRAWING.to_string(), FileContents::Text { text: BEFORE.to_string(), version: None });
+    world.worktree_files.insert(DRAWING.to_string(), FileContents::Text { text: AFTER.to_string(), version: None });
     world
 }

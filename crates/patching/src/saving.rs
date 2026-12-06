@@ -1,5 +1,5 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{FilePatched, MAX_TEXT_BYTES, TextHash};
+use protocol::model::{FilePatched, FileVersion, MAX_TEXT_BYTES, TextHash};
 
 use crate::{Applied, NotApplied, Patch};
 
@@ -43,7 +43,9 @@ pub fn save(path: &str, found: Found<'_>, hunks: &str, made_from: &TextHash) -> 
         return Err(refused("is read-only"));
     }
     let (reply, after) = match edit.apply(text, made_from) {
-        Ok(Applied::AsMade(after)) => (FilePatched::Applied, after),
+        Ok(Applied::AsMade(after)) => {
+            (FilePatched::Applied { version: Some(FileVersion::of(after.as_bytes())) }, after)
+        }
         Ok(Applied::OverChanges(after)) => (FilePatched::AppliedOverChanges, after),
         Err(NotApplied::Conflict) => return Ok(Saved { reply: FilePatched::NotApplied, write: None }),
         // Only a patch made wrongly, since the file is the text it was made from.

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use patching::Patch;
 use protocol::model::TextHash;
 
-use super::Ticket;
+use super::{ReadIn, Ticket};
 
 /// A save to make, which [`ToSave::made`] makes into the [`Save`] to send.
 #[derive(Clone, Debug)]
@@ -46,12 +46,19 @@ pub struct ToMerge {
     /// Which job it is, so only the newest is taken.
     pub(super) job: Ticket,
     /// The read it's of, if it's of one rather than of a choice.
-    pub(super) of: Option<Ticket>,
+    pub(super) of: Option<OfRead>,
     pub(super) way: Way,
     /// The text the edit was made from.
     pub(super) made_from: Arc<str>,
     pub(super) edited: Arc<str>,
     pub(super) text: Arc<str>,
+}
+
+/// A read of the file, as a merge of its text knows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct OfRead {
+    pub(super) ticket: Ticket,
+    pub(super) read: ReadIn,
 }
 
 /// What the edit becomes over the newer text.

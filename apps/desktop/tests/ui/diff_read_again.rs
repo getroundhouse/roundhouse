@@ -46,7 +46,7 @@ fn reloading_file_on_a_fake_hub<'a>(
     let repo = world.repo("signals");
     let workspace = world.workspace(&repo, "ledger");
     world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    world.base_files.insert(path.to_string(), FileContents::Text { text: base });
+    world.base_files.insert(path.to_string(), FileContents::Text { text: base, version: None });
     let mut reads = WorkerReads::default();
     let pages = diffs
         .into_iter()

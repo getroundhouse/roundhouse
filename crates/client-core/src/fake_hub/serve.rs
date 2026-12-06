@@ -249,7 +249,7 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
             }
             let file =
                 world.worktree_files.get(&path).ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such file"))?;
-            reply(C::FileContents(file.clone()))
+            reply(C::FileContents(world.worktree_texts.read_from_world(file.clone())))
         }
         R::WorkspaceFilePatch(files::WorkspaceFilePatch { path, patch, made_from, .. }) => {
             reply(C::FilePatched(world.worktree_texts.patch(&path, &patch, &made_from)?))
