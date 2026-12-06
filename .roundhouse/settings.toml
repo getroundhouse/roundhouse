@@ -1,0 +1,4 @@
+# A sandbox starts from a stock Ubuntu, with nothing this repository's build needs, so each new workspace in one
+# installs it first. Everywhere else, `.conductor/settings.toml` still says what runs.
+[provider.microsandbox.scripts]
+setup = "tools/sandbox/install.sh"
