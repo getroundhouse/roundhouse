@@ -12,7 +12,7 @@ mod range;
 
 use crate::worktree_file::relative;
 #[cfg(test)]
-use contents::{MAX_IMAGE_BYTES, bounded};
+use contents::{MAX_FILES, bounded, list_up_to, read_folder_up_to};
 use contents::{MAX_TEXT_BYTES, SNIFF_BYTES};
 pub(crate) use contents::{list, read, read_at, read_folder};
 pub(crate) use range::read_range;

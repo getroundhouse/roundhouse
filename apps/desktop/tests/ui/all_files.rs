@@ -9,6 +9,7 @@ use client_core::fake_hub::World;
 use desktop::app::Linking;
 use desktop::file_view::FileView;
 use desktop::workspace_pane::{Opened, Showing};
+use gpui_kit::base::test_support::texts;
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
 use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorkspaceId, WorktreeFiles};
 
@@ -99,7 +100,7 @@ pub(crate) fn browsing_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_
 const NOTES: &str = "# Notes\n\nThe **sidebar** lists them.\n";
 
 /// Far more than the window shows.
-const LONG: usize = 300;
+pub(crate) const LONG: usize = 300;
 
 fn paragraphs(count: usize) -> String {
     (1..=count).fold(String::new(), |mut text, ix| {
@@ -138,6 +139,7 @@ pub(crate) fn open_lib(ui: &mut Ui<'_>) {
     ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("mod app;\n"));
 }
 
+#[spec_link::spec("files/all-files.md", "the-files-show-in-folders-which-start-closed")]
 #[gpui_kit::test]
 fn all_files_lists_the_worktree_in_folders_that_start_closed(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
@@ -150,6 +152,10 @@ fn all_files_lists_the_worktree_in_folders_that_start_closed(cx: &mut TestAppCon
     assert!(!ui.has("changed-files"), "in place of the changes");
 }
 
+#[spec_link::spec(
+    "files.md",
+    "clicking-a-file-in-all-files-shows-it-as-it-is-in-the-worktree-in-the-workspace-s-file-tab"
+)]
 #[gpui_kit::test]
 fn a_file_clicked_in_all_files_shows_as_it_is_in_the_file_tab(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
@@ -170,6 +176,10 @@ fn a_file_clicked_in_all_files_shows_as_it_is_in_the_file_tab(cx: &mut TestAppCo
     assert_eq!(views(&ui), (Some("src/lib.rs".to_string()), None), "the diff in place of the file");
 }
 
+#[spec_link::spec(
+    "files.md",
+    "clicking-a-file-in-all-files-shows-it-as-it-is-in-the-worktree-in-the-workspace-s-file-tab"
+)]
 #[gpui_kit::test]
 fn a_file_clicked_in_all_files_takes_the_place_of_a_diff(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
@@ -183,22 +193,6 @@ fn a_file_clicked_in_all_files_takes_the_place_of_a_diff(cx: &mut TestAppContext
 
     assert_eq!(tab(&ui), (Showing::File, Some("src/lib.rs".to_string()), Some(Opened::File)));
     assert_eq!(views(&ui), (None, Some("src/lib.rs".to_string())), "the file in place of the diff");
-}
-
-/// It can hold hundreds of thousands of files.
-#[gpui_kit::test]
-fn a_folder_git_ignores_is_read_as_it_opens(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
-    assert!(ui.has("all-folder-build") && !ui.has("all-folder-build/out"));
-
-    ui.click("all-folder-build");
-    ui.wait("what's in it", |ui| ui.has("all-folder-build/out"));
-    assert!(ui.has("all-folder-build"), "it keeps its row, rather than sharing one with the folder in it");
-    ui.click("all-folder-build/out");
-    ui.wait("what's in that", |ui| ui.has("all-file-build/out/app.txt"));
-    ui.click("all-file-build/out/app.txt");
-
-    ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("built\n"));
 }
 
 /// The composer isn't drawn while the file tab shows a file, so the file has to get the focus.
@@ -217,6 +211,14 @@ fn the_window_keys_work_on_a_file_after_coming_back_to_it(cx: &mut TestAppContex
     assert_eq!(tab(&ui).0, Showing::Chat, "Ctrl-Tab moved on from the file");
 }
 
+#[spec_link::spec(
+    "files.md",
+    "a-file-open-in-the-file-tab-is-read-again-when-the-agent-s-turn-ends-even-while-you-look-at-something-else"
+)]
+#[spec_link::spec(
+    "files/all-files.md",
+    "while-all-files-shows-its-list-is-read-again-each-time-the-workspace-shows-and-when-the-agent-s-turn-ends-while-you-re-looking-at-the-workspace"
+)]
 #[gpui_kit::test]
 fn a_turn_s_end_reads_the_files_and_the_one_shown_again(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -231,12 +233,100 @@ fn a_turn_s_end_reads_the_files_and_the_one_shown_again(cx: &mut TestAppContext)
     ui.wait("the file to show what changed", |ui| shown_text(ui).as_deref() == Some("mod app;\n// more\n"));
 }
 
+/// Another app in front is one way not to be looking at the workspace, and another workspace showing is the other.
+#[spec_link::spec(
+    "files/all-files.md",
+    "when-an-agent-s-turn-ends-in-a-workspace-you-aren-t-looking-at-all-files-catches-up-the-next-time-you-look-if-it-shows-then"
+)]
+#[gpui_kit::test]
+fn a_turn_s_end_behind_another_app_lists_the_files_once_the_window_is_in_front(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let mut ui = browsing(cx, &stack);
+    open_lib(&mut ui);
+    let chat = ui.active_chat();
+    ui.show_chat(&chat);
+    ui.send_to_back();
+
+    ui.have_the_agent_run("echo '// more' >> src/lib.rs && echo new > new.txt");
+    // The file the file tab holds is read again at the turn's end, whether or not the window is in front.
+    ui.wait("the turn's end", |ui| shown_text(ui).as_deref() == Some("mod app;\n// more\n"));
+    crate::catching_up::throughout(&mut ui, "not listed while another app is in front", |ui| {
+        !ui.has("all-file-new.txt")
+    });
+    ui.bring_to_front();
+
+    ui.wait("the new file, listed once the window is in front", |ui| ui.has("all-file-new.txt"));
+}
+
+fn painted(ui: &mut Ui<'_>, said: &str) -> bool {
+    ui.frame();
+    let found = |window: &mut gpui_kit::Window| texts(window).iter().any(|text| text.visible() && text.text() == said);
+    ui.cx.update_window(ui.handle, |_, window, _| found(window)).unwrap()
+}
+
+/// The agent adds to a long file whose end is in view. A code file's lines stay in the viewer they were in, which keeps
+/// the line at the top, as its tests in `code-view` say. A rendered Markdown file's end stays in view.
+#[spec_link::spec(
+    "files.md",
+    "a-file-open-in-the-file-tab-is-read-again-when-the-agent-s-turn-ends-even-while-you-look-at-something-else"
+)]
+#[gpui_kit::test]
+fn a_file_read_again_stays_scrolled_where_it_was(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let mut ui = browsing(cx, &stack);
+    let worktree = ui.worktree(ui.view().selected().unwrap());
+    let numbered = |said: &str, between: &str| Vec::from_fn(300, |n| format!("{said} {}.", n + 1)).join(between);
+    std::fs::write(worktree.join("long.rs"), numbered("// Line", "\n") + "\n").unwrap();
+    std::fs::write(worktree.join("long.md"), numbered("Paragraph", "\n\n") + "\n").unwrap();
+    list_again(&mut ui, "long.md");
+    let chat = ui.active_chat();
+    let lines = |ui: &Ui<'_>| {
+        let view = viewer(ui);
+        ui.cx.update(|cx| view.read(cx).lines_shown(cx)).map(|lines| lines.entity_id())
+    };
+
+    ui.click("all-file-long.rs");
+    ui.wait("its lines", |ui| lines(ui).is_some());
+    let before = lines(&ui);
+    agent_adds(&mut ui, &chat, "// Line 301.", "long.rs");
+    let after = lines(&ui);
+    ui.click("all-file-long.md");
+    ui.wait("its start", |ui| painted(ui, "Paragraph 1."));
+    let middle = ui.bounds("open-file").center();
+    ui.click_at(middle);
+    ui.press("end");
+    ui.wait("its end", |ui| painted(ui, "Paragraph 300."));
+    agent_adds(&mut ui, &chat, "Paragraph 301.", "long.md");
+
+    assert_eq!(after, before, "the code file's lines are in the viewer they were in");
+    // The paragraph added runs on from the last, which it follows with no blank line.
+    ui.wait("its end, still in view", |ui| painted(ui, "Paragraph 299."));
+    assert!(!painted(&mut ui, "Paragraph 1."), "the Markdown file isn't back at its start");
+}
+
+/// Has the agent add `line` to the end of `file`, and comes back to the file once it's read again.
+fn agent_adds(ui: &mut Ui<'_>, chat: &protocol::model::SessionId, line: &str, file: &str) {
+    ui.show_chat(chat);
+    ui.have_the_agent_run(&format!("echo '{line}' >> {file}"));
+    ui.wait("the file, read again", |ui| shown_text(ui).is_some_and(|text| text.contains(line)));
+    ui.click("show-file-tab");
+}
+
 fn list_again(ui: &mut Ui<'_>, file: &str) {
     ui.click("sidebar-tab-all-files");
     ui.wait("the files to be listed again", |ui| ui.has(SharedString::from(format!("all-file-{file}"))));
 }
 
 /// Each step writes what only it waits for.
+#[spec_link::spec(
+    "files/all-files.md",
+    "while-all-files-shows-its-list-is-read-again-each-time-the-workspace-shows-and-when-the-agent-s-turn-ends-while-you-re-looking-at-the-workspace"
+)]
+#[spec_link::spec(
+    "files/all-files.md",
+    "a-folder-git-ignores-whole-such-as-target-or-node-modules-is-read-only-when-it-s-opened"
+)]
+#[spec_link::spec("files/all-files.md", "the-files-show-in-folders-which-start-closed")]
 #[gpui_kit::test]
 fn what_s_open_in_all_files_is_read_again_and_stays_open_as_the_worktree_changes(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -289,34 +379,6 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
     ui.click("try-hub-again");
     ui.wait("what's in the folder", |ui| ui.has("all-folder-build/out"));
     ui.wait("the file", |ui| shown_text(ui).as_deref() == Some("mod app;\n"));
-}
-
-/// A Markdown file opens rendered, so a copy has its words and not its marks.
-#[gpui_kit::test]
-fn a_markdown_file_opens_rendered_and_source_shows_its_lines(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
-
-    ui.click("all-file-notes.md");
-    ui.wait("the file, rendered", |ui| rendered(ui).as_deref() == Some("Notes\n\nThe sidebar lists them."));
-    ui.click("file-source");
-
-    assert_eq!(rendered(&ui), None);
-    assert_eq!(shown_text(&ui).as_deref(), Some(NOTES));
-    ui.click("file-preview");
-    ui.wait("the file, rendered again", |ui| rendered(ui).is_some());
-}
-
-#[gpui_kit::test]
-fn a_long_markdown_file_draws_what_s_in_sight_and_copies_all_of_it(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
-
-    ui.click("all-file-long.md");
-
-    let copied = (1..=LONG).map(|ix| format!("Paragraph {ix}.")).collect::<Vec<_>>().join("\n\n");
-    ui.wait("the file, rendered", |ui| rendered(ui).is_some_and(|rendered| rendered == copied));
-    let shown = ui.texts_shown();
-    assert!(shown.contains("Paragraph 1. | Paragraph 2."), "{shown}");
-    assert!(!shown.contains(&format!("Paragraph {LONG}.")), "{shown}");
 }
 
 pub(crate) fn rendered(ui: &Ui<'_>) -> Option<String> {

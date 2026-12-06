@@ -49,6 +49,10 @@ fn an_image_read_again_is_left_as_it_is_unless_it_changed() {
 }
 
 /// The worker sends an SVG as its text, which only an SVG's diff draws.
+#[spec_link::spec(
+    "diff.md",
+    "a-changed-svg-drawing-is-compared-as-a-changed-image-is-its-picture-first-and-source-shows-its-lines"
+)]
 #[test]
 fn an_svg_is_drawn_at_the_size_it_says_and_other_text_isnt() {
     let svg = drawing(10);

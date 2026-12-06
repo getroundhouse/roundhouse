@@ -11,7 +11,7 @@ use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::LinkedImage;
 use protocol::model::{AttachmentId, FileContents, Seq, SessionStatus, WorktreeFiles};
-use video::fixtures::{AV1, MP4, TEN_BIT, TWO_SECONDS, UNKNOWN_LENGTH};
+use video::fixtures::{AV1, MP4, RECORDING_WEBM, TEN_BIT, TWO_SECONDS, UNKNOWN_LENGTH};
 
 use crate::support::{FakeHub, Ui};
 use desktop::file_view::opened_with_system;
@@ -148,6 +148,10 @@ fn drawn(ui: &Ui<'_>) -> (Option<Duration>, bool) {
     ui.cx.read_entity(&player, |p, _| (p.frame_drawn(), p.decodes()))
 }
 
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "a-webm-video-in-vp8-or-vp9-in-8-bits-plays-in-the-tab-as-one-in-a-reply-does"
+)]
 #[gpui_kit::test]
 fn a_webm_opened_from_all_files_plays_in_the_tab(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened(cx, "demo.webm", MediaType::Webm, TWO_SECONDS);
@@ -163,6 +167,21 @@ fn a_webm_opened_from_all_files_plays_in_the_tab(cx: &mut TestAppContext) {
     assert!(decodes);
     play_until(&mut ui, "its end", |ui| ui.labelled("Play").len() == 1);
     assert_eq!(drawn(&ui), (Some(Duration::from_millis(1900)), false), "its last frame, and no decoder");
+}
+
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "a-webm-video-in-vp8-or-vp9-in-8-bits-plays-in-the-tab-as-one-in-a-reply-does"
+)]
+#[gpui_kit::test]
+fn a_vp9_webm_in_8_bits_plays_in_the_tab(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = opened(cx, "recording.webm", MediaType::Webm, RECORDING_WEBM);
+
+    let (said, here) = shown(&ui).unwrap();
+    assert!(here, "it plays in the tab");
+    assert!(said.starts_with("WebM · 800 × 500 · 0:02 · "), "{said}");
+    ui.click_labelled("Play", 0);
+    play_until(&mut ui, "a second in", |ui| ui.texts_shown().contains("0:01 / 0:02"));
 }
 
 #[gpui_kit::test]
@@ -187,6 +206,10 @@ fn a_paused_video_lets_go_of_its_decoder_after_a_while(cx: &mut TestAppContext) 
     assert!(ui.texts_shown().contains("0:02 / 0:02"));
 }
 
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "any-other-video-such-as-an-mp4-a-quicktime-movie-or-a-webm-the-app-can-t-play-says-what-it-is-with-open-in-system-player"
+)]
 #[gpui_kit::test]
 fn a_video_the_app_doesn_t_play_says_what_it_is_for_the_system_s_player(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened(cx, "demo.mp4", MediaType::Mp4, MP4);
@@ -197,6 +220,10 @@ fn a_video_the_app_doesn_t_play_says_what_it_is_for_the_system_s_player(cx: &mut
     assert_eq!(ui.labelled("Open in system player").len(), 1);
 }
 
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "a-video-for-the-system-s-player-is-opened-where-it-is-when-it-can-be-and-as-a-copy-otherwise"
+)]
 #[gpui_kit::test]
 fn a_video_on_this_machine_named_for_its_kind_opens_where_it_is(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened(cx, "demo.mp4", MediaType::Mp4, MP4);
@@ -207,6 +234,10 @@ fn a_video_on_this_machine_named_for_its_kind_opens_where_it_is(cx: &mut TestApp
     assert_eq!(opened, [std::path::PathBuf::from("/workspaces/ledger/demo.mp4")]);
 }
 
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "a-video-for-the-system-s-player-is-opened-where-it-is-when-it-can-be-and-as-a-copy-otherwise"
+)]
 #[gpui_kit::test]
 fn a_video_on_another_machine_opens_as_a_copy(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened_by(cx, "demo.mp4", MediaType::Mp4, MP4, "cloud");
@@ -217,8 +248,16 @@ fn a_video_on_another_machine_opens_as_a_copy(cx: &mut TestAppContext) {
     let opened = ui.cx.update(|cx| opened_with_system(cx));
     assert_ne!(opened, [std::path::PathBuf::from("/workspaces/ledger/demo.mp4")]);
     assert_eq!(std::fs::read(&opened[0]).unwrap(), MP4);
+    ui.click_label("Open in system player");
+    ui.wait("another copy, opened", |ui| ui.cx.update(|cx| opened_with_system(cx).len() == 2));
+    assert!(!opened[0].exists(), "the copy before it is gone");
+    assert!(ui.cx.update(|cx| opened_with_system(cx))[1].exists(), "and the new one kept");
 }
 
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "a-video-for-the-system-s-player-is-opened-where-it-is-when-it-can-be-and-as-a-copy-otherwise"
+)]
 #[gpui_kit::test]
 fn a_video_named_for_no_kind_opens_as_a_copy_named_for_its_kind(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened(cx, "demo", MediaType::Mp4, MP4);
@@ -232,6 +271,10 @@ fn a_video_named_for_no_kind_opens_as_a_copy_named_for_its_kind(cx: &mut TestApp
     assert_eq!(std::fs::read(copy).unwrap(), MP4, "the whole of it");
 }
 
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "any-other-video-such-as-an-mp4-a-quicktime-movie-or-a-webm-the-app-can-t-play-says-what-it-is-with-open-in-system-player"
+)]
 #[gpui_kit::test]
 fn a_webm_the_app_can_t_play_is_for_the_system_s_player(cx: &mut TestAppContext) {
     let (_hub, ui) = opened(cx, "demo.webm", MediaType::Webm, AV1);
@@ -242,6 +285,14 @@ fn a_webm_the_app_can_t_play_is_for_the_system_s_player(cx: &mut TestAppContext)
 }
 
 /// One in VP9's 10 bits opens, and its first frame doesn't decode.
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "any-other-video-such-as-an-mp4-a-quicktime-movie-or-a-webm-the-app-can-t-play-says-what-it-is-with-open-in-system-player"
+)]
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "a-webm-video-in-vp8-or-vp9-in-8-bits-plays-in-the-tab-as-one-in-a-reply-does"
+)]
 #[gpui_kit::test]
 fn a_webm_whose_frames_don_t_decode_is_for_the_system_s_player(cx: &mut TestAppContext) {
     let (_hub, ui) = opened(cx, "demo.webm", MediaType::Webm, TEN_BIT);

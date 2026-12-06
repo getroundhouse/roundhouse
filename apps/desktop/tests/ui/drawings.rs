@@ -30,6 +30,14 @@ fn as_text(svg: &str) -> FileContents {
     FileContents::Text { text: svg.to_string() }
 }
 
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "an-svg-drawing-shows-as-its-picture-as-an-image-does-at-the-size-it-says-it-is"
+)]
+#[spec_link::spec(
+    "files.md",
+    "a-markdown-file-or-an-svg-drawing-can-show-as-its-source-instead-with-a-switch-at-the-right-end-of-the-file-bar"
+)]
 #[gpui_kit::test]
 fn an_svg_opened_from_all_files_shows_as_its_picture_and_source_shows_its_lines(cx: &mut TestAppContext) {
     let svg = drawing(10);
@@ -51,6 +59,29 @@ fn an_svg_opened_from_all_files_shows_as_its_picture_and_source_shows_its_lines(
     assert_eq!(ui.cx.read_entity(&viewer, FileView::shown_text), Some(svg.clone()));
     ui.click("file-preview");
     assert_eq!(picture(&mut ui), Some(described(&svg)));
+}
+
+/// Its name says it's a drawing, and its text doesn't draw.
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "an-svg-drawing-shows-as-its-picture-as-an-image-does-at-the-size-it-says-it-is"
+)]
+#[gpui_kit::test]
+fn an_svg_that_can_t_be_drawn_shows_only_as_its_lines(cx: &mut TestAppContext) {
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="0" height="30"/>"#;
+    let (_hub, mut ui) = in_a_workspace(cx, |world, _| {
+        world.worktree = WorktreeFiles { paths: vec!["logo.svg".to_string()], folders: Vec::new(), truncated: false };
+        world.worktree_files.insert("logo.svg".to_string(), as_text(svg));
+    });
+    ui.click("sidebar-tab-all-files");
+    ui.wait("All files to list it", |ui| ui.has("all-file-logo.svg"));
+    let viewer = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.viewer.clone())).unwrap();
+
+    ui.click("all-file-logo.svg");
+
+    ui.wait("its lines", |ui| ui.cx.read_entity(&viewer, FileView::shown_text).as_deref() == Some(svg));
+    assert_eq!(ui.cx.update(|cx| viewer.read(cx).shown_image(cx)), None);
+    assert!(!ui.has("file-source"), "and no switch to them");
 }
 
 /// Its source has the diff's own views, and the file tab's Preview, which shows it as pictures again without changing

@@ -128,6 +128,13 @@ impl FileView {
         Some(message.clone())
     }
 
+    /// What it says in place of the file, while it says why the file can't be shown.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn says_instead(&self) -> Option<String> {
+        let Contents::Instead(why) = &self.contents else { return None };
+        Some(why.said())
+    }
+
     #[cfg(any(test, feature = "testing"))]
     pub fn shown_text(&self, cx: &App) -> Option<String> {
         Some(self.contents.lines()?.read(cx).text(cx).to_string())

@@ -270,11 +270,16 @@ impl AllFiles {
             })
             .collect()
     }
+
+    /// What's said over the list while it holds only some of the files.
+    pub fn note(&self) -> Option<&'static str> {
+        let truncated = matches!(&self.listing, Listing::Listed(listed) if listed.truncated);
+        truncated.then_some("There are so many files that some aren't shown")
+    }
 }
 
 impl Render for AllFiles {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let truncated = matches!(&self.listing, Listing::Listed(listed) if listed.truncated);
         let body = match &self.listing {
             Listing::Loading => look::nothing_to_show("Loading…").into_any_element(),
             Listing::Failed(message) => {
@@ -291,9 +296,7 @@ impl Render for AllFiles {
         };
         v_flex()
             .size_full()
-            .when(truncated, |d| {
-                d.child(look::banner(look::BannerKind::Note).child("There are so many files that some aren't shown"))
-            })
+            .when_some(self.note(), |d, note| d.child(look::banner(look::BannerKind::Note).child(note)))
             .child(body)
     }
 }

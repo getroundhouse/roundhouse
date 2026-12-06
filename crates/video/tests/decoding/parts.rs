@@ -71,3 +71,34 @@ fn a_video_reads_in_parts_and_a_changed_file_fails() {
     assert_eq!(asked.get(), VP8_KEYFRAMES.len().div_ceil(1024), "each part once");
     assert_eq!(changed.unwrap_err().kind(), io::ErrorKind::Other);
 }
+
+/// Written as it was made, as to a pipe, so it has no index of its frames.
+const UNKNOWN_LENGTH: &[u8] = include_bytes!("fixtures/unknown-length.webm");
+
+/// How many parts of `file` are asked for until its first frame is drawn, and how many it has.
+fn parts_before_the_first_frame(file: &[u8]) -> (usize, usize) {
+    const PART: u32 = 256;
+    let asked = Cell::new(0);
+    let counted = |start, length| {
+        asked.set(asked.get() + 1);
+        fetching(file)(start, length)
+    };
+
+    let mut video = WebmVideo::open(Parts::new(counted, NonZeroU32::new(PART).unwrap(), 16).unwrap(), THREADS).unwrap();
+    video.next_frame().unwrap().expect("a first frame");
+
+    (asked.get(), file.len().div_ceil(PART as usize))
+}
+
+#[spec_link::spec(
+    "files/images-and-videos.md",
+    "a-webm-video-in-vp8-or-vp9-in-8-bits-plays-in-the-tab-as-one-in-a-reply-does"
+)]
+#[test]
+fn a_video_plays_before_all_of_it_has_arrived() {
+    let (indexed, all) = parts_before_the_first_frame(VP8_KEYFRAMES);
+    let (not_indexed, all_of_it) = parts_before_the_first_frame(UNKNOWN_LENGTH);
+
+    assert!(indexed < all / 2, "{indexed} of {all} parts");
+    assert!(not_indexed < all_of_it, "{not_indexed} of {all_of_it} parts");
+}

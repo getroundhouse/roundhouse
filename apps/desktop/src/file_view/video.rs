@@ -225,6 +225,11 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    #[spec_link::spec(
+        "files/images-and-videos.md",
+        "a-video-for-the-system-s-player-is-opened-where-it-is-when-it-can-be-and-as-a-copy-otherwise",
+        unconfirmed
+    )]
     fn a_file_opens_where_it_is_only_when_it_s_named_for_its_kind() {
         assert!(named_for("docs/demo.mp4", MediaType::Mp4));
         assert!(named_for("demo.MOV", MediaType::Mov));
@@ -234,6 +239,10 @@ mod tests {
     }
 
     #[test]
+    #[spec_link::spec(
+        "files/images-and-videos.md",
+        "any-other-video-such-as-an-mp4-a-quicktime-movie-or-a-webm-the-app-can-t-play-says-what-it-is-with-open-in-system-player"
+    )]
     fn a_video_says_what_it_can_of_itself() {
         let about = About { size: Some((1920, 1080)), duration: Some(Duration::from_secs(12)) };
 

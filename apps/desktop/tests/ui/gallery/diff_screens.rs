@@ -101,7 +101,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "all-files",
-        spec: "files.md",
+        spec: "files/all-files.md, unconfirmed",
         world: Some(diff),
         frame: CHANGES,
         steps: &[
@@ -117,7 +117,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "file-opened",
-        spec: "files.md",
+        spec: "files.md, unconfirmed",
         world: Some(diff),
         frame: FILE,
         steps: &[
@@ -152,7 +152,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "image-opened",
-        spec: "files.md",
+        spec: "files/images-and-videos.md, unconfirmed",
         world: Some(diff),
         frame: FILE,
         steps: &[
@@ -167,7 +167,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "video-opened",
-        spec: "files.md",
+        spec: "files/images-and-videos.md, unconfirmed",
         world: Some(videos),
         frame: FILE,
         steps: &[
@@ -182,7 +182,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "video-for-the-system",
-        spec: "files.md",
+        spec: "files/images-and-videos.md#any-other-video-such-as-an-mp4-a-quicktime-movie-or-a-webm-the-app-can-t-play-says-what-it-is-with-open-in-system-player, unconfirmed",
         world: Some(videos),
         frame: FILE,
         steps: &[
@@ -197,14 +197,14 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "markdown-opened",
-        spec: "files.md",
+        spec: "files/markdown.md, unconfirmed",
         world: Some(diff),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::AllFiles, Step::ViewFile(worktree::README), Step::MoveAway],
     },
     Screen {
         name: "markdown-source",
-        spec: "files.md",
+        spec: "files.md#a-markdown-file-or-an-svg-drawing-can-show-as-its-source-instead-with-a-switch-at-the-right-end-of-the-file-bar, unconfirmed",
         world: Some(diff),
         frame: FILE,
         steps: &[
@@ -257,7 +257,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "drawing-opened",
-        spec: "files.md",
+        spec: "files/images-and-videos.md#an-svg-drawing-shows-as-its-picture-as-an-image-does-at-the-size-it-says-it-is, unconfirmed",
         world: Some(changed_drawing),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::AllFiles, Step::ViewFile(DRAWING), Step::MoveAway],
