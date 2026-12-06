@@ -49,6 +49,11 @@ pub(crate) fn assert_one_agent_said_it_all_once(events: &[SessionEvent], said: &
     assert_eq!(count(events, |b| matches!(b, EventBody::TurnEnded { .. })), 1, "{events:#?}");
 }
 
+#[spec_link::spec(
+    "updates/new-version.md",
+    "once-the-app-is-on-a-new-version-it-restarts-its-hub-on-that-version-at-once-and-no-agent-stops"
+)]
+#[spec_link::spec("updates.md", "updating-never-stops-running-agents-unless-you-choose-to")]
 #[test]
 fn a_restart_leaves_the_agent_at_work_and_the_next_hub_carries_on_with_it() {
     let mut stack = Stack::start();
@@ -249,6 +254,10 @@ fn the_next_hub_hears_of_a_branch_checked_out_after_the_last_one_went() {
 }
 
 /// The restart waits, so it can't interrupt a setup that the next hub would only find failed.
+#[spec_link::spec(
+    "updates/new-version.md",
+    "once-the-app-is-on-a-new-version-it-restarts-its-hub-on-that-version-at-once-and-no-agent-stops"
+)]
 #[test]
 fn a_restart_waits_for_a_setup_script_to_finish() {
     let mut stack = Stack::start();

@@ -39,6 +39,7 @@ mod tests {
         ClientError::Api(ApiError::new(code, "no such account"))
     }
 
+    #[spec_link::spec("updates.md", "an-older-hub-keeps-working-with-a-newer-app")]
     #[test]
     fn a_hub_too_old_is_said_to_need_updating_any_other_refusal_is_its_own_message_and_a_failure_on_the_way_is_said() {
         let said = |e: ClientError| couldnt("disconnect it", &e);

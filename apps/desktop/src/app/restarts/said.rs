@@ -77,6 +77,10 @@ pub(super) fn finish_question(status: &HubStatus) -> String {
 mod tests {
     use super::*;
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
+    )]
     #[test]
     fn restarting_says_how_much_it_would_lose() {
         assert_eq!(unsent_note(0, 0, "restarting"), None);
@@ -116,6 +120,7 @@ mod tests {
         }
     }
 
+    #[spec_link::spec("updates.md", "an-older-hub-keeps-working-with-a-newer-app")]
     #[test]
     fn the_restart_note_says_what_would_stop() {
         assert!(restart_note(&running_on(0, 0)).ends_with("Nothing is running on it."));
@@ -148,6 +153,10 @@ mod tests {
         );
     }
 
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-at-once"
+    )]
     #[test]
     fn finishing_an_update_says_what_would_stop() {
         assert_eq!(

@@ -81,14 +81,14 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "update-ready",
-        spec: "updates.md",
+        spec: "updates/update-card.md, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpdateReady("1.0.1")],
     },
     Screen {
         name: "restart-to-update-question",
-        spec: "updates.md",
+        spec: "updates/update-card.md, unconfirmed",
         world: Some(diff),
         frame: SIDEBAR,
         // The hub keeps what's typed and attached in a composer, and the gallery's hub leaves a comment being written on
@@ -104,14 +104,14 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "finishing-update",
-        spec: "updates.md",
+        spec: "updates/update-card.md, unconfirmed",
         world: Some(finishing_update),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "update-details",
-        spec: "updates.md",
+        spec: "updates/update-card.md#the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between, unconfirmed",
         world: Some(finishing_update),
         frame: Frame::Exactly(Part::Region(Region::LeftSidebar), &[Part::Region(Region::UpdateDetails)]),
         steps: &[
@@ -121,12 +121,18 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "finish-update-question",
-        spec: "updates.md",
+        spec: "updates/update-card.md#restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-at-once, unconfirmed",
         world: Some(finishing_update),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::AskToFinish],
     },
-    Screen { name: "own-hub", spec: "updates.md", world: Some(own_hub), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
+    Screen {
+        name: "own-hub",
+        spec: "updates/build-line.md#a-hub-on-another-version-that-the-app-leaves-alone-is-named-beside-the-app-s-version, unconfirmed",
+        world: Some(own_hub),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS)],
+    },
     Screen {
         name: "hub-update-ready",
         spec: "updates.md",
@@ -136,21 +142,21 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "own-hub-card",
-        spec: "updates.md",
+        spec: "updates/build-line.md#a-hub-on-another-version-that-the-app-leaves-alone-is-named-beside-the-app-s-version, unconfirmed",
         world: Some(own_hub),
         frame: BUILD_LINE_CARD,
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id("version"), shows: Region::BuildLineCard.id() }],
     },
     Screen {
         name: "update-problem",
-        spec: "updates.md",
+        spec: "updates/build-line.md, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpdateProblem(Kind::Unreachable, "connection refused")],
     },
     Screen {
         name: "update-problem-card",
-        spec: "updates.md",
+        spec: "updates/build-line.md#a-problem-updating-shows-in-place-of-the-version-until-a-later-check-works, unconfirmed",
         world: Some(conversation),
         frame: BUILD_LINE_CARD,
         steps: &[
@@ -164,7 +170,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "update-refused",
-        spec: "updates.md",
+        spec: "updates/build-line.md#a-problem-updating-shows-in-place-of-the-version-until-a-later-check-works, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[
@@ -174,33 +180,39 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "update-translocated",
-        spec: "updates.md",
+        spec: "updates/build-line.md#an-app-that-can-t-replace-itself-where-it-s-installed-says-so-as-it-opens, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpdateProblem(Kind::Translocated, "opened where it was downloaded")],
     },
     Screen {
         name: "checking-for-updates",
-        spec: "updates.md",
+        spec: "updates/build-line.md, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpdateChecking],
     },
     Screen {
         name: "up-to-date",
-        spec: "updates.md",
+        spec: "updates/build-line.md#check-for-updates-checks-for-a-newer-version-at-once, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpToDate],
     },
     Screen {
         name: "help-menu",
-        spec: "updates.md",
+        spec: "updates/build-line.md, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("help")],
     },
-    Screen { name: "updated", spec: "updates.md", world: Some(updated), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen {
+        name: "updated",
+        spec: "updates/new-version.md, unconfirmed",
+        world: Some(updated),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
+    },
     Screen {
         name: "workspace-card",
         spec: "workspaces.md",
@@ -210,7 +222,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "workspace-card-moving",
-        spec: "updates.md",
+        spec: "updates/new-version.md, unconfirmed",
         world: Some(on_the_older_build),
         frame: WORKSPACE_CARD,
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id(TITLE), shows: Region::WorkspaceCard.id() }],

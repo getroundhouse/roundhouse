@@ -122,6 +122,7 @@ fn what_the_hub_refuses_is_said_as_the_panes_other_refusals_are(cx: &mut TestApp
     assert!(ui.shows_label("mcp-card", "Runbooks, Can't be reached, Connection refused"), "the row says nothing of it");
 }
 
+#[spec_link::spec("updates.md", "an-older-hub-keeps-working-with-a-newer-app")]
 #[gpui_kit::test]
 fn a_hub_that_doesnt_know_it_is_asked_once_and_then_no_row_has_it_until_the_next_connection(cx: &mut TestAppContext) {
     let mut world = with_servers();

@@ -23,7 +23,7 @@ enum Hub {
     Heard(String),
     /// The hub didn't start, so it's taken to be on `app`, the app's own release, so that a release that fixes a broken
     /// hub still arrives. Should the hub's database be older than the release's floor, that release's hub refuses it,
-    /// as `docs/spec/updates.md` says.
+    /// as `docs/principles/versions.md` says.
     FailedToStart {
         app: String,
     },
