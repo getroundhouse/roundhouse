@@ -19,36 +19,15 @@ if [ "$(uname -s)" != Linux ] || [ "$(id -un)" != runner ] || [ ! -d "$tool_cach
   exit 1
 fi
 
-# The versions CI pins, read from where Renovate raises them.
-pinned() {
-  local value
-  value="$(sed -n "s/^ *$1: *\([0-9][0-9.]*\)\$/\1/p" "$2")"
-  if [ "$(printf '%s\n' "$value" | grep -c .)" -ne 1 ]; then
-    echo "error: $2 doesn't pin $1 once" >&2
-    exit 1
-  fi
-  echo "$value"
-}
-zig_version="$(pinned version .github/actions/zig/action.yml)"
+zig_version="$(tools/ci/pinned-zig.sh version)"
 
-# The packages ci.yml gives its jobs: the lines folded under LINUX_PACKAGES, up to the next comment or key.
-packages="$(awk '
-  /^  LINUX_PACKAGES: >-$/ { listed = 1; next }
-  listed && /^    [^# ]/ { printf "%s ", $0; next }
-  listed { exit }
-' .github/workflows/ci.yml)"
-if [ -z "${packages// /}" ]; then
-  echo "error: .github/workflows/ci.yml lists no LINUX_PACKAGES" >&2
-  exit 1
-fi
-LINUX_PACKAGES="$packages" .github/install-linux-packages.sh
+LINUX_PACKAGES="$(tools/ci/linux-packages.sh)" .github/install-linux-packages.sh
 
 # Rust, with the toolchain and components rust-toolchain.toml names. The image has rustup in the user's home, where a
 # job's PATH finds it.
 PATH="$HOME/.cargo/bin:$PATH" rustup toolchain install
 
-# Zig, in the tool cache as the Zig action leaves it, under the names Node gives each architecture. The checksum comes
-# from ziglang.org's index of the same releases, so it catches a broken download rather than a forged one.
+# Zig, in the tool cache as the Zig action leaves it, under the names Node gives each architecture.
 case "$(uname -m)" in
   aarch64) node_arch=arm64 ;;
   x86_64) node_arch=x64 ;;
@@ -56,17 +35,6 @@ case "$(uname -m)" in
 esac
 zig_home="$tool_cache/zig/$zig_version/$node_arch"
 if [ ! -e "$zig_home.complete" ]; then
-  release="$(curl -fsSL https://ziglang.org/download/index.json |
-    jq -c --arg v "$zig_version" --arg target "$(uname -m)-linux" '.[$v][$target]')"
-  if [ "$release" = null ]; then
-    echo "error: ziglang.org lists no Zig $zig_version for $(uname -m)-linux" >&2
-    exit 1
-  fi
-  tarball="$(mktemp)"
-  curl -fsSL -o "$tarball" "$(jq -r .tarball <<<"$release")"
-  echo "$(jq -r .shasum <<<"$release")  $tarball" | sha256sum -c - >/dev/null
-  rm -rf "$zig_home" && mkdir -p "$zig_home"
-  tar -xJf "$tarball" -C "$zig_home" --strip-components 1
-  rm "$tarball"
+  tools/ci/pinned-zig.sh install "$zig_home"
   touch "$zig_home.complete"
 fi
