@@ -7,7 +7,7 @@ pub(crate) use examples::{daemon, misbehaving_worker};
 pub(crate) use feed::{next_notice, next_notice_of, session_of, workspace_of};
 pub(crate) use gate::Gate;
 pub(crate) use observed::{Observing, at_the_hub, branches_once, known};
-pub(crate) use processes::is_alive;
+pub(crate) use processes::{is_alive, quick_to_find_one_gone};
 #[cfg(unix)]
 pub(crate) use processes::{parent_of, signal, terminate};
 

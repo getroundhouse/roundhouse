@@ -186,3 +186,12 @@ impl Drop for Stack {
         self.kill_what_hubs_left_running();
     }
 }
+
+/// Each end of a worker's connection finds a killed other end gone only once the connection has been silent for this
+/// long, so a test that waits that out shortens it. At 3 s, a test that killed workers and hubs took past the 10 s a
+/// test may take on a busy runner. And a worker resumed after SIGSTOP can read what its hub sent while it was stopped.
+/// It then takes about three times as long as it was stopped to find that hub gone, past the 5 s the next hub waits for
+/// it. Its keep-alives still cross the limit three times.
+pub(crate) fn quick_to_find_one_gone() -> (&'static str, String) {
+    worker::Timers { hub_silent_within: Duration::from_secs(1), ..worker::Timers::FOR_TESTS }.env()
+}

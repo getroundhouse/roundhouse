@@ -7,14 +7,9 @@ use client_core::Connection;
 use hub::Timers;
 use process::ProcessRecord;
 
-use crate::support::{Stack, TIMEOUT, assistant_text, patient_with_workers, wait_for_turn_end, wait_until};
-
-/// Each end of a worker's connection finds a killed other end gone only once the connection has been silent for this
-/// long. These tests kill workers and hubs, and waiting out 3 s at each kill took one past the 10 s a test may take on
-/// a busy runner, so they shorten it. Its keep-alives still cross it three times.
-fn quick_to_find_one_gone() -> (&'static str, String) {
-    worker::Timers { hub_silent_within: Duration::from_secs(1), ..worker::Timers::FOR_TESTS }.env()
-}
+use crate::support::{
+    Stack, TIMEOUT, assistant_text, patient_with_workers, quick_to_find_one_gone, wait_for_turn_end, wait_until,
+};
 
 fn misbehaving(how: &str) -> (&'static str, String) {
     ("MISBEHAVING_WORKER", how.to_string())
