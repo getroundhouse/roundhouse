@@ -3,13 +3,14 @@ use std::path::Path;
 use protocol::client::ErrorCode;
 use protocol::model::{BranchName, Head};
 use protocol::worker::{
-    ArchiveScript, CaptureArchive, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RepoSource,
-    Request as _, RestoreWorkspace, SetupDone, SetupWorkspace, WorkerResponse, WorktreeFolder,
+    ArchiveScript, BuildBaseImage, CaptureArchive, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace,
+    RepoSource, Request as _, RestoreWorkspace, SetupDone, SetupLog, SetupWorkspace, WorkerResponse, WorktreeFolder,
 };
 use spec_link::spec;
 
 use super::super::add_child;
 use super::support::{added, config, served, served_on};
+use crate::Config;
 use crate::git::tests::{new_repo, run};
 use crate::serve::{Worker, handle};
 use crate::setup::ProviderKind;
@@ -71,6 +72,50 @@ async fn a_script_is_the_one_its_provider_s_section_names_and_is_told_the_kind()
     assert!(answer.is_ok(), "{answer:?}");
     assert_eq!(std::fs::read_to_string(worktree.join("told")).unwrap().trim(), "microsandbox");
     assert!(!worktree.join("anywhere").exists(), "the section's script runs in place of the file's");
+}
+
+#[tokio::test]
+async fn a_base_image_is_built_by_the_script_the_default_branch_names_and_a_workspace_takes_its_worktree_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = new_repo(dir.path());
+    let settings = "[scripts]\nbase_image = \"touch anywhere\"\n\
+                    [provider.microsandbox.scripts]\nbase_image = \"echo $WARM > built; exit 3\"\n";
+    std::fs::create_dir(origin.join(".roundhouse")).unwrap();
+    std::fs::write(origin.join(".roundhouse/settings.toml"), settings).unwrap();
+    run(&origin, &["add", "."]);
+    run(&origin, &["commit", "-qm", "settings"]);
+    let remote = dir.path().join("remote.git");
+    run(dir.path(), &["clone", "-q", "--bare", origin.to_str().unwrap(), remote.to_str().unwrap()]);
+    let worker = Worker::new(Config { provider: Some(ProviderKind::new("microsandbox")), ..config(dir.path()) });
+    let ask = |request| handle(&worker.state, &worker.forwarders, Ok(request));
+    let source = RepoSource::Clone { url: remote.to_string_lossy().into_owned() };
+    let building =
+        BuildBaseImage { repo_name: "repo".into(), source: source.clone(), env: vec![("WARM".into(), "yes".into())] };
+    let making = PrepareWorkspace {
+        repo_name: "repo".into(),
+        source,
+        workspace_name: "alder".into(),
+        branch: "alder/start".into(),
+        base_ref: None,
+        folder: WorktreeFolder::Repository,
+    };
+
+    let built = ask(building.into_request()).await;
+    let log = ask(SetupLog { path: String::new() }.into_request()).await;
+    let ready = ask(making.into_request()).await;
+
+    let worktree = dir.path().join("ws").join("repo");
+    let Ok(WorkerResponse::BaseImageBuilt(built)) = built else { panic!("not built: {built:?}") };
+    assert_eq!((built.code, built.base_ref.as_str()), (Some(3), "origin/main"), "what the script exited with");
+    assert_eq!(built.commit.as_str(), run(&origin, &["rev-parse", "HEAD"]));
+    assert_eq!(std::fs::read_to_string(worktree.join("built")).unwrap().trim(), "yes");
+    assert!(!worktree.join("anywhere").exists(), "the provider's script runs in place of the file's");
+    let Ok(WorkerResponse::SetupLog(log)) = log else { panic!("no log: {log:?}") };
+    assert!(log.text.contains("The base image script exited with 3"), "{}", log.text);
+    let Ok(WorkerResponse::WorkspaceReady(ready)) = ready else { panic!("not made: {ready:?}") };
+    assert_eq!(Path::new(&ready.path), worktree, "the workspace has the worktree the script built in");
+    assert_eq!(run(&worktree, &["branch", "--show-current"]), "alder/start");
+    assert!(worktree.join("built").exists(), "with what the script built");
 }
 
 #[tokio::test]

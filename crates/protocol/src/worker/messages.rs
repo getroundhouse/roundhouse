@@ -1,6 +1,6 @@
 use super::{
-    agents, archived, children, connection, git_credential, one_off, previous, repo_url, terminals, tool_servers,
-    tools, workspaces, worktree,
+    agents, archived, base_images, children, connection, git_credential, one_off, previous, repo_url, terminals,
+    tool_servers, tools, workspaces, worktree,
 };
 use crate::client::Outcome;
 use crate::model;
@@ -11,6 +11,7 @@ use crate::versions::Versions;
 use agents::Delivery;
 use agents::{AgentControl, AgentSpec, AgentStarted, AgentStop};
 use archived::{ArchivedGit, CaptureArchive};
+use base_images::{BaseImageBuilt, BuildBaseImage};
 use children::{AddChildWorktree, ChildWorktreeAdded, WatchChildBranches};
 use connection::{Hello, HelloReply, Received, RunningAgentsReply};
 #[cfg(test)]
@@ -102,6 +103,7 @@ pub enum WorkerRequest {
     CancelSetup,
     SetupLog(SetupLog),
     ArchiveScript(ArchiveScript),
+    BuildBaseImage(BuildBaseImage),
     AttachmentWrite(AttachmentWrite),
     ListFiles(ListFiles),
     FolderRead(FolderRead),
@@ -152,6 +154,7 @@ pub enum WorkerResponse {
     FileDiff(model::FileDiff),
     SetupDone(SetupDone),
     SetupLog(SetupLogReply),
+    BaseImageBuilt(BaseImageBuilt),
     AttachmentWritten(AttachmentWritten),
     Files(WorktreeFiles),
     FileContents(FileContents),

@@ -41,7 +41,7 @@ fn a_worktree_s_own_file_sets_its_scripts_and_the_files_to_copy() {
     let dir = tempfile::tempdir().unwrap();
     write(
         dir.path().join(".roundhouse/settings.toml"),
-        "file_include_globs = \"a\\nb\\n\"\n[scripts]\nsetup = \"make\"\narchive = \"make clean\"\n",
+        "file_include_globs = \"a\\nb\\n\"\n[scripts]\nsetup = \"make\"\narchive = \"make clean\"\nbase_image = \"make all\"\n",
     );
     let mut warnings = Vec::new();
 
@@ -50,6 +50,7 @@ fn a_worktree_s_own_file_sets_its_scripts_and_the_files_to_copy() {
     let expected = Settings {
         setup: Some("make".into()),
         archive: Some("make clean".into()),
+        base_image: Some("make all".into()),
         file_include_globs: Some("a\nb\n".into()),
     };
     assert_eq!((settings, warnings), (expected, vec![]));
@@ -89,6 +90,7 @@ fn a_provider_s_section_replaces_what_it_names_and_leaves_the_rest_to_the_top_of
     let top = Settings {
         setup: Some("make".into()),
         archive: Some("make clean".into()),
+        base_image: None,
         file_include_globs: Some(".env*".into()),
     };
 

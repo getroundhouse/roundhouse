@@ -22,6 +22,8 @@ impl ProviderKind {
 pub struct Settings {
     pub setup: Option<String>,
     pub archive: Option<String>,
+    /// Sets a machine up to be kept as the base image each new workspace starts as a copy of.
+    pub base_image: Option<String>,
     pub file_include_globs: Option<String>,
 }
 
@@ -42,6 +44,7 @@ impl Settings {
         Self {
             setup: script("setup"),
             archive: script("archive"),
+            base_image: script("base_image"),
             file_include_globs: text(table.get("file_include_globs")),
         }
     }
@@ -50,6 +53,7 @@ impl Settings {
         Self {
             setup: self.setup.or(fallback.setup),
             archive: self.archive.or(fallback.archive),
+            base_image: self.base_image.or(fallback.base_image),
             file_include_globs: self.file_include_globs.or(fallback.file_include_globs),
         }
     }
