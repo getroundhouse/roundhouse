@@ -179,6 +179,7 @@ mod tests {
         "sidebar/add-project.md",
         "typing-in-the-search-narrows-the-list-to-the-repositories-with-what-s-typed-in-their-owner-or-name"
     )]
+    #[spec_link::spec("sidebar/add-project.md", "the-list-says-why-it-has-no-repositories-to-show", unconfirmed)]
     #[test]
     fn with_nothing_matching_the_list_names_the_search() {
         assert_eq!(nothing_matches(" timber "), "No repository your GitHub accounts can see matches “timber”.");

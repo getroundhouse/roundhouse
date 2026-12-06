@@ -46,7 +46,7 @@ fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(
 
 #[spec_link::spec(
     "sidebar/add-project.md",
-    "add-project-at-the-right-end-of-the-sidebar-s-heading-opens-the-same-dialog-on-every-hub"
+    "add-project-at-the-right-end-of-the-sidebar-s-heading-opens-the-same-dialog-whichever-hub-the-window-shows"
 )]
 #[spec_link::spec(
     "sidebar/add-project.md",
@@ -75,6 +75,27 @@ fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppCon
 
     let names: Vec<String> = ui.view().records().repos().iter().map(|repo| repo.name.clone()).collect();
     assert_eq!(names, ["signals"]);
+}
+
+#[spec_link::spec(
+    "sidebar/add-project.md",
+    "typing-in-the-search-narrows-the-list-to-the-repositories-with-what-s-typed-in-their-owner-or-name"
+)]
+#[gpui_kit::test]
+fn a_search_finds_the_repositories_of_the_owner_typed(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let github = stack.start_hub_listing_stand_in_github();
+    github.repositories.set("R_notes", "ada/notes");
+    github.repositories.set("R_ledger", "northwind/ledger");
+    let mut ui = Ui::open(cx, &stack);
+    ui.click("add-project");
+    ui.wait("the repositories ada can see", |ui| ui.has("github-repository-R_notes"));
+
+    ui.input("north");
+    ui.cx.executor().advance_clock(SEARCH_PAUSE);
+    ui.wait("what the search finds", |ui| !ui.has("github-repository-R_notes"));
+
+    assert!(ui.has("github-repository-R_ledger"), "found by its owner");
 }
 
 #[spec_link::spec("sidebar/add-project.md", "a-long-list-is-read-a-page-at-a-time")]
@@ -204,9 +225,12 @@ fn with_no_github_account_it_offers_to_connect_one(cx: &mut TestAppContext) {
 }
 
 /// Create, at the sidebar's top, is off until there's one to make a workspace in.
-#[spec_link::spec("sidebar/add-project.md", "on-this-mac-s-hub-choose-a-folder-adds-a-checkout-on-this-mac")]
+#[spec_link::spec(
+    "sidebar/add-project.md",
+    "on-this-mac-s-hub-choose-a-folder-adds-a-project-from-a-folder-on-this-mac-that-holds-a-clone-of-its-repository"
+)]
 #[spec_link::spec("sidebar.md", "create-opens-the-new-workspace-dialog-for-the-selected-workspace-s-project")]
-#[spec_link::spec("sidebar.md", "add-project-is-at-the-right-end-of-the-heading-in-words")]
+#[spec_link::spec("sidebar.md", "add-project-is-written-out-in-words-at-the-right-end-of-the-heading")]
 #[gpui_kit::test]
 fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(cx: &mut TestAppContext) {
     let stack = Stack::new();

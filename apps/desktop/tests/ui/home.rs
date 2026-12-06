@@ -242,6 +242,7 @@ fn opened_for(ui: &mut Ui, open: impl FnOnce(&mut Ui)) -> RepoId {
     "home.md",
     "create-at-the-end-of-the-bar-opens-the-new-workspace-dialog-for-the-project-the-list-shows"
 )]
+#[spec_link::spec("sidebar.md", "create-opens-the-new-workspace-dialog-for-the-selected-workspace-s-project")]
 #[gpui_kit::test]
 fn create_opens_the_dialog_for_the_project_home_shows_or_else_the_selected_workspaces(cx: &mut TestAppContext) {
     let mut world = World::default();

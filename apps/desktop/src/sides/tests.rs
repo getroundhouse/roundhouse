@@ -47,6 +47,11 @@ fn a_sidebar_drags_to_whole_pixels_within_its_limits() {
 }
 
 #[spec_link::spec("sidebar/hiding-and-widening.md", "dragging-a-sidebar-s-inner-edge-makes-it-wider-or-narrower")]
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "a-sidebar-dragged-close-to-its-usual-width-takes-it-exactly",
+    unconfirmed
+)]
 #[test]
 fn dragging_a_sidebar_leaves_room_between_the_two() {
     assert_eq!(dragged(Side::Right, px(700.), px(1000.)), px(640.));
@@ -115,6 +120,10 @@ fn a_sidebar_sliding_in_a_narrow_window_moves_nothing_by_more_than_it_moves_itse
     }
 }
 
+#[spec_link::spec(
+    "sidebar/hiding-and-widening.md",
+    "in-a-window-too-narrow-for-both-sidebars-at-their-widths-the-sidebar-of-changes-gives-way-first-and-then-the-sidebar-on-the-left"
+)]
 #[test]
 fn a_sidebar_that_isnt_showing_takes_none_of_the_window() {
     assert_eq!(sides(290., 432.).fitted(px(900.), (1., 0.)).0, px(290.));
@@ -200,11 +209,7 @@ fn the_header_ends_before_as_much_of_windows_buttons_as_the_sidebar_of_changes_l
     assert_eq!(ends, [138., 88., 1., 0., 0.]);
 }
 
-#[spec_link::spec(
-    "sidebar/hiding-and-widening.md",
-    "the-button-at-the-window-s-top-left-hides-the-sidebar-and-shows-it-again"
-)]
-#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-has-its-room")]
+#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-widens-into-its-room")]
 #[test]
 fn with_the_sidebar_hidden_the_header_starts_after_the_button_that_shows_it() {
     let hidden = on_windows((0., 300.), false).of(AtTheTop::Header);
@@ -220,7 +225,7 @@ fn with_the_sidebar_hidden_the_header_starts_after_the_button_that_shows_it() {
     assert_eq!(on_linux.of(AtTheTop::Header), insets(64., 0.), "as on Windows, with no window buttons there");
 }
 
-#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-has-its-room")]
+#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-widens-into-its-room")]
 #[test]
 fn under_an_error_the_header_and_the_sidebars_top_are_below_the_buttons_and_the_error_clears_them() {
     let under = on_windows((0., 50.), true);

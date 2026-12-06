@@ -2,20 +2,33 @@
 
 The list down the window's left, of the workspaces on the hub the window shows, by project. It's where you move from one workspace to another, and where Home and Create are.
 
-- **Home, Create and Search are at the top of the sidebar, above the workspaces.** Home shows every workspace in one list in the main pane, as `home.md` says. Its row is highlighted while Home shows, as a selected workspace's row is.
+- **The hub switcher, Home, Create and Search are at the top of the sidebar, in that order, above the workspaces.** The hub switcher chooses which hub's workspaces the window shows, as `sidebar/hub-switcher.md` says. Home shows every workspace in one list in the main pane, as `home.md` says. Home's line is highlighted while Home shows, as the selected workspace's row is.
 
   **The sidebar while Home shows, with Home highlighted, and a pencil on the workspace selected under Home, which has something typed in it.**
 
   ![The sidebar while Home shows](screens/sidebar-on-home.png)
 
-- **Create opens the new-workspace dialog for the selected workspace's project,** as `Cmd-N` does. While Home shows, it opens the dialog for the project Home's list shows, as `home.md` says. Create is greyed out until there's a project to make a workspace in.
-- **Search, under Create, is for searching what the hub holds.** What it searches isn't decided yet, and #523 is for deciding it. *Not built.*
-- **The workspaces are listed by project, under the heading Workspaces.** A project's row has its folder, its name and a button that opens the new-workspace dialog for that project. The project's workspaces are listed under its row, set in from it, each with its mark and its title.
-- **Add project is at the right end of the heading, in words,** so it isn't taken for the button on each project's row. The heading shows before there's any project, so Add project is always in the same place. Without a hub, such as while it restarts, Add project is greyed out. `sidebar/add-project.md` has what it opens.
+- **Create opens the new-workspace dialog for the selected workspace's project.** While Home shows, it opens the dialog for the project Home's list is narrowed to, as `home.md` says. Create is greyed out until there's a project to make a workspace in.
+- **Search, under Create, does nothing yet when pressed.** What it will search isn't decided, and #523 is for deciding it. *Not built.*
+- **The workspaces are listed by project, under the heading Workspaces.** A project's row has a folder icon, the project's name, and a + button that opens the new-workspace dialog for that project. Its workspaces are listed under it, indented, each with its mark and its title.
+- **Add project is written out in words at the right end of the heading,** so it isn't mistaken for the + button on each project's row. While the app is connected to its hub, the heading shows even before there's any project, so Add project is in the same place from the start. While the app isn't connected to its hub, such as while the hub restarts, Add project is greyed out. The heading then shows only over projects already listed. `sidebar/add-project.md` has what Add project opens.
 - **An archived workspace isn't listed in the sidebar.** Home lists archived workspaces once you choose to show them, and brings one back, as `home.md` says.
-- **`Cmd-[` and `Cmd-]` go back and forward through the workspaces the window has shown, as a browser's Back and Forward do.** Often the workspace you want is the one you just left, such as after looking at one whose agent finished. Every way of choosing a workspace counts, such as its row, Home's list or the keys below.
-- **Going back and then choosing another workspace forgets the ones Back came back from,** as a browser forgets them once a link is followed. Back and Forward stop at either end, rather than going round, and pass over a workspace archived since. The window remembers where it's been until the app quits. From Home, Back comes back to the workspace selected under Home, and Forward goes on from it, putting Home away. Back and Forward in the View menu do the same, and are greyed out where there's nowhere to go.
-- **`Cmd-Option-Up` and `Cmd-Option-Down` go to the workspace above and below in the order the sidebar shows,** going round from the last to the first and from the first to the last. Each is a choice that Back comes back from.
+- **`Cmd-[` and `Cmd-]` go back and forward through the workspaces the window has shown, as a browser's Back and Forward do.** Often the workspace you want is the one you just left, such as after looking at one whose agent finished. Every way of choosing a workspace counts, such as its row, Home's list, `Cmd-Option-Up` or `Cmd-Option-Down`.
+
+  | Platform | Where the keys work |
+  |---|---|
+  | Mac | Wherever the keyboard is |
+  | Linux | Everywhere but in a terminal, which leaves them to the program running in it |
+  | Windows | Everywhere but in a terminal, which leaves them to the program running in it |
+
+- **Going back and then choosing another workspace drops the ones you went back from,** as a browser does once a link is followed. Back and Forward stop at the first and last workspace, rather than going round. They skip a workspace that's been archived since it was shown. The window remembers the last 100 workspaces it's shown on each hub, until the app quits. From Home, Back puts Home away and shows the workspace that showed before Home opened. Forward puts Home away too, and goes forward from that workspace. Back and Forward in the View menu do the same, and are greyed out where there's nowhere to go.
+- **`Cmd-Option-Up` and `Cmd-Option-Down` go to the workspace above and below in the order the sidebar shows,** going round from the last to the first and from the first to the last. Back then returns to the workspace shown before either was pressed.
+
+  | Platform | Where the keys work |
+  |---|---|
+  | Mac | Wherever the keyboard is |
+  | Linux | Everywhere but in a terminal, which leaves them to the program running in it |
+  | Windows | Everywhere but in a terminal, which leaves them to the program running in it |
 
 ## Its parts
 

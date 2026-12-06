@@ -94,6 +94,7 @@ fn the_list_pages_once_at_a_time_as_its_end_is_reached_until_the_hub_has_no_more
 }
 
 #[spec_link::spec("sidebar/add-project.md", "the-list-says-why-it-has-no-repositories-to-show")]
+#[spec_link::spec("sidebar/add-project.md", "a-long-list-is-read-a-page-at-a-time", unconfirmed)]
 #[test]
 fn a_page_that_fails_keeps_what_was_read_and_says_why_and_one_that_fails_first_is_tried_again() {
     let (mut adding, first) = AddProject::open(true);
@@ -131,7 +132,11 @@ fn what_was_picked_is_added_by_its_id_and_an_address_typed_is_added_in_its_place
     assert_eq!(picked.add(), None);
 }
 
-#[spec_link::spec("sidebar/add-project.md", "add-or-return-adds-the-repository-picked-or-the-address-typed")]
+#[spec_link::spec(
+    "sidebar/add-project.md",
+    "add-or-return-adds-the-repository-picked-or-the-address-typed",
+    unconfirmed
+)]
 #[test]
 fn picking_empties_the_address_and_a_new_search_keeps_the_pick_only_while_it_lists_it() {
     let mut adding = read_and_picked();
@@ -171,7 +176,11 @@ fn an_address_that_cant_be_one_and_a_refusal_each_say_why_and_a_project_already_
     assert_eq!(shown, Some(project));
 }
 
-#[spec_link::spec("sidebar/add-project.md", "each-repository-s-row-names-it-and-the-accounts-that-can-see-it")]
+#[spec_link::spec(
+    "sidebar/add-project.md",
+    "each-repository-s-row-names-it-and-the-accounts-that-can-see-it",
+    unconfirmed
+)]
 #[test]
 fn the_accounts_that_see_a_repository_are_named_as_github_calls_them_or_by_number_until_its_known() {
     let account = |id: &str, number: u64| GithubAccount { user: github_user(number), ..github_account(id) };
@@ -193,7 +202,7 @@ fn the_accounts_that_see_a_repository_are_named_as_github_calls_them_or_by_numbe
     assert!(!accounts_connected(&HubRecords::default().snapshot()));
 }
 
-#[spec_link::spec("sidebar/add-project.md", "a-long-list-is-read-a-page-at-a-time")]
+#[spec_link::spec("sidebar/add-project.md", "a-long-list-is-read-a-page-at-a-time", unconfirmed)]
 #[test]
 fn a_next_page_is_asked_only_of_the_search_the_list_shows_and_what_it_failed_with_goes_with_that_list() {
     let (mut adding, first) = AddProject::open(true);

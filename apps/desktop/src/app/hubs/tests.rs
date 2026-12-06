@@ -81,7 +81,10 @@ fn re_pairing_reuses_the_view_and_replaces_what_it_dials(cx: &mut TestAppContext
     });
 }
 
-#[spec_link::spec("sidebar/hub-switcher.md", "a-hub-that-isn-t-showing-never-takes-the-window-from-the-one-that-is")]
+#[spec_link::spec(
+    "sidebar/hub-switcher.md",
+    "a-hub-that-isn-t-showing-never-takes-the-keyboard-or-opens-a-dialog-over-the-hub-that-is"
+)]
 #[gpui_kit::test]
 fn an_old_credential_read_cannot_override_a_later_local_choice(cx: &mut TestAppContext) {
     let (_dir, window, host) = host(cx);
@@ -91,7 +94,10 @@ fn an_old_credential_read_cannot_override_a_later_local_choice(cx: &mut TestAppC
     cx.read(|cx| assert!(host.read(cx).selected.is_none()));
 }
 
-#[spec_link::spec("sidebar/hub-switcher.md", "a-hub-that-isn-t-showing-never-takes-the-window-from-the-one-that-is")]
+#[spec_link::spec(
+    "sidebar/hub-switcher.md",
+    "a-hub-that-isn-t-showing-never-takes-the-keyboard-or-opens-a-dialog-over-the-hub-that-is"
+)]
 #[gpui_kit::test]
 fn hidden_hubs_leave_focus_and_dialogs_with_the_selected_hub(cx: &mut TestAppContext) {
     let (_dir, window, host) = host(cx);

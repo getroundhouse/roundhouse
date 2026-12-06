@@ -9,7 +9,7 @@ use crate::support::{FakeHub, Ui};
 
 const LEFT_EDGE: &str = "left-sidebar-edge";
 const RIGHT_EDGE: &str = "right-sidebar-edge";
-/// How wide each sidebar is until it's dragged, as `docs/spec/sidebar.md` says.
+/// How wide each sidebar is until it's dragged, which `docs/spec/sidebar/hiding-and-widening.md` calls its usual width.
 const LEFT_USUALLY: Pixels = px(290.);
 const RIGHT_USUALLY: Pixels = px(432.);
 
@@ -82,7 +82,7 @@ pub(crate) fn show_an_error(ui: &mut Ui) {
     "sidebar/hiding-and-widening.md",
     "the-button-at-the-window-s-top-left-hides-the-sidebar-and-shows-it-again"
 )]
-#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-has-its-room")]
+#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-widens-into-its-room")]
 #[spec_link::spec(
     "sidebar/hiding-and-widening.md",
     "both-sidebars-slide-open-and-shut-each-moving-out-past-its-edge-of-the-window"
@@ -273,7 +273,7 @@ fn in_a_narrow_window_a_sidebar_leaves_its_room_where_its_not_drawn_and_as_it_sl
     assert_eq!(right_shown(&mut ui), RIGHT_USUALLY, "and the one on the right has its usual width once it's gone");
 }
 
-#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-has-its-room")]
+#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-widens-into-its-room")]
 #[gpui_kit::test]
 fn under_an_error_the_header_starts_at_the_windows_edge_and_the_button_leaves_the_error_alone(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
@@ -295,7 +295,7 @@ fn under_an_error_the_header_starts_at_the_windows_edge_and_the_button_leaves_th
     assert!(ui.view().error.is_some(), "and the error is still there");
 }
 
-#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-has-its-room")]
+#[spec_link::spec("sidebar/hiding-and-widening.md", "while-the-sidebar-is-hidden-the-main-pane-widens-into-its-room")]
 #[gpui_kit::test]
 fn a_hidden_sidebar_stays_hidden_in_another_workspace(cx: &mut TestAppContext) {
     let (_hub, mut ui, other) = with_two_workspaces(cx);

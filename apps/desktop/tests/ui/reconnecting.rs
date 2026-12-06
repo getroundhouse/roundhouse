@@ -91,7 +91,7 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
     assert_eq!(ui.composer_text(), "say:still here");
 }
 
-#[spec_link::spec("sidebar.md", "add-project-is-at-the-right-end-of-the-heading-in-words")]
+#[spec_link::spec("sidebar.md", "add-project-is-written-out-in-words-at-the-right-end-of-the-heading")]
 #[gpui_kit::test]
 fn a_pane_shown_while_the_hub_is_gone_catches_up_once_it_is_back(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -227,4 +227,20 @@ fn a_test_that_ends_with_its_app_open_leaves_no_hub_running(cx: &mut TestAppCont
     ui.wait("the app to be refused a hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
     assert!(client_core::Connection::connect(&socket, "test").is_err(), "no hub is running there");
     assert!(!dir.exists(), "nothing made its directory again");
+}
+
+#[spec_link::spec("sidebar.md", "add-project-is-written-out-in-words-at-the-right-end-of-the-heading")]
+#[gpui_kit::test]
+fn with_no_project_the_heading_shows_while_the_hub_is_connected_and_not_without_it(cx: &mut TestAppContext) {
+    let mut stack = Stack::new();
+    stack.client().repo_list().unwrap();
+    let _daemon = stack.without_a_daemon();
+    let mut ui = Ui::open(cx, &stack);
+    ui.wait("the hub", |ui| matches!(ui.view().linking(), Linking::Ready));
+    let connected = (ui.has("workspaces-heading"), ui.on("add-project"));
+
+    ui.lose_the_hub(&stack);
+
+    assert_eq!(connected, (true, true), "before there's any project");
+    assert!(!ui.has("workspaces-heading") && !ui.has("add-project"), "with no hub and no project");
 }

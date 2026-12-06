@@ -59,7 +59,7 @@ mod tests {
 
     #[spec_link::spec(
         "sidebar/hub-switcher.md",
-        "connect-another-hub-adds-a-hub-from-the-pairing-link-made-on-its-machine"
+        "connect-another-hub-adds-a-hub-on-another-machine-from-the-pairing-link-that-pair-a-device-made-there"
     )]
     #[test]
     fn parse_input_distinguishes_empty_invalid_and_valid_links() {

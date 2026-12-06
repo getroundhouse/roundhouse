@@ -23,8 +23,11 @@ fn opened_for(ui: &mut Ui, open: impl FnOnce(&mut Ui)) -> RepoId {
     repo
 }
 
-#[spec_link::spec("sidebar.md", "home-create-and-search-are-at-the-top-of-the-sidebar-above-the-workspaces")]
-#[spec_link::spec("sidebar.md", "add-project-is-at-the-right-end-of-the-heading-in-words")]
+#[spec_link::spec(
+    "sidebar.md",
+    "the-hub-switcher-home-create-and-search-are-at-the-top-of-the-sidebar-in-that-order-above-the-workspaces"
+)]
+#[spec_link::spec("sidebar.md", "add-project-is-written-out-in-words-at-the-right-end-of-the-heading")]
 #[spec_link::spec(
     "sidebar/hub-switcher.md",
     "the-hub-switcher-above-home-names-the-hub-the-window-shows-and-its-menu-chooses-another"

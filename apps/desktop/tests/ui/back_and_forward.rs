@@ -29,7 +29,7 @@ fn show_home(ui: &mut Ui<'_>) {
     "sidebar.md",
     "cmd-and-cmd-go-back-and-forward-through-the-workspaces-the-window-has-shown-as-a-browser-s-back-and-forward-do"
 )]
-#[spec_link::spec("sidebar.md", "going-back-and-then-choosing-another-workspace-forgets-the-ones-back-came-back-from")]
+#[spec_link::spec("sidebar.md", "going-back-and-then-choosing-another-workspace-drops-the-ones-you-went-back-from")]
 #[gpui_kit::test]
 fn back_and_forward_go_through_the_workspaces_shown_in_the_order_they_were(cx: &mut TestAppContext) {
     let mut world = World::default();
