@@ -63,6 +63,12 @@ fn one_long(cx: &mut TestAppContext, long: usize) -> (FakeHub, Ui<'_>, [RepoId; 
     (fake, ui, projects, four, made.last().unwrap().clone())
 }
 
+#[spec_link::spec(
+    "sidebar/order.md",
+    "dragging-a-project-s-row-moves-the-project-with-its-workspaces-among-the-others"
+)]
+#[spec_link::spec("sidebar/order.md", "the-projects-order-lasts-once-the-app-quits")]
+#[spec_link::spec("sidebar/order.md", "cmd-option-up-and-cmd-option-down-go-in-the-order-shown")]
 #[gpui_kit::test]
 fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dragged_less_changes_nothing(
     cx: &mut TestAppContext,
@@ -100,6 +106,10 @@ fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dr
     assert!(top(&mut ui, project_row(&first)) < top(&mut ui, project_row(&second)), "dragged back: where it was");
 }
 
+#[spec_link::spec(
+    "sidebar/order.md",
+    "dragging-a-project-s-row-moves-the-project-with-its-workspaces-among-the-others"
+)]
 #[gpui_kit::test]
 fn a_dragged_projects_row_and_workspaces_follow_the_pointer_as_one_and_slide_to_its_place_once_let_go(
     cx: &mut TestAppContext,
@@ -140,6 +150,10 @@ fn a_dragged_projects_row_and_workspaces_follow_the_pointer_as_one_and_slide_to_
     assert!(ui.has(row(&upper)), "a drag isn't a press, so it isn't collapsed");
 }
 
+#[spec_link::spec(
+    "sidebar/order.md",
+    "dragging-a-project-s-row-moves-the-project-with-its-workspaces-among-the-others"
+)]
 #[gpui_kit::test]
 fn a_project_held_near_the_bottom_of_the_list_scrolls_it_on_as_far_as_its_end(cx: &mut TestAppContext) {
     let (fake, mut ui, [first, second], [_, lower, .., last_of_all], _) = one_long(cx, 1);
@@ -166,6 +180,10 @@ fn a_project_held_near_the_bottom_of_the_list_scrolls_it_on_as_far_as_its_end(cx
     ui.wait("the order to be saved", |_| saved_order(&fake.settings_file()) == saved);
 }
 
+#[spec_link::spec(
+    "sidebar/order.md",
+    "dragging-a-project-s-row-moves-the-project-with-its-workspaces-among-the-others"
+)]
 #[gpui_kit::test]
 fn a_project_held_near_the_top_of_the_list_scrolls_it_back_as_far_as_its_top(cx: &mut TestAppContext) {
     let (fake, mut ui, [first, second], [_, lower, ..], newest) = one_long(cx, 0);

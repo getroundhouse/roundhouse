@@ -35,6 +35,7 @@ fn a_turn_starts_when_the_event_that_starts_it_was_recorded() {
     assert_eq!(session(&store).turn_started_at_ms, Some(prompt.ts_ms), "it stays the newest turn's once it's over");
 }
 
+#[spec_link::spec("sidebar/order.md", "last-active-puts-first-the-workspace-someone-most-recently-did-something-in")]
 #[test]
 fn a_prompt_or_an_answer_from_the_person_is_when_they_were_last_active_and_nothing_else_is() {
     let dir = tempfile::tempdir().unwrap();

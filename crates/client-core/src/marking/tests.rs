@@ -13,6 +13,10 @@ fn ids(chats: &[Session]) -> Vec<&str> {
     chats.iter().map(|chat| chat.id.as_str()).collect()
 }
 
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "right-clicking-a-chat-s-tab-or-a-workspace-s-row-marks-it-read-or-unread-again"
+)]
 #[test]
 fn a_workspace_with_unread_replies_marks_each_of_those_chats_read() {
     let chats = [chat("a", 4, 4, 30), chat("b", 6, 2, 10), chat("c", 3, 1, 20)];
@@ -20,6 +24,10 @@ fn a_workspace_with_unread_replies_marks_each_of_those_chats_read() {
     assert_eq!((mark, ids(&marked)), (Mark::Read, vec!["b", "c"]));
 }
 
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "right-clicking-a-chat-s-tab-or-a-workspace-s-row-marks-it-read-or-unread-again"
+)]
 #[test]
 fn a_workspace_with_everything_read_marks_the_last_worked_in_reply_unread() {
     let chats = [chat("a", 4, 4, 30), chat("b", 6, 6, 50), chat("c", 0, 0, 90)];
@@ -49,6 +57,10 @@ fn a_chat_shown_with_an_unread_reply_is_read_once_and_again_for_each_reply_after
     assert!(reading.read(Some(&chat("a", 6, 4, 0))), "a reply that came while it showed");
 }
 
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "right-clicking-a-chat-s-tab-or-a-workspace-s-row-marks-it-read-or-unread-again"
+)]
 #[test]
 fn a_chat_marked_unread_while_it_shows_stays_unread_until_its_shown_again() {
     let mut reading = Reading::default();
@@ -69,6 +81,10 @@ fn without_a_hub_a_chat_no_longer_in_front_is_read_again_once_it_is() {
     assert!(reading.read(Some(&a)), "gone and back");
 }
 
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "a-chat-that-needs-a-look-has-its-name-at-full-brightness-in-its-tab-and-in-its-workspace-s-row"
+)]
 #[test]
 fn an_open_chat_waiting_on_the_person_needs_a_look() {
     let waiting = Session { status: SessionStatus::WaitingApproval, ..chat("a", 0, 0, 0) };
@@ -80,6 +96,14 @@ fn an_open_chat_waiting_on_the_person_needs_a_look() {
 }
 
 #[spec_link::spec("home.md", "a-row-shows-where-its-workspace-stands-as-its-row-in-the-sidebar-does")]
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "a-chat-that-needs-a-look-has-its-name-at-full-brightness-in-its-tab-and-in-its-workspace-s-row"
+)]
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "a-chat-waiting-on-you-stays-bright-until-it-s-answered-even-while-it-s-showing"
+)]
 #[test]
 fn a_workspace_needs_a_look_for_an_open_chat_unread_or_waiting_but_not_one_archived_with_replies_unread() {
     let ready = workspace("w");

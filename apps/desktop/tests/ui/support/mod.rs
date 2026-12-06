@@ -63,7 +63,7 @@ pub(crate) use projects::{open_on_the_world, project_row, two_projects_world, wi
 pub(crate) use stand_in::StandInHub;
 pub(crate) use terminal::{Cells, in_window};
 pub(crate) use tool_servers::{SentBack, Serving, redirect_of, renewing_often};
-pub(crate) use workspaces::{home_row, pencil, sidebar_row};
+pub(crate) use workspaces::{OFF_THE_ROWS, archive_button, home_row, pencil, sidebar_row, two_on_a_fake_hub};
 
 mod stack;
 pub(crate) use stack::{CLAUDE_STARTS_WITH, Stack, TIMEOUT, Ui, commit_settings, git, wait_until};

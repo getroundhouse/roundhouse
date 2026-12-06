@@ -128,6 +128,7 @@ mod tests {
         Session { background_tasks: kinds.iter().map(task).collect(), ..session(SessionStatus::Background) }
     }
 
+    #[spec_link::spec("sidebar/rows.md", "a-workspace-s-mark-speaks-for-its-open-chat-with-the-most-going-on")]
     #[test]
     fn the_chat_with_the_most_going_on_speaks_for_the_workspace_wherever_it_is() {
         use SessionStatus::{Idle, Interrupted, Running, WaitingApproval};
@@ -141,6 +142,7 @@ mod tests {
         assert_eq!(super::workspace_signal(&setting_up, &chats), Signal::SettingUp, "until it's set up");
     }
 
+    #[spec_link::spec("sidebar/rows.md", "a-workspace-s-mark-speaks-for-its-open-chat-with-the-most-going-on")]
     #[test]
     fn a_turn_that_failed_stops_the_chat_short_over_what_it_left_going_until_a_turn_starts() {
         let failed = |chat: Session| Session { reply_outcome: Some(TurnOutcome::Error), ..chat };
@@ -156,6 +158,7 @@ mod tests {
         );
     }
 
+    #[spec_link::spec("sidebar/rows.md", "a-workspace-s-mark-speaks-for-its-open-chat-with-the-most-going-on")]
     #[test]
     fn a_chat_that_stopped_short_shows_over_one_that_only_left_something_running() {
         let chats = [left_running(&[TaskKind::Command]), session(SessionStatus::Interrupted)];
@@ -182,11 +185,19 @@ mod tests {
         assert_eq!(chat(&left_running(&[TaskKind::Wait])), Signal::Background);
     }
 
+    #[spec_link::spec(
+        "sidebar/unread.md",
+        "a-chat-waiting-on-you-stays-bright-until-it-s-answered-even-while-it-s-showing"
+    )]
     #[test]
     fn a_chat_waiting_on_the_person_holds_its_mark_still_since_its_name_says_so() {
         assert_eq!(chat(&session(SessionStatus::WaitingApproval)), Signal::Idle);
     }
 
+    #[spec_link::spec(
+        "sidebar/unread.md",
+        "a-chat-that-needs-a-look-has-its-name-at-full-brightness-in-its-tab-and-in-its-workspace-s-row"
+    )]
     #[test]
     fn a_reply_nobody_has_read_leaves_the_mark_as_it_is() {
         let unread = |chat: Session| Session { reply_seq: Seq::new(2), read_seq: Seq::new(1), ..chat };

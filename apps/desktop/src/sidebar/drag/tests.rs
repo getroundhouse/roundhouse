@@ -15,6 +15,7 @@ fn reaches(heights: &[f32]) -> Vec<Range<Pixels>> {
     stack(heights.iter().map(|&height| px(height)), px(32.))
 }
 
+#[spec_link::spec("sidebar/order.md", "the-projects-order-lasts-once-the-app-quits")]
 #[test]
 fn projects_are_in_the_order_chosen_and_then_the_hubs_for_any_it_doesnt_name() {
     let repos = ["a", "b", "c", "d"].map(repo);
@@ -24,6 +25,7 @@ fn projects_are_in_the_order_chosen_and_then_the_hubs_for_any_it_doesnt_name() {
     assert_eq!(ordered(&repos, &order), [2, 0, 1, 3], "and one added since goes after those placed");
 }
 
+#[spec_link::spec("sidebar/order.md", "the-projects-order-lasts-once-the-app-quits")]
 #[test]
 fn the_order_a_drag_saves_keeps_the_projects_it_doesnt_list_after_those_it_does() {
     let ids = |ids: &[&str]| ids.iter().copied().map(RepoId::from).collect::<Vec<_>>();

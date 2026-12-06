@@ -86,6 +86,7 @@ fn a_compaction_waits_for_the_turn_and_every_prompt_to_be_taken_and_needs_a_conv
     assert_eq!(queued.asking_to_compact(), QueuedAlready);
 }
 
+#[spec_link::spec("sidebar/unread.md", "a-reply-is-what-the-agent-said-as-its-turn-ended")]
 #[test]
 fn the_agent_stops_short_by_going_away_mid_turn_or_by_failing_a_turn() {
     use SessionStatus::{Background, Idle, Interrupted, Running, WaitingApproval};

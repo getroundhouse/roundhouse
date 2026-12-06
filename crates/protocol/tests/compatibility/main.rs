@@ -205,6 +205,7 @@ fn a_turns_end_keeps_the_form_of_its_models_and_tokens() {
 }
 
 /// The record is as one stored before the hub kept when a workspace was last worked in may be.
+#[spec_link::spec("sidebar/order.md", "last-active-puts-first-the-workspace-someone-most-recently-did-something-in")]
 #[test]
 fn a_workspace_that_doesnt_say_when_it_was_last_worked_in_goes_by_when_it_was_made() {
     let line = br#"{"notice":"workspace","id":"w","repo_id":"r","name":"n","branch":"n","base_ref":null,"path":null,"status":"ready","provider":"local","instance_id":"w","created_at_ms":7,"archived_at_ms":null,"setup":{"state":"succeeded"},"port_base":55000,"rev":2}"#;

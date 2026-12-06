@@ -96,6 +96,7 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
+#[spec_link::spec("sidebar/rows.md", "a-workspace-s-lines-change-within-a-moment-of-a-file-changing-in-it")]
 #[tokio::test]
 async fn an_ignored_folder_wakes_no_summary() {
     let dir = tempfile::tempdir().unwrap();

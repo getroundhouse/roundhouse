@@ -10,6 +10,7 @@ use protocol::model::{WorkspaceId, WorkspaceStatus};
 use crate::support::{FakeHub, TIMEOUT, Ui, project_row, sidebar_row, two_projects_world, with_a_chat};
 
 /// Each test app has its own memory, so the second has only what the first saved.
+#[spec_link::spec("sidebar/collapsed-projects.md", "which-projects-are-collapsed-lasts-once-the-app-quits")]
 #[gpui_kit::test]
 fn the_window_opens_on_the_workspace_it_was_left_on_in_a_project_still_collapsed(
     first: &mut TestAppContext,

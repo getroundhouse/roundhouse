@@ -2,7 +2,8 @@
 
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{finished_turn, first_turn, text, user_prompt};
-use gpui_kit::{Pixels, SharedString, TestAppContext, px};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{AppContext as _, Pixels, SharedString, TestAppContext, px};
 use protocol::model::{RepoId, SessionStatus, WorkspaceId};
 
 use crate::support::{
@@ -15,6 +16,13 @@ fn after_collapsed(ui: &mut Ui, project: &RepoId) -> Pixels {
     ui.bounds(project_row(project)).bottom() + px(8.)
 }
 
+/// What a project's row tells an assistive app, as its chevron shows: whether its workspaces are out, or nothing for a
+/// project with none to put away.
+fn expanded(ui: &mut Ui, project: &RepoId) -> Option<bool> {
+    ui.frame();
+    ui.cx.update_window(ui.handle, |_, window, _| window.find(project_row(project)).expanded()).unwrap()
+}
+
 fn open_on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     let listed = world.workspaces.len();
     let (fake, mut ui) = open_on_the_world(cx, world);
@@ -22,15 +30,26 @@ fn open_on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     (fake, ui)
 }
 
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "pressing-a-project-s-row-collapses-it-putting-its-workspaces-away-under-the-row"
+)]
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "a-chevron-after-a-project-s-name-shows-that-pressing-its-row-collapses-it"
+)]
+#[spec_link::spec("sidebar/collapsed-projects.md", "which-projects-are-collapsed-lasts-once-the-app-quits")]
 #[gpui_kit::test]
 fn pressing_a_projects_row_collapses_it_and_pressing_it_again_brings_its_workspaces_back(cx: &mut TestAppContext) {
     let (world, [first, second], [upper, lower, third, _]) = two_projects_world();
     let (fake, mut ui) = open_on(cx, world);
     let was = top(&mut ui, project_row(&second));
     let showing = ui.view().selected().cloned();
+    assert_eq!(expanded(&mut ui, &first), Some(true), "its workspaces are out");
 
     ui.click(project_row(&first));
 
+    assert_eq!(expanded(&mut ui, &first), Some(false), "the row says they're put away");
     assert!(!ui.has(row(&upper)) && !ui.has(row(&lower)), "its workspaces are put away");
     assert!(ui.has(row(&third)), "and the other project's aren't");
     let closed = top(&mut ui, project_row(&second));
@@ -42,10 +61,23 @@ fn pressing_a_projects_row_collapses_it_and_pressing_it_again_brings_its_workspa
     ui.click(project_row(&first));
 
     assert!(ui.has(row(&upper)) && ui.has(row(&lower)), "they're back");
+    assert_eq!(expanded(&mut ui, &first), Some(true), "and says so");
     assert_eq!(top(&mut ui, project_row(&second)), was);
     ui.wait("that to be saved", |_| !saved().contains(first.as_str()));
 }
 
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "pressing-a-project-s-row-collapses-it-putting-its-workspaces-away-under-the-row"
+)]
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "a-chevron-after-a-project-s-name-shows-that-pressing-its-row-collapses-it"
+)]
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "opening-a-workspace-in-a-collapsed-project-brings-the-project-s-workspaces-back"
+)]
 #[gpui_kit::test]
 fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_collapse_or_collapsed(
     cx: &mut TestAppContext,
@@ -53,6 +85,7 @@ fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_coll
     let stack = Stack::new();
     let mut ui = Ui::open_with_a_repository(cx, &stack);
     let repo = ui.first_repo_id();
+    assert_eq!(expanded(&mut ui, &repo), None, "with nothing to collapse: the row says nothing can be");
 
     ui.click(project_row(&repo));
 
@@ -77,6 +110,10 @@ fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_coll
     assert!(ui.has(row(&made)), "collapsed: with the project's other");
 }
 
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "a-collapsed-project-s-name-is-at-full-brightness-while-one-of-its-workspaces-needs-a-look-and-the-row-says-how-many-do"
+)]
 #[gpui_kit::test]
 fn a_collapsed_project_says_how_many_of_its_workspaces_need_a_look(cx: &mut TestAppContext) {
     let (mut world, [first, second], [.., last]) = two_projects_world();
@@ -97,6 +134,10 @@ fn a_collapsed_project_says_how_many_of_its_workspaces_need_a_look(cx: &mut Test
     assert!(!ui.has(SharedString::from(count(&second))), "and their rows say so themselves");
 }
 
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "opening-a-workspace-in-a-collapsed-project-brings-the-project-s-workspaces-back"
+)]
 #[gpui_kit::test]
 fn opening_a_workspace_from_home_brings_back_its_projects_workspaces(cx: &mut TestAppContext) {
     let (world, [_, second], [.., third, last]) = two_projects_world();
@@ -111,11 +152,17 @@ fn opening_a_workspace_from_home_brings_back_its_projects_workspaces(cx: &mut Te
     assert!(ui.has(row(&last)) && ui.has(row(&third)), "so the workspace showing has its row");
 }
 
+#[spec_link::spec(
+    "sidebar/archiving.md",
+    "once-the-workspace-showing-has-been-archived-the-window-shows-the-first-workspace-of-its-project"
+)]
 #[gpui_kit::test]
 fn once_the_workspace_showing_has_gone_the_first_of_its_project_is_in_its_place_or_else_the_first_of_another(
     cx: &mut TestAppContext,
 ) {
-    let (world, [first, second], [upper, lower, third, last]) = two_projects_world();
+    let (mut world, [first, second], [upper, lower, third, last]) = two_projects_world();
+    let tracks = world.repo("tracks");
+    let below = with_a_chat(&mut world, &tracks, "below");
     let (_fake, mut ui) = open_on(cx, world);
     ui.click(row(&third));
 
@@ -138,11 +185,25 @@ fn once_the_workspace_showing_has_gone_the_first_of_its_project_is_in_its_place_
     ui.wait("none left in its project: the one archived to go", |ui| ui.view().selected() != Some(&upper));
     assert_eq!(
         ui.view().selected(),
+        Some(&below),
+        "none left in its project: the top of what the sidebar shows, passing over the collapsed project above it"
+    );
+
+    ui.click(project_row(&tracks));
+    archive_elsewhere(&mut ui, &below);
+
+    ui.wait("every project collapsed: the one archived to go", |ui| ui.view().selected() != Some(&below));
+    assert_eq!(
+        ui.view().selected(),
         Some(&last),
-        "none left in its project: the top of what's listed, since the sidebar shows none"
+        "every project collapsed: the top of what's listed, since the sidebar shows none"
     );
 }
 
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "cmd-option-up-and-cmd-option-down-pass-over-a-collapsed-project-s-workspaces"
+)]
 #[gpui_kit::test]
 fn the_keys_pass_over_a_collapsed_projects_workspaces_and_go_on_from_where_the_one_showing_would_be(
     cx: &mut TestAppContext,
@@ -170,6 +231,10 @@ fn the_keys_pass_over_a_collapsed_projects_workspaces_and_go_on_from_where_the_o
     assert_eq!(ui.view().selected(), Some(&upper), "around to the first, over the collapsed project's two workspaces");
 }
 
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "as-a-project-collapses-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-them"
+)]
 #[gpui_kit::test]
 fn a_projects_workspaces_fold_away_under_what_slides_up_over_them_and_a_fold_turned_back_goes_on_from_where_it_got_to(
     cx: &mut TestAppContext,
@@ -215,6 +280,10 @@ fn a_projects_workspaces_fold_away_under_what_slides_up_over_them_and_a_fold_tur
     assert_eq!(ui.play(look::motion::PANEL), 0, "left to run: and nothing asks for another frame");
 }
 
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "as-a-project-collapses-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-them"
+)]
 #[gpui_kit::test]
 fn what_comes_after_a_long_project_slides_out_of_sight_as_it_opens_rather_than_going_at_once(cx: &mut TestAppContext) {
     let (mut world, [first, second], _) = two_projects_world();

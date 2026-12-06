@@ -6,6 +6,9 @@ fn file() -> (tempfile::TempDir, SettingsFile) {
     (dir, file)
 }
 
+#[spec_link::spec("sidebar/order.md", "the-order-is-chosen-from-a-button-at-the-heading-over-the-projects")]
+#[spec_link::spec("sidebar/collapsed-projects.md", "which-projects-are-collapsed-lasts-once-the-app-quits")]
+#[spec_link::spec("sidebar/order.md", "the-projects-order-lasts-once-the-app-quits")]
 #[test]
 fn what_is_saved_reads_back_the_same() {
     let (_dir, file) = file();

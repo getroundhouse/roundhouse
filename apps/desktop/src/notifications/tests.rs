@@ -37,6 +37,11 @@ fn the_first_look_tells_of_nothing_already_waiting() {
     assert_eq!(changes, Changes::default());
 }
 
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "the-app-s-icon-in-the-dock-has-a-badge-with-how-many-workspaces-have-a-chat-that-needs-you"
+)]
+#[spec_link::spec("sidebar/unread.md", "the-badge-counts-what-the-sidebar-shows-rather-than-what-you-were-told-of")]
 #[test]
 fn the_workspaces_with_a_chat_that_needs_the_person_are_counted_from_the_first_look() {
     let mut watch = Watch::default();

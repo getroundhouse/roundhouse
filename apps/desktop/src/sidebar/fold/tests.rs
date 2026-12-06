@@ -54,6 +54,14 @@ fn at_rest_each_line_is_drawn_whole_at_its_place() {
     assert!(laid.settled.is_empty());
 }
 
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "as-a-project-collapses-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-them"
+)]
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "a-chevron-after-a-project-s-name-shows-that-pressing-its-row-collapses-it"
+)]
 #[test]
 fn a_projects_workspaces_stay_where_they_are_and_are_cut_off_at_what_slides_up_over_them() {
     // Three quarters of the way, so the edge is partway down the first row.

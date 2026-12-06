@@ -107,6 +107,7 @@ impl Away {
     }
 }
 
+#[spec_link::spec("sidebar/unread.md", "a-reply-is-read-once-its-chat-is-showing-in-the-window-in-front")]
 #[gpui_kit::test]
 fn a_reply_in_the_chat_showing_is_read_as_it_comes(cx: &mut TestAppContext) {
     let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
@@ -125,6 +126,11 @@ fn a_reply_in_the_chat_showing_is_read_as_it_comes(cx: &mut TestAppContext) {
 #[spec_link::spec(
     "home.md",
     "home-at-the-top-of-the-sidebar-shows-every-workspace-in-one-list-in-the-main-pane-beside-the-sidebar"
+)]
+#[spec_link::spec("sidebar/unread.md", "a-reply-is-read-once-its-chat-is-showing-in-the-window-in-front")]
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "a-chat-that-needs-a-look-has-its-name-at-full-brightness-in-its-tab-and-in-its-workspace-s-row"
 )]
 #[gpui_kit::test]
 fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: &mut TestAppContext) {
@@ -173,6 +179,11 @@ fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: 
     }
 }
 
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "right-clicking-a-chat-s-tab-or-a-workspace-s-row-marks-it-read-or-unread-again"
+)]
+#[spec_link::spec("sidebar/unread.md", "a-reply-is-read-once-its-chat-is-showing-in-the-window-in-front")]
 #[gpui_kit::test]
 fn a_chat_marked_unread_stays_so_until_its_shown_again_even_across_a_hub_restart(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -205,6 +216,10 @@ fn a_chat_marked_unread_stays_so_until_its_shown_again_even_across_a_hub_restart
     ui.wait("the hub to have it read", |_| read_at_the_hub(&stack, &chat));
 }
 
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "right-clicking-a-chat-s-tab-or-a-workspace-s-row-marks-it-read-or-unread-again"
+)]
 #[gpui_kit::test]
 fn a_chat_marked_unread_stays_so_when_the_hub_is_lost_and_found_again(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -239,6 +254,10 @@ enum ShownAgain {
 }
 
 /// Shown again before anything else runs, so the app is surely still connecting, and has no hub to mark it read on.
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "right-clicking-a-chat-s-tab-or-a-workspace-s-row-marks-it-read-or-unread-again"
+)]
 #[gpui_kit::test]
 fn a_chat_marked_unread_and_shown_again_while_the_hub_restarts_is_read_once_its_back(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -277,6 +296,10 @@ fn a_chat_marked_unread_and_shown_again_while_the_hub_restarts_is_read_once_its_
     }
 }
 
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "right-clicking-a-chat-s-tab-or-a-workspace-s-row-marks-it-read-or-unread-again"
+)]
 #[gpui_kit::test]
 fn the_sidebars_menu_marks_a_workspace_without_showing_it_as_it_offered_when_it_opened(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -324,6 +347,7 @@ fn the_sidebars_menu_marks_a_workspace_without_showing_it_as_it_offered_when_it_
     assert_eq!(asked.count("session_mark_read"), reads_before, "Mark as unread: the reply nobody has seen was read");
 }
 
+#[spec_link::spec("sidebar/unread.md", "cmd-shift-u-marks-the-workspace-showing-read-or-unread-again")]
 #[gpui_kit::test]
 fn the_key_marks_the_workspace_showing_unread_and_read_again(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());

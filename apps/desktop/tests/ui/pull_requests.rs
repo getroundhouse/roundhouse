@@ -130,6 +130,7 @@ fn work_shown(ui: &mut Ui<'_>, id: &WorkspaceId) -> Option<Work> {
     ui.cx.update(|cx| view.read(cx).work_shown(id, cx))
 }
 
+#[spec_link::spec("sidebar/rows.md", "a-workspace-s-mark-shows-where-its-pull-request-stands")]
 #[gpui_kit::test]
 fn a_rows_pull_request_shows_without_it_being_opened_and_at_once_when_the_app_opens_again(cx: &mut TestAppContext) {
     let mut world = World::default();

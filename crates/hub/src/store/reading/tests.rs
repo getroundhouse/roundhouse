@@ -19,6 +19,8 @@ fn session(store: &Store) -> protocol::model::Session {
     store.get_session(&"s".into()).unwrap().session
 }
 
+#[spec_link::spec("sidebar/unread.md", "a-reply-is-what-the-agent-said-as-its-turn-ended")]
+#[spec_link::spec("sidebar/unread.md", "a-reply-is-read-once-its-chat-is-showing-in-the-window-in-front")]
 #[test]
 fn the_end_of_a_turn_is_an_unread_reply_until_its_marked_read() {
     let dir = tempfile::tempdir().unwrap();
@@ -35,6 +37,7 @@ fn the_end_of_a_turn_is_an_unread_reply_until_its_marked_read() {
     assert_eq!(read.session.session, session(&store), "it comes back as stored");
 }
 
+#[spec_link::spec("sidebar/unread.md", "a-reply-is-what-the-agent-said-as-its-turn-ended")]
 #[test]
 fn a_change_of_status_that_doesnt_end_a_turn_leaves_the_reply_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,6 +78,10 @@ fn marking_read_only_moves_forward() {
     assert_eq!(session(&store).read_seq, second);
 }
 
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "right-clicking-a-chat-s-tab-or-a-workspace-s-row-marks-it-read-or-unread-again"
+)]
 #[test]
 fn marking_unread_brings_back_only_the_newest_reply() {
     let dir = tempfile::tempdir().unwrap();

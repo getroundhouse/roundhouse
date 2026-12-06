@@ -24,6 +24,10 @@ fn names(files: &[Attachment]) -> Vec<&str> {
 }
 
 /// The composer, and so what's kept, empties as the prompt goes, before the hub has recorded it.
+#[spec_link::spec(
+    "sidebar/rows.md",
+    "a-workspace-s-row-shows-a-pencil-while-something-typed-or-attached-in-it-isn-t-sent"
+)]
 #[gpui_kit::test]
 fn whats_typed_and_attached_is_there_when_the_app_opens_again_with_whats_typed_since_until_its_sent(
     cx: &mut TestAppContext,

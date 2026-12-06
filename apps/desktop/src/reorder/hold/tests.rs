@@ -9,6 +9,7 @@ use super::{HOLDS_FOR, Hold, keep_held};
     "home.md",
     "the-list-s-order-holds-still-while-you-use-it-and-its-rows-slide-as-it-changes-as-the-sidebar-s-do"
 )]
+#[spec_link::spec("sidebar/order.md", "while-someone-is-using-the-list-the-order-holds-still")]
 #[test]
 fn a_held_order_keeps_each_where_it_was_and_puts_one_that_came_since_after_them_in_the_order_they_were() {
     let workspaces = ["alder", "birch", "cedar", "elm", "fir"].map(workspace);
@@ -24,6 +25,7 @@ fn a_held_order_keeps_each_where_it_was_and_puts_one_that_came_since_after_them_
     "home.md",
     "the-list-s-order-holds-still-while-you-use-it-and-its-rows-slide-as-it-changes-as-the-sidebar-s-do"
 )]
+#[spec_link::spec("sidebar/order.md", "while-someone-is-using-the-list-the-order-holds-still")]
 #[test]
 fn the_order_holds_only_while_the_list_shows_what_it_did_so_choosing_another_takes_at_once() {
     let now = Instant::now();
