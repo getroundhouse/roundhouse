@@ -160,6 +160,7 @@ mod tests {
 
     /// A hub that finishes the handshake and takes the stream but never answers the hello doesn't hold the connection on
     /// connecting: the dial's own time covers the hello too.
+    #[spec_link::spec("hubs.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
     #[test]
     fn a_hub_that_never_answers_the_hello_is_given_up_on_when_the_dial_runs_out() {
         let dir = tempfile::tempdir().unwrap();
@@ -172,11 +173,16 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(10), "waited {:?}", started.elapsed());
         assert!(matches!(&error, ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut), "{error:?}");
         assert!(!error.needs_a_person(), "a hub that's slow is tried again: {error:?}");
+        assert_eq!(WITHIN, Duration::from_secs(20), "how long a dial to a paired hub has, with its hello");
         holding.abort();
     }
 
     /// A hub that doesn't list the device's key, because it was revoked or never paired, is refused, which is something only
     /// a person can fix, and not a hub that can't be reached, which would be tried again for ever.
+    #[spec_link::spec(
+        "hubs.md",
+        "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+    )]
     #[test]
     fn a_hub_that_doesnt_list_the_key_refuses_the_device_as_unauthorized_not_as_unreachable() {
         let dir = tempfile::tempdir().unwrap();

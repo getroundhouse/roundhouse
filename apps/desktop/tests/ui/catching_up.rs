@@ -36,6 +36,10 @@ pub(crate) fn throughout(ui: &mut Ui<'_>, what: &str, mut holds: impl FnMut(&mut
 }
 
 /// Nothing typed is sent meanwhile, since the hub's first list may be about to make it wrong.
+#[spec_link::spec(
+    "hubs.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+)]
 #[gpui_kit::test]
 fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
     let (world, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));

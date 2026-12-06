@@ -321,3 +321,47 @@ fn hiding_the_sidebar_of_changes_hides_it_in_every_workspace(cx: &mut TestAppCon
     assert!(!ui.changes_open());
     assert!(!ui.has("changed-files"), "the first workspace's changes aren't drawn either");
 }
+
+#[spec_link::spec(
+    "hubs.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+)]
+#[gpui_kit::test]
+fn deleting_a_comment_says_it_couldnt_while_a_new_connection_catches_up_and_can_be_pressed_again(
+    cx: &mut TestAppContext,
+) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
+    world.diffs.insert(workspace.clone(), GitDiff { base_commit, patch: PATCH.to_string(), truncated: false });
+    world.base_files.insert("a.txt".to_string(), FileContents::Text { text: "one\n".to_string() });
+    let comment = DiffComment {
+        id: "comment-1".into(),
+        workspace_id: workspace.clone(),
+        path: "a.txt".to_string(),
+        side: DiffSide::New,
+        line: 2,
+        text: "Why two?".to_string(),
+        created_at_ms: 0,
+        rev: protocol::model::Rev::default(),
+    };
+    world.comments.insert(workspace, vec![comment.clone()]);
+    let (held, asked) = (world.held_list.clone(), world.asked.clone());
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
+    let diff = ui.open_changes();
+    ui.open_diff_of(&diff, "a.txt");
+    let delete = SharedString::from(format!("delete-{}", comment.id));
+    ui.wait("the comment", |ui| ui.has(delete.clone()));
+
+    crate::typed_waits::a_click_says_it_couldnt_and_can_be_pressed_again(
+        &mut ui,
+        &asked,
+        &held,
+        |ui| ui.click(delete.clone()),
+        ("comment_delete", "Couldn't delete that comment"),
+    );
+}

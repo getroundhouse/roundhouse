@@ -32,6 +32,11 @@ pub fn needs_updating(hub: &str, device: &str, app: Option<&str>, older: &OlderS
 mod tests {
     use super::*;
 
+    #[spec_link::spec(
+        "hubs.md",
+        "across-a-protocol-break-with-a-paired-hub-the-app-says-whether-the-hub-or-the-app-needs-updating"
+    )]
+    #[spec_link::spec("hubs.md", "when-the-app-is-the-older-side-it-offers-its-own-update")]
     #[test]
     fn the_older_side_is_the_one_to_update() {
         let hub = |version: Option<&str>| OlderSide::Hub { version: version.map(str::to_string) };

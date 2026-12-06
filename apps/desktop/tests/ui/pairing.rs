@@ -36,6 +36,11 @@ fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &m
     assert!(!ui.has_dialog());
 }
 
+#[spec_link::spec("hubs.md", "you-pair-a-device-with-your-hub-by-opening-a-link-that-works-once")]
+#[spec_link::spec(
+    "hubs.md",
+    "when-only-a-person-can-fix-what-stops-the-connection-the-app-says-what-to-do-and-waits-for-them"
+)]
 #[gpui_kit::test]
 fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this_computers_name(
     cx: &mut TestAppContext,
@@ -92,7 +97,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.wait("the app to switch to the remote hub", |ui| !ui.has_dialog() && ui.has("first-add-project"));
     adds_a_project_there_by_its_address(&mut ui, &remote, &local);
 
-    // The hub lists every client it admits by its key, the test's own among them, so this looks for the one that paired.
+    // Only devices that paired are listed, and this computer paired by the name the test gave it.
     let devices = remote.client().device_list().unwrap();
     let paired: Vec<_> = devices.iter().filter(|device| device.name == "Ada’s MacBook Air").collect();
     assert_eq!(paired.len(), 1, "{devices:?}");

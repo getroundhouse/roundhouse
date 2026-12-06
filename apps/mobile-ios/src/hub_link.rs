@@ -196,3 +196,31 @@ impl Default for RetryWaits {
 pub fn the_retry_waits_are(waits: Waits, cx: &mut gpui_kit::App) {
     cx.set_global(RetryWaits(waits));
 }
+
+#[cfg(test)]
+mod tests {
+    use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, HubRefusing};
+    use protocol::versions::Versions;
+
+    use super::*;
+
+    fn refused_by_a_hub_speaking(version: u32) -> ClientError {
+        let hub = HubRefusing { version: "0.9.0".to_string(), speaks: Versions::only(version) };
+        ApiError::versions_differ("refused", hub).into()
+    }
+
+    /// The phone has no update of the app to offer, so it says to update it, and waits until it comes back to the
+    /// front, while it keeps trying a hub that's the older side.
+    #[spec_link::spec("hubs.md", "when-the-app-is-the-older-side-it-offers-its-own-update")]
+    #[test]
+    fn a_phone_older_than_its_hub_says_to_update_roundhouse_on_the_iphone() {
+        let hub = PairedHub { hub_name: "Studio".into(), hub_key: "key".into(), relay: None, direct: vec![] };
+
+        let newer = Failure::of(&hub, &refused_by_a_hub_speaking(CLIENT_PROTOCOL_VERSION + 1));
+        let older = Failure::of(&hub, &refused_by_a_hub_speaking(CLIENT_PROTOCOL_VERSION - 1));
+
+        let Failure::Other(why) = newer else { panic!("{newer:?}") };
+        assert!(why.ends_with("Update Roundhouse on this iPhone to reconnect."), "{why}");
+        assert!(matches!(older, Failure::HubOlder(_)), "{older:?}");
+    }
+}

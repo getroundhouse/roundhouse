@@ -7,6 +7,7 @@ use protocol::model::{AgentKind, Workspace, WorkspaceStatus};
 
 use crate::support::{Phone, Stack};
 
+#[spec_link::spec("hubs.md", "you-pair-a-device-with-your-hub-by-opening-a-link-that-works-once")]
 #[gpui_kit::test]
 fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -21,7 +22,7 @@ fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContex
     phone.links.send(stack.pairing_link()).unwrap();
     phone.wait("the hub's workspaces", |phone| phone.has("hub") && phone.is_connected());
     let devices = stack.client().device_list().unwrap();
-    // The hub lists every client it admits by its key, so only the phone's own line is looked at.
+    // Only devices that paired are listed, and the phone paired as iPhone.
     let named_so: Vec<_> = devices.iter().filter(|d| d.name == "iPhone").map(|d| &d.id).collect();
     assert_eq!(named_so, [&protocol::model::DeviceId::from(phone.vault.key().unwrap().public())]);
 }

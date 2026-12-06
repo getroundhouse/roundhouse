@@ -98,6 +98,7 @@ fn answers_a_question_by_typing(cx: &mut TestAppContext) {
     phone.wait("the typed answer", |phone| phone.told_to_agent().contains(r#""Which day?"=Friday, if that works"#));
 }
 
+#[spec_link::spec("hubs.md", "an-app-whose-connection-to-its-hub-goes-connects-again-by-itself")]
 #[gpui_kit::test]
 fn a_chat_carries_on_after_the_hub_restarts(cx: &mut TestAppContext) {
     let mut stack = Stack::new();

@@ -61,6 +61,10 @@ fn followed(heard: &flume::Receiver<ClientRequest>, on: &str) {
 
 /// Before the connection has caught up, a request fails at once and isn't sent later, as do a prompt through an open
 /// chat, what's asked once what's typed is kept, and opening a file. The round moves only once it has caught up.
+#[spec_link::spec(
+    "hubs.md",
+    "while-the-app-isn-t-connected-to-its-hub-what-you-type-waits-and-what-you-click-says-it-couldn-t-be-done"
+)]
 #[test]
 fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     let dir = tempfile::tempdir().unwrap();
