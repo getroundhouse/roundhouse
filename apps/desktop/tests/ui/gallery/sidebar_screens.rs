@@ -3,10 +3,10 @@
 use gpui_kit::px;
 use protocol::model::Seq;
 
-use super::frame::{Frame, SIDEBAR, SIDEBAR_MENU};
+use super::frame::{Frame, SIDEBAR, SIDEBAR_MENU, TABS, TABS_MENU};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
-use super::worlds::{conversation, with_lines};
+use super::worlds::{archiving, conversation, unread, unread_titled, with_lines};
 use client_core::fake_hub::{PairingWorld, World};
 
 const DRAFT: &str = "Keep the badge at its own width";
@@ -22,7 +22,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "sort-menu",
-        spec: "sidebar.md",
+        spec: "sidebar/order.md, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR_MENU,
         steps: &[Step::Select(FOCUS), Step::Point("workspaces-heading"), Step::Click("sort-workspaces")],
@@ -36,7 +36,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "row-end",
-        spec: "sidebar.md",
+        spec: "sidebar/rows.md, unconfirmed",
         world: Some(expiring),
         frame: SIDEBAR,
         // Typed in the screen's own workspace, the fourth, which is then left for another, so its row has a pencil.
@@ -44,7 +44,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "project-collapsed",
-        spec: "sidebar.md",
+        spec: "sidebar/collapsed-projects.md, unconfirmed",
         world: Some(conversation),
         // The first project is collapsed, with a workspace that has a reply nobody has read, and the pointer is left
         // on the second project's row.
@@ -53,7 +53,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "project-dragged",
-        spec: "sidebar.md",
+        spec: "sidebar/order.md, unconfirmed",
         world: Some(conversation),
         // The first project is held partway down over the second, not yet past half of it, so its own place is
         // still empty and the second hasn't moved.
@@ -106,6 +106,66 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::ClickItem("Pair a device with this Mac…"),
             Step::WaitFor("paired-device-card"),
             Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "unread",
+        spec: "sidebar/unread.md, unconfirmed",
+        world: Some(|| with_lines(unread())),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "unread-tab",
+        spec: "sidebar/unread.md, unconfirmed",
+        world: Some(unread),
+        frame: TABS,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "workspace-menu",
+        spec: "sidebar/archiving.md#right-clicking-a-workspace-s-row-opens-a-menu-that-ends-with-archive, unconfirmed",
+        world: Some(unread_titled),
+        // The screen's own workspace, the fourth, whose other chat has a reply nobody has read.
+        frame: SIDEBAR_MENU,
+        steps: &[Step::Select(FOCUS), Step::RightClick("workspace-ws-4")],
+    },
+    Screen {
+        name: "chat-menu",
+        spec: "sidebar/unread.md#right-clicking-a-chat-s-tab-or-a-workspace-s-row-opens-a-menu-that-marks-it-read-or-unread-again, unconfirmed",
+        world: Some(unread),
+        // The tab of the screen's other chat, the seventh made, which has a reply nobody has read.
+        frame: TABS_MENU,
+        steps: &[Step::Select(FOCUS), Step::RightClick("chat-chat-7")],
+    },
+    Screen {
+        name: "archive-button",
+        spec: "sidebar/archiving.md, unconfirmed",
+        world: Some(|| with_lines(conversation())),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::Point("workspace-ws-1")],
+    },
+    Screen {
+        name: "archiving",
+        spec: "sidebar/archiving.md, unconfirmed",
+        // Its record says it's being archived, which its row draws whichever app asked, with the pointer away from it.
+        world: Some(|| with_lines(archiving())),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "drafts",
+        spec: "sidebar/rows.md, unconfirmed",
+        world: Some(|| with_lines(conversation())),
+        // Each workspace is shown to type in its composer, then left for the screen's workspace.
+        frame: SIDEBAR,
+        steps: &[
+            Step::Select("alder"),
+            Step::Type(DRAFT),
+            Step::Select("birch"),
+            Step::Type("And in Home"),
+            Step::Select(FOCUS),
+            Step::Point("workspace-ws-1"),
         ],
     },
 ];

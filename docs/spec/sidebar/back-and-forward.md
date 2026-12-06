@@ -1,0 +1,7 @@
+# Back and forward
+
+Keys that take the window from one workspace to another without the pointer: back and forward through the workspaces it has shown, as a browser does its pages, and up and down the sidebar's list.
+
+- **`Cmd-[` and `Cmd-]` go back and forward through the workspaces the window has shown, as a browser's Back and Forward do.** Often the workspace you want is the one you just left, such as after looking at one whose agent finished. Every way of choosing a workspace counts, such as its row, Home's list, `Cmd-Option-Up` or `Cmd-Option-Down`.
+- **Going back and then choosing another workspace drops the ones you went back from,** as a browser does once a link is followed. Back and Forward stop at the first and last workspace, rather than going round. They skip a workspace that's been archived since it was shown. The window remembers the last 100 workspaces it's shown on each hub, until the app quits. From Home, Back puts Home away and shows the workspace that showed before Home opened. Forward puts Home away too, and goes forward from that workspace. Back and Forward in the View menu do the same, and are greyed out where there's nowhere to go.
+- **`Cmd-Option-Up` and `Cmd-Option-Down` go to the workspace above and below in the order the sidebar shows,** going round from the last to the first and from the first to the last. Back then returns to the workspace shown before either was pressed.

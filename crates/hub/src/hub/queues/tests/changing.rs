@@ -49,6 +49,11 @@ async fn a_queued_prompt_changes_or_goes_until_its_sent_and_not_after() {
     assert_eq!(sent_at(&events, "q2"), None, "and the one taken out never was");
 }
 
+#[spec_link::spec(
+    "sidebar/order.md",
+    "a-prompt-counts-when-it-s-sent-and-one-queued-while-the-agent-is-still-working-counts-when-it-s-queued"
+)]
+#[spec_link::spec("sidebar/order.md", "last-active-puts-first-the-workspace-someone-most-recently-did-something-in")]
 #[tokio::test]
 async fn a_queued_prompt_moves_its_workspace_as_its_queued_and_not_again_as_its_sent() {
     let dir = tempfile::tempdir().unwrap();

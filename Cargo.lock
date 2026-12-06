@@ -1924,6 +1924,7 @@ dependencies = [
  "gpui-kit",
  "look",
  "protocol",
+ "spec-link",
  "tracing",
 ]
 
@@ -2691,6 +2692,7 @@ dependencies = [
  "protocol",
  "providers",
  "serde_json",
+ "spec-link",
  "tempfile",
  "tokio",
  "tracing",
@@ -5717,6 +5719,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "spec-link",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -16188,6 +16191,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1_smol",
+ "spec-link",
  "tempfile",
  "terminal-state",
  "thiserror 2.0.21",

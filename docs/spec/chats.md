@@ -923,7 +923,7 @@ The API keeps what an agent's requests read and write for a while, so the next r
   ![A prompt that found the cache expired](screens/cache-expired-rule.png)
 
 - **An update leaves the cache as it was,** since an agent that picks up its conversation on the new version sends what it sent before. A chat moved to a new version, as `updates.md` says, then writes nothing again unless the cache expired meanwhile. *Unconfirmed.*
-- **Once it's about to expire, a chat says so where it's listed:** a clock on its tab and at the right end of its workspace's row in the sidebar, as `sidebar.md` says. The clocks say `Cache expires in 9 min` when pointed at. The same words are on the workspace's row on Home, before its repository, for the soonest of its chats. Once it has expired, they say nothing, since every chat's cache expires sooner or later and a clock that stayed would be on almost every row. The chat itself still says so. *Unconfirmed:* where on Home.
+- **Once it's about to expire, a chat says so where it's listed:** a clock on its tab and at the right end of its workspace's row in the sidebar, as `sidebar/rows.md` says. The clocks say `Cache expires in 9 min` when pointed at. The same words are on the workspace's row on Home, before its repository, for the soonest of its chats. Once it has expired, they say nothing, since every chat's cache expires sooner or later and a clock that stayed would be on almost every row. The chat itself still says so. *Unconfirmed:* where on Home.
 - **What's said moves on by itself,** as each minute goes while the cache is about to expire, and as the line above the composer's time moves on, with nothing drawn between.
 
 ## Tabs

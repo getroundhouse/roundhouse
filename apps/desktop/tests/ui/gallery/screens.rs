@@ -3,15 +3,11 @@
 use look::Region;
 use protocol::model::SessionStatus;
 
-use super::frame::{
-    CHAT, COMPOSER, COMPOSER_MENU, Frame, OUTLINE, Part, QUESTION, QUEUE, SIDEBAR, SIDEBAR_MENU, TABS, TABS_MENU,
-    TURN_CARD,
-};
+use super::frame::{CHAT, COMPOSER, COMPOSER_MENU, Frame, OUTLINE, Part, QUESTION, QUEUE, TABS, TABS_MENU, TURN_CARD};
 use super::steps::{Screen, Step, Target};
 use super::worlds::{
-    archiving, attachments, chat_tabs, chat_world, closed_chats, conversation, planning, queue_held, queued,
-    queued_compaction, setup_failed, steered, streaming, titled, unread, unread_titled, waiting_on_checks,
-    waiting_on_stacks, with_lines, working_background,
+    attachments, chat_tabs, chat_world, closed_chats, conversation, planning, queue_held, queued, queued_compaction,
+    setup_failed, steered, streaming, titled, waiting_on_checks, waiting_on_stacks, with_lines, working_background,
 };
 use super::{long_chats, pictures};
 use client_core::fake_hub::World;
@@ -243,14 +239,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::Click("closed-chats"), Step::MoveAway],
     },
     Screen {
-        name: "unread",
-        spec: "sidebar.md",
-        world: Some(|| with_lines(unread())),
-        frame: SIDEBAR,
-        steps: &[Step::Select(FOCUS)],
-    },
-    Screen { name: "unread-tab", spec: "sidebar.md", world: Some(unread), frame: TABS, steps: &[Step::Select(FOCUS)] },
-    Screen {
         name: "sidebar-hidden",
         spec: "sidebar/hiding-and-widening.md, unconfirmed",
         world: Some(conversation),
@@ -264,52 +252,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         world: Some(|| with_lines(titled())),
         frame: Frame::Exactly(Part::Region(Region::Home), &[]),
         steps: &[Step::Select(FOCUS), Step::Click("home")],
-    },
-    Screen {
-        name: "workspace-menu",
-        spec: "sidebar.md",
-        world: Some(unread_titled),
-        // The screen's own workspace, the fourth, whose other chat has a reply nobody has read.
-        frame: SIDEBAR_MENU,
-        steps: &[Step::Select(FOCUS), Step::RightClick("workspace-ws-4")],
-    },
-    Screen {
-        name: "chat-menu",
-        spec: "sidebar.md",
-        world: Some(unread),
-        // The tab of the screen's other chat, the seventh made, which has a reply nobody has read.
-        frame: TABS_MENU,
-        steps: &[Step::Select(FOCUS), Step::RightClick("chat-chat-7")],
-    },
-    Screen {
-        name: "archive-button",
-        spec: "sidebar.md",
-        world: Some(|| with_lines(conversation())),
-        frame: SIDEBAR,
-        steps: &[Step::Select(FOCUS), Step::Point("workspace-ws-1")],
-    },
-    Screen {
-        name: "archiving",
-        spec: "sidebar.md",
-        // Its record says it's being archived, which its row draws whichever app asked, with the pointer away from it.
-        world: Some(|| with_lines(archiving())),
-        frame: SIDEBAR,
-        steps: &[Step::Select(FOCUS)],
-    },
-    Screen {
-        name: "drafts",
-        spec: "sidebar.md",
-        world: Some(|| with_lines(conversation())),
-        // Each workspace is shown to type in its composer, then left for the screen's workspace.
-        frame: SIDEBAR,
-        steps: &[
-            Step::Select("alder"),
-            Step::Type("Keep the badge at its own width"),
-            Step::Select("birch"),
-            Step::Type("And in Home"),
-            Step::Select(FOCUS),
-            Step::Point("workspace-ws-1"),
-        ],
     },
     Screen {
         name: "rename",

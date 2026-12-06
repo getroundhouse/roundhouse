@@ -186,6 +186,8 @@ fn about_says_which_build_this_is(ui: &mut Ui<'_>) {
 }
 
 /// Off the Mac, the Edit menu's keys are the kit's, which the next test checks where focus is.
+#[spec_link::spec("sidebar/unread.md", "cmd-shift-u-marks-the-workspace-showing-read-or-unread-again")]
+#[spec_link::spec("sidebar/archiving.md", "cmd-shift-a-archives-the-workspace-showing")]
 #[gpui_kit::test]
 fn every_menu_has_its_items_each_with_its_action_and_key_and_about_says_which_build_this_is(cx: &mut TestAppContext) {
     let (_hub, mut ui) = on(cx, World::default());

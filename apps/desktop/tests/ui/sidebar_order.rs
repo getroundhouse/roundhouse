@@ -47,6 +47,13 @@ fn workspaces_on_a_fake_hub(cx: &mut TestAppContext, count: usize) -> (FakeHub, 
     (fake, ui, made)
 }
 
+#[spec_link::spec("sidebar/order.md", "each-project-s-workspaces-are-listed-with-the-one-last-active-first")]
+#[spec_link::spec("sidebar/order.md", "the-order-is-chosen-from-a-button-at-the-heading-over-the-projects")]
+#[spec_link::spec(
+    "sidebar/back-and-forward.md",
+    "cmd-option-up-and-cmd-option-down-go-to-the-workspace-above-and-below-in-the-order-the-sidebar-shows"
+)]
+#[spec_link::spec("sidebar/order.md", "while-someone-is-using-the-list-the-order-holds-still")]
 #[gpui_kit::test]
 fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_keys_go_in_its_order(
     cx: &mut TestAppContext,
@@ -77,6 +84,10 @@ fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_
     assert_eq!(ui.view().selected(), Some(&second), "the one above it now");
 }
 
+#[spec_link::spec(
+    "sidebar/order.md",
+    "when-the-order-changes-or-a-row-comes-or-goes-each-row-that-moves-slides-to-its-new-place"
+)]
 #[gpui_kit::test]
 fn a_row_slides_to_its_new_place_and_comes_to_rest_there(cx: &mut TestAppContext) {
     let (_fake, mut ui, [first, second, third]) = three_workspaces_on_a_fake_hub(cx);
@@ -96,6 +107,10 @@ fn a_row_slides_to_its_new_place_and_comes_to_rest_there(cx: &mut TestAppContext
     assert_eq!(order(&mut ui, sidebar_row, &[first.clone(), second.clone(), third.clone()]), [second, third, first]);
 }
 
+#[spec_link::spec(
+    "sidebar/order.md",
+    "when-the-order-changes-or-a-row-comes-or-goes-each-row-that-moves-slides-to-its-new-place"
+)]
 #[gpui_kit::test]
 fn a_row_going_out_of_sight_is_drawn_on_its_way_and_one_coming_into_sight_is_built_once_its_drawn_there(
     cx: &mut TestAppContext,
@@ -134,6 +149,11 @@ fn a_row_going_out_of_sight_is_drawn_on_its_way_and_one_coming_into_sight_is_bui
     assert_eq!(top(&mut ui, sidebar_row(oldest)), first, "coming up: and it comes to rest at the top");
 }
 
+#[spec_link::spec("sidebar/order.md", "while-someone-is-using-the-list-the-order-holds-still")]
+#[spec_link::spec(
+    "sidebar/back-and-forward.md",
+    "cmd-option-up-and-cmd-option-down-go-to-the-workspace-above-and-below-in-the-order-the-sidebar-shows"
+)]
 #[gpui_kit::test]
 fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open_and_changes_once_neither_is(
     cx: &mut TestAppContext,
@@ -185,6 +205,7 @@ fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open
     assert_eq!(shown, [third, first, second], "the pointer resting on it: for a moment, though it's still there");
 }
 
+#[spec_link::spec("sidebar/order.md", "while-someone-is-using-the-list-the-order-holds-still")]
 #[gpui_kit::test]
 fn the_order_doesnt_hold_for_a_pointer_from_before_settings_hid_the_list_or_one_resting_while_keys_are_pressed(
     cx: &mut TestAppContext,
@@ -214,6 +235,8 @@ fn the_order_doesnt_hold_for_a_pointer_from_before_settings_hid_the_list_or_one_
     assert_eq!(order(&mut ui, sidebar_row, &made), [first, second, third], "after a key: so it goes on changing");
 }
 
+#[spec_link::spec("sidebar/order.md", "in-the-last-active-order-a-new-workspace-starts-at-the-top-of-its-project")]
+#[spec_link::spec("sidebar/order.md", "while-someone-is-using-the-list-the-order-holds-still")]
 #[gpui_kit::test]
 fn a_new_workspaces_note_shows_where_it_will_go_and_keeps_its_place_for_it_once_the_order_holds(
     cx: &mut TestAppContext,

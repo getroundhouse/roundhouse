@@ -130,8 +130,14 @@ fn work_shown(ui: &mut Ui<'_>, id: &WorkspaceId) -> Option<Work> {
     ui.cx.update(|cx| view.read(cx).work_shown(id, cx))
 }
 
+#[spec_link::spec(
+    "sidebar/rows.md",
+    "a-workspace-s-mark-the-half-circle-of-fine-dots-before-its-name-has-three-parts-a-fan-a-light-and-a-turntable"
+)]
 #[gpui_kit::test]
-fn a_rows_pull_request_shows_without_it_being_opened_and_at_once_when_the_app_opens_again(cx: &mut TestAppContext) {
+fn a_rows_pull_request_shows_as_the_app_opens_without_the_workspace_being_opened_or_the_app_asking(
+    cx: &mut TestAppContext,
+) {
     let mut world = World::default();
     let asked = world.asked.clone();
     let repo = world.repo("signals");

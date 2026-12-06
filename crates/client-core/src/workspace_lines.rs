@@ -68,6 +68,7 @@ mod tests {
     }
 
     #[spec_link::spec("home.md", "a-row-shows-where-its-workspace-stands-as-its-row-in-the-sidebar-does")]
+    #[spec_link::spec("sidebar/rows.md", "a-workspace-s-row-shows-how-many-lines-it-has-added-and-removed")]
     #[test]
     fn lines_are_drawn_only_once_known_in_a_workspace_that_is_ready_and_has_changes() {
         let counts = LineCounts { added: 12, removed: 3 };

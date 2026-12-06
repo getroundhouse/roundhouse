@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
 use protocol::model::{RepoId, Seq, WorkspaceId};
 
-use super::{Stack, Ui};
+use client_core::fake_hub::World;
+
+use super::{FakeHub, Stack, Ui, open_on_the_world, with_a_chat};
 
 pub(crate) fn sidebar_row(id: &WorkspaceId) -> ElementId {
     ElementId::Name(SharedString::from(format!("workspace-{id}")))
@@ -43,5 +45,35 @@ impl<'a> Ui<'a> {
         let view = self.view();
         let workspace = view.records().workspace(id).unwrap();
         PathBuf::from(workspace.path.clone().unwrap())
+    }
+}
+
+/// Off every row, for the pointer to wait on.
+pub(crate) const OFF_THE_ROWS: &str = "workspace-title";
+
+/// The button at a workspace's row's end that archives it, which shows while the pointer is on the row.
+pub(crate) fn archive_button(id: &WorkspaceId) -> ElementId {
+    ElementId::Name(SharedString::from(format!("archive-{id}")))
+}
+
+/// Two workspaces in one project, each with a chat, on a fake hub.
+pub(crate) fn two_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 2]) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let made = ["ledger", "points"].map(|name| with_a_chat(&mut world, &repo, name));
+    let (fake, ui) = open_on_the_world(cx, world);
+    (fake, ui, made)
+}
+
+impl Ui<'_> {
+    /// By clicking its row in the sidebar.
+    pub(crate) fn show_from_its_row(&mut self, id: &WorkspaceId) {
+        self.click(sidebar_row(id));
+        self.wait("the workspace", |ui| ui.view().selected() == Some(id) && !ui.has("home-page"));
+    }
+
+    pub(crate) fn show_home(&mut self) {
+        self.click("home");
+        self.wait("Home", |ui| ui.has("home-page"));
     }
 }

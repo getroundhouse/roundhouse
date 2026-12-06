@@ -3,35 +3,17 @@
 use client_core::fake_hub::World;
 use desktop::busy::Busy;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
-use gpui_kit::{AppContext as _, ElementId, MouseButton, ScrollDelta, SharedString, TestAppContext, point, px};
-use protocol::model::{LineCounts, Observation, Observed, Rev, WorkspaceId, WorkspaceStatus};
+use gpui_kit::{AppContext as _, MouseButton, ScrollDelta, SharedString, TestAppContext, point, px};
+use protocol::model::{WorkspaceId, WorkspaceStatus};
 
 use crate::support::{
-    FakeHub, Held, MORE_THAN_FIT, Stack, Ui, home_row, open_on_the_world, pencil, sidebar_row as row, with_a_chat,
+    Held, MORE_THAN_FIT, OFF_THE_ROWS, Stack, Ui, archive_button, home_row, open_on_the_world, pencil,
+    sidebar_row as row, two_on_a_fake_hub, with_a_chat,
 };
-
-/// Off every row, for the pointer to wait on.
-const ELSEWHERE: &str = "workspace-title";
-
-fn archive_button(id: &WorkspaceId) -> ElementId {
-    ElementId::Name(SharedString::from(format!("archive-{id}")))
-}
-
-fn lines(id: &WorkspaceId) -> ElementId {
-    ElementId::Name(SharedString::from(format!("lines-{id}")))
-}
 
 fn archived(ui: &Ui, id: &WorkspaceId) -> bool {
     let listed = ui.view().records().workspaces().iter().any(|w| &w.id == id && w.status == WorkspaceStatus::Archived);
     listed && ui.view().busy == Busy::Free
-}
-
-fn two_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 2]) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let made = ["ledger", "points"].map(|name| with_a_chat(&mut world, &repo, name));
-    let (fake, ui) = open_on_the_world(cx, world);
-    (fake, ui, made)
 }
 
 #[gpui_kit::test]
@@ -56,6 +38,16 @@ fn a_long_list_draws_only_the_workspaces_on_screen_and_scrolls_to_the_rest(cx: &
 #[spec_link::spec(
     "home.md",
     "archived-workspaces-are-listed-on-home-and-nowhere-else-once-you-choose-to-show-them-and-clicking-one-brings-it-back"
+)]
+#[spec_link::spec("sidebar/archiving.md", "pointing-at-a-workspace-s-row-shows-a-button-that-archives-it")]
+#[spec_link::spec("sidebar/archiving.md", "right-clicking-a-workspace-s-row-opens-a-menu-that-ends-with-archive")]
+#[spec_link::spec(
+    "sidebar/archiving.md",
+    "a-workspace-being-archived-says-archiving-at-its-row-s-right-end-in-place-of-its-button"
+)]
+#[spec_link::spec(
+    "sidebar/archiving.md",
+    "once-the-workspace-showing-has-been-archived-the-window-shows-the-first-workspace-of-its-project"
 )]
 #[gpui_kit::test]
 fn a_rows_archive_button_shows_under_the_pointer_and_archives_it_without_opening_it_as_its_menu_does(
@@ -84,6 +76,7 @@ fn a_rows_archive_button_shows_under_the_pointer_and_archives_it_without_opening
     held.release();
     ui.wait("it to be archived", |ui| archived(ui, &going));
     assert!(!ui.has(row(&going)), "it leaves the list");
+    assert_eq!(ui.view().selected(), Some(&showing), "archiving one that isn't showing leaves the one showing");
 
     ui.right_click(row(&showing));
     ui.click_menu_item("Archive");
@@ -92,6 +85,14 @@ fn a_rows_archive_button_shows_under_the_pointer_and_archives_it_without_opening
     assert!(!ui.has(row(&showing)), "it leaves the list, and only Home shows it");
 }
 
+#[spec_link::spec(
+    "sidebar/archiving.md",
+    "a-workspace-being-archived-says-archiving-at-its-row-s-right-end-in-place-of-its-button"
+)]
+#[spec_link::spec(
+    "sidebar/archiving.md",
+    "while-the-app-is-making-archiving-or-restoring-a-workspace-it-won-t-start-making-archiving-or-restoring-another-until-that-s-done"
+)]
 #[gpui_kit::test]
 fn a_workspace_being_archived_from_elsewhere_says_so_here_and_another_can_still_be_archived(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -103,11 +104,14 @@ fn a_workspace_being_archived_from_elsewhere_says_so_here_and_another_can_still_
 
     ui.wait("its row to say so", |ui| ui.shows_label(&format!("doing-{going}"), "Archiving…"));
     assert_eq!(ui.view().busy, Busy::Free, "this app asked for nothing");
+    ui.hover(row(&going));
+    assert!(!ui.has(archive_button(&going)), "it has no button to archive it again");
     ui.hover(row(&other));
     assert!(ui.on(archive_button(&other)), "so it can archive another");
 }
 
 /// A quick press is made as the pointer comes to rest, so it moves while the button is down.
+#[spec_link::spec("sidebar/archiving.md", "pointing-at-a-workspace-s-row-shows-a-button-that-archives-it")]
 #[gpui_kit::test]
 fn a_rows_archive_button_stays_under_a_press_while_the_pointer_moves(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -140,10 +144,11 @@ fn a_rows_archive_button_stays_under_a_press_while_the_pointer_moves(cx: &mut Te
 }
 
 /// A press on the row moves as it's made too, and the row then says the pointer has left, though it hasn't.
+#[spec_link::spec("sidebar/archiving.md", "pointing-at-a-workspace-s-row-shows-a-button-that-archives-it")]
 #[gpui_kit::test]
 fn a_rows_archive_button_stays_while_the_row_is_pressed_and_goes_if_its_let_go_elsewhere(cx: &mut TestAppContext) {
     let (_fake, mut ui, [pressed, showing]) = two_on_a_fake_hub(cx);
-    show(&mut ui, &showing);
+    ui.show_from_its_row(&showing);
     let button = archive_button(&pressed);
     ui.hover(row(&pressed));
     let on_row = ui.bounds(row(&pressed)).center();
@@ -159,7 +164,7 @@ fn a_rows_archive_button_stays_while_the_row_is_pressed_and_goes_if_its_let_go_e
 
     press_and_move(&mut ui);
     assert!(ui.has(button.clone()), "the button is still there while the row is held");
-    let elsewhere = ui.bounds(ELSEWHERE).center();
+    let elsewhere = ui.bounds(OFF_THE_ROWS).center();
     ui.cx
         .update_window(ui.handle, |_, window, cx| {
             window.pointer_move(elsewhere, held, cx);
@@ -175,54 +180,24 @@ fn a_rows_archive_button_stays_while_the_row_is_pressed_and_goes_if_its_let_go_e
     ui.cx.update_window(ui.handle, |_, window, cx| window.pointer_up(at, MouseButton::Left, cx)).unwrap();
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&pressed));
     assert!(ui.has(button.clone()), "let go on the row, the pointer is still over it");
-    ui.hover(ELSEWHERE);
+    ui.hover(OFF_THE_ROWS);
     assert!(!ui.has(button), "and it goes once the pointer does");
 }
 
-fn show(ui: &mut Ui, id: &WorkspaceId) {
-    ui.click(row(id));
-    ui.wait("the workspace", |ui| ui.view().selected() == Some(id) && !ui.has("home-page"));
-}
-
-fn show_home(ui: &mut Ui) {
-    ui.click("home");
-    ui.wait("Home", |ui| ui.has("home-page"));
-}
-
 #[spec_link::spec(
-    "home.md",
-    "home-at-the-top-of-the-sidebar-shows-every-workspace-in-one-list-in-the-main-pane-beside-the-sidebar"
+    "sidebar/rows.md",
+    "a-workspace-s-row-shows-a-pencil-while-something-typed-or-attached-in-it-isn-t-sent"
 )]
-#[gpui_kit::test]
-fn a_rows_pencil_shows_while_something_typed_in_it_isnt_sent(cx: &mut TestAppContext) {
-    let (_fake, mut ui, [other, typed_in]) = two_on_a_fake_hub(cx);
-    show(&mut ui, &typed_in);
-    ui.input("  ");
-    show(&mut ui, &other);
-    assert!(!ui.has(pencil(&typed_in)), "spaces alone aren't a prompt");
-
-    show(&mut ui, &typed_in);
-    ui.input("half typed");
-    assert!(!ui.has(pencil(&typed_in)), "not on the workspace showing, whose composer is in view");
-    show_home(&mut ui);
-    assert!(ui.visible(pencil(&typed_in)), "but while Home shows in its place");
-    show(&mut ui, &other);
-    assert!(ui.visible(pencil(&typed_in)), "and once another workspace shows");
-    assert!(!ui.has(pencil(&other)), "nothing's typed in that one");
-    ui.hover(row(&typed_in));
-    assert!(ui.visible(pencil(&typed_in)) && ui.visible(archive_button(&typed_in)), "it shows beside the button");
-}
-
 #[gpui_kit::test]
 fn a_rows_pencil_goes_once_whats_typed_in_it_is_sent(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let mut ui = Ui::open_with_a_repository(cx, &stack);
     let typed_in = ui.new_workspace();
     ui.input("half typed");
-    show_home(&mut ui);
+    ui.show_home();
     assert!(ui.visible(pencil(&typed_in)), "while it isn't sent");
 
-    show(&mut ui, &typed_in);
+    ui.show_from_its_row(&typed_in);
     ui.press("enter");
 
     ui.wait("the prompt to be taken", |ui| ui.composer_text().is_empty());
@@ -230,83 +205,19 @@ fn a_rows_pencil_goes_once_whats_typed_in_it_is_sent(cx: &mut TestAppContext) {
     // hub has it.
     let (chat, hub) = (ui.active_chat(), ui.view().hub().clone());
     ui.wait("the hub to have the prompt", |_| !hub.is_sending(&chat));
-    show_home(&mut ui);
+    ui.show_home();
     assert!(!ui.has(pencil(&typed_in)), "sending it leaves nothing unsent");
 }
 
-#[gpui_kit::test]
-fn a_rows_pencil_rests_in_its_buttons_place_and_slides_aside_while_the_button_shows(cx: &mut TestAppContext) {
-    let (_fake, mut ui, [other, typed_in]) = two_on_a_fake_hub(cx);
-    show(&mut ui, &typed_in);
-    ui.input("half typed");
-    show(&mut ui, &other);
-    // Somewhere with no tooltip, which would ask for frames as it came.
-    ui.hover(ELSEWHERE);
-    ui.allow_motion();
-    let repo = ui.view().records().repos()[0].id.clone();
-    let under = ui.bounds(ElementId::Name(format!("new-in-{repo}").into())).center().x;
-    let (pencil, button) = (pencil(&typed_in), archive_button(&typed_in));
-    let rests = ui.bounds(pencil.clone());
-    assert_eq!(rests.center().x, under, "under the project's button, where its own button goes");
-
-    ui.hover(row(&typed_in));
-
-    assert_eq!(ui.bounds(button.clone()).center().x, under, "the button is in its place at once, to be pressed");
-    assert_eq!(ui.bounds(pencil.clone()), rests, "and the pencil sets off from where it was");
-    ui.play(look::motion::FADE / 4);
-    let aside = ui.bounds(button.clone()).left();
-    let partway = ui.bounds(pencil.clone()).right();
-    assert!(aside < partway && partway < rests.right(), "partway aside: {partway:?}");
-    ui.settle(look::motion::FADE);
-    assert_eq!(ui.bounds(pencil.clone()).right(), aside, "it ends against the button");
-
-    ui.hover(ELSEWHERE);
-
-    assert_eq!(ui.bounds(pencil.clone()).right(), aside, "it sets off back from there");
-    ui.play(look::motion::FADE / 4);
-    let partway = ui.bounds(pencil.clone()).right();
-    assert!(aside < partway && partway < rests.right(), "partway back: {partway:?}");
-    assert!(ui.has(button.clone()), "the button is still fading");
-    ui.settle(look::motion::FADE);
-    assert_eq!(ui.bounds(pencil.clone()), rests, "back where it rests");
-    assert!(!ui.has(button), "and the button has gone");
-    assert_eq!(ui.play(look::motion::FADE), 0, "nothing asks for another frame");
-}
-
-#[gpui_kit::test]
-fn a_rows_lines_show_once_the_hub_has_read_them_and_slide_aside_for_its_button(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let [read, current, not_read, unchanged] =
-        ["ledger", "points", "relay", "siding"].map(|name| with_a_chat(&mut world, &repo, name));
-    let observed = |workspace_id: &WorkspaceId, rev, added, removed, as_of_ms: Option<i64>| {
-        let value = LineCounts { added, removed };
-        let lines = match as_of_ms {
-            Some(as_of_ms) => Observed::AsOf { value, as_of_ms },
-            None => Observed::Current { value },
-        };
-        Observation::WorkspaceLines { workspace_id: workspace_id.clone(), lines, rev: Rev::new(rev) }
-    };
-    world.observations = vec![
-        observed(&read, 1, 37_412, 1_250, Some(1_000)),
-        observed(&current, 2, 3, 0, None),
-        observed(&unchanged, 3, 0, 0, None),
-    ];
-    let (_fake, mut ui) = open_on_the_world(cx, world);
-
-    ui.wait("the lines read", |ui| ui.has(lines(&read)));
-
-    assert!(ui.shows_label(&format!("lines-{read}"), "37,412 lines added and 1,250 removed, as last read"));
-    assert!(ui.shows_label(&format!("lines-{current}"), "3 lines added"));
-    assert!(!ui.has(lines(&not_read)), "nothing while they're not known");
-    assert!(!ui.has(lines(&unchanged)), "nothing for no changes");
-    let alone = ui.bounds(lines(&read));
-    ui.hover(row(&read));
-    ui.settle(look::motion::FADE);
-    let button = ui.bounds(archive_button(&read));
-    assert!(alone.right() > button.left() && ui.bounds(lines(&read)).right() <= button.left(), "aside for the button");
-}
-
+#[spec_link::spec(
+    "sidebar/archiving.md",
+    "while-the-app-is-making-archiving-or-restoring-a-workspace-it-won-t-start-making-archiving-or-restoring-another-until-that-s-done"
+)]
+#[spec_link::spec("sidebar/archiving.md", "cmd-shift-a-archives-the-workspace-showing")]
+#[spec_link::spec(
+    "sidebar/archiving.md",
+    "a-workspace-being-archived-says-archiving-at-its-row-s-right-end-in-place-of-its-button"
+)]
 #[gpui_kit::test]
 fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -363,4 +274,33 @@ fn the_workspace_the_selection_falls_back_to_is_followed_at_its_own_level(cx: &m
     assert!(selected == first || selected == second, "{selected}");
     let followed = move || following.any(|level| *level == protocol::model::Level::Workspace { id: selected.clone() });
     ui.wait("it to be followed at its own level", |_| followed());
+}
+
+#[spec_link::spec(
+    "sidebar/archiving.md",
+    "while-the-app-is-making-archiving-or-restoring-a-workspace-it-won-t-start-making-archiving-or-restoring-another-until-that-s-done"
+)]
+#[gpui_kit::test]
+fn nothing_is_archived_while_a_workspace_is_being_made(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let id = ui.new_workspace();
+    let making = Held::checkout(&stack);
+    let before = ui.view().records().workspaces().len();
+    ui.press("secondary-n");
+    ui.wait("the new-workspace dialog", Ui::has_dialog);
+    ui.press("enter");
+    ui.wait("it to start making one", |ui| ui.view().busy.creating_in().is_some());
+    ui.wait_out_the_dialog_going();
+
+    ui.hover(row(&id));
+    assert!(ui.off(archive_button(&id)), "its row's button can't be pressed meanwhile");
+    assert_eq!(ui.view().selected(), Some(&id), "so the key goes to it");
+    ui.press("secondary-shift-a");
+    making.release();
+
+    let made = ui.wait_for_a_new_workspace(before);
+    assert_ne!(made, id);
+    let status = ui.view().records().workspace(&id).map(|w| w.status);
+    assert_eq!(status, Some(WorkspaceStatus::Ready), "the key pressed meanwhile archived nothing");
 }
