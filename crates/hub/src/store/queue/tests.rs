@@ -206,7 +206,10 @@ fn recording_a_queued_prompt_takes_it_out_of_the_queue_in_the_same_commit() {
     assert!(store.sessions_with_queues().unwrap().is_empty());
 }
 
-#[spec_link::spec("sidebar/order.md", "a-prompt-counts-as-it-s-sent-or-as-it-s-queued-for-when-the-agent-finishes")]
+#[spec_link::spec(
+    "sidebar/order.md",
+    "a-prompt-counts-when-it-s-sent-and-one-queued-while-the-agent-is-still-working-counts-when-it-s-queued"
+)]
 #[test]
 fn a_queued_prompt_is_the_persons_as_its_queued_and_not_again_as_the_hub_sends_it() {
     let dir = tempfile::tempdir().unwrap();

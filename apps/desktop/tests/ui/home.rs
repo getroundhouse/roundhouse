@@ -86,7 +86,7 @@ fn a_row_shows_its_workspaces_lines_added_and_removed(cx: &mut TestAppContext) {
 )]
 #[spec_link::spec(
     "sidebar/archiving.md",
-    "while-the-app-is-making-archiving-or-restoring-a-workspace-it-starts-no-other-of-those"
+    "while-the-app-is-making-archiving-or-restoring-a-workspace-it-won-t-start-making-archiving-or-restoring-another-until-that-s-done"
 )]
 #[gpui_kit::test]
 fn workspaces_being_archived_or_restored_elsewhere_say_so_where_their_buttons_were(cx: &mut TestAppContext) {

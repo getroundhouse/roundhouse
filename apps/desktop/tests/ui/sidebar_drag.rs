@@ -68,7 +68,10 @@ fn one_long(cx: &mut TestAppContext, long: usize) -> (FakeHub, Ui<'_>, [RepoId; 
     "dragging-a-project-s-row-moves-the-project-with-its-workspaces-among-the-others"
 )]
 #[spec_link::spec("sidebar/order.md", "the-projects-order-lasts-once-the-app-quits")]
-#[spec_link::spec("sidebar/order.md", "cmd-option-up-and-cmd-option-down-go-in-the-order-shown")]
+#[spec_link::spec(
+    "sidebar.md",
+    "cmd-option-up-and-cmd-option-down-go-to-the-workspace-above-and-below-in-the-order-shown"
+)]
 #[gpui_kit::test]
 fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dragged_less_changes_nothing(
     cx: &mut TestAppContext,

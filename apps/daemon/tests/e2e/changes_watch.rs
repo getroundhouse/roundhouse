@@ -50,6 +50,7 @@ fn write(worktree: &Path, path: &str, text: &str) {
     std::fs::write(file, text).unwrap();
 }
 
+#[spec_link::spec("sidebar/rows.md", "a-workspace-s-lines-change-within-a-moment-of-a-file-changing-in-it")]
 #[test]
 fn an_edit_outside_any_turn_reaches_a_client_that_follows_the_workspace() {
     let stack = Stack::start();

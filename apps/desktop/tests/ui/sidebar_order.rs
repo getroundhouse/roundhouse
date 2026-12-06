@@ -49,7 +49,10 @@ fn workspaces_on_a_fake_hub(cx: &mut TestAppContext, count: usize) -> (FakeHub, 
 
 #[spec_link::spec("sidebar/order.md", "each-project-s-workspaces-are-listed-with-the-one-last-active-first")]
 #[spec_link::spec("sidebar/order.md", "the-order-is-chosen-from-a-button-at-the-heading-over-the-projects")]
-#[spec_link::spec("sidebar/order.md", "cmd-option-up-and-cmd-option-down-go-in-the-order-shown")]
+#[spec_link::spec(
+    "sidebar.md",
+    "cmd-option-up-and-cmd-option-down-go-to-the-workspace-above-and-below-in-the-order-shown"
+)]
 #[spec_link::spec("sidebar/order.md", "while-someone-is-using-the-list-the-order-holds-still")]
 #[gpui_kit::test]
 fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_keys_go_in_its_order(
@@ -147,7 +150,10 @@ fn a_row_going_out_of_sight_is_drawn_on_its_way_and_one_coming_into_sight_is_bui
 }
 
 #[spec_link::spec("sidebar/order.md", "while-someone-is-using-the-list-the-order-holds-still")]
-#[spec_link::spec("sidebar/order.md", "cmd-option-up-and-cmd-option-down-go-in-the-order-shown")]
+#[spec_link::spec(
+    "sidebar.md",
+    "cmd-option-up-and-cmd-option-down-go-to-the-workspace-above-and-below-in-the-order-shown"
+)]
 #[gpui_kit::test]
 fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open_and_changes_once_neither_is(
     cx: &mut TestAppContext,
@@ -229,7 +235,7 @@ fn the_order_doesnt_hold_for_a_pointer_from_before_settings_hid_the_list_or_one_
     assert_eq!(order(&mut ui, sidebar_row, &made), [first, second, third], "after a key: so it goes on changing");
 }
 
-#[spec_link::spec("sidebar/order.md", "listed-last-active-first-a-new-workspace-starts-at-the-top-of-its-project")]
+#[spec_link::spec("sidebar/order.md", "in-the-last-active-order-a-new-workspace-starts-at-the-top-of-its-project")]
 #[spec_link::spec("sidebar/order.md", "while-someone-is-using-the-list-the-order-holds-still")]
 #[gpui_kit::test]
 fn a_new_workspaces_note_shows_where_it_will_go_and_keeps_its_place_for_it_once_the_order_holds(

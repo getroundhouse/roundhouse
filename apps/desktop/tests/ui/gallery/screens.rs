@@ -3,10 +3,7 @@
 use look::Region;
 use protocol::model::SessionStatus;
 
-use super::frame::{
-    CHAT, COMPOSER, COMPOSER_MENU, Frame, OUTLINE, Part, QUESTION, QUEUE, SIDEBAR, SIDEBAR_MENU, TABS, TABS_MENU,
-    TURN_CARD,
-};
+use super::frame::{CHAT, COMPOSER, COMPOSER_MENU, Frame, OUTLINE, Part, QUESTION, QUEUE, TABS, TABS_MENU, TURN_CARD};
 use super::steps::{Screen, Step, Target};
 use super::worlds::{
     attachments, chat_tabs, chat_world, closed_chats, conversation, planning, queue_held, queued, queued_compaction,

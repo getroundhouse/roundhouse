@@ -2693,6 +2693,7 @@ dependencies = [
  "protocol",
  "providers",
  "serde_json",
+ "spec-link",
  "tempfile",
  "tokio",
  "tracing",

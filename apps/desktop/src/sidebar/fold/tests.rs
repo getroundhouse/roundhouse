@@ -56,11 +56,11 @@ fn at_rest_each_line_is_drawn_whole_at_its_place() {
 
 #[spec_link::spec(
     "sidebar/collapsed-projects.md",
-    "as-a-project-collapses-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-them"
+    "as-a-project-collapses-its-row-and-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-the-workspaces"
 )]
 #[spec_link::spec(
     "sidebar/collapsed-projects.md",
-    "a-chevron-after-a-project-s-name-shows-that-pressing-its-row-collapses-it"
+    "a-chevron-a-small-arrow-after-a-project-s-name-shows-that-pressing-the-row-collapses-it"
 )]
 #[test]
 fn a_projects_workspaces_stay_where_they_are_and_are_cut_off_at_what_slides_up_over_them() {
@@ -85,6 +85,10 @@ fn a_fold_is_over_once_what_comes_after_is_in_its_place_with_every_row_covered()
     assert!(out(&away).abs() < f32::EPSILON);
 }
 
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "as-a-project-collapses-its-row-and-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-the-workspaces"
+)]
 #[test]
 fn a_project_opening_shows_its_workspaces_as_what_comes_after_slides_down_off_them() {
     // A quarter of the way, so the edge is partway down the first row.
@@ -100,6 +104,10 @@ fn a_project_opening_shows_its_workspaces_as_what_comes_after_slides_down_off_th
     assert_eq!(open.settled, [0]);
 }
 
+#[spec_link::spec(
+    "sidebar/collapsed-projects.md",
+    "as-a-project-collapses-its-row-and-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-the-workspaces"
+)]
 #[test]
 fn the_last_projects_workspaces_fold_away_under_the_lists_end() {
     let lines = [Line::Repo(0), Line::Workspace(0), Line::Workspace(1)];

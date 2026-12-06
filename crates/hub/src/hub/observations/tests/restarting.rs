@@ -12,6 +12,7 @@ use crate::store::columns::OneValue;
 use crate::store::tests::another_workspace;
 
 /// Nothing loaded is current, since nothing keeps it up to date yet.
+#[spec_link::spec("sidebar/rows.md", "a-workspace-s-lines-change-within-a-moment-of-a-file-changing-in-it")]
 #[tokio::test]
 async fn an_observation_is_kept_across_a_restart_as_of_its_last_read_under_a_newer_revision() {
     let dir = tempfile::tempdir().unwrap();

@@ -80,7 +80,7 @@ fn marking_read_only_moves_forward() {
 
 #[spec_link::spec(
     "sidebar/unread.md",
-    "right-clicking-a-chat-s-tab-or-a-workspace-s-row-marks-it-read-or-unread-again"
+    "right-clicking-a-chat-s-tab-or-a-workspace-s-row-opens-a-menu-that-marks-it-read-or-unread-again"
 )]
 #[test]
 fn marking_unread_brings_back_only_the_newest_reply() {

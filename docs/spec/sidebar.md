@@ -96,7 +96,7 @@
 
 | File | Covers |
 |---|---|
-| `sidebar/rows.md` | What a workspace's row says of it: its mark, its lines, and what's waiting at its end |
+| `sidebar/rows.md` | What a workspace's row says of it: its mark, its lines, and what's at its end |
 | `sidebar/order.md` | The order of workspaces and projects, and dragging a project to move it |
 | `sidebar/collapsed-projects.md` | Putting a project's workspaces away under its row |
 | `sidebar/unread.md` | Seeing which chats have a reply you haven't read or are waiting on you, and marking them read |

@@ -124,7 +124,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "workspace-menu",
-        spec: "sidebar/archiving.md#right-clicking-a-workspace-s-row-offers-archive-too, unconfirmed",
+        spec: "sidebar/archiving.md#right-clicking-a-workspace-s-row-opens-a-menu-that-ends-with-archive, unconfirmed",
         world: Some(unread_titled),
         // The screen's own workspace, the fourth, whose other chat has a reply nobody has read.
         frame: SIDEBAR_MENU,
@@ -132,7 +132,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "chat-menu",
-        spec: "sidebar/unread.md#right-clicking-a-chat-s-tab-or-a-workspace-s-row-marks-it-read-or-unread-again, unconfirmed",
+        spec: "sidebar/unread.md#right-clicking-a-chat-s-tab-or-a-workspace-s-row-opens-a-menu-that-marks-it-read-or-unread-again, unconfirmed",
         world: Some(unread),
         // The tab of the screen's other chat, the seventh made, which has a reply nobody has read.
         frame: TABS_MENU,

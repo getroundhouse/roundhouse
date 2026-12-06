@@ -40,10 +40,10 @@ fn a_long_list_draws_only_the_workspaces_on_screen_and_scrolls_to_the_rest(cx: &
     "archived-workspaces-are-listed-on-home-and-nowhere-else-once-you-choose-to-show-them-and-clicking-one-brings-it-back"
 )]
 #[spec_link::spec("sidebar/archiving.md", "pointing-at-a-workspace-s-row-shows-a-button-that-archives-it")]
-#[spec_link::spec("sidebar/archiving.md", "right-clicking-a-workspace-s-row-offers-archive-too")]
+#[spec_link::spec("sidebar/archiving.md", "right-clicking-a-workspace-s-row-opens-a-menu-that-ends-with-archive")]
 #[spec_link::spec(
     "sidebar/archiving.md",
-    "the-workspace-being-archived-says-archiving-at-its-row-s-right-end-in-place-of-its-button"
+    "a-workspace-being-archived-says-archiving-at-its-row-s-right-end-in-place-of-its-button"
 )]
 #[spec_link::spec(
     "sidebar/archiving.md",
@@ -87,11 +87,11 @@ fn a_rows_archive_button_shows_under_the_pointer_and_archives_it_without_opening
 
 #[spec_link::spec(
     "sidebar/archiving.md",
-    "the-workspace-being-archived-says-archiving-at-its-row-s-right-end-in-place-of-its-button"
+    "a-workspace-being-archived-says-archiving-at-its-row-s-right-end-in-place-of-its-button"
 )]
 #[spec_link::spec(
     "sidebar/archiving.md",
-    "while-the-app-is-making-archiving-or-restoring-a-workspace-it-starts-no-other-of-those"
+    "while-the-app-is-making-archiving-or-restoring-a-workspace-it-won-t-start-making-archiving-or-restoring-another-until-that-s-done"
 )]
 #[gpui_kit::test]
 fn a_workspace_being_archived_from_elsewhere_says_so_here_and_another_can_still_be_archived(cx: &mut TestAppContext) {
@@ -104,6 +104,8 @@ fn a_workspace_being_archived_from_elsewhere_says_so_here_and_another_can_still_
 
     ui.wait("its row to say so", |ui| ui.shows_label(&format!("doing-{going}"), "Archiving…"));
     assert_eq!(ui.view().busy, Busy::Free, "this app asked for nothing");
+    ui.hover(row(&going));
+    assert!(!ui.has(archive_button(&going)), "it has no button to archive it again");
     ui.hover(row(&other));
     assert!(ui.on(archive_button(&other)), "so it can archive another");
 }
@@ -209,12 +211,12 @@ fn a_rows_pencil_goes_once_whats_typed_in_it_is_sent(cx: &mut TestAppContext) {
 
 #[spec_link::spec(
     "sidebar/archiving.md",
-    "while-the-app-is-making-archiving-or-restoring-a-workspace-it-starts-no-other-of-those"
+    "while-the-app-is-making-archiving-or-restoring-a-workspace-it-won-t-start-making-archiving-or-restoring-another-until-that-s-done"
 )]
 #[spec_link::spec("sidebar/archiving.md", "cmd-shift-a-archives-the-workspace-showing")]
 #[spec_link::spec(
     "sidebar/archiving.md",
-    "the-workspace-being-archived-says-archiving-at-its-row-s-right-end-in-place-of-its-button"
+    "a-workspace-being-archived-says-archiving-at-its-row-s-right-end-in-place-of-its-button"
 )]
 #[gpui_kit::test]
 fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: &mut TestAppContext) {
@@ -272,4 +274,33 @@ fn the_workspace_the_selection_falls_back_to_is_followed_at_its_own_level(cx: &m
     assert!(selected == first || selected == second, "{selected}");
     let followed = move || following.any(|level| *level == protocol::model::Level::Workspace { id: selected.clone() });
     ui.wait("it to be followed at its own level", |_| followed());
+}
+
+#[spec_link::spec(
+    "sidebar/archiving.md",
+    "while-the-app-is-making-archiving-or-restoring-a-workspace-it-won-t-start-making-archiving-or-restoring-another-until-that-s-done"
+)]
+#[gpui_kit::test]
+fn nothing_is_archived_while_a_workspace_is_being_made(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let id = ui.new_workspace();
+    let making = Held::checkout(&stack);
+    let before = ui.view().records().workspaces().len();
+    ui.press("secondary-n");
+    ui.wait("the new-workspace dialog", Ui::has_dialog);
+    ui.press("enter");
+    ui.wait("it to start making one", |ui| ui.view().busy.creating_in().is_some());
+    ui.wait_out_the_dialog_going();
+
+    ui.hover(row(&id));
+    assert!(ui.off(archive_button(&id)), "its row's button can't be pressed meanwhile");
+    assert_eq!(ui.view().selected(), Some(&id), "so the key goes to it");
+    ui.press("secondary-shift-a");
+    making.release();
+
+    let made = ui.wait_for_a_new_workspace(before);
+    assert_ne!(made, id);
+    let status = ui.view().records().workspace(&id).map(|w| w.status);
+    assert_eq!(status, Some(WorkspaceStatus::Ready), "the key pressed meanwhile archived nothing");
 }

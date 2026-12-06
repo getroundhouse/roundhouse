@@ -4,6 +4,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::approvals::Decision;
+use protocol::capability::asking::QuestionAnswer;
 use protocol::event::ContentBlock;
 use protocol::fixtures::{allow_once, deny, to_run};
 use protocol::model::SessionStatus::{Idle, Running, WaitingApproval};
@@ -49,6 +50,11 @@ fn a_prompt_or_an_answer_from_the_person_is_when_they_were_last_active_and_nothi
         (None, prompt("go", 0), true),
         (None, answer(Some(allow_once()), false), true),
         (None, answer(Some(deny(None)), false), true),
+        (
+            None,
+            answer(Some(Decision::Answer { answers: vec![QuestionAnswer { picked: vec![0], typed: None }] }), false),
+            true,
+        ),
         (None, answer(None, false), false),
         (None, answer(Some(allow_once()), true), false),
         (Some(RunId::new(1)), answer(Some(allow_once()), false), false),

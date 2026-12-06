@@ -75,7 +75,7 @@ fn dock_badge(ui: &mut Ui<'_>) -> usize {
 
 #[spec_link::spec(
     "sidebar/unread.md",
-    "the-app-s-icon-in-the-dock-has-a-badge-with-how-many-workspaces-have-a-chat-that-needs-you"
+    "the-app-s-icon-has-a-badge-with-how-many-workspaces-have-a-chat-that-needs-you"
 )]
 #[gpui_kit::test]
 fn reading_a_chat_takes_its_notification_back(cx: &mut TestAppContext) {
@@ -98,11 +98,11 @@ fn reading_a_chat_takes_its_notification_back(cx: &mut TestAppContext) {
     ui.wait("its workspace to go off the Dock's badge", |ui| dock_badge(ui) == 0);
 }
 
+#[spec_link::spec("sidebar/unread.md", "a-chat-waiting-on-you-stays-bright-until-you-answer-even-while-it-s-showing")]
 #[spec_link::spec(
     "sidebar/unread.md",
-    "a-chat-waiting-on-you-stays-bright-until-it-s-answered-even-while-it-s-showing"
+    "the-badge-counts-what-the-sidebar-shows-rather-than-what-notifications-told-you-of"
 )]
-#[spec_link::spec("sidebar/unread.md", "the-badge-counts-what-the-sidebar-shows-rather-than-what-you-were-told-of")]
 #[gpui_kit::test]
 fn showing_a_chat_that_waits_on_you_takes_its_notification_back(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -177,7 +177,10 @@ fn chats_that_need_you_within_two_seconds_sound_once_and_later_sound_again(cx: &
     ui.wait("it to sound again", |ui| sounds_played(ui) == ["Chime", "Chime"]);
 }
 
-#[spec_link::spec("sidebar/unread.md", "the-badge-counts-what-the-sidebar-shows-rather-than-what-you-were-told-of")]
+#[spec_link::spec(
+    "sidebar/unread.md",
+    "the-badge-counts-what-the-sidebar-shows-rather-than-what-notifications-told-you-of"
+)]
 #[gpui_kit::test]
 fn turned_off_nothing_is_told_of_and_the_sound_and_the_docks_badge_still_come(cx: &mut TestAppContext) {
     let (_fake, mut ui, _asked, elsewhere, chat, _) = open_with_two_chats_elsewhere(cx);

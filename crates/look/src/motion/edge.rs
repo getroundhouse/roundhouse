@@ -55,6 +55,10 @@ mod tests {
         Some((f32::from(by) / FRAME.as_secs_f32()).round())
     }
 
+    #[spec_link::spec(
+        "sidebar/order.md",
+        "dragging-a-project-s-row-moves-the-project-with-its-workspaces-among-the-others"
+    )]
     #[test]
     fn it_scrolls_only_past_an_edge_toward_it_and_faster_the_further_past_it_is() {
         assert_eq!(speed(300.), None, "between the edges");

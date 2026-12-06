@@ -36,7 +36,7 @@ fn open_on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
 )]
 #[spec_link::spec(
     "sidebar/collapsed-projects.md",
-    "a-chevron-after-a-project-s-name-shows-that-pressing-its-row-collapses-it"
+    "a-chevron-a-small-arrow-after-a-project-s-name-shows-that-pressing-the-row-collapses-it"
 )]
 #[spec_link::spec("sidebar/collapsed-projects.md", "which-projects-are-collapsed-lasts-once-the-app-quits")]
 #[gpui_kit::test]
@@ -72,7 +72,7 @@ fn pressing_a_projects_row_collapses_it_and_pressing_it_again_brings_its_workspa
 )]
 #[spec_link::spec(
     "sidebar/collapsed-projects.md",
-    "a-chevron-after-a-project-s-name-shows-that-pressing-its-row-collapses-it"
+    "a-chevron-a-small-arrow-after-a-project-s-name-shows-that-pressing-the-row-collapses-it"
 )]
 #[spec_link::spec(
     "sidebar/collapsed-projects.md",
@@ -112,7 +112,7 @@ fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_coll
 
 #[spec_link::spec(
     "sidebar/collapsed-projects.md",
-    "a-collapsed-project-s-name-is-at-full-brightness-while-one-of-its-workspaces-needs-a-look-and-the-row-says-how-many-do"
+    "a-collapsed-project-s-name-is-at-full-brightness-while-one-of-its-workspaces-needs-a-look-and-a-number-after-its-name-says-how-many-do"
 )]
 #[gpui_kit::test]
 fn a_collapsed_project_says_how_many_of_its_workspaces_need_a_look(cx: &mut TestAppContext) {
@@ -163,13 +163,19 @@ fn once_the_workspace_showing_has_gone_the_first_of_its_project_is_in_its_place_
     let (mut world, [first, second], [upper, lower, third, last]) = two_projects_world();
     let tracks = world.repo("tracks");
     let below = with_a_chat(&mut world, &tracks, "below");
+    // Worked in last, so it's at the top of the project, above `third` and `last`.
+    let newest = with_a_chat(&mut world, &second, "newest");
     let (_fake, mut ui) = open_on(cx, world);
     ui.click(row(&third));
 
     archive_elsewhere(&mut ui, &third);
 
     ui.wait("the one archived to go", |ui| ui.view().selected() != Some(&third));
-    assert_eq!(ui.view().selected(), Some(&last), "the first of its project, not the top of the sidebar");
+    assert_eq!(
+        ui.view().selected(),
+        Some(&newest),
+        "the first of its project, not the one below it or the top of the sidebar"
+    );
 
     ui.click(row(&lower));
     ui.click(project_row(&first));
@@ -195,7 +201,7 @@ fn once_the_workspace_showing_has_gone_the_first_of_its_project_is_in_its_place_
     ui.wait("every project collapsed: the one archived to go", |ui| ui.view().selected() != Some(&below));
     assert_eq!(
         ui.view().selected(),
-        Some(&last),
+        Some(&newest),
         "every project collapsed: the top of what's listed, since the sidebar shows none"
     );
 }
@@ -233,7 +239,7 @@ fn the_keys_pass_over_a_collapsed_projects_workspaces_and_go_on_from_where_the_o
 
 #[spec_link::spec(
     "sidebar/collapsed-projects.md",
-    "as-a-project-collapses-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-them"
+    "as-a-project-collapses-its-row-and-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-the-workspaces"
 )]
 #[gpui_kit::test]
 fn a_projects_workspaces_fold_away_under_what_slides_up_over_them_and_a_fold_turned_back_goes_on_from_where_it_got_to(
@@ -282,7 +288,7 @@ fn a_projects_workspaces_fold_away_under_what_slides_up_over_them_and_a_fold_tur
 
 #[spec_link::spec(
     "sidebar/collapsed-projects.md",
-    "as-a-project-collapses-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-them"
+    "as-a-project-collapses-its-row-and-its-workspaces-stay-where-they-are-and-what-comes-after-the-project-slides-up-over-the-workspaces"
 )]
 #[gpui_kit::test]
 fn what_comes_after_a_long_project_slides_out_of_sight_as_it_opens_rather_than_going_at_once(cx: &mut TestAppContext) {
