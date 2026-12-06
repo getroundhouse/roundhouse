@@ -35,7 +35,8 @@ impl MobileApp {
             vec![settings, hub, new],
             window,
             cx,
-        );
+        )
+        .menu("hubs", self.hubs_menu(cx));
         let body = match link.snapshot() {
             None => chrome::empty(format!("Connecting to {name}"), "The workspaces show once it's connected."),
             Some(records) if !records.workspaces().iter().any(listed) => {

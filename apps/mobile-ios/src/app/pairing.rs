@@ -8,7 +8,7 @@ use gpui_kit::{
 use look::{AppIconSize, AppIconStyle, ButtonKind, Corner, FieldKind, Shaped as _, Space, Type, Typeset as _};
 use protocol::pairing::PairingLink;
 
-use super::{MobileApp, Pairing};
+use super::{MobileApp, Pairing, Panel};
 use crate::chrome::{self, TAPPED};
 
 /// Its model, such as `iPad`, since iOS doesn't tell an app the name its owner gave it.
@@ -33,7 +33,6 @@ impl MobileApp {
             return;
         }
         match PairingLink::parse(url.trim()) {
-            Ok(link) if self.followed.is_some() => self.pairing = Pairing::Confirm(link),
             Ok(link) => self.start_pairing(link, window, cx),
             Err(e) => self.pairing = Pairing::Failed(format!("That isn't a pairing link: {e}").into()),
         }
@@ -54,8 +53,9 @@ impl MobileApp {
             let _ = this.update_in(cx, |app, window, cx| {
                 match paired {
                     Ok(hub) => {
+                        app.hubs.keep(hub.clone());
                         // Still followed for now if it can't be kept, and paired again next launch.
-                        app.error = app.vault.save(&hub).err().map(|e| e.to_string().into());
+                        app.error = app.vault.save(&app.hubs).err().map(|e| e.to_string().into());
                         app.pairing = Pairing::Idle;
                         app.follow(hub, window, cx);
                     }
@@ -68,22 +68,21 @@ impl MobileApp {
         cx.notify();
     }
 
-    fn keep_hub(&mut self, cx: &mut Context<Self>) {
+    fn back_to_hub(&mut self, cx: &mut Context<Self>) {
         self.pairing = Pairing::Idle;
+        if self.open.panel == Some(Panel::Pairing) {
+            self.open.panel = None;
+        }
         cx.notify();
     }
 
     pub(super) fn pairing_screen(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let insets = crate::safe_area::insets(window, cx);
-        let (title, body) = match &self.pairing {
-            Pairing::Confirm(link) => ("Another hub", self.confirm(link, cx)),
-            Pairing::Idle | Pairing::Busy { .. } | Pairing::Failed(_) => ("Pair with a hub", self.instructions(cx)),
-        };
-        let back = self.followed.as_ref().filter(|_| !matches!(self.pairing, Pairing::Confirm(_))).map(|followed| {
+        let back = self.followed().map(|followed| {
             let hub = followed.link.read(cx).paired().hub_name.clone();
-            chrome::back(cx, |app, _, cx| app.keep_hub(cx)).named("keep-hub", format!("Back to {hub}"))
+            chrome::back(cx, |app, _, cx| app.back_to_hub(cx)).named("back-to-hub", format!("Back to {hub}"))
         });
-        let header = chrome::header(title.into(), None, back.as_ref(), Vec::new(), window, cx);
+        let header = chrome::header("Pair with a hub".into(), None, back.as_ref(), Vec::new(), window, cx);
         // Scrolls where there isn't room, as on an iPad on its side with the keyboard up, rather than spilling over the
         // header.
         let body = v_flex()
@@ -93,7 +92,7 @@ impl MobileApp {
             .gap(Space::Large)
             .justify_center()
             .child(div().flex().justify_center().child(look::app_icon(AppIconStyle::Idle, AppIconSize::Px128, cx)))
-            .child(body);
+            .child(self.instructions(cx));
         let body = div().id("pairing").flex_1().min_h_0().overflow_y_scroll().child(body);
         let screen = back.iter().fold(v_flex().size_full(), |screen, back| back.by_swiping(screen));
         screen.child(header).child(body).into_any_element()
@@ -136,36 +135,10 @@ impl MobileApp {
             .into_any_element()
     }
 
-    fn confirm(&self, link: &PairingLink, cx: &mut Context<Self>) -> AnyElement {
-        let old = self.followed.as_ref().map_or_default(|followed| followed.link.read(cx).paired().hub_name.clone());
-        let new = link.hub_name.clone();
-        let muted = look::colors(cx).text_muted;
-        let confirm = look::button("confirm-pair", ButtonKind::Main, TAPPED, format!("Pair with {new}"))
-            .full_width()
-            .on_click(cx.listener(|app, _, window, cx| {
-                if let Pairing::Confirm(link) = std::mem::replace(&mut app.pairing, Pairing::Idle) {
-                    app.start_pairing(link, window, cx);
-                }
-            }));
-        let keep = look::button("keep-hub", ButtonKind::Borderless, TAPPED, format!("Keep {old}"))
-            .full_width()
-            .on_click(cx.listener(|app, _, _, cx| app.keep_hub(cx)));
-        v_flex()
-            .gap(Space::Large)
-            .child(div().typeset(Type::PageTitle).text_center().child(format!("Pair with {new}?")))
-            .child(div().typeset(Type::Body).text_center().text_color(muted).child(format!(
-                "This phone is paired with {old}. Pairing with {new} replaces it, and reaching {old} again means \
-                 pairing with it again."
-            )))
-            .child(confirm)
-            .child(keep)
-            .into_any_element()
-    }
-
     fn pairing_status(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let (id, text, color): (_, Option<SharedString>, _) = match &self.pairing {
-            Pairing::Idle | Pairing::Confirm(_) => ("pairing-status", None, colors.text_muted),
+            Pairing::Idle => ("pairing-status", None, colors.text_muted),
             Pairing::Busy { hub, .. } => {
                 ("pairing-status", Some(format!("Pairing with {hub}…").into()), colors.text_muted)
             }

@@ -1,6 +1,6 @@
 //! iOS can end an app in the background without a word, so the app opens where it was left.
 
-use gpui_kit::{App, Context, Window};
+use gpui_kit::{Context, Window};
 use protocol::model::WorkspaceId;
 
 use super::MobileApp;
@@ -8,7 +8,7 @@ use crate::hub_link::listed;
 
 impl MobileApp {
     pub(super) fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(followed) = self.followed.as_mut().filter(|followed| followed.reopens) else { return };
+        let Some(followed) = self.followed_mut().filter(|followed| followed.reopens) else { return };
         let link = followed.link.read(cx);
         let Some(records) = link.ready().map(|hub| hub.feed.snapshot()) else { return };
         followed.reopens = false;
@@ -19,13 +19,13 @@ impl MobileApp {
         let last = self.preferences.last_workspace(Some(&link.paired().hub_key)).cloned();
         match last.filter(can_show) {
             Some(workspace) => self.open_workspace(&workspace, window, cx),
-            None => self.left_on(None, cx),
+            None => self.left_on(None),
         }
     }
 
-    pub(super) fn left_on(&mut self, workspace: Option<&WorkspaceId>, cx: &App) {
-        if let Some(followed) = &self.followed {
-            self.preferences.left_on(Some(&followed.link.read(cx).paired().hub_key), workspace);
+    pub(super) fn left_on(&mut self, workspace: Option<&WorkspaceId>) {
+        if let Some(hub) = self.hubs.shown() {
+            self.preferences.left_on(Some(&hub.hub_key), workspace);
         }
     }
 }

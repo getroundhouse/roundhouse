@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -9,14 +9,14 @@ use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
     SharedString, Styled as _, Subscription, Task, Window, WindowOptions, div,
 };
-use protocol::model::{RepoId, WorkspaceId};
-use protocol::pairing::PairingLink;
+use protocol::model::{HubKey, RepoId, WorkspaceId};
 
 use super::Panel;
 use super::open::{OneAtATime, Open, OpenChat};
 use super::workspace_menu::{Asking, Renaming};
 use crate::chat::{ChatEvent, ChatView};
 use crate::hub_link::{self, ConnectTo, HubLink};
+use crate::paired_hubs::PairedHubs;
 use crate::settings::{self, Settings};
 use crate::vault::Vault;
 
@@ -41,13 +41,14 @@ pub fn open_window(
 #[cfg(feature = "testing")]
 pub fn open_window_connecting(
     vault: Arc<dyn Vault>,
+    preferences: Preferences,
     links: flume::Receiver<String>,
     connect: impl Fn(&PairedHub) -> Result<client_core::Connection, client_core::ClientError> + Send + Sync + 'static,
     options: WindowOptions,
     cx: &mut App,
 ) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
     settings::hold(Settings::in_memory(), cx);
-    open(vault, Preferences::in_memory(), links, Arc::new(connect), options, cx)
+    open(vault, preferences, links, Arc::new(connect), options, cx)
 }
 
 fn open(
@@ -72,12 +73,7 @@ fn init(cx: &mut App) {
 
 pub(super) enum Pairing {
     Idle,
-    /// Waiting for a yes, since any app can open a link, and pairing replaces the hub this phone has.
-    Confirm(PairingLink),
-    Busy {
-        hub: SharedString,
-        _task: Task<()>,
-    },
+    Busy { hub: SharedString, _task: Task<()> },
     Failed(SharedString),
 }
 
@@ -101,8 +97,11 @@ pub(super) struct Creating {
 pub struct MobileApp {
     pub(super) vault: Arc<dyn Vault>,
     pub(super) preferences: Preferences,
-    connect: ConnectTo,
-    pub(super) followed: Option<Followed>,
+    pub(super) connect: ConnectTo,
+    pub(super) hubs: PairedHubs,
+    /// Each hub shown since the app started, which stays connected while another shows, as on the desktop, so what was
+    /// asked of it and what's typed for it are kept.
+    pub(super) followed: HashMap<HubKey, Followed>,
     pub(super) open: Open,
     pub(super) pairing: Pairing,
     pub(super) link_input: Entity<InputState>,
@@ -139,11 +138,13 @@ impl MobileApp {
         });
         let [model, progress, waiting] = crate::dictating::redraw(cx);
         let redraw = [settings::redraw(cx), model, progress, waiting];
+        let hubs = vault.load();
         let mut app = MobileApp {
             vault,
             preferences,
             connect,
-            followed: None,
+            hubs,
+            followed: HashMap::new(),
             open: Open::default(),
             pairing: Pairing::Idle,
             link_input,
@@ -154,19 +155,23 @@ impl MobileApp {
             _redraw: redraw,
             _links: opened,
         };
-        if let Some(hub) = app.vault.load() {
+        if let Some(hub) = app.hubs.shown().cloned() {
             app.follow(hub, window, cx);
         }
         app
     }
 
+    /// Follows `hub` on a new connection, in place of any it had, and shows it.
     pub(super) fn follow(&mut self, hub: PairedHub, window: &mut Window, cx: &mut Context<Self>) {
-        if self.link().is_some_and(|link| link.read(cx).paired().hub_key != hub.hub_key) {
-            self.left_on(None, cx);
-        }
+        let key = hub.hub_key.clone();
         let connect = self.connect.clone();
         let link = cx.new(|cx| HubLink::new(hub, connect, cx));
-        let events = cx.observe_in(&link, window, |app, link, window, cx| {
+        let this_hub = key.clone();
+        let events = cx.observe_in(&link, window, move |app, link, window, cx| {
+            // One in the background has nothing on the screen.
+            if !app.shows(&this_hub) {
+                return;
+            }
             let (records, hub_here) = (link.read(cx).snapshot(), link.read(cx).is_ready());
             if let (Some(open), Some(records)) = (&app.open.chat, records) {
                 open.chat.update(cx, |chat, cx| {
@@ -187,23 +192,8 @@ impl MobileApp {
             archiving: HashSet::new(),
             _events: events,
         };
-        self.followed = Some(followed);
+        self.followed.insert(key, followed);
         self.open = Open::default();
-        cx.notify();
-    }
-
-    /// A hub the vault couldn't forget would be followed again at the next start, so the phone stays with it.
-    pub(super) fn forget(&mut self, cx: &mut Context<Self>) {
-        if let Err(e) = self.vault.forget() {
-            self.error = Some(format!("Couldn't forget the hub: {e}").into());
-            cx.notify();
-            return;
-        }
-        self.left_on(None, cx);
-        self.error = None;
-        self.followed = None;
-        self.open = Open::default();
-        self.pairing = Pairing::Idle;
         cx.notify();
     }
 
@@ -214,21 +204,19 @@ impl MobileApp {
         }
         if !window.is_window_active() {
             self.left_at = Some(SystemTime::now());
-            if let Some(link) = self.link() {
-                link.read(cx).keep_drafts_now();
+            for followed in self.followed.values() {
+                followed.link.read(cx).keep_drafts_now();
             }
             return;
         }
         // A clock set back counts as away, since how long isn't known.
         let away =
             self.left_at.take().is_some_and(|left| !left.elapsed().is_ok_and(|away| away < AWAY_BEFORE_RECONNECT));
-        if away && let Some(link) = self.link() {
-            link.update(cx, HubLink::connect_now);
+        if away {
+            for followed in self.followed.values() {
+                followed.link.update(cx, HubLink::connect_now);
+            }
         }
-    }
-
-    pub(super) fn link(&self) -> Option<&Entity<HubLink>> {
-        self.followed.as_ref().map(|followed| &followed.link)
     }
 
     pub(super) fn hub(&self, cx: &App) -> Option<client_core::Hub> {
@@ -249,12 +237,12 @@ impl MobileApp {
         let events = cx.subscribe_in(&chat, window, |app, _, event: &ChatEvent, window, cx| match event {
             ChatEvent::Back => {
                 app.open.chat = None;
-                app.left_on(None, cx);
+                app.left_on(None);
                 cx.notify();
             }
             ChatEvent::GoToWorkspace(workspace) => app.open_workspace(workspace, window, cx),
         });
-        self.left_on(Some(chat.read(cx).workspace()), cx);
+        self.left_on(Some(chat.read(cx).workspace()));
         self.open = Open { chat: Some(OpenChat { chat, _events: events }), panel: None };
         self.error = None;
         cx.notify();
@@ -327,13 +315,14 @@ impl Render for MobileApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let (pane, text) = (colors.pane, colors.text);
-        // A link opened while paired is answered on the pairing screen, over whatever's open.
+        // A link opened while paired is followed on the pairing screen, over whatever's open.
         let pairing = !matches!(self.pairing, Pairing::Idle);
-        let screen: AnyElement = match &self.followed {
+        let screen: AnyElement = match self.followed() {
             Some(followed) if !pairing => match self.open.one_at_a_time() {
                 OneAtATime::List => self.workspaces_screen(followed, window, cx),
                 OneAtATime::Panel(Panel::Hub) => self.hub_screen(followed, window, cx),
                 OneAtATime::Panel(Panel::NewWorkspace) => self.new_workspace_screen(followed, window, cx),
+                OneAtATime::Panel(Panel::Pairing) => self.pairing_screen(window, cx),
                 OneAtATime::Panel(Panel::Settings) => Self::settings_screen(window, cx),
                 OneAtATime::Chat(chat) => chat.clone().into_any_element(),
             },

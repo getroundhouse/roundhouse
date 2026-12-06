@@ -1,8 +1,9 @@
-//! Where the phone keeps its key, in the Keychain, and the hub it paired with, in a file beside the app's other data. The
-//! phone has one key for every hub, so forgetting a hub doesn't forget it.
+//! Where the phone keeps its key, in the Keychain, and the hubs it paired with, in a file beside the app's other data.
+//! The phone has one key for every hub, so forgetting a hub doesn't forget it.
 
-use client_dial::PairedHub;
 use client_endpoint::ClientKey;
+
+use crate::paired_hubs::PairedHubs;
 
 #[derive(Debug, thiserror::Error)]
 pub enum VaultError {
@@ -26,60 +27,56 @@ pub enum VaultError {
     BadKey(String),
 }
 
-/// One hub. Pairing with another replaces it.
 pub trait Vault: Send + Sync {
-    /// The hub this phone paired with by key, or `None` if it hasn't, or what was kept can't be read.
-    fn load(&self) -> Option<PairedHub>;
-    fn save(&self, hub: &PairedHub) -> Result<(), VaultError>;
-    /// Forgets the hub. What's already gone counts as forgotten. The phone's key stays, since it's the same for every
-    /// hub.
-    fn forget(&self) -> Result<(), VaultError>;
+    /// The hubs this phone paired with by key, which are none if it hasn't, or what was kept can't be read.
+    fn load(&self) -> PairedHubs;
+    fn save(&self, hubs: &PairedHubs) -> Result<(), VaultError>;
     /// This phone's key, which every hub knows it by. Made and kept in the Keychain the first time it's asked for.
     fn key(&self) -> Result<ClientKey, VaultError>;
 }
 
 #[cfg(any(test, feature = "testing"))]
 pub struct MemoryVault {
-    hub: parking_lot::Mutex<Option<PairedHub>>,
+    hubs: parking_lot::Mutex<PairedHubs>,
     key: ClientKey,
-    refuses_to_forget: std::sync::atomic::AtomicBool,
+    refuses_to_save: std::sync::atomic::AtomicBool,
 }
 
 #[cfg(any(test, feature = "testing"))]
 impl Default for MemoryVault {
     fn default() -> Self {
         Self {
-            hub: parking_lot::Mutex::default(),
+            hubs: parking_lot::Mutex::default(),
             key: ClientKey::make(),
-            refuses_to_forget: std::sync::atomic::AtomicBool::default(),
+            refuses_to_save: std::sync::atomic::AtomicBool::default(),
         }
     }
 }
 
 #[cfg(any(test, feature = "testing"))]
 impl MemoryVault {
-    pub fn refuse_to_forget(&self, refuses: bool) {
-        self.refuses_to_forget.store(refuses, std::sync::atomic::Ordering::Relaxed);
+    pub fn refuse_to_save(&self, refuses: bool) {
+        self.refuses_to_save.store(refuses, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Keeps `hub` beside those kept already, and shows it.
+    pub fn keep(&self, hub: client_dial::PairedHub) {
+        self.hubs.lock().keep(hub);
     }
 }
 
 #[cfg(any(test, feature = "testing"))]
 impl Vault for MemoryVault {
-    fn load(&self) -> Option<PairedHub> {
-        self.hub.lock().clone()
+    fn load(&self) -> PairedHubs {
+        self.hubs.lock().clone()
     }
 
-    fn save(&self, hub: &PairedHub) -> Result<(), VaultError> {
-        *self.hub.lock() = Some(hub.clone());
-        Ok(())
-    }
-
-    fn forget(&self) -> Result<(), VaultError> {
-        if self.refuses_to_forget.load(std::sync::atomic::Ordering::Relaxed) {
-            let source = "the test refused".into();
-            return Err(VaultError::Keychain { doing: "remove", source });
+    fn save(&self, hubs: &PairedHubs) -> Result<(), VaultError> {
+        if self.refuses_to_save.load(std::sync::atomic::Ordering::Relaxed) {
+            let source = std::io::Error::other("the test refused");
+            return Err(VaultError::File { doing: "write", path: "memory".to_string(), source });
         }
-        *self.hub.lock() = None;
+        *self.hubs.lock() = hubs.clone();
         Ok(())
     }
 
@@ -95,13 +92,13 @@ pub use device::DeviceVault;
 mod device {
     use std::path::{Path, PathBuf};
 
-    use client_dial::PairedHub;
     use client_endpoint::ClientKey;
     use security_framework::access_control::{ProtectionMode, SecAccessControl};
     use security_framework::passwords::{get_generic_password, set_generic_password_options};
     use security_framework::passwords_options::PasswordOptions;
 
     use super::{Vault, VaultError};
+    use crate::paired_hubs::PairedHubs;
 
     /// What the Keychain says when there's no item to read: `errSecItemNotFound`.
     const NOT_FOUND: i32 = -25300;
@@ -120,15 +117,7 @@ mod device {
 
     impl DeviceVault {
         pub fn new(data_dir: &Path) -> DeviceVault {
-            DeviceVault { file: data_dir.join("hub.json"), key: parking_lot::Mutex::new(None) }
-        }
-
-        fn write(&self, hub: &PairedHub) -> Result<(), VaultError> {
-            let failed = |source| VaultError::File { doing: "write", path: self.file.display().to_string(), source };
-            if let Some(dir) = self.file.parent() {
-                std::fs::create_dir_all(dir).map_err(failed)?;
-            }
-            std::fs::write(&self.file, serde_json::to_vec(hub)?).map_err(failed)
+            DeviceVault { file: data_dir.join("hubs.json"), key: parking_lot::Mutex::new(None) }
         }
     }
 
@@ -137,21 +126,17 @@ mod device {
     }
 
     impl Vault for DeviceVault {
-        fn load(&self) -> Option<PairedHub> {
-            serde_json::from_slice(&std::fs::read(&self.file).ok()?).ok()
+        fn load(&self) -> PairedHubs {
+            let kept = std::fs::read(&self.file).ok();
+            kept.and_then(|kept| serde_json::from_slice(&kept).ok()).unwrap_or_default()
         }
 
-        fn save(&self, hub: &PairedHub) -> Result<(), VaultError> {
-            self.write(hub)
-        }
-
-        fn forget(&self) -> Result<(), VaultError> {
-            match std::fs::remove_file(&self.file) {
-                Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
-                    Err(VaultError::File { doing: "remove", path: self.file.display().to_string(), source })
-                }
-                Ok(()) | Err(_) => Ok(()),
+        fn save(&self, hubs: &PairedHubs) -> Result<(), VaultError> {
+            let failed = |source| VaultError::File { doing: "write", path: self.file.display().to_string(), source };
+            if let Some(dir) = self.file.parent() {
+                std::fs::create_dir_all(dir).map_err(failed)?;
             }
+            std::fs::write(&self.file, serde_json::to_vec(hubs)?).map_err(failed)
         }
 
         fn key(&self) -> Result<ClientKey, VaultError> {

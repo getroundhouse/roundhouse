@@ -6,7 +6,6 @@ use client_core::fake_hub::World;
 use protocol::model::{
     CheckState, Local, OwnPullRequest, PrState, SessionStatus, Summary, Title, WorkspaceId, WorkspaceStatus,
 };
-use protocol::pairing::PairingLink;
 use spec_screens::{chats, proposal_chats, question_chats, subagent_chats};
 
 /// The fourth workspace made, which each screen about a chat opens.
@@ -125,17 +124,6 @@ pub(super) fn several_chats() -> World {
         world.sessions.iter_mut().find(|session| &session.id == chat).unwrap().title = Title::tidied(title);
     }
     world
-}
-
-pub(super) fn link_to_another_hub() -> String {
-    PairingLink {
-        hub_name: "Studio".to_string(),
-        hub_key: "cd".repeat(32),
-        relay: Some("https://usw1.relay.getroundhouse.dev/".to_string()),
-        direct: Vec::new(),
-        code: "made-up-code".into(),
-    }
-    .to_string()
 }
 
 fn open() -> OwnPullRequest {

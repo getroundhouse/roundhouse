@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use client_core::link::Waits;
 use client_core::this_device::Preferences;
+use client_dial::PairedHub;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, BackGestureEvent, BackGesturePhase, Bounds, ElementId, Entity,
@@ -37,11 +38,24 @@ pub(crate) struct Phone<'a> {
 
 pub(crate) fn paired_vault(stack: &Stack) -> Arc<MemoryVault> {
     let vault = Arc::new(MemoryVault::default());
+    pair_in(&vault, stack);
+    vault
+}
+
+/// Pairs with the stack's hub as the vault's key, and keeps the hub beside any kept already, shown.
+pub(crate) fn pair_in(vault: &MemoryVault, stack: &Stack) {
     let link = PairingLink::parse(&stack.pairing_link()).unwrap();
-    vault
-        .save(&client_dial::pair(&link, &vault.key().unwrap(), client_endpoint::Route::Any, "phone").unwrap())
-        .unwrap();
-    vault
+    vault.keep(client_dial::pair(&link, &vault.key().unwrap(), client_endpoint::Route::Any, "phone").unwrap());
+}
+
+/// A hub the phone paired with that it never reaches, as one whose computer is asleep.
+pub(crate) fn asleep() -> PairedHub {
+    PairedHub {
+        hub_name: "Attic".to_string(),
+        hub_key: "ab".repeat(32).into(),
+        relay: None,
+        direct: vec!["127.0.0.1:1".parse().unwrap()],
+    }
 }
 
 impl<'a> Phone<'a> {
@@ -81,6 +95,14 @@ impl<'a> Phone<'a> {
 
     pub(crate) fn is_connected(&self) -> bool {
         self.cx.read_entity(&self.app, MobileApp::is_connected)
+    }
+
+    pub(crate) fn hub_shown(&self) -> Option<protocol::model::HubKey> {
+        self.cx.read_entity(&self.app, |app, _| app.hub_shown())
+    }
+
+    pub(crate) fn is_connected_to(&self, hub: &protocol::model::HubKey) -> bool {
+        self.cx.read_entity(&self.app, |app, cx| app.is_connected_to(hub, cx))
     }
 
     pub(crate) fn has(&mut self, id: impl Into<ElementId>) -> bool {

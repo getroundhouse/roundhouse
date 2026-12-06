@@ -22,7 +22,7 @@ impl MobileApp {
         let detail = |text: String| div().typeset(Type::Detail).text_color(muted).child(text);
         let forget = look::button("forget", ButtonKind::Removes, chrome::TAPPED, "Forget this hub")
             .full_width()
-            .on_click(cx.listener(|app, _, _, cx| app.forget(cx)));
+            .on_click(cx.listener(|app, _, window, cx| app.forget(window, cx)));
         let header = chrome::header(hub.hub_name.clone().into(), None, Some(&back), Vec::new(), window, cx);
         let error = self.error.clone().map(chrome::error);
         let body = v_flex()

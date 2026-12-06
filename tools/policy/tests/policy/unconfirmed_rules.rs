@@ -19,7 +19,7 @@ const MARKED: &[(&str, usize)] = &[
     ("hubs.md", 8),
     ("look.md", 14),
     ("menus.md", 20),
-    ("mobile.md", 36),
+    ("mobile.md", 33),
     ("proposals.md", 27),
     ("settings.md", 138),
     ("sidebar.md", 51),
