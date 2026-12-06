@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use super::inline_line::InputLine;
 mod char_widths;
 mod measurements;
@@ -2479,6 +2480,7 @@ mod tests {
             gutter_decorations_width: px(0.),
             ghost_lines: None,
             spacer_rows: Vec::new(),
+            keyed_spacers: Vec::new(),
             gutter_side: crate::Side::Left,
             gutter_order: crate::input::GutterColumn::DEFAULT_ORDER,
             text_origin_x: px(0.),
@@ -2823,6 +2825,7 @@ mod tests {
             gutter_decorations_width: px(0.),
             ghost_lines: None,
             spacer_rows: Vec::new(),
+            keyed_spacers: Vec::new(),
             gutter_side: crate::Side::Left,
             gutter_order: crate::input::GutterColumn::DEFAULT_ORDER,
             text_origin_x: px(0.),

@@ -573,22 +573,23 @@ fn clamp_vertical_scroll_offset(
     ) as f32)
 }
 
-/// Where the spacer rows that have a background are painted: their top
-/// relative to the content origin, their height and their color. Rows from
-/// `ghost_end` on are below the ghost lines and move down by their height.
-fn place_spacer_backgrounds(
+/// Where spacer rows are painted: their top relative to the content origin,
+/// their height and what they were placed with, such as their color. Rows
+/// from `ghost_end` on are below the ghost lines and move down by their
+/// height.
+fn place_spacer_rows<T>(
     layout: &LastLayout,
-    rows: Vec<(Range<usize>, Hsla)>,
+    rows: Vec<(Range<usize>, T)>,
     ghost_end: Option<usize>,
-) -> Vec<(Pixels, Pixels, Hsla)> {
+) -> Vec<(Pixels, Pixels, T)> {
     let ghost_height = layout.ghost_lines.map_or(px(0.), |(_, height)| height);
     rows.into_iter()
-        .map(|(rows, color)| {
+        .map(|(rows, placed)| {
             let mut top = layout.display_row_y(rows.start);
             if ghost_end.is_some_and(|end| rows.start >= end) {
                 top += ghost_height;
             }
-            (top, layout.line_height * rows.len(), color)
+            (top, layout.line_height * rows.len(), placed)
         })
         .collect()
 }
@@ -1739,7 +1740,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             return vec![];
         }
         let ranges = state.search_session.matcher.matched_ranges();
-        let current_match_ix = state.search_session.matcher.current_match_index();
+        let current = state.search_session.matcher.current();
 
         // Matches are sorted and do not overlap, so only the ones that reach
         // into the visible range need a layout.
@@ -1753,7 +1754,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             .take_while(|(_, range)| range.start < visible_range.end)
         {
             if let Some(path) = Self::layout_match_range(range.clone(), last_layout, bounds) {
-                paths.push((path, current_match_ix == index));
+                paths.push((path, current == Some(index)));
             }
         }
 
@@ -2501,8 +2502,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         let spacers = provider
             .map(|provider| provider.spacers(lines, cx))
             .unwrap_or_default();
-        self.state.update(cx, |state, _| {
-            state.display_map.set_spacers(spacers);
+        self.state.update(cx, |state, cx| {
+            state.put_spacers(spacers, cx);
             state.spacers_asked = Some(version);
         });
     }
@@ -3918,14 +3919,19 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         };
         // The display rows of the spacers that have a background; placed once
         // the layout knows where its rows are.
-        let spacer_background_rows: Vec<(Range<usize>, Hsla)> =
-            match (visible_buffer_lines.first(), visible_buffer_lines.last()) {
-                (Some(&first), Some(&last)) => state
+        let (spacer_background_rows, keyed_spacer_rows): (
+            Vec<(Range<usize>, Hsla)>,
+            Vec<(Range<usize>, u64)>,
+        ) = match (visible_buffer_lines.first(), visible_buffer_lines.last()) {
+            (Some(&first), Some(&last)) => (
+                state
                     .display_map
                     .spacer_backgrounds(first..last + 1)
                     .collect(),
-                _ => Vec::new(),
-            };
+                state.display_map.keyed_spacers(first..last + 1).collect(),
+            ),
+            _ => (Vec::new(), Vec::new()),
+        };
         let visible_start_offset = state.text.line_start_offset(visible_range.start);
         let visible_end_offset = state
             .text
@@ -3978,6 +3984,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             gutter_decorations_width: Self::gutter_decorations_width(state),
             ghost_lines: None,
             spacer_rows,
+            keyed_spacers: Vec::new(),
             gutter_side,
             gutter_order: state.gutter_order,
             text_origin_x,
@@ -4138,6 +4145,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             state
                 .longest_line_width
                 .set(Some((key, longest_line_width)));
+            state.text_width.set(longest_line_width);
+            longest_line_width = longest_line_width.max(state.least_text_width);
         }
         if state.tokens_visible() {
             longest_line_width = if let Some(width) = wrap_width {
@@ -4280,8 +4289,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                 .buffer_line_to_display_row_range(row)?;
             Some(rows.end)
         });
-        let spacer_backgrounds =
-            place_spacer_backgrounds(&last_layout, spacer_background_rows, ghost_end);
+        let spacer_backgrounds = place_spacer_rows(&last_layout, spacer_background_rows, ghost_end);
+        last_layout.keyed_spacers = place_spacer_rows(&last_layout, keyed_spacer_rows, ghost_end);
         // Completion/code-action menus position at the active caret.
         last_layout.cursor_bounds = cursor_infos
             .iter()
@@ -6845,6 +6854,34 @@ mod tests {
         assert!(revealed(&mut cx));
     }
 
+    /// Two editors side by side scroll over the width of the wider one when
+    /// each is given the other's text width as its least.
+    #[gpui::test]
+    fn an_editor_scrolls_sideways_over_its_least_text_width(cx: &mut TestAppContext) {
+        let (editor, window) = decoration_editor(cx, "short\nlines", false);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        let scroll_to = |x: f32, cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                editor.update(cx, |state, cx| {
+                    state.set_scroll_offset(point(px(x), px(0.)), cx)
+                });
+                window.draw(cx).clear(cx);
+            });
+            editor.read_with(cx, |state, _| state.scroll_offset().x)
+        };
+        assert_eq!(scroll_to(-300., &mut cx), px(0.), "short lines fit");
+        let own = editor.read_with(&cx, |state, _| state.text_width());
+        assert!(own > px(0.) && own < px(100.), "{own:?}");
+
+        editor.update(&mut cx, |state, _| state.set_least_text_width(px(1000.)));
+        assert_eq!(
+            scroll_to(-300., &mut cx),
+            px(-300.),
+            "as if a line were 1000px"
+        );
+        assert_eq!(editor.read_with(&cx, |state, _| state.text_width()), own);
+    }
+
     struct TextareaHarness(Entity<crate::input::TextareaState>);
 
     #[gpui::test]
@@ -8153,10 +8190,129 @@ mod tests {
                     .display_map
                     .spacer_backgrounds(0..state.display_map.buffer_line_count())
                     .collect();
-                let placed = place_spacer_backgrounds(layout, rows, None);
+                let placed = place_spacer_rows(layout, rows, None);
                 let top = state.row_bounds(1).unwrap().bottom() - state.last_bounds.unwrap().top();
                 assert_eq!(placed, [(top, layout.line_height * 2, color)], "{scroll:?}");
             }
+        });
+    }
+
+    #[gpui::test]
+    fn a_keyed_spacer_is_found_where_it_is_painted_while_any_of_it_shows(cx: &mut TestAppContext) {
+        use crate::input::Spacer;
+        let (editor, window, _) = spaced_editor(
+            cx,
+            false,
+            vec![
+                Spacer::below(1, 10).with_key(7),
+                Spacer::below(2, 1),
+                Spacer::below(25, 2).with_key(9),
+            ],
+        );
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.update(|window, cx| {
+            // At the top, and scrolled to four rows down, inside the keyed
+            // spacer, whose line is then above the view.
+            for rows in [0., 4.] {
+                let line_height = editor.read(cx).line_height().unwrap();
+                editor.update(cx, |state, cx| {
+                    state.set_scroll_offset(point(px(0.), -line_height * rows), cx)
+                });
+                window.draw(cx).clear(cx);
+                let state = editor.read(cx);
+                let line = state.row_bounds(1).unwrap();
+                let expected = Bounds::new(
+                    point(line.left(), line.bottom()),
+                    size(line.size.width, line_height * 10),
+                );
+                assert_eq!(state.spacers_in_view(), [(7, expected)], "{rows} rows down");
+            }
+        });
+    }
+
+    #[gpui::test]
+    fn spacers_added_above_the_view_leave_its_top_line_where_it_is(cx: &mut TestAppContext) {
+        use crate::input::Spacer;
+        let (editor, window, held) = spaced_editor(cx, false, vec![Spacer::below(1, 2)]);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.update(|window, cx| {
+            let line_height = editor.read(cx).line_height().unwrap();
+            editor.update(cx, |state, cx| {
+                state.set_keeps_its_view_as_spacers_change(true);
+                state.set_scroll_offset(point(px(0.), -line_height * 10.), cx)
+            });
+            window.draw(cx).clear(cx);
+            let top = |state: &EditorState| {
+                let line = state.last_layout.as_ref().unwrap().visible_buffer_lines[1];
+                (line, state.row_bounds(line).unwrap().top())
+            };
+            let before = top(editor.read(cx));
+
+            // More rows above it, then lines put in above it with the rows
+            // taken away, before it's laid out again.
+            *held.spacers.borrow_mut() = vec![Spacer::below(1, 5), Spacer::above(3, 1)];
+            editor.update(cx, |state, cx| state.refresh_spacers(cx));
+            window.draw(cx).clear(cx);
+            assert_eq!(top(editor.read(cx)), before, "rows added above it");
+            *held.spacers.borrow_mut() = Vec::new();
+            editor.update(cx, |state, cx| {
+                state.apply_edits(&[(0..0, "new\nnew\n".into())], window, cx);
+                state.refresh_spacers(cx);
+            });
+            window.draw(cx).clear(cx);
+            assert_eq!(
+                top(editor.read(cx)),
+                (before.0 + 2, before.1),
+                "lines put in and rows taken away"
+            );
+        });
+    }
+
+    /// Unless it's told to keep its view, an editor whose spacers are set
+    /// again stays where it's scrolled to, for an app that scrolls it itself.
+    #[gpui::test]
+    fn spacers_set_again_leave_where_it_is_scrolled_to_unless_it_keeps_its_view(
+        cx: &mut TestAppContext,
+    ) {
+        use crate::input::Spacer;
+        let (editor, window, held) = spaced_editor(cx, false, vec![Spacer::below(1, 2)]);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.update(|window, cx| {
+            let line_height = editor.read(cx).line_height().unwrap();
+            editor.update(cx, |state, cx| {
+                state.set_scroll_offset(point(px(0.), -line_height * 10.), cx)
+            });
+            window.draw(cx).clear(cx);
+            *held.spacers.borrow_mut() = vec![Spacer::below(1, 5)];
+            editor.update(cx, |state, cx| state.refresh_spacers(cx));
+            window.draw(cx).clear(cx);
+            assert_eq!(editor.read(cx).scroll_offset().y, -line_height * 10.);
+        });
+    }
+
+    /// A view whose top is among the spacers above a line, such as a band
+    /// a host draws there, keeps them at its top as lines are put in at that
+    /// line's start, which come below them.
+    #[gpui::test]
+    fn spacers_at_the_top_of_the_view_stay_there_as_lines_are_put_in_below_them(
+        cx: &mut TestAppContext,
+    ) {
+        use crate::input::Spacer;
+        let (editor, window, _) = spaced_editor(cx, false, vec![Spacer::above(0, 2)]);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            editor.update(cx, |state, cx| {
+                state.apply_edits(&[(0..0, "new\nnew\n".into())], window, cx);
+            });
+            window.draw(cx).clear(cx);
+            let state = editor.read(cx);
+            assert_eq!(
+                state.scroll_offset().y,
+                px(0.),
+                "the spacers still at the top"
+            );
+            assert_eq!(state.text().slice_line(0).to_string(), "new");
         });
     }
 
@@ -10122,6 +10278,7 @@ mod tests {
                     gutter_decorations_width: px(0.),
                     ghost_lines: None,
                     spacer_rows: Vec::new(),
+                    keyed_spacers: Vec::new(),
                     gutter_side: crate::Side::Left,
                     gutter_order: crate::input::GutterColumn::DEFAULT_ORDER,
                     text_origin_x: px(60.),

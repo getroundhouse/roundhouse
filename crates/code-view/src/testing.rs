@@ -20,6 +20,15 @@ pub(crate) fn numbered(count: usize) -> String {
     })
 }
 
+/// Each line of `text`, as wider than the window as a long line of code.
+pub(crate) fn widened(text: &str) -> String {
+    let more = "x".repeat(400);
+    text.lines().fold(String::new(), |mut text, line| {
+        _ = writeln!(text, "{line} {more}");
+        text
+    })
+}
+
 /// A viewer showing `text` uncoloured, drawn, with the keyboard on its lines.
 pub(crate) fn showing<'a>(cx: &'a mut TestAppContext, text: &str) -> (Entity<CodeView>, &'a mut VisualTestContext) {
     showing_lines(cx, Lines::new(text.to_string(), Colours::Plain))
@@ -47,12 +56,12 @@ pub(crate) fn showing_nothing(cx: &mut TestAppContext) -> (Entity<CodeView>, &mu
 /// Whether any of the first `len` bytes it shows are in a colour, as its highlighter gives them to the editor.
 pub(crate) fn in_colour(view: &Entity<CodeView>, cx: &VisualTestContext, len: usize) -> bool {
     cx.read_entity(view, |view, _| {
-        view.coloured.borrow().styles(&(0..len)).iter().any(|(_, style)| style.color.is_some())
+        view.sides[0].coloured.borrow().styles(&(0..len)).iter().any(|(_, style)| style.color.is_some())
     })
 }
 
 pub(crate) fn editor(view: &Entity<CodeView>, cx: &VisualTestContext) -> Entity<EditorState> {
-    cx.read_entity(view, |view, _| view.editor.clone())
+    cx.read_entity(view, |view, _| view.sides[0].editor.clone())
 }
 
 /// The editor's line the caret is on.

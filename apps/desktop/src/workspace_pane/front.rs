@@ -1,6 +1,7 @@
 use gpui_kit::base::TextSelection;
-use gpui_kit::component::input::Copy;
 use gpui_kit::{Context, Window};
+
+use crate::file_diff::FileDiff;
 
 use super::{Next, Opened, PaneEvent, Showing, WorkspacePane};
 
@@ -73,7 +74,7 @@ impl WorkspacePane {
             Showing::File => {
                 match self.diff.as_ref().filter(|_| matches!(self.file_tab_opened(), Some(Opened::Diff { .. }) | None))
                 {
-                    Some(diff) => diff.file.update(cx, |file, cx| file.copy(&Copy, window, cx)),
+                    Some(diff) => diff.file.update(cx, FileDiff::copy_selection),
                     None => cx.propagate(),
                 }
             }

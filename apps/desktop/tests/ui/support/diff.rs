@@ -7,7 +7,8 @@ use desktop::file_diff::{FileDiff, LineAt};
 use desktop::review::{Review, ReviewEvent};
 use desktop::sidebar_tabs::SidebarTab;
 use desktop::workspace_pane::WorkspacePane;
-use gpui_kit::{App, AppContext as _, Entity, SharedString};
+use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
+use gpui_kit::{App, AppContext as _, Bounds, ElementId, Entity, Pixels, SharedString, Window};
 use protocol::model::DiffSide;
 
 use super::Ui;
@@ -92,6 +93,18 @@ impl Ui<'_> {
             })
             .unwrap();
         self.frame();
+    }
+
+    /// Where the button that adds a comment to `line` is in `column`, the old side or the new, side by side, or
+    /// where the only one is. Both sides' buttons on a line both sides have add one to the new side's, so they have
+    /// its id.
+    pub(crate) fn add_button(&mut self, column: usize, side: &str, line: u32) -> Bounds<Pixels> {
+        self.frame();
+        let id = ElementId::Name(format!("add-comment-{side}-{line}").into());
+        let all = |window: &mut Window| window.find_all(id).iter().map(ElementSnapshot::bounds).collect();
+        let mut found: Vec<Bounds<Pixels>> = self.cx.update_window(self.handle, |_, window, _| all(window)).unwrap();
+        found.sort_by_key(Bounds::left);
+        found[column.min(found.len() - 1)]
     }
 
     pub(crate) fn comments(&self, diff: &Diff) -> Vec<protocol::model::DiffComment> {

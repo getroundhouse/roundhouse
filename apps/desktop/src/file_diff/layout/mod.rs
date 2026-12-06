@@ -12,4 +12,4 @@ use protocol::model::{CommentId, DiffSide};
 mod tests;
 
 mod shape;
-pub(super) use shape::{Fold, Note, Old, Row, STEP, Shape, rows, same_row};
+pub(super) use shape::{Band, Fold, Note, Old, Row, STEP, Shape, rows};

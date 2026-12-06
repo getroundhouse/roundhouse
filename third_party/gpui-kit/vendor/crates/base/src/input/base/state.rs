@@ -449,6 +449,10 @@ struct ViewportTop {
     rows_above: usize,
     into_row: f64,
     line_height: f64,
+    /// Which side of text put in at `offset` the top goes: after it, as the
+    /// line it's on does, or before it, while the top is among the spacers
+    /// above that line, which stay with the text above.
+    bias: Bias,
 }
 
 /// Where `offset` is after `made`, edits in ascending order, each with the
@@ -494,6 +498,9 @@ pub struct InputBaseState<M: InputModeKind> {
     /// The display rows version the spacer provider was last asked at, `None`
     /// when it must be asked again.
     pub(super) spacers_asked: Option<usize>,
+    /// Whether spacers set again keep the line at the top of the view where
+    /// it is. Off unless the app turns it on.
+    keeps_its_view_as_spacers_change: bool,
     pub(super) undo_manager: UndoManager,
     pub(super) inline_tokens: Option<Box<super::inline_tokens::InlineTokenStore>>,
     pub(super) pending_token: Option<super::InlineToken>,
@@ -610,6 +617,11 @@ pub struct InputBaseState<M: InputModeKind> {
     pub(super) gutter_order: [GutterColumn; 4],
     /// The widest measured unwrapped line width and what it was measured for.
     pub(super) longest_line_width: Cell<Option<(LongestLineKey, Pixels)>>,
+    /// How wide its longest unwrapped line was at the last layout, without
+    /// [`Self::least_text_width`].
+    pub(super) text_width: Cell<Pixels>,
+    /// How wide the text scrolls sideways as if its longest line were, at least.
+    pub(super) least_text_width: Pixels,
     pub(super) editor_paddings: Edges<Pixels>,
     /// The style this state paints with: what was projected onto it, with
     /// every colour left unset resolved from the palette that is current. It
@@ -1041,8 +1053,13 @@ impl<M: InputModeKind> InputBaseState<M> {
                     }
                 }
             }),
-            // Observe the blink cursor to repaint the view when it changes.
-            cx.observe(&blink_cursor, |_, _, cx| cx.notify()),
+            // Observe the blink cursor to repaint the view when it changes,
+            // unless it's read-only, which draws no caret.
+            cx.observe(&blink_cursor, |input, _, cx| {
+                if !input.readonly {
+                    cx.notify();
+                }
+            }),
             // Blink the cursor when the window is active, pause when it's not.
             cx.observe_window_activation(window, |input, window, cx| {
                 if !window.is_window_active() {
@@ -1071,6 +1088,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             text: "".into(),
             display_map: DisplayMap::new(text_style.font(), window.rem_size(), None),
             spacers_asked: None,
+            keeps_its_view_as_spacers_change: false,
             search_session: super::SearchSession::default(),
             search_activation_revision: 0,
             searchable: false,
@@ -1141,6 +1159,8 @@ impl<M: InputModeKind> InputBaseState<M> {
             gutter_side: Side::Left,
             gutter_order: GutterColumn::DEFAULT_ORDER,
             longest_line_width: Cell::new(None),
+            text_width: Cell::new(px(0.)),
+            least_text_width: px(0.),
             editor_paddings: Edges::default(),
             deferred_scroll_offset: None,
             placeholder: SharedString::default(),
@@ -3831,6 +3851,19 @@ impl<M: InputModeKind> InputBaseState<M> {
         offset
     }
 
+    /// How wide its longest unwrapped line was at the last layout, whatever
+    /// [`Self::set_least_text_width`] set.
+    pub fn text_width(&self) -> Pixels {
+        self.text_width.get()
+    }
+
+    /// Scrolls sideways as if its longest unwrapped line were at least
+    /// `width` wide, from the next layout, so two editors side by side can
+    /// scroll over the width of the wider one.
+    pub fn set_least_text_width(&mut self, width: Pixels) {
+        self.least_text_width = width;
+    }
+
     /// Set scroll offset of the editor viewport.
     ///
     /// The offset will be clamped to the valid range, and applied after the next layout.
@@ -4331,10 +4364,14 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.clamp_offset_to_visible_forward(offset)
     }
 
-    /// Returns the true to let InputElement to render cursor, when Input is focused and current BlinkCursor is visible.
-    pub(crate) fn show_cursor(&self, window: &Window, cx: &App) -> bool {
+    /// Whether the caret is drawn: while the input is focused, can be typed
+    /// in and the blinking caret is in its visible phase. A read-only input
+    /// draws none, since a caret says that what's typed goes there, though
+    /// the keys still move it and select from it.
+    pub fn show_cursor(&self, window: &Window, cx: &App) -> bool {
         (self.focus_handle.is_focused(window) || M::is_context_menu_open(self, cx))
             && !self.disabled
+            && !self.readonly
             && self.blink_cursor.read(cx).visible()
             && window.is_window_active()
     }
@@ -4759,17 +4796,27 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     /// The buffer line at the top of the viewport, how many display rows of
     /// it are above the viewport, and how far into the next row the viewport
-    /// starts. `None` before the first layout.
+    /// starts, as the next layout will show it. `None` before the first
+    /// layout.
     fn viewport_top(&self) -> Option<ViewportTop> {
         let line_height = f64::from(f32::from(self.last_layout.as_ref()?.line_height));
-        let scrolled = -self.effective_scroll_y_f64();
+        // Where it's to be scrolled to, if that's waiting for the next layout.
+        let scrolled = -self
+            .deferred_scroll_y_f64
+            .unwrap_or_else(|| self.effective_scroll_y_f64());
         let row = (scrolled / line_height).floor().max(0.0) as usize;
         let line = self.display_map.display_row_to_buffer_line(row);
+        let among_spacers_above = row < self.display_map.buffer_line_to_display_row(line);
         Some(ViewportTop {
             offset: self.text.line_start_offset(line),
             rows_above: row.saturating_sub(self.first_display_row(line)),
             into_row: scrolled - row as f64 * line_height,
             line_height,
+            bias: if among_spacers_above {
+                Bias::Left
+            } else {
+                Bias::Right
+            },
         })
     }
 
@@ -4781,10 +4828,37 @@ impl<M: InputModeKind> InputBaseState<M> {
         made: &[(Range<usize>, usize)],
         cx: &mut Context<Self>,
     ) {
-        let offset = offset_after_edits(top.offset, made, Bias::Right);
+        let offset = offset_after_edits(top.offset, made, top.bias);
         let line = self.text.offset_to_point(offset).row;
         let row = self.first_display_row(line) + top.rows_above;
         self.set_scroll_y_f64(-(row as f64 * top.line_height + top.into_row), cx);
+    }
+
+    /// Whether spacers set again, as the provider gives others, keep the line
+    /// at the top of the view where it is, so rows added or taken away above
+    /// it don't move what's in view. Without it, the view stays where it's
+    /// scrolled to, as for an app that scrolls it itself.
+    pub fn set_keeps_its_view_as_spacers_change(&mut self, keeps: bool) {
+        self.keeps_its_view_as_spacers_change = keeps;
+    }
+
+    /// Replace the spacers, keeping the line at the top of the viewport there
+    /// if [`Self::set_keeps_its_view_as_spacers_change`] says to.
+    pub(super) fn put_spacers(
+        &mut self,
+        spacers: Vec<crate::input::Spacer>,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.keeps_its_view_as_spacers_change {
+            self.display_map.set_spacers(spacers);
+            return;
+        }
+        let top = self.viewport_top();
+        if self.display_map.set_spacers(spacers)
+            && let Some(top) = top
+        {
+            self.keep_viewport_top(top, &[], cx);
+        }
     }
 
     /// The first display row of a buffer line, its spacers above it included.
@@ -4902,8 +4976,18 @@ impl<M: InputModeKind> InputBaseState<M> {
             if *range == (0..old_text.len()) {
                 self.adopt_gutter_wrap_width(&old_text, window);
             }
-            self.display_map
-                .on_text_changed(&self.text, range, &Rope::from(*new_text), cx);
+            // Several edits project the folds and spacers once, after the last.
+            if group {
+                self.display_map.on_text_changed_in_batch(
+                    &self.text,
+                    range,
+                    &Rope::from(*new_text),
+                    cx,
+                );
+            } else {
+                self.display_map
+                    .on_text_changed(&self.text, range, &Rope::from(*new_text), cx);
+            }
 
             let edit = super::mode::replacement_input_edit(&old_text, &self.text, range, new_text);
             if self.emit_events || self.replaying_history {
@@ -4933,6 +5017,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         }
 
         if group {
+            self.display_map.after_text_changes();
             self.mode
                 .update_highlighter_batch::<M>(&highlighter_edits, window, cx);
 
@@ -8176,6 +8261,46 @@ mod tests {
         assert_eq!(seen.get(), Some((11, Some(2))));
     }
 
+    /// A read-only input draws no caret while it's focused, and isn't drawn
+    /// again as the caret blinks, and one that can be typed in does both.
+    #[gpui::test]
+    fn test_readonly_draws_no_caret(cx: &mut TestAppContext) {
+        let input_view = InputView::new(cx);
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        let input = input_view.input;
+        let redrawn = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let count = redrawn.clone();
+        let _observer =
+            cx.update(|_, cx| cx.observe(&input, move |_, _| count.set(count.get() + 1)));
+        let redrawn_as_it_blinks = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            redrawn.set(0);
+            cx.executor()
+                .advance_clock(std::time::Duration::from_secs(2));
+            cx.run_until_parked();
+            redrawn.get()
+        };
+
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            input.update(cx, |state, cx| {
+                state.set_value("hello", window, cx);
+                state.focus(window, cx);
+            });
+            window.draw(cx).clear(cx);
+            assert!(input.read(cx).show_cursor(window, cx), "editable");
+        });
+        assert!(redrawn_as_it_blinks(&mut cx) > 0, "editable");
+
+        cx.update(|window, cx| {
+            input.update(cx, |state, cx| state.set_readonly(true, cx));
+            window.draw(cx).clear(cx);
+            assert!(!input.read(cx).show_cursor(window, cx), "read-only");
+        });
+        assert_eq!(redrawn_as_it_blinks(&mut cx), 0, "read-only");
+    }
+
     #[gpui::test]
     fn test_readonly_rejects_user_edits_only(cx: &mut TestAppContext) {
         let input_view = InputView::new(cx);
@@ -8581,6 +8706,64 @@ mod tests {
         });
         input.read_with(&cx, |state, _| {
             assert!(!state.search_session().is_active());
+        });
+    }
+
+    /// A custom search UI over several inputs chooses which match is current
+    /// in this one, or shows none as current here, and stepping shows one
+    /// again.
+    #[gpui::test]
+    fn test_choose_search_match_makes_a_match_current_or_none(cx: &mut TestAppContext) {
+        let input_view = InputView::build_editor(cx, |state| state.searchable(false));
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        let input = input_view.input;
+        let text = (0..160)
+            .map(|row| format!("line {row}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let line_120 = text.find("line 120").unwrap();
+        cx.update(|window, cx| {
+            input.update(cx, |state, cx| state.set_value(text, window, cx));
+        });
+        cx.run_until_parked();
+        let in_view = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            input.read_with(cx, |state, _| {
+                state.visible_row_range().unwrap().contains(&120)
+            })
+        };
+        let at = input.update(&mut cx, |state, cx| {
+            state.set_search_query("line 1", true, cx);
+            let at = state
+                .search_session()
+                .matcher
+                .matched_ranges()
+                .iter()
+                .position(|range| range.start == line_120)
+                .unwrap();
+            assert_eq!(
+                state.choose_search_match(Some(at), cx),
+                Some(line_120..line_120 + 6)
+            );
+            assert_eq!(state.search_session().matcher.current(), Some(at));
+            at
+        });
+        assert!(!in_view(&mut cx), "choosing it left the view where it was");
+        input.update(&mut cx, |state, cx| state.reveal_search_match(cx));
+        assert!(in_view(&mut cx), "revealing it scrolled to it");
+
+        input.update(&mut cx, |state, cx| {
+            assert_eq!(state.choose_search_match(None, cx), None);
+            assert_eq!(state.search_session().matcher.current(), None);
+            assert!(state.next_search_match(cx).is_some());
+            assert_eq!(state.search_session().matcher.current(), Some(at + 1));
+
+            state.choose_search_match(None, cx);
+            state.set_search_query("line 2", true, cx);
+            assert!(
+                state.search_session().matcher.current().is_some(),
+                "another query shows its current match"
+            );
         });
     }
 
@@ -10067,6 +10250,28 @@ mod tests {
                     assert_eq!(s.value(), "a\nnew\nb\nbelow\nc\n");
                     assert_eq!(s.selected_range(), kept);
                 }
+            });
+        });
+    }
+
+    /// Several edits at once leave the editor's rows up to date, though
+    /// they're counted again only after the last.
+    #[gpui::test]
+    fn test_apply_edits_counts_the_rows_once_for_several(cx: &mut TestAppContext) {
+        let input_view = InputView::build_editor(cx, |state| state.default_value("a\nb\nc"));
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        let input = input_view.input;
+
+        cx.update(|window, cx| {
+            input.update(cx, |s, cx| {
+                s.apply_edits(
+                    &[(5..5, "\nd\ne".to_string()), (1..1, "\nx".to_string())],
+                    window,
+                    cx,
+                );
+
+                assert_eq!(s.value(), "a\nx\nb\nc\nd\ne");
+                assert_eq!(s.display_map.display_row_count(), 6);
             });
         });
     }

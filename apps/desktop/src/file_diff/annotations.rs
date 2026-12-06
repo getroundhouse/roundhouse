@@ -4,7 +4,10 @@
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{AnyElement, App, Div, ElementId, Entity, IntoElement, ParentElement, Styled, WeakEntity, div, px};
+use gpui_kit::{
+    AnyElement, App, Div, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement, Styled,
+    TestSupportExt as _, WeakEntity, div, px,
+};
 use look::{Shaped as _, Typeset as _};
 use protocol::model::DiffComment;
 
@@ -14,10 +17,12 @@ use super::FileDiff;
 const WIDTH: f32 = 720.;
 
 /// Less space goes below than above, as the buttons there carry their own space, and the eye measures from their
-/// labels.
-fn band(column: Div, cx: &App) -> AnyElement {
+/// labels. Named, so a test can find how tall it is.
+fn band(id: impl Into<ElementId>, column: Div, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     div()
+        .id(id)
+        .test_support()
         .w_full()
         .px(look::Space::XLarge)
         .pt(look::Space::XLarge)
@@ -40,7 +45,10 @@ pub(super) fn draft_card(
     let colors = look::colors(cx);
     let empty = input.read(cx).text().to_string().trim().is_empty();
     let (cancel, save) = (view.clone(), view);
+    // Named, as the lines it's among are an editor too.
     let field = div()
+        .id("comment-draft")
+        .test_support()
         .w_full()
         .p(look::Space::XSmall)
         .corners(look::Corner::Control)
@@ -78,7 +86,7 @@ pub(super) fn draft_card(
         Some(controls) => controls.into_any_element(),
         None => actions.into_any_element(),
     };
-    band(dictation_ui::Field::keys(v_flex().child(field).child(actions), dictation), cx)
+    band("comment-draft-band", dictation_ui::Field::keys(v_flex().child(field).child(actions), dictation), cx)
 }
 
 pub(super) fn comment_card(comment: DiffComment, view: WeakEntity<FileDiff>, cx: &App) -> AnyElement {
@@ -112,5 +120,5 @@ pub(super) fn comment_card(comment: DiffComment, view: WeakEntity<FileDiff>, cx:
                     let _ = add.update(cx, |t, cx| t.add_to_chat(&to_add, cx));
                 }),
         );
-    band(v_flex().child(div().px(look::Space::XSmall).child(comment.text)).child(actions), cx)
+    band(named("comment-band"), v_flex().child(div().px(look::Space::XSmall).child(comment.text)).child(actions), cx)
 }

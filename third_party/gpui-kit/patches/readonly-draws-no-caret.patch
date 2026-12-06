@@ -1,0 +1,84 @@
+diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
+index 321244f..cd085ce 100644
+--- a/crates/base/src/input/base/state.rs
++++ b/crates/base/src/input/base/state.rs
+@@ -1052,8 +1052,13 @@ impl<M: InputModeKind> InputBaseState<M> {
+                     }
+                 }
+             }),
+-            // Observe the blink cursor to repaint the view when it changes.
+-            cx.observe(&blink_cursor, |_, _, cx| cx.notify()),
++            // Observe the blink cursor to repaint the view when it changes,
++            // unless it's read-only, which draws no caret.
++            cx.observe(&blink_cursor, |input, _, cx| {
++                if !input.readonly {
++                    cx.notify();
++                }
++            }),
+             // Blink the cursor when the window is active, pause when it's not.
+             cx.observe_window_activation(window, |input, window, cx| {
+                 if !window.is_window_active() {
+@@ -4358,10 +4363,14 @@ impl<M: InputModeKind> InputBaseState<M> {
+         self.clamp_offset_to_visible_forward(offset)
+     }
+ 
+-    /// Returns the true to let InputElement to render cursor, when Input is focused and current BlinkCursor is visible.
+-    pub(crate) fn show_cursor(&self, window: &Window, cx: &App) -> bool {
++    /// Whether the caret is drawn: while the input is focused, can be typed
++    /// in and the blinking caret is in its visible phase. A read-only input
++    /// draws none, since a caret says that what's typed goes there, though
++    /// the keys still move it and select from it.
++    pub fn show_cursor(&self, window: &Window, cx: &App) -> bool {
+         (self.focus_handle.is_focused(window) || M::is_context_menu_open(self, cx))
+             && !self.disabled
++            && !self.readonly
+             && self.blink_cursor.read(cx).visible()
+             && window.is_window_active()
+     }
+@@ -8251,6 +8260,46 @@ mod tests {
+         assert_eq!(seen.get(), Some((11, Some(2))));
+     }
+ 
++    /// A read-only input draws no caret while it's focused, and isn't drawn
++    /// again as the caret blinks, and one that can be typed in does both.
++    #[gpui::test]
++    fn test_readonly_draws_no_caret(cx: &mut TestAppContext) {
++        let input_view = InputView::new(cx);
++        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
++        let input = input_view.input;
++        let redrawn = std::rc::Rc::new(std::cell::Cell::new(0usize));
++        let count = redrawn.clone();
++        let _observer =
++            cx.update(|_, cx| cx.observe(&input, move |_, _| count.set(count.get() + 1)));
++        let redrawn_as_it_blinks = |cx: &mut VisualTestContext| {
++            cx.run_until_parked();
++            redrawn.set(0);
++            cx.executor()
++                .advance_clock(std::time::Duration::from_secs(2));
++            cx.run_until_parked();
++            redrawn.get()
++        };
++
++        cx.update(|window, _| window.activate_window());
++        cx.run_until_parked();
++        cx.update(|window, cx| {
++            input.update(cx, |state, cx| {
++                state.set_value("hello", window, cx);
++                state.focus(window, cx);
++            });
++            window.draw(cx).clear(cx);
++            assert!(input.read(cx).show_cursor(window, cx), "editable");
++        });
++        assert!(redrawn_as_it_blinks(&mut cx) > 0, "editable");
++
++        cx.update(|window, cx| {
++            input.update(cx, |state, cx| state.set_readonly(true, cx));
++            window.draw(cx).clear(cx);
++            assert!(!input.read(cx).show_cursor(window, cx), "read-only");
++        });
++        assert_eq!(redrawn_as_it_blinks(&mut cx), 0, "read-only");
++    }
++
+     #[gpui::test]
+     fn test_readonly_rejects_user_edits_only(cx: &mut TestAppContext) {
+         let input_view = InputView::new(cx);

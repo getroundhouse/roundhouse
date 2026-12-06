@@ -1,0 +1,235 @@
+diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
+index 9b254d2..b84827a 100644
+--- a/crates/base/src/input/base/element.rs
++++ b/crates/base/src/input/base/element.rs
+@@ -2501,8 +2501,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
+         let spacers = provider
+             .map(|provider| provider.spacers(lines, cx))
+             .unwrap_or_default();
+-        self.state.update(cx, |state, _| {
+-            state.display_map.set_spacers(spacers);
++        self.state.update(cx, |state, cx| {
++            state.put_spacers(spacers, cx);
+             state.spacers_asked = Some(version);
+         });
+     }
+@@ -8199,6 +8199,92 @@ mod tests {
+         });
+     }
+ 
++    #[gpui::test]
++    fn spacers_added_above_the_view_leave_its_top_line_where_it_is(cx: &mut TestAppContext) {
++        use crate::input::Spacer;
++        let (editor, window, held) = spaced_editor(cx, false, vec![Spacer::below(1, 2)]);
++        let mut cx = VisualTestContext::from_window(window.into(), cx);
++        cx.update(|window, cx| {
++            let line_height = editor.read(cx).line_height().unwrap();
++            editor.update(cx, |state, cx| {
++                state.set_keeps_its_view_as_spacers_change(true);
++                state.set_scroll_offset(point(px(0.), -line_height * 10.), cx)
++            });
++            window.draw(cx).clear(cx);
++            let top = |state: &EditorState| {
++                let line = state.last_layout.as_ref().unwrap().visible_buffer_lines[1];
++                (line, state.row_bounds(line).unwrap().top())
++            };
++            let before = top(editor.read(cx));
++
++            // More rows above it, then lines put in above it with the rows
++            // taken away, before it's laid out again.
++            *held.spacers.borrow_mut() = vec![Spacer::below(1, 5), Spacer::above(3, 1)];
++            editor.update(cx, |state, cx| state.refresh_spacers(cx));
++            window.draw(cx).clear(cx);
++            assert_eq!(top(editor.read(cx)), before, "rows added above it");
++            *held.spacers.borrow_mut() = Vec::new();
++            editor.update(cx, |state, cx| {
++                state.apply_edits(&[(0..0, "new\nnew\n".into())], window, cx);
++                state.refresh_spacers(cx);
++            });
++            window.draw(cx).clear(cx);
++            assert_eq!(
++                top(editor.read(cx)),
++                (before.0 + 2, before.1),
++                "lines put in and rows taken away"
++            );
++        });
++    }
++
++    /// Unless it's told to keep its view, an editor whose spacers are set
++    /// again stays where it's scrolled to, for an app that scrolls it itself.
++    #[gpui::test]
++    fn spacers_set_again_leave_where_it_is_scrolled_to_unless_it_keeps_its_view(
++        cx: &mut TestAppContext,
++    ) {
++        use crate::input::Spacer;
++        let (editor, window, held) = spaced_editor(cx, false, vec![Spacer::below(1, 2)]);
++        let mut cx = VisualTestContext::from_window(window.into(), cx);
++        cx.update(|window, cx| {
++            let line_height = editor.read(cx).line_height().unwrap();
++            editor.update(cx, |state, cx| {
++                state.set_scroll_offset(point(px(0.), -line_height * 10.), cx)
++            });
++            window.draw(cx).clear(cx);
++            *held.spacers.borrow_mut() = vec![Spacer::below(1, 5)];
++            editor.update(cx, |state, cx| state.refresh_spacers(cx));
++            window.draw(cx).clear(cx);
++            assert_eq!(editor.read(cx).scroll_offset().y, -line_height * 10.);
++        });
++    }
++
++    /// A view whose top is among the spacers above a line, such as a band
++    /// a host draws there, keeps them at its top as lines are put in at that
++    /// line's start, which come below them.
++    #[gpui::test]
++    fn spacers_at_the_top_of_the_view_stay_there_as_lines_are_put_in_below_them(
++        cx: &mut TestAppContext,
++    ) {
++        use crate::input::Spacer;
++        let (editor, window, _) = spaced_editor(cx, false, vec![Spacer::above(0, 2)]);
++        let mut cx = VisualTestContext::from_window(window.into(), cx);
++        cx.update(|window, cx| {
++            window.draw(cx).clear(cx);
++            editor.update(cx, |state, cx| {
++                state.apply_edits(&[(0..0, "new\nnew\n".into())], window, cx);
++            });
++            window.draw(cx).clear(cx);
++            let state = editor.read(cx);
++            assert_eq!(
++                state.scroll_offset().y,
++                px(0.),
++                "the spacers still at the top"
++            );
++            assert_eq!(state.text().slice_line(0).to_string(), "new");
++        });
++    }
++
+     #[gpui::test]
+     fn the_caret_and_a_click_never_stand_on_a_spacer_row(cx: &mut TestAppContext) {
+         use crate::input::{MoveDown, MoveUp, Spacer};
+diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
+index 9d8000d..e0ce375 100644
+--- a/crates/base/src/input/base/state.rs
++++ b/crates/base/src/input/base/state.rs
+@@ -448,6 +448,10 @@ struct ViewportTop {
+     rows_above: usize,
+     into_row: f64,
+     line_height: f64,
++    /// Which side of text put in at `offset` the top goes: after it, as the
++    /// line it's on does, or before it, while the top is among the spacers
++    /// above that line, which stay with the text above.
++    bias: Bias,
+ }
+ 
+ /// Where `offset` is after `made`, edits in ascending order, each with the
+@@ -493,6 +497,9 @@ pub struct InputBaseState<M: InputModeKind> {
+     /// The display rows version the spacer provider was last asked at, `None`
+     /// when it must be asked again.
+     pub(super) spacers_asked: Option<usize>,
++    /// Whether spacers set again keep the line at the top of the view where
++    /// it is. Off unless the app turns it on.
++    keeps_its_view_as_spacers_change: bool,
+     pub(super) undo_manager: UndoManager,
+     pub(super) inline_tokens: Option<Box<super::inline_tokens::InlineTokenStore>>,
+     pub(super) pending_token: Option<super::InlineToken>,
+@@ -1070,6 +1077,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+             text: "".into(),
+             display_map: DisplayMap::new(text_style.font(), window.rem_size(), None),
+             spacers_asked: None,
++            keeps_its_view_as_spacers_change: false,
+             search_session: super::SearchSession::default(),
+             search_activation_revision: 0,
+             searchable: false,
+@@ -4758,7 +4766,8 @@ impl<M: InputModeKind> InputBaseState<M> {
+ 
+     /// The buffer line at the top of the viewport, how many display rows of
+     /// it are above the viewport, and how far into the next row the viewport
+-    /// starts. `None` before the first layout.
++    /// starts, as the next layout will show it. `None` before the first
++    /// layout.
+     fn viewport_top(&self) -> Option<ViewportTop> {
+         let line_height = f64::from(f32::from(self.last_layout.as_ref()?.line_height));
+         // Where it's to be scrolled to, if that's waiting for the next layout.
+@@ -4767,11 +4776,17 @@ impl<M: InputModeKind> InputBaseState<M> {
+             .unwrap_or_else(|| self.effective_scroll_y_f64());
+         let row = (scrolled / line_height).floor().max(0.0) as usize;
+         let line = self.display_map.display_row_to_buffer_line(row);
++        let among_spacers_above = row < self.display_map.buffer_line_to_display_row(line);
+         Some(ViewportTop {
+             offset: self.text.line_start_offset(line),
+             rows_above: row.saturating_sub(self.first_display_row(line)),
+             into_row: scrolled - row as f64 * line_height,
+             line_height,
++            bias: if among_spacers_above {
++                Bias::Left
++            } else {
++                Bias::Right
++            },
+         })
+     }
+ 
+@@ -4783,12 +4798,39 @@ impl<M: InputModeKind> InputBaseState<M> {
+         made: &[(Range<usize>, usize)],
+         cx: &mut Context<Self>,
+     ) {
+-        let offset = offset_after_edits(top.offset, made, Bias::Right);
++        let offset = offset_after_edits(top.offset, made, top.bias);
+         let line = self.text.offset_to_point(offset).row;
+         let row = self.first_display_row(line) + top.rows_above;
+         self.set_scroll_y_f64(-(row as f64 * top.line_height + top.into_row), cx);
+     }
+ 
++    /// Whether spacers set again, as the provider gives others, keep the line
++    /// at the top of the view where it is, so rows added or taken away above
++    /// it don't move what's in view. Without it, the view stays where it's
++    /// scrolled to, as for an app that scrolls it itself.
++    pub fn set_keeps_its_view_as_spacers_change(&mut self, keeps: bool) {
++        self.keeps_its_view_as_spacers_change = keeps;
++    }
++
++    /// Replace the spacers, keeping the line at the top of the viewport there
++    /// if [`Self::set_keeps_its_view_as_spacers_change`] says to.
++    pub(super) fn put_spacers(
++        &mut self,
++        spacers: Vec<crate::input::Spacer>,
++        cx: &mut Context<Self>,
++    ) {
++        if !self.keeps_its_view_as_spacers_change {
++            self.display_map.set_spacers(spacers);
++            return;
++        }
++        let top = self.viewport_top();
++        if self.display_map.set_spacers(spacers)
++            && let Some(top) = top
++        {
++            self.keep_viewport_top(top, &[], cx);
++        }
++    }
++
+     /// The first display row of a buffer line, its spacers above it included.
+     fn first_display_row(&self, line: usize) -> usize {
+         let (above, _) = self.display_map.spacer_rows_beside(line);
+diff --git a/crates/base/src/input/editor/display_map/display_map.rs b/crates/base/src/input/editor/display_map/display_map.rs
+index b98534e..32feb7b 100644
+--- a/crates/base/src/input/editor/display_map/display_map.rs
++++ b/crates/base/src/input/editor/display_map/display_map.rs
+@@ -198,15 +198,17 @@ impl DisplayMap {
+ 
+     // ==================== Spacers ====================
+ 
+-    /// Replace the spacers. They are placed again whenever the rows move.
+-    pub(crate) fn set_spacers(&mut self, spacers: Vec<Spacer>) {
++    /// Replace the spacers, and return whether they changed. They are placed
++    /// again whenever the rows move.
++    pub(crate) fn set_spacers(&mut self, spacers: Vec<Spacer>) -> bool {
+         if spacers == self.spacers {
+-            return;
++            return false;
+         }
+         self.spacers = spacers;
+         self.spacers_version = self.spacers_version.wrapping_add(1);
+         self.spacers_projected = None;
+         self.project_spacers();
++        true
+     }
+ 
+     /// How many spacer rows there are, beside lines not hidden by a fold.

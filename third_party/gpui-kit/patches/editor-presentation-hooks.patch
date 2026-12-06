@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 4209cf5..b068a7d 100644
+index 798ec36..0e2541b 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
 @@ -1294,7 +1294,9 @@ impl<M: InputModeKind> InputBaseState<M> {

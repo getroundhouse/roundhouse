@@ -2,6 +2,10 @@
 
 A workspace's changes against its base, listed in a sidebar on the right, each file's diff in the workspace's one file tab, and comments on changed lines for the agent. The sidebar's other tab, All files, and a file opened from it, are in `files.md`.
 
+| File | Covers |
+|---|---|
+| `diff/lines.md` | A diff's lines: how they're tinted, selecting and copying them, scrolling the two sides as one, finding in them, and the rows between them |
+
 ## The sidebar of changes
 
 - **The sidebar on the right lists every file the workspace changes,** with how many lines each adds and removes, and an icon for how it changed: added, modified, removed or renamed. It sits below the pull request's bar, which `workspaces.md` describes.
@@ -63,7 +67,7 @@ A workspace's changes against its base, listed in a sidebar on the right, each f
 - **Nothing more is read of a workspace's changes while it's being archived,** since the hub refuses it. A file read before shows as it was read, and any other says `Couldn't read this file's changes`. *Unconfirmed.*
 - **What's opened of a file stays open when the diff is read again, and when another file has shown in between.** So the end of a turn doesn't fold away what was being read, and the row at the top of the diff stays where it is. Closing the file tab folds every file again, so one opened afresh shows only its changes. *Unconfirmed:* staying open when the diff is read again, and when another file has shown.
 - **A line with a comment always shows, rather than folding away,** and a comment whose line isn't in the file now shows at the end. *Unconfirmed.*
-- **A switch at the right end of the bar shows the diff in one column, side by side, or as the whole file,** with its changes where they are. Long lines scroll sideways under the line numbers, which stay where they are, as the comments do, so both sides are in sight side by side. The choice holds in every workspace until the app quits, as the sidebar's do. Leaving the whole file shows the folds as they were, and switching between one column and side by side keeps what's open. *Unconfirmed.*
+- **A switch at the right end of the bar shows the diff in one column, side by side, or as the whole file,** with its changes where they are. Long lines scroll sideways under the line numbers, which stay where they are, as the comments do, so both sides are in sight side by side. The choice holds in every workspace until the app quits, as the sidebar's do. Leaving the whole file shows the folds as they were, and switching between one column and side by side keeps what's open, the line at the top of the view, and the find bar with what it's looking for. *Unconfirmed.*
 
   **The same diff side by side.** *Unconfirmed.*
 
@@ -79,7 +83,6 @@ A workspace's changes against its base, listed in a sidebar on the right, each f
 
   ![A Markdown file's diff rendered](screens/diff-rendered.png)
 
-- **Lines added and removed are tinted green and red, and the words that changed more strongly,** so a small edit to a long line stands out. The lines removed and the lines added in their place are compared as one text, so a word that only moved to another line, as when a paragraph is wrapped again, isn't marked. A word they share only by chance, between bigger changes, is marked with them, so what's left unmarked is what the change didn't touch. Lines with nothing in common but space have nothing marked, since nothing in them would stand out, and neither do more than 600 words of them, counting space and punctuation as words, which would take a noticeable moment to compare. *Unconfirmed.*
 - **The file tab covers the chat and its composer until a chat's tab is clicked,** and stays open behind the chats until it's closed. `Cmd-W` closes it while it shows, rather than the chat behind it, and `Ctrl-Tab` comes to it after the last chat. A reply that comes in the chat it covers is read once that chat shows. *Unconfirmed.*
 - **To comment, hover a line and click its add button.** The line stays marked, with its add button showing, while its comment is written below it, on a raised band that fills the diff from edge to edge. The box is wide, with a thin copper edge the whole time rather than a focus ring. Enter saves it. A comment on a line both sides have is on the file as it is now, since that's what the agent reads. *Unconfirmed:* the copper, and where a comment on a line both sides have goes.
 

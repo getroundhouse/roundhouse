@@ -26,17 +26,17 @@ fn briefly(rows: &[Row]) -> Vec<String> {
             Row::Pair { old, new, same } => {
                 format!("{} {} {}", if *same { "same" } else { "pair" }, number(old), number(new))
             }
-            Row::Fold(fold) => {
+            Row::Band(Band::Fold(fold)) => {
                 format!("fold {}..{}{}", fold.old.start, fold.old.end, if fold.opens { "" } else { " shut" })
             }
-            Row::Comment(id) => format!("comment {id}"),
-            Row::Draft => "draft".to_string(),
+            Row::Band(Band::Comment(id)) => format!("comment {id}"),
+            Row::Band(Band::Draft) => "draft".to_string(),
         })
         .collect()
 }
 
 fn note(side: DiffSide, line: u32, id: &str) -> Note {
-    Note { side, line, row: Row::Comment(CommentId::from(id)) }
+    Note { side, line, row: Band::Comment(CommentId::from(id)) }
 }
 
 #[test]
@@ -52,8 +52,8 @@ fn the_lines_git_left_out_fold_above_and_below_the_change() {
         ["Same 27 27", "Same 28 28", "Same 29 29", "Removed 30 -", "Added - 30", "Same 31 31", "Same 32 32"]
     );
     assert_eq!(briefly(&rows)[8..], ["Same 33 33", "fold 34..41"]);
-    let Row::Fold(top) = &rows[0] else { panic!() };
-    let Row::Fold(end) = &rows[9] else { panic!() };
+    let Row::Band(Band::Fold(top)) = &rows[0] else { panic!() };
+    let Row::Band(Band::Fold(end)) = &rows[9] else { panic!() };
     assert_eq!((top.top, top.end, end.top, end.end), (true, false, false, true));
 }
 
@@ -115,22 +115,8 @@ fn the_whole_file_folds_nothing() {
 
     let rows = laid(&Shape { everything: true, ..shape(&file, Some(40), &opened, &[]) });
 
-    assert!(!rows.iter().any(|row| matches!(row, Row::Fold(_))));
+    assert!(!rows.iter().any(|row| matches!(row, Row::Band(Band::Fold(_)))));
     assert_eq!(rows.len(), 41, "every line, and the one removed");
-}
-
-#[test]
-fn a_row_laid_out_again_is_found_by_its_line_when_its_gone() {
-    let file = changing_line_30();
-    let (closed, mut opened) = (Opened::default(), Opened::default());
-    let was = laid(&shape(&file, Some(40), &closed, &[]));
-    opened.open(None, 34..41);
-
-    let now = laid(&shape(&file, Some(40), &opened, &[]));
-
-    assert_eq!(same_row(&was, &now, 1), Some(1), "line 27 is where it was");
-    let at = same_row(&was, &now, 9).unwrap();
-    assert_eq!(briefly(&now[at..=at]), ["Same 34 34"], "the fold at the end opened into its first line");
 }
 
 #[test]
