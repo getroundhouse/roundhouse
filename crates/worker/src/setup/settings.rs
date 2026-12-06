@@ -32,8 +32,7 @@ impl Settings {
         let file: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
         let section = provider
             .and_then(|kind| file.get("provider")?.get(kind.as_str())?.as_table())
-            .map(Self::in_table)
-            .unwrap_or_default();
+            .map_or_default(Self::in_table);
         Ok(section.or(Self::in_table(&file)))
     }
 
