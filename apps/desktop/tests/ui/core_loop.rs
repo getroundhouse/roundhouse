@@ -154,7 +154,7 @@ fn clicking_a_workspace_switches_to_it_and_typing_goes_to_the_right_place(cx: &m
 }
 
 #[spec_link::spec(
-    "sidebar.md",
+    "sidebar/back-and-forward.md",
     "cmd-option-up-and-cmd-option-down-go-to-the-workspace-above-and-below-in-the-order-the-sidebar-shows"
 )]
 #[spec_link::spec(
@@ -195,6 +195,7 @@ fn the_keyboard_moves_between_workspaces_and_opens_the_diff(cx: &mut TestAppCont
     });
 }
 
+#[spec_link::spec("sidebar/order.md", "in-the-last-active-order-a-new-workspace-starts-at-the-top-of-its-project")]
 #[gpui_kit::test]
 fn new_shows_its_working_until_the_workspace_is_ready_or_fails(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -214,6 +215,7 @@ fn new_shows_its_working_until_the_workspace_is_ready_or_fails(cx: &mut TestAppC
     // The hub announced it on its way, and then removed it, so its note goes too.
     let gone = |ui: &mut Ui| ui.view().records().workspaces().iter().all(|w| w.status != WorkspaceStatus::Creating);
     ui.wait("the failure", |ui| ui.view().error.is_some() && ui.view().busy.is_free() && gone(ui));
+    assert!(!ui.texts_shown().contains("Creating a workspace…"), "the row that said it was on its way has gone");
     let error = ui.view().error.clone().unwrap();
     assert!(error.contains("Couldn't create the workspace"), "the hub's failure is shown rather than lost: {error}");
 }

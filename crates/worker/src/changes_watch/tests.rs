@@ -96,6 +96,7 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
+#[spec_link::spec("sidebar/rows.md", "a-workspace-s-lines-change-within-a-moment-of-a-file-changing-in-it")]
 #[tokio::test]
 async fn an_ignored_folder_wakes_no_summary() {
     let dir = tempfile::tempdir().unwrap();
@@ -273,6 +274,7 @@ fn status_of(summary: &ChangeSummary, path: &str) -> Option<ChangeStatus> {
 }
 
 /// Writing a file's own content back leaves the summary as it was.
+#[spec_link::spec("sidebar/rows.md", "a-workspace-s-lines-change-within-a-moment-of-a-file-changing-in-it")]
 #[tokio::test]
 async fn the_watch_sends_a_summary_at_once_and_again_only_when_it_differs() {
     let dir = tempfile::tempdir().unwrap();

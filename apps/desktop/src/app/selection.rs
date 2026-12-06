@@ -101,7 +101,10 @@ mod tests {
         selection.go(way, |_| true).then(|| selection.workspace().cloned()).flatten()
     }
 
-    #[spec_link::spec("sidebar.md", "going-back-and-then-choosing-another-workspace-drops-the-ones-you-went-back-from")]
+    #[spec_link::spec(
+        "sidebar/back-and-forward.md",
+        "going-back-and-then-choosing-another-workspace-drops-the-ones-you-went-back-from"
+    )]
     #[test]
     fn back_and_forward_go_through_what_was_chosen_in_the_order_it_was() {
         let mut selection = chosen(&["a", "b", "c"]);
@@ -114,7 +117,10 @@ mod tests {
         assert_eq!(selection.workspace(), Some(&id("c")));
     }
 
-    #[spec_link::spec("sidebar.md", "going-back-and-then-choosing-another-workspace-drops-the-ones-you-went-back-from")]
+    #[spec_link::spec(
+        "sidebar/back-and-forward.md",
+        "going-back-and-then-choosing-another-workspace-drops-the-ones-you-went-back-from"
+    )]
     #[test]
     fn choosing_after_going_back_forgets_what_back_came_back_from() {
         let mut selection = chosen(&["a", "b", "c"]);
@@ -148,7 +154,10 @@ mod tests {
         assert!(selection.can_go(Way::Forward, |_| true), "and forward to c");
     }
 
-    #[spec_link::spec("sidebar.md", "going-back-and-then-choosing-another-workspace-drops-the-ones-you-went-back-from")]
+    #[spec_link::spec(
+        "sidebar/back-and-forward.md",
+        "going-back-and-then-choosing-another-workspace-drops-the-ones-you-went-back-from"
+    )]
     #[test]
     fn what_cant_be_shown_is_passed_over_and_forgotten() {
         let mut selection = chosen(&["a", "b", "a", "c"]);
@@ -165,7 +174,7 @@ mod tests {
     }
 
     #[spec_link::spec(
-        "sidebar.md",
+        "sidebar/back-and-forward.md",
         "going-back-and-then-choosing-another-workspace-drops-the-ones-you-went-back-from",
         unconfirmed
     )]

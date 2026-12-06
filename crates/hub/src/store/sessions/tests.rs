@@ -144,6 +144,7 @@ fn a_session_anything_has_been_sent_in_is_kept() {
     });
 }
 
+#[spec_link::spec("sidebar/order.md", "last-active-puts-first-the-workspace-someone-most-recently-did-something-in")]
 #[test]
 fn making_a_chat_is_when_the_person_last_did_something_in_its_workspace() {
     let dir = tempfile::tempdir().unwrap();

@@ -68,6 +68,7 @@ mod sidebar;
 mod sidebar_drag;
 mod sidebar_fold;
 mod sidebar_order;
+mod sidebar_rows;
 mod sidebar_tabs;
 mod sidebar_top;
 mod sidebars;

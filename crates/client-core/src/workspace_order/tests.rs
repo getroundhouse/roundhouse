@@ -6,6 +6,7 @@ fn workspace(name: &str, created_at_ms: i64) -> Workspace {
     Workspace { created_at_ms, ..protocol::fixtures::workspace(name) }
 }
 
+#[spec_link::spec("sidebar/order.md", "each-project-s-workspaces-are-listed-with-the-one-last-active-first")]
 #[test]
 fn each_order_sorts_and_keeps_those_that_come_out_the_same_as_they_were() {
     let mut workspaces = [workspace("cedar", 30), workspace("alder", 10), workspace("Birch", 20), workspace("ash", 10)];

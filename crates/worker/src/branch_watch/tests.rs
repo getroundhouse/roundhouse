@@ -124,6 +124,7 @@ async fn a_file_only_opened_or_read_doesnt_matter_and_one_written_does() {
     assert!(written.into_iter().all(|event| mattered(&wakes, &Ok(event))));
 }
 
+#[spec_link::spec("sidebar/rows.md", "a-workspace-s-lines-change-within-a-moment-of-a-file-changing-in-it")]
 #[tokio::test]
 async fn it_sends_the_branches_at_once_and_again_when_they_change() {
     let dir = tempfile::tempdir().unwrap();
@@ -142,6 +143,7 @@ async fn it_sends_the_branches_at_once_and_again_when_they_change() {
 }
 
 /// A push rewrites only the ref for the branch upstream, which it then has to be watching.
+#[spec_link::spec("sidebar/rows.md", "a-workspace-s-lines-change-within-a-moment-of-a-file-changing-in-it")]
 #[tokio::test]
 async fn it_sends_a_push_of_a_branch_already_pushed() {
     let dir = tempfile::tempdir().unwrap();

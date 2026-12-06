@@ -1,7 +1,7 @@
 use super::*;
 
 #[spec_link::spec(
-    "sidebar.md",
+    "sidebar/back-and-forward.md",
     "cmd-option-up-and-cmd-option-down-go-to-the-workspace-above-and-below-in-the-order-the-sidebar-shows"
 )]
 #[test]

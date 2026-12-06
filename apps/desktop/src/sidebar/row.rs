@@ -147,8 +147,9 @@ fn right_end(
         .role(Role::Image)
         .aria_label("Draft")
         .test_support();
-    let clock = expiring
-        .map(|left_ms| icon_box(prompt_cache::clock(format!("row-cache-{}", workspace.id), left_ms, muted, cx)));
+    let clock = expiring.map(|left_ms| {
+        icon_box(prompt_cache::clock(format!("row-cache-{}", workspace.id), left_ms, muted, cx).test_support())
+    });
     let lines = lines.map(|drawn| self::lines(format!("lines-{}", workspace.id), drawn, &line_text.code));
     let icons_drawn =
         h_flex().gap(look::Space::XSmall).children(lines).when(drafted, |d| d.child(pencil)).children(clock);

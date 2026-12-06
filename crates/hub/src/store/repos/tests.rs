@@ -169,3 +169,16 @@ fn a_database_from_before_links_takes_a_repository_with_no_checkout_and_keeps_it
     let of_workspace = read("SELECT repo_id FROM workspaces WHERE id = 'w'");
     assert_eq!((checkout.as_str(), of_workspace.as_str()), ("/repo", "r"));
 }
+
+#[spec_link::spec("sidebar/order.md", "the-projects-order-lasts-once-the-app-quits")]
+#[test]
+fn repositories_are_listed_by_name_whenever_they_were_added() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_in(dir.path());
+    store.add_repo(&"r1".into(), "signals", "/signals", 0).unwrap();
+    store.add_repo(&"r2".into(), "ledger", "/ledger", 1).unwrap();
+
+    let listed: Vec<String> = store.list_repos().unwrap().into_iter().map(|repo| repo.name).collect();
+
+    assert_eq!(listed, ["ledger", "signals"]);
+}

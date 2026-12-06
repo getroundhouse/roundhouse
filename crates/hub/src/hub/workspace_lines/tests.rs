@@ -73,6 +73,7 @@ fn summing_up_asked(request: &WorkerRequest) -> Option<SummarizeChanges> {
     Some(asked.clone())
 }
 
+#[spec_link::spec("sidebar/rows.md", "a-workspace-s-lines-change-within-a-moment-of-a-file-changing-in-it")]
 #[tokio::test]
 async fn a_turn_that_ends_keeps_its_workspace_s_lines_for_every_client_and_its_files_at_its_own_level() {
     let dir = tempfile::tempdir().unwrap();
@@ -175,6 +176,7 @@ async fn a_workspace_removed_has_its_lines_and_files_gone() {
     assert_eq!(at_workspace_level(&hub, &id).await, []);
 }
 
+#[spec_link::spec("sidebar/rows.md", "a-workspace-s-lines-change-within-a-moment-of-a-file-changing-in-it")]
 #[tokio::test]
 async fn the_worker_s_word_of_its_branches_has_the_lines_read_while_the_workspace_is_ready() {
     let dir = tempfile::tempdir().unwrap();

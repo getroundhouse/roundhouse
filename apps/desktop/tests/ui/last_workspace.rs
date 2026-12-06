@@ -7,9 +7,10 @@ use client_core::this_device::Preferences;
 use gpui_kit::TestAppContext;
 use protocol::model::{WorkspaceId, WorkspaceStatus};
 
-use crate::support::{FakeHub, TIMEOUT, Ui, project_row, sidebar_row, two_projects_world, with_a_chat};
+use crate::support::{FakeHub, TIMEOUT, Ui, project_row, sidebar_row, top, two_projects_world, with_a_chat};
 
 /// Each test app has its own memory, so the second has only what the first saved.
+#[spec_link::spec("sidebar/collapsed-projects.md", "which-projects-are-collapsed-lasts-once-the-app-quits")]
 #[gpui_kit::test]
 fn the_window_opens_on_the_workspace_it_was_left_on_in_a_project_still_collapsed(
     first: &mut TestAppContext,
@@ -71,4 +72,24 @@ fn opens_on(cx: &mut TestAppContext, fake: &FakeHub, workspace: &WorkspaceId) {
     ui.wait("a workspace's chat", |ui| ui.transcript().is_some());
     assert_eq!(ui.view().selected(), Some(workspace));
     assert_eq!(ui.view().error, None);
+}
+
+#[spec_link::spec("sidebar/order.md", "the-order-is-chosen-from-a-button-at-the-heading-over-the-projects")]
+#[gpui_kit::test]
+fn the_order_chosen_is_the_one_the_sidebar_opens_in(first: &mut TestAppContext, again: &mut TestAppContext) {
+    // Worked in last, `upper` is listed above `lower` until another order is chosen.
+    let (world, _, [upper, lower, ..]) = two_projects_world();
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(first, &fake);
+    ui.wait("the top of the sidebar", |ui| ui.view().selected() == Some(&upper));
+    ui.hover("workspaces-heading");
+    ui.click("sort-workspaces");
+    ui.click_menu_item("Oldest first");
+    ui.wait("oldest first", |ui| top(ui, sidebar_row(&lower)) < top(ui, sidebar_row(&upper)));
+    ui.quit();
+
+    let mut ui = Ui::open_on(again, &fake);
+
+    ui.wait("the sidebar", |ui| ui.has(sidebar_row(&upper)) && ui.has(sidebar_row(&lower)));
+    assert!(top(&mut ui, sidebar_row(&lower)) < top(&mut ui, sidebar_row(&upper)), "still oldest first");
 }
