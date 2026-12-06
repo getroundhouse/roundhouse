@@ -50,6 +50,8 @@ pub(crate) use labels::{MENU, click_menu_item, labelled};
 
 /// Only a Mac draws the gallery.
 #[cfg(target_os = "macos")]
+pub(crate) use fake::Served;
+#[cfg(target_os = "macos")]
 pub(crate) use labels::first_labelled_in;
 #[cfg(target_os = "macos")]
 pub(crate) use labels::menu_item;
