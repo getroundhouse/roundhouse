@@ -32,6 +32,10 @@ mod tests {
     use super::PromptFrom;
     use crate::model::RevisionNumber;
 
+    #[spec_link::spec(
+        "proposals.md",
+        "the-chat-never-shows-your-answer-as-a-prompt-you-typed-and-never-makes-its-title-from-it"
+    )]
     #[test]
     fn the_hubs_answer_says_its_proposal_and_one_from_a_newer_hub_isnt_the_persons() {
         let answer = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber(2) };

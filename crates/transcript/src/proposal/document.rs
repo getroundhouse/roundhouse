@@ -69,10 +69,9 @@ pub(super) fn parts(
 ) -> Vec<Part> {
     let mut parts = Vec::new();
     if !revision.changed.trim().is_empty() {
-        let before = RevisionNumber(revision.number.0.saturating_sub(1));
         let first = writing.drawn;
         let changed = writing.markdown("changed", &revision.changed);
-        let heading = div().typeset(look::Type::Heading).child(format!("What changed since revision {before}"));
+        let heading = div().typeset(look::Type::Heading).child(changed_heading(revision.number));
         let element = section(heading).child(changed).into_any_element();
         parts.push(Part { label: "What changed".into(), under: false, element, first });
     }
@@ -172,4 +171,10 @@ fn spaced(part: impl IntoElement) -> Div {
 
 fn heading(text: &'static str) -> Div {
     div().typeset(look::Type::Heading).child(text)
+}
+
+/// The heading over what changed in `revision`, which names the revision before it.
+pub(super) fn changed_heading(revision: RevisionNumber) -> String {
+    let before = RevisionNumber(revision.0.saturating_sub(1));
+    format!("What changed since revision {before}")
 }

@@ -42,6 +42,7 @@ flume.workspace = true
 libc.workspace = true
 tempfile.workspace = true
 waiting.workspace = true
+spec-link.workspace = true
 
 [lints]
 workspace = true

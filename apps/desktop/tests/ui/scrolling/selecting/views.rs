@@ -34,6 +34,10 @@ fn a_drag_held_past_the_bottom_of_a_rendered_markdown_file_scrolls_it_on(cx: &mu
     assert!(last > shown, "on past paragraph {shown}, the last that showed, to {last}");
 }
 
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "the-proposal-s-words-are-drawn-the-way-the-agent-s-replies-are-with-their-tables-and-code"
+)]
 #[gpui_kit::test]
 fn a_drag_held_past_the_bottom_of_a_proposal_scrolls_it_on(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal(cx, &paragraphs("Context"));
@@ -83,6 +87,10 @@ fn a_key_brings_the_end_back_after_a_rendered_markdown_file_is_scrolled_away(cx:
     assert!(painted(&mut ui, "Paragraph 1.").is_some(), "and back in view");
 }
 
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "the-proposal-s-words-are-drawn-the-way-the-agent-s-replies-are-with-their-tables-and-code"
+)]
 #[gpui_kit::test]
 fn shift_down_goes_on_past_the_bottom_of_a_proposal(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal(cx, &paragraphs("Context"));
@@ -111,6 +119,10 @@ fn a_key_past_the_end_of_a_short_markdown_file_stops(cx: &mut TestAppContext) {
     assert_eq!(copy(&mut ui), "And its last.", "to the end of the file, and no further");
 }
 
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "the-proposal-s-words-are-drawn-the-way-the-agent-s-replies-are-with-their-tables-and-code"
+)]
 #[gpui_kit::test]
 fn a_key_past_the_end_of_a_proposal_stops(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal(cx, "Only one paragraph.");
@@ -155,11 +167,6 @@ pub(in crate::scrolling) fn with_a_proposal_asking<'a>(
     context: &str,
     details: &str,
 ) -> (FakeHub, Ui<'a>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    let chat = world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let session = world.sessions.last().unwrap().clone();
     let option = |label: &str| ProposalOption {
         label: label.into(),
         description: format!("{label}, as it says."),
@@ -174,6 +181,16 @@ pub(in crate::scrolling) fn with_a_proposal_asking<'a>(
         recommended: None,
     };
     let proposed = Proposed { title: "Holding a train".into(), context: context.to_owned(), questions: vec![question] };
+    with_proposed(cx, proposed)
+}
+
+/// The proposal tab in front, on `proposed`.
+pub(in crate::scrolling) fn with_proposed(cx: &mut TestAppContext, proposed: Proposed) -> (FakeHub, Ui<'_>) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    let chat = world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let session = world.sessions.last().unwrap().clone();
     let revision = ProposalRevision {
         number: RevisionNumber::FIRST,
         changed: String::new(),

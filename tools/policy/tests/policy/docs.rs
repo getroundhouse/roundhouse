@@ -28,7 +28,6 @@ const OVER: &[(&str, usize)] = &[
     ("docs/spec/hubs.md", 1_086),
     ("docs/spec/menus.md", 2_769),
     ("docs/spec/mobile.md", 3_611),
-    ("docs/spec/proposals.md", 3_334),
     ("docs/spec/settings.md", 17_300),
     ("docs/spec/sidebar.md", 4_735),
     ("docs/spec/updates.md", 5_194),

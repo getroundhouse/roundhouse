@@ -33,6 +33,10 @@ fn pointing(key: &str, address: &str, id: &str) -> Propose {
     Propose { images: vec![image], attachments: vec![bytes], ..asking(key) }
 }
 
+#[spec_link::spec(
+    "proposals/the-proposal-tab.md",
+    "a-picture-a-video-or-a-diagram-in-the-proposal-shows-on-its-page-as-one-in-a-reply-does"
+)]
 #[tokio::test]
 async fn the_images_a_proposal_points_to_are_kept_with_it_once() {
     let dir = tempfile::tempdir().unwrap();

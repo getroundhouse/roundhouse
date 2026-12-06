@@ -15,7 +15,6 @@ const NOT_YET: &[&str] = &[
     "look.md",
     "menus.md",
     "mobile.md",
-    "proposals.md",
     "settings.md",
     "sidebar.md",
     "speed.md",
