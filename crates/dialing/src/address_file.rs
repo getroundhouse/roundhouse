@@ -1,5 +1,6 @@
-//! Where the hub's loopback endpoint is now, which the hub writes each time it binds it. A local worker reads it after a
-//! failed dial, to find a hub that came back on another port, since other hubs on the machine draw from the same ports.
+//! Where the hub's loopback endpoint is now, which the hub writes each time it binds it, and removes as it takes its
+//! lock, so it never names the last hub's. A local worker reads it after a failed dial, to find a hub that came back on
+//! another port, since other hubs on the machine draw from the same ports.
 //! It says where the hub is, not who, so a worker dials it only if it's the key its ticket names, as
 //! [`WorkerEndpoint::moved_to`] says.
 //!

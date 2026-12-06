@@ -74,7 +74,7 @@ pub fn stop_hub_if_still(paths: &Paths, pid: u32) -> client_core::Result<()> {
     client_core::stop_hub_if_still_by(|| admin(paths), pid)
 }
 
-/// An error of kind [`io::ErrorKind::NotFound`] is a hub that has never bound its endpoint.
+/// An error of kind [`io::ErrorKind::NotFound`] is a hub that hasn't bound its endpoint, as one that's starting hasn't.
 fn transport(paths: &Paths) -> Result<Transport, ClientError> {
     let other = |e: &dyn std::fmt::Display| io::Error::other(e.to_string());
     let address_file = paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
