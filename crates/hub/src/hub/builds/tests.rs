@@ -120,7 +120,8 @@ async fn a_worker_with_a_call_under_way_isnt_replaced() {
 /// since recording anything would let paused time run on.
 #[spec_link::spec(
     "updates/new-version.md",
-    "each-workspace-moves-to-the-new-version-by-itself-once-nothing-in-it-is-at-work"
+    "each-workspace-moves-to-the-new-version-by-itself-once-nothing-in-it-is-at-work",
+    unconfirmed
 )]
 #[tokio::test(start_paused = true)]
 #[expect(

@@ -175,6 +175,8 @@ mod tests {
 
         assert_eq!(said.line, "1.0.0 · hub 0.9.0");
         assert_eq!(said.heading, "The hub is 0.9.0, and this app is 1.0.0");
-        assert!(said.says.starts_with("The app leaves a hub someone started themselves for them to update"));
+        let says =
+            "The app leaves a hub someone started themselves for them to update, and never restarts a newer one.";
+        assert_eq!(said.says, says);
     }
 }

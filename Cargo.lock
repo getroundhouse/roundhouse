@@ -1864,7 +1864,6 @@ dependencies = [
  "protocol",
  "qrcode",
  "serde_json",
- "spec-link",
  "tempfile",
 ]
 

@@ -204,7 +204,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/update-card.md",
-        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+        "a-hub-from-a-release-whose-agents-stop-when-it-restarts-waits-for-them-to-finish"
     )]
     #[test]
     fn agents_at_work_are_what_it_waits_on() {
@@ -215,7 +215,7 @@ mod tests {
     /// Such an agent never finishes by itself, so "Waiting on 1 agent" would have the update wait for good.
     #[spec_link::spec(
         "updates/update-card.md",
-        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+        "a-hub-from-a-release-whose-agents-stop-when-it-restarts-waits-for-them-to-finish"
     )]
     #[test]
     fn an_agent_waiting_on_you_is_said_to_be() {
@@ -227,7 +227,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/update-card.md",
-        "once-the-app-has-updated-the-card-says-finishing-update-until-the-hub-is-on-the-new-version"
+        "once-the-app-has-updated-the-card-says-finishing-update-only-while-its-hub-waits-to-restart"
     )]
     #[test]
     fn with_no_agents_it_waits_on_other_work() {
@@ -237,7 +237,7 @@ mod tests {
     /// A terminal never ends by itself, so the update would wait for good, with nothing to say what to close.
     #[spec_link::spec(
         "updates/update-card.md",
-        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+        "a-hub-from-a-release-whose-agents-stop-when-it-restarts-waits-for-them-to-finish"
     )]
     #[test]
     fn the_terminals_restarting_would_end_are_said_to_be_open() {
@@ -261,7 +261,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/update-card.md",
-        "once-the-app-has-updated-the-card-says-finishing-update-until-the-hub-is-on-the-new-version"
+        "once-the-app-has-updated-the-card-says-finishing-update-only-while-its-hub-waits-to-restart"
     )]
     #[test]
     fn an_update_finishing_says_so_and_what_it_waits_on() {

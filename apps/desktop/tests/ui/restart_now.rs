@@ -8,7 +8,7 @@ use crate::support::{Stack, Ui};
 
 #[spec_link::spec(
     "updates/update-card.md",
-    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-without-waiting-for-it"
+    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-at-once"
 )]
 #[gpui_kit::test]
 fn an_update_finishes_by_itself_while_the_dialog_asks_whether_to_restart_now(cx: &mut TestAppContext) {
@@ -28,7 +28,7 @@ fn an_update_finishes_by_itself_while_the_dialog_asks_whether_to_restart_now(cx:
 /// A request under way is what kept this one, which the app only hears has ended when it next looks.
 #[spec_link::spec(
     "updates/update-card.md",
-    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-without-waiting-for-it"
+    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-at-once"
 )]
 #[gpui_kit::test]
 fn restart_now_finishes_at_once_when_nothing_is_using_the_older_hub(cx: &mut TestAppContext) {
@@ -49,7 +49,7 @@ fn restart_now_finishes_at_once_when_nothing_is_using_the_older_hub(cx: &mut Tes
 
 #[spec_link::spec(
     "updates/update-card.md",
-    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-without-waiting-for-it"
+    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-at-once"
 )]
 #[gpui_kit::test]
 fn restart_now_says_when_what_it_cuts_off_is_something_else_using_the_older_hub(cx: &mut TestAppContext) {
@@ -69,7 +69,7 @@ fn restart_now_says_when_what_it_cuts_off_is_something_else_using_the_older_hub(
 #[spec_link::spec("updates.md", "nothing-about-updating-opens-a-dialog-of-the-system-s-or-a-notification")]
 #[spec_link::spec(
     "updates/update-card.md",
-    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-without-waiting-for-it"
+    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-at-once"
 )]
 #[gpui_kit::test]
 fn an_update_can_be_finished_from_the_sidebar_while_agents_run_on_the_older_hub(cx: &mut TestAppContext) {
@@ -110,7 +110,7 @@ fn return_restarts_now(cx: &mut TestAppContext) {
 
 #[spec_link::spec(
     "updates/update-card.md",
-    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-without-waiting-for-it"
+    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-at-once"
 )]
 #[gpui_kit::test]
 fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
@@ -168,7 +168,7 @@ fn finishing_after_the_older_hub_has_gone_leaves_the_new_one_alone(cx: &mut Test
 
 #[spec_link::spec(
     "updates/update-card.md",
-    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-without-waiting-for-it"
+    "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-at-once"
 )]
 #[gpui_kit::test]
 fn finishing_now_asks_again_when_more_has_started_since_it_asked(cx: &mut TestAppContext) {

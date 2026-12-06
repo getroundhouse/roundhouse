@@ -253,10 +253,6 @@ async fn a_hub_asked_to_update_places_the_release_and_restarts() {
 
 /// Its own request was answered as it started, so a request under way is another client's.
 #[cfg(unix)]
-#[spec_link::spec(
-    "updates/new-version.md",
-    "once-the-app-is-on-a-new-version-it-restarts-its-hub-on-that-version-at-once-and-no-agent-stops"
-)]
 #[tokio::test]
 async fn an_update_restarts_only_once_no_request_is_under_way() {
     let dir = tempfile::tempdir().unwrap();
@@ -270,6 +266,26 @@ async fn an_update_restarts_only_once_no_request_is_under_way() {
     hub.requests.store(0, Ordering::SeqCst);
 
     assert!(while_one_is.is_err(), "it went with a request under way");
+    tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await.expect("the hub never went to restart");
+}
+
+/// As the app asks the hub it started, once the app has updated. The request that asks is under way too, and isn't
+/// waited for.
+#[spec_link::spec(
+    "updates/new-version.md",
+    "once-the-app-is-on-a-new-version-it-restarts-its-hub-on-that-version-at-once-and-no-agent-stops"
+)]
+#[tokio::test]
+async fn a_restart_a_client_asks_for_waits_for_any_other_request_under_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    hub.requests.store(2, Ordering::SeqCst);
+
+    hub.request_restart(1);
+    let while_one_is = tokio::time::timeout(Duration::from_millis(300), hub.shutdown.notified()).await;
+    hub.requests.store(1, Ordering::SeqCst);
+
+    assert!(while_one_is.is_err(), "it went with another request under way");
     tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await.expect("the hub never went to restart");
 }
 

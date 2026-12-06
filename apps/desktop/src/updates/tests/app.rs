@@ -57,10 +57,10 @@ fn answered_by_the_look(cx: &mut TestAppContext) {
 }
 
 #[spec_link::spec("updates.md", "nothing-about-updating-opens-a-dialog-of-the-system-s-or-a-notification")]
-#[spec_link::spec("updates/build-line.md", "check-for-updates-looks-for-a-newer-version-at-once")]
+#[spec_link::spec("updates/build-line.md", "check-for-updates-checks-for-a-newer-version-at-once")]
 #[spec_link::spec(
     "updates/update-card.md",
-    "while-an-update-has-something-to-say-the-update-card-shows-over-the-build-line"
+    "the-update-card-shows-over-the-build-line-while-an-update-is-ready-finishing-or-asking-something"
 )]
 #[gpui_kit::test]
 fn checking_looks_again_and_answers_with_the_updates_card(cx: &mut TestAppContext) {
@@ -81,7 +81,7 @@ fn checking_looks_again_and_answers_with_the_updates_card(cx: &mut TestAppContex
     assert!(feeds_read(&server) > looks_before);
 }
 
-#[spec_link::spec("updates/build-line.md", "check-for-updates-looks-for-a-newer-version-at-once")]
+#[spec_link::spec("updates/build-line.md", "check-for-updates-checks-for-a-newer-version-at-once")]
 #[gpui_kit::test]
 fn checking_says_its_up_to_date_for_a_few_seconds(cx: &mut TestAppContext) {
     let (_dir, installed) = installed();
@@ -97,7 +97,7 @@ fn checking_says_its_up_to_date_for_a_few_seconds(cx: &mut TestAppContext) {
 }
 
 /// Each answer is shown for its own few seconds, even when the one before hasn't gone yet.
-#[spec_link::spec("updates/build-line.md", "check-for-updates-looks-for-a-newer-version-at-once")]
+#[spec_link::spec("updates/build-line.md", "check-for-updates-checks-for-a-newer-version-at-once")]
 #[gpui_kit::test]
 fn checking_again_shows_the_new_answer_for_as_long(cx: &mut TestAppContext) {
     let (_dir, installed) = installed();
@@ -114,7 +114,10 @@ fn checking_again_shows_the_new_answer_for_as_long(cx: &mut TestAppContext) {
 }
 
 /// The sidebar waits a day before it says so, but someone who asked hears at once.
-#[spec_link::spec("updates/build-line.md", "a-problem-updating-shows-in-place-of-the-version-until-a-later-look-works")]
+#[spec_link::spec(
+    "updates/build-line.md",
+    "a-problem-updating-shows-in-place-of-the-version-until-a-later-check-works"
+)]
 #[gpui_kit::test]
 fn checking_shows_at_once_that_the_update_server_is_out_of_reach(cx: &mut TestAppContext) {
     let (_dir, installed) = installed();
@@ -163,7 +166,6 @@ fn restarting_to_update_has_velopack_install_it_and_open_the_app_again(cx: &mut 
     assert!(!asked.contains("--norestart"), "{asked}");
 }
 
-/// What quitting runs, as the app quits.
 #[spec_link::spec("updates.md", "the-app-downloads-each-update-in-the-background-and-installs-it-when-you-quit")]
 #[gpui_kit::test]
 fn quitting_has_velopack_install_the_update_without_opening_the_app_again(cx: &mut TestAppContext) {
@@ -171,7 +173,7 @@ fn quitting_has_velopack_install_the_update_without_opening_the_app_again(cx: &m
     let noted = updater_that_notes(&installed);
     let _app = with_an_update_ready(&installed, cx);
 
-    cx.update(install);
+    cx.update(gpui_kit::App::shutdown);
 
     waiting::thread::until(LOOK_TIMEOUT, "the updater wasn't started", || noted.exists());
     let asked = std::fs::read_to_string(&noted).unwrap();
@@ -210,7 +212,6 @@ fn an_update_that_cant_install_says_so_and_stays_ready(cx: &mut TestAppContext) 
 
 /// Should it come to keep older workers again, it drops the update at once, before the look that finds it can't keep
 /// them.
-#[spec_link::spec("updates.md", "the-app-downloads-each-update-in-the-background-and-installs-it-when-you-quit")]
 #[spec_link::spec("updates.md", "an-app-that-s-far-behind-still-updates-in-steps")]
 #[gpui_kit::test]
 fn the_update_ready_is_the_newest_whose_hub_speaks_the_workers_to_keep(cx: &mut TestAppContext) {

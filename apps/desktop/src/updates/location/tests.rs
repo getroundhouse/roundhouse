@@ -16,7 +16,7 @@ fn an_app_it_can_replace_has_no_problem() {
     assert_eq!(cant_install(&bundle), None);
 }
 
-#[spec_link::spec("updates/build-line.md", "an-app-that-can-t-replace-itself-where-it-is-says-so-as-it-opens")]
+#[spec_link::spec("updates/build-line.md", "an-app-that-can-t-replace-itself-where-it-s-installed-says-so-as-it-opens")]
 #[test]
 fn an_app_macos_translocated_is_asked_to_move() {
     let bundle = PathBuf::from("/private/var/folders/xy/T/AppTranslocation/0A1B/d/Roundhouse.app");
@@ -24,7 +24,7 @@ fn an_app_macos_translocated_is_asked_to_move() {
     assert_eq!(cant_install(&bundle).map(|problem| problem.kind), Some(Kind::Translocated));
 }
 
-#[spec_link::spec("updates/build-line.md", "an-app-that-can-t-replace-itself-where-it-is-says-so-as-it-opens")]
+#[spec_link::spec("updates/build-line.md", "an-app-that-can-t-replace-itself-where-it-s-installed-says-so-as-it-opens")]
 #[test]
 fn an_app_in_a_folder_this_user_cant_change_says_so() {
     let (dir, bundle) = bundle_in_a_folder();
@@ -38,6 +38,7 @@ fn an_app_in_a_folder_this_user_cant_change_says_so() {
 
 /// Velopack replaces a Mac app's whole bundle.
 #[cfg(target_os = "macos")]
+#[spec_link::spec("updates/build-line.md", "an-app-that-can-t-replace-itself-where-it-s-installed-says-so-as-it-opens")]
 #[test]
 fn an_app_this_user_cant_change_says_so_even_in_a_folder_it_can() {
     let (_dir, bundle) = bundle_in_a_folder();
@@ -51,6 +52,7 @@ fn an_app_this_user_cant_change_says_so_even_in_a_folder_it_can() {
 
 /// Velopack moves a new image file over the old one on Linux, which only needs the folder.
 #[cfg(target_os = "linux")]
+#[spec_link::spec("updates/build-line.md", "an-app-that-can-t-replace-itself-where-it-s-installed-says-so-as-it-opens")]
 #[test]
 fn an_image_this_user_cant_change_in_a_folder_it_can_has_no_problem() {
     let dir = tempfile::tempdir().unwrap();

@@ -74,9 +74,7 @@ impl Said {
             h_flex().gap(look::Space::Small).text_color(colors.text_muted).child(text).child(copy)
         });
         let version = self.version.clone().map(|version| {
-            let moving = self.moving_to.clone().map(|to| {
-                div().text_color(colors.text_faint).child(format!("Moves to {to} once nothing in it is at work"))
-            });
+            let moving = self.moving_to.as_deref().map(|to| div().text_color(colors.text_faint).child(moves_to(to)));
             let said = match &self.moving_to {
                 Some(to) => format!("Version {version}, moves to {to} once nothing in it is at work"),
                 None => format!("Version {version}"),
@@ -109,6 +107,11 @@ fn row(label: &'static str, said: String, value: Div, cx: &App) -> Stateful<Div>
     let row = h_flex().id(label).role(Role::Label).aria_label(said).items_start().gap(look::Space::Medium);
     row.child(div().flex_none().w(LABEL).text_color(look::colors(cx).text_faint).child(label))
         .child(value.flex_1().min_w_0())
+}
+
+/// Under the version a workspace is still on, the hub's, which it moves to.
+fn moves_to(to: &str) -> String {
+    format!("Moves to {to} once nothing in it is at work")
 }
 
 #[cfg(test)]
@@ -164,6 +167,7 @@ mod tests {
         let said = said_of(&aspen(), Some(OtherBuild { said: Some("0.9.0".into()) }), "1.0.0");
 
         assert_eq!((said.version.as_deref(), said.moving_to.as_deref()), (Some("0.9.0"), Some("1.0.0")));
+        assert_eq!(moves_to("1.0.0"), "Moves to 1.0.0 once nothing in it is at work");
     }
 
     #[test]

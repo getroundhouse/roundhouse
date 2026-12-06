@@ -153,7 +153,10 @@ mod tests {
         Details::of(line).map(|details| (details.from, details.to))
     }
 
-    #[spec_link::spec("updates/update-card.md", "the-card-s-info-mark-says-which-versions-the-update-is-between")]
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+    )]
     #[test]
     fn a_downloaded_update_goes_from_this_build_to_the_one_downloaded() {
         let line = updating(Updating::Ready { next: "1.0.1".to_string() });
@@ -166,7 +169,10 @@ mod tests {
         );
     }
 
-    #[spec_link::spec("updates/update-card.md", "the-card-s-info-mark-says-which-versions-the-update-is-between")]
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+    )]
     #[test]
     fn finishing_goes_from_the_hubs_build_to_the_apps() {
         for working in [0, 2] {
@@ -176,7 +182,10 @@ mod tests {
         }
     }
 
-    #[spec_link::spec("updates/update-card.md", "the-card-s-info-mark-says-which-versions-the-update-is-between")]
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+    )]
     #[test]
     fn a_hub_with_nothing_to_finish_says_what_else_it_waits_on() {
         let what_happens = what_happens(Agents::default());
@@ -185,7 +194,10 @@ mod tests {
     }
 
     /// Only the agents that work get done by themselves, so "once they're done" alone would be wrong for the rest.
-    #[spec_link::spec("updates/update-card.md", "the-card-s-info-mark-says-which-versions-the-update-is-between")]
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+    )]
     #[test]
     fn agents_waiting_on_you_are_said_to_be() {
         for (working, waiting_on_you) in [(0, 1), (2, 1)] {
@@ -201,7 +213,10 @@ mod tests {
         BuildLine { app: "1.0.0".to_string(), other_hub: None, update: Some(update) }
     }
 
-    #[spec_link::spec("updates/update-card.md", "the-card-s-info-mark-says-which-versions-the-update-is-between")]
+    #[spec_link::spec(
+        "updates/update-card.md",
+        "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+    )]
     #[test]
     fn open_terminals_are_said_to_hold_it_up() {
         let line = |agents, terminals| updating(Updating::Finishing { hub: "0.9.0".to_string(), agents, terminals });

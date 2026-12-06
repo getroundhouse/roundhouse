@@ -111,7 +111,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "update-details",
-        spec: "updates/update-card.md#the-card-s-info-mark-says-which-versions-the-update-is-between, unconfirmed",
+        spec: "updates/update-card.md#the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between, unconfirmed",
         world: Some(finishing_update),
         frame: Frame::Exactly(Part::Region(Region::LeftSidebar), &[Part::Region(Region::UpdateDetails)]),
         steps: &[
@@ -121,7 +121,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "finish-update-question",
-        spec: "updates/update-card.md#restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-without-waiting-for-it, unconfirmed",
+        spec: "updates/update-card.md#restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-at-once, unconfirmed",
         world: Some(finishing_update),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::AskToFinish],
@@ -156,7 +156,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "update-problem-card",
-        spec: "updates/build-line.md#a-problem-updating-shows-in-place-of-the-version-until-a-later-look-works, unconfirmed",
+        spec: "updates/build-line.md#a-problem-updating-shows-in-place-of-the-version-until-a-later-check-works, unconfirmed",
         world: Some(conversation),
         frame: BUILD_LINE_CARD,
         steps: &[
@@ -170,7 +170,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "update-refused",
-        spec: "updates/build-line.md#a-problem-updating-shows-in-place-of-the-version-until-a-later-look-works, unconfirmed",
+        spec: "updates/build-line.md#a-problem-updating-shows-in-place-of-the-version-until-a-later-check-works, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[
@@ -180,7 +180,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "update-translocated",
-        spec: "updates/build-line.md#an-app-that-can-t-replace-itself-where-it-is-says-so-as-it-opens, unconfirmed",
+        spec: "updates/build-line.md#an-app-that-can-t-replace-itself-where-it-s-installed-says-so-as-it-opens, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpdateProblem(Kind::Translocated, "opened where it was downloaded")],
@@ -194,7 +194,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "up-to-date",
-        spec: "updates/build-line.md#check-for-updates-looks-for-a-newer-version-at-once, unconfirmed",
+        spec: "updates/build-line.md#check-for-updates-checks-for-a-newer-version-at-once, unconfirmed",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpToDate],

@@ -79,7 +79,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/update-card.md",
-        "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-been-sent"
+        "restarting-to-update-asks-first-when-it-would-lose-something-that-hasn-t-reached-the-hub"
     )]
     #[test]
     fn restarting_says_how_much_it_would_lose() {
@@ -155,7 +155,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/update-card.md",
-        "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-without-waiting-for-it"
+        "restart-now-on-the-card-while-an-update-is-finishing-restarts-the-hub-at-once"
     )]
     #[test]
     fn finishing_an_update_says_what_would_stop() {

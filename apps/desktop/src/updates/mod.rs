@@ -34,7 +34,7 @@ pub(crate) use source::Heard;
 #[cfg(test)]
 pub(crate) use updater::{answered, checking, installs, problem_shown};
 #[cfg(test)]
-use updater::{apply, install, keep_looking, keep_up_to_date, newest, options};
+use updater::{apply, keep_looking, keep_up_to_date, newest, options};
 pub use updater::{check_now, run_hooks, start};
 pub(crate) use updater::{keep, keep_without_the_hub, observe, own_update, ready, restart_to_update, said};
 #[cfg(any(test, feature = "testing"))]

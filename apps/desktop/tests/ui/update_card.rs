@@ -35,7 +35,10 @@ fn finishing(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
 }
 
 /// The card's words are `finishing_words`', in its unit test.
-#[spec_link::spec("updates/update-card.md", "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish")]
+#[spec_link::spec(
+    "updates/update-card.md",
+    "a-hub-from-a-release-whose-agents-stop-when-it-restarts-waits-for-them-to-finish"
+)]
 #[gpui_kit::test]
 fn an_update_finishing_waits_on_the_agent_at_work_and_offers_to_restart_now(cx: &mut TestAppContext) {
     let (_fake, mut ui) = finishing(cx);
@@ -48,7 +51,10 @@ fn an_update_finishing_waits_on_the_agent_at_work_and_offers_to_restart_now(cx: 
 }
 
 /// Its heading's words are `Details::heading`'s, in its unit test.
-#[spec_link::spec("updates/update-card.md", "the-card-s-info-mark-says-which-versions-the-update-is-between")]
+#[spec_link::spec(
+    "updates/update-card.md",
+    "the-info-icon-in-the-card-s-corner-says-which-versions-the-update-is-between"
+)]
 #[gpui_kit::test]
 fn resting_on_the_info_mark_shows_the_update_s_details(cx: &mut TestAppContext) {
     let (_fake, mut ui) = finishing(cx);

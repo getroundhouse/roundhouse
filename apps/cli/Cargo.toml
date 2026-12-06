@@ -27,7 +27,6 @@ libc.workspace = true
 [dev-dependencies]
 process = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
-spec-link.workspace = true
 tempfile.workspace = true
 
 [lints]

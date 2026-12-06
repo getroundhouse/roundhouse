@@ -248,10 +248,6 @@ mod tests {
         assert!(!on(None), "nothing placed");
     }
 
-    #[spec_link::spec(
-        "updates.md",
-        "the-app-manages-one-hub-this-computer-s-and-leaves-every-other-to-whoever-runs-it"
-    )]
     #[test]
     fn install_stops_only_the_app_s_hub_and_refuses_over_one_started_by_hand() {
         assert!(handed_over(HubStart::OnDemand, 7).unwrap());

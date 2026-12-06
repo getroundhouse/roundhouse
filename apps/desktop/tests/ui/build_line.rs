@@ -39,7 +39,10 @@ fn the_question_mark_comes_before_the_gear_and_its_menu_has_check_for_updates_th
 }
 
 /// The words are `Problem::summary`'s, in its unit test.
-#[spec_link::spec("updates/build-line.md", "a-problem-updating-shows-in-place-of-the-version-until-a-later-look-works")]
+#[spec_link::spec(
+    "updates/build-line.md",
+    "a-problem-updating-shows-in-place-of-the-version-until-a-later-check-works"
+)]
 #[gpui_kit::test]
 fn a_problem_updating_shows_in_place_of_the_version_and_resting_on_it_shows_a_card(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_the_world(cx, World::default());

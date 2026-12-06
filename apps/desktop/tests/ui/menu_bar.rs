@@ -58,7 +58,6 @@ fn hub_runs(hub: &HubSource) -> bool {
     local_hub::admin(&hub.paths).is_ok()
 }
 
-#[spec_link::spec("updates.md", "the-app-downloads-each-update-in-the-background-and-installs-it-when-you-quit")]
 #[gpui_kit::test]
 fn quitting_and_closing_leave_the_app_in_the_menu_bar_until_its_item_quits(cx: &mut gpui_kit::TestAppContext) {
     let (fake, mut ui) = kept_in_the_menu_bar_on_a_fake_hub(cx);
@@ -112,10 +111,6 @@ fn the_item_s_quit_can_stop_the_app_s_hub_too(cx: &mut gpui_kit::TestAppContext)
 }
 
 /// Quitting doesn't wait on the hub, so a hub that doesn't answer can't keep the app from quitting.
-#[spec_link::spec(
-    "updates/update-card.md",
-    "once-an-update-is-downloaded-the-card-says-update-ready-and-restart-to-update-installs-it"
-)]
 #[gpui_kit::test]
 fn the_item_s_quit_waits_on_nothing_the_menu_didn_t_read(cx: &mut gpui_kit::TestAppContext) {
     let (fake, mut ui) = kept_in_the_menu_bar_on_a_fake_hub(cx);

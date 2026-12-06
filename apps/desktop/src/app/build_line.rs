@@ -219,10 +219,6 @@ mod tests {
         BuildLine::new("abc", Some("def"), false, NOTHING, downloaded, &holding(found), asked)
     }
 
-    #[spec_link::spec(
-        "updates/build-line.md",
-        "a-hub-on-another-version-that-the-app-leaves-alone-is-named-beside-the-app-s-version"
-    )]
     #[test]
     fn a_hub_s_update_shows_after_the_app_s_update_and_says_when_it_s_updating() {
         let under_way = Some(UpdateAttempt::UnderWay { to: "ghi".to_string() });
@@ -270,7 +266,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/update-card.md",
-        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+        "a-hub-from-a-release-whose-agents-stop-when-it-restarts-waits-for-them-to-finish"
     )]
     #[test]
     fn an_agent_waiting_on_you_is_counted_apart_from_those_working() {
@@ -284,7 +280,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/update-card.md",
-        "a-hub-from-before-agents-could-outlive-it-waits-for-its-agents-to-finish"
+        "a-hub-from-a-release-whose-agents-stop-when-it-restarts-waits-for-them-to-finish"
     )]
     #[test]
     fn the_agents_counted_are_the_ones_the_hub_counts_as_running() {
@@ -300,7 +296,7 @@ mod tests {
 
     #[spec_link::spec(
         "updates/update-card.md",
-        "once-the-app-has-updated-the-card-says-finishing-update-until-the-hub-is-on-the-new-version"
+        "once-the-app-has-updated-the-card-says-finishing-update-only-while-its-hub-waits-to-restart"
     )]
     #[test]
     fn an_update_waits_on_no_agent_or_terminal_of_an_older_hub_restarting() {
