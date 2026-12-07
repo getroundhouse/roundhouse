@@ -1,5 +1,4 @@
 use std::fmt::Write as _;
-use std::path::PathBuf;
 
 use anyhow::Context;
 use client_core::records::{HubRecords, Snapshot};
@@ -25,8 +24,7 @@ use crate::workspace::workspace_command;
 /// Starts a hub where none runs, but not for someone other than the user this machine's hub is installed for, who is
 /// told whose it is.
 fn connect(paths: &Paths) -> anyhow::Result<Connection> {
-    let named = std::env::var_os(protocol::paths::ENV_DAEMON_BIN).map(PathBuf::from);
-    let daemon = Daemon::find(named, crate::BUILD).context("finding the daemon next to this binary")?;
+    let daemon = Daemon::find(crate::BUILD).context("finding the daemon next to this binary")?;
     match local_hub::connect(paths, &daemon, "cli", Starting::Never) {
         Err(ConnectError::NoneStarted) => {}
         connected => return connected.context("connecting to the hub"),

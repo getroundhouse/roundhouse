@@ -70,6 +70,7 @@ pub use assets::Assets;
 pub use dictation_ui::{CancelDictation, HoldToDictate};
 pub use permissions::{Permission, Standing};
 
+use anyhow::Context as _;
 use checkout::Checkout;
 use gpui_kit::{AnyWindowHandle, App, AppContext, Entity, TitlebarOptions, WindowOptions, actions, point};
 pub use main_window::quit_once_it_closes;
@@ -235,7 +236,11 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
         if let Ok(paths) = &paths {
             app::client_key::start(&paths.data_dir, cx);
         }
-        let opened = paths.and_then(|paths| app::HubSource::local(paths, build)).and_then(|hub| {
+        let hub = paths.and_then(|paths| {
+            let daemon = local_hub::Daemon::find(build).context("finding the daemon next to this binary")?;
+            Ok(app::HubSource::local(paths, daemon, build))
+        });
+        let opened = hub.and_then(|hub| {
             let data_dir = hub.paths.data_dir.clone();
             open_main_window(hub, checkout, Opens::WhereItWasLeft, cx).map(|_| data_dir)
         });

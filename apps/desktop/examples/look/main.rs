@@ -1,5 +1,5 @@
 //! The real app in a real window, opened on a given view, for looking at it by eye or taking a screenshot. To start a
-//! hub that isn't running, it needs `ROUNDHOUSE_DAEMON_BIN=target/debug/roundhoused`, after `cargo build -p daemon`.
+//! hub that isn't running, it needs the checkout's daemon, built with `cargo build -p daemon`.
 //!
 //!     cargo run -p desktop --example look -- some-workspace diff "Rename this"
 //!     cargo run -p desktop --example look -- some-workspace click:model-picker
@@ -10,12 +10,14 @@
 
 #![expect(clippy::unwrap_used, clippy::expect_used, reason = "a test program, so failing loudly is what it should do")]
 
+use std::path::Path;
 use std::time::Duration;
 
 use desktop::app::{AppView, HubSource, Linking};
 use desktop::checkout::{Checkout, built_from};
 use gpui_kit::SharedString;
 use gpui_kit::test::TestWindowExt as _;
+use local_hub::Daemon;
 
 mod probes;
 
@@ -33,7 +35,7 @@ fn main() {
         cx.activate(true);
         // In its usual place, so one picture is the same size as the next.
         desktop::why_quit::say(checkout.as_ref(), cx);
-        let hub = HubSource::paths().and_then(|paths| HubSource::local(paths, BUILD)).expect("find the hub");
+        let hub = HubSource::paths().map(|paths| HubSource::local(paths, daemon(), BUILD)).expect("find the hub");
         let (handle, view) =
             desktop::open_main_window(hub, checkout, desktop::Opens::InItsUsualPlace, cx).expect("open a window");
         let args = args.clone();
@@ -83,6 +85,13 @@ fn main() {
         })
         .detach();
     });
+}
+
+/// The checkout's daemon, which Cargo builds a folder above an example.
+fn daemon() -> Daemon {
+    let this = std::env::current_exe().expect("find this program");
+    let built = this.parent().and_then(Path::parent).expect("an example is built in a folder of the build's");
+    Daemon::in_place(built.join(protocol::paths::daemon_file()))
 }
 
 async fn click_each(handle: gpui_kit::AnyWindowHandle, targets: Vec<SharedString>, cx: &mut gpui_kit::AsyncApp) {

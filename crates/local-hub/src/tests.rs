@@ -236,13 +236,8 @@ fn a_client_that_cannot_start_its_hub_joins_one_started_meanwhile() {
 }
 
 #[test]
-fn a_daemon_named_by_hand_is_started_where_it_is_and_any_other_is_the_one_beside_this_binary() {
-    assert_eq!(
-        Daemon::find(Some("/elsewhere/roundhoused".into()), build(3).into()).unwrap(),
-        Daemon::in_place("/elsewhere/roundhoused")
-    );
-
-    let beside = Daemon::find(None, build(3).into()).unwrap();
+fn the_daemon_a_client_finds_is_the_one_beside_it() {
+    let beside = Daemon::find(build(3).into()).unwrap();
 
     let this_binary = std::env::current_exe().unwrap().canonicalize().unwrap();
     assert_eq!(beside.path, this_binary.with_file_name(DAEMON_NAME));
