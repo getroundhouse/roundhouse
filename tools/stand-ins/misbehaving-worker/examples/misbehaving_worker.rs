@@ -13,7 +13,7 @@
 use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use client_endpoint::{read_frame, write_frame};
 use dialing::WorkerEndpoint;
@@ -27,6 +27,8 @@ use protocol::worker::{
 const MISBEHAVES: &str = "MISBEHAVING_WORKER";
 
 fn main() {
+    // As the daemon does, which `worker --detach` starts its worker through.
+    process::testing::start_in_session_if_asked();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let ticket = WorkerTicket::from_stdin(std::io::stdin().lock()).unwrap();
     if args.iter().any(|arg| arg == "--detach") {
@@ -49,15 +51,16 @@ fn main() {
 }
 
 fn start_apart(args: &[OsString], ticket: &WorkerTicket) {
-    let mut command = Command::new(std::env::current_exe().unwrap());
-    command
+    let this = std::env::current_exe().unwrap();
+    let mut worker = process::Detached::new(&this, &this);
+    worker
+        .command()
         .args(args.iter().filter(|arg| *arg != "--detach"))
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(log_of(args));
-    process::detach(&mut command);
     #[expect(clippy::zombie_processes, reason = "never waited on, since the point is that it outlives this process")]
-    let mut started = command.spawn().unwrap();
+    let mut started = worker.spawn().unwrap();
     started.stdin.take().unwrap().write_all(ticket.line_for_stdin().as_bytes()).unwrap();
 }
 

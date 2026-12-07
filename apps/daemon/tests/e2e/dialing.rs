@@ -187,7 +187,7 @@ fn a_worker_started_detached_returns_at_once_and_dials_from_its_port() {
     });
 }
 
-/// Once it's detached, its stderr goes nowhere, so its log is the one place it can say why it stopped.
+/// Once it's detached, its log is the one place it can say why it stopped.
 #[test]
 fn a_detached_worker_that_cant_bind_its_port_says_why_in_its_log() {
     let dir = tempfile::tempdir().unwrap();

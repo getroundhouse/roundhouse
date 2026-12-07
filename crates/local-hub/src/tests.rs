@@ -5,7 +5,7 @@ use std::path::Component;
 
 use super::*;
 use client_core::stand_in_hub::{self, Does};
-use process::testing::{Shipped, files_under};
+use process::testing::{Example, Shipped, files_under};
 use protocol::paths::DaemonFiles;
 
 pub(super) const VERSION: &str = "abc123";
@@ -55,8 +55,16 @@ pub(super) fn build(number: u64) -> StampedBuild {
     StampedBuild::new(VERSION, number).unwrap()
 }
 
+/// Stands in for the daemon's role that starts a hub apart from its client, which a script lacks.
+static STARTER: Example = Example::new("session_starter");
+
+/// The daemon at `path`, a script, whose hubs the stand-in starts.
+pub(super) fn script_at(path: impl Into<PathBuf>) -> Daemon {
+    Daemon::in_place(path).started_by(STARTER.path())
+}
+
 pub(super) fn stamped(original: &Path, number: u64) -> Daemon {
-    Daemon { build: Some(build(number)), ..Daemon::in_place(original) }
+    Daemon { build: Some(build(number)), ..script_at(original) }
 }
 
 pub(super) fn build_dir(paths: &Paths) -> PathBuf {
@@ -115,7 +123,7 @@ fn any_other_build_starts_the_daemon_where_it_is() {
         let paths = paths_in(dir.path());
         let original = ship(shipped, dir.path(), "app", &daemon_script(VERSION, SAYS_WHERE_IT_RAN));
 
-        start_hub(&paths, &Daemon::in_place(original.whole())).unwrap();
+        start_hub(&paths, &script_at(original.whole())).unwrap();
 
         assert_eq!(started_from(&paths), original.program().to_str().unwrap(), "{shipped:?}");
         assert!(!paths.daemons_dir.exists(), "{shipped:?}");
@@ -131,7 +139,7 @@ fn a_daemon_in_an_environment_starts_its_hub_in_that_alone() {
     let original = install(dir.path(), "app", &daemon_script(VERSION, says));
     let vars = [("ONLY".as_ref(), "this".as_ref())];
 
-    start_hub(&paths, &Daemon::in_place(&original).in_environment(vars)).unwrap();
+    start_hub(&paths, &script_at(&original).in_environment(vars)).unwrap();
 
     let given = || std::fs::read_to_string(paths.data_dir.join("given")).ok().filter(|said| said.ends_with('\n'));
     assert_eq!(wait_for("the daemon to run", given), "this none\n");
@@ -146,7 +154,7 @@ fn a_hub_leads_a_new_session() {
     let says = "echo $$ > \"$ROUNDHOUSE_HOME/pid\"; exec sleep 30";
     let original = install(dir.path(), "app", &daemon_script(VERSION, says));
 
-    start_hub(&paths, &Daemon::in_place(&original)).unwrap();
+    start_hub(&paths, &script_at(&original)).unwrap();
 
     let file = paths.data_dir.join("pid");
     let pid: libc::pid_t =
@@ -165,7 +173,7 @@ fn the_data_directory_and_the_log_a_client_makes_are_only_its_users() {
     let paths = paths_in(dir.path());
     let original = install(dir.path(), "app", &daemon_script(VERSION, "exit 0"));
 
-    start_hub(&paths, &Daemon::in_place(&original)).unwrap();
+    start_hub(&paths, &script_at(&original)).unwrap();
 
     assert_eq!(std::fs::metadata(&paths.data_dir).unwrap().mode() & 0o777, 0o700);
     assert_eq!(std::fs::metadata(&paths.log).unwrap().mode() & 0o777, 0o600);
@@ -182,7 +190,7 @@ fn a_hub_runs_in_its_data_directory_and_is_handed_whole_paths() {
     let says = "{ pwd -P; echo \"$0\"; echo \"$ROUNDHOUSE_HOME\"; echo \"$ROUNDHOUSE_WORKSPACES\"; } > \"$ROUNDHOUSE_HOME/ran\"";
     install(dir.path(), "app", &daemon_script(VERSION, says));
 
-    start_hub(&paths, &Daemon::in_place(relative.join("app").join(DAEMON_NAME))).unwrap();
+    start_hub(&paths, &script_at(relative.join("app").join(DAEMON_NAME))).unwrap();
 
     let file = paths.data_dir.join("ran");
     let ran =

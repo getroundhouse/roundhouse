@@ -3,8 +3,8 @@ use std::io;
 use std::os::windows::ffi::OsStringExt as _;
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
 use std::os::windows::process::CommandExt as _;
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 
 use windows_sys::Win32::Foundation::{
     FILETIME, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation, WAIT_TIMEOUT,
@@ -116,17 +116,24 @@ pub(crate) fn signal_group(leader: u32, signal: Signal) {
     }
 }
 
-/// Makes `command` start with a new console, but no window, since without one everything it starts would open a
-/// console window each.
-pub(crate) fn detach(command: &mut Command) {
+/// Starts `program` with a new console, but no window, since without one everything it starts would open a console
+/// window each. Windows starts a process without forking this one, so it needs no `starter`.
+pub(crate) fn detached(_starter: &Path, program: &Path) -> Command {
+    let mut command = Command::new(program);
     let leaves = if job_lets_children_leave() { CREATE_BREAKAWAY_FROM_JOB } else { 0 };
     command.creation_flags(CREATE_NO_WINDOW | leaves);
     keep_stdio_from_children();
+    command
 }
 
-/// Nothing runs it, since a worker on Windows puts a terminal's shell on its pseudoconsole as it creates it.
+/// It's apart from this process as it's created.
+pub(crate) fn spawn_detached(command: &mut Command) -> io::Result<Child> {
+    command.spawn()
+}
+
+/// Nothing runs it, since Windows starts a process apart from this one, or on a pseudoconsole, as it creates it.
 pub(crate) fn exec_in_session(_asked: &[OsString]) -> io::Error {
-    io::Error::new(io::ErrorKind::Unsupported, "Windows has no PTY to lead a session on")
+    io::Error::new(io::ErrorKind::Unsupported, "Windows has no session to lead")
 }
 
 /// Starting a child that asks to leave a job that doesn't allow it fails, as under Cargo.
@@ -289,7 +296,7 @@ mod tests {
         let marked = unsafe { SetHandleInformation(output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
         assert_ne!(marked, 0, "its output couldn't be passed on");
 
-        detach(&mut Command::new("cmd"));
+        detached(Path::new("unused"), Path::new("cmd"));
 
         let mut flags = 0;
         // SAFETY: `output` is open, and `flags` is somewhere for the answer to go.

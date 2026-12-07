@@ -18,12 +18,12 @@ const OPEN_DESCRIPTORS: &str = "/proc/self/fd";
 #[cfg(target_os = "macos")]
 const OPEN_DESCRIPTORS: &str = "/dev/fd";
 
-/// Runs the program `asked` names in place of this process, as the leader of a new session whose controlling terminal
-/// is stdin's. It's left no descriptor but stdin, stdout and stderr, no signal blocked, and every signal at its
-/// default.
+/// Runs the program `asked` names in place of this process, as the leader of a new session, whose controlling terminal
+/// is stdin's when it's started on a PTY. It's left no descriptor but stdin, stdout and stderr, no signal blocked, and
+/// every signal at its default.
 pub(crate) fn exec_in_session(asked: &[OsString]) -> io::Error {
     let Some(asked) = asked::read(asked) else {
-        return io::Error::new(io::ErrorKind::InvalidInput, "not asked as `OnPty` asks");
+        return io::Error::new(io::ErrorKind::InvalidInput, "not asked as `OnPty` or `Detached` asks");
     };
     if let Err(e) = lead_a_session(asked.place) {
         return e;
@@ -41,6 +41,7 @@ fn lead_a_session(place: Place) -> io::Result<()> {
     }
     match place {
         Place::OnPty => take_stdin_as_terminal(),
+        Place::Detached => Ok(()),
     }
 }
 

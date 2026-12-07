@@ -50,11 +50,12 @@ enum Role {
     /// machine's programs, such as its `env`.
     #[command(hide = true, name = process::PRINTS_ENVIRONMENT)]
     PrintEnvironment,
-    /// Run by a worker to start a terminal's shell on the PTY that's its stdin, so the worker doesn't fork. It leads a
-    /// new session, then runs the shell in its place.
+    /// Run by a worker to start a terminal's shell on its PTY, and by a client to start a hub, or by `worker --detach`
+    /// to start the worker, apart from itself, so none of them forks. It leads a new session, then runs the program in
+    /// its place.
     #[command(hide = true, name = process::STARTS_IN_A_SESSION)]
     StartInSession {
-        /// What to start, and where, as `process::OnPty` writes it.
+        /// What to start, and where, as `process::Detached` and `process::OnPty` write it.
         #[arg(raw = true)]
         asked: Vec<OsString>,
     },
@@ -82,7 +83,8 @@ enum Role {
         #[arg(long)]
         log: Option<PathBuf>,
         /// Start the worker apart from whatever ran this, and return once it has started, so it outlives it, such as a
-        /// hub that restarts, or a command run in a VM, whose session ends with it. It logs to `--log`.
+        /// hub that restarts, or a command run in a VM, whose session ends with it. It logs to `--log`, which takes its
+        /// stderr too.
         #[arg(long, requires_all = ["ticket", "log"])]
         detach: bool,
         /// Where worktrees go.
@@ -145,7 +147,7 @@ fn start_log(role: &Role) -> anyhow::Result<()> {
     Ok(if has_a_file { log.json_to(std::io::stderr) } else { log.text_to(std::io::stderr) }.start()?)
 }
 
-fn open_log(path: &std::path::Path) -> anyhow::Result<std::fs::File> {
+pub(crate) fn open_log(path: &std::path::Path) -> anyhow::Result<std::fs::File> {
     use anyhow::Context as _;
     if let Some(dir) = path.parent() {
         private_files::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
@@ -233,8 +235,8 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
         Role::PrintEnvironment => Ok(process::print_environment(std::env::vars_os(), &mut std::io::stdout().lock())?),
         Role::StartInSession { asked } => Err(process::exec_in_session(&asked).into()),
         Role::Delete { paths } => delete(&paths),
-        Role::Worker { reach, log: _, detach, workspaces_root, state_dir, clones_dir } => worker_role::run(
-            reach.transport(detach),
+        Role::Worker { reach, log, detach, workspaces_root, state_dir, clones_dir } => worker_role::run(
+            reach.transport(log.filter(|_| detach)),
             worker_role::Given {
                 workspaces_root,
                 state_dir,
@@ -246,7 +248,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
             },
         ),
     };
-    // Its stderr may go nowhere, as a detached one's does, so it says why it stopped where it says the rest.
+    // Its stderr may not be kept, so it says why it stopped where it says the rest.
     if let Err(e) = &ran
         && logs_to_its_file
     {

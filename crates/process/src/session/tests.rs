@@ -81,6 +81,33 @@ fn has_nothing_else_of_this_process() {
     assert!(said.contains("fd:closed"), "it was given another descriptor: {said}");
 }
 
+/// Named for its path, as a program started directly is, which is how a hub left running is found by its command line.
+#[test]
+fn a_detached_program_leads_a_new_session_once_started_named_for_its_path_with_its_arguments() {
+    let mut detached = crate::Detached::new(&STARTER.path(), Path::new("/bin/sleep"));
+    detached.command().arg("30");
+
+    let mut started = detached.spawn().unwrap();
+
+    let pid = libc::pid_t::try_from(started.id()).unwrap();
+    // SAFETY: getsid takes any PID, and 0 for this process, and touches no memory.
+    let (session, ours) = unsafe { (libc::getsid(pid), libc::getsid(0)) };
+    let run = || {
+        let ps = std::process::Command::new("ps").args(["-o", "args=", "-p"]).arg(pid.to_string()).output().unwrap();
+        String::from_utf8_lossy(&ps.stdout).trim().to_string()
+    };
+    // The starter runs it a moment after it leads the session.
+    let ran = waiting::thread::until_ok(LIMIT, || {
+        let run = run();
+        if run.contains(crate::STARTS_IN_A_SESSION) { Err("the starter never ran it") } else { Ok(run) }
+    });
+    started.kill().unwrap();
+    started.wait().unwrap();
+    assert_eq!(session, pid, "it didn't lead a session by the time it was started");
+    assert_ne!(session, ours, "it's this process's session");
+    assert_eq!(ran, "/bin/sleep 30");
+}
+
 /// All `reading` has said, once it says what `done` looks for.
 fn until_said(reading: &mpsc::Receiver<Vec<u8>>, failure: &str, done: impl Fn(&str) -> bool) -> String {
     let mut said = String::new();

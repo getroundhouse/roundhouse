@@ -1,5 +1,6 @@
-//! Starts a program on its PTY as the daemon's `start-in-session` role does, so a test of the worker, which has no daemon
-//! to run, can open a terminal.
+//! Stands in for the daemon in its `start-in-session` role, which a test's own program doesn't have. A test of the
+//! worker, which runs inside the test's program, starts a terminal's shell through it, and a test of a client whose
+//! daemon is a script starts the hub through it.
 
 const ASKED_SOMETHING_ELSE: i32 = 9;
 
