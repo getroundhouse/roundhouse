@@ -1,9 +1,10 @@
+use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, ensure};
-use dictation::Engine;
-use model_asr_nemotron::{MODEL, Nemotron, Runtime, Window};
+use dictation::{Engine, EngineError};
+use model_asr_nemotron::{MODEL, Nemotron, Precision, Runtime, Window};
 
 use crate::args::EngineKind;
 use crate::cache::Cache;
@@ -50,17 +51,46 @@ impl Model {
     }
 
     /// `boost` in place of the app's, if it's given.
-    pub(crate) fn engine(&self, boost: Option<f32>) -> Result<Box<dyn Engine>, dictation::EngineError> {
-        let engine = match &self.onnx {
-            None => Nemotron::load(&self.files)?,
-            Some(runtime) => Nemotron::load_onnx(&self.files, runtime, Window::CORE_ML)?,
-        };
+    pub(crate) fn engine(&self, boost: Option<f32>) -> Result<Box<dyn Engine>, EngineError> {
         // Each clip is heard under every condition in turn, so its audio is encoded once.
-        let engine = engine.remembering_encodings();
+        let engine = self.load(Encoder::AS_IN_THE_APP)?.remembering_encodings();
         Ok(Box::new(match boost {
             Some(boost) => engine.with_hint_boost(boost),
             None => engine,
         }))
+    }
+
+    /// The engine alone, with its encoder run as `encoder` says. Core ML's export runs only as the app runs it.
+    pub(crate) fn load(&self, encoder: Encoder) -> Result<Nemotron, EngineError> {
+        match &self.onnx {
+            None if encoder == Encoder::AS_IN_THE_APP => Nemotron::load(&self.files),
+            None => Err(EngineError(
+                "Core ML's export runs only as the app runs it: at 70/2/5, at its own precision, on what Core ML \
+                 chooses"
+                    .to_string(),
+            )),
+            Some(runtime) => {
+                let runtime = encoder.threads.map_or_else(|| runtime.clone(), |n| runtime.clone().with_threads(n));
+                Nemotron::load_onnx(&self.files, encoder.precision(), &runtime, encoder.window)
+            }
+        }
+    }
+
+    /// What a timing says it timed: the export, and how its encoder ran.
+    pub(crate) fn described(&self, encoder: Encoder) -> serde_json::Value {
+        let window = encoder.window.to_string();
+        if self.onnx.is_none() {
+            return serde_json::json!({ "export": "coreml", "model": self.stamp(), "window": window });
+        }
+        let threads: serde_json::Value =
+            encoder.threads.map_or_else(|| "default".into(), |threads| threads.get().into());
+        serde_json::json!({
+            "export": "onnx",
+            "model": self.stamp(),
+            "precision": encoder.precision().to_string(),
+            "threads": threads,
+            "window": window,
+        })
     }
 
     /// What a run is stamped as having heard with: Core ML's pinned revision, or the ONNX export's folder's name, since
@@ -70,6 +100,23 @@ impl Model {
             None => MODEL.revision.to_string(),
             Some(_) => format!("onnx {}", self.files.file_name().unwrap_or_default().to_string_lossy()),
         }
+    }
+}
+
+/// How the engine runs its encoder: the live window, and the ONNX export's precision and how many threads ONNX Runtime
+/// runs it on, each the app's unless given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Encoder {
+    pub(crate) window: Window,
+    pub(crate) precision: Option<Precision>,
+    pub(crate) threads: Option<NonZeroUsize>,
+}
+
+impl Encoder {
+    pub(crate) const AS_IN_THE_APP: Self = Self { window: Window::CORE_ML, precision: None, threads: None };
+
+    fn precision(self) -> Precision {
+        self.precision.unwrap_or(Precision::DOWNLOADED)
     }
 }
 

@@ -96,11 +96,13 @@ impl Listening for Live<'_> {
 mod tests {
     use super::Live;
     use crate::engine::Nemotron;
+    use crate::mel::HOP;
     use crate::prompt::Prompt;
-    use crate::stand_in;
+    use crate::stand_in::{self, ScriptedTransducer};
+    use crate::transducer::BLANK;
     use crate::vocab::Vocabulary;
     use crate::windows::{Steps, Window};
-    use crate::{Hints, Language, Listening as _, Samples};
+    use crate::{Engine as _, Hints, Language, Listening as _, Samples};
 
     #[test]
     fn each_step_is_heard_once_in_order_where_it_is_and_audio_no_window_needs_is_let_go_of() {
@@ -122,5 +124,28 @@ mod tests {
         assert_eq!(at, every_step);
         assert!(heard.iter().all(|heard| heard.text == " a"));
         assert_eq!(live.heard_through(), recording.audio());
+    }
+
+    /// What the speech eval times a live window by.
+    #[test]
+    fn once_a_whole_window_has_been_heard_each_stride_heard_runs_one_whole_window() {
+        let window = Window::new(9, 3, 2).unwrap();
+        let silent = ScriptedTransducer(|_, _: &[usize]| vec![(BLANK, 10.0)]);
+        let (parts, masked) = stand_in::windowed_parts(silent, window);
+        let engine = Nemotron::standing_in(parts, Vocabulary::parse(r#"{"0": "<unk>"}"#).unwrap());
+        let mut listening = engine.listen(&Hints::default(), Language::Auto);
+        listening.hear(&vec![0.0; window.audio().0]).unwrap();
+        let before = masked.lock().len();
+
+        let ran: Vec<usize> = (0..4)
+            .map(|_| {
+                listening.hear(&vec![0.0; window.stride().0]).unwrap();
+                masked.lock().len()
+            })
+            .collect();
+
+        assert_eq!(ran, [before + 1, before + 2, before + 3, before + 4], "one window for each stride");
+        let frames: Vec<usize> = masked.lock()[before..].iter().map(|&(frames, _)| frames).collect();
+        assert_eq!(frames, [window.audio().0 / HOP + 1; 4], "each a whole window");
     }
 }

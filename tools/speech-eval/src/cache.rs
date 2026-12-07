@@ -72,7 +72,11 @@ impl Cache {
 
 /// The user's caches, where the system can clear it.
 pub(crate) fn default_dir() -> anyhow::Result<PathBuf> {
-    let home = std::env::var_os("HOME").context("HOME isn't set, so pass --cache")?;
-    let caches = if cfg!(target_os = "macos") { "Library/Caches" } else { ".cache" };
-    Ok(Path::new(&home).join(caches).join("roundhouse-speech-eval"))
+    let caches = if cfg!(windows) {
+        PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA isn't set, so pass --cache")?)
+    } else {
+        let home = std::env::var_os("HOME").context("HOME isn't set, so pass --cache")?;
+        Path::new(&home).join(if cfg!(target_os = "macos") { "Library/Caches" } else { ".cache" })
+    };
+    Ok(caches.join("roundhouse-speech-eval"))
 }

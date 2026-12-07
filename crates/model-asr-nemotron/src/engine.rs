@@ -72,14 +72,21 @@ impl Nemotron {
     /// Mac's live window until each machine gets the narrowest it keeps up with.
     #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     pub fn load(dir: &Path) -> Result<Self, EngineError> {
-        Self::load_onnx(dir, &crate::Runtime::beside_the_executable()?, crate::Window::CORE_ML)
+        let runtime = crate::Runtime::beside_the_executable()?;
+        Self::load_onnx(dir, crate::Precision::DOWNLOADED, &runtime, crate::Window::CORE_ML)
     }
 
-    /// The ONNX export, in `dir`, run by `runtime`, with `window` for its live text. Apple's systems load it only for
-    /// tests and the speech eval, so it can be set against Core ML's on the same recordings.
+    /// The ONNX export, in `dir`, with its encoder at `precision`, run by `runtime`, with `window` for its live text.
+    /// Apple's systems load it only for tests and the speech eval, so it can be set against Core ML's on the same
+    /// recordings.
     #[cfg(any(not(any(target_os = "macos", target_os = "ios")), feature = "testing"))]
-    pub fn load_onnx(dir: &Path, runtime: &crate::Runtime, window: crate::Window) -> Result<Self, EngineError> {
-        let (parts, vocabulary) = crate::onnx::load(dir, runtime, window)?;
+    pub fn load_onnx(
+        dir: &Path,
+        precision: crate::Precision,
+        runtime: &crate::Runtime,
+        window: crate::Window,
+    ) -> Result<Self, EngineError> {
+        let (parts, vocabulary) = crate::onnx::load(dir, precision, runtime, window)?;
         Ok(Self::with(parts, vocabulary))
     }
 

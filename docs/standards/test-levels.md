@@ -18,7 +18,7 @@ Where each kind of test goes, and the hub a test of the hub or the window runs o
 | The command line as it's run | What `roundhouse` does that depends on the environment it's run in, such as one with no home named, with the built program in an environment the test makes. *Unconfirmed* | `apps/cli/tests/` |
 | The hub's install script | That it installs the newest hub the signed feed lists and runs nothing else, against that directory, with stand-ins for the hub's build and `sudo`. By hand on a Mac, where only a notarized build passes. *Unconfirmed* | `tools/package/test_hub_install.py` |
 | Dictation's hint words | Which terms each made-up case's field hints, against a baseline | `tools/dictation-eval/` |
-| Dictation's model | How it hears real recordings, with hints and without, against a baseline. By hand on a Mac, since the model runs only on Apple's devices | `tools/speech-eval/` |
+| Dictation's model | How it hears real recordings, with hints and without, against a baseline, and how long it takes. By hand, with Core ML on a Mac, or with ONNX Runtime and the ONNX export on any machine | `tools/speech-eval/` |
 | An agent's CLI | That a version of it does what Roundhouse needs, as `docs/reference/conformance.md` says | `crates/agents/src/conformance/` |
 | The real CLI | That the fake agent is still honest. By hand, since it costs money | `tools/smoke/` |
 

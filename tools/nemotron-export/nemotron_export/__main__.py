@@ -1,4 +1,4 @@
-"""`nemotron-export export`, `check`, `bench`, `sweep` and `publish`, as the README says."""
+"""`nemotron-export export`, `check`, `sweep` and `publish`, as the README says."""
 
 import argparse
 import pathlib
@@ -24,14 +24,6 @@ def main() -> None:
     check.add_argument("--precisions", default=",".join(PRECISIONS))
     check.add_argument("--fleurs", type=int, default=0, help="clips of each FLEURS language to score, 0 for none")
 
-    bench = commands.add_parser("bench", help="time the ONNX encoder")
-    bench.add_argument("--out", type=pathlib.Path, default=default_out)
-    bench.add_argument("--precision", choices=PRECISIONS, required=True)
-    bench.add_argument("--threads", type=int, default=0, help="CPU threads, 0 for every core")
-    bench.add_argument("--window", required=True, help="70-2-5, 70-7-7 or offline-15s")
-    bench.add_argument("--runs", type=int, default=30)
-    bench.add_argument("--save", type=pathlib.Path, default=None, help="where to save the first call's output, as .npy")
-
     sweep = commands.add_parser("sweep", help="write the log-mel fixture the app's tests compare with")
     sweep.add_argument(
         "--out", type=pathlib.Path, default=None, help="the folder, crates/model-asr-nemotron/src/sweep unless given"
@@ -54,14 +46,10 @@ def main() -> None:
         from .sweep import FOLDER, write
 
         write(args.out or FOLDER)
-    elif args.command == "publish":
+    else:
         from .publish import publish as run
 
         run(args.out, args.repository)
-    else:
-        from .bench import bench as run
-
-        run(args)
 
 
 if __name__ == "__main__":
