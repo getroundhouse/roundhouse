@@ -7,7 +7,7 @@ use gpui_kit::{App, Bounds, Hsla, IntoElement, Pixels, Point, Styled, Window, ca
 use crate::clock;
 use crate::colors::colors;
 use crate::fan::{self, as_f32};
-use crate::mark::{BACKGROUND_S, LIGHT, STILL_S, Size, phase, unlit};
+use crate::mark::{LIGHT, STILL_S, Size, WORKING_S, phase, unlit};
 use crate::whole_pixels::{in_pixels, in_points, odd, of_parity, on_whole_pixels};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -59,7 +59,7 @@ pub(crate) fn sized<E: Styled>(room: E) -> E {
 /// `t` is `None` while it holds still. Returns whether it moves.
 fn paint_at(ring: TaskRing, t: Option<f64>, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
     let colors = colors(cx);
-    let turned = phase(t.unwrap_or(STILL_S), BACKGROUND_S);
+    let turned = phase(t.unwrap_or(STILL_S), WORKING_S);
     fan::in_one_layer(window, |window| paint(bounds, ring, colors.text_faint, colors.text, turned, window));
     t.is_some()
 }
