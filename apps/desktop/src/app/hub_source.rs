@@ -1,8 +1,6 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::Context as _;
 use client_core::link::{Connect, Lost, Refused};
 use client_core::{ClientError, Connection, IdleStop, Introduction, Restart};
 use client_dial::PairedHub;
@@ -105,11 +103,10 @@ impl HubSource {
         protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)
     }
 
-    pub fn local(paths: Paths, build: Build) -> anyhow::Result<Self> {
-        let named = std::env::var_os(protocol::paths::ENV_DAEMON_BIN).map(PathBuf::from);
-        let daemon = Daemon::find(named, build).context("finding the daemon next to this binary")?;
+    /// This machine's hub, started from `daemon` where none runs.
+    pub fn local(paths: Paths, daemon: Daemon, build: Build) -> Self {
         let (build_number, build_version) = (build.number(), build.version());
-        Ok(Self { paths, remote: None, daemon, build_number, build_version, stopped: Stopped::default() })
+        Self { paths, remote: None, daemon, build_number, build_version, stopped: Stopped::default() }
     }
 
     /// The hub has the last word on whether it's idle, and one that's busy after all is kept. One restarting that's

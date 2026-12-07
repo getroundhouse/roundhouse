@@ -27,13 +27,9 @@ pub struct Daemon {
 }
 
 impl Daemon {
-    /// `named` is `ROUNDHOUSE_DAEMON_BIN`'s, started where it is. Otherwise it's the daemon beside this binary, whose
-    /// build is `build`.
-    pub fn find(named: Option<PathBuf>, build: Build) -> io::Result<Self> {
-        match named {
-            Some(path) => Ok(Self::in_place(path)),
-            None => Self::beside(&std::env::current_exe()?, build),
-        }
+    /// The daemon beside this binary, whose build is `build`.
+    pub fn find(build: Build) -> io::Result<Self> {
+        Self::beside(&std::env::current_exe()?, build)
     }
 
     pub fn in_place(path: impl Into<PathBuf>) -> Self {

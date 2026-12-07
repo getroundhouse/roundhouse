@@ -12,7 +12,6 @@ pub use crate::service_builds::{SERVICE_UPDATE_DIR, cli_file, service_programs};
 pub const DIR_NAME: &str = dir_name(cfg!(debug_assertions));
 pub const ENV_HOME: &str = "ROUNDHOUSE_HOME";
 pub const ENV_WORKSPACES: &str = "ROUNDHOUSE_WORKSPACES";
-pub const ENV_DAEMON_BIN: &str = "ROUNDHOUSE_DAEMON_BIN";
 pub const ENV_CLAUDE_BIN: &str = "ROUNDHOUSE_CLAUDE_BIN";
 pub const ENV_CODEX_BIN: &str = "ROUNDHOUSE_CODEX_BIN";
 pub const ENV_ANTIGRAVITY_BIN: &str = "ROUNDHOUSE_ANTIGRAVITY_BIN";
@@ -96,8 +95,8 @@ pub const HOME_VAR: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 
 /// Nothing a worker starts in a workspace gets these, because the code there can be another build of Roundhouse, and
 /// its commands would otherwise reach this hub.
-pub const HUB_ONLY_ENV: [&str; 8] =
-    [ENV_HOME, ENV_WORKSPACES, ENV_DAEMON_BIN, ENV_CLAUDE_BIN, ENV_CODEX_BIN, ENV_ANTIGRAVITY_BIN, ENV_LOG, ENV_RELAYS];
+pub const HUB_ONLY_ENV: [&str; 7] =
+    [ENV_HOME, ENV_WORKSPACES, ENV_CLAUDE_BIN, ENV_CODEX_BIN, ENV_ANTIGRAVITY_BIN, ENV_LOG, ENV_RELAYS];
 
 const fn dir_name(debug_build: bool) -> &'static str {
     if debug_build { "roundhouse-dev" } else { "roundhouse" }
