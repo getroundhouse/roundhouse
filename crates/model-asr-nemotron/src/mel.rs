@@ -54,9 +54,11 @@ impl Mel {
     /// A frame for each `HOP` of the window and one more, since frames are centred on where they start.
     pub(crate) fn features(&self, window: &[f32], audio: Samples) -> Features {
         let frames = window.len() / HOP + 1;
-        let logs = self.logs(window, frames);
         // `NeMo` counts no frame for the last partial hop, so the window's last frame is always padding.
         let audio_frames = (audio.0 / HOP).min(frames);
+        // The padding is silence, whatever the window holds there, since `NeMo` zeroes it after pre-emphasis, which
+        // would otherwise carry the last sample into it.
+        let logs = self.logs(&window[..audio.0.min(window.len())], audio_frames);
         let mut values = vec![0.0; MELS * frames];
         if audio_frames > 0 {
             let spread_over = real(audio_frames.saturating_sub(1).max(1));
@@ -73,14 +75,14 @@ impl Mel {
         Features { values, frames, audio_frames }
     }
 
-    /// Frame-major.
-    fn logs(&self, window: &[f32], frames: usize) -> Vec<f32> {
-        // Pre-emphasised, with half a transform of silence on each side, so the first and last frames are centred on
-        // the window's ends.
+    /// The first `frames` frames of `audio` followed by silence, frame-major.
+    fn logs(&self, audio: &[f32], frames: usize) -> Vec<f32> {
+        // Pre-emphasised, with half a transform of silence on each side, so the first frame is centred on the audio's
+        // start.
         let pad = FFT / 2;
-        let mut padded = vec![0.0; window.len() + 2 * pad];
+        let mut padded = vec![0.0; audio.len() + 2 * pad];
         let mut before = 0.0;
-        for (i, &sample) in window.iter().enumerate() {
+        for (i, &sample) in audio.iter().enumerate() {
             padded[pad + i] = sample - PRE_EMPHASIS * before;
             before = sample;
         }
@@ -180,6 +182,12 @@ fn real(n: usize) -> f32 {
 mod tests {
     use super::{BINS, HOP, MELS, Mel};
     use crate::Samples;
+    use crate::npy;
+
+    /// Half a second of a tone sweep with noise, as 16-bit samples, and `NeMo`'s features for it followed by padding,
+    /// which the export tool's `sweep` writes.
+    const SWEEP: &[u8] = include_bytes!("sweep/audio.npy");
+    const SWEEP_FEATURES: &[u8] = include_bytes!("sweep/features.npy");
 
     fn tone(hz: f32, samples: usize) -> Vec<f32> {
         (0..samples).map(|i| 0.5 * (std::f32::consts::TAU * hz * super::real(i) / 16_000.0).sin()).collect()
@@ -199,6 +207,24 @@ mod tests {
         // The padding after the audio is left at zero, which is the normalised mean.
         let padding = (0..MELS).flat_map(|mel| (features.audio_frames..features.frames).map(move |f| (mel, f)));
         assert!(padding.into_iter().all(|(mel, f)| features.values[mel * features.frames + f] == 0.0));
+    }
+
+    #[test]
+    fn a_padded_window_has_the_features_nemo_gives_it_through_its_last_frame_of_audio() {
+        let audio: Vec<f32> =
+            npy::values(SWEEP, "<i2", i16::from_le_bytes).into_iter().map(|s| f32::from(s) / 32_768.0).collect();
+        let nemo = npy::values(SWEEP_FEATURES, "<f4", f32::from_le_bytes);
+        let frames = nemo.len() / MELS;
+        let mut window = audio.clone();
+        window.resize((frames - 1) * HOP, 0.0);
+
+        let features = Mel::new().features(&window, Samples(audio.len()));
+
+        assert_eq!((features.frames, features.audio_frames), (frames, audio.len() / HOP));
+        let differences = features.values.iter().zip(&nemo).map(|(ours, theirs)| (ours - theirs).abs());
+        let (worst, difference) = differences.enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        // As close as working in `f32` in another order allows.
+        assert!(difference < 1e-3, "frame {} of filter {} differs by {difference}", worst % frames, worst / frames);
     }
 
     #[test]

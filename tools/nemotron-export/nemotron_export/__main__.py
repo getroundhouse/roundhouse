@@ -1,4 +1,4 @@
-"""`nemotron-export export`, `check` and `bench`, as the README says."""
+"""`nemotron-export export`, `check`, `bench` and `sweep`, as the README says."""
 
 import argparse
 import pathlib
@@ -32,6 +32,11 @@ def main() -> None:
     bench.add_argument("--runs", type=int, default=30)
     bench.add_argument("--save", type=pathlib.Path, default=None, help="where to save the first call's output, as .npy")
 
+    sweep = commands.add_parser("sweep", help="write the log-mel fixture the app's tests compare with")
+    sweep.add_argument(
+        "--out", type=pathlib.Path, default=None, help="the folder, crates/model-asr-nemotron/src/sweep unless given"
+    )
+
     args = parser.parse_args()
     if args.command == "export":
         from .export import export as run
@@ -41,6 +46,10 @@ def main() -> None:
         from .check import check as run
 
         run(args.out, args.clips, args.precisions.split(","), args.fleurs)
+    elif args.command == "sweep":
+        from .sweep import FOLDER, write
+
+        write(args.out or FOLDER)
     else:
         from .bench import bench as run
 
