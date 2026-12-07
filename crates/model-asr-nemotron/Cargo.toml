@@ -24,7 +24,7 @@ tracing.workspace = true
 block2.workspace = true
 objc2.workspace = true
 objc2-core-ml.workspace = true
-objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSProcessInfo", "NSURL", "NSValue"] }
+objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSURL", "NSValue"] }
 ort = { workspace = true, optional = true }
 
 [target.'cfg(not(any(target_os = "macos", target_os = "ios")))'.dependencies]

@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use client_core::this_device::Preferences;
 use client_core::{ClientError, Connection, fake_hub, stand_in_hub};
 use client_dial::PairedHub;
-use dictation::empty_model;
 use dictation::fake::FakeEngine;
+use dictation::{DoesntRunHere, empty_model};
 use fetching::serving::{Reply, serve};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
@@ -188,11 +188,11 @@ impl Phone {
     /// What isn't here can't be downloaded, since there's nowhere to download it from, but for a stalled download.
     fn give_dictation(&mut self, model: &Model) {
         let models = self.dir.path().join("models");
-        let (here, runs_here): (&[ModelFile], fn() -> bool) = match model {
-            Model::Here => (empty_model::MODEL.files, || true),
-            Model::Half | Model::HalfStalled => (&[empty_model::HALF], || true),
-            Model::NoneOfIt => (&[], || true),
-            Model::CantRun => (&[], || false),
+        let (here, runs_here): (&[ModelFile], _) = match model {
+            Model::Here => (empty_model::MODEL.files, Ok(())),
+            Model::Half | Model::HalfStalled => (&[empty_model::HALF], Ok(())),
+            Model::NoneOfIt => (&[], Ok(())),
+            Model::CantRun => (&[], Err(DoesntRunHere::TooLittleMemory)),
         };
         empty_model::put(&models, here).unwrap();
         let from = match model {
@@ -205,6 +205,7 @@ impl Phone {
             Model::Here | Model::Half | Model::NoneOfIt | Model::CantRun => String::new(),
         };
         let load: dictation::Load = Arc::new(|_| Ok(Box::new(FakeEngine::new(SCRIPT)) as Box<dyn dictation::Engine>));
+        let runs_here = dictation::RunsHere::Known(runs_here);
         let setup = dictation::Setup { files: empty_model::MODEL, dir: models, from, load, runs_here };
         let network = Arc::new(self.network.clone());
         self.cx.update(|cx| mobile::use_model(setup, network, cx));

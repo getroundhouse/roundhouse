@@ -1,9 +1,11 @@
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 use gpui_kit::{App, Window};
 use sound::Quieting;
 
 use super::{Control, Setting};
+use crate::names::HERE;
 use crate::settings::{change, get};
 
 const CHOICE: &str = "settings-dictation";
@@ -11,11 +13,17 @@ const CHOICE: &str = "settings-dictation";
 const LANGUAGE: &str = "settings-dictation-language";
 
 pub(super) fn setting() -> Setting {
+    static DOES: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "Dictate prompts and written answers by holding Space in their text fields. Prompts also have a \
+             microphone button. It needs a model of {}, downloaded once, which hears you on {HERE}, so nothing you \
+             say leaves it. Ask first shows the microphone, and downloads the model once you click it and say so.",
+            client_ui::dictation_status::model_size()
+        )
+    });
     Setting {
         name: "Dictation",
-        does: "Dictate prompts and written answers by holding Space in their text fields. Prompts also have a microphone button. \
-               It needs a model of 0.6 GB, downloaded once, which hears you on this Mac, so nothing you say leaves \
-               it. Ask first shows the microphone, and downloads the model once you click it and say so.",
+        does: &DOES,
         control: Control::ask_first(
             CHOICE,
             |settings| settings.dictation,
@@ -78,12 +86,17 @@ pub(super) fn quieting(how: Quieting) -> Setting {
 }
 
 pub(super) fn keeping() -> Setting {
+    static DOES: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "Keep what you dictate on {HERE}: its audio, what was written, what you then sent, the words it was heard \
+             with, and what those were picked from, such as what you'd typed and your changed files' names. \
+             Dictation can then be tried again on what you really say. None of it is uploaded. Turning it off keeps \
+             what's there until you delete it."
+        )
+    });
     Setting {
         name: "Keep recordings",
-        does: "Keep what you dictate on this Mac: its audio, what was written, what you then sent, the words it was \
-               heard with, and what those were picked from, such as what you'd typed and your changed files' names. \
-               Dictation can then be tried again on what you really say. None of it is uploaded. Turning it off keeps \
-               what's there until you delete it.",
+        does: &DOES,
         control: Control::Switch {
             is_on: Box::new(|cx| Some(get(cx).keep_recordings)),
             set: Rc::new(|on, cx| change(cx, |settings| settings.keep_recordings = on)),
@@ -102,14 +115,19 @@ fn languages(mut menu: look::Menu, _: &mut Window, cx: &mut App) -> look::Menu {
     menu.scrolls()
 }
 
-/// The words name a Mac's model, and only a Mac dictates.
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::setting;
 
+    /// Each platform's, which a new model's files change.
     #[test]
-    fn what_it_says_it_downloads_is_what_there_is() {
-        let size = client_ui::dictation_status::model_size();
-        assert!(setting().does.contains(&size), "{size}");
+    fn it_says_how_big_this_platforms_model_is_and_where_it_hears() {
+        let says = if cfg!(target_os = "macos") {
+            "a model of 0.6 GB, downloaded once, which hears you on this Mac"
+        } else {
+            "a model of 0.7 GB, downloaded once, which hears you on this computer"
+        };
+
+        assert!(setting().does.contains(says), "{}", setting().does);
     }
 }

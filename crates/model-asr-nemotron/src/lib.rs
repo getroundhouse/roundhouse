@@ -8,6 +8,7 @@ mod attention;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod coreml;
 mod decoding;
+mod doesnt_run_here;
 mod encoding;
 mod engine;
 mod files;
@@ -37,6 +38,7 @@ mod vocab;
 mod weights;
 mod windows;
 
+pub use doesnt_run_here::DoesntRunHere;
 pub use engine::{HINT_BOOST, MODEL, Nemotron, OLDEST_MACOS, runs_here};
 pub use files::onnx::Precision;
 pub use hearing::{Engine, EngineError, Heard, Listening};

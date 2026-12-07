@@ -17,8 +17,6 @@ use crate::settings;
 
 pub(crate) const HERE: &str = "this iPhone";
 
-const CANT_RUN: &str = "Its model needs more memory than iOS lets the app use here.";
-
 pub const DOWNLOAD_ON_MOBILE_DATA: &str = "dictation-download-on-mobile-data";
 
 struct Following {
@@ -103,7 +101,7 @@ fn follow(cx: &mut App) {
         following.mobile_data = MobileData::NotSaid;
     }
     let wanted = on && following.in_front;
-    let needs_downloading = wanted && model.runs_here() && !model.files().is_here(model.dir());
+    let needs_downloading = wanted && model.runs_here() == Some(Ok(())) && !model.files().is_here(model.dir());
     let allowed = following.mobile_data == MobileData::Download;
     let waiting = needs_downloading && following.network.on_mobile_data() && !allowed;
     following.waiting = waiting;
@@ -151,7 +149,7 @@ pub(crate) fn answer(download_now: bool, cx: &mut App) {
 fn would_wait_for_wifi(cx: &App) -> bool {
     let Some(following) = cx.try_global::<Following>() else { return false };
     let model = &dictating(cx).model;
-    let needs_downloading = model.runs_here() && !model.files().is_here(model.dir());
+    let needs_downloading = model.runs_here() == Some(Ok(())) && !model.files().is_here(model.dir());
     needs_downloading && following.network.on_mobile_data() && following.mobile_data != MobileData::Download
 }
 
@@ -161,7 +159,7 @@ fn download_on_mobile_data(cx: &mut App) {
 }
 
 pub(crate) fn runs_here(cx: &App) -> bool {
-    is_held(cx) && dictating(cx).model.runs_here()
+    is_held(cx) && dictating(cx).model.runs_here() == Some(Ok(()))
 }
 
 pub(crate) fn redraw<V: 'static>(cx: &mut Context<V>) -> [Subscription; 3] {
@@ -172,13 +170,10 @@ pub(crate) fn redraw<V: 'static>(cx: &mut Context<V>) -> [Subscription; 3] {
     ]
 }
 
-/// A phone that can't run the model says so whatever's chosen, since that's why Settings offers nothing else.
+/// Waiting for Wi-Fi is said only where the model runs, so a phone that can't run it says that instead.
 pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     let model = &dictating(cx).model;
-    let here = Here { name: HERE, cant_run: CANT_RUN, retry: dictation_model::retry, delete: delete_the_model };
-    if !model.runs_here() {
-        return Some(dictation_status::cant_run(&here));
-    }
+    let here = Here { name: HERE, retry: dictation_model::retry, delete: delete_the_model };
     if cx.global::<Following>().waiting {
         return Some(waiting(model));
     }
@@ -268,7 +263,8 @@ mod tests {
             let files = models::ModelFiles { repository: "none", revision: "none", files: &[] };
             let load: dictation::Load = Arc::new(|_| Ok(Box::new(FakeEngine::new(&[])) as Box<dyn dictation::Engine>));
             let dir = std::env::temp_dir().join("phone-dictating-unused");
-            let setup = Setup { files, dir, from: String::new(), load, runs_here: || true };
+            let runs_here = dictation::RunsHere::Known(Ok(()));
+            let setup = Setup { files, dir, from: String::new(), load, runs_here };
             begin(Model::new(setup), AudioIn::Fed, Arc::new(Told::on_wifi()), cx);
         });
         cx.update(|cx| settings::change(cx, |chosen| chosen.dictation = Choice::On));

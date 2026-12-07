@@ -22,16 +22,14 @@ Work is a turn, something an agent left running in the background, or a workspac
 
 ## Voice
 
-Only on a Mac, since dictation's model doesn't run on Windows and Linux yet.
-
 | Setting | What it does | Starts |
 |---|---|---|
-| Dictation | On a Mac with macOS 15 or later, lets you dictate prompts, written answers and diff comments, once it has downloaded the model, 0.6 GB, and prepared it. Ask first shows a microphone in the composer and new-workspace dialog, which offers to turn it on. Under it, Settings says how it stands, with Retry, and Delete the model. See [Dictate a prompt](../guides/dictate-a-prompt.md) | Ask first |
+| Dictation | Lets you dictate prompts, written answers and diff comments, once it has downloaded the model, 0.6 GB on a Mac and 0.7 GB on Windows and Linux, and prepared it. A Mac needs macOS 15 or later. Ask first shows a microphone in the composer and new-workspace dialog, which offers to turn it on. Under it, Settings says how it stands, or why it can't run here, with Retry, and Delete the model. See [Dictate a prompt](../guides/dictate-a-prompt.md) | Ask first |
 | Dictation language | The language you dictate in. Auto tells which from what you say. Choosing yours hears it better, and never writes it in another alphabet, as Auto can a short phrase said quickly, such as English in Cyrillic | Auto |
 | Dictate in other apps | On a Mac, has holding the right Command key in any other app, such as Slack, a browser or Notes, dictate into the field you're typing in, once you let go. It needs Dictation on, and Accessibility and Input Monitoring under Permissions, which turning it on asks for. Under it, Settings says what's still missing. See [Dictate in other apps](../guides/dictate-a-prompt.md#dictate-in-other-apps) | Off |
 | Mute sound while dictating | On a Mac, mutes its sound while you dictate, and unmutes it once you stop. Speakers that set their own volume, such as a display's, play on | Off |
-| Pause media while dictating | On a Mac, pauses the music or video the Mac shows as Now Playing while you dictate, and plays it again once you stop, whatever speakers it plays from | Off |
-| Keep recordings | On a Mac, keeps what you dictate, and what you say in conversation mode, in your data directory: its audio, what was written, what you then sent, the words it was heard with, and what those were picked from, such as what you'd typed and your changed files' names. Dictation can then be tried again on what you really say. None of it is uploaded. Turning it off keeps what's there, and **Delete recordings** deletes it | Off |
+| Pause media while dictating | On a Mac or Windows, pauses the music or video your keyboard's play key controls while you dictate, and plays it again once you stop, whatever speakers it plays from | Off |
+| Keep recordings | Keeps what you dictate, and what you say in conversation mode, in your data directory: its audio, what was written, what you then sent, the words it was heard with, and what those were picked from, such as what you'd typed and your changed files' names. Dictation can then be tried again on what you really say. None of it is uploaded. Turning it off keeps what's there, and **Delete recordings** deletes it | Off |
 | Speech | On a Mac with macOS 14 or later, reads the agent's replies out in conversation mode, and a finished turn's final message when you press its speaker, once it has downloaded the voice, about 65 MB. Ask first lets conversation mode's card, or the speaker's, offer to turn it on. Under it, Settings says how it stands, with Retry. See [Talk with the agent](../guides/talk-with-the-agent.md) | Ask first |
 | Speech speed | How fast the agent's replies are read out. Faster is about 1.2 times as fast as Normal, and Fastest about 1.4 times. A change takes effect from the next reply | Normal |
 

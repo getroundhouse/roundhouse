@@ -44,14 +44,14 @@ impl WorkspacePane {
         self.setting_up.as_ref().is_some_and(|setting_up| Some(&setting_up.chat) == self.active.as_ref())
     }
 
-    /// It opens only from the mode's button, or from Take over and Take back where dictation runs. Elsewhere, nothing
-    /// happens.
+    /// It opens only from the mode's button, or from Take over and Take back where conversation mode can be.
+    /// Elsewhere, nothing happens.
     pub(super) fn set_up(&mut self, cx: &mut Context<Self>) {
         let Some(chat) = self.active.clone() else { return };
         let card_shows = self.showing() == super::Showing::Chat
             && match self.conversations.read(cx).get(&chat) {
                 None => crate::conversing::offered(cx),
-                Some(conversation) => !conversation.is_here() && crate::dictating::runs_here(cx),
+                Some(conversation) => !conversation.is_here() && crate::conversing::converses_here(cx),
             };
         if card_shows {
             self.setting_up =

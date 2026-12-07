@@ -10,6 +10,8 @@ pub struct Dictating {
     here: &'static str,
     /// The failure last logged, so each is logged once.
     logged: Option<Arc<Failure>>,
+    /// Whether it's been logged that the model can't run here, which stays so while the app runs.
+    logged_doesnt_run: bool,
     /// Draw again what shows how the model stands, and how far its download has got, as each changes.
     _following: [Task<()>; 2],
 }
@@ -34,13 +36,28 @@ pub fn hold(model: Model, audio: AudioIn, here: &'static str, cx: &mut App) {
             cx.update(|cx| cx.set_global(ModelDownload));
         }
     });
-    cx.set_global(Dictating { model, audio, here, logged: None, _following: [stands, progress] });
+    let mut dictating =
+        Dictating { model, audio, here, logged: None, logged_doesnt_run: false, _following: [stands, progress] };
+    // An answer known as the model was made never comes as a change.
+    dictating.log_a_new_failure();
+    cx.set_global(dictating);
     cx.set_global(ModelDownload);
 }
 
 impl Dictating {
     fn log_a_new_failure(&mut self) {
-        let Readiness::Failed(failure) = self.model.readiness() else { return };
+        if let Some(Err(why)) = self.model.runs_here()
+            && !self.logged_doesnt_run
+        {
+            tracing::warn!(name: "dictation.doesnt_run_here", %why, "Dictation can't run here");
+            self.logged_doesnt_run = true;
+        }
+        if let Readiness::Failed(failure) = self.model.readiness() {
+            self.log_failure(failure);
+        }
+    }
+
+    fn log_failure(&mut self, failure: Arc<Failure>) {
         if self.logged.as_ref().is_some_and(|logged| Arc::ptr_eq(logged, &failure)) {
             return;
         }

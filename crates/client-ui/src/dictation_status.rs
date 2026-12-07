@@ -4,7 +4,7 @@
 use gpui_kit::App;
 use gpui_kit::assets::IconName as Lucide;
 
-use dictation::{Failure, Model, Readiness};
+use dictation::{DoesntRunHere, Failure, Model, Readiness};
 
 use crate::{Action, StatusBox, Tone};
 
@@ -13,17 +13,20 @@ pub const STATUS: &str = "dictation-status";
 pub const RETRY: &str = "dictation-retry";
 pub const DELETE: &str = "dictation-delete";
 
-pub struct Here<'a> {
+pub struct Here {
     /// Such as "this Mac".
     pub name: &'static str,
-    /// Such as the oldest system it runs on.
-    pub cant_run: &'a str,
     pub retry: fn(&mut App),
     pub delete: fn(&mut App),
 }
 
-/// `None` unless there's something to say: what's under way, what failed, or that the model is kept.
-pub fn status_box(model: &Model, here: &Here<'_>) -> Option<StatusBox> {
+/// `None` unless there's something to say: that the model can't run here, whatever's chosen, since nothing else
+/// helps, or what's under way, what failed, or that the model is kept. Until it's known whether it runs here, it says
+/// what it would where it does.
+pub fn status_box(model: &Model, here: &Here) -> Option<StatusBox> {
+    if let Some(Err(why)) = model.runs_here() {
+        return Some(cant_run(here, &why));
+    }
     let on_disk_bytes = model.bytes_on_disk();
     let being_deleted = model.is_deleting();
     let delete = || Action { id: DELETE, label: "Delete the model", off: being_deleted, act: here.delete };
@@ -76,17 +79,17 @@ pub fn status_box(model: &Model, here: &Here<'_>) -> Option<StatusBox> {
                 ..said(Lucide::TriangleAlert, Tone::Problem, Some(failed(&failure)), detail)
             }
         }
-        Readiness::DoesntRunHere => cant_run(here),
+        Readiness::DoesntRunHere(why) => cant_run(here, &why),
     })
 }
 
-pub fn cant_run(here: &Here<'_>) -> StatusBox {
+fn cant_run(here: &Here, why: &DoesntRunHere) -> StatusBox {
     StatusBox {
         id: STATUS,
         icon: Lucide::TriangleAlert,
         tone: Tone::Problem,
         lead: Some(format!("Dictation can't run on {}.", here.name).into()),
-        detail: here.cant_run.to_string().into(),
+        detail: why.to_string().into(),
         progress: None,
         action: None,
     }
@@ -112,12 +115,41 @@ pub fn gigabytes(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::gigabytes;
+    use std::sync::{Arc, Barrier};
+
+    use dictation::{DoesntRunHere, EngineError, Model, RunsHere, Setup};
+
+    use super::{Here, gigabytes, status_box};
 
     #[test]
     fn gigabytes_are_to_a_tenth() {
         assert_eq!(gigabytes(1_150_000_000), "1.2");
         assert_eq!(gigabytes(0), "0.0");
         assert_eq!(gigabytes(1_249_999_999), "1.2");
+    }
+
+    #[test]
+    fn a_device_says_nothing_of_whether_it_runs_the_model_until_its_found_that_it_cant() {
+        let model = |runs_here| {
+            let (files, dir) = (model_asr_nemotron::MODEL, std::env::temp_dir().join("client-ui-status-unused"));
+            let load: dictation::Load = Arc::new(|_| Err(EngineError("nothing loads".to_string())));
+            Model::new(Setup { files, dir, from: String::new(), load, runs_here })
+        };
+        let here = Here { name: "this computer", retry: |_| {}, delete: |_| {} };
+        // Waits for the end of the test, so it isn't found before.
+        let end = Arc::new(Barrier::new(2));
+        let ended = Arc::clone(&end);
+        let finding = model(RunsHere::FoundOnAThread(Arc::new(move || {
+            ended.wait();
+            Ok(())
+        })));
+
+        let cant = model(RunsHere::Known(Err(DoesntRunHere::TooLittleMemory)));
+
+        assert!(status_box(&finding, &here).is_none(), "nothing while it's being found");
+        let said = status_box(&cant, &here).expect("that it can't run here");
+        assert_eq!(said.lead.as_deref(), Some("Dictation can't run on this computer."));
+        assert_eq!(said.detail, DoesntRunHere::TooLittleMemory.to_string());
+        end.wait();
     }
 }

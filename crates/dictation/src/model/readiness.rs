@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use models::DownloadError;
 
-use crate::EngineError;
+use crate::{DoesntRunHere, EngineError};
 
 #[derive(Clone, Debug)]
 pub enum Readiness {
@@ -14,7 +14,7 @@ pub enum Readiness {
     Preparing,
     Ready,
     Failed(Arc<Failure>),
-    DoesntRunHere,
+    DoesntRunHere(DoesntRunHere),
 }
 
 #[derive(Debug, thiserror::Error)]

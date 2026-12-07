@@ -18,8 +18,15 @@ pub const TURN_ON: &str = "dictation-turn-on";
 pub const HIDE: &str = "dictation-hide";
 
 const TITLE: &str = "Dictation";
-const OFFER: &str = "Hold Space, or click the microphone, and say what you want to write. Dictation needs a model of \
-                     0.6 GB, downloaded once, which hears you on this Mac, so nothing you say leaves it.";
+
+fn offer() -> String {
+    format!(
+        "Hold Space, or click the microphone, and say what you want to write. Dictation needs a model of {}, \
+         downloaded once, which hears you on {}, so nothing you say leaves it.",
+        client_ui::dictation_status::model_size(),
+        crate::names::HERE
+    )
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Microphone {
@@ -29,7 +36,7 @@ enum Microphone {
     Stands,
 }
 
-/// `None` where dictation is off, or this Mac can't run it.
+/// `None` where dictation is off, or this machine can't run it or hasn't found out yet.
 fn state(cx: &App) -> Option<Microphone> {
     if !dictating::runs_here(cx) {
         return None;
@@ -100,19 +107,24 @@ fn popover(window: &mut Window, cx: &mut App) -> AnyElement {
         .on_click(|_, _, cx| change(cx, |settings| settings.dictation = Choice::On));
     let hide = look::button(HIDE, look::ButtonKind::Outlined, look::ControlSize::Regular, "Hide the microphone");
     let hide = hide.on_click(|_, _, cx| change(cx, |settings| settings.dictation = Choice::Off));
-    card.under_heading(div().text_color(colors.text_muted).child(OFFER))
+    card.under_heading(div().text_color(colors.text_muted).child(offer()))
         .child(h_flex().gap(look::Space::Small).child(turn_on).child(hide))
         .into_any_element()
 }
 
-/// The words name a Mac's model, and only a Mac dictates.
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
-    use super::OFFER;
+    use super::offer;
 
+    /// Each platform's, which a new model's files change.
     #[test]
-    fn what_it_says_it_downloads_is_what_there_is() {
-        let size = client_ui::dictation_status::model_size();
-        assert!(OFFER.contains(&size), "{size}");
+    fn it_says_how_big_this_platforms_model_is_and_where_it_hears() {
+        let says = if cfg!(target_os = "macos") {
+            "a model of 0.6 GB, downloaded once, which hears you on this Mac"
+        } else {
+            "a model of 0.7 GB, downloaded once, which hears you on this computer"
+        };
+
+        assert!(offer().contains(says), "{}", offer());
     }
 }

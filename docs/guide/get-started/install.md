@@ -28,7 +28,8 @@ What differs from the Mac:
 
 - No sound plays when an agent needs you.
 - Nothing keeps the computer awake while agents work.
-- There's no dictation.
+- Dictation can't mute the sound or dictate in other apps.
+- There's no conversation mode, and no reading a reply aloud.
 - The app's keys have `Ctrl` where a Mac's have `Cmd`, as [Keys](../reference/keys.md) says.
 - The menus open from the first button in the window's top left corner, or `F10`. Settings… and Exit are in File, and About Roundhouse and Check for Updates… in Help.
 - A repository's setup and archive scripts run in Git for Windows' `bash`, which its installer puts beside `git`.
@@ -50,7 +51,8 @@ What differs from the Mac:
 - The menus open from the first button in the window's top left corner, or `F10`. Settings… and Quit are in File, and About Roundhouse and Check for Updates… in Help.
 - A notification needs a notification service, and no sound plays.
 - Nothing keeps the computer awake while agents work.
-- There's no dictation.
+- Dictation can't mute the sound, pause what's playing, or dictate in other apps.
+- There's no conversation mode, and no reading a reply aloud.
 
 ## A hub installed as a service
 

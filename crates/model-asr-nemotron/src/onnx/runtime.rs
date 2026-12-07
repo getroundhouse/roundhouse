@@ -1,8 +1,10 @@
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
+use std::error::Error as _;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use ort::LoadDynamicError;
 use ort::environment::Environment;
 
 use crate::EngineError;
@@ -47,17 +49,30 @@ impl Runtime {
 
     /// Loads the library the first time, and fails if another folder's was loaded before.
     pub(crate) fn environment(&self) -> Result<&'static Environment, EngineError> {
-        let (dir, loaded) = LOADED.get_or_init(|| (self.dir.clone(), start(&self.dir)));
+        let (dir, loaded) = LOADED.get_or_init(|| (self.dir.clone(), start(&self.library())));
         if *dir != self.dir {
             return Err(EngineError(format!("ONNX Runtime is already loaded from {}", dir.display())));
         }
         loaded.as_ref().map_err(|e| EngineError(e.clone()))
     }
+
+    /// Its file, which may not be there.
+    pub(crate) fn library(&self) -> PathBuf {
+        self.dir.join(format!("{DLL_PREFIX}onnxruntime{DLL_SUFFIX}"))
+    }
 }
 
-fn start(dir: &Path) -> Result<Environment, String> {
-    let library = dir.join(format!("{DLL_PREFIX}onnxruntime{DLL_SUFFIX}"));
-    let builder =
-        ort::init_from(&library).map_err(|e| format!("couldn't load ONNX Runtime from {}: {e}", library.display()))?;
+fn start(library: &Path) -> Result<Environment, String> {
+    let builder = ort::init_from(library).map_err(|e| format!("{} didn't load: {}", library.display(), why(&e)))?;
     builder.with_name("model-asr-nemotron").build().map_err(|e| format!("ONNX Runtime didn't start: {e}"))
+}
+
+/// In the system's words, which `ort` keeps only as the source of its error for a library the system wouldn't load.
+fn why(e: &LoadDynamicError) -> String {
+    match e {
+        LoadDynamicError::Dlopen { error, .. } => error.source().map_or_else(|| error.to_string(), ToString::to_string),
+        LoadDynamicError::MissingApi { .. }
+        | LoadDynamicError::InvalidVersionString
+        | LoadDynamicError::BadVersion { .. } => e.to_string(),
+    }
 }

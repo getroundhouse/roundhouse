@@ -8,8 +8,8 @@ use models::{ModelFiles, Progress};
 use parking_lot::{Mutex, MutexGuard};
 
 use super::readiness::{Failure, Readiness};
-use super::{Setup, downloading, loading};
-use crate::{AudioIn, Copied, Dictation, EngineError, Hints, Language, Recording, Update};
+use super::{RunsHere, Setup, downloading, finding, loading};
+use crate::{AudioIn, Copied, Dictation, DoesntRunHere, EngineError, Hints, Language, Recording, Update};
 
 /// Dictation's model on this device. Its clones share it.
 #[derive(Clone)]
@@ -43,12 +43,21 @@ pub(super) struct State {
     bytes_on_disk: u64,
     /// A step of an earlier attempt stops, and what it says is dropped.
     pub(super) attempt: u64,
+    /// `None` until it's found whether the model runs on this device, as [`RunsHere`] says.
+    runs_here: Option<Result<(), DoesntRunHere>>,
+    /// Whether a thread is finding that out.
+    finding: bool,
 }
 
 impl Model {
-    /// The model `setup` says. It's off, and nothing is downloaded or loaded, until [`Self::turn_on`].
+    /// The model `setup` says. It's off, and nothing is downloaded or loaded, until [`Self::turn_on`]. Finding whether
+    /// it runs here begins at once, so it's usually known by the time anything asks.
     pub fn new(setup: Setup) -> Self {
         let bytes_on_disk = models::bytes_on_disk(&setup.dir);
+        let runs_here = match &setup.runs_here {
+            RunsHere::Known(known) => Some(known.clone()),
+            RunsHere::FoundOnAThread(_) => None,
+        };
         let (tell, changed) = flume::bounded(1);
         let (tell_progress, progressed) = flume::bounded(1);
         let state = Mutex::new(State {
@@ -62,8 +71,13 @@ impl Model {
             deleting: false,
             bytes_on_disk,
             attempt: 0,
+            runs_here,
+            finding: false,
         });
-        Self { shared: Arc::new(Shared { setup, state, tell, changed, tell_progress, progressed }) }
+        let model = Self { shared: Arc::new(Shared { setup, state, tell, changed, tell_progress, progressed }) };
+        // A thread that can't start now is started again once it's turned on, which says so if it still can't.
+        let _ = model.find_whether_it_runs(&mut model.shared.state.lock());
+        model
     }
 
     /// Turns the model on, downloading or loading it as needed. While its files are being deleted, that waits until
@@ -113,8 +127,9 @@ impl Model {
         self.shared.state.lock().deleting
     }
 
-    pub fn runs_here(&self) -> bool {
-        (self.shared.setup.runs_here)()
+    /// `None` until it's been found, which is while nothing that dictates should show.
+    pub fn runs_here(&self) -> Option<Result<(), DoesntRunHere>> {
+        self.shared.state.lock().runs_here.clone()
     }
 
     pub fn files(&self) -> ModelFiles {
@@ -156,10 +171,13 @@ impl Model {
 
     fn prepare(&self, state: &mut State) {
         state.attempt += 1;
-        let setup = &self.shared.setup;
-        if !(setup.runs_here)() {
-            return self.set(state, Readiness::DoesntRunHere);
+        match state.runs_here.clone() {
+            Some(Ok(())) => {}
+            Some(Err(why)) => return self.set(state, Readiness::DoesntRunHere(why)),
+            // Once it's found, the choice is followed again.
+            None => return self.find_whether_it_runs(state).unwrap_or_else(|e| self.fail(state, Failure::Start(e))),
         }
+        let setup = &self.shared.setup;
         if setup.files.is_here(&setup.dir) {
             return self.load(state);
         }
@@ -213,6 +231,25 @@ impl Model {
             self.set(state, Readiness::Off);
             self.reread_whats_on_disk(state);
         }
+    }
+
+    /// Unless it's known, or a thread is finding it out already.
+    fn find_whether_it_runs(&self, state: &mut State) -> std::io::Result<()> {
+        let RunsHere::FoundOnAThread(find) = &self.shared.setup.runs_here else { return Ok(()) };
+        if state.runs_here.is_some() || state.finding {
+            return Ok(());
+        }
+        finding::start(&self.shared, Arc::clone(find))?;
+        state.finding = true;
+        Ok(())
+    }
+
+    pub(super) fn found(&self, state: &mut State, found: Result<(), DoesntRunHere>) {
+        (state.runs_here, state.finding) = (Some(found), false);
+        if !state.deleting {
+            self.follow_the_choice(state);
+        }
+        self.changed_now();
     }
 
     pub(super) fn follow_the_choice(&self, state: &mut State) {

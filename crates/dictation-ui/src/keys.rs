@@ -36,9 +36,6 @@ pub(crate) fn held(cx: &mut App) {
 
 /// Bound after the input kit's keys, so Escape cancels a recording before it leaves a field or closes a dialog.
 pub fn bind_keys(cx: &mut App) {
-    if !dictation::DICTATES {
-        return;
-    }
     let context = match KeyBindingContextPredicate::parse(CONTEXT) {
         Ok(context) => context,
         Err(error) => panic!("invalid dictation context: {error}"),
