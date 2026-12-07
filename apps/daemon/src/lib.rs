@@ -8,7 +8,6 @@ mod run;
 mod runtime;
 mod service_builds;
 mod service_log;
-mod signals;
 mod worker_reach;
 mod worker_role;
 

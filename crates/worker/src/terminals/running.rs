@@ -22,11 +22,13 @@ use crate::serve::{HubConnection, Outbox};
 
 pub(crate) struct Terminals {
     inner: Arc<Mutex<Inner>>,
-    /// One start at a time, outside `inner`'s lock since it opens a PTY and forks, and none while the worker decides
-    /// what to stop.
+    /// One start at a time, outside `inner`'s lock since it opens a PTY and starts a shell, and none while the worker
+    /// decides what to stop.
     starting: tokio::sync::Mutex<()>,
     outbox: Arc<Outbox>,
     process_records_dir: PathBuf,
+    /// What starts a shell on its PTY, as `worker::Config` says.
+    pty_starter: PathBuf,
     timers: Timers,
 }
 
@@ -82,9 +84,9 @@ impl Drop for Ending {
 }
 
 impl Terminals {
-    pub(crate) fn new(outbox: Arc<Outbox>, process_records_dir: PathBuf, timers: Timers) -> Self {
+    pub(crate) fn new(outbox: Arc<Outbox>, process_records_dir: PathBuf, pty_starter: PathBuf, timers: Timers) -> Self {
         let inner = Arc::new(Mutex::new(Inner::default()));
-        Self { inner, starting: tokio::sync::Mutex::new(()), outbox, process_records_dir, timers }
+        Self { inner, starting: tokio::sync::Mutex::new(()), outbox, process_records_dir, pty_starter, timers }
     }
 
     /// Does nothing if the terminal runs already.
@@ -108,11 +110,12 @@ impl Terminals {
         let ended = watch::Sender::new(false);
         let ending = Ending { inner: self.inner.clone(), terminal: terminal.clone(), number, ended };
         let (inner, outbox, timers) = (self.inner.clone(), self.outbox.clone(), self.timers);
-        let records_dir = self.process_records_dir.clone();
-        // Opening a PTY and forking block, so not on one of the runtime's threads. Serving it is there too, since a
-        // terminal's thread that can't start drops its runtime where it was started from, which mustn't be one of them.
+        let (records_dir, pty_starter) = (self.process_records_dir.clone(), self.pty_starter.clone());
+        // Opening a PTY and starting a shell block, so not on one of the runtime's threads. Serving it is there too,
+        // since a terminal's thread that can't start drops its runtime where it was started from, which mustn't be one
+        // of them.
         let started = tokio::task::spawn_blocking(move || {
-            let (running, serving) = shell::start(start, &records_dir, timers, &given, ending, outbox)?;
+            let (running, serving) = shell::start(start, &records_dir, &pty_starter, timers, &given, ending, outbox)?;
             inner.lock().running.insert(terminal, running);
             // Only once it's listed, so its end, however soon it comes, lets go of it.
             serving.serve()

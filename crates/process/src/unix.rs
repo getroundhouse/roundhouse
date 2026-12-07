@@ -1,6 +1,7 @@
 use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 
+pub(crate) use crate::session::exec_in_session;
 use crate::{RunningProgram, Signal};
 
 fn number(signal: Signal) -> i32 {

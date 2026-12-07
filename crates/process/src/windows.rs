@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::io;
 use std::os::windows::ffi::OsStringExt as _;
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
 use std::os::windows::process::CommandExt as _;
@@ -121,6 +122,11 @@ pub(crate) fn detach(command: &mut Command) {
     let leaves = if job_lets_children_leave() { CREATE_BREAKAWAY_FROM_JOB } else { 0 };
     command.creation_flags(CREATE_NO_WINDOW | leaves);
     keep_stdio_from_children();
+}
+
+/// Nothing runs it, since a worker on Windows puts a terminal's shell on its pseudoconsole as it creates it.
+pub(crate) fn exec_in_session(_asked: &[OsString]) -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, "Windows has no PTY to lead a session on")
 }
 
 /// Starting a child that asks to leave a job that doesn't allow it fails, as under Cargo.

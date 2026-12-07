@@ -1,6 +1,5 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 
-use portable_pty::CommandBuilder;
 use process::{Environment, TakesEnvironment};
 
 /// Every system knows it, unlike Ghostty's own name, which needs Ghostty's terminfo installed, and Ghostty's
@@ -32,47 +31,24 @@ const OTHER_TERMINALS_ENV: &[&str] = &[
 ];
 const OTHER_TERMINALS_PREFIXES: &[&str] = &["GHOSTTY_", "KITTY_", "ITERM_", "WEZTERM_", "ALACRITTY_", "KONSOLE_DBUS_"];
 
-/// The user's login shell, so it reads their profile. On Windows it's `cmd.exe`, or whatever `ComSpec` names.
-pub(super) fn shell(cwd: &str, env: Vec<(String, String)>, given: &Environment) -> CommandBuilder {
-    let mut command = CommandBuilder::new_default_prog();
-    command.cwd(cwd);
+/// Gives `command` what the shell's environment changes from the worker's: the hub's variables, less those other
+/// terminal apps set, then `TERM` and `COLORTERM`, and then what the worker was given.
+pub(super) fn environment(command: &mut impl TakesEnvironment, env: &[(String, String)], given: &Environment) {
+    let inherited = std::env::vars_os().map(|(name, _)| name);
+    let names: Vec<OsString> = inherited.chain(env.iter().map(|(name, _)| name.into())).collect();
     for (name, value) in env {
-        command.env(name, value);
+        command.give(OsStr::new(name), OsStr::new(value));
     }
-    let others: Vec<String> = command.iter_full_env_as_str().map(|(name, _)| name.to_string()).collect();
-    for name in others.into_iter().filter(|name| another_terminals(name)) {
-        command.env_remove(name);
+    for name in names.iter().filter(|name| another_terminals(name)) {
+        command.take_out(name);
     }
-    command.env("TERM", TERM);
-    command.env("COLORTERM", COLORTERM);
-    given.apply(&mut Shell(&mut command));
-    command
+    command.give(OsStr::new("TERM"), OsStr::new(TERM));
+    command.give(OsStr::new("COLORTERM"), OsStr::new(COLORTERM));
+    given.apply(command);
 }
 
-/// Wrapped, since neither the trait nor portable-pty's command is this crate's.
-struct Shell<'a>(&'a mut CommandBuilder);
-
-impl TakesEnvironment for Shell<'_> {
-    fn take_out(&mut self, name: &OsStr) {
-        self.0.env_remove(name);
-    }
-
-    fn give(&mut self, name: &OsStr, value: &OsStr) {
-        self.0.env(name, value);
-    }
-
-    /// What it inherits is what portable-pty copied of this process's environment as the command was made, and what
-    /// it was told is what was set on it since. Portable-pty lists each only by names that are UTF-8.
-    fn inherit_nothing(&mut self) {
-        let told: Vec<&str> = self.0.iter_extra_env_as_str().map(|(name, _)| name).collect();
-        let full = self.0.iter_full_env_as_str().map(|(name, _)| name);
-        let inherited: Vec<String> = full.filter(|name| !told.contains(name)).map(str::to_string).collect();
-        for name in inherited {
-            self.0.env_remove(name);
-        }
-    }
-}
-
-fn another_terminals(name: &str) -> bool {
-    OTHER_TERMINALS_ENV.contains(&name) || OTHER_TERMINALS_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+fn another_terminals(name: &OsStr) -> bool {
+    let name = name.as_encoded_bytes();
+    OTHER_TERMINALS_ENV.iter().any(|other| name == other.as_bytes())
+        || OTHER_TERMINALS_PREFIXES.iter().any(|prefix| name.starts_with(prefix.as_bytes()))
 }

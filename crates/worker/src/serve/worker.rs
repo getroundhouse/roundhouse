@@ -58,6 +58,9 @@ pub struct Config {
     pub scratch_dir: PathBuf,
     pub deleter: Deleter,
     pub credential_helper: CredentialHelper,
+    /// The daemon, which starts a terminal's shell on its PTY on Unix, so the worker doesn't fork, as `process::OnPty`
+    /// says. Windows doesn't run it.
+    pub pty_starter: PathBuf,
     /// What every process the worker starts is given beyond the worker's own environment, before the hub's git
     /// credential: `Environment::NONE` in the product, and a test's whole environment in a test. The worker takes git's
     /// repository variables out of it, as `git::in_no_repository` says.
@@ -149,7 +152,12 @@ impl Worker {
             calls: AtomicU64::new(0),
             moves: Moves::default(),
             watches: Mutex::new(Watches::default()),
-            terminals: Terminals::new(outbox.clone(), config.state_dir.join(AGENTS_DIR), config.timers),
+            terminals: Terminals::new(
+                outbox.clone(),
+                config.state_dir.join(AGENTS_DIR),
+                config.pty_starter.clone(),
+                config.timers,
+            ),
             outbox,
             tools: Arc::new(Tools::new(asks.clone(), config.build, config.timers.wait_poll)),
             clones: Clones::new(config.clones_dir.clone()),

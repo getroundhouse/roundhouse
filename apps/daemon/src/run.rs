@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::io::IsTerminal as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -7,7 +8,7 @@ use protocol::client::HubStart;
 
 use crate::worker_reach::WorkerReach;
 use crate::worker_role;
-use crate::{Config, hub_role, preflight, service_log, signals};
+use crate::{Config, hub_role, preflight, service_log};
 
 #[derive(Parser)]
 #[command(name = protocol::paths::DAEMON_NAME, about = "Runs as a hub or a worker")]
@@ -49,6 +50,14 @@ enum Role {
     /// machine's programs, such as its `env`.
     #[command(hide = true, name = process::PRINTS_ENVIRONMENT)]
     PrintEnvironment,
+    /// Run by a worker to start a terminal's shell on the PTY that's its stdin, so the worker doesn't fork. It leads a
+    /// new session, then runs the shell in its place.
+    #[command(hide = true, name = process::STARTS_IN_A_SESSION)]
+    StartInSession {
+        /// What to start, and where, as `process::OnPty` writes it.
+        #[arg(raw = true)]
+        asked: Vec<OsString>,
+    },
     #[command(hide = true)]
     Preflight {
         #[arg(value_parser = preflight::parse_agent)]
@@ -129,6 +138,7 @@ fn start_log(role: &Role) -> anyhow::Result<()> {
         Role::GitCredential { .. }
         | Role::WorkerVersions
         | Role::PrintEnvironment
+        | Role::StartInSession { .. }
         | Role::Preflight { .. }
         | Role::EndWorker { .. } => false,
     };
@@ -181,7 +191,7 @@ fn hub_start(on_demand: bool, service: bool) -> HubStart {
 pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     // First, whatever this runs as, so nothing it starts has them.
     forget_a_parent_claude_session();
-    signals::unblock();
+    process::unblock_signals();
     // Before anything is started, since the hub learns that a worker has exited when its output ends.
     process::keep_stdio_from_children();
     // So a client removing the copies of the daemon that nothing runs from leaves this one. One that can't be marked
@@ -221,6 +231,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
             Ok(crate::runtime::run_to_end(providers::local::end_worker_in(&state_dir, now))?)
         }
         Role::PrintEnvironment => Ok(process::print_environment(std::env::vars_os(), &mut std::io::stdout().lock())?),
+        Role::StartInSession { asked } => Err(process::exec_in_session(&asked).into()),
         Role::Delete { paths } => delete(&paths),
         Role::Worker { reach, log: _, detach, workspaces_root, state_dir, clones_dir } => worker_role::run(
             reach.transport(detach),

@@ -12,6 +12,9 @@ mod printed_environment;
 mod record;
 mod running_from;
 mod running_in;
+#[cfg(unix)]
+mod session;
+mod signal_mask;
 mod stdio;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
@@ -32,14 +35,17 @@ pub use copying::{copy_folder, copy_program};
 pub use environment::{Environment, TakesEnvironment};
 #[cfg(unix)]
 pub use group::group_running;
-pub use group::{Signal, detach, own_group, signal_group};
-#[cfg(unix)]
-pub use os_user::OsUser;
+pub use group::{STARTS_IN_A_SESSION, Signal, detach, exec_in_session, own_group, signal_group};
 pub use os_user::{HomeAndShell, home_and_shell};
+#[cfg(unix)]
+pub use os_user::{OsUser, login_shell};
 pub use printed_environment::{ENVIRONMENT_PRINTER, PRINTS_ENVIRONMENT, print_environment, printed_environment};
 pub use record::{ProcessRecord, start_time};
 pub use running_from::{Claimed, RunningFrom, claim_unused};
 pub use running_in::{RunningProgram, running_in};
+#[cfg(unix)]
+pub use session::OnPty;
+pub use signal_mask::unblock_signals;
 pub use stdio::keep_stdio_from_children;
 pub use unused_builds::{ABANDONED_AFTER, Builds};
 pub use window::without_window;

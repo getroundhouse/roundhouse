@@ -56,6 +56,8 @@ pub(super) fn config(dir: &Path) -> Config {
         deleter: Deleter::new("/bin/rm", ["-rf", "--"]),
         // Never run here, since nothing these start asks git for a credential.
         credential_helper: CredentialHelper::new("/bin/false", ["--"]),
+        // Never run here, since nothing these start opens a terminal.
+        pty_starter: "/bin/false".into(),
         machine: crate::testing::given(),
         refused: None,
         timers: crate::Timers::DEFAULT,

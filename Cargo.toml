@@ -65,6 +65,7 @@ members = [
     "tools/stand-ins/login-standin",
     "tools/stand-ins/misbehaving-worker",
     "tools/stand-ins/native-standin",
+    "tools/stand-ins/session-starter",
     "tools/stand-ins/recording-adapter",
     "tools/stand-ins/stand-in-hub",
 ]
@@ -121,6 +122,7 @@ default-members = [
     "tools/stand-ins/login-standin",
     "tools/stand-ins/misbehaving-worker",
     "tools/stand-ins/native-standin",
+    "tools/stand-ins/session-starter",
     "tools/stand-ins/recording-adapter",
     "tools/stand-ins/stand-in-hub",
 ]

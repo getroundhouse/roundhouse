@@ -14,8 +14,8 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use tokio::time::Instant;
 use tracing::warn;
 
-use super::command;
 use super::front::{self, Front};
+use super::starting;
 use super::threads::{read_output, wait, write_typed};
 use super::watching::Watching;
 use crate::Timers;
@@ -60,13 +60,15 @@ pub(super) static OPENING_A_PTY: Mutex<()> = Mutex::new(());
 pub(in crate::terminals) fn start(
     start: TerminalStart,
     records_dir: &Path,
+    starter: &Path,
     timers: Timers,
     given: &Environment,
     ending: Ending,
     outbox: Arc<Outbox>,
 ) -> Result<(Running, Serving), ApiError> {
     let TerminalStart { terminal, size, cwd, env, opened_at_ms } = start;
-    // Otherwise a worktree that has gone starts the shell in the home folder, which portable-pty falls back to.
+    // So a worktree that has gone is said to be, where on Windows the shell would start in the home folder, which
+    // portable-pty falls back to.
     if !Path::new(&cwd).is_dir() {
         return Err(ApiError::new(ErrorCode::NotFound, format!("there's no folder at {cwd}")));
     }
@@ -84,11 +86,12 @@ pub(in crate::terminals) fn start(
     spawn("terminal-writer", move || write_typed(writer, &to_type)).map_err(|e| failed("couldn't write", &e))?;
     let process_records = ProcessRecords::new(records_dir, &terminal);
 
-    let child = pty.slave.spawn_command(command::shell(&cwd, env, given));
+    let child = starting::start(&pty, starter, &cwd, &env, given);
     let child = child.map_err(|e| failed("couldn't start a shell", &e))?;
-    // Otherwise the PTY stays open once every program in it has closed it, and the reader never hears the end.
+    // Only once the shell has the PTY, since its reader hears the end when nothing has it open, and then, or the PTY
+    // stays open once every program in it has closed it, and the reader never hears the end.
     drop(pty.slave);
-    let pid = child.process_id();
+    let pid = child.pid();
     if let Some(pid) = pid {
         process_records.shell(pid);
     }

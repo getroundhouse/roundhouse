@@ -58,6 +58,8 @@ impl Dialing {
             deleter: Deleter::new("/bin/rm", ["-rf", "--"]),
             // Never run here, since nothing these start asks git for a credential.
             credential_helper: CredentialHelper::new("/bin/false", ["--"]),
+            // Never run here, since nothing these start opens a terminal.
+            pty_starter: "/bin/false".into(),
             machine: process::testing::git_environment().given(),
             refused: None,
             timers: worker::Timers::DEFAULT,

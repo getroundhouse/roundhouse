@@ -27,6 +27,9 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use worker::{Config, CredentialHelper, Deleter, serve};
 
+/// The daemon in the role that starts a terminal's shell, which these tests' own program, where the worker runs, lacks.
+static PTY_STARTER: process::testing::Example = process::testing::Example::new("session_starter");
+
 fn hello() -> WorkerRequest {
     WorkerRequest::Hello(Hello {
         protocol_version: WORKER_PROTOCOL_VERSION,
@@ -190,6 +193,7 @@ fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
         deleter: Deleter::new("/bin/rm", ["-rf", "--"]),
         // Never run here, since nothing these start asks git for a credential.
         credential_helper: CredentialHelper::new("/bin/false", ["--"]),
+        pty_starter: PTY_STARTER.path(),
         machine: process::testing::git_environment().given(),
         refused: None,
         timers: worker::Timers::DEFAULT,
