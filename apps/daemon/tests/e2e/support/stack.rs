@@ -320,6 +320,13 @@ pub(crate) fn workspace(client: &Connection, id: &WorkspaceId) -> protocol::mode
     client.workspace_list(true).unwrap().into_iter().find(|w| &w.id == id).unwrap()
 }
 
+/// Returns once the hub has looked for the workspace's pull request and recorded what it found, as a client sees it.
+/// The hub looks in the background, as a turn ends or a push is seen. It returns at once if the pull request was looked
+/// for before, so it waits only for the first look.
+pub(crate) fn wait_for_pull_request_looked_for(client: &Connection, id: &WorkspaceId) {
+    wait_until("the workspace's pull request to be looked for", || workspace(client, id).pull_request_link.is_some());
+}
+
 pub(crate) fn wait_for_setup(client: &Connection, id: &WorkspaceId) -> protocol::model::SetupStatus {
     let mut status = protocol::model::SetupStatus::Running;
     wait_until("setup to finish", || {
