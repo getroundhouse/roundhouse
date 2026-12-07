@@ -42,7 +42,7 @@ pub(crate) fn find_folder(worktree: &Path, path: &str) -> Result<PathBuf, ApiErr
 pub(crate) fn inside(worktree: &Path, path: &str, last: Last) -> Result<PathBuf, ApiError> {
     let root = worktree
         .canonicalize()
-        .map_err(|e| ApiError::new(ErrorCode::Worker, format!("couldn't find the worktree: {e}")))?;
+        .map_err(|e| ApiError::new(ErrorCode::Worker, format!("the worktree can't be found: {e}")))?;
     let named = root.join(path);
     let found = match last {
         Last::Followed => canonical(&named, path)?,
@@ -70,6 +70,6 @@ fn canonical(named: &Path, path: &str) -> Result<PathBuf, ApiError> {
         Err(e) if matches!(e.kind(), io::ErrorKind::InvalidInput | io::ErrorKind::InvalidFilename) => {
             Err(ApiError::new(ErrorCode::InvalidRequest, format!("{path} can't be found: {e}")))
         }
-        Err(e) => Err(ApiError::new(ErrorCode::Worker, format!("couldn't find {path}: {e}"))),
+        Err(e) => Err(ApiError::new(ErrorCode::Worker, format!("{path} can't be found: {e}"))),
     }
 }

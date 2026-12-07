@@ -1,5 +1,6 @@
 //! The app decides what the window shows of a worktree, so most open on a fake hub holding a made-up worktree. What's
-//! read again once the worktree changes, and what's opened as the hub goes, need the real ones.
+//! read again once the worktree changes, what's opened as the hub goes, and a file typed in reaching the disk, need the
+//! real ones.
 
 #![cfg(test)]
 
@@ -11,7 +12,9 @@ use desktop::file_view::FileView;
 use desktop::workspace_pane::{Opened, Showing};
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
 use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorkspaceId, WorktreeFiles};
+use spec_link::spec;
 
+use crate::file_lines::wait_for_the_keyboard_in_the_lines;
 use crate::support::{FakeHub, Stack, Ui};
 
 /// It adds its files but for the folder git ignores.
@@ -64,6 +67,14 @@ fn browse<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
 
 /// Two workspaces each make that change.
 pub(crate) fn browsing_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
+    browsing_on_a_fake_hub_with(cx, |_| {})
+}
+
+/// As `browsing_on_a_fake_hub`, with what `change` adds to the hub's world, such as files to type in.
+pub(crate) fn browsing_on_a_fake_hub_with(
+    cx: &mut TestAppContext,
+    change: impl FnOnce(&mut World),
+) -> (FakeHub, Ui<'_>, WorkspaceId) {
     let strings = |names: &[&str]| Vec::from_iter(names.iter().map(ToString::to_string));
     let listed = |paths: &[&str], folders: &[&str]| WorktreeFiles {
         paths: strings(paths),
@@ -87,6 +98,7 @@ pub(crate) fn browsing_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_
     for (path, text) in files {
         world.worktree_files.insert(path.to_string(), FileContents::Text { text });
     }
+    change(&mut world);
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
@@ -108,7 +120,7 @@ fn paragraphs(count: usize) -> String {
     })
 }
 
-fn show_all_files(ui: &mut Ui<'_>) {
+pub(crate) fn show_all_files(ui: &mut Ui<'_>) {
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list them", |ui| ui.has("all-file-a.txt"));
 }
@@ -289,6 +301,45 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
     ui.click("try-hub-again");
     ui.wait("what's in the folder", |ui| ui.has("all-folder-build/out"));
     ui.wait("the file", |ui| shown_text(ui).as_deref() == Some("mod app;\n"));
+}
+
+/// Through the hub and the workspace's worker, which writes the file. A save the hub never answers, as it crashes, says
+/// so, and keeps what's typed.
+#[gpui_kit::test]
+#[spec("files/editing.md", "what-s-typed-is-saved-on-s-and-as-the-keyboard-leaves-the-lines")]
+#[spec("files/editing.md", "a-save-that-fails-leaves-what-s-typed-and-nothing-is-saved-until-the-person-chooses")]
+fn typing_in_a_file_and_cmd_s_change_it_in_the_worktree(cx: &mut TestAppContext) {
+    let mut stack = Stack::new();
+    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
+    // So the app can't start another as it finds this one gone.
+    let _daemon = stack.without_a_daemon();
+    let mut ui = browse(cx, &stack);
+    let file = ui.worktree(ui.view().selected().unwrap()).join("src/lib.rs");
+    let on_disk = || std::fs::read_to_string(&file).unwrap();
+    open_lib(&mut ui);
+    wait_for_the_keyboard_in_the_lines(&mut ui);
+
+    ui.press("end");
+    ui.input(" // typed");
+    ui.press("secondary-s");
+
+    ui.wait("the file to be saved", |_| on_disk() == "mod app; // typed\n");
+    let frozen = ui.freeze_hub(&stack);
+    ui.input("!");
+    ui.press("secondary-s");
+    ui.wait("the save on its way", |ui| saying(ui) == Some("Saving…"));
+    frozen.kill();
+
+    let said = "Couldn't save: the connection to the hub was lost";
+    ui.wait("the failure", |ui| ui.cx.read_entity(&viewer(ui), |v, _| v.blocked_says()).as_deref() == Some(said));
+    assert_eq!(ui.view().error.as_deref(), None);
+    assert_eq!(shown_text(&ui).as_deref(), Some("mod app; // typed!\n"));
+    assert_eq!(saying(&ui), Some("Not saved"));
+    assert_eq!(on_disk(), "mod app; // typed\n");
+}
+
+fn saying(ui: &Ui<'_>) -> Option<&'static str> {
+    ui.cx.read_entity(&viewer(ui), |viewer, _| viewer.says_of_what_s_typed())
 }
 
 /// A Markdown file opens rendered, so a copy has its words and not its marks.

@@ -1,0 +1,355 @@
+diff --git a/crates/base/src/input/base/cursor.rs b/crates/base/src/input/base/cursor.rs
+index 6246e51..eb47e81 100644
+--- a/crates/base/src/input/base/cursor.rs
++++ b/crates/base/src/input/base/cursor.rs
+@@ -53,8 +53,10 @@ impl RangeBounds<usize> for Selection {
+ }
+ 
+ use gpui::Pixels;
++use sum_tree::Bias;
+ 
+ use super::selection::CursorId;
++use super::state::offset_after_edits;
+ 
+ #[derive(Debug, Copy, Clone, PartialEq)]
+ pub(super) struct CursorSelection {
+@@ -107,6 +109,23 @@ impl CursorSelection {
+     pub(super) fn is_collapsed(&self) -> bool {
+         self.is_empty()
+     }
++
++    /// Where it is after `made`, edits made elsewhere, in ascending order by
++    /// their ranges in the text before them, each with the length of its
++    /// replacement: on the text around it, as a caret and the start of a
++    /// selection stay with the text after them, and the end of a selection
++    /// with the text before it.
++    pub(super) fn kept_through(mut self, made: &[(Range<usize>, usize)]) -> Self {
++        let end_bias = if self.is_collapsed() {
++            Bias::Right
++        } else {
++            Bias::Left
++        };
++        self.start = offset_after_edits(self.start, made, Bias::Right);
++        self.end = offset_after_edits(self.end, made, end_bias);
++        self.column_anchor = None;
++        self
++    }
+ }
+ 
+ impl From<Range<usize>> for CursorSelection {
+diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
+index cd085ce..4b29e37 100644
+--- a/crates/base/src/input/base/state.rs
++++ b/crates/base/src/input/base/state.rs
+@@ -461,7 +461,11 @@ struct ViewportTop {
+ /// [`Bias::Left`], as the end of a selection stays with the text before it,
+ /// and after it with [`Bias::Right`], as the start of a selection, or the line
+ /// at the top of the viewport, stays with the text after it.
+-fn offset_after_edits(offset: usize, made: &[(Range<usize>, usize)], bias: Bias) -> usize {
++pub(super) fn offset_after_edits(
++    offset: usize,
++    made: &[(Range<usize>, usize)],
++    bias: Bias,
++) -> usize {
+     let mut delta: isize = 0;
+     for (range, new_len) in made {
+         let put_in_here = range.is_empty() && offset == range.start && bias == Bias::Right;
+@@ -4766,9 +4770,10 @@ impl<M: InputModeKind> InputBaseState<M> {
+     /// top of the viewport stays there, unless it was replaced.
+     ///
+     /// The edits are made whether or not the input is editable, and emit no
+-    /// [`InputEvent::Change`]. They can't be undone, and they clear the editing
+-    /// history, as [`Self::set_value`] does, since its entries were recorded
+-    /// against the text before them.
++    /// [`InputEvent::Change`]. They can't be undone. What was typed before
++    /// them can still be undone where they didn't touch it, and is dropped
++    /// from the newest change they touch back, since undoing it would bring
++    /// back text they replaced. Redo is dropped, as an edit typed drops it.
+     pub fn apply_edits(
+         &mut self,
+         edits: &[(Range<usize>, String)],
+@@ -4786,7 +4791,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+             made = state.edit_ranges(edits, SelectionsAfterEdit::Kept, window, cx);
+         });
+         self.undo_manager.set_ignoring(false);
+-        self.undo_manager.clear();
++        self.undo_manager.rebase(&made);
+         self.emit_events = emitting;
+         if let Some(top) = top {
+             self.keep_viewport_top(top, &made, cx);
+@@ -5051,19 +5056,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+             }
+             SelectionsAfterEdit::Kept => original_selections
+                 .into_iter()
+-                .map(|mut selection| {
+-                    // A caret stays with the text after it, as the start of a
+-                    // selection does.
+-                    let end_bias = if selection.start == selection.end {
+-                        Bias::Right
+-                    } else {
+-                        Bias::Left
+-                    };
+-                    selection.start = offset_after_edits(selection.start, &made, Bias::Right);
+-                    selection.end = offset_after_edits(selection.end, &made, end_bias);
+-                    selection.column_anchor = None;
+-                    selection
+-                })
++                .map(|selection| selection.kept_through(&made))
+                 .collect(),
+         };
+         self.selections.replace_all(new_selections);
+@@ -10275,6 +10268,63 @@ mod tests {
+         });
+     }
+ 
++    /// What was typed before edits made elsewhere undoes as if they had been
++    /// made first, and what an edit touches, and everything typed before it,
++    /// can't be undone, since that would bring back what the edit replaced.
++    #[gpui::test]
++    fn test_apply_edits_keeps_what_was_typed_elsewhere_undoable(cx: &mut TestAppContext) {
++        let original: String = (0..10).map(|n| format!("line {n}\n")).collect();
++        let text = original.clone();
++        let input_view = InputView::build_editor(cx, move |state| state.default_value(text));
++        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
++        let input = input_view.input;
++        let outside = |text: &str| format!("top\n{}", text.replace("line 5\n", "line five\n"));
++
++        cx.update(|window, cx| {
++            input.update(cx, |s, cx| {
++                for (line, typed) in [(2, "A"), (7, "B")] {
++                    let at = s.text().line_start_offset(line);
++                    s.replace_text_in_ranges(&[(at..at, typed.to_string())], window, cx);
++                }
++                let five = s.text().line_start_offset(5)..s.text().line_start_offset(6);
++
++                s.apply_edits(
++                    &[
++                        (five, "line five\n".to_string()),
++                        (0..0, "top\n".to_string()),
++                    ],
++                    window,
++                    cx,
++                );
++
++                let typed_a = original.replace("line 2", "Aline 2");
++                assert_eq!(s.value(), outside(&typed_a.replace("line 7", "Bline 7")));
++                s.undo(&Undo, window, cx);
++                assert_eq!(s.value(), outside(&typed_a));
++                s.undo(&Undo, window, cx);
++                assert_eq!(s.value(), outside(&original));
++                s.undo(&Undo, window, cx);
++                assert_eq!(s.value(), outside(&original), "nothing more to undo");
++                s.redo(&Redo, window, cx);
++                assert_eq!(s.value(), outside(&typed_a), "what was undone is redone");
++
++                // Typed at the end of line 3, which is then replaced whole.
++                let end_of_three = s.text().line_start_offset(5) - 1;
++                s.replace_text_in_ranges(
++                    &[(end_of_three..end_of_three, "C".to_string())],
++                    window,
++                    cx,
++                );
++                let three = s.text().line_start_offset(4)..s.text().line_start_offset(5);
++                s.apply_edits(&[(three, "line three\n".to_string())], window, cx);
++                let replaced = outside(&typed_a).replace("line 3\n", "line three\n");
++                assert_eq!(s.value(), replaced);
++                s.undo(&Undo, window, cx);
++                assert_eq!(s.value(), replaced, "neither the C nor the A before it");
++            });
++        });
++    }
++
+     /// The line at the top of the viewport stays there as lines are added
+     /// above it, and an edit below it doesn't scroll.
+     #[gpui::test]
+diff --git a/crates/base/src/input/base/undo_manager.rs b/crates/base/src/input/base/undo_manager.rs
+index 5a22788..c1cc238 100644
+--- a/crates/base/src/input/base/undo_manager.rs
++++ b/crates/base/src/input/base/undo_manager.rs
+@@ -1,3 +1,5 @@
++use std::ops::Range;
++
+ use super::auto_close::AutoClosedPairs;
+ use crate::input::change::Change;
+ 
+@@ -329,6 +331,30 @@ impl UndoManager {
+         }
+     }
+ 
++    /// Moves the history onto edits made outside it, such as by another
++    /// program writing the file, so what was typed can still be undone where
++    /// those edits didn't touch it.
++    ///
++    /// `made` is the edits in ascending order, by their ranges in the text
++    /// before them, each with the length of its replacement. The newest
++    /// transaction whose text an edit touches is dropped, and every one older
++    /// than it, since undoing one would bring back the text the edit replaced,
++    /// or undo past it. Redo is dropped, as an edit typed drops it.
++    pub(super) fn rebase(&mut self, made: &[(Range<usize>, usize)]) {
++        self.commit_all_transactions();
++        self.redo_transactions.clear();
++        self.coalescing_boundary = true;
++        let mut edits = made.to_vec();
++        let mut kept_from = 0;
++        for (index, transaction) in self.undo_transactions.iter_mut().enumerate().rev() {
++            if !transaction.rebase(&mut edits) {
++                kept_from = index + 1;
++                break;
++            }
++        }
++        self.undo_transactions.drain(..kept_from);
++    }
++
+     pub(super) fn clear(&mut self) {
+         self.undo_transactions.clear();
+         self.redo_transactions.clear();
+@@ -381,6 +407,55 @@ impl UndoTransaction {
+     fn trailing_batch(&self) -> &[Change] {
+         &self.changes[self.changes.len() - self.last_batch_len..]
+     }
++
++    /// Moves this transaction onto `edits`, made outside the history after it,
++    /// and moves `edits` to before it, ready for the transaction before. False,
++    /// leaving it half moved, when an edit touches the text one of its changes
++    /// made, or a change has inline tokens, which can't be moved.
++    fn rebase(&mut self, edits: &mut [(Range<usize>, usize)]) -> bool {
++        for selection in self.selections_after.iter_mut().flatten() {
++            *selection = selection.kept_through(edits);
++        }
++        if let Some(pairs) = &mut self.auto_closed_pairs_after {
++            pairs.adjust_all(edits);
++        }
++        for change in self.changes.iter_mut().rev() {
++            if !rebase_change(change, edits) {
++                return false;
++            }
++        }
++        for selection in self.selections_before.iter_mut().flatten() {
++            *selection = selection.kept_through(edits);
++        }
++        if let Some(pairs) = &mut self.auto_closed_pairs_before {
++            pairs.adjust_all(edits);
++        }
++        true
++    }
++}
++
++/// Moves `change` onto `edits`, made after it, and moves `edits` to before it,
++/// as [`UndoTransaction::rebase`] does. An edit at either end of the text the
++/// change made touches it, as text put in there would be undone with it.
++fn rebase_change(change: &mut Change, edits: &mut [(Range<usize>, usize)]) -> bool {
++    let made = change.new_range;
++    let touches = |range: &Range<usize>| range.start <= made.end && made.start <= range.end;
++    if change.token_delta.is_some() || edits.iter().any(|(range, _)| touches(range)) {
++        return false;
++    }
++    let before: isize = edits
++        .iter()
++        .take_while(|(range, _)| range.end < made.start)
++        .map(|(range, new_len)| *new_len as isize - range.len() as isize)
++        .sum();
++    let shift = |offset: usize| offset.saturating_add_signed(before);
++    change.old_range = (shift(change.old_range.start)..shift(change.old_range.end)).into();
++    change.new_range = (shift(made.start)..shift(made.end)).into();
++    let grew = change.new_text.len() as isize - change.old_text.len() as isize;
++    for (range, _) in edits.iter_mut().filter(|(range, _)| range.start > made.end) {
++        *range = range.start.saturating_add_signed(-grew)..range.end.saturating_add_signed(-grew);
++    }
++    true
+ }
+ 
+ /// True when a chain of changes that each rewrite the region the previous one
+@@ -482,6 +557,73 @@ mod tests {
+         assert!(manager.undo().is_none());
+     }
+ 
++    fn atomic_change(offset: usize, old: &str, new: &str) -> Change {
++        Change::new(
++            offset..offset + old.len(),
++            old,
++            offset..offset + new.len(),
++            new,
++        )
++    }
++
++    #[test]
++    fn rebase_moves_the_history_past_edits_elsewhere() {
++        let mut manager = UndoManager::new();
++        manager.record_transaction(typing_change(10, "ab"), EditIntent::Typing);
++
++        // Three bytes put in before it, and two after it.
++        manager.rebase(&[(0..0, 3), (20..20, 2)]);
++
++        assert_eq!(manager.undo().unwrap().changes, [typing_change(13, "ab")]);
++        assert!(manager.redo().is_some());
++        assert!(manager.undo().is_some());
++    }
++
++    #[test]
++    fn rebase_drops_the_newest_change_an_edit_touches_and_every_older_one() {
++        let mut manager = UndoManager::new();
++        manager.record_transaction(atomic_change(0, "a", "A"), EditIntent::Atomic);
++        manager.record_transaction(atomic_change(10, "b", "BB"), EditIntent::Atomic);
++        manager.record_transaction(atomic_change(20, "c", "C"), EditIntent::Atomic);
++
++        // Put in right after the "BB" typed, so undoing it would take with it
++        // what was put in.
++        manager.rebase(&[(12..12, 1)]);
++
++        assert_eq!(
++            manager.undo().unwrap().changes,
++            [atomic_change(21, "c", "C")]
++        );
++        assert!(manager.undo().is_none(), "nor anything before the BB");
++    }
++
++    #[test]
++    fn rebase_moves_each_change_of_a_batch_through_the_ones_after_it() {
++        let mut manager = UndoManager::new();
++        // Two cursors typing, applied from the highest offset down.
++        manager.begin_transaction_with(EditIntent::Typing);
++        manager.record_transaction(typing_change(5, "x"), EditIntent::Typing);
++        manager.record_transaction(typing_change(0, "x"), EditIntent::Typing);
++        manager.commit_transaction();
++
++        // "abcde" typed to "xabcdex", and two bytes put in after its "b".
++        manager.rebase(&[(3..3, 2)]);
++
++        let undone = manager.undo().unwrap().changes;
++        assert_eq!(undone, [typing_change(0, "x"), typing_change(7, "x")]);
++    }
++
++    #[test]
++    fn rebase_drops_what_could_be_redone() {
++        let mut manager = UndoManager::new();
++        manager.record_transaction(typing_change(0, "a"), EditIntent::Typing);
++        assert!(manager.undo().is_some());
++
++        manager.rebase(&[(5..5, 1)]);
++
++        assert!(manager.redo().is_none());
++    }
++
+     #[test]
+     fn explicit_transaction_collects_multiple_changes() {
+         let mut manager = UndoManager::new();
+diff --git a/crates/base/src/input/editor/auto_close.rs b/crates/base/src/input/editor/auto_close.rs
+index b115ef7..3a1ca87 100644
+--- a/crates/base/src/input/editor/auto_close.rs
++++ b/crates/base/src/input/editor/auto_close.rs
+@@ -28,6 +28,15 @@ impl AutoClosedPairs {
+             .any(|(_, close)| close.start + index == cursor && close.len() == len)
+     }
+ 
++    /// Moves the pairs through `made`, edits in ascending order by their
++    /// ranges in the text before them, each with the length of its
++    /// replacement, dropping a pair an edit reaches into.
++    pub(crate) fn adjust_all(&mut self, made: &[(Range<usize>, usize)]) {
++        for (edit, new_len) in made.iter().rev() {
++            self.adjust(edit, *new_len);
++        }
++    }
++
+     pub(crate) fn adjust(&mut self, edit: &Range<usize>, new_len: usize) {
+         let delta = new_len as isize - edit.len() as isize;
+         let shift = |range: &mut Range<usize>| {

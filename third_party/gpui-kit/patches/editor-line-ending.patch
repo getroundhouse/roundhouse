@@ -1,0 +1,246 @@
+diff --git a/crates/base/src/input/base/line_ending.rs b/crates/base/src/input/base/line_ending.rs
+new file mode 100644
+index 0000000..e932335
+--- /dev/null
++++ b/crates/base/src/input/base/line_ending.rs
+@@ -0,0 +1,71 @@
++use std::borrow::Cow;
++
++/// How a line break typed or pasted into a multi-line input is written, so a
++/// file edited keeps the line endings it has.
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
++pub enum LineEnding {
++    /// `\n`, as Unix writes a line break.
++    #[default]
++    Lf,
++    /// `\r\n`, as Windows writes one.
++    CrLf,
++}
++
++impl LineEnding {
++    /// The ending of `text`'s first line, or [`LineEnding::Lf`] for a text
++    /// with no line break.
++    pub fn of(text: &str) -> Self {
++        match text.find('\n') {
++            Some(at) if text[..at].ends_with('\r') => Self::CrLf,
++            Some(_) | None => Self::Lf,
++        }
++    }
++
++    pub fn as_str(self) -> &'static str {
++        match self {
++            Self::Lf => "\n",
++            Self::CrLf => "\r\n",
++        }
++    }
++
++    /// `text` with each `\r\n` and `\n` in it written as this ending. A lone
++    /// `\r` is left, as the input treats it as an ordinary character.
++    pub(crate) fn written(self, text: &str) -> Cow<'_, str> {
++        match self {
++            Self::Lf if text.contains("\r\n") => Cow::Owned(text.replace("\r\n", "\n")),
++            Self::CrLf
++                if text
++                    .match_indices('\n')
++                    .any(|(at, _)| !text[..at].ends_with('\r')) =>
++            {
++                Cow::Owned(text.replace("\r\n", "\n").replace('\n', "\r\n"))
++            }
++            Self::Lf | Self::CrLf => Cow::Borrowed(text),
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::LineEnding;
++
++    #[test]
++    fn a_text_s_ending_is_its_first_line_s() {
++        assert_eq!(LineEnding::of("a\r\nb\nc"), LineEnding::CrLf);
++        assert_eq!(LineEnding::of("a\nb\r\nc"), LineEnding::Lf);
++        assert_eq!(LineEnding::of("a\rb"), LineEnding::Lf);
++        assert_eq!(LineEnding::of("no break"), LineEnding::Lf);
++    }
++
++    #[test]
++    fn every_line_break_is_written_as_the_ending() {
++        let mixed = "a\r\nb\nc\rd\n";
++
++        assert_eq!(LineEnding::CrLf.written(mixed), "a\r\nb\r\nc\rd\r\n");
++        assert_eq!(LineEnding::Lf.written(mixed), "a\nb\nc\rd\n");
++        assert!(matches!(
++            LineEnding::CrLf.written("a\r\nb"),
++            std::borrow::Cow::Borrowed(_)
++        ));
++    }
++}
+diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
+index 4b29e37..6e28719 100644
+--- a/crates/base/src/input/base/state.rs
++++ b/crates/base/src/input/base/state.rs
+@@ -33,6 +33,7 @@ use super::{
+         clamp_horizontal_scroll_offset, line_number_digits_width, line_number_len,
+     },
+     kind::InputModeKind,
++    line_ending::LineEnding,
+     mask_pattern::normalize_number_input,
+     mode::LayoutMode,
+     undo_manager::{EditIntent, UndoManager},
+@@ -687,6 +688,9 @@ pub struct InputBaseState<M: InputModeKind> {
+     _pending_update: bool,
+     /// A flag to indicate if we should ignore the next completion event.
+     pub(super) silent_replace_text: bool,
++    /// How a line break typed or pasted is written. `None` writes one typed as
++    /// `\n`, and keeps a pasted one as it is.
++    line_ending: Option<LineEnding>,
+     /// A flag to indicate if we should emit InputEvents.
+     pub(super) emit_events: bool,
+ 
+@@ -1185,6 +1189,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+             completion_inserting: false,
+             overlay_action_handler: None,
+             silent_replace_text: false,
++            line_ending: None,
+             emit_events: true,
+             _subscriptions,
+             _pending_update: false,
+@@ -1596,6 +1601,19 @@ impl<M: InputModeKind> InputBaseState<M> {
+         self
+     }
+ 
++    /// Writes each line break typed with Enter, or pasted, as `line_ending`,
++    /// such as to keep a file's line endings as they are. `None`, the
++    /// default, writes one typed as `\n`, and keeps a pasted one as it is.
++    /// Text set by the app is kept as it is either way.
++    pub fn set_line_ending(&mut self, line_ending: Option<LineEnding>) {
++        self.line_ending = line_ending;
++    }
++
++    /// A line break, as Enter writes it.
++    fn newline(&self) -> &'static str {
++        self.line_ending.unwrap_or_default().as_str()
++    }
++
+     pub fn set_readonly(&mut self, readonly: bool, cx: &mut Context<Self>) {
+         if self.readonly == readonly {
+             return;
+@@ -2615,7 +2633,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+                     } else {
+                         String::new()
+                     };
+-                    edits.push((sel.start..sel.end, format!("\n{}", indent)));
++                    edits.push((sel.start..sel.end, format!("{}{}", self.newline(), indent)));
+                 }
+                 edits.sort_by_key(|(range, _)| range.start);
+                 self.replace_text_in_ranges(&edits, window, cx);
+@@ -2664,9 +2682,10 @@ impl<M: InputModeKind> InputBaseState<M> {
+                                         }
+                                     }
+                                 }
+-                                let new_line_text = format!("\n{inner}\n{indent}");
++                                let newline = self.newline();
++                                let new_line_text = format!("{newline}{inner}{newline}{indent}");
+                                 self.replace_text_in_range_silent(None, &new_line_text, window, cx);
+-                                self.set_cursor_to(off + 1 + inner.len());
++                                self.set_cursor_to(off + newline.len() + inner.len());
+                                 self.update_preferred_column();
+                                 let cursors = self.selections.iter().copied().collect::<Vec<_>>();
+                                 self.undo_manager
+@@ -2686,7 +2705,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+                     };
+ 
+                     // Add newline and indent
+-                    let new_line_text = format!("\n{}", indent);
++                    let new_line_text = format!("{}{}", self.newline(), indent);
+                     self.replace_text_in_range_silent(None, &new_line_text, window, cx);
+                     self.pause_blink_cursor(cx);
+                 }
+@@ -3565,6 +3584,9 @@ impl<M: InputModeKind> InputBaseState<M> {
+         };
+         // A paste is one atomic edit, never part of a typing run.
+         self.undo_manager.set_pending_intent(EditIntent::Atomic);
++        if let Some(line_ending) = self.line_ending {
++            new_text = line_ending.written(&new_text).into_owned();
++        }
+ 
+         if !self.is_multi_line() {
+             new_text = new_text.replace('\n', "");
+@@ -3577,7 +3599,10 @@ impl<M: InputModeKind> InputBaseState<M> {
+         if !self.selections.is_single() {
+             self.selections.merge_overlapping();
+         }
+-        let lines: Vec<String> = new_text.split('\n').map(|s| s.to_string()).collect();
++        let lines: Vec<String> = new_text
++            .split(self.newline())
++            .map(|s| s.to_string())
++            .collect();
+         let count = self.selections.len();
+         if count > 1 && lines.len() == count {
+             let mut selections: Vec<CursorSelection> = self.selections.iter().copied().collect();
+@@ -10325,6 +10350,44 @@ mod tests {
+         });
+     }
+ 
++    /// Enter and a paste write a line break as the line ending set, and the
++    /// endings of the text set stay as they are, mixed or not. Backspace
++    /// over one takes it whole.
++    #[gpui::test]
++    fn test_line_breaks_typed_and_pasted_are_written_as_the_line_ending(cx: &mut TestAppContext) {
++        let mixed = "one\r\ntwo\nthree";
++        let input_view = InputView::build_editor(cx, move |state| state.default_value(mixed));
++        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
++        let input = input_view.input;
++        cx.write_to_clipboard(ClipboardItem::new_string("x\ny\r\nz".to_string()));
++
++        cx.update(|window, cx| {
++            input.update(cx, |s, cx| {
++                let enter = Enter {
++                    secondary: false,
++                    shift: false,
++                };
++                assert_eq!(LineEnding::of(&s.value()), LineEnding::CrLf);
++                s.set_line_ending(Some(LineEnding::CrLf));
++                s.set_selected_range(3..3, cx);
++
++                s.enter(&enter, window, cx);
++                assert_eq!(s.value(), "one\r\n\r\ntwo\nthree");
++                s.backspace(&Backspace, window, cx);
++                assert_eq!(s.value(), mixed, "the whole \\r\\n, as it was typed");
++                s.set_selected_range(mixed.len()..mixed.len(), cx);
++                s.paste(&Paste, window, cx);
++                assert_eq!(s.value(), "one\r\ntwo\nthreex\r\ny\r\nz");
++
++                s.set_value(mixed, window, cx);
++                s.set_line_ending(None);
++                s.set_selected_range(3..3, cx);
++                s.enter(&enter, window, cx);
++                assert_eq!(s.value(), "one\n\r\ntwo\nthree", "as the input always has");
++            });
++        });
++    }
++
+     /// The line at the top of the viewport stays there as lines are added
+     /// above it, and an edit below it doesn't scroll.
+     #[gpui::test]
+diff --git a/crates/base/src/input/mod.rs b/crates/base/src/input/mod.rs
+index d39d984..949f481 100644
+--- a/crates/base/src/input/mod.rs
++++ b/crates/base/src/input/mod.rs
+@@ -55,6 +55,8 @@ pub mod language_config;
+ mod layout;
+ #[path = "editor/line_decorations.rs"]
+ mod line_decorations;
++#[path = "base/line_ending.rs"]
++mod line_ending;
+ #[path = "editor/lsp/mod.rs"]
+ mod lsp;
+ #[path = "base/mask_pattern.rs"]
+@@ -123,6 +125,7 @@ pub(crate) use language_config::LanguageConfig;
+ pub use language_config::{AutoClosingPair, BracketPair, IndentationRules};
+ pub use layout::{GutterColumn, InputHit, InputHitArea};
+ pub use line_decorations::{LineDecoration, LineDecorationCollection, LineDecorationProvider};
++pub use line_ending::LineEnding;
+ pub use lsp::{
+     CodeActionItem, CodeActionMenuState, CodeActionProvider, CompletionHighlighter,
+     CompletionMenuOptions, CompletionMenuState, CompletionProvider, DefinitionProvider,

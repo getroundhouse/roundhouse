@@ -8,7 +8,7 @@ use super::side::Side;
 use crate::colouring::Coloured;
 use crate::feed::{Feed, Spacers, Tints, words};
 use crate::in_place;
-use crate::lines::Lines;
+use crate::lines::{COLOURED_UP_TO, Lines};
 
 /// Replacements of byte ranges of the text that shows, in order and apart.
 pub(crate) type Edits = Vec<(Range<usize>, String)>;
@@ -64,6 +64,7 @@ impl CodeView {
             return self.put(lines, edits.collect(), window, cx);
         }
         let texts: Vec<SharedString> = lines.iter().map(|lines| lines.text.clone()).collect();
+        let compared: Vec<SharedString> = self.sides.iter().map(|side| side.text.clone()).collect();
         let changes = cx.background_spawn(async move {
             let compared = goings.into_iter().zip(texts).map(|(going, text)| match going {
                 Going::Whole => None,
@@ -74,7 +75,13 @@ impl CodeView {
         });
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
             let edits = changes.await;
-            let _ = this.update_in(cx, |t, window, cx| t.put(lines, edits, window, cx));
+            let _ = this.update_in(cx, |t, window, cx| {
+                // Typed into meanwhile, so they're worked out again from what was typed.
+                if t.sides.iter().zip(&compared).any(|(side, compared)| side.text != *compared) {
+                    return t.show_sides(lines, window, cx);
+                }
+                t.put(lines, edits, window, cx);
+            });
         }));
     }
 
@@ -138,11 +145,15 @@ impl CodeView {
                 Some(_) => {}
             }
             side.text = text.clone();
+            // Colours given are taken whether or not they show already, so the language is only for typing.
+            let in_language = if coloured.is_some() { None } else { language.clone() };
+            side.language = language;
             if changed {
                 crate::finding::text_put(self, ix, edits.as_ref(), cx);
+                self.type_as_written(ix, cx);
             }
             self.set_feed(ix, feed, cx);
-            self.colour(ix, text, coloured.filter(|_| recoloured), language, cx);
+            self.colour(ix, text, coloured.filter(|_| recoloured), in_language, cx);
         }
     }
 
@@ -178,7 +189,7 @@ impl CodeView {
 
     /// Colours a side's `text` with `coloured`, or, off the main thread, in `language`, keeping the colours that show
     /// until then. With neither, the colours that show stay.
-    fn colour(
+    pub(super) fn colour(
         &mut self,
         ix: usize,
         text: SharedString,
@@ -191,6 +202,11 @@ impl CodeView {
             return self.set_coloured(ix, coloured, cx);
         }
         let Some(language) = language else { return };
+        // Plain, as `Lines::new` leaves a text over it, once it's typed past it too.
+        if text.len() > COLOURED_UP_TO {
+            self.sides[ix].colouring = None;
+            return self.set_coloured(ix, Coloured::default(), cx);
+        }
         self.sides[ix].colouring = Some(cx.spawn(async move |this, cx| {
             let coloured = cx.background_spawn(async move { Coloured::new(look::highlight(&language, &text)) }).await;
             let _ = this.update(cx, |t, cx| t.set_coloured(ix, coloured, cx));

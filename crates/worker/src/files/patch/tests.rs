@@ -6,7 +6,7 @@ use protocol::client::ErrorCode;
 use protocol::model::{FilePatched, TextHash};
 
 use super::patch;
-use crate::files::MAX_TEXT_BYTES;
+use protocol::model::MAX_TEXT_BYTES;
 
 /// Makes the second of three lines `2`, for a text whose lines end as `ending`.
 fn second(ending: &str) -> String {
@@ -85,39 +85,29 @@ fn a_read_only_file_isn_t_patched() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\ntwo\nthree\n");
 }
 
+/// What's refused of what's found is `patching::save`'s, which its tests have, so these are what the worker finds.
 #[test]
 fn only_a_text_file_a_read_would_send_whole_is_patched() {
     let dir = tempfile::tempdir().unwrap();
     let three = "one\ntwo\nthree\n";
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     std::fs::write(dir.path().join("a.txt"), three).unwrap();
-    std::fs::write(dir.path().join("other.txt"), "one\nTWO\nthree\n").unwrap();
     std::fs::write(dir.path().join("app.bin"), b"one\0two\nthree\n").unwrap();
-    std::fs::write(dir.path().join("latin.txt"), b"one\ntwo\ncaf\xe9\n").unwrap();
     let big = std::fs::File::create(dir.path().join("big.log")).unwrap();
     big.set_len(MAX_TEXT_BYTES + 1).unwrap();
-    // As big as a read sends, so adding a line makes it bigger.
-    let full = format!("one\ntwo\nthree\n{}", "x".repeat(usize::try_from(MAX_TEXT_BYTES).unwrap() - three.len()));
-    std::fs::write(dir.path().join("full.txt"), &full).unwrap();
-    let longer = patch(dir.path(), "full.txt", "@@ -1,3 +1,4 @@\n+zero\n one\n two\n three\n", &TextHash::of(&full));
 
     let refusals = [
         (patched(dir.path(), "missing.txt", three), ErrorCode::NotFound),
         (patched(dir.path(), "src", three), ErrorCode::InvalidRequest),
         (patched(dir.path(), "src/../a.txt", three), ErrorCode::InvalidRequest),
         (patched(dir.path(), "app.bin", three), ErrorCode::InvalidRequest),
-        (patched(dir.path(), "latin.txt", three), ErrorCode::InvalidRequest),
         (patched(dir.path(), "big.log", three), ErrorCode::InvalidRequest),
-        (longer.map_err(|e| e.code), ErrorCode::InvalidRequest),
-        (patch(dir.path(), "a.txt", "-two\n+2\n", &TextHash::of(three)).map_err(|e| e.code), ErrorCode::InvalidRequest),
-        (patched(dir.path(), "other.txt", "one\nTWO\nthree\n"), ErrorCode::InvalidRequest),
     ];
 
     for (i, (refused, code)) in refusals.into_iter().enumerate() {
         assert_eq!(refused, Err(code), "refusal {i}");
     }
-    assert_eq!(std::fs::read_to_string(dir.path().join("other.txt")).unwrap(), "one\nTWO\nthree\n", "unfit");
-    assert_eq!(std::fs::read(dir.path().join("full.txt")).unwrap().len(), full.len());
+    assert_eq!(std::fs::read(dir.path().join("app.bin")).unwrap(), b"one\0two\nthree\n");
 }
 
 /// Nothing is patched through a link that leads out of it.

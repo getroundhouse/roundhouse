@@ -6,6 +6,10 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# What only tests use: the keys that move the caret to the first line and the last, for the app's tests to press.
+testing = []
+
 [dependencies]
 gpui-kit.workspace = true
 look.workspace = true

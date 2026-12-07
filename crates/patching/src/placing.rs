@@ -52,7 +52,7 @@ impl Patch {
 /// the time two numbers take to compare, however long it is. Finding a side then takes a step for each place its
 /// rarest line is. Compared line by line, a side of 40,000 lines alike, looked for in a text of them with one line
 /// different, took 2.3 s in a release build.
-struct Positions<'a> {
+pub(crate) struct Positions<'a> {
     lines: &'a [&'a str],
     of_line: HashMap<&'a str, Vec<usize>>,
     hashing: Hashing,
@@ -61,7 +61,7 @@ struct Positions<'a> {
 }
 
 impl<'a> Positions<'a> {
-    fn of(lines: &'a [&'a str]) -> Self {
+    pub(crate) fn of(lines: &'a [&'a str]) -> Self {
         let mut of_line: HashMap<&str, Vec<usize>> = HashMap::new();
         for (at, line) in lines.iter().enumerate() {
             of_line.entry(line).or_default().push(at);
@@ -76,7 +76,7 @@ impl<'a> Positions<'a> {
     }
 
     /// Where `side`, one side of `hunk`, starts at or after line `from`, at most twice, since a second says enough.
-    fn of_side(&self, hunk: &Hunk, side: &[&str], from: usize) -> Vec<usize> {
+    pub(crate) fn of_side(&self, hunk: &Hunk, side: &[&str], from: usize) -> Vec<usize> {
         let at_the_end = self.lines.len().checked_sub(side.len());
         let hash = side.iter().fold(0, |hash, line| self.hashing.then(hash, line));
         let fits = |start: &usize| {

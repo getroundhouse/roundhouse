@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! Text input: the shared editing engine and the three states built on it.
 //!
 //! Nothing here should be `pub` unless it is reachable from outside the crate.
@@ -55,6 +56,8 @@ pub mod language_config;
 mod layout;
 #[path = "editor/line_decorations.rs"]
 mod line_decorations;
+#[path = "base/line_ending.rs"]
+mod line_ending;
 #[path = "editor/lsp/mod.rs"]
 mod lsp;
 #[path = "base/mask_pattern.rs"]
@@ -123,6 +126,7 @@ pub(crate) use language_config::LanguageConfig;
 pub use language_config::{AutoClosingPair, BracketPair, IndentationRules};
 pub use layout::{GutterColumn, InputHit, InputHitArea};
 pub use line_decorations::{LineDecoration, LineDecorationCollection, LineDecorationProvider};
+pub use line_ending::LineEnding;
 pub use lsp::{
     CodeActionItem, CodeActionMenuState, CodeActionProvider, CompletionHighlighter,
     CompletionMenuOptions, CompletionMenuState, CompletionProvider, DefinitionProvider,

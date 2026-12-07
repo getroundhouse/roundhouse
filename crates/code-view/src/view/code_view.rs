@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui_kit::component::input::Escape;
 use gpui_kit::{
     App, Context, FocusHandle, Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Point,
-    Render, SharedString, Styled as _, Task, Window, div,
+    Render, SharedString, Styled as _, Subscription, Task, Window, div,
 };
 
 use super::side::Side;
@@ -15,7 +15,7 @@ use crate::layered::{DrawRows, Layer, Layered, LineControl};
 
 /// Lines of code, numbered and in colour, that can be selected, copied and searched, with what a host shows beside
 /// them and between them. It shows one text, or two side by side, each selected on its own and scrolled and searched
-/// as one. It's read-only, since nothing shown in it is saved yet.
+/// as one. It's read-only unless its host saves what's typed in it, as [`CodeView::set_editable`] says.
 pub struct CodeView {
     /// One, or the old lines then the new.
     pub(crate) sides: Vec<Side>,
@@ -31,6 +31,9 @@ pub struct CodeView {
     /// Working out what changed in the text shown last. Showing another drops it.
     pub(super) changing: Option<Task<()>>,
     pub(crate) finding: Option<Finder>,
+    /// Whether the person can type in it.
+    pub(super) editable: bool,
+    _activation: Subscription,
 }
 
 impl CodeView {
@@ -46,6 +49,8 @@ impl CodeView {
             layer: Rc::default(),
             changing: None,
             finding: None,
+            editable: false,
+            _activation: cx.observe_window_activation(window, |t, window, cx| t.window_activated(window, cx)),
         }
     }
 
@@ -67,9 +72,9 @@ impl CodeView {
         cx.notify();
     }
 
-    /// What the side with the keyboard, or that had it last, shows.
-    pub fn text(&self, cx: &App) -> SharedString {
-        self.sides[self.focused].editor.read(cx).value()
+    /// What the side with the keyboard, or that had it last, shows, as typed in it.
+    pub fn text(&self) -> SharedString {
+        self.sides[self.focused].text.clone()
     }
 
     /// What's selected, on whichever side it's on.

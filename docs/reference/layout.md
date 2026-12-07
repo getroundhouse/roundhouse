@@ -67,7 +67,7 @@ One Cargo workspace. Each crate's own doc comment says more.
 ```
 crates/
   protocol/        The client, worker and provider protocols' types
-  patching/        Reading a patch of one file and applying it with its lines matched exactly, for the app and the worker alike
+  patching/        Making, reading and applying a patch of one file, with its lines matched exactly, what a save does to the file, and keeping an edit over another's change, for the app and the worker alike
   hub/             The hub
   github/          The hub's calls to GitHub
   tool-sign-in/    The hub's signing in to MCP servers, as an OAuth client, and asking one for its tools
@@ -89,7 +89,7 @@ crates/
   client-ui/       What every app draws of workspaces and chats but the transcript, such as their marks, in GPUI
   terminal-state/  The worker's copy of each terminal, on Ghostty's terminal core
   terminal-view/   A terminal, in GPUI
-  code-view/       Lines of code, in GPUI: numbered, coloured, selected, copied and found in, alone or two side by side with what a host draws between them, for every place that shows them
+  code-view/       Lines of code, in GPUI: numbered, coloured, selected, copied and found in, alone or two side by side with what a host draws between them, for every place that shows them, and typed in where a host saves them
   look/            The design system: colours, type, sizes, components and icons
   dictation/       Speech to text on the device
   dictation-ui/    Dictation in a text field, in GPUI

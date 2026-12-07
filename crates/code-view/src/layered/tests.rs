@@ -141,7 +141,7 @@ fn the_line_at_the_top_stays_put_as_rows_are_added_and_lines_opened_above_it(cx:
     let top = |cx: &mut VisualTestContext| {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let line = cx.read_entity(&editor, |editor, _| editor.visible_row_range().unwrap().start + 1);
-        let text = cx.read_entity(&view, |view, cx| view.text(cx).lines().nth(line).unwrap().to_string());
+        let text = cx.read_entity(&view, |view, _| view.text().lines().nth(line).unwrap().to_string());
         let y = cx.read_entity(&editor, |editor, _| editor.row_bounds(line).unwrap().top());
         (text, y)
     };

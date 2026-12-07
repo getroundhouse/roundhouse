@@ -144,6 +144,7 @@ actions!(
         Find,
         FindNext,
         FindPrevious,
+        SaveFile,
         ChatPageUp,
         ChatPageDown,
         BackToComposer,

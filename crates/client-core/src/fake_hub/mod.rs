@@ -25,6 +25,7 @@ mod terminals;
 mod tests;
 mod whole_diff;
 mod worker_reads;
+mod worktree_texts;
 mod world;
 
 pub use asked::Asked;
@@ -34,4 +35,5 @@ pub use held_list::{HangsUp, HeldList};
 pub use listener::{Serving, serve};
 pub use stand_in::{BUILD, BUILD_NUMBER};
 pub use worker_reads::WorkerReads;
+pub use worktree_texts::WorktreeTexts;
 pub use world::{HOUR_MS, HubBuild, NOW_MS, PairingWorld, TerminalShows, ToolServerSaveWorld, World};

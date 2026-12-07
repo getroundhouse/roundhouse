@@ -12,7 +12,7 @@ use crate::all_files::{browsing_on_a_fake_hub, open_lib, rendered, shown_text, v
 use crate::menus::can_find;
 use crate::support::{Ui, scrollbar_thumb_is_painted};
 
-fn lines(ui: &Ui<'_>) -> Entity<CodeView> {
+pub(crate) fn lines(ui: &Ui<'_>) -> Entity<CodeView> {
     ui.cx.read_entity(&viewer(ui), FileView::lines_shown).unwrap()
 }
 
@@ -22,7 +22,7 @@ fn lines_have_the_keyboard(ui: &mut Ui<'_>) -> bool {
 }
 
 /// So a key pressed goes through the lines' editor, which passes on what it doesn't take, such as ⌘F.
-fn wait_for_the_keyboard_in_the_lines(ui: &mut Ui<'_>) {
+pub(crate) fn wait_for_the_keyboard_in_the_lines(ui: &mut Ui<'_>) {
     ui.wait("the file's lines to have the keyboard", lines_have_the_keyboard);
 }
 

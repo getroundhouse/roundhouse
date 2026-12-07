@@ -34,6 +34,7 @@ use super::{
         clamp_horizontal_scroll_offset, line_number_digits_width, line_number_len,
     },
     kind::InputModeKind,
+    line_ending::LineEnding,
     mask_pattern::normalize_number_input,
     mode::LayoutMode,
     undo_manager::{EditIntent, UndoManager},
@@ -462,7 +463,11 @@ struct ViewportTop {
 /// [`Bias::Left`], as the end of a selection stays with the text before it,
 /// and after it with [`Bias::Right`], as the start of a selection, or the line
 /// at the top of the viewport, stays with the text after it.
-fn offset_after_edits(offset: usize, made: &[(Range<usize>, usize)], bias: Bias) -> usize {
+pub(super) fn offset_after_edits(
+    offset: usize,
+    made: &[(Range<usize>, usize)],
+    bias: Bias,
+) -> usize {
     let mut delta: isize = 0;
     for (range, new_len) in made {
         let put_in_here = range.is_empty() && offset == range.start && bias == Bias::Right;
@@ -684,6 +689,9 @@ pub struct InputBaseState<M: InputModeKind> {
     _pending_update: bool,
     /// A flag to indicate if we should ignore the next completion event.
     pub(super) silent_replace_text: bool,
+    /// How a line break typed or pasted is written. `None` writes one typed as
+    /// `\n`, and keeps a pasted one as it is.
+    line_ending: Option<LineEnding>,
     /// A flag to indicate if we should emit InputEvents.
     pub(super) emit_events: bool,
 
@@ -1182,6 +1190,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             completion_inserting: false,
             overlay_action_handler: None,
             silent_replace_text: false,
+            line_ending: None,
             emit_events: true,
             _subscriptions,
             _pending_update: false,
@@ -1591,6 +1600,19 @@ impl<M: InputModeKind> InputBaseState<M> {
     pub(crate) fn readonly(mut self, readonly: bool) -> Self {
         self.readonly = readonly;
         self
+    }
+
+    /// Writes each line break typed with Enter, or pasted, as `line_ending`,
+    /// such as to keep a file's line endings as they are. `None`, the
+    /// default, writes one typed as `\n`, and keeps a pasted one as it is.
+    /// Text set by the app is kept as it is either way.
+    pub fn set_line_ending(&mut self, line_ending: Option<LineEnding>) {
+        self.line_ending = line_ending;
+    }
+
+    /// A line break, as Enter writes it.
+    fn newline(&self) -> &'static str {
+        self.line_ending.unwrap_or_default().as_str()
     }
 
     pub fn set_readonly(&mut self, readonly: bool, cx: &mut Context<Self>) {
@@ -2612,7 +2634,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                     } else {
                         String::new()
                     };
-                    edits.push((sel.start..sel.end, format!("\n{}", indent)));
+                    edits.push((sel.start..sel.end, format!("{}{}", self.newline(), indent)));
                 }
                 edits.sort_by_key(|(range, _)| range.start);
                 self.replace_text_in_ranges(&edits, window, cx);
@@ -2661,9 +2683,10 @@ impl<M: InputModeKind> InputBaseState<M> {
                                         }
                                     }
                                 }
-                                let new_line_text = format!("\n{inner}\n{indent}");
+                                let newline = self.newline();
+                                let new_line_text = format!("{newline}{inner}{newline}{indent}");
                                 self.replace_text_in_range_silent(None, &new_line_text, window, cx);
-                                self.set_cursor_to(off + 1 + inner.len());
+                                self.set_cursor_to(off + newline.len() + inner.len());
                                 self.update_preferred_column();
                                 let cursors = self.selections.iter().copied().collect::<Vec<_>>();
                                 self.undo_manager
@@ -2683,7 +2706,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                     };
 
                     // Add newline and indent
-                    let new_line_text = format!("\n{}", indent);
+                    let new_line_text = format!("{}{}", self.newline(), indent);
                     self.replace_text_in_range_silent(None, &new_line_text, window, cx);
                     self.pause_blink_cursor(cx);
                 }
@@ -3562,6 +3585,9 @@ impl<M: InputModeKind> InputBaseState<M> {
         };
         // A paste is one atomic edit, never part of a typing run.
         self.undo_manager.set_pending_intent(EditIntent::Atomic);
+        if let Some(line_ending) = self.line_ending {
+            new_text = line_ending.written(&new_text).into_owned();
+        }
 
         if !self.is_multi_line() {
             new_text = new_text.replace('\n', "");
@@ -3574,7 +3600,10 @@ impl<M: InputModeKind> InputBaseState<M> {
         if !self.selections.is_single() {
             self.selections.merge_overlapping();
         }
-        let lines: Vec<String> = new_text.split('\n').map(|s| s.to_string()).collect();
+        let lines: Vec<String> = new_text
+            .split(self.newline())
+            .map(|s| s.to_string())
+            .collect();
         let count = self.selections.len();
         if count > 1 && lines.len() == count {
             let mut selections: Vec<CursorSelection> = self.selections.iter().copied().collect();
@@ -4767,9 +4796,10 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// top of the viewport stays there, unless it was replaced.
     ///
     /// The edits are made whether or not the input is editable, and emit no
-    /// [`InputEvent::Change`]. They can't be undone, and they clear the editing
-    /// history, as [`Self::set_value`] does, since its entries were recorded
-    /// against the text before them.
+    /// [`InputEvent::Change`]. They can't be undone. What was typed before
+    /// them can still be undone where they didn't touch it, and is dropped
+    /// from the newest change they touch back, since undoing it would bring
+    /// back text they replaced. Redo is dropped, as an edit typed drops it.
     pub fn apply_edits(
         &mut self,
         edits: &[(Range<usize>, String)],
@@ -4787,7 +4817,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             made = state.edit_ranges(edits, SelectionsAfterEdit::Kept, window, cx);
         });
         self.undo_manager.set_ignoring(false);
-        self.undo_manager.clear();
+        self.undo_manager.rebase(&made);
         self.emit_events = emitting;
         if let Some(top) = top {
             self.keep_viewport_top(top, &made, cx);
@@ -5052,19 +5082,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             }
             SelectionsAfterEdit::Kept => original_selections
                 .into_iter()
-                .map(|mut selection| {
-                    // A caret stays with the text after it, as the start of a
-                    // selection does.
-                    let end_bias = if selection.start == selection.end {
-                        Bias::Right
-                    } else {
-                        Bias::Left
-                    };
-                    selection.start = offset_after_edits(selection.start, &made, Bias::Right);
-                    selection.end = offset_after_edits(selection.end, &made, end_bias);
-                    selection.column_anchor = None;
-                    selection
-                })
+                .map(|selection| selection.kept_through(&made))
                 .collect(),
         };
         self.selections.replace_all(new_selections);
@@ -10272,6 +10290,101 @@ mod tests {
 
                 assert_eq!(s.value(), "a\nx\nb\nc\nd\ne");
                 assert_eq!(s.display_map.display_row_count(), 6);
+            });
+        });
+    }
+
+    /// What was typed before edits made elsewhere undoes as if they had been
+    /// made first, and what an edit touches, and everything typed before it,
+    /// can't be undone, since that would bring back what the edit replaced.
+    #[gpui::test]
+    fn test_apply_edits_keeps_what_was_typed_elsewhere_undoable(cx: &mut TestAppContext) {
+        let original: String = (0..10).map(|n| format!("line {n}\n")).collect();
+        let text = original.clone();
+        let input_view = InputView::build_editor(cx, move |state| state.default_value(text));
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        let input = input_view.input;
+        let outside = |text: &str| format!("top\n{}", text.replace("line 5\n", "line five\n"));
+
+        cx.update(|window, cx| {
+            input.update(cx, |s, cx| {
+                for (line, typed) in [(2, "A"), (7, "B")] {
+                    let at = s.text().line_start_offset(line);
+                    s.replace_text_in_ranges(&[(at..at, typed.to_string())], window, cx);
+                }
+                let five = s.text().line_start_offset(5)..s.text().line_start_offset(6);
+
+                s.apply_edits(
+                    &[
+                        (five, "line five\n".to_string()),
+                        (0..0, "top\n".to_string()),
+                    ],
+                    window,
+                    cx,
+                );
+
+                let typed_a = original.replace("line 2", "Aline 2");
+                assert_eq!(s.value(), outside(&typed_a.replace("line 7", "Bline 7")));
+                s.undo(&Undo, window, cx);
+                assert_eq!(s.value(), outside(&typed_a));
+                s.undo(&Undo, window, cx);
+                assert_eq!(s.value(), outside(&original));
+                s.undo(&Undo, window, cx);
+                assert_eq!(s.value(), outside(&original), "nothing more to undo");
+                s.redo(&Redo, window, cx);
+                assert_eq!(s.value(), outside(&typed_a), "what was undone is redone");
+
+                // Typed at the end of line 3, which is then replaced whole.
+                let end_of_three = s.text().line_start_offset(5) - 1;
+                s.replace_text_in_ranges(
+                    &[(end_of_three..end_of_three, "C".to_string())],
+                    window,
+                    cx,
+                );
+                let three = s.text().line_start_offset(4)..s.text().line_start_offset(5);
+                s.apply_edits(&[(three, "line three\n".to_string())], window, cx);
+                let replaced = outside(&typed_a).replace("line 3\n", "line three\n");
+                assert_eq!(s.value(), replaced);
+                s.undo(&Undo, window, cx);
+                assert_eq!(s.value(), replaced, "neither the C nor the A before it");
+            });
+        });
+    }
+
+    /// Enter and a paste write a line break as the line ending set, and the
+    /// endings of the text set stay as they are, mixed or not. Backspace
+    /// over one takes it whole.
+    #[gpui::test]
+    fn test_line_breaks_typed_and_pasted_are_written_as_the_line_ending(cx: &mut TestAppContext) {
+        let mixed = "one\r\ntwo\nthree";
+        let input_view = InputView::build_editor(cx, move |state| state.default_value(mixed));
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        let input = input_view.input;
+        cx.write_to_clipboard(ClipboardItem::new_string("x\ny\r\nz".to_string()));
+
+        cx.update(|window, cx| {
+            input.update(cx, |s, cx| {
+                let enter = Enter {
+                    secondary: false,
+                    shift: false,
+                };
+                assert_eq!(LineEnding::of(&s.value()), LineEnding::CrLf);
+                s.set_line_ending(Some(LineEnding::CrLf));
+                s.set_selected_range(3..3, cx);
+
+                s.enter(&enter, window, cx);
+                assert_eq!(s.value(), "one\r\n\r\ntwo\nthree");
+                s.backspace(&Backspace, window, cx);
+                assert_eq!(s.value(), mixed, "the whole \\r\\n, as it was typed");
+                s.set_selected_range(mixed.len()..mixed.len(), cx);
+                s.paste(&Paste, window, cx);
+                assert_eq!(s.value(), "one\r\ntwo\nthreex\r\ny\r\nz");
+
+                s.set_value(mixed, window, cx);
+                s.set_line_ending(None);
+                s.set_selected_range(3..3, cx);
+                s.enter(&enter, window, cx);
+                assert_eq!(s.value(), "one\n\r\ntwo\nthree", "as the input always has");
             });
         });
     }

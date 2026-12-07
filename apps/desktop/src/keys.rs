@@ -15,7 +15,7 @@ use gpui_kit::component::input::{
     MoveDown, MovePageDown, MovePageUp, MoveToEnd, MoveToStart, MoveUp, SelectAll, SelectToNextWordEnd,
     SelectToPreviousWordStart,
 };
-use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate};
+use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
 
 use transcript::{SelectStepBack, SelectStepOn, StepBack, StepOn};
 
@@ -24,7 +24,7 @@ use crate::{
     ArchiveWorkspace, BackToComposer, ChatPageDown, ChatPageUp, CloseChat, CloseSettings, CloseSettingsPanel,
     ConversationMode, CreatePullRequest, Find, FindNext, FindPrevious, FindSetting, FlipImage, GoBack, GoForward, Hide,
     HideOthers, MarkWorkspace, Minimize, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace, OpenSettings,
-    PreviousChat, PreviousWorkspace, Quit, StopAgent, ToggleDiff, ToggleMenus, TogglePlanMode, ToggleSidebar,
+    PreviousChat, PreviousWorkspace, Quit, SaveFile, StopAgent, ToggleDiff, ToggleMenus, TogglePlanMode, ToggleSidebar,
     composing, image_diff, settings,
 };
 
@@ -63,6 +63,7 @@ pub(crate) fn set(cx: &mut App) {
     let outside_a_terminal = outside_a_terminal.as_deref();
     let in_settings = Some(settings::KEY_CONTEXT);
     let in_a_prompt = format!("{} > Input", composing::KEY_CONTEXT);
+    let in_a_file_s_lines = format!("{} > Input", crate::file_view::KEY_CONTEXT);
     let bindings = [
         key("secondary-q", Quit, outside_a_terminal, cx),
         key("secondary-,", OpenSettings, outside_a_terminal, cx),
@@ -85,6 +86,11 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-shift-u", MarkWorkspace, None, cx),
         key("secondary-.", StopAgent, outside_a_terminal, cx),
         key("shift-secondary-space", ConversationMode, outside_a_terminal, cx),
+        // Where there's nowhere to go back or forward to, the key would go on to the text box's Outdent or Indent,
+        // which move the line out or in. A file's lines leave it to Back and Forward, as the View menu shows them, so
+        // at either end it does nothing. Bound before Back and Forward, so they win where there's somewhere to go.
+        key("secondary-[", NoAction, Some(&in_a_file_s_lines), cx),
+        key("secondary-]", NoAction, Some(&in_a_file_s_lines), cx),
         // Back and Forward, as in a browser. The workspace above and below in the sidebar are on the arrows, which the
         // app takes from a text box, where they'd add a cursor above or below.
         key("secondary-[", GoBack, outside_a_terminal, cx),
@@ -104,7 +110,9 @@ pub(crate) fn set(cx: &mut App) {
         // Bound after the text field's own Shift-Tab, which outdents, so this one wins where a prompt is written.
         key("shift-tab", TogglePlanMode, Some(&in_a_prompt), cx),
         // Left out of a terminal, as the app's other keys on Ctrl and a letter are, though nothing in a terminal is
-        // found, so it's never there to take them from the program.
+        // saved or found, so it's never there to take them from the program. Save is bound beyond the file tab, which
+        // alone takes it, since the menus the app draws off the Mac show only a key bound where focus is or everywhere.
+        key("secondary-s", SaveFile, outside_a_terminal, cx),
         key("secondary-f", Find, outside_a_terminal, cx),
         key("secondary-g", FindNext, outside_a_terminal, cx),
         key("secondary-shift-g", FindPrevious, None, cx),

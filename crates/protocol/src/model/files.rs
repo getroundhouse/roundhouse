@@ -35,6 +35,10 @@ pub enum FileContents {
     Unknown,
 }
 
+/// The most text a read sends whole, and a save may make a file: about a hundred thousand lines, more than anyone reads
+/// in a viewer, and small enough to send at once. A bigger file is sent as [`FileContents::TooBig`].
+pub const MAX_TEXT_BYTES: u64 = 4 * 1024 * 1024;
+
 /// A few seconds of a screen's recording, so a player starts soon after it asks, and one reply stays far under what a
 /// frame can carry.
 pub const MAX_RANGE_BYTES: u32 = 4 * 1024 * 1024;

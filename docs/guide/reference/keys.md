@@ -39,7 +39,7 @@ The app's keyboard shortcuts. They're written as a Mac's. On Windows and Linux, 
 
 ## A file's lines
 
-In the file tab, once a file's lines show, or a diff's. Typing changes nothing, since the file tab only reads files, so the caret these keys move isn't shown. On Windows and Linux, `Ctrl` takes the place of `Cmd`.
+In the file tab, once a file's lines show, or a diff's. A file's lines can be typed in, and a diff's can't, so the caret these keys move shows only in a file's. On Windows and Linux, `Ctrl` takes the place of `Cmd`.
 
 | Key | Action |
 |---|---|
@@ -50,6 +50,8 @@ In the file tab, once a file's lines show, or a diff's. Typing changes nothing, 
 | `Cmd-Up`, `Cmd-Down` | Move it to the first line, and the last. `Ctrl-Home` and `Ctrl-End` on Windows and Linux |
 | `Shift` and any of these | Select as it moves |
 | `Cmd-A`, `Cmd-C` | Select every line, and copy what's selected |
+| `Cmd-S` | Save what's typed in a file to the worktree |
+| `Cmd-Z`, `Cmd-Shift-Z` | Take back what was typed, and do it again. `Ctrl-Z` and `Ctrl-Y` on Windows and Linux |
 
 ## A terminal
 

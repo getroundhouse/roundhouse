@@ -1,13 +1,10 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{FileContents, FileOpened, FilePage, FilePages, OpenedText, PageLine};
+use protocol::model::{FileContents, FileOpened, FilePage, FilePages, MAX_TEXT_BYTES, OpenedText, PageLine};
 
 use super::world::World;
 
 /// As the worker pages them.
 const PAGE_LINES: u32 = 256;
-
-/// As `worker::files::contents::MAX_TEXT_BYTES`.
-const MAX_TEXT_BYTES: u64 = 4 * 1024 * 1024;
 
 pub(super) fn opened(world: &World, path: &str) -> Result<FileOpened, ApiError> {
     let text = base_text(world, path)?;

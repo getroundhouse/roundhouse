@@ -3,7 +3,7 @@ use crate::worktree_file::relative;
 use process::Environment;
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{CommitId, FileContents, WorktreeFiles};
+use protocol::model::{CommitId, FileContents, MAX_TEXT_BYTES, WorktreeFiles};
 use std::collections::HashSet;
 use std::io;
 use std::io::Read as _;
@@ -11,8 +11,6 @@ use std::path::Path;
 
 /// Far more than a repository an agent works in usually has, and few enough that a client lays them out in a moment.
 const MAX_FILES: usize = 50_000;
-/// About a hundred thousand lines, more than anyone reads in a viewer, and small enough to send at once.
-pub(super) const MAX_TEXT_BYTES: u64 = 4 * 1024 * 1024;
 /// Far bigger than a screenshot or a photo, since an image can't be shown in part, and still a third of a frame once
 /// it's base64, as [`protocol::frame::MAX_FRAME_BYTES`] caps it.
 pub(super) const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
@@ -127,22 +125,30 @@ pub(crate) fn read(worktree: &Path, path: &str) -> Result<FileContents, ApiError
 /// What a file holds, as [`read`] sends it, but for a text's bytes, which are as they are.
 pub(super) enum Held {
     Text(Vec<u8>),
-    /// Sent in place of a text: an image, a video, a file that isn't text, or one too big to send.
-    Instead(FileContents),
+    Image(MediaType, Vec<u8>),
+    /// None of a video's bytes are sent with it.
+    Video(MediaType, u64),
+    /// Bytes that aren't text.
+    Binary,
+    /// Too big to send.
+    TooBig(u64),
 }
 
 impl Held {
     fn sent(self) -> FileContents {
         match self {
             Held::Text(data) => FileContents::Text { text: String::from_utf8_lossy_owned(data) },
-            Held::Instead(contents) => contents,
+            Held::Image(media_type, data) => FileContents::Image { media_type, data: AttachmentBytes::new(data) },
+            Held::Video(media_type, bytes) => FileContents::Video { media_type, bytes },
+            Held::Binary => FileContents::Binary,
+            Held::TooBig(bytes) => FileContents::TooBig { bytes },
         }
     }
 }
 
 /// `file` is where [`crate::worktree_file::find`] found `path`.
 pub(super) fn read_found(file: &Path, path: &str) -> Result<Held, ApiError> {
-    let failed = |e: io::Error| ApiError::new(ErrorCode::Worker, format!("couldn't read {path}: {e}"));
+    let failed = |e: io::Error| ApiError::new(ErrorCode::Worker, format!("{path} can't be read: {e}"));
     let opened = std::fs::File::open(file).map_err(failed)?;
     let size = |opened: &std::fs::File| opened.metadata().map(|metadata| metadata.len()).map_err(failed);
     let mut data = Vec::new();
@@ -150,16 +156,16 @@ pub(super) fn read_found(file: &Path, path: &str) -> Result<Held, ApiError> {
     let bytes = size(&opened)?;
     let media_type = MediaType::sniff(&data);
     if media_type.is_video() {
-        return Ok(Held::Instead(FileContents::Video { media_type, bytes }));
+        return Ok(Held::Video(media_type, bytes));
     }
     let most = most_sent(&data);
     if bytes > most {
-        return Ok(Held::Instead(FileContents::TooBig { bytes }));
+        return Ok(Held::TooBig(bytes));
     }
     // A byte past the limit, so a file that has grown since it was measured is caught rather than cut short.
     (&opened).take((most + 1).saturating_sub(length(data.len()))).read_to_end(&mut data).map_err(failed)?;
     if length(data.len()) > most {
-        return Ok(Held::Instead(FileContents::TooBig { bytes: size(&opened)? }));
+        return Ok(Held::TooBig(size(&opened)?));
     }
     Ok(held(data))
 }
@@ -189,13 +195,13 @@ fn held(data: Vec<u8>) -> Held {
     let start = &data[..data.len().min(SNIFF_BYTES)];
     let media_type = MediaType::sniff(start);
     if media_type.is_bitmap() {
-        return Held::Instead(FileContents::Image { media_type, data: AttachmentBytes::new(data) });
+        return Held::Image(media_type, data);
     }
     if length(data.len()) > MAX_TEXT_BYTES {
-        return Held::Instead(FileContents::TooBig { bytes: length(data.len()) });
+        return Held::TooBig(length(data.len()));
     }
     if start.contains(&0) {
-        return Held::Instead(FileContents::Binary);
+        return Held::Binary;
     }
     Held::Text(data)
 }

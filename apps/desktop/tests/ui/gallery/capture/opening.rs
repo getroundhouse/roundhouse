@@ -22,10 +22,12 @@ pub(super) fn open(
     // Under /tmp because of the socket path limit.
     let dir = tempfile::Builder::new().prefix("gallery-").tempdir_in("/tmp").unwrap();
     let hub = hub_source(dir.path());
+    let mut worktree_texts = None;
     let serving = world.map(|world| {
         std::fs::create_dir_all(&hub.paths.data_dir).unwrap();
         this_mac(&hub.paths.data_dir);
         let built = world();
+        worktree_texts = Some(built.worktree_texts.clone());
         if !built.saved_hubs.is_empty() {
             write_saved_hubs(&hub.paths.data_dir, &built.saved_hubs);
         }
@@ -53,7 +55,8 @@ pub(super) fn open(
     let (handle, view) =
         cx.update(|cx| desktop::open_main_window(hub, None, desktop::Opens::InItsUsualPlace, cx)).unwrap();
     let chat = ChatScroll::default();
-    let mut app = Driver { cx, handle, view, dir: dir.path().to_path_buf(), chat, hub: told, _serving: serving };
+    let mut app =
+        Driver { cx, handle, view, dir: dir.path().to_path_buf(), chat, hub: told, _serving: serving, worktree_texts };
     if wide {
         app.widen();
     }

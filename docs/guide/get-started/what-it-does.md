@@ -34,7 +34,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 - **The changes sit beside the chat.** Click a file for its diff, in one column, side by side, or as the whole file.
 - **Comment on a changed line, and have the agent read the comments.** See [Review its changes](../guides/review-its-changes.md).
 - **A changed image is compared,** side by side, by flipping, or as what changed.
-- **Every file in the workspace can be read,** ignored ones too.
+- **Every file in the workspace can be read,** ignored ones too, and a file's lines can be typed in, saved to the worktree as you leave them.
 - **A bar says the first thing in the way of merging,** and offers the one thing to do about it, such as Push, Fix checks, Resolve or Merge. See [Take a pull request to merge](../guides/take-a-pull-request-to-merge.md).
 - **Every row in the sidebar shows where its pull request stands.**
 - **Agents push as the GitHub account you choose,** or the bot of a GitHub App, on the machines Roundhouse sets up GitHub on, and always as your own account on your own machine. See [Who agents are on GitHub](../concepts/who-agents-are-on-github.md).

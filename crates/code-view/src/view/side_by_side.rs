@@ -10,7 +10,8 @@ use gpui_kit::{
 };
 use spec_link::spec;
 
-use crate::testing::{TO_THE_LAST_LINE, numbered, widened};
+use crate::TO_THE_LAST_LINE;
+use crate::testing::{numbered, widened};
 use crate::{At, Between, CodeView, Colours, Feed, Height, Lines, Rows};
 
 const OLD: &str = "fn old() {\n\tlet value = 1;\n}\n";

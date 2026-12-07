@@ -12,6 +12,7 @@ pub(super) fn menus_and_their_items() -> Vec<(&'static str, Vec<&'static str>)> 
         "Add Project…",
         "-",
         "Close Chat",
+        "Save",
         "Mark as Unread",
         "Archive Workspace",
     ];
@@ -68,6 +69,7 @@ pub(super) fn items_with_their_actions_and_keys()
         ("File", "New Terminal", &desktop::NewTerminal, Some("secondary-shift-t")),
         ("File", "Add Project…", &desktop::AddRepository, None),
         ("File", "Close Chat", &desktop::CloseChat, Some("secondary-w")),
+        ("File", "Save", &desktop::SaveFile, Some("secondary-s")),
         ("File", "Mark as Unread", &desktop::MarkWorkspace, Some("secondary-shift-u")),
         ("File", "Archive Workspace", &desktop::ArchiveWorkspace, Some("secondary-shift-a")),
         ("View", "Hide Sidebar", &desktop::ToggleSidebar, Some("secondary-b")),

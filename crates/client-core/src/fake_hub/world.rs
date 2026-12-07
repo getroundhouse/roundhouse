@@ -53,6 +53,7 @@ pub struct World {
     pub worktree: WorktreeFiles,
     pub worktree_folders: HashMap<String, WorktreeFiles>,
     pub worktree_files: HashMap<String, FileContents>,
+    pub worktree_texts: super::WorktreeTexts,
     pub worktree_videos: HashMap<String, Vec<u8>>,
     /// The diff's files as they were in its base commit, by path.
     pub base_files: HashMap<String, FileContents>,

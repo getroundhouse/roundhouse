@@ -58,8 +58,8 @@ pub use draft::{
 };
 pub use file_patches::{FilePatched, TextHash};
 pub use files::{
-    ByteRange, FileContents, FileOpened, FilePage, FilePages, FileRange, MAX_RANGE_BYTES, OpenedText, PageLine,
-    WorktreeFiles,
+    ByteRange, FileContents, FileOpened, FilePage, FilePages, FileRange, MAX_RANGE_BYTES, MAX_TEXT_BYTES, OpenedText,
+    PageLine, WorktreeFiles,
 };
 pub use git::{GitDiff, GitFile, GitStatus};
 pub use github_account::{

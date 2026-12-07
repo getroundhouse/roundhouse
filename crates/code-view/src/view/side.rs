@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use gpui_kit::base::Scrollbar;
 use gpui_kit::base::input::{
-    Editor, EditorScrollbarContext, EditorState, LineDecorationCollection, RangeDecorationCollection,
+    Editor, EditorScrollbarContext, EditorState, InputEvent, LineDecorationCollection, RangeDecorationCollection,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -25,12 +25,15 @@ pub(crate) struct Side {
     pub(crate) coloured: Rc<RefCell<Coloured>>,
     /// The text last put in, which lines shown with the same text are shown at once beside.
     pub(crate) text: SharedString,
+    /// The language its colours are worked out in, which what's typed is coloured in again.
+    pub(super) language: Option<SharedString>,
     pub(crate) feed: Rc<Feed>,
     pub(super) tints: LineDecorationCollection,
     pub(super) words: RangeDecorationCollection,
     /// Working out the colours of the text put in last, off the main thread. Putting in another drops it.
     pub(super) colouring: Option<Task<()>>,
     _focusing: Subscription,
+    _typing: Subscription,
 }
 
 impl Side {
@@ -59,15 +62,20 @@ impl Side {
         let Some((tints, words)) = collections else { unreachable!("made with the editor") };
         let focus = editor.focus_handle(cx);
         let focusing = cx.on_focus(&focus, window, move |t, window, cx| t.focus_on(ix, window, cx));
+        let typing = cx.subscribe_in(&editor, window, move |t, _, event: &InputEvent, window, cx| {
+            t.editor_says(ix, event, window, cx);
+        });
         Self {
             editor,
             coloured,
             text: SharedString::default(),
+            language: None,
             feed,
             tints,
             words,
             colouring: None,
             _focusing: focusing,
+            _typing: typing,
         }
     }
 
