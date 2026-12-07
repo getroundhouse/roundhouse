@@ -11,5 +11,5 @@ pub(super) use accelerate::linear_rows;
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 pub(super) use portable::linear_rows;
 
-#[cfg(all(any(target_os = "macos", target_os = "ios"), test))]
+#[cfg(test)]
 mod tests;
