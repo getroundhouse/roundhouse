@@ -21,13 +21,13 @@ pub(crate) const LONGEST: Samples = Samples::from_secs(15);
 /// [`Nemotron::with_hint_boost`]. *Unconfirmed.*
 pub const HINT_BOOST: f32 = 2.0;
 
-/// The files [`Nemotron::load`] loads, which this platform downloads: Fluid Inference's Core ML export on Apple's
-/// systems, and our ONNX export elsewhere.
+/// The files [`Nemotron::load`] loads, which this platform downloads: our export's Core ML encoder on Apple's systems,
+/// and its ONNX encoder elsewhere.
 pub const MODEL: ModelFiles =
     if cfg!(any(target_os = "macos", target_os = "ios")) { files::core_ml::MODEL } else { files::onnx::MODEL };
 
-/// The oldest macOS that runs the model, since the export is Core ML's specification 8.
-pub const OLDEST_MACOS: u8 = 14;
+/// The oldest macOS that runs the model, since Core ML loads a function of a model by name from macOS 15 on.
+pub const OLDEST_MACOS: u8 = 15;
 
 #[cfg(target_os = "macos")]
 pub fn runs_here() -> bool {
@@ -36,8 +36,8 @@ pub fn runs_here() -> bool {
     NSProcessInfo::processInfo().isOperatingSystemAtLeastVersion(oldest)
 }
 
-/// One where iOS lets the app use the memory it needs. Every iOS the app runs on, 17 or later, takes Core ML's
-/// specification 8.
+/// One where iOS lets the app use the memory it needs. Every iOS the app runs on, 18 or later, loads a function of a
+/// model by name.
 #[cfg(target_os = "ios")]
 pub fn runs_here() -> bool {
     crate::memory::has_room_for_the_model()
@@ -60,12 +60,12 @@ pub struct Nemotron {
 }
 
 impl Nemotron {
-    /// Core ML's export, in `dir`. The first load after the files are downloaded has Core ML compile the encoders,
-    /// which takes tens of seconds and a lot of memory. Core ML keeps what it compiled, so later loads take a fraction
-    /// of a second, until it compiles them again.
+    /// The export in `dir`, with its Core ML encoder. The first load after the files are downloaded has Core ML
+    /// compile the encoder's functions, which takes seconds and a lot of memory. Core ML keeps what it compiled, so
+    /// later loads take a fraction of a second, until it compiles them again.
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     pub fn load(dir: &Path) -> Result<Self, EngineError> {
-        Ok(Self::with(Parts::core_ml(dir)?, Vocabulary::read(&dir.join(crate::layout::VOCABULARY))?))
+        Ok(Self::with(Parts::core_ml(dir)?, Vocabulary::read(&dir.join(files::VOCABULARY.path))?))
     }
 
     /// The ONNX export, in `dir`, run by the ONNX Runtime beside the executable, as a shipped app has it, with the

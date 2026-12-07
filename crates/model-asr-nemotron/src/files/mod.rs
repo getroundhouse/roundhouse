@@ -3,3 +3,6 @@
 
 pub(crate) mod core_ml;
 pub(crate) mod onnx;
+mod shared;
+
+pub(crate) use shared::{REPOSITORY, REVISION, TRANSDUCER, VOCABULARY};

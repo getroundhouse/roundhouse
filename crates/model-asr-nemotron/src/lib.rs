@@ -5,8 +5,6 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod attention;
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
-mod blob;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod coreml;
 mod decoding;
@@ -17,8 +15,6 @@ mod half;
 mod hearing;
 mod hints;
 mod language;
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
-mod layout;
 mod linear;
 mod live;
 mod mel;

@@ -9,8 +9,8 @@ use model_asr_nemotron::{MODEL, Nemotron, Precision, Runtime, Window};
 use crate::args::EngineKind;
 use crate::cache::Cache;
 
-/// What hears the clips: Core ML's export, as the Mac app runs it, or the ONNX export, run by ONNX Runtime, as Windows
-/// and Linux will.
+/// What hears the clips: an export's Core ML encoder, as the Mac app runs it, or its ONNX encoder, run by ONNX Runtime,
+/// as Windows and Linux will.
 #[derive(Clone)]
 pub(crate) struct Model {
     files: PathBuf,
@@ -18,9 +18,9 @@ pub(crate) struct Model {
 }
 
 impl Model {
-    /// Core ML's: the folder in `given`, once it holds the pinned revision's files, each as long as it should be, so a
-    /// run is stamped with the model it heard with, or else the cache's, downloaded first if they aren't there. The
-    /// ONNX export's: the folder in `given`, with ONNX Runtime's library in `runtime`.
+    /// Core ML's: the export in `given`, such as one `tools/nemotron-export` just wrote, or else the pinned revision in
+    /// the cache, downloaded first if it isn't there. ONNX's: the export in `given`, with ONNX Runtime's library in
+    /// `runtime`.
     pub(crate) fn chosen(
         engine: EngineKind,
         given: Option<PathBuf>,
@@ -35,7 +35,7 @@ impl Model {
                     model_asr_nemotron::OLDEST_MACOS
                 );
                 let files = match given {
-                    Some(dir) => pinned(&dir).map(|()| dir)?,
+                    Some(dir) => dir,
                     None => download(cache)?,
                 };
                 Ok(Self { files, onnx: None })
@@ -93,12 +93,14 @@ impl Model {
         })
     }
 
-    /// What a run is stamped as having heard with: Core ML's pinned revision, or the ONNX export's folder's name, since
-    /// that folder can hold an export no revision pins, such as one just made.
+    /// What a run is stamped as having heard with: the pinned revision, when Core ML's encoder hears with a folder that
+    /// holds its files, each as long as it should be, or else the runtime and the export's folder's name.
     pub(crate) fn stamp(&self) -> String {
+        let folder = self.files.file_name().unwrap_or_default().to_string_lossy();
         match &self.onnx {
-            None => MODEL.revision.to_string(),
-            Some(_) => format!("onnx {}", self.files.file_name().unwrap_or_default().to_string_lossy()),
+            None if pinned(&self.files) => MODEL.revision.to_string(),
+            None => format!("coreml {folder}"),
+            Some(_) => format!("onnx {folder}"),
         }
     }
 }
@@ -120,26 +122,17 @@ impl Encoder {
     }
 }
 
-fn pinned(dir: &Path) -> anyhow::Result<()> {
-    for file in MODEL.files {
-        let at = dir.join(file.path);
-        let length = std::fs::metadata(&at).map(|metadata| metadata.len());
-        ensure!(
-            length.ok() == Some(file.size_bytes),
-            "{} isn't the model's revision {}: {} isn't there, or isn't {} bytes",
-            dir.display(),
-            MODEL.revision,
-            at.display(),
-            file.size_bytes
-        );
-    }
-    Ok(())
+fn pinned(dir: &Path) -> bool {
+    MODEL
+        .files
+        .iter()
+        .all(|file| std::fs::metadata(dir.join(file.path)).is_ok_and(|metadata| metadata.len() == file.size_bytes))
 }
 
 fn download(cache: &Cache) -> anyhow::Result<PathBuf> {
     let dir = cache.dir().join("model-asr-nemotron");
     if !MODEL.is_here(&dir) {
-        eprintln!("downloading the model ({} GB)", MODEL.size_bytes() / 1_000_000_000);
+        eprintln!("downloading the model ({} MB)", MODEL.size_bytes() / 1_000_000);
         let mut shown = 0;
         let mut progress = |progress: models::Progress| {
             let percent = progress.done_bytes * 100 / progress.total_bytes.max(1);

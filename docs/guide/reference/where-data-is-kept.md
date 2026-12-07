@@ -37,7 +37,7 @@ In it:
 | `window.json` | Where the app's window was left, so it opens there again |
 | `preferences.json` | What the app remembers from how you use it: which workspace it was left on, for each hub it has shown, so it opens on it again |
 | `updates/` | On Linux, the updates the app has downloaded |
-| `dictation/` | The model that hears what you dictate, 1.2 GB on a Mac, once you turn dictation on, in a folder for the version it is. A new version deletes what the last one downloaded, once it has downloaded its model. Time Machine leaves it out, since it can be downloaded again. Turning dictation off keeps it, and Delete the model, under Dictation in [Settings](settings.md), frees the room |
+| `dictation/` | The model that hears what you dictate, 0.6 GB on a Mac, once you turn dictation on, in a folder for the version it is. A new version deletes what the last one downloaded, once it has downloaded its model. Time Machine leaves it out, since it can be downloaded again. Turning dictation off keeps it, and Delete the model, under Dictation in [Settings](settings.md), frees the room |
 | `speaking/` | The voice conversation mode speaks with, and a turn's speaker reads aloud with, about 65 MB, downloaded once speech is on, in a folder for the version it is. Time Machine leaves it out, since it can be fetched again |
 | `recordings/` | What you dictate, once you turn on Keep recordings in [Settings](settings.md): a folder for each recording, which only you can open, with its audio, about 4 MB a minute, and a file of what was written, the words it was heard with, and what those were picked from: what you'd typed, the question or proposal you were answering, and the names of your files, branches, workspace, repository and pull request. Beside them is what you sent from where you dictated, which what you only typed isn't in. What you dictate in another app says which app, and what went in. There's no limit on how much room they take, and backups copy them. Turning it off keeps them, and **Delete recordings** deletes them |
 
@@ -50,7 +50,7 @@ The app keeps its own files in its Application Support folder, which only it can
 | `hubs.json` | The hubs it's paired with, by name, key and relay, and which one it shows |
 | `preferences.json` | The workspace it was left on in each hub, so it opens there again |
 | `settings.json` | What's chosen in its Settings, such as Dictation and its language |
-| `dictation/` | Dictation's model, 1.2 GB, downloaded once dictation is on. iCloud's backups leave it out, since it can be downloaded again. **Delete the model**, in Settings, deletes it |
+| `dictation/` | Dictation's model, 0.6 GB, downloaded once dictation is on. iCloud's backups leave it out, since it can be downloaded again. **Delete the model**, in Settings, deletes it |
 
 The phone's own key, which every hub it pairs with knows it by, is in the Keychain. Nothing you dictate on it is kept.
 

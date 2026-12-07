@@ -19,7 +19,7 @@ pub const HIDE: &str = "dictation-hide";
 
 const TITLE: &str = "Dictation";
 const OFFER: &str = "Hold Space, or click the microphone, and say what you want to write. Dictation needs a model of \
-                     1.2 GB, downloaded once, which hears you on this Mac, so nothing you say leaves it.";
+                     0.6 GB, downloaded once, which hears you on this Mac, so nothing you say leaves it.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Microphone {

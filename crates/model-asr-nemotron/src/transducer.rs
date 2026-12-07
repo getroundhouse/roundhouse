@@ -122,8 +122,8 @@ fn lstm_step(input: &[f32], h_prev: &[f32], c_prev: &[f32], layer: &LstmLayer, h
     for idx in 0..HIDDEN {
         let in_gate = sigmoid(gates[idx]);
         let forget_gate = sigmoid(gates[HIDDEN + idx]);
-        let out_gate = sigmoid(gates[2 * HIDDEN + idx]);
-        let cell_gate = gates[3 * HIDDEN + idx].tanh();
+        let cell_gate = gates[2 * HIDDEN + idx].tanh();
+        let out_gate = sigmoid(gates[3 * HIDDEN + idx]);
         let next_cell = forget_gate * c_prev[idx] + in_gate * cell_gate;
         c_out[idx] = next_cell;
         h_out[idx] = out_gate * next_cell.tanh();

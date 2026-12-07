@@ -8,7 +8,7 @@
 cargo test -p mobile-ios                                    # The app in a phone-sized window, against a real hub with the fake agent
 cargo test -p mobile-ios --test ui gallery                  # Every screen, from made-up data, against its image in docs/spec/screens/phone
 cargo test -p desktop --test ui the_phone_icon              # The app icon, against the asset catalog's
-IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo clippy -p mobile-ios --target aarch64-apple-ios -- -D warnings   # What only builds for the phone
+IPHONEOS_DEPLOYMENT_TARGET=18.0 cargo clippy -p mobile-ios --target aarch64-apple-ios -- -D warnings   # What only builds for the phone
 ```
 
 The UI tests tap what someone would tap. The app pairs and connects as it does on a phone, over TLS, to a hub that listens only on loopback, so no firewall asks. What only runs on a phone, such as the Keychain and the Camera app opening a link, is checked by hand.
@@ -43,7 +43,7 @@ CI runs the tool in two halves. The job with no keys runs `changed-since` agains
 
 ## Running it in the Simulator
 
-The Simulator runs a build for `aarch64-apple-ios-sim` (`rustup target add aarch64-apple-ios-sim`), which needs no team or phone. `tools/iphone` builds for a phone, so a Simulator build is by hand, in `.context/`. Build the binary with `IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo build --release --target aarch64-apple-ios-sim -p mobile-ios --bin roundhouse-ios`. Run `xcodegen` with `BUNDLE_ID` set in a copy of `ios/`, since it writes the project beside its spec, then `xcodebuild build -sdk iphonesimulator` with `BUNDLE_ID`, `RUST_BINARY` set to the binary, `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and `CODE_SIGN_IDENTITY=-`. Xcode adds the device family to `Info.plist`, so an iPad runs it as an iPad app. Then `xcrun simctl install` and `xcrun simctl launch --console-pty`, which shows what the app prints, such as a panic.
+The Simulator runs a build for `aarch64-apple-ios-sim` (`rustup target add aarch64-apple-ios-sim`), which needs no team or phone. `tools/iphone` builds for a phone, so a Simulator build is by hand, in `.context/`. Build the binary with `IPHONEOS_DEPLOYMENT_TARGET=18.0 cargo build --release --target aarch64-apple-ios-sim -p mobile-ios --bin roundhouse-ios`. Run `xcodegen` with `BUNDLE_ID` set in a copy of `ios/`, since it writes the project beside its spec, then `xcodebuild build -sdk iphonesimulator` with `BUNDLE_ID`, `RUST_BINARY` set to the binary, `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and `CODE_SIGN_IDENTITY=-`. Xcode adds the device family to `Info.plist`, so an iPad runs it as an iPad app. Then `xcrun simctl install` and `xcrun simctl launch --console-pty`, which shows what the app prints, such as a panic.
 
 What differs there:
 
