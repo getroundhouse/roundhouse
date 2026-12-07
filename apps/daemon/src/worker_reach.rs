@@ -30,7 +30,8 @@ pub(crate) struct WorkerReach {
 
 impl WorkerReach {
     /// Clap refuses more than one, and none.
-    pub(crate) fn transport(self, detach: bool) -> Transport {
+    /// `detach` is the log of a worker this starts detached, rather than running it.
+    pub(crate) fn transport(self, detach: Option<std::path::PathBuf>) -> Transport {
         match self {
             Self { attach: true, .. } => Transport::Attach,
             Self { ticket: Some(ticket), port, advertise, hub_address_file, .. } => {

@@ -1,7 +1,7 @@
 use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 
-pub(crate) use crate::session::exec_in_session;
+pub(crate) use crate::session::{detached, exec_in_session, spawn_leading as spawn_detached};
 use crate::{RunningProgram, Signal};
 
 fn number(signal: Signal) -> i32 {
@@ -18,18 +18,6 @@ pub(crate) fn own_group(command: &mut Command) {
 }
 
 pub(crate) fn without_window(_command: &mut Command) {}
-
-pub(crate) fn detach(command: &mut Command) {
-    // SAFETY: setsid is async-signal-safe, which is all pre_exec requires.
-    unsafe {
-        command.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-}
 
 /// Signals the process group `leader` leads, but not for PID 0 or 1, since `kill(-0)` signals this process's own group,
 /// and `kill(-1)` every process it may.
@@ -163,23 +151,6 @@ mod tests {
             || !group_running(leader.id()),
         );
         assert!(!group_running(0) && !group_running(1));
-    }
-
-    #[test]
-    fn a_detached_process_leads_a_new_session() {
-        let mut command = Command::new("sleep");
-        command.arg("30");
-        detach(&mut command);
-
-        let mut started = command.spawn().unwrap();
-
-        let pid = libc::pid_t::try_from(started.id()).unwrap();
-        // SAFETY: getsid takes any PID, and 0 for this process, and touches no memory.
-        let (its, ours) = unsafe { (libc::getsid(pid), libc::getsid(0)) };
-        started.kill().unwrap();
-        started.wait().unwrap();
-        assert_eq!(its, pid, "it isn't the leader of a session");
-        assert_ne!(its, ours, "it's in this process's session");
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! port and advertise the mapped address, so the hub opens a direct path to it.
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -29,7 +29,8 @@ pub(crate) struct Dial {
     pub(crate) port: Option<u16>,
     pub(crate) advertise: Option<SocketAddr>,
     pub(crate) hub_address_file: Option<PathBuf>,
-    pub(crate) detach: bool,
+    /// Where the worker logs, when this starts it detached rather than running it, which takes its stderr too.
+    pub(crate) detach: Option<PathBuf>,
 }
 
 pub(crate) const TICKET_ON_STDIN: &str = "-";
@@ -45,8 +46,8 @@ pub(crate) fn dial(
         ticket
     };
     let read = ticket.read().context("reading the ticket")?;
-    if detach {
-        return start_detached(on_stdin.then_some(&ticket));
+    if let Some(log) = detach {
+        return start_detached(on_stdin.then_some(&ticket), &log);
     }
     let ticket = read;
     std::fs::create_dir_all(&given.state_dir).with_context(|| format!("creating {}", given.state_dir.display()))?;
@@ -121,17 +122,17 @@ impl LookingUp {
 }
 
 /// `on_stdin`, the ticket this read from its stdin, goes on the worker's stdin, which the same arguments have it
-/// read from.
-fn start_detached(on_stdin: Option<&WorkerTicket>) -> anyhow::Result<()> {
+/// read from. Its stderr goes to `log`, which it logs to, so a worker that can't start says why there.
+fn start_detached(on_stdin: Option<&WorkerTicket>, log: &Path) -> anyhow::Result<()> {
     let exe = std::env::current_exe().context("finding this binary to start the worker with")?;
-    let mut command = std::process::Command::new(exe);
-    command
+    let mut worker = process::Detached::new(&exe, &exe);
+    worker
+        .command()
         .args(std::env::args_os().skip(1).filter(|arg| arg != "--detach"))
         .stdin(if on_stdin.is_some() { std::process::Stdio::piped() } else { std::process::Stdio::null() })
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    process::detach(&mut command);
-    let mut started = command.spawn().context("starting the worker")?;
+        .stderr(crate::run::open_log(log)?);
+    let mut started = worker.spawn().context("starting the worker")?;
     if let (Some(mut stdin), Some(ticket)) = (started.stdin.take(), on_stdin) {
         std::io::Write::write_all(&mut stdin, ticket.line_for_stdin().as_bytes())
             .context("giving the worker its ticket")?;

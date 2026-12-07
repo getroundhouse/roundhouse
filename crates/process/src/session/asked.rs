@@ -13,14 +13,17 @@ use crate::STARTS_IN_A_SESSION;
 pub(super) enum Place {
     /// On the PTY that's its stdin, which becomes the new session's controlling terminal.
     OnPty,
+    /// In a new session with no controlling terminal, detached from whatever started it.
+    Detached,
 }
 
 impl Place {
-    const ALL: [Self; 1] = [Self::OnPty];
+    const ALL: [Self; 2] = [Self::OnPty, Self::Detached];
 
     fn name(self) -> &'static str {
         match self {
             Self::OnPty => "on-pty",
+            Self::Detached => "detached",
         }
     }
 }

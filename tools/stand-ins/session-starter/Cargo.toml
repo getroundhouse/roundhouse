@@ -1,6 +1,6 @@
 [package]
 name = "session-starter"
-description = "Stands in for the daemon starting a terminal's shell on its PTY in tests of the worker, which runs inside the test's own program, as the example session_starter."
+description = "Stands in for the daemon in its role that starts a program in a new session, for tests whose own program, or whose daemon, lacks it, as the example session_starter."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

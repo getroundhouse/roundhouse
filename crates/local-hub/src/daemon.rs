@@ -2,6 +2,7 @@
 use crate::StartedHubs;
 use crate::new_copy::publish_copy;
 use crate::service::{self, Definition, Manager};
+use process::Detached;
 use protocol::paths::{DaemonFiles, Paths};
 use protocol::{Build, StampedBuild};
 #[cfg(any(test, feature = "testing"))]
@@ -11,7 +12,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Daemon {
@@ -21,6 +22,9 @@ pub struct Daemon {
     pub build: Option<StampedBuild>,
     /// In place of this process's environment, but for where the hub's data and workspaces are. Only a test gives one.
     pub(super) environment: Option<Vec<(OsString, OsString)>>,
+    /// Starts the hub apart from this client, as [`Detached`] has it, in place of the daemon it starts, which
+    /// is of this build and does it itself. Only a test whose daemon is a script names one.
+    pub(super) starter: Option<PathBuf>,
     #[cfg(any(test, feature = "testing"))]
     pub(super) started: Option<StartedHubs>,
     pub(super) service: Option<Definition>,
@@ -37,6 +41,7 @@ impl Daemon {
             path: path.into(),
             build: None,
             environment: None,
+            starter: None,
             #[cfg(any(test, feature = "testing"))]
             started: None,
             service: Definition::of_this_machine(),
@@ -59,6 +64,14 @@ impl Daemon {
         self
     }
 
+    /// Every hub it starts is started apart from this process by `starter`, a stand-in for the daemon's role.
+    #[cfg(any(test, feature = "testing"))]
+    #[must_use]
+    pub fn started_by(mut self, starter: impl Into<PathBuf>) -> Self {
+        self.starter = Some(starter.into());
+        self
+    }
+
     /// Keeps each hub it starts in `started`, and starts none once `started` is closed.
     #[cfg(any(test, feature = "testing"))]
     #[must_use]
@@ -78,12 +91,12 @@ impl Daemon {
         service::installed_for(self.service.as_ref(), data_dir)
     }
 
-    fn command(&self, exe: &Path) -> Command {
-        let mut command = Command::new(exe);
+    fn detached(&self, exe: &Path) -> Detached {
+        let mut detached = Detached::new(self.starter.as_deref().unwrap_or(exe), exe);
         if let Some(vars) = &self.environment {
-            command.env_clear().envs(vars.iter().map(|(name, value)| (name, value)));
+            detached.command().env_clear().envs(vars.iter().map(|(name, value)| (name, value)));
         }
-        command
+        detached
     }
 
     /// The program in the build's own copy, made the first time it's needed, or else the daemon's program.
@@ -132,8 +145,8 @@ fn spawn_hub(paths: &Paths, daemon: &Daemon) -> io::Result<Child> {
     let exe = if daemon.build.is_some() { at_fixed_path(paths, exe, &log) } else { exe };
     let exe = if exe.components().count() > 1 { whole(&exe)? } else { exe };
     let data_dir = whole(&paths.data_dir)?;
-    let mut command = daemon.command(&exe);
-    command
+    let mut hub = daemon.detached(&exe);
+    hub.command()
         .args(["hub", "--on-demand"])
         .env(protocol::paths::ENV_HOME, &data_dir)
         .env(protocol::paths::ENV_WORKSPACES, whole(&paths.workspaces_root)?)
@@ -144,8 +157,7 @@ fn spawn_hub(paths: &Paths, daemon: &Daemon) -> io::Result<Child> {
         .stdin(Stdio::null())
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log));
-    process::detach(&mut command);
-    process::run_once_not_busy(|| command.spawn())
+    process::run_once_not_busy(|| hub.spawn())
         .map_err(|e| io::Error::new(e.kind(), format!("starting {}: {e}", exe.display())))
 }
 

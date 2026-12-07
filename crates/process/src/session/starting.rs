@@ -46,13 +46,21 @@ impl OnPty {
     }
 }
 
-/// Starts the daemon in its role, and waits for it to lead its session, or to end, since until then a signal sent to
-/// the session's group reaches nothing. One that hasn't by `LEADING_LIMIT` is ended.
+/// `starter` is the daemon, which runs `program`, named for its path, in place of itself.
+pub(crate) fn detached(starter: &Path, program: &Path) -> Command {
+    let mut command = Command::new(starter);
+    command.args(asked::asking(Place::Detached, program, program.as_os_str()));
+    command
+}
+
+/// Starts the daemon in its role, and waits for it to lead its session, or to end. Until then a signal sent to the
+/// session's group reaches nothing, and the daemon is still in this process's session, which can end everything in it
+/// as this process ends, as a sandbox does. One that hasn't by `LEADING_LIMIT` is ended.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pace this looks at whether the starter leads its session yet, which it tells nothing else"
 )]
-fn spawn_leading(command: &mut Command) -> io::Result<Child> {
+pub(crate) fn spawn_leading(command: &mut Command) -> io::Result<Child> {
     let mut started = command.spawn()?;
     let pid = libc::pid_t::try_from(started.id()).map_err(io::Error::other)?;
     let deadline = Instant::now() + LEADING_LIMIT;

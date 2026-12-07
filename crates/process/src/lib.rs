@@ -35,7 +35,7 @@ pub use copying::{copy_folder, copy_program};
 pub use environment::{Environment, TakesEnvironment};
 #[cfg(unix)]
 pub use group::group_running;
-pub use group::{STARTS_IN_A_SESSION, Signal, detach, exec_in_session, own_group, signal_group};
+pub use group::{Detached, STARTS_IN_A_SESSION, Signal, exec_in_session, own_group, signal_group};
 pub use os_user::{HomeAndShell, home_and_shell};
 #[cfg(unix)]
 pub use os_user::{OsUser, login_shell};
