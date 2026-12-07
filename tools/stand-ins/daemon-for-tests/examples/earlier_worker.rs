@@ -13,12 +13,13 @@ fn main() -> anyhow::Result<()> {
 
 #[cfg(unix)]
 mod unix {
-    use std::io::{Read, Write};
+    use std::io::{ErrorKind, Read, Write};
     use std::net::Shutdown;
     use std::os::unix::net::UnixListener;
     use std::os::unix::process::CommandExt as _;
     use std::path::PathBuf;
     use std::process::{ChildStdin, ChildStdout, Command, Stdio};
+    use std::time::Duration;
 
     use anyhow::Context;
 
@@ -55,9 +56,15 @@ mod unix {
         Ok(())
     }
 
+    /// The longest the relay from the hub waits in one read. On a Mac, the hub's side closing for writing sometimes
+    /// marks the end of the stream here without waking a thread already blocked reading it. Reading again finds the
+    /// end, rather than waiting until the hub kills what it reached the worker through.
+    const READ_AGAIN_AFTER: Duration = Duration::from_millis(100);
+
     fn serve(listener: &UnixListener, mut to_worker: ChildStdin, mut from_worker: ChildStdout) -> std::io::Result<()> {
         let (hub, _) = listener.accept()?;
         let mut from_hub = hub.try_clone()?;
+        from_hub.set_read_timeout(Some(READ_AGAIN_AFTER))?;
         // Dropping the worker's stdin once the hub has gone closes it, as a hub that goes does.
         std::thread::spawn(move || relay(&mut from_hub, &mut to_worker));
         relay(&mut from_worker, &mut &hub)?;
@@ -67,7 +74,12 @@ mod unix {
     fn relay(from: &mut impl Read, to: &mut impl Write) -> std::io::Result<()> {
         let mut buffer = vec![0; 64 * 1024];
         loop {
-            match from.read(&mut buffer)? {
+            let read = match from.read(&mut buffer) {
+                // Only the hub's side has a timeout, as `READ_AGAIN_AFTER` says.
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
+                read => read?,
+            };
+            match read {
                 0 => return Ok(()),
                 read => {
                     to.write_all(&buffer[..read])?;
