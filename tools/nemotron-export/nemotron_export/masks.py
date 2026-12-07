@@ -7,6 +7,8 @@ from `mel_length` itself.
 
 import numpy as np
 
+from .windows import Context
+
 # Each of the encoder's three subsampling convolutions halves the frames, rounding up.
 SUBSAMPLING = 8
 
@@ -14,6 +16,13 @@ SUBSAMPLING = 8
 def encoder_frames(mel_frames: int) -> int:
     """How many encoder frames the encoder makes of `mel_frames` log-mel frames, padding included."""
     return -(-mel_frames // SUBSAMPLING)
+
+
+def for_window(frames: int, context: Context | None):
+    """The mask for a window of `frames` encoder frames with `context`'s sizes, or the offline pass's for none."""
+    if context is None:
+        return attention_mask(frames)
+    return attention_mask(frames, context.left, context.chunk, context.right)
 
 
 def attention_mask(frames: int, left: int | None = None, chunk: int | None = None, right: int | None = None):

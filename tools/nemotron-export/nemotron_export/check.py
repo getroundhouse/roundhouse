@@ -1,8 +1,9 @@
 """Compares an export with NeMo: the encoder's outputs, frame by frame, and the transcripts decoded from them.
 
 NeMo's side is its own model run as NeMo runs it: offline with full context, and streaming with the window's context
-set on the encoder and the window unpadded, as `speech_to_text_streaming_infer_rnnt.py` does. The export's side is the
-ONNX encoder given a padded window and `attention_mask`, decoded by `reference.py` from the exported files.
+set on the encoder and the window unpadded, as `speech_to_text_streaming_infer_rnnt.py` does. The export's side is each
+runtime's encoder given a padded window, decoded by `reference.py` from the exported files: the ONNX encoder told the
+window's `attention_mask`, and the Core ML encoder's function for the window, on the Neural Engine.
 """
 
 import json
@@ -13,7 +14,8 @@ import unicodedata
 
 import numpy as np
 
-from . import checkpoint, masks, onnx_target, reference, shared
+from . import checkpoint, reference, shared
+from .export import RUNTIMES
 from .windows import OFFLINE_SAMPLES, STEP, Context, Decoded, windows
 
 LIVE = [Context(70, 2, 5), Context(70, 7, 7)]
@@ -102,23 +104,30 @@ def read(path: pathlib.Path) -> np.ndarray:
     return audio
 
 
-def offline_window(nemo, session, audio, prompt):
+def encoders(out: pathlib.Path, runtimes: list[str], precisions: list[str]) -> dict:
+    """Each runtime's encoder at each of `precisions` it has, by a label such as "coreml int8"."""
+    return {
+        f"{runtime} {precision}": RUNTIMES[runtime].Encoder(out / RUNTIMES[runtime].FILES[precision])
+        for runtime in runtimes
+        for precision in precisions
+        if precision in RUNTIMES[runtime].FILES
+    }
+
+
+def offline_window(nemo, encoder, audio, prompt):
     """The offline pass over at most the first 15 s, as the app runs it."""
     piece = audio[:OFFLINE_SAMPLES]
     mel, mel_length = nemo.mel(piece, OFFLINE_SAMPLES, len(piece))
-    frames = masks.encoder_frames(mel.shape[-1])
-    encoded, length = onnx_target.run(session, mel, mel_length, prompt, masks.attention_mask(frames))
+    encoded, length = encoder.run(mel, mel_length, prompt, None)
     return encoded[0], length
 
 
-def live_windows(nemo, session, audio, prompt, context):
+def live_windows(nemo, encoder, audio, prompt, context):
     """Each window's encoder output from the export, from NeMo, and the window."""
     for window in windows(len(audio), context):
         piece = audio[window.start * STEP : window.end]
         mel, mel_length = nemo.mel(piece, context.samples, len(piece))
-        frames = masks.encoder_frames(mel.shape[-1])
-        mask = masks.attention_mask(frames, context.left, context.chunk, context.right)
-        encoded, length = onnx_target.run(session, mel, mel_length, prompt, mask)
+        encoded, length = encoder.run(mel, mel_length, prompt, context)
         yield window, encoded[0], length
 
 
@@ -146,7 +155,7 @@ def errors(reference_words: list[str], heard: list[str]) -> int:
     return row[-1]
 
 
-def check(out: pathlib.Path, clips: pathlib.Path, precisions: list[str], fleurs: int) -> None:
+def check(out: pathlib.Path, clips: pathlib.Path, precisions: list[str], runtimes: list[str], fleurs: int) -> None:
     started = time.time()
     nemo = Nemo()
     vocabulary = reference.read_vocabulary(out / shared.VOCABULARY)
@@ -192,35 +201,36 @@ def check(out: pathlib.Path, clips: pathlib.Path, precisions: list[str], fleurs:
         }
         print(f"{name}: {reference.text(vocabulary, nemo_tokens)}", flush=True)
 
-    for precision in precisions:
-        session = onnx_target.session(out / onnx_target.FILES[precision])
-        offline, streaming = Differences(), {str(c): Differences() for c in LIVE}
+    checked = encoders(out, runtimes, precisions)
+    for label, encoder in checked.items():
+        contexts = [c for c in LIVE if encoder.takes(c)]
+        offline, streaming = Differences(), {str(c): Differences() for c in contexts}
         for name, (audio, prompt, encoded, length, live) in references.items():
-            ours, n = offline_window(nemo, session, audio, prompt)
+            ours, n = offline_window(nemo, encoder, audio, prompt)
             if n != length:
-                raise SystemExit(f"{precision} offline {name}: {n} frames, NeMo {length}")
+                raise SystemExit(f"{label} offline {name}: {n} frames, NeMo {length}")
             offline.add(ours[:, :n], encoded[:, :n])
             greedy = reference.Greedy(transducer)
             greedy.decode(ours[:, :n])
-            report["transcripts"][name][f"{precision} offline"] = reference.text(vocabulary, greedy.tokens)
-            for context in LIVE:
+            report["transcripts"][name][f"{label} offline"] = reference.text(vocabulary, greedy.tokens)
+            for context in contexts:
                 theirs, _ = live[str(context)]
-                outputs = list(live_windows(nemo, session, audio, prompt, context))
+                outputs = list(live_windows(nemo, encoder, audio, prompt, context))
                 for (_, e, n), (_, ref, ref_n) in zip(outputs, theirs, strict=True):
                     if n != ref_n:
-                        raise SystemExit(f"{precision} {context} {name}: {n} frames, NeMo {ref_n}")
+                        raise SystemExit(f"{label} {context} {name}: {n} frames, NeMo {ref_n}")
                     streaming[str(context)].add(e[:, :n], ref[:, :n])
                 tokens = streamed(transducer, context, outputs)
-                report["transcripts"][name][f"{precision} {context}"] = reference.text(vocabulary, tokens)
-            print(f"{precision} {name} done", flush=True)
-        report["tensors"][precision] = {
+                report["transcripts"][name][f"{label} {context}"] = reference.text(vocabulary, tokens)
+            print(f"{label} {name} done", flush=True)
+        report["tensors"][label] = {
             "offline": offline.summary(),
             **{c: d.summary() for c, d in streaming.items()},
         }
-        print(precision, json.dumps(report["tensors"][precision]), flush=True)
+        print(label, json.dumps(report["tensors"][label]), flush=True)
 
     if fleurs:
-        report["fleurs"] = score_fleurs(nemo, out, clips, precisions, fleurs, transducer)
+        report["fleurs"] = score_fleurs(nemo, out, clips, checked, fleurs, transducer)
 
     report["seconds"] = time.time() - started
     (results / "report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -248,11 +258,10 @@ def fleurs_clips(clips: pathlib.Path, language: str, count: int):
     return found
 
 
-def score_fleurs(nemo, out, clips, precisions, count, transducer):
-    """Words wrong in the offline pass and live at 70/2/5, for NeMo offline and each precision."""
+def score_fleurs(nemo, out, clips, checked, count, transducer):
+    """Words wrong in the offline pass and live at 70/2/5, for NeMo offline and each encoder checked."""
     vocabulary = reference.read_vocabulary(out / shared.VOCABULARY)
     context = LIVE[0]
-    sessions = {p: onnx_target.session(out / onnx_target.FILES[p]) for p in precisions}
     scores = {}
     for language in FLEURS:
         prompt = PROMPTS[language]
@@ -266,20 +275,20 @@ def score_fleurs(nemo, out, clips, precisions, count, transducer):
             greedy = reference.Greedy(transducer)
             greedy.decode(encoded[:, :length])
             heard["nemo offline"] = greedy.tokens
-            for precision, session in sessions.items():
-                ours, n = offline_window(nemo, session, audio, prompt)
+            for label, encoder in checked.items():
+                ours, n = offline_window(nemo, encoder, audio, prompt)
                 greedy = reference.Greedy(transducer)
                 greedy.decode(ours[:, :n])
-                heard[f"{precision} offline"] = greedy.tokens
-                outputs = list(live_windows(nemo, session, audio, prompt, context))
-                heard[f"{precision} {context}"] = streamed(transducer, context, outputs)
+                heard[f"{label} offline"] = greedy.tokens
+                outputs = list(live_windows(nemo, encoder, audio, prompt, context))
+                heard[f"{label} {context}"] = streamed(transducer, context, outputs)
             for label, tokens in heard.items():
                 total = totals.setdefault(label, [0, 0])
                 total[0] += errors(expected, words(reference.text(vocabulary, tokens)))
                 total[1] += len(expected)
-                # NeMo isn't streamed here, so a live transcript is compared with fp32's.
-                mode = label.split(" ", 1)[1]
-                against = "nemo offline" if mode == "offline" else f"fp32 {mode}"
+                # NeMo isn't streamed here, so a live transcript is compared with the ONNX encoder's at fp32.
+                mode = label.rsplit(" ", 1)[1]
+                against = "nemo offline" if mode == "offline" else f"onnx fp32 {mode}"
                 if label != against and not label.startswith("nemo") and tokens != heard.get(against, tokens):
                     differing[label] = differing.get(label, 0) + 1
         scores[language] = {

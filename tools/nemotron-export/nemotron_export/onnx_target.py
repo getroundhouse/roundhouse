@@ -7,6 +7,9 @@ import tempfile
 
 import numpy as np
 
+from . import masks
+from .windows import Context
+
 INPUTS = ["mel", "mel_length", "prompt_id", "attention_mask"]
 OUTPUTS = ["encoder", "encoder_length"]
 # The first opset with `LayerNormalization`, so each of the encoder's layer norms is one operator.
@@ -17,6 +20,19 @@ FILES = {
     "fp16": "onnx/encoder-fp16.onnx",
     "int8": "onnx/encoder-int8.onnx",
 }
+
+
+def export(model, out: pathlib.Path, precisions: list[str]) -> None:
+    """Writes the encoder at each of `precisions`, converted from the fp32 one, which is kept only if it's asked for."""
+    fp32 = out / FILES["fp32"]
+    export_fp32(model, fp32)
+    if "fp16" in precisions:
+        convert_fp16(fp32, out / FILES["fp16"])
+    if "int8" in precisions:
+        quantize_int8(fp32, out / FILES["int8"])
+    if "fp32" not in precisions:
+        fp32.unlink()
+        fp32.with_name(fp32.name + ".data").unlink()
 
 
 def export_fp32(model, path: pathlib.Path) -> None:
@@ -33,7 +49,7 @@ def export_fp32(model, path: pathlib.Path) -> None:
         with pointwise_as_matmul(model):
             torch.onnx.export(
                 Encoder(model),
-                example_inputs(1501, 1400, context=(70, 7, 7)),
+                example_inputs(1501, 1400, context=Context(70, 7, 7)),
                 str(traced),
                 input_names=INPUTS,
                 output_names=OUTPUTS,
@@ -143,3 +159,18 @@ def run(session, mel: np.ndarray, mel_length: int, prompt: int, mask: np.ndarray
         },
     )
     return encoded, int(length[0])
+
+
+class Encoder:
+    """The encoder in `path`, which takes any window, run on the CPU."""
+
+    def __init__(self, path: pathlib.Path):
+        self.session = session(path)
+
+    def takes(self, context: Context | None) -> bool:
+        return True
+
+    def run(self, mel: np.ndarray, mel_length: int, prompt: int, context: Context | None):
+        return run(
+            self.session, mel, mel_length, prompt, masks.for_window(masks.encoder_frames(mel.shape[-1]), context)
+        )

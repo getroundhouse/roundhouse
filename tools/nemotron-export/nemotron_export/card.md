@@ -35,23 +35,25 @@ language:
 tags:
   - streaming-asr
   - onnx
+  - coreml
 ---
 
 # nemotron-labs-unified-asr-0.6b for Roundhouse
 
-This is our conversion of NVIDIA's [nemotron-labs-unified-asr-0.6b](https://huggingface.co/$checkpoint), for dictation in [Roundhouse](https://github.com/getroundhouse/roundhouse). The app downloads the encoder, the weights and the vocabulary at a pinned revision, and hears what's dictated with them on the device, so no sound leaves it. It isn't NVIDIA's release.
+This is our conversion of NVIDIA's [nemotron-labs-unified-asr-0.6b](https://huggingface.co/$checkpoint), for dictation in [Roundhouse](https://github.com/getroundhouse/roundhouse). The app downloads the encoder for its system, the weights and the vocabulary at a pinned revision, and hears what's dictated with them on the device, so no sound leaves it. It isn't NVIDIA's release.
 
 Roundhouse's [`nemotron-export`](https://github.com/getroundhouse/roundhouse/tree/main/tools/nemotron-export) made them from NVIDIA's checkpoint at revision [`$revision`](https://huggingface.co/$checkpoint/tree/$revision), and checked them against NVIDIA's NeMo.
 
 | File | What it holds |
 |---|---|
 | `onnx/encoder-int8.onnx` | The encoder, for ONNX Runtime, with each matrix multiply in 8 bits. Roundhouse runs it on the CPU on Windows and Linux |
+| `coreml/encoder-int8.mlmodelc` | The encoder, for Core ML, compiled: one model with a function for each window, `live_70_2_5` and `offline_15s`, which share its weights, stored in 8 bits. Roundhouse runs it on the Neural Engine on macOS and iOS |
 | `transducer.safetensors` | The prediction and joint networks' weights, in fp16 |
 | `vocab.json` | Each token's number to its SentencePiece piece |
 | `CONTRACT.md` | What each file holds, and what the encoder takes and gives back |
 | `LICENSE.md` | The model's licence, with NVIDIA's notice |
 
-One encoder serves both live text and each piece's final text, since its `attention_mask` input chooses the window. `CONTRACT.md` gives the rule for it. It also describes the export's other files, such as the encoder in fp16 and fp32, which aren't here.
+The ONNX encoder serves both live text and each piece's final text, since its `attention_mask` input chooses the window, and the Core ML one has a function for each, since the Neural Engine runs only fixed shapes. `CONTRACT.md` gives the mask's rule, and each function's window. It also describes the export's other files, such as the encoders in fp16 and fp32, which aren't here.
 
 ## Licence
 
