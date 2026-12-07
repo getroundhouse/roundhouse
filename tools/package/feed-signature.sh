@@ -18,14 +18,22 @@ die() { echo "error: $1" >&2; exit 1; }
 # An Ed25519 public key in DER is this header and then the key.
 SPKI_HEADER='\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'
 
+is_openssl3() {
+  "$1" version 2> /dev/null | awk '$1 == "OpenSSL" { split($2, v, "."); found = v[1] >= 3 } END { exit !found }'
+}
+
 find_openssl() {
-  local candidate
-  for candidate in openssl "$(brew --prefix openssl@3 2> /dev/null)/bin/openssl"; do
-    if "$candidate" version 2> /dev/null | awk '$1 == "OpenSSL" { split($2, v, "."); found = v[1] >= 3 } END { exit !found }'; then
-      echo "$candidate"
-      return
-    fi
-  done
+  if is_openssl3 openssl; then
+    echo openssl
+    return
+  fi
+  # Only ask Homebrew when PATH's openssl isn't 3+, since `brew --prefix` is slow.
+  local brew_openssl
+  brew_openssl="$(brew --prefix openssl@3 2> /dev/null || true)/bin/openssl"
+  if is_openssl3 "$brew_openssl"; then
+    echo "$brew_openssl"
+    return
+  fi
   die "Ed25519 needs OpenSSL 3 or newer, such as from \`brew install openssl@3\`"
 }
 

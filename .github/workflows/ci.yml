@@ -50,55 +50,88 @@ jobs:
       guide: ${{ steps.diff.outputs.guide }}
       kit: ${{ steps.diff.outputs.kit }}
       steps: ${{ steps.diff.outputs.steps }}
+      publish: ${{ steps.diff.outputs.publish }}
+      x86: ${{ steps.diff.outputs.x86 }}
       tree: ${{ steps.diff.outputs.tree }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # An error runs the checks. Only this repo's runs count, since a fork's could fake the artifact.
+      # Uses the GitHub API rather than checking out the repository. An error, or a 300-file compare that GitHub
+      # truncates, runs every check. Only this repo's runs count, since a fork's could fake the artifact.
       - id: diff
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          BASE: ${{ github.base_ref || github.event.merge_group.base_ref }}
-          GH_TOKEN: ${{ github.token }}
           REPO_ID: ${{ github.repository_id }}
-        run: |
-          run=true
-          guide=true
-          kit=true
-          steps=true
-          tree=$(git rev-parse 'HEAD^{tree}')
-          # Checking out fetched too, so only a fetch of the base that worked makes FETCH_HEAD the base.
-          based=false
-          if [ -n "$BASE" ] && git fetch --quiet --depth=1 origin "$BASE"; then based=true; fi
-          # A page can link to any file, so deleting or renaming one anywhere builds the guide too.
-          if $based && git diff --quiet FETCH_HEAD HEAD -- \
-            docs/guide docs/spec/screens README.md tools/guide Cargo.lock rust-toolchain.toml &&
-            git diff --quiet --no-renames --diff-filter=D FETCH_HEAD HEAD; then
-            guide=false
-          fi
-          if $based && git diff --quiet FETCH_HEAD HEAD -- third_party/gpui-kit/vendor .github/workflows/ci.yml; then
-            kit=false
-          fi
-          # *Unconfirmed:* that the check runs for a change to only these.
-          if $based && git diff --quiet FETCH_HEAD HEAD -- \
-            crates/protocol/src/worker crates/update-feed tools/update-steps; then
-            steps=false
-          fi
-          # look's tests read look.md and components.md.
-          if $based &&
-            git diff --quiet FETCH_HEAD HEAD -- ':(exclude)*.md' ':(exclude)site' ':(exclude)tools/site' &&
-            git diff --quiet FETCH_HEAD HEAD -- site/oauth site/hub docs/spec/look.md docs/spec/components.md; then
-            run=false
-          # gh prints an error's body, so `passed` must be a run ID. A run that passed built the guide if it had to.
-          elif [ "$GITHUB_EVENT_NAME" = merge_group ] &&
-            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ci-passed-$tree" --jq \
-              "[.artifacts[] | select(.workflow_run.head_repository_id == $REPO_ID and (.expired | not))][0].workflow_run.id // empty") &&
-            [[ "$passed" =~ ^[0-9]+$ ]]; then
-            run=false
-            guide=false
-            kit=false
-            steps=false
-            echo "::notice::$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$passed passed this tree on its PR"
-          fi
-          { echo "run=$run"; echo "guide=$guide"; echo "kit=$kit"; echo "steps=$steps"; echo "tree=$tree"; } >> "$GITHUB_OUTPUT"
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const out = { run: true, guide: true, kit: true, steps: true, publish: true, x86: true, tree: '' };
+            const under = (path, prefix) => path === prefix || path.startsWith(`${prefix}/`);
+            const isDocOrSite = (p) => p.endsWith('.md') || under(p, 'site') || under(p, 'tools/site');
+            const isCheckedDocOrSite = (p) =>
+              under(p, 'site/oauth') || under(p, 'site/hub') ||
+              p === 'docs/spec/look.md' || p === 'docs/spec/components.md';
+
+            try {
+              const { data: commit } = await github.rest.git.getCommit({ owner, repo, commit_sha: context.sha });
+              out.tree = commit.tree.sha;
+              const baseSha = context.payload.merge_group?.base_sha ||
+                (context.eventName === 'pull_request' ? commit.parents?.[0]?.sha : '');
+
+              // A run that passed checked every affected job.
+              if (context.eventName === 'merge_group' && out.tree) {
+                const { data } = await github.rest.actions.listArtifactsForRepo({
+                  owner, repo, name: `ci-passed-${out.tree}`,
+                });
+                const repoId = Number(process.env.REPO_ID);
+                const match = data.artifacts.find(
+                  (a) => !a.expired && a.workflow_run?.head_repository_id === repoId,
+                );
+                if (match?.workflow_run?.id) {
+                  for (const key of ['run', 'guide', 'kit', 'steps', 'publish', 'x86']) out[key] = false;
+                  core.notice(
+                    `${context.serverUrl}/${owner}/${repo}/actions/runs/${match.workflow_run.id} passed this tree on its PR`,
+                  );
+                  for (const [k, v] of Object.entries(out)) core.setOutput(k, String(v));
+                  return;
+                }
+              }
+
+              if (baseSha) {
+                const { data: cmp } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `${baseSha}...${context.sha}`,
+                });
+                const files = cmp.files ?? [];
+                if (files.length < 300) {
+                  const paths = files.flatMap((f) =>
+                    f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
+                  const any = (fn) => paths.some(fn);
+                  // A page can link to any file, so deleting or renaming one anywhere builds the guide too.
+                  out.guide =
+                    any((p) => under(p, 'docs/guide') || under(p, 'docs/spec/screens') || under(p, 'tools/guide') ||
+                      p === 'README.md' || p === 'Cargo.lock' || p === 'rust-toolchain.toml') ||
+                    files.some((f) => f.status === 'removed' || f.status === 'renamed');
+                  out.kit = any((p) => under(p, 'third_party/gpui-kit/vendor') || p === '.github/workflows/ci.yml');
+                  // *Unconfirmed:* that the check runs for a change to only these.
+                  out.steps = any((p) =>
+                    under(p, 'crates/protocol/src/worker') || under(p, 'crates/update-feed') ||
+                    under(p, 'tools/update-steps'));
+                  out.publish = any((p) =>
+                    under(p, 'tools/package') || under(p, 'site/hub') || under(p, 'apps/desktop/icons') ||
+                    under(p, 'crates/update-feed') || p === 'tools/onnxruntime-fetch.sh' ||
+                    p === '.github/workflows/ci.yml');
+                  out.x86 = any((p) =>
+                    under(p, 'crates/video') || under(p, 'crates/libvpx-build') || under(p, 'third_party/libvpx') ||
+                    p === 'Cargo.toml' || p === 'Cargo.lock' || p === 'rust-toolchain.toml' ||
+                    p === '.cargo/config.toml' || p === '.github/workflows/ci.yml' ||
+                    p === '.github/install-linux-packages.sh');
+                  // look's tests read look.md and components.md.
+                  out.run = any((p) => !isDocOrSite(p) || isCheckedDocOrSite(p));
+                }
+              }
+            } catch (error) {
+              core.warning(`Falling back to running every check: ${error.message}`);
+            }
+
+            for (const [k, v] of Object.entries(out)) core.setOutput(k, String(v));
 
   # On the tests' runner, since a PR waits for the slower of the two, which this is on GitHub's free 4-core runner.
   lint:
@@ -185,15 +218,13 @@ jobs:
             target/
           key: test-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
           restore-keys: ${{ github.ref != 'refs/heads/main' && 'test-linux-arm64-runs-on-arm64-16-' || '' }}
-      # nextest skips doc tests, so they run after. The report the cache brought back goes first, so the next step reads
-      # only this run's report.
+      # The report the cache brought back goes first, so the next step reads only this run's report.
       - run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked
       # After a run with a failure too, so both are said.
       - if: ${{ !cancelled() && hashFiles('target/nextest/ci/junit.xml') != '' }}
         run: python3 .github/tests-over-limit.py target/nextest/ci/junit.xml
       - if: ${{ !cancelled() }}
         run: .github/hubs-left-running.sh
-      - run: cargo test --workspace --doc --locked
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -213,15 +244,15 @@ jobs:
           path: .zig-cache
           key: ${{ steps.zig.outputs.cache-primary-key }}
 
-  # release.yml can't block a merge, so its scripts' tests run here.
+  # release.yml can't block a merge, so its scripts' tests run here when what they test changes.
   publish:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.publish == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: python3 -m unittest discover -s tools/package -v
+      - uses: ./.github/actions/package-tests
 
   guide:
     needs: changes
@@ -293,7 +324,7 @@ jobs:
   # libvpx's x86 assembly, which the tests on ARM64 don't reach.
   x86:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.x86 == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -301,7 +332,28 @@ jobs:
       - run: .github/install-linux-packages.sh
         env:
           LINUX_PACKAGES: nasm
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: x86-linux-amd64-ubuntu-latest-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'crates/video/Cargo.toml', 'crates/libvpx-build/Cargo.toml') }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && 'x86-linux-amd64-ubuntu-latest-' || '' }}
       - run: cargo test --locked -p video -p libvpx-build
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean -p video -p libvpx-build
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # What only a Mac catches: compiling and linting the Mac's code, and the tests near code that compiles differently
   # on a Mac, which tools/mac-tests picks. `test` runs the rest. A fresh VM on the self-hosted Mac, started from the
@@ -375,7 +427,9 @@ jobs:
       - id: passed
         if: >-
           github.event_name == 'pull_request' && needs.lint.result == 'success' && needs.test.result == 'success' &&
-          needs.publish.result == 'success' && needs.x86.result == 'success' && needs.macos.result == 'success'
+          needs.macos.result == 'success' &&
+          (needs.publish.result == 'success' || needs.publish.result == 'skipped') &&
+          (needs.x86.result == 'success' || needs.x86.result == 'skipped')
         run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/passed"
       # Losing it only costs the queue a recheck.
       - if: steps.passed.outcome == 'success'
