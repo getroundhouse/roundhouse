@@ -118,7 +118,7 @@ const FILES: &[ModelFile] = &[
 #[cfg(test)]
 mod tests {
     use super::{FILES, MODEL};
-    use crate::nemotron::{blob, engine, parts};
+    use crate::{blob, engine, parts};
 
     #[test]
     fn everything_the_engine_loads_is_listed() {

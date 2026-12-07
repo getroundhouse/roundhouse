@@ -160,7 +160,7 @@ fn starting(keeping: &Keeping, build: &str, revision: &str) -> Kept {
         build: build.to_string(),
         model: revision.to_string(),
         language: keeping.taken.language.code().to_string(),
-        hint_boost: dictation::nemotron::HINT_BOOST,
+        hint_boost: model_asr_nemotron::HINT_BOOST,
         hints: hints.kept().map(hint).collect(),
         picked_from: Some(picked_from.clone()),
         field: field(keeping.place),

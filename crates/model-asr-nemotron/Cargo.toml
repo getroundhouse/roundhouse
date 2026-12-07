@@ -1,0 +1,36 @@
+[package]
+name = "model-asr-nemotron"
+description = "NVIDIA's nemotron-labs-unified-asr-0.6b, which turns speech into text on this device, its pinned files, and the engine trait dictation hears through. It knows nothing of recordings or the microphone. No UI and no async runtime."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# What only tests and the speech eval use.
+testing = ["dep:parking_lot"]
+
+[dependencies]
+models.workspace = true
+parking_lot = { workspace = true, optional = true }
+realfft.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+block2.workspace = true
+objc2.workspace = true
+objc2-core-ml.workspace = true
+objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSProcessInfo", "NSURL", "NSValue"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+mach2.workspace = true
+
+[dev-dependencies]
+parking_lot.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

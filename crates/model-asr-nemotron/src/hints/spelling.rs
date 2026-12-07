@@ -9,7 +9,7 @@ impl Hints {
     /// parts are, in any case, with a hyphen, a space or nothing for each of its hyphens and a space or a hyphen for
     /// each of its spaces. A hint that starts with a small letter keeps the capital a sentence starts with. The longest
     /// hint that fits wins, and the earliest where two overlap.
-    pub(crate) fn spell(&self, text: &str) -> String {
+    pub fn spell(&self, text: &str) -> String {
         if self.spelled().is_empty() {
             return text.to_string();
         }

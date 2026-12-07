@@ -8,7 +8,7 @@ license.workspace = true
 
 [dependencies]
 client-core.workspace = true
-dictation = { workspace = true, features = ["testing"] }
+model-asr-nemotron = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
 serde.workspace = true
 serde_json.workspace = true

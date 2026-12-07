@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, ensure};
-use dictation::nemotron::MODEL;
 use dictation::{Hints, Language, SAMPLE_RATE};
 use kept_recordings::Kept;
+use model_asr_nemotron::MODEL;
 use serde::{Deserialize, Serialize};
 
 use super::recordings::{self, Recording};

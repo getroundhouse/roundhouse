@@ -23,7 +23,7 @@ pub(crate) fn start(data_dir: &Path, build: &'static str, cx: &mut App) {
     }
     keeping::start(data_dir, build, cx);
     super::elsewhere::start(cx);
-    let model = Model::new(Setup::nemotron(data_dir.join("dictation").join("nemotron")));
+    let model = Model::new(Setup::nemotron(data_dir.join("dictation").join("model-asr-nemotron")));
     begin(model, AudioIn::Microphone, cx);
 }
 

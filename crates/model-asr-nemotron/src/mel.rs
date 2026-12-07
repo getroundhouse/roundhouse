@@ -7,10 +7,10 @@ use realfft::{RealFftPlanner, RealToComplex};
 
 use crate::Samples;
 
-pub(super) const MELS: usize = 128;
+pub(crate) const MELS: usize = 128;
 
 /// In samples: 10 ms.
-pub(super) const HOP: usize = 160;
+pub(crate) const HOP: usize = 160;
 
 /// In samples: 25 ms.
 const SPAN: usize = 400;
@@ -30,21 +30,21 @@ const LOG_GUARD: f32 = 5.960_464_5e-8;
 const SPREAD_GUARD: f32 = 1e-5;
 
 /// Each call is independent, so one serves every window.
-pub(super) struct Mel {
+pub(crate) struct Mel {
     hann: Vec<f32>,
     filters: Vec<Filter>,
     fft: Arc<dyn RealToComplex<f32>>,
 }
 
-pub(super) struct Features {
+pub(crate) struct Features {
     /// Filter-major: `MELS` rows of `frames` values.
-    pub(super) values: Vec<f32>,
-    pub(super) frames: usize,
-    pub(super) audio_frames: usize,
+    pub(crate) values: Vec<f32>,
+    pub(crate) frames: usize,
+    pub(crate) audio_frames: usize,
 }
 
 impl Mel {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         // Symmetric, as `NeMo`'s `torch.hann_window(periodic=False)` is.
         let hann = (0..SPAN).map(|i| 0.5 * (1.0 - (std::f32::consts::TAU * real(i) / real(SPAN - 1)).cos())).collect();
         Self { hann, filters: filters(), fft: RealFftPlanner::<f32>::new().plan_fft_forward(FFT) }
@@ -52,7 +52,7 @@ impl Mel {
 
     /// The features of `window`, whose first `audio` is audio and the rest padding, as the model's encoders take them.
     /// A frame for each `HOP` of the window and one more, since frames are centred on where they start.
-    pub(super) fn features(&self, window: &[f32], audio: Samples) -> Features {
+    pub(crate) fn features(&self, window: &[f32], audio: Samples) -> Features {
         let frames = window.len() / HOP + 1;
         let logs = self.logs(window, frames);
         // `NeMo` counts no frame for the last partial hop, so the window's last frame is always padding.

@@ -1,7 +1,7 @@
 use crate::{Hints, Language, Samples};
 
-/// A model that turns speech into text. It's loaded, used and dropped on the thread [`crate::Dictation`] keeps for it,
-/// so it needn't be `Send`: Core ML's models aren't.
+/// A model that turns speech into text. It's loaded, used and dropped on the thread `dictation::Dictation` keeps for
+/// it, so it needn't be `Send`: Core ML's models aren't.
 pub trait Engine {
     /// The longest audio [`Engine::transcribe`] takes. A recording is cut into pieces no longer than this, and a sentence
     /// that would be longer is heard whole in parts.

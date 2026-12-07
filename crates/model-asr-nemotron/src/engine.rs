@@ -1,19 +1,19 @@
 use std::path::Path;
 
-use super::decoding::{Decoder, Encoded};
-use super::language::{LeftOut, Prompt};
-use super::live::Live;
-use super::mel::{MELS, Mel};
-use super::parts::{Input, Part, Parts, Tensor};
-use super::vocab::Vocabulary;
-use super::windows::Steps;
+use crate::decoding::{Decoder, Encoded};
 use crate::hints::HintGraph;
+use crate::live::Live;
+use crate::mel::{MELS, Mel};
+use crate::parts::{Input, Part, Parts, Tensor};
+use crate::prompt::{LeftOut, Prompt};
+use crate::vocab::Vocabulary;
+use crate::windows::Steps;
 use crate::{Engine, EngineError, Hints, Language, Listening, Samples};
 
-pub(super) const VOCABULARY: &str = "coreml/vocab.json";
+pub(crate) const VOCABULARY: &str = "coreml/vocab.json";
 
 /// 15 s, as the offline encoder was exported.
-pub(super) const LONGEST: Samples = Samples::from_secs(15);
+pub(crate) const LONGEST: Samples = Samples::from_secs(15);
 
 /// Per-token log-probability boost awarded to hint matches during beam search, unless a test sets another with
 /// [`Nemotron::with_hint_boost`]. *Unconfirmed.*
@@ -33,7 +33,7 @@ pub fn runs_here() -> bool {
 /// specification 8.
 #[cfg(target_os = "ios")]
 pub fn runs_here() -> bool {
-    super::memory::has_room_for_the_model()
+    crate::memory::has_room_for_the_model()
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
@@ -44,11 +44,11 @@ pub fn runs_here() -> bool {
 /// NVIDIA's nemotron-labs-unified-asr-0.6b. Live text comes from its live encoder, 0.4 s or so after each word is said,
 /// and each piece's final text from its offline encoder, which hears the piece whole.
 pub struct Nemotron {
-    pub(super) parts: Parts,
+    pub(crate) parts: Parts,
     mel: Mel,
-    pub(super) vocabulary: Vocabulary,
+    pub(crate) vocabulary: Vocabulary,
     /// The pieces a recording isn't heard as, for each alphabet it can be heard in.
-    pub(super) left_out: LeftOut,
+    pub(crate) left_out: LeftOut,
     hint_boost: f32,
 }
 
@@ -61,7 +61,7 @@ impl Nemotron {
     }
 
     #[cfg(test)]
-    pub(super) fn standing_in(parts: Parts, vocabulary: Vocabulary) -> Self {
+    pub(crate) fn standing_in(parts: Parts, vocabulary: Vocabulary) -> Self {
         Self::with(parts, vocabulary)
     }
 
@@ -82,20 +82,20 @@ impl Nemotron {
     #[cfg(any(test, feature = "testing"))]
     #[must_use]
     pub fn remembering_encodings(self) -> Self {
-        use super::remembering::Remembering;
+        use crate::remembering::Remembering;
         let Parts { live, offline, transducer } = self.parts;
         let parts =
             Parts { live: Box::new(Remembering::new(live)), offline: Box::new(Remembering::new(offline)), transducer };
         Self { parts, ..self }
     }
 
-    pub(super) fn hint_graph(&self, hints: &Hints) -> HintGraph {
+    pub(crate) fn hint_graph(&self, hints: &Hints) -> HintGraph {
         HintGraph::new(self.vocabulary.pieces(), hints, self.hint_boost)
     }
 
     /// What `encoder`, given `prompt`, makes out of `padded`, a window that starts at `first` in the recording, whose
     /// first `audio` is audio and the rest padding.
-    pub(super) fn encode(
+    pub(crate) fn encode(
         &self,
         encoder: &dyn Part,
         prompt: &Prompt,
@@ -154,9 +154,9 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::Nemotron;
-    use crate::nemotron::stand_in::{self, ScriptedTransducer};
-    use crate::nemotron::transducer::BLANK;
-    use crate::nemotron::vocab::Vocabulary;
+    use crate::stand_in::{self, ScriptedTransducer};
+    use crate::transducer::BLANK;
+    use crate::vocab::Vocabulary;
     use crate::{Engine as _, Hints, Language, Samples};
 
     #[test]

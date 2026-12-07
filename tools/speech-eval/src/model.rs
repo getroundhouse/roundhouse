@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, ensure};
 use dictation::Engine;
-use dictation::nemotron::{MODEL, Nemotron};
+use model_asr_nemotron::{MODEL, Nemotron};
 
 use crate::cache::Cache;
 
@@ -12,9 +12,9 @@ use crate::cache::Cache;
 /// there.
 pub(crate) fn files(given: Option<PathBuf>, cache: &Cache) -> anyhow::Result<PathBuf> {
     ensure!(
-        dictation::nemotron::runs_here(),
+        model_asr_nemotron::runs_here(),
         "dictation's model runs only on a Mac with macOS {} or later",
-        dictation::nemotron::OLDEST_MACOS
+        model_asr_nemotron::OLDEST_MACOS
     );
     match given {
         Some(dir) => pinned(&dir).map(|()| dir),
@@ -49,7 +49,7 @@ fn pinned(dir: &Path) -> anyhow::Result<()> {
 }
 
 fn download(cache: &Cache) -> anyhow::Result<PathBuf> {
-    let dir = cache.dir().join("nemotron");
+    let dir = cache.dir().join("model-asr-nemotron");
     if !MODEL.is_here(&dir) {
         eprintln!("downloading the model ({} GB)", MODEL.size_bytes() / 1_000_000_000);
         let mut shown = 0;

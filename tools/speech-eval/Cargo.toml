@@ -13,6 +13,7 @@ clap.workspace = true
 client-core.workspace = true
 flume.workspace = true
 dictation = { workspace = true, features = ["testing"] }
+model-asr-nemotron = { workspace = true, features = ["testing"] }
 fetching.workspace = true
 hint-words.workspace = true
 hub = { workspace = true, features = ["testing"] }

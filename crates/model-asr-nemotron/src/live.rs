@@ -1,12 +1,12 @@
-use super::decoding::{Decoder, Token};
-use super::engine::Nemotron;
-use super::language::Prompt;
-use super::vocab::Vocabulary;
-use super::windows::{WINDOW, Window, Windows};
+use crate::decoding::{Decoder, Token};
+use crate::engine::Nemotron;
 use crate::hints::HintGraph;
+use crate::prompt::Prompt;
+use crate::vocab::Vocabulary;
+use crate::windows::{WINDOW, Window, Windows};
 use crate::{EngineError, Heard, Hints, Listening, Samples};
 
-pub(super) struct Live<'e> {
+pub(crate) struct Live<'e> {
     engine: &'e Nemotron,
     prompt: Prompt,
     hints: HintGraph,
@@ -19,7 +19,7 @@ pub(super) struct Live<'e> {
 }
 
 impl<'e> Live<'e> {
-    pub(super) fn new(engine: &'e Nemotron, hints: &Hints, prompt: Prompt) -> Self {
+    pub(crate) fn new(engine: &'e Nemotron, hints: &Hints, prompt: Prompt) -> Self {
         let (audio, kept_from, heard) = (Vec::new(), Samples(0), Samples(0));
         let hints = engine.hint_graph(hints);
         Self {
@@ -96,11 +96,11 @@ impl Listening for Live<'_> {
 #[cfg(test)]
 mod tests {
     use super::Live;
-    use crate::nemotron::engine::Nemotron;
-    use crate::nemotron::language::Prompt;
-    use crate::nemotron::stand_in;
-    use crate::nemotron::vocab::Vocabulary;
-    use crate::nemotron::windows::{Steps, WINDOW};
+    use crate::engine::Nemotron;
+    use crate::prompt::Prompt;
+    use crate::stand_in;
+    use crate::vocab::Vocabulary;
+    use crate::windows::{Steps, WINDOW};
     use crate::{Hints, Language, Listening as _, Samples};
 
     #[test]

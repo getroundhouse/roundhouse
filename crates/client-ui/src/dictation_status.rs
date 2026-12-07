@@ -101,7 +101,7 @@ fn failed(failure: &Failure) -> &'static str {
 }
 
 pub fn model_size() -> String {
-    format!("{} GB", gigabytes(dictation::nemotron::MODEL.size_bytes()))
+    format!("{} GB", gigabytes(model_asr_nemotron::MODEL.size_bytes()))
 }
 
 /// `bytes` in gigabytes, to a tenth.
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn gigabytes_are_to_a_tenth() {
-        assert_eq!(gigabytes(dictation::nemotron::MODEL.size_bytes()), "1.2");
+        assert_eq!(gigabytes(model_asr_nemotron::MODEL.size_bytes()), "1.2");
         assert_eq!(gigabytes(0), "0.0");
         assert_eq!(gigabytes(1_249_999_999), "1.2");
     }

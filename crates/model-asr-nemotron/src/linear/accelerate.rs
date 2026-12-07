@@ -25,7 +25,7 @@ const NO_TRANS: i32 = 111;
 const TRANS: i32 = 112;
 
 /// Computes `out[r] = weight * x[r] + bias` for each of `rows` rows of length `in_dim`.
-pub(in super::super) fn linear_rows(x: &[f32], rows: usize, weight: &[f32], bias: &[f32], out: &mut [f32]) {
+pub(crate) fn linear_rows(x: &[f32], rows: usize, weight: &[f32], bias: &[f32], out: &mut [f32]) {
     let out_dim = bias.len();
     if rows == 0 || out_dim == 0 {
         return;

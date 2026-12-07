@@ -12,17 +12,17 @@ const HEADER_BYTES: usize = 64;
 /// `2^-24` as an IEEE-754 `f32` (`(127 - 24) << 23`), the unit step of an `fp16` subnormal.
 const SUBNORMAL_UNIT: f32 = f32::from_bits(0x3380_0000);
 
-pub(super) const MODEL_MIL: &str = "model.mil";
-pub(super) const WEIGHT_BIN: &str = "weights/weight.bin";
+pub(crate) const MODEL_MIL: &str = "model.mil";
+pub(crate) const WEIGHT_BIN: &str = "weights/weight.bin";
 
-pub(super) struct MlModelWeights {
+pub(crate) struct MlModelWeights {
     dir_name: String,
     bytes: Vec<u8>,
     offsets: HashMap<String, usize>,
 }
 
 impl MlModelWeights {
-    pub(super) fn read(mlmodelc: &Path) -> Result<Self, EngineError> {
+    pub(crate) fn read(mlmodelc: &Path) -> Result<Self, EngineError> {
         let dir_name =
             mlmodelc.file_name().map_or_else(|| mlmodelc.display().to_string(), |n| n.to_string_lossy().into());
         let mil_path = mlmodelc.join(MODEL_MIL);
@@ -35,7 +35,7 @@ impl MlModelWeights {
         Ok(Self { dir_name, bytes, offsets })
     }
 
-    pub(super) fn tensor(&self, var: &str, expected_len: usize) -> Result<Vec<f32>, EngineError> {
+    pub(crate) fn tensor(&self, var: &str, expected_len: usize) -> Result<Vec<f32>, EngineError> {
         let bad = |why: &str| EngineError(format!("{} weight {var}: {why}", self.dir_name));
         let &offset = self.offsets.get(var).ok_or_else(|| bad("not found in model.mil"))?;
         let header =
@@ -83,7 +83,7 @@ fn parse_mil_offsets(mil: &str, dir_name: &str) -> Result<HashMap<String, usize>
     Ok(offsets)
 }
 
-pub(super) fn f16_to_f32(bits: u16) -> f32 {
+pub(crate) fn f16_to_f32(bits: u16) -> f32 {
     let sign = u32::from(bits & 0x8000) << 16;
     let exp = u32::from((bits >> 10) & 0x1f);
     let mant = u32::from(bits & 0x03ff);
