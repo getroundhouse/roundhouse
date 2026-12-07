@@ -47,6 +47,8 @@ impl ServiceUser {
     fn runs(&self, command: &mut Command) {
         use std::os::unix::process::CommandExt as _;
 
+        // `Command` forks to switch user, since `posix_spawn` can't. That's safe only while the installer has no thread
+        // but its main one, as `docs/reference/starting-processes.md` says.
         command.uid(self.ids.uid).gid(self.ids.gid);
     }
 }
