@@ -144,6 +144,9 @@ fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, O
 ///   libfuse.
 /// - Ghostty's terminal core, which the build script of `libghostty-vt-sys` builds, with the libraries Ghostty's
 ///   `deps/libghostty-vt-third-party.json` lists, which are under MIT, Apache-2.0, BSD-3-Clause and Unicode-3.0.
+/// - ONNX Runtime's library, which the Windows and Linux packages carry, from Microsoft's `Microsoft.ML.OnnxRuntime`
+///   package, which `tools/onnxruntime-fetch.sh` pins. It's under MIT, with Eigen inside it under MPL-2.0, as
+///   `docs/decisions/onnxruntime-with-eigen.md` says.
 #[test]
 fn only_allowed_licenses_ship() {
     const MAC: [&str; 2] = ["aarch64-apple-darwin", "x86_64-apple-darwin"];

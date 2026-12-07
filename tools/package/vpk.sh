@@ -50,6 +50,36 @@ full_package() {
   echo "$full"
 }
 
+# Puts ONNX Runtime's files for NuGet's runtime ID `rid` in `bins`, beside `roundhouse-desktop`, where dictation's
+# encoder loads `library` from. Its licence and notices are named for it, so they aren't read as the app's. The files in
+# `onnxruntime/` go with them, to say where the source of the Eigen inside it is, as
+# `docs/decisions/onnxruntime-with-eigen.md` says. Lists what it put there in ONNXRUNTIME_FILES, for
+# `check_onnxruntime`.
+stage_onnxruntime() {
+  local bins=$1 rid=$2 library=$3 fetched file name
+  fetched="$("$ROOT/tools/onnxruntime-fetch.sh" "$rid")" || die "couldn't fetch ONNX Runtime for $rid"
+  [ -f "$fetched/$library" ] || die "ONNX Runtime for $rid has no $library"
+  ONNXRUNTIME_FILES=()
+  for file in "$fetched"/* "$HERE"/onnxruntime/*; do
+    case "${file##*/}" in
+      LICENSE) name=onnxruntime-LICENSE.txt ;;
+      ThirdPartyNotices.txt) name=onnxruntime-ThirdPartyNotices.txt ;;
+      *) name="${file##*/}" ;;
+    esac
+    cp "$file" "$bins/$name"
+    ONNXRUNTIME_FILES+=("$name")
+  done
+}
+
+# Dies unless `held`, the paths of a package's files, has each of ONNX Runtime's files in `dir`, the app's folder.
+check_onnxruntime() {
+  local package=$1 dir=$2 held=$3 file
+  : "${ONNXRUNTIME_FILES[0]:?stage_onnxruntime comes first}"
+  for file in "${ONNXRUNTIME_FILES[@]}"; do
+    grep -qxF "$dir/$file" <<< "$held" || die "$package doesn't hold ONNX Runtime's $file in $dir, beside the app"
+  done
+}
+
 # `publish.py` lists the hub's archive in the feed by this name.
 hub_archive_name() {
   echo "$PACK_ID-$VERSION-$1-hub.tar.gz"

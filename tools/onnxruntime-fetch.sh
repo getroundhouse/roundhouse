@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Puts Microsoft's build of ONNX Runtime for this machine in a cache, and prints the folder it's in, for the ONNX
-# encoder in `model-asr-nemotron` to load in tests and the speech eval. A shipped app has it beside its executable instead.
+# Puts Microsoft's build of ONNX Runtime in a cache, and prints the folder it's in. The ONNX encoder in
+# `model-asr-nemotron` loads it from there in tests and the speech eval, and a shipped app from beside its executable,
+# where the packaging scripts put the folder's files.
+#
+#   tools/onnxruntime-fetch.sh            This machine's
+#   tools/onnxruntime-fetch.sh RUNTIME    Another's, by NuGet's runtime ID: osx-arm64, linux-x64, linux-arm64, win-x64
+#                                         or win-arm64
 #
 #   ROUNDHOUSE_ONNXRUNTIME=$(tools/onnxruntime-fetch.sh) cargo run -p speech-eval --release -- hear FILE --engine onnx
 #
@@ -18,14 +23,18 @@ case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) system=win cache=${LOCALAPPDATA:?} ;;
   *) echo "no ONNX Runtime build for $(uname -s)" >&2; exit 1 ;;
 esac
-case "$(uname -m)" in
-  x86_64 | amd64) arch=x64 ;;
-  arm64 | aarch64) arch=arm64 ;;
-  *) echo "no ONNX Runtime build for $(uname -m)" >&2; exit 1 ;;
-esac
-# Git's shell on Windows says x86_64 on arm64, where Windows runs it emulated.
-if [ "$system" = win ] && [ "${PROCESSOR_ARCHITECTURE:-}" = ARM64 ]; then arch=arm64; fi
-rid=$system-$arch
+if [ $# -gt 0 ]; then
+  rid=$1
+else
+  case "$(uname -m)" in
+    x86_64 | amd64) arch=x64 ;;
+    arm64 | aarch64) arch=arm64 ;;
+    *) echo "no ONNX Runtime build for $(uname -m)" >&2; exit 1 ;;
+  esac
+  # Git's shell on Windows says x86_64 on arm64, where Windows runs it emulated.
+  if [ "$system" = win ] && [ "${PROCESSOR_ARCHITECTURE:-}" = ARM64 ]; then arch=arm64; fi
+  rid=$system-$arch
+fi
 case "$rid" in
   osx-arm64 | linux-x64 | linux-arm64 | win-x64 | win-arm64) ;;
   *) echo "no ONNX Runtime build for $rid" >&2; exit 1 ;;
@@ -73,8 +82,7 @@ case "$rid" in
     ;;
   win-*)
     take Microsoft.ML.OnnxRuntime "$ONNXRUNTIME_VERSION" "$ONNXRUNTIME_SHA256" \
-      "runtimes/$rid/native/onnxruntime.dll" "runtimes/$rid/native/onnxruntime_providers_shared.dll" \
-      LICENSE ThirdPartyNotices.txt
+      "runtimes/$rid/native/onnxruntime.dll" LICENSE ThirdPartyNotices.txt
     ;;
 esac
 touch "$out/.done"
