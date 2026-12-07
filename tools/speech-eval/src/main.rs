@@ -1,4 +1,4 @@
-//! The speech eval, run by hand on a Mac, since the model is 1.2 GB and runs only on Apple's devices.
+//! The speech eval, run by hand: on a Mac, where Core ML's export runs, or anywhere with the ONNX export.
 //! `docs/reference/commands.md` says how to run it.
 
 #![warn(clippy::wildcard_enum_match_arm)]
@@ -14,10 +14,12 @@ mod hearing;
 mod kept;
 mod lines;
 mod model;
+mod peak_memory;
 mod results;
 mod running;
 mod score;
 mod sets;
+mod timing;
 
 #[cfg(test)]
 mod tests;
@@ -29,7 +31,7 @@ use clap::Parser;
 use crate::args::{Cli, Command, KeptCommand, ModelArgs};
 use crate::cache::Cache;
 use crate::clip::Set;
-use crate::model::Model;
+use crate::model::{Encoder, Model};
 use crate::results::{Baseline, Run};
 
 fn main() -> ExitCode {
@@ -56,6 +58,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Hear { files, hints, language, engine_only, model } => {
             let (model, _cache) = model_and_cache(model)?;
             hear_files::hear(&files, hints, language.as_deref(), engine_only, &model)
+        }
+        Command::Time { window, precision, threads, runs, model } => {
+            let (model, cache) = model_and_cache(model)?;
+            timing::time(&model, Encoder { window, precision, threads }, runs, cache)
         }
         Command::Compare { run, baseline } => {
             print!("{}", compare::compare(&Run::read(&run)?, &Baseline::read(&baseline)?));

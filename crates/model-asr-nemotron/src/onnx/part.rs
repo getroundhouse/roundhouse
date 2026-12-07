@@ -25,7 +25,11 @@ impl OnnxPart {
     pub(super) fn load(path: &Path, runtime: &Runtime) -> Result<Self, EngineError> {
         let failed =
             |e: &dyn std::fmt::Display| EngineError(format!("ONNX Runtime couldn't load {}: {e}", path.display()));
-        let mut builder = Session::builder(runtime.environment()?).map_err(|e| failed(&e))?;
+        let builder = Session::builder(runtime.environment()?).map_err(|e| failed(&e))?;
+        let mut builder = match runtime.threads() {
+            Some(threads) => builder.with_intra_threads(threads.get()).map_err(|e| failed(&e))?,
+            None => builder,
+        };
         let session = builder.commit_from_file(path).map_err(|e| failed(&e))?;
         let takes = session
             .inputs()

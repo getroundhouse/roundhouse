@@ -1,4 +1,5 @@
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -11,6 +12,8 @@ use crate::EngineError;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Runtime {
     dir: PathBuf,
+    /// How many of the CPU's threads a session runs each operator on, or `None` for as many as ONNX Runtime chooses.
+    threads: Option<NonZeroUsize>,
 }
 
 /// The folder it was loaded from, with the environment every session is made in, or why it couldn't be.
@@ -19,7 +22,19 @@ static LOADED: OnceLock<(PathBuf, Result<Environment, String>)> = OnceLock::new(
 impl Runtime {
     /// The folder that holds the library, as `tools/onnxruntime-fetch.sh` puts it.
     pub fn in_dir(dir: PathBuf) -> Self {
-        Self { dir }
+        Self { dir, threads: None }
+    }
+
+    /// Runs each session on `threads` of the CPU's threads, so the speech eval can time the encoder on fewer than
+    /// ONNX Runtime chooses.
+    #[cfg(any(test, feature = "testing"))]
+    #[must_use]
+    pub fn with_threads(self, threads: NonZeroUsize) -> Self {
+        Self { threads: Some(threads), ..self }
+    }
+
+    pub(super) fn threads(&self) -> Option<NonZeroUsize> {
+        self.threads
     }
 
     /// Where a shipped app has it.

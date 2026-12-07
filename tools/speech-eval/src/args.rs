@@ -1,13 +1,15 @@
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
+use model_asr_nemotron::{Precision, Window};
 
 use crate::clip::Set;
 
 pub(crate) const BASELINE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/baseline.json");
 
 #[derive(Parser)]
-#[command(about = "Scores dictation's model on real recordings, by hand on a Mac")]
+#[command(about = "Scores dictation's model on real recordings, and times it, by hand")]
 pub(crate) struct Cli {
     #[command(subcommand)]
     pub(crate) command: Command,
@@ -50,6 +52,26 @@ pub(crate) enum Command {
         /// 15 s.
         #[arg(long)]
         engine_only: bool,
+        #[command(flatten)]
+        model: ModelArgs,
+    },
+    /// Times dictation's engine as the app runs it, hearing Tech-Sentences' clips: loading it, a live window, encoded
+    /// and decoded, and the offline pass of a 15 s piece. It prints them, with the process's peak memory after each, as
+    /// a JSON line.
+    Time {
+        /// The live window, as its steps of 80 ms before, new and after, such as 70/7/7. The steps before are a whole
+        /// number of the new ones. Core ML's export hears only 70/2/5.
+        #[arg(long, default_value_t = Window::CORE_ML)]
+        window: Window,
+        /// The ONNX encoder's precision, from the export's folder: int8, as the app downloads, fp16 or fp32.
+        #[arg(long)]
+        precision: Option<Precision>,
+        /// How many of the CPU's threads ONNX Runtime runs the encoder on, rather than as many as it chooses.
+        #[arg(long)]
+        threads: Option<NonZeroUsize>,
+        /// How many live windows and offline passes it times.
+        #[arg(long, default_value = "30")]
+        runs: NonZeroUsize,
         #[command(flatten)]
         model: ModelArgs,
     },
@@ -115,7 +137,7 @@ pub(crate) struct ModelArgs {
     /// A folder with the model's files, as the app keeps them, rather than downloading them into the cache.
     #[arg(long)]
     pub(crate) model: Option<PathBuf>,
-    /// The cache, rather than `~/Library/Caches/roundhouse-speech-eval`.
+    /// The cache, rather than `roundhouse-speech-eval` in the user's caches, such as `~/Library/Caches` on a Mac.
     #[arg(long)]
     pub(crate) cache: Option<PathBuf>,
 }

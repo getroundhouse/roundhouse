@@ -45,8 +45,36 @@ impl Window {
     }
 
     /// How long a whole window is.
-    pub(crate) const fn audio(self) -> Samples {
+    pub const fn audio(self) -> Samples {
         Steps(self.before.0 + self.new.0 + self.after.0).audio()
+    }
+
+    /// How far each window moves on from the one before: its new steps. The engine keeps up with what's said only if
+    /// it hears a window in less time than this.
+    #[cfg(any(test, feature = "testing"))]
+    pub const fn stride(self) -> Samples {
+        self.new.audio()
+    }
+}
+
+/// As the docs write it, such as `70/2/5`: its steps before, new and after.
+#[cfg(any(test, feature = "testing"))]
+impl std::fmt::Display for Window {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}/{}/{}", self.before.0, self.new.0, self.after.0)
+    }
+}
+
+#[cfg(any(test, feature = "testing"))]
+impl std::str::FromStr for Window {
+    type Err = EngineError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let steps: Result<Vec<usize>, _> = text.split('/').map(str::parse).collect();
+        match steps.as_deref() {
+            Ok(&[before, new, after]) => Self::new(before, new, after),
+            _ => Err(EngineError(format!("{text} isn't a window, which is written as 70/2/5 is"))),
+        }
     }
 }
 
@@ -188,6 +216,15 @@ mod tests {
                 prop_assert!(place.audio() <= window.audio(), "{:?}", place);
                 prop_assert!(place.start.audio() >= needed_from, "{:?} starts before {:?}", place, needed_from);
             }
+        }
+    }
+
+    #[test]
+    fn a_window_is_written_as_its_steps_before_new_and_after() {
+        assert_eq!(Window::CORE_ML.to_string(), "70/2/5");
+        assert_eq!("70/7/7".parse::<Window>().unwrap(), Window::new(70, 7, 7).unwrap());
+        for no_window in ["70/3/5", "70/2", "70-2-5", "70/2/5/1", "seventy/2/5"] {
+            assert!(no_window.parse::<Window>().is_err(), "{no_window}");
         }
     }
 

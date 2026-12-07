@@ -1,9 +1,9 @@
 [project]
 name = "nemotron-export"
 version = "0.1.0"
-description = "Exports NVIDIA's nemotron-labs-unified-asr-0.6b for the app's dictation, and checks and times the export."
+description = "Exports NVIDIA's nemotron-labs-unified-asr-0.6b for the app's dictation, and checks the export."
 requires-python = "==3.12.*"
-# What checking and timing an export needs, which is all a machine that only times one installs.
+# What checking an export needs, beside NeMo.
 dependencies = [
     "numpy>=2",
     "onnxruntime==1.24.4",
