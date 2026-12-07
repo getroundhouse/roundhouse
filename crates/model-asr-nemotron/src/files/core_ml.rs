@@ -1,11 +1,9 @@
-//! Fluid Inference's Core ML export of NVIDIA's model, at a revision pinned so what's downloaded is what was measured.
-//! The encoders are its 8-bit ones, which take half the memory of its 16-bit ones, so an iPhone has room for them. The
-//! model is under the OpenMDW-1.1 licence, so the app downloads it, as "Dictation" in `docs/spec/settings.md` says,
-//! rather than pass it on.
+//! Fluid Inference's Core ML export of NVIDIA's model, which Apple's systems run. The encoders are its 8-bit ones,
+//! which take half the memory of its 16-bit ones, so an iPhone has room for them.
 
 use models::{ModelFile, ModelFiles};
 
-pub const MODEL: ModelFiles = ModelFiles {
+pub(crate) const MODEL: ModelFiles = ModelFiles {
     repository: "FluidInference/nemotron-labs-unified-asr-0.6b-coreml",
     revision: "bd13ddde81d3134719c520845346b3252daf3175",
     files: FILES,
@@ -137,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn the_model_is_1_2_gb() {
-        assert_eq!(MODEL.size_bytes() / 100_000_000, 12);
+    fn the_core_ml_export_is_1_2_gb() {
+        assert_eq!((MODEL.size_bytes() + 50_000_000) / 100_000_000, 12);
     }
 }

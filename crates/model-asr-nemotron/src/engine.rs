@@ -1,7 +1,10 @@
 use std::path::Path;
 
+use models::ModelFiles;
+
 use crate::attention::Pass;
 use crate::decoding::Decoder;
+use crate::files;
 use crate::hints::HintGraph;
 use crate::live::Live;
 use crate::mel::Mel;
@@ -17,6 +20,11 @@ pub(crate) const LONGEST: Samples = Samples::from_secs(15);
 /// Per-token log-probability boost awarded to hint matches during beam search, unless a test sets another with
 /// [`Nemotron::with_hint_boost`]. *Unconfirmed.*
 pub const HINT_BOOST: f32 = 2.0;
+
+/// The files [`Nemotron::load`] loads, which this platform downloads: Fluid Inference's Core ML export on Apple's
+/// systems, and our ONNX export elsewhere.
+pub const MODEL: ModelFiles =
+    if cfg!(any(target_os = "macos", target_os = "ios")) { files::core_ml::MODEL } else { files::onnx::MODEL };
 
 /// The oldest macOS that runs the model, since the export is Core ML's specification 8.
 pub const OLDEST_MACOS: u8 = 14;

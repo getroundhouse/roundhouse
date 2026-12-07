@@ -19,6 +19,10 @@ nemo = [
     "onnxscript==0.7.2",
     "torch==2.15.0",
 ]
+# What publishing an export to Hugging Face needs.
+publish = [
+    "huggingface-hub>=2.6",
+]
 
 [tool.uv]
 # Run as `python -m nemotron_export`, from this folder, so nothing is built.

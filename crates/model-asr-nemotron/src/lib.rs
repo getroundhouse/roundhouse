@@ -40,8 +40,7 @@ mod vocab;
 mod weights;
 mod windows;
 
-pub use engine::{HINT_BOOST, Nemotron, OLDEST_MACOS, runs_here};
-pub use files::MODEL;
+pub use engine::{HINT_BOOST, MODEL, Nemotron, OLDEST_MACOS, runs_here};
 pub use hearing::{Engine, EngineError, Heard, Listening};
 pub use hints::{Hint, Hints};
 pub use language::Language;

@@ -45,7 +45,7 @@ pub(crate) struct Settings {
     pub(crate) play_sound: bool,
     #[serde(default, deserialize_with = "Sound::or_chime")]
     pub(crate) sound: Sound,
-    /// Asks first until the person chooses, since turning it on downloads 1.2 GB.
+    /// Asks first until the person chooses, since turning it on downloads a model of a gigabyte or so.
     #[serde(default)]
     pub(crate) dictation: Choice,
     /// The language what's dictated is heard in. Auto unless chosen, since the model hears any of its languages under
