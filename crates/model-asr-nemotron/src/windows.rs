@@ -1,11 +1,11 @@
-//! Where the live encoder's windows fall, and which of each window's steps are decoded. A window holds 70 steps of
-//! 80 ms heard before, for context, then 2 new ones, and 5 after them, whose words are left for the next window since
-//! it hasn't heard what follows them. The first window takes its 5 after at once, and the last decodes them too.
-//! Ported from `FluidAudio`'s `UnifiedStreamingWindower`.
+//! Where the live encoder's windows fall, and which of each window's steps are decoded. A window holds some steps of
+//! 80 ms heard before, for context, then some new ones, and some after them, whose words are left for the next window
+//! since it hasn't heard what follows them. The first window takes its steps after at once, and the last decodes them
+//! too. Ported from `FluidAudio`'s `UnifiedStreamingWindower`.
 
 use std::ops::Range;
 
-use crate::Samples;
+use crate::{EngineError, Samples};
 
 /// A count of the encoder's steps, or a place in a recording counted in them. What the encoder makes out of a step is
 /// decoded as one.
@@ -21,24 +21,47 @@ impl Steps {
     }
 }
 
-/// What the live encoder was exported for.
-const BEFORE: Steps = Steps(70);
-const NEW: Steps = Steps(2);
-const AFTER: Steps = Steps(5);
+/// How many of the encoder's steps of 80 ms a live window holds. A wider one gives better live text later, and a
+/// narrower one makes more windows, each taking the encoder longer the more steps it holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window {
+    pub(crate) before: Steps,
+    pub(crate) new: Steps,
+    pub(crate) after: Steps,
+}
 
-/// The encoder takes a window padded to this.
-pub(crate) const WINDOW: Samples = Steps(BEFORE.0 + NEW.0 + AFTER.0).audio();
+impl Window {
+    /// What Core ML's live encoder was exported for, which it can't change: 5.6 s before, then 0.16 s new and 0.4 s
+    /// after.
+    pub const CORE_ML: Self = Self { before: Steps(70), new: Steps(2), after: Steps(5) };
 
-#[derive(Debug, Default)]
+    /// Counted in steps of 80 ms. `new` is at least one, and `before` a whole number of `new`, since a window's
+    /// attention is cut into chunks of `new` from its first step, and its new steps have to be one of them.
+    pub fn new(before: usize, new: usize, after: usize) -> Result<Self, EngineError> {
+        if new == 0 || !before.is_multiple_of(new) {
+            return Err(EngineError(format!("no window holds {before} steps before {new} new ones")));
+        }
+        Ok(Self { before: Steps(before), new: Steps(new), after: Steps(after) })
+    }
+
+    /// How long a whole window is.
+    pub(crate) const fn audio(self) -> Samples {
+        Steps(self.before.0 + self.new.0 + self.after.0).audio()
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct Windows {
+    window: Window,
     taken: Samples,
     /// Every step before it has been decoded, or skipped.
     decoded: Steps,
     done: bool,
 }
 
+/// Where a window falls in the recording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Window {
+pub(crate) struct Place {
     pub(crate) start: Steps,
     pub(crate) end: Samples,
     /// Whether it's the last of the recording, whose steps after its new ones are decoded too.
@@ -46,13 +69,17 @@ pub(crate) struct Window {
 }
 
 impl Windows {
+    pub(crate) fn new(window: Window) -> Self {
+        Self { window, taken: Samples(0), decoded: Steps(0), done: false }
+    }
+
     /// `None` until enough of the recording has been `heard` for the next window.
-    pub(crate) fn next(&mut self, heard: Samples) -> Option<Window> {
+    pub(crate) fn next(&mut self, heard: Samples) -> Option<Place> {
         let end = self.taken + self.taking().audio();
         (end <= heard && !self.done).then(|| self.take(end, false))
     }
 
-    pub(crate) fn next_at_the_end(&mut self, heard: Samples) -> Option<Window> {
+    pub(crate) fn next_at_the_end(&mut self, heard: Samples) -> Option<Place> {
         if self.done || heard == Samples(0) {
             return None;
         }
@@ -62,12 +89,13 @@ impl Windows {
 
     /// `made_out` is the place in the recording the encoder made out what it held up to. The steps follow those decoded
     /// before, and are counted as decoded.
-    pub(crate) fn decode(&mut self, window: Window, made_out: Steps) -> Range<Steps> {
-        let held_back = if window.last { 0 } else { AFTER.0 };
+    pub(crate) fn decode(&mut self, place: Place, made_out: Steps) -> Range<Steps> {
+        let held_back = if place.last { 0 } else { self.window.after.0 };
         let to = Steps(made_out.0.saturating_sub(held_back));
-        // Steps before the window can't be decoded any more, so they're skipped. A window starts 70 steps before its
-        // new ones, so that happens only once the encoder has made out less than it held for many windows running.
-        let from = self.decoded.max(window.start);
+        // Steps before the window can't be decoded any more, so they're skipped. A window starts its steps before
+        // ahead of its new ones, so that happens only once the encoder has made out less than it held for many
+        // windows running.
+        let from = self.decoded.max(place.start);
         if to <= from {
             return from..from;
         }
@@ -81,24 +109,25 @@ impl Windows {
 
     /// Where the audio a window can still need starts, so what's before it can be let go of.
     pub(crate) fn needed_from(&self) -> Samples {
-        Samples(self.taken.0.saturating_sub(WINDOW.0))
+        Samples(self.taken.0.saturating_sub(self.window.audio().0))
     }
 
     /// Its new steps, and the first time the steps after them too.
     fn taking(&self) -> Steps {
-        if self.taken == Samples(0) { Steps(NEW.0 + AFTER.0) } else { NEW }
+        let Window { new, after, .. } = self.window;
+        if self.taken == Samples(0) { Steps(new.0 + after.0) } else { new }
     }
 
-    fn take(&mut self, end: Samples, last: bool) -> Window {
+    fn take(&mut self, end: Samples, last: bool) -> Place {
         self.taken = end;
         self.done = last;
         // On a step's start, so its steps are the recording's.
-        let start = Steps(end.0.saturating_sub(WINDOW.0).div_ceil(Steps::LENGTH.0));
-        Window { start, end, last }
+        let start = Steps(end.0.saturating_sub(self.window.audio().0).div_ceil(Steps::LENGTH.0));
+        Place { start, end, last }
     }
 }
 
-impl Window {
+impl Place {
     pub(crate) fn audio(self) -> Samples {
         self.end - self.start.audio()
     }
@@ -109,19 +138,20 @@ mod tests {
     use proptest::prelude::*;
     use proptest::test_runner::{Config, RngSeed};
 
-    use super::{Steps, WINDOW, Window, Windows};
+    use super::{Place, Steps, Window, Windows};
     use crate::Samples;
 
     /// Where the encoder's steps of `window` end: one step for each 8 of the features' 10 ms frames, rounding up, as
     /// its three convolutions that each halve the frames do.
-    fn made_out(window: Window) -> Steps {
+    fn made_out(window: Place) -> Steps {
         Steps(window.start.0 + (window.audio().0 / 160).div_ceil(8))
     }
 
-    fn decoded(buffers: &[usize]) -> (Vec<usize>, Vec<(Window, Samples)>) {
-        let mut windows = Windows::default();
+    /// Each window, with where the audio still kept started.
+    fn decoded(window: Window, buffers: &[usize]) -> (Vec<usize>, Vec<(Place, Samples)>) {
+        let mut windows = Windows::new(window);
         let (mut heard, mut steps, mut all) = (Samples(0), Vec::new(), Vec::new());
-        let mut run = |windows: &mut Windows, window: Window, needed_from: Samples, steps: &mut Vec<usize>| {
+        let mut run = |windows: &mut Windows, window: Place, needed_from: Samples, steps: &mut Vec<usize>| {
             let decoded = windows.decode(window, made_out(window));
             steps.extend(decoded.start.0..decoded.end.0);
             all.push((window, needed_from));
@@ -148,21 +178,22 @@ mod tests {
         #[test]
         fn every_step_is_decoded_once_in_order_from_audio_still_kept_and_no_window_is_too_long(
             buffers in prop::collection::vec(0usize..20_000, 0..40),
+            window in prop::sample::select(vec![Window::CORE_ML, Window::new(70, 7, 7).unwrap(), Window::new(3, 1, 0).unwrap(), Window::new(12, 4, 1).unwrap()]),
         ) {
-            let (steps, windows) = decoded(&buffers);
+            let (steps, places) = decoded(window, &buffers);
 
             let heard: usize = buffers.iter().sum();
             prop_assert_eq!(steps, (0..(heard / 160).div_ceil(8)).collect::<Vec<_>>());
-            for (window, needed_from) in windows {
-                prop_assert!(window.audio() <= WINDOW, "{:?}", window);
-                prop_assert!(window.start.audio() >= needed_from, "{:?} starts before {:?}", window, needed_from);
+            for (place, needed_from) in places {
+                prop_assert!(place.audio() <= window.audio(), "{:?}", place);
+                prop_assert!(place.start.audio() >= needed_from, "{:?} starts before {:?}", place, needed_from);
             }
         }
     }
 
     #[test]
     fn a_step_is_decoded_once_the_five_after_it_have_been_heard() {
-        let mut windows = Windows::default();
+        let mut windows = Windows::new(Window::CORE_ML);
 
         let first = windows.next(Steps(7).audio()).unwrap();
         assert_eq!(windows.decode(first, Steps(7)), Steps(0)..Steps(2));
@@ -174,7 +205,7 @@ mod tests {
 
     #[test]
     fn steps_the_windows_moved_past_before_they_were_made_out_are_skipped() {
-        let mut windows = Windows::default();
+        let mut windows = Windows::new(Window::CORE_ML);
         let mut heard = Steps(7);
         // The encoder makes out nothing of the first 40 windows, by which time they've moved past the first steps.
         for _ in 0..40 {
@@ -191,7 +222,7 @@ mod tests {
 
     #[test]
     fn a_recording_that_ends_where_a_window_did_has_that_window_again_for_its_last_steps() {
-        let mut windows = Windows::default();
+        let mut windows = Windows::new(Window::CORE_ML);
         let first = windows.next(Steps(7).audio()).unwrap();
         windows.decode(first, Steps(7));
         let second = windows.next(Steps(9).audio()).unwrap();

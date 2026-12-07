@@ -7,8 +7,8 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# What only tests and the speech eval use.
-testing = ["dep:parking_lot"]
+# What only tests and the speech eval use, with the ONNX engine on Apple's systems.
+testing = ["dep:parking_lot", "dep:ort", "dep:safetensors"]
 
 [dependencies]
 models.workspace = true
@@ -23,6 +23,12 @@ block2.workspace = true
 objc2.workspace = true
 objc2-core-ml.workspace = true
 objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSProcessInfo", "NSURL", "NSValue"] }
+ort = { workspace = true, optional = true }
+safetensors = { workspace = true, optional = true }
+
+[target.'cfg(not(any(target_os = "macos", target_os = "ios")))'.dependencies]
+ort.workspace = true
+safetensors.workspace = true
 
 [target.'cfg(target_os = "ios")'.dependencies]
 mach2.workspace = true

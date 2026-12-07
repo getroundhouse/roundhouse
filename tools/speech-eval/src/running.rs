@@ -2,13 +2,13 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::Context as _;
-use model_asr_nemotron::MODEL;
 use serde::Deserialize;
 
 use crate::cache::Cache;
 use crate::clip::Set;
 use crate::hear_all::{clip_audio, hear_all};
 use crate::hearing::Hearer;
+use crate::model::Model;
 use crate::results::{Run, Stamp};
 use crate::sets::{self, LIBRISPEECH, SoundAlike, TECH_SENTENCES};
 
@@ -35,11 +35,11 @@ pub(crate) fn run(
     out: &Path,
     clips: &[(Set, Option<usize>)],
     boost: Option<f32>,
-    model: &Path,
+    model: &Model,
     cache: &Cache,
 ) -> anyhow::Result<()> {
     let stamp = Stamp {
-        model: MODEL.revision.to_string(),
+        model: model.stamp(),
         boost,
         datasets: [("tech-sentences", TECH_SENTENCES), ("librispeech", LIBRISPEECH)]
             .into_iter()
@@ -52,8 +52,8 @@ pub(crate) fn run(
     let mut run = Run::open(out, stamp)?;
     let sound_alikes: SoundAlikes =
         toml::from_str(SOUND_ALIKES).context("sound-alikes.toml isn't what it should be")?;
-    let model = model.to_path_buf();
-    let hearer = Hearer::start(move || crate::model::engine(&model, boost))?;
+    let model = model.clone();
+    let hearer = Hearer::start(move || model.engine(boost))?;
     eprintln!("loading the model");
     hearer.prepare()?;
     for &(set, count) in clips {

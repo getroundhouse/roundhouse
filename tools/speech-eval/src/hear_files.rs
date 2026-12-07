@@ -1,10 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use anyhow::{Context as _, ensure};
 use dictation::{Hints, Language};
 
 use crate::audio::decode;
 use crate::hearing::Hearer;
+use crate::model::Model;
 
 /// As the microphone gives it.
 const BUFFER: usize = dictation::Samples::from_millis(10).0;
@@ -14,7 +15,7 @@ pub(crate) fn hear(
     hints: Vec<String>,
     language: Option<&str>,
     engine_only: bool,
-    model: &Path,
+    model: &Model,
 ) -> anyhow::Result<()> {
     let language = match language {
         Some(code) => Language::from_code(code).with_context(|| format!("no language has the code {code:?}"))?,
@@ -28,7 +29,7 @@ pub(crate) fn hear(
             .with_context(|| format!("couldn't read {}", file.display()))
     };
     if engine_only {
-        let engine = crate::model::engine(model, None)?;
+        let engine = model.engine(None)?;
         for file in files {
             let audio = read(file)?;
             ensure!(audio.len() <= engine.longest_piece().0, "{} is longer than the 15 s heard whole", file.display());
@@ -43,8 +44,8 @@ pub(crate) fn hear(
         }
         return Ok(());
     }
-    let model = model.to_path_buf();
-    let hearer = Hearer::start(move || crate::model::engine(&model, None))?;
+    let model = model.clone();
+    let hearer = Hearer::start(move || model.engine(None))?;
     hearer.prepare()?;
     for file in files {
         let written = hearer.hear(&read(file)?, hints.clone(), language)?;

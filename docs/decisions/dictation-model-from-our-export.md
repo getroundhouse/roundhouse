@@ -1,6 +1,6 @@
 # Dictation runs NVIDIA's unified model from our own export, on Core ML or ONNX Runtime
 
-**Status:** Decided. Not built.
+**Status:** Decided. Not built. Its DirectML on a Windows GPU is replaced by [dictation-encoder-on-the-cpu.md](dictation-encoder-on-the-cpu.md).
 **First recorded:** 2026-12-06, in #1269.
 
 Dictation hears speech with NVIDIA's nemotron-labs-unified-asr-0.6b, on the device. One model serves both live text and each piece's final text. Its streaming encoder rereads a window of 5.6 s of context with each step, and its offline encoder hears a piece whole.

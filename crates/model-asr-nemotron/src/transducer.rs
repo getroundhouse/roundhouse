@@ -1,18 +1,15 @@
-//! The model's prediction and joint networks, run in Rust from the `fp16` weights in the Core ML bundles, so beam
-//! search sees all 4,096 token log-probabilities with no Core ML call for each step.
-
-use std::path::Path;
+//! The model's prediction and joint networks, run in Rust, so beam search sees all 4,096 token log-probabilities with
+//! no call into a runtime for each step.
 
 use crate::EngineError;
-use crate::blob::MlModelWeights;
 use crate::linear::linear_rows;
-use crate::parts::{DECODER, JOINT};
+use crate::weights::{LstmLayer, Weights};
 
 pub(crate) const VOCAB_SIZE: usize = 4096;
 pub(crate) const BLANK: usize = 4095;
 pub(crate) const ENCODED: usize = 1024;
 pub(crate) const HIDDEN: usize = 640;
-const GATES: usize = 4 * HIDDEN;
+pub(crate) const GATES: usize = 4 * HIDDEN;
 const ZERO_GATES: [f32; GATES] = [0.0; GATES];
 
 #[derive(Clone)]
@@ -29,60 +26,16 @@ pub(crate) trait Transducer {
     fn log_probs(&self, enc_proj: &[f32], states: &[&PredState], out: &mut [f32]) -> Result<(), EngineError>;
 }
 
-struct LstmLayer {
-    weight_ih: Vec<f32>,
-    weight_hh: Vec<f32>,
-    bias: Vec<f32>,
-}
-
 pub(crate) struct RustTransducer {
-    embed: Vec<f32>,
-    layer0: LstmLayer,
-    layer1: LstmLayer,
-    enc_weight: Vec<f32>,
-    enc_bias: Vec<f32>,
-    pred_weight: Vec<f32>,
-    pred_bias: Vec<f32>,
-    out_weight: Vec<f32>,
-    out_bias: Vec<f32>,
+    weights: Weights,
     initial: PredState,
 }
 
 impl RustTransducer {
-    pub(crate) fn load(dir: &Path) -> Result<Self, EngineError> {
-        let dec = MlModelWeights::read(&dir.join(DECODER))?;
-        let embed = dec.tensor("module_prediction_embed_weight_to_fp16", VOCAB_SIZE * HIDDEN)?;
-        let layer0 = LstmLayer {
-            weight_ih: dec.tensor("concat_1_to_fp16", GATES * HIDDEN)?,
-            weight_hh: dec.tensor("concat_2_to_fp16", GATES * HIDDEN)?,
-            bias: dec.tensor("concat_0_to_fp16", GATES)?,
-        };
-        let layer1 = LstmLayer {
-            weight_ih: dec.tensor("concat_4_to_fp16", GATES * HIDDEN)?,
-            weight_hh: dec.tensor("concat_5_to_fp16", GATES * HIDDEN)?,
-            bias: dec.tensor("concat_3_to_fp16", GATES)?,
-        };
-        let joint = MlModelWeights::read(&dir.join(JOINT))?;
-        let enc_weight = joint.tensor("joint_module_enc_weight_to_fp16", HIDDEN * ENCODED)?;
-        let enc_bias = joint.tensor("joint_module_enc_bias_to_fp16", HIDDEN)?;
-        let pred_weight = joint.tensor("joint_module_pred_weight_to_fp16", HIDDEN * HIDDEN)?;
-        let pred_bias = joint.tensor("joint_module_pred_bias_to_fp16", HIDDEN)?;
-        let out_weight = joint.tensor("joint_module_joint_net_2_weight_to_fp16", VOCAB_SIZE * HIDDEN)?;
-        let out_bias = joint.tensor("joint_module_joint_net_2_bias_to_fp16", VOCAB_SIZE)?;
+    pub(crate) fn new(weights: Weights) -> Result<Self, EngineError> {
         let zero =
             PredState { joint_pred: vec![0.0; HIDDEN], hidden: vec![0.0; 2 * HIDDEN], cell: vec![0.0; 2 * HIDDEN] };
-        let mut this = Self {
-            embed,
-            layer0,
-            layer1,
-            enc_weight,
-            enc_bias,
-            pred_weight,
-            pred_bias,
-            out_weight,
-            out_bias,
-            initial: zero.clone(),
-        };
+        let mut this = Self { weights, initial: zero.clone() };
         this.initial = this.step_from(&zero, BLANK)?;
         Ok(this)
     }
@@ -91,14 +44,15 @@ impl RustTransducer {
         if token >= VOCAB_SIZE {
             return Err(EngineError(format!("no such token as {token}")));
         }
-        let x0 = &self.embed[token * HIDDEN..(token + 1) * HIDDEN];
+        let weights = &self.weights;
+        let x0 = &weights.embed[token * HIDDEN..(token + 1) * HIDDEN];
         let mut hidden = vec![0.0; 2 * HIDDEN];
         let mut cell = vec![0.0; 2 * HIDDEN];
         lstm_step(
             x0,
             &state.hidden[..HIDDEN],
             &state.cell[..HIDDEN],
-            &self.layer0,
+            &weights.layers[0],
             &mut hidden[..HIDDEN],
             &mut cell[..HIDDEN],
         );
@@ -107,12 +61,12 @@ impl RustTransducer {
             &h0,
             &state.hidden[HIDDEN..],
             &state.cell[HIDDEN..],
-            &self.layer1,
+            &weights.layers[1],
             &mut hidden[HIDDEN..],
             &mut cell[HIDDEN..],
         );
         let mut joint_pred = vec![0.0; HIDDEN];
-        linear_rows(&hidden[HIDDEN..], 1, &self.pred_weight, &self.pred_bias, &mut joint_pred);
+        linear_rows(&hidden[HIDDEN..], 1, &weights.pred_weight, &weights.pred_bias, &mut joint_pred);
         Ok(PredState { joint_pred, hidden, cell })
     }
 }
@@ -131,7 +85,7 @@ impl Transducer for RustTransducer {
             return Err(EngineError(format!("encoder step has {} values, expected {ENCODED}", step.len())));
         }
         let mut proj = vec![0.0; HIDDEN];
-        linear_rows(step, 1, &self.enc_weight, &self.enc_bias, &mut proj);
+        linear_rows(step, 1, &self.weights.enc_weight, &self.weights.enc_bias, &mut proj);
         Ok(proj)
     }
 
@@ -148,7 +102,7 @@ impl Transducer for RustTransducer {
                 *dst = (e + p).max(0.0);
             }
         }
-        linear_rows(&joint_hidden, states.len(), &self.out_weight, &self.out_bias, out);
+        linear_rows(&joint_hidden, states.len(), &self.weights.out_weight, &self.weights.out_bias, out);
         for row in out.as_chunks_mut::<VOCAB_SIZE>().0 {
             log_softmax(row);
         }
@@ -156,7 +110,7 @@ impl Transducer for RustTransducer {
     }
 }
 
-/// Core ML MIL `lstm` orders its four gates `[input, forget, output, cell]` (`ifoz`).
+/// The gates are in [`Weights`]' order.
 fn lstm_step(input: &[f32], h_prev: &[f32], c_prev: &[f32], layer: &LstmLayer, h_out: &mut [f32], c_out: &mut [f32]) {
     let mut gates = [0.0_f32; GATES];
     let mut hh = [0.0_f32; GATES];
@@ -191,67 +145,28 @@ pub(crate) fn log_softmax(values: &mut [f32]) {
 
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write as _;
-    use std::path::Path;
-
-    use super::{BLANK, DECODER, ENCODED, GATES, HIDDEN, JOINT, RustTransducer, Transducer as _, VOCAB_SIZE};
-    use crate::blob::{MODEL_MIL, WEIGHT_BIN};
-
-    fn write_bundle(dir: &Path, tensors: &[(&str, usize, u16)]) {
-        std::fs::create_dir_all(dir.join("weights")).unwrap();
-        let mut mil = String::new();
-        let mut bin = vec![0u8; 64];
-        for &(name, count, f16_val) in tensors {
-            let offset = bin.len();
-            let _ = writeln!(
-                mil,
-                "tensor<fp16, [{count}]> {name} = const()[val = tensor<fp16, [{count}]>(BLOBFILE(path = tensor<string, []>(\"@model_path/weights/weight.bin\"), offset = tensor<uint64, []>({offset})))];"
-            );
-            let mut header = [0u8; 64];
-            header[..4].copy_from_slice(&0xDEAD_BEEFu32.to_le_bytes());
-            header[4..8].copy_from_slice(&1u32.to_le_bytes());
-            let byte_len = count * 2;
-            header[8..16].copy_from_slice(&u64::try_from(byte_len).unwrap().to_le_bytes());
-            header[16..24].copy_from_slice(&u64::try_from(offset + 64).unwrap().to_le_bytes());
-            bin.extend_from_slice(&header);
-            for _ in 0..count {
-                bin.extend_from_slice(&f16_val.to_le_bytes());
-            }
-            let pad = (64 - (bin.len() % 64)) % 64;
-            bin.resize(bin.len() + pad, 0);
-        }
-        std::fs::write(dir.join(MODEL_MIL), mil).unwrap();
-        std::fs::write(dir.join(WEIGHT_BIN), bin).unwrap();
-    }
+    use super::{BLANK, ENCODED, GATES, HIDDEN, RustTransducer, Transducer as _, VOCAB_SIZE};
+    use crate::weights::{LstmLayer, Weights};
 
     #[test]
-    fn loads_weights_runs_ifoz_lstm_and_computes_normalized_log_probs() {
-        let dir = tempfile::tempdir().unwrap();
-        write_bundle(
-            &dir.path().join(DECODER),
-            &[
-                ("module_prediction_embed_weight_to_fp16", VOCAB_SIZE * HIDDEN, 0x0000),
-                ("concat_1_to_fp16", GATES * HIDDEN, 0x0000),
-                ("concat_2_to_fp16", GATES * HIDDEN, 0x0000),
-                ("concat_0_to_fp16", GATES, 0x0000),
-                ("concat_4_to_fp16", GATES * HIDDEN, 0x0000),
-                ("concat_5_to_fp16", GATES * HIDDEN, 0x0000),
-                ("concat_3_to_fp16", GATES, 0x0000),
-            ],
-        );
-        write_bundle(
-            &dir.path().join(JOINT),
-            &[
-                ("joint_module_enc_weight_to_fp16", HIDDEN * ENCODED, 0x0000),
-                ("joint_module_enc_bias_to_fp16", HIDDEN, 0x3c00), // 1.0
-                ("joint_module_pred_weight_to_fp16", HIDDEN * HIDDEN, 0x0000),
-                ("joint_module_pred_bias_to_fp16", HIDDEN, 0x0000),
-                ("joint_module_joint_net_2_weight_to_fp16", VOCAB_SIZE * HIDDEN, 0x0000),
-                ("joint_module_joint_net_2_bias_to_fp16", VOCAB_SIZE, 0x0000),
-            ],
-        );
+    fn runs_the_lstm_and_computes_normalized_log_probs() {
+        let layer = || LstmLayer {
+            weight_ih: vec![0.0; GATES * HIDDEN],
+            weight_hh: vec![0.0; GATES * HIDDEN],
+            bias: vec![0.0; GATES],
+        };
+        let weights = Weights {
+            embed: vec![0.0; VOCAB_SIZE * HIDDEN],
+            layers: [layer(), layer()],
+            enc_weight: vec![0.0; HIDDEN * ENCODED],
+            enc_bias: vec![1.0; HIDDEN],
+            pred_weight: vec![0.0; HIDDEN * HIDDEN],
+            pred_bias: vec![0.0; HIDDEN],
+            out_weight: vec![0.0; VOCAB_SIZE * HIDDEN],
+            out_bias: vec![0.0; VOCAB_SIZE],
+        };
 
-        let transducer = RustTransducer::load(dir.path()).unwrap();
+        let transducer = RustTransducer::new(weights).unwrap();
         let s0 = transducer.start().unwrap();
         assert!(s0.hidden.iter().all(|&v| v.abs() < 1e-6));
         let s1 = transducer.advance(&s0, 1).unwrap();

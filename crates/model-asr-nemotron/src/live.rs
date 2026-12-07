@@ -1,9 +1,10 @@
+use crate::attention::Pass;
 use crate::decoding::{Decoder, Token};
 use crate::engine::Nemotron;
 use crate::hints::HintGraph;
 use crate::prompt::Prompt;
 use crate::vocab::Vocabulary;
-use crate::windows::{WINDOW, Window, Windows};
+use crate::windows::{Place, Windows};
 use crate::{EngineError, Heard, Hints, Listening, Samples};
 
 pub(crate) struct Live<'e> {
@@ -27,21 +28,19 @@ impl<'e> Live<'e> {
             decoder: Decoder::new(engine.left_out.of(&prompt)),
             prompt,
             hints,
-            windows: Windows::default(),
+            windows: Windows::new(engine.parts.encoders.window()),
             audio,
             kept_from,
             heard,
         }
     }
 
-    fn run(&mut self, window: Window) -> Result<Vec<Heard>, EngineError> {
-        let from = (window.start.audio() - self.kept_from).0;
-        let audio = &self.audio[from..from + window.audio().0];
-        let mut padded = vec![0.0; WINDOW.0];
-        padded[..audio.len()].copy_from_slice(audio);
-        let encoded =
-            self.engine.encode(&*self.engine.parts.live, &self.prompt, &padded, window.audio(), window.start)?;
-        let steps = self.windows.decode(window, encoded.made_out());
+    fn run(&mut self, place: Place) -> Result<Vec<Heard>, EngineError> {
+        let from = (place.start.audio() - self.kept_from).0;
+        let audio = &self.audio[from..from + place.audio().0];
+        let pass = Pass::Live(self.engine.parts.encoders.window());
+        let encoded = self.engine.parts.encoders.encode(&self.engine.mel, pass, &self.prompt, audio, place.start)?;
+        let steps = self.windows.decode(place, encoded.made_out());
         let tokens = self.decoder.decode_live(&*self.engine.parts.transducer, &self.hints, &encoded, steps)?;
         Ok(self.to_heard(tokens))
     }
@@ -70,8 +69,8 @@ impl Listening for Live<'_> {
         self.audio.extend_from_slice(audio);
         self.heard = self.heard + Samples(audio.len());
         let mut heard = Vec::new();
-        while let Some(window) = self.windows.next(self.heard) {
-            heard.extend(self.run(window)?);
+        while let Some(place) = self.windows.next(self.heard) {
+            heard.extend(self.run(place)?);
         }
         self.let_go();
         Ok(heard)
@@ -79,8 +78,8 @@ impl Listening for Live<'_> {
 
     fn finish(&mut self) -> Result<Vec<Heard>, EngineError> {
         let mut heard = Vec::new();
-        while let Some(window) = self.windows.next_at_the_end(self.heard) {
-            heard.extend(self.run(window)?);
+        while let Some(place) = self.windows.next_at_the_end(self.heard) {
+            heard.extend(self.run(place)?);
         }
         let rest = self.decoder.finish_live(&self.hints);
         heard.extend(self.to_heard(rest));
@@ -100,7 +99,7 @@ mod tests {
     use crate::prompt::Prompt;
     use crate::stand_in;
     use crate::vocab::Vocabulary;
-    use crate::windows::{Steps, WINDOW};
+    use crate::windows::{Steps, Window};
     use crate::{Hints, Language, Listening as _, Samples};
 
     #[test]
@@ -114,7 +113,7 @@ mod tests {
         for buffer in vec![0.0; recording.audio().0].chunks(160) {
             heard.extend(live.hear(buffer).unwrap());
             let kept = Samples(live.audio.len());
-            assert!(kept < WINDOW + Steps(2).audio(), "kept {kept:?}");
+            assert!(kept < Window::CORE_ML.audio() + Steps(2).audio(), "kept {kept:?}");
         }
         heard.extend(live.finish().unwrap());
 

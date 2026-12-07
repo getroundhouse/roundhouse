@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, ensure};
 use dictation::{Hints, Language, SAMPLE_RATE};
 use kept_recordings::Kept;
-use model_asr_nemotron::MODEL;
 use serde::{Deserialize, Serialize};
 
 use super::recordings::{self, Recording};
 use super::words::{Chats, ToHear};
 use crate::hearing::{Hearer, Written};
+use crate::model::Model;
 use crate::{lines, running};
 
 /// In place of what each recording was heard with.
@@ -99,10 +99,10 @@ pub(crate) fn hear(
     out: &Path,
     settings: Settings,
     hub: Option<&Path>,
-    model: &Path,
+    model: &Model,
 ) -> anyhow::Result<()> {
     let code = running::code(out)?;
-    let stamp = Stamp { settings, model: MODEL.revision.to_string(), code, machine: running::machine() };
+    let stamp = Stamp { settings, model: model.stamp(), code, machine: running::machine() };
     let mut run = Run::open(out, stamp)?;
     let chats = hub.map(|hub| Chats::open(hub, out)).transpose()?;
     let ToHear { each, same, gone } = ToHear::of(recordings::read(recordings)?, settings, chats.as_ref())?;
@@ -114,10 +114,9 @@ pub(crate) fn hear(
             each.len()
         );
     }
-    let model = model.to_path_buf();
     hear_all(&each, &mut run, |boost| {
         let model = model.clone();
-        let hearer = Hearer::start(move || crate::model::engine(&model, Some(boost)))?;
+        let hearer = Hearer::start(move || model.engine(Some(boost)))?;
         eprintln!("loading the model, with a hint boost of {boost}");
         hearer.prepare()?;
         Ok(hearer)
