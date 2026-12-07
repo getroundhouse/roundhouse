@@ -1,6 +1,6 @@
 [package]
 name = "models"
-description = "A model's files on this device, such as dictation's and the voice's: which they are, with their sizes and SHA-256, whether they're all here, and downloading and deleting them. No UI and no async runtime."
+description = "A model's files on this device, such as dictation's and the voice's: which they are, with their sizes and SHA-256, whether they're all here, and downloading and deleting them, and whether a Mac's macOS is new enough for a model. No UI and no async runtime."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -14,7 +14,11 @@ download = ["dep:fetching", "dep:objc2-foundation", "dep:thiserror"]
 fetching = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+# A Mac's is for its check of macOS, too.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { workspace = true, features = ["NSError", "NSProcessInfo", "NSURL", "NSValue"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
 objc2-foundation = { workspace = true, optional = true, features = ["NSError", "NSURL", "NSValue"] }
 
 [dev-dependencies]

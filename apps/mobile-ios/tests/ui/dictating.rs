@@ -22,7 +22,8 @@ fn with_the_model<'a>(
     empty_model::put(&models, MODEL.files).unwrap();
     let engine = engine.clone();
     let load: dictation::Load = Arc::new(move |_| Ok(Box::new(engine.clone()) as Box<dyn dictation::Engine>));
-    let setup = Setup { files: MODEL, dir: models, from: String::new(), load, runs_here: || true };
+    let runs_here = dictation::RunsHere::Known(Ok(()));
+    let setup = Setup { files: MODEL, dir: models, from: String::new(), load, runs_here };
     phone.cx.update(|cx| mobile::use_model(setup, Arc::new(mobile::Told::on_wifi()), cx));
     (phone, dir)
 }

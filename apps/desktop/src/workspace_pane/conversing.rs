@@ -246,9 +246,9 @@ impl WorkspacePane {
         (if getting_ready { Lucide::Download } else { Lucide::AudioLines }, says, vec![type_])
     }
 
-    /// `None` where dictation doesn't run, so the mode can't come here.
+    /// `None` where conversation mode can't be on this device, so it can't come here.
     fn take_over(&self, label: &'static str, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !crate::dictating::runs_here(cx) {
+        if !crate::conversing::converses_here(cx) {
             return None;
         }
         let button = look::button(TAKE_OVER, look::ButtonKind::Borderless, look::ControlSize::Small, label)

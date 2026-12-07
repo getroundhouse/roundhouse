@@ -1,5 +1,6 @@
 mod deleting;
 mod downloading;
+mod finding;
 mod following;
 mod loading;
 mod readiness;
@@ -11,4 +12,4 @@ pub use deleting::NotDeleted;
 pub use following::Model;
 pub use loading::Load;
 pub use readiness::{Failure, Readiness};
-pub use setup::{KEEP_FOR, Setup};
+pub use setup::{KEEP_FOR, RunsHere, Setup};

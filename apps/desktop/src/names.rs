@@ -6,6 +6,9 @@ pub(crate) const MACHINE: &str = if cfg!(target_os = "macos") { "Mac" } else { "
 
 pub(crate) const THIS_MACHINE: &str = if cfg!(target_os = "macos") { "This Mac" } else { "This computer" };
 
+/// This machine, as a sentence names it after its first word, such as "The model is on this Mac."
+pub(crate) const HERE: &str = if cfg!(target_os = "macos") { "this Mac" } else { "this computer" };
+
 /// Every hub the app reaches is on this machine, so the local provider's workers are too.
 pub(crate) fn runs_on(workspace: &Workspace) -> SharedString {
     if workspace.provider.is_local() { THIS_MACHINE.into() } else { workspace.provider.to_string().into() }

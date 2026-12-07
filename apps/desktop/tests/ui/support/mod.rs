@@ -18,7 +18,7 @@ mod hover;
 mod hub;
 mod hub_ahead;
 mod labels;
-/// Only a Mac hears.
+/// For the dictation tests and the gallery, which run only on a Mac.
 #[cfg(target_os = "macos")]
 pub(crate) mod made_up_model;
 mod motion;

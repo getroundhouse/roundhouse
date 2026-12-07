@@ -13,7 +13,7 @@ use crate::parts::Parts;
 use crate::prompt::{LeftOut, Prompt};
 use crate::vocab::Vocabulary;
 use crate::windows::Steps;
-use crate::{Engine, EngineError, Hints, Language, Listening, Samples};
+use crate::{DoesntRunHere, Engine, EngineError, Hints, Language, Listening, Samples};
 
 /// 15 s, as Core ML's offline encoder was exported, which the ONNX encoder keeps to, so both cut a recording alike.
 pub(crate) const LONGEST: Samples = Samples::from_secs(15);
@@ -31,22 +31,33 @@ pub const MODEL: ModelFiles =
 pub const OLDEST_MACOS: u8 = 15;
 
 #[cfg(target_os = "macos")]
-pub fn runs_here() -> bool {
-    use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo};
-    let oldest = NSOperatingSystemVersion { majorVersion: OLDEST_MACOS.into(), minorVersion: 0, patchVersion: 0 };
-    NSProcessInfo::processInfo().isOperatingSystemAtLeastVersion(oldest)
+pub fn runs_here() -> Result<(), DoesntRunHere> {
+    if models::macos_is_at_least(OLDEST_MACOS) { Ok(()) } else { Err(DoesntRunHere::OlderMacos) }
 }
 
 /// One where iOS lets the app use the memory it needs. Every iOS the app runs on, 18 or later, loads a function of a
 /// model by name.
 #[cfg(target_os = "ios")]
-pub fn runs_here() -> bool {
-    crate::memory::has_room_for_the_model()
+pub fn runs_here() -> Result<(), DoesntRunHere> {
+    if crate::memory::has_room_for_the_model() { Ok(()) } else { Err(DoesntRunHere::TooLittleMemory) }
 }
 
+/// One where ONNX Runtime, beside the executable, loads. The first call loads it, for every session after, which takes
+/// long enough that a thread that draws shouldn't wait for it.
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-pub fn runs_here() -> bool {
-    false
+pub fn runs_here() -> Result<(), DoesntRunHere> {
+    let runtime = crate::Runtime::beside_the_executable().map_err(|e| DoesntRunHere::NoRuntime(e.0))?;
+    runs_with(&runtime)
+}
+
+/// Tells a library that isn't there from one that won't load, since only the second can need something else installed.
+#[cfg(any(not(any(target_os = "macos", target_os = "ios")), all(test, feature = "testing")))]
+fn runs_with(runtime: &crate::Runtime) -> Result<(), DoesntRunHere> {
+    let library = runtime.library();
+    if !library.is_file() {
+        return Err(DoesntRunHere::NoRuntime(format!("{} isn't there", library.display())));
+    }
+    runtime.environment().map(|_| ()).map_err(|e| DoesntRunHere::RuntimeDidntLoad(e.0))
 }
 
 /// NVIDIA's nemotron-labs-unified-asr-0.6b. Live text comes from the encoder hearing a live window at a time, 0.4 s or
@@ -300,5 +311,18 @@ mod tests {
         let whole_then_live: Vec<(usize, usize)> =
             [101].into_iter().chain(windows).map(|frames| (frames, frames.div_ceil(8))).collect();
         assert_eq!(*masked.lock(), whole_then_live);
+    }
+
+    /// Without loading anything, which a process does once.
+    #[cfg(any(not(any(target_os = "macos", target_os = "ios")), feature = "testing"))]
+    #[test]
+    fn a_runtime_that_isnt_there_is_said_to_be_missing_rather_than_not_loading() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = crate::Runtime::in_dir(dir.path().to_path_buf());
+
+        let found = super::runs_with(&runtime);
+
+        let missing = format!("{} isn't there", runtime.library().display());
+        assert_eq!(found, Err(crate::DoesntRunHere::NoRuntime(missing)));
     }
 }

@@ -82,10 +82,10 @@ Stopping the agent is for a chat, so it does nothing unless the chat shows, such
 | `Page Up`, `Page Down` | Scroll the chat a screen, leaving what's typed as it is |
 | `Option-Up`, `Option-Down` | Step the chat back to the prompt before, and on to the one after, leaving what's typed as it is |
 | `Enter`, Escape | While changing a queued prompt, keep the change, or leave it as it was |
-| Space, held | On a Mac, once dictation is ready, dictate while it's held, after a moment |
-| `Option-Space`, held | The same, at once |
-| Escape, `Option-Escape` | While dictating, stop, and put the composer back as it was |
-| `Cmd-Shift-Space` | Turn [conversation mode](../guides/talk-with-the-agent.md) on, where dictation is. Then Space, held, talks, and letting go sends |
+| Space, held | Once dictation is ready, dictate while it's held, after a moment |
+| `Option-Space`, held | The same, at once. `Alt-Space` on Windows and Linux |
+| Escape, `Option-Escape` | While dictating, stop, and put the composer back as it was. `Alt-Escape` on Windows and Linux |
+| `Cmd-Shift-Space` | On a Mac, turn [conversation mode](../guides/talk-with-the-agent.md) on, where dictation is. Then Space, held, talks, and letting go sends |
 
 ## A question from the agent
 

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use client_core::fake_hub::World;
 use dictation::empty_model::{self, HALF, MODEL};
 use dictation::fake::FakeEngine;
-use dictation::{Readiness, Setup};
+use dictation::{DoesntRunHere, Readiness, RunsHere, Setup};
 use gpui_kit::{BackGesturePhase, TestAppContext};
 use models::ModelFile;
 
@@ -20,13 +20,13 @@ fn settings_with<'a>(
     here: &[ModelFile],
     network: &mobile::Told,
 ) -> (FakeHub, Phone<'a>, tempfile::TempDir) {
-    on_a_phone_that(cx, here, || true, network)
+    on_a_phone_that(cx, here, Ok(()), network)
 }
 
 fn on_a_phone_that<'a>(
     cx: &'a mut TestAppContext,
     here: &[ModelFile],
-    runs_here: fn() -> bool,
+    runs_here: Result<(), DoesntRunHere>,
     network: &mobile::Told,
 ) -> (FakeHub, Phone<'a>, tempfile::TempDir) {
     let (hub, mut phone) = Phone::on_a_fake_hub(cx, World::default());
@@ -35,7 +35,7 @@ fn on_a_phone_that<'a>(
     let models = dir.path().join("models");
     empty_model::put(&models, here).unwrap();
     let load: dictation::Load = Arc::new(|_| Ok(Box::new(FakeEngine::new(&[])) as Box<dyn dictation::Engine>));
-    let setup = Setup { files: MODEL, dir: models, from: String::new(), load, runs_here };
+    let setup = Setup { files: MODEL, dir: models, from: String::new(), load, runs_here: RunsHere::Known(runs_here) };
     let network = Arc::new(network.clone());
     phone.cx.update(|cx| mobile::use_model(setup, network, cx));
     phone.tap(id("settings"));
@@ -122,10 +122,10 @@ fn moving_to_mobile_data_once_its_on_lets_go_and_waits_for_wifi_again(cx: &mut T
 fn a_phone_that_cant_run_the_model_never_asks_to_download_it(cx: &mut TestAppContext) {
     let network = mobile::Told::on_wifi();
     network.set_on_mobile_data(true);
-    let (_hub, mut phone, _dir) = on_a_phone_that(cx, &[], || false, &network);
+    let (_hub, mut phone, _dir) = on_a_phone_that(cx, &[], Err(DoesntRunHere::TooLittleMemory), &network);
 
     choose(&mut phone, "On");
-    phone.wait("it to say it can't run here", |phone| matches!(readiness(phone), Readiness::DoesntRunHere));
+    phone.wait("it to say it can't run here", |phone| matches!(readiness(phone), Readiness::DoesntRunHere(_)));
     assert!(!phone.has("action-sheet"));
     assert!(!waiting(&phone));
 }

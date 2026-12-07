@@ -1,6 +1,6 @@
 mod catching_up;
 mod chat;
-// Only a Mac hears, of the machines the tests run on, so only there can a recording start.
+// Only on a Mac, where they were written. Windows and Linux hear too, but these haven't been run there.
 #[cfg(target_os = "macos")]
 mod dictating;
 mod dictation;

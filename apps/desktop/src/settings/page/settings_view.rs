@@ -239,7 +239,7 @@ pub(super) struct Section {
 
 pub(super) fn sections(hub: &OfHub) -> Vec<Section> {
     let mut pages = vec![general::page(hub)];
-    pages.extend(voice::page());
+    pages.push(voice::page());
     pages.push(notifications::page());
     pages.extend(permissions::page());
     pages.extend([agents::page(hub), git::page(hub), providers::page(hub), tool_servers::page(hub)]);

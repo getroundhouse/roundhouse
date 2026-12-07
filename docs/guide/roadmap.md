@@ -29,7 +29,6 @@ These are part of the design, and the app is built to take them. None is built.
 - **A workspace from another branch or a pull request,** and linking one to an issue.
 - **A page of what each update changes.**
 - **A sound on Windows and Linux,** when an agent needs you.
-- **Dictating a prompt on Windows and Linux.**
 - **Alt opening the menus on Windows and Linux,** as `F10` does.
 - **Selecting all of what an opened call shows,** such as a file's lines, a diff, and output over 16 KB.
 

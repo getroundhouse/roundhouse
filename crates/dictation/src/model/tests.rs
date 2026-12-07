@@ -8,10 +8,11 @@ use fetching::serving::{Reply, serve};
 use logging::testing::Logs;
 use models::{ModelFile, ModelFiles};
 
+use super::finding::THREAD;
 use super::loading::timed;
-use super::{Failure, Load, Model, Readiness, Setup};
+use super::{Failure, Load, Model, Readiness, RunsHere, Setup};
 use crate::fake::FakeEngine;
-use crate::{AudioIn, Engine, EngineError, Hints, Language};
+use crate::{AudioIn, DoesntRunHere, Engine, EngineError, Hints, Language};
 
 /// Long enough for a thread to load a stand-in engine, or a download from a server on this computer to fail.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -25,8 +26,22 @@ const WORDS_SHA256: [u8; 32] = [
 
 fn model(dir: &Path, files: &'static [ModelFile], from: &str, load: Load) -> Model {
     let files = ModelFiles { repository: "test", revision: "one", files };
-    let setup = Setup { files, dir: dir.to_path_buf(), from: from.to_string(), load, runs_here: || true };
-    Model::new(setup)
+    let runs_here = RunsHere::Known(Ok(()));
+    Model::new(Setup { files, dir: dir.to_path_buf(), from: from.to_string(), load, runs_here })
+}
+
+/// A model with no files, which finds whether it runs here as `found` says once the gate it gives opens, as one that
+/// loads a library takes a while.
+fn finding(dir: &Path, load: Load, found: Result<(), DoesntRunHere>) -> (Model, flume::Sender<()>) {
+    let (open, gate) = flume::bounded::<()>(1);
+    let find = Arc::new(move || {
+        assert_eq!(std::thread::current().name(), Some(THREAD), "it's found off the thread that made the model");
+        let _ = gate.recv_timeout(LIMIT);
+        found.clone()
+    });
+    let files = ModelFiles { repository: "test", revision: "one", files: &[] };
+    let runs_here = RunsHere::FoundOnAThread(find);
+    (Model::new(Setup { files, dir: dir.to_path_buf(), from: String::new(), load, runs_here }), open)
 }
 
 fn fake() -> Load {
@@ -185,11 +200,44 @@ fn files_that_cant_be_downloaded_say_why_and_a_device_that_cant_run_it_says_so()
     let Readiness::Failed(failure) = model.readiness() else { unreachable!() };
     assert!(matches!(*failure, Failure::Download(_)), "{failure:?}");
     let files = ModelFiles { repository: "test", revision: "one", files: FILES };
-    let setup =
-        Setup { files, dir: dir.path().to_path_buf(), from: server.base.clone(), load: fake(), runs_here: || false };
+    let runs_here = RunsHere::Known(Err(DoesntRunHere::NoRuntime("it's missing".to_string())));
+    let setup = Setup { files, dir: dir.path().to_path_buf(), from: server.base.clone(), load: fake(), runs_here };
     let elsewhere = Model::new(setup);
     elsewhere.turn_on();
-    assert!(matches!(elsewhere.readiness(), Readiness::DoesntRunHere));
+    assert!(matches!(elsewhere.readiness(), Readiness::DoesntRunHere(DoesntRunHere::NoRuntime(_))));
+}
+
+#[test]
+fn turned_on_before_its_found_whether_it_runs_here_it_loads_nothing_until_it_is_then_is_made_ready() {
+    let dir = tempfile::tempdir().unwrap();
+    let (load, loads) = counted(0);
+    let (model, open) = finding(dir.path(), load, Ok(()));
+
+    model.turn_on();
+
+    assert_eq!(model.runs_here(), None);
+    assert!(matches!(model.readiness(), Readiness::Off), "{:?}", model.readiness());
+    assert_eq!(loads.load(Ordering::SeqCst), 0, "nothing loaded");
+    open.send(()).unwrap();
+    until(&model, "it to be ready", |stands| matches!(stands, Readiness::Ready));
+    assert_eq!(model.runs_here(), Some(Ok(())));
+    assert!(model.changed().try_recv().is_ok(), "it said it changed");
+}
+
+#[test]
+fn found_not_to_run_here_it_says_so_once_its_on_but_stays_off_if_it_was_turned_off_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let why = DoesntRunHere::RuntimeDidntLoad("it's damaged".to_string());
+    let (model, open) = finding(dir.path(), fake(), Err(why.clone()));
+    model.turn_on();
+    model.turn_off();
+
+    open.send(()).unwrap();
+
+    waiting::thread::until(LIMIT, "it to be found", || model.runs_here().is_some());
+    assert!(matches!(model.readiness(), Readiness::Off), "{:?}", model.readiness());
+    model.turn_on();
+    assert!(matches!(model.readiness(), Readiness::DoesntRunHere(found) if found == why), "{:?}", model.readiness());
 }
 
 #[test]

@@ -9,7 +9,6 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod audio_in;
-mod dictates;
 mod dictation;
 #[cfg(any(test, feature = "testing"))]
 pub mod empty_model;
@@ -20,8 +19,9 @@ mod model;
 mod pauses;
 
 pub use audio_in::AudioIn;
-pub use dictates::DICTATES;
 pub use dictation::{Copied, Dictation, DictationError, Ending, Recording, Update};
 pub use level::Level;
-pub use model::{Failure, KEEP_FOR, Load, Model, NotDeleted, Readiness, Setup};
-pub use model_asr_nemotron::{Engine, EngineError, Heard, Hint, Hints, Language, Listening, SAMPLE_RATE, Samples};
+pub use model::{Failure, KEEP_FOR, Load, Model, NotDeleted, Readiness, RunsHere, Setup};
+pub use model_asr_nemotron::{
+    DoesntRunHere, Engine, EngineError, Heard, Hint, Hints, Language, Listening, SAMPLE_RATE, Samples,
+};

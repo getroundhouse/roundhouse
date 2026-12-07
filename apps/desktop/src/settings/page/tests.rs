@@ -122,18 +122,17 @@ fn names_on(page: PageId, cx: &mut TestAppContext) -> Vec<&'static str> {
     }
 }
 
-/// A platform dictation doesn't run on has no Voice page.
+/// Speech only where this platform speaks.
 #[gpui_kit::test]
 fn dictation_and_speech_are_on_voice_after_general(cx: &mut TestAppContext) {
     let pages: Vec<PageId> = real(cx).iter().flat_map(|section| &section.pages).map(|page| page.id).collect();
-    if !dictation::DICTATES {
-        assert!(!pages.contains(&PageId::Voice), "{pages:?}");
-        return;
-    }
     assert_eq!(pages[..2], [PageId::General, PageId::Voice]);
     let voice = names_on(PageId::Voice, cx);
     assert_eq!(voice.first(), Some(&"Dictation"));
-    assert_eq!(voice[voice.len() - 2..], ["Speech", "Speech speed"]);
+    let speech = voice.iter().filter(|name| name.starts_with("Speech"));
+    let expected: &[&str] = if conversation::SPEAKS { &["Speech", "Speech speed"] } else { &[] };
+    assert_eq!(speech.copied().collect::<Vec<_>>(), expected);
+    assert_eq!(voice.last() == Some(&"Speech speed"), conversation::SPEAKS, "speech comes last: {voice:?}");
     assert!(voice.contains(&"Dictation language"), "{voice:?}");
     let general = names_on(PageId::General, cx);
     assert!(general.iter().all(|name| !name.contains("Dictation") && !name.contains("Speech")), "{general:?}");

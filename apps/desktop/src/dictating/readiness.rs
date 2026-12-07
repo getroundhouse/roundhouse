@@ -7,9 +7,8 @@ use dictation::{AudioIn, Model, Readiness, Setup};
 use gpui_kit::{App, Global, Subscription};
 
 use super::keeping;
+use crate::names::HERE;
 use client_core::this_device::Choice;
-
-pub(super) const HERE: &str = "this Mac";
 
 struct FollowingTheChoice {
     _following: Subscription,
@@ -37,7 +36,7 @@ fn begin(model: Model, audio: AudioIn, cx: &mut App) {
 
 /// Turning it off ends any recording first.
 pub(super) fn follow_the_choice(cx: &mut App) {
-    let on = dictation::DICTATES && crate::settings::get(cx).dictation == Choice::On;
+    let on = crate::settings::get(cx).dictation == Choice::On;
     let model = dictating(cx).model.clone();
     if on {
         return model.turn_on();
@@ -52,8 +51,9 @@ pub(super) fn readiness(cx: &App) -> Readiness {
     dictating(cx).model.readiness()
 }
 
+/// Not until it's been found, which is while nothing that dictates shows.
 pub(crate) fn runs_here(cx: &App) -> bool {
-    dictation::DICTATES && dictating(cx).model.runs_here()
+    dictating(cx).model.runs_here() == Some(Ok(()))
 }
 
 pub(crate) fn ready(cx: &App) -> bool {
@@ -76,7 +76,7 @@ pub(crate) fn for_conversation(cx: &App) -> client_core::conversation::Readiness
         Readiness::Preparing => Says::Preparing,
         Readiness::Ready => Says::Ready,
         Readiness::Failed(failure) => Says::Failed(failure.why(HERE)),
-        Readiness::DoesntRunHere => Says::Failed(super::words::needs_newer_macos()),
+        Readiness::DoesntRunHere(why) => Says::Failed(why.to_string()),
     }
 }
 
@@ -90,7 +90,8 @@ pub fn use_model(
     cx: &mut App,
 ) {
     let load: dictation::Load = std::sync::Arc::new(move |dir| Ok(Box::new(load(dir)?) as Box<dyn dictation::Engine>));
-    let setup = Setup { files, dir: model_dir, from, load, runs_here: || true };
+    let runs_here = dictation::RunsHere::Known(Ok(()));
+    let setup = Setup { files, dir: model_dir, from, load, runs_here };
     begin(Model::new(setup), AudioIn::Fed, cx);
 }
 

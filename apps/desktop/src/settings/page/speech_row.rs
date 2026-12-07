@@ -1,5 +1,4 @@
-//! Settings' speech row, shown only where `dictation::DICTATES`, since conversation mode, which reads with it, needs
-//! dictation too.
+//! Settings' speech row, shown only where `conversation::SPEAKS`.
 
 use std::rc::Rc;
 

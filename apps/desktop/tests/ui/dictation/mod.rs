@@ -1,4 +1,4 @@
-//! Only a Mac hears.
+//! Only on a Mac, where they were written. Windows and Linux dictate too, but these haven't been run there.
 
 #![cfg(test)]
 #![cfg(target_os = "macos")]

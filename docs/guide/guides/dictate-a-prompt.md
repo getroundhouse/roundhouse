@@ -1,10 +1,10 @@
 # Dictate a prompt
 
-Say a chat prompt, a new workspace’s first prompt, an answer to an agent’s question, a note on your answer to a proposal or a comment on a diff. A model on your Mac hears what you say, so it never leaves it, and the text waits for you to send. The sound isn't kept, unless you turn on **Keep recordings** in [Settings](../reference/settings.md).
+Say a chat prompt, a new workspace’s first prompt, an answer to an agent’s question, a note on your answer to a proposal or a comment on a diff. A model on your computer hears what you say, so it never leaves it, and the text waits for you to send. The sound isn't kept, unless you turn on **Keep recordings** in [Settings](../reference/settings.md).
 
 ## Turn it on
 
-Dictation is on a Mac with macOS 15 or later, and needs a model of 0.6 GB, downloaded once, so it asks first. On an older Mac, the composer has no microphone. Until you choose, the composer has a microphone beside Send, and the new-workspace dialog has one beside Create, and clicking it offers to turn dictation on. **Turn on** downloads the model, and **Hide the microphone** turns dictation off. You can choose either in Settings too, under Voice, where Dictation is Ask first, On or Off.
+Dictation needs a model, downloaded once, of 0.6 GB on a Mac and 0.7 GB on Windows and Linux, so it asks first. A Mac needs macOS 15 or later. Where dictation can't run, such as on an older Mac, the composer has no microphone, and Settings says why under Dictation. Until you choose, the composer has a microphone beside Send, and the new-workspace dialog has one beside Create, and clicking it offers to turn dictation on. **Turn on** downloads the model, and **Hide the microphone** turns dictation off. You can choose either in Settings too, under Voice, where Dictation is Ask first, On or Off.
 
 ![The microphone offering to turn dictation on](../../spec/screens/dictation-offer.png)
 
@@ -19,8 +19,8 @@ Turning dictation off stops a download, and keeps what's downloaded for next tim
 | Key | What it does |
 |---|---|
 | Space, held | Dictates while it's held, and stops when you let go. A tap types a space, as always. Dictating starts at half a second, with what you've said from a moment after you pressed it, so you can start talking straight away |
-| `Option-Space`, held | Dictates while it's held, from the moment you press it |
-| Escape | Stops, and puts the text field back as it was when you started. `Option-Escape` while you still hold `Option-Space` |
+| `Option-Space`, held | Dictates while it's held, from the moment you press it. `Alt-Space` on Windows and Linux |
+| Escape | Stops, and puts the text field back as it was when you started. `Option-Escape` while you still hold `Option-Space`, and `Alt-Escape` on Windows and Linux |
 
 Focus the text field before using these shortcuts. You can also click the microphone beside Send in the composer or beside Create in the new-workspace dialog to start. While speaking, click the square Finish dictation button to keep your words without sending.
 
@@ -36,9 +36,9 @@ Dictation hears 25 European languages, and tells which you're speaking. If you s
 
 Nothing is sent until you press `Enter`, so you can fix what came out wrong first. Pressing `Enter` while you're still dictating stops it, and sends once the last of what you said has gone in, so none of it is lost.
 
-The first time, your Mac asks whether Roundhouse may use the microphone. Allow it, and press again. If you didn't, a message says where in System Settings to allow it.
+The first time, a Mac asks whether Roundhouse may use the microphone. Allow it, and press again. If you didn't, a message says where in System Settings to allow it. Windows doesn't ask: if the microphone is off for apps, a message says to turn on Microphone access and Let desktop apps access your microphone, in Settings › Privacy & security › Microphone.
 
-Once holding Space has dictated something the first time, your Mac asks whether Roundhouse may monitor input, which it lists under Input Monitoring in System Settings. With it, dictating goes on while you hold Space even if something else comes in front for a moment. Dictating works without it.
+On a Mac, once holding Space has dictated something the first time, it asks whether Roundhouse may monitor input, which it lists under Input Monitoring in System Settings. With it, dictating goes on while you hold Space even if something else comes in front for a moment. Dictating works without it.
 
 ## Dictate a new workspace, answer, note or comment
 
@@ -58,7 +58,7 @@ Focus a comment on a diff and use the same shortcuts. Finish dictation keeps the
 
 In a chat, the microphone is at the end of the row under the prompt. The phone has its own model, which hears you on it, so nothing you say leaves it, and only the composer has a microphone: answers, notes and comments use the keyboard's own dictation.
 
-Until you choose, tapping the microphone offers to turn dictation on, with **Turn on** and **Hide the microphone**, as on a Mac. You can choose in the phone's Settings too, from the gear in the workspaces list, where Dictation is Ask first, On or Off, with its language and **Delete the model**. On mobile data, turning it on asks whether to download the model now, or wait for Wi-Fi. The download stops while Roundhouse isn't open, and goes on from there when you're back, so keep it open until it's done. On an iPhone or iPad without enough memory for the model, there's no microphone.
+Until you choose, tapping the microphone offers to turn dictation on, with **Turn on** and **Hide the microphone**, as on a computer. You can choose in the phone's Settings too, from the gear in the workspaces list, where Dictation is Ask first, On or Off, with its language and **Delete the model**. On mobile data, turning it on asks whether to download the model now, or wait for Wi-Fi. The download stops while Roundhouse isn't open, and goes on from there when you're back, so keep it open until it's done. On an iPhone or iPad without enough memory for the model, there's no microphone.
 
 Tap the microphone and talk. What's heard shows under what you've typed, and Cancel and Finish dictation take the place of the row under the prompt. The arrow sends once the last of what you said has gone in. The first time, iOS asks whether Roundhouse may use the microphone. If you didn't allow it, a message says so, with **Open Settings**, where you can.
 
@@ -66,13 +66,13 @@ Tap the microphone and talk. What's heard shows under what you've typed, and Can
 
 ## Mute or pause what's playing
 
-Turn on **Mute sound while dictating**, under Dictation in Settings, and the Mac's sound is muted while you dictate, so music or a video doesn't drown you out. It's unmuted once you stop, before the last of what you said goes in. Held Space mutes only once it starts dictating, at half a second, so a press you let go of sooner doesn't cut what's playing. Sound you'd muted already stays muted. Outputs whose volume the Mac can't set, such as many displays' speakers and some USB speakers and amps, play on. If Roundhouse crashes while you dictate, the sound stays muted, so unmute it with your keyboard's mute key.
+On a Mac, turn on **Mute sound while dictating**, under Dictation in Settings, and its sound is muted while you dictate, so music or a video doesn't drown you out. It's unmuted once you stop, before the last of what you said goes in. Held Space mutes only once it starts dictating, at half a second, so a press you let go of sooner doesn't cut what's playing. Sound you'd muted already stays muted. Outputs whose volume the Mac can't set, such as many displays' speakers and some USB speakers and amps, play on. If Roundhouse crashes while you dictate, the sound stays muted, so unmute it with your keyboard's mute key.
 
-Turn on **Pause media while dictating**, beside it, and the music or video playing is paused while you dictate, whatever speakers it plays from, and played again once you stop. It pauses only what the Mac shows as Now Playing, the app your keyboard's play key controls. If you've played it again yourself, or something else has started playing in its place, it's left as it is. It uses a part of macOS that Apple doesn't publish, so a macOS update could stop it working, and then nothing is paused.
+On a Mac or Windows, turn on **Pause media while dictating**, beside it, and the music or video playing is paused while you dictate, whatever speakers it plays from, and played again once you stop. It pauses only the app your keyboard's play key controls, which a Mac shows as Now Playing, and Windows in its media controls. If you've played it again yourself, or something else has started playing in its place, it's left as it is. On a Mac it uses a part of macOS that Apple doesn't publish, so a macOS update could stop it working, and then nothing is paused.
 
 ## Dictate in other apps
 
-Turn on **Dictate in other apps**, under Voice in [Settings](../reference/settings.md), and you can dictate into any app's text field, such as Slack's, a browser's or Notes'. Click into the field, hold the right Command key, say what to write, and let go. What you said goes in where you're typing, all at once, when you let go. The same model hears it, so it never leaves your Mac, and Mute sound and Pause media work as they do in Roundhouse. It works while Roundhouse is running, whether or not its window is open. In Roundhouse's own fields, Space and `Option-Space` dictate as before, and the right Command key does nothing more.
+On a Mac, turn on **Dictate in other apps**, under Voice in [Settings](../reference/settings.md), and you can dictate into any app's text field, such as Slack's, a browser's or Notes'. Click into the field, hold the right Command key, say what to write, and let go. What you said goes in where you're typing, all at once, when you let go. The same model hears it, so it never leaves your Mac, and Mute sound and Pause media work as they do in Roundhouse. It works while Roundhouse is running, whether or not its window is open. In Roundhouse's own fields, Space and `Option-Space` dictate as before, and the right Command key does nothing more.
 
 | Key | What it does |
 |---|---|

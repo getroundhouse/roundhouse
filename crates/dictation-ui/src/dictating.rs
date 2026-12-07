@@ -10,12 +10,21 @@ pub const NOTHING_HEARD: &str = "No speech was heard.";
 
 pub fn allow_the_microphone() -> &'static str {
     match look::Reach::now() {
-        look::Reach::Desk => {
-            "Allow Roundhouse to use the microphone in System Settings › Privacy & Security › Microphone, then try again."
-        }
+        look::Reach::Desk => ALLOW_ON_A_COMPUTER,
         look::Reach::Handheld => "Allow Roundhouse to use the microphone in Settings, then try again.",
     }
 }
+
+/// Where this computer's system lets an app use the microphone. Linux has no such setting, and refuses only a person
+/// who may not use the sound device.
+const ALLOW_ON_A_COMPUTER: &str = if cfg!(target_os = "macos") {
+    "Allow Roundhouse to use the microphone in System Settings › Privacy & Security › Microphone, then try again."
+} else if cfg!(windows) {
+    "Turn on Microphone access and Let desktop apps access your microphone, in Settings › Privacy & security › \
+     Microphone, then try again."
+} else {
+    "The system didn't let Roundhouse open the microphone. Let your user use the sound device, then try again."
+};
 
 /// Dropping it cancels the recording, which puts back what it quieted.
 pub(crate) struct Dictating {

@@ -29,11 +29,8 @@ impl Model {
     ) -> anyhow::Result<Self> {
         match engine {
             EngineKind::CoreMl => {
-                ensure!(
-                    model_asr_nemotron::runs_here(),
-                    "dictation's model runs only on a Mac with macOS {} or later",
-                    model_asr_nemotron::OLDEST_MACOS
-                );
+                ensure!(cfg!(target_os = "macos"), "Core ML's export runs only on a Mac");
+                model_asr_nemotron::runs_here().context("dictation's model can't run on this Mac")?;
                 let files = match given {
                     Some(dir) => dir,
                     None => download(cache)?,

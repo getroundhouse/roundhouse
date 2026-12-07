@@ -42,9 +42,10 @@ fn use_voices(voices: Voices, cx: &mut App) {
     follow_the_choice(cx);
 }
 
+/// Off where this device doesn't speak, whatever the settings file says.
 fn follow_the_choice(cx: &mut App) {
     let settings = crate::settings::get(cx);
-    let on = settings.speech == Choice::On;
+    let on = conversation::speaks_here() && settings.speech == Choice::On;
     cx.update_global::<Speech, _>(|speech, _| {
         speech.voices.set_speed(settings.speech_speed);
         if speech.on != on {
@@ -132,14 +133,19 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     })
 }
 
-/// Conversation mode needs dictation too.
+/// Conversation mode needs dictation and speech, neither of them Off.
 pub(crate) fn offered(cx: &App) -> bool {
-    speech_offered(cx) && crate::settings::get(cx).dictation != Choice::Off
+    speech_offered(cx) && crate::settings::get(cx).dictation != Choice::Off && crate::dictating::runs_here(cx)
 }
 
-/// Speech is shown where dictation can run, and nothing reads aloud with it Off.
+/// Whether conversation mode can be on this device, whatever's chosen: where it speaks and dictation runs.
+pub(crate) fn converses_here(cx: &App) -> bool {
+    conversation::speaks_here() && crate::dictating::runs_here(cx)
+}
+
+/// Speech is shown where this device speaks, and nothing reads aloud with it Off.
 pub(crate) fn speech_offered(cx: &App) -> bool {
-    crate::dictating::runs_here(cx) && crate::settings::get(cx).speech != Choice::Off
+    conversation::speaks_here() && crate::settings::get(cx).speech != Choice::Off
 }
 
 pub(crate) fn observe_needs<V: 'static>(
@@ -174,4 +180,33 @@ pub fn set_speech_on(on: bool, cx: &mut App) {
 #[cfg(any(test, feature = "testing"))]
 pub fn is_ready(cx: &App) -> bool {
     needs(cx).ready()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use dictation::{AudioIn, DoesntRunHere, EngineError, Model, RunsHere, Setup};
+    use gpui_kit::TestAppContext;
+
+    /// With Dictation and Speech as they start, Ask first.
+    #[gpui_kit::test]
+    fn the_speaker_needs_only_speech_but_conversation_mode_needs_dictation_to_run_too(cx: &mut TestAppContext) {
+        for (runs_here, dictates) in [(Ok(()), true), (Err(DoesntRunHere::OlderMacos), false)] {
+            let dir = std::env::temp_dir().join("desktop-conversing-unused");
+            let load: dictation::Load = Arc::new(|_| Err(EngineError("nothing loads".to_string())));
+            let runs_here = RunsHere::Known(runs_here);
+            let model =
+                Model::new(Setup { files: model_asr_nemotron::MODEL, dir, from: String::new(), load, runs_here });
+
+            cx.update(|cx| client_ui::dictation_model::hold(model, AudioIn::Fed, crate::names::HERE, cx));
+
+            cx.update(|cx| {
+                let speaks = conversation::speaks_here();
+                assert_eq!(super::speech_offered(cx), speaks, "dictates: {dictates}");
+                assert_eq!(super::converses_here(cx), speaks && dictates, "dictates: {dictates}");
+                assert_eq!(super::offered(cx), speaks && dictates, "dictates: {dictates}");
+            });
+        }
+    }
 }
