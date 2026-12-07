@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 # A throwaway key, and a feed it signed, which the app's tests check too, so the two sides can't disagree on the form.
 FIXTURE = HERE.parent.parent / "crates" / "update-feed" / "fixture"
 THROWAWAY_KEY = FIXTURE / "throwaway-key.pem"
+THROWAWAY_PUBLIC = (FIXTURE / "throwaway-key.pub").read_text().strip()
 SPEAKS = {"oldest": 3, "newest": 4}
 
 
@@ -172,7 +173,8 @@ class Bucket(unittest.TestCase):
         self.bucket = self.dir / "bucket"
         self.bucket.mkdir()
         self.store = DirStore(str(self.bucket))
-        self.private, self.key = THROWAWAY_KEY, feed_signature("public", str(THROWAWAY_KEY))
+        # Signature.test_openssl_signs_the_fixture_as_the_app_expects verifies THROWAWAY_PUBLIC against THROWAWAY_KEY.
+        self.private, self.key = THROWAWAY_KEY, THROWAWAY_PUBLIC
         self.runs = 0
 
     def work(self) -> Path:
