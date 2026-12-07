@@ -7,6 +7,7 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod audio_in;
+mod dictates;
 mod dictation;
 #[cfg(any(test, feature = "testing"))]
 pub mod empty_model;
@@ -22,6 +23,7 @@ mod pauses;
 mod samples;
 
 pub use audio_in::AudioIn;
+pub use dictates::DICTATES;
 pub use dictation::{Copied, Dictation, DictationError, Ending, Recording, Update};
 pub use engine::{Engine, EngineError, Heard, Listening};
 pub use hints::{Hint, Hints};

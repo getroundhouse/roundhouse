@@ -122,11 +122,11 @@ fn names_on(page: PageId, cx: &mut TestAppContext) -> Vec<&'static str> {
     }
 }
 
-/// A device that can't hear has no Voice page.
+/// A platform dictation doesn't run on has no Voice page.
 #[gpui_kit::test]
 fn dictation_and_speech_are_on_voice_after_general(cx: &mut TestAppContext) {
     let pages: Vec<PageId> = real(cx).iter().flat_map(|section| &section.pages).map(|page| page.id).collect();
-    if !sound::HEARS {
+    if !dictation::DICTATES {
         assert!(!pages.contains(&PageId::Voice), "{pages:?}");
         return;
     }

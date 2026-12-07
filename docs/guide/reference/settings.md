@@ -22,7 +22,7 @@ Work is a turn, something an agent left running in the background, or a workspac
 
 ## Voice
 
-Only on a Mac, since Windows and Linux can't hear the microphone yet.
+Only on a Mac, since dictation's model doesn't run on Windows and Linux yet.
 
 | Setting | What it does | Starts |
 |---|---|---|

@@ -246,7 +246,7 @@ impl WorkspacePane {
         (if getting_ready { Lucide::Download } else { Lucide::AudioLines }, says, vec![type_])
     }
 
-    /// `None` where this device can't hear, so the mode can't come here.
+    /// `None` where dictation doesn't run, so the mode can't come here.
     fn take_over(&self, label: &'static str, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !crate::dictating::runs_here(cx) {
             return None;

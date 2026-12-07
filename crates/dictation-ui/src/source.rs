@@ -46,7 +46,7 @@ pub fn install(source: Source, cx: &mut App) {
 }
 
 pub(crate) fn ready(cx: &App) -> bool {
-    sound::HEARS && cx.try_global::<Source>().is_some_and(|source| (source.ready)(cx))
+    dictation::DICTATES && cx.try_global::<Source>().is_some_and(|source| (source.ready)(cx))
 }
 
 pub(crate) fn uses_microphone(cx: &App) -> bool {

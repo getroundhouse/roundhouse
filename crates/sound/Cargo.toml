@@ -21,6 +21,9 @@ objc2-av-foundation.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-audio.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Security_Authorization_AppCapabilityAccess"] }
+
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2-avf-audio = { workspace = true, features = ["AVAudioSession", "AVAudioSessionTypes"] }
 objc2-foundation = { workspace = true, features = ["NSDictionary", "NSNotification", "NSValue"] }

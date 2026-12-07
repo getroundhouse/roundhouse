@@ -1,12 +1,12 @@
-//! Settings' Voice page, shown only where `sound::HEARS`, so a device that can't hear has no Voice page rather than an
-//! empty one.
+//! Settings' Voice page, shown only where `dictation::DICTATES`, so a platform dictation doesn't run on has no Voice page
+//! rather than an empty one.
 
 use gpui_kit::assets::IconName as Lucide;
 
 use super::{Body, Page, PageId};
 
 pub(super) fn page() -> Option<Page> {
-    if !sound::HEARS {
+    if !dictation::DICTATES {
         return None;
     }
     let mut settings = vec![super::dictation_row::setting(), super::dictation_row::language()];

@@ -1,9 +1,9 @@
+#[cfg(not(target_os = "ios"))]
+mod elsewhere;
 #[cfg(target_os = "ios")]
 mod ios;
-#[cfg(target_os = "macos")]
-mod mac;
 
+#[cfg(not(target_os = "ios"))]
+pub(super) use elsewhere::Session;
 #[cfg(target_os = "ios")]
 pub(super) use ios::Session;
-#[cfg(target_os = "macos")]
-pub(super) use mac::Session;
