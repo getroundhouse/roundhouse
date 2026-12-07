@@ -404,6 +404,31 @@
       ],
       enabled: false,
     },
+    {
+      description: [
+        "tools/nemotron-export makes the dictation model's files from NVIDIA's checkpoint with NeMo, torch and ONNX",
+        'Runtime, so a new version of any of them can change what it makes. Its updates wait for approval, in one PR.',
+      ],
+      matchFileNames: [
+        'tools/nemotron-export/**',
+      ],
+      groupName: 'the dictation model export',
+      groupSlug: 'nemotron-export',
+      dependencyDashboardApproval: true,
+      prBodyNotes: [
+        '> [!WARNING]\n> Merging this changes no model the app downloads. Run `nemotron-export export` and `check` on this branch, as `tools/nemotron-export/README.md` says, and compare the check with the last one before merging. A new checkpoint revision needs its `SHA256` in `checkpoint.py` too.',
+      ],
+    },
+    {
+      description: 'Its uv.lock moves only with the updates above, not with the lockfile refresh for Cargo.lock.',
+      matchFileNames: [
+        'tools/nemotron-export/**',
+      ],
+      matchUpdateTypes: [
+        'lockFileMaintenance',
+      ],
+      enabled: false,
+    },
   ],
   customManagers: [
     {
@@ -458,6 +483,7 @@
       ],
       managerFilePatterns: [
         '**/*.sh',
+        '**/*.py',
       ],
       matchStrings: [
         '# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+) branch=(?<currentValue>\\S+)\\s*\\n\\s*[\\w.-]+\\s*=\\s*["\']?(?<currentDigest>[0-9a-f]{7,40})',
