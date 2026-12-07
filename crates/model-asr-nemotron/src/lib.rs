@@ -24,6 +24,7 @@ mod memory;
 mod npy;
 #[cfg(any(not(any(target_os = "macos", target_os = "ios")), feature = "testing"))]
 mod onnx;
+mod pace;
 mod parts;
 mod prompt;
 #[cfg(any(test, feature = "testing"))]
