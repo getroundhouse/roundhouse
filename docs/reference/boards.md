@@ -72,7 +72,7 @@ A box takes `.gap`, `.pad`, `.pad_x`, `.pad_y`, `.align`, `.justify`, `.fill`, `
 - **A part goes only where it's held,** and takes only its methods. Each ID is on one element, and a note's ID is some element's.
 - **A question has two to four options, each with a cost, and one recommendation.**
 - **A screen is one the gallery has.** A component's state that's gone doesn't compile.
-- **The file is formatted as `rustfmt --edition 2024` formats it.** Where a board's sentences run past 120 columns, that takes minutes.
+- **The file is formatted as `rustfmt --config-path design/boards/format.toml FILE` formats it,** run from the repository's root. A sentence stays on one line however long it is, and a call, a chain and an array still break at 120 columns. Plain `rustfmt` takes minutes on a board, since it never breaks a string and the repo's settings hold a line to 120 columns.
 
 A board's file isn't held to the 400 lines other Rust files are.
 
