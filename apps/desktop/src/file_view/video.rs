@@ -13,8 +13,8 @@ use transcript::{VideoPlayer, VideoSource};
 use video::About;
 
 use super::FileView;
-use super::viewer::Contents;
-use crate::file_image::{Placed, fitted_over};
+use super::contents::Contents;
+use image_view::{Placed, fitted_over};
 
 pub(crate) struct FileVideo {
     media_type: MediaType,

@@ -123,6 +123,18 @@ Stopping the agent is for a chat, so it does nothing unless the chat shows, such
 | `Enter` | Save a comment |
 | Space | Flip a changed image between Before and After |
 
+## An image
+
+While an image opened from All files shows.
+
+| Key | Action |
+|---|---|
+| `Cmd-=` | Zoom in a step |
+| `Cmd--` | Zoom out a step, as far as fitted |
+| `Cmd-0` | 100%, each of the image's pixels on one of the screen's |
+| `Cmd-9` | Fit the image to the tab |
+| `Cmd` and the wheel | Zoom about the pointer |
+
 ## The app
 
 | Key | Action |

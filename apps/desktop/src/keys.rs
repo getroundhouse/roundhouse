@@ -39,6 +39,20 @@ fn set_keys_only_a_mac_has(cx: &mut App) {
     }
 }
 
+/// The keys Windows and Linux have besides a Mac's: those a terminal there leaves to its program, and a search's.
+fn set_keys_off_a_mac(outside_a_terminal: &str, cx: &mut App) {
+    let in_a_terminal = Some(terminal_view::KEY_CONTEXT);
+    cx.bind_keys([
+        key("ctrl-shift-w", CloseChat, in_a_terminal, cx),
+        key("ctrl-shift-n", NewWorkspace, in_a_terminal, cx),
+        key("ctrl-shift-q", Quit, in_a_terminal, cx),
+        // As Windows and Linux apps have them, besides the keys a Mac has. Bound first, since the kit shows the
+        // key bound to an action last, which is then the one a Mac has too.
+        key("f3", FindNext, Some(outside_a_terminal), cx),
+        key("shift-f3", FindPrevious, Some(outside_a_terminal), cx),
+    ]);
+}
+
 /// Binds the app's keys, after the kit's.
 pub(crate) fn set(cx: &mut App) {
     set_keys_only_a_mac_has(cx);
@@ -49,16 +63,7 @@ pub(crate) fn set(cx: &mut App) {
         cx.bind_keys([key("f10", ToggleMenus, outside_a_terminal.as_deref(), cx)]);
     }
     if let Some(outside_a_terminal) = outside_a_terminal.as_deref() {
-        let in_a_terminal = Some(terminal_view::KEY_CONTEXT);
-        cx.bind_keys([
-            key("ctrl-shift-w", CloseChat, in_a_terminal, cx),
-            key("ctrl-shift-n", NewWorkspace, in_a_terminal, cx),
-            key("ctrl-shift-q", Quit, in_a_terminal, cx),
-            // As Windows and Linux apps have them, besides the keys a Mac has. Bound first, since the kit shows the
-            // key bound to an action last, which is then the one a Mac has too.
-            key("f3", FindNext, Some(outside_a_terminal), cx),
-            key("shift-f3", FindPrevious, Some(outside_a_terminal), cx),
-        ]);
+        set_keys_off_a_mac(outside_a_terminal, cx);
     }
     let outside_a_terminal = outside_a_terminal.as_deref();
     let in_settings = Some(settings::KEY_CONTEXT);
@@ -118,6 +123,7 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-shift-g", FindPrevious, None, cx),
     ];
     cx.bind_keys(bindings);
+    image_view::bind_keys(cx);
     for bind in
         [bind_selecting, bind_scrolling, look::bind_hover_card_keys, dictation_ui::bind_keys, terminal_view::bind_keys]
     {

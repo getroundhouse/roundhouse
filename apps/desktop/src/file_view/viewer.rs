@@ -1,11 +1,9 @@
-use super::editing::Editing;
+use super::contents::Contents;
 use super::following::Following;
 use super::preview::{FilePreview, is_markdown};
-use super::reading;
-use super::video::FileVideo;
 use crate::SaveFile;
 use crate::file_header::file_header;
-use crate::file_image::{FileImage, Placed, fitted};
+use crate::file_image::FileImage;
 use crate::shared_choice::{Chosen, chosen, switch};
 use client_core::unsaved_edit::State;
 use client_core::{Hub, Round};
@@ -17,49 +15,11 @@ use gpui_kit::{
     InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription,
     TestSupportExt as _, Window, div,
 };
+use image_view::{ImageView, Placed, fitted};
 use protocol::model::{ChangeSummary, FileVersion, Observed, WorkspaceId};
-use reading::Unshown;
 use std::path::PathBuf;
 use tempfile::TempPath;
 use transcript::Document;
-
-pub(super) enum Contents {
-    Loading,
-    /// A file's lines, which the person types in, kept while the same file is read again.
-    Lines(Editing),
-    Image(FileImage),
-    /// An SVG, which shows as its picture or as its lines.
-    Drawing(FileImage, Editing),
-    Video(FileVideo),
-    Instead(Unshown),
-}
-
-impl Contents {
-    fn image(&self) -> Option<&FileImage> {
-        match self {
-            Contents::Image(image) | Contents::Drawing(image, _) => Some(image),
-            Contents::Loading | Contents::Lines(_) | Contents::Video(_) | Contents::Instead(_) => None,
-        }
-    }
-
-    pub(super) fn lines(&self) -> Option<&Entity<CodeView>> {
-        Some(&self.editing()?.lines)
-    }
-
-    pub(super) fn editing(&self) -> Option<&Editing> {
-        match self {
-            Contents::Lines(editing) | Contents::Drawing(_, editing) => Some(editing),
-            Contents::Loading | Contents::Image(_) | Contents::Video(_) | Contents::Instead(_) => None,
-        }
-    }
-
-    pub(super) fn editing_mut(&mut self) -> Option<&mut Editing> {
-        match self {
-            Contents::Lines(editing) | Contents::Drawing(_, editing) => Some(editing),
-            Contents::Loading | Contents::Image(_) | Contents::Video(_) | Contents::Instead(_) => None,
-        }
-    }
-}
 
 pub struct FileView {
     pub(super) hub: Hub,
@@ -67,6 +27,9 @@ pub struct FileView {
     pub(super) workspace_id: WorkspaceId,
     pub path: Option<SharedString>,
     pub(super) contents: Contents,
+    /// Where an image zooms and moves. It keeps the zoom as a file is read again, as where its lines are scrolled to
+    /// is kept.
+    pub(super) zoomed: Entity<ImageView>,
     pub(super) focus: FocusHandle,
     /// The window it's drawn in, which a file's lines are shown with once they've been read.
     pub(super) window: AnyWindowHandle,
@@ -84,6 +47,8 @@ pub struct FileView {
     pub(super) copy: Option<TempPath>,
     pub(super) _releasing: Subscription,
     _choosing: Subscription,
+    /// The bar says the zoom, so it's drawn again as that changes.
+    _zooming: Subscription,
 }
 
 /// The keyboard goes to a file's lines while they show, so they can be selected, copied and scrolled from it.
@@ -103,12 +68,15 @@ impl FileView {
                 image.release(cx);
             }
         });
+        let zoomed = cx.new(|_| ImageView::new());
         Self {
             round: hub.round(),
             hub,
             workspace_id,
             path: None,
             contents: Contents::Loading,
+            _zooming: cx.observe(&zoomed, |_, _, cx| cx.notify()),
+            zoomed,
             focus: cx.focus_handle(),
             window,
             reads: 0,
@@ -147,7 +115,7 @@ impl FileView {
 
     #[cfg(any(test, feature = "testing"))]
     pub fn failure(&self) -> Option<String> {
-        let Contents::Instead(Unshown::Failed(message)) = &self.contents else { return None };
+        let Contents::Instead(super::reading::Unshown::Failed(message)) = &self.contents else { return None };
         Some(message.clone())
     }
 
@@ -194,6 +162,11 @@ impl FileView {
         video.player()
     }
 
+    /// What the bar says of the zoom, as `50%`, while an image shows, once it's been drawn.
+    pub fn zoom_said(&self, cx: &App) -> Option<String> {
+        self.contents.zoomed().and_then(|_| self.zoomed.read(cx).zoom_said())
+    }
+
     /// What the picture shown says it is, while one is.
     #[cfg(any(test, feature = "testing"))]
     pub fn shown_image(&self, cx: &App) -> Option<String> {
@@ -218,6 +191,7 @@ impl FileView {
             // So what's being read of the file before is dropped when it comes, and isn't kept for nothing.
             self.reads += 1;
             self.set_contents(self.reads, Contents::Loading, None, None, cx);
+            self.zoomed.update(cx, ImageView::start_over);
             self.read(cx);
         }
         cx.notify();
@@ -254,6 +228,10 @@ impl FileView {
         }
         let was = std::mem::replace(&mut self.contents, contents);
         self.release_unless_shown(was.image(), cx);
+        if let Some(image) = self.contents.zoomed() {
+            let (picture, covers) = (image.picture(), (image.width, image.height));
+            self.zoomed.update(cx, |zoomed, cx| zoomed.show(picture, covers, cx));
+        }
         self.shown = shown;
         self.following.shows(version);
         cx.notify();
@@ -269,12 +247,19 @@ impl FileView {
         }
     }
 
-    pub(super) fn header(&self, cx: &App) -> Option<AnyElement> {
+    pub(super) fn header(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let path = self.path.as_ref()?;
         let about = |said: String| div().flex_none().text_color(look::colors(cx).text_muted).child(said);
         let typed = self.says_of_typing().map(|says| about(says.to_string()).id("file-saving").test_support());
         let end = match &self.contents {
-            Contents::Image(image) => Some(about(image.describe()).into_any_element()),
+            Contents::Image(image) => Some(
+                h_flex()
+                    .gap(look::Space::Large)
+                    .child(about(image.describe()))
+                    .children(self.zoom_said(cx).map(about))
+                    .child(ImageView::zoom_switch(&self.zoomed, cx))
+                    .into_any_element(),
+            ),
             Contents::Drawing(image, _) => Some(
                 h_flex()
                     .gap(look::Space::Large)
@@ -346,8 +331,8 @@ impl Render for FileView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match &self.contents {
             Contents::Loading => look::nothing_to_show("Loading…").into_any_element(),
-            Contents::Image(image) => picture(image),
-            Contents::Drawing(image, _) if previewed(cx) => picture(image),
+            Contents::Image(_) => div().flex_1().w_full().min_h_0().child(self.zoomed.clone()).into_any_element(),
+            Contents::Drawing(image, _) if previewed(cx) => drawing(image),
             Contents::Video(video) => video.drawn(cx),
             Contents::Instead(why) => look::nothing_to_show(why.said()).into_any_element(),
             Contents::Lines(_) if self.shows_rendered(cx) => self.document.clone().into_any_element(),
@@ -366,6 +351,7 @@ impl Render for FileView {
             .when(self.lines_shown(cx).is_some(), |view| {
                 view.on_action(cx.listener(|t, _: &SaveFile, _, cx| t.save(cx)))
             })
+            .when(self.contents.zoomed().is_some(), |root| ImageView::hearing_keys(&self.zoomed, root))
             .size_full()
             .children(self.header(cx))
             .child(body)
@@ -375,7 +361,7 @@ impl Render for FileView {
 /// Where a file's lines leave ⌘[ and ⌘] to Back and Forward.
 pub(crate) const KEY_CONTEXT: &str = "FileTab";
 
-fn picture(image: &FileImage) -> AnyElement {
+fn drawing(image: &FileImage) -> AnyElement {
     let (image, covers) = (image.clone(), (image.width, image.height));
     let room = fitted(covers, Placed::Middle, move |scale, cx| image.whole(scale, cx));
     div().flex_1().w_full().min_h_0().p(look::Space::XLarge).child(room.size_full()).into_any_element()

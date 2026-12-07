@@ -33,6 +33,7 @@ mod finding;
 mod gallery;
 mod home;
 mod home_order;
+mod image_zoom;
 mod images;
 mod kept_while_written;
 mod last_workspace;

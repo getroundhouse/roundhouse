@@ -64,6 +64,7 @@ mod small_things;
 mod steps;
 mod steps_screens;
 mod subagent_chats;
+mod tall_image;
 mod terminal_screens;
 mod tool_chats;
 mod tool_screens;

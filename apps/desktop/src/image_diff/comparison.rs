@@ -1,6 +1,5 @@
 use super::difference;
 use super::has_pictures;
-use crate::file_image;
 use crate::file_image::FileImage;
 use crate::file_view::{Read, Unshown, hash, is_drawing, what_it_gives};
 use crate::review::{Review, ReviewEvent};
@@ -179,12 +178,12 @@ impl ImageDiff {
 
     #[cfg(any(test, feature = "testing"))]
     pub fn pictures(&self) -> Vec<std::sync::Arc<gpui_kit::RenderImage>> {
-        let sides = [&self.before, &self.after].into_iter().filter_map(|side| match side {
-            Side::Image(image) => Some(image.picture()),
-            Side::Loading | Side::Absent | Side::Other(_) => None,
+        let sides = [&self.before, &self.after].into_iter().flat_map(|side| match side {
+            Side::Image(image) => image.pictures(),
+            Side::Loading | Side::Absent | Side::Other(_) => Vec::new(),
         });
         let changed = self.compared.as_ref().and_then(|compared| compared.difference.as_ref());
-        sides.chain(changed.map(|difference| difference.picture.clone())).collect()
+        sides.chain(changed.into_iter().flat_map(|difference| difference.picture.pictures())).collect()
     }
 
     pub(super) fn difference_shown(&self) -> Outcome<'_> {
@@ -221,7 +220,7 @@ impl ImageDiff {
     pub(super) fn forget_difference(&mut self, cx: &mut App) {
         self.comparing = None;
         if let Some(difference) = self.compared.take().and_then(|compared| compared.difference) {
-            file_image::release(difference.picture.clone(), cx);
+            difference.picture.release(cx);
         }
     }
 

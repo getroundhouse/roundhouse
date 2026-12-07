@@ -52,6 +52,6 @@ A changed image shows as Before and After, rather than as text. The bar above it
 
 ## Read the code around a change
 
-The sidebar's other tab, All files, lists every file in the worktree, ignored ones too. Click one to read it in the file tab, highlighted for its language, where `Cmd-F` finds in it. Type in it to change it, and it's saved to the worktree with `Cmd-S`, or as you leave it, as [Editing a file](../reference/the-diff.md#editing-a-file) says. An image opens as itself, a WebM video plays, and a Markdown file shows rendered and an SVG as its picture, each with a switch to its source.
+The sidebar's other tab, All files, lists every file in the worktree, ignored ones too. Click one to read it in the file tab, highlighted for its language, where `Cmd-F` finds in it. Type in it to change it, and it's saved to the worktree with `Cmd-S`, or as you leave it, as [Editing a file](../reference/the-diff.md#editing-a-file) says. An image opens as itself, and zooms and moves so a big one can be read, a WebM video plays, and a Markdown file shows rendered and an SVG as its picture, each with a switch to its source.
 
 [The diff](../reference/the-diff.md) has every rule.
