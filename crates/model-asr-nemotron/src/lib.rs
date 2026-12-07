@@ -24,6 +24,8 @@ mod live;
 mod mel;
 #[cfg(target_os = "ios")]
 mod memory;
+#[cfg(test)]
+mod npy;
 #[cfg(any(not(any(target_os = "macos", target_os = "ios")), feature = "testing"))]
 mod onnx;
 mod parts;

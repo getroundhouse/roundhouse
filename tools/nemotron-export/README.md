@@ -21,10 +21,12 @@ cd tools/nemotron-export
 uv run --group nemo python -m nemotron_export export   # Writes the export to out/ in the cache folder
 uv run --group nemo python -m nemotron_export check --fleurs 50
 uv run python -m nemotron_export bench --precision int8 --window 70-2-5 --device cpu --threads 4
+uv run --group nemo python -m nemotron_export sweep    # Writes the log-mel fixture to crates/model-asr-nemotron/src/sweep/
 ```
 
 - **`export`** downloads the checkpoint at the revision `nemotron_export/checkpoint.py` pins, checks its SHA-256, and writes every file. It takes about two minutes on an M4 Max.
 - **`check`** runs NeMo and the export on the same windows. It compares their encoder outputs frame by frame, offline and at 70/2/5 and 70/7/7, for each precision. It decodes both with `nemotron_export/reference.py`, which reads only the exported files, and checks that against NeMo's own greedy decoding. It writes `check/report.json` in the export. It reads clips from `clips/` in the cache folder: `samples/` holds 16 kHz WAVs named in `check.py`, and `fleurs/` FLEURS' English and French test splits, as Hugging Face's Parquet files.
+- **`sweep`** writes the fixture `mel.rs`'s tests compare its features with: half a second of a made-up tone sweep with noise, then padding, and NeMo's features for that window. It's the same bytes each time.
 - **`bench`** times one encoder call in a separate process, so the load time and peak memory it gives are the encoder's alone. It needs only ONNX Runtime, so `uv run` without `--group nemo` installs no NeMo, as on a machine that only times. It times the CPU, which is what Windows and Linux run the encoder on, as `docs/decisions/dictation-encoder-on-the-cpu.md` says.
 
 **NeMo is its 3.0.0 release,** the first that loads the unified checkpoint, pinned in `pyproject.toml`.

@@ -58,15 +58,12 @@ mod tests {
     use crate::parts::Input;
     use crate::windows::Window;
 
-    /// The export's masks for the 70/2/5 and 70/7/7 windows, as `NumPy` saved them: a header, then 32-bit integers.
+    /// The export's masks for the 70/2/5 and 70/7/7 windows, as 32-bit integers.
     const SEVENTY_TWO_FIVE: &[u8] = include_bytes!("masks/70-2-5.npy");
     const SEVENTY_SEVEN_SEVEN: &[u8] = include_bytes!("masks/70-7-7.npy");
 
     fn exported(npy: &[u8]) -> Vec<i32> {
-        assert!(npy.starts_with(b"\x93NUMPY\x01\x00"), "a version 1 file");
-        let header = usize::from(u16::from_le_bytes([npy[8], npy[9]]));
-        assert!(String::from_utf8_lossy(&npy[10..10 + header]).contains("'descr': '<i4'"));
-        npy[10 + header..].as_chunks::<4>().0.iter().map(|&bytes| i32::from_le_bytes(bytes)).collect()
+        crate::npy::values(npy, "<i4", i32::from_le_bytes)
     }
 
     fn mask(pass: Pass, steps: usize) -> Vec<i32> {
