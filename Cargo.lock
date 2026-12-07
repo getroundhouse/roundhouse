@@ -7230,6 +7230,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mac-tests"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cargo-platform",
+ "cargo_metadata",
+ "proc-macro2",
+ "syn 3.0.10",
+ "tempfile",
+]
+
+[[package]]
 name = "mac_address"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

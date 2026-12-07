@@ -55,6 +55,7 @@ members = [
     "tools/guide",
     "tools/kit-sync",
     "tools/update-steps",
+    "tools/mac-tests",
     "tools/dictation-eval",
     "tools/speech-eval",
     "tools/iphone",
@@ -116,6 +117,7 @@ default-members = [
     "tools/guide",
     "tools/kit-sync",
     "tools/update-steps",
+    "tools/mac-tests",
     "tools/dictation-eval",
     "tools/speech-eval",
     "tools/board-files",
@@ -203,6 +205,8 @@ anyhow = "1.0.105"
 async-trait = "0.1.92"
 base64 = "0.23.1"
 block2 = "0.6.2"
+cargo-platform = "0.3.3"
+cargo_metadata = "0.23.1"
 cc = { version = "1.12.0", features = ["parallel"] }
 clap = { version = "4.6.10", features = ["derive"] }
 claxon = "0.4.3"
