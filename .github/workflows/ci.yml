@@ -13,6 +13,7 @@ on:
       - rust-toolchain.toml
       - .github/workflows/ci.yml
       - .github/actions/zig/**
+      - .github/install-mac-tools.sh
 
 permissions:
   contents: read
@@ -23,7 +24,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # tools/ci/warm-mac-image.sh reads it from here.
   # renovate: datasource=crate depName=cargo-nextest
   NEXTEST_VERSION: 0.9.152
   # GPUI's packages, then ALSA for `cpal`, lld, which .cargo/config.toml links with on ARM64, and nasm for libvpx.
@@ -304,26 +304,37 @@ jobs:
       - run: cargo test --locked -p video -p libvpx-build
 
   # What only a Mac catches: compiling and linting the Mac's code, and the tests near code that compiles differently
-  # on a Mac, which tools/mac-tests picks. `test` runs the rest. A fresh VM on the self-hosted Mac, started from
-  # an image that tools/ci/warm-mac-image.sh built main in.
+  # on a Mac, which tools/mac-tests picks. `test` runs the rest. A fresh VM on the self-hosted Mac, started from the
+  # platform-only base image with a sticky disk holding the checkout, target/ and toolchains.
   macos:
     needs: changes
-    if: needs.changes.outputs.run == 'true' && github.event_name != 'push'
-    runs-on: homelab-macos
+    if: needs.changes.outputs.run == 'true'
+    runs-on:
+      - homelab-macos=${{ github.run_id }}
+      - cpu=12
+      - ram=16
+      - sticky=cargo:80gb:work
     timeout-minutes: 60
     steps:
-      # Over the image's checkout, so only the files this commit changed are new to cargo. The default would clean
-      # target/ away.
+      # Over the sticky disk's checkout, so only the files this commit changed are new to cargo. The default would
+      # clean target/ away.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
-      # The toolchain the image holds, and the environment it was built in, as tools/ci/warm-mac-image.sh says.
+      - uses: zlangbert/homelab-ci-action@bc70458517d48f942f26a35c6b300be1ea92fa0a # v1
+        with:
+          sticky_cache: |
+            rustup
+            zig
+            custom, path=~/.local/bin
+      # Puts ~/.local/bin and $CARGO_HOME/bin on PATH, turns incremental compilation back on (GitHub's CI=true turns
+      # it off), and installs any missing pinned toolchains onto the sticky disk.
       - run: |
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
           echo CARGO_INCREMENTAL=1 >> "$GITHUB_ENV"
+          .github/install-mac-tools.sh
       - run: git config --global user.name ci && git config --global user.email ci@example.com
-      # The same commands as tools/ci/warm-mac-image.sh builds with, so the image has built what they need.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The stand-ins the tests run, which the tests would otherwise build as the run starts, with the first tests
       # waiting on them, and `mac-tests`, which picks the tests below.
@@ -341,9 +352,10 @@ jobs:
           sudo chmod 1777 /private/tmp
           echo TMPDIR=/tmp/ >> "$GITHUB_ENV"
       # The gallery's images match the Mac that approved them, pixel for pixel, and a VM draws one line of text
-      # differently.
+      # differently. The previous run's report on the sticky disk goes first, so the next step reads only this run's.
       - if: ${{ !cancelled() }}
         run: >-
+          rm -f target/nextest/mac/junit.xml &&
           cargo nextest run --profile mac --workspace --locked
           -E "($(target/debug/mac-tests)) & not test(/^gallery::/)"
       - if: ${{ !cancelled() && hashFiles('target/nextest/mac/junit.xml') != '' }}

@@ -4,4 +4,6 @@ self-hosted-runner:
     - ubuntu-26.04-arm
     - windows-11-vs2026-arm
     - xcode-27
-    - homelab-macos
+    - cpu=*
+    - ram=*
+    - sticky=*
