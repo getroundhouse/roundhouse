@@ -22,7 +22,7 @@ const ACOUSTIC_BEAM: f32 = 10.0;
 /// streaming's agreed prefix.
 const BEAM_FLOOR: f32 = 8.0;
 
-/// The longest live streaming holds back an undecided word (~0.96 s) before committing the best settled beam.
+/// The longest live streaming holds back an undecided word (~0.96 s) before committing the beam [`best_live`] picks.
 pub(super) const MAX_LIVE_LAG: Steps = Steps(12);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,8 +105,7 @@ impl<'a> Decoder<'a> {
             beam.score += hints.finish(beam.hint);
             beam.hint = HintState::default();
         }
-        self.beams.sort_by(|a, b| b.score.total_cmp(&a.score));
-        let Some(best) = self.beams.first().cloned() else { return Vec::new() };
+        let Some(best) = best_live(&self.beams, hints).map(|best| self.beams[best].clone()) else { return Vec::new() };
         let rest = best.tokens.get(self.emitted..).map_or_else(Vec::new, <[Token]>::to_vec);
         self.emitted = best.tokens.len();
         self.beams = vec![best];
@@ -245,12 +244,7 @@ impl<'a> Decoder<'a> {
         }
         if let Some(earliest) = self.pending_from()
             && upto.0.saturating_sub(earliest.0) > MAX_LIVE_LAG.0
-            && let Some(best_idx) = self
-                .beams
-                .iter()
-                .enumerate()
-                .max_by(|(_, a), (_, b)| (a.score + hints.finish(a.hint)).total_cmp(&(b.score + hints.finish(b.hint))))
-                .map(|(i, _)| i)
+            && let Some(best_idx) = best_live(&self.beams, hints)
         {
             let cutoff = Steps(upto.0 - MAX_LIVE_LAG.0);
             let commit_len = self.beams[best_idx].tokens.partition_point(|t| t.at < cutoff).max(self.emitted);
@@ -265,6 +259,29 @@ impl<'a> Decoder<'a> {
         let out = self.beams[0].tokens[self.emitted..agreed].to_vec();
         self.emitted = agreed;
         out
+    }
+}
+
+/// Which beam live text goes on with where beams disagree: the best settled one, unless the one that has heard nothing
+/// outscores it per token, counting the start as one. In the middle of speech, the model hears little but silence from
+/// its first state. So a beam that missed the first word pays almost nothing for the rest, and its total can stay above
+/// that of a beam that heard every word, while its score per token doesn't.
+fn best_live(beams: &[Beam], hints: &HintGraph) -> Option<usize> {
+    let settled = |beam: &Beam| beam.score + hints.finish(beam.hint);
+    let best_where = |heard: bool| {
+        beams
+            .iter()
+            .enumerate()
+            .filter(|(_, beam)| beam.tokens.is_empty() != heard)
+            .max_by(|(_, a), (_, b)| settled(a).total_cmp(&settled(b)))
+    };
+    match (best_where(true), best_where(false)) {
+        (Some((heard, beam)), Some((silent, nothing))) => {
+            #[expect(clippy::cast_precision_loss, reason = "a beam holds far fewer tokens than an f32 counts exactly")]
+            let per_token = settled(beam) / (beam.tokens.len() + 1) as f32;
+            Some(if settled(nothing) > per_token { silent } else { heard })
+        }
+        (heard, silent) => heard.or(silent).map(|(best, _)| best),
     }
 }
 
