@@ -7,7 +7,7 @@ use protocol::model::{GithubToken, Session, Workspace};
 use protocol::testing::ENV_TEST_GITHUB_API;
 
 use super::gh::{LOGGED_IN_AS, LOGGED_IN_WITH, StandInGh};
-use super::{Stack, git, wait_until};
+use super::{Stack, git, wait_for_pull_request_looked_for, wait_until};
 
 pub(crate) struct StandInGithub {
     stand_in: GithubStandIn,
@@ -35,8 +35,7 @@ impl StandInGithub {
     pub(crate) fn pushed_workspace(&self, stack: &Stack, client: &Connection) -> (Workspace, Session) {
         let (workspace, session) = workspace_on_github(stack, client);
         self.push(&workspace);
-        let looked = || super::workspace(client, &workspace.id).pull_request_link.is_some();
-        wait_until("the read the push brings to be recorded", looked);
+        wait_for_pull_request_looked_for(client, &workspace.id);
         (workspace, session)
     }
 
