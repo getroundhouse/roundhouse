@@ -8,7 +8,8 @@ use gpui_kit::{
 use look::{Hand as _, Shaped as _, pixels};
 
 use super::{ImageDiff, Outcome, Shown};
-use crate::file_image::{FileImage, Placed, edged, fitted, on_checkerboard};
+use crate::file_image::FileImage;
+use image_view::{Placed, edged, fitted, on_checkerboard};
 
 /// How far the outline around a place that changed stands off it on the screen, so it doesn't hide the change.
 const STAND_OFF: f32 = 4.;

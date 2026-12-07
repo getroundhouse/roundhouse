@@ -90,6 +90,7 @@ crates/
   terminal-state/  The worker's copy of each terminal, on Ghostty's terminal core
   terminal-view/   A terminal, in GPUI
   code-view/       Lines of code, in GPUI: numbered, coloured, selected, copied and found in, alone or two side by side with what a host draws between them, for every place that shows them, and typed in where a host saves them
+  image-view/      An image of any size, fitted or zoomed and moved, in GPUI
   look/            The design system: colours, type, sizes, components and icons
   dictation/       Speech to text on the device
   dictation-ui/    Dictation in a text field, in GPUI

@@ -44,6 +44,7 @@ members = [
     "crates/headless",
     "crates/terminal-view",
     "crates/code-view",
+    "crates/image-view",
     "crates/video",
     "crates/kept-recordings",
     "crates/hint-words",
@@ -183,6 +184,7 @@ headless = { path = "crates/headless" }
 terminal-state = { path = "crates/terminal-state" }
 terminal-view = { path = "crates/terminal-view" }
 code-view = { path = "crates/code-view" }
+image-view = { path = "crates/image-view" }
 video = { path = "crates/video" }
 libvpx-build = { path = "crates/libvpx-build" }
 desktop = { path = "apps/desktop" }

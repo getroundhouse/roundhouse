@@ -2958,6 +2958,7 @@ dependencies = [
  "hint-words",
  "hub",
  "image",
+ "image-view",
  "kept-recordings",
  "libc",
  "local-hub",
@@ -6112,6 +6113,16 @@ dependencies = [
  "tiff",
  "zune-core",
  "zune-jpeg",
+]
+
+[[package]]
+name = "image-view"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "image",
+ "look",
+ "proptest",
 ]
 
 [[package]]

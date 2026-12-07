@@ -11,7 +11,7 @@ use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AnyWindowHandle, App, ClipboardEntry, ClipboardItem, Entity, ExternalPaths, HeadlessAppContext, Image, ImageFormat,
-    InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, point, px,
+    InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, ScrollDelta, point, px,
 };
 use look::Region;
 use protocol::model::Seq;
@@ -83,6 +83,7 @@ impl Driver {
             Step::ViewFile(path) => self.view_file(path),
             Step::WaitFor(id) => self.wait_for(&gpui_kit::SharedString::from(*id).into()),
             Step::ScrollToTheEnd(id) => self.scroll_to_the_end(id),
+            Step::WheelDown(id, down) => self.wheel_down(id, *down),
             Step::StartComment(line) => self.start_comment(*line),
             Step::Click(id) => self.click(*id),
             Step::ProposalRevised(world) => self.proposal_revised(*world),
@@ -150,6 +151,13 @@ impl Driver {
     pub(super) fn press(&mut self, keys: &str) {
         self.frame();
         self.cx.update_window(self.handle, |_, window, cx| window.press(keys, cx)).unwrap();
+    }
+
+    fn wheel_down(&mut self, id: &'static str, down: Pixels) {
+        let id = gpui_kit::ElementId::from(gpui_kit::SharedString::from(id));
+        self.wait_for(&id);
+        let delta = ScrollDelta::Pixels(point(px(0.), -down));
+        self.cx.update_window(self.handle, |_, window, cx| window.scroll(id, delta, cx)).unwrap();
     }
 
     pub(super) fn show_problem(&mut self, kind: Kind, detail: &str) {

@@ -6,6 +6,7 @@ pub(crate) use video::SystemOpens;
 pub use video::opened_with_system;
 
 mod blocked;
+mod contents;
 mod editing;
 mod following;
 mod preview;
@@ -13,6 +14,6 @@ mod reading;
 mod video;
 
 mod viewer;
-use viewer::Contents;
+use contents::Contents;
 pub use viewer::FileView;
 pub(crate) use viewer::KEY_CONTEXT;

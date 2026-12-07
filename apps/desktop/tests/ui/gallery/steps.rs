@@ -34,6 +34,9 @@ pub(crate) enum Step {
     /// Scrolls the element with this ID to its end, for what's below the window's bottom. Waits for its scrollbar to
     /// fade.
     ScrollToTheEnd(&'static str),
+    /// Turns the wheel this far down over the element with this ID, for what moves under it without a scrollbar,
+    /// such as an image.
+    WheelDown(&'static str, Pixels),
     OpenSetupLog,
     Click(&'static str),
     /// Hands the proposal tab this world's version of the proposal it shows, as the hub's feed would once the agent had
