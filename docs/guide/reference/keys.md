@@ -125,14 +125,14 @@ Stopping the agent is for a chat, so it does nothing unless the chat shows, such
 
 ## An image
 
-While an image opened from All files shows.
+While an image is open, from All files, a chat or a proposal.
 
 | Key | Action |
 |---|---|
 | `Cmd-=` | Zoom in a step |
 | `Cmd--` | Zoom out a step, as far as fitted |
 | `Cmd-0` | 100%, each of the image's pixels on one of the screen's |
-| `Cmd-9` | Fit the image to the tab |
+| `Cmd-9` | Fit the image to its tab, or to the window |
 | `Cmd` and the wheel | Zoom about the pointer |
 
 ## The app

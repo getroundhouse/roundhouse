@@ -130,7 +130,13 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
         name: "reply-image-opened",
         world: Some(pointed),
         frame: Frame::Dialog,
-        steps: &[Step::Select(FOCUS), Step::WaitFor(AFTER_DRAWN), Step::Click(AFTER_DRAWN)],
+        // Once it's drawn from its tiles, which come from another thread.
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WaitFor(AFTER_DRAWN),
+            Step::Click(AFTER_DRAWN),
+            Step::WaitFor("opened-in-tiles"),
+        ],
     },
     Screen {
         name: "reply-image-among-words",

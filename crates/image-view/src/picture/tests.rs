@@ -1,5 +1,5 @@
-use gpui_kit::px;
-use image::{DynamicImage, Rgba, RgbaImage};
+use gpui_kit::{RenderImage, px};
+use image::{DynamicImage, Frame, Rgba, RgbaImage};
 use proptest::prelude::{ProptestConfig as Config, prop_assert, proptest};
 use proptest::test_runner::RngSeed;
 
@@ -75,6 +75,22 @@ fn the_pixels_read_back_are_the_images_own_with_red_and_blue_swapped_as_gpui_dra
     let read = tiled(width, height).pixels().unwrap();
     assert_eq!(read.dimensions(), expected.dimensions());
     assert_eq!(read.enumerate_pixels().zip(expected.pixels()).find(|((_, _, read), was)| read != was), None);
+}
+
+/// A picture GPUI holds is in its order of channels already, so cutting it swaps none of them.
+#[test]
+fn a_picture_gpui_already_holds_is_cut_with_each_colour_where_it_was() {
+    let (width, height) = (TILE + 7, 300);
+    let mut held = image(width, height);
+    for pixel in held.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    let picture = RenderImage::new(vec![Frame::new(held.clone())]);
+
+    let read = Tiled::cut_drawn(&picture).unwrap().pixels().unwrap();
+
+    assert_eq!(read.dimensions(), held.dimensions());
+    assert_eq!(read.enumerate_pixels().zip(held.pixels()).find(|((_, _, read), was)| read != was), None);
 }
 
 #[test]
