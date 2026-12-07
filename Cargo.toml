@@ -316,6 +316,8 @@ raw-window-handle = "0.6.2"
 realfft = "3.5.1"
 ring = "0.17.14"
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache", "fallible_uint"] }
+# Whether two handles are the same file, on every platform.
+same-file = "1.0.6"
 security-framework = "3.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["raw_value"] }

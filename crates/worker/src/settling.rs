@@ -27,6 +27,10 @@ impl<'a> Told<'a> {
     }
 }
 
+/// How long writes are quiet before what they wrote is taken to have settled, since a save or a checkout writes several
+/// files in a row.
+pub(crate) const QUIET: Duration = Duration::from_millis(100);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Settling {
     /// How long nothing must be heard before what was heard is read, since a checkout or a save writes several files

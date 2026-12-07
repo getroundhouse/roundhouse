@@ -1,5 +1,5 @@
-//! A file changed in the worktree while it's typed in: read again with what's typed kept, ⌘Z after it, and the bar
-//! that offers a way out of a clash.
+//! A file changed in the worktree while it's typed in: read again as the summary of the workspace's changes gives it
+//! another version, with what's typed kept, ⌘Z after it, and the bar that offers a way out of a clash.
 
 #![cfg(test)]
 
@@ -10,19 +10,19 @@ use super::editing::{Editing, PATH, editing, numbered, says};
 use crate::all_files::shown_text;
 
 /// The agent changed line 3, above the caret, and the line typed in stays where it was, with the caret after what
-/// was typed.
+/// was typed. It comes in as the agent writes it, with nothing saved.
 #[gpui_kit::test]
 #[spec("files/merging.md", "only-the-lines-typed-are-saved-as-a-change-to-the-file-as-it-was-last-read")]
 fn an_agent_s_change_to_other_lines_is_read_in_under_what_s_typed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(20));
     e.type_at_the_end_of(15, "A");
     let theirs = numbered(20).replace("line 3\n", "line three\nand a line more\n");
-    e.texts.write(PATH, &theirs);
 
-    e.read_again();
+    e.agent_writes(&theirs);
 
     let both = theirs.replace("line 15\n", "line 15A\n");
     e.ui.wait("the agent's change, with what's typed", |ui| shown_text(ui).as_deref() == Some(both.as_str()));
+    assert_eq!(e.saves_made(), 0);
     e.ui.input("B");
     assert_eq!(e.shown(), theirs.replace("line 15\n", "line 15AB\n"), "the caret stayed after what was typed");
     e.ui.press("secondary-s");
@@ -58,8 +58,7 @@ fn cmd_z_after_an_agent_s_change_takes_back_only_what_was_typed(cx: &mut TestApp
     let mut e = editing(cx, &numbered(20));
     e.type_at_the_end_of(15, "A");
     let theirs = numbered(20).replace("line 3\n", "line three\n");
-    e.texts.write(PATH, &theirs);
-    e.read_again();
+    e.agent_writes(&theirs);
     let both = theirs.replace("line 15\n", "line 15A\n");
     e.ui.wait("the agent's change, with what's typed", |ui| shown_text(ui).as_deref() == Some(both.as_str()));
 
@@ -72,14 +71,13 @@ fn cmd_z_after_an_agent_s_change_takes_back_only_what_was_typed(cx: &mut TestApp
     assert_eq!(e.saves_made(), 0, "what's shown is the file");
 }
 
-/// The agent changed the line typed in, and another.
+/// The agent changed the line typed in, and another, and the bar shows as it writes them.
 pub(super) fn a_clash(cx: &mut TestAppContext) -> (Editing<'_>, String, String) {
     let mut e = editing(cx, &numbered(10));
     e.type_at_the_end_of(5, " mine");
     let mine = numbered(10).replace("line 5\n", "line 5 mine\n");
     let theirs = numbered(10).replace("line 5\n", "five\n").replace("line 9\n", "nine\n");
-    e.texts.write(PATH, &theirs);
-    e.read_again();
+    e.agent_writes(&theirs);
     e.ui.wait("the bar", |ui| ui.has("file-blocked"));
     (e, mine, theirs)
 }

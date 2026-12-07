@@ -1,6 +1,5 @@
 use crate::worktree_file::{self, Last};
-use protocol::model::FileVersion;
-use sha1_smol::Sha1;
+use protocol::model::{FileVersion, Versioning};
 use std::fs::{File, Metadata};
 use std::io::{self, Read as _};
 use std::path::Path;
@@ -50,7 +49,7 @@ pub(super) fn read(path: &Path, meta: &Metadata) -> io::Result<Option<Read>> {
 }
 
 /// `None` where there's nothing to read at `path`, or it's outside the worktree.
-pub(in crate::git) fn version_now(worktree: &Path, path: &str) -> Option<FileVersion> {
+pub(crate) fn version_now(worktree: &Path, path: &str) -> Option<FileVersion> {
     let found = worktree_file::inside(worktree, path, Last::AsItself).ok()?;
     let meta = std::fs::symlink_metadata(&found).ok()?;
     Some(read(&found, &meta).ok()??.version)
@@ -64,7 +63,7 @@ fn by_size_and_time(meta: &Metadata) -> io::Result<FileVersion> {
 }
 
 struct Content {
-    hash: Sha1,
+    version: Versioning,
     read: usize,
     newlines: u64,
     binary: bool,
@@ -72,16 +71,13 @@ struct Content {
 }
 
 impl Content {
-    /// Hashed as git hashes a blob of `len` bytes, so in a repository of SHA-1 objects a version is the ID
-    /// `git hash-object --no-filters` gives the file.
+    /// `len` is how many bytes are added in all.
     fn new(len: u64) -> Self {
-        let mut hash = Sha1::new();
-        hash.update(format!("blob {len}\0").as_bytes());
-        Self { hash, read: 0, newlines: 0, binary: false, last: None }
+        Self { version: Versioning::new(len), read: 0, newlines: 0, binary: false, last: None }
     }
 
     fn add(&mut self, bytes: &[u8]) {
-        self.hash.update(bytes);
+        self.version.add(bytes);
         let sniffed = BINARY_SNIFF_BYTES.saturating_sub(self.read).min(bytes.len());
         self.binary |= memchr::memchr(0, &bytes[..sniffed]).is_some();
         self.newlines += count(memchr::memchr_iter(b'\n', bytes).count());
@@ -93,7 +89,7 @@ impl Content {
     fn finish(self) -> Read {
         let unended = u64::from(self.last.is_some_and(|last| last != b'\n'));
         let lines = (!self.binary).then_some(self.newlines + unended);
-        Read { version: FileVersion::from(self.hash.digest().to_string()), lines }
+        Read { version: self.version.finish(), lines }
     }
 }
 

@@ -115,13 +115,19 @@ impl UnsavedEdit {
     /// The file read as asked for with `ticket`, and what was made of it, each merge given back at once.
     pub(super) fn read_as(&mut self, ticket: Ticket, text: Option<&str>) -> Done {
         let not_text = || Read::NotText(NOT_TEXT.to_string());
-        let steps = self.read(ticket, text.map_or_else(not_text, |text| Read::Text(Arc::from(text))));
+        let steps = self.read(ticket, text.map_or_else(not_text, |text| Read::Text(Arc::from(text), None)));
         follow(self, steps)
+    }
+
+    /// A read asked for now, while no save is out.
+    pub(super) fn ask_to_read(&mut self) -> Ticket {
+        let steps = self.read_again();
+        follow(self, steps).read()
     }
 
     /// The file read now, as asked for now.
     pub(super) fn read_now(&mut self, text: &str) -> Done {
-        let ticket = self.to_read();
+        let ticket = self.ask_to_read();
         self.read_as(ticket, Some(text))
     }
 

@@ -50,15 +50,44 @@ pub enum ChangeStatus {
     Unknown,
 }
 
-/// Compared only with another version of the same file. The worker chooses its form, so another build's worker can give
-/// the same content another version, which only costs a client one more read.
+/// Compared only with another version of the same file. A worker gives a file it reads whole [`FileVersion::of`] its
+/// bytes, and another build's worker can give the same content another version, which only costs a client one more
+/// read.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct FileVersion(String);
 
 impl FileVersion {
+    /// git's ID of `bytes` as a blob, so in a repository of SHA-1 objects it's what `git hash-object --no-filters`
+    /// gives the file, and a worker and a fake hub make it the same way.
+    pub fn of(bytes: &[u8]) -> Self {
+        let mut versioning = Versioning::new(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+        versioning.add(bytes);
+        versioning.finish()
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+/// [`FileVersion::of`] a file's bytes, given a part at a time, for one too big to hold at once.
+pub struct Versioning(sha1_smol::Sha1);
+
+impl Versioning {
+    /// `len` is how many bytes are given in all.
+    pub fn new(len: u64) -> Self {
+        let mut hash = sha1_smol::Sha1::new();
+        hash.update(format!("blob {len}\0").as_bytes());
+        Self(hash)
+    }
+
+    pub fn add(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+
+    pub fn finish(&self) -> FileVersion {
+        FileVersion(self.0.digest().to_string())
     }
 }
 

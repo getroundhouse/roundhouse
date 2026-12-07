@@ -319,10 +319,7 @@ pub(super) async fn handle(
             Ok(WorkerResponse::Files(files))
         }
         WorkerRequest::FileRead(FileRead { path, file }) => {
-            let contents = tokio::task::spawn_blocking(move || crate::files::read(Path::new(&path), &file))
-                .await
-                .map_err(|e| ApiError::new(ErrorCode::Internal, format!("reading a file stopped: {e}")))??;
-            Ok(WorkerResponse::FileContents(contents))
+            Ok(WorkerResponse::FileContents(crate::files::read(Path::new(&path), &file).await?))
         }
         WorkerRequest::FileReadRange(FileReadRange { path, file, start, length }) => {
             let range = ByteRange::new(start, length)?;
@@ -343,11 +340,7 @@ pub(super) async fn handle(
         }
         WorkerRequest::FilePatch(FilePatch { path, file, patch: hunks, made_from }) => {
             let _alone = state.patch_lock.lock().await;
-            let patching = move || crate::files::patch(Path::new(&path), &file, &hunks, &made_from);
-            let patched = tokio::task::spawn_blocking(patching)
-                .await
-                .map_err(|e| ApiError::new(ErrorCode::Internal, format!("patching a file stopped: {e}")))??;
-            Ok(WorkerResponse::FilePatched(patched))
+            Ok(WorkerResponse::FilePatched(crate::files::patch(Path::new(&path), &file, &hunks, &made_from).await?))
         }
         WorkerRequest::AgentControl(request) => control_agent(state, request).await,
         WorkerRequest::AgentStart(spec) => start_agent(state, forwarders, spec).await,

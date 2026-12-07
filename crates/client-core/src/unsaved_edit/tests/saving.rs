@@ -14,7 +14,7 @@ fn a_save_is_a_patch_against_the_text_read_and_once_applied_nothing_is_unsaved()
 
     assert_eq!(save.made_from, TextHash::of(READ));
     assert_eq!(applied(&save, READ), Applied::AsMade(edited(READ, 1, "TWO")));
-    assert!(edit.reply(&save, Ok(FilePatched::Applied)).is_nothing());
+    assert!(edit.reply(&save, Ok(FilePatched::Applied { version: None })).is_nothing());
     assert_eq!(edit.state(), State::Saved);
     assert_eq!(edit.texts().0, edited(READ, 1, "TWO"));
     let steps = edit.keyboard_left();
@@ -45,7 +45,7 @@ fn one_save_is_out_at_a_time_and_what_s_typed_and_asked_for_meanwhile_is_saved_a
     assert!(follow(&mut edit, steps).is_nothing(), "not while the first is out");
     assert_eq!(edit.state(), State::Saving);
 
-    let second = edit.reply(&first, Ok(FilePatched::Applied)).save();
+    let second = edit.reply(&first, Ok(FilePatched::Applied { version: None })).save();
 
     assert_eq!(second.made_from, TextHash::of(&edited(READ, 1, "TWO")));
     assert_eq!(applied(&second, &edited(READ, 1, "TWO")), Applied::AsMade(edited(READ, 1, "TWO!")));
@@ -120,7 +120,7 @@ fn a_save_that_fails_blocks_the_edit_with_why() {
 #[test]
 fn a_reply_to_a_save_that_isn_t_out_is_passed_over() {
     let (mut edit, save) = saving_two();
-    assert!(edit.reply(&save, Ok(FilePatched::Applied)).is_nothing());
+    assert!(edit.reply(&save, Ok(FilePatched::Applied { version: None })).is_nothing());
     assert!(edit.type_in(&edited(READ, 1, "TWO!")).is_nothing());
 
     assert!(edit.reply(&save, Ok(FilePatched::NotApplied)).is_nothing());
@@ -133,7 +133,7 @@ fn a_reply_to_a_save_that_isn_t_out_is_passed_over() {
 #[test]
 fn a_file_put_back_after_a_save_is_taken_in_and_saved_over() {
     let (mut edit, save) = saving_two();
-    assert!(edit.reply(&save, Ok(FilePatched::Applied)).is_nothing());
+    assert!(edit.reply(&save, Ok(FilePatched::Applied { version: None })).is_nothing());
 
     let back = edit.read_now(READ);
     assert!(edit.type_in(&edited(READ, 2, "THREE")).is_nothing());
@@ -144,18 +144,35 @@ fn a_file_put_back_after_a_save_is_taken_in_and_saved_over() {
     assert_eq!(applied(&next, READ), Applied::AsMade(edited(READ, 2, "THREE")));
 }
 
+/// Told the file changed while a save is out, as the summary of what the save wrote can come before its reply, the
+/// edit reads it once, after the reply, rather than now and again then, and after a reply that says the save failed too.
+#[test]
+fn a_file_changed_while_a_save_is_out_is_read_once_after_the_reply() {
+    let (mut edit, save) = saving_two();
+    let (mut failing, failed) = saving_two();
+
+    let (meanwhile, failing_meanwhile) = (edit.read_again(), failing.read_again());
+
+    assert!(follow(&mut edit, meanwhile).is_nothing());
+    assert!(follow(&mut failing, failing_meanwhile).is_nothing());
+    let ticket = edit.reply(&save, Ok(FilePatched::Applied { version: None })).read();
+    assert!(edit.read_as(ticket, Some(&edited(READ, 1, "TWO"))).saves.is_empty());
+    assert_eq!(edit.state(), State::Saved);
+    assert_eq!(failing.reply(&failed, read_only()).reads.len(), 1);
+}
+
 /// Read while the save was out, the file could be from before its write, so it's read again after the reply. The text
 /// read then is what was saved, and the edit stands saved, with more typed saved from it.
 #[test]
 fn a_read_answered_while_a_save_is_out_is_read_again_and_an_unchanged_file_leaves_the_edit_saved() {
     let mut edit = UnsavedEdit::new(READ);
-    let before = edit.to_read();
+    let before = edit.ask_to_read();
     assert!(edit.type_in(&edited(READ, 1, "TWO")).is_nothing());
     let steps = edit.keyboard_left();
     let save = follow(&mut edit, steps).save();
 
     assert!(edit.read_as(before, Some(&edited(READ, 8, "NINE"))).is_nothing());
-    let ticket = edit.reply(&save, Ok(FilePatched::Applied)).read();
+    let ticket = edit.reply(&save, Ok(FilePatched::Applied { version: None })).read();
     let unchanged = edit.read_as(ticket, Some(&edited(READ, 1, "TWO")));
     assert_eq!(edit.state(), State::Saved);
     assert!(edit.type_in(&edited(&edited(READ, 1, "TWO"), 2, "THREE")).is_nothing());

@@ -8,7 +8,7 @@ use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::EventBody;
 use protocol::model::{
     AgentKind, ChangedFileAt, ClientRequestId, DiffSide, FileContents, FileDiffBody, FileOpened, FilePage, FilePatched,
-    PageLine, SessionStatus, TextHash, WorkspaceStatus,
+    FileVersion, PageLine, SessionStatus, TextHash, WorkspaceStatus,
 };
 
 use crate::support::{
@@ -164,15 +164,18 @@ fn a_client_browses_and_patches_the_worktree_s_files_through_the_hub() {
     assert!(files.paths.iter().any(|path| path == "src/main.rs"), "a new one: {:?}", files.paths);
     assert_eq!(files.folders, [".context", "build"], "ignored ones, by their folders, the worktree's .context too");
     assert_eq!(folder.paths, ["build/out/app.txt"]);
-    assert_eq!(read, FileContents::Text { text: "fn main() {}\n".to_string() });
-    assert_eq!(before, FileContents::Text { text: "one\n".to_string() }, "as the diff's base has it");
+    let version = |text: &str| Some(FileVersion::of(text.as_bytes()));
+    assert_eq!(read, FileContents::Text { text: "fn main() {}\n".to_string(), version: version("fn main() {}\n") });
+    let before_read = FileContents::Text { text: "one\n".to_string(), version: None };
+    assert_eq!(before, before_read, "as the diff's base has it");
     let one = vec![FilePage { index: 0, lines: vec![PageLine { text: "one".to_string(), cut: None }] }];
     assert_eq!((opened.lines, &opened.pages), (1, &one), "opened to be read in pages, and small enough to come whole");
     assert_eq!(pages.pages, one, "and read a page at a time");
     assert_eq!(video, FileContents::Video { media_type: MediaType::Webm, bytes: 2000 });
     assert_eq!(part.data.as_slice(), &webm[4..12], "and read a part at a time");
-    assert_eq!(patched, FilePatched::Applied);
-    assert_eq!(saved, FileContents::Text { text: "fn main() { run(); }\n".to_string() }, "and patched");
+    assert_eq!(patched, FilePatched::Applied { version: version("fn main() { run(); }\n") }, "as it now reads");
+    let ran = "fn main() { run(); }\n";
+    assert_eq!(saved, FileContents::Text { text: ran.to_string(), version: version(ran) }, "and patched");
 }
 
 #[test]

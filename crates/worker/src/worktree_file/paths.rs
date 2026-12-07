@@ -30,6 +30,12 @@ pub(crate) fn find(worktree: &Path, path: &str) -> Result<PathBuf, ApiError> {
     Ok(found)
 }
 
+/// Whether `found`, where [`find`] found `path`, is reached through a link that ends `path`, which a summary of the
+/// worktree's changes gives the version of the link, not of what it leads to. Taken to be, where it can't be told.
+pub(crate) fn ends_in_a_link(worktree: &Path, path: &str, found: &Path) -> bool {
+    inside(worktree, path, Last::AsItself).map_or(true, |itself| itself != found)
+}
+
 pub(crate) fn find_folder(worktree: &Path, path: &str) -> Result<PathBuf, ApiError> {
     let found = inside(worktree, path, Last::Followed)?;
     if !found.is_dir() {

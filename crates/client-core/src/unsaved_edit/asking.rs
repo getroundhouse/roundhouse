@@ -11,7 +11,12 @@ impl UnsavedEdit {
     /// blocks the edit stops once there's nothing left to save, and a clash then puts in the file's newer text, as
     /// there's nothing to keep over it.
     pub fn typed(&mut self, text: impl Into<Arc<str>>) -> Steps {
-        self.edited = text.into();
+        let text = text.into();
+        // The lines say what a merge put in them too, which is no more than the edit holds already.
+        if text != self.edited {
+            self.not_applied = 0;
+        }
+        self.edited = text;
         let mut steps = Steps::default();
         if !self.is_changed()
             && let Some(block) = self.block.take()
@@ -25,7 +30,7 @@ impl UnsavedEdit {
     /// Saves what's typed as the keyboard leaves the lines, unless something blocks it, since then nothing is saved
     /// until the person chooses.
     pub fn keyboard_left(&mut self) -> Steps {
-        self.wants.save = true;
+        (self.wants.save, self.not_applied) = (true, 0);
         self.carry_on(Steps::default())
     }
 
@@ -54,6 +59,7 @@ impl UnsavedEdit {
     /// gone, changes nothing.
     pub fn choose(&mut self, choice: Choice) -> Steps {
         let Some(block) = self.block.take() else { return Steps::default() };
+        self.not_applied = 0;
         let mut steps = Steps::default();
         match (choice, block) {
             (Choice::SaveMine, Block::Failed(_)) => self.wants.save = true,

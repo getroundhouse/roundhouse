@@ -25,11 +25,11 @@ fn quitting_hears_once_a_save_waiting_behind_another_is_answered() {
 
     let steps = edit.finish();
     assert!(follow(&mut edit, steps).is_nothing());
-    let after_the_first = edit.reply(&first, Ok(FilePatched::Applied));
+    let after_the_first = edit.reply(&first, Ok(FilePatched::Applied { version: None }));
     assert!(!after_the_first.finishes(), "not with the second out");
     let second = after_the_first.save();
 
-    assert!(edit.reply(&second, Ok(FilePatched::Applied)).finishes());
+    assert!(edit.reply(&second, Ok(FilePatched::Applied { version: None })).finishes());
     assert_eq!(edit.state(), State::Saved);
 }
 
@@ -38,8 +38,8 @@ fn quitting_hears_once_a_save_waiting_behind_another_is_answered() {
 fn quitting_saves_at_once_rather_than_wait_for_a_merge() {
     let mut edit = UnsavedEdit::new(READ);
     assert!(edit.type_in(&edited(READ, 1, "TWO")).is_nothing());
-    let ticket = edit.to_read();
-    let merging = held(edit.read(ticket, Read::Text(edited(READ, 8, "NINE").into())));
+    let ticket = edit.ask_to_read();
+    let merging = held(edit.read(ticket, Read::Text(edited(READ, 8, "NINE").into(), None)));
     let steps = edit.keyboard_left();
     assert!(follow(&mut edit, steps).is_nothing(), "the save waits for the merge");
 

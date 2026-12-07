@@ -1,4 +1,5 @@
 use super::editing::Editing;
+use super::following::Following;
 use super::preview::{FilePreview, is_markdown};
 use super::reading;
 use super::video::FileVideo;
@@ -16,7 +17,7 @@ use gpui_kit::{
     InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription,
     TestSupportExt as _, Window, div,
 };
-use protocol::model::WorkspaceId;
+use protocol::model::{ChangeSummary, FileVersion, Observed, WorkspaceId};
 use reading::Unshown;
 use std::path::PathBuf;
 use tempfile::TempPath;
@@ -75,6 +76,7 @@ pub struct FileView {
     /// The hash of what was last read of the file, so an image, a video, a drawing's picture or a Markdown file's
     /// rendering isn't made again of the same bytes. The lines' text is the edit's.
     pub(super) shown: Option<u64>,
+    pub(super) following: Following,
     pub(super) document: Entity<Document>,
     /// If its worker is on the hub's machine, which the app's hub may be on, so a video can be opened where it is.
     pub(super) worktree_here: Option<PathBuf>,
@@ -111,6 +113,7 @@ impl FileView {
             window,
             reads: 0,
             shown: None,
+            following: Following::default(),
             document: cx.new(Document::new),
             worktree_here: None,
             copy: None,
@@ -202,30 +205,48 @@ impl FileView {
     }
 
     /// Shows the file at `path`, dropping what's typed in the one that shows, which [`FileView::leave`] says when it
-    /// can be.
-    pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
+    /// can be. `changes` is the summary of the workspace's changes, which [`FileView::take_summary`] then follows.
+    pub fn show(
+        &mut self,
+        path: Option<SharedString>,
+        changes: Option<&Observed<ChangeSummary>>,
+        cx: &mut Context<Self>,
+    ) {
         if self.path != path {
             self.path = path;
+            self.following.showing(self.held_in(changes));
             // So what's being read of the file before is dropped when it comes, and isn't kept for nothing.
             self.reads += 1;
-            self.set_contents(self.reads, Contents::Loading, None, cx);
+            self.set_contents(self.reads, Contents::Loading, None, None, cx);
             self.read(cx);
         }
         cx.notify();
     }
 
-    /// Keeps what's shown, and where it's scrolled to, until it's read, and then changes only what changed.
+    /// A turn ended, or the workspace shows again, so the file is read where the summary of the workspace's changes
+    /// doesn't say what shows is what's there. It keeps what's shown, and where it's scrolled to, until it's read, and
+    /// then changes only what changed.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.caught_up_again(cx);
-        self.read(cx);
+        if self.following.refresh() {
+            self.read(cx);
+        }
     }
 
-    /// Sets what's shown, only if `read` is the newest read. Says whether it was.
+    /// Whether the tab is in front, while which a summary reads the file, and as it comes in front, it catches up.
+    pub fn set_in_front(&mut self, in_front: bool, cx: &mut Context<Self>) {
+        if self.following.set_in_front(in_front) {
+            self.read(cx);
+        }
+    }
+
+    /// Sets what's shown, of the file's `version`, only if `read` is the newest read. Says whether it was.
     pub(super) fn set_contents(
         &mut self,
         read: u64,
         contents: Contents,
         shown: Option<u64>,
+        version: Option<FileVersion>,
         cx: &mut Context<Self>,
     ) -> bool {
         if read != self.reads {
@@ -234,6 +255,7 @@ impl FileView {
         let was = std::mem::replace(&mut self.contents, contents);
         self.release_unless_shown(was.image(), cx);
         self.shown = shown;
+        self.following.shows(version);
         cx.notify();
         true
     }

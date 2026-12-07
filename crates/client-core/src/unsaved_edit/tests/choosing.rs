@@ -1,10 +1,10 @@
 //! The person's choices on a blocked edit's bar.
 
 use patching::Applied;
-use protocol::model::{FilePatched, TextHash};
+use protocol::model::{FilePatched, FileVersion, TextHash};
 
 use super::support::{READ, applied, edited, follow, held, read_only, saving_two};
-use crate::unsaved_edit::{Blocked, Choice, State, UnsavedEdit};
+use crate::unsaved_edit::{Blocked, Choice, Read, ReadIn, State, UnsavedEdit};
 
 /// `READ` typed as `TWO` on its second line, and an agent's change to the same line, `2`, and to its ninth.
 fn a_clash() -> (UnsavedEdit, String) {
@@ -74,6 +74,41 @@ fn what_s_typed_before_the_worktree_s_text_lands_goes_with_the_rest() {
     assert_eq!(follow(&mut edit, landed.then).put_in, [theirs.as_str()]);
 }
 
+/// A choice made while a read's merge is being made drops it, so the edit says it took no read, and what it knows of
+/// the file is still the text it chose from.
+#[test]
+fn a_read_whose_merge_a_choice_drops_isn_t_taken_in() {
+    let (mut edit, theirs) = a_clash();
+    let newer = edited(&theirs, 9, "TEN");
+    let ticket = edit.ask_to_read();
+    let merging = held(edit.read(ticket, Read::Text(newer.into(), None)));
+
+    let choosing = edit.choose(Choice::DropMine);
+    let done = follow(&mut edit, choosing);
+    let landed = edit.merged(merging.made());
+
+    assert_eq!(done.put_in, [theirs.as_str()]);
+    assert_eq!((landed.put_in, landed.read), (false, None));
+}
+
+/// A read's merge that lands says the edit took in that read, with its version, whether it merged or clashed, and the
+/// edit says the version of the read it's merging meanwhile.
+#[test]
+fn a_read_s_merge_that_lands_says_it_took_the_read_in() {
+    let mut edit = UnsavedEdit::new(READ);
+    assert!(edit.type_in(&edited(READ, 1, "TWO")).is_nothing());
+    for theirs in [edited(READ, 8, "NINE"), edited(READ, 1, "2")] {
+        let version = Some(FileVersion::of(theirs.as_bytes()));
+        let ticket = edit.ask_to_read();
+        let merging = held(edit.read(ticket, Read::Text(theirs.into(), version.clone())));
+        assert_eq!(edit.merging(ticket), Some(&ReadIn { version: version.clone() }));
+
+        assert_eq!(edit.merged(merging.made()).read, Some(ReadIn { version }));
+        assert_eq!(edit.merging(ticket), None, "once it's landed");
+    }
+    assert_eq!(edit.state(), State::Blocked(Blocked::Clash), "the second clashed");
+}
+
 /// The file changed again while the choice was made, so it's the newer text that's taken.
 #[test]
 fn a_read_while_the_worktree_s_text_is_taken_takes_the_newer_text() {
@@ -115,7 +150,7 @@ fn trying_again_after_a_failure_saves_what_s_typed_and_so_does_cmd_s() {
 
         assert_eq!(second.patch, first.patch);
         assert_eq!(edit.state(), State::Saving);
-        assert!(edit.reply(&second, Ok(FilePatched::Applied)).is_nothing());
+        assert!(edit.reply(&second, Ok(FilePatched::Applied { version: None })).is_nothing());
         assert_eq!(edit.state(), State::Saved);
     }
 }

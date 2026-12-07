@@ -118,7 +118,9 @@ fn a_file_opened_while_catching_up_is_read_once_it_has(cx: &mut TestAppContext) 
     let workspace = world.workspace(&repo, "ledger");
     world.chat(&workspace, SessionStatus::Idle, Vec::new());
     world.worktree = WorktreeFiles { paths: vec!["notes.txt".into()], folders: Vec::new(), truncated: false };
-    world.worktree_files.insert("notes.txt".into(), FileContents::Text { text: "read at last\n".into() });
+    world
+        .worktree_files
+        .insert("notes.txt".into(), FileContents::Text { text: "read at last\n".into(), version: None });
     let (held, asked) = (world.held_list.clone(), world.asked.clone());
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);

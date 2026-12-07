@@ -1,5 +1,7 @@
 //! What an [`UnsavedEdit`](super::UnsavedEdit) says: what to do next, and how it stands.
 
+use protocol::model::FileVersion;
+
 use super::{Ticket, ToMerge, ToSave};
 
 /// Something for the caller to do, in order.
@@ -46,6 +48,17 @@ pub struct Landed {
     /// Whether to put the merge in the lines, with what was made with it. Otherwise it's passed over.
     pub put_in: bool,
     pub then: Steps,
+    /// The read whose text the edit has taken in, merged or clashing, so what it knows of the file is from that read.
+    /// `None` where it took no read's text, as when a choice made meanwhile drops the read's merge.
+    pub read: Option<ReadIn>,
+}
+
+/// A read of the file whose text the edit takes in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadIn {
+    /// The version the read gave its text, which is what the edit knows of the file once it's taken in. `None` where the
+    /// read gave none, as through a link.
+    pub version: Option<FileVersion>,
 }
 
 /// How the edit stands, for its file's bar.

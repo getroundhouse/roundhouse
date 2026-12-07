@@ -59,7 +59,7 @@ pub(crate) fn changed_on_a_fake_hub<'a>(
         world.diffs.insert(workspace.clone(), diff);
     }
     for (path, text) in base {
-        world.base_files.insert((*path).to_string(), FileContents::Text { text: text.clone() });
+        world.base_files.insert((*path).to_string(), FileContents::Text { text: text.clone(), version: None });
     }
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);

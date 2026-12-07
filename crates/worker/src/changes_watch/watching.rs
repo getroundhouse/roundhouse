@@ -17,7 +17,7 @@ use tracing::{debug, info};
 /// Quiet for 100 ms, as a save or a checkout writes several files in a row, and at most a second, as a long run of
 /// edits doesn't stop.
 const SETTLING: Settling = Settling {
-    quiet: Duration::from_millis(100),
+    quiet: crate::settling::QUIET,
     at_most: Some(Duration::from_secs(1)),
     at_least_every: Duration::from_mins(5),
 };

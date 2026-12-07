@@ -3,7 +3,7 @@ use crate::worktree_file::relative;
 use process::Environment;
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{CommitId, FileContents, MAX_TEXT_BYTES, WorktreeFiles};
+use protocol::model::{CommitId, FileContents, FileVersion, MAX_TEXT_BYTES, WorktreeFiles};
 use std::collections::HashSet;
 use std::io;
 use std::io::Read as _;
@@ -115,11 +115,61 @@ pub(crate) fn read_folder(worktree: &Path, folder: &str) -> Result<WorktreeFiles
 }
 
 /// Reads any kind of file, where [`crate::images::read`] reads only an image or a video, since a person chose this
-/// path, and the agent's text chose that one.
-pub(crate) fn read(worktree: &Path, path: &str) -> Result<FileContents, ApiError> {
+/// path, and the agent's text chose that one, as [`until_still`] does. A text or an image is versioned by the bytes
+/// sent, which a client compares with the summary's version, so one read in the middle of a write is read again.
+pub(crate) async fn read(worktree: &Path, path: &str) -> Result<FileContents, ApiError> {
+    let (worktree, path) = (worktree.to_path_buf(), path.to_string());
+    let (contents, _) = until_still(move || read_now(&worktree, &path, read_once)).await?;
+    Ok(contents)
+}
+
+/// [`read`], once, reading the file opened with `read`, and whether it held still.
+pub(super) fn read_now(
+    worktree: &Path,
+    path: &str,
+    read: impl Fn(&std::fs::File, &str) -> Result<Held, ApiError>,
+) -> Result<(FileContents, bool), ApiError> {
     relative(path)?;
     let file = crate::worktree_file::find(worktree, path)?;
-    Ok(read_found(&file, path)?.sent())
+    let versioned = !crate::worktree_file::ends_in_a_link(worktree, path, &file);
+    let Taken { held, still } = take(&file, path, read)?;
+    Ok((held.sent(versioned), still))
+}
+
+/// What a file held as it was read.
+pub(super) struct Taken {
+    pub(super) held: Held,
+    /// The file had the same size and modified time after it was read as before, and was still the file at its path,
+    /// so what was read isn't part of one write and part of another.
+    pub(super) still: bool,
+}
+
+/// Enough for a write that was under way to end, without waiting on one that doesn't.
+pub(super) const MOST_READS: usize = 3;
+
+/// Runs `attempt`, which reads a file and says whether it held still, off the async threads, and again after
+/// [`crate::settling::QUIET`] while it didn't, as long as the watcher gives a write to settle, up to [`MOST_READS`]
+/// times. Gives what the last attempt gave.
+pub(super) async fn until_still<T: Send + 'static>(
+    attempt: impl Fn() -> Result<(T, bool), ApiError> + Send + Sync + 'static,
+) -> Result<(T, bool), ApiError> {
+    let attempt = std::sync::Arc::new(attempt);
+    let mut attempts = 1;
+    loop {
+        let trying = std::sync::Arc::clone(&attempt);
+        let tried = tokio::task::spawn_blocking(move || trying()).await;
+        let (done, still) =
+            tried.map_err(|e| ApiError::new(ErrorCode::Internal, format!("reading a file stopped: {e}")))??;
+        if still || attempts == MOST_READS {
+            return Ok((done, still));
+        }
+        attempts += 1;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a pause for a write under way to end before the file is read again"
+        )]
+        tokio::time::sleep(crate::settling::QUIET).await;
+    }
 }
 
 /// What a file holds, as [`read`] sends it, but for a text's bytes, which are as they are.
@@ -135,10 +185,16 @@ pub(super) enum Held {
 }
 
 impl Held {
-    fn sent(self) -> FileContents {
+    /// `versioned` where the version a summary gives the path is of these bytes.
+    pub(super) fn sent(self, versioned: bool) -> FileContents {
+        let version = |data: &[u8]| versioned.then(|| FileVersion::of(data));
         match self {
-            Held::Text(data) => FileContents::Text { text: String::from_utf8_lossy_owned(data) },
-            Held::Image(media_type, data) => FileContents::Image { media_type, data: AttachmentBytes::new(data) },
+            Held::Text(data) => {
+                FileContents::Text { version: version(&data), text: String::from_utf8_lossy_owned(data) }
+            }
+            Held::Image(media_type, data) => {
+                FileContents::Image { version: version(&data), media_type, data: AttachmentBytes::new(data) }
+            }
             Held::Video(media_type, bytes) => FileContents::Video { media_type, bytes },
             Held::Binary => FileContents::Binary,
             Held::TooBig(bytes) => FileContents::TooBig { bytes },
@@ -146,14 +202,35 @@ impl Held {
     }
 }
 
-/// `file` is where [`crate::worktree_file::find`] found `path`.
-pub(super) fn read_found(file: &Path, path: &str) -> Result<Held, ApiError> {
+/// Reads `file`, where [`crate::worktree_file::find`] found `path`, once, with `read`, and looks at its size and modified
+/// time before and after, and at whether the path still names the file read, as after a rename over it or a checkout.
+pub(super) fn take(
+    file: &Path,
+    path: &str,
+    read: impl Fn(&std::fs::File, &str) -> Result<Held, ApiError>,
+) -> Result<Taken, ApiError> {
     let failed = |e: io::Error| ApiError::new(ErrorCode::Worker, format!("{path} can't be read: {e}"));
+    let looked = |opened: &std::fs::File| {
+        let metadata = opened.metadata().map_err(failed)?;
+        Ok::<_, ApiError>((metadata.len(), metadata.modified().ok()))
+    };
     let opened = std::fs::File::open(file).map_err(failed)?;
+    let before = looked(&opened)?;
+    let held = read(&opened, path)?;
+    let unchanged = looked(&opened)? == before;
+    // Held open as it's compared, so no other file can be given its identity meanwhile.
+    let read_from = same_file::Handle::from_file(opened).map_err(failed)?;
+    let there = same_file::Handle::from_path(file).is_ok_and(|there| there == read_from);
+    Ok(Taken { held, still: unchanged && there })
+}
+
+/// What `opened` holds, read once.
+pub(super) fn read_once(opened: &std::fs::File, path: &str) -> Result<Held, ApiError> {
+    let failed = |e: io::Error| ApiError::new(ErrorCode::Worker, format!("{path} can't be read: {e}"));
     let size = |opened: &std::fs::File| opened.metadata().map(|metadata| metadata.len()).map_err(failed);
     let mut data = Vec::new();
-    (&opened).take(length(SNIFF_BYTES)).read_to_end(&mut data).map_err(failed)?;
-    let bytes = size(&opened)?;
+    opened.take(length(SNIFF_BYTES)).read_to_end(&mut data).map_err(failed)?;
+    let bytes = size(opened)?;
     let media_type = MediaType::sniff(&data);
     if media_type.is_video() {
         return Ok(Held::Video(media_type, bytes));
@@ -163,9 +240,9 @@ pub(super) fn read_found(file: &Path, path: &str) -> Result<Held, ApiError> {
         return Ok(Held::TooBig(bytes));
     }
     // A byte past the limit, so a file that has grown since it was measured is caught rather than cut short.
-    (&opened).take((most + 1).saturating_sub(length(data.len()))).read_to_end(&mut data).map_err(failed)?;
+    opened.take((most + 1).saturating_sub(length(data.len()))).read_to_end(&mut data).map_err(failed)?;
     if length(data.len()) > most {
-        return Ok(Held::TooBig(size(&opened)?));
+        return Ok(Held::TooBig(size(opened)?));
     }
     Ok(held(data))
 }
@@ -184,7 +261,7 @@ pub(crate) async fn read_at(
     if blob.bytes > MAX_TEXT_BYTES && blob.bytes > most_sent(&blob.start(worktree, SNIFF_BYTES).await?) {
         return Ok(FileContents::TooBig { bytes: blob.bytes });
     }
-    Ok(held(blob.read(worktree).await?).sent())
+    Ok(held(blob.read(worktree).await?).sent(false))
 }
 
 fn most_sent(start: &[u8]) -> u64 {

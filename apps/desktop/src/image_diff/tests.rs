@@ -19,7 +19,7 @@ fn png(width: u32) -> Vec<u8> {
 }
 
 fn image(data: &[u8]) -> FileContents {
-    FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data.to_vec()) }
+    FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data.to_vec()), version: None }
 }
 
 /// 40 by 30, white, with a black square 4 pixels wide whose top left is at `x`.
@@ -33,7 +33,7 @@ fn drawing(x: u32) -> String {
 }
 
 fn drawn(svg: &str) -> Side {
-    let text = FileContents::Text { text: svg.to_string() };
+    let text = FileContents::Text { text: svg.to_string(), version: None };
     side(Ok(text), None, Some(SvgRenderer::new(Arc::new(())))).unwrap()
 }
 
@@ -58,7 +58,7 @@ fn an_svg_is_drawn_at_the_size_it_says_and_other_text_isnt() {
     assert_eq!(picture.describe(), format!("SVG · 40 × 30 · {}", describe_size(svg.len() as u64)));
     let Side::Other(why) = drawn("not a drawing") else { panic!("not drawn") };
     assert_eq!(why, "This image couldn't be read");
-    let text = FileContents::Text { text: svg.clone() };
+    let text = FileContents::Text { text: svg.clone(), version: None };
     let Some(Side::Other(why)) = side(Ok(text), None, None) else { panic!("text") };
     assert_eq!(why, "This file is text, not an image");
 }

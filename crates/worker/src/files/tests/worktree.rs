@@ -1,12 +1,20 @@
+//! Listing the worktree's files and folders, and reading a file as the worktree holds it.
+
 use crate::testing::given;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use protocol::attachment::{AttachmentBytes, MediaType};
-use protocol::client::ErrorCode;
-use protocol::model::{ByteRange, CommitId, FileContents, FileRange};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{ByteRange, FileContents, FileRange, FileVersion};
 
-use super::{MAX_IMAGE_BYTES, MAX_TEXT_BYTES, bounded, list, read, read_at, read_folder, read_range};
+use super::super::contents::{Held, MOST_READS, read_now, read_once, until_still};
+use super::super::{MAX_IMAGE_BYTES, MAX_TEXT_BYTES, bounded, list, read, read_folder, read_range};
+use super::support::{PNG, from_the_worktree, image, text};
 use crate::git::tests::{new_repo, run};
+use crate::settling::QUIET;
 
 #[tokio::test]
 async fn every_file_is_listed_in_order_ignored_ones_too() {
@@ -156,39 +164,141 @@ fn a_folder_outside_the_worktree_isn_t_read() {
     assert_eq!(read_folder(&worktree, "..").unwrap_err().code, ErrorCode::InvalidRequest);
 }
 
-#[test]
-fn a_file_reads_as_its_text() {
+/// A read with `read_once`, counting reads, which does `then` after each with how many there have been.
+fn counted(
+    reads: &Arc<AtomicUsize>,
+    then: impl Fn(usize) + Send + Sync + 'static,
+) -> impl Fn(&std::fs::File, &str) -> Result<Held, ApiError> + Send + Sync + 'static {
+    let reads = Arc::clone(reads);
+    move |opened, path| {
+        let held = read_once(opened, path);
+        then(reads.fetch_add(1, Ordering::SeqCst) + 1);
+        held
+    }
+}
+
+/// Reads `a.txt` in `dir` as [`read`] does, with `read`, and says how long it took on tokio's clock.
+async fn read_by(
+    dir: &Path,
+    read: impl Fn(&std::fs::File, &str) -> Result<Held, ApiError> + Send + Sync + 'static,
+) -> ((FileContents, bool), Duration) {
+    let (dir, started) = (dir.to_path_buf(), tokio::time::Instant::now());
+    let read = until_still(move || read_now(&dir, "a.txt", &read)).await.unwrap();
+    (read, started.elapsed())
+}
+
+/// The file is written between the two looks at its size and modified time, as an agent's write a read comes in the
+/// middle of, so it's read again once a write under way could end, and what's sent is the file as it then holds
+/// still.
+#[tokio::test(start_paused = true)]
+async fn a_file_that_changes_as_it_s_read_is_read_again_after_a_pause() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    std::fs::write(&file, "").unwrap();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let written_once = counted(&reads, move |read| {
+        if read == 1 {
+            std::fs::write(&file, "written\n").unwrap();
+        }
+    });
+
+    let (read, took) = read_by(dir.path(), written_once).await;
+
+    assert_eq!((reads.load(Ordering::SeqCst), took), (2, QUIET));
+    assert_eq!(read, (from_the_worktree(text("written\n")), true));
+}
+
+/// A rename over the path, as an editor saves, or a checkout's new file in place of the old, leaves the file read as
+/// it was, so only that the path names another file says it changed.
+#[tokio::test(start_paused = true)]
+async fn a_file_replaced_as_it_s_read_is_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (file, beside) = (dir.path().join("a.txt"), dir.path().join("a.txt.new"));
+    std::fs::write(&file, "one\n").unwrap();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let replaced_once = counted(&reads, move |read| {
+        if read == 1 {
+            std::fs::write(&beside, "two\n").unwrap();
+            std::fs::rename(&beside, &file).unwrap();
+        }
+    });
+
+    let (read, _) = read_by(dir.path(), replaced_once).await;
+
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
+    assert_eq!(read, (from_the_worktree(text("two\n")), true));
+}
+
+/// It's sent as it was read last, with the version of what's sent, so the app, which compares that with the summary's,
+/// reads it again.
+#[tokio::test(start_paused = true)]
+async fn a_file_that_won_t_hold_still_is_sent_as_read_last_with_its_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    std::fs::write(&file, "").unwrap();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let always_written = counted(&reads, move |read| std::fs::write(&file, "more\n".repeat(read)).unwrap());
+
+    let (read, took) = read_by(dir.path(), always_written).await;
+
+    let pauses = u32::try_from(MOST_READS - 1).unwrap();
+    assert_eq!((reads.load(Ordering::SeqCst), took), (MOST_READS, QUIET * pauses));
+    assert_eq!(read, (from_the_worktree(text(&"more\n".repeat(MOST_READS - 1))), false));
+}
+
+#[tokio::test]
+async fn a_file_reads_as_its_text() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("notes.md"), "one\ntwo\n").unwrap();
     std::fs::write(dir.path().join("latin.txt"), b"caf\xe9\n").unwrap();
 
-    assert_eq!(read(dir.path(), "notes.md").unwrap(), FileContents::Text { text: "one\ntwo\n".to_string() });
-    assert_eq!(read(dir.path(), "latin.txt").unwrap(), FileContents::Text { text: "caf\u{fffd}\n".to_string() });
+    assert_eq!(read(dir.path(), "notes.md").await.unwrap(), from_the_worktree(text("one\ntwo\n")));
+    let latin = FileContents::Text { text: "caf\u{fffd}\n".to_string(), version: Some(FileVersion::of(b"caf\xe9\n")) };
+    assert_eq!(read(dir.path(), "latin.txt").await.unwrap(), latin, "versioned by its bytes");
 }
 
-#[test]
-fn a_file_that_isn_t_text_or_is_too_big_says_so_rather_than_sending_it() {
+/// So a client that compares them reads again only where the file changed.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_read_has_the_version_a_summary_gives_it_and_one_through_a_link_has_none() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("notes.md"), "one\ntwo\n").unwrap();
+    std::fs::write(dir.path().join("shot.png"), PNG).unwrap();
+    std::os::unix::fs::symlink("notes.md", dir.path().join("link.md")).unwrap();
+    let summarized = |path| crate::git::version_now(dir.path(), path);
+
+    for path in ["notes.md", "shot.png"] {
+        let read = read(dir.path(), path).await.unwrap();
+        assert_eq!(read.version(), summarized(path).as_ref(), "{path}");
+        assert!(read.version().is_some(), "{path}");
+    }
+    let through_a_link = read(dir.path(), "link.md").await.unwrap();
+    assert_eq!(through_a_link.version(), None, "a summary versions the link");
+}
+
+#[tokio::test]
+async fn a_file_that_isn_t_text_or_is_too_big_says_so_rather_than_sending_it() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("app.bin"), b"\x7fELF\x02\x01\x01\0\0\0").unwrap();
     let big = std::fs::File::create(dir.path().join("big.log")).unwrap();
     big.set_len(MAX_TEXT_BYTES + 1).unwrap();
 
-    assert_eq!(read(dir.path(), "app.bin").unwrap(), FileContents::Binary);
-    assert_eq!(read(dir.path(), "big.log").unwrap(), FileContents::TooBig { bytes: MAX_TEXT_BYTES + 1 });
+    assert_eq!(read(dir.path(), "app.bin").await.unwrap(), FileContents::Binary);
+    assert_eq!(read(dir.path(), "big.log").await.unwrap(), FileContents::TooBig { bytes: MAX_TEXT_BYTES + 1 });
 }
 
-#[test]
-fn a_file_as_big_as_the_limit_is_sent() {
+#[tokio::test]
+async fn a_file_as_big_as_the_limit_is_sent() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("full.txt"), "a".repeat(usize::try_from(MAX_TEXT_BYTES).unwrap())).unwrap();
 
-    let read = read(dir.path(), "full.txt").unwrap();
+    let read = read(dir.path(), "full.txt").await.unwrap();
 
-    assert!(matches!(read, FileContents::Text { text } if text.len() as u64 == MAX_TEXT_BYTES));
+    assert!(matches!(read, FileContents::Text { text, .. } if text.len() as u64 == MAX_TEXT_BYTES));
 }
 
-#[test]
-fn an_image_is_sent_whole_by_what_it_starts_with() {
+#[tokio::test]
+async fn an_image_is_sent_whole_by_what_it_starts_with() {
     let dir = tempfile::tempdir().unwrap();
     let mut shot = PNG.to_vec();
     shot.resize(usize::try_from(MAX_TEXT_BYTES).unwrap() + 1, 7);
@@ -198,20 +308,23 @@ fn an_image_is_sent_whole_by_what_it_starts_with() {
     std::io::Write::write_all(&mut &huge, PNG).unwrap();
     huge.set_len(MAX_IMAGE_BYTES + 1).unwrap();
 
-    assert_eq!(read(dir.path(), "shot").unwrap(), image(shot));
-    assert_eq!(read(dir.path(), "not.png").unwrap(), FileContents::Text { text: "text\n".to_string() });
-    assert_eq!(read(dir.path(), "huge.png").unwrap(), FileContents::TooBig { bytes: MAX_IMAGE_BYTES + 1 });
+    assert_eq!(read(dir.path(), "shot").await.unwrap(), from_the_worktree(image(shot)));
+    assert_eq!(read(dir.path(), "not.png").await.unwrap(), from_the_worktree(text("text\n")));
+    assert_eq!(read(dir.path(), "huge.png").await.unwrap(), FileContents::TooBig { bytes: MAX_IMAGE_BYTES + 1 });
 }
 
-#[test]
-fn a_video_is_read_in_parts() {
+#[tokio::test]
+async fn a_video_is_read_in_parts() {
     let dir = tempfile::tempdir().unwrap();
     let webm = protocol::fixtures::webm(1000);
     std::fs::write(dir.path().join("board.webm"), &webm).unwrap();
     let bytes = u64::try_from(webm.len()).unwrap();
     let part = |start, length| read_range(dir.path(), "board.webm", ByteRange::new(start, length).unwrap()).unwrap();
 
-    assert_eq!(read(dir.path(), "board.webm").unwrap(), FileContents::Video { media_type: MediaType::Webm, bytes });
+    assert_eq!(
+        read(dir.path(), "board.webm").await.unwrap(),
+        FileContents::Video { media_type: MediaType::Webm, bytes }
+    );
     assert_eq!(part(4, 8), FileRange { start: 4, data: AttachmentBytes::new(webm[4..12].to_vec()), file_bytes: bytes });
     assert_eq!(part(bytes - 2, 8).data.as_slice(), &webm[webm.len() - 2..], "up to the end");
     assert!(part(bytes + 1, 8).data.is_empty(), "past the end");
@@ -222,139 +335,27 @@ fn a_video_is_read_in_parts() {
     );
 }
 
-/// It does so after the worktree has changed it, as the side a diff was taken from.
 #[tokio::test]
-async fn a_file_reads_as_a_commit_held_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = new_repo(dir.path());
-    let before = [PNG, b"before"].concat();
-    std::fs::write(repo.join("shot.png"), &before).unwrap();
-    std::fs::write(repo.join(":notes.txt"), "notes\n").unwrap();
-    std::fs::create_dir_all(repo.join("src/app")).unwrap();
-    std::fs::write(repo.join("src/app/view.rs"), "fn view() {}\n").unwrap();
-    let commit = commit_all(&repo);
-    std::fs::write(repo.join("shot.png"), [PNG, b"after"].concat()).unwrap();
-    std::fs::remove_file(repo.join("a.txt")).unwrap();
-    std::fs::remove_dir_all(repo.join("src")).unwrap();
-
-    assert_eq!(read_at(&given(), &repo, &commit, "shot.png").await.unwrap(), image(before));
-    assert_eq!(read_at(&given(), &repo, &commit, "a.txt").await.unwrap(), text("one\n"));
-    assert_eq!(
-        read_at(&given(), &repo, &commit, "src/app/view.rs").await.unwrap(),
-        text("fn view() {}\n"),
-        "in a folder"
-    );
-    let notes = read_at(&given(), &repo, &commit, ":notes.txt").await.unwrap();
-    assert_eq!(notes, text("notes\n"), "a name, not what git reads into it");
-}
-
-/// What the link leads to, outside the worktree, is never read.
-#[cfg(unix)]
-#[tokio::test]
-async fn a_link_at_a_commit_reads_as_the_path_it_leads_to() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = new_repo(dir.path());
-    std::fs::write(dir.path().join("outside.txt"), "secret").unwrap();
-    std::os::unix::fs::symlink("../outside.txt", repo.join("out")).unwrap();
-    std::os::unix::fs::symlink("a.txt", repo.join("notes.txt")).unwrap();
-    let commit = commit_all(&repo);
-
-    assert_eq!(read_at(&given(), &repo, &commit, "out").await.unwrap(), text("../outside.txt"));
-    assert_eq!(
-        read_at(&given(), &repo, &commit, "notes.txt").await.unwrap(),
-        text("a.txt"),
-        "and one inside the worktree too"
-    );
-}
-
-#[tokio::test]
-async fn a_file_at_a_commit_past_text_s_limit_is_sent_only_if_it_s_an_image() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = new_repo(dir.path());
-    let over = usize::try_from(MAX_TEXT_BYTES).unwrap() + 1;
-    let mut shot = PNG.to_vec();
-    shot.resize(over, 7);
-    std::fs::write(repo.join("shot"), &shot).unwrap();
-    std::fs::write(repo.join("big.log"), "a".repeat(over)).unwrap();
-    let commit = commit_all(&repo);
-
-    assert_eq!(read_at(&given(), &repo, &commit, "shot").await.unwrap(), image(shot));
-    assert_eq!(
-        read_at(&given(), &repo, &commit, "big.log").await.unwrap(),
-        FileContents::TooBig { bytes: MAX_TEXT_BYTES + 1 }
-    );
-}
-
-/// `git::blob` tests it in full.
-#[tokio::test]
-async fn a_file_git_lfs_keeps_reads_as_the_file_at_a_commit() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = new_repo(dir.path());
-    run(&repo, &["lfs", "install", "--local"]);
-    std::fs::write(repo.join(".gitattributes"), "*.png filter=lfs diff=lfs merge=lfs -text\n").unwrap();
-    let before = [PNG, b"before"].concat();
-    std::fs::write(repo.join("shot.png"), &before).unwrap();
-    let commit = commit_all(&repo);
-    std::fs::write(repo.join("shot.png"), [PNG, b"after"].concat()).unwrap();
-
-    assert_eq!(read_at(&given(), &repo, &commit, "shot.png").await.unwrap(), image(before));
-}
-
-#[tokio::test]
-async fn a_commit_without_the_file_or_not_named_in_full_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = new_repo(dir.path());
-    std::fs::create_dir_all(repo.join("src")).unwrap();
-    std::fs::write(repo.join("src/lib.rs"), "\n").unwrap();
-    let commit = commit_all(&repo);
-    let refused = async |commit: &CommitId, path| read_at(&given(), &repo, commit, path).await.unwrap_err().code;
-
-    assert_eq!(refused(&commit, "new.txt").await, ErrorCode::NotFound);
-    assert_eq!(refused(&CommitId::from("a1".repeat(20)), "a.txt").await, ErrorCode::NotFound, "not a commit here");
-    assert_eq!(refused(&commit, "src").await, ErrorCode::InvalidRequest, "a folder");
-    assert_eq!(refused(&commit, "src/../a.txt").await, ErrorCode::InvalidRequest);
-    for named in ["HEAD", "main", &commit.as_str()[..7]] {
-        assert_eq!(refused(&CommitId::from(named), "a.txt").await, ErrorCode::InvalidRequest, "{named}");
-    }
-}
-
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
-
-fn image(data: Vec<u8>) -> FileContents {
-    FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data) }
-}
-
-fn text(text: &str) -> FileContents {
-    FileContents::Text { text: text.to_string() }
-}
-
-fn commit_all(repo: &Path) -> CommitId {
-    run(repo, &["add", "."]);
-    run(repo, &["commit", "-qm", "files"]);
-    CommitId::from(run(repo, &["rev-parse", "HEAD"]))
-}
-
-#[test]
-fn a_path_no_list_would_give_is_refused() {
+async fn a_path_no_list_would_give_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     std::fs::write(dir.path().join("src/a.txt"), "a").unwrap();
 
-    assert_eq!(read(dir.path(), "src/./a.txt").unwrap_err().code, ErrorCode::InvalidRequest);
+    assert_eq!(read(dir.path(), "src/./a.txt").await.unwrap_err().code, ErrorCode::InvalidRequest);
     assert_eq!(read_folder(dir.path(), "src/").unwrap_err().code, ErrorCode::InvalidRequest);
 }
 
 /// Nothing is read through a link that leads out of it.
 #[cfg(unix)]
-#[test]
-fn nothing_outside_the_worktree_is_read() {
+#[tokio::test]
+async fn nothing_outside_the_worktree_is_read() {
     let dir = tempfile::tempdir().unwrap();
     let worktree = dir.path().join("worktree");
     std::fs::create_dir_all(&worktree).unwrap();
     std::fs::write(dir.path().join("outside.txt"), "secret").unwrap();
     std::os::unix::fs::symlink(dir.path().join("outside.txt"), worktree.join("inside.txt")).unwrap();
 
-    let refused = read(&worktree, "inside.txt").unwrap_err();
+    let refused = read(&worktree, "inside.txt").await.unwrap_err();
 
     assert_eq!(refused.code, ErrorCode::InvalidRequest);
 }

@@ -7,5 +7,5 @@ mod summary;
 mod tests;
 
 pub use diff::{FileDiff, FileDiffBody, MOST_PATCH_PAGE_BYTES};
-pub use files::{ChangeStatus, ChangedFile, ChangedFileAt, FileVersion, LineCounts};
+pub use files::{ChangeStatus, ChangedFile, ChangedFileAt, FileVersion, LineCounts, Versioning};
 pub use summary::{ChangeSummary, ChangedFilesPage, MOST_FILES_LISTED};

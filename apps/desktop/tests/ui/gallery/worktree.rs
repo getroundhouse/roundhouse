@@ -15,7 +15,9 @@ pub(crate) fn put_in(world: &mut World) {
         world.worktree_folders.insert((*folder).to_string(), files);
     }
     world.worktree_texts.write(OPENED, MODEL);
-    world.worktree_files.insert(README.to_string(), FileContents::Text { text: README_TEXT.to_string() });
+    world
+        .worktree_files
+        .insert(README.to_string(), FileContents::Text { text: README_TEXT.to_string(), version: None });
     world.worktree_files.insert(PICTURE.to_string(), png(pictures::badge(SHOT_HEIGHT, false)));
 }
 
@@ -37,7 +39,7 @@ pub(crate) const RECORDING: &str = ".context/gallery/setting-up.webm";
 pub(crate) const RECORDING_MP4: &str = ".context/gallery/setting-up.mp4";
 
 pub(crate) fn png(data: Vec<u8>) -> FileContents {
-    FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data) }
+    FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data), version: None }
 }
 
 pub(crate) const PICTURE: &str = ".context/gallery/changes.png";

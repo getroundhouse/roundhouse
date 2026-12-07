@@ -12,9 +12,10 @@ use protocol::find::Found;
 use protocol::fixtures;
 use protocol::frame;
 use protocol::model::{
-    Account, CompactionLine, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, GhLogin,
-    GhLoginWorks, GitDiff, GitStatus, GithubAccount, GithubLoginKind, GithubSettings, GithubSignIn, HeldGithubLogin,
-    HubSettings, MachineLogins, NewWorkspaceDraft, Place, PromptLine, Repo, Reserve, Rev, Seq, SshLogin, WorktreeFiles,
+    Account, CompactionLine, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion,
+    GhLogin, GhLoginWorks, GitDiff, GitStatus, GithubAccount, GithubLoginKind, GithubSettings, GithubSignIn,
+    HeldGithubLogin, HubSettings, MachineLogins, NewWorkspaceDraft, Place, PromptLine, Repo, Reserve, Rev, Seq,
+    SshLogin, WorktreeFiles,
 };
 
 use super::answered;
@@ -268,8 +269,13 @@ fn every_reply_about_a_workspace_keeps_its_form() {
         ClientResponse::WorktreeFiles(files),
         r#"{"result":"worktree_files","paths":["a.rs"],"folders":["target"],"truncated":false}"#,
     );
-    let text = FileContents::Text { text: "one".into() };
+    let text = FileContents::Text { text: "one".into(), version: None };
     answered(ClientResponse::FileContents(text), r#"{"result":"file_contents","kind":"text","text":"one"}"#);
+    let read = FileContents::Text { text: "one".into(), version: Some(FileVersion::of(b"one")) };
+    answered(
+        ClientResponse::FileContents(read),
+        r#"{"result":"file_contents","kind":"text","text":"one","version":"43dd47ea691c90a5fa7827892c70241913351963"}"#,
+    );
     answered(ClientResponse::FileOpened(FileOpened::NotText), r#"{"result":"file_opened","kind":"not_text"}"#);
     let video = FileContents::Video { media_type: MediaType::Webm, bytes: 2048 };
     answered(

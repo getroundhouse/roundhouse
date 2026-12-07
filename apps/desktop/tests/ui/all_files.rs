@@ -96,7 +96,7 @@ pub(crate) fn browsing_on_a_fake_hub_with(
     let files = [("src/lib.rs", "mod app;\n".to_string()), ("build/out/app.txt", "built\n".to_string())];
     let files = files.into_iter().chain([("notes.md", NOTES.to_string()), ("long.md", paragraphs(LONG))]);
     for (path, text) in files {
-        world.worktree_files.insert(path.to_string(), FileContents::Text { text });
+        world.worktree_files.insert(path.to_string(), FileContents::Text { text, version: None });
     }
     change(&mut world);
     let fake = FakeHub::holding(world);
@@ -229,18 +229,33 @@ fn the_window_keys_work_on_a_file_after_coming_back_to_it(cx: &mut TestAppContex
     assert_eq!(tab(&ui).0, Showing::Chat, "Ctrl-Tab moved on from the file");
 }
 
+/// Through the worker's watch of the worktree, a file written with no turn is read again. One git ignores, which no
+/// summary of the changes lists, is read again only as a turn ends, or, where the chat covered it then, as it comes in
+/// front.
 #[gpui_kit::test]
-fn a_turn_s_end_reads_the_files_and_the_one_shown_again(cx: &mut TestAppContext) {
+#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
+fn the_file_shown_is_read_again_as_it_changes_and_one_git_ignores_as_a_turn_ends(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let mut ui = browsing(cx, &stack);
     open_lib(&mut ui);
+    let worktree = ui.worktree(ui.view().selected().unwrap());
+    std::fs::write(worktree.join("src/lib.rs"), "mod app;\nmod more;\n").unwrap();
+    ui.wait("the file written", |ui| shown_text(ui).as_deref() == Some("mod app;\nmod more;\n"));
+
+    ui.click("all-folder-build");
+    ui.wait("what's in the ignored folder", |ui| ui.has("all-folder-build/out"));
+    ui.click("all-folder-build/out");
+    ui.wait("what's in the folder in that", |ui| ui.has("all-file-build/out/app.txt"));
+    ui.click("all-file-build/out/app.txt");
+    ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("built\n"));
     let chat = ui.active_chat();
     ui.show_chat(&chat);
 
-    ui.have_the_agent_run("echo '// more' >> src/lib.rs && echo new > new.txt");
+    ui.have_the_agent_run("echo more >> build/out/app.txt && echo new > new.txt");
     ui.wait("the turn to end", |ui| ui.session_status() == Some(SessionStatus::Idle) && ui.has("all-file-new.txt"));
+    ui.click("show-file-tab");
 
-    ui.wait("the file to show what changed", |ui| shown_text(ui).as_deref() == Some("mod app;\n// more\n"));
+    ui.wait("the file to show what changed", |ui| shown_text(ui).as_deref() == Some("built\nmore\n"));
 }
 
 fn list_again(ui: &mut Ui<'_>, file: &str) {

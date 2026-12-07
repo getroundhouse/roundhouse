@@ -265,6 +265,7 @@ impl WorkspacePane {
         }
         if changes.workspace(&id) {
             self.tell_review_whether_readable(cx);
+            self.file_tab_follows(cx);
             // Picks up the last lines of the log once setup has finished, while there's a worktree to read it from.
             if self.setup_log.is_some() && self.workspace().status == WorkspaceStatus::Ready {
                 self.load_setup_log(cx);

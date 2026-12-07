@@ -7,6 +7,7 @@ pub use video::opened_with_system;
 
 mod blocked;
 mod editing;
+mod following;
 mod preview;
 mod reading;
 mod video;

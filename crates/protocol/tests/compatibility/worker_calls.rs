@@ -348,7 +348,7 @@ fn every_reply_about_the_worktree_keeps_its_form() {
         WorkerResponse::Files(files),
         r#"{"result":"files","paths":["a.rs"],"folders":["target"],"truncated":false}"#,
     );
-    let text = FileContents::Text { text: "one".into() };
+    let text = FileContents::Text { text: "one".into(), version: None };
     answered(WorkerResponse::FileContents(text), r#"{"result":"file_contents","kind":"text","text":"one"}"#);
     answered(WorkerResponse::FileOpened(FileOpened::NotText), r#"{"result":"file_opened","kind":"not_text"}"#);
     let line = PageLine { text: "fn main() {}".into(), cut: None };

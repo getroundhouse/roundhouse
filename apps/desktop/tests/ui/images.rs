@@ -75,7 +75,7 @@ Binary files a/shot.png and b/shot.png differ
 ";
 
 fn read_as_image(data: &[u8]) -> FileContents {
-    FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data.to_vec()) }
+    FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data.to_vec()), version: None }
 }
 
 pub(crate) fn in_a_workspace(
