@@ -29,6 +29,9 @@ objc2-foundation.workspace = true
 objc2-io-kit.workspace = true
 raw-window-handle.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_UI_Input_KeyboardAndMouse"] }
+
 [dev-dependencies]
 # What the `testing` feature turns on in it, which the tests have without it.
 dictation = { workspace = true, features = ["testing"] }

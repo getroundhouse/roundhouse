@@ -37,7 +37,7 @@ fn begin(model: Model, audio: AudioIn, cx: &mut App) {
 
 /// Turning it off ends any recording first.
 pub(super) fn follow_the_choice(cx: &mut App) {
-    let on = sound::HEARS && crate::settings::get(cx).dictation == Choice::On;
+    let on = dictation::DICTATES && crate::settings::get(cx).dictation == Choice::On;
     let model = dictating(cx).model.clone();
     if on {
         return model.turn_on();
@@ -53,7 +53,7 @@ pub(super) fn readiness(cx: &App) -> Readiness {
 }
 
 pub(crate) fn runs_here(cx: &App) -> bool {
-    sound::HEARS && dictating(cx).model.runs_here()
+    dictation::DICTATES && dictating(cx).model.runs_here()
 }
 
 pub(crate) fn ready(cx: &App) -> bool {

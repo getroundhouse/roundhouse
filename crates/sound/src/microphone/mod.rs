@@ -1,17 +1,20 @@
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod apple;
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
-mod elsewhere;
+mod capture;
 mod failure;
-mod hears;
 mod input;
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "linux")]
+mod linux;
 mod session;
+#[cfg(windows)]
+mod windows;
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
-pub use apple::{Microphone, ask_for_microphone, microphone_permission};
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
-pub use elsewhere::{Microphone, ask_for_microphone, microphone_permission};
+pub use apple::{ask_for_microphone, microphone_permission};
+pub use capture::Microphone;
 pub use failure::MicrophoneError;
-pub use hears::HEARS;
 pub use input::InputDevice;
+#[cfg(target_os = "linux")]
+pub use linux::{ask_for_microphone, microphone_permission};
+#[cfg(windows)]
+pub use windows::{ask_for_microphone, microphone_permission};

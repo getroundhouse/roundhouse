@@ -111,11 +111,32 @@ pub(crate) mod monitoring {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 mod system {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_SPACE};
+
+    /// What the keyboard has down, whichever app is in front. Windows says no key is down while another desktop is in
+    /// front, such as the one that asks to run something as an administrator, so that's taken as Space let go of.
+    #[expect(clippy::unnecessary_wraps, reason = "a Mac's says `None` where it isn't let monitor input")]
+    pub(super) fn space_is_down() -> Option<bool> {
+        // SAFETY: reads the keyboard's state, from any thread, with no pointers.
+        let state = unsafe { GetAsyncKeyState(i32::from(VK_SPACE.0)) };
+        // The top bit is whether it's down now. The bottom one is about earlier calls, from any app.
+        Some(state < 0)
+    }
+
+    /// Windows lets any app read what the keyboard has down, so there's nothing to ask.
+    pub(super) fn ask_to_monitor_input() {}
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+mod system {
+    /// `None`, since an iPhone, and Linux under Wayland, tell an app nothing of the keyboard while another app is in
+    /// front.
     pub(super) fn space_is_down() -> Option<bool> {
         None
     }
 
+    /// Nothing to ask for, since the system won't say whether Space is down.
     pub(super) fn ask_to_monitor_input() {}
 }

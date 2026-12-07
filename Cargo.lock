@@ -3087,6 +3087,7 @@ dependencies = [
  "sound",
  "tracing",
  "uuid",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -12456,6 +12457,7 @@ dependencies = [
  "parking_lot",
  "proptest",
  "thiserror 2.0.21",
+ "windows 0.62.2",
 ]
 
 [[package]]

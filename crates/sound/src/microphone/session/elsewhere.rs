@@ -1,4 +1,5 @@
-//! A Mac records from the input device an app chooses beside any other app, so there's no session to share.
+//! A Mac, Windows and Linux record from the input device an app chooses beside any other app, so there's no session to
+//! share.
 
 use crate::microphone::MicrophoneError;
 
