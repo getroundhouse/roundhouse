@@ -4,7 +4,7 @@ use gpui_kit::{FontWeight, Pixels, phi, px};
 
 use super::reading::{DESIGN, STEPS, scale, tokens};
 use crate::chips::INSIDE;
-use crate::motion::{CLOSES, DIALOG_CLOSES, DIALOG_OPENS, FADE, OPENS, PANEL, REST, SCROLL};
+use crate::motion::{CLOSES, DIALOG_CLOSES, DIALOG_OPENS, FADE, OPENS, PANEL, REST, SCROLL, WORKING};
 use crate::traits::Reach;
 use crate::typography::{CodeLines, INLINE_CODE, LIST_ITEM_GAP, MARKDOWN_HEADINGS, PARAGRAPH_GAP, STRONG, Type, rem};
 use crate::{
@@ -327,6 +327,7 @@ fn what_moves_takes_as_long_in_the_design_as_in_the_app() {
         ("Fade", FADE),
         ("Scroll", SCROLL),
         ("Rest", REST),
+        ("Working", WORKING),
     ];
     let lengths = lengths.map(|(name, length)| (name.to_string(), length.as_millis().to_string()));
 
