@@ -1,0 +1,15 @@
+[package]
+name = "session-starter"
+description = "Stands in for the daemon starting a terminal's shell on its PTY in tests of the worker, which runs inside the test's own program, as the example session_starter."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Dev-dependencies, whose features only a build that names an example, test or bench takes in, so a build of the
+# product's code across the workspace, such as `cargo clippy --workspace --locked`, is as it ships.
+[dev-dependencies]
+process = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

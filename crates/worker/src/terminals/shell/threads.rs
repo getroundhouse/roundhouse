@@ -1,8 +1,9 @@
 use std::io::{Read, Write};
 
-use portable_pty::Child;
 use protocol::terminal::TerminalExit;
 use tokio::sync::{mpsc, oneshot};
+
+use super::starting::Started;
 
 const READ_BYTES: usize = 64 * 1024;
 
@@ -31,8 +32,6 @@ pub(super) fn write_typed(mut writer: Box<dyn Write + Send>, to_type: &std::sync
     }
 }
 
-pub(super) fn wait(mut child: Box<dyn Child + Send + Sync>, exited: oneshot::Sender<TerminalExit>) {
-    let status = child.wait();
-    let code = status.ok().filter(|status| status.signal().is_none()).map(|status| status.exit_code().cast_signed());
-    let _ = exited.send(TerminalExit { code });
+pub(super) fn wait(shell: Started, exited: oneshot::Sender<TerminalExit>) {
+    let _ = exited.send(shell.wait());
 }

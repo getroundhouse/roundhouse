@@ -89,7 +89,6 @@ impl Environment {
 pub(crate) fn resolve_on_path(program: &OsStr, path: Option<&OsStr>) -> PathBuf {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt as _;
         let bytes = program.as_encoded_bytes();
         if bytes.is_empty() || bytes.contains(&b'/') {
             return PathBuf::from(program);
@@ -100,9 +99,7 @@ pub(crate) fn resolve_on_path(program: &OsStr, path: Option<&OsStr>) -> PathBuf 
                     continue;
                 }
                 let candidate = dir.join(program);
-                if std::fs::metadata(&candidate)
-                    .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-                {
+                if runs(&candidate) {
                     return candidate;
                 }
             }
@@ -114,6 +111,13 @@ pub(crate) fn resolve_on_path(program: &OsStr, path: Option<&OsStr>) -> PathBuf 
         let _ = path;
         PathBuf::from(program)
     }
+}
+
+/// A file anyone may run.
+#[cfg(unix)]
+pub(crate) fn runs(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
 }
 
 pub trait TakesEnvironment {

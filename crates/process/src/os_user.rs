@@ -56,6 +56,16 @@ pub fn home_and_shell() -> HomeAndShell {
     user.map_or_else(HomeAndShell::default, |user| HomeAndShell { home: user.home, shell: user.shell })
 }
 
+/// The program a login shell is: `named`, which is what `SHELL` says, if it's a whole path to one that runs, or else
+/// the user's, or else `/bin/sh`.
+#[cfg(unix)]
+pub fn login_shell(named: Option<&OsStr>) -> PathBuf {
+    let runs = |shell: &PathBuf| shell.is_absolute() && crate::environment::runs(shell);
+    let named = named.map(PathBuf::from).filter(runs);
+    let users = || home_and_shell().shell.map(PathBuf::from).filter(runs);
+    named.or_else(users).unwrap_or_else(|| PathBuf::from("/bin/sh"))
+}
+
 /// Neither, since Windows gives a user no login shell, and every process its home in its environment.
 #[cfg(windows)]
 pub fn home_and_shell() -> HomeAndShell {

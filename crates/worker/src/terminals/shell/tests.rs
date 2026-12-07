@@ -1,9 +1,11 @@
+use std::ffi::OsStr;
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use portable_pty::{PtyPair, PtySize, PtySystem, native_pty_system};
 use protocol::terminal::TerminalSize;
 
-use super::command::shell;
+use super::command::environment;
 use super::serving::{OPENING_A_PTY, open_pty};
 use crate::testing::given;
 
@@ -36,12 +38,23 @@ fn a_shell_given_what_a_test_gives_has_only_what_it_was_told() {
     assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some(), "Cargo sets it for a test");
     let gives = process::testing::git_environment();
 
-    let command = shell(".", vec![("CARGO_PKG_NAME".into(), "told".into())], &given());
+    let mut command = Command::new("sh");
 
-    let mut names: Vec<&str> = command.iter_full_env_as_str().map(|(name, _)| name).collect();
-    names.sort_unstable();
+    environment(&mut command, &[("CARGO_PKG_NAME".into(), "told".into())], &given());
+
     let gives = gives.vars().map(|(name, _)| name.to_str().unwrap());
     let mut expected: Vec<&str> = gives.chain(["CARGO_PKG_NAME", "COLORTERM", "TERM"]).collect();
     expected.sort_unstable();
-    assert_eq!(names, expected);
+    assert_eq!(names(&command), expected);
+}
+
+/// What `command`'s program has: this process's, but what it takes out, and what it sets.
+fn names(command: &Command) -> Vec<String> {
+    let told: Vec<(&OsStr, Option<&OsStr>)> = command.get_envs().collect();
+    let changed = |name: &OsStr| told.iter().any(|(changed, _)| *changed == name);
+    let inherited = std::env::vars_os().map(|(name, _)| name).filter(|name| !changed(name));
+    let set = told.iter().filter(|(_, value)| value.is_some()).map(|(name, _)| name.to_os_string());
+    let mut names: Vec<String> = inherited.chain(set).map(|name| name.into_string().unwrap()).collect();
+    names.sort_unstable();
+    names
 }

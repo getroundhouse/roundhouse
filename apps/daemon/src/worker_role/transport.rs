@@ -41,7 +41,8 @@ fn on_stdio(given: Given) -> anyhow::Result<()> {
 }
 
 pub(super) fn config(given: Given, refused: Option<String>) -> anyhow::Result<worker::Config> {
-    let exe = std::env::current_exe().context("finding this binary to delete worktrees with, and answer git with")?;
+    let exe = std::env::current_exe()
+        .context("finding this binary to delete worktrees with, answer git with and start terminals' shells with")?;
     Ok(worker::Config {
         build: given.config.build,
         workspaces_root: given.workspaces_root,
@@ -54,7 +55,8 @@ pub(super) fn config(given: Given, refused: Option<String>) -> anyhow::Result<wo
         antigravity_bin: given.antigravity_bin,
         scratch_dir: std::env::temp_dir(),
         deleter: worker::Deleter::new(&exe, ["delete", "--"]),
-        credential_helper: worker::CredentialHelper::new(exe, ["git-credential", "--"]),
+        credential_helper: worker::CredentialHelper::new(&exe, ["git-credential", "--"]),
+        pty_starter: exe,
         // This process's own environment, as the provider started it.
         machine: process::Environment::NONE,
         refused,
