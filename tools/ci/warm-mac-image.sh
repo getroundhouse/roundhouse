@@ -84,5 +84,5 @@ fi
 export CI=true CARGO_INCREMENTAL=1
 cd "$dir"
 cargo nextest run --profile mac --workspace --locked --no-run
-cargo build --workspace --examples --locked
+cargo build --workspace --examples --bin mac-tests --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings

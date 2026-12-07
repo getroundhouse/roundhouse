@@ -213,7 +213,7 @@ jobs:
           path: .zig-cache
           key: ${{ steps.zig.outputs.cache-primary-key }}
 
-  # release.yml can't block a merge, so its scripts' tests run here, with tools/ci's.
+  # release.yml can't block a merge, so its scripts' tests run here.
   publish:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -222,7 +222,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 -m unittest discover -s tools/package -v
-      - run: python3 -m unittest discover -s tools/ci -v
 
   guide:
     needs: changes
@@ -305,7 +304,7 @@ jobs:
       - run: cargo test --locked -p video -p libvpx-build
 
   # What only a Mac catches: compiling and linting the Mac's code, and the tests near code that compiles differently
-  # on a Mac, which tools/ci/mac_tests.py picks. `test` runs the rest. A fresh VM on the self-hosted Mac, started from
+  # on a Mac, which tools/mac-tests picks. `test` runs the rest. A fresh VM on the self-hosted Mac, started from
   # an image that tools/ci/warm-mac-image.sh built main in.
   macos:
     needs: changes
@@ -327,9 +326,9 @@ jobs:
       # The same commands as tools/ci/warm-mac-image.sh builds with, so the image has built what they need.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The stand-ins the tests run, which the tests would otherwise build as the run starts, with the first tests
-      # waiting on them.
+      # waiting on them, and `mac-tests`, which picks the tests below.
       - if: ${{ !cancelled() }}
-        run: cargo build --workspace --examples --locked
+        run: cargo build --workspace --examples --bin mac-tests --locked
       # The tests' files on a RAM disk, in /tmp and TMPDIR. A hub forces some writes to disk, which on a Mac waits for
       # the drive itself, and with many tests' hubs at once that made a test of GitHub accounts take 2 s, not 0.4 s.
       - if: ${{ !cancelled() }}
@@ -346,7 +345,7 @@ jobs:
       - if: ${{ !cancelled() }}
         run: >-
           cargo nextest run --profile mac --workspace --locked
-          -E "($(python3 tools/ci/mac_tests.py)) & not test(/^gallery::/)"
+          -E "($(target/debug/mac-tests)) & not test(/^gallery::/)"
       - if: ${{ !cancelled() && hashFiles('target/nextest/mac/junit.xml') != '' }}
         run: python3 .github/tests-over-limit.py target/nextest/mac/junit.xml
       # Fails the job for each hub or worker the tests left running.
