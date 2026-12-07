@@ -6,11 +6,13 @@ use protocol::worker::{
     ArchiveScript, CaptureArchive, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RepoSource,
     Request as _, RestoreWorkspace, SetupDone, SetupWorkspace, WorkerResponse, WorktreeFolder,
 };
+use spec_link::spec;
 
 use super::super::add_child;
-use super::support::{added, config, served};
+use super::support::{added, config, served, served_on};
 use crate::git::tests::{new_repo, run};
 use crate::serve::{Worker, handle};
+use crate::setup::ProviderKind;
 
 #[tokio::test]
 async fn ignored_files_are_copied_into_a_new_one_and_again_only_where_they_re_missing() {
@@ -47,6 +49,28 @@ async fn an_archive_script_that_fails_refuses_the_archive_and_one_that_passes_le
         assert_eq!(answer.as_ref().err().map(|e| e.code), refused, "exiting {exits}: {answer:?}");
         assert!(worktree.join("ran").exists(), "exiting {exits}: it didn't run in the worktree");
     }
+}
+
+#[tokio::test]
+#[spec(
+    "workspaces/repository-settings.md",
+    "every-script-agent-and-terminal-is-told-its-kind-of-provider-in-roundhouse-provider"
+)]
+async fn a_script_is_the_one_its_provider_s_section_names_and_is_told_the_kind() {
+    let served = served_on(Some(ProviderKind::new("microsandbox"))).await;
+    let worker = &served.worker;
+    let worktree = Path::new(&served.own);
+    std::fs::create_dir_all(worktree.join(".roundhouse")).unwrap();
+    let settings = "[scripts]\narchive = \"touch anywhere\"\n\
+                    [provider.microsandbox.scripts]\narchive = \"echo $ROUNDHOUSE_PROVIDER > told\"\n";
+    std::fs::write(worktree.join(".roundhouse/settings.toml"), settings).unwrap();
+    let script = ArchiveScript { source: served.source.clone(), path: served.own.clone(), env: vec![] };
+
+    let answer = handle(&worker.state, &worker.forwarders, Ok(script.into_request())).await;
+
+    assert!(answer.is_ok(), "{answer:?}");
+    assert_eq!(std::fs::read_to_string(worktree.join("told")).unwrap().trim(), "microsandbox");
+    assert!(!worktree.join("anywhere").exists(), "the section's script runs in place of the file's");
 }
 
 #[tokio::test]

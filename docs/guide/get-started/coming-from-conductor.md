@@ -1,6 +1,6 @@
 # Coming from Conductor
 
-A repository set up for Conductor works in Roundhouse unchanged. Roundhouse reads Conductor's settings and sets its variables under Conductor's own names, and has no other names for them.
+A repository set up for Conductor works in Roundhouse unchanged. Roundhouse reads Conductor's settings files, and sets its variables under Conductor's own names.
 
 ## What works unchanged
 
@@ -10,6 +10,10 @@ A repository set up for Conductor works in Roundhouse unchanged. Roundhouse read
 - **Variables:** `CONDUCTOR_WORKSPACE_NAME`, `CONDUCTOR_WORKSPACE_ID`, `CONDUCTOR_WORKSPACE_PATH`, `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_DEFAULT_BRANCH`, `CONDUCTOR_PORT` and `CONDUCTOR_IS_LOCAL`, for scripts and for agents.
 
 [Repository settings](../reference/repository-settings.md) has the details of each.
+
+## What Roundhouse adds
+
+Roundhouse's own file, `.roundhouse/settings.toml`, takes the same settings, and is read before Conductor's beside it. It can also set what's different for one kind of provider, which Conductor's files can't. A repository can keep both files while people use both products.
 
 ## What isn't read
 

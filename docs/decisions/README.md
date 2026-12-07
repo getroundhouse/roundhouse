@@ -61,6 +61,7 @@ A decision record holds one large, one-off choice among real alternatives, such 
 | [screens-in-lfs.md](screens-in-lfs.md) | The spec's screens are in Git LFS, so a clone holds only the versions it checks out |
 | [tests-name-their-spec-rule.md](tests-name-their-spec-rule.md) | A test names the spec rule it holds with an attribute the build checks, by the rule's words in bold |
 | [spec-detail-is-in-tests.md](spec-detail-is-in-tests.md) | The spec says what a person experiences, its detail is in tests, and who decided only sets the mark |
+| [repository-settings-by-provider.md](repository-settings-by-provider.md) | A repository says what its machines need in its own settings file, with a section for each kind of provider. Built in part |
 
 ## Chosen, with no reason recorded
 

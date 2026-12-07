@@ -17,6 +17,10 @@ pub(crate) const WORKER: &str = "/opt/roundhouse/roundhoused";
 
 pub(crate) const USER: &str = "roundhouse";
 
+/// The adapter's name, which a sandbox's worker is told as the kind of provider it's on, so a repository's settings for
+/// that kind apply there.
+pub(crate) const PROVIDER: &str = "microsandbox";
+
 const WORKER_LOG: &str = "/home/roundhouse/.roundhouse/worker.log";
 
 const STATE_DIR: &str = "/home/roundhouse/.roundhouse/instance";
@@ -44,6 +48,8 @@ pub(crate) fn worker_args(ticket: &WorkerTicket, forwarded: u16) -> Vec<String> 
         STATE_DIR,
         "--clones-dir",
         "/home/roundhouse/.roundhouse/clones",
+        "--provider",
+        PROVIDER,
     ];
     args.into_iter().map(str::to_owned).collect()
 }
@@ -189,6 +195,7 @@ mod tests {
         assert_eq!(after("--port"), Some("7900"));
         assert_eq!(after("--advertise"), Some("127.0.0.1:51234"));
         assert_eq!(after("--log"), Some(WORKER_LOG));
+        assert_eq!(after("--provider"), Some("microsandbox"));
         assert!(args.iter().any(|arg| arg == "--detach"), "{args:?}");
     }
 
