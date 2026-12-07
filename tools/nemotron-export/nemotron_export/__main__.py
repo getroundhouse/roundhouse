@@ -1,4 +1,4 @@
-"""`nemotron-export export`, `check`, `bench` and `sweep`, as the README says."""
+"""`nemotron-export export`, `check`, `bench`, `sweep` and `publish`, as the README says."""
 
 import argparse
 import pathlib
@@ -37,6 +37,10 @@ def main() -> None:
         "--out", type=pathlib.Path, default=None, help="the folder, crates/model-asr-nemotron/src/sweep unless given"
     )
 
+    publish = commands.add_parser("publish", help="upload what Windows and Linux download to Hugging Face")
+    publish.add_argument("--out", type=pathlib.Path, default=default_out)
+    publish.add_argument("--repository", default="getroundhouse/nemotron-labs-unified-asr-0.6b")
+
     args = parser.parse_args()
     if args.command == "export":
         from .export import export as run
@@ -50,6 +54,10 @@ def main() -> None:
         from .sweep import FOLDER, write
 
         write(args.out or FOLDER)
+    elif args.command == "publish":
+        from .publish import publish as run
+
+        run(args.out, args.repository)
     else:
         from .bench import bench as run
 

@@ -64,7 +64,7 @@ impl Model {
     }
 
     /// What a run is stamped as having heard with: Core ML's pinned revision, or the ONNX export's folder's name, since
-    /// no revision of that is pinned yet.
+    /// that folder can hold an export no revision pins, such as one just made.
     pub(crate) fn stamp(&self) -> String {
         match &self.onnx {
             None => MODEL.revision.to_string(),

@@ -1143,6 +1143,9 @@ nemo = [
     { name = "onnxscript" },
     { name = "torch" },
 ]
+publish = [
+    { name = "huggingface-hub" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1159,6 +1162,7 @@ nemo = [
     { name = "onnxscript", specifier = "==0.7.2" },
     { name = "torch", specifier = "==2.15.0" },
 ]
+publish = [{ name = "huggingface-hub", specifier = ">=2.6" }]
 
 [[package]]
 name = "networkx"

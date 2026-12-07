@@ -105,7 +105,8 @@ fn popover(window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-#[cfg(test)]
+/// The words name a Mac's model, and only a Mac dictates.
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::OFFER;
 

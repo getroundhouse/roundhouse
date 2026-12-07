@@ -102,7 +102,8 @@ fn languages(mut menu: look::Menu, _: &mut Window, cx: &mut App) -> look::Menu {
     menu.scrolls()
 }
 
-#[cfg(test)]
+/// The words name a Mac's model, and only a Mac dictates.
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::setting;
 
