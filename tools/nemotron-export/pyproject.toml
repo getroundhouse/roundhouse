@@ -23,6 +23,12 @@ nemo = [
 publish = [
     "huggingface-hub>=2.6",
 ]
+# What making and checking the Core ML encoder needs, beside NeMo. Only a Mac runs what it makes.
+coreml = [
+    "coremltools==9.0",
+    # Core ML Tools 9.0 calls `int()` on one-element arrays as it converts, which NumPy refuses from 2.4 on.
+    "numpy<2.4",
+]
 
 [tool.uv]
 # Run as `python -m nemotron_export`, from this folder, so nothing is built.

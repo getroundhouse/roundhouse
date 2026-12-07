@@ -25,6 +25,15 @@ class Context:
         return f"{self.left}/{self.chunk}/{self.right}"
 
 
+def mel_frames(samples: int) -> int:
+    return samples // HOP + 1
+
+
+def window_samples(context: Context | None) -> int:
+    """How many samples a live window of `context` holds, or the offline pass for none."""
+    return context.samples if context else OFFLINE_SAMPLES
+
+
 @dataclass(frozen=True)
 class Window:
     start: int  # In encoder frames.

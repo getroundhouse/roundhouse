@@ -5,8 +5,8 @@ import shutil
 
 import numpy as np
 
-from . import checkpoint, masks, onnx_target, shared
-from .windows import HOP, OFFLINE_SAMPLES, Context
+from . import checkpoint, coreml_target, masks, onnx_target, shared
+from .windows import Context, mel_frames, window_samples
 
 CONTRACT = pathlib.Path(__file__).resolve().parent.parent / "CONTRACT.md"
 
@@ -17,22 +17,19 @@ MASKS = {
     "offline-15s": None,
 }
 
-
-def mel_frames(samples: int) -> int:
-    return samples // HOP + 1
+# Each runtime's encoder, which writes the precisions in its `FILES`.
+RUNTIMES = {"onnx": onnx_target, "coreml": coreml_target}
 
 
 def write_masks(out: pathlib.Path) -> None:
     folder = out / "masks"
     folder.mkdir(parents=True, exist_ok=True)
     for name, context in MASKS.items():
-        samples = context.samples if context else OFFLINE_SAMPLES
-        frames = masks.encoder_frames(mel_frames(samples))
-        sizes = (context.left, context.chunk, context.right) if context else ()
-        np.save(folder / f"{name}.npy", masks.attention_mask(frames, *sizes))
+        frames = masks.encoder_frames(mel_frames(window_samples(context)))
+        np.save(folder / f"{name}.npy", masks.for_window(frames, context))
 
 
-def export(out: pathlib.Path, precisions: list[str], transducer_dtype: str) -> None:
+def export(out: pathlib.Path, precisions: list[str], transducer_dtype: str, runtimes: list[str]) -> None:
     import torch
 
     torch.set_grad_enabled(False)
@@ -42,13 +39,7 @@ def export(out: pathlib.Path, precisions: list[str], transducer_dtype: str) -> N
     shared.write_transducer(model, out / shared.TRANSDUCER, transducer_dtype)
     write_masks(out)
     shutil.copyfile(CONTRACT, out / "CONTRACT.md")
-
-    fp32 = out / onnx_target.FILES["fp32"]
-    onnx_target.export_fp32(model, fp32)
-    if "fp16" in precisions:
-        onnx_target.convert_fp16(fp32, out / onnx_target.FILES["fp16"])
-    if "int8" in precisions:
-        onnx_target.quantize_int8(fp32, out / onnx_target.FILES["int8"])
-    if "fp32" not in precisions:
-        fp32.unlink()
-        fp32.with_name(fp32.name + ".data").unlink()
+    for runtime in runtimes:
+        target = RUNTIMES[runtime]
+        if its := [p for p in precisions if p in target.FILES]:
+            target.export(model, out, its)

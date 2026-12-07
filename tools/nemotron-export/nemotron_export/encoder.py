@@ -9,6 +9,7 @@ The padding after a window's audio is masked by NeMo from `mel_length`, in the s
 import torch
 
 from . import masks
+from .windows import Context
 
 
 class Encoder(torch.nn.Module):
@@ -30,8 +31,8 @@ class Encoder(torch.nn.Module):
 
         def with_attention_mask(att_context_size, padding_length, max_audio_length, offset, device):
             pad_mask, att_mask = nemo_masks(encoder, att_context_size, padding_length, max_audio_length, offset, device)
-            # NeMo's `att_mask` is true where attention is masked.
-            return pad_mask, att_mask | (attention_mask == 0)
+            # NeMo's `att_mask` is true where attention is masked. Not `|`, which Core ML Tools 9.0 doesn't convert.
+            return pad_mask, torch.logical_or(att_mask, attention_mask == 0)
 
         encoder._create_masks = with_attention_mask
         try:
@@ -47,11 +48,23 @@ class Encoder(torch.nn.Module):
         return encoded.transpose(1, 2), length.int()
 
 
-def example_inputs(mel_frames: int, audio_frames: int | None = None, prompt: int = 0, context=None):
-    """Inputs for a window of `mel_frames`, the first `audio_frames` of them audio, with `context` the window's left,
-    chunk and right, or none for the offline pass."""
-    frames = masks.encoder_frames(mel_frames)
-    mask = masks.attention_mask(frames, *(context or ()))
+class FixedWindow(torch.nn.Module):
+    """The encoder for one window, with its `attention_mask` baked in, for a runtime that runs only fixed shapes."""
+
+    def __init__(self, encoder: Encoder, attention_mask: torch.Tensor):
+        super().__init__()
+        self.encoder = encoder
+        self.register_buffer("attention_mask", attention_mask)
+        self.eval()
+
+    def forward(self, mel, mel_length, prompt_id):
+        return self.encoder(mel, mel_length, prompt_id, self.attention_mask)
+
+
+def example_inputs(mel_frames: int, audio_frames: int | None = None, prompt: int = 0, context: Context | None = None):
+    """Inputs for a window of `mel_frames`, the first `audio_frames` of them audio, with `context` the window's, or
+    none for the offline pass."""
+    mask = masks.for_window(masks.encoder_frames(mel_frames), context)
     return (
         torch.randn(1, 128, mel_frames),
         torch.tensor([mel_frames if audio_frames is None else audio_frames], dtype=torch.int32),
