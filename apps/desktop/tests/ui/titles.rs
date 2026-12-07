@@ -74,6 +74,9 @@ fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
     ui.wait("the hub to be asked to rename the chat", |_| {
         last_title(&asked, "session_rename").as_deref() == Some("First try")
     });
+    // The fake hub refuses it, and the bar that says so moves the tabs down. A tab's menu isn't drawn once the tab has
+    // moved off the point that was pressed, so the refusal comes before the tab is pressed again.
+    ui.wait_for_every_call();
     let mut renamed = ui.view().records().session(&chat).unwrap().clone();
     renamed.title = Title::tidied("First try");
     renamed.rev = Rev::new(renamed.rev.get() + 1);
