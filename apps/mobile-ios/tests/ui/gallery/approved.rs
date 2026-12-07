@@ -23,11 +23,11 @@ fn every_phone_screen_looks_as_approved() {
     let screens = SCREENS.iter().chain(VOICE).map(|screen| (screen, Device::Phone));
     for (screen, device) in screens.chain(ON_AN_IPAD.iter().map(|screen| (screen, Device::IpadOnItsSide))) {
         let picture = capture::take(screen, device, &text_system);
-        problems.extend(PHONE.look_at(screen.name, screen.spec, &picture));
+        problems.extend(PHONE.look_at(screen.name, &picture));
     }
     for sheet in SHEETS {
         let picture = components::take(sheet, &text_system);
-        problems.extend(PHONE.look_at(sheet.name, sheet.spec, &picture));
+        problems.extend(PHONE.look_at(sheet.name, &picture));
     }
     let names: Vec<&str> = names().collect();
     problems.extend(PHONE.without_a_screen(&names).into_iter().map(|name| format!("phone/{name}.png has no screen")));

@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "colours";
-pub(crate) const SPEC: &str = "look.md";
 const KIND: &str = "look::Colors";
 const COLUMNS: usize = 3;
 const COLUMN: f32 = 300.;

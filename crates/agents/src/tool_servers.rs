@@ -72,7 +72,6 @@ mod tests {
         }
     }
 
-    #[spec_link::spec("chats/tool-calls/other-tools.md", "only-these-calls")]
     #[test]
     fn what_an_agent_says_of_its_servers_says_which_are_the_hubs_and_each_of_those_it_was_launched_with() {
         let hubs = |id: &str, name: &str| HubToolServer { id: id.into(), name: name.into(), url: String::new() };

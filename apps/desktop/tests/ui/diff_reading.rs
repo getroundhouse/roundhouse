@@ -10,7 +10,6 @@ use gpui_kit::{
     AppContext as _, Bounds, ElementId, Focusable as _, InputEvent as _, MouseButton, Pixels, Point, ScrollDelta,
     ScrollEvent, TestAppContext, point, px,
 };
-use spec_link::spec;
 
 use desktop::file_diff::FileDiff;
 use protocol::model::{CommentDraft, DiffSide};
@@ -76,8 +75,6 @@ fn bounds_of(ui: &mut Ui<'_>, id: impl Into<ElementId>) -> Bounds<Pixels> {
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "a-diff-s-lines-select-as-a-file-s-do-and-c-copies-what-s-selected-tabs-and-all")]
-#[spec("diff/lines.md", "side-by-side-what-s-selected-keeps-to-its-side")]
 fn every_line_shown_is_copied_with_its_tabs_in_each_view_and_side_by_side_one_side_s(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, _) = changed_on_a_fake_hub(cx, TABBED, &[("a.txt", "one\n\tsome = 1;\n".into())]);
     ui.open_diff_of(&diff, "a.txt");
@@ -104,7 +101,6 @@ fn a_diff_opened_has_the_keyboard_on_its_lines_once_they_show(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "f-opens-the-find-bar-over-a-diff-one-bar-over-both-sides")]
 fn cmd_f_finds_in_the_lines_shown_of_both_sides_and_in_lines_once_they_re_opened(cx: &mut TestAppContext) {
     let long = (1..=40).fold(String::new(), |mut text, n| {
         _ = writeln!(text, "line {n}");
@@ -130,10 +126,6 @@ fn cmd_f_finds_in_the_lines_shown_of_both_sides_and_in_lines_once_they_re_opened
 }
 
 #[gpui_kit::test]
-#[spec(
-    "diff/lines.md",
-    "opening-a-fold-or-adding-a-comment-leaves-the-line-at-the-top-of-the-view-where-it-is-and-what-s-selected-selected"
-)]
 fn lines_opened_above_and_a_comment_started_leave_the_top_line_and_what_s_selected(cx: &mut TestAppContext) {
     // Away from the change, lines that repeat, as code's blank lines and closing braces do.
     let long = (1..=40).fold(String::new(), |mut text, n| {
@@ -169,7 +161,6 @@ fn lines_opened_above_and_a_comment_started_leave_the_top_line_and_what_s_select
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "a-comment-and-the-box-a-comment-is-written-in-are-as-tall-as-what-s-in-them-in-whole-lines")]
 fn a_comment_box_grows_as_it_s_typed_in_side_by_side_and_keeps_its_keys_from_the_lines(cx: &mut TestAppContext) {
     let long = (1..=40).fold(String::new(), |mut text, n| {
         _ = writeln!(text, "line {n}");
@@ -196,7 +187,6 @@ fn a_comment_box_grows_as_it_s_typed_in_side_by_side_and_keeps_its_keys_from_the
 }
 
 #[gpui_kit::test]
-#[spec("diff.md", "to-comment-hover-a-line-and-click-its-add-button", unconfirmed)]
 fn a_line_s_add_button_starts_a_comment_on_it_on_either_side_scrolled_sideways_and_under_lines_opened(
     cx: &mut TestAppContext,
 ) {
@@ -243,11 +233,6 @@ fn a_line_s_add_button_starts_a_comment_on_it_on_either_side_scrolled_sideways_a
 }
 
 #[gpui_kit::test]
-#[spec(
-    "diff.md",
-    "a-switch-at-the-right-end-of-the-bar-shows-the-diff-in-one-column-side-by-side-or-as-the-whole-file",
-    unconfirmed
-)]
 fn switching_to_side_by_side_and_back_keeps_the_line_at_the_top_and_the_find_bar(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff) = a_long_file(cx, None);
     ui.click("diff-unified");
@@ -275,7 +260,6 @@ fn switching_to_side_by_side_and_back_keeps_the_line_at_the_top_and_the_find_bar
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "f-opens-the-find-bar-over-a-diff-one-bar-over-both-sides")]
 fn cmd_f_straight_after_switching_to_side_by_side_finds_in_both_sides(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff) = a_long_file(cx, None);
     ui.click("diff-unified");
@@ -288,7 +272,6 @@ fn cmd_f_straight_after_switching_to_side_by_side_finds_in_both_sides(cx: &mut T
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "escape-or-the-bar-s-close-button-closes-it")]
 fn escape_in_a_comment_s_box_leaves_the_find_bar_open(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff) = a_long_file(cx, None);
     ui.press("secondary-f");

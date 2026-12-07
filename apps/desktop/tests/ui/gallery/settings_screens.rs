@@ -26,56 +26,48 @@ const TOKEN: &str = "a-made-up-token";
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "settings-search",
-        spec: "settings.md",
         world: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, Step::Press(FIND), Step::Type("sound")],
     },
     Screen {
         name: "settings-nothing-found",
-        spec: "settings.md",
         world: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, Step::Press(FIND), Step::Type("zebra")],
     },
     Screen {
         name: "settings-agents",
-        spec: "settings.md",
         world: Some(accounts),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS],
     },
     Screen {
         name: "settings-agents-default-picker",
-        spec: "settings.md",
         world: Some(accounts),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("account-default-claude")],
     },
     Screen {
         name: "settings-agents-automatic",
-        spec: "settings.md",
         world: Some(automatic),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS],
     },
     Screen {
         name: "settings-agents-default-ended",
-        spec: "settings.md",
         world: Some(default_ended),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS],
     },
     Screen {
         name: "settings-agents-none-found",
-        spec: "settings.md",
         world: Some(none_found),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS],
     },
     Screen {
         name: "settings-agents-connecting",
-        spec: "settings.md",
         world: Some(none_found),
         frame: Frame::Layout,
         steps: &[
@@ -90,14 +82,12 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-agents-menu",
-        spec: "settings.md",
         world: Some(accounts),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("account-more-claude-login-0002")],
     },
     Screen {
         name: "settings-agents-disconnect",
-        spec: "settings.md",
         world: Some(accounts),
         frame: Frame::Dialog,
         steps: &[
@@ -111,7 +101,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-agents-card",
-        spec: "settings.md",
         world: Some(accounts),
         frame: Frame::Layout,
         steps: &[
@@ -123,7 +112,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-agents-renewing",
-        spec: "settings.md",
         world: Some(accounts),
         frame: Frame::Layout,
         steps: &[
@@ -137,7 +125,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-agents-reserving",
-        spec: "settings.md",
         world: Some(reserves),
         frame: Frame::Layout,
         steps: &[
@@ -151,7 +138,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-agents-in-reserve",
-        spec: "settings.md",
         world: Some(reserves),
         frame: Frame::Layout,
         steps: &[
@@ -163,14 +149,12 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-voice",
-        spec: "settings.md",
         world: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, VOICE, Step::WaitFor("settings-speech-speed")],
     },
     Screen {
         name: "settings-dictation-downloading",
-        spec: "settings.md",
         world: Some(conversation),
         frame: Frame::Layout,
         steps: &[
@@ -185,7 +169,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-dictation-kept",
-        spec: "settings.md",
         world: Some(conversation),
         frame: Frame::Layout,
         steps: &[
@@ -200,7 +183,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-dictation-ready",
-        spec: "settings.md",
         world: Some(conversation),
         frame: Frame::Layout,
         steps: &[
@@ -215,7 +197,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-dictation-failed",
-        spec: "settings.md",
         world: Some(conversation),
         frame: Frame::Layout,
         steps: &[
@@ -230,7 +211,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-recordings",
-        spec: "settings.md",
         world: Some(conversation),
         frame: Frame::Layout,
         steps: &[
@@ -244,7 +224,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-recordings-deleting",
-        spec: "settings.md",
         world: Some(conversation),
         frame: Frame::Dialog,
         steps: &[

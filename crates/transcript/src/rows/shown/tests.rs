@@ -168,7 +168,6 @@ fn a_call_s_prose_is_found_in_the_row_that_draws_it_in_the_order_it_shows() {
     assert_eq!(parts(&log, "parser", 2), [Part::Advice]);
 }
 
-#[spec_link::spec("chats/tool-calls/web-calls.md", "opened")]
 #[test]
 fn a_fetch_opens_to_the_page_s_address_what_was_asked_of_it_and_the_answer_in_that_order() {
     let asking = Some("Which aspects mean stop?".to_string());

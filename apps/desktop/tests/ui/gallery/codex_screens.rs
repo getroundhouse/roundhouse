@@ -61,14 +61,12 @@ fn offered() -> World {
 pub(super) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-workspace-agents",
-        spec: "workspaces.md",
         world: Some(offered),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-agent")],
     },
     Screen {
         name: "codex-models",
-        spec: "chats.md",
         world: Some(offered),
         frame: Frame::Dialog,
         steps: &[
@@ -82,7 +80,6 @@ pub(super) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "codex-models-loading",
-        spec: "chats.md",
         world: Some(answered_unlisted),
         frame: Frame::Dialog,
         steps: &[
@@ -95,7 +92,6 @@ pub(super) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "antigravity-models",
-        spec: "chats.md",
         world: Some(offered),
         frame: Frame::Dialog,
         steps: &[
@@ -108,7 +104,6 @@ pub(super) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "new-chat-agents",
-        spec: "chats.md",
         world: Some(offered),
         frame: TABS_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("new-tab")],

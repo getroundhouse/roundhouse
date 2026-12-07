@@ -12,7 +12,8 @@ This file holds what every session needs. `README.md` says what the product is, 
 - **Put what the owner must see where they'll see it.** What needs an answer is a question, which stops the turn and marks the chat in the sidebar. Anything else goes in the turn's last message, never earlier in the turn, since the owner may be in another workspace.
 - **Put what you learn and decide in a doc or an issue,** as part of the same work, where `docs/standards/documentation.md` says. Not in agent memory, and not only in chat.
 - **Owner docs, and the files that enforce the standards, change only with the owner's approval.** Propose a change whenever you see a better way, as `docs/standards/who-decides.md` says.
-- **A change to what the product does changes what's written about it, in the same PR:** its rule in `docs/spec/` or the test naming it, the pages of `docs/guide/` that say it, and the README and site where they do. Nothing fails when a guide page goes stale, so search the guide for the change, and build it.
+- **Update `docs/guide/` when a change alters a user-facing concept or workflow,** and `README.md` or the site where they say it, in the same PR. Most changes belong in tests alone. Nothing fails when a guide page goes stale, so search the guide and build it.
+- **Check git history before changing behaviour that looks odd or deliberate.** Commit messages hold local reasoning (`git log -L`, `git blame`), and `docs/decisions/` holds consequential choices.
 - **Leave the code the way you'd want to find it.** Agents copy what they find here, so a workaround becomes the pattern the next change follows. Restructure what's in the way, and don't copy a workaround you find. `docs/standards/workarounds.md` says what counts as one.
 - **Keep client data, credentials and private matters out of the repo.** Fixtures are synthetic, and docs use aggregate numbers only. `docs/standards/documentation.md` says what's private.
 - **Conductor is an inspiration, not a spec.** Describe this product on its own terms. Don't copy Conductor's code, icons or other assets, use its name, or call this a clone or a replacement.
@@ -33,8 +34,8 @@ cargo run -p guide -- OUT         # Builds docs/guide, refusing a missing link o
 `docs/reference/commands.md` has other commands, and `docs/standards/merging.md` the checks before pushing.
 
 - **Say why with `--note` whenever you open the app,** since copies from several checkouts can be open at once. As it quits, it says why on stderr. "Quit by whoever had it open" means they've finished with it, so don't look into it, and don't open it again unless they ask.
-- **Nothing run from a checkout reaches the installed app's hub.** `cargo run` and `cargo test` use this checkout's hub, in `.context/dev`. A debug binary run directly uses `roundhouse-dev`, and only a release build uses the real data.
-- **Leave `dev`, `gallery`, `clips`, `spec` and `site` in `.context/` to the tools that write them.** Add, move or delete nothing there.
+- **Nothing run from a checkout reaches the installed app's hub.** `cargo run` and `cargo test` use this checkout's hub, in `.context/dev`, as `docs/reference/commands.md` says.
+- **Leave `dev`, `gallery`, `clips` and `site` in `.context/` to the tools that write them.** Add, move or delete nothing there.
 
 ## Read before you…
 

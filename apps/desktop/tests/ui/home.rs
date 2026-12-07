@@ -42,11 +42,6 @@ fn open_home_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Workspa
     (fake, ui, first, showing)
 }
 
-#[spec_link::spec(
-    "home.md",
-    "home-at-the-top-of-the-sidebar-shows-every-workspace-in-one-list-in-the-main-pane-beside-the-sidebar"
-)]
-#[spec_link::spec("home.md", "each-row-is-a-workspace-with-its-mark-its-name-and-its-project")]
 #[gpui_kit::test]
 fn home_shows_in_place_of_the_workspace_until_one_is_picked(cx: &mut TestAppContext) {
     let (_hub, mut ui, first, second) = open_home_on_a_fake_hub(cx);
@@ -61,7 +56,6 @@ fn home_shows_in_place_of_the_workspace_until_one_is_picked(cx: &mut TestAppCont
 }
 
 /// The sidebar's rows draw them by the same rule, which its tests go through.
-#[spec_link::spec("home.md", "a-row-shows-where-its-workspace-stands-as-its-row-in-the-sidebar-does")]
 #[gpui_kit::test]
 fn a_row_shows_its_workspaces_lines_added_and_removed(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -79,11 +73,6 @@ fn a_row_shows_its_workspaces_lines_added_and_removed(cx: &mut TestAppContext) {
 }
 
 /// Asked for by another client, which the hub's records say, so none of the buttons here was pressed.
-#[spec_link::spec("home.md", "a-row-s-button-archives-its-workspace-and-home-stays-showing")]
-#[spec_link::spec(
-    "home.md",
-    "archived-workspaces-are-listed-on-home-and-nowhere-else-once-you-choose-to-show-them-and-clicking-one-brings-it-back"
-)]
 #[gpui_kit::test]
 fn workspaces_being_archived_or_restored_elsewhere_say_so_where_their_buttons_were(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -106,7 +95,6 @@ fn workspaces_being_archived_or_restored_elsewhere_say_so_where_their_buttons_we
     assert!(ui.has(button("archive", &staying)), "the other keeps its button");
 }
 
-#[spec_link::spec("home.md", "the-search-along-the-top-narrows-the-list-as-you-type")]
 #[gpui_kit::test]
 fn the_list_narrows_to_what_the_search_matches_as_its_typed(cx: &mut TestAppContext) {
     let (_hub, mut ui, first, second) = open_home_on_a_fake_hub(cx);
@@ -119,10 +107,6 @@ fn the_list_narrows_to_what_the_search_matches_as_its_typed(cx: &mut TestAppCont
     assert!(ui.has(home_row(&first)));
 }
 
-#[spec_link::spec(
-    "home.md",
-    "home-at-the-top-of-the-sidebar-shows-every-workspace-in-one-list-in-the-main-pane-beside-the-sidebar"
-)]
 #[gpui_kit::test]
 fn the_workspaces_keys_do_nothing_while_home_hides_it(cx: &mut TestAppContext) {
     let (_hub, mut ui, _, _) = open_home_on_a_fake_hub(cx);
@@ -133,7 +117,6 @@ fn the_workspaces_keys_do_nothing_while_home_hides_it(cx: &mut TestAppContext) {
     assert!(ui.changes_open(), "the sidebar of the workspace nobody can see stays as it was");
 }
 
-#[spec_link::spec("home.md", "a-row-s-button-archives-its-workspace-and-home-stays-showing")]
 #[gpui_kit::test]
 fn archiving_from_home_leaves_home_showing_with_the_keys(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -155,10 +138,6 @@ fn archiving_from_home_leaves_home_showing_with_the_keys(cx: &mut TestAppContext
     ui.wait("the search to still have the keys", |ui| ui.has("home-nothing"));
 }
 
-#[spec_link::spec(
-    "home.md",
-    "archived-workspaces-are-listed-on-home-and-nowhere-else-once-you-choose-to-show-them-and-clicking-one-brings-it-back"
-)]
 #[gpui_kit::test]
 fn an_archived_row_says_its_being_restored_until_it_is(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -183,7 +162,6 @@ fn an_archived_row_says_its_being_restored_until_it_is(cx: &mut TestAppContext) 
 }
 
 /// Archived from elsewhere while Settings shows over Home, so another workspace is selected under Home.
-#[spec_link::spec("home.md", "the-search-along-the-top-narrows-the-list-as-you-type")]
 #[gpui_kit::test]
 fn going_back_from_settings_gives_homes_search_the_keys_after_the_selection_moved_under_it(cx: &mut TestAppContext) {
     let (_fake, mut ui, first, second) = open_home_on_a_fake_hub(cx);
@@ -201,8 +179,6 @@ fn going_back_from_settings_gives_homes_search_the_keys_after_the_selection_move
 
 /// `fir` is archived, `elm` isn't what's searched for, and `cedar` is in another project. Each choice shows in what's
 /// listed, and the order is by name rather than last active, which puts the newest first.
-#[spec_link::spec("home.md", "home-shows-what-it-showed-the-last-time-it-was-open")]
-#[spec_link::spec("home.md", "beside-the-search-you-choose-what-the-list-shows-and-its-order")]
 #[gpui_kit::test]
 fn home_shows_the_search_and_choices_it_had_when_it_was_last_open(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -238,10 +214,6 @@ fn opened_for(ui: &mut Ui, open: impl FnOnce(&mut Ui)) -> RepoId {
     repo
 }
 
-#[spec_link::spec(
-    "home.md",
-    "create-at-the-end-of-the-bar-opens-the-new-workspace-dialog-for-the-project-the-list-shows"
-)]
 #[gpui_kit::test]
 fn create_opens_the_dialog_for_the_project_home_shows_or_else_the_selected_workspaces(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -267,10 +239,6 @@ fn create_opens_the_dialog_for_the_project_home_shows_or_else_the_selected_works
     assert!(ui.has("home-page"), "the dialog closed without making one, so Home is still showing");
 }
 
-#[spec_link::spec(
-    "home.md",
-    "create-at-the-end-of-the-bar-opens-the-new-workspace-dialog-for-the-project-the-list-shows"
-)]
 #[gpui_kit::test]
 fn the_workspace_made_from_home_shows_in_its_place(cx: &mut TestAppContext) {
     let stack = Stack::new();

@@ -6,7 +6,6 @@
 use code_view::CodeView;
 use desktop::file_view::FileView;
 use gpui_kit::{AppContext as _, Entity, Focusable as _, ScrollDelta, TestAppContext, point};
-use spec_link::spec;
 
 use crate::all_files::{browsing_on_a_fake_hub, open_lib, rendered, shown_text, viewer};
 use crate::menus::can_find;
@@ -29,7 +28,6 @@ pub(crate) fn wait_for_the_keyboard_in_the_lines(ui: &mut Ui<'_>) {
 /// The composer isn't drawn while the file tab shows a file, so its lines take the keyboard. A right-click shows no
 /// menu, as nowhere else in the app does, so the keyboard stays with them.
 #[gpui_kit::test]
-#[spec("files/lines.md", "the-lines-select-as-an-editor-s-do-and-c-copies-what-s-selected-tabs-and-all")]
 fn a_file_s_lines_have_the_keyboard_once_it_shows_so_cmd_c_copies_from_them(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
     ui.click("all-folder-src");
@@ -46,7 +44,6 @@ fn a_file_s_lines_have_the_keyboard_once_it_shows_so_cmd_c_copies_from_them(cx: 
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "f-opens-the-chat-s-find-bar-at-the-top-right-of-the-lines-over-them")]
 fn cmd_f_finds_in_the_file_s_lines_and_is_greyed_out_while_markdown_shows_rendered(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
     open_lib(&mut ui);
@@ -65,7 +62,6 @@ fn cmd_f_finds_in_the_file_s_lines_and_is_greyed_out_while_markdown_shows_render
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "its-lines-are-numbered-and-highlighted-for-its-language", unconfirmed)]
 fn a_long_file_s_lines_have_a_scrollbar(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
     ui.click("all-file-long.md");
@@ -82,7 +78,6 @@ fn a_long_file_s_lines_have_a_scrollbar(cx: &mut TestAppContext) {
 /// The keyboard stays on what's drawn: the lines once a Markdown file's source is chosen, and the rendering once it is
 /// again.
 #[gpui_kit::test]
-#[spec("files/lines.md", "the-keys-move-a-caret-through-the-lines-as-an-editor-s-do-and-the-view-follows-it")]
 fn a_markdown_file_s_lines_have_the_keyboard_while_its_source_shows(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
     ui.click("all-file-notes.md");

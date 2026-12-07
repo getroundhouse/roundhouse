@@ -55,7 +55,6 @@ fn image_of<'a>(settled: &Settled<'a>) -> Option<&'a str> {
     prompt.as_deref()
 }
 
-#[spec_link::spec("chats/tool-calls/image-calls.md", "opened")]
 #[tokio::test]
 async fn a_look_at_an_image_keeps_the_image() {
     let dir = tempfile::tempdir().unwrap();
@@ -73,7 +72,6 @@ async fn a_look_at_an_image_keeps_the_image() {
     assert_eq!(image.name, "shot.png", "named for its file");
 }
 
-#[spec_link::spec("chats/tool-calls/image-calls.md", "opened")]
 #[tokio::test]
 async fn an_image_codex_made_is_kept_with_what_it_was_asked_for() {
     let dir = tempfile::tempdir().unwrap();
@@ -92,7 +90,6 @@ async fn an_image_codex_made_is_kept_with_what_it_was_asked_for() {
     assert_eq!(image_of(made), Some("A railway signal at caution"));
 }
 
-#[spec_link::spec("chats/tool-calls/image-calls.md", "opened")]
 #[tokio::test]
 async fn an_image_not_kept_or_not_made_says_why() {
     let dir = tempfile::tempdir().unwrap();

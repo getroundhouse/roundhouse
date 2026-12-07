@@ -16,7 +16,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "menu-rows";
-pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::NoteKind";
 const MENU_WIDTH: f32 = 280.;
 const COLUMN: f32 = 320.;

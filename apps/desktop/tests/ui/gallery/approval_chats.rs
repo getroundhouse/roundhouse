@@ -22,28 +22,24 @@ use spec_screens::chats::{self, looked_around};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "approval",
-        spec: "chats.md",
         world: Some(|| in_plan_mode(chat_world(SessionStatus::WaitingApproval, chats::approval()))),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS), Step::Click("question-answer-0")],
     },
     Screen {
         name: "approval-denied",
-        spec: "chats.md",
         world: Some(|| in_plan_mode(chat_world(SessionStatus::Idle, denied()))),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "approval-full-access",
-        spec: "chats.md",
         world: Some(|| chat_world(SessionStatus::WaitingApproval, removal(1))),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "approval-denying",
-        spec: "chats.md",
         world: Some(|| chat_world(SessionStatus::WaitingApproval, removal(3))),
         frame: QUESTION,
         steps: &[
@@ -54,21 +50,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "approval-edit",
-        spec: "chats.md",
         world: Some(|| chat_world(SessionStatus::WaitingApproval, edit())),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],
     },
-    Screen {
-        name: "approval-patch",
-        spec: "chats.md",
-        world: Some(codex_patching),
-        frame: QUESTION,
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "approval-patch", world: Some(codex_patching), frame: QUESTION, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "approval-mcp",
-        spec: "chats.md",
         world: Some(|| in_plan_mode(chat_with_a_server(SessionStatus::WaitingApproval, filing()))),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],

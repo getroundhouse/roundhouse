@@ -275,7 +275,6 @@ dependencies = [
  "protocol",
  "serde",
  "serde_json",
- "spec-link",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -1881,7 +1880,6 @@ dependencies = [
  "protocol",
  "serde",
  "serde_json",
- "spec-link",
  "tempfile",
  "terminal-state",
  "thiserror 2.0.21",
@@ -1991,7 +1989,6 @@ dependencies = [
  "look",
  "proptest",
  "similar",
- "spec-link",
 ]
 
 [[package]]
@@ -2988,7 +2985,6 @@ dependencies = [
  "serde_json",
  "similar",
  "sound",
- "spec-link",
  "spec-screens",
  "tempfile",
  "terminal-view",
@@ -7088,7 +7084,6 @@ dependencies = [
  "proptest",
  "serde_json",
  "similar",
- "spec-link",
  "tree-sitter",
  "tree-sitter-bicep",
  "tree-sitter-containerfile",
@@ -7320,28 +7315,6 @@ name = "matroska-demuxer"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4cbf36668475a45a46bf8710e927e7458b7c387e7c46ddb5457ae0c71cf5e817"
-
-[[package]]
-name = "maud"
-version = "0.27.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8156733e27020ea5c684db5beac5d1d611e1272ab17901a49466294b84fc217e"
-dependencies = [
- "itoa",
- "maud_macros",
-]
-
-[[package]]
-name = "maud_macros"
-version = "0.27.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7261b00f3952f617899bc012e3dbd56e4f0110a038175929fa5d18e5a19913ca"
-dependencies = [
- "proc-macro2",
- "proc-macro2-diagnostics 0.10.1",
- "quote",
- "syn 2.0.119",
-]
 
 [[package]]
 name = "maybe-owned"
@@ -10177,7 +10150,6 @@ dependencies = [
  "process",
  "ring",
  "serde_json",
- "spec-index",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -10537,7 +10509,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1_smol",
- "spec-link",
  "thiserror 2.0.21",
  "unicode-properties",
 ]
@@ -12499,40 +12470,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "spec-index"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "markdown",
- "proc-macro2",
- "serde",
- "serde_json",
- "syn 3.0.10",
- "tempfile",
-]
-
-[[package]]
-name = "spec-link"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "spec-index",
- "strsim",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "spec-page"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "maud",
- "serde_json",
- "spec-index",
- "tempfile",
-]
-
-[[package]]
 name = "spec-screens"
 version = "0.1.0"
 dependencies = [
@@ -12541,7 +12478,6 @@ dependencies = [
  "image",
  "protocol",
  "serde_json",
- "spec-index",
  "tempfile",
 ]
 
@@ -13851,7 +13787,6 @@ dependencies = [
  "rustybuzz",
  "serde_json",
  "similar",
- "spec-link",
  "tempfile",
  "unicode-segmentation",
  "usvg",

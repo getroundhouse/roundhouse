@@ -6,7 +6,6 @@ use desktop::app::Quitting;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{App, SharedString, TestAppContext, VisualTestContext};
 use protocol::model::WorkspaceId;
-use spec_link::spec;
 
 use super::blocked::refused;
 use super::editing::{PATH, at, blocked_says, editing, numbered, open, says, where_it_is};
@@ -71,7 +70,6 @@ impl WayOut {
 
 /// A refused save, then each way out. Nothing moves and nothing's sent until the edit is discarded.
 #[gpui_kit::test]
-#[spec("files/editing.md", "while-what-s-typed-can-t-be-saved-its-file-stays-shown")]
 fn a_file_whose_save_failed_stays_shown_by_every_way_out(cx: &mut TestAppContext) {
     let (mut e, typed) = refused(cx);
 
@@ -93,7 +91,6 @@ fn a_file_whose_save_failed_stays_shown_by_every_way_out(cx: &mut TestAppContext
 
 /// Each way out with something typed and no ⌘S saves it, and the file is left once it's saved.
 #[gpui_kit::test]
-#[spec("files/editing.md", "what-s-typed-is-saved-on-s-and-as-the-keyboard-leaves-the-lines")]
 fn each_way_out_saves_what_s_typed_and_leaves_once_it_s_saved(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
 
@@ -114,7 +111,6 @@ fn each_way_out_saves_what_s_typed_and_leaves_once_it_s_saved(cx: &mut TestAppCo
 /// The reply to the save is held, so the file, the tab's name and the marked row stay until it comes, then move
 /// together.
 #[gpui_kit::test]
-#[spec("files/editing.md", "while-what-s-typed-can-t-be-saved-its-file-stays-shown")]
 fn another_file_asked_for_while_a_save_is_out_shows_once_it_s_saved(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
 
@@ -141,7 +137,6 @@ fn another_file_asked_for_while_a_save_is_out_shows_once_it_s_saved(cx: &mut Tes
 /// Another tab brought in front while the save is out drops the file asked for, so the file tab doesn't come back in
 /// front of it once the save is made.
 #[gpui_kit::test]
-#[spec("files/editing.md", "while-what-s-typed-can-t-be-saved-its-file-stays-shown")]
 fn another_tab_in_front_while_a_save_is_out_drops_the_file_asked_for(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(1, "!");
@@ -163,7 +158,6 @@ fn another_tab_in_front_while_a_save_is_out_drops_the_file_asked_for(cx: &mut Te
 /// Another workspace brought in front while the save is out drops the file asked for too, so coming back finds the
 /// file that was typed in.
 #[gpui_kit::test]
-#[spec("files/editing.md", "while-what-s-typed-can-t-be-saved-its-file-stays-shown")]
 fn another_workspace_in_front_while_a_save_is_out_drops_the_file_asked_for(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     let showing = e.ui.view().selected().cloned().unwrap();
@@ -188,7 +182,6 @@ fn another_workspace_in_front_while_a_save_is_out_drops_the_file_asked_for(cx: &
 /// Going to another tab and back while the save is out drops the file asked for too, though the file tab is in front
 /// again when the save is made.
 #[gpui_kit::test]
-#[spec("files/editing.md", "while-what-s-typed-can-t-be-saved-its-file-stays-shown")]
 fn another_tab_in_front_and_back_while_a_save_is_out_drops_the_file_asked_for(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(1, "!");
@@ -211,7 +204,6 @@ fn another_tab_in_front_and_back_while_a_save_is_out_drops_the_file_asked_for(cx
 /// The save the file asked for waited for fails, which drops the file asked for, so discarding what was typed after
 /// doesn't go there.
 #[gpui_kit::test]
-#[spec("files/editing.md", "while-what-s-typed-can-t-be-saved-its-file-stays-shown")]
 fn a_save_that_fails_while_another_file_is_asked_for_drops_it(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(1, "!");
@@ -231,7 +223,6 @@ fn a_save_that_fails_while_another_file_is_asked_for_drops_it(cx: &mut TestAppCo
 
 /// Asking for the file that shows while a save is out drops the file asked for before.
 #[gpui_kit::test]
-#[spec("files/editing.md", "while-what-s-typed-can-t-be-saved-its-file-stays-shown")]
 fn asking_for_the_file_that_shows_while_a_save_is_out_drops_the_file_asked_for(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(1, "!");
@@ -251,7 +242,6 @@ fn asking_for_the_file_that_shows_while_a_save_is_out_drops_the_file_asked_for(c
 /// merged and saved again. The file asked for shows once that save is in, the agent's lines put in under what's typed
 /// not dropping it. Where the agent changed the line typed in, the bar shows, and the file stays.
 #[gpui_kit::test]
-#[spec("files/editing.md", "while-what-s-typed-can-t-be-saved-its-file-stays-shown")]
 fn a_file_asked_for_waits_through_a_save_made_again_and_not_through_a_clash(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     for (agents, clash) in [("line 3\n", "three\n"), ("line 2\n", "line 2y\n")].into_iter().zip([false, true]) {
@@ -282,7 +272,6 @@ fn a_file_asked_for_waits_through_a_save_made_again_and_not_through_a_clash(cx: 
 /// Asking for another way out while a save is out replaces the one asked for before, so the tab goes only where it
 /// was asked last.
 #[gpui_kit::test]
-#[spec("files/editing.md", "while-what-s-typed-can-t-be-saved-its-file-stays-shown")]
 fn asking_for_another_while_a_save_is_out_replaces_the_file_asked_for(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(1, "!");
@@ -302,7 +291,6 @@ fn asking_for_another_while_a_save_is_out_replaces_the_file_asked_for(cx: &mut T
 
 /// Typing again while the save is out drops the file asked for, so neither that save nor the next leaves.
 #[gpui_kit::test]
-#[spec("files/editing.md", "while-what-s-typed-can-t-be-saved-its-file-stays-shown")]
 fn typing_while_a_save_is_out_drops_the_file_asked_for(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(1, "!");
@@ -329,8 +317,6 @@ fn typing_while_a_save_is_out_drops_the_file_asked_for(cx: &mut TestAppContext) 
 /// Quitting waits for what's on its way to the hub, so what's typed is sent first, from the menu and as the window
 /// closes.
 #[gpui_kit::test]
-#[spec("files/editing.md", "what-s-typed-is-saved-on-s-and-as-the-keyboard-leaves-the-lines")]
-#[spec("files/editing.md", "what-s-typed-and-not-saved-is-kept-by-the-app-not-by-the-hub")]
 fn quitting_saves_what_s_typed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(2, "x");
@@ -343,7 +329,6 @@ fn quitting_saves_what_s_typed(cx: &mut TestAppContext) {
 /// A quit the system starts, from the Dock or at logout, comes without the menu, and saves what's typed as the menu's
 /// does.
 #[gpui_kit::test]
-#[spec("files/editing.md", "what-s-typed-and-not-saved-is-kept-by-the-app-not-by-the-hub")]
 fn a_quit_without_the_menu_saves_what_s_typed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(2, "x");
@@ -354,7 +339,6 @@ fn a_quit_without_the_menu_saves_what_s_typed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("files/editing.md", "what-s-typed-and-not-saved-is-kept-by-the-app-not-by-the-hub")]
 fn closing_the_window_saves_what_s_typed_first(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(2, "x");
@@ -369,7 +353,6 @@ fn closing_the_window_saves_what_s_typed_first(cx: &mut TestAppContext) {
 
 /// What can't be saved doesn't hold quitting up, and isn't asked about, which would leave quitting waiting.
 #[gpui_kit::test]
-#[spec("files/editing.md", "what-s-typed-and-not-saved-is-kept-by-the-app-not-by-the-hub")]
 fn quitting_with_a_save_that_failed_loses_it_without_asking(cx: &mut TestAppContext) {
     let (mut e, _) = refused(cx);
 

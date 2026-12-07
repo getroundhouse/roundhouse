@@ -21,7 +21,6 @@ unicode-properties.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 protocol = { workspace = true, features = ["testing"] }
-spec-link.workspace = true
 
 [lints]
 workspace = true

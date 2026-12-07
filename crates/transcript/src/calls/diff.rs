@@ -99,7 +99,6 @@ mod tests {
         HunkLine { mark, text: text.to_string() }
     }
 
-    #[spec_link::spec("chats/tool-calls/file-calls.md", "opened")]
     #[test]
     fn a_patch_s_lines_are_numbered_as_in_the_file() {
         let hunks = [Hunk {
@@ -128,7 +127,6 @@ mod tests {
         assert_eq!(counts(&sections), Counts { added: 1, removed: 1 });
     }
 
-    #[spec_link::spec("chats/tool-calls/file-calls.md", "on-its-line")]
     #[test]
     fn a_change_counts_the_lines_it_added_and_removed() {
         let lines = |mark, count: usize| Vec::from_fn(count, |n| line(mark, &format!("{mark:?} {n}")));
@@ -174,7 +172,6 @@ mod tests {
         assert_eq!(counts(&[section]), Counts { added: 1, removed: 1 });
     }
 
-    #[spec_link::spec("chats/tool-calls/file-calls.md", "opened")]
     #[test]
     fn a_huge_change_shows_as_removed_then_added() {
         let old = "x\n".repeat(1500);

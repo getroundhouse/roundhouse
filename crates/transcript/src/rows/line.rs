@@ -358,8 +358,6 @@ fn start_while_closed(text: &str, open: bool) -> Option<String> {
 mod tests {
     use super::{start, start_while_closed};
 
-    #[spec_link::spec("chats/thinking.md", "a-thought-shows-as-one-line-in-the-chat-like-a-tool-call")]
-    #[spec_link::spec("chats/tool-calls/advisor-calls.md", "on-its-line")]
     #[test]
     fn a_line_shows_the_start_of_what_it_opens_to_only_while_it_s_closed() {
         let thought = "The junction comes before the sidings.\nThen each lever frame in its turn.";
@@ -368,13 +366,11 @@ mod tests {
         assert_eq!(start_while_closed(thought, true), None, "opened, it's under the line, so it isn't shown twice");
     }
 
-    #[spec_link::spec("chats/thinking.md", "a-thought-shows-as-one-line-in-the-chat-like-a-tool-call")]
     #[test]
     fn the_start_of_prose_leaves_out_markdown_s_marks() {
         assert_eq!(start("`slow` takes a **target** speed\nand more"), "slow takes a target speed");
     }
 
-    #[spec_link::spec("chats/thinking.md", "a-thought-shows-as-one-line-in-the-chat-like-a-tool-call")]
     #[test]
     fn prose_that_starts_with_a_blank_line_starts_where_its_words_do() {
         assert_eq!(start("\n  \nThe test says a train should slow."), "The test says a train should slow.");

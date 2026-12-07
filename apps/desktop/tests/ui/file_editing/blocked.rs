@@ -3,7 +3,6 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, TestAppContext};
-use spec_link::spec;
 
 use super::editing::{Editing, PATH, blocked_says, editing, numbered, says};
 use super::read_again::a_clash;
@@ -21,7 +20,6 @@ pub(super) fn refused(cx: &mut TestAppContext) -> (Editing<'_>, String) {
 }
 
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-save-that-fails-leaves-what-s-typed-and-nothing-is-saved-until-the-person-chooses")]
 fn try_again_saves_what_s_typed_once_it_can_be(cx: &mut TestAppContext) {
     let (mut e, typed) = refused(cx);
     e.texts.remove(PATH);
@@ -35,7 +33,6 @@ fn try_again_saves_what_s_typed_once_it_can_be(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-save-that-fails-leaves-what-s-typed-and-nothing-is-saved-until-the-person-chooses")]
 fn discard_puts_the_file_back_as_it_was_read(cx: &mut TestAppContext) {
     let (mut e, _) = refused(cx);
 
@@ -50,7 +47,6 @@ fn discard_puts_the_file_back_as_it_was_read(cx: &mut TestAppContext) {
 /// Neither the keyboard leaving, nor choosing a Markdown file's rendering, nor the window going behind, sends a save
 /// while the bar waits for a choice.
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-save-that-fails-leaves-what-s-typed-and-nothing-is-saved-until-the-person-chooses")]
 fn nothing_is_saved_by_itself_while_a_save_failed(cx: &mut TestAppContext) {
     let (mut e, typed) = refused(cx);
 
@@ -66,10 +62,6 @@ fn nothing_is_saved_by_itself_while_a_save_failed(cx: &mut TestAppContext) {
 /// The worktree's version is chosen, and ⌘S pressed, in the same frame, before what puts it in the lines lands. The
 /// save sends nothing, rather than what was dropped, and the file keeps the agent's text.
 #[gpui_kit::test]
-#[spec(
-    "files/merging.md",
-    "where-what-s-typed-and-an-agent-s-change-touch-the-same-lines-what-s-typed-stays-and-nothing-is-saved-until-the-person-chooses"
-)]
 fn a_save_asked_for_as_the_worktree_s_version_is_chosen_sends_nothing(cx: &mut TestAppContext) {
     let (mut e, _, theirs) = a_clash(cx);
 
@@ -88,7 +80,6 @@ fn a_save_asked_for_as_the_worktree_s_version_is_chosen_sends_nothing(cx: &mut T
 /// The agent put the file back as it was after a save, as `git checkout` would. The lines show it, and what's typed
 /// next is saved over it.
 #[gpui_kit::test]
-#[spec("files/merging.md", "only-the-lines-typed-are-saved-as-a-change-to-the-file-as-it-was-last-read")]
 fn a_file_put_back_after_a_save_is_shown_and_saved_over(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(5));
     e.type_at_the_end_of(2, "x");

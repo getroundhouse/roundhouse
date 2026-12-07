@@ -16,7 +16,6 @@ use crate::support::{FakeHub, Ui};
 const LONG: &str = "echo trains wait at a stop signal until it clears and the depot says the line ahead is free of \
                     other trains so they may pass at caution or at clear as the signal shows them";
 
-#[spec_link::spec("chats/tool-calls/commands.md", "opened")]
 #[gpui_kit::test]
 fn a_command_shows_whole_and_copies_as_it_was_written(cx: &mut TestAppContext) {
     let script = "echo one\necho two";
@@ -36,7 +35,6 @@ fn a_command_shows_whole_and_copies_as_it_was_written(cx: &mut TestAppContext) {
     }
 }
 
-#[spec_link::spec("chats/tool-calls/commands.md", "opened")]
 #[gpui_kit::test]
 fn clicking_a_command_leaves_it_as_it_is_and_a_double_click_selects_a_word(cx: &mut TestAppContext) {
     let (_fake, mut ui, opened) = open_on_commands(cx, None, &[(LONG, "trains wait\n")]);
@@ -54,7 +52,6 @@ fn clicking_a_command_leaves_it_as_it_is_and_a_double_click_selects_a_word(cx: &
     assert_eq!(copied(&mut ui).as_deref(), Some("echo"), "the word under the pointer");
 }
 
-#[spec_link::spec("chats/tool-calls/commands.md", "only-commands")]
 #[gpui_kit::test]
 fn a_command_s_copy_button_shows_while_it_s_hovered_and_copies_all_of_it(cx: &mut TestAppContext) {
     let (_fake, mut ui, opened) = open_on_commands(cx, None, &[(LONG, "trains wait\n")]);
@@ -72,7 +69,6 @@ fn a_command_s_copy_button_shows_while_it_s_hovered_and_copies_all_of_it(cx: &mu
 
 /// Which of them says so, and in what words, is `transcript`'s rule, which a test there pins, so this shows only that an
 /// opened command draws it.
-#[spec_link::spec("chats/tool-calls/commands.md", "only-commands")]
 #[gpui_kit::test]
 fn a_command_that_went_on_in_the_background_opens_to_a_line_saying_so(cx: &mut TestAppContext) {
     let went_on = |printed: &str| command_output(printed, None, Ended::Backgrounded { task: "task-1".into() });
@@ -93,7 +89,6 @@ fn a_command_that_went_on_in_the_background_opens_to_a_line_saying_so(cx: &mut T
     assert_eq!(shown(&mut ui), [0, 1, 0], "in place of `No output`");
 }
 
-#[spec_link::spec("chats/tool-calls/commands.md", "opened")]
 #[gpui_kit::test]
 fn a_long_command_scrolls_by_itself_under_its_copy_button(cx: &mut TestAppContext) {
     let script = (1..=30).map(|n| format!("echo signal {n}")).collect::<Vec<_>>().join("\n");
@@ -113,10 +108,6 @@ fn a_long_command_scrolls_by_itself_under_its_copy_button(cx: &mut TestAppContex
     assert_eq!(ui.bounds(copy(&command)), button, "and the button stayed where it was");
 }
 
-#[spec_link::spec(
-    "chats/tool-calls.md",
-    "you-can-select-and-copy-the-text-inside-an-opened-call-along-with-the-replies-around-it"
-)]
 #[gpui_kit::test]
 fn what_a_command_printed_selects_across_its_lines_as_it_s_dragged_and_copies_as_it_was_printed(
     cx: &mut TestAppContext,
@@ -142,10 +133,6 @@ fn what_a_command_printed_selects_across_its_lines_as_it_s_dragged_and_copies_as
     assert_eq!(selected_while_dragged(&mut ui, from, to), "one\ntwo\nthree", "still held: as far as the pointer");
 }
 
-#[spec_link::spec(
-    "chats/tool-calls.md",
-    "you-can-select-and-copy-the-text-inside-an-opened-call-along-with-the-replies-around-it"
-)]
 #[gpui_kit::test]
 fn what_a_command_printed_stays_selected_once_its_row_has_left_the_window(cx: &mut TestAppContext) {
     // Enough short paragraphs that the transcript can scroll it out of the window, and few enough words that they're
@@ -168,10 +155,6 @@ fn what_a_command_printed_stays_selected_once_its_row_has_left_the_window(cx: &m
 
 /// A double-click in the space the block gives it above its first line selects that line's first word, rather than the
 /// end of the command above it.
-#[spec_link::spec(
-    "chats/tool-calls.md",
-    "you-can-select-and-copy-the-text-inside-an-opened-call-along-with-the-replies-around-it"
-)]
 #[gpui_kit::test]
 fn a_click_on_what_a_command_printed_selects_from_the_line_under_it(cx: &mut TestAppContext) {
     let many = signals(250);
@@ -197,7 +180,6 @@ fn a_click_on_what_a_command_printed_selects_from_the_line_under_it(cx: &mut Tes
 }
 
 /// A double click on a command's `$`, or in the space around it, selects its first word.
-#[spec_link::spec("chats/tool-calls/commands.md", "opened")]
 #[gpui_kit::test]
 fn a_double_click_on_a_command_s_dollar_selects_its_first_word(cx: &mut TestAppContext) {
     let (_fake, mut ui, opened) = open_on_commands(cx, None, &[(LONG, "trains wait\n")]);

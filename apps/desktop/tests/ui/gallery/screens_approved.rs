@@ -24,7 +24,7 @@ fn every_state_of_a_pull_request_looks_as_approved() {
 
     let picture = pull_requests::draw(&text_system);
 
-    problems.extend(DESKTOP.look_at(pull_requests::NAME, pull_requests::SPEC, &picture));
+    problems.extend(DESKTOP.look_at(pull_requests::NAME, &picture));
     report(&problems);
 }
 
@@ -32,7 +32,7 @@ fn every_state_of_a_pull_request_looks_as_approved() {
 fn the_strip_over_another_app_looks_as_approved() {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
     let picture = elsewhere_strip::draw(&text_system);
-    report(&DESKTOP.look_at(elsewhere_strip::NAME, elsewhere_strip::SPEC, &picture));
+    report(&DESKTOP.look_at(elsewhere_strip::NAME, &picture));
 }
 
 #[test]
@@ -42,8 +42,8 @@ fn every_state_of_the_mark_looks_as_approved() {
     let picture = mark_states::draw(&text_system);
     let at_one_pixel = mark_states::draw_at_one_pixel(&text_system);
 
-    let mut problems = DESKTOP.look_at(mark_states::NAME, mark_states::SPEC, &picture);
-    problems.extend(DESKTOP.look_at(mark_states::AT_ONE_PIXEL, mark_states::SPEC, &at_one_pixel));
+    let mut problems = DESKTOP.look_at(mark_states::NAME, &picture);
+    problems.extend(DESKTOP.look_at(mark_states::AT_ONE_PIXEL, &at_one_pixel));
     report(&problems);
 }
 
@@ -53,7 +53,7 @@ fn every_colour_looks_as_approved() {
 
     let (picture, places) = colours::draw(&text_system);
 
-    let mut problems = DESKTOP.look_at(colours::NAME, colours::SPEC, &picture);
+    let mut problems = DESKTOP.look_at(colours::NAME, &picture);
     problems.extend(places.look_at(colours::NAME));
     report(&problems);
 }
@@ -64,7 +64,7 @@ fn every_kind_of_text_looks_as_approved() {
 
     let (picture, places) = kinds_of_text::draw(&text_system);
 
-    let mut problems = DESKTOP.look_at(kinds_of_text::NAME, kinds_of_text::SPEC, &picture);
+    let mut problems = DESKTOP.look_at(kinds_of_text::NAME, &picture);
     problems.extend(places.look_at(kinds_of_text::NAME));
     report(&problems);
 }
@@ -95,7 +95,7 @@ fn every_screen_looks_as_approved() {
         let _checking = CheckingScreen(screen.name);
         let (picture, capture_problems) = capture::take(screen, &text_system);
         if capture_problems.is_empty() {
-            problems.extend(DESKTOP.look_at(screen.name, screen.spec, &picture));
+            problems.extend(DESKTOP.look_at(screen.name, &picture));
         } else {
             DESKTOP.keep_to_look_at(screen.name, &picture);
             problems.extend(capture_problems.into_iter().map(|problem| format!("{}: {problem}", screen.name)));
@@ -167,7 +167,7 @@ fn every_screen_has_a_different_name() {
 }
 
 /// Every screen the gallery captures from the app. A sheet a gallery draws by itself isn't one.
-pub(crate) fn screens() -> impl Iterator<Item = &'static steps::Screen> {
+fn screens() -> impl Iterator<Item = &'static steps::Screen> {
     SCREENS
         .iter()
         .chain(super::codex_screens::SCREENS)
@@ -212,7 +212,7 @@ fn every_corner_looks_as_approved() {
 
     let (picture, places) = corners::draw(&text_system);
 
-    let mut problems = DESKTOP.look_at(corners::NAME, corners::SPEC, &picture);
+    let mut problems = DESKTOP.look_at(corners::NAME, &picture);
     problems.extend(places.look_at(corners::NAME));
     report(&problems);
 }
@@ -223,7 +223,7 @@ fn every_motion_looks_as_approved() {
 
     let (picture, places) = motions::draw(&text_system);
 
-    let mut problems = DESKTOP.look_at(motions::NAME, motions::SPEC, &picture);
+    let mut problems = DESKTOP.look_at(motions::NAME, &picture);
     problems.extend(places.look_at(motions::NAME));
     report(&problems);
 }
@@ -234,7 +234,7 @@ fn every_control_size_looks_as_approved() {
 
     let (picture, places) = controls::draw(&text_system);
 
-    let mut problems = DESKTOP.look_at(controls::NAME, controls::SPEC, &picture);
+    let mut problems = DESKTOP.look_at(controls::NAME, &picture);
     problems.extend(places.look_at(controls::NAME));
     report(&problems);
 }
@@ -245,7 +245,7 @@ fn every_bar_and_row_height_looks_as_approved() {
 
     let (picture, places) = heights::draw(&text_system);
 
-    let mut problems = DESKTOP.look_at(heights::NAME, heights::SPEC, &picture);
+    let mut problems = DESKTOP.look_at(heights::NAME, &picture);
     problems.extend(places.look_at(heights::NAME));
     report(&problems);
 }
@@ -256,7 +256,7 @@ fn every_spacing_of_codes_lines_looks_as_approved() {
 
     let (picture, places) = code_lines::draw(&text_system);
 
-    let mut problems = DESKTOP.look_at(code_lines::NAME, code_lines::SPEC, &picture);
+    let mut problems = DESKTOP.look_at(code_lines::NAME, &picture);
     problems.extend(places.look_at(code_lines::NAME));
     report(&problems);
 }
@@ -267,7 +267,7 @@ fn every_icon_size_looks_as_approved() {
 
     let (picture, places) = icon_sizes::draw(&text_system);
 
-    let mut problems = DESKTOP.look_at(icon_sizes::NAME, icon_sizes::SPEC, &picture);
+    let mut problems = DESKTOP.look_at(icon_sizes::NAME, &picture);
     problems.extend(places.look_at(icon_sizes::NAME));
     report(&problems);
 }
@@ -278,7 +278,7 @@ fn every_step_of_space_looks_as_approved() {
 
     let (picture, places) = spaces::draw(&text_system);
 
-    let mut problems = DESKTOP.look_at(spaces::NAME, spaces::SPEC, &picture);
+    let mut problems = DESKTOP.look_at(spaces::NAME, &picture);
     problems.extend(places.look_at(spaces::NAME));
     report(&problems);
 }
@@ -289,7 +289,7 @@ fn every_strength_looks_as_approved() {
 
     let (picture, places) = strengths::draw(&text_system);
 
-    let mut problems = DESKTOP.look_at(strengths::NAME, strengths::SPEC, &picture);
+    let mut problems = DESKTOP.look_at(strengths::NAME, &picture);
     problems.extend(places.look_at(strengths::NAME));
     report(&problems);
 }

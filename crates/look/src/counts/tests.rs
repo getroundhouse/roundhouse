@@ -19,7 +19,6 @@ fn the_specs_table_has_every_kind_of_lines_in_order() {
     assert_eq!(table, kinds, "docs/spec/components.md's table of kinds of lines, against crates/look/src/counts");
 }
 
-#[spec_link::spec("chats/tool-calls/file-calls.md", "on-its-line")]
 #[test]
 fn lines_changed_leave_out_what_is_none() {
     for kind in LinesKind::ALL.iter().copied() {

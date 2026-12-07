@@ -1,5 +1,3 @@
-use spec_link::spec;
-
 use super::*;
 
 fn marked<'a>(removed: &[&'a str], added: &[&'a str]) -> (Vec<Vec<&'a str>>, Vec<Vec<&'a str>>) {
@@ -16,11 +14,6 @@ fn none(removed: usize, added: usize) -> (Vec<Vec<&'static str>>, Vec<Vec<&'stat
 }
 
 #[test]
-#[spec(
-    "diff/lines.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly",
-    unconfirmed
-)]
 fn only_the_words_that_changed_are_marked() {
     let (removed, added) = marked(&["let total = count + 1;"], &["let total = count * 2;"]);
 
@@ -37,11 +30,6 @@ fn a_change_to_code_marks_only_the_part_that_changed() {
 }
 
 #[test]
-#[spec(
-    "diff/lines.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly",
-    unconfirmed
-)]
 fn a_word_shared_by_chance_between_bigger_changes_is_marked_with_them() {
     let removed = ["Signals say whether the train may pass"];
     let added = ["Signals say how long the wait at the depot is"];
@@ -66,11 +54,6 @@ fn what_s_kept_is_let_go_once_what_changed_around_it_outweighs_it() {
 }
 
 #[test]
-#[spec(
-    "diff/lines.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly",
-    unconfirmed
-)]
 fn words_that_moved_to_another_line_are_not_marked() {
     let removed = ["# Builds the app from each merge and publishes it", "# as an update."];
     let added = ["# Builds each merge and publishes it as", "# an update."];
@@ -106,11 +89,6 @@ fn indentation_is_not_marked_on_lines_that_were_joined_or_wrapped_again() {
 }
 
 #[test]
-#[spec(
-    "diff/lines.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly",
-    unconfirmed
-)]
 fn runs_with_nothing_in_common_or_too_long_have_nothing_marked() {
     assert_eq!(marked(&["one two"], &["three four"]), none(1, 1));
     assert_eq!(marked(&["one two "], &["three four "]), none(1, 1), "space at the end is all they share");

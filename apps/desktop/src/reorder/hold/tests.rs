@@ -5,10 +5,6 @@ use protocol::model::WorkspaceId;
 
 use super::{HOLDS_FOR, Hold, keep_held};
 
-#[spec_link::spec(
-    "home.md",
-    "the-list-s-order-holds-still-while-you-use-it-and-its-rows-slide-as-it-changes-as-the-sidebar-s-do"
-)]
 #[test]
 fn a_held_order_keeps_each_where_it_was_and_puts_one_that_came_since_after_them_in_the_order_they_were() {
     let workspaces = ["alder", "birch", "cedar", "elm", "fir"].map(workspace);
@@ -20,10 +16,6 @@ fn a_held_order_keeps_each_where_it_was_and_puts_one_that_came_since_after_them_
     assert_eq!(listed, [2, 0, 1, 4, 3]);
 }
 
-#[spec_link::spec(
-    "home.md",
-    "the-list-s-order-holds-still-while-you-use-it-and-its-rows-slide-as-it-changes-as-the-sidebar-s-do"
-)]
 #[test]
 fn the_order_holds_only_while_the_list_shows_what_it_did_so_choosing_another_takes_at_once() {
     let now = Instant::now();

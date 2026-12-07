@@ -60,8 +60,6 @@ mod references;
 mod reply_images;
 mod restart_now;
 mod retrying;
-#[cfg(target_os = "macos")]
-mod screen_places;
 mod scrolling;
 mod settings;
 mod setup;

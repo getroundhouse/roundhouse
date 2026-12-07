@@ -12,7 +12,6 @@ use client_core::fake_hub::World;
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "workspace-card-warning",
-        spec: "workspaces.md",
         world: Some(unseen),
         frame: WORKSPACE_CARD,
         steps: &[
@@ -22,7 +21,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "pull-request-unseen",
-        spec: "workspaces.md",
         world: Some(unseen),
         frame: Frame::Exactly(Part::Region(Region::RightSidebar), &[Part::Region(Region::WarningsCard)]),
         steps: &[

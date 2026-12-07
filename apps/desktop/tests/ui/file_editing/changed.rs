@@ -5,7 +5,6 @@
 
 use gpui_kit::{AppContext as _, Pixels, Point, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::model::{ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileVersion, Observed, WorkspaceId};
-use spec_link::spec;
 
 use super::editing::{BASE, Editing, PATH, blocked_says, editing, numbered, says};
 use crate::all_files::{shown_text, viewer};
@@ -17,7 +16,6 @@ type Listed<'a> = &'a [(&'static str, &'a str)];
 /// It's read as it comes into the summary, gets another version and leaves it, as a file changed back to what the base
 /// has does, and not as another file changes. Each read keeps where it's scrolled to.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn the_file_is_read_again_only_as_the_summary_changes_what_s_at_its_path(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(200));
     e.ui.scroll("file-lines", ScrollDelta::Pixels(point(px(0.), px(-1000.))));
@@ -51,7 +49,6 @@ fn the_file_is_read_again_only_as_the_summary_changes_what_s_at_its_path(cx: &mu
 
 /// Every file that's as the base has it changes as the base moves, as by a rebase or a pull, though none is listed.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn a_file_the_summary_doesn_t_list_is_read_again_as_the_base_moves(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     let showing = e.showing.clone();
@@ -73,7 +70,6 @@ fn scrolled(e: &Editing<'_>) -> Point<Pixels> {
 /// A save's reply gives the version of what it wrote, so the summary after it costs no read, even while another save
 /// is out or more is typed.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn a_save_from_the_app_costs_no_read(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(10));
     let first = numbered(10).replace("line 1\n", "line 1A\n");
@@ -111,7 +107,6 @@ fn a_save_from_the_app_costs_no_read(cx: &mut TestAppContext) {
 
 /// The file holds both changes, which the reply doesn't give, so it's read, and the summary after it costs nothing.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn a_save_over_an_agent_s_change_reads_the_file(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(5));
     let theirs = numbered(5).replace("line 5\n", "line five\n");
@@ -131,7 +126,6 @@ fn a_save_over_an_agent_s_change_reads_the_file(cx: &mut TestAppContext) {
 /// Its reads and saves give no version, so the file is read as the summary's entry for it changes, a save from the app
 /// too, and at a turn's end.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn with_a_worker_from_before_versions_the_file_is_read_as_its_entry_changes(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.texts.give_no_versions();
@@ -156,7 +150,6 @@ fn with_a_worker_from_before_versions_the_file_is_read_as_its_entry_changes(cx: 
 /// The read found the file emptied in the middle of an agent's write, which then ended as the summary says, so no
 /// summary comes after it. The read's version isn't the summary's, so it's read once more.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn a_read_in_the_middle_of_a_write_is_read_again(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     let theirs = numbered(3).replace("line 1\n", "line one\n");
@@ -172,7 +165,6 @@ fn a_read_in_the_middle_of_a_write_is_read_again(cx: &mut TestAppContext) {
 
 /// As with nothing typed, but what's typed clashes with the emptied file, until the file's read again and merges.
 #[gpui_kit::test]
-#[spec("files/merging.md", "only-the-lines-typed-are-saved-as-a-change-to-the-file-as-it-was-last-read")]
 fn a_read_in_the_middle_of_a_write_doesn_t_leave_what_s_typed_clashing(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(3, "X");
@@ -191,7 +183,6 @@ fn a_read_in_the_middle_of_a_write_doesn_t_leave_what_s_typed_clashing(cx: &mut 
 /// A summary that comes while the file is being read is weighed as the read lands, rather than reading it alongside:
 /// as it's first read, and as its lines show.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn a_summary_that_comes_while_the_file_is_read_reads_it_only_if_the_read_found_another_version(
     cx: &mut TestAppContext,
 ) {
@@ -233,7 +224,6 @@ fn a_summary_that_comes_while_the_file_is_read_reads_it_only_if_the_read_found_a
 
 /// Nothing reads the file while the chat covers it, however often it changes, and coming in front reads it once.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn a_file_behind_the_chat_is_read_once_as_its_tab_comes_in_front(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.ui.press("ctrl-tab");
@@ -264,7 +254,6 @@ fn listing(text: &str) -> ChangeSummary {
 /// The summary says nothing of what's at the file's path while it isn't known, so a change then is read only once
 /// one is.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn a_summary_that_isn_t_known_says_nothing_of_the_file(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.summarized(&[(PATH, &numbered(3))]);
@@ -282,7 +271,6 @@ fn a_summary_that_isn_t_known_says_nothing_of_the_file(cx: &mut TestAppContext) 
 /// Only the workspace the window shows is followed closely enough to have its summary, so a file in another is read
 /// only once that workspace shows again.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn a_file_in_a_workspace_that_isn_t_shown_is_read_once_it_shows(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     let workspace = |id: &WorkspaceId| SharedString::from(format!("workspace-{id}"));

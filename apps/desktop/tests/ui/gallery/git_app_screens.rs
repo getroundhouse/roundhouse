@@ -22,7 +22,7 @@ const INSTALL: Step = Step::ClickItem("Install on GitHub");
 const AWAY: Step = Step::Point("git-panel-says");
 
 const fn git(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {
-    Screen { name, spec: "settings.md", world: Some(world), frame: Frame::Layout, steps }
+    Screen { name, world: Some(world), frame: Frame::Layout, steps }
 }
 
 pub(crate) const SCREENS: &[Screen] = &[

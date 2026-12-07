@@ -81,10 +81,6 @@ mod tests {
     use protocol::capability::calls::Call;
     use protocol::capability::calls::call::{MessageSubagent, StopSubagent, WaitForSubagents};
 
-    #[spec_link::spec(
-        "chats/subagents.md",
-        "when-the-agent-messages-a-subagent-waits-for-one-or-stops-one-the-chat-names-that-subagent"
-    )]
     #[test]
     fn a_call_to_subagents_at_work_says_what_it_does_and_to_which() {
         let message = Call::MessageSubagent(MessageSubagent {

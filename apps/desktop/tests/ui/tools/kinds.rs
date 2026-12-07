@@ -14,7 +14,6 @@ fn calls_saying(ui: &mut Ui<'_>, line: &str) -> usize {
     ui.labelled(line).iter().filter(|found| found.expanded().is_some()).count()
 }
 
-#[spec_link::spec("chats/tool-calls/file-calls.md", "on-its-line")]
 #[gpui_kit::test]
 fn a_patch_says_how_many_files_it_changed_or_what_it_did_to_its_one(cx: &mut TestAppContext) {
     let file = |path: &str, change| FilePatch { path: path.into(), change };
@@ -40,7 +39,6 @@ fn a_patch_says_how_many_files_it_changed_or_what_it_did_to_its_one(cx: &mut Tes
     assert_eq!(lines.map(|line| calls_saying(&mut ui, line)), [1; 5], "{}", ui.texts_shown());
 }
 
-#[spec_link::spec("chats/tool-calls/searches.md", "on-its-line")]
 #[gpui_kit::test]
 fn a_search_that_only_counted_says_how_much_it_found_and_doesn_t_open(cx: &mut TestAppContext) {
     let search = Search { pattern: "Aspect::".into(), path: None, files: None, shows: Shows::Count };

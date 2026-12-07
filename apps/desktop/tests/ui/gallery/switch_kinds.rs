@@ -16,7 +16,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "switch-kinds";
-pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::SwitchKind";
 const NAME_WIDTH: f32 = 90.;
 const ICONS_WIDTH: f32 = 160.;

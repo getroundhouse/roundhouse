@@ -15,28 +15,24 @@ const SAMPLE_PAIR_LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&key=5f2d
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "sidebar-on-home",
-        spec: "sidebar.md",
         world: Some(|| with_lines(conversation())),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::Type(DRAFT), Step::Click("home"), Step::MoveAway],
     },
     Screen {
         name: "sort-menu",
-        spec: "sidebar.md",
         world: Some(conversation),
         frame: SIDEBAR_MENU,
         steps: &[Step::Select(FOCUS), Step::Point("workspaces-heading"), Step::Click("sort-workspaces")],
     },
     Screen {
         name: "sidebar-edge",
-        spec: "sidebar.md",
         world: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::Point("left-sidebar-edge")],
     },
     Screen {
         name: "row-end",
-        spec: "sidebar.md",
         world: Some(expiring),
         frame: SIDEBAR,
         // Typed in the screen's own workspace, the fourth, which is then left for another, so its row has a pencil.
@@ -44,7 +40,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "project-collapsed",
-        spec: "sidebar.md",
         world: Some(conversation),
         // The first project is collapsed, with a workspace that has a reply nobody has read, and the pointer is left
         // on the second project's row.
@@ -53,7 +48,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "project-dragged",
-        spec: "sidebar.md",
         world: Some(conversation),
         // The first project is held partway down over the second, not yet past half of it, so its own place is
         // still empty and the second hasn't moved.
@@ -62,14 +56,12 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "hub-switcher-menu",
-        spec: "sidebar.md",
         world: Some(with_saved_hub),
         frame: SIDEBAR_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("hub-switcher"), Step::MoveAway],
     },
     Screen {
         name: "connect-hub",
-        spec: "sidebar.md",
         world: Some(conversation),
         frame: Frame::Dialog,
         steps: &[
@@ -84,7 +76,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "pair-device",
-        spec: "sidebar.md",
         world: Some(pairing_waiting),
         frame: Frame::Dialog,
         steps: &[
@@ -97,7 +88,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "pair-device-paired",
-        spec: "sidebar.md",
         world: Some(pairing_connected),
         frame: Frame::Dialog,
         steps: &[

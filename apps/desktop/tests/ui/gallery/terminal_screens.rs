@@ -12,14 +12,12 @@ use client_core::fake_hub::World;
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-tab-menu",
-        spec: "chats.md",
         world: Some(conversation),
         frame: TABS_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("new-tab"), Step::MoveAway],
     },
     Screen {
         name: "terminal",
-        spec: "chats.md",
         world: Some(with_a_terminal),
         frame: TERMINAL,
         steps: &[
@@ -31,7 +29,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "terminal-selection",
-        spec: "chats.md",
         world: Some(with_a_terminal),
         frame: TERMINAL,
         steps: &[

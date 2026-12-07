@@ -68,7 +68,6 @@ mod tests {
         }
     }
 
-    #[spec_link::spec("chats/thinking.md", "a-thought-is-drawn-more-quietly-than-the-agent-s-answer")]
     #[test]
     fn a_thought_keeps_the_weight_around_it_where_it_asks_for_bold() {
         let style = Style::Thinking.styled(TextViewStyle::default());

@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "bar-kinds";
-pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::BarKind";
 const MARGIN: f32 = 32.;
 /// The sidebar's width, about.

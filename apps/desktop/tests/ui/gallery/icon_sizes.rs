@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "icons";
-pub(crate) const SPEC: &str = "look.md";
 const KIND: &str = "look::IconSize";
 /// Wide enough for three of the largest, apart.
 const ALONE_WIDTH: f32 = 90.;

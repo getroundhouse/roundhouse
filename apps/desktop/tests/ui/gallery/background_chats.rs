@@ -20,28 +20,19 @@ const LINES: Frame = Frame::Around(Part::Line("6 subagents"), &[Part::Line("2 mo
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "background-five",
-        spec: "chats.md",
         world: Some(|| left_going(&[(TaskKind::Subagent, 3), (TaskKind::Command, 1), (TaskKind::Monitor, 1)])),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "background-undescribed",
-        spec: "chats.md",
         world: Some(|| chat_world(SessionStatus::Background, left_undescribed())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
-    Screen {
-        name: "background-many",
-        spec: "chats.md",
-        world: Some(|| left_going(MANY)),
-        frame: LINES,
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "background-many", world: Some(|| left_going(MANY)), frame: LINES, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "background-many-open",
-        spec: "chats.md",
         world: Some(|| left_going(MANY)),
         frame: LINES,
         steps: &[Step::Select(FOCUS), Step::Open("6 subagents")],

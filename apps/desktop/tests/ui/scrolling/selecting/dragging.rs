@@ -94,10 +94,6 @@ fn a_drag_is_over_once_its_chat_has_not_shown(cx: &mut TestAppContext) {
 }
 
 /// A copy has each of the call's texts where it's shown, a blank line apart.
-#[spec_link::spec(
-    "chats/tool-calls.md",
-    "you-can-select-and-copy-the-text-inside-an-opened-call-along-with-the-replies-around-it"
-)]
 #[gpui_kit::test]
 fn a_drag_from_one_reply_into_the_next_selects_the_call_between_too(cx: &mut TestAppContext) {
     let (first, second) = ("Signal boxes keep ledgers of every train.", "The lever frame holds each route clear.");

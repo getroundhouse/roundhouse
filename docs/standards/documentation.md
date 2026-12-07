@@ -4,39 +4,40 @@ Where each kind of information goes. There are two places: markdown in this repo
 
 **The test:** would it still be true if nobody changed the code or the design? Then it goes in a doc. If it can be finished, closed or go out of date on its own, it goes on GitHub.
 
-Two things belong in neither place. Why a piece of code is the way it is goes in a comment beside it, as `docs/standards/comments.md` says, and what a change did and how it was checked goes in its PR, written as `docs/standards/pull-requests.md` says.
+Two things belong in neither place. Why a piece of code is the way it is goes in a comment beside it, as `docs/standards/comments.md` says. Why a change was made and how it was checked go in its commit message and PR, as `docs/standards/pull-requests.md` says.
 
 ## Docs
 
 `docs/README.md` lists every doc, by the folder it's in. A folder holds one kind of doc, and says who decides it.
 
-A doc describes how things are. It leaves out what was removed or replaced, and how a change was made or checked, since git and the PR keep that. Each doc has one purpose, and something that fits none of them gets a new doc rather than a section in a nearby one. A purpose is narrow enough when someone doing the task the doc is for needs all of it. Each doc also has a word limit, and each table cell another, which a test in `tools/policy` holds them to. So adding to a full doc means taking a whole point out, moving one to the doc it belongs in, or splitting the doc. It never means shortening sentences to fit, since a doc that says as much in fewer words isn't shorter to read, only harder. A doc that was longer when the limits came keeps a higher ceiling, which only comes down. A file of the spec has at most 10 rules, and 700 words, not counting its screens and their captions. The rules are what's limited, and the words leave room to say each in whole sentences. Its files of the design system, `look.md` and `components.md`, have no limit until the design's process says what they become. The guide has no limit, which is *Not built*.
+A doc describes how things are. It leaves out what was removed or replaced, and how a change was made or checked, since git and the PR keep that. Each doc has one purpose, and something that fits none of them gets a new doc rather than a section in a nearby one. A purpose is narrow enough when someone doing the task the doc is for needs all of it. Each doc also has a word limit, and each table cell another, which a test in `tools/policy` holds them to. So adding to a full doc means taking a whole point out, moving one to the doc it belongs in, or splitting the doc. It never means shortening sentences to fit, since a doc that says as much in fewer words isn't shorter to read, only harder. A doc that was longer when the limits came keeps a higher ceiling, which only comes down. The design system's tables in `docs/spec/` (`look.md` and `components.md`) have no limit until the design's process says what they become. The guide has no limit, which is *Not built*.
 
-The guide is the one kind written for someone using the product rather than building it. It decides nothing: everything it says the app does is a rule in the spec or a test that names one. Where the spec doesn't reach, such as what installing needs and the command line, it's what the README and the code say. So agents keep it, and change a page in the PR that changes what it rests on.
+The guide (`docs/guide/`) is the product doc, owned by the owner and written for someone using Roundhouse. It explains what the product does and how to use it at a user's level, not rule by rule. Most PRs don't touch the guide; only a change that alters a user's workflow, mental model or lookup table updates it. `docs/guide/reference/` holds lookup tables such as keys, the command line, configuration and data locations, never screen-by-screen behaviour.
 
 `AGENTS.md` is read at the start of every session, so it stays lean: it holds what every task needs, and points to the docs for the rest.
 
 ## Where a sentence goes
 
-The spec says what the product does, in product and design terms only. Everything about how it's built goes to one of four places. Ask these in order, and stop at the first yes:
+Ask these in order, and stop at the first yes:
 
 | Question | It goes in | Decided by |
 |---|---|---|
-| Is it what a person experiences of a feature, at the level you'd brief a director of product on? | The spec | Owner |
-| Does the same choice recur across features? | A principle, in `docs/principles/` | Owner |
-| Is it a one-off choice among real alternatives, such as a framework? | A decision record, in `docs/decisions/` | Owner |
-| Is it a fact about a system this project doesn't own, such as GitHub or an agent's CLI? | A reference doc | Agents |
-| Is it how a rule of the spec is carried out, such as a value, a word on screen or one case? | The test that holds it, linked to the rule | Owner |
-| Is it how a rule that isn't built yet will be carried out? | The issue that tracks building it, which the rule names | Owner |
+| Does a person using Roundhouse need to know this concept, workflow or lookup? | The guide, in `docs/guide/` | Owner |
+| Does the same rule recur across features, including technical or performance guarantees? | A principle, in `docs/principles/` | Owner |
+| Is it a consequential choice—costly to reverse, shaping features or architecture, or settled after weighing real alternatives? | A decision record, in `docs/decisions/` | Owner |
+| Is it a fact about a system this project doesn't own, or how to work here? | A reference doc, in `docs/reference/` | Agents |
+| Is it detailed product behaviour, a threshold, a label or an edge case? | The test that holds it (or a gallery screen for how it looks) | Agents write; owner reviews in PR |
+| Is it upcoming work, or pre-build alignment on what to build next? | A GitHub issue, a proposal or a design board | Owner |
+| Is it why a change was made at the time? | The commit message and PR description | Whoever makes the change |
 | None of those | The code, with a comment where the reason isn't plain from it | Agents |
 
 Three things the questions leave open:
 
-- **The spec says what a person sees, does and can count on.** For each feature, that's what it's for, and its rules and why. A value is in a rule only when the rule means nothing without it, such as an update that shows once it has lasted a day. A technical guarantee is a principle or a decision record, however much it matters. Where a person would notice it, the spec says what they'd notice, such as an update never losing a chat. Who decided a sentence doesn't change where it goes.
-- **What's planned and not designed is an issue.** A rule marked *Not built* says what the thing will do. Where all that's known is that something is missing, such as links in a terminal, an issue holds it.
+- **The guide stays high-level.** Put something in `docs/guide/` when a user would be confused, surprised or burned without knowing it. Detailed behaviour, edge cases and internal thresholds belong in tests, not in prose.
+- **Pre-build specs close when the work ships.** Align on upcoming behaviour and design in an issue, a proposal or `design/`. Once shipped, update the guide if a user's workflow changed, lock behaviour in tests, put local reasoning in the commit message, and close the issue.
 - **A fact about an outside system gets a reference doc when more than one place depends on it, or when it took an experiment to find.** Otherwise it's a comment at the one place that depends on it.
 
-So no doc describes how a part works. The code says that, and an agent can explain it from the code when someone asks. A doc holds what the code can't say: what the system is built to obey, why a choice was made and what it was chosen over, what's decided and not built, and what an outside system does.
+So no doc describes how a part works, and no doc enumerates every behaviour screen by screen. The code and its tests say that, and git history (`git log -L`, `git blame`) holds local reasoning. A doc holds what the code can't say: what the product is for a user, what the system is built to obey, consequential choices and their alternatives, and what an outside system does.
 
 A decision record is written once, with its date, and only its status changes afterwards. When the choice changes, a new record replaces it and the old one says which.
 

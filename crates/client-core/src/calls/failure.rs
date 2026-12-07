@@ -86,7 +86,6 @@ mod tests {
         ResultForm { ended: exit_code.map(Ending::Exited), says: true }
     }
 
-    #[spec_link::spec("chats/tool-calls.md", "a-call-that-failed-says-so-before-you-open-it")]
     #[test]
     fn a_failed_command_says_how_it_exited_and_what_it_printed() {
         let text = "ls: cannot access 'missing.rs': No such file or directory\nmore";
@@ -98,7 +97,6 @@ mod tests {
         assert_eq!(failure.output, text);
     }
 
-    #[spec_link::spec("chats/tool-calls.md", "a-call-that-failed-says-so-before-you-open-it")]
     #[test]
     fn a_tool_that_refused_says_why() {
         let failure = Failure::read("regex parse error:\n    Stop(", alone(None));
@@ -108,7 +106,6 @@ mod tests {
     }
 
     /// Text that looks like an exit code isn't read as one.
-    #[spec_link::spec("chats/tool-calls.md", "everything-a-tool-sent-back-to-the-agent-can-be-seen-in-the-chat")]
     #[test]
     fn what_came_back_through_an_adapter_that_says_is_shown_as_it_is() {
         let text = "Exit code 7\n<tool_use_error>printed by the command itself</tool_use_error>";

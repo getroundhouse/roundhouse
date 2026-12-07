@@ -56,8 +56,6 @@ fn bounds(ui: &mut Ui<'_>, id: impl Into<ElementId>) -> gpui_kit::Bounds<gpui_ki
     ui.cx.update_window(ui.handle, |_, window, _| window.find(id).bounds()).unwrap()
 }
 
-#[spec_link::spec("chats/subagents.md", "a-workspace-has-one-subagent-tab")]
-#[spec_link::spec("chats/subagents.md", "an-open-button-on-the-subagent-s-line-opens-the-subagent-tab")]
 #[gpui_kit::test]
 fn a_finished_subagent_s_line_opens_its_tab_which_sits_after_the_file_tab_names_its_chat_and_closes_with_it(
     cx: &mut TestAppContext,
@@ -227,7 +225,6 @@ fn a_long_title_gives_way_to_the_button_a_prompt_after_is_in_the_outline_at_its_
     ui.wait("an archived workspace's chats to let go of their subagents' records", |ui| records_held(ui, &chat) == 0);
 }
 
-#[spec_link::spec("chats/subagents.md", "an-open-button-on-the-subagent-s-line-opens-the-subagent-tab")]
 #[gpui_kit::test]
 fn a_subagent_tab_opened_by_its_call_names_it_as_its_record_does_and_draws_what_it_is_still_writing(
     cx: &mut TestAppContext,
@@ -270,10 +267,6 @@ fn a_subagent_tab_opened_by_its_call_names_it_as_its_record_does_and_draws_what_
     ui.wait("the subagent's work, in its tab", |ui| ui.labelled(SUBAGENT_CALL).len() == 1);
 }
 
-#[spec_link::spec(
-    "chats/subagents.md",
-    "opening-that-line-shows-what-the-subagent-was-asked-and-its-report-once-it-s-done"
-)]
 #[gpui_kit::test]
 fn a_working_subagent_s_line_opens_its_tab_and_its_call_opened_meanwhile_makes_room_for_its_report(
     cx: &mut TestAppContext,

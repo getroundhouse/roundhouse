@@ -8,7 +8,6 @@ use desktop::shared_choice::OnASwitch as _;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ElementId, MouseButton, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::model::{CommitId, DiffSide, FileContents, GitDiff, SessionStatus, WorkspaceId};
-use spec_link::spec;
 
 use crate::support::{Diff, FakeHub, Ui};
 
@@ -107,7 +106,6 @@ fn the_lines_git_left_out_open_from_the_change_a_step_at_a_time(cx: &mut TestApp
 
 /// A fold is a line tall, and its arrows, small buttons, reach a little past it, over the lines either side.
 #[gpui_kit::test]
-#[spec("diff/lines.md", "a-fold-is-one-line-tall")]
 fn a_fold_s_arrows_reach_past_it_but_not_over_a_line_s_add_button_or_out_of_the_view(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
     ui.click("diff-unified");

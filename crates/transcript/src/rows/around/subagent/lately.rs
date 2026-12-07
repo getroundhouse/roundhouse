@@ -115,10 +115,6 @@ mod tests {
         lately(record).iter().map(|l| (text_of(&l.block), l.key.clone(), l.result.as_ref().map(text_of))).collect()
     }
 
-    #[spec_link::spec(
-        "chats/subagents.md",
-        "opening-that-line-shows-what-the-subagent-was-asked-and-its-report-once-it-s-done"
-    )]
     #[test]
     fn each_call_comes_after_what_it_wrote_before_it_then_what_it_wrote_since() {
         let calls = vec![
@@ -141,10 +137,6 @@ mod tests {
         );
     }
 
-    #[spec_link::spec(
-        "chats/subagents.md",
-        "opening-that-line-shows-what-the-subagent-was-asked-and-its-report-once-it-s-done"
-    )]
     #[test]
     fn only_what_came_back_whole_or_went_wrong_is_drawn() {
         let failed = protocol::fixtures::command_output("No such file", Some(1), Ended::Exited);
@@ -169,10 +161,6 @@ mod tests {
         );
     }
 
-    #[spec_link::spec(
-        "chats/subagents.md",
-        "opening-that-line-shows-what-the-subagent-was-asked-and-its-report-once-it-s-done"
-    )]
     #[test]
     fn what_it_wrote_before_any_call_follows_the_call_that_started_it() {
         let record = record(Some(Work { calls: Vec::new(), since: Some(said("Looking.", false)) }));
@@ -180,10 +168,6 @@ mod tests {
         assert_eq!(shown(&record), [("text Looking.".into(), ItemKey::Since("agent".into()), None)]);
     }
 
-    #[spec_link::spec(
-        "chats/subagents.md",
-        "opening-that-line-shows-what-the-subagent-was-asked-and-its-report-once-it-s-done"
-    )]
     #[test]
     fn a_record_that_keeps_nothing_lately_shows_nothing() {
         assert_eq!(shown(&record(None)), []);

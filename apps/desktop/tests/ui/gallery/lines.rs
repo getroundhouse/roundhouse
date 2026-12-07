@@ -14,7 +14,6 @@ use super::headless;
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "lines";
-pub(crate) const SPEC: &str = "components.md";
 const MARGIN: f32 = 32.;
 const BETWEEN: f32 = 24.;
 const WIDTH: f32 = 420.;

@@ -24,7 +24,7 @@ const GO: Step = Step::Click("mcp-panel-go");
 const AWAY: Step = Step::Point("mcp-panel-says");
 
 const fn mcp(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {
-    Screen { name, spec: "settings.md", world: Some(world), frame: Frame::Layout, steps }
+    Screen { name, world: Some(world), frame: Frame::Layout, steps }
 }
 
 pub(crate) const SCREENS: &[Screen] = &[

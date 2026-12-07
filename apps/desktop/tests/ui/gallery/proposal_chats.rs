@@ -16,23 +16,15 @@ use client_core::fake_hub::events::{mcp, mcp_said, replied, start_turn, text, tu
 use spec_screens::proposal_chats::{self, ID, events, first, proposed};
 
 pub(crate) const SCREENS: &[Screen] = &[
-    Screen {
-        name: "proposal-line",
-        spec: "proposals.md",
-        world: Some(world),
-        frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "proposal-line", world: Some(world), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "proposal-tab",
-        spec: "proposals.md",
         world: Some(world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
     Screen {
         name: "proposal-choosing",
-        spec: "proposals.md",
         world: Some(world),
         frame: PROPOSAL,
         steps: &[
@@ -44,7 +36,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "proposal-dictation",
-        spec: "proposals.md",
         world: Some(world),
         frame: PROPOSAL,
         steps: &[
@@ -63,7 +54,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "proposal-held",
-        spec: "proposals.md",
         world: Some(world),
         frame: PROPOSAL,
         steps: &[
@@ -76,44 +66,28 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::MoveAway,
         ],
     },
-    Screen {
-        name: "proposal-answered",
-        spec: "proposals.md",
-        world: Some(answered_world),
-        frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "proposal-answered", world: Some(answered_world), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "proposal-another-round",
-        spec: "proposals.md",
         world: Some(asked_world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
     Screen {
         name: "proposal-withdrawn-line",
-        spec: "proposals.md",
         world: Some(withdrawn_world),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "proposal-withdrawn",
-        spec: "proposals.md",
         world: Some(withdrawn_world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
-    Screen {
-        name: "proposal-revised-line",
-        spec: "proposals.md",
-        world: Some(revised_world),
-        frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "proposal-revised-line", world: Some(revised_world), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "proposal-revised",
-        spec: "proposals.md",
         world: Some(revised_world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal/2"), Step::MoveAway],

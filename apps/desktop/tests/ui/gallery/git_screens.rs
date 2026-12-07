@@ -17,7 +17,7 @@ const GIT: Step = Step::Click("settings-page-git");
 const TOKEN: &str = "github_pat_made_up";
 
 const fn git(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {
-    Screen { name, spec: "settings.md", world: Some(world), frame: Frame::Layout, steps }
+    Screen { name, world: Some(world), frame: Frame::Layout, steps }
 }
 
 pub(crate) const SCREENS: &[Screen] = &[

@@ -6,11 +6,11 @@ A folder holds one kind of doc:
 
 | Folder | What its docs hold | Decided by |
 |---|---|---|
-| `docs/spec/` | What the product does for the person using it, how fast, how it looks, and why | Owner |
-| `docs/guide/` | How to use the product, for the person using it | Agents |
+| `docs/guide/` | What the product does and how to use it, written for the person using it | Owner |
+| `docs/spec/` | The design system's tables (`look.md`, `components.md`) and gallery screens (`screens/`), kept here until the design work moves them | Owner |
 | `docs/standards/` | How work is done: how code, tests, docs and pull requests are written, reviewed and merged | Owner |
 | `docs/principles/` | The rules the system is built to obey | Owner |
-| `docs/decisions/` | One record for each large choice, with what it was chosen over | Owner |
+| `docs/decisions/` | One record for each consequential choice, with what it was chosen over | Owner |
 | `docs/reference/` | Facts to look up: what words mean, how an outside system behaves, how to measure | Agents |
 
 A README beside code says how to build, run or change that code, and agents keep it. `README.md` and `AGENTS.md`, at the root, are the owner's.
@@ -21,8 +21,8 @@ A README beside code says how to build, run or change that code, and agents keep
 |---|---|
 | `README.md` | What this is, why it exists, and how to try it |
 | `AGENTS.md` | What every session needs: the rules for working here, the everyday commands, and what to read before each kind of task |
-| `docs/spec/` | What the product does for the person using it, how fast, how it looks, and why, one file per area |
-| `docs/guide/` | How to use Roundhouse, a page for each task and each thing, published as the site's `/docs/` pages |
+| `docs/guide/` | What Roundhouse does and how to use it, published as the site's `/docs/` pages |
+| `docs/spec/` | The design system's tables (`look.md`, `components.md`) and gallery screens (`screens/`), parked here for the design work |
 | `docs/standards/documentation.md` | Where each kind of information goes: a doc, GitHub, the code, or kept private |
 | `docs/standards/who-decides.md` | Which decisions are the owner's, how an owner doc changes, and how to propose a change to one |
 | `docs/standards/issues.md` | How an issue is written, labelled, scheduled and linked to others |
@@ -57,6 +57,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/principles/failure.md` | What happens when a process dies, and how a slow one is kept from delaying the others |
 | `docs/principles/observability.md` | How each part logs, what a log may hold, where logs go, and what metrics and traces will use |
 | `docs/principles/outside-systems.md` | How the code deals with a system the project doesn't own, how the hub reads GitHub, and how credentials are kept |
+| `docs/principles/performance.md` | What fast means for Roundhouse across every screen and client |
 | `docs/principles/agents.md` | How the hub and clients deal with each kind of agent through its adapter, and how an agent uses Roundhouse's tools |
 | `docs/decisions/` | One record a file, listed in its `README.md` |
 | `docs/reference/terms.md` | What the project's words mean, and which to write |

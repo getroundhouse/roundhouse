@@ -15,21 +15,18 @@ const TASK: &str = "Keep the PR badge at its own width when the sidebar is narro
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-workspace-projects",
-        spec: "workspaces.md",
         world: Some(titled),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-repo")],
     },
     Screen {
         name: "new-workspace-menu",
-        spec: "workspaces.md",
         world: Some(titled),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-add")],
     },
     Screen {
         name: "creating-workspace",
-        spec: "workspaces.md",
         world: Some(creating),
         frame: SIDEBAR,
         steps: &[
@@ -42,7 +39,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "new-workspace-waiting",
-        spec: "workspaces.md",
         world: Some(creating),
         frame: Frame::Dialog,
         steps: &[
@@ -57,56 +53,43 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "setting-up",
-        spec: "workspaces.md",
         world: Some(setting_up),
         frame: Frame::Around(Part::Region(Region::SetupLog), &[Part::Region(Region::Composer)]),
         steps: &[Step::Select(FOCUS), Step::OpenSetupLog],
     },
     Screen {
         name: "push-refused",
-        spec: "workspaces.md",
         world: Some(push_refused),
         frame: Frame::Around(Part::Region(Region::PushLine), &[Part::Region(Region::Composer)]),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "push-not-found",
-        spec: "workspaces.md",
         world: Some(push_not_found),
         frame: Frame::Around(Part::Region(Region::PushLine), &[Part::Region(Region::Composer)]),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "push-refused-app",
-        spec: "workspaces.md",
         world: Some(push_refused_app),
         frame: Frame::Around(Part::Region(Region::PushLine), &[Part::Region(Region::Composer)]),
         steps: &[Step::Select(FOCUS)],
     },
-    Screen {
-        name: "titles-in-the-sidebar",
-        spec: "workspaces.md",
-        world: Some(some_titled),
-        frame: SIDEBAR,
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "titles-in-the-sidebar", world: Some(some_titled), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "renaming-in-the-sidebar",
-        spec: "workspaces.md",
         world: Some(titled),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::Click("regenerate-title"), Step::MoveAway],
     },
     Screen {
         name: "long-title",
-        spec: "workspaces.md",
         world: Some(long_titled),
         frame: Frame::Exactly(Part::Region(Region::Header), &[]),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "untitled-workspace-menu",
-        spec: "workspaces.md",
         world: Some(conversation),
         // The screen's own workspace, the fourth, which nothing has titled yet.
         frame: SIDEBAR_MENU,

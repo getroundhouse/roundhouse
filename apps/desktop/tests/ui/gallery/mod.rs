@@ -1,5 +1,6 @@
 //! Every screen of the app, drawn from made-up data with a fake hub the real app connects to, and checked against its
-//! approved image in the spec. What each screen looks like now goes in `.context/gallery/` at the repo's root.
+//! approved image in `docs/spec/screens/`. What each screen looks like now goes in `.context/gallery/` at the repo's
+//! root.
 
 #![cfg(test)]
 
@@ -77,7 +78,6 @@ mod worktree;
 mod worlds;
 
 mod screens_approved;
-pub(crate) use screens_approved::screens;
 
 mod button_states;
 

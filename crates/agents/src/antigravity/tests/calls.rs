@@ -102,10 +102,6 @@ fn string_command_output_and_underscore_mcp_servers_preserve_their_fields() {
 }
 
 /// Listing subagents, or stopping several, isn't about one.
-#[spec_link::spec(
-    "chats/subagents.md",
-    "when-the-agent-messages-a-subagent-waits-for-one-or-stops-one-the-chat-names-that-subagent"
-)]
 #[test]
 fn a_message_to_a_subagent_or_a_stop_of_one_names_it_by_its_conversation() {
     let wire = |name: &str, args: serde_json::Value| ToolCallWire {
@@ -151,7 +147,6 @@ fn what_agy_does_its_own_way_is_told_as_it_is_rather_than_as_another_kind_does_i
     assert_eq!(edit.edits[0].replaces, Replaces::Every, "agy replaces every place its target is");
 }
 
-#[spec_link::spec("chats/tool-calls/commands.md", "on-its-line")]
 #[test]
 fn a_command_says_what_it_does_from_its_own_words() {
     let wire = |args: serde_json::Value, title: &str| ToolCallWire {
@@ -174,7 +169,6 @@ fn a_command_says_what_it_does_from_its_own_words() {
     assert_eq!(parts(titled), [], "a title alone says nothing of what it does");
 }
 
-#[spec_link::spec("chats/tool-calls/commands.md", "only-commands")]
 #[test]
 fn stopped_commands_distinguish_kills_and_cancels_from_exits_denials_and_spawn_errors() {
     let cmd_wire = |raw_output: Option<serde_json::Value>| ToolCallWire {
@@ -231,7 +225,6 @@ fn stopped_commands_distinguish_kills_and_cancels_from_exits_denials_and_spawn_e
     );
 }
 
-#[spec_link::spec("chats/subagents.md", "when-the-agent-starts-a-subagent-the-chat-shows-one-line-for-it")]
 #[test]
 fn invoke_subagent_populates_explicit_model_and_leaves_inherit_or_absent_unset() {
     let model_of = |args: serde_json::Value| {

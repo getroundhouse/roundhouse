@@ -26,7 +26,6 @@ written-counts.workspace = true
 libc.workspace = true
 proptest.workspace = true
 protocol = { workspace = true, features = ["testing"] }
-spec-link.workspace = true
 tempfile.workspace = true
 terminal-state.workspace = true
 waiting.workspace = true

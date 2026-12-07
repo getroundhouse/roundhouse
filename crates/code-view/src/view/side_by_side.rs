@@ -8,7 +8,6 @@ use gpui_kit::{
     AppContext as _, Bounds, Entity, Focusable as _, IntoElement as _, Modifiers, Pixels, ScrollDelta, ScrollEvent,
     Styled as _, TestAppContext, VisualTestContext, canvas, div, point, px,
 };
-use spec_link::spec;
 
 use crate::TO_THE_LAST_LINE;
 use crate::testing::{numbered, widened};
@@ -89,7 +88,6 @@ fn wheel(at: gpui_kit::Point<Pixels>, by: gpui_kit::Point<Pixels>, cx: &mut Visu
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "side-by-side-what-s-selected-keeps-to-its-side")]
 fn a_selection_keeps_to_its_side_and_a_copy_keeps_its_tabs(cx: &mut TestAppContext) {
     let (pair, cx) = showing(cx, OLD, NEW);
 
@@ -105,7 +103,6 @@ fn a_selection_keeps_to_its_side_and_a_copy_keeps_its_tabs(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "f-opens-the-find-bar-over-a-diff-one-bar-over-both-sides")]
 fn one_find_steps_through_both_sides_down_the_lines_and_the_old_side_first(cx: &mut TestAppContext) {
     let (pair, cx) = showing(cx, OLD, NEW);
     let says = |cx: &VisualTestContext| cx.read_entity(&pair, CodeView::find_says);
@@ -131,7 +128,6 @@ fn one_find_steps_through_both_sides_down_the_lines_and_the_old_side_first(cx: &
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "side-by-side-the-two-sides-scroll-as-one-down-and-sideways-by-the-wheel-over-either")]
 fn the_wheel_over_either_side_scrolls_both_down_and_sideways(cx: &mut TestAppContext) {
     let (pair, cx) = showing(cx, &widened(&numbered(300)), &widened(&numbered(300)));
 
@@ -147,7 +143,6 @@ fn the_wheel_over_either_side_scrolls_both_down_and_sideways(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "side-by-side-the-two-sides-scroll-as-one-down-and-sideways-by-the-wheel-over-either")]
 fn both_sides_scroll_sideways_over_the_width_of_the_wider(cx: &mut TestAppContext) {
     let wide = widened(&numbered(100));
     let (pair, cx) = showing(cx, &numbered(100), &wide);
@@ -159,7 +154,6 @@ fn both_sides_scroll_sideways_over_the_width_of_the_wider(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "a-comment-and-the-box-a-comment-is-written-in-are-as-tall-as-what-s-in-them-in-whole-lines")]
 fn a_row_both_sides_keep_room_for_is_drawn_once_across_both(cx: &mut TestAppContext) {
     let (pair, cx) = showing(cx, "", "");
     let placed: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
@@ -190,7 +184,6 @@ fn a_row_both_sides_keep_room_for_is_drawn_once_across_both(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "side-by-side-the-two-sides-scroll-as-one-down-and-sideways-by-the-wheel-over-either")]
 fn the_wheel_over_the_side_at_its_end_still_scrolls_the_other(cx: &mut TestAppContext) {
     let wide = widened(&numbered(100));
     let (pair, cx) = showing(cx, "", &wide);
@@ -233,7 +226,6 @@ fn an_empty_side_shown_again_keeps_its_place(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "the-match-shown-stays-the-one-it-was-as-lines-open-above-it-or-as-the-diff-is-read-again")]
 fn the_match_shown_stays_as_lines_open_above_it(cx: &mut TestAppContext) {
     let (pair, cx) = showing(cx, OLD, NEW);
     let current = |cx: &VisualTestContext| {

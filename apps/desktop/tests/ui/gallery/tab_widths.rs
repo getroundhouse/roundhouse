@@ -17,7 +17,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "tab-widths";
-pub(crate) const SPEC: &str = "components.md";
 const WIDTH: &str = "look::TabWidth";
 const MARGIN: f32 = 32.;
 const BETWEEN: f32 = 28.;

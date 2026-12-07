@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "motions";
-pub(crate) const SPEC: &str = "look.md";
 const KIND: &str = "look::motion";
 /// Its names as wide as the longest on one line, and its samples long enough for the longest bar, with room after it.
 const COLUMNS: Columns = Columns { name: 130., sample: 320., written: 50., row: 40. };

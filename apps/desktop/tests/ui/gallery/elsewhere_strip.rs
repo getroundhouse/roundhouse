@@ -16,8 +16,6 @@ use super::headless;
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "dictation-elsewhere";
-pub(crate) const SPEC: &str = "chats.md";
-
 /// What's heard, longer than the strip shows, so it shows its end.
 const HEARD: &str =
     "Can we move the standup to Thursday this week, and keep the notes in the shared doc so everyone sees them";
