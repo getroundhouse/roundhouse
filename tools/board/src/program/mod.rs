@@ -1,6 +1,8 @@
-//! The `boards` program: `render`, `check` and `inspect`, each of one of the repo's boards by its name.
+//! The `boards` program: `check`, `outline`, `look`, `overview`, `compare` and `render`, each of one of the repo's
+//! boards by its name.
 
 mod args;
+mod commands;
 mod failed;
 mod run;
 

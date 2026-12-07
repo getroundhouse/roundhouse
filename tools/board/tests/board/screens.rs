@@ -61,11 +61,11 @@ fn a_note_pinned_to_a_screen_lands_on_it() {
     let (_folder, screens) = gallery();
     let board = Checked::new(now, &screens).unwrap();
 
-    let said = board::inspect(&board, None).unwrap();
+    let said = board::outlined(&board, None).unwrap();
 
     let line = said.lines().find(|line| line.contains("screen #part \"sample\"")).unwrap();
     assert!(line.contains(", 10 × "), "as wide as its cut: {said}");
-    assert!(said.ends_with("no warnings\n"), "{said}");
+    assert!(!said.contains("! "), "{said}");
 }
 
 fn unfetched() -> Board {
