@@ -19,7 +19,7 @@ The first time an agent needs you while you're elsewhere, macOS asks whether Rou
 
 ## On Windows
 
-A first preview. Download the installer for [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-amd64-Setup.exe) or [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-arm64-Setup.exe) and run it. It installs only for you, without an administrator, and updates itself from then on.
+A first preview. Download the installer for [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-amd64-Setup.exe) or [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-arm64-Setup.exe) and run it. It installs only for you, and updates itself from then on. On a Windows without Microsoft's Visual C++ runtime, it installs that first, which asks for an administrator.
 
 > [!WARNING]
 > The installer isn't signed, so Windows warns before it runs. The only checks that run on Windows are a lint, a hub starting and stopping, and a workspace's agent carrying on as the hub restarts.

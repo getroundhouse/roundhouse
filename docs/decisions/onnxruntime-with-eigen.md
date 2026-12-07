@@ -1,6 +1,6 @@
 # The Windows and Linux app ships Microsoft's ONNX Runtime, with the Eigen inside it
 
-**Status:** Decided. Not built.
+**Status:** Decided, and built.
 **First recorded:** 2026-12-07, in #3429.
 
 The Windows installer and the Linux AppImage carry ONNX Runtime's library beside the app, where dictation's encoder loads it. It's Microsoft's build, from the `Microsoft.ML.OnnxRuntime` package on NuGet. ONNX Runtime is under MIT, but Eigen is built into it, and Eigen is under MPL-2.0. MPL-2.0 is otherwise allowed only from crates.io, as [no-strong-copyleft.md](no-strong-copyleft.md) says. So this is the second exception to that record, beside the AppImage runtime.
