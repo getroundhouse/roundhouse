@@ -77,7 +77,7 @@ jobs:
       # sccache holds our own crates by their contents, since a checkout makes every file look changed to cargo.
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
-          version: v0.20.1
+          version: v0.21.0
       - name: Build
         id: build
         env:
@@ -335,7 +335,7 @@ jobs:
           restore-keys: release-windows-${{ matrix.arch }}-${{ matrix.runner }}-
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
-          version: v0.20.1
+          version: v0.21.0
       - name: Build
         id: build
         env:
@@ -575,7 +575,7 @@ jobs:
           restore-keys: release-linux-${{ matrix.arch }}-ubuntu-22.04-
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
-          version: v0.20.1
+          version: v0.21.0
       - name: Build
         id: build
         env:
