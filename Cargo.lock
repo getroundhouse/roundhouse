@@ -1923,6 +1923,7 @@ dependencies = [
  "dictation",
  "gpui-kit",
  "look",
+ "model-asr-nemotron",
  "protocol",
  "tracing",
 ]
@@ -2964,6 +2965,7 @@ dependencies = [
  "local-hub",
  "logging",
  "look",
+ "model-asr-nemotron",
  "models",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -3033,20 +3035,13 @@ checksum = "ab03c107fafeb3ee9f5925686dbb7a73bc76e3932abb0d2b365cb64b169cf04c"
 name = "dictation"
 version = "0.1.0"
 dependencies = [
- "block2 0.6.2",
  "fetching",
  "flume",
  "logging",
- "mach2",
+ "model-asr-nemotron",
  "models",
- "objc2 0.6.5",
- "objc2-core-ml",
- "objc2-foundation 0.3.2",
  "parking_lot",
  "proptest",
- "realfft",
- "serde",
- "serde_json",
  "sound",
  "tempfile",
  "thiserror 2.0.21",
@@ -3059,7 +3054,7 @@ name = "dictation-eval"
 version = "0.1.0"
 dependencies = [
  "client-core",
- "dictation",
+ "model-asr-nemotron",
  "protocol",
  "serde",
  "serde_json",
@@ -8003,6 +7998,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "model-asr-nemotron"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "mach2",
+ "models",
+ "objc2 0.6.5",
+ "objc2-core-ml",
+ "objc2-foundation 0.3.2",
+ "parking_lot",
+ "proptest",
+ "realfft",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "models"
 version = "0.1.0"
 dependencies = [
@@ -12509,6 +12523,7 @@ dependencies = [
  "hint-words",
  "hub",
  "kept-recordings",
+ "model-asr-nemotron",
  "models",
  "parking_lot",
  "protocol",

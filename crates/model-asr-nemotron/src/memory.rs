@@ -12,7 +12,7 @@ use mach2::vm_types::natural_t;
 const LEAST_LIMIT_BYTES: u64 = 2_500_000_000;
 
 /// `false` if the system doesn't say.
-pub(super) fn has_room_for_the_model() -> bool {
+pub(crate) fn has_room_for_the_model() -> bool {
     limit_bytes().is_some_and(|limit| limit >= LEAST_LIMIT_BYTES)
 }
 

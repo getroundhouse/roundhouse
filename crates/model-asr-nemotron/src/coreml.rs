@@ -17,13 +17,13 @@ use objc2_core_ml::{
 };
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSInteger, NSNumber, NSString, NSURL};
 
-use super::parts::{Input, Part, Tensor};
 use crate::EngineError;
+use crate::parts::{Input, Part, Tensor};
 
 /// Core ML's models aren't `Send`, so it's used on the thread that loaded it. That thread has no autorelease pool, so
 /// each call into Core ML, and letting go of the model, is made in its own pool, or what Core ML autoreleases is
 /// never freed.
-pub(super) struct CoreMlPart {
+pub(crate) struct CoreMlPart {
     /// Let go of in a pool, by `drop`.
     model: ManuallyDrop<Retained<MLModel>>,
 }
@@ -38,7 +38,7 @@ impl Drop for CoreMlPart {
 
 impl CoreMlPart {
     /// `path` is a compiled `.mlmodelc` directory.
-    pub(super) fn load(path: &Path) -> Result<Self, EngineError> {
+    pub(crate) fn load(path: &Path) -> Result<Self, EngineError> {
         autoreleasepool(|_| {
             let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
             // SAFETY: a new configuration, set before anything else has it.

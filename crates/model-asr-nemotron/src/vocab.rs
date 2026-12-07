@@ -5,19 +5,19 @@ use crate::EngineError;
 /// What starts a word in a piece.
 const WORD_START: char = '\u{2581}';
 
-pub(super) struct Vocabulary {
+pub(crate) struct Vocabulary {
     pieces: Vec<String>,
 }
 
 impl Vocabulary {
     /// The vocabulary in `path`, a JSON object from each token's number, as a string, to its piece.
-    pub(super) fn read(path: &Path) -> Result<Self, EngineError> {
+    pub(crate) fn read(path: &Path) -> Result<Self, EngineError> {
         let text = std::fs::read_to_string(path)
             .map_err(|e| EngineError(format!("couldn't read the vocabulary in {}: {e}", path.display())))?;
         Self::parse(&text)
     }
 
-    pub(super) fn parse(text: &str) -> Result<Self, EngineError> {
+    pub(crate) fn parse(text: &str) -> Result<Self, EngineError> {
         let bad = |why: &str| EngineError(format!("the vocabulary isn't as expected: {why}"));
         let by_number: std::collections::HashMap<String, String> =
             serde_json::from_str(text).map_err(|e| bad(&e.to_string()))?;
@@ -31,13 +31,13 @@ impl Vocabulary {
         Ok(Self { pieces })
     }
 
-    pub(super) fn pieces(&self) -> &[String] {
+    pub(crate) fn pieces(&self) -> &[String] {
         &self.pieces
     }
 
     /// The text of `token`, as it joins what came before it: `" word"` for a token that starts a word, and `"ing"`
     /// for one that goes on with it. Nothing for a token it doesn't have, or one that stands for no text.
-    pub(super) fn text(&self, token: usize) -> &str {
+    pub(crate) fn text(&self, token: usize) -> &str {
         match self.pieces.get(token).map(String::as_str) {
             // Such as `<unk>`, for what the model couldn't make out.
             Some(piece) if piece.starts_with('<') && piece.ends_with('>') => "",
@@ -46,11 +46,11 @@ impl Vocabulary {
         }
     }
 
-    pub(super) fn join(&self, tokens: impl IntoIterator<Item = usize>) -> String {
+    pub(crate) fn join(&self, tokens: impl IntoIterator<Item = usize>) -> String {
         tokens.into_iter().map(|token| self.text(token)).collect::<String>().replace(WORD_START, " ")
     }
 
-    pub(super) fn spaced(text: &str) -> String {
+    pub(crate) fn spaced(text: &str) -> String {
         text.replace(WORD_START, " ")
     }
 }

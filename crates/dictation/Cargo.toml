@@ -1,6 +1,6 @@
 [package]
 name = "dictation"
-description = "Hearing speech and turning it into text on this device: recordings, cutting them at their pauses, the engines that hear them, and the model's files, downloaded and loaded as it's turned on. No UI and no async runtime."
+description = "Hearing speech and turning it into text on this device: recordings, cutting them at their pauses, and the model's files, downloaded and loaded as it's turned on. Nemotron's engine hears them, through a trait. No UI and no async runtime."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -13,22 +13,11 @@ testing = []
 [dependencies]
 flume.workspace = true
 models = { workspace = true, features = ["download"] }
+model-asr-nemotron.workspace = true
 parking_lot.workspace = true
-realfft.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 sound.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
-block2.workspace = true
-objc2.workspace = true
-objc2-core-ml.workspace = true
-objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSProcessInfo", "NSURL", "NSValue"] }
-
-[target.'cfg(target_os = "ios")'.dependencies]
-mach2.workspace = true
 
 [dev-dependencies]
 fetching = { workspace = true, features = ["testing"] }

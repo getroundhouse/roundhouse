@@ -2,10 +2,10 @@
 //! language. On a short phrase it can't make out, it can still choose pieces in another language's alphabet, NVIDIA's
 //! own decoding included, so the decoder leaves those pieces out.
 
-use super::vocab::Vocabulary;
+use crate::vocab::Vocabulary;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Alphabet {
+pub(crate) enum Alphabet {
     Latin,
     Cyrillic,
     Greek,
@@ -26,13 +26,13 @@ impl Alphabet {
 }
 
 /// `number` is as the model's `metadata.json` numbers prompts, and there's no alphabet when the model is left to tell.
-pub(super) struct Prompt {
-    pub(super) number: i32,
+pub(crate) struct Prompt {
+    pub(crate) number: i32,
     alphabet: Option<Alphabet>,
 }
 
 impl Prompt {
-    pub(super) fn of(language: crate::Language) -> Self {
+    pub(crate) fn of(language: crate::Language) -> Self {
         use crate::Language as L;
         let (number, alphabet) = match language {
             L::Auto => return Self { number: 127, alphabet: None },
@@ -66,14 +66,14 @@ impl Prompt {
     }
 }
 
-pub(super) struct LeftOut {
+pub(crate) struct LeftOut {
     latin: OtherAlphabets,
     cyrillic: OtherAlphabets,
     greek: OtherAlphabets,
 }
 
 impl LeftOut {
-    pub(super) fn new(vocabulary: &Vocabulary) -> Self {
+    pub(crate) fn new(vocabulary: &Vocabulary) -> Self {
         let other_than = |alphabet| OtherAlphabets::new(vocabulary, alphabet);
         Self {
             latin: other_than(Alphabet::Latin),
@@ -83,7 +83,7 @@ impl LeftOut {
     }
 
     /// None, when the model is left to tell the language.
-    pub(super) fn of(&self, prompt: &Prompt) -> &OtherAlphabets {
+    pub(crate) fn of(&self, prompt: &Prompt) -> &OtherAlphabets {
         match prompt.alphabet {
             None => &LEAVES_OUT_NONE,
             Some(Alphabet::Latin) => &self.latin,
@@ -99,10 +99,10 @@ static LEAVES_OUT_NONE: OtherAlphabets = OtherAlphabets::NONE;
 /// The tokens whose pieces have a letter outside an alphabet. Pieces with no letters, such as punctuation, digits and
 /// `<unk>`, are in every alphabet.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct OtherAlphabets(Vec<usize>);
+pub(crate) struct OtherAlphabets(Vec<usize>);
 
 impl OtherAlphabets {
-    pub(super) const NONE: Self = Self(Vec::new());
+    pub(crate) const NONE: Self = Self(Vec::new());
 
     fn new(vocabulary: &Vocabulary, alphabet: Alphabet) -> Self {
         let in_another = |text: &str| {
@@ -113,7 +113,7 @@ impl OtherAlphabets {
 
     /// `row` is one step's log-probabilities for each token. The rest keep theirs without being normalised again, so a
     /// step the model heard as another alphabet's piece still scores as poorly as the model thought it fit.
-    pub(super) fn leave_out(&self, row: &mut [f32]) {
+    pub(crate) fn leave_out(&self, row: &mut [f32]) {
         for &token in &self.0 {
             if let Some(chance) = row.get_mut(token) {
                 *chance = f32::NEG_INFINITY;
@@ -128,7 +128,7 @@ mod tests {
 
     use super::{Alphabet, LeftOut, OtherAlphabets, Prompt};
     use crate::Language;
-    use crate::nemotron::vocab::Vocabulary;
+    use crate::vocab::Vocabulary;
 
     fn vocabulary(pieces: &[&str]) -> Vocabulary {
         let json = pieces.iter().enumerate().map(|(id, piece)| format!("\"{id}\": \"{piece}\"")).collect::<Vec<_>>();

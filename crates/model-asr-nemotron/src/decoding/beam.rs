@@ -2,12 +2,12 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::super::language::OtherAlphabets;
-use super::super::transducer::{BLANK, PredState, Transducer, VOCAB_SIZE};
-use super::super::windows::Steps;
 use super::Encoded;
 use crate::EngineError;
 use crate::hints::{HintGraph, HintState};
+use crate::prompt::OtherAlphabets;
+use crate::transducer::{BLANK, PredState, Transducer, VOCAB_SIZE};
+use crate::windows::Steps;
 
 /// The most tokens one step can give, so a model that never says a step is done can't hang the loop.
 pub(super) const MOST_A_STEP: usize = 10;
@@ -26,9 +26,9 @@ const BEAM_FLOOR: f32 = 8.0;
 pub(super) const MAX_LIVE_LAG: Steps = Steps(12);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in super::super) struct Token {
-    pub(in super::super) id: usize,
-    pub(in super::super) at: Steps,
+pub(crate) struct Token {
+    pub(crate) id: usize,
+    pub(crate) at: Steps,
 }
 
 #[derive(Clone)]
@@ -49,7 +49,7 @@ struct Candidate {
 }
 
 /// A recording is never heard as a piece in another alphabet than its language's.
-pub(in super::super) struct Decoder<'a> {
+pub(crate) struct Decoder<'a> {
     other_alphabets: &'a OtherAlphabets,
     beams: Vec<Beam>,
     cache: HashMap<(u32, usize), (u32, Rc<PredState>)>,
@@ -58,11 +58,11 @@ pub(in super::super) struct Decoder<'a> {
 }
 
 impl<'a> Decoder<'a> {
-    pub(in super::super) fn new(other_alphabets: &'a OtherAlphabets) -> Self {
+    pub(crate) fn new(other_alphabets: &'a OtherAlphabets) -> Self {
         Self { other_alphabets, beams: Vec::new(), cache: HashMap::new(), next_state_id: 1, emitted: 0 }
     }
 
-    pub(in super::super) fn decode_all(
+    pub(crate) fn decode_all(
         &mut self,
         transducer: &dyn Transducer,
         hints: &HintGraph,
@@ -83,7 +83,7 @@ impl<'a> Decoder<'a> {
         Ok(self.beams.first().map_or_else(Vec::new, |best| best.tokens.clone()))
     }
 
-    pub(in super::super) fn decode_live(
+    pub(crate) fn decode_live(
         &mut self,
         transducer: &dyn Transducer,
         hints: &HintGraph,
@@ -100,7 +100,7 @@ impl<'a> Decoder<'a> {
         Ok(self.commit_live_prefix(hints, upto))
     }
 
-    pub(in super::super) fn finish_live(&mut self, hints: &HintGraph) -> Vec<Token> {
+    pub(crate) fn finish_live(&mut self, hints: &HintGraph) -> Vec<Token> {
         for beam in &mut self.beams {
             beam.score += hints.finish(beam.hint);
             beam.hint = HintState::default();
@@ -113,7 +113,7 @@ impl<'a> Decoder<'a> {
         rest
     }
 
-    pub(in super::super) fn pending_from(&self) -> Option<Steps> {
+    pub(crate) fn pending_from(&self) -> Option<Steps> {
         self.beams.iter().filter_map(|beam| beam.tokens.get(self.emitted).map(|t| t.at)).min()
     }
 

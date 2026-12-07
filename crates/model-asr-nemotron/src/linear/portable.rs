@@ -1,6 +1,6 @@
 //! Portable row-major `out = x * weight^T + bias` for platforms without Accelerate, and to check Accelerate against.
 
-pub(in super::super) fn linear_rows(x: &[f32], rows: usize, weight: &[f32], bias: &[f32], out: &mut [f32]) {
+pub(crate) fn linear_rows(x: &[f32], rows: usize, weight: &[f32], bias: &[f32], out: &mut [f32]) {
     let out_dim = bias.len();
     if rows == 0 || out_dim == 0 {
         return;

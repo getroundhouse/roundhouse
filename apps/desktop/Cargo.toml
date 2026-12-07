@@ -45,6 +45,7 @@ written-counts.workspace = true
 conversation.workspace = true
 dictation.workspace = true
 dictation-ui.workspace = true
+model-asr-nemotron.workspace = true
 models = { workspace = true, features = ["download"] }
 sound.workspace = true
 fetching.workspace = true

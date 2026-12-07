@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use dictation::{Hint, Hints};
+use model_asr_nemotron::{Hint, Hints};
 use serde::{Deserialize, Serialize};
 
 use crate::built::Built;

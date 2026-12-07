@@ -14,5 +14,5 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
 }
 
 pub(super) fn needs_newer_macos() -> String {
-    format!("It needs macOS {} or later.", dictation::nemotron::OLDEST_MACOS)
+    format!("It needs macOS {} or later.", model_asr_nemotron::OLDEST_MACOS)
 }

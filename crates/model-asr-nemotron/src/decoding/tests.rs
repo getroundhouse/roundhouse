@@ -2,12 +2,12 @@ use super::{Decoder, Encoded, MAX_LIVE_LAG, MOST_A_STEP, Token};
 use crate::Hints;
 use crate::Language;
 use crate::hints::HintGraph;
-use crate::nemotron::language::{LeftOut, OtherAlphabets, Prompt};
-use crate::nemotron::parts::Tensor;
-use crate::nemotron::stand_in::{self, ScriptedTransducer};
-use crate::nemotron::transducer::{BLANK, ENCODED};
-use crate::nemotron::vocab::Vocabulary;
-use crate::nemotron::windows::Steps;
+use crate::parts::Tensor;
+use crate::prompt::{LeftOut, OtherAlphabets, Prompt};
+use crate::stand_in::{self, ScriptedTransducer};
+use crate::transducer::{BLANK, ENCODED};
+use crate::vocab::Vocabulary;
+use crate::windows::Steps;
 
 /// What an encoder made out of a window at `first`, with every value of a step set to that step's number in `steps`.
 fn encoded(steps: &[f32], first: Steps) -> Encoded {

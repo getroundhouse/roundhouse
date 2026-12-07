@@ -42,7 +42,7 @@ enum MobileData {
 
 /// Call once, as the app starts.
 pub fn start(data_dir: &Path, network: Arc<dyn Network>, cx: &mut App) {
-    let model = Model::new(Setup::nemotron(data_dir.join("dictation").join("nemotron")));
+    let model = Model::new(Setup::nemotron(data_dir.join("dictation").join("model-asr-nemotron")));
     begin(model, AudioIn::Microphone, network, cx);
 }
 

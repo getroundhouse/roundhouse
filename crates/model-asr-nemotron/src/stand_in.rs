@@ -4,19 +4,19 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-use super::engine::LONGEST;
-use super::mel::HOP;
-use super::parts::{Input, Part, Parts, Tensor};
-use super::transducer::{BLANK, ENCODED, HIDDEN, PredState, Transducer, VOCAB_SIZE, log_softmax};
-use super::windows::WINDOW;
 use crate::EngineError;
+use crate::engine::LONGEST;
+use crate::mel::HOP;
+use crate::parts::{Input, Part, Parts, Tensor};
+use crate::transducer::{BLANK, ENCODED, HIDDEN, PredState, Transducer, VOCAB_SIZE, log_softmax};
+use crate::windows::WINDOW;
 
-pub(super) fn count(n: usize) -> Tensor {
+pub(crate) fn count(n: usize) -> Tensor {
     Tensor { values: vec![real(n)], shape: vec![1] }
 }
 
 #[expect(clippy::cast_precision_loss, reason = "small counts in tests")]
-pub(super) fn real(n: usize) -> f32 {
+pub(crate) fn real(n: usize) -> f32 {
     n as f32
 }
 
@@ -27,22 +27,22 @@ fn whole(value: f32) -> usize {
 
 /// Parts whose transducer gives tokens, numbered from 1, until as many have been heard as the step says there should
 /// be by its end.
-pub(super) fn counting_parts() -> Parts {
+pub(crate) fn counting_parts() -> Parts {
     deterministic_parts(|step, heard| if heard < step { heard + 1 } else { BLANK })
 }
 
-pub(super) fn never_done_parts() -> Parts {
+pub(crate) fn never_done_parts() -> Parts {
     deterministic_parts(|_, _| 1)
 }
 
-pub(super) fn parts_with_transducer(transducer: impl Transducer + 'static) -> Parts {
+pub(crate) fn parts_with_transducer(transducer: impl Transducer + 'static) -> Parts {
     parts_noting_prompts(transducer).0
 }
 
 /// Each prompt the encoders were given, in order, with which encoder was: `"live"` or `"offline"`.
-pub(super) type Prompts = Arc<Mutex<Vec<(&'static str, usize)>>>;
+pub(crate) type Prompts = Arc<Mutex<Vec<(&'static str, usize)>>>;
 
-pub(super) fn parts_noting_prompts(transducer: impl Transducer + 'static) -> (Parts, Prompts) {
+pub(crate) fn parts_noting_prompts(transducer: impl Transducer + 'static) -> (Parts, Prompts) {
     let prompts = Prompts::default();
     let encoder = |which, expected_frames| Box::new(Encoder { which, expected_frames, prompts: prompts.clone() });
     let parts = Parts {
@@ -59,7 +59,7 @@ fn deterministic_parts(choose: fn(usize, usize) -> usize) -> Parts {
 
 /// A scripted transducer whose step `s`, given the tokens emitted so far, assigns relative logits to `(token, logit)`
 /// choices, with every unlisted token at `-30.0` and `BLANK` at `0.0` unless overridden.
-pub(super) struct ScriptedTransducer<F>(pub(super) F);
+pub(crate) struct ScriptedTransducer<F>(pub(crate) F);
 
 impl<F> Transducer for ScriptedTransducer<F>
 where

@@ -3,26 +3,26 @@
 
 use std::path::Path;
 
-use super::blob::MlModelWeights;
-use super::linear::linear_rows;
-use super::parts::{DECODER, JOINT};
 use crate::EngineError;
+use crate::blob::MlModelWeights;
+use crate::linear::linear_rows;
+use crate::parts::{DECODER, JOINT};
 
-pub(super) const VOCAB_SIZE: usize = 4096;
-pub(super) const BLANK: usize = 4095;
-pub(super) const ENCODED: usize = 1024;
-pub(super) const HIDDEN: usize = 640;
+pub(crate) const VOCAB_SIZE: usize = 4096;
+pub(crate) const BLANK: usize = 4095;
+pub(crate) const ENCODED: usize = 1024;
+pub(crate) const HIDDEN: usize = 640;
 const GATES: usize = 4 * HIDDEN;
 const ZERO_GATES: [f32; GATES] = [0.0; GATES];
 
 #[derive(Clone)]
-pub(super) struct PredState {
-    pub(super) joint_pred: Vec<f32>,
-    pub(super) hidden: Vec<f32>,
-    pub(super) cell: Vec<f32>,
+pub(crate) struct PredState {
+    pub(crate) joint_pred: Vec<f32>,
+    pub(crate) hidden: Vec<f32>,
+    pub(crate) cell: Vec<f32>,
 }
 
-pub(super) trait Transducer {
+pub(crate) trait Transducer {
     fn start(&self) -> Result<PredState, EngineError>;
     fn advance(&self, state: &PredState, token: usize) -> Result<PredState, EngineError>;
     fn project_encoder(&self, step: &[f32]) -> Result<Vec<f32>, EngineError>;
@@ -35,7 +35,7 @@ struct LstmLayer {
     bias: Vec<f32>,
 }
 
-pub(super) struct RustTransducer {
+pub(crate) struct RustTransducer {
     embed: Vec<f32>,
     layer0: LstmLayer,
     layer1: LstmLayer,
@@ -49,7 +49,7 @@ pub(super) struct RustTransducer {
 }
 
 impl RustTransducer {
-    pub(super) fn load(dir: &Path) -> Result<Self, EngineError> {
+    pub(crate) fn load(dir: &Path) -> Result<Self, EngineError> {
         let dec = MlModelWeights::read(&dir.join(DECODER))?;
         let embed = dec.tensor("module_prediction_embed_weight_to_fp16", VOCAB_SIZE * HIDDEN)?;
         let layer0 = LstmLayer {
@@ -180,7 +180,7 @@ fn sigmoid(x: f32) -> f32 {
     1.0 / (1.0 + (-x).exp())
 }
 
-pub(super) fn log_softmax(values: &mut [f32]) {
+pub(crate) fn log_softmax(values: &mut [f32]) {
     let max = values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let sum_exp: f32 = values.iter().map(|&v| (v - max).exp()).sum();
     let shift = max + sum_exp.ln();
@@ -195,7 +195,7 @@ mod tests {
     use std::path::Path;
 
     use super::{BLANK, DECODER, ENCODED, GATES, HIDDEN, JOINT, RustTransducer, Transducer as _, VOCAB_SIZE};
-    use crate::nemotron::blob::{MODEL_MIL, WEIGHT_BIN};
+    use crate::blob::{MODEL_MIL, WEIGHT_BIN};
 
     fn write_bundle(dir: &Path, tensors: &[(&str, usize, u16)]) {
         std::fs::create_dir_all(dir.join("weights")).unwrap();

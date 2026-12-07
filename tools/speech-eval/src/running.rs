@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::Context as _;
-use dictation::nemotron::MODEL;
+use model_asr_nemotron::MODEL;
 use serde::Deserialize;
 
 use crate::cache::Cache;

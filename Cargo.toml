@@ -28,6 +28,7 @@ members = [
     "crates/look",
     "crates/terminal-state",
     "crates/dictation",
+    "crates/model-asr-nemotron",
     "crates/dictation-ui",
     "crates/now-playing",
     "crates/fetching",
@@ -93,6 +94,7 @@ default-members = [
     "apps/cli",
     "crates/terminal-state",
     "crates/dictation",
+    "crates/model-asr-nemotron",
     "crates/now-playing",
     "crates/fetching",
     "crates/models",
@@ -167,6 +169,7 @@ transcript = { path = "crates/transcript" }
 client-ui = { path = "crates/client-ui" }
 look = { path = "crates/look" }
 dictation = { path = "crates/dictation" }
+model-asr-nemotron = { path = "crates/model-asr-nemotron" }
 dictation-ui = { path = "crates/dictation-ui" }
 fetching = { path = "crates/fetching" }
 models = { path = "crates/models" }

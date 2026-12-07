@@ -1,9 +1,9 @@
-use super::super::parts::Tensor;
-use super::super::transducer::ENCODED;
-use super::super::windows::Steps;
 use crate::EngineError;
+use crate::parts::Tensor;
+use crate::transducer::ENCODED;
+use crate::windows::Steps;
 
-pub(in super::super) struct Encoded {
+pub(crate) struct Encoded {
     /// `ENCODED` rows of `steps` values.
     values: Vec<f32>,
     steps: usize,
@@ -14,7 +14,7 @@ pub(in super::super) struct Encoded {
 
 impl Encoded {
     /// The encoder's `encoder` and `encoder_length` outputs, for a window that starts at `first` in the recording.
-    pub(in super::super) fn new(encoder: Tensor, length: &Tensor, first: Steps) -> Result<Self, EngineError> {
+    pub(crate) fn new(encoder: Tensor, length: &Tensor, first: Steps) -> Result<Self, EngineError> {
         let steps = match encoder.shape.as_slice() {
             [1, values, steps] if *values == ENCODED && encoder.values.len() == ENCODED * steps => *steps,
             shape => return Err(EngineError(format!("an encoder gave a shape of {shape:?}"))),
@@ -22,7 +22,7 @@ impl Encoded {
         Ok(Self { values: encoder.values, steps, first, audio: Steps(length.whole()?.min(steps)) })
     }
 
-    pub(in super::super) fn made_out(&self) -> Steps {
+    pub(crate) fn made_out(&self) -> Steps {
         Steps(self.first.0 + self.audio.0)
     }
 

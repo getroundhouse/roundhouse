@@ -1,4 +1,4 @@
-use dictation::Hints;
+use model_asr_nemotron::Hints;
 
 use crate::{Case, FieldKind, Invalid, Score, Scores, Term};
 

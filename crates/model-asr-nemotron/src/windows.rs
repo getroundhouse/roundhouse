@@ -10,13 +10,13 @@ use crate::Samples;
 /// A count of the encoder's steps, or a place in a recording counted in them. What the encoder makes out of a step is
 /// decoded as one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Steps(pub(super) usize);
+pub(crate) struct Steps(pub(crate) usize);
 
 impl Steps {
-    pub(super) const LENGTH: Samples = Samples::from_millis(80);
+    pub(crate) const LENGTH: Samples = Samples::from_millis(80);
 
     /// Where the step starts in the recording, or how long the steps are.
-    pub(super) const fn audio(self) -> Samples {
+    pub(crate) const fn audio(self) -> Samples {
         Samples(self.0 * Self::LENGTH.0)
     }
 }
@@ -27,10 +27,10 @@ const NEW: Steps = Steps(2);
 const AFTER: Steps = Steps(5);
 
 /// The encoder takes a window padded to this.
-pub(super) const WINDOW: Samples = Steps(BEFORE.0 + NEW.0 + AFTER.0).audio();
+pub(crate) const WINDOW: Samples = Steps(BEFORE.0 + NEW.0 + AFTER.0).audio();
 
 #[derive(Debug, Default)]
-pub(super) struct Windows {
+pub(crate) struct Windows {
     taken: Samples,
     /// Every step before it has been decoded, or skipped.
     decoded: Steps,
@@ -38,21 +38,21 @@ pub(super) struct Windows {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Window {
-    pub(super) start: Steps,
-    pub(super) end: Samples,
+pub(crate) struct Window {
+    pub(crate) start: Steps,
+    pub(crate) end: Samples,
     /// Whether it's the last of the recording, whose steps after its new ones are decoded too.
     last: bool,
 }
 
 impl Windows {
     /// `None` until enough of the recording has been `heard` for the next window.
-    pub(super) fn next(&mut self, heard: Samples) -> Option<Window> {
+    pub(crate) fn next(&mut self, heard: Samples) -> Option<Window> {
         let end = self.taken + self.taking().audio();
         (end <= heard && !self.done).then(|| self.take(end, false))
     }
 
-    pub(super) fn next_at_the_end(&mut self, heard: Samples) -> Option<Window> {
+    pub(crate) fn next_at_the_end(&mut self, heard: Samples) -> Option<Window> {
         if self.done || heard == Samples(0) {
             return None;
         }
@@ -62,7 +62,7 @@ impl Windows {
 
     /// `made_out` is the place in the recording the encoder made out what it held up to. The steps follow those decoded
     /// before, and are counted as decoded.
-    pub(super) fn decode(&mut self, window: Window, made_out: Steps) -> Range<Steps> {
+    pub(crate) fn decode(&mut self, window: Window, made_out: Steps) -> Range<Steps> {
         let held_back = if window.last { 0 } else { AFTER.0 };
         let to = Steps(made_out.0.saturating_sub(held_back));
         // Steps before the window can't be decoded any more, so they're skipped. A window starts 70 steps before its
@@ -75,12 +75,12 @@ impl Windows {
         from..to
     }
 
-    pub(super) fn decoded_through(&self) -> Samples {
+    pub(crate) fn decoded_through(&self) -> Samples {
         self.decoded.audio()
     }
 
     /// Where the audio a window can still need starts, so what's before it can be let go of.
-    pub(super) fn needed_from(&self) -> Samples {
+    pub(crate) fn needed_from(&self) -> Samples {
         Samples(self.taken.0.saturating_sub(WINDOW.0))
     }
 
@@ -99,7 +99,7 @@ impl Windows {
 }
 
 impl Window {
-    pub(super) fn audio(self) -> Samples {
+    pub(crate) fn audio(self) -> Samples {
         self.end - self.start.audio()
     }
 }

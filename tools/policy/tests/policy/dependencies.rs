@@ -129,8 +129,16 @@ fn needs_none_of_ours_no_async_runtime_and_no_ui(package: &str, but: &[&str]) {
 }
 
 #[test]
-fn dictation_needs_none_of_our_other_crates_but_models_and_sound_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui("dictation", &["models", "fetching", "sound", "now-playing"]);
+fn dictation_needs_none_of_our_other_crates_but_nemotron_and_sound_no_async_runtime_and_no_ui() {
+    needs_none_of_ours_no_async_runtime_and_no_ui(
+        "dictation",
+        &["model-asr-nemotron", "models", "fetching", "sound", "now-playing"],
+    );
+}
+
+#[test]
+fn nemotron_needs_none_of_our_other_crates_but_models_no_async_runtime_and_no_ui() {
+    needs_none_of_ours_no_async_runtime_and_no_ui("model-asr-nemotron", &["models", "fetching"]);
 }
 
 #[test]
@@ -171,7 +179,7 @@ fn conversation_needs_none_of_our_other_crates_but_client_core_and_speaking_no_a
 #[test]
 fn client_core_has_no_voice() {
     let closure = runtime_closure(metadata(), "client-core");
-    for banned in ["speaking", "phonon", "sound", "dictation"] {
+    for banned in ["speaking", "phonon", "sound", "dictation", "model-asr-nemotron"] {
         assert!(!closure.contains(banned), "client-core depends on {banned}");
     }
 }

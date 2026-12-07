@@ -6,14 +6,14 @@ use std::hash::{Hash, Hasher};
 
 use parking_lot::Mutex;
 
-use super::parts::{Input, Part, Tensor};
 use crate::EngineError;
+use crate::parts::{Input, Part, Tensor};
 
 /// A few recordings' worth, since a live window's encoding is about a third of a megabyte, and the eval hears each
 /// recording's conditions one after another.
 const REMEMBERED_BYTES: usize = 256 << 20;
 
-pub(super) struct Remembering {
+pub(crate) struct Remembering {
     part: Box<dyn Part>,
     remembered: Mutex<Remembered>,
 }
@@ -32,7 +32,7 @@ struct Remembered {
 struct Key(u64, u64);
 
 impl Remembering {
-    pub(super) fn new(part: Box<dyn Part>) -> Self {
+    pub(crate) fn new(part: Box<dyn Part>) -> Self {
         Self { part, remembered: Mutex::new(Remembered::default()) }
     }
 }
@@ -90,7 +90,7 @@ mod tests {
 
     use super::Remembering;
     use crate::EngineError;
-    use crate::nemotron::parts::{Input, Part, Tensor};
+    use crate::parts::{Input, Part, Tensor};
 
     /// An encoder whose output is the sum of its features and its prompt, so each input has a different answer,
     /// and that counts how often it runs.

@@ -10,6 +10,7 @@ license.workspace = true
 protocol.workspace = true
 client-core.workspace = true
 dictation.workspace = true
+model-asr-nemotron.workspace = true
 gpui-kit.workspace = true
 look.workspace = true
 tracing.workspace = true

@@ -5,7 +5,7 @@ use std::path::Path;
 
 use models::{ModelFile, ModelFiles};
 
-const HALF_BYTES: u64 = crate::nemotron::MODEL.size_bytes() / 2;
+const HALF_BYTES: u64 = model_asr_nemotron::MODEL.size_bytes() / 2;
 
 pub const HALF: ModelFile = ModelFile { path: "coreml/vocab.json", size_bytes: HALF_BYTES, sha256: [0; 32] };
 
