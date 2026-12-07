@@ -133,14 +133,14 @@ fn status_box_failed(width: u16, glyph: Lucide, tone: Color) -> Part {
 
 // The box on a Mac whose macOS is too old for dictation, which has nothing to press.
 fn status_box_cant_run(width: u16, glyph: Lucide, tone: Color) -> Part {
-    status_box(width, status_words(glyph, tone, "Dictation can't run on this Mac.", "It needs macOS 14 or later."))
+    status_box(width, status_words(glyph, tone, "Dictation can't run on this Mac.", "It needs macOS 15 or later."))
 }
 
 fn status_box_ready(width: u16) -> Part {
     status_box(
         width,
         across().flex(Flex::Grow).gap(Space::Medium).of([
-            status_words(Lucide::CircleCheck, Color::done(), "Ready.", "The model is on this Mac, 1.2 GB."),
+            status_words(Lucide::CircleCheck, Color::done(), "Ready.", "The model is on this Mac, 0.6 GB."),
             box_button("Delete the model"),
         ]),
     )
@@ -151,7 +151,7 @@ fn status_box_downloading(width: u16, done: u16) -> Part {
     across().width(width).pad(Space::Small).fill(Color::inset()).edge(Color::edge()).corner(Corner::Card).of([
         stack().width(4).height(4),
         stack().flex(Flex::Grow).gap(Space::Small).of([
-            status_words(Lucide::Download, Color::text(), "Downloading the model.", "0.6 of 1.2 GB."),
+            status_words(Lucide::Download, Color::text(), "Downloading the model.", "0.3 of 0.6 GB."),
             across()
                 .height(8)
                 .fill(Color::text())
@@ -183,7 +183,7 @@ fn dictation_setting() -> Part {
     across().width(966).justify(Justify::Between).of([
         stack().width(872).gap(Space::XSmall).typeset(Type::Body).of([
             text("Dictation").emphasis(true).ink(Color::text()),
-            text("Dictate prompts and written answers by holding Space in their text fields. Prompts also have a microphone button. It needs a model of 1.2 GB, downloaded once, which hears you on this Mac, so nothing you say leaves it. Ask first shows the microphone, and downloads the model once you click it and say so.").ink(Color::text_muted()),
+            text("Dictate prompts and written answers by holding Space in their text fields. Prompts also have a microphone button. It needs a model of 0.6 GB, downloaded once, which hears you on this Mac, so nothing you say leaves it. Ask first shows the microphone, and downloads the model once you click it and say so.").ink(Color::text_muted()),
         ]),
         across()
             .height(28)
@@ -909,7 +909,7 @@ pub fn something_went_wrong() -> Board {
                         across().gap(Space::XLarge).align(Align::Start).of([
                             stack().gap(Space::Medium).of([
                                 stack().width(966).of([holder("q3-banners-downloading", look::banner(BannerKind::Note)).of([
-                                    words("Downloading the model. 0.6 of 1.2 GB."),
+                                    words("Downloading the model. 0.3 of 0.6 GB."),
                                     across()
                                         .height(8)
                                         .fill(Color::text())
@@ -922,7 +922,7 @@ pub fn something_went_wrong() -> Board {
                                     "q3-banners-ready",
                                     look::banner(BannerKind::Note).answer(look::button("q3-banners-delete", ButtonKind::Borderless, ControlSize::Small, "Delete the model")),
                                 )
-                                .of([words("Ready. The model is on this Mac, 1.2 GB.")])]),
+                                .of([words("Ready. The model is on this Mac, 0.6 GB.")])]),
                             ]),
                             microphone_card("q3-banners-card", reuse("q3-banners-narrow", download_banner(BannerKind::Warning))),
                         ]),

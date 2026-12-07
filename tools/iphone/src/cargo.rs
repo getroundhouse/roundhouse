@@ -8,7 +8,7 @@ use crate::program;
 
 const TARGET: &str = "aarch64-apple-ios";
 /// The oldest iOS the app supports, which `apps/mobile-ios/ios/project.yml` sets for Xcode too.
-const DEPLOYMENT_TARGET: &str = "17.0";
+const DEPLOYMENT_TARGET: &str = "18.0";
 
 #[derive(Clone, Copy)]
 pub(crate) enum Profile {

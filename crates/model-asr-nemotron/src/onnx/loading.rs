@@ -3,7 +3,8 @@ use std::path::Path;
 use super::part::OnnxPart;
 use super::runtime::Runtime;
 use crate::EngineError;
-use crate::files::onnx::{Precision, VOCABULARY, WEIGHTS};
+use crate::files::onnx::Precision;
+use crate::files::{TRANSDUCER, VOCABULARY};
 use crate::parts::{Encoders, Parts};
 use crate::transducer::RustTransducer;
 use crate::vocab::Vocabulary;
@@ -18,7 +19,7 @@ pub(crate) fn load(
     window: Window,
 ) -> Result<(Parts, Vocabulary), EngineError> {
     let encoder = Box::new(OnnxPart::load(&dir.join(precision.file()), runtime)?);
-    let transducer = Box::new(RustTransducer::new(Weights::from_safetensors(&dir.join(WEIGHTS))?)?);
+    let transducer = Box::new(RustTransducer::new(Weights::from_safetensors(&dir.join(TRANSDUCER.path))?)?);
     let parts = Parts { encoders: Encoders::Windowed { encoder, window }, transducer };
-    Ok((parts, Vocabulary::read(&dir.join(VOCABULARY))?))
+    Ok((parts, Vocabulary::read(&dir.join(VOCABULARY.path))?))
 }

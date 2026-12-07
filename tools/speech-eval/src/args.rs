@@ -134,7 +134,8 @@ pub(crate) struct ModelArgs {
     /// from the folder in `ROUNDHOUSE_ONNXRUNTIME`.
     #[arg(long, value_enum, default_value_t = EngineKind::CoreMl)]
     pub(crate) engine: EngineKind,
-    /// A folder with the model's files, as the app keeps them, rather than downloading them into the cache.
+    /// An export's folder, as `tools/nemotron-export` writes it or the app keeps it, rather than downloading the pinned
+    /// revision into the cache.
     #[arg(long)]
     pub(crate) model: Option<PathBuf>,
     /// The cache, rather than `roundhouse-speech-eval` in the user's caches, such as `~/Library/Caches` on a Mac.

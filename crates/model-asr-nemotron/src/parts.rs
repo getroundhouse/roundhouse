@@ -30,13 +30,14 @@ pub(crate) struct Parts {
 
 /// The encoder, as a runtime runs it.
 pub(crate) enum Encoders {
-    /// Core ML's export: a live encoder for [`Window::CORE_ML`], and an offline one for a piece of
-    /// `crate::engine::LONGEST`. Each takes audio padded to that length, and holds its attention fixed.
+    /// Core ML's encoder: a function for [`Window::CORE_ML`], and one for a piece of `crate::engine::LONGEST`. Each
+    /// takes audio padded to that length, and holds its attention fixed, since the Neural Engine runs only fixed
+    /// shapes.
     #[cfg_attr(
         all(not(any(target_os = "macos", target_os = "ios")), not(test), not(feature = "testing")),
         expect(
             dead_code,
-            reason = "Core ML's export, the one with an encoder for each pass, runs only on Apple's systems"
+            reason = "Core ML's encoder, the one with a function for each pass, runs only on Apple's systems"
         )
     )]
     Fixed { live: Box<dyn Part>, offline: Box<dyn Part> },
@@ -50,20 +51,22 @@ pub(crate) enum Encoders {
 }
 
 impl Parts {
-    /// Core ML's export, in `dir`.
+    /// The export in `dir`, with its Core ML encoder.
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     pub(crate) fn core_ml(dir: &Path) -> Result<Self, EngineError> {
         use crate::coreml::CoreMlPart;
-        use crate::layout::{LIVE, OFFLINE};
+        use crate::files::TRANSDUCER;
+        use crate::files::core_ml::{ENCODER, LIVE_FUNCTION, OFFLINE_FUNCTION};
         use crate::transducer::RustTransducer;
         use crate::weights::Weights;
 
+        let encoder = dir.join(ENCODER);
         Ok(Self {
             encoders: Encoders::Fixed {
-                live: Box::new(CoreMlPart::load(&dir.join(LIVE))?),
-                offline: Box::new(CoreMlPart::load(&dir.join(OFFLINE))?),
+                live: Box::new(CoreMlPart::load(&encoder, LIVE_FUNCTION)?),
+                offline: Box::new(CoreMlPart::load(&encoder, OFFLINE_FUNCTION)?),
             },
-            transducer: Box::new(RustTransducer::new(Weights::from_core_ml(dir)?)?),
+            transducer: Box::new(RustTransducer::new(Weights::from_safetensors(&dir.join(TRANSDUCER.path))?)?),
         })
     }
 }

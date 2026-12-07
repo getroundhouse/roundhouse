@@ -37,19 +37,23 @@ impl Drop for CoreMlPart {
 }
 
 impl CoreMlPart {
-    /// `path` is a compiled `.mlmodelc` directory.
-    pub(crate) fn load(path: &Path) -> Result<Self, EngineError> {
+    /// `function` of the compiled `.mlmodelc` directory in `path`, which needs macOS 15 or iOS 18. Core ML keeps each
+    /// function's weights apart on the Neural Engine, even where the file stores them once.
+    pub(crate) fn load(path: &Path, function: &str) -> Result<Self, EngineError> {
         autoreleasepool(|_| {
             let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
-            // SAFETY: a new configuration, set before anything else has it.
+            // SAFETY: a new configuration, set before anything else has it, on a system with `setFunctionName`,
+            // since `crate::runs_here` passes no other.
             let configuration = unsafe {
                 let configuration = MLModelConfiguration::new();
+                // Not the GPU, where Core ML fails on 8-bit weights.
                 configuration.setComputeUnits(MLComputeUnits::CPUAndNeuralEngine);
+                configuration.setFunctionName(Some(&NSString::from_str(function)));
                 configuration
             };
             // SAFETY: loads from a file URL, with a configuration it copies, and reports what fails as an error.
             let model = unsafe { MLModel::modelWithContentsOfURL_configuration_error(&url, &configuration) }
-                .map_err(|e| failed(&format!("Core ML couldn't load {}", path.display()), &e))?;
+                .map_err(|e| failed(&format!("Core ML couldn't load {} of {}", function, path.display()), &e))?;
             Ok(Self { model: ManuallyDrop::new(model) })
         })
     }
