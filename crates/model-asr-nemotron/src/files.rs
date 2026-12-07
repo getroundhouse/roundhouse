@@ -118,21 +118,22 @@ const FILES: &[ModelFile] = &[
 #[cfg(test)]
 mod tests {
     use super::{FILES, MODEL};
-    use crate::{blob, engine, parts};
+    use crate::blob;
+    use crate::layout::{DECODER, JOINT, LIVE, OFFLINE, VOCABULARY};
 
     #[test]
     fn everything_the_engine_loads_is_listed() {
-        for dir in [parts::LIVE, parts::OFFLINE] {
+        for dir in [LIVE, OFFLINE] {
             let prefix = format!("{dir}/");
             assert!(FILES.iter().any(|file| file.path.starts_with(&prefix)), "{dir} isn't in FILES");
         }
-        for dir in [parts::DECODER, parts::JOINT] {
+        for dir in [DECODER, JOINT] {
             for rel in [blob::MODEL_MIL, blob::WEIGHT_BIN] {
                 let path = format!("{dir}/{rel}");
                 assert!(FILES.iter().any(|file| file.path == path), "{path} isn't in FILES");
             }
         }
-        assert!(FILES.iter().any(|file| file.path == engine::VOCABULARY), "{} isn't in FILES", engine::VOCABULARY);
+        assert!(FILES.iter().any(|file| file.path == VOCABULARY), "{VOCABULARY} isn't in FILES");
     }
 
     #[test]

@@ -7,9 +7,9 @@ use parking_lot::Mutex;
 use crate::EngineError;
 use crate::engine::LONGEST;
 use crate::mel::HOP;
-use crate::parts::{Input, Part, Parts, Tensor};
+use crate::parts::{Encoders, Input, Part, Parts, Tensor};
 use crate::transducer::{BLANK, ENCODED, HIDDEN, PredState, Transducer, VOCAB_SIZE, log_softmax};
-use crate::windows::WINDOW;
+use crate::windows::Window;
 
 pub(crate) fn count(n: usize) -> Tensor {
     Tensor { values: vec![real(n)], shape: vec![1] }
@@ -46,8 +46,10 @@ pub(crate) fn parts_noting_prompts(transducer: impl Transducer + 'static) -> (Pa
     let prompts = Prompts::default();
     let encoder = |which, expected_frames| Box::new(Encoder { which, expected_frames, prompts: prompts.clone() });
     let parts = Parts {
-        live: encoder("live", WINDOW.0 / HOP + 1),
-        offline: encoder("offline", LONGEST.0 / HOP + 1),
+        encoders: Encoders::Fixed {
+            live: encoder("live", Window::CORE_ML.audio().0 / HOP + 1),
+            offline: encoder("offline", LONGEST.0 / HOP + 1),
+        },
         transducer: Box::new(transducer),
     };
     (parts, prompts)
@@ -171,6 +173,33 @@ impl Part for Encoder {
         self.prompts.lock().push((self.which, int(inputs, "prompt_id")));
         let steps = frames.div_ceil(8);
         let encoder = Tensor { values: vec![0.0; ENCODED * steps], shape: vec![1, ENCODED, steps] };
+        Ok(vec![encoder, count(int(inputs, "mel_length").div_ceil(8))])
+    }
+}
+
+/// Each call's frames of features, with the steps its attention was given for.
+pub(crate) type Masked = Arc<Mutex<Vec<(usize, usize)>>>;
+
+/// Parts with one encoder that's told each window's attention, as the ONNX export's is.
+pub(crate) fn windowed_parts(transducer: impl Transducer + 'static, window: Window) -> (Parts, Masked) {
+    let masked = Masked::default();
+    let encoder = Box::new(WindowedEncoder(masked.clone()));
+    (Parts { encoders: Encoders::Windowed { encoder, window }, transducer: Box::new(transducer) }, masked)
+}
+
+struct WindowedEncoder(Masked);
+
+impl Part for WindowedEncoder {
+    fn run(&self, inputs: &[Input<'_>], _: &[&str]) -> Result<Vec<Tensor>, EngineError> {
+        shaped(inputs)?;
+        let Some(Input::Floats { shape: [1, _, frames], .. }) = input(inputs, "mel") else {
+            return Err(EngineError("no features".to_string()));
+        };
+        let Some(Input::Ints { shape: [1, steps, _], .. }) = input(inputs, "attention_mask") else {
+            return Err(EngineError("no attention".to_string()));
+        };
+        self.0.lock().push((*frames, *steps));
+        let encoder = Tensor { values: vec![0.0; ENCODED * steps], shape: vec![1, ENCODED, *steps] };
         Ok(vec![encoder, count(int(inputs, "mel_length").div_ceil(8))])
     }
 }

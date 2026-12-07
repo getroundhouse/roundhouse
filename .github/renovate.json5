@@ -325,6 +325,19 @@
       ],
     },
     {
+      description: [
+        "ONNX Runtime for the ONNX encoder's tests and the speech eval is pinned by checksum too, which Renovate can't",
+        'work out.',
+      ],
+      matchDepNames: [
+        'Microsoft.ML.OnnxRuntime',
+      ],
+      dependencyDashboardApproval: true,
+      prBodyNotes: [
+        "> [!WARNING]\n> Renovate can't update the checksums in `tools/onnxruntime-fetch.sh`. Replace `ONNXRUNTIME_SHA256` with the SHA-256 of the new version's package from `https://api.nuget.org/v3-flatcontainer/`, raise `ort`'s `api-` feature in `Cargo.toml` to the new minor version, and run the speech eval's `--engine onnx` before merging.",
+      ],
+    },
+    {
       description: "The file icons are made from Catppuccin's release by a script, which checks it against a pinned checksum.",
       matchDepNames: [
         'catppuccin/vscode-icons',

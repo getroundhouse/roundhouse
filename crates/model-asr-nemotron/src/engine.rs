@@ -1,18 +1,17 @@
 use std::path::Path;
 
-use crate::decoding::{Decoder, Encoded};
+use crate::attention::Pass;
+use crate::decoding::Decoder;
 use crate::hints::HintGraph;
 use crate::live::Live;
-use crate::mel::{MELS, Mel};
-use crate::parts::{Input, Part, Parts, Tensor};
+use crate::mel::Mel;
+use crate::parts::Parts;
 use crate::prompt::{LeftOut, Prompt};
 use crate::vocab::Vocabulary;
 use crate::windows::Steps;
 use crate::{Engine, EngineError, Hints, Language, Listening, Samples};
 
-pub(crate) const VOCABULARY: &str = "coreml/vocab.json";
-
-/// 15 s, as the offline encoder was exported.
+/// 15 s, as Core ML's offline encoder was exported, which the ONNX encoder keeps to, so both cut a recording alike.
 pub(crate) const LONGEST: Samples = Samples::from_secs(15);
 
 /// Per-token log-probability boost awarded to hint matches during beam search, unless a test sets another with
@@ -41,11 +40,11 @@ pub fn runs_here() -> bool {
     false
 }
 
-/// NVIDIA's nemotron-labs-unified-asr-0.6b. Live text comes from its live encoder, 0.4 s or so after each word is said,
-/// and each piece's final text from its offline encoder, which hears the piece whole.
+/// NVIDIA's nemotron-labs-unified-asr-0.6b. Live text comes from the encoder hearing a live window at a time, 0.4 s or
+/// so after each word is said with Core ML's window, and each piece's final text from the encoder hearing it whole.
 pub struct Nemotron {
     pub(crate) parts: Parts,
-    mel: Mel,
+    pub(crate) mel: Mel,
     pub(crate) vocabulary: Vocabulary,
     /// The pieces a recording isn't heard as, for each alphabet it can be heard in.
     pub(crate) left_out: LeftOut,
@@ -53,11 +52,27 @@ pub struct Nemotron {
 }
 
 impl Nemotron {
-    /// The first load after the files are downloaded has Core ML compile the encoders, which takes tens of seconds
-    /// and a lot of memory. Core ML keeps what it compiled, so later loads take a fraction of a second, until it
-    /// compiles them again.
+    /// Core ML's export, in `dir`. The first load after the files are downloaded has Core ML compile the encoders,
+    /// which takes tens of seconds and a lot of memory. Core ML keeps what it compiled, so later loads take a fraction
+    /// of a second, until it compiles them again.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     pub fn load(dir: &Path) -> Result<Self, EngineError> {
-        Ok(Self::with(Parts::load(dir)?, Vocabulary::read(&dir.join(VOCABULARY))?))
+        Ok(Self::with(Parts::core_ml(dir)?, Vocabulary::read(&dir.join(crate::layout::VOCABULARY))?))
+    }
+
+    /// The ONNX export, in `dir`, run by the ONNX Runtime beside the executable, as a shipped app has it, with the
+    /// Mac's live window until each machine gets the narrowest it keeps up with.
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    pub fn load(dir: &Path) -> Result<Self, EngineError> {
+        Self::load_onnx(dir, &crate::Runtime::beside_the_executable()?, crate::Window::CORE_ML)
+    }
+
+    /// The ONNX export, in `dir`, run by `runtime`, with `window` for its live text. Apple's systems load it only for
+    /// tests and the speech eval, so it can be set against Core ML's on the same recordings.
+    #[cfg(any(not(any(target_os = "macos", target_os = "ios")), feature = "testing"))]
+    pub fn load_onnx(dir: &Path, runtime: &crate::Runtime, window: crate::Window) -> Result<Self, EngineError> {
+        let (parts, vocabulary) = crate::onnx::load(dir, runtime, window)?;
+        Ok(Self::with(parts, vocabulary))
     }
 
     #[cfg(test)]
@@ -83,37 +98,13 @@ impl Nemotron {
     #[must_use]
     pub fn remembering_encodings(self) -> Self {
         use crate::remembering::Remembering;
-        let Parts { live, offline, transducer } = self.parts;
-        let parts =
-            Parts { live: Box::new(Remembering::new(live)), offline: Box::new(Remembering::new(offline)), transducer };
-        Self { parts, ..self }
+        let Parts { encoders, transducer } = self.parts;
+        let encoders = encoders.wrapped(|part| Box::new(Remembering::new(part)));
+        Self { parts: Parts { encoders, transducer }, ..self }
     }
 
     pub(crate) fn hint_graph(&self, hints: &Hints) -> HintGraph {
         HintGraph::new(self.vocabulary.pieces(), hints, self.hint_boost)
-    }
-
-    /// What `encoder`, given `prompt`, makes out of `padded`, a window that starts at `first` in the recording, whose
-    /// first `audio` is audio and the rest padding.
-    pub(crate) fn encode(
-        &self,
-        encoder: &dyn Part,
-        prompt: &Prompt,
-        padded: &[f32],
-        audio: Samples,
-        first: Steps,
-    ) -> Result<Encoded, EngineError> {
-        let features = self.mel.features(padded, audio);
-        let audio_frames = i32::try_from(features.audio_frames).map_err(|_| EngineError("too long".to_string()))?;
-        let inputs = [
-            Input::Floats { name: "mel", values: &features.values, shape: &[1, MELS, features.frames] },
-            Input::Ints { name: "mel_length", values: &[audio_frames], shape: &[1] },
-            Input::Ints { name: "prompt_id", values: &[prompt.number], shape: &[1] },
-        ];
-        let outputs = encoder.run(&inputs, &["encoder", "encoder_length"])?;
-        let [made_out, length] =
-            <[Tensor; 2]>::try_from(outputs).map_err(|_| EngineError("an encoder didn't give both outputs".into()))?;
-        Encoded::new(made_out, &length, first)
     }
 }
 
@@ -133,10 +124,8 @@ impl Engine for Nemotron {
         if piece.len() > LONGEST.0 {
             return Err(EngineError(format!("a piece of {} samples is longer than {}", piece.len(), LONGEST.0)));
         }
-        let mut padded = vec![0.0; LONGEST.0];
-        padded[..piece.len()].copy_from_slice(piece);
         let prompt = Prompt::of(language);
-        let encoded = self.encode(&*self.parts.offline, &prompt, &padded, Samples(piece.len()), Steps(0))?;
+        let encoded = self.parts.encoders.encode(&self.mel, Pass::Whole, &prompt, piece, Steps(0))?;
         let graph = self.hint_graph(hints);
         let tokens = Decoder::new(self.left_out.of(&prompt)).decode_all(
             &*self.parts.transducer,
@@ -157,7 +146,7 @@ mod tests {
     use crate::stand_in::{self, ScriptedTransducer};
     use crate::transducer::BLANK;
     use crate::vocab::Vocabulary;
-    use crate::{Engine as _, Hints, Language, Samples};
+    use crate::{Engine as _, Hints, Language, Samples, Window};
 
     #[test]
     fn short_piece_is_padded_to_the_offline_window_and_decoded_over_its_own_audio_steps() {
@@ -264,5 +253,27 @@ mod tests {
         let mut given = prompts.lock().clone();
         given.dedup();
         assert_eq!(given, [("offline", 0), ("offline", 127), ("live", 0), ("live", 11)]);
+    }
+
+    #[test]
+    fn an_encoder_told_its_window_hears_any_window_and_a_whole_piece_without_padding() {
+        let vocabulary = Vocabulary::parse(r#"{"0": "<unk>", "1": "▁a"}"#).unwrap();
+        let silent = ScriptedTransducer(|_, _: &[usize]| vec![(BLANK, 10.0)]);
+        let (parts, masked) = stand_in::windowed_parts(silent, Window::new(9, 3, 2).unwrap());
+        let engine = Nemotron::standing_in(parts, vocabulary);
+        let one_second = vec![0.0; Samples::from_secs(1).0];
+
+        engine.transcribe(&one_second, &Hints::default(), Language::Auto).unwrap();
+        let mut listening = engine.listen(&Hints::default(), Language::Auto);
+        listening.hear(&one_second).unwrap();
+        listening.finish().unwrap();
+
+        // A frame for each 10 ms and one more, and a step for each 8 frames. The live windows hold the first 5 steps,
+        // then 3 more each, then the last half step.
+        let frames = |steps_audio: usize| steps_audio * 8 + 1;
+        let windows: Vec<usize> = [5, 8, 11].into_iter().map(frames).chain([101]).collect();
+        let whole_then_live: Vec<(usize, usize)> =
+            [101].into_iter().chain(windows).map(|frames| (frames, frames.div_ceil(8))).collect();
+        assert_eq!(*masked.lock(), whole_then_live);
     }
 }

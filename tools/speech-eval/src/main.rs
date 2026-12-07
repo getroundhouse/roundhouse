@@ -29,6 +29,7 @@ use clap::Parser;
 use crate::args::{Cli, Command, KeptCommand, ModelArgs};
 use crate::cache::Cache;
 use crate::clip::Set;
+use crate::model::Model;
 use crate::results::{Baseline, Run};
 
 fn main() -> ExitCode {
@@ -49,8 +50,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 .into_iter()
                 .map(|set| (set, if all { None } else { clips.or(running::clips_heard(set)) }))
                 .collect();
-            let (files, cache) = model_and_cache(model)?;
-            running::run(&out, &counts, boost, &files, &cache)
+            let (model, cache) = model_and_cache(model)?;
+            running::run(&out, &counts, boost, &model, &cache)
         }
         Command::Hear { files, hints, language, engine_only, model } => {
             let (model, _cache) = model_and_cache(model)?;
@@ -61,9 +62,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             Ok(())
         }
         Command::Kept { command: KeptCommand::Hear { recordings, out, boost, no_hints, todays_words, model } } => {
-            let (files, _cache) = model_and_cache(model)?;
+            let (model, _cache) = model_and_cache(model)?;
             let settings = kept::Settings { boost, no_hints, todays_words: todays_words.is_some() };
-            kept::hear(&recordings, &out, settings, todays_words.as_deref(), &files)
+            kept::hear(&recordings, &out, settings, todays_words.as_deref(), &model)
         }
         Command::Kept { command: KeptCommand::Compare { run, other } } => {
             print!("{}", kept::compare(&run, other.as_deref())?);
@@ -77,7 +78,11 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     }
 }
 
-fn model_and_cache(args: ModelArgs) -> anyhow::Result<(std::path::PathBuf, Cache)> {
+/// The folder ONNX Runtime's library is in, for `--engine onnx`.
+const RUNTIME_VAR: &str = "ROUNDHOUSE_ONNXRUNTIME";
+
+fn model_and_cache(args: ModelArgs) -> anyhow::Result<(Model, Cache)> {
     let cache = Cache::open(&args.cache.map_or_else(cache::default_dir, Ok)?)?;
-    Ok((model::files(args.model, &cache)?, cache))
+    let runtime = std::env::var_os(RUNTIME_VAR).map(std::path::PathBuf::from);
+    Ok((Model::chosen(args.engine, args.model, runtime, &cache)?, cache))
 }

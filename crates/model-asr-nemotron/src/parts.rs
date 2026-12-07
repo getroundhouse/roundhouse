@@ -1,15 +1,11 @@
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 use std::path::Path;
 
 use crate::EngineError;
-use crate::transducer::{RustTransducer, Transducer};
+use crate::transducer::Transducer;
+use crate::windows::Window;
 
-#[cfg_attr(
-    all(not(any(target_os = "macos", target_os = "ios")), not(test), not(feature = "testing")),
-    expect(
-        dead_code,
-        reason = "only Core ML reads a part's inputs, on Apple's systems, but for the speech eval's memory of them"
-    )
-)]
+#[derive(Clone, Copy)]
 pub(crate) enum Input<'a> {
     Floats { name: &'static str, values: &'a [f32], shape: &'a [usize] },
     Ints { name: &'static str, values: &'a [i32], shape: &'a [usize] },
@@ -28,35 +24,67 @@ pub(crate) trait Part {
 }
 
 pub(crate) struct Parts {
-    pub(crate) live: Box<dyn Part>,
-    pub(crate) offline: Box<dyn Part>,
+    pub(crate) encoders: Encoders,
     pub(crate) transducer: Box<dyn Transducer>,
 }
 
-/// In the directory the engine loads from, as `crate::files` lists them.
-pub(crate) const LIVE: &str = "coreml/nemotron_unified_encoder_streaming_70_2_5_int8.mlmodelc";
-pub(crate) const OFFLINE: &str = "coreml/nemotron_unified_encoder_int8.mlmodelc";
-pub(crate) const DECODER: &str = "coreml/nemotron_unified_decoder.mlmodelc";
-pub(crate) const JOINT: &str = "coreml/nemotron_unified_joint_decision_single_step.mlmodelc";
+/// The encoder, as a runtime runs it.
+pub(crate) enum Encoders {
+    /// Core ML's export: a live encoder for [`Window::CORE_ML`], and an offline one for a piece of
+    /// `crate::engine::LONGEST`. Each takes audio padded to that length, and holds its attention fixed.
+    #[cfg_attr(
+        all(not(any(target_os = "macos", target_os = "ios")), not(test), not(feature = "testing")),
+        expect(
+            dead_code,
+            reason = "Core ML's export, the one with an encoder for each pass, runs only on Apple's systems"
+        )
+    )]
+    Fixed { live: Box<dyn Part>, offline: Box<dyn Part> },
+    /// One encoder for both, which takes the audio as long as it is and is told each window's attention, so it takes
+    /// any window.
+    #[cfg_attr(
+        all(any(target_os = "macos", target_os = "ios"), not(test), not(feature = "testing")),
+        expect(dead_code, reason = "Apple's systems run the ONNX encoder only for tests and the speech eval")
+    )]
+    Windowed { encoder: Box<dyn Part>, window: Window },
+}
 
 impl Parts {
-    pub(crate) fn load(dir: &Path) -> Result<Self, EngineError> {
+    /// Core ML's export, in `dir`.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    pub(crate) fn core_ml(dir: &Path) -> Result<Self, EngineError> {
+        use crate::coreml::CoreMlPart;
+        use crate::layout::{LIVE, OFFLINE};
+        use crate::transducer::RustTransducer;
+        use crate::weights::Weights;
+
         Ok(Self {
-            live: load_encoder(&dir.join(LIVE))?,
-            offline: load_encoder(&dir.join(OFFLINE))?,
-            transducer: Box::new(RustTransducer::load(dir)?),
+            encoders: Encoders::Fixed {
+                live: Box::new(CoreMlPart::load(&dir.join(LIVE))?),
+                offline: Box::new(CoreMlPart::load(&dir.join(OFFLINE))?),
+            },
+            transducer: Box::new(RustTransducer::new(Weights::from_core_ml(dir)?)?),
         })
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-fn load_encoder(path: &Path) -> Result<Box<dyn Part>, EngineError> {
-    Ok(Box::new(crate::coreml::CoreMlPart::load(path)?))
-}
+impl Encoders {
+    /// The live window.
+    pub(crate) fn window(&self) -> Window {
+        match self {
+            Self::Fixed { .. } => Window::CORE_ML,
+            Self::Windowed { window, .. } => *window,
+        }
+    }
 
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
-fn load_encoder(_: &Path) -> Result<Box<dyn Part>, EngineError> {
-    Err(EngineError("this model runs only on a Mac, an iPhone or an iPad".to_string()))
+    /// The same encoders, each made by `wrap` out of what it was.
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn wrapped(self, wrap: impl Fn(Box<dyn Part>) -> Box<dyn Part>) -> Self {
+        match self {
+            Self::Fixed { live, offline } => Self::Fixed { live: wrap(live), offline: wrap(offline) },
+            Self::Windowed { encoder, window } => Self::Windowed { encoder: wrap(encoder), window },
+        }
+    }
 }
 
 impl Tensor {

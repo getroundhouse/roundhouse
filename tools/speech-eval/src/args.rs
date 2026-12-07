@@ -108,10 +108,23 @@ pub(crate) enum KeptCommand {
 /// Where the model and the datasets are.
 #[derive(clap::Args)]
 pub(crate) struct ModelArgs {
+    /// What runs the model's encoder. `onnx` takes the ONNX export's folder as `--model`, and ONNX Runtime's library
+    /// from the folder in `ROUNDHOUSE_ONNXRUNTIME`.
+    #[arg(long, value_enum, default_value_t = EngineKind::CoreMl)]
+    pub(crate) engine: EngineKind,
     /// A folder with the model's files, as the app keeps them, rather than downloading them into the cache.
     #[arg(long)]
     pub(crate) model: Option<PathBuf>,
     /// The cache, rather than `~/Library/Caches/roundhouse-speech-eval`.
     #[arg(long)]
     pub(crate) cache: Option<PathBuf>,
+}
+
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EngineKind {
+    /// Core ML's export, as the Mac app runs it.
+    #[value(name = "coreml")]
+    CoreMl,
+    /// The ONNX export, run by ONNX Runtime on the CPU, as Windows and Linux will.
+    Onnx,
 }
