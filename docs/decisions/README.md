@@ -53,6 +53,7 @@ A decision record holds one consequential choice among real alternatives—costl
 | [transcript-has-its-own-list.md](transcript-has-its-own-list.md) | The transcript's rows are in its own list, not GPUI's |
 | [transcript-keeps-its-texts.md](transcript-keeps-its-texts.md) | The transcript draws its text from the kit's Markdown blocks and keeps the selection itself. *Unconfirmed* |
 | [talk-with-the-chats-own-agent.md](talk-with-the-chats-own-agent.md) | Conversation mode talks with the chat's own agent, and a small model only says what it's doing while it can't answer. Not built |
+| [dictation-model-from-our-export.md](dictation-model-from-our-export.md) | Dictation runs NVIDIA's unified model from our own export, on Core ML or ONNX Runtime. Not built |
 | [phonon-speaks-replies.md](phonon-speaks-replies.md) | Replies are spoken by Gradium's Phonon, on the device. Not built |
 | [interaction-mode.md](interaction-mode.md) | How the person talks with a chat's agent is its interaction mode, which every event is recorded under |
 | [spoken-prompt-carries-instruction.md](spoken-prompt-carries-instruction.md) | A spoken prompt reaches the agent with how to talk, which its adapter adds. Not built |
@@ -69,6 +70,5 @@ Each of these is a choice that was written down without an alternative or a reas
 
 - SQLite stores a local hub's data. A hosted hub would use Postgres, and so would a self-hosted one if it grows.
 - The code is one Cargo workspace in one repo.
-- NVIDIA's nemotron model, on Core ML, turns speech into text for dictation.
 - Catppuccin's icons are the desktop app's file icons.
 - Signing in with GitHub uses Roundhouse's OAuth App and GitHub's device flow.
