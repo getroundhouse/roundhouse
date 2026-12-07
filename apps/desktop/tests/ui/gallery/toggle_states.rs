@@ -13,7 +13,6 @@ use super::headless;
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "toggle-states";
-pub(crate) const SPEC: &str = "components.md";
 const STATES: [(&str, bool, bool); 4] =
     [("On", true, false), ("Off", false, false), ("On, greyed out", true, true), ("Off, greyed out", false, true)];
 const STATE_WIDTH: f32 = 140.;

@@ -12,7 +12,6 @@ use desktop::file_view::FileView;
 use desktop::workspace_pane::{Opened, Showing};
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
 use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorkspaceId, WorktreeFiles};
-use spec_link::spec;
 
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
 use crate::support::{FakeHub, Stack, Ui};
@@ -233,7 +232,6 @@ fn the_window_keys_work_on_a_file_after_coming_back_to_it(cx: &mut TestAppContex
 /// summary of the changes lists, is read again only as a turn ends, or, where the chat covered it then, as it comes in
 /// front.
 #[gpui_kit::test]
-#[spec("files.md", "a-file-shown-is-read-again-as-it-changes")]
 fn the_file_shown_is_read_again_as_it_changes_and_one_git_ignores_as_a_turn_ends(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let mut ui = browsing(cx, &stack);
@@ -321,8 +319,6 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
 /// Through the hub and the workspace's worker, which writes the file. A save the hub never answers, as it crashes, says
 /// so, and keeps what's typed.
 #[gpui_kit::test]
-#[spec("files/editing.md", "what-s-typed-is-saved-on-s-and-as-the-keyboard-leaves-the-lines")]
-#[spec("files/editing.md", "a-save-that-fails-leaves-what-s-typed-and-nothing-is-saved-until-the-person-chooses")]
 fn typing_in_a_file_and_cmd_s_change_it_in_the_worktree(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
     stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();

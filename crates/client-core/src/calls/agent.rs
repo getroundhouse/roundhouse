@@ -43,7 +43,6 @@ mod tests {
     use super::shown_kind;
     use crate::calls::{Recorded, ToolCall};
 
-    #[spec_link::spec("chats/subagents.md", "when-the-agent-starts-a-subagent-the-chat-shows-one-line-for-it")]
     #[test]
     fn only_a_kind_other_than_the_default_is_shown() {
         assert_eq!(shown_kind(Some("Explore")), Some("Explore"));
@@ -53,7 +52,6 @@ mod tests {
     }
 
     /// Codex leaves what a subagent was asked empty.
-    #[spec_link::spec("chats/subagents.md", "subagents-look-the-same-whichever-agent-started-them")]
     #[test]
     fn a_typed_hand_off_is_drawn_as_a_subagent_s_call() {
         let start = |description: Option<&str>, prompt: &str| {

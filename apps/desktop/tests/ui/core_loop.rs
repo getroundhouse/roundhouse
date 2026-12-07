@@ -57,10 +57,6 @@ fn review_and_comment(ui: &mut Ui<'_>, stack: &Stack, id: &WorkspaceId) {
     ui.wait_for_turn_after(before);
 }
 
-#[spec_link::spec(
-    "home.md",
-    "archived-workspaces-are-listed-on-home-and-nowhere-else-once-you-choose-to-show-them-and-clicking-one-brings-it-back"
-)]
 #[gpui_kit::test]
 fn the_core_loop(cx: &mut TestAppContext) {
     let stack = Stack::new();

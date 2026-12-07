@@ -18,7 +18,6 @@ use super::headless;
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "mark-states";
 pub(crate) const AT_ONE_PIXEL: &str = "mark-states-1x";
-pub(crate) const SPEC: &str = "components.md";
 const LABEL: f32 = 250.;
 const CELL: f32 = 112.;
 const ROW: f32 = 40.;

@@ -17,7 +17,6 @@ use spec_screens::chats::{self, finished};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "turn-card-cache",
-        spec: "chats.md",
         world: Some(|| cached(conversation(), 18)),
         frame: TURN_CARD,
         steps: &[
@@ -27,7 +26,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "turn-card-cache-expired",
-        spec: "chats.md",
         world: Some(|| cached(conversation(), 72)),
         frame: TURN_CARD,
         steps: &[
@@ -37,28 +35,19 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "cache-expiring",
-        spec: "chats.md",
         world: Some(|| cached(conversation(), 51)),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "cache-expired",
-        spec: "chats.md",
         world: Some(|| cached(conversation(), 72)),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS)],
     },
-    Screen {
-        name: "cache-expired-rule",
-        spec: "chats.md",
-        world: Some(came_back),
-        frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "cache-expired-rule", world: Some(came_back), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "home-cache",
-        spec: "home.md#a-row-shows-where-its-workspace-stands-as-its-row-in-the-sidebar-does, unconfirmed",
         world: Some(|| cached(with_lines(titled()), 51)),
         frame: Frame::Exactly(Part::Region(Region::Home), &[]),
         steps: &[Step::Select(FOCUS), Step::Click("home")],

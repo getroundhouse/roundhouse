@@ -16,7 +16,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "card-kinds";
-pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::CardKind";
 const WIDTH: &str = "look::CardWidth";
 const COLUMN: f32 = 520.;

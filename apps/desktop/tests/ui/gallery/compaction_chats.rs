@@ -17,56 +17,43 @@ use spec_screens::chats::{finished, looked_around};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "compacted",
-        spec: "chats.md",
         frame: CHAT,
         world: Some(|| chat_world(SessionStatus::Idle, asked())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "compacted-keeping",
-        spec: "chats.md",
         frame: CHAT,
         world: Some(|| chat_world(SessionStatus::Idle, asked_keeping())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "compacted-summary",
-        spec: "chats.md",
         frame: CHAT,
         world: Some(|| chat_world(SessionStatus::Idle, asked_last())),
         steps: &[Step::Select(FOCUS), Step::Open(ASKED_LABEL)],
     },
     Screen {
         name: "compacted-by-itself",
-        spec: "chats.md",
         frame: CHAT,
         world: Some(|| chat_world(SessionStatus::Idle, by_itself())),
         steps: &[Step::Select(FOCUS)],
     },
-    Screen {
-        name: "compacting",
-        spec: "chats.md",
-        frame: CHAT,
-        world: Some(compacting_world),
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "compacting", frame: CHAT, world: Some(compacting_world), steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "compaction-failed",
-        spec: "chats.md",
         frame: CHAT,
         world: Some(|| chat_world(SessionStatus::Idle, failed())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "outline-compactions",
-        spec: "chats.md",
         frame: OUTLINE,
         world: Some(|| chat_world(SessionStatus::Idle, long_with_compactions())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "outline-compactions-list",
-        spec: "chats.md",
         frame: OUTLINE,
         world: Some(|| chat_world(SessionStatus::Idle, long_with_compactions())),
         steps: &[
@@ -76,7 +63,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "outline-compacted",
-        spec: "chats.md",
         frame: OUTLINE,
         world: Some(|| chat_world(SessionStatus::Idle, by_itself())),
         steps: &[Step::Select(FOCUS)],

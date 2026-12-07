@@ -1,7 +1,6 @@
 use code_view::{At, Between, Change, Height, Numbers, Rows, Tint};
 use gpui_kit::px;
 use protocol::model::{CommentId, DiffSide};
-use spec_link::spec;
 
 use super::super::layout::{Band, Fold, Row};
 use super::super::sides::Sides;
@@ -22,12 +21,6 @@ fn line(kind: LineKind, old: Option<u32>, new: Option<u32>) -> Row {
 }
 
 #[test]
-#[spec("diff/lines.md", "a-fold-is-one-line-tall")]
-#[spec(
-    "diff/lines.md",
-    "lines-added-and-removed-are-tinted-green-and-red-and-the-words-that-changed-more-strongly",
-    unconfirmed
-)]
 fn one_column_has_each_line_once_with_both_numbers_its_tint_and_where_a_comment_on_it_goes() {
     let rows = [
         line(LineKind::Same, Some(1), Some(1)),

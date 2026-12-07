@@ -15,7 +15,6 @@ use super::worlds::{
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "mcp-servers",
-        spec: "chats.md",
         world: Some(chat_servers),
         frame: TOOL_SERVERS,
         steps: &[
@@ -26,7 +25,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "mcp-servers-turn-ends",
-        spec: "chats.md",
         world: Some(chat_servers_turn_ends),
         frame: TOOL_SERVERS,
         steps: &[
@@ -37,7 +35,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "mcp-servers-background",
-        spec: "chats.md",
         world: Some(chat_servers_background),
         frame: TOOL_SERVERS,
         steps: &[
@@ -48,7 +45,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "mcp-servers-sign-in",
-        spec: "chats.md",
         world: Some(chat_servers_to_sign_in_to),
         frame: TOOL_SERVERS,
         steps: &[
@@ -59,7 +55,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "mcp-servers-reload",
-        spec: "chats.md",
         world: Some(chat_servers_to_sign_in_to),
         frame: TOOL_SERVERS,
         steps: &[
@@ -71,7 +66,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "mcp-servers-signing-in",
-        spec: "chats.md",
         world: Some(chat_servers_to_sign_in_to),
         frame: TOOL_SERVERS,
         steps: &[
@@ -84,7 +78,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "mcp-servers-sign-in-refused",
-        spec: "chats.md",
         world: Some(tool_sign_in_refused),
         frame: TOOL_SERVERS,
         steps: &[
@@ -97,7 +90,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "mcp-servers-more-access",
-        spec: "chats.md",
         world: Some(chat_servers_wanting_more_access),
         frame: TOOL_SERVERS,
         steps: &[
@@ -108,7 +100,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "mcp-servers-edited",
-        spec: "chats.md",
         world: Some(chat_servers_edited),
         frame: TOOL_SERVERS,
         steps: &[
@@ -119,7 +110,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "context",
-        spec: "chats.md",
         world: Some(context),
         frame: CONTEXT,
         // The bars come once the hub has said what's left of the limits, which the picture is taken with.
@@ -131,7 +121,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "context-capped",
-        spec: "chats.md",
         world: Some(context_capped),
         frame: CONTEXT,
         steps: &[
@@ -142,7 +131,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "context-account",
-        spec: "chats.md",
         world: Some(context_without_limits),
         // What the hover waits for is the bottom of the context card, so the frame names the whole card.
         frame: CONTEXT,
@@ -150,14 +138,12 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "context-held-login",
-        spec: "chats.md",
         world: Some(context_held_login),
         frame: CONTEXT,
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id("context"), shows: "account" }],
     },
     Screen {
         name: "usage",
-        spec: "chats.md",
         world: Some(context),
         frame: Frame::Around(Part::Region(Region::Composer), &[Part::Region(Region::UsageCard)]),
         steps: &[
@@ -168,7 +154,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "usage-model-limit",
-        spec: "chats.md",
         world: Some(context_with_a_models_limit),
         frame: Frame::Around(Part::Region(Region::Composer), &[Part::Region(Region::UsageCard)]),
         steps: &[
@@ -179,7 +164,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "usage-move",
-        spec: "chats.md",
         world: Some(context_to_move),
         frame: Frame::Around(Part::Region(Region::Composer), &[Part::Region(Region::UsageCard)]),
         steps: &[
@@ -190,7 +174,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "usage-move-menu",
-        spec: "chats.md",
         world: Some(context_to_move),
         frame: Frame::Around(Part::Region(Region::Composer), &[Part::Region(Region::UsageCard), Part::Menu]),
         steps: &[
@@ -202,7 +185,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "usage-chosen-automatically",
-        spec: "chats.md",
         world: Some(context_placed_automatically),
         frame: Frame::Around(Part::Region(Region::Composer), &[Part::Region(Region::UsageCard)]),
         steps: &[
@@ -213,7 +195,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "usage-in-reserve",
-        spec: "chats.md",
         world: Some(context_in_reserve),
         frame: Frame::Around(
             Part::Region(Region::ReserveLine),
@@ -227,21 +208,18 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "reserve-line",
-        spec: "chats.md",
         world: Some(context_in_reserve),
         frame: Frame::Around(Part::Region(Region::ReserveLine), &[Part::Region(Region::Composer), Part::Menu]),
         steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), Step::Click("reserve-move")],
     },
     Screen {
         name: "chat-needs-an-account",
-        spec: "chats.md",
         world: Some(needs_an_account),
         frame: Frame::Around(Part::Region(Region::AccountWait), &[Part::Region(Region::Composer)]),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "chat-needs-an-account-every-one-out",
-        spec: "chats.md",
         world: Some(every_account_out),
         frame: Frame::Around(Part::Region(Region::AccountWait), &[Part::Region(Region::Composer)]),
         steps: &[Step::Select(FOCUS)],

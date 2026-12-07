@@ -55,7 +55,6 @@ serde_json.workspace = true
 # For a test that installs the theme in an app and reads it back.
 gpui-kit = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
-spec-link.workspace = true
 
 [lints]
 workspace = true

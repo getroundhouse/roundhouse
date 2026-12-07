@@ -1,18 +1,16 @@
 #![cfg(test)]
 
-use super::screens::{Hub, Model, SPEC, Screen, Step};
+use super::screens::{Hub, Model, Screen, Step};
 use super::worlds;
 
 pub(super) const VOICE: &[Screen] = &[
     Screen {
         name: "settings",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::Model(Model::Here), Step::Tap("settings"), TURN_ON, Step::Choose("On"), Step::UntilReady],
     },
     Screen {
         name: "settings-menu",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[
             Step::Model(Model::Here),
@@ -26,7 +24,6 @@ pub(super) const VOICE: &[Screen] = &[
     },
     Screen {
         name: "settings-language",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[
             Step::Model(Model::Here),
@@ -40,25 +37,21 @@ pub(super) const VOICE: &[Screen] = &[
     },
     Screen {
         name: "settings-off",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::Model(Model::Here), Step::Tap("settings"), TURN_ON, Step::Choose("Off")],
     },
     Screen {
         name: "settings-cant",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::Model(Model::CantRun), Step::Tap("settings"), TURN_ON, Step::Choose("On")],
     },
     Screen {
         name: "settings-asks",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::Model(Model::NoneOfIt), Step::Tap("settings")],
     },
     Screen {
         name: "settings-mobile-data",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[
             Step::Model(Model::Half),
@@ -71,7 +64,6 @@ pub(super) const VOICE: &[Screen] = &[
     },
     Screen {
         name: "settings-waiting",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[
             Step::Model(Model::Half),
@@ -85,19 +77,16 @@ pub(super) const VOICE: &[Screen] = &[
     },
     Screen {
         name: "dictation-microphone",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::Model(Model::NoneOfIt), Step::OpenChat(worlds::FOCUS_ROW)],
     },
     Screen {
         name: "dictation-offer",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::Model(Model::NoneOfIt), Step::OpenChat(worlds::FOCUS_ROW), MICROPHONE, Step::WaitFor(SHEET)],
     },
     Screen {
         name: "dictation",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[
             Step::Model(Model::Here),
@@ -113,7 +102,6 @@ pub(super) const VOICE: &[Screen] = &[
     },
     Screen {
         name: "dictation-nothing-heard",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[
             Step::Model(Model::Here),
@@ -128,7 +116,6 @@ pub(super) const VOICE: &[Screen] = &[
     },
     Screen {
         name: "dictation-downloading",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[
             Step::Model(Model::HalfStalled),
@@ -141,7 +128,6 @@ pub(super) const VOICE: &[Screen] = &[
     },
     Screen {
         name: "dictation-mobile-data",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[
             Step::Model(Model::Half),
@@ -154,7 +140,6 @@ pub(super) const VOICE: &[Screen] = &[
     },
     Screen {
         name: "dictation-waiting",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[
             Step::Model(Model::Half),

@@ -12,7 +12,6 @@ use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileContents, FileDiff as ProtocolFileDiff,
     FileDiffBody, FileVersion, LineCounts, Observation, Observed, Rev, SessionStatus, WorkspaceId,
 };
-use spec_link::spec;
 
 use crate::diff_lines::down_at_the_end;
 use crate::support::{Diff, FakeHub, Ui};
@@ -145,11 +144,6 @@ fn what_was_opened_stays_open_when_the_diff_loads_again(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
-#[spec(
-    "diff.md",
-    "what-s-opened-of-a-file-stays-open-when-the-diff-is-read-again-and-when-another-file-has-shown-in-between",
-    unconfirmed
-)]
 fn the_line_at_the_top_stays_where_it_is_as_the_diff_is_read_again_with_a_change_above_it(cx: &mut TestAppContext) {
     let (_fake, mut ui, diff, workspace) = a_long_file_read_again(cx, 200);
     ui.cx.update_entity(&diff.file, |f, cx| f.open_folded(34..201, cx));

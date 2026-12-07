@@ -46,10 +46,6 @@ mod tests {
     use crate::fixtures::record;
     use crate::transcript::Model;
 
-    #[spec_link::spec(
-        "chats/subagents.md",
-        "when-the-agent-messages-a-subagent-waits-for-one-or-stops-one-the-chat-names-that-subagent"
-    )]
     #[test]
     fn a_call_to_subagents_names_each_as_its_record_does() {
         let mut m = Model::default();

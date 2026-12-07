@@ -18,7 +18,6 @@ use client_core::fake_hub::events::{
 
 pub(crate) const SCREENS: &[Screen] = &[Screen {
     name: "picked-up-by-itself",
-    spec: "chats.md",
     world: Some(|| chat_world(SessionStatus::Idle, picked_up())),
     frame: CHAT,
     steps: &[Step::Select(FOCUS)],

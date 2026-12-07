@@ -14,7 +14,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "corners";
-pub(crate) const SPEC: &str = "look.md";
 const KIND: &str = "look::Corner";
 /// Big enough that the roundest corner is plain, and the least still shows.
 const SQUARE: f32 = 40.;

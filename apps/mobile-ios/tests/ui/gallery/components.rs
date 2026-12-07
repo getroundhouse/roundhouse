@@ -13,13 +13,11 @@ use gpui_kit::{
 use look::{ButtonKind, ControlSize, RowSize, Space, Type, Typeset as _};
 use spec_screens::Picture;
 
-const SPEC: &str = "components.md";
 const WIDTH: f32 = 402.;
 
 pub(super) struct Sheet {
     /// The sheet's name, which is also its image's file name in `docs/spec/screens/phone/`.
     pub(super) name: &'static str,
-    pub(super) spec: &'static str,
     /// In points.
     tall: f32,
     draws: fn(&[AnyView], &App) -> AnyElement,
@@ -28,10 +26,10 @@ pub(super) struct Sheet {
 }
 
 pub(super) const SHEETS: &[Sheet] = &[
-    Sheet { name: "top-bars", spec: SPEC, tall: 440., draws: top_bars, menus: no_menus },
-    Sheet { name: "sheet", spec: SPEC, tall: 560., draws: sheet, menus: no_menus },
-    Sheet { name: "menus", spec: SPEC, tall: 540., draws: menus, menus: menus_shown },
-    Sheet { name: "action-sheet", spec: SPEC, tall: 560., draws: action_sheet, menus: no_menus },
+    Sheet { name: "top-bars", tall: 440., draws: top_bars, menus: no_menus },
+    Sheet { name: "sheet", tall: 560., draws: sheet, menus: no_menus },
+    Sheet { name: "menus", tall: 540., draws: menus, menus: menus_shown },
+    Sheet { name: "action-sheet", tall: 560., draws: action_sheet, menus: no_menus },
 ];
 
 fn no_menus(_: &mut Window, _: &mut App) -> Vec<AnyView> {

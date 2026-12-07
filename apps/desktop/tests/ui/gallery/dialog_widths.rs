@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "dialog-widths";
-pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::DialogWidth";
 const NAME_WIDTH: f32 = 90.;
 const ROW: f32 = 200.;

@@ -18,35 +18,30 @@ const UNTITLED_TAB: &str = "chat-chat-7";
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "turn-endings",
-        spec: "chats.md",
         world: Some(|| chat_world(SessionStatus::Idle, endings())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "read-aloud-card",
-        spec: "chats.md",
         world: Some(|| chat_world(SessionStatus::Idle, read_aloud())),
         frame: Frame::Transcript(&[Part::Region(Region::ReadAloudCard)]),
         steps: &[Step::Select(FOCUS), Step::Click(READ_ALOUD), Step::WaitFor(READ_ALOUD_TURN_ON), Step::MoveAway],
     },
     Screen {
         name: "read-aloud-reading",
-        spec: "chats.md",
         world: Some(|| chat_world(SessionStatus::Idle, read_aloud())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::SpeechReadySilently, Step::Click(READ_ALOUD), Step::MoveAway],
     },
     Screen {
         name: "prompt-dropped",
-        spec: "chats.md",
         world: Some(|| chat_world(SessionStatus::Idle, dropped())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "queued-changing",
-        spec: "chats.md",
         world: Some(queued),
         frame: QUEUE,
         steps: &[
@@ -57,16 +52,9 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::MoveAway,
         ],
     },
-    Screen {
-        name: "untitled-chat",
-        spec: "chats.md",
-        world: Some(untitled),
-        frame: TABS,
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "untitled-chat", world: Some(untitled), frame: TABS, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "rename-untitled-chat",
-        spec: "chats.md",
         world: Some(untitled),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::RightClick(UNTITLED_TAB), Step::ClickItem("Rename…")],

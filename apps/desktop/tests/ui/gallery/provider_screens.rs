@@ -14,7 +14,6 @@ const PROVIDERS: Step = Step::Click("settings-page-providers");
 const fn providers(name: &'static str, world: fn() -> World) -> Screen {
     Screen {
         name,
-        spec: "settings.md",
         world: Some(world),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS],

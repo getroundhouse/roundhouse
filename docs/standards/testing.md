@@ -35,7 +35,7 @@ What a test runs in, which is its clocks and its environment, and how a test is 
 
 ## Writing tests
 
-- **A test a change writes, of what the spec says, names the rule with `#[spec(file, rule)]`, from `spec-link`,** by the rule's words in bold as a slug, and the build fails when there's no such rule. One holding an agent's choice adds `unconfirmed`, as `docs/standards/who-decides.md` says.
+- **Name each test in plain words for the behaviour it holds,** since tests are the executable record of detailed product behaviour. Check `git blame` on a test before changing its assertion.
 - **Test each guarantee at the narrowest boundary that proves it.** Assert what can be observed: returned values, stored state, effects, and state left unchanged after a refusal. Separate setup, the action and assertions with blank lines.
 - **Each level in `docs/standards/test-levels.md` tests its own guarantees.** A behavior tested at one level appears at a higher one only as one example showing the wiring.
 - **A change extends the test that covers what it changes.** One more case of a rule a test already covers is a row in its table or an assertion beside the others: a field added to a record, a kind added to an enum. A new test is for a guarantee no test covers. A test that would start as another does, and differ in one input or assertion, is a case of that one, so they share the cost of their setup.

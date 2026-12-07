@@ -17,7 +17,6 @@ use super::headless::{self, Pointer};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "list-rows";
-pub(crate) const SPEC: &str = "components.md";
 const MARGIN: f32 = 32.;
 const BETWEEN: f32 = 24.;
 const LIST: f32 = 320.;

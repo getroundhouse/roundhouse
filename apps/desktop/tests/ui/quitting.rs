@@ -200,10 +200,6 @@ fn hold_a_save(ui: &mut Ui<'_>) -> Arc<AtomicBool> {
 /// What the app keeps on this computer, such as which workspace was open and where the window is, so a change made just
 /// before quitting isn't lost. From the menu, and by closing the window, which goes at once with nothing to lose, and
 /// the app quits once it's saved.
-#[spec_link::spec(
-    "menus.md",
-    "whatever-quits-first-waits-up-to-two-seconds-for-what-s-on-its-way-to-the-hub-or-being-saved-then-asks-if-quitting-would-still-lose-something"
-)]
 #[gpui_kit::test]
 fn quitting_waits_for_what_the_app_saves_on_this_device(
     from_the_menu: &mut TestAppContext,

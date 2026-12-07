@@ -48,10 +48,6 @@ struct Kind {
 type Copied = (String, Vec<(String, usize)>);
 
 /// A plan is selected with the rest, once it's approved.
-#[spec_link::spec(
-    "chats/tool-calls.md",
-    "you-can-select-and-copy-the-text-inside-an-opened-call-along-with-the-replies-around-it"
-)]
 #[gpui_kit::test]
 fn each_kind_of_text_is_selected_with_the_rest_and_one_that_opens_only_while_it_s_open(cx: &mut TestAppContext) {
     let kinds = kinds();
@@ -88,10 +84,6 @@ fn each_kind_of_text_is_selected_with_the_rest_and_one_that_opens_only_while_it_
 
 /// Each of these says what a block holds rather than what came back: a call's line, the red line under one that
 /// failed, a block's faint label, and what says there's nothing there.
-#[spec_link::spec(
-    "chats/tool-calls.md",
-    "you-can-select-and-copy-the-text-inside-an-opened-call-along-with-the-replies-around-it"
-)]
 #[gpui_kit::test]
 fn a_copy_of_opened_calls_has_only_what_came_back_and_what_was_run(cx: &mut TestAppContext) {
     let (before, answer) = ("Before the calls.", "Only a red aspect means stop.");

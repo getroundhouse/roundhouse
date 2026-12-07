@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "banner-kinds";
-pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::BannerKind";
 const MARGIN: f32 = 32.;
 const BETWEEN: f32 = 24.;

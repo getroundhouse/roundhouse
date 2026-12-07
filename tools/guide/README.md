@@ -9,11 +9,11 @@ python3 -m http.server 8000 --directory .context/site   # Then open http://127.0
 cargo test -p guide               # The tool, against made-up guides
 ```
 
-The guide is for someone using Roundhouse. What the product does and why is in `docs/spec/`, which stays the source: the guide decides nothing about the app.
+The guide is the product doc, owned by the owner and written for someone using Roundhouse. It explains concepts, workflows and lookups at a user's level; detailed behaviour lives in tests, as `docs/decisions/guide-is-the-product-doc.md` says.
 
 ## How it's organized
 
-- **Two layers do two jobs.** A guide is named for what someone gets done, such as "Steer or queue while it works", so its name says its value, and the guides run in the order the work goes. A reference page is named for a thing, such as Chats, and what's part of a thing is a page under it, so a question's keys are under Chats rather than beside it. A place in the window, such as the sidebar, is neither: it's where things show, and `concepts/the-window.md` names each once.
+- **Two layers do two jobs.** A guide is named for what someone gets done, such as "Steer or queue while it works", so its name says its value, and the guides run in the order the work goes. Reference pages hold only lookup tables: keyboard shortcuts, the command line, repository settings and where data is kept, never screen-by-screen behaviour. A place in the window, such as the sidebar, is neither: `concepts/the-window.md` names each once.
 - **Get started opens with the quickstart,** the one path through everything, from a download to a merged pull request, on one page. It's first because someone new wants the app working before they want it explained. `get-started/what-it-does.md` is the inventory: everything the app does, each with where to read more.
 - **Concepts hold what the other pages assume:** what a workspace owns, what the hub is, and what full access means.
 - **The roadmap says direction, not schedule:** what's built on each platform, and what's designed and not built. Order and progress are on GitHub, as `docs/standards/documentation.md` says, so the page links to the milestones and has no dates.
@@ -21,7 +21,7 @@ The guide is for someone using Roundhouse. What the product does and why is in `
 
 ## How a page is written
 
-- **Everything a page says the app does is a rule in `docs/spec/` that isn't marked *Not built*, or a test that names one.** Check a claim there before adding it, and change the page in the PR that changes what it rests on. A rule's *Unconfirmed* mark doesn't matter here, since it's about who approved the rule, not whether it's built. What the spec doesn't cover comes from the README and the code: what installing needs, repository settings, the command line, and where data is kept.
+- **Every claim matches what the app does and what tests hold.** Explain what a user needs to know or would be surprised by, not UI chrome they can see by looking. Most PRs don't change the guide; update a page when a change alters a workflow, concept or lookup table.
 - **What isn't built is said in one place, the roadmap.** No other page mentions it, but where someone would look for it, such as a difference on Windows.
 - **It's written to the person using the app,** as "you", in the words the app shows, which `docs/reference/terms.md` lists: a chat, not a session, and a project where the app says one. Keys are written as the README writes them, such as `Cmd-N`.
 - **A page starts with its title and one paragraph saying what it's for,** which the site sets apart, and which a search engine shows.

@@ -15,7 +15,6 @@
   &nbsp;·&nbsp; <a href="https://getroundhouse.dev">Website</a>
   &nbsp;·&nbsp; <a href="#get-started">Get started</a>
   &nbsp;·&nbsp; <a href="docs/guide/README.md">Guide</a>
-  &nbsp;·&nbsp; <a href="docs/spec/README.md">Spec</a>
   &nbsp;·&nbsp; <a href="docs/reference/layout.md">Architecture</a>
 </p>
 
@@ -62,7 +61,7 @@ A web client isn't a target, since nothing depends on one, but nothing rules one
   </tr>
 </table>
 
-How to use it is in the [guide](docs/guide/README.md), a page for each task. What the app does, and why, is written down rule by rule in [`docs/spec/`](docs/spec/README.md), beside a picture of every screen.
+How to use it, and what it does, is in the [guide](docs/guide/README.md).
 
 ## Get started
 
@@ -124,7 +123,7 @@ roundhouse --help
 | **Mac** | Built, for Apple silicon. |
 | **Agents** | Claude, Codex and Antigravity, through their CLIs. Codex discovers the models and efforts available to its CLI before the first prompt. Antigravity starts on Gemini 4 Neon at High effort. Both integrations are exercised on macOS. |
 | **Hub** | Runs on your machine and can be controlled from another paired desktop. Cloud providers, with workspaces in VMs or sandboxes, are designed for and not built. |
-| **iPhone and iPad** | Built from source with Xcode, and not on the App Store: it pairs with hubs, switching between them as the desktop does, lists a hub's workspaces and works in their chats, as `docs/spec/mobile.md` says. An iPad shows the phone's screens, at its own size. `apps/mobile-ios/README.md` says how to build it. `mobile-poc/` is the proof of concept that came before it. |
+| **iPhone and iPad** | Built from source with Xcode, and not on the App Store: it pairs with hubs, switching between them as the desktop does, lists a hub's workspaces and works in their chats. An iPad shows the phone's screens, at its own size. `apps/mobile-ios/README.md` says how to build it. `mobile-poc/` is the proof of concept that came before it. |
 | **Windows** | First-class, after the Mac and Linux, and a first preview for now. An installer is published from every merge, for [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-amd64-Setup.exe) and [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-arm64-Setup.exe). It's unsigned, so Windows warns about it, and the only checks that run on Windows are a lint, a hub starting and stopping, and a workspace's agent carrying on as the hub restarts. |
 | **Linux** | First-class, after the Mac, and a first preview for now. An AppImage is published from every merge, for [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-amd64.AppImage) and [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-arm64.AppImage). Make it executable and open it, and it updates itself. It needs glibc 2.35 or newer, as on Ubuntu 22.04 and later, Vulkan and FUSE. The only checks that run on Linux are the tests and a hub starting and stopping. |
 
@@ -151,7 +150,7 @@ What's left is on GitHub: [issues](https://github.com/getroundhouse/roundhouse/i
 
 ## Working on Roundhouse
 
-It needs Rust, through [rustup](https://rustup.rs), which installs the version `rust-toolchain.toml` pins, and [Zig](https://ziglang.org/download/) 0.17 on the PATH, which builds Ghostty's terminal core. Building for x86 needs [nasm](https://www.nasm.us) on the PATH too, which assembles the video decoder's fast paths. On a Mac, `brew install zig nasm` has both. The spec's screens, which the galleries check the app against, are in [Git LFS](https://git-lfs.com), so install it and run `git lfs install` before cloning, or `git lfs pull` after.
+It needs Rust, through [rustup](https://rustup.rs), which installs the version `rust-toolchain.toml` pins, and [Zig](https://ziglang.org/download/) 0.17 on the PATH, which builds Ghostty's terminal core. Building for x86 needs [nasm](https://www.nasm.us) on the PATH too, which assembles the video decoder's fast paths. On a Mac, `brew install zig nasm` has both. The gallery's screens, which the galleries check the app against, are in [Git LFS](https://git-lfs.com), so install it and run `git lfs install` before cloning, or `git lfs pull` after.
 
 ```sh
 cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, and the hub it starts, with your changes
@@ -163,7 +162,7 @@ A build from a checkout keeps its own hub and data, in `.context/dev`, and can't
 
 - [`AGENTS.md`](AGENTS.md) has the rules for working here, for people as much as for agents, and [`docs/reference/commands.md`](docs/reference/commands.md) has every command.
 - [`docs/README.md`](docs/README.md) lists the docs, and [`docs/standards/documentation.md`](docs/standards/documentation.md) says what goes in a doc and what goes on GitHub.
-- [`docs/spec/`](docs/spec/README.md) is what the product does. The app draws every screen in it from made-up data, and a test fails when one no longer matches its picture.
+- [`docs/guide/`](docs/guide/README.md) is the product doc, written for people using Roundhouse. Detailed behaviour is held by tests, and the gallery checks every screen from made-up data against its picture in `docs/spec/screens/`.
 
 ### Installing the current commit
 

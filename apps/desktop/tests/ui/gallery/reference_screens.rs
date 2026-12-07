@@ -168,17 +168,15 @@ const MENU: Frame = Frame::Transcript(&[Part::Menu]);
 const CARD_AND_MENU: Frame = Frame::Transcript(&[Part::Region(Region::ReferenceCard), Part::Menu]);
 
 pub(crate) const SCREENS: &[Screen] = &[
-    Screen { name: "references", spec: "chats.md", world: Some(named), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "references", world: Some(named), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "references-in-a-proposal",
-        spec: "chats.md",
         world: Some(proposal_naming),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
     Screen {
         name: "reference-card-issue",
-        spec: "chats.md",
         world: Some(named),
         frame: CARD,
         steps: &[
@@ -188,7 +186,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "reference-card-pull-request",
-        spec: "chats.md",
         world: Some(named),
         frame: CARD,
         steps: &[
@@ -198,14 +195,12 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "reference-menu",
-        spec: "chats.md",
         world: Some(named),
         frame: MENU,
         steps: &[Step::Select(FOCUS), Step::RightClick("reference/#1162")],
     },
     Screen {
         name: "reference-card-menu",
-        spec: "chats.md",
         world: Some(named),
         frame: CARD_AND_MENU,
         steps: &[

@@ -1,6 +1,6 @@
 # The spec says what a person experiences, and its detail is in tests
 
-**Status:** Decided, and built for the docs and the spec's page. Rewriting each area of the spec waits on #3270.
+**Status:** Replaced by `docs/decisions/guide-is-the-product-doc.md`.
 **First recorded:** 2026-12-04, in #3270.
 
 The spec says what a person experiences of each feature: what they see, what they do and what they can count on, at the level you'd brief a director of product on to approve it. How a rule is carried out, in values, words on screen and single cases, is detail, held by the test that names the rule. A technical guarantee, such as a hub leaving a database it refuses untouched, is a principle or a decision record, however much it matters. Where a person would notice it, the spec says what they'd notice. A picture is detail too: a file shows up to three, and each of the rest names its rule in the gallery.

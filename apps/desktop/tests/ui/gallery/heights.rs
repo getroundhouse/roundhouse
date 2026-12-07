@@ -16,7 +16,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "heights";
-pub(crate) const SPEC: &str = "look.md";
 const BARS: &str = "look::BarSize";
 const ROWS: &str = "look::RowSize";
 const BAND_WIDTH: f32 = 260.;

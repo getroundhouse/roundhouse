@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "code-lines";
-pub(crate) const SPEC: &str = "look.md";
 const KIND: &str = "look::CodeLines";
 const NAME_WIDTH: f32 = 80.;
 const SAMPLE_WIDTH: f32 = 360.;

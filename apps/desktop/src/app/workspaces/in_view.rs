@@ -29,10 +29,6 @@ mod tests {
         InView { selected: selected.map(Into::into), main, settings }
     }
 
-    #[spec_link::spec(
-        "home.md",
-        "create-at-the-end-of-the-bar-opens-the-new-workspace-dialog-for-the-project-the-list-shows"
-    )]
     #[test]
     fn the_workspace_made_shows_only_where_the_person_hasnt_gone_elsewhere() {
         let made = "made".into();

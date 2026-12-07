@@ -1,8 +1,6 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 
-use spec_link::spec;
-
 use super::support::{hear, hearing, hold_option_space, let_go, live, ready};
 use crate::support::{Stack, Ui};
 
@@ -42,7 +40,6 @@ fn a_comment_can_be_dictated_cancelled_and_saved_with_its_last_words(cx: &mut Te
 /// The words being dictated show on a separate line in the box, and the recording controls in place of its
 /// buttons, with nothing more typed in its field, and the box grows with them.
 #[gpui_kit::test]
-#[spec("diff/lines.md", "a-comment-and-the-box-a-comment-is-written-in-are-as-tall-as-what-s-in-them-in-whole-lines")]
 fn a_comment_s_box_grows_with_the_words_being_dictated_and_stays_above_the_line_below(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let mut ui = Ui::open_with_a_repository(cx, &stack);

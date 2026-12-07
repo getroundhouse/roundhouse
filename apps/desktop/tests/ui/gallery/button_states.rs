@@ -18,7 +18,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "button-states";
-pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::ButtonKind";
 /// A bar's or a card's size, the one most buttons are.
 const SIZE: ControlSize = ControlSize::Regular;

@@ -42,10 +42,6 @@ fn came(work: &Lately, place: usize) -> (&str, bool) {
     (text, result.cut)
 }
 
-#[spec_link::spec(
-    "chats/subagents.md",
-    "opening-that-line-shows-what-the-subagent-was-asked-and-its-report-once-it-s-done"
-)]
 #[test]
 fn the_newest_calls_are_kept_each_with_the_text_just_before_it_then_what_it_has_said_since() {
     let mut work = Lately::default();

@@ -1,6 +1,6 @@
 # A test names the spec rule it holds
 
-**Status:** Decided, and built for the tests linked so far. Linking the rest waits on #3270.
+**Status:** Replaced by `docs/decisions/guide-is-the-product-doc.md`.
 **First recorded:** 2026-12-04, in #3270.
 
 A test that holds a rule of the spec says which, with an attribute from `spec-link`:

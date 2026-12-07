@@ -47,7 +47,6 @@ fn open_on_subagents(cx: &mut TestAppContext, subagents: Vec<EventBody>) -> (Fak
     open_on_the_chat(cx, world, &chat)
 }
 
-#[spec_link::spec("chats/subagents.md", "a-workspace-has-one-subagent-tab")]
 #[gpui_kit::test]
 fn opening_another_subagent_shows_it_in_the_tab_the_first_was_in(cx: &mut TestAppContext) {
     let (first, second) = ("toolu-first", "toolu-second");
@@ -71,7 +70,6 @@ fn opening_another_subagent_shows_it_in_the_tab_the_first_was_in(cx: &mut TestAp
     assert!(ui.labelled("Subagent: Look around").is_empty(), "and the first has none: {}", ui.texts_shown());
 }
 
-#[spec_link::spec("chats/subagents.md", "an-open-button-on-the-subagent-s-line-opens-the-subagent-tab")]
 #[gpui_kit::test]
 fn the_subagent_tab_s_band_stays_in_view_however_far_its_work_scrolls(cx: &mut TestAppContext) {
     let call = "toolu-long";

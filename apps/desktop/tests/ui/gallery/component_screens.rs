@@ -11,20 +11,13 @@ use client_core::fake_hub::World;
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "button-hovered",
-        spec: "components.md",
         world: Some(titled),
         frame: Frame::Exactly(Part::Region(Region::Header), &[]),
         steps: &[Step::Select(FOCUS), Step::Point("toggle-diff")],
     },
     // About the pane, which no region marks on its own, so it's the whole window, as the window before there's a
     // project is.
-    Screen {
-        name: "start-a-workspace",
-        spec: "components.md",
-        world: Some(projects_only),
-        frame: Frame::Layout,
-        steps: &[],
-    },
+    Screen { name: "start-a-workspace", world: Some(projects_only), frame: Frame::Layout, steps: &[] },
 ];
 
 fn projects_only() -> World {

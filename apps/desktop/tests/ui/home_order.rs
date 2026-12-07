@@ -22,10 +22,6 @@ fn home_over_three(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 3
     (fake, ui, workspaces)
 }
 
-#[spec_link::spec(
-    "home.md",
-    "the-list-s-order-holds-still-while-you-use-it-and-its-rows-slide-as-it-changes-as-the-sidebar-s-do"
-)]
 #[gpui_kit::test]
 fn homes_order_holds_for_the_pointer_slides_as_it_changes_and_is_in_place_at_once_after_settings_or_a_workspace(
     cx: &mut TestAppContext,
@@ -109,10 +105,6 @@ fn in_place_after_a_workspace(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &
     assert_eq!(order(ui, home_row, made), [second, first, third]);
 }
 
-#[spec_link::spec(
-    "home.md",
-    "the-list-s-order-holds-still-while-you-use-it-and-its-rows-slide-as-it-changes-as-the-sidebar-s-do"
-)]
 #[gpui_kit::test]
 fn typing_a_search_lists_the_workspaces_in_their_new_order_at_once_though_the_pointer_was_holding_it(
     cx: &mut TestAppContext,
@@ -131,10 +123,6 @@ fn typing_a_search_lists_the_workspaces_in_their_new_order_at_once_though_the_po
 }
 
 /// A search asks nothing of a hub, so a fake one will do.
-#[spec_link::spec(
-    "home.md",
-    "the-list-s-order-holds-still-while-you-use-it-and-its-rows-slide-as-it-changes-as-the-sidebar-s-do"
-)]
 #[gpui_kit::test]
 fn the_rows_a_search_keeps_are_in_their_places_at_once_rather_than_sliding_there(cx: &mut TestAppContext) {
     let mut world = World::default();

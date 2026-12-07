@@ -1,6 +1,6 @@
 # Decisions
 
-A decision record holds one large, one-off choice among real alternatives, such as a framework or a wire format: what was chosen, what it was chosen over, and why. A record is written once, with its date, and only its status changes afterwards: when the choice is built, or when a new record replaces it, which the old one then names.
+A decision record holds one consequential choice among real alternatives—costly to reverse, shaping features or architecture, or settled after researching candidates: what was chosen, what it was chosen over, and why. A record is written once, with its date, and only its status changes afterwards: when the choice is built, or when a new record replaces it, which the old one then names.
 
 | Record | The choice |
 |---|---|
@@ -59,8 +59,9 @@ A decision record holds one large, one-off choice among real alternatives, such 
 | [pause-media-through-perl.md](pause-media-through-perl.md) | The app pauses what's playing with its own library, which `/usr/bin/perl` loads |
 | [worker-holds-the-only-terminal.md](worker-holds-the-only-terminal.md) | The worker holds the only copy of a terminal, and clients show the rows it sends |
 | [screens-in-lfs.md](screens-in-lfs.md) | The spec's screens are in Git LFS, so a clone holds only the versions it checks out |
-| [tests-name-their-spec-rule.md](tests-name-their-spec-rule.md) | A test names the spec rule it holds with an attribute the build checks, by the rule's words in bold |
-| [spec-detail-is-in-tests.md](spec-detail-is-in-tests.md) | The spec says what a person experiences, its detail is in tests, and who decided only sets the mark |
+| [tests-name-their-spec-rule.md](tests-name-their-spec-rule.md) | A test names the spec rule it holds with an attribute the build checks, by the rule's words in bold. Replaced |
+| [spec-detail-is-in-tests.md](spec-detail-is-in-tests.md) | The spec says what a person experiences, its detail is in tests, and who decided only sets the mark. Replaced |
+| [guide-is-the-product-doc.md](guide-is-the-product-doc.md) | The guide is the owner's high-level product doc, tests hold the detail, and `docs/spec/` feature prose and spec-link tooling are retired |
 
 ## Chosen, with no reason recorded
 

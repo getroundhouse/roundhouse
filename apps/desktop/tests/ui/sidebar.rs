@@ -53,10 +53,6 @@ fn a_long_list_draws_only_the_workspaces_on_screen_and_scrolls_to_the_rest(cx: &
     assert!(!ui.has(first), "a row above the top isn't drawn");
 }
 
-#[spec_link::spec(
-    "home.md",
-    "archived-workspaces-are-listed-on-home-and-nowhere-else-once-you-choose-to-show-them-and-clicking-one-brings-it-back"
-)]
 #[gpui_kit::test]
 fn a_rows_archive_button_shows_under_the_pointer_and_archives_it_without_opening_it_as_its_menu_does(
     cx: &mut TestAppContext,
@@ -189,10 +185,6 @@ fn show_home(ui: &mut Ui) {
     ui.wait("Home", |ui| ui.has("home-page"));
 }
 
-#[spec_link::spec(
-    "home.md",
-    "home-at-the-top-of-the-sidebar-shows-every-workspace-in-one-list-in-the-main-pane-beside-the-sidebar"
-)]
 #[gpui_kit::test]
 fn a_rows_pencil_shows_while_something_typed_in_it_isnt_sent(cx: &mut TestAppContext) {
     let (_fake, mut ui, [other, typed_in]) = two_on_a_fake_hub(cx);

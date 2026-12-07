@@ -79,7 +79,6 @@ fn an_open_chat_waiting_on_the_person_needs_a_look() {
     assert!(!waiting_on_you(&[closed]), "a closed chat doesn't count");
 }
 
-#[spec_link::spec("home.md", "a-row-shows-where-its-workspace-stands-as-its-row-in-the-sidebar-does")]
 #[test]
 fn a_workspace_needs_a_look_for_an_open_chat_unread_or_waiting_but_not_one_archived_with_replies_unread() {
     let ready = workspace("w");

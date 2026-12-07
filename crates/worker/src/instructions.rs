@@ -1,5 +1,5 @@
 //! What every agent and its subagents are told in their system prompts. The text isn't Markdown, since the checks pass
-//! over a change that touches only Markdown. Rules in `docs/spec/` say what it tells, so a change here may change one.
+//! over a change that touches only Markdown.
 
 use protocol::model::{AgentKind, GithubRepositoryName};
 

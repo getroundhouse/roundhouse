@@ -21,21 +21,18 @@ use client_core::fake_hub::events::{replied, start_turn, text, turn_ending_with,
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "conversation-heard",
-        spec: "chats.md",
         world: Some(talked_over_and_speaking),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-not-read-out",
-        spec: "chats.md",
         world: Some(stopped_and_not_read_out),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-card",
-        spec: "chats.md",
         world: Some(conversation),
         frame: CONVERSATION_CARD,
         steps: &[
@@ -47,7 +44,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "conversation-card-getting-ready",
-        spec: "chats.md",
         world: Some(conversation),
         frame: CONVERSATION_CARD,
         steps: &[
@@ -61,56 +57,48 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "conversation-bar",
-        spec: "chats.md",
         world: Some(|| waiting(this_mac())),
         frame: CONVERSATION_BAR,
         steps: &[Step::ConversationReady, Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-working",
-        spec: "chats.md",
         world: Some(|| working(this_mac(), false)),
         frame: CONVERSATION_BAR,
         steps: &[Step::ConversationReady, Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-turn-on",
-        spec: "chats.md",
         world: Some(|| waiting(this_mac())),
         frame: CONVERSATION_BAR,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-getting-ready",
-        spec: "chats.md",
         world: Some(|| waiting(this_mac())),
         frame: CONVERSATION_BAR,
         steps: &[Step::ConversationReady, Step::StallVoiceDownload, Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-not-ready",
-        spec: "chats.md",
         world: Some(|| waiting(this_mac())),
         frame: CONVERSATION_BAR,
         steps: &[Step::ConversationReady, Step::FailVoiceDownload, Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-elsewhere",
-        spec: "chats.md",
         world: Some(|| waiting(mac_studio())),
         frame: CONVERSATION_BAR,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-elsewhere-working",
-        spec: "chats.md",
         world: Some(|| working(mac_studio(), false)),
         frame: CONVERSATION_BAR,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-elsewhere-speaking",
-        spec: "chats.md",
         world: Some(|| working(mac_studio(), true)),
         frame: CONVERSATION_BAR,
         steps: &[Step::Select(FOCUS)],

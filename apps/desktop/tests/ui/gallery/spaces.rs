@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "spaces";
-pub(crate) const SPEC: &str = "look.md";
 const KIND: &str = "look::Space";
 const BLOCK: f32 = 32.;
 /// Its samples wide enough for two blocks and the largest step between them.

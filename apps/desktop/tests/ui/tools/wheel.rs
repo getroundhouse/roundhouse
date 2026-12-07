@@ -20,7 +20,6 @@ use crate::support::Ui;
 const A_PAUSE: Duration = Duration::from_secs(1);
 const LONG_LINE: usize = 400;
 
-#[spec_link::spec("chats/tool-calls.md", "clicking-a-call-opens-it-where-it-is-to-show-what-it-did")]
 #[gpui_kit::test]
 fn a_call_s_output_takes_a_gesture_that_starts_on_it_and_leaves_the_rest_to_the_transcript(cx: &mut TestAppContext) {
     let printed = Vec::from_fn(20, |n| format!("{}\n", n + 1)).concat();
@@ -91,7 +90,6 @@ fn a_call_s_output_takes_a_gesture_that_starts_on_it_and_leaves_the_rest_to_the_
     assert_ne!(scrolled_to(&ui), transcript, "touching again, the swipe scrolls the transcript");
 }
 
-#[spec_link::spec("chats/tool-calls.md", "clicking-a-call-opens-it-where-it-is-to-show-what-it-did")]
 #[gpui_kit::test]
 fn a_line_too_long_for_its_block_scrolls_sideways_to_its_end(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_call(cx, edited(20, LONG_LINE), "Edit");
@@ -133,7 +131,6 @@ fn a_line_too_long_for_its_block_scrolls_sideways_to_its_end(cx: &mut TestAppCon
     assert_eq!(ui.bounds(lines).right(), end, "and stops there");
 }
 
-#[spec_link::spec("chats/tool-calls/file-calls.md", "only-file-calls")]
 #[gpui_kit::test]
 fn an_edit_s_diff_stays_while_the_pointer_is_on_it_and_scrolls(cx: &mut TestAppContext) {
     // Enough words first that the transcript itself could scroll, then a diff longer and wider than its preview.

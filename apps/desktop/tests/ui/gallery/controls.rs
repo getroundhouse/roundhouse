@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "controls";
-pub(crate) const SPEC: &str = "look.md";
 const KIND: &str = "look::ControlSize";
 /// Its samples wide enough for the three buttons of the largest size, apart.
 const COLUMNS: Columns = Columns { name: 90., sample: 260., written: 150., row: 56. };

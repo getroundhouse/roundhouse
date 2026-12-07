@@ -230,7 +230,6 @@ mod tests {
 
     use super::{SPACED_UP_TO, output_text, runs, spaced};
 
-    #[spec_link::spec("chats/tool-calls/commands.md", "opened")]
     #[test]
     fn short_output_is_drawn_without_its_blank_end() {
         assert_eq!(output_text("ok\n\n"), "ok");
@@ -248,7 +247,6 @@ mod tests {
         }
     }
 
-    #[spec_link::spec("chats/tool-calls/commands.md", "opened")]
     #[test]
     fn each_line_of_output_keeps_the_blank_lines_after_it() {
         assert_eq!(runs("one\ntwo"), ["one", "two"]);
@@ -257,7 +255,6 @@ mod tests {
         assert_eq!(runs("   Compiling\n    Finished"), ["   Compiling", "    Finished"]);
     }
 
-    #[spec_link::spec("chats/tool-calls/commands.md", "opened")]
     #[test]
     fn output_is_drawn_a_line_at_a_time_only_while_it_s_short() {
         let lines = |count: usize| (1..=count).map(|n| n.to_string()).collect::<Vec<_>>().join("\n");

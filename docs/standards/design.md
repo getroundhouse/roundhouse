@@ -14,7 +14,7 @@ A change to how the product looks, or to what a person sees and does, goes throu
 
 **Nothing about how the product looks goes into code unless a ready part of the design shows it, however small the change.** Code that chooses for itself is how many small choices, each sensible alone, add up to a product that isn't one design. A component's own canvas is the reference for it, so using a ready component or pattern as it's drawn needs no new drawing.
 
-Three kinds of change need no design: one a person can't see, such as caching, one that puts back what the spec or the design already shows, and one the app settles, as "What the app settles" says.
+Three kinds of change need no design: one a person can't see, such as caching, one that puts back what the guide or the design already shows, and one the app settles, as "What the app settles" says.
 
 **When the design lacks something, it's a decision, and isn't worked around.** A screen that needs a component nobody drew, a value the foundations don't have, or a state nobody thought of puts that on the board to decide, as "Deciding" says, and building what depends on it waits. This holds where `docs/standards/who-decides.md` would otherwise let an agent choose and mark it *Unconfirmed*.
 
@@ -41,7 +41,7 @@ The design is a Brilliant project in `design/`. It's branched, reviewed and merg
 | `Foundations/` | A canvas for each of the foundations' sections in `docs/spec/look.md`, such as `Colours` |
 | `Components/` | A canvas for each of `look`'s components, such as `Chip`, with a type drawn only inside one on its canvas, such as a menu's rows on `Menu`. No folders but `Assets/` and `Motion/` |
 | `Patterns/` | A canvas for each pattern, named for what it's for |
-| `Screens/<client>/<area>/` | A canvas for each screen, every client's in one design, in a folder for its client, such as `Desktop`, and in one named as the file of `docs/spec/` that has the screen, such as `Chats`. Each of its states is a frame, named as its image in the gallery |
+| `Screens/<client>/<area>/` | A canvas for each screen, every client's in one design, in a folder for its client, such as `Desktop`, and in one named for its area, such as `Chats`. Each of its states is a frame, named as its image in the gallery |
 | `Board/` | The design's own parts, which `look` doesn't build, such as the status badge |
 | `Styles/` | The design system |
 
@@ -72,8 +72,8 @@ Only the owner marks a canvas ready, or agrees to changing one that is.
 - **The owner decides there or in the chat.** The decision is applied and the question's board deleted, leaving a line of the `Decided` log under `To decide`: its ID and name, the choice and why, the date and its PR.
 - **A foundation's board says its approach and how its values are made, then shows each of the spec's groups in a specimen,** beside its rail, as `Foundations/Colours` does. A test refuses one that doesn't draw each of its tokens.
 - **The issue tracks the work.** It names the questions, and its closing comment says what was decided, so that it's found from GitHub.
-- **When the design contradicts itself, the spec or the code, don't pick a side.** Put it on the board.
-- **What the product does goes in the spec in words,** marked *Not built* until it is, as `docs/spec/README.md` says. The design shows it, and the spec says it.
+- **When the design contradicts itself, the guide or the code, don't pick a side.** Put it on the board.
+- **Pre-build product behaviour is settled in the issue or proposal beside the design,** and once built, user-facing changes update `docs/guide/` while tests hold the detail.
 
 ## Building from it
 

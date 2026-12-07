@@ -1,6 +1,5 @@
 use gpui_kit::TestAppContext;
 use protocol::model::Seq;
-use spec_link::spec;
 
 use super::super::{Step, Way, character_beside, word_beside};
 use super::support::{place, selecting, step};
@@ -34,7 +33,6 @@ fn a_word_at_a_time_goes_to_the_end_of_the_word_after_or_the_start_of_the_one_be
 }
 
 /// Here from a selection made backwards, which a key makes longer at its start.
-#[spec("chats.md", "shift-with-an-arrow-key-moves-whichever-end-of-what-s-selected-moved-last-as-in-any-text")]
 #[gpui_kit::test]
 fn a_key_moves_the_end_that_moved_last(cx: &mut TestAppContext) {
     let texts = Texts::without_redraws();

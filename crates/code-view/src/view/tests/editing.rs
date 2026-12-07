@@ -2,7 +2,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::{AppContext as _, ClipboardItem, Entity, Focusable as _, TestAppContext, VisualTestContext};
-use spec_link::spec;
 
 use crate::testing::{editor, in_colour, numbered, showing_nothing};
 use crate::{CodeView, CodeViewEvent, Colours, Lines, Replacement};
@@ -47,7 +46,6 @@ fn text(view: &Entity<CodeView>, cx: &VisualTestContext) -> String {
 }
 
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-file-shown-as-lines-opens-ready-to-type-in-with-a-caret")]
 fn typing_changes_the_text_draws_a_caret_and_says_so(cx: &mut TestAppContext) {
     let (view, cx, said) = typing_in(cx, plain("one\ntwo\n"));
     let editor = editor(&view, cx);
@@ -63,7 +61,6 @@ fn typing_changes_the_text_draws_a_caret_and_says_so(cx: &mut TestAppContext) {
 /// Moving to the find bar keeps the keyboard in the lines' view, and anywhere else, or the window going behind another,
 /// takes it away.
 #[gpui_kit::test]
-#[spec("files/editing.md", "what-s-typed-is-saved-on-s-and-as-the-keyboard-leaves-the-lines")]
 fn the_keyboard_leaving_is_said_but_not_for_the_find_bar(cx: &mut TestAppContext) {
     let (view, cx, said) = typing_in(cx, plain("one\n"));
     let elsewhere = cx.update(|_, cx| cx.focus_handle());
@@ -90,11 +87,6 @@ fn the_keyboard_leaving_is_said_but_not_for_the_find_bar(cx: &mut TestAppContext
 /// The lines put in are what an agent changed, a line above the caret, and a line between what was typed and the
 /// caret's line. What was typed undoes as if the agent's change had come first.
 #[gpui_kit::test]
-#[spec("files/merging.md", "only-the-lines-typed-are-saved-as-a-change-to-the-file-as-it-was-last-read")]
-#[spec(
-    "files/merging.md",
-    "z-takes-back-what-was-typed-after-an-agent-s-change-too-as-far-back-as-the-first-thing-typed-that-the-change-touched"
-)]
 fn a_newer_text_goes_in_under_what_s_typed_keeping_the_caret_and_what_undoes(cx: &mut TestAppContext) {
     let (view, cx, said) = typing_in(cx, plain(&numbered(20)));
     let editor = editor(&view, cx);
@@ -117,10 +109,6 @@ fn a_newer_text_goes_in_under_what_s_typed_keeping_the_caret_and_what_undoes(cx:
 
 /// The file has CRLF endings but for one line, and no line break at its end.
 #[gpui_kit::test]
-#[spec(
-    "files/editing.md",
-    "the-file-keeps-its-line-endings-where-nothing-was-typed-and-a-line-break-typed-or-pasted-is-written-as-its-first-line-ends"
-)]
 fn a_line_break_typed_or_pasted_is_written_as_the_first_line_ends(cx: &mut TestAppContext) {
     let mixed = "one\r\ntwo\nthree";
     let (view, cx, _) = typing_in(cx, plain(mixed));
@@ -137,10 +125,6 @@ fn a_line_break_typed_or_pasted_is_written_as_the_first_line_ends(cx: &mut TestA
 
 /// Enter keeps the line's indentation, and steps in after an opening bracket, as the file indents.
 #[gpui_kit::test]
-#[spec(
-    "files/editing.md",
-    "the-file-keeps-its-line-endings-where-nothing-was-typed-and-a-line-break-typed-or-pasted-is-written-as-its-first-line-ends"
-)]
 fn tab_and_a_new_level_indent_as_the_file_does(cx: &mut TestAppContext) {
     for (indent, step) in [("    ", "    "), ("\t", "\t")] {
         let file = format!("fn a() {{\n{indent}b();\n}}\n");
@@ -156,7 +140,6 @@ fn tab_and_a_new_level_indent_as_the_file_does(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-file-shown-as-lines-opens-ready-to-type-in-with-a-caret")]
 fn what_s_typed_is_coloured(cx: &mut TestAppContext) {
     let (view, cx, _) = typing_in(cx, Lines::new("\n", Colours::Language("rust".into())));
 
@@ -168,7 +151,6 @@ fn what_s_typed_is_coloured(cx: &mut TestAppContext) {
 
 /// Coloured just under 1 MB, then pasted past it, as a file opened over it shows plain.
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-file-shown-as-lines-opens-ready-to-type-in-with-a-caret")]
 fn a_file_typed_past_a_megabyte_goes_plain(cx: &mut TestAppContext) {
     let line = "fn main() {}\n";
     let under = line.repeat(crate::COLOURED_UP_TO / line.len());

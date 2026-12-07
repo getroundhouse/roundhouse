@@ -14,7 +14,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "type";
-pub(crate) const SPEC: &str = "look.md";
 const KIND: &str = "look::Type";
 const COLUMNS: Columns = Columns { name: 110., sample: 320., written: 220., row: 44. };
 

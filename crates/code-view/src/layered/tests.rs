@@ -7,7 +7,6 @@ use gpui_kit::{
     AppContext as _, Bounds, Entity, Focusable as _, IntoElement as _, ParentElement as _, Pixels, Styled as _,
     TestAppContext, VisualTestContext, div, px,
 };
-use spec_link::spec;
 
 use crate::testing::{editor, numbered, showing};
 use crate::{At, Between, CodeView, Colours, Feed, Height, Lines, Rows};
@@ -62,7 +61,6 @@ fn a_view_with_rows(cx: &mut TestAppContext) -> (Entity<CodeView>, &mut VisualTe
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "a-comment-and-the-box-a-comment-is-written-in-are-as-tall-as-what-s-in-them-in-whole-lines")]
 fn a_row_is_as_many_lines_tall_as_it_needs_from_the_frame_it_grows(cx: &mut TestAppContext) {
     let (view, cx, tall) = a_view_with_rows(cx);
     let editor = editor(&view, cx);
@@ -111,7 +109,6 @@ fn the_same_lines_shown_again_measure_nothing_and_tell_nothing(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
-#[spec("diff/lines.md", "a-comment-and-the-box-a-comment-is-written-in-are-as-tall-as-what-s-in-them-in-whole-lines")]
 fn keys_typed_in_a_row_never_reach_the_editor(cx: &mut TestAppContext) {
     let (view, cx, tall) = a_view_with_rows(cx);
     let field = cx.update(|window, cx| cx.new(|cx| InputState::new(window, cx)));
@@ -130,10 +127,6 @@ fn keys_typed_in_a_row_never_reach_the_editor(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec(
-    "diff/lines.md",
-    "opening-a-fold-or-adding-a-comment-leaves-the-line-at-the-top-of-the-view-where-it-is-and-what-s-selected-selected"
-)]
 fn the_line_at_the_top_stays_put_as_rows_are_added_and_lines_opened_above_it(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, "");
     showing_with(&view, &numbered(200), vec![drawn(FIXED, Height::Lines(2), At::Below(40))], cx);

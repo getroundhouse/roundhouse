@@ -13,20 +13,8 @@ use client_core::fake_hub::{NOW_MS, World};
 use spec_screens::chats::looked_around;
 
 pub(crate) const SCREENS: &[Screen] = &[
-    Screen {
-        name: "request-failed",
-        spec: "chats.md",
-        frame: CHAT,
-        world: Some(failed_world),
-        steps: &[Step::Select(FOCUS)],
-    },
-    Screen {
-        name: "retrying",
-        spec: "chats.md",
-        frame: CHAT,
-        world: Some(retrying_world),
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "request-failed", frame: CHAT, world: Some(failed_world), steps: &[Step::Select(FOCUS)] },
+    Screen { name: "retrying", frame: CHAT, world: Some(retrying_world), steps: &[Step::Select(FOCUS)] },
 ];
 
 fn retrying_world() -> World {

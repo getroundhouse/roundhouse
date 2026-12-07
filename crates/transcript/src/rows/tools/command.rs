@@ -181,8 +181,6 @@ fn copy_button(id: &ElementId, full: SharedString, cx: &App) -> Option<impl Into
 mod tests {
     use super::Aside;
 
-    #[spec_link::spec("chats/tool-calls.md", "an-opened-call-always-says-something")]
-    #[spec_link::spec("chats/tool-calls/commands.md", "only-commands")]
     #[test]
     fn an_opened_command_says_when_it_printed_nothing_or_went_on_in_the_background() {
         let says = |printed, in_the_background| Aside::after(printed, in_the_background).map(Aside::says);

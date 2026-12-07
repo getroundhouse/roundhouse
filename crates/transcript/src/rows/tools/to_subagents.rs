@@ -108,10 +108,6 @@ mod tests {
 
     use super::{Said, said};
 
-    #[spec_link::spec(
-        "chats/subagents.md",
-        "when-the-agent-messages-a-subagent-waits-for-one-or-stops-one-the-chat-names-that-subagent"
-    )]
     #[test]
     fn a_call_s_line_names_the_subagents_its_records_say_what_they_re_for() {
         let ids: Vec<SubagentId> = ["thread-1", "thread-2", "conv-7"].map(Into::into).to_vec();

@@ -20,7 +20,6 @@ pub(crate) const PILLS: &str = "pill-kinds";
 pub(crate) const CHIPS: &str = "chip-kinds";
 pub(crate) const BADGES: &str = "badge-kinds";
 pub(crate) const COUNTS: &str = "count-kinds";
-pub(crate) const SPEC: &str = "components.md";
 const NAME_WIDTH: f32 = 110.;
 const SAMPLE_WIDTH: f32 = 360.;
 /// How far the chips' sheet's samples reach past [`SAMPLE_WIDTH`], for a pull request's chip in each state.

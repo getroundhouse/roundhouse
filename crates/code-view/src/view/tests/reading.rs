@@ -1,5 +1,4 @@
 use gpui_kit::{AppContext as _, ClipboardItem, TestAppContext, VisualTestContext};
-use spec_link::spec;
 
 use crate::testing::{
     caret_line, editor, in_colour, in_view, numbered, showing, showing_lines, showing_nothing, top_line,
@@ -9,7 +8,6 @@ use crate::{CodeView, Colours, Lines, TO_THE_FIRST_LINE, TO_THE_LAST_LINE};
 const TABBED: &str = "fn main() {\n\tlet x = 1;\n}\n";
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "the-lines-select-as-an-editor-s-do-and-c-copies-what-s-selected-tabs-and-all")]
 fn cmd_a_and_cmd_c_copy_every_line_with_its_tabs(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, TABBED);
 
@@ -20,10 +18,6 @@ fn cmd_a_and_cmd_c_copy_every_line_with_its_tabs(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec(
-    "files/lines.md",
-    "lines-that-can-t-be-typed-in-show-no-caret-and-typing-pasting-and-cutting-change-nothing-in-them"
-)]
 fn typing_pasting_and_cutting_change_nothing(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, TABBED);
     cx.write_to_clipboard(ClipboardItem::new_string("pasted".into()));
@@ -36,10 +30,6 @@ fn typing_pasting_and_cutting_change_nothing(cx: &mut TestAppContext) {
 
 /// The window is active and the lines have the keyboard, as a caret is drawn only then.
 #[gpui_kit::test]
-#[spec(
-    "files/lines.md",
-    "lines-that-can-t-be-typed-in-show-no-caret-and-typing-pasting-and-cutting-change-nothing-in-them"
-)]
 fn lines_that_can_t_be_edited_draw_no_caret_and_still_select_from_it(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, TABBED);
     cx.update(|window, _| window.activate_window());
@@ -55,7 +45,6 @@ fn lines_that_can_t_be_edited_draw_no_caret_and_still_select_from_it(cx: &mut Te
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "the-keys-move-a-caret-through-the-lines-as-an-editor-s-do-and-the-view-follows-it")]
 fn the_keys_move_the_caret_and_the_view_follows_it(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &numbered(200));
 
@@ -78,7 +67,6 @@ fn the_keys_move_the_caret_and_the_view_follows_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "what-s-selected-stays-selected-when-the-file-is-read-again")]
 fn what_s_selected_and_the_line_at_the_top_stay_as_the_file_is_read_again(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &numbered(200));
     let editor = editor(&view, cx);
@@ -106,7 +94,6 @@ fn what_s_selected_and_the_line_at_the_top_stay_as_the_file_is_read_again(cx: &m
 
 /// The colours stay with the text they're on as it changes, until the changed text's are worked out.
 #[gpui_kit::test]
-#[spec("files/lines.md", "its-lines-are-numbered-and-highlighted-for-its-language", unconfirmed)]
 fn a_file_s_colours_move_with_its_text_as_it_s_changed(cx: &mut TestAppContext) {
     let text = "fn main() {}\n";
     let (view, cx) = showing_lines(cx, Lines::new(text, Colours::Language("rust".into())));
@@ -121,7 +108,6 @@ fn a_file_s_colours_move_with_its_text_as_it_s_changed(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "the-lines-select-as-an-editor-s-do-and-c-copies-what-s-selected-tabs-and-all")]
 fn a_file_with_windows_line_endings_keeps_them_in_what_s_copied(cx: &mut TestAppContext) {
     let crlf = "fn main() {}\r\nlet x = 1;\r\n";
     let (view, cx) = showing(cx, crlf);
@@ -137,7 +123,6 @@ fn a_file_with_windows_line_endings_keeps_them_in_what_s_copied(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "its-lines-are-numbered-and-highlighted-for-its-language", unconfirmed)]
 fn a_small_file_is_in_colour_from_its_first_frame(cx: &mut TestAppContext) {
     let small = "fn main() {}\n";
     let (view, cx) = showing_nothing(cx);
@@ -151,7 +136,6 @@ fn a_small_file_is_in_colour_from_its_first_frame(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "its-lines-are-numbered-and-highlighted-for-its-language", unconfirmed)]
 fn a_big_file_shows_plain_at_once_and_in_colour_once_it_s_coloured(cx: &mut TestAppContext) {
     let big = "fn main() {}\n".repeat(10_000);
     let (view, cx) = showing_nothing(cx);
@@ -167,7 +151,6 @@ fn a_big_file_shows_plain_at_once_and_in_colour_once_it_s_coloured(cx: &mut Test
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "its-lines-are-numbered-and-highlighted-for-its-language", unconfirmed)]
 fn a_file_over_a_megabyte_stays_plain(cx: &mut TestAppContext) {
     let huge = "fn main() {}\n".repeat(crate::COLOURED_UP_TO / 12);
     let (view, cx) = showing_lines(cx, Lines::new(huge.clone(), Colours::Language("rust".into())));

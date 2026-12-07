@@ -11,8 +11,6 @@ use client_core::fake_hub::World;
 pub(crate) struct Screen {
     /// The screen's name, which is also its image's file name.
     pub(crate) name: &'static str,
-    /// The page of `docs/spec/` that shows it, beside the rules it goes with.
-    pub(crate) spec: &'static str,
     /// `None` is no hub at all.
     pub(crate) world: Option<fn() -> World>,
     pub(crate) frame: Frame,

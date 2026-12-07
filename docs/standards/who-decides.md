@@ -10,17 +10,18 @@ When work needs a choice nobody has made, an agent makes the smallest reasonable
 
 | The choice is | It goes in | Until the owner confirms it |
 |---|---|---|
-| A rule of what a person experiences | The spec, with no mark | The PR doesn't merge |
-| A detail of how a rule is carried out | The test that holds it, linked to the rule with `unconfirmed`, as `docs/standards/testing.md` says | The mark stays, and the spec's page lists it under its rule |
+| A user-facing concept, workflow or lookup | The guide (`docs/guide/`), with no mark | The PR waits for the owner's approval |
+| Detailed product behaviour or an edge case | The test that holds it, named in plain words | Listed under **Needs the owner** in the PR |
 | A choice that recurs across features, or a rule for how code is written | The principles or the standards, marked *Unconfirmed* | The mark stays |
+| A consequential decision among real alternatives | A decision record (`docs/decisions/`) | The PR waits for the owner's approval |
 | A fact about a system this project doesn't own | A reference doc | Nothing, since agents decide these |
-| Anything else | The code, with a comment where the reason isn't plain from it | Nothing, since agents decide these |
+| Anything else | The code, with a comment and commit message where the reason isn't plain | Nothing, since agents decide these |
 
-A PR with a choice to confirm lists it and has the `needs/owner` label, as `docs/standards/pull-requests.md` says, and the owner confirms it there. So a mark is only for a choice merged without that. Confirming a choice, and changing or removing a confirmed one, are the owner's.
+A PR with an owner-doc change or a product choice to confirm lists it under **Needs the owner** and gets the `needs/owner` label, as `docs/standards/pull-requests.md` says. Confirming a choice, and changing or removing a confirmed one, are the owner's.
 
 Agents push and merge as the owner's GitHub account, so GitHub can't tell them apart. This holds by convention, and nothing enforces it.
 
-Two marks show where an owner doc and the product stand apart. *Not built* ends a rule that's decided and not in the product yet. *Unconfirmed* ends one an agent chose that the owner hasn't confirmed, and `unconfirmed` in a test's link to a rule marks the choice that test holds.
+Two marks show where an owner doc and the product stand apart. *Not built* ends a rule that's decided and not in the product yet. *Unconfirmed* ends one an agent chose in the principles or standards that the owner hasn't confirmed.
 
 What the owner has decided isn't fixed. An agent that sees a better way, in the product, the architecture or a standard, says so rather than quietly working around it or going along with it. A small change goes in a PR that changes the doc, with the reasoning, and waits for the owner. A larger one is an issue labelled `kind/question` and `needs/owner`, saying what's decided, what would be better, the evidence, what switching costs, and a recommendation. Until the owner agrees, the work follows what's decided. Every rule gives its reason, so it can be challenged, and a proposal the owner turned down comes back only with something new.
 
@@ -30,7 +31,7 @@ Four searches cover everything waiting on the owner:
 |---|---|---|
 | Decisions | Questions only the owner can answer | [Issues with `needs/owner` and `kind/question`](https://github.com/getroundhouse/roundhouse/issues?q=is%3Aissue+is%3Aopen+label%3Aneeds%2Fowner+label%3Akind%2Fquestion) |
 | Tasks | What only the owner can do, such as trying something by hand | [Issues with `needs/owner` that aren't questions](https://github.com/getroundhouse/roundhouse/issues?q=is%3Aissue+is%3Aopen+label%3Aneeds%2Fowner+-label%3Akind%2Fquestion) |
-| Unconfirmed | Agents' choices in owner docs and in tests, waiting to be confirmed | [*Unconfirmed* in `docs/`](https://github.com/search?q=repo%3Agetroundhouse%2Froundhouse+path%3Adocs+Unconfirmed&type=code), which also finds this doc and the spec's README, which define the mark. `cargo run -p spec-page` lists each rule's tests, marking those unconfirmed |
+| Unconfirmed | Agents' choices in principles and standards waiting to be confirmed | [*Unconfirmed* in `docs/`](https://github.com/search?q=repo%3Agetroundhouse%2Froundhouse+path%3Adocs+Unconfirmed&type=code), which also finds this doc, which defines the mark |
 | Approvals | PRs that change an owner doc or a standard | [PRs with `needs/owner`](https://github.com/getroundhouse/roundhouse/pulls?q=is%3Apr+is%3Aopen+label%3Aneeds%2Fowner) |
 
-From a terminal, `gh issue list -l needs/owner` shows the first two, `git grep Unconfirmed docs` and `cargo run -p spec-page` the third, and `gh pr list -l needs/owner` the last.
+From a terminal, `gh issue list -l needs/owner` shows the first two, `git grep Unconfirmed docs` the third, and `gh pr list -l needs/owner` the last.

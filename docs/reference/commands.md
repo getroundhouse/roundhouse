@@ -4,7 +4,7 @@ Every command for building, testing, running and packaging Roundhouse from a che
 
 Building needs Zig 0.17 on the PATH, which builds Ghostty's terminal core: `brew install zig` on a Mac. Building for x86, on an Intel or AMD machine or with `cargo xwin` below, needs nasm on the PATH too, which assembles libvpx's fast paths for the `video` crate, and the build fails without it: `brew install nasm` on a Mac, `apt install nasm` on Ubuntu, and on Windows the `win64` zip from nasm's releases at nasm.us, as `.github/actions/nasm` installs it.
 
-The galleries need Git LFS, which holds the spec's screens, as `docs/decisions/screens-in-lfs.md` says, and the worker's tests run it on images they commit to it: `brew install git-lfs`, then `git lfs install`, before cloning, or `git lfs pull` after. Without it the checkout has LFS's pointers in the images' place, and the gallery says so. A screen accepted on a machine without it is committed as the image itself, which `cargo test -p policy` refuses.
+The galleries need Git LFS, which holds the gallery's screens, as `docs/decisions/screens-in-lfs.md` says, and the worker's tests run it on images they commit to it: `brew install git-lfs`, then `git lfs install`, before cloning, or `git lfs pull` after. Without it the checkout has LFS's pointers in the images' place, and the gallery says so. A screen accepted on a machine without it is committed as the image itself, which `cargo test -p policy` refuses.
 
 ```sh
 cargo test                        # The backend, with a fake agent. Needs no GPUI, so it runs on Linux too
@@ -20,7 +20,6 @@ cargo run -p guide -- OUT         # Builds docs/guide as the site's /docs/ pages
 cargo run -p design               # Writes design/Index.bl, every canvas of the design with its status, from the badge at each one's top. Run it after adding a canvas or changing a badge, and after a merge, since a test refuses an index that's behind
 cargo run -p boards -- render components/chip-kinds OUT.png   # Draws a board, a Rust file in design/boards, named by its folder and file, into a PNG as the app draws it, at two pixels to a point. On a Mac. Written over a picture, it says which elements changed
 cargo run -p boards -- check components/chip-kinds   # Says what's wrong with a board without drawing it, each as file:line:column, on any machine. `outline`, `look`, `overview` and `compare` read a board a part at a time, as docs/reference/boards.md says
-cargo run -p spec-page            # The spec as a page in .context/spec/, each area's screens beside its rules, and which are confirmed, and the design system's page, its foundations to look one up and then its components. Open the paths it prints
 tools/install.sh                  # Installs this commit as the app to use every day, outside target/. Run it by hand
 git rev-list --reverse main | sed -n 50p   # The commit a published version was built from, here 0.1.50's, which is the 50th on main
 tools/package/package.sh          # Packages this commit as Roundhouse.app, unsigned, in target/package. Needs the .NET SDK
@@ -52,4 +51,4 @@ docker run --rm -v "$PWD":/src:ro -e CARGO_TARGET_DIR=/tmp/t -w /src rust:1.100.
 
 Roundhouse can be developed from inside Roundhouse, so nothing run from a checkout can reach the installed app's hub. `cargo run` and `cargo test` use this checkout's own hub, in `.context/dev`, through `.cargo/config.toml`. A debug binary run directly uses `roundhouse-dev`, and only a release build uses the real data, which is what `tools/install.sh` installs. Set `ROUNDHOUSE_HOME` and `ROUNDHOUSE_WORKSPACES` to choose another.
 
-This checkout's tools write to five folders of `.context/`: `dev`, for its own hub's data and worktrees, `gallery`, for the screens and icons as the gallery last drew them, `clips`, for the clips as they were last recorded, `spec`, for the spec's page, and `site`, for the site as `tools/guide/README.md` builds it. Leave them to those tools: put nothing in them, and don't move or delete what's in them.
+This checkout's tools write to four folders of `.context/`: `dev`, for its own hub's data and worktrees, `gallery`, for the screens and icons as the gallery last drew them, `clips`, for the clips as they were last recorded, and `site`, for the site as `tools/guide/README.md` builds it. Leave them to those tools: put nothing in them, and don't move or delete what's in them.

@@ -35,7 +35,6 @@ fn subagent(description: Option<&str>, prompt: &str) -> Call {
     })
 }
 
-#[spec_link::spec("chats/tool-calls.md", "every-tool-call-is-one-line-in-the-chat-and-every-line-has-the-same-parts")]
 #[test]
 fn a_call_s_summary_is_the_input_that_matters_most_for_its_kind() {
     let command =
@@ -53,7 +52,6 @@ fn a_call_s_summary_is_the_input_that_matters_most_for_its_kind() {
     assert_eq!(summary(&Call::Advisor), None, "it takes no input");
 }
 
-#[spec_link::spec("chats/subagents.md", "when-the-agent-starts-a-subagent-the-chat-shows-one-line-for-it")]
 #[test]
 fn a_subagent_s_summary_is_what_it_s_for_or_else_what_it_was_asked() {
     assert_eq!(summary(&subagent(Some("Find the tests"), "Look for\nthe tests")).as_deref(), Some("Find the tests"));
@@ -61,7 +59,6 @@ fn a_subagent_s_summary_is_what_it_s_for_or_else_what_it_was_asked() {
     assert_eq!(summary(&subagent(None, "")), None);
 }
 
-#[spec_link::spec("chats/tool-calls/other-tools.md", "on-its-line")]
 #[test]
 fn any_other_tool_s_summary_is_its_usual_input_or_else_its_first() {
     let other = |tool: &str, input: Value| Call::Other { tool: tool.into(), input };
@@ -74,7 +71,6 @@ fn any_other_tool_s_summary_is_its_usual_input_or_else_its_first() {
     assert_eq!(summary(&other("Ping", json!({}))), None);
 }
 
-#[spec_link::spec("chats/tool-calls/searches.md", "on-its-line")]
 #[test]
 fn a_count_says_one_or_many() {
     assert_eq!(count(1, "line", "lines"), "1 line");
@@ -83,7 +79,6 @@ fn a_count_says_one_or_many() {
     assert_eq!(count(1_204, "line", "lines"), "1,204 lines", "whole");
 }
 
-#[spec_link::spec("chats/tool-calls.md", "calls-look-the-same-whichever-agent-made-them")]
 #[test]
 fn a_call_is_read_by_what_its_adapter_typed() {
     let looks = Call::FindFiles(FindFiles { pattern: "*.rs".into(), path: None });
@@ -96,7 +91,6 @@ fn a_call_is_read_by_what_its_adapter_typed() {
     assert!(matches!(ToolCall::read(Recorded::Typed(&named_like_a_command)), ToolCall::Other(_)), "not by its name");
 }
 
-#[spec_link::spec("chats/tool-calls.md", "every-tool-call-is-one-line-in-the-chat-and-every-line-has-the-same-parts")]
 #[test]
 fn what_a_call_does_is_its_kind() {
     assert!(Recorded::Typed(&subagent(None, "Look")).hands_off());
@@ -137,7 +131,6 @@ fn only(call: &Call) -> Option<Only<'_>> {
     command.only
 }
 
-#[spec_link::spec("chats/tool-calls.md", "a-call-shows-what-the-agent-did-even-when-it-used-a-command-to-do-it")]
 #[test]
 fn a_typed_command_that_only_reads_one_file_says_which() {
     let read = |path: &str| CommandPart::Read { path: path.into() };
@@ -150,7 +143,6 @@ fn a_typed_command_that_only_reads_one_file_says_which() {
     assert_eq!(only(&command_doing("cat a.rs", Vec::new())), None, "its agent didn't say");
 }
 
-#[spec_link::spec("chats/tool-calls.md", "a-call-shows-what-the-agent-did-even-when-it-used-a-command-to-do-it")]
 #[test]
 fn a_typed_command_that_only_searches_says_how() {
     let search = |pattern: Option<&str>, path: Option<&str>| CommandPart::Search {
@@ -169,7 +161,6 @@ fn a_typed_command_that_only_searches_says_how() {
     assert_eq!(only(&command_doing("rg a; cat a.rs", vec![search(Some("a"), None), read])), None, "and a read");
 }
 
-#[spec_link::spec("chats/tool-calls.md", "calls-look-the-same-whichever-agent-made-them")]
 #[test]
 fn a_typed_search_or_call_of_the_web_is_read_as_its_kind_and_named_in_words() {
     let searched = Call::Search(TypedSearch {
@@ -198,7 +189,6 @@ fn a_typed_search_or_call_of_the_web_is_read_as_its_kind_and_named_in_words() {
     assert_eq!(said(&web), ("Search the web".into(), "signals".into()));
 }
 
-#[spec_link::spec("chats/tool-calls.md", "calls-look-the-same-whichever-agent-made-them")]
 #[test]
 fn a_typed_call_of_a_file_is_read_as_its_kind_and_named_in_words() {
     let looked_at = Call::ViewImage(ViewImage { path: "/tmp/shot.png".into() });
@@ -231,7 +221,6 @@ fn a_typed_call_of_a_file_is_read_as_its_kind_and_named_in_words() {
     assert_eq!(Recorded::Typed(&making).summary(), None, "nothing said yet");
 }
 
-#[spec_link::spec("chats/tool-calls/searches.md", "opened")]
 #[test]
 fn what_a_typed_search_found_reads_as_text() {
     let line = FoundLine { path: "src/a.rs".into(), line: 3, text: "fn a() {".into() };
@@ -248,7 +237,6 @@ fn what_a_typed_search_found_reads_as_text() {
     assert_eq!(typed::output(&words), "Nothing matched.", "no pages, then what was made of none");
 }
 
-#[spec_link::spec("chats/tool-calls/image-calls.md", "on-its-line")]
 #[test]
 fn an_image_reads_as_what_it_was_made_from() {
     let image = |prompt: Option<&str>| CallOutput::Image {

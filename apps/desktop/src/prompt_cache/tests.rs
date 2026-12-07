@@ -33,7 +33,6 @@ fn after(minutes: i64) -> i64 {
     SENT_MS + minutes * MINUTE_MS
 }
 
-#[spec_link::spec("home.md", "a-row-shows-where-its-workspace-stands-as-its-row-in-the-sidebar-does")]
 #[test]
 fn a_big_chat_says_its_cache_expires_soon_only_once_its_about_to() {
     let big = chat("a");
@@ -59,7 +58,6 @@ fn a_small_chat_or_one_whose_agent_works_says_nothing_of_its_cache() {
     assert_eq!(expiring_in_ms(&records, &closed, after(51)), None, "a closed chat");
 }
 
-#[spec_link::spec("home.md", "a-row-shows-where-its-workspace-stands-as-its-row-in-the-sidebar-does")]
 #[test]
 fn the_soonest_to_expire_of_a_workspaces_chats_is_the_one_its_row_says() {
     let (later, sooner) = (chat("b"), chat("a"));

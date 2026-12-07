@@ -6,7 +6,6 @@ use super::fixtures::activity;
 use crate::codex::tests::script::{bodies, command, item, message, play, turn};
 
 /// Late output stays with the subagent, and only its first end answers its call.
-#[spec_link::spec("chats/subagents.md", "a-subagent-that-s-given-more-work-stays-the-same-subagent")]
 #[tokio::test]
 async fn a_followup_turn_starts_the_same_subagent_again_and_only_the_turn_it_takes_ends_it() {
     let output = play(vec![
@@ -116,10 +115,6 @@ async fn collaboration_waits_have_typed_calls_and_results() {
 }
 
 /// Including one the adapter didn't hear start.
-#[spec_link::spec(
-    "chats/subagents.md",
-    "when-the-agent-messages-a-subagent-waits-for-one-or-stops-one-the-chat-names-that-subagent"
-)]
 #[tokio::test]
 async fn a_collaboration_call_names_its_subagents_by_their_threads_but_not_the_root() {
     let collaboration = |id: &str, tool: &str, thread: &str| {

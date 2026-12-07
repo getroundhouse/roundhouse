@@ -217,7 +217,6 @@ fn last_line(text: &str) -> String {
 mod tests {
     use super::still_thinking;
 
-    #[spec_link::spec("chats/thinking.md", "a-thought-shows-as-one-line-in-the-chat-like-a-tool-call")]
     #[test]
     fn a_thought_still_being_written_says_it_s_thinking_and_closed_its_newest_line() {
         let so_far = "The junction comes before the sidings.\nThen each lever frame";

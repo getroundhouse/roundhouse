@@ -4,7 +4,6 @@ use desktop::file_diff::FileDiff;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::WorkspaceId;
-use spec_link::spec;
 
 use super::editing::{Editing, PATH, blocked_says, editing, numbered, says};
 use crate::all_files::{browsing_on_a_fake_hub_with, rendered, show_all_files, shown_text, viewer};
@@ -14,12 +13,6 @@ use crate::support::Ui;
 use client_core::fake_hub::WorktreeTexts;
 
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-file-shown-as-lines-opens-ready-to-type-in-with-a-caret")]
-#[spec("files/merging.md", "only-the-lines-typed-are-saved-as-a-change-to-the-file-as-it-was-last-read")]
-#[spec(
-    "files/editing.md",
-    "the-file-s-bar-says-not-saved-at-its-end-while-what-s-typed-isn-t-saved-and-saving-while-a-save-is-on-its-way"
-)]
 fn what_s_typed_shows_and_cmd_s_saves_only_the_lines_typed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(20));
     assert!(e.ui.cx.read_entity(&lines(&e.ui), |lines, _| lines.is_editable()), "so it draws a caret");
@@ -40,7 +33,6 @@ fn what_s_typed_shows_and_cmd_s_saves_only_the_lines_typed(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-#[spec("files/editing.md", "what-s-typed-is-saved-on-s-and-as-the-keyboard-leaves-the-lines")]
 fn nothing_is_sent_when_nothing_changed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
 
@@ -57,7 +49,6 @@ fn nothing_is_sent_when_nothing_changed(cx: &mut TestAppContext) {
 
 /// Each way the keyboard leaves the lines saves what's typed, and the lines show it once they're back.
 #[gpui_kit::test]
-#[spec("files/editing.md", "what-s-typed-is-saved-on-s-and-as-the-keyboard-leaves-the-lines")]
 fn the_keyboard_leaving_the_lines_saves(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(5));
     let showing = e.ui.view().selected().cloned().unwrap();
@@ -106,10 +97,6 @@ fn the_keyboard_leaving_the_lines_saves(cx: &mut TestAppContext) {
 
 /// The reply to the first save is held, so the second waits for it, and saves what was typed meanwhile.
 #[gpui_kit::test]
-#[spec(
-    "files/editing.md",
-    "the-file-s-bar-says-not-saved-at-its-end-while-what-s-typed-isn-t-saved-and-saving-while-a-save-is-on-its-way"
-)]
 fn what_s_typed_while_a_save_is_on_its_way_is_saved_after_it(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(5));
     e.held.hold();
@@ -133,7 +120,6 @@ fn what_s_typed_while_a_save_is_on_its_way_is_saved_after_it(cx: &mut TestAppCon
 /// Each save meets the file being written, so writes nothing, and the file is read again and saved again once for
 /// each, until one holds still, rather than reading or saving more often.
 #[gpui_kit::test]
-#[spec("files/merging.md", "only-the-lines-typed-are-saved-as-a-change-to-the-file-as-it-was-last-read")]
 fn a_save_that_meets_the_file_being_written_reads_and_saves_again_once_each_time(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     let reads = e.reads();
@@ -148,7 +134,6 @@ fn a_save_that_meets_the_file_being_written_reads_and_saves_again_once_each_time
 
 /// A file written without pause has the saves stop after five in a row, and the bar say why, with what's typed kept.
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-save-that-fails-leaves-what-s-typed-and-nothing-is-saved-until-the-person-chooses")]
 fn saves_that_keep_meeting_the_file_being_written_stop_and_say_why(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.texts.write_through_the_next_saves(PATH, usize::MAX);
@@ -168,7 +153,6 @@ type Refusal = fn(&WorktreeTexts);
 /// Each refusal leaves what's typed, and the bar over the lines says why, rather than the window's top. ⌘S tries
 /// again.
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-save-that-fails-leaves-what-s-typed-and-nothing-is-saved-until-the-person-chooses")]
 fn a_save_that_fails_leaves_what_s_typed_and_says_why(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     let typed = numbered(3).replace("line 2\n", "line 2x\n");
@@ -197,7 +181,6 @@ fn a_save_that_fails_leaves_what_s_typed_and_says_why(cx: &mut TestAppContext) {
 /// The agent changed the next line, so the hub refuses the save, and the connection goes as the file is read again to
 /// merge the two. The save goes on without the read, and fails for the connection.
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-save-that-fails-leaves-what-s-typed-and-nothing-is-saved-until-the-person-chooses")]
 fn a_save_whose_read_is_cut_off_fails_and_says_why(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(2, "x");
@@ -215,7 +198,6 @@ fn a_save_whose_read_is_cut_off_fails_and_says_why(cx: &mut TestAppContext) {
 /// The agent changed the next line, so the hub refuses the save, and the worker doesn't answer the read made to merge
 /// the two. The bar says it was the read that failed, so a save isn't taken to have been refused for the file.
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-save-that-fails-leaves-what-s-typed-and-nothing-is-saved-until-the-person-chooses")]
 fn a_save_whose_read_fails_says_the_read_failed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(2, "x");
@@ -232,10 +214,6 @@ fn a_save_whose_read_fails_says_the_read_failed(cx: &mut TestAppContext) {
 
 /// The file's lines end in CRLF, and Enter starts one after the first.
 #[gpui_kit::test]
-#[spec(
-    "files/editing.md",
-    "the-file-keeps-its-line-endings-where-nothing-was-typed-and-a-line-break-typed-or-pasted-is-written-as-its-first-line-ends"
-)]
 fn a_line_break_typed_in_a_crlf_file_is_saved_as_crlf(cx: &mut TestAppContext) {
     let file = "one\r\ntwo\r\nthree";
     let mut e = editing(cx, file);
@@ -252,10 +230,6 @@ fn a_line_break_typed_in_a_crlf_file_is_saved_as_crlf(cx: &mut TestAppContext) {
 /// The text box's Outdent and Indent, on ⌘[ and ⌘], are left to Back and Forward in the lines, as the View menu shows
 /// them. Going back leaves the lines, so what's typed is saved.
 #[gpui_kit::test]
-#[spec(
-    "files/editing.md",
-    "the-file-keeps-its-line-endings-where-nothing-was-typed-and-a-line-break-typed-or-pasted-is-written-as-its-first-line-ends"
-)]
 fn cmd_brackets_in_the_lines_go_back_and_forward(cx: &mut TestAppContext) {
     let file = "    one\n    two\n";
     let mut e = editing(cx, file);
@@ -282,11 +256,6 @@ fn cmd_brackets_in_the_lines_go_back_and_forward(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec(
-    "menus.md",
-    "the-file-menu-has-new-workspace-new-chat-new-terminal-add-project-close-chat-save-mark-as-unread-and-archive-workspace"
-)]
-#[spec("files/editing.md", "what-s-typed-is-saved-on-s-and-as-the-keyboard-leaves-the-lines")]
 fn save_in_the_file_menu_saves_what_s_typed_and_is_greyed_out_where_nothing_can_be_typed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.type_at_the_end_of(1, "!");
@@ -306,7 +275,6 @@ fn save_in_the_file_menu_saves_what_s_typed_and_is_greyed_out_where_nothing_can_
 }
 
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-file-shown-as-lines-opens-ready-to-type-in-with-a-caret")]
 fn a_diff_and_a_markdown_file_rendered_can_t_be_typed_in(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     e.ui.click("all-file-notes.md");
@@ -329,7 +297,6 @@ fn a_diff_and_a_markdown_file_rendered_can_t_be_typed_in(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-file-shown-as-lines-opens-ready-to-type-in-with-a-caret")]
 fn an_empty_file_is_typed_in_and_saved(cx: &mut TestAppContext) {
     let mut e = editing(cx, "");
 
@@ -341,7 +308,6 @@ fn an_empty_file_is_typed_in_and_saved(cx: &mut TestAppContext) {
 
 /// Its source is typed in, and its rendering shows what was saved.
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-file-shown-as-lines-opens-ready-to-type-in-with-a-caret")]
 fn a_markdown_file_s_source_is_typed_in_and_rendered_as_saved(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     let notes = "# Notes\n";
@@ -361,7 +327,6 @@ fn a_markdown_file_s_source_is_typed_in_and_rendered_as_saved(cx: &mut TestAppCo
 
 /// Its source is typed in, and its picture is drawn from what was saved.
 #[gpui_kit::test]
-#[spec("files/editing.md", "a-file-shown-as-lines-opens-ready-to-type-in-with-a-caret")]
 fn an_svg_s_source_is_typed_in_and_drawn_as_saved(cx: &mut TestAppContext) {
     let drawing = |width: u32| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="30"/>"#);
     let texts = WorktreeTexts::default();

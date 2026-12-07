@@ -112,7 +112,6 @@ mod tests {
         assert_eq!(results.summary().as_deref(), summary);
     }
 
-    #[spec_link::spec("chats/tool-calls/web-calls.md", "opened")]
     #[test]
     fn a_typed_web_search_says_its_pages_apart_from_what_it_made_of_them() {
         let page =
@@ -125,7 +124,6 @@ mod tests {
         found(&nothing, &Results::Pages { links: Vec::new(), findings: "" }, Some("Nothing found"));
     }
 
-    #[spec_link::spec("chats/tool-calls.md", "a-call-never-shows-what-roundhouse-doesn-t-know")]
     #[test]
     fn a_web_search_said_in_words_says_no_count() {
         let words = CallOutput::Words { text: "Signals show stop, caution or clear.\n".into() };
@@ -133,7 +131,6 @@ mod tests {
         found(&words, &Results::Words("Signals show stop, caution or clear."), None);
     }
 
-    #[spec_link::spec("chats/tool-calls.md", "an-opened-call-always-says-something")]
     #[test]
     fn a_web_search_without_result_details_says_results_not_available() {
         let empty = CallOutput::Words { text: "  \n".into() };
@@ -144,7 +141,6 @@ mod tests {
         found(&encrypted, &Results::Unavailable, Some("Results not available"));
     }
 
-    #[spec_link::spec("chats/tool-calls/web-calls.md", "on-its-line")]
     #[test]
     fn a_page_is_known_by_its_site() {
         assert_eq!(site("https://www.example.org/docs/a?b=1"), "example.org");

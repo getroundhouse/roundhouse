@@ -18,7 +18,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "field-states";
-pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::FieldKind";
 const NAME_WIDTH: f32 = 90.;
 const STATE_WIDTH: f32 = 200.;

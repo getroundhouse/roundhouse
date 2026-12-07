@@ -21,28 +21,24 @@ use client_core::fake_hub::{NOW_MS, World};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "request-failed-picking-up",
-        spec: "chats.md",
         frame: CHAT,
         world: Some(|| failing(refused_picking_up())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "request-failed-in-a-row",
-        spec: "chats.md",
         frame: CHAT,
         world: Some(|| failing(refused_partway_then_twice())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "request-failed-six-times",
-        spec: "chats.md",
         frame: CHAT,
         world: Some(|| failing(refused_six_times())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "request-failed-six-times-open",
-        spec: "chats.md",
         frame: CHAT,
         world: Some(|| failing(refused_six_times())),
         steps: &[Step::Select(FOCUS), Step::Open("2 earlier")],

@@ -23,7 +23,6 @@ fn other() -> Vec<CommandPart> {
     vec![CommandPart::Other]
 }
 
-#[spec_link::spec("chats/tool-calls.md", "a-call-shows-what-the-agent-did-even-when-it-used-a-command-to-do-it")]
 #[test]
 fn one_program_that_only_reads_lists_or_searches_says_what() {
     for script in
@@ -57,7 +56,6 @@ fn one_program_that_only_reads_lists_or_searches_says_what() {
     assert_eq!(parts("git ls-files"), listed(None));
 }
 
-#[spec_link::spec("chats/tool-calls.md", "a-call-shows-what-the-agent-did-even-when-it-used-a-command-to-do-it")]
 #[test]
 fn a_command_of_more_than_one_program_does_more() {
     for script in [
@@ -86,7 +84,6 @@ fn a_command_of_more_than_one_program_does_more() {
     assert_eq!(of("fish -c 'cat a.rs'"), other(), "a shell whose scripts this doesn't read");
 }
 
-#[spec_link::spec("chats/tool-calls.md", "a-call-shows-what-the-agent-did-even-when-it-used-a-command-to-do-it")]
 #[test]
 fn a_program_that_can_do_more_does_more() {
     for script in [

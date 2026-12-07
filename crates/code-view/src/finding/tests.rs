@@ -1,6 +1,5 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext};
-use spec_link::spec;
 
 use crate::CodeView;
 use crate::testing::{editor, in_view, numbered, showing, top_line};
@@ -24,7 +23,6 @@ fn bar_selected(view: &Entity<CodeView>, cx: &VisualTestContext) -> String {
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "f-opens-the-chat-s-find-bar-at-the-top-right-of-the-lines-over-them")]
 fn find_opens_the_bar_and_again_selects_what_s_in_it(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &three_values());
 
@@ -38,7 +36,6 @@ fn find_opens_the_bar_and_again_selects_what_s_in_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "what-s-typed-is-looked-for-as-it-s-typed-as-plain-text-ignoring-case")]
 fn what_s_typed_is_found_at_once_in_any_case_and_every_match_counted(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &three_values());
     find(&view, cx);
@@ -50,7 +47,6 @@ fn what_s_typed_is_found_at_once_in_any_case_and_every_match_counted(cx: &mut Te
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "what-s-typed-is-looked-for-as-it-s-typed-as-plain-text-ignoring-case")]
 fn the_first_match_shown_is_the_first_at_or_below_the_top_of_the_view(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &three_values());
     let editor = editor(&view, cx);
@@ -67,10 +63,6 @@ fn the_first_match_shown_is_the_first_at_or_below_the_top_of_the_view(cx: &mut T
 }
 
 #[gpui_kit::test]
-#[spec(
-    "files/lines.md",
-    "enter-or-g-goes-to-the-next-match-and-enter-or-g-to-the-one-before-round-from-the-last-to-the-first"
-)]
 fn enter_steps_through_the_matches_round_and_shift_enter_back(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &three_values());
     find(&view, cx);
@@ -91,7 +83,6 @@ fn enter_steps_through_the_matches_round_and_shift_enter_back(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "escape-or-the-bar-s-close-button-closes-it")]
 fn escape_closes_the_bar_and_gives_the_keyboard_back_to_the_lines(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &three_values());
     find(&view, cx);
@@ -107,7 +98,6 @@ fn escape_closes_the_bar_and_gives_the_keyboard_back_to_the_lines(cx: &mut TestA
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "escape-or-the-bar-s-close-button-closes-it")]
 fn the_close_button_closes_the_bar(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &three_values());
     find(&view, cx);
@@ -118,7 +108,6 @@ fn the_close_button_closes_the_bar(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "escape-or-the-bar-s-close-button-closes-it")]
 fn escape_with_the_keyboard_in_the_lines_closes_the_bar_too(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &three_values());
     find(&view, cx);
@@ -132,7 +121,6 @@ fn escape_with_the_keyboard_in_the_lines_closes_the_bar_too(cx: &mut TestAppCont
 
 /// What was looked for before goes with the bar, as the chat's does, so it's neither counted nor stepped through.
 #[gpui_kit::test]
-#[spec("files/lines.md", "f-opens-the-chat-s-find-bar-at-the-top-right-of-the-lines-over-them")]
 fn the_bar_opens_again_empty_after_it_s_closed(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &three_values());
     find(&view, cx);
@@ -148,7 +136,6 @@ fn the_bar_opens_again_empty_after_it_s_closed(cx: &mut TestAppContext) {
 
 /// The bar covers the top of the lines, so they get room above the first, and a match there shows below it.
 #[gpui_kit::test]
-#[spec("files/lines.md", "what-s-typed-is-looked-for-as-it-s-typed-as-plain-text-ignoring-case")]
 fn a_match_on_the_first_line_shows_below_the_bar(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &three_values());
     find(&view, cx);
@@ -161,7 +148,6 @@ fn a_match_on_the_first_line_shows_below_the_bar(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-#[spec("files/lines.md", "f-opens-the-chat-s-find-bar-at-the-top-right-of-the-lines-over-them")]
 fn the_lines_stay_where_they_are_as_the_bar_opens_and_closes(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &three_values());
     let editor = editor(&view, cx);

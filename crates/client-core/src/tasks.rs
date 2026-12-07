@@ -65,7 +65,6 @@ mod tests {
     }
 
     /// A task from an older worker, or in a log it wrote, says only its description.
-    #[spec_link::spec("chats/tool-calls/other-tools.md", "only-these-calls")]
     #[test]
     fn a_task_of_a_servers_tool_says_the_persons_name_for_the_server_and_any_other_what_its_agent_said() {
         let northwind =

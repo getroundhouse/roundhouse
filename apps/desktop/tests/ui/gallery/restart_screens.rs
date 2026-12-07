@@ -16,28 +16,24 @@ const ASKED: Step = Step::WaitFor("restart-agent-act");
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "chat-menu-restart",
-        spec: "chats.md",
         world: Some(agent_running),
         frame: TABS_MENU,
         steps: &[Step::Select(FOCUS), Step::RightClick(TAB), Step::PointItem("Restart agent")],
     },
     Screen {
         name: "restart-question-working",
-        spec: "chats.md",
         world: Some(agent_working),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::RightClick(TAB), RESTART, ASKED],
     },
     Screen {
         name: "restart-question-background",
-        spec: "chats.md",
         world: Some(agent_in_the_background),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::RightClick(TAB), RESTART, ASKED],
     },
     Screen {
         name: "reload-question-working",
-        spec: "chats.md",
         world: Some(chat_servers_turn_ends),
         frame: Frame::Dialog,
         steps: &[

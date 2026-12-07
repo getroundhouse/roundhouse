@@ -38,8 +38,6 @@ impl Device {
 pub(super) struct Screen {
     /// The screen's name, which is also its image's file name in `docs/spec/screens/phone/`.
     pub(super) name: &'static str,
-    /// The spec's file in `docs/spec/` that shows it.
-    pub(super) spec: &'static str,
     pub(super) hub: Hub,
     pub(super) steps: &'static [Step],
 }
@@ -81,32 +79,27 @@ pub(super) enum Model {
     CantRun,
 }
 
-pub(super) const SPEC: &str = "mobile.md";
-
 pub(super) const SCREENS: &[Screen] = &[
-    Screen { name: "pairing", spec: SPEC, hub: Hub::Unpaired, steps: &[] },
+    Screen { name: "pairing", hub: Hub::Unpaired, steps: &[] },
     Screen {
         name: "pairing-failed",
-        spec: SPEC,
         hub: Hub::Unpaired,
         steps: &[Step::Tap("pairing-link"), Step::Type("roundhouse://pair"), Step::Tap("pair")],
     },
-    Screen { name: "workspaces", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[] },
-    Screen { name: "workspaces-none", spec: SPEC, hub: Hub::Holds(worlds::empty), steps: &[] },
+    Screen { name: "workspaces", hub: Hub::Holds(worlds::hub), steps: &[] },
+    Screen { name: "workspaces-none", hub: Hub::Holds(worlds::empty), steps: &[] },
     Screen {
         name: "hub-switcher",
-        spec: "mobile.md, unconfirmed",
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::Tap("hubs"), Step::WaitFor("popup-menu")],
     },
-    Screen { name: "connecting", spec: SPEC, hub: Hub::NeverAnswers, steps: &[] },
-    Screen { name: "unreachable", spec: SPEC, hub: Hub::Unreachable, steps: &[] },
-    Screen { name: "hub-older", spec: SPEC, hub: Hub::Older, steps: &[Step::Tap("hub")] },
-    Screen { name: "hub-lost", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[Step::LoseTheHub] },
-    Screen { name: "chat", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen { name: "connecting", hub: Hub::NeverAnswers, steps: &[] },
+    Screen { name: "unreachable", hub: Hub::Unreachable, steps: &[] },
+    Screen { name: "hub-older", hub: Hub::Older, steps: &[Step::Tap("hub")] },
+    Screen { name: "hub-lost", hub: Hub::Holds(worlds::hub), steps: &[Step::LoseTheHub] },
+    Screen { name: "chat", hub: Hub::Holds(worlds::hub), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {
         name: "chat-typing",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[
             Step::OpenChat(worlds::FOCUS_ROW),
@@ -114,15 +107,9 @@ pub(super) const SCREENS: &[Screen] = &[
             Step::Type("And show it in Home too, in the same colours."),
         ],
     },
-    Screen {
-        name: "chat-working",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::working),
-        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
-    },
+    Screen { name: "chat-working", hub: Hub::Holds(worlds::working), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {
         name: "chat-steering",
-        spec: SPEC,
         hub: Hub::Holds(worlds::working),
         steps: &[
             Step::OpenChat(worlds::FOCUS_ROW),
@@ -132,62 +119,40 @@ pub(super) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "steps-collapsed",
-        spec: SPEC,
         hub: Hub::Holds(worlds::working_with_steps),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
     },
     Screen {
         name: "steps-expanded",
-        spec: SPEC,
         hub: Hub::Holds(worlds::working_with_steps),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("steps-toggle")],
     },
-    Screen {
-        name: "question",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::asking),
-        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
-    },
-    Screen {
-        name: "tool-use",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::asking_to_run),
-        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
-    },
-    Screen { name: "new-workspace", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[Step::Tap("new-workspace")] },
+    Screen { name: "question", hub: Hub::Holds(worlds::asking), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen { name: "tool-use", hub: Hub::Holds(worlds::asking_to_run), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen { name: "new-workspace", hub: Hub::Holds(worlds::hub), steps: &[Step::Tap("new-workspace")] },
     Screen {
         name: "turn-card",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::TapStarting("turn-end/")],
     },
-    Screen {
-        name: "workspace-menu",
-        spec: SPEC,
-        hub: Hub::Holds(worlds::hub),
-        steps: &[Step::PressLong(worlds::FOCUS_ROW)],
-    },
+    Screen { name: "workspace-menu", hub: Hub::Holds(worlds::hub), steps: &[Step::PressLong(worlds::FOCUS_ROW)] },
     Screen {
         name: "archive-asks",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::PressLong(worlds::FOCUS_ROW), Step::Choose("Archive"), Step::WaitFor("action-sheet")],
     },
     Screen {
         name: "renaming",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::PressLong(worlds::FOCUS_ROW), Step::Choose("Rename…"), Step::WaitFor("renaming")],
     },
     Screen {
         name: "subagent",
-        spec: SPEC,
         hub: Hub::Holds(worlds::subagents),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::OpenSubagent("open-subagent/toolu-1")],
     },
     Screen {
         name: "proposal",
-        spec: SPEC,
         hub: Hub::Holds(worlds::proposing),
         steps: &[
             Step::OpenChat(worlds::FOCUS_ROW),
@@ -197,32 +162,28 @@ pub(super) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "model-menu",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("model-picker"), Step::WaitFor("popup-menu")],
     },
     Screen {
         name: "plan-mode",
-        spec: SPEC,
         hub: Hub::Holds(worlds::planning),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::WaitFor("plan-texture")],
     },
     Screen {
         name: "chats-menu",
-        spec: SPEC,
         hub: Hub::Holds(worlds::several_chats),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("chats"), Step::WaitFor("popup-menu")],
     },
     Screen {
         name: "copy-menu",
-        spec: SPEC,
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::PressLongNumbered("codeblock")],
     },
-    Screen { name: "hub", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[Step::Tap("hub")] },
+    Screen { name: "hub", hub: Hub::Holds(worlds::hub), steps: &[Step::Tap("hub")] },
 ];
 
 pub(super) const ON_AN_IPAD: &[Screen] = &[
-    Screen { name: "ipad-workspaces", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[] },
-    Screen { name: "ipad-chat", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen { name: "ipad-workspaces", hub: Hub::Holds(worlds::hub), steps: &[] },
+    Screen { name: "ipad-chat", hub: Hub::Holds(worlds::hub), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
 ];

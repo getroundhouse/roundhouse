@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "strengths";
-pub(crate) const SPEC: &str = "look.md";
 const KIND: &str = "look::Strength";
 const SWATCH: f32 = 24.;
 /// Its samples wide enough for a swatch of each role and the room between them.

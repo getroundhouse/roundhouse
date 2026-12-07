@@ -38,7 +38,6 @@ mod tests {
     use super::super::{Recorded, ToolCall};
     use super::{file_name, lines};
 
-    #[spec_link::spec("chats/tool-calls/file-calls.md", "opened")]
     #[test]
     fn a_read_s_lines_are_numbered_from_where_it_started() {
         let read = CallOutput::Lines(Lines { first: 28, lines: vec!["a".into(), "b".into()], total: None });
@@ -48,7 +47,6 @@ mod tests {
         assert!(lines(&printed).is_empty(), "only a read's lines have numbers");
     }
 
-    #[spec_link::spec("chats/tool-calls/file-calls.md", "opened")]
     #[test]
     fn several_edits_to_one_file_are_kept_in_order() {
         let replace = |old: &str, new: &str| Replace { old: old.into(), new: new.into(), replaces: Replaces::One };
@@ -59,7 +57,6 @@ mod tests {
         assert_eq!(edit.edits, [("a", "b"), ("c", "d")]);
     }
 
-    #[spec_link::spec("chats/tool-calls/file-calls.md", "on-its-line")]
     #[test]
     fn a_file_is_named_by_its_last_part() {
         assert_eq!(file_name("/workspaces/aspen/src/signal.rs"), "signal.rs");

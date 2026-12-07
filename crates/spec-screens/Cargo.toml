@@ -1,6 +1,6 @@
 [package]
 name = "spec-screens"
-description = "The spec's screens, for the galleries that draw them: a picture of one, checking it against its approved image in docs/spec/screens, accepting it, and keeping it to look at."
+description = "Gallery screens for both apps: comparing a drawn picture against its approved image in docs/spec/screens, accepting it, and keeping it to look at."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -9,7 +9,6 @@ license.workspace = true
 [dependencies]
 headless.workspace = true
 image = { workspace = true, features = ["png"] }
-spec-index.workspace = true
 # socket, so the chats are built only where it is.
 [target.'cfg(unix)'.dependencies]
 client-core = { workspace = true, features = ["testing"] }

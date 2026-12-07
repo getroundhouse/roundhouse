@@ -13,7 +13,6 @@ use super::headless;
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "tooltips";
-pub(crate) const SPEC: &str = "components.md";
 const NAME_WIDTH: f32 = 140.;
 const ROW: f32 = 64.;
 const MARGIN: f32 = 16.;

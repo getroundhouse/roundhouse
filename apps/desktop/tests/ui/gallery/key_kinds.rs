@@ -15,7 +15,6 @@ use super::places::{self, Places};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "key-kinds";
-pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::KeyKind";
 /// The keys each kind is drawn with: one with something held, one on its own, and one with Shift held.
 const KEYS: [&str; 3] = ["secondary-f", "enter", "shift-tab"];

@@ -12,28 +12,24 @@ use client_core::fake_hub::events::{first_turn, replied, text, turn_ending_with,
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "copy-short-prompt",
-        spec: "chats.md",
         world: Some(prompts),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Point("bubble/event/1/0")],
     },
     Screen {
         name: "copy-long-prompt",
-        spec: "chats.md",
         world: Some(prompts),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Point("bubble/event/5/0")],
     },
     Screen {
         name: "copy-prompt-above-code",
-        spec: "chats.md",
         world: Some(code_reply),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Point("bubble/event/1/0")],
     },
     Screen {
         name: "copy-code-block",
-        spec: "components.md",
         world: Some(code_reply),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Point("code-block-actions")],

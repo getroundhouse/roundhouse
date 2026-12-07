@@ -4,7 +4,6 @@
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;
-use spec_link::spec;
 
 use super::editing::{Editing, PATH, editing, numbered, says};
 use crate::all_files::shown_text;
@@ -12,7 +11,6 @@ use crate::all_files::shown_text;
 /// The agent changed line 3, above the caret, and the line typed in stays where it was, with the caret after what
 /// was typed. It comes in as the agent writes it, with nothing saved.
 #[gpui_kit::test]
-#[spec("files/merging.md", "only-the-lines-typed-are-saved-as-a-change-to-the-file-as-it-was-last-read")]
 fn an_agent_s_change_to_other_lines_is_read_in_under_what_s_typed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(20));
     e.type_at_the_end_of(15, "A");
@@ -33,7 +31,6 @@ fn an_agent_s_change_to_other_lines_is_read_in_under_what_s_typed(cx: &mut TestA
 /// The agent changed the line after the one typed in since the file was read, so the hub refuses the save, which
 /// merges the two and goes again, with nothing to choose.
 #[gpui_kit::test]
-#[spec("files/merging.md", "only-the-lines-typed-are-saved-as-a-change-to-the-file-as-it-was-last-read")]
 fn an_agent_s_change_to_the_next_line_merges_with_what_s_typed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(10));
     e.type_at_the_end_of(5, " mine");
@@ -50,10 +47,6 @@ fn an_agent_s_change_to_the_next_line_merges_with_what_s_typed(cx: &mut TestAppC
 
 /// What was typed before the agent's change undoes, and the agent's change stays.
 #[gpui_kit::test]
-#[spec(
-    "files/merging.md",
-    "z-takes-back-what-was-typed-after-an-agent-s-change-too-as-far-back-as-the-first-thing-typed-that-the-change-touched"
-)]
 fn cmd_z_after_an_agent_s_change_takes_back_only_what_was_typed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(20));
     e.type_at_the_end_of(15, "A");
@@ -83,10 +76,6 @@ pub(super) fn a_clash(cx: &mut TestAppContext) -> (Editing<'_>, String, String) 
 }
 
 #[gpui_kit::test]
-#[spec(
-    "files/merging.md",
-    "where-what-s-typed-and-an-agent-s-change-touch-the-same-lines-what-s-typed-stays-and-nothing-is-saved-until-the-person-chooses"
-)]
 fn a_clash_keeps_what_s_typed_and_saves_nothing_until_the_worktree_s_is_chosen(cx: &mut TestAppContext) {
     let (mut e, mine, theirs) = a_clash(cx);
     assert_eq!(e.shown(), mine);
@@ -106,10 +95,6 @@ fn a_clash_keeps_what_s_typed_and_saves_nothing_until_the_worktree_s_is_chosen(c
 
 /// What was typed wins on the line both changed, and the agent's other line stays, in the file and on screen.
 #[gpui_kit::test]
-#[spec(
-    "files/merging.md",
-    "where-what-s-typed-and-an-agent-s-change-touch-the-same-lines-what-s-typed-stays-and-nothing-is-saved-until-the-person-chooses"
-)]
 fn save_mine_over_it_keeps_what_s_typed_and_the_agent_s_other_lines(cx: &mut TestAppContext) {
     let (mut e, mine, _) = a_clash(cx);
 

@@ -23,7 +23,6 @@ use super::headless;
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "pull-request-states";
-pub(crate) const SPEC: &str = "workspaces.md";
 /// `Side::Right.usual_width()`.
 const SIDEBAR: f32 = 432.;
 /// Enough for the widest number and action the header shows.
