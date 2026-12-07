@@ -13,6 +13,9 @@ mod tests;
 #[cfg(all(test, target_os = "macos"))]
 mod gallery;
 
+/// The folder the gallery's approved images are in.
+const SCREENS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/spec/screens");
+
 fn main() -> std::process::ExitCode {
-    board::run(found::BOARDS, std::env::args_os())
+    board::run(found::BOARDS, &board::Screens::in_folder(SCREENS), std::env::args_os())
 }

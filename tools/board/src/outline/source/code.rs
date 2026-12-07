@@ -82,7 +82,7 @@ impl fmt::Display for Code {
             Code::Size(name) => write!(
                 f,
                 "`{name}(…)` makes a size from a number. Use a token, such as `Space::Small`, or for a width or a height \
-                 a `Length`, such as `Length::Sidebar`, or a whole number of points, such as `.width(44)`"
+                 a `Length`, such as `Length::Fill`, or a whole number of points, such as `.width(44)`"
             ),
             Code::ColourValue(name) => {
                 write!(f, "`{name}` is a colour by its value. Use a role, such as `Color::text_muted()`")
@@ -100,7 +100,7 @@ impl fmt::Display for Code {
             Code::Conversion(name) => write!(
                 f,
                 "a board has no conversions, and `{name}` is one. Name the token itself, such as `Space::Small`, \
-                 `Color::edge()` or `Length::Sidebar`"
+                 `Color::edge()` or `Length::Fill`"
             ),
             Code::OnAValue => write!(
                 f,

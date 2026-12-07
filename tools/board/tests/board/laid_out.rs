@@ -21,15 +21,13 @@ pub(crate) fn laid_out() -> Board {
                 section("Now").id("now").of([
                     says("The sidebar as built. Search's row does nothing when pressed."),
                     across().gap(Space::Large).align(Align::Start).of([
-                        stack().width(Length::Sidebar).fill(Color::sidebar()).pad(Space::XSmall).gap(Space::XSmall).of(
-                            [
-                                nav_row("home", Lucide::House, "Home", true),
-                                nav_row("search", Lucide::Search, "Search", false),
-                                shape(Shape::Rule, Color::edge()),
-                                reuse("euston", ws_row("euston", "Show PR state in the sidebar", false)),
-                                reuse("york", ws_row("york", "Retry a failed setup", false)),
-                            ],
-                        ),
+                        stack().width(290).fill(Color::sidebar()).pad(Space::XSmall).gap(Space::XSmall).of([
+                            nav_row("home", Lucide::House, "Home", true),
+                            nav_row("search", Lucide::Search, "Search", false),
+                            shape(Shape::Rule, Color::edge()),
+                            reuse("euston", ws_row("euston", "Show PR state in the sidebar", false)),
+                            reuse("york", ws_row("york", "Retry a failed setup", false)),
+                        ]),
                         note("search", "Pressing it does nothing yet.").width(200),
                     ]),
                 ]),
@@ -51,20 +49,18 @@ pub(crate) fn laid_out() -> Board {
                 question("Q1", "Where does search live?").options(Arrange::Across).of([
                     says("Search finds workspaces by name, as decided. This is where you type it."),
                     option("field", "A field at the top").of([
-                        stack().width(Length::Sidebar).fill(Color::sidebar()).pad(Space::XSmall).gap(Space::XSmall).of(
-                            [
-                                across()
-                                    .id("search-field")
-                                    .height(28)
-                                    .gap(Space::Small)
-                                    .pad_x(Space::Small)
-                                    .fill(Color::inset())
-                                    .edge(Color::control_edge())
-                                    .corner(Corner::Control)
-                                    .of([icon(Lucide::Search).ink(Color::text_muted()), text("set")]),
-                                text("2 of 14").typeset(Type::Detail).ink(Color::text_faint()),
-                            ],
-                        ),
+                        stack().width(290).fill(Color::sidebar()).pad(Space::XSmall).gap(Space::XSmall).of([
+                            across()
+                                .id("search-field")
+                                .height(28)
+                                .gap(Space::Small)
+                                .pad_x(Space::Small)
+                                .fill(Color::inset())
+                                .edge(Color::control_edge())
+                                .corner(Corner::Control)
+                                .of([icon(Lucide::Search).ink(Color::text_muted()), text("set")]),
+                            text("2 of 14").typeset(Type::Detail).ink(Color::text_faint()),
+                        ]),
                         cost(
                             "Takes Search's row, so the sidebar is no taller. Can only filter what the sidebar lists.",
                         ),

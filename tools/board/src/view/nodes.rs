@@ -1,16 +1,14 @@
 use gpui_kit::component::Icon as KitIcon;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    AnyElement, App, Div, IntoElement as _, ParentElement as _, SharedString, Styled, Window, div, img, px,
-};
+use gpui_kit::{AnyElement, App, Div, IntoElement as _, SharedString, Styled, Window, div, px};
 use look::{Colors, IconSizing as _, Shaped, Type, Typeset as _};
 
 use super::measured::holding;
 use super::parts::note_box;
 use super::pins::Pins;
+use super::screens::screen;
 use crate::model::{
-    Address, Align, BoxKind, Boxed, Flex, Justify, Length, Node, Picture, Said, Shape, ShapeKind, Sides, Sizing, Step,
-    TextStyle,
+    Address, Align, BoxKind, Boxed, Flex, Justify, Length, Node, Said, Shape, ShapeKind, Sides, Sizing, Step, TextStyle,
 };
 
 /// The widest a sentence the board says runs, unless it's given a width.
@@ -40,7 +38,7 @@ pub(super) fn node(node: &Node, address: &Address, pins: &Pins, window: &mut Win
     match node {
         Node::Says(says) => said(says, SAYS_WIDTH, address, &colors).into_any_element(),
         Node::Group(group) => super::parts::group(group, address, pins, window, cx),
-        Node::Picture(picture) => self::picture(picture, &colors),
+        Node::Screen(each) => screen(each, window, cx),
         Node::Box(boxed) => {
             let children = nodes(&boxed.children, address, pins, window, cx);
             holding(frame(boxed, cx), children).into_any_element()
@@ -179,21 +177,4 @@ fn shape(shape: &Shape, colors: &Colors) -> AnyElement {
         ShapeKind::Rule => div().flex_none().w_full().h(look::EDGE).bg(ink),
     }
     .into_any_element()
-}
-
-/// At its true size, half as wide as it is in pixels, with its file's name under it. It's as wide as the picture, so it
-/// isn't stretched across what it's in, and a note's dot lands on it.
-fn picture(picture: &Picture, colors: &Colors) -> AnyElement {
-    #[expect(clippy::cast_precision_loss, reason = "a picture's pixels, well under f32's whole numbers")]
-    let (width, height) = (picture.width as f32 / 2., picture.height as f32 / 2.);
-    let file = picture.path.file_name().map_or_else(|| picture.named.clone(), |name| name.to_string_lossy().into());
-    div()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .w(px(width))
-        .gap(look::Space::Small)
-        .child(img(picture.path.clone()).w(px(width)).h(px(height)).flex_none())
-        .child(div().typeset(Type::Detail).text_color(colors.text_muted).child(SharedString::from(file)))
-        .into_any_element()
 }

@@ -5,7 +5,7 @@ use look::{Color, Corner, Space, Strength, Type, Work};
 
 use super::drafts::PartSize;
 use super::part::{Part, What, id_of};
-use crate::model::{Align, Arrange, At, Boxed, Edge, Flex, IntoLength, Justify, Sides, Sizing, TextStyle};
+use crate::model::{Align, Arrange, At, Boxed, Cut, Edge, Flex, IntoLength, Justify, Sides, Sizing, TextStyle};
 use crate::refusal::Problem;
 
 const BOXES: &[&str] = &["stack", "across", "grid", "panel"];
@@ -31,7 +31,7 @@ const PLACED: &[&str] = &["stack", "across", "grid", "panel", "text", "section",
 const INKED: &[&str] = &["stack", "across", "grid", "panel", "text", "icon", "shape"];
 const HOLDERS: &[&str] = &["section", "part", "question", "option", "stack", "across", "grid", "panel", "holder"];
 const NAMED: &[&str] =
-    &["section", "part", "picture", "stack", "across", "grid", "panel", "text", "icon", "shape", "mark", "note"];
+    &["section", "part", "screen", "stack", "across", "grid", "panel", "text", "icon", "shape", "mark", "note"];
 
 impl Part {
     /// What it holds, in order.
@@ -133,7 +133,7 @@ impl Part {
         self.boxed("corner", |boxed| boxed.surface.corner = Some(corner))
     }
 
-    /// A length: `Length::Fill`, `Length::Sidebar`, `Length::Card(…)`, `Length::Dialog(…)` or a whole number of points.
+    /// A length: `Length::Fill`, `Length::Card(…)`, `Length::Dialog(…)` or a whole number of points.
     /// A sentence, a cost, a recommendation and a note wrap at it.
     #[track_caller]
     #[must_use]
@@ -159,6 +159,19 @@ impl Part {
         let placed = !matches!(self.what, What::Choice { .. } | What::Group { .. });
         let Some(sizing) = self.what.sizing().filter(|_| placed) else { return self.not_for("at", PLACED) };
         sizing.at = Some(at);
+        self
+    }
+
+    /// The part of a screen that's shown: a box `width` by `height`, in whole points of the screen, `x` and `y` from
+    /// its top left. A box that runs past the screen is refused as the board is drawn, when the image's size is read.
+    #[track_caller]
+    #[must_use]
+    pub fn cut(mut self, x: u16, y: u16, width: u16, height: u16) -> Self {
+        let What::Screen { cut, .. } = &mut self.what else { return self.not_for("cut", &["screen"]) };
+        *cut = Some(Cut { x, y, width, height });
+        if width == 0 || height == 0 {
+            self.refuse(Problem::EmptyCut);
+        }
         self
     }
 

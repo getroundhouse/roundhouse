@@ -96,22 +96,22 @@ pub const BOARDS: &[board::Listed] = &[
     board::Listed {
         name: "chats/a-plan",
         source: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/chats/a-plan.rs")),
-        made: r#chats::r#a_plan::r#a_plan,
+        made: r#chats::r#a_plan::r#a_plan, // design/boards/chats/a-plan.rs holds `pub fn a_plan() -> Board`, named as its file is
     },
     board::Listed {
         name: "chats/something-went-wrong",
         source: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/chats/something-went-wrong.rs")),
-        made: r#chats::r#something_went_wrong::r#something_went_wrong,
+        made: r#chats::r#something_went_wrong::r#something_went_wrong, // design/boards/chats/something-went-wrong.rs holds `pub fn something_went_wrong() -> Board`, named as its file is
     },
     board::Listed {
         name: "look/look",
         source: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/look/look.rs")),
-        made: r#look::r#look::r#look,
+        made: r#look::r#look::r#look, // design/boards/look/look.rs holds `pub fn look() -> Board`, named as its file is
     },
     board::Listed {
         name: "look/type",
         source: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/look/type.rs")),
-        made: r#look::r#type::r#type,
+        made: r#look::r#type::r#type, // design/boards/look/type.rs holds `pub fn type() -> Board`, named as its file is
     },
 ];
 "#

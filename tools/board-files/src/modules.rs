@@ -33,7 +33,8 @@ pub fn modules(boards: &[BoardFile]) -> String {
         let _ = writeln!(written, "    board::Listed {{");
         let _ = writeln!(written, "        name: {:?},", board.path());
         let _ = writeln!(written, "        source: include_str!({}),", file(board));
-        let _ = writeln!(written, "        made: {area}::{name}::{name},");
+        // rustc shows this line when the file has no such function, so the line says which file to look in.
+        let _ = writeln!(written, "        made: {area}::{name}::{name}, // {}", named_as_its_file(board));
         let _ = writeln!(written, "    }},");
     }
     written.push_str("];\n");
@@ -43,6 +44,12 @@ pub fn modules(boards: &[BoardFile]) -> String {
 /// Clippy refuses a module named as the one it's in, which a board about the whole of its area is.
 const NAMED_AS_ITS_AREA: &str =
     "    #[expect(clippy::module_inception, reason = \"a board is named for what it's about, as its area is\")]\n";
+
+/// What a board's file holds for the program to find it, said beside where the program names it.
+fn named_as_its_file(board: &BoardFile) -> String {
+    let function = board.name.replace('-', "_");
+    format!("design/boards/{}.rs holds `pub fn {function}() -> Board`, named as its file is", board.path())
+}
 
 /// Raw, so a file named for one of Rust's keywords, such as `type.rs`, is a module too.
 fn ident(name: &str) -> String {

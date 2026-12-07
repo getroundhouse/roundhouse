@@ -45,10 +45,17 @@ pub enum Problem {
     NoCost {
         option: Id,
     },
-    /// A picture that can't be read, or isn't a picture.
-    NoPicture {
-        src: String,
-        why: String,
+    /// A `screen(…)` names a screen the gallery has no approved image of.
+    NoSuchScreen {
+        name: String,
+        nearest: Vec<String>,
+    },
+    /// A screen cut to a box with no width or no height.
+    EmptyCut,
+    /// A screen cut to a box that runs past it. `size` is the screen's, in points, such as `880 by 377.5`.
+    CutPastScreen {
+        name: String,
+        size: String,
     },
     DuplicateId(Id),
     /// A part names an ID, as a note does, that nothing on the board has. `named_by` is the part, such as `note`.
@@ -125,7 +132,14 @@ impl fmt::Display for Problem {
             Problem::NoCost { option } => {
                 write!(f, "option {option} needs a `cost(\"…\")` saying what choosing it costs")
             }
-            Problem::NoPicture { src, why } => write!(f, "can't read the picture `{src}`: {why}"),
+            Problem::NoSuchScreen { name, nearest } => {
+                write!(f, "`screen(…)` names `{name}`, and the gallery has no screen of that name")?;
+                if nearest.is_empty() { Ok(()) } else { write!(f, ". Did you mean {}?", listed(nearest)) }
+            }
+            Problem::EmptyCut => write!(f, "`.cut(…)` takes a width and a height of more than 0 points"),
+            Problem::CutPastScreen { name, size } => {
+                write!(f, "`.cut(…)` runs past the screen `{name}`, which is {size} points")
+            }
             Problem::DuplicateId(id) => write!(
                 f,
                 "two elements have the ID {id}. Where they're in a helper called twice, give each call its own ID with \
