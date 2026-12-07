@@ -1,5 +1,5 @@
 //! An image taller than one of the GPU's textures holds, which only the real renderer refuses, so what's drawn of it
-//! is checked here, where the gallery draws with it.
+//! is checked here, where the gallery draws with it: in the file tab, and in a reply and opened from it.
 
 #![cfg(test)]
 
@@ -8,9 +8,11 @@ use std::sync::Arc;
 
 use gpui_kit::{PlatformTextSystem, px};
 use image::{GenericImageView as _, Rgba, RgbaImage};
+use protocol::attachment::MediaType;
 use protocol::model::WorktreeFiles;
 
-use super::frame::FILE;
+use super::frame::{CHAT, FILE, Frame};
+use super::image_chats::pointing;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::diff;
@@ -81,14 +83,18 @@ fn board() -> RgbaImage {
     RgbaImage::from_raw(SIZE.0, SIZE.1, rows.flatten().collect()).unwrap()
 }
 
-fn tall_image() -> World {
-    let mut world = diff();
+fn board_png() -> Vec<u8> {
     let mut png = Cursor::new(Vec::new());
     board().write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
+}
+
+fn tall_image() -> World {
+    let mut world = diff();
     let paths = vec![BOARD.to_string(), worktree::PICTURE.to_string()];
     let listed = WorktreeFiles { paths, folders: Vec::new(), truncated: false };
     world.worktree_folders.insert(".context/gallery".to_string(), listed);
-    world.worktree_files.insert(BOARD.to_string(), worktree::png(png.into_inner()));
+    world.worktree_files.insert(BOARD.to_string(), worktree::png(board_png()));
     world
 }
 
@@ -110,14 +116,73 @@ pub(crate) const SCREENS: &[Screen] = &[Screen {
     ],
 }];
 
+/// Known by where each starts in the reply.
+const ALONE: &str = "linked-image/18";
+const AMONG_WORDS: &str = "linked-image/66";
+
+/// The board alone on a line, where it's as wide as it is and far taller than the window, and among words, where it's
+/// as tall as the text, so all of it is there to click.
+fn pointed_at() -> World {
+    let reply = format!("The whole board:\n\n![The board]({BOARD})\n\nIt is ![the board again]({BOARD}) for short.");
+    let starts: Vec<String> = reply.match_indices("![").map(|(at, _)| format!("linked-image/{at}")).collect();
+    assert_eq!(starts, [ALONE, AMONG_WORDS], "each is known by where it starts in the reply");
+    pointing("Show me the whole board.", &reply, vec![(BOARD, MediaType::Png, board_png())])
+}
+
+/// The chat is at its end, so the foot of the board alone on its line is in the window.
+const IN_A_REPLY: Screen = Screen {
+    name: "tall-image-in-a-reply",
+    world: Some(pointed_at),
+    frame: CHAT,
+    steps: &[Step::Select(FOCUS), Step::WaitFor(ALONE)],
+};
+
+/// Opened from the reply, at its own pixels, and then as far down as it goes, once it's drawn from its tiles.
+const OPENED_FROM_A_REPLY: Screen = Screen {
+    name: "tall-image-opened-from-a-reply",
+    world: Some(pointed_at),
+    frame: Frame::Dialog,
+    steps: &[
+        Step::Select(FOCUS),
+        Step::WaitFor(AMONG_WORDS),
+        Step::Click(AMONG_WORDS),
+        Step::WaitFor("opened-in-tiles"),
+        Step::Press("secondary-0"),
+        Step::WheelDown(image_view::VIEW_ID, px(100_000.)),
+        Step::MoveAway,
+    ],
+};
+
 /// At its own pixels each is on one of the screen's, so what's drawn is the image's pixels exactly, across the edges
 /// of the tiles it's drawn from, which meet 416 pixels above its foot and 66 from its right.
 #[test]
 fn an_image_taller_than_a_texture_is_drawn_to_its_foot_pixel_for_pixel() {
+    drawn_to_its_foot(&SCREENS[0]);
+}
+
+/// The same view as the file tab's, so it's the same picture of the board's foot.
+#[test]
+fn an_image_taller_than_a_texture_opens_from_a_reply_and_is_drawn_to_its_foot_pixel_for_pixel() {
+    drawn_to_its_foot(&OPENED_FROM_A_REPLY);
+}
+
+/// In the reply it's drawn from a smaller copy, so its mark is there, and not pixel for pixel.
+#[test]
+fn an_image_taller_than_a_texture_is_drawn_in_a_reply() {
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+
+    let (picture, problems) = capture::take(&IN_A_REPLY, &text_system);
+
+    assert_eq!(problems, Vec::<String>::new());
+    let marked = picture.image.pixels().filter(|pixel| **pixel == MARK).count();
+    assert!(marked > 1000, "the mark at the image's foot is drawn, in {marked} pixels");
+}
+
+fn drawn_to_its_foot(screen: &Screen) {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
     let board = board();
 
-    let (picture, problems) = capture::take(&SCREENS[0], &text_system);
+    let (picture, problems) = capture::take(screen, &text_system);
 
     assert_eq!(problems, Vec::<String>::new());
     let drawn = picture.image;

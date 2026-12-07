@@ -52,7 +52,18 @@ impl Tiled {
         Tiled(levels.into())
     }
 
-    /// One the renderer made, such as an SVG's, which it keeps within what GPUI draws.
+    /// One GPUI already holds decoded, such as one drawn in a reply, cut as [`Self::cut`] cuts an image. `None` if it
+    /// has no picture. Takes a while for a big one, so it's for a background thread.
+    pub fn cut_drawn(picture: &RenderImage) -> Option<Tiled> {
+        let drawn = picture.size(0);
+        let (width, height) = (u32::try_from(drawn.width.0).ok()?, u32::try_from(drawn.height.0).ok()?);
+        let mut pixels = RgbaImage::from_raw(width, height, picture.as_bytes(0)?.to_vec())?;
+        swap_red_and_blue(&mut pixels);
+        Some(Tiled::cut(pixels.into()))
+    }
+
+    /// One that's drawn whole, as it is: one the renderer made, such as an SVG's, or one that fits what GPUI draws as
+    /// one picture. One with several frames plays.
     pub fn whole(picture: Arc<RenderImage>) -> Tiled {
         let drawn = picture.size(0);
         let (width, height) = (u32::try_from(drawn.width.0), u32::try_from(drawn.height.0));

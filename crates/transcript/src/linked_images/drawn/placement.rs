@@ -1,7 +1,7 @@
 use super::super::LinkedImages;
 use super::super::loading::Waiter;
 use super::diagrams::DIAGRAM;
-use crate::images_that_open;
+use crate::images_that_open::{self, Decoded};
 use crate::videos::{VideoPlayer, expand};
 use gpui_kit::component::h_flex;
 use gpui_kit::component::text::markdown_ast::{Delete, Emphasis, Image, Link, LinkReference, Node, Strong};
@@ -10,7 +10,7 @@ use gpui_kit::component::text::{
 };
 use gpui_kit::{
     AnyElement, App, ClickEvent, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    RenderImage, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{Hand as _, pixels};
 use parking_lot::Mutex;
@@ -189,7 +189,7 @@ impl<W: Waiter> Lookup<W> {
         frame
             .w(height * (pixels(covers.0) / pixels(covers.1)))
             .h(height)
-            .child(images_that_open::picture(ready).size_full())
+            .child(images_that_open::picture(&ready.into()).size_full())
             .test_support()
             .into_any_element()
     }
@@ -199,7 +199,7 @@ impl<W: Waiter> Lookup<W> {
     }
 
     /// Starts it loading the first time it's asked for.
-    pub(super) fn ready(&self, image: &Pointed, cx: &mut App) -> Option<(Arc<RenderImage>, (u32, u32))> {
+    pub(super) fn ready(&self, image: &Pointed, cx: &mut App) -> Option<(Decoded, (u32, u32))> {
         self.linked.ready(&image.address, &self.kept, self.waiter, cx)
     }
 }

@@ -1,12 +1,11 @@
-use std::io::Cursor;
 use std::sync::Arc;
 
 use gpui_kit::{App, DevicePixels, Div, ParentElement as _, Styled as _, SvgRenderer, SvgSize, div, px, size};
-use image::{DynamicImage, ImageDecoder as _, ImageReader, RgbaImage};
+use image::RgbaImage;
 use look::pixels;
 use protocol::attachment::{MediaType, describe_size};
 
-use image_view::{Tiled, edged, on_checkerboard, swap_red_and_blue};
+use image_view::{Tiled, decoded, edged, on_checkerboard, swap_red_and_blue};
 
 #[derive(Clone)]
 pub(crate) struct FileImage {
@@ -47,10 +46,7 @@ impl FileImage {
             | MediaType::Other
             | MediaType::Unknown => return None,
         };
-        let mut decoder = ImageReader::with_format(Cursor::new(data), format).into_decoder().ok()?;
-        let orientation = decoder.orientation().ok()?;
-        let mut frame = DynamicImage::from_decoder(decoder).ok()?;
-        frame.apply_orientation(orientation);
+        let frame = decoded(format, data)?;
         let (width, height) = (frame.width(), frame.height());
         let picture = Tiled::cut(frame);
         Some(FileImage { picture, media_type, width, height, bytes: length(data), hash, drawing: None })
