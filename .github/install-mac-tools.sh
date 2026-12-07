@@ -39,13 +39,18 @@ if [ "$(zig version 2>/dev/null)" != "$zig_version" ]; then
     exit 1
   fi
   tarball="$(mktemp)"
+  trap 'rm -f "${tarball:-}"' EXIT
   curl -fsSL --retry 3 -o "$tarball" "$(jq -r .tarball <<<"$release")"
   echo "$(jq -r .shasum <<<"$release")  $tarball" | shasum -a 256 -c - >/dev/null
   zig_home="$HOME/.local/share/zig/$zig_version"
   rm -rf "$zig_home" && mkdir -p "$zig_home"
   tar -xJf "$tarball" -C "$zig_home" --strip-components 1
-  rm "$tarball"
+  rm -f "$tarball"
   ln -sf "$zig_home/zig" "$local_bin/zig"
+  # Drop older Zig versions so Renovate bumps don't accumulate on the sticky disk.
+  for old in "$HOME/.local/share/zig"/*; do
+    [ "$old" = "$zig_home" ] || rm -rf "$old"
+  done
 fi
 
 # nextest, installed into $CARGO_HOME/bin so it persists on the sticky disk.
