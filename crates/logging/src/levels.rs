@@ -12,6 +12,7 @@ pub const OURS: &[&str] = &[
     "github",
     "hub",
     "logging",
+    "model_asr_nemotron",
     "providers",
     "roundhouse_microsandbox",
     "worker",

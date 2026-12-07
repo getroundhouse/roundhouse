@@ -35,6 +35,12 @@ impl Window {
     /// after.
     pub const CORE_ML: Self = Self { before: Steps(70), new: Steps(2), after: Steps(5) };
 
+    /// For a machine too slow for [`Self::CORE_ML`]: 5.6 s before, then 0.56 s new and 0.56 s after, so live text comes
+    /// about 1.1 s after it's said rather than 0.4 s, from under a third as many windows. Its steps before and after
+    /// its new ones are as many as `CORE_ML` holds in all, so a recording can change to it once a window is whole.
+    #[cfg(any(not(any(target_os = "macos", target_os = "ios")), test))]
+    pub(crate) const WIDER: Self = Self { before: Steps(70), new: Steps(7), after: Steps(7) };
+
     /// Counted in steps of 80 ms. `new` is at least one, and `before` a whole number of `new`, since a window's
     /// attention is cut into chunks of `new` from its first step, and its new steps have to be one of them.
     pub fn new(before: usize, new: usize, after: usize) -> Result<Self, EngineError> {
@@ -51,14 +57,12 @@ impl Window {
 
     /// How far each window moves on from the one before: its new steps. The engine keeps up with what's said only if
     /// it hears a window in less time than this.
-    #[cfg(any(test, feature = "testing"))]
     pub const fn stride(self) -> Samples {
         self.new.audio()
     }
 }
 
 /// As the docs write it, such as `70/2/5`: its steps before, new and after.
-#[cfg(any(test, feature = "testing"))]
 impl std::fmt::Display for Window {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}/{}/{}", self.before.0, self.new.0, self.after.0)
@@ -99,6 +103,17 @@ pub(crate) struct Place {
 impl Windows {
     pub(crate) fn new(window: Window) -> Self {
         Self { window, taken: Samples(0), decoded: Steps(0), done: false }
+    }
+
+    pub(crate) fn window(&self) -> Window {
+        self.window
+    }
+
+    /// The windows from the next on are `window`'s. Its steps before and after its new ones number at least the steps
+    /// after the replaced window's new ones, which aren't decoded yet, and at most the replaced window's whole length,
+    /// since the audio before that can have been let go of.
+    pub(crate) fn change_to(&mut self, window: Window) {
+        self.window = window;
     }
 
     /// `None` until enough of the recording has been `heard` for the next window.
@@ -175,14 +190,24 @@ mod tests {
         Steps(window.start.0 + (window.audio().0 / 160).div_ceil(8))
     }
 
-    /// Each window, with where the audio still kept started.
-    fn decoded(window: Window, buffers: &[usize]) -> (Vec<usize>, Vec<(Place, Samples)>) {
+    /// Each window, with where the audio still kept started and the window it was taken with. After the window
+    /// numbered `change.0`, they're `change.1`'s, if [`Windows::change_to`] lets it follow the first.
+    fn decoded(
+        window: Window,
+        change: (usize, Window),
+        buffers: &[usize],
+    ) -> (Vec<usize>, Vec<(Place, Samples, Window)>) {
         let mut windows = Windows::new(window);
         let (mut heard, mut steps, mut all) = (Samples(0), Vec::new(), Vec::new());
-        let mut run = |windows: &mut Windows, window: Place, needed_from: Samples, steps: &mut Vec<usize>| {
-            let decoded = windows.decode(window, made_out(window));
+        let around = change.1.before.0 + change.1.after.0;
+        let fits = (window.after.0..=window.before.0 + window.new.0 + window.after.0).contains(&around);
+        let mut run = |windows: &mut Windows, place: Place, needed_from: Samples, steps: &mut Vec<usize>| {
+            let decoded = windows.decode(place, made_out(place));
             steps.extend(decoded.start.0..decoded.end.0);
-            all.push((window, needed_from));
+            all.push((place, needed_from, windows.window()));
+            if all.len() == change.0 && fits {
+                windows.change_to(change.1);
+            }
         };
         for buffer in buffers {
             heard = heard + Samples(*buffer);
@@ -206,17 +231,50 @@ mod tests {
         #[test]
         fn every_step_is_decoded_once_in_order_from_audio_still_kept_and_no_window_is_too_long(
             buffers in prop::collection::vec(0usize..20_000, 0..40),
-            window in prop::sample::select(vec![Window::CORE_ML, Window::new(70, 7, 7).unwrap(), Window::new(3, 1, 0).unwrap(), Window::new(12, 4, 1).unwrap()]),
+            window in windows(),
+            change in (0usize..60, windows()),
         ) {
-            let (steps, places) = decoded(window, &buffers);
+            let (steps, places) = decoded(window, change, &buffers);
 
             let heard: usize = buffers.iter().sum();
             prop_assert_eq!(steps, (0..(heard / 160).div_ceil(8)).collect::<Vec<_>>());
-            for (place, needed_from) in places {
+            // Audio once let go of is gone, even where a wider window would have needed it.
+            let mut kept_from = Samples(0);
+            for (place, needed_from, window) in places {
+                kept_from = kept_from.max(needed_from);
                 prop_assert!(place.audio() <= window.audio(), "{:?}", place);
-                prop_assert!(place.start.audio() >= needed_from, "{:?} starts before {:?}", place, needed_from);
+                prop_assert!(place.start.audio() >= kept_from, "{:?} starts before {:?}", place, kept_from);
             }
         }
+    }
+
+    fn windows() -> impl Strategy<Value = Window> {
+        prop::sample::select(vec![
+            Window::CORE_ML,
+            Window::WIDER,
+            Window::new(3, 1, 0).unwrap(),
+            Window::new(12, 4, 1).unwrap(),
+        ])
+    }
+
+    #[test]
+    fn a_recording_changed_to_the_wider_window_once_a_window_is_whole_has_whole_windows_of_it_at_once() {
+        let mut windows = Windows::new(Window::CORE_ML);
+        let mut heard = Steps(7);
+        let mut place = windows.next(heard.audio()).unwrap();
+        while place.audio() < Window::CORE_ML.audio() {
+            windows.decode(place, made_out(place));
+            heard = Steps(heard.0 + 2);
+            place = windows.next(heard.audio()).unwrap();
+        }
+        windows.decode(place, made_out(place));
+
+        windows.change_to(Window::WIDER);
+        let wider = windows.next(Steps(heard.0 + 7).audio()).unwrap();
+
+        assert_eq!(wider.start, place.start, "it needs no audio before the last window's");
+        assert_eq!(wider.audio(), Window::WIDER.audio(), "its new steps are a chunk of its attention");
+        assert_eq!(windows.decode(wider, made_out(wider)), Steps(heard.0 - 5)..Steps(heard.0));
     }
 
     #[test]

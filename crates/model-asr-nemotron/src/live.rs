@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use crate::attention::Pass;
 use crate::decoding::{Decoder, Token};
 use crate::engine::Nemotron;
@@ -28,7 +30,7 @@ impl<'e> Live<'e> {
             decoder: Decoder::new(engine.left_out.of(&prompt)),
             prompt,
             hints,
-            windows: Windows::new(engine.parts.encoders.window()),
+            windows: Windows::new(engine.pace.window()),
             audio,
             kept_from,
             heard,
@@ -36,12 +38,17 @@ impl<'e> Live<'e> {
     }
 
     fn run(&mut self, place: Place) -> Result<Vec<Heard>, EngineError> {
+        let started = Instant::now();
+        let window = self.windows.window();
         let from = (place.start.audio() - self.kept_from).0;
         let audio = &self.audio[from..from + place.audio().0];
-        let pass = Pass::Live(self.engine.parts.encoders.window());
+        let pass = Pass::Live(window);
         let encoded = self.engine.parts.encoders.encode(&self.engine.mel, pass, &self.prompt, audio, place.start)?;
         let steps = self.windows.decode(place, encoded.made_out());
         let tokens = self.decoder.decode_live(&*self.engine.parts.transducer, &self.hints, &encoded, steps)?;
+        if let Some(wider) = self.engine.pace.timed(window, place.audio(), started.elapsed()) {
+            self.windows.change_to(wider);
+        }
         Ok(self.to_heard(tokens))
     }
 
@@ -94,9 +101,12 @@ impl Listening for Live<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::Live;
     use crate::engine::Nemotron;
     use crate::mel::HOP;
+    use crate::pace::TIMED;
     use crate::prompt::Prompt;
     use crate::stand_in::{self, ScriptedTransducer};
     use crate::transducer::BLANK;
@@ -147,5 +157,36 @@ mod tests {
         assert_eq!(ran, [before + 1, before + 2, before + 3, before + 4], "one window for each stride");
         let frames: Vec<usize> = masked.lock()[before..].iter().map(|&(frames, _)| frames).collect();
         assert_eq!(frames, [window.audio().0 / HOP + 1; 4], "each a whole window");
+    }
+
+    #[test]
+    fn a_recording_changes_to_the_wider_window_once_its_whole_windows_are_found_too_slow_and_hears_each_step_once() {
+        let vocabulary = Vocabulary::parse(r#"{"0": "<unk>", "1": "▁a"}"#).unwrap();
+        let (parts, masked) =
+            stand_in::windowed_parts(ScriptedTransducer(|_, _: &[usize]| vec![(1, 20.0)]), Window::CORE_ML);
+        let engine = Nemotron::standing_in(parts, vocabulary).widening_to(Window::WIDER);
+        // Timings as if this recording's first whole window were the last of those timed, and the others were slow.
+        for _ in 1..TIMED {
+            engine.pace.timed(Window::CORE_ML, Window::CORE_ML.audio(), Duration::from_secs(1));
+        }
+        let mut live = Live::new(&engine, &Hints::default(), Prompt::of(Language::Auto));
+        let recording = Steps(120);
+
+        let mut heard = Vec::new();
+        for buffer in vec![0.0; recording.audio().0].chunks(160) {
+            heard.extend(live.hear(buffer).unwrap());
+        }
+        heard.extend(live.finish().unwrap());
+
+        // A window of `n` steps has a frame for each 10 ms and one more.
+        let held: Vec<usize> = masked.lock().iter().map(|(frames, _)| (frames - 1) / 8).collect();
+        let narrow: Vec<usize> = (7..=77).step_by(2).collect();
+        assert_eq!(held[..narrow.len()], narrow, "growing to a whole window of 70/2/5");
+        assert_eq!(held[narrow.len()..], [84; 7], "then whole windows of 70/7/7");
+        let mut at: Vec<Samples> = heard.iter().map(|heard| heard.at).collect();
+        assert!(at.is_sorted());
+        at.dedup();
+        assert_eq!(at, (0..recording.0).map(|step| Steps(step).audio()).collect::<Vec<_>>());
+        assert_eq!(engine.pace.window(), Window::WIDER, "the next recording begins with it");
     }
 }

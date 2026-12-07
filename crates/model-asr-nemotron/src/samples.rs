@@ -15,6 +15,11 @@ impl Samples {
     pub const fn from_secs(secs: usize) -> Self {
         Self(secs * SAMPLE_RATE as usize)
     }
+
+    /// How long they play for.
+    pub(crate) fn duration(self) -> std::time::Duration {
+        std::time::Duration::from_secs(u64::try_from(self.0).unwrap_or(u64::MAX)) / SAMPLE_RATE
+    }
 }
 
 impl std::ops::Add for Samples {

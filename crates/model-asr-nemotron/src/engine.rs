@@ -8,6 +8,7 @@ use crate::files;
 use crate::hints::HintGraph;
 use crate::live::Live;
 use crate::mel::Mel;
+use crate::pace::Pace;
 use crate::parts::Parts;
 use crate::prompt::{LeftOut, Prompt};
 use crate::vocab::Vocabulary;
@@ -56,6 +57,7 @@ pub struct Nemotron {
     pub(crate) vocabulary: Vocabulary,
     /// The pieces a recording isn't heard as, for each alphabet it can be heard in.
     pub(crate) left_out: LeftOut,
+    pub(crate) pace: Pace,
     hint_boost: f32,
 }
 
@@ -69,11 +71,12 @@ impl Nemotron {
     }
 
     /// The ONNX export, in `dir`, run by the ONNX Runtime beside the executable, as a shipped app has it, with the
-    /// Mac's live window until each machine gets the narrowest it keeps up with.
+    /// Mac's live window, or a wider one once this machine is found too slow for it.
     #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     pub fn load(dir: &Path) -> Result<Self, EngineError> {
         let runtime = crate::Runtime::beside_the_executable()?;
-        Self::load_onnx(dir, crate::Precision::DOWNLOADED, &runtime, crate::Window::CORE_ML)
+        let engine = Self::load_onnx(dir, crate::Precision::DOWNLOADED, &runtime, crate::Window::CORE_ML)?;
+        Ok(engine.widening_to(crate::Window::WIDER))
     }
 
     /// The ONNX export, in `dir`, with its encoder at `precision`, run by `runtime`, with `window` for its live text.
@@ -97,7 +100,14 @@ impl Nemotron {
 
     fn with(parts: Parts, vocabulary: Vocabulary) -> Self {
         let left_out = LeftOut::new(&vocabulary);
-        Self { parts, mel: Mel::new(), vocabulary, left_out, hint_boost: HINT_BOOST }
+        let pace = Pace::fixed(parts.encoders.window());
+        Self { parts, mel: Mel::new(), vocabulary, left_out, pace, hint_boost: HINT_BOOST }
+    }
+
+    /// Hears with `wider` once its window is found too slow, as `crate::pace` says.
+    #[cfg(any(not(any(target_os = "macos", target_os = "ios")), test))]
+    pub(crate) fn widening_to(self, wider: crate::Window) -> Self {
+        Self { pace: Pace::widening(self.pace.window(), wider), ..self }
     }
 
     /// Gives hint words `boost` in place of the usual one, so the speech eval can compare boosts.
