@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Packages the binaries `tools/build.sh --package` built on Windows as Roundhouse's installer and update package, with
-# Velopack's `vpk`, unsigned. They hold ONNX Runtime beside the app, from `tools/onnxruntime-fetch.sh`. Runs on a Mac
-# or on Linux, and needs `curl`, `jq`, `unzip`, Python 3 and the .NET SDK 8, 9 or 10, which runs `vpk`.
+# Velopack's `vpk`, unsigned. They hold ONNX Runtime beside the app, from `tools/onnxruntime-fetch.sh`, and Setup
+# installs Microsoft's Visual C++ runtime first wherever it's missing, as
+# `docs/decisions/windows-installs-visual-cpp-runtime.md` says. Runs on a Mac or on Linux, and needs `curl`, `jq`,
+# `unzip`, Python 3 and the .NET SDK 8, 9 or 10, which runs `vpk`.
 #
 #   tools/package/package-windows.sh --prebuilt DIR              Package the binaries in DIR, built from this commit
 #   tools/package/package-windows.sh --prebuilt DIR --arch arm64 The same, for binaries built for ARM64, not amd64
@@ -48,7 +50,7 @@ stage() {
 
 # Checks vpk made what the release workflow publishes, under the names it publishes them by.
 check() {
-  local releases=$1 bin file full held app
+  local releases=$1 bin file full held app spec
   for file in "$PACK_ID-$CHANNEL-Setup.exe" "$PACK_ID-$CHANNEL-Portable.zip" "$FEED"; do
     [ -f "$releases/$file" ] || die "vpk didn't make $file. It made: $(cd "$releases" && echo *)"
   done
@@ -60,6 +62,9 @@ check() {
   done
   app="$(grep -x '.*/roundhouse-desktop\.exe' <<< "$held")"
   check_onnxruntime "$full" "${app%/*}" "$held"
+  # vpk writes the package's manifest beside the app, and Setup reads what to install first from it.
+  spec="$(unzip -p "$releases/$full" "${app%/*}/sq.version")"
+  grep -q "<runtimeDependencies>.*$VISUAL_CPP" <<< "$spec" || die "$full doesn't ask for $VISUAL_CPP"
 }
 
 package() {
@@ -77,7 +82,7 @@ package() {
   # `[win]` has vpk package for Windows wherever it runs.
   dotnet_here vpk '[win]' --skip-updates pack --packId "$PACK_ID" --packVersion "$VERSION" --packTitle Roundhouse \
     --runtime "$RUNTIME" --channel "$CHANNEL" --packDir "$staging/bins" --mainExe roundhouse-desktop.exe \
-    --icon "$ICON" --outputDir "$out/releases"
+    --framework "$VISUAL_CPP" --icon "$ICON" --outputDir "$out/releases"
   check "$out/releases"
   echo "Packaged $VERSION for Windows on $ARCH, build $BUILD:"
   echo "  $out/releases/$PACK_ID-$CHANNEL-Setup.exe"
@@ -96,8 +101,8 @@ while [ $# -gt 0 ]; do
 done
 # `publish.py` knows the feed and the downloads by the channel.
 case "$ARCH" in
-  amd64) CHANNEL=win-amd64 RUNTIME=win-x64 ;;
-  arm64) CHANNEL=win-arm64 RUNTIME=win-arm64 ;;
+  amd64) CHANNEL=win-amd64 RUNTIME=win-x64 VISUAL_CPP=vcredist143-x64 ;;
+  arm64) CHANNEL=win-arm64 RUNTIME=win-arm64 VISUAL_CPP=vcredist143-arm64 ;;
   *) die "--arch is amd64 or arm64, not $ARCH" ;;
 esac
 FEED="releases.$CHANNEL.json"

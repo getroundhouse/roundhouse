@@ -43,7 +43,8 @@ A decision record holds one consequential choice among real alternatives—costl
 | [hub-install-script.md](hub-install-script.md) | One line installs a hub, and its script checks the download with what each system ships with |
 | [machines-fetch-their-worker.md](machines-fetch-their-worker.md) | A machine fetches its own worker from its hub's published archive, and hub archives stay published |
 | [no-strong-copyleft.md](no-strong-copyleft.md) | Nothing that ships is under GPL, AGPL or LGPL |
-| [onnxruntime-with-eigen.md](onnxruntime-with-eigen.md) | The Windows and Linux app ships Microsoft's ONNX Runtime, with the MPL-2.0 Eigen inside it. Not built |
+| [onnxruntime-with-eigen.md](onnxruntime-with-eigen.md) | The Windows and Linux app ships Microsoft's ONNX Runtime, with the MPL-2.0 Eigen inside it |
+| [windows-installs-visual-cpp-runtime.md](windows-installs-visual-cpp-runtime.md) | The Windows installer installs Microsoft's Visual C++ runtime where it's missing |
 | [webm-through-libvpx.md](webm-through-libvpx.md) | The videos agents make are WebM, decoded by libvpx built from its source at a pinned commit |
 | [designed-in-brilliant.md](designed-in-brilliant.md) | The product is designed in Brilliant, in files in the repo, before it's built. Not built |
 | [gpui-not-web-view.md](gpui-not-web-view.md) | The desktop app is native Rust on GPUI, not a web view |
