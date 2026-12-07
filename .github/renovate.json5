@@ -326,12 +326,15 @@
     },
     {
       description: [
-        "ONNX Runtime for the ONNX encoder's tests and the speech eval is pinned by checksum too, which Renovate can't",
-        'work out.',
+        "ONNX Runtime, which the Windows and Linux packages carry and the ONNX encoder's tests and the speech eval",
+        "load, is pinned by checksum too, which Renovate can't work out. It's held at 1.24.4, since the repository",
+        "Microsoft builds it from is gone, unexplained, so a newer release's source, and the patches to the Eigen",
+        "inside it that `tools/package/onnxruntime/` keeps for 1.24.4, can't be read.",
       ],
       matchDepNames: [
         'Microsoft.ML.OnnxRuntime',
       ],
+      allowedVersions: '/^1\\.24\\.4$/',
       dependencyDashboardApproval: true,
       prBodyNotes: [
         "> [!WARNING]\n> Renovate can't update the checksums in `tools/onnxruntime-fetch.sh`. Replace `ONNXRUNTIME_SHA256` with the SHA-256 of the new version's package from `https://api.nuget.org/v3-flatcontainer/`, raise `ort`'s `api-` feature in `Cargo.toml` to the new minor version, and run the speech eval's `--engine onnx` before merging.",

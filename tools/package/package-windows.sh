@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packages the binaries `tools/build.sh --package` built on Windows as Roundhouse's installer and update package, with
-# Velopack's `vpk`, unsigned. Runs on a Mac or on Linux, and needs `jq`, `unzip`, Python 3 and the .NET SDK 8, 9 or 10,
-# which runs `vpk`.
+# Velopack's `vpk`, unsigned. They hold ONNX Runtime beside the app, from `tools/onnxruntime-fetch.sh`. Runs on a Mac
+# or on Linux, and needs `curl`, `jq`, `unzip`, Python 3 and the .NET SDK 8, 9 or 10, which runs `vpk`.
 #
 #   tools/package/package-windows.sh --prebuilt DIR              Package the binaries in DIR, built from this commit
 #   tools/package/package-windows.sh --prebuilt DIR --arch arm64 The same, for binaries built for ARM64, not amd64
@@ -41,11 +41,14 @@ stage() {
     [ "$for" = "$ARCH" ] || die "$bin.exe in $prebuilt is built for $for, not $ARCH"
     cp "$prebuilt/$bin.exe" "$staging/bins/$bin.exe"
   done
+  stage_onnxruntime "$staging/bins" "$RUNTIME" onnxruntime.dll
+  for="$(built_for "$staging/bins/onnxruntime.dll")"
+  [ "$for" = "$ARCH" ] || die "ONNX Runtime for $RUNTIME is built for $for, not $ARCH"
 }
 
 # Checks vpk made what the release workflow publishes, under the names it publishes them by.
 check() {
-  local releases=$1 bin file full held
+  local releases=$1 bin file full held app
   for file in "$PACK_ID-$CHANNEL-Setup.exe" "$PACK_ID-$CHANNEL-Portable.zip" "$FEED"; do
     [ -f "$releases/$file" ] || die "vpk didn't make $file. It made: $(cd "$releases" && echo *)"
   done
@@ -55,6 +58,8 @@ check() {
   for bin in "${BINARIES[@]}"; do
     grep -q "/$bin\.exe\$" <<< "$held" || die "$full doesn't hold $bin.exe"
   done
+  app="$(grep -x '.*/roundhouse-desktop\.exe' <<< "$held")"
+  check_onnxruntime "$full" "${app%/*}" "$held"
 }
 
 package() {

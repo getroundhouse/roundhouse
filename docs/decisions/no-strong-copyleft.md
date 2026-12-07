@@ -1,6 +1,6 @@
 # Nothing that ships is under GPL, AGPL or LGPL
 
-**Status:** Decided.
+**Status:** Decided. Its case of the Eigen inside ONNX Runtime is replaced by [onnxruntime-with-eigen.md](onnxruntime-with-eigen.md).
 **First recorded:** 2026-11-08, in #164. Using GPUI's Apache-2.0 crates and not Zed's GPL-3.0 ones is from 2026-11-06, in #78.
 
 Everything that ships is under a permissive license, such as Apache-2.0 or MIT. MPL-2.0 is allowed too, but only in a crate that comes unchanged from crates.io. `tools/policy` checks what ships on each platform.

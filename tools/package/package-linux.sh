@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Packages the binaries `tools/build.sh --package` built on Linux as Roundhouse's AppImage and update package, with
-# Velopack's `vpk`, and the hub's archive. Runs on Linux, and needs `jq`, `unzip`, `readelf`, the .NET SDK 8, 9 or 10,
+# Velopack's `vpk`, and the hub's archive. The AppImage holds ONNX Runtime beside the app, from
+# `tools/onnxruntime-fetch.sh`. Runs on Linux, and needs `curl`, `jq`, `unzip`, `readelf`, the .NET SDK 8, 9 or 10,
 # which runs `vpk`, and Ubuntu's `squashfs-tools`.
 #
 #   tools/package/package-linux.sh --prebuilt DIR              Package the binaries in DIR, built from this commit
@@ -34,21 +35,29 @@ glibc_needed() {
   readelf -V --wide "$1" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n 1
 }
 
+# Dies unless `file`, a program or a library, runs on ARCH with glibc GLIBC.
+check_runs() {
+  local file=$1 what=$2 for needs
+  for="$(built_for "$file")"
+  [ "$for" = "$ARCH" ] || die "$what is built for $for, not $ARCH"
+  needs="$(glibc_needed "$file")"
+  [ "$(printf '%s\n' "$needs" "$GLIBC" | sort -V | tail -n 1)" = "$GLIBC" ] \
+    || die "$what needs glibc $needs, and may need no newer than $GLIBC, Ubuntu 22.04's"
+}
+
 stage() {
-  local staging=$1 prebuilt=$2 bin for needs
+  local staging=$1 prebuilt=$2 bin
   mkdir "$staging/bins"
   for bin in "${BINARIES[@]}"; do
     [ -f "$prebuilt/$bin" ] || die "$prebuilt has no $bin"
     grep -qaF "$BUILD" "$prebuilt/$bin" || die "$bin in $prebuilt isn't build $BUILD"
-    for="$(built_for "$prebuilt/$bin")"
-    [ "$for" = "$ARCH" ] || die "$bin in $prebuilt is built for $for, not $ARCH"
-    needs="$(glibc_needed "$prebuilt/$bin")"
-    [ "$(printf '%s\n' "$needs" "$GLIBC" | sort -V | tail -n 1)" = "$GLIBC" ] \
-      || die "$bin in $prebuilt needs glibc $needs, and may need no newer than $GLIBC. Build it on Ubuntu 22.04"
+    check_runs "$prebuilt/$bin" "$bin in $prebuilt"
     cp "$prebuilt/$bin" "$staging/bins/$bin"
     # An artifact's download loses it.
     chmod 755 "$staging/bins/$bin"
   done
+  stage_onnxruntime "$staging/bins" "$RUNTIME" libonnxruntime.so
+  check_runs "$staging/bins/libonnxruntime.so" "ONNX Runtime for $RUNTIME"
 }
 
 # After the AppImage's runtime, a program whose section headers are the last of it.
@@ -62,7 +71,7 @@ files_start() {
 
 # Checks vpk made what the release workflow publishes, under the names it publishes them by.
 check() {
-  local releases=$1 appimage=$PACK_ID-$CHANNEL.AppImage bin file full held
+  local releases=$1 appimage=$PACK_ID-$CHANNEL.AppImage bin file full held start
   for file in "$appimage" "$FEED"; do
     [ -f "$releases/$file" ] || die "vpk didn't make $file. It made: $(cd "$releases" && echo *)"
   done
@@ -70,10 +79,12 @@ check() {
   # Read whole before grep, which stops reading at the first match, so pipefail would count unzip's SIGPIPE.
   held="$(unzip -Z1 "$releases/$full")"
   grep -qx "lib/app/$PACK_ID.AppImage" <<< "$held" || die "$full doesn't hold the AppImage"
-  held="$(unsquashfs -o "$(files_start "$releases/$appimage")" -ll "$releases/$appimage")"
+  start="$(files_start "$releases/$appimage")"
+  held="$(unsquashfs -o "$start" -ll "$releases/$appimage")"
   for bin in "${BINARIES[@]}" UpdateNix; do
     grep -qE "^-rwxr-xr-x .* squashfs-root/usr/bin/$bin\$" <<< "$held" || die "$appimage doesn't hold $bin, executable"
   done
+  check_onnxruntime "$appimage" squashfs-root/usr/bin "$(unsquashfs -o "$start" -l "$releases/$appimage")"
 }
 
 package() {

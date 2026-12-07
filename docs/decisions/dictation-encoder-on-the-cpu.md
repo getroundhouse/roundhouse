@@ -1,6 +1,6 @@
 # Dictation runs its encoder on the CPU on Windows and Linux, at 8 bits
 
-**Status:** Decided. Not built.
+**Status:** Decided. Not built. That ONNX Runtime ships under MIT alone is corrected by [onnxruntime-with-eigen.md](onnxruntime-with-eigen.md), since the Eigen inside it is under MPL-2.0.
 **First recorded:** 2026-12-07, in #3413.
 
 On Windows and Linux, ONNX Runtime runs dictation's encoder on the CPU, from the 8-bit ONNX file of our export. Every machine downloads the same 662 MB file. The app ships only ONNX Runtime's own library, which is under MIT. A GPU may come later, through Windows ML, as #3423 asks.
