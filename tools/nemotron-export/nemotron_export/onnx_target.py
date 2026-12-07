@@ -1,5 +1,7 @@
 """The ONNX encoder that Windows and Linux run with ONNX Runtime, at each precision."""
 
+import contextlib
+import functools
 import pathlib
 import tempfile
 
@@ -28,26 +30,74 @@ def export_fp32(model, path: pathlib.Path) -> None:
     with tempfile.TemporaryDirectory(dir=path.parent) as scratch, torch.no_grad():
         # The exporter writes each large tensor to a separate file beside the graph.
         traced = pathlib.Path(scratch) / "encoder.onnx"
-        torch.onnx.export(
-            Encoder(model),
-            example_inputs(1501, 1400, context=(70, 7, 7)),
-            str(traced),
-            input_names=INPUTS,
-            output_names=OUTPUTS,
-            dynamic_axes={
-                "mel": {2: "mel_frames"},
-                "attention_mask": {1: "frames", 2: "frames"},
-                "encoder": {2: "frames"},
-            },
-            opset_version=OPSET,
-            dynamo=False,
-        )
+        with pointwise_as_matmul(model):
+            torch.onnx.export(
+                Encoder(model),
+                example_inputs(1501, 1400, context=(70, 7, 7)),
+                str(traced),
+                input_names=INPUTS,
+                output_names=OUTPUTS,
+                dynamic_axes={
+                    "mel": {2: "mel_frames"},
+                    "attention_mask": {1: "frames", 2: "frames"},
+                    "encoder": {2: "frames"},
+                },
+                opset_version=OPSET,
+                dynamo=False,
+            )
         graph = onnx.load(str(traced))
     # Over 2 GB, past what one protobuf file holds, so the weights go beside it in one file, which `onnx` would add to
     # rather than replace.
     weights = path.with_name(path.name + ".data")
     weights.unlink(missing_ok=True)
     onnx.save(graph, str(path), save_as_external_data=True, all_tensors_to_one_file=True, location=weights.name)
+
+
+@contextlib.contextmanager
+def pointwise_as_matmul(model):
+    """Runs each convolution module's pointwise layers as matrix multiplies, which 8-bit quantization covers.
+
+    NeMo 3.0.0 runs them as `Conv1d`s, which trace as `Conv`, and `quantize_int8` quantizes only `MatMul`, so they'd
+    stay in fp32 and the 8-bit encoder would grow by a third. NeMo's main branch has since run them as linear layers on
+    channel-last frames, as `channel_last` does, which gives the same numbers. This goes once the NeMo pinned here does
+    it itself.
+    """
+    from nemo.collections.asr.parts.submodules.conformer_modules import ConformerConvolution
+
+    convolutions = [module for module in model.encoder.modules() if isinstance(module, ConformerConvolution)]
+    for convolution in convolutions:
+        convolution.forward = functools.partial(channel_last, convolution)
+    try:
+        yield
+    finally:
+        for convolution in convolutions:
+            del convolution.forward
+
+
+def channel_last(convolution, x, pad_mask=None, cache=None):
+    """`ConformerConvolution.forward`, as NeMo's main branch has it, from channel-last frames to channel-last frames."""
+    import torch
+
+    def pointwise(x, conv):
+        return torch.nn.functional.linear(x, conv.weight.squeeze(-1), conv.bias)
+
+    x = pointwise(x, convolution.pointwise_conv1)
+    if convolution.pointwise_activation == "glu_":
+        x = torch.nn.functional.glu(x, dim=-1)
+    else:
+        x = convolution.pointwise_activation(x)
+    x = x.transpose(1, 2)
+    if pad_mask is not None:
+        x = x.masked_fill(pad_mask.unsqueeze(1), 0.0)
+    x = convolution.depthwise_conv(x, cache=cache)
+    if cache is not None:
+        x, cache = x
+    if convolution.norm_type == "layer_norm":
+        x = convolution.batch_norm(x.transpose(1, 2))
+    else:
+        x = convolution.batch_norm(x).transpose(1, 2)
+    x = pointwise(convolution.activation(x), convolution.pointwise_conv2)
+    return x if cache is None else (x, cache)
 
 
 def convert_fp16(fp32: pathlib.Path, path: pathlib.Path) -> None:
