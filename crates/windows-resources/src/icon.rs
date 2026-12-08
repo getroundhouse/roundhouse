@@ -1,10 +1,7 @@
-//! The `.res` that `rc.exe` compiles from `LANGUAGE 0, 0` and `1 ICON "AppIcon.ico"`, byte for byte, which is how to
-//! check a change to it. A separate crate so its tests run, since a build script's never do.
+//! An icon's resources, as `rc.exe` compiles them from `1 ICON "AppIcon.ico"`: each of its pictures, and a list of
+//! them by number.
 
-#![warn(clippy::wildcard_enum_match_arm)]
-
-use std::error::Error;
-use std::fmt;
+use crate::res::{Kind, Unwritable, add};
 
 /// The icon's number, which GPUI's Windows backend loads its windows' icon by.
 const ICON: u16 = 1;
@@ -15,81 +12,34 @@ const ICO_HEADER: usize = 6;
 /// The icon resource's list keeps the first `KEPT` bytes of each entry, all but where the picture starts.
 const ICO_ENTRY: usize = 16;
 const KEPT: usize = 12;
-/// When a resource's kind and its name are both numbers.
-const HEADER: u32 = 32;
-/// Neutral, since an icon has no language, and Windows falls back to neutral whatever the user's is.
-const LANGUAGE: u16 = 0;
 
-#[derive(Clone, Copy)]
-enum Kind {
-    /// The empty one the file starts with, which says it's for 32-bit Windows.
-    Empty,
-    /// `RT_ICON`, one picture.
-    Picture,
-    /// `RT_GROUP_ICON`, which lists the pictures.
-    Icon,
-}
-
-impl Kind {
-    fn type_id(self) -> u16 {
-        match self {
-            Self::Empty => 0,
-            Self::Picture => 3,
-            Self::Icon => 14,
-        }
-    }
-
-    /// Moveable and discardable, and the icon pure as well, which Windows ignores, though `rc.exe` writes them.
-    fn flags(self) -> u16 {
-        match self {
-            Self::Empty => 0,
-            Self::Picture => 0x1010,
-            Self::Icon => 0x1030,
-        }
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NotAnIcon {
+    #[error("it doesn't start as an icon does")]
     Header,
+    #[error("it lists no pictures")]
     NoPictures,
+    #[error("it ends before its list does, or before a picture the list gives")]
     CutShort,
-    TooLong,
 }
 
-impl fmt::Display for NotAnIcon {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Header => "it doesn't start as an icon does",
-            Self::NoPictures => "it lists no pictures",
-            Self::CutShort => "it ends before its list does, or before a picture the list gives",
-            Self::TooLong => "a resource would be longer than one can be",
-        })
-    }
-}
-
-impl Error for NotAnIcon {}
-
-pub fn from_ico(ico: &[u8]) -> Result<Vec<u8>, NotAnIcon> {
+pub(crate) fn add_icon(res: &mut Vec<u8>, ico: &[u8]) -> Result<(), Unwritable> {
     let header = ico.get(..ICO_HEADER).ok_or(NotAnIcon::CutShort)?;
     if header[..4] != ICO_START {
-        return Err(NotAnIcon::Header);
+        return Err(NotAnIcon::Header.into());
     }
     let count = u16::from_le_bytes([header[4], header[5]]);
     if count == 0 {
-        return Err(NotAnIcon::NoPictures);
+        return Err(NotAnIcon::NoPictures.into());
     }
     let entries = ico.get(ICO_HEADER..ICO_HEADER + ICO_ENTRY * usize::from(count)).ok_or(NotAnIcon::CutShort)?;
-    let mut res = Vec::new();
-    add(&mut res, Kind::Empty, 0, &[])?;
     let mut list = header.to_vec();
     for (id, entry) in (1..=count).zip(entries.as_chunks::<ICO_ENTRY>().0) {
-        add(&mut res, Kind::Picture, id, picture(ico, entry)?)?;
+        add(res, Kind::Picture, id, picture(ico, entry)?)?;
         list.extend(&entry[..KEPT]);
         list.extend(id.to_le_bytes());
     }
-    add(&mut res, Kind::Icon, ICON, &list)?;
-    Ok(res)
+    add(res, Kind::Icon, ICON, &list)
 }
 
 fn picture<'a>(ico: &'a [u8], entry: &[u8; ICO_ENTRY]) -> Result<&'a [u8], NotAnIcon> {
@@ -100,31 +50,16 @@ fn picture<'a>(ico: &'a [u8], entry: &[u8; ICO_ENTRY]) -> Result<&'a [u8], NotAn
     start.checked_add(len).and_then(|end| ico.get(start..end)).ok_or(NotAnIcon::CutShort)
 }
 
-fn add(res: &mut Vec<u8>, kind: Kind, id: u16, data: &[u8]) -> Result<(), NotAnIcon> {
-    res.extend(u32::try_from(data.len()).map_err(|_| NotAnIcon::TooLong)?.to_le_bytes());
-    res.extend(HEADER.to_le_bytes());
-    // 0xFFFF before each says it's a number rather than a name.
-    for word in [0xFFFF, kind.type_id(), 0xFFFF, id] {
-        res.extend(word.to_le_bytes());
-    }
-    // The data's version, which `rc.exe` leaves at 0 too.
-    res.extend(0u32.to_le_bytes());
-    res.extend(kind.flags().to_le_bytes());
-    res.extend(LANGUAGE.to_le_bytes());
-    // The resource's version and characteristics, for tools that read resource files, which `rc.exe` leaves at 0 too.
-    res.extend([0; 8]);
-    res.extend(data);
-    res.resize(res.len().next_multiple_of(4), 0);
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use proptest::collection::vec;
     use proptest::prelude::*;
     use proptest::test_runner::{Config, RngSeed};
 
+    use std::fmt;
+
     use super::*;
+    use crate::res::HEADER;
 
     const APP_ICON: &[u8] =
         include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/desktop/icons/AppIcon.ico"));
@@ -197,11 +132,17 @@ mod tests {
         resources
     }
 
+    fn icon_alone(ico: &[u8]) -> Result<Vec<u8>, Unwritable> {
+        let mut res = Vec::new();
+        add_icon(&mut res, ico)?;
+        Ok(res)
+    }
+
     fn compiled(pictures: &[Picture]) -> Vec<Resource> {
         let resource = |type_id, id, data| Resource { type_id, id, language: 0, data: Data(data) };
         let mut list = ICO_START.to_vec();
         list.extend(u16::try_from(pictures.len()).unwrap().to_le_bytes());
-        let mut resources = vec![resource(0, 0, Vec::new())];
+        let mut resources = Vec::new();
         for (id, (entry, png)) in (1u16..).zip(pictures) {
             list.extend(entry);
             list.extend(u32::try_from(png.len()).unwrap().to_le_bytes());
@@ -219,7 +160,7 @@ mod tests {
         fn an_icon_compiles_to_its_pictures_and_a_list_of_them_by_number(
             pictures in vec((any::<[u8; 8]>(), vec(any::<u8>(), 0..40)), 1..6),
         ) {
-            let res = from_ico(&ico(&pictures)).unwrap();
+            let res = icon_alone(&ico(&pictures)).unwrap();
 
             prop_assert_eq!(read_back(&res), compiled(&pictures));
         }
@@ -229,7 +170,7 @@ mod tests {
     fn the_apps_own_icon_compiles_as_any_icon_does() {
         let pictures = pictures_of(APP_ICON);
 
-        let res = from_ico(APP_ICON).unwrap();
+        let res = icon_alone(APP_ICON).unwrap();
 
         assert!(ico(&pictures) == APP_ICON, "it isn't laid out as the law's icons are, so the law doesn't cover it");
         assert_eq!(read_back(&res), compiled(&pictures));
@@ -239,10 +180,10 @@ mod tests {
     fn a_file_that_isnt_a_whole_icon_is_refused() {
         let whole = ico(&[([16, 16, 0, 0, 1, 0, 32, 0], vec![1, 2, 3])]);
 
-        assert_eq!(from_ico(b"\x89PNG\r\n\x1a\n"), Err(NotAnIcon::Header));
-        assert_eq!(from_ico(&ico(&[])), Err(NotAnIcon::NoPictures));
+        assert_eq!(icon_alone(b"\x89PNG\r\n\x1a\n"), Err(NotAnIcon::Header.into()));
+        assert_eq!(icon_alone(&ico(&[])), Err(NotAnIcon::NoPictures.into()));
         for cut in [3, ICO_HEADER + 4, whole.len() - 1] {
-            assert_eq!(from_ico(&whole[..cut]), Err(NotAnIcon::CutShort), "cut to {cut} bytes");
+            assert_eq!(icon_alone(&whole[..cut]), Err(NotAnIcon::CutShort.into()), "cut to {cut} bytes");
         }
     }
 }

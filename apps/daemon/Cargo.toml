@@ -31,6 +31,9 @@ worker.workspace = true
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
+[build-dependencies]
+windows-resources.workspace = true
+
 [dev-dependencies]
 agents = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
