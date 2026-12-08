@@ -131,6 +131,45 @@ fn beam_search_picks_hinted_homophone_and_rolls_back_partial_hint_matches() {
 }
 
 #[test]
+fn live_text_keeps_the_words_a_beam_that_missed_the_first_one_would_leave_out() {
+    let vocab: Vec<String> = ["<unk>", "▁T", "ok", "io", "▁", "T", "o", "k", "i", "▁one", "▁two", "▁three", "▁four"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let words = [9, 10, 11, 12];
+    // A hint the speech never matches, so the beam is as wide as with any hint.
+    let hints = HintGraph::new(&vocab, &Hints::new(["Tokio"]), 2.0);
+    let text_of = |tokens: &[Token]| tokens.iter().map(|t| vocab[t.id].as_str()).collect::<String>().replace('▁', " ");
+    // Ending before the live lag, and running past it.
+    for (said, gap) in [(3, 2), (4, 6)] {
+        // The first word is barely likelier than silence, and each after it only a little. A beam that heard nothing
+        // goes on hearing only silence, as the model does from its first state in the middle of speech, so it pays
+        // for no later word.
+        let transducer = ScriptedTransducer(move |step, history: &[usize]| {
+            let word = words.get(step / gap).filter(|_| step % gap == 0 && step / gap < said);
+            match (word, history) {
+                (Some(&word), []) if step == 0 => vec![(word, 1.0)],
+                (Some(&word), [.., last]) if *last != word => vec![(word, 0.2)],
+                _ => vec![(BLANK, 10.0)],
+            }
+        });
+        let total = said * gap;
+        let window = encoded(&(0..total).map(stand_in::real).collect::<Vec<_>>(), Steps(0));
+
+        let mut live = Decoder::new(&EVERY_ALPHABET);
+        let mut heard = Vec::new();
+        for start in (0..total).step_by(2) {
+            let steps = Steps(start)..Steps((start + 2).min(total));
+            heard.extend(live.decode_live(&transducer, &hints, &window, steps).unwrap());
+        }
+        heard.extend(live.finish_live(&hints));
+
+        let spoken: String = words[..said].iter().map(|&word| vocab[word].as_str()).collect();
+        assert_eq!(text_of(&heard), spoken.replace('▁', " "), "{said} words, {gap} steps apart");
+    }
+}
+
+#[test]
 fn live_lag_limit_drops_early_runner_up_token_when_best_settled_beam_stayed_silent() {
     let vocab: Vec<String> =
         ["<unk>", "▁T", "ok", "io", "▁", "T", "o", "k", "i"].into_iter().map(String::from).collect();
