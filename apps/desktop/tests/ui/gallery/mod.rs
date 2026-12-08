@@ -74,6 +74,7 @@ mod typed_chats;
 mod unseen_screens;
 mod update_screens;
 mod weights;
+mod windows;
 mod workspace_screens;
 mod worktree;
 mod worlds;

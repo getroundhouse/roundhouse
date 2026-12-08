@@ -15,6 +15,7 @@ pub(crate) use component::{Component, Draw};
 pub use layout::{Align, Flex, IntoLength, Justify, Length, Sides};
 pub(crate) use layout::{At, Edge, Sizing};
 pub(crate) use node::{
-    BoxKind, Boxed, Cut, Group, Icon, Layout, Mark, Node, Screen, Shape, ShapeKind, Surface, Text, TextStyle, purpose,
+    BoxKind, Boxed, Cut, Drawn, Group, Icon, Layout, Mark, Node, Screen, Shape, ShapeKind, Surface, Text, TextStyle,
+    purpose,
 };
 pub(crate) use walk::{Address, Element, Step, Walked, elements, find};

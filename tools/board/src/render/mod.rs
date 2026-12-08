@@ -14,6 +14,7 @@ mod text_system;
 mod warnings;
 
 pub use changed::{Changed, changed};
+pub(crate) use drawing::drawn_ago;
 pub use drawing::{Rendered, outlined, render, render_in_pieces};
 pub use error::RenderError;
 pub use looking::{READ_WHOLE, compare, look, overview};

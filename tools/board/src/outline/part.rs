@@ -1,7 +1,9 @@
 use std::panic::Location;
 
 use crate::id::Id;
-use crate::model::{Arrange, At, Boxed, Component, Cut, Decided, Icon, Mark, Said, Shape, Sizing, Text, TextStyle};
+use crate::model::{
+    Arrange, At, Boxed, Component, Cut, Decided, Drawn, Icon, Mark, Said, Shape, Sizing, Text, TextStyle,
+};
 use crate::refusal::{Place, Problem, Refusal};
 
 /// One part of a board, any of them, so the parts a part holds can be written as one array, `.of([…])`. Where it was
@@ -33,7 +35,9 @@ pub(super) enum What {
     Screen {
         id: Option<Id>,
         name: String,
+        drawn: Drawn,
         cut: Option<Cut>,
+        rings: Vec<Cut>,
     },
     Question {
         id: Option<Id>,

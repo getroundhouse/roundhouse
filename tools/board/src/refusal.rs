@@ -57,6 +57,18 @@ pub enum Problem {
         name: String,
         size: String,
     },
+    /// A ring round a box with no width or no height.
+    EmptyRing,
+    /// A ring that runs past what its screen shows. `size` is what's shown, in points.
+    RingPastScreen {
+        name: String,
+        size: String,
+    },
+    /// A screen of another app than the desktop's is shown in its window, or from a build, which only the desktop's
+    /// gallery draws.
+    OnlyTheDesktops {
+        name: String,
+    },
     DuplicateId(Id),
     /// A part names an ID, as a note does, that nothing on the board has. `named_by` is the part, such as `note`.
     NothingWithId {
@@ -140,6 +152,15 @@ impl fmt::Display for Problem {
             Problem::CutPastScreen { name, size } => {
                 write!(f, "`.cut(…)` runs past the screen `{name}`, which is {size} points")
             }
+            Problem::EmptyRing => write!(f, "`.ring(…)` takes a width and a height of more than 0 points"),
+            Problem::RingPastScreen { name, size } => {
+                write!(f, "`.ring(…)` runs past what's shown of the screen `{name}`, which is {size} points")
+            }
+            Problem::OnlyTheDesktops { name } => write!(
+                f,
+                "`.window()` and `.built(…)` are for the desktop app's screens, which its gallery draws, and `{name}` \
+                 isn't one"
+            ),
             Problem::DuplicateId(id) => write!(
                 f,
                 "two elements have the ID {id}. Where they're in a helper called twice, give each call its own ID with \

@@ -11,4 +11,4 @@ mod screens;
 pub(crate) use board::{BoardView, DRAWN};
 pub(crate) use measured::Measured;
 pub(crate) use pins::{Line, Pins};
-pub(crate) use screens::{ScreenImage, ScreenImages, points};
+pub(crate) use screens::{ScreenImage, ScreenImages, points, shown};

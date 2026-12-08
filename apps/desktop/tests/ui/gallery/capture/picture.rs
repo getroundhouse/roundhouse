@@ -14,6 +14,15 @@ const SAME_IN_A_ROW: usize = 3;
 const BETWEEN_PICTURES: Duration = Duration::from_millis(50);
 
 pub(crate) fn take(screen: &Screen, text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Vec<String>) {
+    let (picture, _, problems) = take_with_its_window(screen, text_system);
+    (picture, problems)
+}
+
+/// As [`take`], with the whole window the screen's picture was cropped from.
+pub(crate) fn take_with_its_window(
+    screen: &Screen,
+    text_system: &Arc<dyn PlatformTextSystem>,
+) -> (Picture, RgbaImage, Vec<String>) {
     let (_dir, mut app) = open(screen.world, screen.frame.in_the_column(), text_system);
     for step in screen.steps {
         app.step(step);
@@ -27,7 +36,7 @@ pub(crate) fn take(screen: &Screen, text_system: &Arc<dyn PlatformTextSystem>) -
     app.close();
     let settled = capture.problem.is_none();
     problems.extend(capture.problem);
-    (Picture { image, settled }, problems)
+    (Picture { image, settled }, capture.image, problems)
 }
 
 pub(super) struct Capture {
