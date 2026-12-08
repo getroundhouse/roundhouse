@@ -28,6 +28,7 @@ pub mod image_diff;
 mod keys;
 mod limits;
 mod log;
+mod long_lines;
 mod loopback;
 pub mod lost_release;
 mod machine;

@@ -235,10 +235,12 @@ impl Render for FileDiff {
                     });
                 }
                 let choices = choices.into_any_element();
-                let body = if view == DiffView::Rendered { self.rendered_file(cx) } else { self.lines(window, cx) };
+                let rendered = view == DiffView::Rendered;
+                let body = if rendered { self.rendered_file(cx) } else { self.lines(window, cx) };
+                let options = (!rendered).then(crate::long_lines::menu);
                 v_flex()
                     .size_full()
-                    .child(file_header(file.path(), renamed, Some(choices), cx))
+                    .child(file_header(file.path(), renamed, [choices].into_iter().chain(options), cx))
                     .child(div().flex_1().min_h_0().child(body))
                     .into_any_element()
             }

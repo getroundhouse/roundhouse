@@ -5,8 +5,13 @@ use look::{Region, Shaped as _};
 
 use crate::file_tree::split;
 
-/// `note` goes after the pill, such as the path it was renamed from.
-pub(crate) fn file_header(path: &str, note: Option<String>, end: Option<AnyElement>, cx: &App) -> AnyElement {
+/// `note` goes after the pill, such as the path it was renamed from, and each of `end` at the bar's end, in order.
+pub(crate) fn file_header(
+    path: &str,
+    note: Option<String>,
+    end: impl IntoIterator<Item = AnyElement>,
+    cx: &App,
+) -> AnyElement {
     let colors = look::colors(cx);
     let muted = colors.text_muted;
     let (folders, name) = split(path);
@@ -27,21 +32,17 @@ pub(crate) fn file_header(path: &str, note: Option<String>, end: Option<AnyEleme
             )
         })
         .child(div().flex_shrink_0().child(name));
-    bar()
-        .child(pill)
-        .child(copy_path(path, cx))
-        .children(note.map(|note| {
-            div()
-                .flex_shrink(1.)
-                .min_w_0()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .text_color(muted)
-                .child(note)
-        }))
-        .when_some(end, look::Bar::end)
-        .into_any_element()
+    let bar = bar().child(pill).child(copy_path(path, cx)).children(note.map(|note| {
+        div()
+            .flex_shrink(1.)
+            .min_w_0()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis()
+            .text_color(muted)
+            .child(note)
+    }));
+    end.into_iter().fold(bar, look::Bar::end).into_any_element()
 }
 
 const GROUP: &str = "file-bar";

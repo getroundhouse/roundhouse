@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use code_view::{CodeView, DrawRows, LineControl, Lines};
-use gpui_kit::{App, AppContext as _, ClipboardItem, Context, Entity, Focusable as _, SharedString, Window};
+use gpui_kit::{App, ClipboardItem, Context, Entity, Focusable as _, SharedString, Window};
 
 use super::FileDiff;
 use super::draw::{add_button, between};
@@ -40,7 +40,7 @@ fn new_viewer(drawn: &Shared, window: &mut Window, cx: &mut Context<FileDiff>) -
             Some(add_button(at, shown, view.clone(), cx))
         })
     };
-    let lines = cx.new(|cx| CodeView::new(window, cx));
+    let lines = crate::long_lines::viewer(window, cx);
     lines.update(cx, |lines, cx| {
         lines.draw_rows_with(rows, cx);
         lines.control_lines_with(control, cx);

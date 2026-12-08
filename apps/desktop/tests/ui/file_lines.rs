@@ -43,6 +43,7 @@ fn a_file_s_lines_have_the_keyboard_once_it_shows_so_cmd_c_copies_from_them(cx: 
     assert!(lines_have_the_keyboard(&mut ui));
 }
 
+/// What's for lines is there only while lines show: finding in them, and the menu that wraps them.
 #[gpui_kit::test]
 fn cmd_f_finds_in_the_file_s_lines_and_is_greyed_out_while_markdown_shows_rendered(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
@@ -54,11 +55,14 @@ fn cmd_f_finds_in_the_file_s_lines_and_is_greyed_out_while_markdown_shows_render
 
     assert!(ui.has("find-bar"));
     assert_eq!(ui.cx.read_entity(&lines(&ui), CodeView::find_says).as_deref(), Some("1 of 1"));
+    assert!(ui.has("view-options"));
     ui.click("all-file-notes.md");
     ui.wait("the file, rendered", |ui| rendered(ui).is_some());
     assert!(!can_find(&mut ui), "nothing to find in");
+    assert!(!ui.has("view-options"), "and nothing to wrap");
     ui.click("file-source");
     assert!(can_find(&mut ui), "its source has lines to find in");
+    assert!(ui.has("view-options"), "and to wrap");
 }
 
 #[gpui_kit::test]

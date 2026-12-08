@@ -70,7 +70,7 @@ impl EventEmitter<FileViewEvent> for FileView {}
 impl FileView {
     /// The lines of a file read for the first time, which the person types in.
     pub(super) fn lines_to_type_in(lines: Lines, window: &mut Window, cx: &mut Context<Self>) -> Editing {
-        let viewer = cx.new(|cx| CodeView::new(window, cx));
+        let viewer = crate::long_lines::viewer(window, cx);
         let typing = cx.subscribe(&viewer, |t, _, event: &CodeViewEvent, cx| t.lines_say(*event, cx));
         let edit = UnsavedEdit::new(lines.text());
         viewer.update(cx, |viewer, cx| {

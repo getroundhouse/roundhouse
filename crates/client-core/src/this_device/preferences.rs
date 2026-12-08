@@ -9,8 +9,19 @@ use super::saving::{NotKept, Saver, read_json, write_json};
 
 const FILE: &str = "preferences.json";
 
+/// What a line of a file or a diff does where it's longer than its view is wide.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LongLines {
+    /// It goes on in the rows under it.
+    #[default]
+    Wrap,
+    /// It runs on past the edge, and the view scrolls sideways to it.
+    RunOn,
+}
+
 /// What an app remembers from how it's used, which it saves as it changes: the workspace it was left on, on each hub it
-/// shows. A hub is the paired one a key names. With no key, it's this machine's hub.
+/// shows, and what long lines do. A hub is the paired one a key names. With no key, it's this machine's hub.
 pub struct Preferences {
     kept: Kept,
     saver: Option<Saver<Kept>>,
@@ -20,9 +31,25 @@ pub struct Preferences {
 #[serde(default)]
 struct Kept {
     last_workspaces: LastWorkspaces,
+    long_lines: Saved<LongLines>,
     /// What a newer build saved that this one doesn't know, kept so that saving here doesn't lose it.
     #[serde(flatten)]
     others: Map<String, Value>,
+}
+
+/// A choice as it's saved: one this build knows, or what a newer build saved that this one can't read, which counts
+/// as never chosen and is saved again as it was, so going back a build loses nothing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum Saved<T> {
+    Known(T),
+    NotRead(Value),
+}
+
+impl<T: Default> Default for Saved<T> {
+    fn default() -> Self {
+        Self::Known(T::default())
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -79,6 +106,20 @@ impl Preferences {
         }
     }
 
+    pub fn long_lines(&self) -> LongLines {
+        match &self.kept.long_lines {
+            Saved::Known(long_lines) => *long_lines,
+            Saved::NotRead(_) => LongLines::default(),
+        }
+    }
+
+    pub fn set_long_lines(&mut self, long_lines: LongLines) {
+        if self.kept.long_lines != Saved::Known(long_lines) {
+            self.kept.long_lines = Saved::Known(long_lines);
+            self.save();
+        }
+    }
+
     fn save(&self) {
         if let Some(saver) = &self.saver {
             saver.save(self.kept.clone());
@@ -129,6 +170,18 @@ mod tests {
     }
 
     #[test]
+    fn long_lines_wrap_until_they_re_set_to_run_on_which_is_kept_once_the_app_opens_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut preferences = kept_in(dir.path());
+        assert_eq!(preferences.long_lines(), LongLines::Wrap);
+
+        preferences.set_long_lines(LongLines::RunOn);
+        preferences.saved().recv_timeout(TIMEOUT).unwrap();
+
+        assert_eq!(kept_in(dir.path()).long_lines(), LongLines::RunOn);
+    }
+
+    #[test]
     fn one_forgotten_isnt_kept_and_the_others_are() {
         let (dir, paired) = (tempfile::tempdir().unwrap(), paired_hub());
         let mut preferences = kept_in(dir.path());
@@ -159,15 +212,19 @@ mod tests {
     fn saving_keeps_what_a_newer_build_saved() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(FILE);
-        std::fs::write(&path, r#"{"last_workspaces": {"this_machine": "here"}, "from_later": [1, 2]}"#).unwrap();
+        let newer = r#"{"last_workspaces": {"this_machine": "here"}, "long_lines": "fade", "from_later": [1, 2]}"#;
+        std::fs::write(&path, newer).unwrap();
 
         let mut preferences = kept_in(dir.path());
+        assert_eq!(preferences.long_lines(), LongLines::Wrap, "a choice this build can't read counts as never made");
         preferences.left_on(None, Some(&"elsewhere".into()));
         preferences.saved().recv_timeout(TIMEOUT).unwrap();
 
         let saved: Value = read_json(&path).unwrap().unwrap();
         let last_workspaces = serde_json::json!({ "this_machine": "elsewhere", "paired": {} });
-        assert_eq!(saved, serde_json::json!({ "last_workspaces": last_workspaces, "from_later": [1, 2] }));
+        let kept =
+            serde_json::json!({ "last_workspaces": last_workspaces, "long_lines": "fade", "from_later": [1, 2] });
+        assert_eq!(saved, kept);
     }
 
     #[test]

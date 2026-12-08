@@ -44,6 +44,12 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::OpenFile("crates/protocol/src/model.rs"), Step::Click("diff-whole-file")],
     },
     Screen {
+        name: "diff-view-options",
+        world: Some(diff),
+        frame: FILE,
+        steps: &[Step::Select(FOCUS), Step::OpenFile("crates/protocol/src/model.rs"), Step::Click("view-options")],
+    },
+    Screen {
         name: "diff-finding",
         world: Some(diff),
         frame: FILE,
