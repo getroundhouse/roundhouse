@@ -5,5 +5,5 @@ mod preferences;
 mod saving;
 
 pub use choice::Choice;
-pub use preferences::Preferences;
+pub use preferences::{LongLines, Preferences};
 pub use saving::{NotKept, Saver, read_json, write_json};

@@ -192,6 +192,8 @@ fn a_line_s_add_button_starts_a_comment_on_it_on_either_side_scrolled_sideways_a
 ) {
     let (_hub, mut ui, diff) = a_long_file(cx, Some(22));
     ui.click("diff-split");
+    // Long lines run on, so there's somewhere to scroll sideways to.
+    ui.switch_wrap_lines();
     let writing = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::writing).map(|draft| (draft.side, draft.line));
     // It shows on the line the pointer is over.
     let add = |ui: &mut Ui<'_>, column: usize, side: &str, line: u32| {

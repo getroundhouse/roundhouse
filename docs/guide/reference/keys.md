@@ -53,6 +53,8 @@ In the file tab, once a file's lines show, or a diff's. A file's lines can be ty
 | `Cmd-S` | Save what's typed in a file to the worktree |
 | `Cmd-Z`, `Cmd-Shift-Z` | Take back what was typed, and do it again. `Ctrl-Z` and `Ctrl-Y` on Windows and Linux |
 
+A line that wraps takes several rows, and the caret moves by row there: Up and Down go a row at a time, and `Home` and `End` go to the start and the end of the row it's on.
+
 ## A terminal
 
 Every key typed in a terminal goes to its program, as in a terminal app, but the app's keys on `Cmd` on a Mac and on `Ctrl-Shift` on Windows and Linux, and `Ctrl-Tab` on both.

@@ -2,8 +2,8 @@
 
 use crate::saving::saved_before_quitting;
 use crate::window_place::Opens;
-use client_core::this_device::Preferences;
-use gpui_kit::{App, Global};
+use client_core::this_device::{LongLines, Preferences};
+use gpui_kit::{App, Context, Global, Subscription, Window};
 use protocol::model::WorkspaceId;
 use std::path::Path;
 
@@ -31,4 +31,24 @@ pub(crate) fn left_on(hub: Option<&protocol::model::HubKey>, workspace: &Workspa
     if cx.has_global::<Kept>() {
         cx.global_mut::<Kept>().0.left_on(hub, Some(workspace));
     }
+}
+
+/// What a line of a file or a diff longer than its view does, in every file and diff.
+pub(crate) fn long_lines(cx: &App) -> LongLines {
+    cx.try_global::<Kept>().map_or_default(|Kept(preferences)| preferences.long_lines())
+}
+
+pub(crate) fn set_long_lines(long_lines: LongLines, cx: &mut App) {
+    if cx.has_global::<Kept>() {
+        cx.global_mut::<Kept>().0.set_long_lines(long_lines);
+    }
+}
+
+/// Tells a view when a preference may have changed.
+pub(crate) fn observe_in<V: 'static>(
+    window: &Window,
+    cx: &mut Context<V>,
+    changed: impl FnMut(&mut V, &mut Window, &mut Context<V>) + 'static,
+) -> Subscription {
+    cx.observe_global_in::<Kept>(window, changed)
 }

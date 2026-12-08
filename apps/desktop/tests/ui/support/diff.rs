@@ -84,6 +84,12 @@ impl Ui<'_> {
         });
     }
 
+    /// Unticks Wrap lines in the menu of the bar over a file's lines or a diff's, or ticks it again.
+    pub(crate) fn switch_wrap_lines(&mut self) {
+        self.click("view-options");
+        self.click_menu_item("Wrap lines");
+    }
+
     /// Starts a comment on `line` of `path`'s new side, as that line's add button would.
     pub(crate) fn start_comment(&mut self, diff: &Diff, path: &str, line: u32) {
         let position = LineAt { path: path.into(), side: DiffSide::New, line };

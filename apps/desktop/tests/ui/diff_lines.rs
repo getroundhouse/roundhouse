@@ -194,7 +194,7 @@ fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
-fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
+fn a_long_line_wraps_until_wrap_lines_is_unticked_and_then_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     // Far wider than the diff, by more than the most it's scrolled. A longer line would only cost time to lay out.
     let long = "long ".repeat(60);
     let added = |file: &str| {
@@ -215,6 +215,10 @@ fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     let numbers = button(&mut ui);
 
     ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.), px(0.))));
+    assert_eq!(across(&ui), px(0.), "wrapped, no line is past the edge");
+
+    ui.switch_wrap_lines();
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.), px(0.))));
 
     assert_eq!(across(&ui), px(120.));
     assert_eq!(button(&mut ui), numbers, "the line numbers, and what's over them, stay where they are");
@@ -223,6 +227,11 @@ fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.), px(0.))));
     ui.open_diff_of(&diff, "also-wide.txt");
     assert_eq!(across(&ui), px(0.), "another file starts at the start of its lines");
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.), px(0.))));
+    assert_eq!(across(&ui), px(120.), "and its long lines run on too, as every file's do");
+
+    ui.switch_wrap_lines();
+    assert_eq!(across(&ui), px(0.), "ticked again, they wrap");
 }
 
 const MARKDOWN: &str = "diff --git a/notes.md b/notes.md

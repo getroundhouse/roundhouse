@@ -293,7 +293,8 @@ impl FileView {
             }
             (typed, end) => typed.map(IntoElement::into_any_element).or(end),
         };
-        Some(file_header(path, None, end, cx))
+        let options = self.lines_shown(cx).map(|_| crate::long_lines::menu());
+        Some(file_header(path, None, end.into_iter().chain(options), cx))
     }
 }
 
