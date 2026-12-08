@@ -12,6 +12,9 @@ const PAUSE_FRAMES: usize = 27;
 /// How far into a pause a piece is cut, so the last word's tail is in the piece.
 const INTO_PAUSE_FRAMES: usize = 10;
 
+/// How much of a pause a piece cut in one has after its last word.
+pub(crate) const INTO_PAUSE: Samples = Samples(INTO_PAUSE_FRAMES * FRAME);
+
 /// How long a piece with no speech can grow before it's cut off, so a piece doesn't start with a long silence.
 const SILENCE_FRAMES: usize = 67;
 

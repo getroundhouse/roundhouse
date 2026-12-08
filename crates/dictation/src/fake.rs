@@ -39,10 +39,18 @@ pub struct FakeEngine {
     script: Vec<String>,
     longest: Samples,
     held_back: Samples,
-    fails: bool,
-    leaves_off_the_last_full_stop: bool,
-    hears_nothing_whole: bool,
+    whole: Whole,
     last_asked: Arc<Mutex<(Hints, Language)>>,
+}
+
+/// How it hears a piece whole: each word, or with one of the model's failings. One at a time, since no test needs two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Whole {
+    EachWord,
+    Failing,
+    LeavingOffTheLastFullStop,
+    AsNothing,
+    LeavingOutAWordWithNothingAfter,
 }
 
 struct Word {
@@ -59,9 +67,7 @@ impl FakeEngine {
             script,
             longest: Samples::from_secs(15),
             held_back: HELD_BACK,
-            fails: false,
-            leaves_off_the_last_full_stop: false,
-            hears_nothing_whole: false,
+            whole: Whole::EachWord,
             last_asked: Arc::new(Mutex::new((Hints::default(), Language::default()))),
         }
     }
@@ -89,19 +95,25 @@ impl FakeEngine {
 
     #[must_use]
     pub fn failing(self) -> Self {
-        Self { fails: true, ..self }
+        Self { whole: Whole::Failing, ..self }
     }
 
     /// Leaves off a recording's last full stop, as the model sometimes does.
     #[must_use]
     pub fn leaving_off_the_last_full_stop(self) -> Self {
-        Self { leaves_off_the_last_full_stop: true, ..self }
+        Self { whole: Whole::LeavingOffTheLastFullStop, ..self }
     }
 
     /// Hears nothing in a piece heard whole, as the model does in some short phrases said quickly.
     #[must_use]
     pub fn hearing_nothing_whole(self) -> Self {
-        Self { hears_nothing_whole: true, ..self }
+        Self { whole: Whole::AsNothing, ..self }
+    }
+
+    /// Leaves out a word that runs to the end of a piece heard whole, with no quiet after it, as the model often does.
+    #[must_use]
+    pub fn leaving_out_a_word_with_nothing_after(self) -> Self {
+        Self { whole: Whole::LeavingOutAWordWithNothingAfter, ..self }
     }
 
     /// `said` is words of the script, with a full stop after a word that ends a sentence, and `/` for a pause long
@@ -163,21 +175,21 @@ impl Engine for FakeEngine {
 
     fn transcribe(&self, piece: &[f32], hints: &Hints, language: Language) -> Result<String, EngineError> {
         *self.last_asked.lock() = (hints.clone(), language);
-        if self.fails {
+        if self.whole == Whole::Failing {
             return Err(EngineError("the model's files are damaged".to_string()));
         }
         // As the model can't take more than it was made for.
         if piece.len() > self.longest.0 {
             return Err(EngineError(format!("a piece of {} samples is longer than {}", piece.len(), self.longest.0)));
         }
-        if self.hears_nothing_whole {
+        if self.whole == Whole::AsNothing {
             return Ok(String::new());
         }
         let mut text = String::new();
         let mut sentence_begins = true;
         let mut bursts = Bursts::default();
         let mut ranges: Vec<_> = bursts.ended(piece).collect();
-        ranges.extend(bursts.tail(piece));
+        ranges.extend(bursts.tail(piece).filter(|_| self.whole != Whole::LeavingOutAWordWithNothingAfter));
         for word in ranges.into_iter().filter_map(|range| self.word(piece, range, hints)) {
             if !text.is_empty() {
                 text.push(' ');
@@ -192,7 +204,7 @@ impl Engine for FakeEngine {
             }
             sentence_begins = word.ends_a_sentence;
         }
-        if self.leaves_off_the_last_full_stop {
+        if self.whole == Whole::LeavingOffTheLastFullStop {
             text.truncate(text.trim_end_matches('.').len());
         } else if !text.is_empty() && !text.ends_with('.') {
             text.push('.');
