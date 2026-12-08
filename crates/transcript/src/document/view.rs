@@ -10,13 +10,17 @@ use gpui_kit::{
     StyleRefinement, Styled, Task, Window, div, list, px,
 };
 
+use client_core::Hub;
+use protocol::model::WorkspaceId;
+
 use super::changes::{Change, changed};
 use super::tables::{Mark, TableMarks};
+use crate::linked_images::{LinkedImages, ReadFrom};
 use crate::rows::in_column;
 use crate::selection::{Scrolled, Scroller, Selection, Way};
 use crate::step_keys::{Steps, with_step_keys};
 use crate::stops::{Within, stop_beside};
-use crate::texts::{Marked, Of, TextAt, Texts, TopBlock, Written, top_blocks};
+use crate::texts::{Draws, Marked, Of, TextAt, Texts, TopBlock, Written, top_blocks};
 
 /// How far past the window blocks are drawn, so one scrolled into sight is drawn already.
 const OVERDRAW: f32 = 400.;
@@ -30,11 +34,15 @@ pub struct Document {
     pub(super) list: ListState,
     shown: Option<Shown>,
     cutting: Option<Task<()>>,
+    /// Only a document of a worktree's file draws the images it points to, from beside it there.
+    worktree: Option<(Hub, WorkspaceId)>,
 }
 
 struct Shown {
     name: SharedString,
     blocks: Rc<[(TopBlock, Change)]>,
+    /// Kept as the same name is shown again, and made again for another.
+    images: Option<LinkedImages<()>>,
 }
 
 impl Focusable for Document {
@@ -48,7 +56,41 @@ impl Document {
         let focus = cx.focus_handle();
         let (texts, selection) = texts(&focus, cx);
         let list = ListState::new(0, ListAlignment::Top, px(OVERDRAW));
-        Self { texts, selection, focus, list, shown: None, cutting: None }
+        Self { texts, selection, focus, list, shown: None, cutting: None, worktree: None }
+    }
+
+    /// One that shows the files of a workspace's worktree, each named by its path there, and draws the images each
+    /// points to in the worktree.
+    pub fn of_worktree(hub: Hub, workspace: WorkspaceId, cx: &mut Context<Self>) -> Self {
+        Self { worktree: Some((hub, workspace)), ..Self::new(cx) }
+    }
+
+    /// The images shown are read again, in case they changed in the worktree.
+    pub fn read_images_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(images) = self.images() {
+            images.read_again(cx);
+            // So one that couldn't be read is asked for again.
+            cx.notify();
+        }
+    }
+
+    /// When a connection to the hub has caught up again, which a picture that couldn't be read is asked for again on.
+    pub fn caught_up_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(images) = self.images() {
+            images.caught_up_again(cx);
+            cx.notify();
+        }
+    }
+
+    /// Stops showing the file, and lets go of its pictures.
+    fn let_go(&mut self, cx: &mut Context<Self>) {
+        if let Some(images) = self.shown.take().and_then(|shown| shown.images) {
+            images.release(cx);
+        }
+    }
+
+    fn images(&self) -> Option<LinkedImages<()>> {
+        self.shown.as_ref()?.images.clone()
     }
 
     /// Another name starts it at its top, and the same one, read again, keeps where it's scrolled to. What was selected
@@ -70,7 +112,7 @@ impl Document {
     ) {
         // Another's blocks aren't shown under its name while it's cut.
         if self.shown.as_ref().is_some_and(|shown| shown.name != name) {
-            self.shown = None;
+            self.let_go(cx);
             self.list.reset(0);
             cx.notify();
         }
@@ -88,13 +130,36 @@ impl Document {
         }
         (self.texts, self.selection) = (texts, selection);
         // The list's splice moves where it's scrolled to the top of what it replaces, so it's put back.
-        let was = self.shown.as_ref().is_some_and(|shown| shown.name == name).then(|| self.list.logical_scroll_top());
+        if self.shown.as_ref().is_some_and(|shown| shown.name != name) {
+            self.let_go(cx);
+        }
+        let was = self.shown.take();
+        let top = was.is_some().then(|| self.list.logical_scroll_top());
         self.list.reset(blocks.len());
-        if let Some(top) = was {
+        if let Some(top) = top {
             self.list.scroll_to(top);
         }
-        self.shown = Some(Shown { name, blocks });
+        let images = match was {
+            Some(was) => was.images,
+            None => self.images_of(&name, cx),
+        };
+        self.shown = Some(Shown { name, blocks, images });
         cx.notify();
+    }
+
+    fn images_of(&self, name: &str, cx: &mut Context<Self>) -> Option<LinkedImages<()>> {
+        let (hub, workspace) = self.worktree.clone()?;
+        let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder).to_string();
+        let this = cx.weak_entity();
+        // Every block is measured again, keeping where the list is scrolled to, since a picture read again says nothing
+        // of which blocks drew it.
+        let arrived = move |_, cx: &mut App| {
+            let _ = this.update(cx, |document, cx| {
+                document.list.remeasure_items(0..document.list.item_count());
+                cx.notify();
+            });
+        };
+        Some(LinkedImages::new(hub, ReadFrom::Worktree { workspace, folder }, arrived))
     }
 
     fn headings(&self) -> Vec<usize> {
@@ -118,9 +183,11 @@ impl Document {
             Change::Table(marks) => written.marked(table_marked(marks, cx)),
             Change::Kept | Change::Removed | Change::Added => written,
         };
-        let text = self
-            .texts
-            .drawing(Of::Document(ix), || self.texts.draw(&self.selection, &written, crate::texts::Draws::default()));
+        let draws = match &shown.images {
+            Some(images) => Draws::default().images(images, (), &[]),
+            None => Draws::default(),
+        };
+        let text = self.texts.drawing(Of::Document(ix), || self.texts.draw(&self.selection, &written, draws));
         let kept_next = shown.blocks.get(ix + 1).is_some_and(|(_, next)| unmarked(next));
         let column = in_column(marked(text, change, kept_next, cx));
         let column = if ix == 0 { column.pt(look::Space::XLarge) } else { column };

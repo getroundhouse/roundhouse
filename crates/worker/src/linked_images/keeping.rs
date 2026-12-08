@@ -84,7 +84,7 @@ impl<'a> Reading<'a> {
 
 /// `None` unless it's an image or video inside the worktree that fits in what's `left`.
 fn read_one(worktree: &Path, address: &str, left: &mut u64) -> Option<NewAttachment> {
-    let path = addresses::path(address)?;
+    let path = LinkedImage::path(address)?;
     // A file bigger than what's left is read no further than that.
     let (media_type, bytes) = crate::images::read(worktree, &path, *left)
         .inspect_err(|e| debug!(name: "image.not_kept", path, error = %e, "Not keeping what an agent's text points to"))

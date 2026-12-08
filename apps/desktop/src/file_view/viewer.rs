@@ -41,6 +41,9 @@ pub struct FileView {
     pub(super) shown: Option<u64>,
     pub(super) following: Following,
     pub(super) document: Entity<Document>,
+    /// A turn ended since the pictures a Markdown file points to were read, which are read again once the tab is in
+    /// front with the file rendered.
+    pictures_behind: bool,
     /// If its worker is on the hub's machine, which the app's hub may be on, so a video can be opened where it is.
     pub(super) worktree_here: Option<PathBuf>,
     /// It goes once the next copy comes, or with the tab.
@@ -69,6 +72,7 @@ impl FileView {
             }
         });
         let zoomed = cx.new(|_| ImageView::new());
+        let document = cx.new(|cx| Document::of_worktree(hub.clone(), workspace_id.clone(), cx));
         Self {
             round: hub.round(),
             hub,
@@ -82,7 +86,8 @@ impl FileView {
             reads: 0,
             shown: None,
             following: Following::default(),
-            document: cx.new(Document::new),
+            document,
+            pictures_behind: false,
             worktree_here: None,
             copy: None,
             _releasing: releasing,
@@ -90,6 +95,7 @@ impl FileView {
                 // A rendering in place of the lines leaves them undrawn, so they hear nothing of the keyboard leaving.
                 t.keyboard_left(cx);
                 t.in_window(cx, Self::place_the_keyboard);
+                t.catch_up_pictures(cx);
                 cx.notify();
             }),
         }
@@ -100,12 +106,13 @@ impl FileView {
     }
 
     /// A video playing stops where it was, and one the app couldn't play is read again, in case the old connection was
-    /// why.
+    /// why, as is a picture a Markdown file points to.
     fn caught_up_again(&mut self, cx: &mut Context<Self>) {
         let round = self.hub.round();
         if std::mem::replace(&mut self.round, round) == round {
             return;
         }
+        self.document.update(cx, Document::caught_up_again);
         if let Contents::Video(video) = &self.contents
             && !video.stop_for_new_connection(cx)
         {
@@ -188,6 +195,8 @@ impl FileView {
         if self.path != path {
             self.path = path;
             self.following.showing(self.held_in(changes));
+            // Another file's pictures are read as it's drawn.
+            self.pictures_behind = false;
             // So what's being read of the file before is dropped when it comes, and isn't kept for nothing.
             self.reads += 1;
             self.set_contents(self.reads, Contents::Loading, None, None, cx);
@@ -202,6 +211,9 @@ impl FileView {
     /// then changes only what changed.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.caught_up_again(cx);
+        // Even when the summary says the file is as it shows, since it says nothing of the pictures it points to.
+        self.pictures_behind = true;
+        self.catch_up_pictures(cx);
         if self.following.refresh() {
             self.read(cx);
         }
@@ -212,6 +224,7 @@ impl FileView {
         if self.following.set_in_front(in_front) {
             self.read(cx);
         }
+        self.catch_up_pictures(cx);
     }
 
     /// Sets what's shown, of the file's `version`, only if `read` is the newest read. Says whether it was.
@@ -316,6 +329,13 @@ impl FileView {
                 let _ = this.update(cx, |t, cx| then(t, window, cx));
             });
         });
+    }
+
+    fn catch_up_pictures(&mut self, cx: &mut Context<Self>) {
+        if self.pictures_behind && self.following.in_front() && self.shows_rendered(cx) {
+            self.pictures_behind = false;
+            self.document.update(cx, Document::read_images_again);
+        }
     }
 
     fn shows_rendered(&self, cx: &App) -> bool {

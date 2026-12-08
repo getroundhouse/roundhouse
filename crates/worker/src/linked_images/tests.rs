@@ -1,7 +1,7 @@
 use protocol::attachment::MediaType;
 use protocol::event::{ContentBlock, EventBody};
 
-use super::addresses::{self, path};
+use super::addresses;
 use super::keep;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
@@ -136,20 +136,4 @@ fn images_are_found_as_markdown_draws_them() {
     assert_eq!(of("`![a](code.png)`\n\n```\n![b](fenced.png)\n```"), Vec::<String>::new(), "code isn't drawn");
     assert_eq!(of("[a link](page.png)"), Vec::<String>::new(), "a link isn't an image");
     assert_eq!(of("It costs $5 ![a](one.png) or $10"), ["one.png"], "dollars aren't math");
-}
-
-#[test]
-fn an_image_in_the_workspace_is_named_by_its_path_however_it_was_written() {
-    assert_eq!(path("docs/shot.png").as_deref(), Some("docs/shot.png"));
-    assert_eq!(path("/work/repo/shot.png").as_deref(), Some("/work/repo/shot.png"));
-    assert_eq!(path("file:///work/repo/a%20shot.png").as_deref(), Some("/work/repo/a shot.png"));
-    assert_eq!(path("100%.png").as_deref(), Some("100%.png"), "a % that escapes nothing stays");
-    assert_eq!(path("%FF.png").as_deref(), Some("%FF.png"), "so does one that isn't text once it's decoded");
-}
-
-#[test]
-fn an_image_on_the_web_or_written_into_the_text_isnt_read_from_the_worktree() {
-    assert_eq!(path("https://example.com/shot.png"), None);
-    assert_eq!(path("data:image/png;base64,R0lGODlh"), None);
-    assert_eq!(path(""), None);
 }

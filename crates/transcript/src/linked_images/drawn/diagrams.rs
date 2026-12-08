@@ -3,7 +3,8 @@
 //! a selection copies its code.
 
 use super::super::LinkedImages;
-use super::super::loading::{Source, Waiter};
+use super::super::loading::Waiter;
+use super::super::sources::Source;
 use super::placement::Reading;
 use crate::diagrams::{self, NotDrawn, Palette};
 use crate::images_that_open;

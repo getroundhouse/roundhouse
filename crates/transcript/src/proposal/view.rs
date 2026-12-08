@@ -14,7 +14,7 @@ use protocol::model::Proposal;
 use super::answering::{Answering, Choosing, ProposalEvent};
 use super::document::{self, Part, Writing};
 use crate::DictationHints;
-use crate::linked_images::LinkedImages;
+use crate::linked_images::{LinkedImages, ReadFrom};
 use crate::references::References;
 use crate::selection::{Scrolled, Selection, Way};
 use crate::step_keys::{Steps, with_step_keys};
@@ -63,7 +63,7 @@ impl ProposalView {
             let _ = this.update(cx, |_, cx| cx.notify());
         });
         let this = cx.weak_entity();
-        let linked = LinkedImages::new(hub.clone(), proposal.session_id.clone(), move |_, cx| {
+        let linked = LinkedImages::new(hub.clone(), ReadFrom::Chat(proposal.session_id.clone()), move |_, cx| {
             let _ = this.update(cx, |_, cx| cx.notify());
         });
         let (changed, go_to) = (cx.weak_entity(), cx.weak_entity());

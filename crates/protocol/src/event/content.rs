@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
 use crate::attachment::Attachment;
@@ -57,4 +59,21 @@ pub struct LinkedImage {
     /// As the text's Markdown gives it, before any decoding.
     pub address: String,
     pub attachment: Attachment,
+}
+
+impl LinkedImage {
+    /// The path an image's address names, decoded, which a worker reads it from to keep a copy, and the file tab reads
+    /// from beside the file. `None` if it's somewhere else, such as on the web or a `data:` URL, which a client draws
+    /// from the text.
+    pub fn path(address: &str) -> Option<String> {
+        if address.starts_with("data:") {
+            return None;
+        }
+        let path = address.trim_prefix("file://");
+        if path.is_empty() || path.contains("://") {
+            return None;
+        }
+        let decoded = percent_encoding::percent_decode_str(path).decode_utf8();
+        Some(decoded.map_or_else(|_| path.to_string(), Cow::into_owned))
+    }
 }
