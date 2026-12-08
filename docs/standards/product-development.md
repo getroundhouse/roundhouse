@@ -1,0 +1,18 @@
+# Product development
+
+How a new feature goes from an idea to the product: what's written first, how its design is reviewed and decided, and when it's built. `docs/standards/design.md` says where a design is drawn, how it's checked, and which smaller changes need one.
+
+**The test:** before code for a new feature is written, could you point to its guide page and its design, with no choice left open in the design? If you couldn't, those come first.
+
+## From an idea to the product
+
+An agent does the work from the first step. The owner brings the idea, and reviews and decides as below. Each step starts once the one before is settled.
+
+1. **The agent writes the guide page first,** from the owner's idea. The page says what the feature is for and how a person uses it, so writing it settles what's being built, and why, before anything is drawn. `tools/guide/README.md` says how a page is written.
+2. **The agent designs the feature,** from the page and whatever else the owner has in mind for it. The design shows where the feature sits in the app as it is, every screen the feature adds or changes, and options wherever there's a real choice.
+3. **The owner reviews the whole design.** A review finds what's wrong or missing anywhere in it, and settles none of its choices. The agent changes the design, and the owner reviews it again.
+4. **The owner decides the choices one at a time, the biggest first,** since a big choice can undo a small one. Each is shown with its options side by side, in the screen they're part of. The agent changes the design to the answer before it asks the next.
+5. **The design is agreed once the owner has reviewed it and no choice in it is open.** Nothing of the feature is built before then.
+6. **The feature is built from the design, and checked against it.** The owner approves the gallery's screens.
+
+**The guide page merges with the feature, and not before it.** Until then it's on the feature's branch, where the owner reads it, since the guide says only what the app does. It's changed to match what was built before it merges. *Unconfirmed*
