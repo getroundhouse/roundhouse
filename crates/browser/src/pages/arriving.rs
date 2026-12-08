@@ -7,7 +7,7 @@ use tracing::debug;
 
 use super::reading::{Read, Reading};
 use crate::client::CommandError;
-use crate::contexts::{Dialog, PageState, Showing, Tab, TargetId};
+use crate::contexts::{ANSWERED_WITHIN, Dialog, PageState, Showing, Tab, TargetId, unless_dialog};
 
 /// Kept back from a call's time for reading the page once waiting ends, which takes well under a second on a large
 /// page.
@@ -132,9 +132,11 @@ impl Tab {
         act: impl AsyncFnOnce() -> Result<T, E>,
     ) -> Result<T, E> {
         self.forget_requests();
-        self.unless_dialog(self.send_by("Network.enable", json!({}), until)).await?;
+        unless_dialog(self.send_by("Network.enable", json!({}), until).await)?;
         let done = act().await;
-        if let Err(error) = self.unless_dialog(self.send_by("Network.disable", json!({}), until)).await {
+        // Not by `until`, which may have passed.
+        let stopping = self.send_by("Network.disable", json!({}), Instant::now() + ANSWERED_WITHIN).await;
+        if let Err(error) = unless_dialog(stopping) {
             debug!(name: "browser.requests.still_followed", %error, "Couldn't stop following the tab's requests");
         }
         done
@@ -151,10 +153,10 @@ impl Tab {
     /// What the tab was at before an action, once it's in front of any tab its page opened, as a person brings it to
     /// act on it. Chrome holds a mouse's moves in a tab behind another, as `docs/reference/chrome.md` says.
     pub(crate) async fn ready_to_act(&self, until: Instant) -> Result<Before, CommandError> {
-        self.send_by("Page.bringToFront", json!({}), until).await?;
+        self.send("Page.bringToFront", json!({}), until.saturating_duration_since(Instant::now())).await?;
         let mut before = self.before().await?;
         let reading = json!({ "expression": SAYS_WHETHER_IT_CHANGED, "returnByValue": true });
-        let read = self.unless_dialog(self.send_by("Runtime.evaluate", reading, until)).await?;
+        let read = unless_dialog(self.send_by("Runtime.evaluate", reading, until).await)?;
         before.page = read.map(|mut read| read["result"]["value"].take());
         Ok(before)
     }
@@ -213,12 +215,21 @@ impl Tab {
         self.as_it_is(before, reading, until).await
     }
 
-    /// What a page that loaded no new document shows against what it showed before: another address, with what it
-    /// put in there, a change in place, or the same page.
+    /// What a page whose action began no load in the wait for one shows against what it showed before: another
+    /// address, with what it put in there, or a new page a script went to after that wait, a change in place, or the
+    /// same page.
     async fn as_it_is(&self, before: &Before, reading: Reading, until: Instant) -> Result<Acted, CommandError> {
         let showing = self.showing().await?;
         if without_fragment(&showing.address) != without_fragment(&before.showing.address) {
-            return self.arrived(before, Load::NewAddress, reading, until).await;
+            let state = self.page().borrow().clone();
+            let load = if state.document == before.at.document {
+                Load::NewAddress
+            } else if state.loading {
+                Load::StillLoading
+            } else {
+                Load::NewPage
+            };
+            return self.arrived(before, load, reading, until).await;
         }
         let changed = showing != before.showing || self.changed_in_place(before, until).await?;
         self.acted(before, if changed { Load::Changed } else { Load::SamePage }, None, None).await
@@ -229,7 +240,7 @@ impl Tab {
     async fn changed_in_place(&self, before: &Before, until: Instant) -> Result<bool, CommandError> {
         let Some(was) = &before.page else { return Ok(false) };
         let reading = json!({ "expression": SAYS_WHETHER_IT_CHANGED, "returnByValue": true });
-        let read = self.unless_dialog(self.send_by("Runtime.evaluate", reading, until)).await?;
+        let read = unless_dialog(self.send_by("Runtime.evaluate", reading, until).await)?;
         Ok(read.is_some_and(|mut read| *was != read["result"]["value"].take()))
     }
 

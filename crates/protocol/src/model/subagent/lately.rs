@@ -74,7 +74,7 @@ pub(super) fn kept(output: &CallOutput) -> (CallOutput, bool) {
             CallOutput::WebResults { results: results.clone(), summary: summary.as_deref().map(|said| left.text(said)) }
         }
         CallOutput::Report { report } => CallOutput::Report { report: left.text(report) },
-        CallOutput::Mcp { content, structured } => {
+        CallOutput::Mcp { content, summary, structured } => {
             let content = content
                 .iter()
                 .map(|block| match block {
@@ -85,7 +85,7 @@ pub(super) fn kept(output: &CallOutput) -> (CallOutput, bool) {
                     | McpContent::Unknown => block.clone(),
                 })
                 .collect();
-            CallOutput::Mcp { content, structured: structured.clone() }
+            CallOutput::Mcp { content, summary: summary.clone(), structured: structured.clone() }
         }
         CallOutput::Words { text } => CallOutput::Words { text: left.text(text) },
         CallOutput::Image { .. }

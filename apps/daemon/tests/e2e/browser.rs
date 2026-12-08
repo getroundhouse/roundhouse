@@ -6,9 +6,8 @@ use std::path::PathBuf;
 use protocol::attachment::MediaType;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::McpContent;
-use protocol::capability::settings::Settings;
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{AgentKind, AttachmentId, HubSettingsChange, Seq, SessionId};
+use protocol::model::{AttachmentId, HubSettingsChange, Seq, SessionId};
 
 use crate::support::calls;
 use crate::support::{Stack, is_alive, wait_until};
@@ -51,8 +50,11 @@ fn last_given(stack: &Stack) -> Vec<String> {
 /// The images a result holds.
 type Shown = Vec<(AttachmentId, MediaType)>;
 
-/// Each tool's result in the chat, in turn: its texts, kept apart as the agent was given them, and its images.
-fn results(stack: &Stack, chat: &SessionId) -> Vec<(Vec<String>, Shown)> {
+/// What a result says: its summary, then its other texts, kept apart as the agent was given them.
+type Said = (Option<String>, Vec<String>);
+
+/// Each tool's result in the chat, in turn: what it says, and its images.
+fn results(stack: &Stack, chat: &SessionId) -> Vec<(Said, Shown)> {
     let (events, _) = stack.client().session_read(chat, Seq::new(1), 1000, true).unwrap();
     let blocks = events.into_iter().filter_map(|event| match event.body {
         EventBody::AgentUser { blocks, .. } => Some(blocks),
@@ -67,70 +69,45 @@ fn results(stack: &Stack, chat: &SessionId) -> Vec<(Vec<String>, Shown)> {
         .collect()
 }
 
-fn texts(output: &CallOutput) -> Vec<String> {
-    let CallOutput::Mcp { content, .. } = output else { return vec![format!("not an MCP tool's: {output:?}")] };
+fn texts(output: &CallOutput) -> Said {
+    let CallOutput::Mcp { content, summary, .. } = output else {
+        return (None, vec![format!("not an MCP tool's: {output:?}")]);
+    };
     let text = |content: &McpContent| match content {
         McpContent::Text { text } => Some(text.clone()),
         _ => None,
     };
-    content.iter().filter_map(text).collect()
+    (summary.clone(), content.iter().filter_map(text).collect())
 }
 
 /// A running agent keeps the servers it was launched with, so one launched while the browser was on still calls once
-/// it's off, and is told why it can't. One launched after isn't given the server. Each result says what the call did
-/// first, on its own, which is what a chat shows as the call's line.
+/// it's off, and is told why it can't. Each result says what the call did apart from the rest, which is what a chat
+/// shows as the call's line.
 #[test]
 fn an_agent_launched_while_the_browser_is_on_gets_a_screenshot_as_an_image_and_once_its_off_is_told_why_not() {
     let stack = Stack::start();
     let record = with_a_stand_in(&stack);
     let client = stack.client();
     client.hub_configure(browser(true)).unwrap();
-    let (workspace, chat) = stack.workspace(&client);
+    let (_, chat) = stack.workspace(&client);
 
     let shot = calls::run(&client, &chat.id, SCREENSHOT, 1);
     let given_while_on = last_given(&stack);
     let started = browsers(&record);
     client.hub_configure(browser(false)).unwrap();
     let refused = calls::run(&client, &chat.id, SCREENSHOT, 2);
-    let after = client.session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap();
-    calls::run(&client, &after.id, "mcp:get_diff_comments {}", 1);
-    let given_while_off = last_given(&stack);
 
     assert_eq!(given_while_on, ["browser", "roundhouse"]);
     let [(_, false)] = shot.as_slice() else { panic!("one call that worked: {shot:?}") };
     let [(said, shown), (said_off, _)] = results(&stack, &chat.id).try_into().unwrap_or_else(|all| panic!("{all:?}"));
-    assert_eq!(said, ["Took a screenshot", "The chat's tab as it shows now: \"about:blank\" at about:blank."]);
+    let shot_said = "The chat's tab as it shows now: \"about:blank\" at about:blank.";
+    assert_eq!(said, (Some("Took a screenshot".to_string()), vec![shot_said.to_string()]));
     let [(image, MediaType::Png)] = shown.as_slice() else { panic!("one PNG: {shown:?}") };
     assert!(client.attachment_read(&chat.id, image).unwrap().starts_with(PNG_SIGNATURE));
     let [(_, true)] = refused.as_slice() else { panic!("one call that failed: {refused:?}") };
     let off = "the hub's browser is off, until a person turns it on in Roundhouse's Settings.";
-    assert_eq!(said_off, ["Couldn't take a screenshot".to_string(), format!("Couldn't take a screenshot: {off}")]);
-    assert_eq!(given_while_off, ["roundhouse"]);
+    let off_said = vec![format!("Couldn't take a screenshot: {off}")];
+    assert_eq!(said_off, (Some("Couldn't take a screenshot".to_string()), off_said));
     let [browser] = started.as_slice() else { panic!("one browser: {started:?}") };
     wait_until("the browser to stop once it's off", || !is_alive(*browser));
-}
-
-/// Chrome opens a file of the hub's machine if it's asked to, so an agent's call for one is refused before Chrome is
-/// asked anything, or even started.
-#[test]
-fn an_agents_call_to_open_a_file_of_the_hubs_machine_is_refused_without_starting_chrome() {
-    let stack = Stack::start();
-    let record = with_a_stand_in(&stack);
-    let client = stack.client();
-    client.hub_configure(browser(true)).unwrap();
-    let (_, chat) = stack.workspace(&client);
-
-    let refused = calls::run(&client, &chat.id, r#"mcp:browser/navigate {"url":"file:///etc/hosts"}"#, 1);
-
-    let [(_, true)] = refused.as_slice() else { panic!("one call that failed: {refused:?}") };
-    let [(said, _)] = results(&stack, &chat.id).try_into().unwrap_or_else(|all| panic!("{all:?}"));
-    assert_eq!(
-        said,
-        [
-            "Couldn't open the address",
-            "Didn't open \"file:///etc/hosts\", which is a `file:` address: the browser opens only `http` and \
-             `https` addresses."
-        ]
-    );
-    assert_eq!(browsers(&record), Vec::<u32>::new(), "Chrome started");
 }

@@ -1,8 +1,9 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use serde::Deserialize;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
-use tokio::sync::watch;
+use tokio::sync::{Mutex as AsyncMutex, watch};
 
 use super::ids::{ContextId, TargetId};
 use super::numbers::Numbers;
@@ -33,6 +34,8 @@ struct Followed {
     listeners: Vec<UnboundedSender<Event>>,
     page: watch::Sender<PageState>,
     numbers: Numbers,
+    /// Held by the one call acting on the tab, whichever chat's it is, since two calls acting at once undo each other.
+    acting: Arc<AsyncMutex<()>>,
 }
 
 /// A tab as the browser said it attached it.
@@ -108,6 +111,7 @@ impl Known {
                 listeners: Vec::new(),
                 page: watch::channel(PageState::default()).0,
                 numbers: Numbers::default(),
+                acting: Arc::default(),
             },
         );
         Arrived::Tab
@@ -148,6 +152,10 @@ impl Known {
         if let Some(followed) = self.tabs.get(target) {
             followed.page.send_modify(|state| state.requests.clear());
         }
+    }
+
+    pub(super) fn acting(&self, target: &TargetId) -> Option<Arc<AsyncMutex<()>>> {
+        self.tabs.get(target).map(|followed| Arc::clone(&followed.acting))
     }
 
     pub(super) fn numbers(&mut self, target: &TargetId) -> Option<&mut Numbers> {

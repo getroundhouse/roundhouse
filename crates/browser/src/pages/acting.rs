@@ -5,7 +5,7 @@ use super::arriving::{Acted, AfterAction};
 use super::elements::{ElementError, Found};
 use super::keys::Key;
 use crate::client::CommandError;
-use crate::contexts::{ElementNumber, Tab, Unnumbered};
+use crate::contexts::{ElementNumber, Tab, Unnumbered, unless_dialog};
 
 /// Why an element wasn't acted on, as a person would find it too.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,7 +125,8 @@ impl Tab {
             let before = self.ready_to_act(until).await?;
             let found = self.element(number, until).await?;
             let into = self.text_field(&found, until).await?;
-            if self.type_into(&found, text, until).await? && submit {
+            self.type_into(&found, text, until).await?;
+            if submit {
                 self.press_key(&Key::enter(), until).await?;
             }
             Ok(Typed { into, acted: self.after_acting(&before, after, until).await? })
@@ -142,20 +143,18 @@ impl Tab {
         }
     }
 
-    /// Clicks the field [`Tab::text_field`] found, selects what's in it and types `text` over it. `false` if a dialog
-    /// the click opened holds the page, so nothing was typed.
-    pub(super) async fn type_into(&self, found: &Found, text: &str, until: Instant) -> Result<bool, ActError> {
+    /// Clicks the field [`Tab::text_field`] found, selects what's in it and types `text` over it. A dialog the click
+    /// opens holds the page, so nothing is typed, and it fails with [`CommandError::DialogOpen`].
+    pub(super) async fn type_into(&self, found: &Found, text: &str, until: Instant) -> Result<(), ActError> {
         let at = self.point_at(found, until).await?;
         self.click_at(at, until).await?;
-        match self.unless_dialog(self.call_on(found, SELECTS_ALL, until)).await? {
-            None => return Ok(false),
-            Some(Value::Bool(true)) => {}
-            Some(_) => return Err(NotActed::NotFocused.into()),
+        if self.call_on(found, SELECTS_ALL, until).await? != Value::Bool(true) {
+            return Err(NotActed::NotFocused.into());
         }
         // Chrome types it where the focus is, in a frame from another site too, and an empty text clears what's
-        // selected.
-        let typing = self.send_by("Input.insertText", json!({ "text": text }), until);
-        Ok(self.unless_dialog(typing).await?.is_some())
+        // selected. A dialog the typing opens holds the page with the text typed.
+        unless_dialog(self.send_by("Input.insertText", json!({ "text": text }), until).await)?;
+        Ok(())
     }
 
     /// Moves the mouse to `at`, presses its button and lets it go. Chrome doesn't answer the release while a dialog the
@@ -171,6 +170,6 @@ impl Tab {
             }
             Ok(())
         };
-        self.unless_dialog(clicking).await.map(|_| ())
+        unless_dialog(clicking.await).map(|_| ())
     }
 }

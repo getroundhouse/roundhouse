@@ -1,4 +1,4 @@
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, PipeReader, PipeWriter};
 use std::os::windows::io::{AsRawHandle as _, RawHandle};
@@ -8,6 +8,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
 
 use super::program::{PipeNumbers, Pipes};
+use crate::Environment;
 
 pub(super) struct Started(Child);
 
@@ -28,7 +29,7 @@ impl Started {
 pub(super) fn start(
     program: &Path,
     args: impl FnOnce(PipeNumbers) -> Vec<OsString>,
-    added: &[(&OsStr, &OsStr)],
+    environment: &Environment,
     stderr: Option<File>,
 ) -> io::Result<(Started, Pipes)> {
     let (program_reads, to_program): (PipeReader, PipeWriter) = io::pipe()?;
@@ -36,9 +37,10 @@ pub(super) fn start(
     let numbers =
         PipeNumbers { reads: value(program_reads.as_raw_handle())?, writes: value(program_writes.as_raw_handle())? };
     let mut command = Command::new(program);
-    command.args(args(numbers)).envs(added.iter().copied()).stdin(Stdio::null()).stdout(Stdio::null());
+    command.args(args(numbers)).stdin(Stdio::null()).stdout(Stdio::null());
     command.stderr(stderr.map_or_else(Stdio::null, Stdio::from));
     crate::own_group(&mut command);
+    environment.apply(&mut command);
     inheritable(program_reads.as_raw_handle())?;
     inheritable(program_writes.as_raw_handle())?;
     let spawned = command.spawn();

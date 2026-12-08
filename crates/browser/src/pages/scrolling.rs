@@ -4,7 +4,7 @@ use tokio::time::Instant;
 
 use super::arriving::{Acted, AfterAction};
 use crate::client::CommandError;
-use crate::contexts::Tab;
+use crate::contexts::{Tab, unless_dialog};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -78,7 +78,7 @@ impl Tab {
                 Direction::Right => ("x", 1),
             };
             let scrolling = json!({ "expression": format!("({SCROLLS})('{along}', {by})"), "returnByValue": true });
-            let Some(mut said) = self.unless_dialog(self.send_by(METHOD, scrolling, until)).await? else {
+            let Some(mut said) = unless_dialog(self.send_by(METHOD, scrolling, until).await)? else {
                 return Ok(None);
             };
             let scrolled = serde_json::from_value(said["result"]["value"].take())

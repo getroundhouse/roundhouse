@@ -157,10 +157,12 @@ mod tests {
         assert_eq!(returned.denied.and_then(|denied| denied.said.as_deref()), Some("Not that"));
     }
 
+    /// Its summary is said as its call's line, so it's not in its text.
     #[test]
     fn a_typed_result_has_its_own_images_then_those_beside_it() {
         let content = vec![McpContent::Text { text: "two".into() }, McpContent::Image { image: image("sent") }];
-        let mcp = fixtures::typed_result("c", CallOutput::Mcp { content, structured: None }, false);
+        let output = CallOutput::Mcp { content, summary: Some("Did one".into()), structured: None };
+        let mcp = fixtures::typed_result("c", output, false);
         let block = fixtures::with_images(mcp, vec![image("beside")]);
 
         let returned = Returned::of(&block).unwrap();

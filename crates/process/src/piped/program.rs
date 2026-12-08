@@ -1,10 +1,11 @@
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, PipeReader, PipeWriter};
 use std::path::Path;
 use std::process::ExitStatus;
 
 use super::sys;
+use crate::Environment;
 
 /// Where the program finds its two pipes. On Unix they're always descriptors 3, which it reads, and 4, which it writes.
 /// On Windows they're the values of the handles it inherits, which only its arguments can tell it.
@@ -41,16 +42,15 @@ impl Piped {
 }
 
 /// Starts `program` with `args(numbers)` as its arguments, its stdin and stdout on nothing, and its stderr on `stderr`,
-/// or nothing. It gets this process's environment with each name and value in `added`, which replaces one of the same
-/// name, as a later one in `added` does. It leads a new process group, and starts with no signal blocked or ignored. On
-/// Unix nothing is forked, so it's safe from a process with other threads, as `docs/reference/starting-processes.md`
-/// says.
+/// or nothing. It gets this process's environment, changed as `environment` says. It leads a new process group, and
+/// starts with no signal blocked or ignored. On Unix nothing is forked, so it's safe from a process with other threads,
+/// as `docs/reference/starting-processes.md` says.
 pub fn start_piped(
     program: &Path,
     args: impl FnOnce(PipeNumbers) -> Vec<OsString>,
-    added: &[(&OsStr, &OsStr)],
+    environment: &Environment,
     stderr: Option<File>,
 ) -> io::Result<(Piped, Pipes)> {
-    let (started, pipes) = sys::start(program, args, added, stderr)?;
+    let (started, pipes) = sys::start(program, args, environment, stderr)?;
     Ok((Piped { id: started.id(), started }, pipes))
 }

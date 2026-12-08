@@ -81,12 +81,6 @@ impl<'a> Recorded<'a> {
         }
     }
 
-    /// A call of the hub's browser, whose answer comes with a summary of what it did.
-    pub fn browser(&self) -> Option<Browser<'a>> {
-        let Self::Typed(call) = *self;
-        Browser::of(call)
-    }
-
     /// As its agent calls it, which [`crate::tool_servers::ToolServerNames`] says how to show.
     pub fn server(&self) -> Option<&'a ServerName> {
         match *self {

@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use browser::testing::listing;
-use browser::{Browser, Builds, CommandError, Platform, Source, StartError, Updated, Version};
+use browser::{Browser, Builds, Platform, Source, StartError, Updated, Version};
 use fetching::serving::{NOWHERE, Reply, serve};
 use process::testing::{Example, install_program, is_running, write_program};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 static STAND_IN: Example = Example::new("chrome_standin");
 
@@ -181,6 +181,7 @@ async fn when_no_build_starts_none_is_marked() {
     };
     assert_eq!(tried, [NEWER, OLDER]);
     assert_eq!(hub.names(), [OLDER, NEWER]);
+    assert!(!hub.dir.path().join("profile-asking").exists(), "the profile it was asked with");
 }
 
 /// Any build would have failed the same, so marking one would lose a build that starts.
@@ -236,20 +237,4 @@ async fn dropping_the_browser_ends_it() {
     drop(browser);
 
     waiting::task::until(LIMIT, "the browser is still running", || !is_running(id)).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn runtime_enable_never_reaches_the_browser() {
-    let hub = Hub::new();
-    let record = hub.with_stand_in(OLDER);
-    let browser = hub.start().await.unwrap();
-
-    let enabled = browser.client().send("Runtime.enable", json!({}), None, LIMIT).await;
-    let evaluated = browser.client().send("Runtime.evaluate", json!({ "expression": "1" }), None, LIMIT).await;
-    browser.stop().await;
-
-    assert!(matches!(enabled, Err(CommandError::NeverSent { .. })), "{enabled:?}");
-    assert!(matches!(evaluated, Err(CommandError::Refused { code: -32601, .. })), "{evaluated:?}");
-    let asked = ["Browser.getVersion", "Browser.close", "Browser.getVersion", "Runtime.evaluate", "Browser.close"];
-    assert_eq!(record.asked(), asked, "a first start, which asks the user agent, then the start the test used");
 }

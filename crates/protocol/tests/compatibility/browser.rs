@@ -72,6 +72,14 @@ fn a_call_of_the_tools_that_act_keeps_its_form() {
         &keyed(BrowserTool::Scroll { direction: ScrollDirection::Down }),
         r#"{"method":"browser","tool":{"name":"scroll","direction":"down"},"key":"k"}"#,
     );
+    let newer: WorkerAsk =
+        serde_json::from_str(r#"{"method":"browser","tool":{"name":"scroll","direction":"forward"},"key":"k"}"#)
+            .unwrap();
+    assert_eq!(
+        newer,
+        keyed(BrowserTool::Scroll { direction: ScrollDirection::Unknown }),
+        "a newer worker's direction reads as one the hub refuses"
+    );
     keeps_its_form(
         &keyed(BrowserTool::HandleDialog { accept: true, prompt_text: Some("Ada".into()) }),
         r#"{"method":"browser","tool":{"name":"handle_dialog","accept":true,"prompt_text":"Ada"},"key":"k"}"#,
@@ -104,6 +112,25 @@ fn what_the_browsers_tools_say_keeps_its_form() {
     );
 }
 
+/// Which of the tools a call is of, or `None` for one of a newer worker's.
+fn tool_of(call: &BrowserTool) -> Option<BrowserToolName> {
+    Some(match call {
+        BrowserTool::TakeScreenshot => BrowserToolName::TakeScreenshot,
+        BrowserTool::Tabs { .. } => BrowserToolName::Tabs,
+        BrowserTool::Navigate { .. } => BrowserToolName::Navigate,
+        BrowserTool::NavigateBack => BrowserToolName::NavigateBack,
+        BrowserTool::Snapshot { .. } => BrowserToolName::Snapshot,
+        BrowserTool::Evaluate { .. } => BrowserToolName::Evaluate,
+        BrowserTool::Click { .. } => BrowserToolName::Click,
+        BrowserTool::Type { .. } => BrowserToolName::Type,
+        BrowserTool::FillForm { .. } => BrowserToolName::FillForm,
+        BrowserTool::PressKey { .. } => BrowserToolName::PressKey,
+        BrowserTool::Scroll { .. } => BrowserToolName::Scroll,
+        BrowserTool::HandleDialog { .. } => BrowserToolName::HandleDialog,
+        BrowserTool::Unknown => return None,
+    })
+}
+
 /// A client tells a call of each tool by the name the agent called, so each tool's name is the one its call is sent by.
 #[test]
 fn each_tools_name_is_the_one_its_call_is_sent_by() {
@@ -124,10 +151,11 @@ fn each_tools_name_is_the_one_its_call_is_sent_by() {
     ];
 
     let sent: Vec<String> = calls.iter().map(|call| serde_json::to_value(call).unwrap()["name"].to_string()).collect();
-    let named: Vec<String> = calls.iter().map(|call| format!("{:?}", call.tool().map(BrowserToolName::name))).collect();
+    let named: Vec<String> =
+        calls.iter().map(|call| format!("{:?}", tool_of(call).map(BrowserToolName::name))).collect();
 
-    assert_eq!(calls.iter().filter_map(BrowserTool::tool).collect::<Vec<_>>(), BrowserToolName::ALL, "every tool once");
+    assert_eq!(calls.iter().filter_map(tool_of).collect::<Vec<_>>(), BrowserToolName::ALL, "every tool once");
     assert_eq!(named, sent.iter().map(|name| format!("Some({name})")).collect::<Vec<_>>());
-    assert_eq!(BrowserTool::Unknown.tool(), None);
+    assert_eq!(tool_of(&BrowserTool::Unknown), None);
     assert_eq!(BrowserToolName::named("drag"), None, "a newer worker's tool");
 }

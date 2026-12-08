@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use browser::testing::builds_for_tests;
-use browser::{Browser, Contexts, Reading, Tab};
+use browser::{Browser, Contexts, Openable, Reading, Tab};
 use process::testing::is_running;
 use serde_json::{Value, json};
 
@@ -61,6 +61,11 @@ impl Chrome {
         waiting::task::until(LIMIT, "Chrome's processes are still running", gone).await;
         assert!(!profile.exists());
     }
+}
+
+/// An address the test serves, as [`Tab::navigate`] takes it.
+pub(super) fn openable(address: &str) -> Openable {
+    Openable::parse(address).unwrap()
 }
 
 /// Returns once the page has started to load.

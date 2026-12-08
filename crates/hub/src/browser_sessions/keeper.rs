@@ -13,7 +13,6 @@ use super::table::Closed;
 /// meanwhile, and then stops it, which removes its profile.
 pub(super) async fn keep(
     mut browser: Browser,
-    number: u64,
     state: Arc<Mutex<State>>,
     contexts: Contexts,
     mut asked_to_stop: oneshot::Receiver<()>,
@@ -25,8 +24,7 @@ pub(super) async fn keep(
             () = browser.exited() => {
                 warn!(name: "browser.exited", "The browser exited, so its sessions have gone, and it starts again as one is asked for");
                 let mut state = state.lock();
-                if state.running.as_ref().is_some_and(|running| running.number == number) {
-                    state.running = None;
+                if state.running.take().is_some() {
                     state.table.close_all(Closed::BrowserExited);
                 }
                 break;
@@ -37,10 +35,10 @@ pub(super) async fn keep(
             () = until(due) => {
                 let unused = state.lock().table.close_unused(Instant::now());
                 for context in &unused {
-                    // A browser that doesn't answer has gone, and the context with it.
+                    // One the browser doesn't close stays in it, unused, until the browser stops.
                     let _ = contexts.close(context).await;
                 }
-                if none_open(&state, number) {
+                if none_open(&state) {
                     info!(name: "browser.unused", "No browser session is open, so the browser stops");
                     break;
                 }
@@ -54,15 +52,15 @@ pub(super) async fn keep(
 /// due to close as unused.
 fn due(state: &Mutex<State>) -> Option<Instant> {
     let state = state.lock();
-    if state.table.is_empty() && state.opening.is_empty() { Some(Instant::now()) } else { state.table.next_unused_at() }
+    if state.table.is_empty() && state.opening.is_none() { Some(Instant::now()) } else { state.table.next_unused_at() }
 }
 
 /// Whether the browser stops for having no session open or opening, which takes it out of the state, so the next
 /// session starts another.
-fn none_open(state: &Mutex<State>, number: u64) -> bool {
+fn none_open(state: &Mutex<State>) -> bool {
     let mut state = state.lock();
-    let none = state.table.is_empty() && state.opening.is_empty();
-    if none && state.running.as_ref().is_some_and(|running| running.number == number) {
+    let none = state.table.is_empty() && state.opening.is_none();
+    if none {
         state.running = None;
     }
     none

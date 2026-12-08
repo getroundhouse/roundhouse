@@ -4,8 +4,7 @@ use serde_json::{Value, json};
 /// What a tool said, which the agent is given as its result in either version.
 pub(in super::super) struct Called {
     /// What the call did, in a sentence, which a client shows as the call's line. Given as the first text, before
-    /// `text`, so a client finds it there in either version, and one that doesn't know it reads it as part of the
-    /// result.
+    /// `text`, in either version, since texts are all a CLI carries back, and the agent's adapter takes it from there.
     pub(in super::super) summary: Option<String>,
     pub(in super::super) text: String,
     /// Given after the text, as both versions give an image.

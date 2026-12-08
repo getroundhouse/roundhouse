@@ -84,15 +84,17 @@ async fn a_screenshot_is_asked_of_the_hub_and_its_answer_is_the_result_with_the_
     assert_eq!(answer_before.to_json()["result"], json!({ "content": content, "isError": false }));
 }
 
-/// A tool that couldn't do what it's for, as while the hub's browser is off, or a hub that couldn't be asked, is the
-/// agent's to read as the result, not MCP failing. A summary comes first where the hub sent one, as an older hub doesn't.
+/// A tool that couldn't do what it's for, as while the hub's browser is off, a hub that couldn't be asked, or one with
+/// no browser that refuses the ask, is the agent's to read as the result, not MCP failing. A summary comes first where
+/// the hub sent one, as an older hub doesn't.
 #[tokio::test]
 async fn what_the_hub_couldnt_do_and_a_hub_that_couldnt_answer_are_results_saying_why() {
     let (asks, mut sent) = asks();
     let switch = json!({ "name": browser::TABS, "arguments": { "switch": "T-2" } });
     let off = BrowserAnswer::failed("The hub's browser is off.");
     let refused = BrowserAnswer { summary: Some("Couldn't switch tabs".to_string()), ..off.clone() };
-    let unavailable = ApiError::new(ErrorCode::Unsupported, "this hub doesn't know that");
+    let unreachable = ApiError::new(ErrorCode::Unavailable, "the worker lost its hub");
+    let without_a_browser = ApiError::unsupported_request("this hub", "0.1.0", None);
 
     let (said_twice, switching) = (headers("tools/call", Some(browser::TABS)), request("tools/call", &switch));
 
@@ -103,8 +105,11 @@ async fn what_the_hub_couldnt_do_and_a_hub_that_couldnt_answer_are_results_sayin
     let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(off)));
     let (from_an_older_hub, _) = tokio::join!(calling, hub);
     let calling = at_browser(&asks, &said_twice, &switching);
-    let hub = hub_answers(&asks, &mut sent, Err(unavailable));
+    let hub = hub_answers(&asks, &mut sent, Err(unreachable));
     let (unanswered, _) = tokio::join!(calling, hub);
+    let calling = at_browser(&asks, &said_twice, &switching);
+    let hub = hub_answers(&asks, &mut sent, Err(without_a_browser));
+    let (unsupported, _) = tokio::join!(calling, hub);
 
     let WorkerAsk::Browser(UseBrowser { tool, key }) = asked else { panic!("{asked:?}") };
     assert_eq!(tool, BrowserTool::Tabs { switch: Some(BrowserTabId::new("T-2")) });
@@ -119,8 +124,11 @@ async fn what_the_hub_couldnt_do_and_a_hub_that_couldnt_answer_are_results_sayin
     let older = &from_an_older_hub.to_json()["result"];
     assert_eq!(older["content"], content("The hub's browser is off."), "with no summary, only the text");
     let unanswered = &unanswered.to_json()["result"];
-    let why = "Roundhouse couldn't reach the browser: this hub doesn't know that";
+    let why = "Roundhouse couldn't reach the browser: the worker lost its hub";
     assert_eq!((&unanswered["content"], &unanswered["isError"]), (&content(why), &json!(true)));
+    let unsupported = &unsupported.to_json()["result"];
+    let why = "Roundhouse's hub refused the call: this hub, version 0.1.0, doesn't know that request";
+    assert_eq!((&unsupported["content"], &unsupported["isError"]), (&content(why), &json!(true)));
 }
 
 /// Each server answers only its own tools, so neither is reached through the other.

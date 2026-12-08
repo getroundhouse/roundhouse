@@ -1,4 +1,4 @@
-use crate::short_text::{one_line, start_of};
+use crate::short_text::{first_line, one_line};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// One line of single spaces, never empty, with no control characters and none that hide or reorder text. Every way to
@@ -24,13 +24,7 @@ impl Title {
     /// rambles.
     pub fn from_first_line(text: &str) -> Option<Self> {
         const MOST: usize = 48;
-        let line = text.split(breaks_line).find_map(Self::tidied)?;
-        let (start, cut) = start_of(&line.0, MOST);
-        if !cut {
-            return Some(line);
-        }
-        let shortened = start.rsplit_once(' ').map_or(start, |(start, _)| start);
-        Some(Self(format!("{}…", shortened.trim_end())))
+        first_line(text, MOST).map(Self)
     }
 
     /// Its length isn't checked, so one the hub stored long, as an earlier build could, still reads.
@@ -77,12 +71,6 @@ pub enum TitleError {
     Empty,
     #[error("a title can be at most {most} characters")]
     TooLong { most: usize },
-}
-
-/// Everything Unicode counts as a line break, not only `\n`, so a lone `\r` or a line separator can't hide a second
-/// line in a title.
-pub(super) fn breaks_line(c: char) -> bool {
-    matches!(c, '\n' | '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 
 /// Where a title came from, so one typed by hand is replaced only when someone asks for a new one.

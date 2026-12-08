@@ -5,7 +5,7 @@ use tokio::time::Instant;
 use super::acting::{ActError, NotActed};
 use super::arriving::{Acted, AfterAction};
 use crate::client::CommandError;
-use crate::contexts::{ElementNumber, Tab};
+use crate::contexts::{ElementNumber, Tab, unless_dialog};
 
 /// What filling a form did: each field it tried, in the order given, with why one wasn't filled, and what the page
 /// did. A dialog that opens stops it, so the fields after aren't tried.
@@ -68,6 +68,8 @@ impl Tab {
                 let outcome = match self.fill_one(*number, value, until).await {
                     Ok(()) => Ok(()),
                     Err(ActError::Not(not)) => Err(not),
+                    // It opened before the field was filled, as one the click on a text field opens.
+                    Err(ActError::Command(CommandError::DialogOpen)) => break,
                     Err(ActError::Command(e)) => return Err(e),
                 };
                 filled.push((*number, outcome));
@@ -84,7 +86,7 @@ impl Tab {
         match field {
             Field::Text => {
                 self.text_field(&found, until).await?;
-                self.type_into(&found, value, until).await.map(|_| ())
+                self.type_into(&found, value, until).await
             }
             Field::Choice { radio, checked } => {
                 let wanted = match value.trim().to_ascii_lowercase().as_str() {
@@ -103,8 +105,13 @@ impl Tab {
             }
             Field::List { disabled: true } => Err(NotActed::Disabled.into()),
             Field::List { disabled: false } => {
-                let chosen = self.call_with(&found, CHOOSES, &[json!(value)], until).await?;
-                if chosen == Value::Bool(true) { Ok(()) } else { Err(NotActed::NoOption.into()) }
+                // A dialog the choice opens holds the page with the option chosen.
+                let chosen = unless_dialog(self.call_with(&found, CHOOSES, &[json!(value)], until).await)?;
+                if chosen.is_none_or(|chosen| chosen == Value::Bool(true)) {
+                    Ok(())
+                } else {
+                    Err(NotActed::NoOption.into())
+                }
             }
         }
     }

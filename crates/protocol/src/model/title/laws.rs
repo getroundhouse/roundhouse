@@ -36,12 +36,10 @@ proptest! {
     #[test]
     fn a_first_line_is_one_short_line(text in text()) {
         let first = Title::from_first_line(&text);
+
         prop_assert_eq!(first.is_some(), Title::tidied(&text).is_some());
         if let Some(first) = first {
             prop_assert!(first.chars().count() <= 49, "{first:?}");
-            let line = text.split(breaks_line).find_map(Title::tidied).unwrap();
-            let kept = first.trim_suffix('…');
-            prop_assert!(line.starts_with(kept), "{first:?} from {line:?}");
         }
     }
 

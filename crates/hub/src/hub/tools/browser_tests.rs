@@ -146,7 +146,7 @@ async fn once_the_browser_is_turned_off_a_call_fails_saying_so_and_once_its_on_a
     turn_browser(&hub, true).await;
     call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await;
     turn_browser(&hub, false).await;
-    let off = call(&hub, &w.id, &a.id, BrowserTool::Tabs { switch: None }).await;
+    let off = call(&hub, &w.id, &a.id, BrowserTool::Snapshot { find: None }).await;
     turn_browser(&hub, true).await;
     let again = call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await;
     let after = call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await;
@@ -159,7 +159,8 @@ async fn once_the_browser_is_turned_off_a_call_fails_saying_so_and_once_its_on_a
     assert_eq!((never_on.failed, never_on.text), (true, format!("Couldn't take a screenshot: {off_words}")));
     assert_eq!(never_on.image, None);
     assert_eq!(started_while_off, Vec::<u32>::new(), "Chrome started while the browser was off");
-    assert_eq!((off.failed, off.text), (true, format!("Couldn't list the tabs: {off_words}")));
+    assert_eq!(off.summary.as_deref(), Some("Couldn't list what can be acted on"), "as its text begins");
+    assert_eq!((off.failed, off.text), (true, format!("Couldn't list what can be acted on: {off_words}")));
     assert_eq!(started.len(), 2, "one as it was turned on, one as it was on again, and none while it was off");
     let told = "The workspace's browser session was closed, since a person turned the hub's browser off, so this is a \
                 new one: what the pages kept, such as sign-ins, and the tabs they opened are gone, and this chat has a \
@@ -170,19 +171,22 @@ async fn once_the_browser_is_turned_off_a_call_fails_saying_so_and_once_its_on_a
 }
 
 #[tokio::test]
-async fn a_tool_of_a_newer_workers_is_refused_as_unsupported() {
+async fn a_tool_of_a_newer_workers_or_a_direction_is_refused_as_unsupported() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let (w, a) = a_chat(&hub).await;
+    let ask = |tool| WorkerAsk::Browser(UseBrowser { tool, key: None });
 
-    let ask = WorkerAsk::Browser(UseBrowser { tool: BrowserTool::Unknown, key: None });
-    let refused = hub.answer_ask(&w.id, &WorkerLink::unconnected(), a.id, ask).await.unwrap_err();
+    let tool = hub.answer_ask(&w.id, &WorkerLink::unconnected(), a.id.clone(), ask(BrowserTool::Unknown)).await;
+    let scroll = BrowserTool::Scroll { direction: ScrollDirection::Unknown };
+    let direction = hub.answer_ask(&w.id, &WorkerLink::unconnected(), a.id, ask(scroll)).await;
 
-    assert_eq!(refused.code, ErrorCode::Unsupported, "{refused:?}");
+    assert_eq!(tool.unwrap_err().code, ErrorCode::Unsupported);
+    assert_eq!(direction.unwrap_err().code, ErrorCode::Unsupported);
 }
 
-/// Chrome opens a file of the hub's machine, or its own pages, if it's asked to, so the hub never asks it to, and doesn't
-/// so much as start it for such a call.
+/// Chrome opens a file of the hub's machine if it's asked to, so the hub never asks it to, and doesn't so much as start
+/// it for such a call.
 #[tokio::test]
 async fn a_navigation_to_an_address_that_isnt_http_or_https_is_refused_with_nothing_sent_to_chrome() {
     let dir = tempfile::tempdir().unwrap();
@@ -191,22 +195,16 @@ async fn a_navigation_to_an_address_that_isnt_http_or_https_is_refused_with_noth
     turn_browser(&hub, true).await;
     let (w, a) = a_chat(&hub).await;
 
-    let mut refused = Vec::new();
-    for url in ["file:///etc/hosts", "chrome://version", "about:blank", "example.com"] {
-        refused.push(call(&hub, &w.id, &a.id, BrowserTool::Navigate { url: url.to_string() }).await);
-    }
+    let refused = call(&hub, &w.id, &a.id, BrowserTool::Navigate { url: "file:///etc/hosts".to_string() }).await;
     hub.browser.stop().await;
 
-    assert!(refused.iter().all(|answer| answer.failed), "{refused:?}");
+    assert!(refused.failed);
     assert_eq!(
-        refused[0].text,
+        refused.text,
         "Didn't open \"file:///etc/hosts\", which is a `file:` address: the browser opens only `http` and `https` \
          addresses."
     );
-    assert!(refused[1].text.contains("is a `chrome:` address"), "{}", refused[1].text);
-    assert!(refused[3].text.contains("isn't an address"), "{}", refused[3].text);
-    let summaries: Vec<_> = refused.iter().map(|answer| answer.summary.as_deref()).collect();
-    assert_eq!(summaries, [Some("Couldn't open the address"); 4]);
+    assert_eq!(refused.summary.as_deref(), Some("Couldn't open the address"));
     assert_eq!(record.browsers(), Vec::<u32>::new(), "Chrome started");
 }
 

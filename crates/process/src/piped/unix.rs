@@ -9,6 +9,7 @@ use std::path::Path;
 use std::process::ExitStatus;
 
 use super::program::{PipeNumbers, Pipes};
+use crate::{Environment, TakesEnvironment};
 
 const READS: RawFd = 3;
 const WRITES: RawFd = 4;
@@ -48,7 +49,7 @@ impl Started {
 pub(super) fn start(
     program: &Path,
     args: impl FnOnce(PipeNumbers) -> Vec<OsString>,
-    added: &[(&OsStr, &OsStr)],
+    environment: &Environment,
     stderr: Option<File>,
 ) -> io::Result<(Started, Pipes)> {
     let (program_reads, to_program) = io::pipe()?;
@@ -62,8 +63,9 @@ pub(super) fn start(
     for arg in args(PipeNumbers { reads: READS.cast_unsigned(), writes: WRITES.cast_unsigned() }) {
         command_line.push(c_string(&arg)?);
     }
-    let environment =
-        environment(added).into_iter().map(|(name, value)| c_string(&[name, value].join(OsStr::new("="))));
+    let mut variables = Variables(std::env::vars_os().collect());
+    environment.apply(&mut variables);
+    let environment = variables.0.into_iter().map(|(name, value)| c_string(&[name, value].join(OsStr::new("="))));
     let environment = environment.collect::<io::Result<Vec<_>>>()?;
 
     let mut actions = FileActions::new()?;
@@ -107,15 +109,23 @@ fn spawn(
     if failed == 0 { Ok(pid) } else { Err(io::Error::from_raw_os_error(failed)) }
 }
 
-/// This process's environment with each of `added` in place of any of the same name, since a program reads the first of
-/// two that share one.
-fn environment(added: &[(&OsStr, &OsStr)]) -> Vec<(OsString, OsString)> {
-    let mut environment: Vec<_> = std::env::vars_os().collect();
-    for &(name, value) in added {
-        environment.retain(|(had, _)| had != name);
-        environment.push((name.to_os_string(), value.to_os_string()));
+/// The names and values the program is given, as `posix_spawn` takes them.
+struct Variables(Vec<(OsString, OsString)>);
+
+impl TakesEnvironment for Variables {
+    fn take_out(&mut self, name: &OsStr) {
+        self.0.retain(|(had, _)| had != name);
     }
-    environment
+
+    /// In place of any of the same name, since a program reads the first of two that share one.
+    fn give(&mut self, name: &OsStr, value: &OsStr) {
+        self.take_out(name);
+        self.0.push((name.to_os_string(), value.to_os_string()));
+    }
+
+    fn inherit_nothing(&mut self) {
+        self.0.clear();
+    }
 }
 
 fn above_its_pipes(fd: BorrowedFd<'_>) -> io::Result<OwnedFd> {

@@ -2,10 +2,9 @@
 //! that it changed nothing, or that it couldn't. *Unconfirmed:* the words.
 
 use browser::{Acted, Direction, Element, ElementNumber, Evaluated, Filled, Key, Load, Named, NotActed, Scrolled};
-use browser::{Showing, TextField};
+use browser::{Openable, Showing, TextField};
 use protocol::worker::{BrowserAnswer, BrowserTabId};
 
-use super::super::addresses::Openable;
 use super::super::calls::BrowserCall;
 use super::super::summaries::Deed;
 use super::super::words::{acted, answered, elements, evaluated, filled, scrolled, summed};
@@ -21,6 +20,8 @@ fn named(number: ElementNumber) -> Option<Named> {
         5 => ("link", "  "),
         6 => ("img", ""),
         7 => ("link", "A cable of braided nylon, two metres long, that charges a laptop at 100 W and moves data"),
+        8 => ("button", "\u{202E}Pay\u{200B} now"),
+        9 => ("link", "\u{200B}"),
         _ => return None,
     };
     Some(Named { role: role.to_string(), name: name.to_string() })
@@ -222,13 +223,21 @@ fn a_call_that_failed_says_what_it_couldnt_do() {
 }
 
 /// A number means nothing to a person, so an element is said by its name, or else its role, and a long name is cut so
-/// the line has room for the site.
+/// the line has room for the site. A page names its elements, so what would hide or reorder a line's text is left out.
 #[test]
 fn an_element_is_said_by_its_name_or_its_role_and_never_its_number() {
     let click = |element: u32| deed(&BrowserCall::Click { element: number(element) }).done(PAGE);
     let fields = (1..=4).map(|field| (number(field), String::new())).collect();
 
-    let said = [click(5), click(6), click(99), click(7), deed(&BrowserCall::FillForm { fields }).done(PAGE)];
+    let said = [
+        click(5),
+        click(6),
+        click(99),
+        click(7),
+        click(8),
+        click(9),
+        deed(&BrowserCall::FillForm { fields }).done(PAGE),
+    ];
 
     assert_eq!(
         said,
@@ -237,6 +246,8 @@ fn an_element_is_said_by_its_name_or_its_role_and_never_its_number() {
             "Clicked an img on shop.example",
             "Clicked an element on shop.example",
             "Clicked A cable of braided nylon, two metres long, that charges a… on shop.example",
+            "Clicked Pay now on shop.example",
+            "Clicked a link on shop.example",
             "Filled 4 fields on shop.example",
         ]
     );

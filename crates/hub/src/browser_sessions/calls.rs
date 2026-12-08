@@ -1,7 +1,6 @@
-use browser::{Direction, ElementNumber, Key};
+use browser::{Direction, ElementNumber, Key, Openable};
 use protocol::worker::{BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, ScrollDirection};
 
-use super::addresses::Openable;
 use super::summaries::Deed;
 use super::words;
 
@@ -48,7 +47,7 @@ pub(crate) enum BrowserCall {
 
 /// Why a tool's call isn't one to make.
 pub(crate) enum NotACall {
-    /// A newer worker's tool, which the hub refuses as unsupported.
+    /// A newer worker's tool, or input of one this hub doesn't know, which the hub refuses as unsupported.
     Unknown,
     /// Input the browser would never be given, as an address it doesn't open, answered without Chrome being asked
     /// anything, or even started, with its summary.
@@ -91,29 +90,11 @@ impl BrowserCall {
                     ScrollDirection::Down => Direction::Down,
                     ScrollDirection::Left => Direction::Left,
                     ScrollDirection::Right => Direction::Right,
+                    ScrollDirection::Unknown => return Err(NotACall::Unknown),
                 },
             },
             BrowserTool::HandleDialog { accept, prompt_text } => Self::HandleDialog { accept, prompt_text },
             BrowserTool::Unknown => return Err(NotACall::Unknown),
         })
-    }
-
-    /// What the call does, as "Couldn't …" says it.
-    pub(super) fn doing(&self) -> &'static str {
-        match self {
-            Self::TakeScreenshot => "take a screenshot",
-            Self::Tabs { switch: None } => "list the tabs",
-            Self::Tabs { switch: Some(_) } => "switch tabs",
-            Self::Navigate { .. } => "open the page",
-            Self::NavigateBack => "go back",
-            Self::Snapshot { .. } => "list the page's elements",
-            Self::Evaluate { .. } => "run the function",
-            Self::Click { .. } => "click",
-            Self::Type { .. } => "type",
-            Self::FillForm { .. } => "fill the form",
-            Self::PressKey { .. } => "press the key",
-            Self::Scroll { .. } => "scroll",
-            Self::HandleDialog { .. } => "answer the dialog",
-        }
     }
 }

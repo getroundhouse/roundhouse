@@ -11,6 +11,7 @@ use protocol::model::ToolUseId;
 use serde_json::Value;
 
 use super::super::normalize::file_change;
+use crate::browser_summary;
 
 const EXIT_CODE: &str = "Exit code ";
 const TOOL_ERROR_OPEN: &str = "<tool_use_error>";
@@ -53,17 +54,17 @@ fn texts_of(line: &Value, tool_use_id: &ToolUseId) -> Option<Vec<String>> {
 }
 
 /// A call this adapter doesn't know, as when the CLI answers one from before it was started again, is read as a failed
-/// command's, since the CLI says how a command exited whatever the call was. An MCP tool's texts are kept apart, as a
-/// client may read one of them alone, such as the browser's summary, which comes first, whether the call failed or not.
+/// command's, since the CLI says how a command exited whatever the call was. An MCP tool's texts are kept apart, as the
+/// browser's summary comes first, whether the call failed or not.
 pub(super) fn of(call: Option<&Call>, said: Said, is_error: bool, line: &Value) -> CallOutput {
     let result = line.get("tool_use_result");
     let Said { text, texts } = said;
     match call {
-        Some(Call::Mcp { .. })
+        Some(call @ Call::Mcp { .. })
             if let Some(texts) = texts
                 && (texts.len() > 1 || !is_error) =>
         {
-            mcp(texts)
+            browser_summary::lifted(call, mcp(texts))
         }
         Some(Call::Command(_)) | None if is_error => match exit_code(&text) {
             Some((code, printed)) => command(printed.to_owned(), Some(code)),
@@ -97,7 +98,7 @@ pub(super) fn of(call: Option<&Call>, said: Said, is_error: bool, line: &Value) 
 
 fn mcp(texts: Vec<String>) -> CallOutput {
     let content = texts.into_iter().filter(|text| !text.is_empty()).map(|text| McpContent::Text { text }).collect();
-    CallOutput::Mcp { content, structured: None }
+    CallOutput::Mcp { content, summary: None, structured: None }
 }
 
 fn words(text: String) -> CallOutput {

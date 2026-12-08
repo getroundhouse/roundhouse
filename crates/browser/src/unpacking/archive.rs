@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read as _};
 use std::path::{Component, Path, PathBuf};
@@ -11,7 +10,7 @@ use super::system::{keep_mode, make_link};
 pub enum UnpackError {
     #[error("couldn't read the archive: {0}")]
     Archive(#[from] zip::result::ZipError),
-    /// Its name is absolute, or climbs out with `..`, or goes through a link the archive made.
+    /// Its name is absolute, or climbs out with `..`, or a folder on its path is a link.
     #[error("the archive's entry {0:?} would land outside its folder")]
     Outside(String),
     #[error("the archive's link {name:?} points outside its folder, to {target:?}")]
@@ -21,8 +20,9 @@ pub enum UnpackError {
 }
 
 /// Unpacks `archive` into `into`, which mustn't exist yet. A link is made only where it points inside `into`, and
-/// nothing is written through one, so no entry reaches outside. What's written before a refusal is left for the
-/// caller to remove.
+/// no entry is written where a folder on its path is a link on disk, so none reaches outside. That's checked on disk
+/// rather than by name, since a file system that ignores case finds a link by a name spelt another way. What's
+/// written before a refusal is left for the caller to remove.
 pub(crate) fn unpack(archive: &Path, into: &Path) -> Result<(), UnpackError> {
     let writing = |path: &Path| {
         let path = path.to_path_buf();
@@ -31,15 +31,17 @@ pub(crate) fn unpack(archive: &Path, into: &Path) -> Result<(), UnpackError> {
     let file = File::open(archive).map_err(writing(archive))?;
     let mut archive = ZipArchive::new(BufReader::new(file))?;
     fs::create_dir(into).map_err(writing(into))?;
-    let mut links = HashSet::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
         let name = entry.name().to_string();
         let parts = parts(&name).ok_or_else(|| UnpackError::Outside(name.clone()))?;
-        if (1..parts.len()).any(|end| links.contains(&parts[..end])) {
-            return Err(UnpackError::Outside(name));
+        let mut path = into.to_path_buf();
+        for (at, part) in parts.iter().enumerate() {
+            if at > 0 && fs::symlink_metadata(&path).is_ok_and(|found| found.is_symlink()) {
+                return Err(UnpackError::Outside(name));
+            }
+            path.push(part);
         }
-        let path = parts.iter().fold(into.to_path_buf(), |path, part| path.join(part));
         if entry.is_dir() {
             fs::create_dir_all(&path).map_err(writing(&path))?;
             continue;
@@ -54,7 +56,6 @@ pub(crate) fn unpack(archive: &Path, into: &Path) -> Result<(), UnpackError> {
                 return Err(UnpackError::LinkOutside { name, target });
             }
             make_link(Path::new(&target), &path).map_err(writing(&path))?;
-            links.insert(parts);
             continue;
         }
         let mut file = File::options().write(true).create_new(true).open(&path).map_err(writing(&path))?;
@@ -83,7 +84,7 @@ fn parts(name: &str) -> Option<Vec<String>> {
 }
 
 /// Whether a link in `folder`, a path of parts from the top, to `target` stays inside the top. `..` is taken only at
-/// the start, where it climbs out of folders that are what they're named, since no entry is written through a link.
+/// the start, where it climbs out of folders as deep as they're named, since no folder on a link's path is a link.
 /// After a name it could climb out of a link that points higher than it's named, made before or after this one.
 fn inside(folder: &[String], target: &str) -> bool {
     let (mut depth, mut climbing) = (folder.len(), true);

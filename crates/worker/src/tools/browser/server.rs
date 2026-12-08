@@ -19,8 +19,3 @@ pub(crate) const INSTRUCTIONS: &str = "Chrome on the machine Roundhouse runs on,
 pub(crate) fn definitions() -> Vec<Value> {
     going::definitions().into_iter().chain(acting::definitions()).collect()
 }
-
-/// Every tool's name, as a call of another is told.
-pub(super) fn names() -> Vec<String> {
-    definitions().iter().filter_map(|tool| tool["name"].as_str().map(str::to_string)).collect()
-}

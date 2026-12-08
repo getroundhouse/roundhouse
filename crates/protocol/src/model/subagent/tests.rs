@@ -128,6 +128,7 @@ fn a_typed_result_keeps_the_start_of_its_texts_between_them() {
             McpContent::Text { text: "y".repeat(RESULT_KEPT - 10) },
             McpContent::Text { text: "z".repeat(20) },
         ],
+        summary: Some("Clicked Next page".into()),
         structured: None,
     };
     let changed = |change| CallOutput::Changed {
@@ -139,6 +140,7 @@ fn a_typed_result_keeps_the_start_of_its_texts_between_them() {
     assert_eq!((texts(&lines).iter().map(String::len).collect::<Vec<_>>(), cut), (vec![RESULT_KEPT - 1, 1], true));
     let (mcp, cut) = kept(&mcp);
     assert_eq!((texts(&mcp).iter().map(String::len).collect::<Vec<_>>(), cut), (vec![RESULT_KEPT - 10, 10], true));
+    assert!(matches!(&mcp, CallOutput::Mcp { summary: Some(summary), .. } if summary == "Clicked Next page"));
     assert_eq!(kept(&changed(Some(FileChange::Created))), (changed(None), false), "what it changed is left off");
     assert_eq!(kept(&count), (count, false));
 }

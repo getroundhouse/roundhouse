@@ -9,5 +9,6 @@ mod folder;
 mod tests;
 mod updating;
 
+pub(crate) use folder::KEPT;
 pub use folder::{Build, Builds, Source};
 pub use updating::{UpdateError, Updated};

@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,21 +38,19 @@ pub(super) struct State {
     /// The task that keeps the browser running, or stopping, which the next start waits for, since the two share the
     /// profile.
     pub(super) keeper: Option<JoinHandle<()>>,
-    /// The workspaces whose session is opening, each with whether it was closed meanwhile, as by archiving.
-    pub(super) opening: HashMap<WorkspaceId, bool>,
+    /// The workspace whose session is opening, which is one at a time, with whether it was closed meanwhile, as by
+    /// archiving.
+    pub(super) opening: Option<(WorkspaceId, bool)>,
     pub(super) stopped: bool,
     /// Whether the hub's setting has the browser on.
     pub(super) on: bool,
     /// The task that looks for a newer build while the browser is on.
     pub(super) looking: Option<JoinHandle<()>>,
-    /// Browsers started so far, so a keeper can tell the browser it keeps from one started after it.
-    pub(super) started: u64,
 }
 
 /// The browser that runs, which its keeper stops once this is dropped.
 pub(super) struct Running {
     pub(super) contexts: Contexts,
-    pub(super) number: u64,
     pub(super) _keep: oneshot::Sender<()>,
     /// Has the keeper look again at whether a session is open.
     pub(super) nudge: Arc<Notify>,
@@ -119,7 +116,7 @@ impl BrowserSessions {
             // Its keeper stops the browser once this is dropped, and the next start waits for that.
             state.running = None;
             state.table.close_all(Closed::TurnedOff);
-            for closed_meanwhile in state.opening.values_mut() {
+            if let Some((_, closed_meanwhile)) = &mut state.opening {
                 *closed_meanwhile = true;
             }
         }
@@ -139,13 +136,28 @@ impl BrowserSessions {
             Some(open) => open,
             None => self.open_session(workspace).await?,
         };
-        let tabs = self.state.lock().table.tabs_of(workspace, chat);
-        let tab = if let Some(tab) = tabs.iter().find_map(|target| contexts.tab(target)) {
+        let chats = |state: &State| state.table.tabs_of(workspace, chat).iter().find_map(|target| contexts.tab(target));
+        let found = chats(&self.state.lock());
+        let tab = if let Some(tab) = found {
             tab
         } else {
-            let tab = contexts.open_tab(&context).await?;
-            self.state.lock().table.tab_opened(workspace, &context, chat, tab.target().clone());
-            tab
+            let opened = contexts.open_tab(&context).await?;
+            let theirs = {
+                let mut state = self.state.lock();
+                // Another of the chat's calls may have opened its tab meanwhile, which is the one it keeps.
+                let theirs = chats(&state);
+                if theirs.is_none() {
+                    state.table.tab_opened(workspace, &context, chat, opened.target().clone());
+                }
+                theirs
+            };
+            match theirs {
+                Some(theirs) => {
+                    let _ = opened.close().await;
+                    theirs
+                }
+                None => opened,
+            }
         };
         Ok(ChatTab { tab, closed_before: self.state.lock().table.told(workspace, chat) })
     }
@@ -167,7 +179,7 @@ impl BrowserSessions {
     pub(crate) async fn close(&self, workspace: &WorkspaceId) {
         let closing = {
             let mut state = self.state.lock();
-            if let Some(closed_meanwhile) = state.opening.get_mut(workspace) {
+            if let Some((_, closed_meanwhile)) = state.opening.as_mut().filter(|(opening, _)| opening == workspace) {
                 *closed_meanwhile = true;
             }
             let context = state.table.archived(workspace);
@@ -175,7 +187,7 @@ impl BrowserSessions {
             context.zip(running)
         };
         if let Some((context, (contexts, nudge))) = closing {
-            // A browser that doesn't answer has gone, and the context with it.
+            // One the browser doesn't close stays in it, unused, until the browser stops.
             let _ = contexts.close(&context).await;
             nudge.notify_one();
         }
@@ -241,14 +253,14 @@ struct Opening<'a> {
 
 impl<'a> Opening<'a> {
     fn mark(state: &'a Mutex<State>, workspace: &'a WorkspaceId) -> Self {
-        state.lock().opening.insert(workspace.clone(), false);
+        state.lock().opening = Some((workspace.clone(), false));
         Self { state, workspace }
     }
 
     /// Whether the session is kept as the workspace's, which it isn't if it was closed meanwhile.
     fn opened(&self, context: browser::ContextId) -> bool {
         let mut state = self.state.lock();
-        let closed_meanwhile = state.opening.get(self.workspace).copied().unwrap_or_default();
+        let closed_meanwhile = state.opening.as_ref().is_some_and(|(_, closed_meanwhile)| *closed_meanwhile);
         if !closed_meanwhile {
             state.table.opened(self.workspace.clone(), context, Instant::now());
         }
@@ -260,7 +272,7 @@ impl Drop for Opening<'_> {
     /// The browser's keeper looks again, since a session that didn't open can leave none.
     fn drop(&mut self) {
         let mut state = self.state.lock();
-        state.opening.remove(self.workspace);
+        state.opening = None;
         if let Some(running) = &state.running {
             running.nudge.notify_one();
         }

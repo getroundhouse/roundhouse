@@ -4,7 +4,8 @@ use browser::{Challenge, DialogKind, Evaluated, Load, Refusal};
 use fetching::serving::{NOWHERE, Reply, serve};
 use tokio::time::Instant;
 
-use super::chrome::{Chrome, READ, show};
+use super::acting::{STAYS, answered_later, numbers};
+use super::chrome::{Chrome, READ, openable, show};
 
 /// Far longer than any page here takes, so a test that waits it out fails as one that took too long.
 const PATIENT: Duration = Duration::from_secs(8);
@@ -30,7 +31,7 @@ async fn a_page_opened_says_its_title_and_text_with_links_and_going_back_returns
     let context = chrome.contexts.open().await.unwrap();
     let tab = chrome.contexts.open_tab(&context).await.unwrap();
 
-    let first = tab.navigate(&format!("{}/first", site.base), READ, by(PATIENT)).await.unwrap();
+    let first = tab.navigate(&openable(&format!("{}/first", site.base)), READ, by(PATIENT)).await.unwrap();
     show(&tab, &format!("{}/second", site.base)).await;
     let previous = tab.previous(by(PATIENT)).await.unwrap().unwrap();
     let started = Instant::now();
@@ -48,24 +49,25 @@ async fn a_page_opened_says_its_title_and_text_with_links_and_going_back_returns
     assert_eq!((back.load, back.showing.address), (Load::NewPage, format!("{}/first", site.base)));
     assert!(back.text.unwrap().starts_with("Results"));
     assert!(took < Duration::from_millis(2500), "going back took {took:?}, as long as a page's network is waited for");
+    assert_eq!(site.asked().iter().filter(|asked| *asked == "first").count(), 1, "kept, rather than asked for again");
     assert_eq!(nothing_before, None, "a new tab's blank page is its first");
 }
 
 /// A link on the page's site is given by its path, one on another site whole, and one past the limit cut, so most of a
-/// page's text is its words rather than its links' addresses.
+/// page's text is its words rather than its links' addresses. One the browser can't read is given as it's written.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_links_address_is_its_path_on_the_pages_site_and_one_too_long_is_cut() {
     let long = "x".repeat(200);
     let page = format!(
         r#"<!doctype html><title>Links</title><a href="/item?id=7#reviews">On the site</a>
 <a href="http://localhost:9/elsewhere?q=1">Elsewhere</a><a href="/search?q={long}">Long</a>
-<a href="http://localhost:9/{long}">Long elsewhere</a>"#
+<a href="http://localhost:9/{long}">Long elsewhere</a> <a href="http://[::1">Unread</a>"#
     );
     let site = serve(vec![("links".to_string(), vec![Reply::page(page)])]).unwrap();
     let chrome = Chrome::start().await;
     let tab = chrome.tab_at("about:blank").await;
 
-    let read = tab.navigate(&format!("{}/links", site.base), READ, by(PATIENT)).await.unwrap();
+    let read = tab.navigate(&openable(&format!("{}/links", site.base)), READ, by(PATIENT)).await.unwrap();
     chrome.stop().await;
 
     let cut = |address: &str| format!("{}…", &address[..READ.longest_address]);
@@ -74,6 +76,7 @@ async fn a_links_address_is_its_path_on_the_pages_site_and_one_too_long_is_cut()
         "[Elsewhere](http://localhost:9/elsewhere?q=1)".to_string(),
         format!("[Long]({})", cut(&format!("/search?q={long}"))),
         format!("[Long elsewhere]({})", cut(&format!("http://localhost:9/{long}"))),
+        "[Unread](http://[::1)".to_string(),
     ];
     assert_eq!(read.text.unwrap(), expected.join(" "));
 }
@@ -91,7 +94,7 @@ async fn a_challenge_that_goes_after_a_while_is_waited_out_and_the_page_behind_i
     let chrome = Chrome::start().await;
     let tab = chrome.tab_at("about:blank").await;
 
-    let acted = tab.navigate(&format!("{}/guarded", site.base), READ, by(PATIENT)).await.unwrap();
+    let acted = tab.navigate(&openable(&format!("{}/guarded", site.base)), READ, by(PATIENT)).await.unwrap();
     chrome.stop().await;
 
     assert_eq!((acted.challenge, acted.refused), (Some(Challenge::WaitedOut), None));
@@ -116,10 +119,11 @@ async fn a_challenge_still_there_when_the_time_is_up_is_said_and_a_refusal_is_sa
     let tab = chrome.tab_at("about:blank").await;
 
     let started = Instant::now();
-    let guarded = tab.navigate(&format!("{}/guarded", site.base), READ, by(Duration::from_secs(3))).await.unwrap();
+    let guarded =
+        tab.navigate(&openable(&format!("{}/guarded", site.base)), READ, by(Duration::from_secs(3))).await.unwrap();
     let took = started.elapsed();
-    let refused = tab.navigate(&format!("{}/refused", site.base), READ, by(PATIENT)).await.unwrap();
-    let busy = tab.navigate(&format!("{}/busy", site.base), READ, by(PATIENT)).await.unwrap();
+    let refused = tab.navigate(&openable(&format!("{}/refused", site.base)), READ, by(PATIENT)).await.unwrap();
+    let busy = tab.navigate(&openable(&format!("{}/busy", site.base)), READ, by(PATIENT)).await.unwrap();
     chrome.stop().await;
 
     assert_eq!((guarded.challenge, guarded.refused), (Some(Challenge::StillThere), None));
@@ -139,13 +143,16 @@ async fn a_page_still_loading_when_the_time_is_up_says_so_with_what_it_shows_and
     let tab = chrome.tab_at("about:blank").await;
 
     let started = Instant::now();
-    let slow = tab.navigate(&format!("{}/slow", site.base), READ, by(Duration::from_secs(3))).await.unwrap();
+    let slow = tab.navigate(&openable(&format!("{}/slow", site.base)), READ, by(Duration::from_secs(3))).await.unwrap();
     let took = started.elapsed();
     release.now();
-    let failed = tab.navigate(&format!("{NOWHERE}/"), READ, by(PATIENT)).await.unwrap();
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(500)).await;
-    let showing = tab.showing().await.unwrap();
-    let left = tab.navigate(&format!("{}/after", site.base), READ, by(PATIENT)).await.unwrap();
+    let failed = tab.navigate(&openable(&format!("{NOWHERE}/")), READ, by(PATIENT)).await.unwrap();
+    let showing = waiting::task::until_ok_async(PATIENT, || async {
+        let address = tab.showing().await.map_err(|e| e.to_string())?.address;
+        if address.is_empty() { Err("the tab's address is still empty".to_string()) } else { Ok(address) }
+    })
+    .await;
+    let left = tab.navigate(&openable(&format!("{}/after", site.base)), READ, by(PATIENT)).await.unwrap();
     chrome.stop().await;
 
     assert_eq!((slow.load, slow.text.as_deref()), (Load::StillLoading, Some("The start")));
@@ -153,7 +160,7 @@ async fn a_page_still_loading_when_the_time_is_up_says_so_with_what_it_shows_and
     let Load::Failed(why) = failed.load else { panic!("it loaded: {failed:?}") };
     assert!(why.starts_with("net::ERR_"), "{why}");
     assert_eq!(failed.text, None);
-    assert_eq!(showing.address, format!("{NOWHERE}/"));
+    assert_eq!(showing, format!("{NOWHERE}/"));
     assert_eq!((left.load, left.showing.title.as_str()), (Load::NewPage, "After"));
 }
 
@@ -166,7 +173,7 @@ async fn a_dialog_a_page_opens_is_said_and_nothing_waits_behind_it() {
     let tab = chrome.tab_at("about:blank").await;
 
     let started = Instant::now();
-    let asking = tab.navigate(&format!("{}/asking", site.base), READ, by(PATIENT)).await.unwrap();
+    let asking = tab.navigate(&openable(&format!("{}/asking", site.base)), READ, by(PATIENT)).await.unwrap();
     let evaluated = tab.evaluate("() => 1", by(PATIENT)).await.unwrap();
     let elements = tab.elements(by(Duration::from_secs(2))).await;
     let took = started.elapsed();
@@ -178,4 +185,72 @@ async fn a_dialog_a_page_opens_is_said_and_nothing_waits_behind_it() {
     assert_eq!(evaluated, Evaluated::DialogOpen);
     assert_eq!(elements.unwrap(), None, "the accessibility tree waits behind it too");
     assert!(took < PATIENT / 2, "it took {took:?}");
+}
+
+/// Three requests the site never answers keep Chrome from saying the page's network is almost idle, and a request
+/// every 100 ms keeps it from going quiet, so a navigation and a click each answer once the time kept back for reading
+/// is all that's left.
+const BUSY: &str = r"<!doctype html><title>Busy</title><p>Always fetching</p><button>Nothing</button><script>
+for (const n of [1, 2, 3]) fetch('/open?' + n);
+setInterval(() => fetch('/poll', { cache: 'no-store' }), 100);
+</script>";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_whose_network_never_goes_quiet_is_said_by_the_time_its_up() {
+    let (open, release) = Reply::page("Never sent").held_after(0);
+    let site = serve(vec![
+        ("busy".to_string(), vec![Reply::page(BUSY)]),
+        ("open".to_string(), vec![open]),
+        ("poll".to_string(), vec![Reply::page("")]),
+    ])
+    .unwrap();
+    let chrome = Chrome::start().await;
+    let tab = chrome.tab_at("about:blank").await;
+    // Two seconds for the page to load before what's kept back for reading, since a slow machine takes over half of one.
+    let (loads_by, clicks_by) = (Duration::from_secs(4), Duration::from_millis(2500));
+
+    let started = Instant::now();
+    let loaded = tab.navigate(&openable(&format!("{}/busy", site.base)), READ, by(loads_by)).await.unwrap();
+    let loading_took = started.elapsed();
+    let numbered = numbers(&tab).await;
+    let started = Instant::now();
+    let clicked = tab.click(numbered["Nothing"], STAYS, by(clicks_by)).await.unwrap();
+    let clicking_took = started.elapsed();
+    let polled = site.asked().iter().filter(|asked| *asked == "poll").count();
+    chrome.stop().await;
+    release.now();
+
+    assert_eq!((loaded.load, loaded.text.as_deref()), (Load::NewPage, Some("Always fetching\nNothing")));
+    assert_eq!((clicked.load, clicked.text), (Load::SamePage, None));
+    assert!(loading_took < loads_by && clicking_took < clicks_by, "they took {loading_took:?} and {clicking_took:?}");
+    assert!(polled > 5, "the page polled {polled} times");
+}
+
+/// The page saves with a request, and goes to another page once all of the answer has come, which the site holds
+/// past the click's wait for a load to begin, so it goes as the click waits for the page's network to go quiet.
+const SAVES: &str = r#"<!doctype html><title>Saving</title><button onclick="save()">Save</button><script>
+const save = () => fetch('/save', { method: 'POST' }).then((r) => r.text()).then(() => { location.href = '/saved' });
+</script>"#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_that_goes_to_another_while_a_click_waits_for_its_network_says_the_page_it_went_to() {
+    let (save, saved_later) = Reply::page("Saved").held_after(0);
+    let site = serve(vec![
+        ("saves".to_string(), vec![Reply::page(SAVES)]),
+        ("save".to_string(), vec![save]),
+        ("saved".to_string(), vec![Reply::page("<!doctype html><title>Saved</title><p>Your changes are saved")]),
+    ])
+    .unwrap();
+    let chrome = Chrome::start().await;
+    let tab = chrome.tab_showing(&format!("{}/saves", site.base)).await;
+    let numbered = numbers(&tab).await;
+
+    let clicking = tab.click(numbered["Save"], STAYS, by(PATIENT));
+    let saving = answered_later(&site, "save", saved_later, clicking).await.unwrap();
+    chrome.stop().await;
+
+    assert_eq!(
+        (saving.load, saving.showing.title.as_str(), saving.text.as_deref()),
+        (Load::NewPage, "Saved", Some("Your changes are saved"))
+    );
 }

@@ -12,8 +12,9 @@ use tracing::warn;
 const ANSWER_TIMEOUT: Duration = Duration::from_mins(1);
 
 /// Making or removing a worktree can take minutes, for a fetch, a large checkout and copying ignored files, and the hub
-/// has a removal and an add wait for each other. A first call of the browser's tools can wait for the hub to download
-/// Chrome, about 200 MB, and start it.
+/// has a removal and an add wait for each other. A call of the browser's tools is waited for longer than any CLI waits
+/// for one by default, as `docs/reference/` says of each, so a first call still waiting for the hub to download Chrome
+/// and start it is ended by the CLI's own limit.
 const SLOW: u32 = 10;
 
 pub(crate) struct Asks {

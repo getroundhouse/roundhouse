@@ -85,17 +85,31 @@ fn a_link_that_points_outside_the_folder_is_refused() {
 }
 
 /// Were the second entry written, it would follow the link out of the folder, had the link been allowed somewhere
-/// that let it point out, or a later link changed where it points.
+/// that let it point out, or a later link changed where it points. Where the file system ignores case, as a Mac's does
+/// by default, `a/b` is the link `a/B` to `a`'s folder, so `a/b/L` would be a link in `into` to the folder above it,
+/// and `a/b/l` that link. Where it doesn't, each name is a separate folder, and all of it lands inside.
 #[cfg(unix)]
 #[test]
 fn nothing_is_written_through_a_link() {
-    let dir = tempfile::tempdir().unwrap();
+    let (dir, by_case) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let archive = Archive::default().dir("chrome/real/").link("chrome/link", "real").file("chrome/link/x", 0o644, b"x");
+    let spelt = Archive::default().link("a/B", "..").link("a/b/L", "..").file("a/b/l/escaped", 0o644, b"x");
+    // A temporary folder's name starts `.tmp`, so in capitals it's spelt otherwise.
+    let name = by_case.path().file_name().unwrap().to_str().unwrap().to_uppercase();
+    let ignores_case = by_case.path().with_file_name(name).exists();
 
+    let spelt = unpacked(by_case.path(), spelt);
     let unpacked = unpacked(dir.path(), archive);
 
     assert!(matches!(&unpacked, Err(UnpackError::Outside(name)) if name == "chrome/link/x"), "{unpacked:?}");
     assert!(!dir.path().join("into/chrome/real/x").exists());
+    assert!(!by_case.path().join("escaped").exists(), "{spelt:?}");
+    if ignores_case {
+        assert!(matches!(&spelt, Err(UnpackError::Outside(name)) if name == "a/b/L"), "{spelt:?}");
+    } else {
+        spelt.unwrap();
+        assert!(by_case.path().join("into/a/b/l/escaped").exists());
+    }
 }
 
 #[test]
