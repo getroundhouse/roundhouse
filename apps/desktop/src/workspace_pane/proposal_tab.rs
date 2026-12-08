@@ -85,7 +85,8 @@ impl WorkspacePane {
             let Some(record) = self.shown.all().proposal(&session, proposal).cloned() else { return };
             let in_front = self.proposals.in_front();
             let hub = self.linked.clone();
-            let view = cx.new(|cx| ProposalView::new(record, hub, cx));
+            let links = Self::file_links(cx);
+            let view = cx.new(|cx| ProposalView::new(record, hub, cx).with_file_links(links));
             let pane = cx.weak_entity();
             let chat = session.clone();
             view.update(cx, |view, _| {

@@ -328,6 +328,9 @@ impl FileView {
                     Picture::AsItIs | Picture::None => Contents::Lines(editing),
                 };
                 self.set_contents(asked.read, contents, Some(hash), version, cx);
+                if let Some(line) = self.linked_line {
+                    self.show_linked_line(line, cx);
+                }
                 self.place_the_keyboard(window, cx);
             }
             Came::New(_) => {}

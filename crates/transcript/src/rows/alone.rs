@@ -69,7 +69,7 @@ pub(super) fn foot(m: &Model, shared: &Shared, cx: &App) -> Option<AnyElement> {
     let report = report(m)?;
     let key = ItemKey::Call(shown(m)?.call.clone());
     let element = find::view_id(&(key.clone(), Part::Report));
-    let draws = Draws::default().references(&shared.references, Of::Foot);
+    let draws = Draws::default().chips(&shared.references, Of::Foot);
     let report = from_blocks(&Written::unfound(TextAt::first_of(Of::Foot), element, report), draws, shared);
     Some(row().child(agent::report_block(&key, report, cx)).into_any_element())
 }

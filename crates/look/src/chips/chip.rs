@@ -21,7 +21,17 @@ pub(crate) const INSIDE: Pixels = px(6.);
 
 /// For a file or a folder, `names` is its path, of which it shows the last part.
 pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> Chip {
-    Chip { kind, size, names: names.into(), lines: None, changed: None, gone: false, state: None, title: None }
+    Chip {
+        kind,
+        size,
+        label: None,
+        names: names.into(),
+        lines: None,
+        changed: None,
+        gone: false,
+        state: None,
+        title: None,
+    }
 }
 
 #[derive(IntoElement)]
@@ -30,6 +40,7 @@ pub struct Chip {
     kind: ChipKind,
     size: ChipSize,
     names: SharedString,
+    label: Option<SharedString>,
     lines: Option<(u32, Option<u32>)>,
     changed: Option<(usize, usize)>,
     gone: bool,
@@ -70,7 +81,16 @@ impl Chip {
         self
     }
 
+    /// The words of a link to the file. Its path still decides the icon.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
     pub(super) fn name(&self) -> SharedString {
+        if let Some(label) = &self.label {
+            return label.clone();
+        }
         match self.kind {
             ChipKind::File | ChipKind::Folder => {
                 let path = self.names.trim_end_matches('/');

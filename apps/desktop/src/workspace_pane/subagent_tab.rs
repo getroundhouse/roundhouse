@@ -102,8 +102,9 @@ impl WorkspacePane {
         if !showing && let Some(chat) = self.shown.session(&session).cloned() {
             let (hub, records, shown) = (self.linked.clone(), self.shown.all().clone(), subagent.clone());
             let feed = self.records.clone();
+            let links = Self::file_links(cx);
             let transcript = cx.new(|cx| {
-                let mut transcript = Transcript::subagent(hub, &feed, &chat, shown, cx);
+                let mut transcript = Transcript::subagent(hub, &feed, &chat, shown, cx).with_file_links(links);
                 transcript.set_thinking_open(crate::settings::get(cx).always_expand_thinking, cx);
                 transcript.records_changed(&records, cx);
                 transcript

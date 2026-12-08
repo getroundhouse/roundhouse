@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, Paragraph};
-use gpui_kit::component::text::markdown_ast::{Link, Node};
+use gpui_kit::component::text::markdown_ast::Node;
 use gpui_kit::component::text::{MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin};
 use parking_lot::Mutex;
 use protocol::model::{IssueNumber, ReferenceAsk};
@@ -94,12 +94,12 @@ impl MarkdownPlugin for ReadsReferences {
     /// A link to an issue or a pull request, whose text is the link's words as the kit draws them, each run of white
     /// space one space, or its address if it has none, such as one whose words are an image.
     fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        let Node::Link(Link { url, position, .. }) = node else { return None };
+        let url = cx.link_destination(node)?;
         let ask = addressed(url)?;
         let first = self.named.lock().insert(seen_key(&ask));
-        let at = self.from + cx.offset() + position.as_ref().map_or(0, |pos| pos.start.offset);
+        let at = self.from + cx.offset() + node.position().map_or(0, |pos| pos.start.offset);
         let words = node.to_string().split_whitespace().collect::<Vec<_>>().join(" ");
-        let text = if words.is_empty() { url.clone() } else { words };
+        let text = if words.is_empty() { url.to_owned() } else { words };
         Some(MarkdownNode::new(REFERENCE, Named { ask, first, at }).text(text))
     }
 }

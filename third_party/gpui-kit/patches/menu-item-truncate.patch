@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/menu/popup_menu.rs b/crates/component/src/menu/popup_menu.rs
-index d353160..292f227 100644
+index cb12873..08e1f79 100644
 --- a/crates/component/src/menu/popup_menu.rs
 +++ b/crates/component/src/menu/popup_menu.rs
 @@ -1681,6 +1681,9 @@ impl PopupMenu {

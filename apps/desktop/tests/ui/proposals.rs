@@ -100,6 +100,23 @@ fn a_proposal_opens_its_tab_behind_the_chat_and_open_brings_it_to_the_front(cx: 
 }
 
 #[gpui_kit::test]
+fn a_proposals_file_link_opens_in_its_workspace(cx: &mut TestAppContext) {
+    let call = ("toolu-p1", "prop-1", "Holding a train");
+    let (_fake, mut ui, chat) = open_with_propose_calls(cx, &[call]);
+    let record = fake_proposal(&ui, &chat, call, "[Timetable](docs/timetable.md)", 10);
+    ui.view().feed().unwrap().take_record(Record::Proposal(record));
+    ui.wait("the proposal tab", |ui| ui.has("show-proposal-tab"));
+    ui.click("show-proposal-tab");
+    let link = ElementId::NamedInteger("file-link/docs/timetable.md".into(), 0);
+    ui.wait("the file chip in the proposal", |ui| ui.has(link.clone()));
+    ui.click(link);
+    ui.wait("the timetable in the file tab", |ui| {
+        ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()).as_deref() == Some("docs/timetable.md")
+    });
+    assert_eq!(ui.cx.opened_url(), None);
+}
+
+#[gpui_kit::test]
 fn an_image_a_proposal_points_to_in_the_worktree_is_drawn_on_its_page(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let mut ui = Ui::open_with_a_repository(cx, &stack);

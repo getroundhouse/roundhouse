@@ -7,6 +7,7 @@ mod attachments;
 mod calls;
 mod diagrams;
 mod document;
+mod file_links;
 mod find;
 #[cfg(test)]
 mod fixtures;
@@ -37,6 +38,7 @@ mod videos;
 pub use attachments::{bitmap_format, file_card};
 pub use client_core::calls::agent::shown_kind;
 pub use document::Document;
+pub use file_links::{FileLink, FileLinks};
 pub use linked_images::drawings;
 pub use list::{Place, TranscriptList};
 pub use proposal::{ICON as PROPOSAL_ICON, ProposalEvent, ProposalView};

@@ -136,8 +136,9 @@ impl WorkspacePane {
 
     fn make_transcript(&mut self, session: Session, cx: &mut Context<Self>) {
         let (hub, records, feed) = (self.linked.clone(), self.shown.all().clone(), self.records.clone());
+        let links = Self::file_links(cx);
         let view = cx.new(|cx| {
-            let mut transcript = Transcript::new(hub, &feed, &session, cx);
+            let mut transcript = Transcript::new(hub, &feed, &session, cx).with_file_links(links);
             transcript.set_thinking_open(crate::settings::get(cx).always_expand_thinking, cx);
             transcript
         });

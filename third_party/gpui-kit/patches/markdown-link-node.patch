@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
-index 03ba13e..63a9852 100644
+index 03ba13e..876571e 100644
 --- a/crates/base/src/text/format/markdown.rs
 +++ b/crates/base/src/text/format/markdown.rs
 @@ -89,6 +89,26 @@ pub(crate) fn parse(source: &str, cx: &mut NodeContext) -> Result<ParsedDocument
@@ -17,9 +17,9 @@ index 03ba13e..63a9852 100644
 +
 +/// The source of `link`'s words, from its first child to its last, or `""`
 +/// when it has none.
-+fn link_words_source<'a>(link: &mdast::Link, cx: &MarkdownParseContext<'a>) -> &'a str {
-+    let start = link.children.first().and_then(|child| child.position());
-+    let end = link.children.last().and_then(|child| child.position());
++fn link_words_source<'a>(children: &[Node], cx: &MarkdownParseContext<'a>) -> &'a str {
++    let start = children.first().and_then(|child| child.position());
++    let end = children.last().and_then(|child| child.position());
 +    start
 +        .zip(end)
 +        .and_then(|(start, end)| cx.source().get(start.start.offset..end.end.offset))
@@ -29,8 +29,21 @@ index 03ba13e..63a9852 100644
  /// Math parsing is on by default, so prose that merely contains two dollar
  /// signs ("$5 and $10") parses as an inline math node. When no plugin claims
  /// such a node, the text between the dollars must stay ordinary Markdown:
-@@ -997,9 +1017,27 @@ fn parse_paragraph(
-     let parse_cx = MarkdownParseContext::new(source, cx.offset);
+@@ -106,7 +126,7 @@ fn flatten_unclaimed_math(node: &mut Node, source: &str, options: &ParseOptions,
+     while ix < children.len() {
+         let prose = match &children[ix] {
+             Node::InlineMath(_) => {
+-                let parse_cx = MarkdownParseContext::new(source, cx.offset);
++                let parse_cx = MarkdownParseContext::new(source, cx);
+                 if cx
+                     .markdown_extensions
+                     .parse_inline(&children[ix], &parse_cx)
+@@ -994,12 +1014,41 @@ fn parse_paragraph(
+         paragraph.set_span(span);
+     }
+ 
+-    let parse_cx = MarkdownParseContext::new(source, cx.offset);
++    let parse_cx = MarkdownParseContext::new(source, cx);
      if let Some(mut custom) = cx.markdown_extensions.parse_inline(node, &parse_cx) {
          custom.set_span(span);
 -        let custom = custom.with_inline_source(parse_cx.node_source(node).unwrap_or_default());
@@ -38,7 +51,18 @@ index 03ba13e..63a9852 100644
 +        // so it's drawn and opened as one, and its own Markdown is the link's
 +        // words, around which the mark writes the link.
 +        let (source_of, link) = match node {
-+            Node::Link(link) => (link_words_source(link, &parse_cx), Some(link_mark(link))),
++            Node::Link(link) => (
++                link_words_source(&link.children, &parse_cx),
++                Some(link_mark(link)),
++            ),
++            Node::LinkReference(link)
++                if let Some(mark) = cx.link_refs.get(link.identifier.as_str()) =>
++            {
++                (
++                    link_words_source(&link.children, &parse_cx),
++                    Some(mark.clone()),
++                )
++            }
 +            _ => (parse_cx.node_source(node).unwrap_or_default(), None),
 +        };
 +        let custom = custom.with_inline_source(source_of);
@@ -59,7 +83,7 @@ index 03ba13e..63a9852 100644
          return text;
      }
  
-@@ -1072,18 +1110,12 @@ fn parse_paragraph(
+@@ -1072,18 +1121,12 @@ fn parse_paragraph(
              );
          }
          Node::Link(val) => {
@@ -79,7 +103,16 @@ index 03ba13e..63a9852 100644
                      ..Default::default()
                  },
                  cx,
-@@ -2958,6 +2990,50 @@ mod tests {
+@@ -1380,7 +1423,7 @@ fn task_marker_span(source: &str, item: &mdast::ListItem, cx: &NodeContext) -> O
+ 
+ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockNode {
+     let span = new_span(value.position().cloned(), cx);
+-    let parse_cx = MarkdownParseContext::new(source, cx.offset);
++    let parse_cx = MarkdownParseContext::new(source, cx);
+     if let Some(mut node) = cx.markdown_extensions.parse_block(&value, &parse_cx) {
+         node.set_span(span);
+         return BlockNode::Custom {
+@@ -2958,6 +3001,84 @@ mod tests {
          assert!(document.to_markdown().contains("**before $x^2$ after**"));
      }
  
@@ -127,6 +160,91 @@ index 03ba13e..63a9852 100644
 +        );
 +    }
 +
++    #[test]
++    fn a_reference_link_drawn_by_a_plugin_keeps_its_words_and_destination() {
++        let source = "**[the guide][here]**\n\n[here]: docs/guide.md \"Guide\"";
++        let plugin =
++            crate::text::markdown_ext::TestInlinePlugin::new("file").parse_with(|node, cx| {
++                let url = cx.link_destination(node)?;
++                Some(MarkdownNode::new("file", url.to_string()).text(node.to_string()))
++            });
++        let mut cx = NodeContext {
++            markdown_extensions: MarkdownExtensions::default().plugin(plugin).into(),
++            ..Default::default()
++        };
++        let document = parse(source, &mut cx).unwrap();
++        let BlockNode::Paragraph(paragraph) = &document.blocks[0] else {
++            panic!()
++        };
++        let inline = &paragraph.children[0];
++        let custom = inline.as_custom().unwrap();
++        assert_eq!(custom.data::<String>().unwrap(), "docs/guide.md");
++        assert_eq!(custom.as_markdown(), "the guide");
++        let mark = inline
++            .mark_runs()
++            .iter()
++            .find_map(|(_, mark)| mark.link.as_ref())
++            .unwrap();
++        assert_eq!(mark.url.as_ref(), "docs/guide.md");
++        assert_eq!(mark.title.as_deref(), Some("Guide"));
++        assert!(
++            document
++                .to_markdown()
++                .contains("[**the guide**](docs/guide.md \"Guide\")")
++        );
++    }
++
      #[test]
      fn block_math_parses_as_a_block_and_falls_back_to_a_code_block() {
          // `$$` is a block fence. With only the inline construct enabled it was
+diff --git a/crates/base/src/text/markdown_ext.rs b/crates/base/src/text/markdown_ext.rs
+index ceee53f..d54b0da 100644
+--- a/crates/base/src/text/markdown_ext.rs
++++ b/crates/base/src/text/markdown_ext.rs
+@@ -13,7 +13,7 @@ use gpui::{AnyElement, App, Div, IntoElement, SharedString, Window};
+ use markdown::{ParseOptions, mdast};
+ 
+ use super::{InlineElement, InlineRenderContext};
+-use crate::text::node::Span;
++use crate::text::node::{LinkMark, NodeContext, Span};
+ 
+ static MARKDOWN_EXTENSIONS_REVISION: AtomicU64 = AtomicU64::new(1);
+ 
+@@ -81,11 +81,16 @@ pub trait MarkdownPlugin: Send + Sync + 'static {
+ pub struct MarkdownParseContext<'a> {
+     source: &'a str,
+     offset: usize,
++    definitions: &'a HashMap<SharedString, LinkMark>,
+ }
+ 
+ impl<'a> MarkdownParseContext<'a> {
+-    pub(crate) fn new(source: &'a str, offset: usize) -> Self {
+-        Self { source, offset }
++    pub(crate) fn new(source: &'a str, cx: &'a NodeContext) -> Self {
++        Self {
++            source,
++            offset: cx.offset,
++            definitions: &cx.link_refs,
++        }
+     }
+ 
+     /// Source text for the Markdown fragment currently being parsed.
+@@ -99,6 +104,18 @@ impl<'a> MarkdownParseContext<'a> {
+         self.offset
+     }
+ 
++    /// Where an inline link goes, including a reference link defined later in the document.
++    pub fn link_destination<'n>(&'n self, node: &'n mdast::Node) -> Option<&'n str> {
++        match node {
++            mdast::Node::Link(link) => Some(&link.url),
++            mdast::Node::LinkReference(link) => self
++                .definitions
++                .get(link.identifier.as_str())
++                .map(|link| link.url.as_ref()),
++            _ => None,
++        }
++    }
++
+     /// Source slice for a specific mdast node.
+     pub fn node_source(&self, node: &mdast::Node) -> Option<&'a str> {
+         let position = node.position()?;

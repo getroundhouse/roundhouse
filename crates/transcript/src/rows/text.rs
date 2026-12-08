@@ -19,9 +19,8 @@ pub(super) fn written(toggle: &Toggle, part: Part, text: &str, area: Option<Elem
 pub(super) fn reply(toggle: &Toggle, text: &str, images: &[LinkedImage], unheard_from: Option<usize>) -> AnyElement {
     let (id, find, shared) = ((toggle.key.clone(), Part::Text), toggle.find, toggle.shared);
     let written = Written { dimmed_from: unheard_from, ..Written::found(place(toggle, Part::Text), &id, find, text) };
-    let draws = Draws::default()
-        .images(&shared.linked, toggle.seq, images)
-        .references(&shared.references, Of::Event(toggle.seq));
+    let draws =
+        Draws::default().images(&shared.linked, toggle.seq, images).chips(&shared.references, Of::Event(toggle.seq));
     from_blocks(&written, draws, shared)
 }
 

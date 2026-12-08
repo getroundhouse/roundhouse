@@ -9,26 +9,31 @@ use crate::{linked_images, references};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in super::super) struct Taken {
     pub(in super::super) images: bool,
+    pub(in super::super) file_chips: bool,
     pub(in super::super) references: bool,
 }
 
 impl Taken {
-    pub(in super::super) const NONE: Self = Self { images: false, references: false };
+    pub(in super::super) const NONE: Self = Self { images: false, references: false, file_chips: false };
 
-    pub(in super::super) fn of(source: &str, images: bool, references: bool) -> Self {
+    pub(in super::super) fn of(source: &str, images: bool, references: bool, file_chips: bool) -> Self {
         Self {
+            file_chips: file_chips && source.contains(']'),
             images: images && linked_images::may_take(source),
             references: references && references::may_link(source),
         }
     }
 
     pub(super) fn read_with(self, from: usize, seen: HashSet<references::Seen>) -> Arc<MarkdownExtensions> {
-        if !self.images && !self.references {
+        if self == Self::NONE {
             return Arc::default();
         }
         let mut extensions = if self.images { linked_images::to_read(from) } else { MarkdownExtensions::default() };
         if self.references {
             extensions = references::reading(extensions, from, seen);
+        }
+        if self.file_chips {
+            extensions = extensions.plugin(crate::file_links::ReadsFileChips { from });
         }
         Arc::new(extensions)
     }

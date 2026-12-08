@@ -61,6 +61,7 @@ pub(crate) struct Selection {
     pub(super) focus: FocusHandle,
     pub(super) reveal: Reveal,
     pub(super) paging: Paging,
+    pub(crate) file_links: Option<crate::FileLinks>,
 }
 
 #[derive(Default)]
@@ -110,7 +111,14 @@ impl Selecting {
 
 impl Selection {
     pub(crate) fn new(texts: Texts, focus: FocusHandle) -> Self {
-        Self { inner: Rc::default(), texts, focus, reveal: Reveal::default(), paging: Paging::default() }
+        Self {
+            inner: Rc::default(),
+            texts,
+            focus,
+            reveal: Reveal::default(),
+            paging: Paging::default(),
+            file_links: None,
+        }
     }
 
     /// The end of what's selected that a key moved, or the match Find is showing.
@@ -183,6 +191,7 @@ impl Selection {
     /// left press lets go of what was selected, so that's when the press, or a drag from it, selected something.
     pub(crate) fn on_link(&self) -> impl Fn(&SharedString, &ClickEvent, &mut Window, &mut App) + Send + Sync + 'static {
         let any = self.inner.borrow().any.clone();
+        let files = self.file_links.clone();
         move |url, click, _, cx| {
             let opens = match click {
                 ClickEvent::Mouse(click) => matches!(click.up.button, MouseButton::Left | MouseButton::Middle),
@@ -190,7 +199,10 @@ impl Selection {
                 ClickEvent::Touch(tap) => !tap.long_press,
             };
             if opens && !any.load(Ordering::Relaxed) {
-                cx.open_url(url);
+                match &files {
+                    Some(files) => files.follow(url, cx),
+                    None => cx.open_url(url),
+                }
             }
         }
     }

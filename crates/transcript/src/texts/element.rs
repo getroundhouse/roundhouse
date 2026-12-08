@@ -56,11 +56,11 @@ impl Element for ProseElement {
         let mut context = self
             .style
             .apply(code_blocks::with_actions(RenderContext::from_app(cx).on_link_click(self.selection.on_link())));
-        if let Some(Draws { plugins, resolver, images, references }) = self.draws.take() {
+        if let Some(Draws { plugins, resolver, images, chips }) = self.draws.take() {
             if let Some(resolver) = resolver {
                 context = context.with_image_source(resolver);
             }
-            if images || references {
+            if images || chips {
                 context = context.with_markdown_extensions(Arc::new(plugins));
             }
         }

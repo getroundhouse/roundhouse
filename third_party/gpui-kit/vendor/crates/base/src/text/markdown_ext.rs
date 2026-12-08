@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::{
     any::Any,
     collections::HashMap,
@@ -13,7 +14,7 @@ use gpui::{AnyElement, App, Div, IntoElement, SharedString, Window};
 use markdown::{ParseOptions, mdast};
 
 use super::{InlineElement, InlineRenderContext};
-use crate::text::node::Span;
+use crate::text::node::{LinkMark, NodeContext, Span};
 
 static MARKDOWN_EXTENSIONS_REVISION: AtomicU64 = AtomicU64::new(1);
 
@@ -81,11 +82,16 @@ pub trait MarkdownPlugin: Send + Sync + 'static {
 pub struct MarkdownParseContext<'a> {
     source: &'a str,
     offset: usize,
+    definitions: &'a HashMap<SharedString, LinkMark>,
 }
 
 impl<'a> MarkdownParseContext<'a> {
-    pub(crate) fn new(source: &'a str, offset: usize) -> Self {
-        Self { source, offset }
+    pub(crate) fn new(source: &'a str, cx: &'a NodeContext) -> Self {
+        Self {
+            source,
+            offset: cx.offset,
+            definitions: &cx.link_refs,
+        }
     }
 
     /// Source text for the Markdown fragment currently being parsed.
@@ -97,6 +103,18 @@ impl<'a> MarkdownParseContext<'a> {
     /// fragment.
     pub fn offset(&self) -> usize {
         self.offset
+    }
+
+    /// Where an inline link goes, including a reference link defined later in the document.
+    pub fn link_destination<'n>(&'n self, node: &'n mdast::Node) -> Option<&'n str> {
+        match node {
+            mdast::Node::Link(link) => Some(&link.url),
+            mdast::Node::LinkReference(link) => self
+                .definitions
+                .get(link.identifier.as_str())
+                .map(|link| link.url.as_ref()),
+            _ => None,
+        }
     }
 
     /// Source slice for a specific mdast node.

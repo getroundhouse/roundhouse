@@ -204,7 +204,7 @@ impl Texts {
             Some((shown, Cow::Owned(own))) => (Cow::Owned(format!("{own}{}", &written.text[shown..])), Some(own.len())),
             None => (images_apart(written.text), None),
         };
-        let taken = Taken::of(&source, draws.images, draws.references);
+        let taken = Taken::of(&source, draws.images, draws.chips, draws.chips && selection.file_links.is_some());
         let (parsed, apart) = self.parsed(&known, &source, at.of, taken, shown);
         let marks = (parsed.as_ref().zip(written.found))
             .map_or_default(|(parsed, (id, find))| find.marks_in_leaves(id, &parsed.leaves));

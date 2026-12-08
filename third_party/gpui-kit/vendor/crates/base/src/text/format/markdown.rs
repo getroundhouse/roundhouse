@@ -101,9 +101,9 @@ fn link_mark(link: &mdast::Link) -> LinkMark {
 
 /// The source of `link`'s words, from its first child to its last, or `""`
 /// when it has none.
-fn link_words_source<'a>(link: &mdast::Link, cx: &MarkdownParseContext<'a>) -> &'a str {
-    let start = link.children.first().and_then(|child| child.position());
-    let end = link.children.last().and_then(|child| child.position());
+fn link_words_source<'a>(children: &[Node], cx: &MarkdownParseContext<'a>) -> &'a str {
+    let start = children.first().and_then(|child| child.position());
+    let end = children.last().and_then(|child| child.position());
     start
         .zip(end)
         .and_then(|(start, end)| cx.source().get(start.start.offset..end.end.offset))
@@ -127,7 +127,7 @@ fn flatten_unclaimed_math(node: &mut Node, source: &str, options: &ParseOptions,
     while ix < children.len() {
         let prose = match &children[ix] {
             Node::InlineMath(_) => {
-                let parse_cx = MarkdownParseContext::new(source, cx.offset);
+                let parse_cx = MarkdownParseContext::new(source, cx);
                 if cx
                     .markdown_extensions
                     .parse_inline(&children[ix], &parse_cx)
@@ -1025,14 +1025,25 @@ fn parse_paragraph(
         paragraph.set_span(span);
     }
 
-    let parse_cx = MarkdownParseContext::new(source, cx.offset);
+    let parse_cx = MarkdownParseContext::new(source, cx);
     if let Some(mut custom) = cx.markdown_extensions.parse_inline(node, &parse_cx) {
         custom.set_span(span);
         // A node made of a link is still that link: it keeps the link's mark,
         // so it's drawn and opened as one, and its own Markdown is the link's
         // words, around which the mark writes the link.
         let (source_of, link) = match node {
-            Node::Link(link) => (link_words_source(link, &parse_cx), Some(link_mark(link))),
+            Node::Link(link) => (
+                link_words_source(&link.children, &parse_cx),
+                Some(link_mark(link)),
+            ),
+            Node::LinkReference(link)
+                if let Some(mark) = cx.link_refs.get(link.identifier.as_str()) =>
+            {
+                (
+                    link_words_source(&link.children, &parse_cx),
+                    Some(mark.clone()),
+                )
+            }
             _ => (parse_cx.node_source(node).unwrap_or_default(), None),
         };
         let custom = custom.with_inline_source(source_of);
@@ -1423,7 +1434,7 @@ fn task_marker_span(source: &str, item: &mdast::ListItem, cx: &NodeContext) -> O
 
 fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockNode {
     let span = new_span(value.position().cloned(), cx);
-    let parse_cx = MarkdownParseContext::new(source, cx.offset);
+    let parse_cx = MarkdownParseContext::new(source, cx);
     if let Some(mut node) = cx.markdown_extensions.parse_block(&value, &parse_cx) {
         node.set_span(span);
         return BlockNode::Custom {
@@ -3110,6 +3121,40 @@ mod tests {
                 .contains("[**the fix**](https://example.com/12 \"Fix\")"),
             "{}",
             document.to_markdown()
+        );
+    }
+
+    #[test]
+    fn a_reference_link_drawn_by_a_plugin_keeps_its_words_and_destination() {
+        let source = "**[the guide][here]**\n\n[here]: docs/guide.md \"Guide\"";
+        let plugin =
+            crate::text::markdown_ext::TestInlinePlugin::new("file").parse_with(|node, cx| {
+                let url = cx.link_destination(node)?;
+                Some(MarkdownNode::new("file", url.to_string()).text(node.to_string()))
+            });
+        let mut cx = NodeContext {
+            markdown_extensions: MarkdownExtensions::default().plugin(plugin).into(),
+            ..Default::default()
+        };
+        let document = parse(source, &mut cx).unwrap();
+        let BlockNode::Paragraph(paragraph) = &document.blocks[0] else {
+            panic!()
+        };
+        let inline = &paragraph.children[0];
+        let custom = inline.as_custom().unwrap();
+        assert_eq!(custom.data::<String>().unwrap(), "docs/guide.md");
+        assert_eq!(custom.as_markdown(), "the guide");
+        let mark = inline
+            .mark_runs()
+            .iter()
+            .find_map(|(_, mark)| mark.link.as_ref())
+            .unwrap();
+        assert_eq!(mark.url.as_ref(), "docs/guide.md");
+        assert_eq!(mark.title.as_deref(), Some("Guide"));
+        assert!(
+            document
+                .to_markdown()
+                .contains("[**the guide**](docs/guide.md \"Guide\")")
         );
     }
 

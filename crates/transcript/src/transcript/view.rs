@@ -69,6 +69,12 @@ impl Transcript {
         Self::start(hub, records, session, View::Own, at_work, cx)
     }
 
+    #[must_use]
+    pub fn with_file_links(mut self, files: crate::FileLinks) -> Self {
+        self.selection.file_links = Some(files);
+        self
+    }
+
     /// Its record says whether it's at work. The chat says what it has in the background.
     pub fn subagent(
         hub: Hub,

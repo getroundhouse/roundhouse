@@ -122,13 +122,14 @@ impl WorkspacePane {
         diff.all_files.update(cx, AllFiles::refresh);
     }
 
-    fn make_diff(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn make_diff(&mut self, cx: &mut Context<Self>) {
         let (hub, id) = (self.linked.clone(), self.workspace().id.clone());
         let comments = self.shown.comments().to_vec();
         let readable = self.worktree_readable();
         let review = cx.new(|cx| Review::new(hub.clone(), id.clone(), comments, readable, cx));
-        let file = cx.new(|cx| FileDiff::new(review.clone(), cx));
-        let viewer = cx.new(|cx| FileView::new(hub.clone(), id.clone(), self.window, cx));
+        let links = Self::file_links(cx);
+        let file = cx.new(|cx| FileDiff::new(review.clone(), links.clone(), cx));
+        let viewer = cx.new(|cx| FileView::new(hub.clone(), id.clone(), self.window, links, cx));
         let changes = cx.new(|cx| Changes::new(review.clone(), cx));
         let all_files = cx.new(|_| AllFiles::new(hub, id));
         let review_events = cx.subscribe(&review, |this, _, event: &ReviewEvent, cx| match event {

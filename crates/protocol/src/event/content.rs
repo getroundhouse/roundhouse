@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use serde::{Deserialize, Serialize};
 
 use crate::attachment::Attachment;
@@ -73,7 +71,6 @@ impl LinkedImage {
         if path.is_empty() || path.contains("://") {
             return None;
         }
-        let decoded = percent_encoding::percent_decode_str(path).decode_utf8();
-        Some(decoded.map_or_else(|_| path.to_string(), Cow::into_owned))
+        Some(crate::markdown_path::decoded(path))
     }
 }

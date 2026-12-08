@@ -36,6 +36,7 @@ pub struct Document {
     cutting: Option<Task<()>>,
     /// Only a document of a worktree's file draws the images it points to, from beside it there.
     worktree: Option<(Hub, WorkspaceId)>,
+    files: Option<crate::FileLinks>,
 }
 
 struct Shown {
@@ -56,11 +57,16 @@ impl Document {
         let focus = cx.focus_handle();
         let (texts, selection) = texts(&focus, cx);
         let list = ListState::new(0, ListAlignment::Top, px(OVERDRAW));
-        Self { texts, selection, focus, list, shown: None, cutting: None, worktree: None }
+        Self { texts, selection, focus, list, shown: None, cutting: None, worktree: None, files: None }
     }
 
-    /// One that shows the files of a workspace's worktree, each named by its path there, and draws the images each
-    /// points to in the worktree.
+    #[must_use]
+    pub fn with_file_links(mut self, files: crate::FileLinks) -> Self {
+        self.files = Some(files);
+        self
+    }
+
+    /// Reads a Markdown file's linked images from the same worktree.
     pub fn of_worktree(hub: Hub, workspace: WorkspaceId, cx: &mut Context<Self>) -> Self {
         Self { worktree: Some((hub, workspace)), ..Self::new(cx) }
     }
@@ -124,10 +130,12 @@ impl Document {
     }
 
     fn shown(&mut self, name: SharedString, blocks: Rc<[(TopBlock, Change)]>, cx: &mut Context<Self>) {
-        let (texts, selection) = texts(&self.focus, cx);
+        let (texts, mut selection) = texts(&self.focus, cx);
         for (ix, (block, _)) in blocks.iter().enumerate() {
             texts.read_ahead(element(&name, ix), at(ix), block.leaves.clone());
         }
+        let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
+        selection.file_links = self.files.as_ref().map(|files| files.in_folder(folder));
         (self.texts, self.selection) = (texts, selection);
         // The list's splice moves where it's scrolled to the top of what it replaces, so it's put back.
         if self.shown.as_ref().is_some_and(|shown| shown.name != name) {
@@ -141,15 +149,15 @@ impl Document {
         }
         let images = match was {
             Some(was) => was.images,
-            None => self.images_of(&name, cx),
+            None => self.images_of(folder, cx),
         };
         self.shown = Some(Shown { name, blocks, images });
         cx.notify();
     }
 
-    fn images_of(&self, name: &str, cx: &mut Context<Self>) -> Option<LinkedImages<()>> {
+    fn images_of(&self, folder: &str, cx: &mut Context<Self>) -> Option<LinkedImages<()>> {
         let (hub, workspace) = self.worktree.clone()?;
-        let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder).to_string();
+        let folder = folder.to_string();
         let this = cx.weak_entity();
         // Every block is measured again, keeping where the list is scrolled to, since a picture read again says nothing
         // of which blocks drew it.

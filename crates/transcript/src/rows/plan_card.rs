@@ -31,7 +31,7 @@ pub(super) fn plan_card(seq: Seq, body: &EventBody, open: bool, shared: &Shared)
     };
     // Nothing's found in what asks the person something. It points to no images the hub kept, but its diagrams and
     // GitHub reference chips are drawn.
-    let draws = Draws::default().images(&shared.linked, seq, &[]).references(&shared.references, Of::Event(seq));
+    let draws = Draws::default().images(&shared.linked, seq, &[]).chips(&shared.references, Of::Event(seq));
     let content = shared.texts.draw(
         &shared.selection,
         &Written::unfound(TextAt::only(seq, 0), ItemKey::Event(seq, 0).element("plan"), plan),

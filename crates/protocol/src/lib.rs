@@ -24,6 +24,7 @@ pub mod find;
 pub mod fixtures;
 pub mod frame;
 mod hub_copies;
+pub mod markdown_path;
 pub mod model;
 pub mod pairing;
 pub mod paths;
