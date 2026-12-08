@@ -41,6 +41,7 @@ cargo run -p guide -- OUT         # Builds docs/guide, refusing a missing link o
 
 | Before you… | Read |
 |---|---|
+| start a new feature | `docs/standards/product-development.md` |
 | write a doc, an issue, a PR or a comment | `docs/standards/writing.md`, `docs/standards/documentation.md` and `docs/standards/comments.md` |
 | decide where a change goes | `docs/principles/state.md`, and the rest of `docs/principles/` for the part you're changing |
 | write Rust | `docs/standards/rust.md` and `docs/standards/platforms.md` |
