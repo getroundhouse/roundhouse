@@ -3,8 +3,8 @@ use super::muting::{MUTES_OUTPUT, MutedOutput, mute_output, output_restored};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quieting {
-    /// Mutes the system's sound output, which silences everything but an output whose volume only the device sets,
-    /// such as many displays' speakers.
+    /// Mutes the system's sound output. On a Mac, an output whose volume only the device sets, such as many displays'
+    /// speakers, plays on.
     MuteOutput,
     /// Pauses what the app the keyboard's media keys control plays, and plays it again after, if it's still that app
     /// and still paused.

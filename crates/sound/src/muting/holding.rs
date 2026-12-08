@@ -1,13 +1,14 @@
-use objc2_core_audio::AudioObjectID;
-
-use super::device;
+#[cfg(target_os = "macos")]
+use super::mac::{Muted, mute_default, unmute};
+#[cfg(windows)]
+use super::windows::{Muted, mute_default, unmute};
 use crate::changes::{Changes, Held};
 
 pub(crate) const MUTES_OUTPUT: bool = true;
 
 pub(crate) type MutedOutput = Held;
 
-static MUTING: Changes<AudioObjectID> = Changes::new("sound-output", device::mute_default, device::unmute);
+static MUTING: Changes<Muted> = Changes::new("sound-output", mute_default, unmute);
 
 pub(crate) fn mute_output() -> Option<MutedOutput> {
     MUTING.hold()
