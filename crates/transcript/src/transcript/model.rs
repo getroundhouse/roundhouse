@@ -1,5 +1,5 @@
 use super::record::AtWork;
-use crate::attachments::Picture;
+use crate::attachments::Loaded;
 use crate::find::FindLook;
 use crate::folds::Folds;
 use client_core::session_log::RecordedApprovals;
@@ -22,7 +22,7 @@ pub(crate) struct Model {
     pub kind_claims: Option<protocol::capability::Capabilities>,
     pub folds: Folds,
     /// From the first time a row drew each.
-    pub pictures: HashMap<AttachmentId, Picture>,
+    pub pictures: HashMap<AttachmentId, Loaded>,
     pub at_work: AtWork,
     /// As [`crate::rows::retry_at`] says, as of the last look.
     pub retry_at: Option<Seq>,

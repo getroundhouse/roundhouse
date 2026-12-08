@@ -5,11 +5,11 @@ use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{AttachmentId, PromptLine, Seq};
 
 use super::{Transcript, rows_and_loaded};
-use crate::attachments::Picture;
+use crate::attachments::Loaded;
 
 impl Transcript {
     pub fn picture_unreadable(&self, id: &AttachmentId) -> bool {
-        matches!(self.model.borrow().pictures.get(id), Some(Picture::Unreadable))
+        matches!(self.model.borrow().pictures.get(id), Some(Loaded::Unreadable))
     }
 
     /// The event at `row` in the session's log, which can be ahead of what the transcript draws until it hears the log

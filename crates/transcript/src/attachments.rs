@@ -21,7 +21,7 @@ use look::{IconSizing as _, Shaped as _, Typeset as _};
 use protocol::attachment::{Attachment, Bitmap, describe_size};
 use protocol::model::Seq;
 
-use crate::images_that_open::{self, Held};
+use crate::images_that_open::{self, Drawable, Picture};
 use crate::item_key::ItemKey;
 use crate::transcript::{Model, Transcript};
 
@@ -31,42 +31,40 @@ const THUMBNAIL_MAX_WIDTH: f32 = 320.;
 /// For an image whose size isn't known yet: a screenshot of a wide window.
 const THUMBNAIL_GUESSED_WIDTH: f32 = 190.;
 
+/// An image a prompt or a tool carries, as far as it's been read.
 #[derive(Clone)]
-pub(crate) enum Picture {
+pub(crate) enum Loaded {
     /// Asked for, and not back yet.
     Loading,
-    Ready {
-        image: Held,
-        size: PixelSize,
-    },
+    Ready(Picture),
     /// The hub couldn't give it, or it couldn't be read.
     Unreadable,
 }
 
-impl Picture {
+impl Loaded {
     /// Reads only the image's header, for its size, and leaves decoding it to GPUI when it's drawn.
-    pub(crate) fn read(bitmap: Bitmap, bytes: Vec<u8>) -> Picture {
+    pub(crate) fn read(bitmap: Bitmap, bytes: Vec<u8>) -> Loaded {
         match size_of(&bytes) {
             Some(size) => {
-                Picture::Ready { image: Held::Carried(Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes))), size }
+                let image = Drawable::Undecoded(Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes)));
+                Loaded::Ready(Picture { image, size })
             }
-            None => Picture::Unreadable,
+            None => Loaded::Unreadable,
         }
     }
 
-    /// With a smaller copy to draw in the chat, if it's too big to draw as one picture. Decoding it takes a while, so
-    /// it's for a background thread.
-    pub(crate) fn drawable(self) -> Picture {
+    /// As [`Picture::shrunk_to_draw`] says.
+    pub(crate) fn shrunk_to_draw(self) -> Loaded {
         match self {
-            Picture::Ready { image, size } => Picture::Ready { image: image.drawable(size), size },
-            Picture::Loading | Picture::Unreadable => self,
+            Loaded::Ready(picture) => Loaded::Ready(picture.shrunk_to_draw()),
+            Loaded::Loading | Loaded::Unreadable => self,
         }
     }
 
     pub(crate) fn fits_one_picture(&self) -> bool {
         match self {
-            Picture::Ready { size, .. } => image_view::fits_one_picture(*size),
-            Picture::Loading | Picture::Unreadable => true,
+            Loaded::Ready(picture) => image_view::fits_one_picture(picture.size),
+            Loaded::Loading | Loaded::Unreadable => true,
         }
     }
 }
@@ -99,7 +97,7 @@ pub(crate) struct Carried {
     attachment: Attachment,
     key: ItemKey,
     /// `None` for an image nobody has asked the hub for yet, and for a file that isn't an image.
-    picture: Option<Picture>,
+    picture: Option<Loaded>,
 }
 
 pub(crate) fn carried<'a>(m: &Model, attachments: impl IntoIterator<Item = &'a Attachment>) -> Vec<Carried> {
@@ -124,7 +122,7 @@ pub(crate) fn fetch_missing<'a>(
 ) {
     let missing = carried.into_iter().filter(|file| file.attachment.media_type.is_bitmap() && file.picture.is_none());
     for file in missing {
-        model.borrow_mut().pictures.insert(file.attachment.id.clone(), Picture::Loading);
+        model.borrow_mut().pictures.insert(file.attachment.id.clone(), Loaded::Loading);
         let (this, attachment) = (this.clone(), file.attachment.clone());
         cx.defer(move |cx| {
             let _ = this.update(cx, |t, cx| t.load_picture(seq, attachment, cx));
@@ -155,15 +153,15 @@ pub(crate) fn view(carried: &[Carried], cx: &App) -> Option<AnyElement> {
 }
 
 pub(crate) fn whole(file: &Carried, cx: &App) -> AnyElement {
-    let Some((image, size)) = ready(file) else { return not_ready(file, cx) };
-    images_that_open::whole(frame(file, cx), image, size)
+    let Some(picture) = ready(file) else { return not_ready(file, cx) };
+    images_that_open::whole(frame(file, cx), picture)
 }
 
 fn thumbnail(file: &Carried, cx: &App) -> AnyElement {
-    let Some((image, size)) = ready(file) else { return not_ready(file, cx) };
-    let shape = size.shape();
-    let drawn = img(image.inline()).size_full().object_fit(ObjectFit::Cover);
-    images_that_open::opening(frame(file, cx), image, size)
+    let Some(picture) = ready(file) else { return not_ready(file, cx) };
+    let shape = picture.size.shape();
+    let drawn = img(picture.image.inline()).size_full().object_fit(ObjectFit::Cover);
+    images_that_open::opening(frame(file, cx), picture)
         .h(px(THUMBNAIL_HEIGHT))
         .w(px((THUMBNAIL_HEIGHT * shape).clamp(32., THUMBNAIL_MAX_WIDTH)))
         .child(drawn)
@@ -183,15 +181,15 @@ fn frame(file: &Carried, cx: &App) -> Stateful<Div> {
         .bg(colors.inset)
 }
 
-fn ready(file: &Carried) -> Option<(Held, PixelSize)> {
+fn ready(file: &Carried) -> Option<Picture> {
     match &file.picture {
-        Some(Picture::Ready { image, size }) => Some((image.clone(), *size)),
-        Some(Picture::Loading | Picture::Unreadable) | None => None,
+        Some(Loaded::Ready(picture)) => Some(picture.clone()),
+        Some(Loaded::Loading | Loaded::Unreadable) | None => None,
     }
 }
 
 fn not_ready(file: &Carried, cx: &App) -> AnyElement {
-    let unreadable = matches!(file.picture, Some(Picture::Unreadable));
+    let unreadable = matches!(file.picture, Some(Loaded::Unreadable));
     frame(file, cx)
         .h(px(THUMBNAIL_HEIGHT))
         .w(px(THUMBNAIL_GUESSED_WIDTH))

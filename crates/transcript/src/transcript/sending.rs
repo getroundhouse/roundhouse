@@ -6,7 +6,7 @@ use protocol::model::WaitId;
 use protocol::prompt::Prompt;
 
 use super::{Transcript, TranscriptEvent};
-use crate::attachments::Picture;
+use crate::attachments::Loaded;
 
 /// Has the agent pick up where its request failed, as a message does for its CLI.
 const RETRY: &str = "Continue";
@@ -38,9 +38,9 @@ impl Transcript {
             let pictures =
                 written.prompt.files.iter().filter_map(|file| Some((file, file.attachment.media_type.bitmap()?)));
             for (file, bitmap) in pictures {
-                let picture = Picture::read(bitmap, file.data.clone());
+                let picture = Loaded::read(bitmap, file.data.clone());
                 if !picture.fits_one_picture() {
-                    Self::make_drawable(file.attachment.id.clone(), picture.clone(), cx);
+                    Self::shrink_to_draw(file.attachment.id.clone(), picture.clone(), cx);
                 }
                 m.pictures.insert(file.attachment.id.clone(), picture);
             }
