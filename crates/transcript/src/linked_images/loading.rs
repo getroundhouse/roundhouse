@@ -1,7 +1,7 @@
 use super::{drawings, drawn};
 use crate::attachments::{bitmap_format, size_of};
 use crate::diagrams::{self, NotDrawn, Palette};
-use crate::images_that_open::Decoded;
+use crate::images_that_open::{Decoded, Picture};
 use crate::transcript::Transcript;
 use crate::videos::{Still, VideoPlayer, VideoSource, still};
 use client_core::{Hub, Round};
@@ -44,16 +44,14 @@ type Arrived<W> = Box<dyn Fn(Vec<W>, &mut App) + Send + Sync>;
 
 pub(super) enum Linked<W> {
     Loading(Vec<W>),
-    Ready(Decoded, PixelSize),
+    Ready(Picture<Decoded>),
     /// Plays where it's drawn alone, and its still is drawn anywhere else.
-    Video(Entity<VideoPlayer>, Drawn),
+    Video(Entity<VideoPlayer>, Picture<Decoded>),
     /// It couldn't be read, so it's not asked for again until a new connection has caught up.
     Unreadable,
     /// A diagram that can't be drawn, which nothing changes, since it's drawn from its text.
     NotDrawn(NotDrawn),
 }
-
-pub(super) type Drawn = (Decoded, PixelSize);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Source {
@@ -119,18 +117,22 @@ impl<W: Waiter> LinkedImages<W> {
     }
 
     /// `None` while it loads, if it can't be shown, or if it isn't one that's drawn.
-    pub(super) fn ready(&self, uri: &str, kept: &[LinkedImage], waiter: W, cx: &mut App) -> Option<Drawn> {
+    pub(super) fn ready(&self, uri: &str, kept: &[LinkedImage], waiter: W, cx: &mut App) -> Option<Picture<Decoded>> {
         self.drawn(&source(uri, kept)?, waiter, cx)?.ok()
     }
 
     /// An error if it can't be shown, or `None` while it loads, which it starts doing the first time it's asked for.
-    pub(super) fn drawn(&self, source: &Source, waiter: W, cx: &mut App) -> Option<Result<Drawn, ImageCacheError>> {
+    pub(super) fn drawn(
+        &self,
+        source: &Source,
+        waiter: W,
+        cx: &mut App,
+    ) -> Option<Result<Picture<Decoded>, ImageCacheError>> {
         if let Err(e) = self.image(source, waiter, cx)? {
             return Some(Err(e));
         }
         match self.0.images.lock().get(source) {
-            Some(Linked::Ready(image, size)) => Some(Ok((image.clone(), *size))),
-            Some(Linked::Video(_, drawn)) => Some(Ok(drawn.clone())),
+            Some(Linked::Ready(picture) | Linked::Video(_, picture)) => Some(Ok(picture.clone())),
             _ => None,
         }
     }
@@ -175,7 +177,7 @@ impl<W: Waiter> LinkedImages<W> {
     ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
         let mut images = self.0.images.lock();
         match images.get_mut(source) {
-            Some(Linked::Ready(image, _) | Linked::Video(_, (image, _))) => return Some(Ok(image.drawn.clone())),
+            Some(Linked::Ready(picture) | Linked::Video(_, picture)) => return Some(Ok(picture.image.drawn().clone())),
             Some(Linked::Unreadable | Linked::NotDrawn(_)) => {
                 return Some(Err(ImageCacheError::Asset("it can't be shown".into())));
             }
@@ -215,10 +217,10 @@ impl<W: Waiter> LinkedImages<W> {
         cx.spawn(async move |cx| {
             let read = loading.await;
             let linked = cx.update(|cx| match read {
-                Some(Read::Image(image, size)) => Some(Linked::Ready(image, size)),
+                Some(Read::Image(picture)) => Some(Linked::Ready(picture)),
                 Some(Read::NotDrawn(why)) => Some(Linked::NotDrawn(why)),
                 Some(Read::Video(video, still)) => {
-                    let drawn = (still.image.clone().into(), still.size);
+                    let drawn = Picture { image: Decoded::Whole(still.image.clone()), size: still.size };
                     Some(Linked::Video(cx.new(|cx| VideoPlayer::new(video, still, cx)), drawn))
                 }
                 // Read on a connection before the one that has caught up now, so it's asked for again as it's next
@@ -243,7 +245,7 @@ impl<W: Waiter> LinkedImages<W> {
 }
 
 enum Read {
-    Image(Decoded, PixelSize),
+    Image(Picture<Decoded>),
     Video(VideoSource, Still),
     NotDrawn(NotDrawn),
 }
@@ -256,7 +258,7 @@ fn read_image(bytes: Vec<u8>, renderer: SvgRenderer) -> Option<Read> {
             let image = Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes));
             // Drawn whole, one too big to draw as one picture would show nothing, so it's held as a smaller copy.
             if let Some(size) = size_of(image.bytes()).filter(|size| !image_view::fits_one_picture(*size)) {
-                return Decoded::shrunk(&image).map(|shrunk| Read::Image(shrunk, size));
+                return Decoded::shrunk(&image).map(|image| Read::Image(Picture { image, size }));
             }
             let image = image.to_image_data(renderer).ok()?;
             let size = pixels(&image)?;
@@ -269,7 +271,7 @@ fn read_image(bytes: Vec<u8>, renderer: SvgRenderer) -> Option<Read> {
             (Image::from_bytes(ImageFormat::Svg, safe.svg).to_image_data(renderer).ok()?, safe.size)
         }
     };
-    Some(Read::Image(image.into(), size))
+    Some(Read::Image(Picture { image: Decoded::Whole(image), size }))
 }
 
 /// `None` for one with none, which has no shape to draw it at.

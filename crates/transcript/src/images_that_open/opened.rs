@@ -1,25 +1,23 @@
 //! Opened, an image is over the window, as big as it is up to what fits, so the chat doesn't move under it however far
 //! from the bottom its row is. It's in the view an image zooms and moves in wherever it's opened.
 
-use std::sync::Arc;
-
 use gpui_kit::component::v_flex;
 use gpui_kit::{
-    App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, Image, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, Render, RenderImage, StatefulInteractiveElement as _, Styled as _, Task,
-    TestSupportExt as _, Window, div, px,
+    App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, Render, StatefulInteractiveElement as _, Styled as _, Task, TestSupportExt as _,
+    Window, div, px,
 };
-use image_view::{ImageView, PixelSize, Tiled};
+use image_view::{ImageView, Tiled};
 use look::{Hand as _, Shaped as _};
 
-use super::held::{Decoded, Held};
+use super::drawable::Picture;
 use super::room::room;
 
 /// How far the pointer moves between pressing and letting go before it has dragged the image rather than clicked it.
 const A_DRAG: Pixels = px(4.);
 
-pub(super) fn open(image: Held, size: PixelSize, window: &mut Window, cx: &mut App) {
-    let opened = cx.new(|cx| Opened::new(image, size, window, cx));
+pub(super) fn open(picture: Picture, window: &mut Window, cx: &mut App) {
+    let opened = cx.new(|cx| Opened::new(picture, window, cx));
     let focus = opened.read(cx).focus.clone();
     look::open_plain_dialog(window, cx, move |window, _| {
         // Sized again as the window is resized, so it always fits.
@@ -37,39 +35,12 @@ struct Opened {
     _cutting: Task<()>,
 }
 
-/// What an opened image's tiles are cut from.
-enum From {
-    /// Its pixels, which were already decoded to draw it in the column.
-    Drawn(Arc<RenderImage>),
-    /// Its bytes, when the column draws a smaller copy, or hasn't drawn it.
-    Read(Arc<Image>),
-}
-
-impl From {
-    /// `None` if it can't be decoded, or it plays, since its tiles would hold only its first frame.
-    fn cut(&self) -> Option<Tiled> {
-        match self {
-            From::Drawn(drawn) => (drawn.frame_count() == 1).then(|| Tiled::cut_drawn(drawn)).flatten(),
-            From::Read(image) => {
-                let format = image::guess_format(image.bytes()).ok()?;
-                image_view::decoded(format, image.bytes()).map(Tiled::cut)
-            }
-        }
-    }
-}
-
 impl Opened {
     /// Shows at once what the column drew, and then the image cut into tiles, which takes a while for a big one: only
     /// tiles draw one too big to be one picture, and only their smaller copies keep thin lines whole zoomed out.
-    fn new(image: Held, size: PixelSize, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (now, from) = match image {
-            Held::Carried(image) => match image.clone().get_render_image(window, cx) {
-                Some(drawn) => (Some(drawn.clone()), From::Drawn(drawn)),
-                None => (None, From::Read(image)),
-            },
-            Held::Decoded(Decoded { drawn, whole: Some(whole) }) => (Some(drawn), From::Read(whole)),
-            Held::Decoded(Decoded { drawn, whole: None }) => (Some(drawn.clone()), From::Drawn(drawn)),
-        };
+    fn new(picture: Picture, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let (image, size) = (picture.image.decoded_in_window(window, cx), picture.size);
+        let now = image.drawn();
         let view = cx.new(|cx| {
             let mut view = ImageView::new();
             if let Some(now) = now {
@@ -78,7 +49,7 @@ impl Opened {
             view
         });
         let cutting = cx.spawn(async move |this, cx| {
-            let Some(cut) = cx.background_spawn(async move { from.cut() }).await else { return };
+            let Some(cut) = cx.background_spawn(async move { image.cut() }).await else { return };
             let _ = this.update(cx, |this, cx| {
                 this.view.update(cx, |view, cx| view.show(cut.clone(), size, cx));
                 this.cut = Some(cut);

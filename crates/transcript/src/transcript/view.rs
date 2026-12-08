@@ -1,6 +1,6 @@
 use super::drawing::row_of;
 use super::{Model, events, find, outline, record};
-use crate::attachments::Picture;
+use crate::attachments::Loaded;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::linked_images::LinkedImages;
@@ -185,7 +185,7 @@ impl Transcript {
             return;
         }
         self.find_on_new_connection();
-        self.model.borrow_mut().pictures.retain(|_, picture| !matches!(picture, Picture::Unreadable));
+        self.model.borrow_mut().pictures.retain(|_, picture| !matches!(picture, Loaded::Unreadable));
         self.linked.caught_up_again(cx);
         // A row asks for its pictures as it's drawn, and the list keeps each row it has drawn until it's out of date.
         self.list.all_out_of_date();
@@ -309,9 +309,9 @@ impl Transcript {
 
     /// Swaps in a smaller copy to draw of a picture that's here already and too big to draw as one picture, once it's
     /// decoded, which takes a while. Until then it draws nothing.
-    pub(crate) fn make_drawable(id: protocol::model::AttachmentId, picture: Picture, cx: &mut Context<Self>) {
+    pub(crate) fn shrink_to_draw(id: protocol::model::AttachmentId, picture: Loaded, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let picture = cx.background_spawn(async move { picture.drawable() }).await;
+            let picture = cx.background_spawn(async move { picture.shrunk_to_draw() }).await;
             let _ = this.update(cx, |t, cx| {
                 t.model.borrow_mut().pictures.insert(id, picture);
                 t.list.all_out_of_date();
@@ -333,14 +333,15 @@ impl Transcript {
                     let read = hub.read_attachment(&session, &attachment.id).ok();
                     let picture = attachment.media_type.bitmap().zip(read);
                     (
-                        picture.map_or(Picture::Unreadable, |(bitmap, bytes)| Picture::read(bitmap, bytes).drawable()),
+                        picture
+                            .map_or(Loaded::Unreadable, |(bitmap, bytes)| Loaded::read(bitmap, bytes).shrunk_to_draw()),
                         round,
                     )
                 })
                 .await;
             let _ = this.update(cx, |t, cx| {
                 // One that couldn't be read before a new connection caught up is asked for again as it's next drawn.
-                if matches!(picture, Picture::Unreadable) && t.hub.round() != round {
+                if matches!(picture, Loaded::Unreadable) && t.hub.round() != round {
                     t.model.borrow_mut().pictures.remove(&id);
                 } else {
                     t.model.borrow_mut().pictures.insert(id, picture);
