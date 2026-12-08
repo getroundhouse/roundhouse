@@ -133,6 +133,12 @@ fn on_github(world: &mut World) {
     }
 }
 
+fn file_link() -> World {
+    let prompt = "Where can I read about the file tab?";
+    let reply = "See the [file guide](docs/guide/reference/the-diff.md:113) for how Markdown previews work.";
+    chat_world(SessionStatus::Idle, chats::answered(prompt, reply))
+}
+
 fn named() -> World {
     let mut world = chat_world(SessionStatus::Idle, chats::answered(ASK, REPLY));
     on_github(&mut world);
@@ -168,6 +174,7 @@ const MENU: Frame = Frame::Transcript(&[Part::Menu]);
 const CARD_AND_MENU: Frame = Frame::Transcript(&[Part::Region(Region::ReferenceCard), Part::Menu]);
 
 pub(crate) const SCREENS: &[Screen] = &[
+    Screen { name: "reply-file-chip", world: Some(file_link), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen { name: "references", world: Some(named), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "references-in-a-proposal",

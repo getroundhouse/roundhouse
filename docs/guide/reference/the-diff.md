@@ -111,6 +111,7 @@ Any other file that isn't text says so, and takes no comments.
 
 - **Its lines are numbered and highlighted for its language.** A file over 1 MB stays plain.
 - **A Markdown file shows rendered,** as the chat shows Markdown, and its text is selected as the chat's is, with `Shift` and an arrow too. The switch at the right end of the bar shows its source instead, and the choice holds for every Markdown file until the app quits.
+- **Click a file link in rendered Markdown to open it in the same tab.** A relative path starts in the Markdown file's folder, and a leading `/` starts at the top of the worktree. A web link opens in the browser.
 - **A rendered Markdown file shows the images and videos it points to in the worktree,** as they are now, and draws its Mermaid diagrams as a reply does. An address is from the file's folder, or from the top of the worktree when it starts with `/`. One on the web, or outside the worktree, doesn't show. A picture is read again as each turn ends, so one the agent changed shows as it is.
 - **An SVG shows as its picture,** with the same switch to its source. Markdown files and changed SVGs in the diff share the choice.
 - **An image opens whole, fitted to the tab,** and no bigger than a point to each of its pixels. Pinch to zoom it, or turn the wheel with `Cmd` held, and drag it or turn the wheel to move it. The bar says the zoom, and its switch goes back to Fit, or to 100%, where each of the image's pixels is on one of the screen's. [Keys](keys.md#an-image) has its keys.

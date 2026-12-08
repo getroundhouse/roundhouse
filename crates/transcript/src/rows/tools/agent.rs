@@ -235,7 +235,7 @@ fn page(call: &Agent, answer: Option<&Answer>, subagent: &Subagent, toggle: &Tog
 fn report_text(report: &str, toggle: &Toggle) -> AnyElement {
     let draws = crate::texts::Draws::default()
         .images(&toggle.shared.linked, toggle.seq, &[])
-        .references(&toggle.shared.references, crate::texts::Of::Event(toggle.seq));
+        .chips(&toggle.shared.references, crate::texts::Of::Event(toggle.seq));
     written(toggle, Text::Report, report, None, draws)
 }
 

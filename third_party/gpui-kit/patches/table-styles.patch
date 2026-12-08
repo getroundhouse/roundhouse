@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index 9cbd22c..4d52615 100644
+index ef6d02a..6c9ef27 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
 @@ -28,7 +28,7 @@ use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc, sync::Arc};
@@ -73,7 +73,7 @@ index e1f996d..c12ebdb 100644
  pub use state::*;
  pub use stream_fade::TextViewMotion;
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index bb69e24..e4346e6 100644
+index bb69e24..f37fbaf 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
 @@ -21,8 +21,8 @@ use crate::{
@@ -250,7 +250,7 @@ index a1a94ca..de81a2f 100644
      dyn Fn(&CodeBlock) -> Vec<(Range<usize>, gpui::HighlightStyle)> + Send + Sync;
  
 diff --git a/crates/base/tests/text_host.rs b/crates/base/tests/text_host.rs
-index 6d791dd..d5311fd 100644
+index 6d791dd..cfa7206 100644
 --- a/crates/base/tests/text_host.rs
 +++ b/crates/base/tests/text_host.rs
 @@ -8,12 +8,13 @@ use std::sync::{

@@ -81,7 +81,7 @@ impl Focusable for FileDiff {
 }
 
 impl FileDiff {
-    pub fn new(review: Entity<Review>, cx: &mut Context<Self>) -> Self {
+    pub fn new(review: Entity<Review>, links: transcript::FileLinks, cx: &mut Context<Self>) -> Self {
         // Comments show as they come and go, and the file again once the diff has loaded again.
         let observing = cx.observe(&review, |t, _, cx| {
             t.measure_comments_again(cx);
@@ -111,7 +111,7 @@ impl FileDiff {
             draft: None,
             dictation_enabled: false,
             image,
-            document: cx.new(Document::new),
+            document: cx.new(|cx| Document::new(cx).with_file_links(links)),
             rendered: None,
             opened: HashMap::new(),
             rows: Arc::from([]),

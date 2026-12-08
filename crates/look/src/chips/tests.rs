@@ -39,6 +39,7 @@ fn a_chip_shows_a_paths_last_part() {
     assert_eq!(chip(ChipKind::File, ChipSize::Regular, "crates/protocol/src/model.rs").name(), "model.rs");
     assert_eq!(chip(ChipKind::Folder, ChipSize::Regular, "crates/protocol/").name(), "protocol");
     assert_eq!(chip(ChipKind::File, ChipSize::Regular, "README.md").name(), "README.md");
+    assert_eq!(chip(ChipKind::File, ChipSize::Small, "docs/guide.md").label("the guide").name(), "the guide");
     assert_eq!(
         chip(ChipKind::Subagent, ChipSize::Regular, "Find every tooltip / in look").name(),
         "Find every tooltip / in look"

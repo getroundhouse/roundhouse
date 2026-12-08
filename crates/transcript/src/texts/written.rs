@@ -15,7 +15,7 @@ pub(crate) struct Draws {
     pub(super) plugins: MarkdownExtensions,
     pub(super) resolver: Option<ImageResolver>,
     pub(super) images: bool,
-    pub(super) references: bool,
+    pub(super) chips: bool,
 }
 
 impl Draws {
@@ -26,9 +26,10 @@ impl Draws {
         self
     }
 
-    pub(crate) fn references<W: Waiter>(mut self, references: &References<W>, drawer: W) -> Self {
-        self.plugins = crate::references::drawing(self.plugins, references, drawer);
-        self.references = true;
+    pub(crate) fn chips<W: Waiter>(mut self, references: &References<W>, drawer: W) -> Self {
+        self.plugins =
+            crate::references::drawing(self.plugins, references, drawer).plugin(crate::file_links::DrawsFileChips);
+        self.chips = true;
         self
     }
 }

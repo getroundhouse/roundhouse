@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/menu/popup_menu.rs b/crates/component/src/menu/popup_menu.rs
-index c7e08ae..d353160 100644
+index a50844c..cb12873 100644
 --- a/crates/component/src/menu/popup_menu.rs
 +++ b/crates/component/src/menu/popup_menu.rs
 @@ -113,6 +113,8 @@ pub enum PopupMenuItem {

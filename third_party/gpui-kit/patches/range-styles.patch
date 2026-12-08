@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index 4d52615..82c9799 100644
+index 6c9ef27..798244f 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
 @@ -224,6 +224,22 @@ impl RenderContext {
@@ -101,7 +101,7 @@ index eef31dc..d8ea849 100644
      }
      highlights.into()
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index d49fcb0..8d85a82 100644
+index 9c360db..bf17538 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
 @@ -1818,7 +1818,7 @@ impl Paragraph {

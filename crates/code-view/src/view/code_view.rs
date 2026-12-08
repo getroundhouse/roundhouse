@@ -83,6 +83,15 @@ impl CodeView {
         selected.max_by_key(|text| text.len()).unwrap_or_default()
     }
 
+    /// Places the caret at the start of a source line, counting from one.
+    pub fn show_line(&mut self, line: std::num::NonZeroU32, cx: &mut Context<Self>) {
+        use gpui_kit::base::input::RopeExt as _;
+        self.sides[self.focused].editor.update(cx, |editor, cx| {
+            let start = editor.text().line_start_offset(usize::try_from(line.get() - 1).unwrap_or(usize::MAX));
+            editor.set_selected_range(start..start, cx);
+        });
+    }
+
     /// How far its lines are scrolled down and sideways, each zero or less.
     pub fn scrolled(&self, cx: &App) -> Point<Pixels> {
         self.sides[self.focused].editor.read(cx).scroll_offset()

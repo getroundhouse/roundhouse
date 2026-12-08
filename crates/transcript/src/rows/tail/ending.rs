@@ -113,11 +113,7 @@ fn still_writing(
             match block.kind {
                 BlockKind::Text => {
                     let unheard_from = read_out.and_then(|heard| heard.unheard_from(block.index, &block.text));
-                    out.push(drawn(
-                        Part::Text,
-                        unheard_from,
-                        Draws::default().references(&shared.references, Of::Tail),
-                    ));
+                    out.push(drawn(Part::Text, unheard_from, Draws::default().chips(&shared.references, Of::Tail)));
                 }
                 BlockKind::Thinking => {
                     out.push(thought(still_thinking(&block.text, thinking_open), cx).into_any_element());

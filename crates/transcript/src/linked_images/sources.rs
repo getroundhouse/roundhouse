@@ -63,22 +63,7 @@ impl ReadFrom {
 /// The path in the worktree that an address in a file in `folder` names. One that starts with `/` is from the
 /// worktree's top, as the page of a repository's host reads it. `None` if it's on the web, or above the worktree.
 pub(super) fn in_worktree(folder: &str, address: &str) -> Option<String> {
-    let path = LinkedImage::path(address)?;
-    let (from, path) = match path.strip_prefix('/') {
-        Some(from_the_top) => ("", from_the_top),
-        None => (folder, path.as_str()),
-    };
-    let mut parts = Vec::new();
-    for part in from.split('/').chain(path.split('/')) {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            part => parts.push(part),
-        }
-    }
-    (!parts.is_empty()).then(|| parts.join("/"))
+    protocol::markdown_path::from_folder(folder, &LinkedImage::path(address)?)
 }
 
 /// If it's written as base64, as an image has to be.

@@ -8,7 +8,7 @@ use protocol::model::Seq;
 use super::super::{AT_ONCE, Leaf, Of, Parsed, Taken, Text, TextAt, TextKey, Texts, parse};
 
 const NONE: Taken = Taken::NONE;
-const IMAGES: Taken = Taken { images: true, references: false };
+const IMAGES: Taken = Taken { file_chips: false, images: true, references: false };
 
 const END: Of = Of::Tail;
 const ROW: Of = Of::Event(Seq::new(1));

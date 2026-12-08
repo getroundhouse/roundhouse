@@ -98,6 +98,12 @@ impl ProposalView {
         }
     }
 
+    #[must_use]
+    pub fn with_file_links(mut self, files: crate::FileLinks) -> Self {
+        self.selection.file_links = Some(files);
+        self
+    }
+
     pub fn follow_records(&self, records: RecordsFeed) {
         self.references.follow_records(records);
     }

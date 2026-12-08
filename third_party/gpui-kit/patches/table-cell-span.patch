@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
-index 63a9852..7d94b61 100644
+index 876571e..32e1084 100644
 --- a/crates/base/src/text/format/markdown.rs
 +++ b/crates/base/src/text/format/markdown.rs
 @@ -549,6 +549,16 @@ fn parse_table_cell(
@@ -19,7 +19,7 @@ index 63a9852..7d94b61 100644
      let table_cell = node::TableCell {
          children: paragraph,
          ..Default::default()
-@@ -1764,6 +1774,34 @@ mod tests {
+@@ -1775,6 +1785,34 @@ mod tests {
          }
      }
  
@@ -55,7 +55,7 @@ index 63a9852..7d94b61 100644
      fn selected_source_range_uses_the_selected_identical_styled_occurrence() {
          let source = "**same** then **same**";
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index e4346e6..b9b8f7b 100644
+index f37fbaf..177a374 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
 @@ -2473,6 +2473,13 @@ impl Paragraph {

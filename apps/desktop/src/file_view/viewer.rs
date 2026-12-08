@@ -4,7 +4,7 @@ use super::preview::{FilePreview, is_markdown};
 use crate::SaveFile;
 use crate::file_header::file_header;
 use crate::file_image::FileImage;
-use crate::shared_choice::{Chosen, chosen, switch};
+use crate::shared_choice::Chosen;
 use client_core::unsaved_edit::State;
 use client_core::{Hub, Round};
 use code_view::CodeView;
@@ -44,6 +44,7 @@ pub struct FileView {
     /// A turn ended since the pictures a Markdown file points to were read, which are read again once the tab is in
     /// front with the file rendered.
     pictures_behind: bool,
+    pub(super) linked_line: Option<std::num::NonZeroU32>,
     /// If its worker is on the hub's machine, which the app's hub may be on, so a video can be opened where it is.
     pub(super) worktree_here: Option<PathBuf>,
     /// It goes once the next copy comes, or with the tab.
@@ -65,14 +66,20 @@ impl Focusable for FileView {
 }
 
 impl FileView {
-    pub fn new(hub: Hub, workspace_id: WorkspaceId, window: AnyWindowHandle, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        hub: Hub,
+        workspace_id: WorkspaceId,
+        window: AnyWindowHandle,
+        links: transcript::FileLinks,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let releasing = cx.on_release(|t, cx| {
             if let Some(image) = t.contents.image() {
                 image.release(cx);
             }
         });
         let zoomed = cx.new(|_| ImageView::new());
-        let document = cx.new(|cx| Document::of_worktree(hub.clone(), workspace_id.clone(), cx));
+        let document = cx.new(|cx| Document::of_worktree(hub.clone(), workspace_id.clone(), cx).with_file_links(links));
         Self {
             round: hub.round(),
             hub,
@@ -88,16 +95,11 @@ impl FileView {
             following: Following::default(),
             document,
             pictures_behind: false,
+            linked_line: None,
             worktree_here: None,
             copy: None,
             _releasing: releasing,
-            _choosing: cx.observe_global::<Chosen<FilePreview>>(|t, cx| {
-                // A rendering in place of the lines leaves them undrawn, so they hear nothing of the keyboard leaving.
-                t.keyboard_left(cx);
-                t.in_window(cx, Self::place_the_keyboard);
-                t.catch_up_pictures(cx);
-                cx.notify();
-            }),
+            _choosing: cx.observe_global::<Chosen<FilePreview>>(Self::preview_changed),
         }
     }
 
@@ -121,9 +123,9 @@ impl FileView {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn failure(&self) -> Option<String> {
-        let Contents::Instead(super::reading::Unshown::Failed(message)) = &self.contents else { return None };
-        Some(message.clone())
+    pub fn unshown_reason(&self) -> Option<String> {
+        let Contents::Instead(why) = &self.contents else { return None };
+        Some(why.said())
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -146,7 +148,7 @@ impl FileView {
     pub fn lines_shown(&self, cx: &App) -> Option<Entity<CodeView>> {
         match &self.contents {
             Contents::Lines(_) if self.shows_rendered(cx) => None,
-            Contents::Drawing(..) if previewed(cx) => None,
+            Contents::Drawing(..) if self.previewed(cx) => None,
             Contents::Lines(editing) | Contents::Drawing(_, editing) => Some(editing.lines.clone()),
             Contents::Loading | Contents::Image(_) | Contents::Video(_) | Contents::Instead(_) => None,
         }
@@ -179,7 +181,7 @@ impl FileView {
     pub fn shown_image(&self, cx: &App) -> Option<String> {
         match &self.contents {
             Contents::Image(image) => Some(image.describe()),
-            Contents::Drawing(image, _) if previewed(cx) => Some(image.describe()),
+            Contents::Drawing(image, _) if self.previewed(cx) => Some(image.describe()),
             _ => None,
         }
     }
@@ -194,6 +196,7 @@ impl FileView {
     ) {
         if self.path != path {
             self.path = path;
+            self.linked_line = None;
             self.following.showing(self.held_in(changes));
             // Another file's pictures are read as it's drawn.
             self.pictures_behind = false;
@@ -277,11 +280,11 @@ impl FileView {
                 h_flex()
                     .gap(look::Space::Large)
                     .child(about(image.describe()))
-                    .child(switch::<FilePreview>(cx))
+                    .child(self.preview_switch(cx))
                     .into_any_element(),
             ),
             Contents::Video(video) => Some(about(video.describe()).into_any_element()),
-            Contents::Lines(_) if is_markdown(path) => Some(switch::<FilePreview>(cx)),
+            Contents::Lines(_) if is_markdown(path) => Some(self.preview_switch(cx)),
             _ => None,
         };
         let end = match (typed, end) {
@@ -318,7 +321,7 @@ impl FileView {
     }
 
     /// Something that changed outside the window, such as a choice every file shares, is followed in it just after.
-    fn in_window(
+    pub(super) fn in_window(
         &self,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -331,7 +334,7 @@ impl FileView {
         });
     }
 
-    fn catch_up_pictures(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn catch_up_pictures(&mut self, cx: &mut Context<Self>) {
         if self.pictures_behind && self.following.in_front() && self.shows_rendered(cx) {
             self.pictures_behind = false;
             self.document.update(cx, Document::read_images_again);
@@ -339,12 +342,8 @@ impl FileView {
     }
 
     fn shows_rendered(&self, cx: &App) -> bool {
-        self.path.as_deref().is_some_and(is_markdown) && previewed(cx)
+        self.path.as_deref().is_some_and(is_markdown) && self.previewed(cx)
     }
-}
-
-fn previewed(cx: &App) -> bool {
-    chosen::<FilePreview>(cx) == FilePreview::Preview
 }
 
 impl Render for FileView {
@@ -352,7 +351,7 @@ impl Render for FileView {
         let body = match &self.contents {
             Contents::Loading => look::nothing_to_show("Loading…").into_any_element(),
             Contents::Image(_) => div().flex_1().w_full().min_h_0().child(self.zoomed.clone()).into_any_element(),
-            Contents::Drawing(image, _) if previewed(cx) => drawing(image),
+            Contents::Drawing(image, _) if self.previewed(cx) => drawing(image),
             Contents::Video(video) => video.drawn(cx),
             Contents::Instead(why) => look::nothing_to_show(why.said()).into_any_element(),
             Contents::Lines(_) if self.shows_rendered(cx) => self.document.clone().into_any_element(),

@@ -32,7 +32,16 @@ pub(crate) fn switch<T: OnASwitch>(cx: &App) -> AnyElement {
 }
 
 pub(crate) fn switch_of<T: OnASwitch>(choices: &[T], showing: T) -> look::Switch {
+    switch_with(choices, showing, choose)
+}
+
+pub(crate) fn switch_with<T: OnASwitch>(
+    choices: &[T],
+    showing: T,
+    picked: impl Fn(T, &mut App) + Clone + 'static,
+) -> look::Switch {
     (choices.iter().copied()).fold(look::switch(look::SwitchKind::Tracked), |switch, choice| {
-        switch.icon(choice.id(), choice.icon(), choice.name(), choice == showing, move |_, cx| choose(choice, cx))
+        let picked = picked.clone();
+        switch.icon(choice.id(), choice.icon(), choice.name(), choice == showing, move |_, cx| picked(choice, cx))
     })
 }

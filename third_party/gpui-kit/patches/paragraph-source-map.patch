@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
-index 7d94b61..559475f 100644
+index 32e1084..1a8cd31 100644
 --- a/crates/base/src/text/format/markdown.rs
 +++ b/crates/base/src/text/format/markdown.rs
-@@ -1774,6 +1774,46 @@ mod tests {
+@@ -1785,6 +1785,46 @@ mod tests {
          }
      }
  
@@ -50,7 +50,7 @@ index 7d94b61..559475f 100644
      /// space around it, and an empty cell has none.
      #[test]
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index b9b8f7b..d49fcb0 100644
+index 177a374..9c360db 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
 @@ -1041,6 +1041,28 @@ fn source_range_for_segments(

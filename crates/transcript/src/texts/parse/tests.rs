@@ -9,8 +9,8 @@ use super::{ATOM, Leaf, Parsed, Taken, again, gone_on, leaves, parse, parse_show
 use crate::{linked_images, references};
 
 const NONE: Taken = Taken::NONE;
-const BOTH: Taken = Taken { images: true, references: true };
-const REFS: Taken = Taken { images: false, references: true };
+const BOTH: Taken = Taken { file_chips: false, images: true, references: true };
+const REFS: Taken = Taken { file_chips: false, images: false, references: true };
 
 fn shows(leaves: &[Leaf]) -> Vec<&str> {
     leaves.iter().map(Leaf::shows).collect()
@@ -273,22 +273,28 @@ fn a_text_s_leaves_are_its_blocks_of_words_in_order_as_they_show() {
 
 #[test]
 fn what_a_text_points_to_is_the_transcripts_to_draw_only_if_it_has_any_and_it_can_be_looked_up() {
-    let images = Taken { images: true, references: false };
-    assert_eq!(Taken::of("The board, after: ![The board](board.png)", true, true), images);
-    assert_eq!(Taken::of("The board, after: ![The board][board]", true, true), images, "by reference too");
-    assert_eq!(Taken::of("Fixed in [#12](https://github.com/o/r/pull/12).", true, true), REFS, "or a link to one");
+    let images = Taken { file_chips: false, images: true, references: false };
+    assert_eq!(Taken::of("The board, after: ![The board](board.png)", true, true, false), images);
+    assert_eq!(Taken::of("The board, after: ![The board][board]", true, true, false), images, "by reference too");
     assert_eq!(
-        Taken::of("See ![shot](a.png) and [#12](https://github.com/o/r/pull/12).", true, true),
+        Taken::of("Fixed in [#12](https://github.com/o/r/pull/12).", true, true, false),
+        REFS,
+        "or a link to one"
+    );
+    assert_eq!(
+        Taken::of("See ![shot](a.png) and [#12](https://github.com/o/r/pull/12).", true, true, false),
         BOTH,
         "both when both are enabled"
     );
     assert_eq!(
-        Taken::of("See ![shot](a.png) and [#12](https://github.com/o/r/pull/12).", false, true),
+        Taken::of("See ![shot](a.png) and [#12](https://github.com/o/r/pull/12).", false, true, false),
         REFS,
         "streaming replies take references without taking images"
     );
-    assert_eq!(Taken::of("The board is red at stop now, as #12 says.", true, true), NONE, "none to draw");
-    assert_eq!(Taken::of("![The board](board.png)", false, false), NONE, "none to look up");
+    assert_eq!(Taken::of("The board is red at stop now, as #12 says.", true, true, false), NONE, "none to draw");
+    assert_eq!(Taken::of("![The board](board.png)", false, false, false), NONE, "none to look up");
+    assert_eq!(Taken::of("notes.md", false, false, true), NONE);
+    assert_eq!(Taken::of("[notes](notes.md)", false, false, true), Taken { file_chips: true, ..NONE });
 }
 
 #[test]
@@ -299,6 +305,20 @@ fn a_link_to_an_issue_is_one_atom_that_says_its_words_only_in_the_transcripts_pa
     let kits = parse(source.to_owned(), NONE);
     assert_eq!(shows(&kits.leaves), ["Fixed in the fix, and #3."]);
     assert_eq!(theirs.leaves[0].said(), kits.leaves[0].shows(), "so find counts what it marks");
+}
+
+#[test]
+fn a_filename_in_prose_or_code_stays_text_beside_an_explicit_file_link() {
+    let source = "Read notes.md or run `cat notes.md`. See [the notes](notes.md), [PR][pr] and [![shot](shot.png)](notes.md).\n\n[pr]: https://github.com/o/r/pull/12";
+    let reply = parse(source.into(), Taken::of(source, true, true, true));
+    assert_eq!(shows(&reply.leaves), [format!("Read notes.md or run cat notes.md. See {ATOM}, {ATOM} and {ATOM}.")]);
+    let BlockNode::Paragraph(line) = &reply.blocks[0] else { panic!("the paragraph") };
+    assert!(line.children().iter().any(crate::file_links::is_chip));
+    assert!(line.children().iter().any(references::named));
+    let image = line.children().iter().find_map(|node| node.as_image()).expect("linked image");
+    assert_eq!(image.url.as_ref(), "shot.png");
+    assert_eq!(image.link.as_ref().map(|link| link.url.as_ref()), Some("notes.md"));
+    assert!(reply.leaves[0].said().starts_with("Read notes.md or run cat notes.md. See the notes, PR and "));
 }
 
 #[test]
@@ -316,11 +336,13 @@ fn a_text_parsed_again_from_near_its_end_knows_its_images_by_where_they_start_in
 }
 
 #[test]
-fn a_text_parsed_again_from_near_its_end_keeps_reference_first_mentions_and_offsets() {
+fn a_text_parsed_again_from_near_its_end_keeps_chip_offsets_and_first_mentions() {
     let was = "First mention: [#12](https://github.com/o/r/pull/12).\n\nSecond";
-    let source =
-        format!("{was} mention: [#12](https://github.com/o/r/pull/12) and [#7](https://github.com/o/r/issues/7).");
-    let was = parse(was.to_owned(), REFS);
+    let source = format!(
+        "{was} mention: [#12](https://github.com/o/r/pull/12), [#7](https://github.com/o/r/issues/7) and [guide](docs/guide.md)."
+    );
+    let chips = Taken { file_chips: true, ..REFS };
+    let was = parse(was.to_owned(), chips);
     let again = again(&was, &source).expect("parsed again from its last block");
 
     let gone = gone_on(&was, again, source.clone());
@@ -340,7 +362,15 @@ fn a_text_parsed_again_from_near_its_end_keeps_reference_first_mentions_and_offs
         ("o/r#7".into(), true, source.find("[#7]").unwrap()),
     ];
     assert_eq!(refs_of(&gone), expected);
-    assert_eq!(refs_of(&gone), refs_of(&parse(source, REFS)), "as a whole parse has them");
+    let file_at = gone.blocks.iter().find_map(|block| {
+        let BlockNode::Paragraph(line) = block else { return None };
+        line.children().iter().find_map(|node| {
+            let (_, at) = node.as_custom()?.data::<(crate::FileLink, usize)>()?;
+            Some(*at)
+        })
+    });
+    assert_eq!(file_at, source.find("[guide]"));
+    assert_eq!(refs_of(&gone), refs_of(&parse(source, chips)), "as a whole parse has them");
 }
 
 fn taken(parsed: &Parsed) -> Vec<Option<usize>> {

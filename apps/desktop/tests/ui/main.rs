@@ -28,6 +28,7 @@ mod drafts;
 mod drawings;
 mod file_editing;
 mod file_lines;
+mod file_links;
 mod finding;
 #[cfg(target_os = "macos")]
 mod gallery;

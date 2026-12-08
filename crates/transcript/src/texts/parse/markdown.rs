@@ -264,7 +264,11 @@ fn leaf(paragraph: Paragraph, leaves: &mut Vec<Leaf>) -> Paragraph {
     for node in children {
         if atom(node) {
             shows.push(ATOM);
-            atoms.push(if references::named(node) { Box::from(node.text()) } else { Box::from(ATOM.to_string()) });
+            atoms.push(if references::named(node) || crate::file_links::is_chip(node) {
+                Box::from(node.text())
+            } else {
+                Box::from(ATOM.to_string())
+            });
         } else {
             let text = node.text();
             atoms.extend(text.matches(ATOM).map(Box::from));

@@ -242,7 +242,7 @@ index 0000000..9d8c7b6
 --- /dev/null
 +++ b/new.md
 @@ -0,0 +1 @@
-+A new file.
++[A new file.](notes.md)
 ";
 
 #[gpui_kit::test]
@@ -257,6 +257,12 @@ fn a_markdown_file_s_diff_shows_rendered_and_another_file_its_lines(cx: &mut Tes
 
     ui.open_diff_of(&diff, "new.md");
     ui.wait("the file it adds, rendered", |ui| rendered(ui).as_deref() == Some("A new file."));
+
+    crate::file_links::click_words(&mut ui, "A new file.");
+    ui.wait("the link in the diff opened the worktree file", |ui| {
+        ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()).as_deref() == Some("notes.md")
+    });
+    assert_eq!(ui.cx.opened_url(), None);
 
     ui.open_diff_of(&diff, "notes.md");
     ui.wait("the modified file opened in Rendered", |ui| {
