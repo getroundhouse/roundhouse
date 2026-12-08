@@ -8,7 +8,7 @@ The nightly is for Cargo's and rustc's build settings, and the code stays stable
 
 ## Unstable settings
 
-None is on yet. Each goes on in `.cargo/config.toml`, in its own PR, with a measurement of what it saves and what it costs. A bump that finds one changed or broken takes it out, and its PR says what that costs. *Unconfirmed*
+Each goes on in `.cargo/config.toml`, in its own PR, with a measurement of what it saves and what it costs. A bump that finds one changed or broken takes it out, and its PR says what that costs. *Unconfirmed*
 
 A setting that changes how features resolve, such as workspace feature unification, also changes what a release ships, and what each CI job builds. Its PR compares the packages each of them builds, with it and without.
 
