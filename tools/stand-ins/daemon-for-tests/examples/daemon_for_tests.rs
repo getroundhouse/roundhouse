@@ -1,5 +1,5 @@
-//! The daemon, with another `main` that gives it what a test says in its environment: timers, where GitHub is, the
-//! build it is, and the test to stop with. Everything else about it is the product's.
+//! The daemon, with another `main` that gives it what a test says in its environment: timers, where GitHub is, where
+//! the hub's browser reads its builds, the build it is, and the test to stop with. Everything else about it is the product's.
 
 use std::process::ExitCode;
 
@@ -17,6 +17,7 @@ fn main() -> anyhow::Result<ExitCode> {
         hub_watchers: hub::Watchers::from_env(var),
         worker_timers: worker::Timers::from_env(var),
         github: hub::GithubConfig::from_env(var),
+        browser_builds: hub::BrowserBuilds::from_env(var),
         endpoint_ports: match var(protocol::testing::ENV_TEST_ENDPOINT_PORTS) {
             Some(first) => first
                 .parse()

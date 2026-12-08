@@ -97,6 +97,7 @@ mod tests {
             login: Some(login()),
             repository: None,
             interaction: crate::model::InteractionMode::Typing,
+            browser: false,
         }
     }
 

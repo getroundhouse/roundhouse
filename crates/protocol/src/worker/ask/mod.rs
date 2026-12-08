@@ -1,6 +1,7 @@
 //! The hub knows which workspace a worker is for, so an ask reaches that workspace, and the tool servers every worker
 //! has, and nothing else.
 
+mod browser;
 mod comments;
 mod pr_watch;
 mod proposals;
@@ -8,6 +9,7 @@ mod pull_requests;
 mod tool_servers;
 mod worktrees;
 
+pub use browser::{BrowserAnswer, BrowserTabId, BrowserTool, PageImage, PageImageBytes, UseBrowser};
 pub use comments::{DiffComments, ReadDiffComments};
 pub use proposals::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 

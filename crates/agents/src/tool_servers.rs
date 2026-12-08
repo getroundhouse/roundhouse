@@ -1,11 +1,13 @@
 use protocol::capability::setup::{ServerName, ServerState, ToolServerState};
 use protocol::model::ToolServerId;
-use protocol::worker::{TOOLS_SERVER, ToolsToken};
+use protocol::worker::{BROWSER_SERVER, TOOLS_SERVER, ToolsToken};
 use std::path::PathBuf;
 
 #[derive(Clone, Debug)]
 pub struct ToolServers {
     pub tools_url: String,
+    /// Where the worker serves the browser's tools, which an agent launched while the hub's browser is on is given.
+    pub browser_url: Option<String>,
     pub hubs: Vec<HubToolServer>,
     pub token: ToolsToken,
     /// It holds the token, so on Unix only its user can read it, and it's out of the worktree, where the agent and git
@@ -22,12 +24,13 @@ pub struct HubToolServer {
 }
 
 impl ToolServers {
-    /// No two have one name, since the hub never names one [`TOOLS_SERVER`]. The hub's names have no dot, which would
-    /// be a level in a dotted key of Codex's config.
+    /// No two have one name, since the hub never names one [`TOOLS_SERVER`] or [`BROWSER_SERVER`]. The hub's names
+    /// have no dot, which would be a level in a dotted key of Codex's config.
     pub(crate) fn named(&self) -> impl Iterator<Item = (&str, &str)> {
-        debug_assert!(self.hubs.iter().all(|server| server.name.as_str() != TOOLS_SERVER));
+        debug_assert!(self.hubs.iter().all(|server| ![TOOLS_SERVER, BROWSER_SERVER].contains(&server.name.as_str())));
+        let browser = self.browser_url.as_deref().map(|url| (BROWSER_SERVER, url));
         let hubs = self.hubs.iter().map(|server| (server.name.as_str(), server.url.as_str()));
-        std::iter::once((TOOLS_SERVER, self.tools_url.as_str())).chain(hubs)
+        std::iter::once((TOOLS_SERVER, self.tools_url.as_str())).chain(browser).chain(hubs)
     }
 
     /// They're told by name, since a CLI says nothing else of one. That's right of a server its own settings have under
@@ -77,6 +80,7 @@ mod tests {
         let hubs = |id: &str, name: &str| HubToolServer { id: id.into(), name: name.into(), url: String::new() };
         let launched = ToolServers {
             tools_url: String::new(),
+            browser_url: None,
             hubs: vec![hubs("t-1", "Linear"), hubs("t-2", "Runbooks")],
             token: ToolsToken::new("token"),
             config: PathBuf::new(),

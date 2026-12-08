@@ -1455,6 +1455,7 @@ dependencies = [
 name = "browser"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "browser",
  "fetching",
  "logging",

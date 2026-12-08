@@ -1,7 +1,8 @@
 //! MCP 2025-06-18, which Codex speaks. It has no tasks extension, so it offers only the tools answered at once.
 
-use super::super::{diff_comments, proposals, pull_request};
+use super::super::{browser, diff_comments, proposals, pull_request};
 use super::wire::{Code, Headers, RpcError, Said, agrees, unsupported};
+use super::{Called, Served};
 use crate::asks::Asks;
 use crate::tools::Caller;
 use protocol::Build;
@@ -15,6 +16,7 @@ const INSTRUCTIONS: &str = "Roundhouse's tools, for the pull request of the bran
     use `gh` or write your own loop.";
 
 pub(super) async fn request(
+    served: Served,
     asks: &Asks,
     build: Build,
     caller: &Caller,
@@ -31,40 +33,48 @@ pub(super) async fn request(
         if requested != Some(VERSION) {
             return Err(unsupported(requested));
         }
+        let instructions = match served {
+            Served::Roundhouse => INSTRUCTIONS,
+            Served::Browser => browser::INSTRUCTIONS,
+        };
         return Ok(json!({"protocolVersion":VERSION,"capabilities":{"tools":{}},
-            "serverInfo":{"name":"roundhouse","version":build.version()},"instructions":INSTRUCTIONS}));
+            "serverInfo":{"name":served.name(),"version":build.version()},"instructions":instructions}));
     }
     agrees("MCP-Protocol-Version", &headers.version, Some(VERSION))?;
-    match method {
-        "ping" => Ok(json!({})),
-        "tools/list" => {
+    match (served, method) {
+        (_, "ping") => Ok(json!({})),
+        (Served::Roundhouse, "tools/list") => {
             let mut tools = vec![pull_request::definition(), diff_comments::definition()];
             tools.extend(proposals::definitions());
             Ok(json!({ "tools": tools }))
         }
-        "tools/call" => {
-            let result = match params.get("name").and_then(Value::as_str) {
-                Some(pull_request::NAME) => pull_request::call(asks, session_id).await,
-                Some(diff_comments::NAME) => diff_comments::call(asks, session_id).await,
-                Some(proposals::PROPOSE) => proposals::propose(asks, caller, params).await,
-                Some(proposals::REVISE) => proposals::revise(asks, caller, params).await,
-                Some(proposals::WITHDRAW) => proposals::withdraw(asks, caller, params).await,
-                Some(proposals::GET) => proposals::get(asks, session_id, params).await,
-                _ => {
-                    let offered = [
-                        pull_request::NAME,
-                        diff_comments::NAME,
-                        proposals::PROPOSE,
-                        proposals::REVISE,
-                        proposals::WITHDRAW,
-                        proposals::GET,
-                    ];
-                    let offered = format!("this protocol offers only {}", offered.join(", "));
-                    return Err(RpcError::new(Code::InvalidParams, offered));
-                }
-            };
-            Ok(json!({"content":[{"type":"text","text":result.text}],"isError":result.is_error}))
-        }
+        (Served::Browser, "tools/list") => Ok(json!({ "tools": browser::definitions() })),
+        (Served::Roundhouse, "tools/call") => call(asks, caller, params).await.map(|result| result.legacy()),
+        (Served::Browser, "tools/call") => browser::call(asks, session_id, params).await.map(|result| result.legacy()),
         _ => Err(RpcError::new(Code::MethodNotFound, format!("there's no method {method} here"))),
     }
+}
+
+async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Result<Called, RpcError> {
+    let session_id = &caller.session_id;
+    Ok(match params.get("name").and_then(Value::as_str) {
+        Some(pull_request::NAME) => pull_request::call(asks, session_id).await,
+        Some(diff_comments::NAME) => diff_comments::call(asks, session_id).await,
+        Some(proposals::PROPOSE) => proposals::propose(asks, caller, params).await,
+        Some(proposals::REVISE) => proposals::revise(asks, caller, params).await,
+        Some(proposals::WITHDRAW) => proposals::withdraw(asks, caller, params).await,
+        Some(proposals::GET) => proposals::get(asks, session_id, params).await,
+        _ => {
+            let offered = [
+                pull_request::NAME,
+                diff_comments::NAME,
+                proposals::PROPOSE,
+                proposals::REVISE,
+                proposals::WITHDRAW,
+                proposals::GET,
+            ];
+            let offered = format!("this protocol offers only {}", offered.join(", "));
+            return Err(RpcError::new(Code::InvalidParams, offered));
+        }
+    })
 }

@@ -10,6 +10,7 @@ license.workspace = true
 testing = []
 
 [dependencies]
+base64.workspace = true
 fetching.workspace = true
 logging.workspace = true
 parking_lot.workspace = true

@@ -2,9 +2,11 @@
 //! or the handles `--remote-debugging-io-pipes` names, each ended by a NUL. It answers `Browser.getVersion` with a
 //! headless user agent, or the one `--user-agent` gives, and `Browser.close` by exiting. It keeps contexts and tabs as
 //! Chrome does, for the commands the hub's sessions send: a tab made in a context is attached, as `Target.setAutoAttach`
-//! has Chrome do, before the answer that made it, and detached as it or its context closes. It refuses every other
-//! command. It writes a line of JSON to `standin-record.jsonl` beside itself for its arguments, process ID and
-//! `BREAKPAD_DUMP_LOCATION`, where Chrome writes crash reports, as it starts, and for each command.
+//! has Chrome do, before the answer that made it, and detached as it or its context closes. A tab answers
+//! `Page.captureScreenshot` with [`SCREENSHOT`], and `Target.getTargetInfo` with the address it opened at, which is
+//! its title too, as Chrome's is for a page without one. It refuses every other command. It writes a line of JSON to
+//! `standin-record.jsonl` beside itself for its arguments, process ID and `BREAKPAD_DUMP_LOCATION`, where Chrome writes
+//! crash reports, as it starts, and for each command, with the target of the tab it was sent to.
 #![expect(clippy::unwrap_used, reason = "a test program whose failure must fail its caller")]
 
 use std::fs::{File, OpenOptions};
@@ -16,11 +18,16 @@ const VERSION: &str = "158.0.8127.107";
 const HEADLESS: &str =
     "Mozilla/5.0 (Stand-in) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36";
 
-/// A tab, by its target, the session it's attached in, and its context.
+/// A PNG 4 pixels wide and 3 high, in base64, as Chrome sends one.
+const SCREENSHOT: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR4nGNQSDgARww4OQAdNg8BkwvKGAAAAABJRU5ErkJggg==";
+
+/// A tab, by its target, the session it's attached in, and its context, with the address it opened at.
 struct Tab {
     target: String,
     session: String,
     context: String,
+    url: Value,
 }
 
 /// What the stand-in keeps, as Chrome would.
@@ -48,13 +55,20 @@ fn main() {
     let mut browser = Browser { user_agent, tabs: Vec::new(), made: 0 };
     for command in commands.split(0) {
         let command: Value = serde_json::from_slice(&command.unwrap()).unwrap();
-        record(&json!({ "method": command["method"], "session": command["sessionId"], "params": command["params"] }));
+        let tab = browser.tabs.iter().position(|tab| command["sessionId"] == tab.session);
+        let target = tab.map(|tab| browser.tabs[tab].target.clone());
+        record(&json!({
+            "method": command["method"],
+            "session": command["sessionId"],
+            "target": target,
+            "params": command["params"],
+        }));
         let mut said = Vec::new();
-        let mut reply =
-            match browser.answer(command["method"].as_str().unwrap_or_default(), &command["params"], &mut said) {
-                Ok(result) => json!({ "result": result }),
-                Err(error) => json!({ "error": error }),
-            };
+        let method = command["method"].as_str().unwrap_or_default();
+        let mut reply = match browser.answer(method, tab, &command["params"], &mut said) {
+            Ok(result) => json!({ "result": result }),
+            Err(error) => json!({ "error": error }),
+        };
         reply["id"] = command["id"].clone();
         if let Some(session) = command.get("sessionId") {
             reply["sessionId"] = session.clone();
@@ -70,8 +84,15 @@ fn main() {
 }
 
 impl Browser {
-    /// What `method` is answered with, after the events it has the browser say first.
-    fn answer(&mut self, method: &str, params: &Value, said: &mut Vec<Value>) -> Result<Value, Value> {
+    /// What `method` is answered with, after the events it has the browser say first. `tab` is the one it was sent
+    /// to, by its place in [`Browser::tabs`].
+    fn answer(
+        &mut self,
+        method: &str,
+        tab: Option<usize>,
+        params: &Value,
+        said: &mut Vec<Value>,
+    ) -> Result<Value, Value> {
         match method {
             "Browser.getVersion" => Ok(json!({
                 "protocolVersion": "1.3",
@@ -82,10 +103,18 @@ impl Browser {
             | "Target.setAutoAttach"
             | "Browser.setDownloadBehavior"
             | "Runtime.runIfWaitingForDebugger" => Ok(json!({})),
+            "Page.captureScreenshot" if tab.is_some() => Ok(json!({ "data": SCREENSHOT })),
+            "Target.getTargetInfo" => {
+                let tab = self.tabs.iter().find(|tab| params["targetId"] == tab.target);
+                let tab = tab.ok_or_else(|| json!({ "code": -32602, "message": "No target with given id found" }))?;
+                let info = json!({ "targetId": tab.target, "type": "page", "url": tab.url, "title": tab.url });
+                Ok(json!({ "targetInfo": info }))
+            }
             "Target.createBrowserContext" => Ok(json!({ "browserContextId": self.id("context") })),
             "Target.createTarget" => {
                 let context = params["browserContextId"].as_str().unwrap().to_string();
-                let tab = Tab { target: self.id("target"), session: self.id("session"), context };
+                let (target, session) = (self.id("target"), self.id("session"));
+                let tab = Tab { target, session, context, url: params["url"].clone() };
                 let info = json!({ "targetId": tab.target, "type": "page", "url": params["url"], "browserContextId": tab.context });
                 let attached = json!({ "sessionId": tab.session, "targetInfo": info, "waitingForDebugger": true });
                 said.push(json!({ "method": "Target.attachedToTarget", "params": attached }));

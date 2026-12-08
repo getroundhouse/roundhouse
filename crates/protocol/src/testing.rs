@@ -18,8 +18,12 @@ pub const ENV_TEST_NO_RELAYS: &str = "ROUNDHOUSE_TEST_NO_RELAYS";
 /// The first port a test's hub's endpoints bind, which its run gives no other hub.
 pub const ENV_TEST_ENDPOINT_PORTS: &str = "ROUNDHOUSE_TEST_ENDPOINT_PORTS";
 
+/// Where the hub's browser reads which builds of Chrome there are, such as a listing the test serves, in place of
+/// Google's.
+pub const ENV_TEST_BROWSER_LISTING: &str = "ROUNDHOUSE_TEST_BROWSER_LISTING";
+
 /// Nothing in a workspace gets these.
-pub const ENV_TEST: [&str; 8] = [
+pub const ENV_TEST: [&str; 9] = [
     ENV_TEST_HUB_TIMERS,
     ENV_TEST_HUB_WATCHERS,
     ENV_TEST_WORKER_TIMERS,
@@ -28,4 +32,5 @@ pub const ENV_TEST: [&str; 8] = [
     ENV_TEST_BUILD,
     ENV_TEST_NO_RELAYS,
     ENV_TEST_ENDPOINT_PORTS,
+    ENV_TEST_BROWSER_LISTING,
 ];

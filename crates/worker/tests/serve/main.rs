@@ -283,6 +283,7 @@ fn agent_start(session_id: &str, cwd: &Path, tools_token: Option<ToolsToken>) ->
         login: None,
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,
+        browser: false,
     }
 }
 

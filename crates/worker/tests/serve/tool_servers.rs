@@ -6,8 +6,8 @@ use protocol::capability::Report;
 use protocol::capability::setup::ToolServerState;
 use protocol::model::{ToolServerHeader, ToolServerName, ToolServerUrl};
 use protocol::worker::{
-    ProxiedServer, ServeTools, ServerHeader, ServerHeaderValue, ServerSignIn, ToolServersSet, ToolsToken, WorkerFrame,
-    WorkerOutcome, WorkerRequest, WorkerResponse,
+    AgentSpec, ProxiedServer, ServeTools, ServerHeader, ServerHeaderValue, ServerSignIn, ToolServersSet, ToolsToken,
+    WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
@@ -124,6 +124,35 @@ async fn an_agent_is_given_each_server_whether_or_not_its_signed_in_to() {
     assert_eq!(names, BTreeSet::from(["docs", "linear", "roundhouse"]));
     hub_write.shutdown().await.unwrap();
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
+}
+
+/// Each at its own path of the worker's, so the agent sees two servers, and with the same token.
+#[tokio::test]
+async fn an_agent_is_given_the_browsers_server_beside_roundhouses_only_if_the_hub_says_so() {
+    let mut given_servers = Vec::new();
+    for browser in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let Worker { read: hub_read, write: mut hub_write, running } =
+            start_worker(config(dir.path(), Some(cli(dir.path(), KEEPS_ITS_MCP_CONFIG))));
+        let mut frames = BufReader::new(hub_read).lines();
+        let start = AgentSpec { browser, ..agent_start("s", dir.path(), Some(ToolsToken::new("token-s"))) };
+        let calls = [hello(), WorkerRequest::ServeTools(ServeTools { port: None }), WorkerRequest::AgentStart(start)];
+        send(&mut hub_write, calls).await;
+        reply(&mut frames, 2).await;
+
+        let told: Value = serde_json::from_str(&given(dir.path()).await.1).unwrap();
+        given_servers.push(told["mcpServers"].clone());
+        hub_write.shutdown().await.unwrap();
+        timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
+    }
+
+    let [with, without] = &given_servers[..] else { unreachable!() };
+    let names = |servers: &Value| servers.as_object().unwrap().keys().cloned().collect::<BTreeSet<_>>();
+    assert_eq!(names(with), BTreeSet::from(["browser".to_string(), "roundhouse".to_string()]));
+    assert_eq!(names(without), BTreeSet::from(["roundhouse".to_string()]));
+    let roundhouse = with["roundhouse"]["url"].as_str().unwrap();
+    assert_eq!(with["browser"]["url"], roundhouse.replace("/mcp", "/browser"));
+    assert_eq!(with["browser"]["headers"], with["roundhouse"]["headers"]);
 }
 
 fn proxied(id: &str, name: &str, url: &str) -> ProxiedServer {

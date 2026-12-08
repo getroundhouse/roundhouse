@@ -11,6 +11,7 @@ use tokio::sync::mpsc;
 
 use super::*;
 use crate::asks::Asks;
+use crate::tools::mcp::Served;
 
 const PORT: u16 = 50_123;
 
@@ -59,6 +60,18 @@ async fn a_request_from_an_agent_of_this_workers_is_answered_as_json() {
     assert_eq!(body["result"]["tools"][0]["name"], "get_pull_requests");
 }
 
+/// An agent sees the worker's two servers as two, each at its own path.
+#[tokio::test]
+async fn the_browsers_tools_are_answered_at_their_own_path() {
+    let tools = tools();
+
+    let (status, body) = send(&tools, &Method::POST, "/browser", &sent(), list()).await;
+
+    assert_eq!(status, StatusCode::OK);
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["result"]["tools"][0]["name"], "take_screenshot");
+}
+
 struct NotToBeRead;
 
 impl hyper::body::Body for NotToBeRead {
@@ -82,12 +95,15 @@ async fn a_request_without_a_token_of_this_workers_is_refused_before_its_body_is
     other_scheme.insert(AUTHORIZATION, HeaderValue::from_static("Basic token-s"));
     let mut none = sent();
     none.remove(AUTHORIZATION);
-    let uri: Uri = "/mcp".parse().unwrap();
 
-    for headers in [wrong, other_scheme, none] {
+    for (path, headers) in ["/mcp", "/browser"]
+        .into_iter()
+        .flat_map(|path| [wrong.clone(), other_scheme.clone(), none.clone()].map(|headers| (path, headers)))
+    {
+        let uri: Uri = path.parse().unwrap();
         let response = respond(&tools, PORT, &Method::POST, &uri, &headers, NotToBeRead).await;
 
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
         assert_eq!(response.headers().get(hyper::header::WWW_AUTHENTICATE).unwrap(), "Bearer");
     }
 }
@@ -111,22 +127,25 @@ async fn a_request_from_a_web_page_or_by_another_name_is_forbidden() {
 }
 
 #[tokio::test]
-async fn only_posts_to_its_one_path_are_taken() {
+async fn only_posts_to_its_paths_are_taken() {
     let tools = tools();
 
     let elsewhere = send(&tools, &Method::POST, "/other", &sent(), list()).await.0;
     let get = send(&tools, &Method::GET, "/mcp", &sent(), Bytes::new()).await.0;
     let delete = send(&tools, &Method::DELETE, "/mcp", &sent(), Bytes::new()).await.0;
+    let get_browser = send(&tools, &Method::GET, "/browser", &sent(), Bytes::new()).await.0;
 
     assert_eq!(elsewhere, StatusCode::NOT_FOUND);
     assert_eq!((get, delete), (StatusCode::METHOD_NOT_ALLOWED, StatusCode::METHOD_NOT_ALLOWED));
+    assert_eq!(get_browser, StatusCode::METHOD_NOT_ALLOWED);
 }
 
 #[tokio::test]
 async fn a_body_too_large_is_refused() {
     let tools = tools();
 
-    let (status, _) = post(&tools, &sent(), Bytes::from(vec![b' '; Route::Tools.max_body_bytes() + 1])).await;
+    let (status, _) =
+        post(&tools, &sent(), Bytes::from(vec![b' '; Route::Own(Served::Roundhouse).max_body_bytes() + 1])).await;
 
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
 }

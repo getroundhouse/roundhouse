@@ -3,7 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::capability::setup::ServerName;
-use crate::worker::TOOLS_SERVER;
+use crate::worker::{BROWSER_SERVER, TOOLS_SERVER};
 
 /// Whatever the person likes, such as `Linear (Northwind)`. Agents call it [`ToolServerName::for_agents`].
 ///
@@ -32,6 +32,13 @@ const MOST_FOR_AGENTS: usize = 32;
 /// What agents call a server whose name has nothing they can take, such as one in Japanese.
 const NOTHING_TO_TAKE: &str = "server";
 
+/// The names agents have the worker's servers under, which none of the hub's is given.
+const THE_WORKERS: [&str; 2] = [TOOLS_SERVER, BROWSER_SERVER];
+
+/// Added to what agents would call one of the hub's servers that a hub stored before its name was one of
+/// [`THE_WORKERS`], so it's still given to agents beside the worker's. *Unconfirmed.*
+const BESIDE_THE_WORKERS: &str = "_mcp";
+
 impl ToolServerName {
     /// Room for what a server is and whose account it's for. Past this it's more likely a paste by mistake.
     pub const MOST_CHARS: usize = 64;
@@ -48,7 +55,7 @@ impl ToolServerName {
             return Err(ToolServerNameError::TooLong { most: Self::MOST_CHARS });
         }
         let name = Self(name.to_owned());
-        if name.for_agents().as_str().eq_ignore_ascii_case(TOOLS_SERVER) {
+        if is_the_workers(&name.taken()) {
             return Err(ToolServerNameError::RoundhousesOwn);
         }
         Ok(name)
@@ -60,8 +67,14 @@ impl ToolServerName {
 
     /// Such as `Linear_Northwind` for `Linear (Northwind)`. A CLI makes a tool's name from its server's, `__` between
     /// them, so a name with no `__` can't be the start of another server's tool's, and each CLI takes every character
-    /// in it. It's stored nowhere, so a renamed server has its new one from each agent's next start.
+    /// in it. It's stored nowhere, so a renamed server has its new one from each agent's next start. It's never one of
+    /// the worker's servers' names, which [`ToolServerName::typed`] refuses, but which a hub can have stored.
     pub fn for_agents(&self) -> ServerName {
+        let taken = self.taken();
+        if is_the_workers(&taken) { format!("{taken}{BESIDE_THE_WORKERS}").into() } else { taken.into() }
+    }
+
+    fn taken(&self) -> String {
         let mut taken = String::with_capacity(self.0.len());
         for c in self.0.chars() {
             if c.is_ascii_alphanumeric() || c == '-' {
@@ -74,7 +87,7 @@ impl ToolServerName {
         let taken = taken.trim_matches(at_an_end);
         // All ASCII, so any byte is the end of a character.
         let taken = taken[..taken.len().min(MOST_FOR_AGENTS)].trim_end_matches(at_an_end);
-        ServerName::from(if taken.is_empty() { NOTHING_TO_TAKE } else { taken })
+        if taken.is_empty() { NOTHING_TO_TAKE } else { taken }.to_owned()
     }
 
     pub fn is_same_for_agents(&self, other: &ToolServerName) -> bool {
@@ -84,6 +97,10 @@ impl ToolServerName {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+fn is_the_workers(taken: &str) -> bool {
+    THE_WORKERS.iter().any(|workers| taken.eq_ignore_ascii_case(workers))
 }
 
 impl fmt::Display for ToolServerName {

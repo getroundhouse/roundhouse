@@ -32,6 +32,7 @@ async fn the_pid_file_records_the_process_and_goes_away_with_it() {
 fn with_tools(config: &Path) -> AgentOptions {
     let tools = ToolServers {
         tools_url: "http://127.0.0.1:50123/mcp".into(),
+        browser_url: None,
         hubs: vec![HubToolServer {
             id: "t-1".into(),
             name: "linear".into(),

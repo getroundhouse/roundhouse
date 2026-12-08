@@ -115,6 +115,13 @@ impl BrowserSessions {
         }
     }
 
+    /// Whether the hub's setting has the browser on, which an agent launched now is told, so it has the browser's tools.
+    /// Never where Chrome for Testing has no build for this machine.
+    pub(crate) fn is_on(&self) -> bool {
+        let state = self.state.lock();
+        self.source.is_some() && state.on && !state.stopped
+    }
+
     /// The tab the chat acts on in its workspace's session, opening the session, and starting the browser, if need be.
     /// The first on a hub with no build waits for one to download.
     pub(crate) async fn chat_tab(&self, workspace: &WorkspaceId, chat: &SessionId) -> Result<ChatTab, BrowserError> {

@@ -12,6 +12,7 @@ mod attaching;
 mod attachments;
 #[cfg(unix)]
 mod background;
+mod browser;
 mod cancelling;
 mod carrying_on;
 #[cfg(unix)]

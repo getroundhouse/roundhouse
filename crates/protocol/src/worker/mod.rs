@@ -20,11 +20,12 @@ mod worktree;
 pub use agents::{AgentControl, AgentSpec, AgentStarted, AgentStop, Delivery};
 pub use archived::{ArchivedBranch, ArchivedBundle, ArchivedGit, CaptureArchive, MAX_ARCHIVED_BUNDLE_BYTES};
 pub use ask::{
-    Answer, Ask, AskAnswer, AskForToolAccess, AskId, AskOutcome, AskReply, CancelWait, CreateWorktree, DiffComments,
-    ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree, ProposalRecord, Propose, PullRequestAnswer,
-    PullRequestWaitUntil, ReadDiffComments, ReadProposal, ReadPullRequest, ReadPullRequests, ReadWait, RemoveWorktree,
-    RenewToolServer, Revise, StartPullRequestWait, ToWorker, ToolAccess, WaitAnswer, Withdraw, WorkerAsk,
-    WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
+    Answer, Ask, AskAnswer, AskForToolAccess, AskId, AskOutcome, AskReply, BrowserAnswer, BrowserTabId, BrowserTool,
+    CancelWait, CreateWorktree, DiffComments, ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree, PageImage,
+    PageImageBytes, ProposalRecord, Propose, PullRequestAnswer, PullRequestWaitUntil, ReadDiffComments, ReadProposal,
+    ReadPullRequest, ReadPullRequests, ReadWait, RemoveWorktree, RenewToolServer, Revise, StartPullRequestWait,
+    ToWorker, ToolAccess, UseBrowser, WaitAnswer, Withdraw, WorkerAsk, WorktreeCreated, WorktreeRemoval,
+    WorktreeRemoved, Worktrees, WouldLose,
 };
 pub use children::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, WatchChildBranches};
 pub use connection::{Hello, HelloReply, Received, RunningAgent, RunningAgents, RunningAgentsReply, Stop};
@@ -38,7 +39,7 @@ pub use terminals::{
     TerminalStop, TerminalText, TerminalTyped, TerminalWatch,
 };
 pub use tool_servers::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSignIn, TokenNumber, ToolServersSet};
-pub use tools::{ServeTools, TOOLS_SERVER, ToolsServing, ToolsToken, WAIT_TOOL, WAITS_TOOL};
+pub use tools::{BROWSER_SERVER, ServeTools, TOOLS_SERVER, ToolsServing, ToolsToken, WAIT_TOOL, WAITS_TOOL};
 pub use workspaces::{
     ArchiveScript, CancelSetup, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace,
     SetupDone, SetupLog, SetupLogReply, SetupWorkspace, WorkspaceReady, WorktreeFolder, WorktreeThere,

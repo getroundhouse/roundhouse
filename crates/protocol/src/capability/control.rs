@@ -155,7 +155,8 @@ impl Control {
     }
 
     /// No run is asked to connect again to [`TOOLS_SERVER`], since Claude stops asking after that server's tasks for
-    /// about 5 s, and until another reconnect works where one fails, which strands them.
+    /// about 5 s, and until another reconnect works where one fails, which strands them. The browser's server has no
+    /// tasks, so a run may be asked to connect to it again.
     pub fn allowed(&self, claims: &Capabilities) -> bool {
         if !claims.has_all(self.needs()) {
             return false;
@@ -200,5 +201,6 @@ mod tests {
 
         assert_eq!(allowed("docs", &claims), [true, true]);
         assert_eq!(allowed(TOOLS_SERVER, &claims), [false, false]);
+        assert_eq!(allowed(crate::worker::BROWSER_SERVER, &claims), [true, true], "it has no tasks to strand");
     }
 }

@@ -183,6 +183,11 @@ A title uses its own ephemeral thread, an empty working directory, a title-only 
 
 Codex 0.169.0 initializes an HTTP MCP server with protocol `2025-06-18`, then sends that version in `MCP-Protocol-Version`. It does not send the `2026-07-28` request metadata or method/name headers. A server that accepts only the newer protocol fails startup before its tools reach the model. The worker accepts both envelopes on the same authenticated endpoint, and the older one exposes `get_pull_request`, `get_diff_comments`, `propose`, `revise_proposal`, `withdraw_proposal` and `get_proposal` through the same hub asks. It doesn't expose waits, since that protocol has no tasks extension.
 
+Read from Codex 0.169.0's source, `codex-rs/core/src/mcp_tool_call.rs` and `codex-rs/protocol/src/models/mcp_content.rs`, and not tried but where one says:
+
+- **In a plan, an MCP tool runs unasked if its annotations say it's safe:** `readOnlyHint` true, or `destructiveHint` and `openWorldHint` both false, where a hint left out counts as true. Otherwise Codex asks with an elicitation, which the adapter refuses, so the call is aborted. In full access every call runs unasked. The `browser` server's `take_screenshot` is read-only, and `tabs` neither destructive nor open-world, so both run in a plan.
+- **An image in an MCP tool's result goes to the model as an `input_image`,** at `high` detail, unshrunk. The completed item's result is cut to a text preview past 1 MiB, and the adapter makes no attachment of an image block below that, so the chat shows none, and the raw line keeps its base64. Tried on 0.174.0 with `codex exec --json` and a server that sent a PNG of a 1440×900 window, 419 KB: the model said what the page was, and the completed `mcp_tool_call` item kept the whole image in `result.content`.
+
 The [2025 lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle) defines initialization and version negotiation; its [HTTP transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) defines the subsequent version header. No MCP session record is needed for these ordinary stateless tools.
 
 ## Which MCP servers an agent gets

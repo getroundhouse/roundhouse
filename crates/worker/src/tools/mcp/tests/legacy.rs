@@ -1,14 +1,14 @@
-use super::current::{answered, asks, code, headers, hub_answers};
+use super::support::{answered, asks, code, headers, hub_answers};
 use super::*;
 use crate::tools::mcp::legacy::VERSION as LEGACY;
 use protocol::worker::{AskReply, DiffComments, PullRequestAnswer, WorkerAsk};
 use serde_json::{Value, json};
 
-fn said() -> Headers {
+pub(super) fn said() -> Headers {
     Headers { version: Said::Value(LEGACY.into()), method: Said::Nothing, name: Said::Nothing }
 }
 
-fn body(method: &str, params: &Value) -> Vec<u8> {
+pub(super) fn body(method: &str, params: &Value) -> Vec<u8> {
     serde_json::to_vec(&json!({"jsonrpc":"2.0","id":4,"method":method,"params":params})).unwrap()
 }
 

@@ -148,6 +148,16 @@ impl Turn<'_> {
     }
 
     pub(crate) fn result_line(&self, tool_use_id: &str, content: &str, is_error: bool) -> serde_json::Value {
+        self.result_line_of(tool_use_id, json!(content), is_error)
+    }
+
+    /// A result with images, as the real CLI writes one in blocks. An MCP tool's image is a block as the API's, as a
+    /// `Read` of an image's is, which `docs/reference/claude-cli.md` says where it was seen.
+    pub(crate) fn tool_result_blocks(&self, tool_use_id: &str, blocks: serde_json::Value, is_error: bool) {
+        emit(self.out, self.result_line_of(tool_use_id, blocks, is_error));
+    }
+
+    fn result_line_of(&self, tool_use_id: &str, content: serde_json::Value, is_error: bool) -> serde_json::Value {
         self.named(json!({"type":"user","message":{"role":"user","content":[{"type":"tool_result",
         "tool_use_id":tool_use_id,"content":content,"is_error":is_error}]},"parent_tool_use_id":self.parent(),
         "session_id":self.config.session_id}))
