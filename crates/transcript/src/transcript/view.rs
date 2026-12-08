@@ -330,11 +330,10 @@ impl Transcript {
             let (picture, round) = cx
                 .background_spawn(async move {
                     let round = hub.round();
-                    let read = hub.read_attachment(&session, &attachment.id);
+                    let read = hub.read_attachment(&session, &attachment.id).ok();
+                    let picture = attachment.media_type.bitmap().zip(read);
                     (
-                        read.map_or(Picture::Unreadable, |bytes| {
-                            Picture::read(attachment.media_type, bytes).drawable()
-                        }),
+                        picture.map_or(Picture::Unreadable, |(bitmap, bytes)| Picture::read(bitmap, bytes).drawable()),
                         round,
                     )
                 })

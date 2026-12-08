@@ -22,9 +22,8 @@ impl Attached {
     /// Keeps the file's ID, so one handed back after a failed send isn't added to the session twice.
     pub(crate) fn new(file: FileToSend) -> Self {
         // A drawing goes as text, and is a chip in the prompt, so it's one here too.
-        let media_type = file.attachment.media_type;
-        let preview = (media_type.is_bitmap().then(|| transcript::image_format(media_type)).flatten())
-            .map(|format| Arc::new(Image::from_bytes(format, file.data.clone())));
+        let preview = (file.attachment.media_type.bitmap())
+            .map(|bitmap| Arc::new(Image::from_bytes(transcript::bitmap_format(bitmap), file.data.clone())));
         Self { file, preview, kept_for: None }
     }
 

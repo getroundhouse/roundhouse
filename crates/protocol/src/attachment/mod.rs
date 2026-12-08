@@ -8,6 +8,6 @@ mod tests;
 mod containers;
 mod file;
 pub use file::{
-    Attachment, AttachmentBytes, AttachmentFile, AttachmentProblem, MAX_FILE_BYTES, MAX_PER_PROMPT, MediaType,
-    NewAttachment, describe_size, file_name,
+    Attachment, AttachmentBytes, AttachmentFile, AttachmentProblem, Bitmap, ImageKind, MAX_FILE_BYTES, MAX_PER_PROMPT,
+    MediaType, NewAttachment, describe_size, file_name,
 };

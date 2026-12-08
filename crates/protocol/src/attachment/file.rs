@@ -40,6 +40,23 @@ pub enum MediaType {
     Unknown,
 }
 
+/// An image, by what it's drawn from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ImageKind {
+    Bitmap(Bitmap),
+    /// A drawing, drawn from its text.
+    Svg,
+}
+
+/// An image made of pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Bitmap {
+    Png,
+    Jpeg,
+    Gif,
+    Webp,
+}
+
 impl MediaType {
     pub const fn mime(self) -> &'static str {
         match self {
@@ -56,31 +73,39 @@ impl MediaType {
         }
     }
 
-    /// An image the transcript draws, which the hub keeps.
-    pub const fn is_image(self) -> bool {
+    /// What an image is drawn from, so each place that draws one matches only the kinds there are. `None` for what
+    /// isn't an image.
+    pub const fn image_kind(self) -> Option<ImageKind> {
         match self {
-            MediaType::Png | MediaType::Jpeg | MediaType::Gif | MediaType::Webp | MediaType::Svg => true,
+            MediaType::Png => Some(ImageKind::Bitmap(Bitmap::Png)),
+            MediaType::Jpeg => Some(ImageKind::Bitmap(Bitmap::Jpeg)),
+            MediaType::Gif => Some(ImageKind::Bitmap(Bitmap::Gif)),
+            MediaType::Webp => Some(ImageKind::Bitmap(Bitmap::Webp)),
+            MediaType::Svg => Some(ImageKind::Svg),
             MediaType::Text
             | MediaType::Webm
             | MediaType::Mp4
             | MediaType::Mov
             | MediaType::Other
-            | MediaType::Unknown => false,
+            | MediaType::Unknown => None,
         }
     }
 
-    /// Whether a model takes it as an image. A drawing isn't, since a model takes it as the text it is.
-    pub const fn is_bitmap(self) -> bool {
-        match self {
-            MediaType::Png | MediaType::Jpeg | MediaType::Gif | MediaType::Webp => true,
-            MediaType::Svg
-            | MediaType::Text
-            | MediaType::Webm
-            | MediaType::Mp4
-            | MediaType::Mov
-            | MediaType::Other
-            | MediaType::Unknown => false,
+    /// An image the transcript draws, which the hub keeps.
+    pub const fn is_image(self) -> bool {
+        self.image_kind().is_some()
+    }
+
+    /// An image a model takes as an image. A drawing isn't, since a model takes it as the text it is.
+    pub const fn bitmap(self) -> Option<Bitmap> {
+        match self.image_kind() {
+            Some(ImageKind::Bitmap(bitmap)) => Some(bitmap),
+            Some(ImageKind::Svg) | None => None,
         }
+    }
+
+    pub const fn is_bitmap(self) -> bool {
+        self.bitmap().is_some()
     }
 
     pub const fn is_video(self) -> bool {

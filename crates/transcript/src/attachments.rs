@@ -18,7 +18,7 @@ use image::ImageDecoder as _;
 use image::metadata::Orientation;
 use image_view::PixelSize;
 use look::{IconSizing as _, Shaped as _, Typeset as _};
-use protocol::attachment::{Attachment, MediaType, describe_size};
+use protocol::attachment::{Attachment, Bitmap, describe_size};
 use protocol::model::Seq;
 
 use crate::images_that_open::{self, Held};
@@ -45,10 +45,11 @@ pub(crate) enum Picture {
 
 impl Picture {
     /// Reads only the image's header, for its size, and leaves decoding it to GPUI when it's drawn.
-    pub(crate) fn read(media_type: MediaType, bytes: Vec<u8>) -> Picture {
-        let Some(format) = image_format(media_type) else { return Picture::Unreadable };
+    pub(crate) fn read(bitmap: Bitmap, bytes: Vec<u8>) -> Picture {
         match size_of(&bytes) {
-            Some(size) => Picture::Ready { image: Held::Carried(Arc::new(Image::from_bytes(format, bytes))), size },
+            Some(size) => {
+                Picture::Ready { image: Held::Carried(Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes))), size }
+            }
             None => Picture::Unreadable,
         }
     }
@@ -70,16 +71,12 @@ impl Picture {
     }
 }
 
-pub fn image_format(media_type: MediaType) -> Option<ImageFormat> {
-    match media_type {
-        MediaType::Png => Some(ImageFormat::Png),
-        MediaType::Jpeg => Some(ImageFormat::Jpeg),
-        MediaType::Gif => Some(ImageFormat::Gif),
-        MediaType::Webp => Some(ImageFormat::Webp),
-        MediaType::Svg => Some(ImageFormat::Svg),
-        MediaType::Text | MediaType::Webm | MediaType::Mp4 | MediaType::Mov | MediaType::Other | MediaType::Unknown => {
-            None
-        }
+pub fn bitmap_format(bitmap: Bitmap) -> ImageFormat {
+    match bitmap {
+        Bitmap::Png => ImageFormat::Png,
+        Bitmap::Jpeg => ImageFormat::Jpeg,
+        Bitmap::Gif => ImageFormat::Gif,
+        Bitmap::Webp => ImageFormat::Webp,
     }
 }
 
