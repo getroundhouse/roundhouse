@@ -133,6 +133,7 @@ pub(crate) fn call(turn: &mut Turn, command: &str) {
     let tool_use_id = turn.named_tool_use(&format!("mcp__{server}__{tool}"), arguments.clone());
     match ask(server, tool, &tool_use_id, arguments) {
         Ok(Answered::Result(text, is_error)) => turn.tool_result(&tool_use_id, &text, is_error),
+        Ok(Answered::WithImages(blocks, is_error)) => turn.tool_result_blocks(&tool_use_id, blocks, is_error),
         Ok(Answered::Task(task)) => in_the_background(turn, tool, &tool_use_id, &task),
         Err(failed) => turn.tool_result(&tool_use_id, &failed, true),
     }
@@ -141,6 +142,8 @@ pub(crate) fn call(turn: &mut Turn, command: &str) {
 enum Answered {
     /// What the tool said, and whether it failed.
     Result(String, bool),
+    /// What the tool said with its images, as blocks of the CLI's, and whether it failed.
+    WithImages(Value, bool),
     Task(Value),
 }
 
@@ -165,7 +168,17 @@ fn ask(server: &str, tool: &str, tool_use_id: &str, arguments: Value) -> Result<
         return Ok(Answered::Task(result));
     }
     let text = result["content"][0]["text"].as_str().ok_or(format!("{} said nothing", server.name))?;
-    Ok(Answered::Result(text.to_string(), result["isError"].as_bool().unwrap_or(false)))
+    let is_error = result["isError"].as_bool().unwrap_or(false);
+    let content = result["content"].as_array().map_or_default(Vec::as_slice);
+    if content.iter().any(|block| block["type"] == "image") {
+        let blocks = content.iter().map(|block| match block["type"].as_str() {
+            Some("image") => json!({ "type": "image",
+                "source": { "type": "base64", "data": block["data"], "media_type": block["mimeType"] } }),
+            _ => json!({ "type": "text", "text": block["text"] }),
+        });
+        return Ok(Answered::WithImages(blocks.collect(), is_error));
+    }
+    Ok(Answered::Result(text.to_string(), is_error))
 }
 
 /// Kept beside the conversation until the task ends, as the real CLI keeps one, so `--resume` follows it again.

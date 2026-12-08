@@ -18,6 +18,7 @@ use serde::de::DeserializeOwned;
 
 mod agents;
 mod approvals;
+mod browser;
 mod calls;
 mod capabilities;
 mod change_summaries;

@@ -48,6 +48,7 @@ fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::Joi
         timers: hub::Timers::DEFAULT,
         watchers: hub::Watchers::NONE,
         github: hub::GithubConfig::at("http://127.0.0.1:9".into()),
+        browser_builds: hub::BrowserBuilds::from_env(|_| None),
     };
     let task = std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().unwrap();

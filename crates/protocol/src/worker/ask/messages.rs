@@ -1,7 +1,7 @@
 use super::super::{ProxiedServer, WorkerRequest};
 use super::{
-    AskForToolAccess, DiffComments, ProposalRecord, Propose, ReadProposal, ReadPullRequests, RenewToolServer, Revise,
-    StartPullRequestWait, ToolAccess, Withdraw,
+    AskForToolAccess, BrowserAnswer, DiffComments, ProposalRecord, Propose, ReadProposal, ReadPullRequests,
+    RenewToolServer, Revise, StartPullRequestWait, ToolAccess, UseBrowser, Withdraw,
 };
 use super::{pull_requests, worktrees};
 use crate::client::Outcome;
@@ -113,6 +113,7 @@ pub enum WorkerAsk {
     ReadProposal(ReadProposal),
     RenewToolServer(RenewToolServer),
     AskForToolAccess(AskForToolAccess),
+    Browser(UseBrowser),
     #[serde(other)]
     Unknown,
 }
@@ -131,6 +132,7 @@ pub enum AskReply {
     Proposal(ProposalRecord),
     ToolServer(ProxiedServer),
     ToolAccess(ToolAccess),
+    Browser(BrowserAnswer),
 }
 
 impl AskReply {
@@ -149,6 +151,7 @@ impl AskReply {
             AskReply::Proposal(_) => "proposal",
             AskReply::ToolServer(_) => "tool_server",
             AskReply::ToolAccess(_) => "tool_access",
+            AskReply::Browser(_) => "browser",
         }
     }
 }

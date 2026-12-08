@@ -12,7 +12,8 @@ use tracing::warn;
 const ANSWER_TIMEOUT: Duration = Duration::from_mins(1);
 
 /// Making or removing a worktree can take minutes, for a fetch, a large checkout and copying ignored files, and the hub
-/// has a removal and an add wait for each other.
+/// has a removal and an add wait for each other. A first call of the browser's tools can wait for the hub to download
+/// Chrome, about 200 MB, and start it.
 const SLOW: u32 = 10;
 
 pub(crate) struct Asks {
@@ -79,7 +80,7 @@ impl Asks {
 
     pub(super) fn patience_for(&self, ask: &WorkerAsk) -> Duration {
         match ask {
-            WorkerAsk::CreateWorktree(_) | WorkerAsk::RemoveWorktree(_) => self.patience * SLOW,
+            WorkerAsk::CreateWorktree(_) | WorkerAsk::RemoveWorktree(_) | WorkerAsk::Browser(_) => self.patience * SLOW,
             WorkerAsk::PullRequest
             | WorkerAsk::StartPullRequestWait(_)
             | WorkerAsk::PullRequests(_)

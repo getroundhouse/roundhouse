@@ -1,4 +1,5 @@
-use super::super::{diff_comments, proposals, pull_request, pull_requests, wait};
+use super::super::{browser, diff_comments, proposals, pull_request, pull_requests, wait};
+use super::Served;
 use crate::asks::Asks;
 use crate::tools::Caller;
 use protocol::Build;
@@ -149,6 +150,7 @@ impl<'a> Method<'a> {
 
 /// Takes only a JSON-RPC request or notification, since a client sends nothing else.
 pub(in super::super) async fn answer(
+    served: Served,
     asks: &Asks,
     build: Build,
     wait_poll: Duration,
@@ -174,7 +176,7 @@ pub(in super::super) async fn answer(
     };
     let Some(id) = id else { return Reply::Accepted };
     let params = message.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
-    let outcome = request(asks, build, wait_poll, caller, headers, method, &params).await;
+    let outcome = request(served, asks, build, wait_poll, caller, headers, method, &params).await;
     Reply::Answer(Answer { id, outcome })
 }
 
@@ -182,7 +184,9 @@ fn refused(id: Value, code: Code, message: impl Into<String>) -> Reply {
     Reply::Answer(Answer { id, outcome: Err(RpcError::new(code, message)) })
 }
 
+#[expect(clippy::too_many_arguments, reason = "what each request is answered from, which each part passes on")]
 async fn request(
+    served: Served,
     asks: &Asks,
     build: Build,
     wait_poll: Duration,
@@ -193,7 +197,7 @@ async fn request(
 ) -> Result<Value, RpcError> {
     let method = Method::named(name);
     if method == Method::Initialize || matches!(&headers.version, Said::Value(v) if v == super::legacy::VERSION) {
-        return super::legacy::request(asks, build, caller, headers, name, params).await;
+        return super::legacy::request(served, asks, build, caller, headers, name, params).await;
     }
     let session_id = &caller.session_id;
     agrees("MCP-Protocol-Version", &headers.version, version(params))?;
@@ -210,24 +214,29 @@ async fn request(
         Some(VERSION) => {}
         requested => return Err(unsupported(requested)),
     }
-    match method {
-        Method::Discover => Ok(discover(build, takes_tasks(params))),
-        Method::Ping => Ok(json!({ "resultType": "complete" })),
-        Method::ListTools => Ok(json!({
+    match (served, method) {
+        (_, Method::Discover) => Ok(discover(served, build, takes_tasks(params))),
+        (_, Method::Ping) => Ok(json!({ "resultType": "complete" })),
+        (_, Method::ListTools) => Ok(json!({
             "resultType": "complete",
-            "tools": definitions(takes_tasks(params)),
+            "tools": definitions(served, takes_tasks(params)),
             "ttlMs": 0,
             "cacheScope": "public",
         })),
-        Method::CallTool => call(asks, wait_poll, caller, params).await,
-        Method::GetTask => wait::get(asks, wait_poll, session_id, task_in(params, name)?).await,
+        (Served::Roundhouse, Method::CallTool) => call(asks, wait_poll, caller, params).await,
+        (Served::Browser, Method::CallTool) => {
+            browser::call(asks, session_id, params).await.map(|called| called.to_json())
+        }
+        (Served::Roundhouse, Method::GetTask) => wait::get(asks, wait_poll, session_id, task_in(params, name)?).await,
         // A wait never asks for input, so there's nothing to update, but the task has to be the chat's.
-        Method::UpdateTask => {
+        (Served::Roundhouse, Method::UpdateTask) => {
             let task = task_in(params, name)?;
             wait::get(asks, wait_poll, session_id, task).await.map(|_| json!({ "resultType": "complete" }))
         }
-        Method::CancelTask => wait::cancel(asks, session_id, task_in(params, name)?).await,
-        Method::Initialize | Method::Other(_) => {
+        (Served::Roundhouse, Method::CancelTask) => wait::cancel(asks, session_id, task_in(params, name)?).await,
+        // The browser's tools have no tasks, so it has none of their methods.
+        (Served::Browser, Method::GetTask | Method::UpdateTask | Method::CancelTask)
+        | (_, Method::Initialize | Method::Other(_)) => {
             Err(RpcError::new(Code::MethodNotFound, format!("there's no method {name} here")))
         }
     }
@@ -273,7 +282,10 @@ pub(super) fn unsupported(requested: Option<&str>) -> RpcError {
     }
 }
 
-fn definitions(takes_tasks: bool) -> Vec<Value> {
+fn definitions(served: Served, takes_tasks: bool) -> Vec<Value> {
+    if served == Served::Browser {
+        return browser::definitions();
+    }
     let mut tools = pull_requests::definitions(takes_tasks);
     tools.push(diff_comments::definition());
     tools.extend(proposals::definitions());
@@ -281,13 +293,20 @@ fn definitions(takes_tasks: bool) -> Vec<Value> {
 }
 
 /// Never cached for long, since the tools change with the worker's build, which can't say so as it's replaced.
-fn discover(build: Build, takes_tasks: bool) -> Value {
+fn discover(served: Served, build: Build, takes_tasks: bool) -> Value {
+    let (capabilities, instructions) = match served {
+        Served::Roundhouse => (
+            json!({ "tools": {}, "extensions": { TASKS: {} } }),
+            if takes_tasks { INSTRUCTIONS } else { READ_ONLY_INSTRUCTIONS },
+        ),
+        Served::Browser => (json!({ "tools": {} }), browser::INSTRUCTIONS),
+    };
     json!({
         "resultType": "complete",
         "supportedVersions": [VERSION],
-        "capabilities": { "tools": {}, "extensions": { TASKS: {} } },
-        "_meta": { "io.modelcontextprotocol/serverInfo": { "name": "roundhouse", "version": build.version() } },
-        "instructions": if takes_tasks { INSTRUCTIONS } else { READ_ONLY_INSTRUCTIONS },
+        "capabilities": capabilities,
+        "_meta": { "io.modelcontextprotocol/serverInfo": { "name": served.name(), "version": build.version() } },
+        "instructions": instructions,
         "ttlMs": 0,
         "cacheScope": "public",
     })
@@ -342,29 +361,5 @@ impl Tool {
             proposals::GET => Some(Tool::GetProposal),
             _ => None,
         }
-    }
-}
-
-pub(in super::super) struct Called {
-    pub(super) text: String,
-    /// The tool couldn't do what it's for, which the agent reads as its result rather than as MCP failing.
-    pub(super) is_error: bool,
-}
-
-impl Called {
-    pub(in super::super) fn text(text: String) -> Self {
-        Self { text, is_error: false }
-    }
-
-    pub(in super::super) fn failed(text: String) -> Self {
-        Self { text, is_error: true }
-    }
-
-    pub(in super::super) fn to_json(&self) -> Value {
-        json!({
-            "resultType": "complete",
-            "content": [{ "type": "text", "text": self.text }],
-            "isError": self.is_error,
-        })
     }
 }

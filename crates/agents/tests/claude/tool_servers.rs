@@ -143,6 +143,7 @@ async fn the_hubs_servers_are_given_as_a_set_and_one_it_was_launched_with_goes_w
     };
     let tools = ToolServers {
         tools_url: "http://127.0.0.1:1/tools".into(),
+        browser_url: None,
         hubs: vec![hub("t-1", "Linear")],
         token: ToolsToken::new("the-token"),
         config: dir.path().join("mcp.json"),

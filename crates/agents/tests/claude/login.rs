@@ -27,6 +27,7 @@ fn spec(dir: &Path) -> AgentSpec {
         login: None,
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,
+        browser: false,
     }
 }
 

@@ -19,6 +19,8 @@ use tracing::{info, warn};
 
 pub(super) const PATH: &str = "/mcp";
 
+pub(super) const BROWSER_PATH: &str = "/browser";
+
 /// Something listening on 127.0.0.1 answers at once, and nothing listening refuses at once, so this is only reached
 /// by something stuck, which isn't worth taking the port over.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
@@ -26,9 +28,11 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 /// Long enough for a connection that failed to be taken, such as for want of file descriptors, to free what it needs.
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
-/// More than four agents with ten servers keep open, which is 88. Each connection to a hub's server takes a second
-/// descriptor, so this many take 192 of the 256 a Mac gives a process, leaving the rest to agents, git and scripts.
-pub(super) const MAX_CONNECTIONS: usize = 96;
+/// More than four agents keep open with the worker's two servers and ten of the hub's, which is 96. Each connection to a
+/// hub's server takes a second descriptor, so this many take 192 of the 256 a Mac gives a process with sixteen of them
+/// to the worker's two servers, and 208 at most, leaving the rest to agents, git and scripts. *Unconfirmed:* that 48 left is
+/// enough.
+pub(super) const MAX_CONNECTIONS: usize = 104;
 
 #[derive(Debug)]
 pub(crate) struct Caller {
@@ -39,6 +43,7 @@ pub(crate) struct Caller {
 #[derive(Debug)]
 pub(crate) struct Addresses {
     pub(crate) tools: String,
+    pub(crate) browser: String,
     pub(crate) servers: Vec<HubToolServer>,
 }
 
@@ -83,7 +88,7 @@ impl Tools {
         let at = |path: &str| format!("http://{}:{port}{path}", Ipv4Addr::LOCALHOST);
         let servers = self.proxy.paths().into_iter();
         let servers = servers.map(|(id, name, path)| HubToolServer { id, name, url: at(&path) }).collect();
-        Some(Addresses { tools: at(PATH), servers })
+        Some(Addresses { tools: at(PATH), browser: at(BROWSER_PATH), servers })
     }
 
     pub(super) fn caller_for(&self, token: &ToolsToken) -> Option<Arc<Caller>> {

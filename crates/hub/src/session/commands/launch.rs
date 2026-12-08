@@ -160,6 +160,7 @@ impl LiveSession {
             login,
             repository,
             interaction,
+            browser: hub.browser.is_on(),
         };
         let starting = AgentRun { link: link.id, run: asked };
         // As of now, so one signed in to or edited while the agent starts is looked at once it has.

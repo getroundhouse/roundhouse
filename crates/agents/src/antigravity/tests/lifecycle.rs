@@ -32,6 +32,7 @@ async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_sessi
         binary: BinaryLookup { explicit: Some(PROGRAM.path()), home: Some(home), ..Default::default() },
         tools: Some(ToolServers {
             tools_url: "http://127.0.0.1:9/mcp".into(),
+            browser_url: None,
             hubs: vec![HubToolServer {
                 id: "t-1".into(),
                 name: "linear".into(),
@@ -88,6 +89,7 @@ async fn agent_launch_gives_each_tool_server_by_a_resume_after_session_new_with_
     let room = tempfile::tempdir().unwrap();
     let tools = ToolServers {
         tools_url: "http://127.0.0.1:50123/mcp".into(),
+        browser_url: Some("http://127.0.0.1:50123/browser".into()),
         hubs: vec![HubToolServer {
             id: "t-1".into(),
             name: "linear".into(),
@@ -118,6 +120,12 @@ async fn agent_launch_gives_each_tool_server_by_a_resume_after_session_new_with_
                 "type": "http",
                 "name": "roundhouse",
                 "url": "http://127.0.0.1:50123/mcp",
+                "headers": [{"name": "Authorization", "value": "Bearer tok-123"}]
+            },
+            {
+                "type": "http",
+                "name": "browser",
+                "url": "http://127.0.0.1:50123/browser",
                 "headers": [{"name": "Authorization", "value": "Bearer tok-123"}]
             },
             {

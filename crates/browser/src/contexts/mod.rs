@@ -11,4 +11,4 @@ mod tests;
 pub use ids::{ContextId, TargetId};
 pub use known::TABS_AT_ONCE;
 pub use opening::{Contexts, TabError};
-pub use tab::{Tab, TabEvents};
+pub use tab::{Screenshot, Showing, Tab, TabEvents};

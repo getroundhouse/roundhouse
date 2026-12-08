@@ -53,6 +53,7 @@ Seen on the Mac, with the hub's switches.
 - **A tab a page opens has an `openerId`, and a tab from `Target.createTarget` has none.** That held for `window.open`, `window.open` with `noopener`, and a link with `target="_blank"` and `rel="noopener"` or `rel="opener"`. Its `canAccessOpener` was false for the two with `noopener`. Each opened in its opener's context, with `Runtime.evaluate`'s `userGesture`.
 - **A held tab that a page opened with an opener holds up the page's `window.open` until it's let run, even once it's closed.** Closed with `Target.closeTarget`, the page's `window.open` hadn't returned after 4 seconds. Closed, and then let run, it returned in about 30 ms, and the tab never asked for its address. Let run first and then closed, it asked for its address.
 - **`Target.disposeBrowserContext` detaches every tab in the context,** with a `Target.detachedFromTarget` for each.
+- **`Page.captureScreenshot` with `format: png` draws a tab behind another,** at the size of its window, `innerWidth` and `innerHeight` times `devicePixelRatio`, as `real_chrome/pages.rs` checks. It's sent in the tab's session. `Target.getTargetInfo` with the tab's `targetId`, sent to the browser, says its page's `title` and `url`.
 
 ## Downloads
 

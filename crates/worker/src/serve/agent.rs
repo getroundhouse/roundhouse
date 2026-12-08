@@ -159,13 +159,15 @@ async fn make_context_folder(session_id: &SessionId, worktree: &Path) {
 /// started without them.
 async fn tools_for(state: &State, spec: &mut AgentSpec, config: PathBuf) -> Result<Option<ToolServers>, ApiError> {
     let Some(token) = spec.tools_token.take() else { return Ok(None) };
-    let Some(crate::tools::Addresses { tools: tools_url, servers: hubs }) = state.tools.addresses().await else {
+    let Some(crate::tools::Addresses { tools: tools_url, browser, servers: hubs }) = state.tools.addresses().await
+    else {
         let why = "the worker doesn't serve Roundhouse's tools, so it starts no agent that was given a token for them";
         return Err(ApiError::new(ErrorCode::Worker, why));
     };
     let caller = crate::tools::Caller { session_id: spec.session_id.clone(), worktree: PathBuf::from(&spec.cwd) };
     state.tools.admit(token.clone(), caller);
-    Ok(Some(ToolServers { tools_url, hubs, token, config }))
+    let browser_url = spec.browser.then_some(browser);
+    Ok(Some(ToolServers { tools_url, browser_url, hubs, token, config }))
 }
 
 async fn forward_output(

@@ -4,7 +4,7 @@ use protocol::worker::{AskReply, ProposalRecord, Propose, Revise, Withdraw, Work
 use serde_json::json;
 
 use super::super::proposals;
-use super::current::{answered, answered_by, asks, caller_in, headers, hub_answers, offering_tasks};
+use super::support::{answered, answered_by, asks, caller_in, headers, hub_answers, offering_tasks};
 
 /// The ask names its call, so a hub asked again makes one proposal, and the chat draws its line for that call.
 #[tokio::test]
