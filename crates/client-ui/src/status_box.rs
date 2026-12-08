@@ -26,7 +26,10 @@ pub struct StatusBox {
 pub enum Tone {
     Done,
     Busy,
+    /// In amber: something to see to.
     Problem,
+    /// In red: what was turned on or asked for didn't happen.
+    Failed,
     /// Nothing's under way, and something's still kept.
     Quiet,
 }
@@ -61,6 +64,7 @@ impl StatusBox {
             Tone::Done => colors.done,
             Tone::Busy => colors.text,
             Tone::Problem => colors.warning,
+            Tone::Failed => colors.error,
             Tone::Quiet => colors.text_muted,
         };
         Icon::new(self.icon).sized(look::IconSize::Regular).text_color(color).flex_none()

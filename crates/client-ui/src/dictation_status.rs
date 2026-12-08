@@ -74,10 +74,7 @@ pub fn status_box(model: &Model, here: &Here) -> Option<StatusBox> {
         Readiness::Failed(failure) => {
             let retry = Action { id: RETRY, label: "Retry", off: false, act: here.retry };
             let detail = failure.why(name);
-            StatusBox {
-                action: Some(retry),
-                ..said(Lucide::TriangleAlert, Tone::Problem, Some(failed(&failure)), detail)
-            }
+            StatusBox { action: Some(retry), ..said(Lucide::CircleX, Tone::Failed, Some(failed(&failure)), detail) }
         }
         Readiness::DoesntRunHere(why) => cant_run(here, &why),
     })
