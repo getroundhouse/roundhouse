@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, PipeReader, PipeWriter};
 use std::os::windows::io::{AsRawHandle as _, RawHandle};
@@ -28,6 +28,7 @@ impl Started {
 pub(super) fn start(
     program: &Path,
     args: impl FnOnce(PipeNumbers) -> Vec<OsString>,
+    added: &[(&OsStr, &OsStr)],
     stderr: Option<File>,
 ) -> io::Result<(Started, Pipes)> {
     let (program_reads, to_program): (PipeReader, PipeWriter) = io::pipe()?;
@@ -35,7 +36,7 @@ pub(super) fn start(
     let numbers =
         PipeNumbers { reads: value(program_reads.as_raw_handle())?, writes: value(program_writes.as_raw_handle())? };
     let mut command = Command::new(program);
-    command.args(args(numbers)).stdin(Stdio::null()).stdout(Stdio::null());
+    command.args(args(numbers)).envs(added.iter().copied()).stdin(Stdio::null()).stdout(Stdio::null());
     command.stderr(stderr.map_or_else(Stdio::null, Stdio::from));
     crate::own_group(&mut command);
     inheritable(program_reads.as_raw_handle())?;

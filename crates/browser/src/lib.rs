@@ -4,6 +4,7 @@
 
 mod builds;
 mod client;
+mod contexts;
 mod launch;
 mod listing;
 mod platform;
@@ -14,6 +15,7 @@ mod version;
 
 pub use builds::{Build, Builds, Source, UpdateError, Updated};
 pub use client::{Client, CommandError, Event, Events, SessionId};
+pub use contexts::{ContextId, Contexts, TABS_AT_ONCE, Tab, TabError, TabEvents, TargetId};
 pub use launch::{Browser, LaunchError, StartError};
 pub use listing::{GOOGLES_LISTING, ListingError, Offered};
 pub use platform::Platform;

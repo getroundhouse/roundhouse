@@ -9,6 +9,7 @@ pub(crate) struct HubDirs {
     pub(crate) cache_file: PathBuf,
     pub(crate) data: PathBuf,
     pub(crate) service_builds: PathBuf,
+    pub(crate) browser: PathBuf,
     /// Which relays the endpoint that workers dial uses.
     pub(crate) relays: dialing::Relays,
     pub(crate) endpoint_ports: crate::EndpointPorts,
@@ -24,6 +25,7 @@ impl HubDirs {
             cache_file: paths.github_cache.clone(),
             data: paths.data_dir.clone(),
             service_builds: paths.service_builds_dir(),
+            browser: paths.browser_dir.clone(),
             relays: dialing::Relays::Roundhouse,
             endpoint_ports: crate::EndpointPorts::PRODUCT,
         }
@@ -38,6 +40,7 @@ impl HubDirs {
             cache_file: dir.join("github-cache.db"),
             data: dir.to_path_buf(),
             service_builds: dir.join("service"),
+            browser: dir.join("browser"),
             relays: dialing::Relays::None,
             endpoint_ports: crate::EndpointPorts::PRODUCT,
         }

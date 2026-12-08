@@ -7,6 +7,7 @@ use super::tool_servers::ToolSignIns;
 use super::updates::Updates;
 use super::{awake, changes_watch, feed, github_observed, github_reads, pull_requests, sessions, setup};
 use crate::attachment_files::AttachmentFiles;
+use crate::browser_sessions::BrowserSessions;
 use crate::cache_file::CacheFile;
 use crate::error::internal;
 use crate::gh::Gh;
@@ -55,6 +56,7 @@ pub(crate) struct Hub {
     pub(super) github_logins: Arc<GithubLogins>,
     pub(super) tool_servers: Arc<ToolServers>,
     pub(super) tool_sign_ins: ToolSignIns,
+    pub(crate) browser: BrowserSessions,
     pub(super) github: Github,
     pub(super) gh: Gh,
     pub(super) ssh: Ssh,
@@ -141,6 +143,7 @@ impl Hub {
             github_logins: Arc::new(GithubLogins::new(store.clone(), Arc::clone(&observations), &dirs.data, now_ms())),
             tool_servers: Arc::new(ToolServers::new(store.clone(), &dirs.data)),
             tool_sign_ins: ToolSignIns::new(ToolSignIn::new(CLIENT_DOCUMENT)),
+            browser: BrowserSessions::new(dirs.browser),
             github,
             ssh: Ssh::new(machine.clone()),
             gh: Gh::new(machine.clone(), dirs.data.clone()),

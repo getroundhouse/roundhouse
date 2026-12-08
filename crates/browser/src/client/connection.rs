@@ -36,6 +36,8 @@ pub enum CommandError {
     Closed,
     #[error("{method} is never sent, since a page can tell it was")]
     NeverSent { method: &'static str },
+    #[error("the browser answered {method} without what it answers with")]
+    Unexpected { method: String },
 }
 
 /// A client of Chrome's debugging protocol over its pipe, where each message is JSON ended by a NUL. Every target's

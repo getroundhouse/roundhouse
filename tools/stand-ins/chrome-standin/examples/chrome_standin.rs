@@ -1,8 +1,10 @@
 //! Stands in for Chrome on its debugging pipe. It reads commands from the pipe as Chrome does, on descriptors 3 and 4,
 //! or the handles `--remote-debugging-io-pipes` names, each ended by a NUL. It answers `Browser.getVersion` with a
-//! headless user agent, or the one `--user-agent` gives, and `Browser.close` by exiting, and refuses every other
-//! command. It writes a line of JSON to `standin-record.jsonl` beside itself for its arguments as it starts, and for
-//! each command.
+//! headless user agent, or the one `--user-agent` gives, and `Browser.close` by exiting. It keeps contexts and tabs as
+//! Chrome does, for the commands the hub's sessions send: a tab made in a context is attached, as `Target.setAutoAttach`
+//! has Chrome do, before the answer that made it, and detached as it or its context closes. It refuses every other
+//! command. It writes a line of JSON to `standin-record.jsonl` beside itself for its arguments, process ID and
+//! `BREAKPAD_DUMP_LOCATION`, where Chrome writes crash reports, as it starts, and for each command.
 #![expect(clippy::unwrap_used, reason = "a test program whose failure must fail its caller")]
 
 use std::fs::{File, OpenOptions};
@@ -14,9 +16,25 @@ const VERSION: &str = "158.0.8127.107";
 const HEADLESS: &str =
     "Mozilla/5.0 (Stand-in) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36";
 
+/// A tab, by its target, the session it's attached in, and its context.
+struct Tab {
+    target: String,
+    session: String,
+    context: String,
+}
+
+/// What the stand-in keeps, as Chrome would.
+struct Browser {
+    user_agent: String,
+    tabs: Vec<Tab>,
+    /// IDs given so far, each named for the process too, since a browser started again never gives one it gave before.
+    made: u32,
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    record(&json!({ "args": args }));
+    let dumps = std::env::var_os("BREAKPAD_DUMP_LOCATION").map(|dumps| dumps.to_string_lossy().into_owned());
+    record(&json!({ "args": args, "pid": std::process::id(), "dumps": dumps }));
     let given = |switch: &str| args.iter().find_map(|arg| arg.strip_prefix(switch)).map(str::to_string);
     let (reads, writes) = match given("--remote-debugging-io-pipes=") {
         Some(pipes) => {
@@ -27,27 +45,76 @@ fn main() {
     };
     let user_agent = given("--user-agent=").unwrap_or_else(|| HEADLESS.to_string());
     let (commands, mut replies) = (BufReader::new(pipe(reads)), pipe(writes));
+    let mut browser = Browser { user_agent, tabs: Vec::new(), made: 0 };
     for command in commands.split(0) {
         let command: Value = serde_json::from_slice(&command.unwrap()).unwrap();
-        record(&json!({ "method": command["method"], "session": command["sessionId"] }));
-        let reply = match command["method"].as_str().unwrap_or_default() {
-            "Browser.getVersion" => json!({ "result": {
-                "protocolVersion": "1.3",
-                "product": format!("Chrome/{VERSION}"),
-                "userAgent": user_agent,
-            } }),
-            "Browser.close" => json!({ "result": {} }),
-            method => json!({ "error": { "code": -32601, "message": format!("'{method}' wasn't found") } }),
-        };
-        let mut reply = reply.as_object().unwrap().clone();
-        reply.insert("id".to_string(), command["id"].clone());
+        record(&json!({ "method": command["method"], "session": command["sessionId"], "params": command["params"] }));
+        let mut said = Vec::new();
+        let mut reply =
+            match browser.answer(command["method"].as_str().unwrap_or_default(), &command["params"], &mut said) {
+                Ok(result) => json!({ "result": result }),
+                Err(error) => json!({ "error": error }),
+            };
+        reply["id"] = command["id"].clone();
         if let Some(session) = command.get("sessionId") {
-            reply.insert("sessionId".to_string(), session.clone());
+            reply["sessionId"] = session.clone();
         }
-        replies.write_all(&serde_json::to_vec(&reply).unwrap()).unwrap();
-        replies.write_all(b"\0").unwrap();
+        for message in said.iter().chain([&reply]) {
+            replies.write_all(&serde_json::to_vec(message).unwrap()).unwrap();
+            replies.write_all(b"\0").unwrap();
+        }
         if command["method"] == "Browser.close" {
             return;
+        }
+    }
+}
+
+impl Browser {
+    /// What `method` is answered with, after the events it has the browser say first.
+    fn answer(&mut self, method: &str, params: &Value, said: &mut Vec<Value>) -> Result<Value, Value> {
+        match method {
+            "Browser.getVersion" => Ok(json!({
+                "protocolVersion": "1.3",
+                "product": format!("Chrome/{VERSION}"),
+                "userAgent": self.user_agent,
+            })),
+            "Browser.close"
+            | "Target.setAutoAttach"
+            | "Browser.setDownloadBehavior"
+            | "Runtime.runIfWaitingForDebugger" => Ok(json!({})),
+            "Target.createBrowserContext" => Ok(json!({ "browserContextId": self.id("context") })),
+            "Target.createTarget" => {
+                let context = params["browserContextId"].as_str().unwrap().to_string();
+                let tab = Tab { target: self.id("target"), session: self.id("session"), context };
+                let info = json!({ "targetId": tab.target, "type": "page", "url": params["url"], "browserContextId": tab.context });
+                let attached = json!({ "sessionId": tab.session, "targetInfo": info, "waitingForDebugger": true });
+                said.push(json!({ "method": "Target.attachedToTarget", "params": attached }));
+                let answer = json!({ "targetId": tab.target });
+                self.tabs.push(tab);
+                Ok(answer)
+            }
+            "Target.closeTarget" => {
+                self.close(said, |tab| params["targetId"] == tab.target);
+                Ok(json!({ "success": true }))
+            }
+            "Target.disposeBrowserContext" => {
+                self.close(said, |tab| params["browserContextId"] == tab.context);
+                Ok(json!({}))
+            }
+            method => Err(json!({ "code": -32601, "message": format!("'{method}' wasn't found") })),
+        }
+    }
+
+    fn id(&mut self, of: &str) -> String {
+        self.made += 1;
+        format!("{of}-{}-{}", std::process::id(), self.made)
+    }
+
+    /// Detaches each tab `closing` picks, as Chrome does once it has closed.
+    fn close(&mut self, said: &mut Vec<Value>, closing: impl Fn(&Tab) -> bool) {
+        for tab in self.tabs.extract_if(.., |tab| closing(tab)) {
+            let detached = json!({ "sessionId": tab.session, "targetId": tab.target });
+            said.push(json!({ "method": "Target.detachedFromTarget", "params": detached }));
         }
     }
 }

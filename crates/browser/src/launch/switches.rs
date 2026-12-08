@@ -1,17 +1,22 @@
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use process::PipeNumbers;
 
 /// What headless Chrome is started with, so a page sees an ordinary Chrome, in every frame, and the browser asks
 /// nothing of the machine. `docs/reference/chrome.md` has what each does, and what a page sees without it.
-const SWITCHES: [&str; 9] = [
+const SWITCHES: [&str; 10] = [
     "--headless=new",
     "--remote-debugging-pipe",
     // Keeps `navigator.webdriver` false, which is true whenever the pipe is in use.
     "--disable-blink-features=AutomationControlled",
     // Headless is otherwise 800 by 600.
     "--window-size=1440,900",
+    // The screen a page reads, which is otherwise 800 by 600 whatever the window, so a page would find a window bigger
+    // than its screen. Bigger than the window, which Chrome puts 22 pixels from the screen's corner, so it would run off
+    // a screen its own size. A screen set for each tab, with `Emulation.setDeviceMetricsOverride`, doesn't reach a frame
+    // from another site. *Unconfirmed:* 1920 by 1080.
+    "--screen-info={1920x1080}",
     "--no-first-run",
     "--no-default-browser-check",
     "--use-mock-keychain",
@@ -19,6 +24,15 @@ const SWITCHES: [&str; 9] = [
     // No tab in the default session that nothing uses. A session's tab opens in a new window.
     "--no-startup-window",
 ];
+
+/// What Chrome's crash handlers are told their folder is, in Chrome's environment. No switch moves it, and otherwise it's
+/// in the user's own data, outside the hub's folder, and written on every start, as `docs/reference/chrome.md` says.
+pub(super) const CRASH_REPORTS_AT: &str = "BREAKPAD_DUMP_LOCATION";
+
+/// The crash handlers' folder, in the profile, so a report, which holds a page's memory, goes with the profile.
+pub(super) fn crash_reports(profile: &Path) -> PathBuf {
+    profile.join("Crashpad")
+}
 
 /// `user_agent` is `None` only to ask the browser what it sends, as [`user_agent_with_a_window`] needs.
 pub(super) fn switches(profile: &Path, user_agent: Option<&str>, pipes: PipeNumbers) -> Vec<OsString> {

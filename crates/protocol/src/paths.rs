@@ -131,6 +131,8 @@ pub struct Paths {
     pub providers: PathBuf,
     /// A copy of the daemon for each stamped build that has started a hub here. See [`Paths::hub_copy`].
     pub daemons_dir: PathBuf,
+    /// The hub's browser: its builds of Chrome, the profile of the one that runs, and its log.
+    pub browser_dir: PathBuf,
     pub workspaces_root: PathBuf,
 }
 
@@ -175,6 +177,7 @@ pub fn resolve(env: impl Fn(&str) -> Option<String>) -> Result<Paths, String> {
         logins_dir: data_dir.join(LOGINS_DIR),
         providers: data_dir.join("providers.json"),
         daemons_dir: data_dir.join("daemons"),
+        browser_dir: data_dir.join("browser"),
         workspaces_root,
         data_dir,
     })
