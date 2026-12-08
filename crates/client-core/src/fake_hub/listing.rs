@@ -19,6 +19,7 @@ impl World {
                 account_defaults: Some(self.account_defaults.clone()),
                 keep_awake: true,
                 allow_asked_in_full_access: Some(false),
+                browser_on: Some(false),
                 github: self.github.clone(),
                 rev: MADE,
             }),

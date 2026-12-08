@@ -40,6 +40,7 @@ update-feed.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+browser = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
 client-dial.workspace = true
 client-endpoint = { workspace = true, features = ["testing"] }

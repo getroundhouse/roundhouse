@@ -3,13 +3,29 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use browser::ContextId;
+use browser::{ContextId, Platform, Source};
 use process::testing::{Example, install_program, is_running};
 use serde_json::Value;
+
+use crate::browser_sessions::BrowserSessions;
 
 static STAND_IN: Example = Example::new("chrome_standin");
 
 pub(crate) const LIMIT: Duration = Duration::from_secs(10);
+pub(crate) const A_DAY: Duration = Duration::from_hours(24);
+
+/// The sessions in `dir`'s browser folder, with builds listed at `listing`, a server's address.
+pub(crate) fn sessions(dir: &Path, listing: &str) -> BrowserSessions {
+    let source = Source { listing: format!("{listing}/listing.json"), platform: Platform::of_this_machine().unwrap() };
+    BrowserSessions::new(dir.join("browser"), Some(source), A_DAY)
+}
+
+/// The sessions in `dir`'s browser folder, turned on, with a listing nobody serves.
+pub(crate) fn turned_on(dir: &Path) -> BrowserSessions {
+    let sessions = sessions(dir, fetching::serving::NOWHERE);
+    sessions.turn(true);
+    sessions
+}
 
 /// A hub's browser folder, with the stand-in as its one build, beside what it was asked.
 pub(crate) fn with_a_stand_in(dir: &Path) -> Record {

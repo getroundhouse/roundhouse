@@ -51,4 +51,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::devices::PAIRED_DEVICES),
     // Drops `devices`, which held the devices that paired with a token and the hash of each token, since a hub keeps no secret of a device.
     Sql(super::devices::TOKEN_DEVICES_DROPPED),
+    Sql(super::browser::BROWSER_ON),
 ];

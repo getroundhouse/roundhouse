@@ -38,6 +38,17 @@ pub(super) fn page(hub: &OfHub) -> Page {
         ),
         status_box: None,
     };
+    // Only where the hub says whether it's on, which a hub that can't run a browser doesn't.
+    let browser = hub.records.hub_settings().is_some_and(|settings| settings.browser_on.is_some()).then(|| Setting {
+        name: "Let agents use a browser",
+        does: "Agents can open the pages a fetch can't read, and click and type in them. Chrome is downloaded from Google and runs on the hub's computer. An agent in any workspace, even a sandboxed one, can open whatever that computer can, including its localhost and its local network. Chrome still stops a page on the internet from fetching from those.",
+        control: hub_switch(
+            hub,
+            |settings| settings.browser_on,
+            |on| HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() },
+        ),
+        status_box: None,
+    });
     let keep_in_menu_bar = Setting {
         name: menu_bar::SETTING,
         does: menu_bar::SETTING_DOES,
@@ -49,7 +60,12 @@ pub(super) fn page(hub: &OfHub) -> Page {
     };
     // Only where the app has an item in the menu bar or the system tray, which it doesn't on Linux yet.
     let in_menu_bar = menu_bar::SHOWS.then_some(keep_in_menu_bar);
-    let settings = [always_expand_thinking].into_iter().chain(in_menu_bar).chain([keep_awake, allow_asked]).collect();
+    let settings = [always_expand_thinking]
+        .into_iter()
+        .chain(in_menu_bar)
+        .chain([keep_awake, allow_asked])
+        .chain(browser)
+        .collect();
     Page { id: PageId::General, name: "General", icon: Lucide::Settings2, body: Body::Settings(settings) }
 }
 

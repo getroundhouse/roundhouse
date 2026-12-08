@@ -43,6 +43,9 @@ pub struct Timers {
     pub check_tool_sign_ins_every: Duration,
     /// How often a hub installed as a service reads the update feed, after the read as it starts.
     pub look_for_updates_every: Duration,
+    /// How often the hub looks for a newer Stable build of Chrome while its browser is on, after the look as it's
+    /// turned on, or as the hub starts with it on.
+    pub look_for_browser_builds_every: Duration,
 }
 
 impl Timers {
@@ -86,6 +89,8 @@ impl Timers {
         check_tool_sign_ins_every: Duration::from_secs(60),
         // As often as the app looks for its updates.
         look_for_updates_every: Duration::from_mins(10),
+        // Google puts out a Stable build about once a week, and a security fix sooner. *Unconfirmed:* once a day.
+        look_for_browser_builds_every: Duration::from_hours(24),
     };
 }
 
@@ -139,7 +144,7 @@ mod tests {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
         #[test]
-        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform14(duration())) {
+        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform15(duration())) {
             let [
                 agent_spacing,
                 picks_up_within,
@@ -155,6 +160,7 @@ mod tests {
                 check_github_logins_every,
                 check_tool_sign_ins_every,
                 look_for_updates_every,
+                look_for_browser_builds_every,
             ] = times;
             let given = Timers {
                 agent_spacing,
@@ -171,6 +177,7 @@ mod tests {
                 check_github_logins_every,
                 check_tool_sign_ins_every,
                 look_for_updates_every,
+                look_for_browser_builds_every,
             };
             let (name, value) = given.env();
 

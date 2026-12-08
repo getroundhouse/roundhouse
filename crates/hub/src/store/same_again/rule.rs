@@ -60,6 +60,7 @@ const ROWS: &[Row] = &[
     row("sessions", "a prompt taken out", sessions::queued, sessions::unqueue, sessions::session),
     row("hub_settings", "keeping awake", nothing, hub::awake, hub::settings),
     row("hub_settings", "allowing what's asked", nothing, hub::allow, hub::settings),
+    row("hub_settings", "turning the browser on", nothing, hub::browser, hub::settings),
     row("hub_settings", "what workers are sent", nothing, hub::sent, hub::settings),
     row("hub_settings", "the GitHub default", github::by_token, hub::no_default, hub::settings),
     row("hub_settings", "the providers GitHub is set up on", nothing, hub::providers, hub::settings),

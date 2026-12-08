@@ -99,7 +99,7 @@ fn as_the_browser_exits_every_session_closes_and_each_chat_with_a_tab_is_told() 
     let mut table = with_sessions(2, now);
     table.switched(&workspace(1), &"b".into(), target("t1"));
 
-    table.browser_exited();
+    table.close_all(Closed::BrowserExited);
 
     assert!(table.is_empty());
     assert_eq!(table.next_unused_at(), None);

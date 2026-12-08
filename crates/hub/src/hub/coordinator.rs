@@ -143,7 +143,7 @@ impl Hub {
             github_logins: Arc::new(GithubLogins::new(store.clone(), Arc::clone(&observations), &dirs.data, now_ms())),
             tool_servers: Arc::new(ToolServers::new(store.clone(), &dirs.data)),
             tool_sign_ins: ToolSignIns::new(ToolSignIn::new(CLIENT_DOCUMENT)),
-            browser: BrowserSessions::new(dirs.browser),
+            browser: BrowserSessions::new(dirs.browser, dirs.browser_builds, timers.look_for_browser_builds_every),
             github,
             ssh: Ssh::new(machine.clone()),
             gh: Gh::new(machine.clone(), dirs.data.clone()),

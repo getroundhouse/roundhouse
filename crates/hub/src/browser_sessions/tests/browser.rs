@@ -6,16 +6,16 @@ use std::time::Duration;
 use process::testing::is_running;
 use process::{Signal, signal_group};
 
-use super::stand_in::{LIMIT, stopped, with_a_stand_in};
+use super::stand_in::{LIMIT, stopped, turned_on, with_a_stand_in};
 use crate::browser_sessions::table::{AT_ONCE, UNUSED_FOR};
 use crate::browser_sessions::{BrowserError, BrowserSessions, ChatTab, Closed};
 
-async fn chat_tab(sessions: &BrowserSessions, workspace: &str, chat: &str) -> ChatTab {
+pub(super) async fn chat_tab(sessions: &BrowserSessions, workspace: &str, chat: &str) -> ChatTab {
     sessions.chat_tab(&workspace.into(), &chat.into()).await.unwrap()
 }
 
 /// Moves tokio's clock on by `by`, paused meanwhile, so the hub's timers due by then fire.
-async fn later(by: Duration) {
+pub(super) async fn later(by: Duration) {
     tokio::time::pause();
     tokio::time::advance(by).await;
     tokio::time::resume();
@@ -25,7 +25,7 @@ async fn later(by: Duration) {
 async fn a_workspace_has_one_session_with_a_tab_for_each_chat_and_another_workspace_a_separate_one() {
     let dir = tempfile::tempdir().unwrap();
     let record = with_a_stand_in(dir.path());
-    let sessions = BrowserSessions::new(dir.path().join("browser"));
+    let sessions = turned_on(dir.path());
 
     let a = chat_tab(&sessions, "w", "a").await;
     let b = chat_tab(&sessions, "w", "b").await;
@@ -49,7 +49,7 @@ async fn a_workspace_has_one_session_with_a_tab_for_each_chat_and_another_worksp
 async fn a_ninth_session_closes_the_one_used_longest_ago_and_its_chat_is_told_as_it_asks_again() {
     let dir = tempfile::tempdir().unwrap();
     let record = with_a_stand_in(dir.path());
-    let sessions = BrowserSessions::new(dir.path().join("browser"));
+    let sessions = turned_on(dir.path());
     let mut first_tabs = Vec::new();
     for workspace in 0..AT_ONCE {
         first_tabs.push(chat_tab(&sessions, &format!("w{workspace}"), "a").await);
@@ -72,7 +72,7 @@ async fn a_ninth_session_closes_the_one_used_longest_ago_and_its_chat_is_told_as
 async fn a_chat_switched_to_another_of_its_workspaces_tabs_acts_on_it_and_never_on_another_workspaces() {
     let dir = tempfile::tempdir().unwrap();
     with_a_stand_in(dir.path());
-    let sessions = BrowserSessions::new(dir.path().join("browser"));
+    let sessions = turned_on(dir.path());
     let (a, b) = (chat_tab(&sessions, "w", "a").await, chat_tab(&sessions, "w", "b").await);
     let elsewhere = chat_tab(&sessions, "v", "a").await;
 
@@ -93,7 +93,7 @@ async fn a_chat_switched_to_another_of_its_workspaces_tabs_acts_on_it_and_never_
 async fn a_session_unused_for_30_minutes_closes_and_with_none_open_the_browser_stops_until_one_is_asked_for() {
     let dir = tempfile::tempdir().unwrap();
     let record = with_a_stand_in(dir.path());
-    let sessions = BrowserSessions::new(dir.path().join("browser"));
+    let sessions = turned_on(dir.path());
     let first = chat_tab(&sessions, "w", "a").await;
     let browser = record.browsers()[0];
 
@@ -116,7 +116,7 @@ async fn a_session_unused_for_30_minutes_closes_and_with_none_open_the_browser_s
 async fn once_the_browser_exits_the_next_ask_starts_it_again_and_each_chat_is_told() {
     let dir = tempfile::tempdir().unwrap();
     let record = with_a_stand_in(dir.path());
-    let sessions = BrowserSessions::new(dir.path().join("browser"));
+    let sessions = turned_on(dir.path());
     let (a, b) = (chat_tab(&sessions, "w", "a").await, chat_tab(&sessions, "w", "b").await);
     let browser = record.browsers()[0];
 
@@ -140,7 +140,7 @@ async fn once_the_browser_exits_the_next_ask_starts_it_again_and_each_chat_is_to
 async fn once_the_hub_stops_its_browser_has_stopped_and_no_session_opens() {
     let dir = tempfile::tempdir().unwrap();
     let record = with_a_stand_in(dir.path());
-    let sessions = BrowserSessions::new(dir.path().join("browser"));
+    let sessions = turned_on(dir.path());
     chat_tab(&sessions, "w", "a").await;
 
     sessions.stop().await;

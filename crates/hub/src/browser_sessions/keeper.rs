@@ -7,6 +7,7 @@ use tokio::time::Instant;
 use tracing::{info, warn};
 
 use super::sessions::State;
+use super::table::Closed;
 
 /// Keeps the browser until it exits, it's asked to stop, or no session is open, closing each session that's unused
 /// meanwhile, and then stops it, which removes its profile.
@@ -26,7 +27,7 @@ pub(super) async fn keep(
                 let mut state = state.lock();
                 if state.running.as_ref().is_some_and(|running| running.number == number) {
                     state.running = None;
-                    state.table.browser_exited();
+                    state.table.close_all(Closed::BrowserExited);
                 }
                 break;
             }

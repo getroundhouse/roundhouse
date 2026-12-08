@@ -10,6 +10,9 @@ pub(crate) struct HubDirs {
     pub(crate) data: PathBuf,
     pub(crate) service_builds: PathBuf,
     pub(crate) browser: PathBuf,
+    /// Where the browser's builds come from: Google's listing for this machine, or `None` where Chrome for Testing has
+    /// no build for it.
+    pub(crate) browser_builds: Option<browser::Source>,
     /// Which relays the endpoint that workers dial uses.
     pub(crate) relays: dialing::Relays,
     pub(crate) endpoint_ports: crate::EndpointPorts,
@@ -26,6 +29,7 @@ impl HubDirs {
             data: paths.data_dir.clone(),
             service_builds: paths.service_builds_dir(),
             browser: paths.browser_dir.clone(),
+            browser_builds: browser::Source::googles(),
             relays: dialing::Relays::Roundhouse,
             endpoint_ports: crate::EndpointPorts::PRODUCT,
         }
@@ -41,6 +45,11 @@ impl HubDirs {
             data: dir.to_path_buf(),
             service_builds: dir.join("service"),
             browser: dir.join("browser"),
+            // Nothing listens there, so a test's hub with the browser on asks nobody for a build.
+            browser_builds: browser::Platform::of_this_machine().map(|platform| browser::Source {
+                listing: format!("{}/listing.json", fetching::serving::NOWHERE),
+                platform,
+            }),
             relays: dialing::Relays::None,
             endpoint_ports: crate::EndpointPorts::PRODUCT,
         }
