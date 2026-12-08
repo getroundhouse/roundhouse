@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 766cf47..321244f 100644
+index e4db33b..8266903 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -4966,8 +4966,18 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4992,8 +4992,18 @@ impl<M: InputModeKind> InputBaseState<M> {
              if *range == (0..old_text.len()) {
                  self.adopt_gutter_wrap_width(&old_text, window);
              }
@@ -23,7 +23,7 @@ index 766cf47..321244f 100644
  
              let edit = super::mode::replacement_input_edit(&old_text, &self.text, range, new_text);
              if self.emit_events || self.replaying_history {
-@@ -4997,6 +5007,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5023,6 +5033,7 @@ impl<M: InputModeKind> InputBaseState<M> {
          }
  
          if group {
@@ -31,7 +31,7 @@ index 766cf47..321244f 100644
              self.mode
                  .update_highlighter_batch::<M>(&highlighter_edits, window, cx);
  
-@@ -10193,6 +10204,28 @@ mod tests {
+@@ -10219,6 +10230,28 @@ mod tests {
          });
      }
  

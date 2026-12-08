@@ -505,7 +505,7 @@ pub struct InputBaseState<M: InputModeKind> {
     pub(super) spacers_asked: Option<usize>,
     /// Whether spacers set again keep the line at the top of the view where
     /// it is. Off unless the app turns it on.
-    keeps_its_view_as_spacers_change: bool,
+    keeps_its_view_as_rows_change: bool,
     pub(super) undo_manager: UndoManager,
     pub(super) inline_tokens: Option<Box<super::inline_tokens::InlineTokenStore>>,
     pub(super) pending_token: Option<super::InlineToken>,
@@ -1096,7 +1096,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             text: "".into(),
             display_map: DisplayMap::new(text_style.font(), window.rem_size(), None),
             spacers_asked: None,
-            keeps_its_view_as_spacers_change: false,
+            keeps_its_view_as_rows_change: false,
             search_session: super::SearchSession::default(),
             search_activation_revision: 0,
             searchable: false,
@@ -4864,22 +4864,67 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.set_scroll_y_f64(-(row as f64 * top.line_height + top.into_row), cx);
     }
 
-    /// Whether spacers set again, as the provider gives others, keep the line
-    /// at the top of the view where it is, so rows added or taken away above
-    /// it don't move what's in view. Without it, the view stays where it's
-    /// scrolled to, as for an app that scrolls it itself.
-    pub fn set_keeps_its_view_as_spacers_change(&mut self, keeps: bool) {
-        self.keeps_its_view_as_spacers_change = keeps;
+    /// Whether rows that change above the top of the view keep the line there
+    /// where it is: spacers set again, as the provider gives others, and text
+    /// wrapped again, at another width or as soft wrap is switched. Without
+    /// it, the view stays where it's scrolled to, as for an app that scrolls
+    /// it itself.
+    pub fn set_keeps_its_view_as_rows_change(&mut self, keeps: bool) {
+        self.keeps_its_view_as_rows_change = keeps;
+    }
+
+    /// Wrap the text at `wrap_width`, or not at all, keeping the line at the
+    /// top of the viewport there if [`Self::set_keeps_its_view_as_rows_change`]
+    /// says to. A line that wraps to fewer rows than were above the viewport
+    /// is at its top from its last row.
+    pub(super) fn rewrap(&mut self, wrap_width: Option<Pixels>, cx: &mut Context<Self>) {
+        if !self.keeps_its_view_as_rows_change {
+            self.display_map.on_layout_changed(wrap_width, cx);
+            return;
+        }
+        let top = self.viewport_top();
+        let rows = self.display_map.rows_version();
+        self.display_map.on_layout_changed(wrap_width, cx);
+        if self.display_map.rows_version() != rows
+            && let Some(mut top) = top
+        {
+            let line = self.text.offset_to_point(top.offset).row;
+            let (above, _) = self.display_map.spacer_rows_beside(line);
+            let wrapped = self
+                .display_map
+                .visible_wrap_row_count_for_buffer_line(line);
+            top.rows_above = top.rows_above.min(above + wrapped.saturating_sub(1));
+            self.keep_viewport_top(top, &[], cx);
+        }
+    }
+
+    /// Wrap the text at `wrap_width` ahead of the next layout, which wraps it
+    /// at the width it finds and so does nothing more when that is
+    /// `wrap_width`.
+    ///
+    /// For an app that knows the width an editor is about to be laid out at,
+    /// such as [`DisplayMap::wrap_width`] changed by as much as the editor's
+    /// width is, and has another editor's [`SpacerProvider`] read this one's
+    /// rows: two side by side, each padded against the other, are then level
+    /// in the frame their width changes, whichever lays out first. It does
+    /// nothing while soft wrap is off or before the first layout.
+    ///
+    /// [`DisplayMap::wrap_width`]: crate::input::DisplayMap::wrap_width
+    /// [`SpacerProvider`]: crate::input::SpacerProvider
+    pub fn wrap_ahead(&mut self, wrap_width: Pixels, cx: &mut Context<Self>) {
+        if self.soft_wrap && self.last_layout.is_some() {
+            self.rewrap(Some(wrap_width.max(px(1.))), cx);
+        }
     }
 
     /// Replace the spacers, keeping the line at the top of the viewport there
-    /// if [`Self::set_keeps_its_view_as_spacers_change`] says to.
+    /// if [`Self::set_keeps_its_view_as_rows_change`] says to.
     pub(super) fn put_spacers(
         &mut self,
         spacers: Vec<crate::input::Spacer>,
         cx: &mut Context<Self>,
     ) {
-        if !self.keeps_its_view_as_spacers_change {
+        if !self.keeps_its_view_as_rows_change {
             self.display_map.set_spacers(spacers);
             return;
         }
@@ -14763,20 +14808,25 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
     pub fn set_soft_wrap(&mut self, wrap: bool, _: &mut Window, cx: &mut Context<Self>) {
         self.soft_wrap = wrap;
         if wrap {
+            // The width the next layout wraps at, so it doesn't wrap again.
             let wrap_width = self
                 .last_layout
                 .as_ref()
-                .and_then(|b| b.wrap_width)
+                .map(|layout| {
+                    layout
+                        .wrap_width
+                        .unwrap_or((layout.text_width - RIGHT_MARGIN).max(px(1.)))
+                })
                 .unwrap_or(self.input_bounds.size.width);
 
-            self.display_map.on_layout_changed(Some(wrap_width), cx);
+            self.rewrap(Some(wrap_width), cx);
 
             // Reset scroll to left 0
             let mut offset = self.scroll_handle.offset();
             offset.x = px(0.);
             self.scroll_handle.set_offset(offset);
         } else {
-            self.display_map.on_layout_changed(None, cx);
+            self.rewrap(None, cx);
         }
         cx.notify();
     }

@@ -111,8 +111,12 @@ impl DisplayMap {
 
     /// Like [`Self::version`], without the spacers: what the spacers are
     /// placed by and asked for again at, so that an answer does not ask anew.
+    ///
+    /// An app whose spacers pad one editor against another compares it to
+    /// tell when the other's rows changed, and so when to call
+    /// [`crate::input::InputBaseState::refresh_spacers`].
     #[inline]
-    pub(crate) fn rows_version(&self) -> usize {
+    pub fn rows_version(&self) -> usize {
         self.wrap_map
             .wrapper()
             .version()
@@ -476,7 +480,7 @@ impl DisplayMap {
     }
 
     /// The width text is wrapped at, or `None` when it is not wrapped.
-    pub(crate) fn wrap_width(&self) -> Option<Pixels> {
+    pub fn wrap_width(&self) -> Option<Pixels> {
         self.wrap_map.wrapper().wrap_width()
     }
 

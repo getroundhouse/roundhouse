@@ -3,11 +3,12 @@
 
 mod beside;
 mod between;
+mod level;
 mod marks;
 mod numbers;
 
 pub use beside::{At, Between, Change, Feed, Height, Rows, Tint};
-pub(crate) use between::{Heights, Spacers};
+pub(crate) use between::{Beside, Heights, Spacers};
 pub(crate) use marks::{Tints, words};
 pub(crate) use numbers::Labels;
 pub use numbers::{Gutter, Numbers};

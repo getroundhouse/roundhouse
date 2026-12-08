@@ -15,6 +15,9 @@ pub(crate) struct Layer {
     pub(super) scrolled: Vec<Option<(Point<Pixels>, f64)>>,
     /// The side that leads in the next frame, as one scrolled to show a match.
     pub(crate) lead: Option<usize>,
+    /// How wide each side was as it was last drawn, and which rows its lines were in then, by the version the editor
+    /// gives them. `None` for a side not drawn yet.
+    pub(super) drawn: Vec<Option<(Pixels, usize)>>,
 }
 
 impl Layer {
@@ -22,6 +25,8 @@ impl Layer {
     pub(crate) fn reshaped(&mut self, count: usize) {
         self.scrolled.truncate(1);
         self.scrolled.resize(count, None);
+        self.drawn.truncate(1);
+        self.drawn.resize(count, None);
         self.hovered = None;
     }
 }

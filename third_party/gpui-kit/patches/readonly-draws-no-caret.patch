@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 321244f..cd085ce 100644
+index 8266903..1dc7446 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
 @@ -1052,8 +1052,13 @@ impl<M: InputModeKind> InputBaseState<M> {
@@ -35,7 +35,7 @@ index 321244f..cd085ce 100644
              && self.blink_cursor.read(cx).visible()
              && window.is_window_active()
      }
-@@ -8251,6 +8260,46 @@ mod tests {
+@@ -8277,6 +8286,46 @@ mod tests {
          assert_eq!(seen.get(), Some((11, Some(2))));
      }
  
