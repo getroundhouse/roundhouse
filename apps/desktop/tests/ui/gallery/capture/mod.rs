@@ -15,7 +15,7 @@ mod voice;
 pub(crate) use finding::{FoundBothWays, copied_whole, found_both_ways};
 pub(crate) use opening::THIS_MAC;
 use opening::open;
-pub(crate) use picture::take;
+pub(crate) use picture::{take, take_with_its_window};
 pub(crate) use recording::{Done, Pointer, record};
 
 mod driver;

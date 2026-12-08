@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Bounds, Context, ElementId, HeadlessAppContext, Pixels, Point, Size, point, px, size};
 use image::{RgbaImage, imageops};
@@ -6,7 +8,7 @@ use super::error::RenderError;
 use super::icons::Icons;
 use super::laid::Laid;
 use super::placed::{Placed, placed};
-use super::screens::{cuts_fit, images};
+use super::screens::{ages, cuts_fit, images};
 use super::text_system::text_system;
 use super::warnings::{Warning, warnings};
 use crate::id::Id;
@@ -97,6 +99,12 @@ pub fn outlined(board: &Checked, only: Option<&Id>) -> Result<String, RenderErro
     let made = board.board();
     let only = only.map(|id| address(&made, id)).transpose()?;
     Ok(super::outlined::outlined(&made, &laid, only.as_ref()))
+}
+
+/// How long ago the gallery drew each picture the board shows that it draws only when asked, a window or a screen from
+/// a build, oldest first. Each is named as it's said, such as `request-failed's window`.
+pub(crate) fn drawn_ago(board: &Checked) -> Vec<(String, Duration)> {
+    ages(&board.board(), board.screens())
 }
 
 /// Where the element with the ID `id` is in the board's tree.

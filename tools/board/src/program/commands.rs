@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::Duration;
 
 use image::{ImageReader, RgbaImage};
 
@@ -8,7 +9,7 @@ use crate::listed::Listed;
 use crate::nearest::nearest;
 use crate::outline::Checked;
 use crate::outline::source::check;
-use crate::render::{READ_WHOLE, RenderError, Rendered, changed, compare, look, outlined, overview, render};
+use crate::render::{READ_WHOLE, RenderError, Rendered, changed, compare, drawn_ago, look, outlined, overview, render};
 use crate::screens::Screens;
 
 /// What the program reads of the repo.
@@ -28,6 +29,7 @@ impl Repo<'_> {
         let (listed, board) = self.checked(name)?;
         let looked = look(&board, id).map_err(|error| not_drawn(listed, error))?;
         written(out, &looked)?;
+        said_how_old(&board);
         if shrunk_as_its_read(&looked.image) {
             let holds: Vec<String> = looked.holds().into_iter().map(|id| format!("#{id}")).collect();
             let (named, rest) = holds.split_at(holds.len().min(NAMED));
@@ -40,12 +42,16 @@ impl Repo<'_> {
 
     pub(super) fn overviewed(&self, name: &str, out: &Path) -> Result<(), Failed> {
         let (listed, board) = self.checked(name)?;
-        written(out, &overview(&board).map_err(|error| not_drawn(listed, error))?)
+        written(out, &overview(&board).map_err(|error| not_drawn(listed, error))?)?;
+        said_how_old(&board);
+        Ok(())
     }
 
     pub(super) fn compared(&self, name: &str, ids: &[Id], out: &Path) -> Result<(), Failed> {
         let (listed, board) = self.checked(name)?;
-        written(out, &compare(&board, ids).map_err(|error| not_drawn(listed, error))?)
+        written(out, &compare(&board, ids).map_err(|error| not_drawn(listed, error))?)?;
+        said_how_old(&board);
+        Ok(())
     }
 
     pub(super) fn rendered(&self, name: &str, out: &Path, only: Option<&Id>) -> Result<(), Failed> {
@@ -53,6 +59,7 @@ impl Repo<'_> {
         let rendered = render(&board, only).map_err(|error| not_drawn(listed, error))?;
         let before = last_drawn(out);
         written(out, &rendered)?;
+        said_how_old(&board);
         before.map_or(Ok(()), |before| said_what_changed(out, &before, &rendered))
     }
 
@@ -90,6 +97,32 @@ fn written(out: &Path, rendered: &Rendered) -> Result<(), Failed> {
     };
     println!("{}{shrunk}", sized(out, &rendered.image));
     Ok(())
+}
+
+/// Says how old the oldest picture is that the gallery draws only when asked, a window or a screen from a build, since
+/// each shows the checkout as it was then and nothing redraws it as the code changes.
+fn said_how_old(board: &Checked) {
+    let drawn = drawn_ago(board);
+    let Some((oldest, age)) = drawn.first() else { return };
+    let others = match drawn.len() - 1 {
+        0 => String::new(),
+        1 => " and 1 other".to_string(),
+        more => format!(" and {more} others"),
+    };
+    println!("{oldest}{others}: as the gallery drew them, the oldest {} ago", ago(*age));
+}
+
+/// A time gone by, to the minute, the hour or the day.
+fn ago(age: Duration) -> String {
+    let minutes = age.as_secs() / 60;
+    match minutes {
+        0 => "under a minute".to_string(),
+        1 => "1 minute".to_string(),
+        2..60 => format!("{minutes} minutes"),
+        60..120 => "1 hour".to_string(),
+        120..2880 => format!("{} hours", minutes / 60),
+        _ => format!("{} days", minutes / 1440),
+    }
 }
 
 /// Says which elements' pixels aren't what they were in `before`, the picture `rendered` was written over, and writes
@@ -153,6 +186,7 @@ fn not_drawn(listed: &Listed, error: RenderError) -> Failed {
         | RenderError::NotLaidOut
         | RenderError::TooBig { .. }
         | RenderError::NotFetched { .. }
+        | RenderError::NotDrawn { .. }
         | RenderError::Unreadable { .. }
         | RenderError::Unsettled => Failed::Render(error),
     }

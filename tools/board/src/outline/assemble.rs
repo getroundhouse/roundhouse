@@ -138,7 +138,9 @@ impl Assembly {
                 let (says, content) = purpose(self.content(children, "part"));
                 Node::Group(Group { id, title, says, content, sizing })
             }
-            What::Screen { id, name, cut } => Node::Screen(Screen { id, name, cut, written: at }),
+            What::Screen { id, name, drawn, cut, rings } => {
+                Node::Screen(Screen { id, name, drawn, cut, rings, written: at })
+            }
             What::Box { mut boxed, children } => {
                 boxed.children = self.content(children, name);
                 Node::Box(boxed)

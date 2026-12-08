@@ -90,10 +90,31 @@ pub(crate) struct Screen {
     pub id: Option<Id>,
     /// As the gallery names it, such as `request-failed`, or `phone/chat` for the iPhone's.
     pub name: String,
+    /// Which of the gallery's pictures of it is shown.
+    pub drawn: Drawn,
     /// The part of it that's shown, or `None` for all of it.
     pub cut: Option<Cut>,
-    /// Where it was written, which a refusal of its name or its cut says.
+    /// Each place in what's shown that has a ring round it, as a box from the top left of what's shown.
+    pub rings: Vec<Cut>,
+    /// Where it was written, which a refusal of its name, its cut or a ring says.
     pub written: Place,
+}
+
+/// Which of the gallery's pictures of a screen a board shows. The approved one unless it says.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct Drawn {
+    /// The whole window the gallery drew the screen in, before it cropped it to the screen's frame.
+    pub window: bool,
+    /// The build it was drawn from, by the name it was drawn under, or `None` for the checkout as it is. A picture
+    /// from a build is as the gallery crops it, unless `window` says the whole window.
+    pub built: Option<Id>,
+}
+
+impl Drawn {
+    /// Whether it's the approved picture, which every checkout has.
+    pub(crate) fn approved(&self) -> bool {
+        !self.window && self.built.is_none()
+    }
 }
 
 /// A box in whole points of a screen, from its top left.

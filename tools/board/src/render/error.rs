@@ -26,6 +26,12 @@ pub enum RenderError {
         .file.display()
     )]
     NotFetched { file: PathBuf },
+    #[error(
+        "the gallery hasn't drawn every picture this board shows. A screen's window, and a screen from a build, are \
+         drawn when it's asked, into `.context/gallery`, by:\n{}",
+        .commands.join("\n")
+    )]
+    NotDrawn { commands: Vec<String> },
     #[error("couldn't read the screen's image {}: {why}", .file.display())]
     Unreadable { file: PathBuf, why: String },
     /// What's refused of the board only once its screens' images are read, such as a cut that runs past its screen.

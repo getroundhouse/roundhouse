@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use gpui_kit::{Bounds, Pixels};
 
-use crate::model::{Address, Board, Element, Node, Note, Step, Walked, elements};
+use crate::model::{Address, Board, Element, Node, Note, Screen, Step, Walked, elements};
 use crate::view::{Line, Measured, Pins};
 
 /// A board laid out and measured.
@@ -25,6 +25,13 @@ impl Laid {
     }
 }
 
+/// A screen with which of the gallery's pictures of it it is, where it isn't the approved one.
+fn screen_kind(screen: &Screen) -> String {
+    let window = if screen.drawn.window { " in its window" } else { "" };
+    let built = screen.drawn.built.as_ref().map_or_else(String::new, |built| format!(" built as {built}"));
+    format!("screen{window}{built}")
+}
+
 /// An element as the outline names it: what it is, its ID and a few of its words.
 fn label(walked: &Walked<'_>) -> String {
     let (kind, words): (String, Option<&str>) = match walked.element {
@@ -37,7 +44,7 @@ fn label(walked: &Walked<'_>) -> String {
         Element::Node(node) => match node {
             Node::Says(says) => ("says".into(), Some(&says.words)),
             Node::Group(group) => ("part".into(), Some(&group.title)),
-            Node::Screen(screen) => ("screen".into(), Some(&screen.name)),
+            Node::Screen(screen) => (screen_kind(screen), Some(&screen.name)),
             Node::Box(boxed) => (boxed.kind.name().into(), None),
             Node::Text(text) => ("text".into(), Some(&text.words)),
             Node::Icon(icon) => (format!("icon {:?}", icon.name), None),

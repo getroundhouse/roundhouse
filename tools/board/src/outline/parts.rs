@@ -4,7 +4,7 @@ use design::Status;
 
 use super::part::{Part, What, here, id_of};
 use crate::id::Id;
-use crate::model::{Arrange, Decided, Said, Sizing};
+use crate::model::{Arrange, Decided, Drawn, Said, Sizing};
 use crate::refusal::{Place, Problem, Refusal};
 
 /// A board, which its file's function returns: `board("Workspace row").of([…])`. It holds a `says` first, then
@@ -56,10 +56,11 @@ pub fn part(title: impl Into<String>) -> Part {
 
 /// How a part is now: the gallery's approved picture of one of the app's screens, by the screen's name, such as
 /// `screen("request-failed")`, or `screen("phone/chat")` for the iPhone's. It's set at its true size, all of it unless
-/// `.cut(…)` says which part, with a caption that says it's the gallery's.
+/// `.cut(…)` says which part, with a caption that says whose picture it is. `.window()` shows the whole window the
+/// screen is in, and `.built("…")` the screen as a build with a change draws it.
 #[track_caller]
 pub fn screen(name: impl Into<String>) -> Part {
-    Part::new(What::Screen { id: None, name: name.into(), cut: None })
+    Part::new(What::Screen { id: None, name: name.into(), drawn: Drawn::default(), cut: None, rings: Vec::new() })
 }
 
 /// An open question, which holds a `says`, what the options are judged against, two to four options and one

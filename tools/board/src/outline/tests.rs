@@ -177,6 +177,11 @@ fn a_screen_is_one_the_gallery_has_by_name_whether_or_not_its_image_is_fetched()
         screen("chat"),
         screen("retrying").cut(0, 0, 0, 40),
         text("Hi").cut(0, 0, 40, 40),
+        screen("retrying").window().ring(0, 0, 40, 0),
+        text("Hi").ring(0, 0, 40, 40),
+        screen("phone/chat").window(),
+        screen("added-by-it").built("red"),
+        screen("retrying").built("not a name"),
     ])]);
 
     let found = board.built(&Screens::in_folder(folder.path())).unwrap_err();
@@ -188,8 +193,12 @@ fn a_screen_is_one_the_gallery_has_by_name_whether_or_not_its_image_is_fetched()
         [
             (4, Problem::EmptyCut),
             (5, Problem::NotFor { method: "cut", part: "text", goes_on: &["screen"] }),
+            (6, Problem::EmptyRing),
+            (7, Problem::NotFor { method: "ring", part: "text", goes_on: &["screen"] }),
+            (10, Problem::NotAnId { given_to: ".built", value: "not a name".into() }),
             (2, Problem::NoSuchScreen { name: "reqest-failed".into(), nearest: vec!["request-failed".into()] }),
             (3, Problem::NoSuchScreen { name: "chat".into(), nearest: Vec::new() }),
+            (8, Problem::OnlyTheDesktops { name: "phone/chat".into() }),
         ]
     );
 }

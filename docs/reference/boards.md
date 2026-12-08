@@ -42,11 +42,18 @@ The rail is drawn from the board's questions and decisions, so it can't disagree
 
 **How a part is now is never drawn.** It's one of two things:
 
-- **`screen("request-failed")` is the gallery's approved picture of that screen,** from `docs/spec/screens`, at its true size. `screen("phone/chat")` is the iPhone's. A caption under it says it's the gallery's.
-- **`.cut(x, y, width, height)` shows only that box of a screen,** in points from its top left. Cut to what's being decided, since a whole window set down three times pushes the first question far down the board.
+- **`screen("request-failed")` is the gallery's approved picture of that screen,** from `docs/spec/screens`, at its true size. `screen("phone/chat")` is the iPhone's. A caption under it says "Gallery".
+- **`.window()` shows the whole window the gallery drew the screen in,** before it cropped it, with an edge round it. Use it where a part is only judged with what's round it, such as where in the app a failure shows. The owner couldn't decide from the first board, whose every picture was a strip with no window.
+- **`.cut(x, y, width, height)` shows only that box of a screen,** in points from its top left. A crop is enough where the choice is simple and the part is plain without its surroundings, and it keeps a question near the top of the board.
+- **`.ring(x, y, width, height)` draws a ring round a box of what's shown,** to say where to look in a whole window. A screen takes several.
 - **`frame("id", look::button(…))` is a real component in a real state,** drawn by `look`'s builder. `holder("id", look::list_row(…)).of([…])` is one that holds parts.
 
-**What isn't built is a draft,** made of these, every value a token:
+**An option that isn't built is shown one of two ways,** as the case needs:
+
+- **Built in the app.** Make the option's change in the checkout, have the gallery draw the screen under a name, and undo the change. `screen("settings-dictation-failed").built("red")` is then that screen as the build draws it, and takes `.window()`, `.cut(…)` and `.ring(…)` as any screen does. Its caption says "Built as red". It's the true picture, in its place, and the change is most of the work once it's chosen. A screen the change adds can be shown too.
+- **Drawn on the board, as a draft.** Quicker to change, and right for a part that has no window to sit in yet. A draft reaches only `look`, so a part built in `transcript` or `client-ui` is a copy written by hand.
+
+**A draft is** made of these, every value a token:
 
 | Draft | What it is |
 |---|---|
@@ -62,16 +69,30 @@ A box takes `.gap`, `.pad`, `.pad_x`, `.pad_y`, `.align`, `.justify`, `.fill`, `
 
 **What a part shows takes an ID,** so a note is pinned to it and the commands below find it. A question, an option, a `frame` and a `holder` take it as their first argument. A section, a part, a screen, a draft and a note take it with `.id("…")`. A sentence, a decision and the rail take none. `reuse("euston", row(…))` puts `euston.` before each ID a helper makes, so a helper is called twice.
 
+## Pictures the gallery draws when it's asked
+
+A screen's window, and a screen from a build, aren't approved pictures and aren't in the repo. The gallery draws them into `.context/gallery` when it's asked, by the screens' names:
+
+```sh
+ROUNDHOUSE_WINDOWS=request-failed,retrying cargo test -p desktop --test ui gallery::windows -- --ignored
+ROUNDHOUSE_BUILT=red ROUNDHOUSE_WINDOWS=settings-dictation-failed cargo test -p desktop --test ui gallery::windows -- --ignored
+```
+
+- **The first draws each screen's window from the checkout as it is.** A board that shows one the gallery hasn't drawn is refused as it's drawn, with the command that draws what's missing.
+- **The second is run with an option's change made,** and draws the screen as that build crops it, and its window, under the build's name. Nothing makes the change or undoes it for you.
+- **Each picture is the checkout as it was when the gallery drew it.** Every drawing command says how old the oldest is, so draw them again after the code changes.
+- **`check` and the tests of `boards` need none of them,** so a board that shows one passes on any machine.
+
 ## The rules its Rust keeps
 
 `cargo run -p boards -- check AREA/NAME` refuses a board that breaks one, each as `file:line:column`, and so do the tests of `boards`, on any machine.
 
 - **A file holds `use` lines, the board's function and helpers.** A helper takes parameters and returns a `Part`, and none calls itself.
 - **A function's body is one expression** of calls, method calls, arrays, paths and literals. So there's no `let`, closure, `if`, `match`, loop or macro.
-- **A size or a colour is a token,** such as `Space::Small` or `Color::text_muted()`. A width, a height, a place, a cut and a grid's columns are the only numbers.
+- **A size or a colour is a token,** such as `Space::Small` or `Color::text_muted()`. A width, a height, a place, a cut, a ring and a grid's columns are the only numbers.
 - **A part goes only where it's held,** and takes only its methods. Each ID is on one element, and a note's ID is some element's.
 - **A question has two to four options, each with a cost, and one recommendation.**
-- **A screen is one the gallery has.** A component's state that's gone doesn't compile.
+- **A screen is one the gallery has,** unless it's from a build, which may be what adds it. A component's state that's gone doesn't compile.
 - **The file is formatted as `rustfmt --config-path design/boards/format.toml FILE` formats it,** run from the repository's root. A sentence stays on one line however long it is, and a call, a chain and an array still break at 120 columns. Plain `rustfmt` takes minutes on a board, since it never breaks a string and the repo's settings hold a line to 120 columns.
 
 A board's file isn't held to the 400 lines other Rust files are.

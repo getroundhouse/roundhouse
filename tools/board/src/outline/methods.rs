@@ -175,6 +175,41 @@ impl Part {
         self
     }
 
+    /// The whole window the gallery drew the screen in, before it cropped it, with an edge round it: the screen in its
+    /// place, for a part that's only judged with what's round it. The gallery draws it into `.context/gallery` when
+    /// it's asked to, as `docs/reference/boards.md` says, so it's the checkout as it was then.
+    #[track_caller]
+    #[must_use]
+    pub fn window(mut self) -> Self {
+        let What::Screen { drawn, .. } = &mut self.what else { return self.not_for("window", &["screen"]) };
+        drawn.window = true;
+        self
+    }
+
+    /// The screen as a build with a change draws it, which is how an option that's built in the app is shown. `name`
+    /// is what the gallery was told to draw it under, such as `red`.
+    #[track_caller]
+    #[must_use]
+    pub fn built(mut self, name: &str) -> Self {
+        let name = id_of(name, ".built", &mut self.refused);
+        let What::Screen { drawn, .. } = &mut self.what else { return self.not_for("built", &["screen"]) };
+        drawn.built = name;
+        self
+    }
+
+    /// A ring round a box of what the screen shows, `width` by `height` in whole points, `x` and `y` from the top
+    /// left of what's shown, to say where to look in it. A screen takes several.
+    #[track_caller]
+    #[must_use]
+    pub fn ring(mut self, x: u16, y: u16, width: u16, height: u16) -> Self {
+        let What::Screen { rings, .. } = &mut self.what else { return self.not_for("ring", &["screen"]) };
+        rings.push(Cut { x, y, width, height });
+        if width == 0 || height == 0 {
+            self.refuse(Problem::EmptyRing);
+        }
+        self
+    }
+
     /// How a question's options are set out: `Arrange::Stack`, one under another, which it is unless it says,
     /// `Arrange::Across`, or `Arrange::Grid(columns)`.
     #[track_caller]
