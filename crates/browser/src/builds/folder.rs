@@ -88,8 +88,9 @@ impl Builds {
     }
 
     /// Removes the builds older than the [`KEPT`] newest that may start, a mark older than all of those, and what a
-    /// download stopped partway left. It's for when no browser runs, and does nothing while a download is under way.
-    pub(crate) fn tidy(&self) -> io::Result<()> {
+    /// download stopped partway left. It's for when no browser runs, since one that does may run an older build than
+    /// those: as one starts, and after a download. It does nothing while a download is under way.
+    pub fn tidy(&self) -> io::Result<()> {
         let Some(_lock) = FolderLock::try_take(&self.dir)? else { return Ok(()) };
         let builds = self.installed()?;
         let kept = &builds[..builds.len().min(KEPT)];

@@ -10,10 +10,11 @@ use fetching::serving::{Reply, Server, serve};
 
 use super::browser::{chat_tab, later};
 use super::stand_in::{A_DAY, LIMIT, sessions, stopped, turned_on, with_a_stand_in};
-use crate::browser_sessions::{BrowserError, Closed};
+use crate::browser_sessions::{BrowserError, BrowserSessions, Closed};
 
 const STABLE: &str = "158.0.8127.107";
 const NEXT: &str = "159.0.8200.12";
+const LATER: &str = "160.0.8300.5";
 
 /// Google's listing, which names each of `stables` in turn as Stable, then the last from then on, where `None` is a
 /// listing cut off on its way, and the archive, served by a second server, since the listing names its address.
@@ -114,6 +115,56 @@ async fn while_on_it_looks_for_a_newer_stable_build_each_day_and_carries_on_when
     assert_eq!(unread, [STABLE], "a listing it couldn't read changed nothing");
     assert_eq!(google.listing.asked().len(), 3, "it looked again once it was off");
     assert_eq!(google.archives.asked(), ["chrome.zip", "chrome.zip"]);
+}
+
+/// A hub that never starts its browser would otherwise keep every build it downloaded, since only a start removed
+/// any. A browser that runs may run the oldest, so its builds stay until the next start.
+#[tokio::test]
+async fn a_newer_build_downloaded_leaves_only_it_and_the_one_before_unless_a_browser_runs() {
+    let mut kept = Vec::new();
+    for runs in [false, true] {
+        let google = google(&[Some(STABLE), Some(NEXT), Some(LATER)]);
+        let dir = tempfile::tempdir().unwrap();
+        // The stand-in says it's Stable's build, so the first look downloads nothing where it's there.
+        let record = runs.then(|| with_a_stand_in(dir.path()));
+        let every = Duration::from_mins(10);
+        let source = Source {
+            listing: format!("{}/listing.json", google.listing.base),
+            platform: Platform::of_this_machine().unwrap(),
+        };
+        let sessions = BrowserSessions::new(dir.path().join("browser"), Some(source), every);
+        sessions.turn(true);
+        waiting::task::until(LIMIT, "the first look", || installed(dir.path()) == [STABLE]).await;
+        if runs {
+            chat_tab(&sessions, "w", "a").await;
+        }
+
+        later(every).await;
+        waiting::task::until(LIMIT, "the next build to download", || installed(dir.path()).len() == 2).await;
+        let with_two = installed(dir.path());
+        later(every).await;
+        waiting::task::until(LIMIT, "the build after to download", || installed(dir.path())[0] == LATER).await;
+        // Removing them follows the download.
+        let all = [LATER, NEXT, STABLE].map(str::to_string);
+        if !runs {
+            waiting::task::until(LIMIT, "the oldest to be removed", || installed(dir.path()).len() == 2).await;
+        }
+        waiting::task::for_what_mustnt_happen(Duration::from_millis(200)).await;
+        let running = sessions.browser_runs();
+        kept.push((runs, running, with_two, installed(dir.path()), all));
+        sessions.stop().await;
+        drop(record);
+    }
+
+    for (runs, running, with_two, left, all) in kept {
+        assert_eq!(running, runs);
+        assert_eq!(with_two, [NEXT, STABLE], "the one before is kept to go back to");
+        if runs {
+            assert_eq!(left, all, "a browser that runs keeps the build it runs");
+        } else {
+            assert_eq!(left, [LATER, NEXT]);
+        }
+    }
 }
 
 #[tokio::test]

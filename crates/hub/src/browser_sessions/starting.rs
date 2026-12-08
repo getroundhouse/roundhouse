@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use browser::{Browser, Builds, Contexts, StartError, UpdateError, Updated};
+use parking_lot::Mutex;
 use protocol::client::error_chain;
 use tokio::sync::{Notify, oneshot};
 use tokio::time::MissedTickBehavior;
@@ -74,7 +75,8 @@ impl BrowserSessions {
     /// for Testing has no build for this machine.
     pub(super) fn looks(&self) -> Option<impl Future<Output = ()> + Send + 'static> {
         let (dir, source, every) = (self.dir.clone(), self.source.clone()?, self.look_every);
-        Some(look_for_builds(dir, Builds::new(self.dir.join("builds"), source), every))
+        let builds = Builds::new(self.dir.join("builds"), source);
+        Some(look_for_builds(dir, builds, every, Arc::clone(&self.state)))
     }
 }
 
@@ -97,8 +99,9 @@ fn refused(state: &State) -> Result<(), BrowserError> {
 
 /// A look that fails, as when Google's listing can't be reached, is logged, and the browser carries on with the build
 /// it has. One that finds no build here and can't download one leaves the first session to try again. *Unconfirmed:*
-/// once a day, and carrying on.
-async fn look_for_builds(dir: PathBuf, builds: Builds, every: Duration) {
+/// once a day, and carrying on. A newer build downloaded leaves only it and the one before, to go back to, so a hub that
+/// never starts its browser doesn't keep every build it downloaded.
+async fn look_for_builds(dir: PathBuf, builds: Builds, every: Duration, state: Arc<Mutex<State>>) {
     let mut looks = tokio::time::interval(every);
     // Tokio's timers don't count the time a machine sleeps, so a hub that slept looks a day after it woke.
     looks.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -111,11 +114,28 @@ async fn look_for_builds(dir: PathBuf, builds: Builds, every: Duration) {
         })
         .await;
         match looked {
-            Ok(Ok(Updated::Downloaded(_) | Updated::AlreadyHere(_) | Updated::PassedOver(_))) => {}
+            Ok(Ok(Updated::Downloaded(_))) => older_removed(&builds, &state).await,
+            Ok(Ok(Updated::AlreadyHere(_) | Updated::PassedOver(_))) => {}
             Ok(Err(e)) => {
                 warn!(name: "browser.not_updated", error = error_chain(&e), "Couldn't look for a newer build of Chrome");
             }
             Err(e) => warn!(name: "browser.not_updated", error = %e, "Looking for a newer build of Chrome stopped"),
         }
+    }
+}
+
+/// Removes the builds no longer kept, unless a browser runs, which may run one of them, and whose next start removes
+/// them instead.
+async fn older_removed(builds: &Builds, state: &Mutex<State>) {
+    if state.lock().running.is_some() {
+        return;
+    }
+    let tidying = builds.clone();
+    match tokio::task::spawn_blocking(move || tidying.tidy()).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            warn!(name: "browser.untidied", %error, "Couldn't remove the builds of Chrome no longer kept");
+        }
+        Err(error) => warn!(name: "browser.untidied", %error, "Removing the builds of Chrome no longer kept stopped"),
     }
 }
