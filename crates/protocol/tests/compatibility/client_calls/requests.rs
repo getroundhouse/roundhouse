@@ -21,15 +21,20 @@ fn every_request_of_the_hub_itself_or_for_its_records_keeps_its_form() {
     asked(ClientRequest::HubRestart, r#"{"method":"hub_restart"}"#);
     let update = admin::HubUpdateTo { version: "0.1.9".into() };
     asked(ClientRequest::HubUpdateTo(update), r#"{"method":"hub_update_to","version":"0.1.9"}"#);
-    let settings = HubSettingsChange { keep_awake: Some(false), allow_asked_in_full_access: None };
+    let settings = HubSettingsChange { keep_awake: Some(false), ..HubSettingsChange::default() };
     asked(
         ClientRequest::HubConfigure(admin::HubConfigure { settings }),
         r#"{"method":"hub_configure","keep_awake":false}"#,
     );
-    let settings = HubSettingsChange { keep_awake: None, allow_asked_in_full_access: Some(true) };
+    let settings = HubSettingsChange { allow_asked_in_full_access: Some(true), ..HubSettingsChange::default() };
     asked(
         ClientRequest::HubConfigure(admin::HubConfigure { settings }),
         r#"{"method":"hub_configure","allow_asked_in_full_access":true}"#,
+    );
+    let settings = HubSettingsChange { browser_on: Some(true), ..HubSettingsChange::default() };
+    asked(
+        ClientRequest::HubConfigure(admin::HubConfigure { settings }),
+        r#"{"method":"hub_configure","browser_on":true}"#,
     );
     let settings = HubSettingsChange::default();
     asked(ClientRequest::HubConfigure(admin::HubConfigure { settings }), r#"{"method":"hub_configure"}"#);

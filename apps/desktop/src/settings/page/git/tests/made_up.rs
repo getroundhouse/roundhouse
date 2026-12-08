@@ -38,6 +38,7 @@ pub(super) fn listed(records: Records, default: Option<&str>) -> Snapshot {
     let settings = HubSettings {
         keep_awake: true,
         allow_asked_in_full_access: None,
+        browser_on: None,
         account_defaults: None,
         github: Some(GithubSettings {
             account: default.map(GithubAccountId::from),

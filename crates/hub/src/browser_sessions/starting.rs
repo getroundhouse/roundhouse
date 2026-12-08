@@ -1,11 +1,16 @@
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
-use browser::{Browser, Builds, Contexts, Source, StartError, UpdateError};
+use browser::{Browser, Builds, Contexts, StartError, UpdateError, Updated};
+use protocol::client::error_chain;
 use tokio::sync::{Notify, oneshot};
+use tokio::time::MissedTickBehavior;
+use tracing::warn;
 
 use super::keeper::keep;
-use super::sessions::{BrowserError, BrowserSessions, Running};
+use super::sessions::{BrowserError, BrowserSessions, Running, State};
 
 impl BrowserSessions {
     /// The browser that runs, which is started if none is, once the one before has stopped, since they'd share the
@@ -16,15 +21,16 @@ impl BrowserSessions {
             if let Some(running) = &state.running {
                 return Ok(running.contexts.clone());
             }
-            if state.stopped {
-                return Err(BrowserError::Stopping);
-            }
+            refused(&state)?;
             state.keeper.take()
         };
         if let Some(before) = before {
             let _ = before.await;
         }
-        let builds = self.builds().await?;
+        let builds = self.builds()?;
+        let ensuring = builds.clone();
+        let ensured = tokio::task::spawn_blocking(move || ensuring.ensure()).await;
+        ensured.map_err(|e| UpdateError::Folder { path: self.dir.clone(), source: io::Error::other(e) })??;
         let (browser, events) =
             Browser::start(&builds, &self.dir.join("profile"), &self.dir.join("chrome.log")).await?;
         let contexts = match Contexts::follow(browser.client(), events).await {
@@ -38,8 +44,8 @@ impl BrowserSessions {
         let nudge = Arc::new(Notify::new());
         let kept = {
             let mut state = self.state.lock();
-            if state.stopped {
-                Err(browser)
+            if let Err(refused) = refused(&state) {
+                Err((browser, refused))
             } else {
                 state.started += 1;
                 let (number, kept) = (state.started, Arc::clone(&self.state));
@@ -49,22 +55,67 @@ impl BrowserSessions {
                 Ok(())
             }
         };
-        if let Err(browser) = kept {
+        if let Err((browser, refused)) = kept {
             browser.stop().await;
-            return Err(BrowserError::Stopping);
+            return Err(refused);
         }
         Ok(contexts)
     }
 
-    /// The builds of Chrome, with one downloaded if there's none.
-    async fn builds(&self) -> Result<Builds, BrowserError> {
-        let in_dir = |source| StartError::Folder { path: self.dir.clone(), source };
-        private_files::create_dir_all(&self.dir).map_err(in_dir)?;
-        let dir = self.dir.join("builds");
-        let builds = Builds::new(dir.clone(), Source::googles().ok_or(BrowserError::NoBuild)?);
-        let ensuring = builds.clone();
-        let ensured = tokio::task::spawn_blocking(move || ensuring.ensure()).await;
-        ensured.map_err(|e| UpdateError::Folder { path: dir, source: io::Error::other(e) })??;
-        Ok(builds)
+    /// The builds of Chrome, in a folder of the hub's that only its user can open, which this makes.
+    fn builds(&self) -> Result<Builds, BrowserError> {
+        let source = self.source.clone().ok_or(BrowserError::NoBuild)?;
+        private_files::create_dir_all(&self.dir)
+            .map_err(|source| StartError::Folder { path: self.dir.clone(), source })?;
+        Ok(Builds::new(self.dir.join("builds"), source))
+    }
+
+    /// Looking for a newer Stable build at once, and then every [`BrowserSessions::look_every`]. `None` where Chrome
+    /// for Testing has no build for this machine.
+    pub(super) fn looks(&self) -> Option<impl Future<Output = ()> + Send + 'static> {
+        let (dir, source, every) = (self.dir.clone(), self.source.clone()?, self.look_every);
+        Some(look_for_builds(dir, Builds::new(self.dir.join("builds"), source), every))
+    }
+}
+
+/// Whether Chrome for Testing has a build for this machine, as [`browser::Source::googles`] says, without which the
+/// hub can't run a browser, and shows no setting for one.
+pub(crate) fn runs_here() -> bool {
+    browser::Platform::of_this_machine().is_some()
+}
+
+/// Why no browser may start now: the hub is stopping, or the browser has been turned off.
+fn refused(state: &State) -> Result<(), BrowserError> {
+    if state.stopped {
+        Err(BrowserError::Stopping)
+    } else if state.on {
+        Ok(())
+    } else {
+        Err(BrowserError::Off)
+    }
+}
+
+/// A look that fails, as when Google's listing can't be reached, is logged, and the browser carries on with the build
+/// it has. One that finds no build here and can't download one leaves the first session to try again. *Unconfirmed:*
+/// once a day, and carrying on.
+async fn look_for_builds(dir: PathBuf, builds: Builds, every: Duration) {
+    let mut looks = tokio::time::interval(every);
+    // Tokio's timers don't count the time a machine sleeps, so a hub that slept looks a day after it woke.
+    looks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        looks.tick().await;
+        let (in_dir, looking) = (dir.clone(), builds.clone());
+        let looked = tokio::task::spawn_blocking(move || {
+            private_files::create_dir_all(&in_dir).map_err(|source| UpdateError::Folder { path: in_dir, source })?;
+            looking.update()
+        })
+        .await;
+        match looked {
+            Ok(Ok(Updated::Downloaded(_) | Updated::AlreadyHere(_) | Updated::PassedOver(_))) => {}
+            Ok(Err(e)) => {
+                warn!(name: "browser.not_updated", error = error_chain(&e), "Couldn't look for a newer build of Chrome");
+            }
+            Err(e) => warn!(name: "browser.not_updated", error = %e, "Looking for a newer build of Chrome stopped"),
+        }
     }
 }

@@ -71,6 +71,7 @@ async fn archiving_a_workspace_closes_its_browser_session_and_the_browser_with_t
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let record = with_a_stand_in(dir.path());
+    hub.browser.turn(true);
     let (workspace, chat) = a_chat(&hub).await;
     let tab = hub.browser.chat_tab(&workspace.id, &chat.id).await.unwrap();
     hub.browser.chat_tab(&"elsewhere".into(), &"a".into()).await.unwrap();

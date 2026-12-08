@@ -7,7 +7,7 @@ use rusqlite::{Connection, params};
 
 columns! {
     struct SettingsColumns {
-        keep_awake, allow_asked_in_full_access, rev, github_account_id, github_sent, github_left_to_machine,
+        keep_awake, allow_asked_in_full_access, browser_on, rev, github_account_id, github_sent, github_left_to_machine,
         github_set_up,
     }
 }
@@ -36,6 +36,7 @@ pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubS
             account_defaults: Some(account_defaults),
             keep_awake: row.at(c.keep_awake)?,
             allow_asked_in_full_access: Some(row.at(c.allow_asked_in_full_access)?),
+            browser_on: crate::browser_sessions::runs_here().then(|| row.at(c.browser_on)).transpose()?,
             github: Some(GithubSettings {
                 account: row.at::<Option<String>>(c.github_account_id)?.map(GithubAccountId::from),
                 sent: json_at(row, c.github_sent)?,
@@ -135,6 +136,9 @@ impl Store {
         if let Some(allow) = change.allow_asked_in_full_access {
             let sql = "UPDATE hub_settings SET allow_asked_in_full_access = ?1 WHERE allow_asked_in_full_access != ?1";
             conn.execute(sql, params![allow])?;
+        }
+        if let Some(on) = change.browser_on {
+            conn.execute("UPDATE hub_settings SET browser_on = ?1 WHERE browser_on != ?1", params![on])?;
         }
         Ok(hub_settings(&conn)?)
     }

@@ -9,6 +9,11 @@ pub struct HubSettings {
     /// a command it can't check. `None` where that's not known, which a client shows as off and doesn't let be changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_asked_in_full_access: Option<bool>,
+    /// Whether agents can use the hub's browser, which reaches whatever the hub's machine does. `None` from a hub that
+    /// can't run one, as on a machine Chrome for Testing has no build for, or that's from before it could, which a
+    /// client shows no switch for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_on: Option<bool>,
     /// `None` where they're not known, which shows no row to choose them in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_defaults: Option<Vec<AccountDefault>>,
@@ -58,6 +63,8 @@ pub struct HubSettingsChange {
     pub keep_awake: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_asked_in_full_access: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_on: Option<bool>,
 }
 
 /// The account a chat of one agent kind on none is put on as its agent first launches.
