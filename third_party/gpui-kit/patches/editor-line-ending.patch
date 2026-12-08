@@ -76,7 +76,7 @@ index 0000000..e932335
 +    }
 +}
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 4b29e37..6e28719 100644
+index 23aa721..988fb34 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
 @@ -33,6 +33,7 @@ use super::{
@@ -178,7 +178,7 @@ index 4b29e37..6e28719 100644
          let count = self.selections.len();
          if count > 1 && lines.len() == count {
              let mut selections: Vec<CursorSelection> = self.selections.iter().copied().collect();
-@@ -10325,6 +10350,44 @@ mod tests {
+@@ -10351,6 +10376,44 @@ mod tests {
          });
      }
  

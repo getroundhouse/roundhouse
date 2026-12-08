@@ -13,6 +13,17 @@ use crate::feed::Heights;
 use crate::finding::Finder;
 use crate::layered::{DrawRows, Layer, Layered, LineControl};
 
+/// What a line longer than the view is wide does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LongLines {
+    /// It runs on past the edge, and the view scrolls sideways to it.
+    #[default]
+    RunOn,
+    /// It goes on in the rows under it, so nothing is past the edge. Side by side, a line that takes fewer rows than
+    /// the one beside it has blank rows under it, so the lines after them are still level.
+    Wrap,
+}
+
 /// Lines of code, numbered and in colour, that can be selected, copied and searched, with what a host shows beside
 /// them and between them. It shows one text, or two side by side, each selected on its own and scrolled and searched
 /// as one. It's read-only unless its host saves what's typed in it, as [`CodeView::set_editable`] says.
@@ -33,6 +44,7 @@ pub struct CodeView {
     pub(crate) finding: Option<Finder>,
     /// Whether the person can type in it.
     pub(super) editable: bool,
+    pub(crate) long_lines: LongLines,
     _activation: Subscription,
 }
 
@@ -40,7 +52,7 @@ impl CodeView {
     /// One side, showing nothing until it's given lines.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
-            sides: vec![Side::new(0, window, cx)],
+            sides: vec![Side::new(0, LongLines::default(), window, cx)],
             focused: 0,
             heights: Rc::default(),
             room: 0,
@@ -50,6 +62,7 @@ impl CodeView {
             changing: None,
             finding: None,
             editable: false,
+            long_lines: LongLines::default(),
             _activation: cx.observe_window_activation(window, |t, window, cx| t.window_activated(window, cx)),
         }
     }
@@ -69,6 +82,19 @@ impl CodeView {
     /// Measures the row the host draws with `key` again, at its content's height, as what's in it changed.
     pub fn measure_again(&mut self, key: u64, cx: &mut Context<Self>) {
         self.layer.borrow_mut().measured.remove(&key);
+        cx.notify();
+    }
+
+    /// Sets what a line longer than the view is wide does, with the line at the top of the view still there.
+    pub fn set_long_lines(&mut self, long_lines: LongLines, window: &mut Window, cx: &mut Context<Self>) {
+        if self.long_lines == long_lines {
+            return;
+        }
+        self.long_lines = long_lines;
+        for side in &self.sides {
+            side.editor.update(cx, |editor, cx| editor.set_soft_wrap(long_lines == LongLines::Wrap, window, cx));
+        }
+        self.set_every_side_s_spacers(cx);
         cx.notify();
     }
 

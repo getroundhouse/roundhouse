@@ -16,7 +16,11 @@ use crate::{At, Between, CodeView, Colours, Feed, Height, Lines, Rows};
 const OLD: &str = "fn old() {\n\tlet value = 1;\n}\n";
 const NEW: &str = "fn new() {\n\tlet value = 2;\n\tvalue\n}\n";
 
-fn showing<'a>(cx: &'a mut TestAppContext, old: &str, new: &str) -> (Entity<CodeView>, &'a mut VisualTestContext) {
+pub(super) fn showing<'a>(
+    cx: &'a mut TestAppContext,
+    old: &str,
+    new: &str,
+) -> (Entity<CodeView>, &'a mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         look::apply(cx);
@@ -28,18 +32,18 @@ fn showing<'a>(cx: &'a mut TestAppContext, old: &str, new: &str) -> (Entity<Code
     (pair, cx)
 }
 
-fn show(pair: &Entity<CodeView>, old: Lines, new: Lines, cx: &mut VisualTestContext) {
+pub(super) fn show(pair: &Entity<CodeView>, old: Lines, new: Lines, cx: &mut VisualTestContext) {
     pair.update_in(cx, |pair, window, cx| pair.show_side_by_side(old, new, window, cx));
     cx.run_until_parked();
     draw(cx);
 }
 
-fn draw(cx: &mut VisualTestContext) {
+pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
 /// The old side's editor, then the new side's.
-fn editors_of(pair: &CodeView) -> [gpui_kit::Entity<gpui_kit::base::input::EditorState>; 2] {
+pub(super) fn editors_of(pair: &CodeView) -> [gpui_kit::Entity<gpui_kit::base::input::EditorState>; 2] {
     [pair.sides[0].editor.clone(), pair.sides[1].editor.clone()]
 }
 
@@ -81,7 +85,7 @@ fn left_of(pair: &Entity<CodeView>, cx: &VisualTestContext) -> gpui_kit::Point<P
     })
 }
 
-fn wheel(at: gpui_kit::Point<Pixels>, by: gpui_kit::Point<Pixels>, cx: &mut VisualTestContext) {
+pub(super) fn wheel(at: gpui_kit::Point<Pixels>, by: gpui_kit::Point<Pixels>, cx: &mut VisualTestContext) {
     let delta = ScrollDelta::Pixels(by);
     cx.simulate_event(ScrollEvent { position: at, delta, modifiers: Modifiers::default(), ..Default::default() });
     cx.run_until_parked();

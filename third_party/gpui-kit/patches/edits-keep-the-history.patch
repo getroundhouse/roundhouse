@@ -38,7 +38,7 @@ index 6246e51..eb47e81 100644
  
  impl From<Range<usize>> for CursorSelection {
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index cd085ce..4b29e37 100644
+index 1dc7446..23aa721 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
 @@ -461,7 +461,11 @@ struct ViewportTop {
@@ -77,7 +77,7 @@ index cd085ce..4b29e37 100644
          self.emit_events = emitting;
          if let Some(top) = top {
              self.keep_viewport_top(top, &made, cx);
-@@ -5051,19 +5056,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5077,19 +5082,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              }
              SelectionsAfterEdit::Kept => original_selections
                  .into_iter()
@@ -98,7 +98,7 @@ index cd085ce..4b29e37 100644
                  .collect(),
          };
          self.selections.replace_all(new_selections);
-@@ -10275,6 +10268,63 @@ mod tests {
+@@ -10301,6 +10294,63 @@ mod tests {
          });
      }
  

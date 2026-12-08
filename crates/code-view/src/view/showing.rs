@@ -3,10 +3,10 @@ use std::rc::Rc;
 
 use gpui_kit::{AppContext as _, Context, Focusable as _, SharedString, Window};
 
-use super::CodeView;
 use super::side::Side;
+use super::{CodeView, LongLines};
 use crate::colouring::Coloured;
-use crate::feed::{Feed, Spacers, Tints, words};
+use crate::feed::{Beside, Feed, Spacers, Tints, words};
 use crate::in_place;
 use crate::lines::{COLOURED_UP_TO, Lines};
 
@@ -100,7 +100,7 @@ impl CodeView {
         self.sides.truncate(count);
         let had = self.sides[0].editor.focus_handle(cx).is_focused(window);
         while self.sides.len() < count {
-            let side = Side::new(self.sides.len(), window, cx);
+            let side = Side::new(self.sides.len(), self.long_lines, window, cx);
             self.sides.push(side);
             // The new lines have the keyboard and lead, since the old side can be all filler, as an added file's is,
             // with no line on that side to keep in place.
@@ -112,9 +112,7 @@ impl CodeView {
         self.sides[0].scroll_sideways_only(count > 1, cx);
         // A side just made follows the first, which shows where it was.
         self.layer.borrow_mut().reshaped(count);
-        for ix in 0..count {
-            self.set_spacers(ix, cx);
-        }
+        self.set_every_side_s_spacers(cx);
         if let Some(finding) = &self.finding {
             let query = finding.field.read(cx).value();
             for side in &self.sides[1..] {
@@ -174,16 +172,39 @@ impl CodeView {
         if tints {
             side.tints.set_provider(Rc::new(Tints(feed)), cx);
         }
-        if between {
+        // Sides kept level are level by both their feeds, and the rows under a line are in its tint.
+        if self.levels() && (between || tints) {
+            self.set_every_side_s_spacers(cx);
+        } else if between {
             self.set_spacers(ix, cx);
         }
         self.sides[ix].editor.update(cx, |_, cx| cx.notify());
     }
 
-    /// A side's blank rows: those its feed keeps between lines, and the room for the find bar.
+    /// Whether lines side by side are kept level by blank rows, as they are where long lines wrap, each to as many
+    /// rows as its own side's width gives it.
+    fn levels(&self) -> bool {
+        self.long_lines == LongLines::Wrap && self.sides.len() > 1
+    }
+
+    pub(super) fn set_every_side_s_spacers(&mut self, cx: &mut Context<Self>) {
+        for ix in 0..self.sides.len() {
+            self.set_spacers(ix, cx);
+        }
+    }
+
+    /// A side's blank rows: those its feed keeps between lines, the room for the find bar, and those that keep its
+    /// lines level with the lines beside them.
     pub(crate) fn set_spacers(&mut self, ix: usize, cx: &mut Context<Self>) {
         let side = &self.sides[ix];
-        let spacers = Rc::new(Spacers { feed: side.feed.clone(), heights: self.heights.clone(), room: self.room });
+        let other = self.sides.iter().enumerate().find(|(other, _)| *other != ix).filter(|_| self.levels());
+        let beside = other.map(|(_, other)| Beside {
+            own: side.editor.downgrade(),
+            other: other.editor.downgrade(),
+            feed: other.feed.clone(),
+        });
+        let spacers =
+            Rc::new(Spacers { feed: side.feed.clone(), heights: self.heights.clone(), room: self.room, beside });
         side.editor.update(cx, |editor, cx| editor.set_spacer_provider(Some(spacers), cx));
     }
 

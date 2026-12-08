@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 use look::{Lined as _, Typeset as _};
 
-use super::CodeView;
+use super::{CodeView, LongLines};
 use crate::colouring::{Coloured, highlighter_of};
 use crate::feed::{Feed, Heights, Labels, Tints};
 use crate::layered::{Drawn, LineControl};
@@ -38,7 +38,7 @@ pub(crate) struct Side {
 
 impl Side {
     /// The side at `ix`, which tells the view when it gets the keyboard.
-    pub(super) fn new(ix: usize, window: &mut Window, cx: &mut Context<CodeView>) -> Self {
+    pub(super) fn new(ix: usize, long_lines: LongLines, window: &mut Window, cx: &mut Context<CodeView>) -> Self {
         let coloured = Rc::new(RefCell::new(Coloured::default()));
         let (highlighter, style) = (highlighter_of(&coloured), editor_style(cx));
         let feed = Rc::new(Feed::default());
@@ -48,7 +48,7 @@ impl Side {
             editor.set_readonly(true, cx);
             // Find is the app's own bar, so the editor leaves the key to it.
             editor.set_searchable(false, cx);
-            editor.set_soft_wrap(false, window, cx);
+            editor.set_soft_wrap(long_lines == LongLines::Wrap, window, cx);
             editor.set_folding(false, window, cx);
             editor.set_indent_guides(false, window, cx);
             editor.set_tab_size(TAB, cx);

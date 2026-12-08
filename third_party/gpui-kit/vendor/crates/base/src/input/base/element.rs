@@ -3877,7 +3877,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
 
         if wrap_width_changed || wrapping_indent_changed {
             self.state.update(cx, |state, cx| {
-                state.display_map.on_layout_changed(wrap_width, cx);
+                state.rewrap(wrap_width, cx);
                 state.display_map.set_wrapping_indent(wrapping_indent, cx);
             });
         }
@@ -8238,7 +8238,7 @@ mod tests {
         cx.update(|window, cx| {
             let line_height = editor.read(cx).line_height().unwrap();
             editor.update(cx, |state, cx| {
-                state.set_keeps_its_view_as_spacers_change(true);
+                state.set_keeps_its_view_as_rows_change(true);
                 state.set_scroll_offset(point(px(0.), -line_height * 10.), cx)
             });
             window.draw(cx).clear(cx);
@@ -8288,6 +8288,198 @@ mod tests {
             window.draw(cx).clear(cx);
             assert_eq!(editor.read(cx).scroll_offset().y, -line_height * 10.);
         });
+    }
+
+    /// The first buffer line in the viewport, and where its top is.
+    fn top_line(state: &EditorState) -> (usize, Pixels) {
+        let line = state.last_layout.as_ref().unwrap().visible_buffer_lines[0];
+        (line, state.row_bounds(line).unwrap().top())
+    }
+
+    /// Forty lines that each wrap in the harness's window, scrolled so the
+    /// twentieth is at the top.
+    fn wrapped_editor_at_its_twentieth_line(
+        cx: &mut TestAppContext,
+        keeps_its_view: bool,
+    ) -> (
+        Entity<EditorState>,
+        gpui::WindowHandle<DecorationHarness>,
+        (usize, Pixels),
+    ) {
+        let text = "word word word word word word word word word word\n".repeat(40);
+        let (editor, window) = decoration_editor(cx, &text, true);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        let top = cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            editor.update(cx, |state, cx| {
+                state.set_keeps_its_view_as_rows_change(keeps_its_view);
+                let line_height = state.line_height().unwrap();
+                let rows = state
+                    .display_map()
+                    .buffer_line_to_display_row_range(20)
+                    .unwrap();
+                assert!(rows.len() > 1, "{rows:?}");
+                state.set_scroll_offset(point(px(0.), -line_height * rows.start as f32), cx);
+            });
+            window.draw(cx).clear(cx);
+            top_line(editor.read(cx))
+        });
+        assert_eq!(top.0, 20);
+        (editor, window, top)
+    }
+
+    #[gpui::test]
+    fn text_wrapped_again_leaves_the_top_line_where_it_is(cx: &mut TestAppContext) {
+        let (editor, window, top) = wrapped_editor_at_its_twentieth_line(cx, true);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        let rows = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                editor.read(cx).display_map().display_row_count()
+            })
+        };
+        let before = rows(&mut cx);
+
+        cx.simulate_window_resize(window.into(), size(px(160.), px(140.)));
+        assert!(
+            rows(&mut cx) > before,
+            "narrower, each line takes more rows"
+        );
+        cx.update(|_, cx| assert_eq!(top_line(editor.read(cx)), top, "at another width"));
+
+        // From its second row, the line is at the top from its only row once
+        // it no longer wraps.
+        cx.update(|window, cx| {
+            editor.update(cx, |state, cx| {
+                let line_height = state.line_height().unwrap();
+                let at = state.scroll_offset();
+                state.set_scroll_offset(point(at.x, at.y - line_height), cx);
+            });
+            window.draw(cx).clear(cx);
+            editor.update(cx, |state, cx| state.set_soft_wrap(false, window, cx));
+            window.draw(cx).clear(cx);
+            assert_eq!(top_line(editor.read(cx)), top, "no longer wrapped");
+            editor.update(cx, |state, cx| state.set_soft_wrap(true, window, cx));
+            window.draw(cx).clear(cx);
+            assert_eq!(top_line(editor.read(cx)), top, "wrapped again");
+        });
+    }
+
+    /// Unless it's told to keep its view, an editor whose text wraps again
+    /// stays where it's scrolled to.
+    #[gpui::test]
+    fn text_wrapped_again_leaves_where_it_is_scrolled_to_unless_it_keeps_its_view(
+        cx: &mut TestAppContext,
+    ) {
+        let (editor, window, _) = wrapped_editor_at_its_twentieth_line(cx, false);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        let scrolled = cx.update(|_, cx| editor.read(cx).scroll_offset().y);
+
+        cx.simulate_window_resize(window.into(), size(px(160.), px(140.)));
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert_eq!(editor.read(cx).scroll_offset().y, scrolled);
+        });
+    }
+
+    /// The width the text is wrapped at and the version of its rows, once
+    /// drawn.
+    fn wrapped_at(
+        editor: &Entity<EditorState>,
+        cx: &mut VisualTestContext,
+    ) -> (Option<Pixels>, usize) {
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let map = editor.read(cx).display_map();
+            (map.wrap_width(), map.rows_version())
+        })
+    }
+
+    /// Text wrapped ahead of a layout at the width that layout finds is not
+    /// wrapped again by it, so what read its rows before the layout read
+    /// them as they are after it.
+    #[gpui::test]
+    fn text_wrapped_ahead_at_the_width_of_the_next_layout_is_not_wrapped_again(
+        cx: &mut TestAppContext,
+    ) {
+        let text = "word word word word word word word word word word\n".repeat(40);
+        let (editor, window) = decoration_editor(cx, &text, true);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        let (wide, _) = wrapped_at(&editor, &mut cx);
+        cx.simulate_window_resize(window.into(), size(px(160.), px(140.)));
+        let (narrow, narrow_rows) = wrapped_at(&editor, &mut cx);
+        assert_eq!(
+            narrow,
+            wide.map(|wide| wide - px(80.)),
+            "narrower by as much as the editor is"
+        );
+
+        editor.update(&mut cx, |state, cx| state.wrap_ahead(wide.unwrap(), cx));
+        let ahead = editor.read_with(&cx, |state, _| state.display_map().rows_version());
+        assert_ne!(ahead, narrow_rows, "wrapped at once");
+
+        cx.simulate_window_resize(window.into(), size(px(240.), px(140.)));
+        assert_eq!(wrapped_at(&editor, &mut cx), (wide, ahead));
+    }
+
+    /// Soft wrap switched on wraps at the width the next layout does, not at
+    /// the whole editor's, so the rows are as they will be before that
+    /// layout.
+    #[gpui::test]
+    fn soft_wrap_switched_on_wraps_at_the_width_the_next_layout_does(cx: &mut TestAppContext) {
+        let text = "word word word word word word word word word word\n".repeat(40);
+        let (editor, window) = decoration_editor(cx, &text, true);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        let (wrapped, _) = wrapped_at(&editor, &mut cx);
+        cx.update(|window, cx| {
+            editor.update(cx, |state, cx| state.set_soft_wrap(false, window, cx));
+        });
+        assert_eq!(wrapped_at(&editor, &mut cx).0, None);
+
+        cx.update(|window, cx| {
+            editor.update(cx, |state, cx| state.set_soft_wrap(true, window, cx));
+        });
+        let switched = editor.read_with(&cx, |state, _| {
+            let map = state.display_map();
+            (map.wrap_width(), map.rows_version())
+        });
+        assert_eq!(switched.0, wrapped);
+        assert_eq!(wrapped_at(&editor, &mut cx), switched);
+    }
+
+    /// An editor never laid out, or one that doesn't wrap, isn't wrapped
+    /// ahead.
+    #[gpui::test]
+    fn text_is_not_wrapped_ahead_before_the_first_layout_or_without_soft_wrap(
+        cx: &mut TestAppContext,
+    ) {
+        let (editor, window) = decoration_editor(cx, "word word word word word word", true);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        let rows = |cx: &VisualTestContext| {
+            editor.read_with(cx, |state, _| state.display_map().rows_version())
+        };
+        cx.update(|window, cx| {
+            let never_drawn = cx.new(|cx| {
+                EditorState::new(window, cx)
+                    .soft_wrap(true)
+                    .default_value("word word word word word word")
+            });
+            let before = never_drawn.read(cx).display_map().rows_version();
+            never_drawn.update(cx, |state, cx| state.wrap_ahead(px(40.), cx));
+            assert_eq!(
+                never_drawn.read(cx).display_map().rows_version(),
+                before,
+                "before the first layout"
+            );
+        });
+
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            editor.update(cx, |state, cx| state.set_soft_wrap(false, window, cx));
+        });
+        let before = rows(&cx);
+        editor.update(&mut cx, |state, cx| state.wrap_ahead(px(40.), cx));
+        assert_eq!(rows(&cx), before, "without soft wrap");
     }
 
     /// A view whose top is among the spacers above a line, such as a band

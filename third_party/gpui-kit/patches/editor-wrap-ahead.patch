@@ -1,0 +1,185 @@
+diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
+index 6f3e630..275d2e1 100644
+--- a/crates/base/src/input/base/element.rs
++++ b/crates/base/src/input/base/element.rs
+@@ -8381,6 +8381,106 @@ mod tests {
+         });
+     }
+ 
++    /// The width the text is wrapped at and the version of its rows, once
++    /// drawn.
++    fn wrapped_at(
++        editor: &Entity<EditorState>,
++        cx: &mut VisualTestContext,
++    ) -> (Option<Pixels>, usize) {
++        cx.update(|window, cx| {
++            window.draw(cx).clear(cx);
++            let map = editor.read(cx).display_map();
++            (map.wrap_width(), map.rows_version())
++        })
++    }
++
++    /// Text wrapped ahead of a layout at the width that layout finds is not
++    /// wrapped again by it, so what read its rows before the layout read
++    /// them as they are after it.
++    #[gpui::test]
++    fn text_wrapped_ahead_at_the_width_of_the_next_layout_is_not_wrapped_again(
++        cx: &mut TestAppContext,
++    ) {
++        let text = "word word word word word word word word word word\n".repeat(40);
++        let (editor, window) = decoration_editor(cx, &text, true);
++        let mut cx = VisualTestContext::from_window(window.into(), cx);
++        let (wide, _) = wrapped_at(&editor, &mut cx);
++        cx.simulate_window_resize(window.into(), size(px(160.), px(140.)));
++        let (narrow, narrow_rows) = wrapped_at(&editor, &mut cx);
++        assert_eq!(
++            narrow,
++            wide.map(|wide| wide - px(80.)),
++            "narrower by as much as the editor is"
++        );
++
++        editor.update(&mut cx, |state, cx| state.wrap_ahead(wide.unwrap(), cx));
++        let ahead = editor.read_with(&cx, |state, _| state.display_map().rows_version());
++        assert_ne!(ahead, narrow_rows, "wrapped at once");
++
++        cx.simulate_window_resize(window.into(), size(px(240.), px(140.)));
++        assert_eq!(wrapped_at(&editor, &mut cx), (wide, ahead));
++    }
++
++    /// Soft wrap switched on wraps at the width the next layout does, not at
++    /// the whole editor's, so the rows are as they will be before that
++    /// layout.
++    #[gpui::test]
++    fn soft_wrap_switched_on_wraps_at_the_width_the_next_layout_does(cx: &mut TestAppContext) {
++        let text = "word word word word word word word word word word\n".repeat(40);
++        let (editor, window) = decoration_editor(cx, &text, true);
++        let mut cx = VisualTestContext::from_window(window.into(), cx);
++        let (wrapped, _) = wrapped_at(&editor, &mut cx);
++        cx.update(|window, cx| {
++            editor.update(cx, |state, cx| state.set_soft_wrap(false, window, cx));
++        });
++        assert_eq!(wrapped_at(&editor, &mut cx).0, None);
++
++        cx.update(|window, cx| {
++            editor.update(cx, |state, cx| state.set_soft_wrap(true, window, cx));
++        });
++        let switched = editor.read_with(&cx, |state, _| {
++            let map = state.display_map();
++            (map.wrap_width(), map.rows_version())
++        });
++        assert_eq!(switched.0, wrapped);
++        assert_eq!(wrapped_at(&editor, &mut cx), switched);
++    }
++
++    /// An editor never laid out, or one that doesn't wrap, isn't wrapped
++    /// ahead.
++    #[gpui::test]
++    fn text_is_not_wrapped_ahead_before_the_first_layout_or_without_soft_wrap(
++        cx: &mut TestAppContext,
++    ) {
++        let (editor, window) = decoration_editor(cx, "word word word word word word", true);
++        let mut cx = VisualTestContext::from_window(window.into(), cx);
++        let rows = |cx: &VisualTestContext| {
++            editor.read_with(cx, |state, _| state.display_map().rows_version())
++        };
++        cx.update(|window, cx| {
++            let never_drawn = cx.new(|cx| {
++                EditorState::new(window, cx)
++                    .soft_wrap(true)
++                    .default_value("word word word word word word")
++            });
++            let before = never_drawn.read(cx).display_map().rows_version();
++            never_drawn.update(cx, |state, cx| state.wrap_ahead(px(40.), cx));
++            assert_eq!(
++                never_drawn.read(cx).display_map().rows_version(),
++                before,
++                "before the first layout"
++            );
++        });
++
++        cx.update(|window, cx| {
++            window.draw(cx).clear(cx);
++            editor.update(cx, |state, cx| state.set_soft_wrap(false, window, cx));
++        });
++        let before = rows(&cx);
++        editor.update(&mut cx, |state, cx| state.wrap_ahead(px(40.), cx));
++        assert_eq!(rows(&cx), before, "without soft wrap");
++    }
++
+     /// A view whose top is among the spacers above a line, such as a band
+     /// a host draws there, keeps them at its top as lines are put in at that
+     /// line's start, which come below them.
+diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
+index 988fb34..184f2a8 100644
+--- a/crates/base/src/input/base/state.rs
++++ b/crates/base/src/input/base/state.rs
+@@ -4897,6 +4897,25 @@ impl<M: InputModeKind> InputBaseState<M> {
+         }
+     }
+ 
++    /// Wrap the text at `wrap_width` ahead of the next layout, which wraps it
++    /// at the width it finds and so does nothing more when that is
++    /// `wrap_width`.
++    ///
++    /// For an app that knows the width an editor is about to be laid out at,
++    /// such as [`DisplayMap::wrap_width`] changed by as much as the editor's
++    /// width is, and has another editor's [`SpacerProvider`] read this one's
++    /// rows: two side by side, each padded against the other, are then level
++    /// in the frame their width changes, whichever lays out first. It does
++    /// nothing while soft wrap is off or before the first layout.
++    ///
++    /// [`DisplayMap::wrap_width`]: crate::input::DisplayMap::wrap_width
++    /// [`SpacerProvider`]: crate::input::SpacerProvider
++    pub fn wrap_ahead(&mut self, wrap_width: Pixels, cx: &mut Context<Self>) {
++        if self.soft_wrap && self.last_layout.is_some() {
++            self.rewrap(Some(wrap_width.max(px(1.))), cx);
++        }
++    }
++
+     /// Replace the spacers, keeping the line at the top of the viewport there
+     /// if [`Self::set_keeps_its_view_as_rows_change`] says to.
+     pub(super) fn put_spacers(
+@@ -14788,10 +14807,15 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
+     pub fn set_soft_wrap(&mut self, wrap: bool, _: &mut Window, cx: &mut Context<Self>) {
+         self.soft_wrap = wrap;
+         if wrap {
++            // The width the next layout wraps at, so it doesn't wrap again.
+             let wrap_width = self
+                 .last_layout
+                 .as_ref()
+-                .and_then(|b| b.wrap_width)
++                .map(|layout| {
++                    layout
++                        .wrap_width
++                        .unwrap_or((layout.text_width - RIGHT_MARGIN).max(px(1.)))
++                })
+                 .unwrap_or(self.input_bounds.size.width);
+ 
+             self.rewrap(Some(wrap_width), cx);
+diff --git a/crates/base/src/input/editor/display_map/display_map.rs b/crates/base/src/input/editor/display_map/display_map.rs
+index 5d30bb9..5d0f2dd 100644
+--- a/crates/base/src/input/editor/display_map/display_map.rs
++++ b/crates/base/src/input/editor/display_map/display_map.rs
+@@ -110,8 +110,12 @@ impl DisplayMap {
+ 
+     /// Like [`Self::version`], without the spacers: what the spacers are
+     /// placed by and asked for again at, so that an answer does not ask anew.
++    ///
++    /// An app whose spacers pad one editor against another compares it to
++    /// tell when the other's rows changed, and so when to call
++    /// [`crate::input::InputBaseState::refresh_spacers`].
+     #[inline]
+-    pub(crate) fn rows_version(&self) -> usize {
++    pub fn rows_version(&self) -> usize {
+         self.wrap_map
+             .wrapper()
+             .version()
+@@ -475,7 +479,7 @@ impl DisplayMap {
+     }
+ 
+     /// The width text is wrapped at, or `None` when it is not wrapped.
+-    pub(crate) fn wrap_width(&self) -> Option<Pixels> {
++    pub fn wrap_width(&self) -> Option<Pixels> {
+         self.wrap_map.wrapper().wrap_width()
+     }
+ 

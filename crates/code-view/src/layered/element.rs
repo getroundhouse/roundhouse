@@ -92,8 +92,8 @@ impl Layered {
     /// sideways, before they lay out, so they're level in the same frame whatever moved it: the wheel, a scrollbar,
     /// the caret, a match shown, or its spacers and lines changing as it keeps its place. A side scrolled since the
     /// last frame leads, or else the one with the keyboard, or one told to. Each scrolls sideways as far as the widest
-    /// does, given how wide the others' text was as they last laid out.
-    fn prepaint_sides(&mut self, window: &mut Window, cx: &mut App) {
+    /// does, given how wide the others' text was as they last laid out. Each is to be `widths` wide.
+    fn prepaint_sides(&mut self, widths: &[Pixels], window: &mut Window, cx: &mut App) {
         let mut layer = self.layer.borrow_mut();
         let now: Vec<(Point<Pixels>, f64)> = self.sides.iter().map(|side| scrolled_to(&side.editor, cx)).collect();
         layer.scrolled.resize(self.sides.len(), None);
@@ -108,17 +108,22 @@ impl Layered {
                 0
             }),
         };
-        let mut widths: Vec<Pixels> = self.sides.iter().map(|side| side.editor.read(cx).text_width()).collect();
-        let order = std::iter::once(leading).chain((0..self.sides.len()).filter(|ix| *ix != leading));
+        let order: Vec<usize> =
+            std::iter::once(leading).chain((0..self.sides.len()).filter(|ix| *ix != leading)).collect();
+        for (ix, side) in self.sides.iter().enumerate() {
+            // The one that leads keeps its place as rows change above it, and the others go where it went.
+            side.editor.update(cx, |editor, _| editor.set_keeps_its_view_as_rows_change(ix == leading));
+        }
+        let levelled = self.level_ahead(&order, widths, &mut layer, cx);
+        let rows_before: Vec<usize> = self.sides.iter().map(|side| rows_of(&side.editor, cx)).collect();
+        let mut text_widths: Vec<Pixels> = self.sides.iter().map(|side| side.editor.read(cx).text_width()).collect();
         let mut led = None;
-        for ix in order {
+        for (place, ix) in order.iter().copied().enumerate() {
             let side = &mut self.sides[ix];
-            let others = widths.iter().enumerate().filter(|(other, _)| *other != ix).map(|(_, width)| *width);
+            let others = text_widths.iter().enumerate().filter(|(other, _)| *other != ix).map(|(_, width)| *width);
             let least = others.max().unwrap_or_default();
             side.editor.update(cx, |editor, cx| {
                 editor.set_least_text_width(least);
-                // The one that leads keeps its place as rows change above it, and the others go where it went.
-                editor.set_keeps_its_view_as_spacers_change(ix == leading);
                 // Always, as a scroll set on this side may still be waiting for its layout, which this replaces.
                 if let Some((at, y)) = led {
                     editor.set_scroll_offset(at, cx);
@@ -126,11 +131,50 @@ impl Layered {
                 }
             });
             side.element.prepaint(window, cx);
-            widths[ix] = side.editor.read(cx).text_width();
+            text_widths[ix] = side.editor.read(cx).text_width();
             let after = scrolled_to(&side.editor, cx);
             led = led.or(Some(after));
             layer.scrolled[ix] = Some(after);
+            let rows = rows_of(&self.sides[ix].editor, cx);
+            layer.drawn[ix] = Some((widths[ix], rows));
+            // Its lines weren't in these rows as the sides before it were made level with it, as a side's aren't
+            // before it's first laid out, so they're made level again in another frame.
+            if levelled && rows != rows_before[ix] && place > 0 {
+                for before in &order[..place] {
+                    self.sides[*before].editor.update(cx, EditorState::refresh_spacers);
+                }
+                window.request_animation_frame();
+            }
         }
+    }
+
+    /// Where long lines wrap, each side's blank rows keep its lines level with the lines beside them, by how many
+    /// rows each line takes on both sides. The side that leads asks for its blank rows first, so the sides after it
+    /// wrap their lines to the width they're about to be before it does, and a side whose rows changed since the
+    /// last frame has the others ask for theirs again. Returns whether the sides are kept level.
+    fn level_ahead(&self, order: &[usize], widths: &[Pixels], layer: &mut Layer, cx: &mut App) -> bool {
+        layer.drawn.resize(self.sides.len(), None);
+        let wraps = |side: &Drawn, cx: &App| side.editor.read(cx).display_map().wrap_width();
+        if self.sides.len() < 2 || !self.sides.iter().any(|side| wraps(side, cx).is_some()) {
+            return false;
+        }
+        for ix in order.iter().skip(1) {
+            let (side, width) = (&self.sides[*ix], widths[*ix]);
+            let Some((was, wrap)) = layer.drawn[*ix].map(|(was, _)| was).zip(wraps(side, cx)) else { continue };
+            if was != width {
+                // Wider or narrower by as much as the side is, since what's beside its text stays as wide.
+                side.editor.update(cx, |editor, cx| editor.wrap_ahead(wrap + width - was, cx));
+            }
+        }
+        for (ix, side) in self.sides.iter().enumerate() {
+            if layer.drawn[ix].is_some_and(|(_, rows)| rows == rows_of(&side.editor, cx)) {
+                continue;
+            }
+            for (_, other) in self.sides.iter().enumerate().filter(|(other, _)| *other != ix) {
+                other.editor.update(cx, EditorState::refresh_spacers);
+            }
+        }
+        true
     }
 
     /// The rows each editor kept room for, as one across both editors where both did.
@@ -175,7 +219,9 @@ impl Layered {
                 let shown = hovered == Some((ix, line)) || marked.contains(&line);
                 let Some(mut drawn) = control(ix, line, shown, window, cx) else { continue };
                 window.with_element_namespace(side_id(ix), |window| {
-                    drawn.prepaint_as_root(row.origin, definite(size(gutter, row.size.height)), window, cx);
+                    // Beside the first row of a line that wraps.
+                    let height = row.size.height.min(self.line_height);
+                    drawn.prepaint_as_root(row.origin, definite(size(gutter, height)), window, cx);
                 });
                 controls.push((ix, drawn));
             }
@@ -222,6 +268,11 @@ fn lines_for(height: Pixels, line_height: Pixels) -> usize {
     ((height / line_height).ceil() as usize).max(1)
 }
 
+/// Which rows an editor's lines are in, by the version it gives them, which changes as they change.
+fn rows_of(editor: &Entity<EditorState>, cx: &App) -> usize {
+    editor.read(cx).display_map().rows_version()
+}
+
 fn scrolled_to(editor: &Entity<EditorState>, cx: &App) -> (Point<Pixels>, f64) {
     let editor = editor.read(cx);
     (editor.scroll_offset(), editor.scroll_y_f64())
@@ -238,7 +289,8 @@ fn definite(room: Size<Pixels>) -> Size<AvailableSpace> {
 }
 
 impl Element for Layered {
-    type RequestLayoutState = ();
+    /// Each side's layout.
+    type RequestLayoutState = Vec<LayoutId>;
     type PrepaintState = Placed;
 
     fn id(&self) -> Option<ElementId> {
@@ -255,14 +307,14 @@ impl Element for Layered {
         _: Option<&InspectorElementId>,
         window: &mut Window,
         cx: &mut App,
-    ) -> (LayoutId, ()) {
+    ) -> (LayoutId, Vec<LayoutId>) {
         let sides: Vec<LayoutId> = self.sides.iter_mut().map(|side| side.element.request_layout(window, cx)).collect();
         let mut style = Style { display: Display::Flex, flex_direction: FlexDirection::Row, ..Style::default() };
         style.size.width = relative(1.).into();
         style.size.height = relative(1.).into();
         style.min_size.height = px(0.).into();
         style.min_size.width = px(0.).into();
-        (window.request_layout(style, sides, cx), ())
+        (window.request_layout(style, sides.iter().copied(), cx), sides)
     }
 
     fn prepaint(
@@ -270,7 +322,7 @@ impl Element for Layered {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        (): &mut (),
+        sides: &mut Vec<LayoutId>,
         window: &mut Window,
         cx: &mut App,
     ) -> Placed {
@@ -278,7 +330,8 @@ impl Element for Layered {
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         let gutter = self.sides.first().and_then(|side| side.editor.read(cx).text_origin_offset()).unwrap_or_default();
         self.measure(bounds.size.width, gutter, window, cx);
-        self.prepaint_sides(window, cx);
+        let widths: Vec<Pixels> = sides.iter().map(|side| window.layout_bounds(*side).size.width).collect();
+        self.prepaint_sides(&widths, window, cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| Placed {
             rows: self.place_rows(gutter, window, cx),
             controls: self.place_controls(window, cx),
@@ -291,7 +344,7 @@ impl Element for Layered {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        (): &mut (),
+        _: &mut Vec<LayoutId>,
         placed: &mut Placed,
         window: &mut Window,
         cx: &mut App,

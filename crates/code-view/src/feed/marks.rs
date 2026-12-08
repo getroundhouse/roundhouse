@@ -13,16 +13,17 @@ impl LineDecorationProvider for Tints {
     fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
         let tints = &self.0.tints;
         let first = tints.partition_point(|(line, _)| *line < rows.start);
-        let colors = look::colors(cx);
-        let tinted = tints[first..].iter().take_while(|(line, _)| *line < rows.end).map(|(line, tint)| {
-            let colour = match tint {
-                Tint::Changed(change) => look::Strength::Soft.of(colour_of(*change, cx)),
-                Tint::Marked => colors.selection(),
-                Tint::Filler => look::Strength::Strong.of(colors.inset),
-            };
-            LineDecoration::new(*line).with_background(colour)
-        });
-        tinted.collect()
+        let tinted = tints[first..].iter().take_while(|(line, _)| *line < rows.end);
+        tinted.map(|(line, tint)| LineDecoration::new(*line).with_background(colour_of_tint(*tint, cx))).collect()
+    }
+}
+
+/// The colour of a tinted line's band.
+pub(super) fn colour_of_tint(tint: Tint, cx: &App) -> Hsla {
+    match tint {
+        Tint::Changed(change) => look::Strength::Soft.of(colour_of(change, cx)),
+        Tint::Marked => look::colors(cx).selection(),
+        Tint::Filler => look::Strength::Strong.of(look::colors(cx).inset),
     }
 }
 

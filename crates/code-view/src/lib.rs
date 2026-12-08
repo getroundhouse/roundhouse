@@ -21,4 +21,4 @@ pub use feed::{At, Between, Change, Feed, Gutter, Height, Numbers, Rows, Tint};
 pub use keys::{TO_THE_FIRST_LINE, TO_THE_LAST_LINE};
 pub use layered::{DrawRows, LineControl};
 pub use lines::{COLOURED_UP_TO, Colours, Lines};
-pub use view::{CodeView, CodeViewEvent, Replacement};
+pub use view::{CodeView, CodeViewEvent, LongLines, Replacement};

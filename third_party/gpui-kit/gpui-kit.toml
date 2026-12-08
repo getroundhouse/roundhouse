@@ -60,4 +60,5 @@ patches = [
     "readonly-draws-no-caret",
     "edits-keep-the-history",
     "editor-line-ending",
+    "editor-wrap-ahead",
 ]
