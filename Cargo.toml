@@ -38,7 +38,7 @@ members = [
     "crates/speaking",
     "crates/conversation",
     "crates/update-feed",
-    "crates/windows-icon",
+    "crates/windows-resources",
     "crates/waiting",
     "crates/written-counts",
     "crates/spec-screens",
@@ -105,7 +105,7 @@ default-members = [
     "crates/speaking",
     "crates/conversation",
     "crates/update-feed",
-    "crates/windows-icon",
+    "crates/windows-resources",
     "crates/waiting",
     "crates/written-counts",
     "crates/video",
@@ -183,7 +183,7 @@ speaking = { path = "crates/speaking" }
 conversation = { path = "crates/conversation" }
 now-playing = { path = "crates/now-playing" }
 update-feed = { path = "crates/update-feed" }
-windows-icon = { path = "crates/windows-icon" }
+windows-resources = { path = "crates/windows-resources" }
 waiting = { path = "crates/waiting" }
 written-counts = { path = "crates/written-counts" }
 spec-screens = { path = "crates/spec-screens" }

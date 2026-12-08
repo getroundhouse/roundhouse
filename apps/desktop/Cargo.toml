@@ -5,7 +5,6 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-build = "build/main.rs"
 
 [[bin]]
 name = "roundhouse-desktop"
@@ -93,10 +92,8 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-# Says which file a failure to embed the app's icon was about.
 [build-dependencies]
-anyhow.workspace = true
-windows-icon.workspace = true
+windows-resources.workspace = true
 
 [dev-dependencies]
 agents = { workspace = true, features = ["testing"] }

@@ -1865,6 +1865,7 @@ dependencies = [
  "qrcode",
  "serde_json",
  "tempfile",
+ "windows-resources",
 ]
 
 [[package]]
@@ -2696,6 +2697,7 @@ dependencies = [
  "tracing",
  "update-feed",
  "waiting",
+ "windows-resources",
  "worker",
 ]
 
@@ -3000,7 +3002,7 @@ dependencies = [
  "velopack",
  "video",
  "waiting",
- "windows-icon",
+ "windows-resources",
  "windows-sys 0.61.2",
  "worker",
  "written-counts",
@@ -15624,13 +15626,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "windows-icon"
-version = "0.1.0"
-dependencies = [
- "proptest",
-]
-
-[[package]]
 name = "windows-implement"
 version = "0.57.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -15760,6 +15755,15 @@ dependencies = [
  "windows-link 0.2.1",
  "windows-result 0.4.1",
  "windows-strings 0.5.1",
+]
+
+[[package]]
+name = "windows-resources"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

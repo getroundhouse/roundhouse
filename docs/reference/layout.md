@@ -97,7 +97,7 @@ crates/
   now-playing/     Pausing what's playing while dictating, on a Mac from inside perl
   fetching/        Downloading files over HTTP
   update-feed/     What a release adds to the update feed
-  windows-icon/    An icon as the resource a Windows program carries, for the desktop app's build
+  windows-resources/  The name and icon each Windows program carries, for their build scripts
   video/           Decoding the WebM videos agents make, with libvpx
   libvpx-build/    What video's build script compiles of libvpx, for a target
   waiting/         How tests wait
