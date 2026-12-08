@@ -6,9 +6,12 @@ use std::sync::Arc;
 use protocol::attachment::MediaType;
 use protocol::capability::settings::Settings;
 use protocol::client::ErrorCode;
-use protocol::model::{AgentKind, HubSettingsChange, Session, SessionId, Workspace, WorkspaceId};
+use protocol::model::{AgentKind, AskKey, HubSettingsChange, Session, SessionId, Workspace, WorkspaceId};
 use protocol::prompt::Prompt;
-use protocol::worker::{AskReply, BrowserAnswer, BrowserTabId, BrowserTool, UseBrowser, WorkerAsk};
+use protocol::worker::{
+    AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, ScrollDirection, UseBrowser,
+    WorkerAsk,
+};
 use serde_json::Value;
 
 use super::super::Hub;
@@ -17,6 +20,8 @@ use crate::hub::stand_in_workers::{a_chat, a_turn, hub_with_stand_in_workers};
 use crate::worker_link::WorkerLink;
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+/// An address the stand-in for Chrome shows `file:///etc/hosts` for, as a tab that went back to it would.
+const GOES_TO_A_FILE: &str = "https://goes-to-a-file.invalid/";
 
 async fn turn_browser(hub: &Hub, on: bool) {
     hub.hub_configure(HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }).await.unwrap();
@@ -24,7 +29,17 @@ async fn turn_browser(hub: &Hub, on: bool) {
 
 /// What the tool said, as the worker of `workspace` would hear it for `chat`.
 async fn call(hub: &Arc<Hub>, workspace: &WorkspaceId, chat: &SessionId, tool: BrowserTool) -> BrowserAnswer {
-    let ask = WorkerAsk::Browser(UseBrowser { tool });
+    keyed_call(hub, workspace, chat, tool, None).await
+}
+
+async fn keyed_call(
+    hub: &Arc<Hub>,
+    workspace: &WorkspaceId,
+    chat: &SessionId,
+    tool: BrowserTool,
+    key: Option<AskKey>,
+) -> BrowserAnswer {
+    let ask = WorkerAsk::Browser(UseBrowser { tool, key });
     let reply = hub.answer_ask(workspace, &WorkerLink::unconnected(), chat.clone(), ask).await.unwrap();
     let AskReply::Browser(answer) = reply else { panic!("not the browser's answer: {reply:?}") };
     answer
@@ -64,7 +79,7 @@ async fn an_agent_sees_its_own_chats_tab_and_lists_only_its_own_workspaces_tabs(
     let shot = call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await;
     call(&hub, &v.id, &elsewhere.id, BrowserTool::TakeScreenshot).await;
     let listed = call(&hub, &w.id, &b.id, BrowserTool::Tabs { switch: None }).await;
-    let ask = WorkerAsk::Browser(UseBrowser { tool: BrowserTool::TakeScreenshot });
+    let ask = WorkerAsk::Browser(UseBrowser { tool: BrowserTool::TakeScreenshot, key: None });
     let refused = hub.answer_ask(&v.id, &WorkerLink::unconnected(), a.id.clone(), ask).await.unwrap_err();
     let (tabs, others) = (hub.browser.tabs(&w.id), hub.browser.tabs(&v.id));
     stop(&hub, &record).await;
@@ -155,10 +170,162 @@ async fn a_tool_of_a_newer_workers_is_refused_as_unsupported() {
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let (w, a) = a_chat(&hub).await;
 
-    let ask = WorkerAsk::Browser(UseBrowser { tool: BrowserTool::Unknown });
+    let ask = WorkerAsk::Browser(UseBrowser { tool: BrowserTool::Unknown, key: None });
     let refused = hub.answer_ask(&w.id, &WorkerLink::unconnected(), a.id, ask).await.unwrap_err();
 
     assert_eq!(refused.code, ErrorCode::Unsupported, "{refused:?}");
+}
+
+/// Chrome opens a file of the hub's machine, or its own pages, if it's asked to, so the hub never asks it to, and doesn't
+/// so much as start it for such a call.
+#[tokio::test]
+async fn a_navigation_to_an_address_that_isnt_http_or_https_is_refused_with_nothing_sent_to_chrome() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub_with_stand_in_workers(dir.path());
+    let record = with_a_stand_in(dir.path());
+    turn_browser(&hub, true).await;
+    let (w, a) = a_chat(&hub).await;
+
+    let mut refused = Vec::new();
+    for url in ["file:///etc/hosts", "chrome://version", "about:blank", "example.com"] {
+        refused.push(call(&hub, &w.id, &a.id, BrowserTool::Navigate { url: url.to_string() }).await);
+    }
+    hub.browser.stop().await;
+
+    assert!(refused.iter().all(|answer| answer.failed), "{refused:?}");
+    assert_eq!(
+        refused[0].text,
+        "Didn't open \"file:///etc/hosts\", which is a `file:` address: the browser opens only `http` and `https` \
+         addresses."
+    );
+    assert!(refused[1].text.contains("is a `chrome:` address"), "{}", refused[1].text);
+    assert!(refused[3].text.contains("isn't an address"), "{}", refused[3].text);
+    assert_eq!(record.browsers(), Vec::<u32>::new(), "Chrome started");
+}
+
+/// A key that isn't one is refused as an address that isn't `http` or `https` is, before Chrome is so much as started.
+#[tokio::test]
+async fn a_key_that_isnt_ones_name_is_refused_with_nothing_sent_to_chrome() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub_with_stand_in_workers(dir.path());
+    let record = with_a_stand_in(dir.path());
+    turn_browser(&hub, true).await;
+    let (w, a) = a_chat(&hub).await;
+
+    let refused = call(&hub, &w.id, &a.id, BrowserTool::PressKey { key: "Hyper+q".to_string() }).await;
+    hub.browser.stop().await;
+
+    assert!(refused.failed);
+    assert!(refused.text.starts_with("\"Hyper+q\" isn't a key's name."), "{}", refused.text);
+    assert_eq!(record.browsers(), Vec::<u32>::new(), "Chrome started");
+}
+
+#[tokio::test]
+async fn answering_a_dialog_when_none_is_open_says_so_with_nothing_sent_to_chrome() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub_with_stand_in_workers(dir.path());
+    let record = with_a_stand_in(dir.path());
+    turn_browser(&hub, true).await;
+    let (w, a) = a_chat(&hub).await;
+
+    call(&hub, &w.id, &a.id, BrowserTool::Navigate { url: "https://example.com/".to_string() }).await;
+    let sent_before = record.lines().len();
+    let answered = call(&hub, &w.id, &a.id, BrowserTool::HandleDialog { accept: true, prompt_text: None }).await;
+    let sent = record.lines().split_off(sent_before);
+    stop(&hub, &record).await;
+
+    assert_eq!(
+        (answered.failed, answered.text.as_str()),
+        (true, "The page has no dialog open, so there's nothing to answer.")
+    );
+    let methods: Vec<&str> = sent.iter().filter_map(|line| line["method"].as_str()).collect();
+    assert!(methods.iter().all(|method| *method == "Target.getTargetInfo"), "sent to Chrome: {methods:?}");
+}
+
+/// A tab can come to show a file of the hub's machine only by going back to one, which a stand-in's tab given
+/// [`GOES_TO_A_FILE`] does at once. No tool says anything of it, sends Chrome anything that reads it, or acts on it, but
+/// `navigate`, which leaves it.
+#[tokio::test]
+async fn no_tool_reads_or_acts_on_a_tab_at_an_address_the_browser_doesnt_open_but_navigate_which_leaves_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub_with_stand_in_workers(dir.path());
+    let record = with_a_stand_in(dir.path());
+    turn_browser(&hub, true).await;
+    let (w, a) = a_chat(&hub).await;
+    let navigate = |url: &str| BrowserTool::Navigate { url: url.to_string() };
+    let first = BrowserElement::new(1);
+    let typing = BrowserTool::Type { element: first, text: "usb c cable".to_string(), submit: true };
+    let filling = FormField { element: first, value: "true".to_string() };
+
+    let went = call(&hub, &w.id, &a.id, navigate(GOES_TO_A_FILE)).await;
+    let sent_before = record.lines().len();
+    let refused = [
+        call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await,
+        call(&hub, &w.id, &a.id, BrowserTool::Snapshot { find: None }).await,
+        call(&hub, &w.id, &a.id, BrowserTool::Evaluate { function: "() => document.body.innerText".to_string() }).await,
+        call(&hub, &w.id, &a.id, BrowserTool::Click { element: first }).await,
+        call(&hub, &w.id, &a.id, typing).await,
+        call(&hub, &w.id, &a.id, BrowserTool::FillForm { fields: vec![filling] }).await,
+        call(&hub, &w.id, &a.id, BrowserTool::PressKey { key: "Enter".to_string() }).await,
+        call(&hub, &w.id, &a.id, BrowserTool::Scroll { direction: ScrollDirection::Down }).await,
+        call(&hub, &w.id, &a.id, BrowserTool::HandleDialog { accept: true, prompt_text: None }).await,
+    ];
+    let listed = call(&hub, &w.id, &a.id, BrowserTool::Tabs { switch: None }).await;
+    let sent = record.lines().split_off(sent_before);
+    let left = call(&hub, &w.id, &a.id, navigate("https://example.com/")).await;
+    let shot = call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await;
+    let back = call(&hub, &w.id, &a.id, BrowserTool::NavigateBack).await;
+    stop(&hub, &record).await;
+
+    let not_shown = "The tab shows an address the browser doesn't open, which only `http` and `https` addresses are, so \
+                     nothing of it is returned or done. `navigate` to an `http` or `https` address leaves it.";
+    for answer in [&went, &back].into_iter().chain(&refused) {
+        assert_eq!((answer.failed, answer.text.as_str(), &answer.image), (true, not_shown, &None));
+    }
+    let methods: Vec<&str> = sent.iter().filter_map(|line| line["method"].as_str()).collect();
+    assert!(methods.iter().all(|method| *method == "Target.getTargetInfo"), "sent to Chrome: {methods:?}");
+    assert!(listed.text.contains(": an address the browser doesn't open"), "{}", listed.text);
+    assert!(!listed.text.contains("file:"), "{}", listed.text);
+    assert!(left.text.starts_with("Loaded \"https://example.com/\" at https://example.com/."), "{}", left.text);
+    assert!(shot.image.is_some(), "{}", shot.text);
+    let went_back = record.lines().into_iter().filter(|line| line["method"] == "Page.navigateToHistoryEntry").count();
+    assert_eq!(went_back, 0, "went back to the file");
+}
+
+/// A worker asks again with the same key when its connection to the hub dropped before the answer came, so a script
+/// that changes the page, or a key pressed, isn't done twice.
+#[tokio::test]
+async fn a_call_asked_again_with_its_key_is_sent_to_chrome_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub_with_stand_in_workers(dir.path());
+    let record = with_a_stand_in(dir.path());
+    turn_browser(&hub, true).await;
+    let (w, a) = a_chat(&hub).await;
+    let evaluate = || BrowserTool::Evaluate { function: "() => document.title".to_string() };
+    let press = || BrowserTool::PressKey { key: "Enter".to_string() };
+    let key = |id: &str| Some(AskKey::from(id));
+
+    let (first, again) = tokio::join!(
+        keyed_call(&hub, &w.id, &a.id, evaluate(), key("toolu_1")),
+        keyed_call(&hub, &w.id, &a.id, evaluate(), key("toolu_1"))
+    );
+    let after = keyed_call(&hub, &w.id, &a.id, evaluate(), key("toolu_1")).await;
+    let unkeyed = call(&hub, &w.id, &a.id, evaluate()).await;
+    let evaluated = record.lines().into_iter().filter(|line| line["method"] == "Runtime.evaluate").count();
+    let (pressed, pressed_again) = tokio::join!(
+        keyed_call(&hub, &w.id, &a.id, press(), key("toolu_2")),
+        keyed_call(&hub, &w.id, &a.id, press(), key("toolu_2"))
+    );
+    let pressed_after = keyed_call(&hub, &w.id, &a.id, press(), key("toolu_2")).await;
+    stop(&hub, &record).await;
+
+    assert_eq!(evaluated, 2, "once for the key, and once unkeyed");
+    assert!(first.text.starts_with("The function returned:\n\n{"), "{}", first.text);
+    assert_eq!([again.text, after.text, unkeyed.text], [(); 3].map(|()| first.text.clone()));
+    let keys = record.lines().into_iter().filter(|line| line["method"] == "Input.dispatchKeyEvent").count();
+    assert_eq!(keys, 2, "the key pressed once, down and up");
+    assert!(pressed.text.starts_with("The tab still shows"), "{}", pressed.text);
+    assert_eq!([pressed_again.text, pressed_after.text], [(); 2].map(|()| pressed.text.clone()));
 }
 
 /// A running agent keeps the tools it was launched with, so only one launched after the setting changed has them or

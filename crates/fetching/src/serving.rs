@@ -36,6 +36,11 @@ impl Reply {
         Self::new("302 Found", vec![format!("Location: {to}")], Vec::new())
     }
 
+    /// A web page answered with `status`, such as `403 Forbidden`.
+    pub fn page_with(status: &'static str, body: impl Into<Vec<u8>>) -> Self {
+        Self { status, ..Self::page(body) }
+    }
+
     pub fn partial(body: impl Into<Vec<u8>>) -> Self {
         Self::new("206 Partial Content", Vec::new(), body.into())
     }
@@ -105,33 +110,37 @@ impl Server {
     }
 }
 
-/// Serves each path's replies in turn, then its last one from then on, and a 404 for any other path.
+/// Serves each path's replies in turn, then its last one from then on, and a 404 for any other path. Each connection is
+/// read on a separate thread, since a browser opens connections ahead of what it asks, and sends nothing on some.
 pub fn serve(paths: Vec<(String, Vec<Reply>)>) -> io::Result<Server> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let base = format!("http://{}", listener.local_addr()?);
     let (events, requests) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
     let (log, whole) = (Arc::clone(&events), Arc::clone(&requests));
+    let answered = Arc::new(Mutex::new(vec![0; paths.len()]));
+    let paths = Arc::new(paths);
     std::thread::spawn(move || {
-        let answered = Mutex::new(vec![0; paths.len()]);
-        let next = |path: &str| match paths.iter().position(|(served, _)| served == path) {
-            Some(at) => {
-                let replies = &paths[at].1;
-                let mut answered = answered.lock();
-                answered[at] += 1;
-                replies[(answered[at] - 1).min(replies.len() - 1)].clone()
-            }
-            None => Reply::new("404 Not Found", Vec::new(), Vec::new()),
-        };
         for mut stream in listener.incoming().flatten() {
-            let Ok(request) = read_request(&mut stream) else { continue };
-            let target = request.split_whitespace().nth(1).unwrap_or_default();
-            let path = target.trim_start_matches('/').split('?').next().unwrap_or_default().to_string();
-            let reply = next(&path);
-            log.lock().push(Event::Asked(path.clone()));
-            whole.lock().push(request);
-            let log = Arc::clone(&log);
+            let (paths, answered, log, whole) =
+                (Arc::clone(&paths), Arc::clone(&answered), Arc::clone(&log), Arc::clone(&whole));
             // The client may hang up as soon as it has read enough.
-            std::thread::spawn(move || answer(&mut stream, &reply, || log.lock().push(Event::Released(path))));
+            std::thread::spawn(move || {
+                let Ok(request) = read_request(&mut stream) else { return };
+                let target = request.split_whitespace().nth(1).unwrap_or_default();
+                let path = target.trim_start_matches('/').split('?').next().unwrap_or_default().to_string();
+                let reply = match paths.iter().position(|(served, _)| *served == path) {
+                    Some(at) => {
+                        let replies = &paths[at].1;
+                        let mut answered = answered.lock();
+                        answered[at] += 1;
+                        replies[(answered[at] - 1).min(replies.len() - 1)].clone()
+                    }
+                    None => Reply::new("404 Not Found", Vec::new(), Vec::new()),
+                };
+                log.lock().push(Event::Asked(path.clone()));
+                whole.lock().push(request);
+                let _ = answer(&mut stream, &reply, || log.lock().push(Event::Released(path)));
+            });
         }
     });
     Ok(Server { base, events, requests })

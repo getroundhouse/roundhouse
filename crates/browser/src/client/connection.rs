@@ -12,9 +12,26 @@ use tracing::{debug, warn};
 
 use super::messages::{Event, Incoming, Refusal, SessionId};
 
-/// Commands a page can tell were sent, so none is. `Runtime.enable` makes the browser report every context a page's
-/// scripts run in, which bot checks look for, and `Runtime.evaluate` works without it.
-const NEVER_SENT: [&str; 1] = ["Runtime.enable"];
+/// Why a command is never sent, if it's one that isn't.
+fn never_sent(method: &str, params: &Value) -> Option<&'static str> {
+    match method {
+        // It makes the browser report every context a page's scripts run in, which bot checks look for, and
+        // `Runtime.evaluate` works without it.
+        "Runtime.enable" => Some("a page can tell it was"),
+        // Each reads a file of the hub's machine for a page, or loads one by its address.
+        "DOM.setFileInputFiles" | "Page.setInterceptFileChooserDialog" | "Network.loadNetworkResource" | "IO.read" => {
+            Some("it reads files of the hub's machine")
+        }
+        "Input.dispatchDragEvent" if !params["data"]["files"].as_array().is_none_or(Vec::is_empty) => {
+            Some("it reads files of the hub's machine")
+        }
+        // A context's downloads are refused, so a page can't write to the hub's disk.
+        "Browser.setDownloadBehavior" | "Page.setDownloadBehavior" if params["behavior"] != "deny" => {
+            Some("it lets a page write to the hub's disk")
+        }
+        _ => None,
+    }
+}
 
 /// Far more than any message, such as a screenshot of a whole page, so a browser gone wrong can't fill memory. Chrome
 /// takes up to 100 MB the other way.
@@ -34,8 +51,8 @@ pub enum CommandError {
     /// The browser has gone, or its pipe has.
     #[error("the browser's pipe is closed")]
     Closed,
-    #[error("{method} is never sent, since a page can tell it was")]
-    NeverSent { method: &'static str },
+    #[error("{method} is never sent, since {why}")]
+    NeverSent { method: String, why: &'static str },
     #[error("the browser answered {method} without what it answers with")]
     Unexpected { method: String },
 }
@@ -80,9 +97,31 @@ impl Client {
         session: Option<&SessionId>,
         limit: Duration,
     ) -> Result<Value, CommandError> {
-        if let Some(never) = NEVER_SENT.into_iter().find(|never| *never == method) {
-            return Err(CommandError::NeverSent { method: never });
+        if let Some(why) = never_sent(method, &params) {
+            return Err(CommandError::NeverSent { method: method.to_string(), why });
         }
+        self.send_even_if_never_sent(method, params, session, limit).await
+    }
+
+    /// For a test that shows what a command [`Client::send`] never sends would do, as a download into a folder does.
+    #[cfg(any(test, feature = "testing"))]
+    pub async fn send_for_a_test(
+        &self,
+        method: &str,
+        params: Value,
+        session: Option<&SessionId>,
+        limit: Duration,
+    ) -> Result<Value, CommandError> {
+        self.send_even_if_never_sent(method, params, session, limit).await
+    }
+
+    async fn send_even_if_never_sent(
+        &self,
+        method: &str,
+        params: Value,
+        session: Option<&SessionId>,
+        limit: Duration,
+    ) -> Result<Value, CommandError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (answered, answer) = oneshot::channel();
         {

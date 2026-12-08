@@ -12,6 +12,7 @@ use std::time::Duration;
 use tokio::net::TcpSocket;
 
 mod browser;
+mod calls;
 mod diff_comments;
 mod http;
 mod mcp;
@@ -24,6 +25,7 @@ mod tests;
 mod wait;
 
 mod server;
+use calls::{call_of, key_of};
 pub(crate) use server::{Addresses, Caller, Tools};
 use server::{BROWSER_PATH, PATH};
 #[cfg(test)]

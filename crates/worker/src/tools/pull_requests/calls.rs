@@ -116,9 +116,7 @@ pub(super) fn arguments(params: &Map<String, Value>) -> Result<StartPullRequestW
                 .ok_or_else(|| "timeout_seconds must be a positive integer".to_owned())
         })
         .transpose()?;
-    let call =
-        params.get("_meta").and_then(|meta| meta.get("claudecode/toolUseId")).and_then(Value::as_str).map(Into::into);
-    Ok(StartPullRequestWait { pull_requests, until, timeout_seconds, call })
+    Ok(StartPullRequestWait { pull_requests, until, timeout_seconds, call: crate::tools::call_of(params) })
 }
 
 pub(in crate::tools) fn progress(watch: &PullRequestWatch) -> String {

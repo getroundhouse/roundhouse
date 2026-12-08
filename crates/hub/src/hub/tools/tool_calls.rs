@@ -1,11 +1,11 @@
 use super::super::{Hub, new_id};
-use crate::browser_sessions::BrowserCall;
+use crate::browser_sessions::{BrowserCall, NotACall};
 use crate::worker_link::WorkerLink;
 use protocol::client::{ApiError, ErrorCode, error_chain};
 use protocol::model::{SessionId, WorkspaceId};
 use protocol::worker::{
-    AskReply, BrowserTool, CancelWait, CreateWorktree, DiffComments, PullRequestAnswer, ReadWait, RemoveWorktree,
-    ServeTools, ToolsServing, ToolsToken, UseBrowser, WorkerAsk,
+    AskReply, CancelWait, CreateWorktree, DiffComments, PullRequestAnswer, ReadWait, RemoveWorktree, ServeTools,
+    ToolsServing, ToolsToken, UseBrowser, WorkerAsk,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -82,14 +82,11 @@ impl Hub {
             }
             WorkerAsk::RenewToolServer(asked) => self.tool_server_refused(asked).await.map(AskReply::ToolServer),
             WorkerAsk::AskForToolAccess(asked) => self.tool_server_wants_access(asked).await.map(AskReply::ToolAccess),
-            WorkerAsk::Browser(UseBrowser { tool }) => {
-                let call = match tool {
-                    BrowserTool::TakeScreenshot => BrowserCall::TakeScreenshot,
-                    BrowserTool::Tabs { switch } => BrowserCall::Tabs { switch },
-                    BrowserTool::Unknown => return Err(self.unsupported(None)),
-                };
-                Ok(AskReply::Browser(self.browser.use_tool(workspace_id, &session_id, call).await))
-            }
+            WorkerAsk::Browser(UseBrowser { tool, key }) => match BrowserCall::of(tool) {
+                Ok(call) => Ok(AskReply::Browser(self.browser.use_tool(workspace_id, &session_id, call, key).await)),
+                Err(NotACall::Answered(answer)) => Ok(AskReply::Browser(answer)),
+                Err(NotACall::Unknown) => Err(self.unsupported(None)),
+            },
             WorkerAsk::Unknown => Err(self.unsupported(None)),
         }
     }

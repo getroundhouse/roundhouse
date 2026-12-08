@@ -10,7 +10,8 @@ use base64::engine::general_purpose::STANDARD;
 use protocol::attachment::MediaType;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::{
-    AskReply, BrowserAnswer, BrowserTabId, BrowserTool, PageImage, PageImageBytes, UseBrowser, WorkerAsk,
+    AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, PageImage, PageImageBytes,
+    ScrollDirection, UseBrowser, WorkerAsk,
 };
 use serde_json::{Value, json};
 
@@ -47,7 +48,23 @@ async fn the_browser_is_a_separate_server_in_both_versions_with_only_the_browser
     assert_eq!(initialized["serverInfo"]["name"], "browser");
     assert_eq!(initialized["instructions"], browser::INSTRUCTIONS);
     for listed in [&listed.to_json()["result"], &listed_before.to_json()["result"]] {
-        assert_eq!(names(listed), [browser::TAKE_SCREENSHOT, browser::TABS]);
+        assert_eq!(
+            names(listed),
+            [
+                browser::NAVIGATE,
+                browser::NAVIGATE_BACK,
+                browser::SNAPSHOT,
+                browser::EVALUATE,
+                browser::TAKE_SCREENSHOT,
+                browser::TABS,
+                browser::CLICK,
+                browser::TYPE,
+                browser::FILL_FORM,
+                browser::PRESS_KEY,
+                browser::SCROLL,
+                browser::HANDLE_DIALOG,
+            ]
+        );
         assert_eq!(listed["tools"], json!(browser::definitions()));
     }
 }
@@ -74,7 +91,7 @@ async fn a_screenshot_is_asked_of_the_hub_and_its_answer_is_the_result_with_the_
     let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(shown)));
     let (answer_before, asked_before) = tokio::join!(calling_before, hub);
 
-    let screenshot = WorkerAsk::Browser(UseBrowser { tool: BrowserTool::TakeScreenshot });
+    let screenshot = WorkerAsk::Browser(UseBrowser { tool: BrowserTool::TakeScreenshot, key: None });
     assert_eq!((asked, asked_before), (screenshot.clone(), screenshot));
     assert_eq!(answer.to_json()["result"], json!({ "resultType": "complete", "content": content, "isError": false }));
     assert_eq!(answer_before.to_json()["result"], json!({ "content": content, "isError": false }));
@@ -98,8 +115,9 @@ async fn what_the_hub_couldnt_do_and_a_hub_that_couldnt_answer_are_results_sayin
     let hub = hub_answers(&asks, &mut sent, Err(unavailable));
     let (unanswered, _) = tokio::join!(calling, hub);
 
-    let to = Some(BrowserTabId::new("T-2"));
-    assert_eq!(asked, WorkerAsk::Browser(UseBrowser { tool: BrowserTool::Tabs { switch: to } }));
+    let WorkerAsk::Browser(UseBrowser { tool, key }) = asked else { panic!("{asked:?}") };
+    assert_eq!(tool, BrowserTool::Tabs { switch: Some(BrowserTabId::new("T-2")) });
+    assert!(key.is_some(), "a switch changes which tab the chat acts on, so it's keyed");
     let content = |text: &str| json!([{ "type": "text", "text": text }]);
     let failed = &failed.to_json()["result"];
     assert_eq!(
@@ -144,4 +162,172 @@ async fn each_server_refuses_the_others_tools_and_the_browser_any_task_or_a_tab_
     assert_eq!(code(&tasks), Code::MethodNotFound);
     assert_eq!(code(&at_roundhouse), Code::InvalidParams);
     assert!(sent.try_recv().is_err(), "refused before the hub is asked");
+}
+
+/// What the hub was asked for each call, as the worker heard it, with the CLI naming the call.
+async fn asked_of_the_hub(calls: Vec<(&str, Value)>) -> Vec<WorkerAsk> {
+    let (asks, mut sent) = asks();
+    let mut asked = Vec::new();
+    for (name, arguments) in calls {
+        let (said, body) = (
+            headers("tools/call", Some(name)),
+            offering_tasks("tools/call", &json!({ "name": name, "arguments": arguments })),
+        );
+        let calling = at_browser(&asks, &said, &body);
+        let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(BrowserAnswer::said("done"))));
+        asked.push(tokio::join!(calling, hub).1);
+    }
+    asked
+}
+
+fn keyed(tool: BrowserTool) -> WorkerAsk {
+    WorkerAsk::Browser(UseBrowser { tool, key: Some("toolu_1".into()) })
+}
+
+/// Each tool's input is read into the ask, and a call that changes something is keyed by the agent's call where its
+/// CLI names it, or else by a new one the worker makes, so the hub does it once. One that only reads isn't.
+#[tokio::test]
+async fn each_tools_input_is_asked_of_the_hub_and_a_call_that_changes_something_is_keyed() {
+    let (asks, mut sent) = asks();
+    let asked = asked_of_the_hub(vec![
+        (browser::NAVIGATE, json!({ "url": "https://example.com/" })),
+        (browser::NAVIGATE_BACK, json!({})),
+        (browser::SNAPSHOT, json!({ "find": "add to cart" })),
+        (browser::SNAPSHOT, json!({})),
+        (browser::EVALUATE, json!({ "function": "() => document.title" })),
+        (browser::TAKE_SCREENSHOT, json!({})),
+    ])
+    .await;
+    let unnamed = request("tools/call", &json!({ "name": browser::NAVIGATE_BACK, "arguments": {} }));
+    let said = headers("tools/call", Some(browser::NAVIGATE_BACK));
+    let calling = at_browser(&asks, &said, &unnamed);
+    let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(BrowserAnswer::said("done"))));
+    let (_, unnamed) = tokio::join!(calling, hub);
+
+    let unkeyed = |tool| WorkerAsk::Browser(UseBrowser { tool, key: None });
+    assert_eq!(
+        asked,
+        [
+            keyed(BrowserTool::Navigate { url: "https://example.com/".to_string() }),
+            keyed(BrowserTool::NavigateBack),
+            unkeyed(BrowserTool::Snapshot { find: Some("add to cart".to_string()) }),
+            unkeyed(BrowserTool::Snapshot { find: None }),
+            keyed(BrowserTool::Evaluate { function: "() => document.title".to_string() }),
+            unkeyed(BrowserTool::TakeScreenshot),
+        ]
+    );
+    let WorkerAsk::Browser(UseBrowser { key: Some(key), .. }) = unnamed else { panic!("{unnamed:?}") };
+    assert_ne!(key.as_str(), "toolu_1", "a new key the worker made where the CLI doesn't name the call");
+}
+
+/// Every tool that acts is keyed, so a click or a key asked again isn't done twice. An element's number given as text,
+/// as a model sometimes gives it, and a box's value given as `true`, are read as meant.
+#[tokio::test]
+async fn each_acting_tools_input_is_asked_of_the_hub_keyed() {
+    let asked = asked_of_the_hub(vec![
+        (browser::CLICK, json!({ "element": 12 })),
+        (browser::CLICK, json!({ "element": "12" })),
+        (browser::TYPE, json!({ "element": 3, "text": "usb c cable", "submit": true })),
+        (browser::TYPE, json!({ "element": 3, "text": "" })),
+        (browser::FILL_FORM, json!({ "fields": [{ "element": 4, "value": "Ada" }, { "element": 5, "value": true }] })),
+        (browser::PRESS_KEY, json!({ "key": "Control+a" })),
+        (browser::SCROLL, json!({ "direction": "down" })),
+        (browser::HANDLE_DIALOG, json!({ "accept": true, "promptText": "Ada" })),
+        (browser::HANDLE_DIALOG, json!({ "accept": false })),
+    ])
+    .await;
+
+    let field = |element, value: &str| FormField { element: BrowserElement::new(element), value: value.to_string() };
+    assert_eq!(
+        asked,
+        [
+            keyed(BrowserTool::Click { element: BrowserElement::new(12) }),
+            keyed(BrowserTool::Click { element: BrowserElement::new(12) }),
+            keyed(BrowserTool::Type { element: BrowserElement::new(3), text: "usb c cable".to_string(), submit: true }),
+            keyed(BrowserTool::Type { element: BrowserElement::new(3), text: String::new(), submit: false }),
+            keyed(BrowserTool::FillForm { fields: vec![field(4, "Ada"), field(5, "true")] }),
+            keyed(BrowserTool::PressKey { key: "Control+a".to_string() }),
+            keyed(BrowserTool::Scroll { direction: ScrollDirection::Down }),
+            keyed(BrowserTool::HandleDialog { accept: true, prompt_text: Some("Ada".to_string()) }),
+            keyed(BrowserTool::HandleDialog { accept: false, prompt_text: None }),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_call_missing_what_it_needs_says_so_without_asking_the_hub() {
+    let (asks, mut sent) = asks();
+    let call = |name: &str, arguments: Value| request("tools/call", &json!({ "name": name, "arguments": arguments }));
+
+    let mut said = Vec::new();
+    for (name, arguments) in [
+        (browser::NAVIGATE, json!({})),
+        (browser::NAVIGATE, json!({ "url": 7 })),
+        (browser::EVALUATE, json!({})),
+        (browser::SNAPSHOT, json!({ "find": ["cart"] })),
+        (browser::CLICK, json!({})),
+        (browser::CLICK, json!({ "element": "the button" })),
+        (browser::CLICK, json!({ "element": 0 })),
+        (browser::TYPE, json!({ "element": 3 })),
+        (browser::FILL_FORM, json!({ "fields": [] })),
+        (browser::FILL_FORM, json!({ "fields": [{ "element": 4 }] })),
+        (browser::PRESS_KEY, json!({})),
+        (browser::SCROLL, json!({ "direction": "sideways" })),
+        (browser::HANDLE_DIALOG, json!({ "accept": "yes" })),
+    ] {
+        let result = at_browser(&asks, &headers("tools/call", Some(name)), &call(name, arguments)).await.to_json();
+        assert_eq!(result["result"]["isError"], true, "{result}");
+        said.push(result["result"]["content"][0]["text"].as_str().unwrap_or_default().to_string());
+    }
+
+    assert_eq!(
+        said,
+        [
+            "Give `url`, the `http` or `https` address to open.",
+            "`url` is the address to open, as text.",
+            "Give `function`, the source to run.",
+            "`find` is words, as text.",
+            "Give `element`, a number `snapshot` gave.",
+            "`element` is a number `snapshot` gave.",
+            "`element` is a number `snapshot` gave.",
+            "Give `text`, what to type.",
+            "Give `fields`, a list of each field's `element` and `value`.",
+            "Each field's `value` is text, or `true` or `false`.",
+            "Give `key`, the key to press.",
+            "Give `direction`: `up`, `down`, `left` or `right`.",
+            "Give `accept`, `true` for OK or `false` for Cancel.",
+        ]
+    );
+    assert!(sent.try_recv().is_err(), "refused before the hub is asked");
+}
+
+/// By the rule in `crates/worker/src/tools/browser/definition.rs`: read-only for a tool that changes nothing a page, a site or
+/// another chat sees, destructive for one a site may act on, idempotent for one that does nothing more asked again, and
+/// open-world for every tool, since each reads or acts on pages of the web.
+#[test]
+fn each_tools_hints_follow_from_what_it_does() {
+    let hints: Vec<(String, Value)> = browser::definitions()
+        .into_iter()
+        .map(|tool| (tool["name"].as_str().unwrap_or_default().to_string(), tool["annotations"].clone()))
+        .collect();
+    let read_only = json!({ "readOnlyHint": true, "openWorldHint": true });
+    let changing = |destructive: bool, idempotent: bool| json!({ "readOnlyHint": false, "destructiveHint": destructive, "idempotentHint": idempotent, "openWorldHint": true });
+
+    assert_eq!(
+        hints,
+        [
+            (browser::NAVIGATE.to_string(), changing(false, true)),
+            (browser::NAVIGATE_BACK.to_string(), changing(false, false)),
+            (browser::SNAPSHOT.to_string(), read_only.clone()),
+            (browser::EVALUATE.to_string(), changing(true, false)),
+            (browser::TAKE_SCREENSHOT.to_string(), read_only),
+            (browser::TABS.to_string(), changing(false, true)),
+            (browser::CLICK.to_string(), changing(true, false)),
+            (browser::TYPE.to_string(), changing(true, false)),
+            (browser::FILL_FORM.to_string(), changing(true, false)),
+            (browser::PRESS_KEY.to_string(), changing(true, false)),
+            (browser::SCROLL.to_string(), changing(false, false)),
+            (browser::HANDLE_DIALOG.to_string(), changing(true, false)),
+        ]
+    );
 }

@@ -1,0 +1,73 @@
+//! The tools that act on a page, each answered by what the action did, by the one rule [`words::acted`] has.
+
+use std::time::Duration;
+
+use browser::{ActError, Acted, AfterAction, Direction, ElementNumber, Key, Tab};
+use protocol::worker::BrowserAnswer;
+use tokio::time::Instant;
+
+use super::BrowserError;
+use super::tools::dialog_held;
+use super::words;
+
+/// How long an action waits for a page to begin loading before it says none did, which each action that loads nothing
+/// waits all of. In `crates/browser`'s tests, a link, a form and a script that sets `location` began loading within
+/// 15 ms of the click, and a script that waits or fetches first begins once that's done. A second covers a fetch a
+/// site answers within it. *Unconfirmed.*
+const LOAD_BEGINS: Duration = Duration::from_secs(1);
+
+const AFTER: AfterAction = AfterAction { load_begins: LOAD_BEGINS, reading: words::READING };
+
+pub(super) async fn click(tab: &Tab, element: ElementNumber, until: Instant) -> Result<BrowserAnswer, BrowserError> {
+    acted_on(element, tab.click(element, AFTER, until).await)
+}
+
+pub(super) async fn type_text(
+    tab: &Tab,
+    element: ElementNumber,
+    text: &str,
+    submit: bool,
+    until: Instant,
+) -> Result<BrowserAnswer, BrowserError> {
+    acted_on(element, tab.type_text(element, text, submit, AFTER, until).await)
+}
+
+pub(super) async fn fill(
+    tab: &Tab,
+    fields: &[(ElementNumber, String)],
+    until: Instant,
+) -> Result<BrowserAnswer, BrowserError> {
+    Ok(words::filled(fields.len(), &tab.fill(fields, AFTER, until).await?))
+}
+
+pub(super) async fn press(tab: &Tab, key: &Key, until: Instant) -> Result<BrowserAnswer, BrowserError> {
+    Ok(words::acted(&tab.press(key, AFTER, until).await?))
+}
+
+pub(super) async fn scroll(tab: &Tab, direction: Direction, until: Instant) -> Result<BrowserAnswer, BrowserError> {
+    Ok(match tab.scroll(direction, AFTER, until).await? {
+        Some((scrolled, acted)) => words::scrolled(direction, &scrolled, &acted),
+        None => dialog_held(tab),
+    })
+}
+
+pub(super) async fn answer_dialog(
+    tab: &Tab,
+    accept: bool,
+    prompt_text: Option<&str>,
+    until: Instant,
+) -> Result<BrowserAnswer, BrowserError> {
+    Ok(match tab.answer_dialog(accept, prompt_text, AFTER, until).await? {
+        Some(acted) => words::answered(accept, &acted),
+        None => BrowserAnswer::failed(words::NO_DIALOG),
+    })
+}
+
+/// What the action did, or why it wasn't done to the element.
+fn acted_on(element: ElementNumber, done: Result<Acted, ActError>) -> Result<BrowserAnswer, BrowserError> {
+    match done {
+        Ok(acted) => Ok(words::acted(&acted)),
+        Err(ActError::Not(not)) => Ok(BrowserAnswer::failed(words::not_acted(element, &not))),
+        Err(ActError::Command(e)) => Err(e.into()),
+    }
+}

@@ -1,3 +1,6 @@
+[test-groups]
+real-chrome = { max-threads = 4 }
+
 [profile.ci]
 fail-fast = false
 # A test that passes on a second try is flaky, and gets fixed rather than hidden.
@@ -13,6 +16,12 @@ final-status-level = "slow"
 # Which .github/tests-over-limit.py reads.
 [profile.ci.junit]
 path = "junit.xml"
+
+# Each of these starts a Chrome, which is several processes. With one for every thread, a test that takes 4 s alone took
+# 12 s on the Mac's VMs, over the limit, and with 4 at once each took what it takes alone. `mac` inherits this.
+[[profile.ci.overrides]]
+filter = "package(browser) & binary(browser) & test(/^real_chrome::/)"
+test-group = "real-chrome"
 
 [profile.mac]
 inherits = "ci"

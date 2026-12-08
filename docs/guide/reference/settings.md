@@ -26,11 +26,14 @@ Work is a turn, something an agent left running in the background, or a workspac
 **Let agents use a browser** gives the agents of every workspace on the hub a Chrome that runs on the hub's computer. Turn it on only if that's what you want them to reach:
 
 - **An agent can open whatever the hub's computer can,** including its `localhost` and the local network it's on. That holds for a workspace in a sandbox too, which reaches the hub computer's `localhost` this way, though not from its shell.
+- **An agent opens only `http` and `https` addresses,** so never a file of the hub's computer, or Chrome's own pages.
 - **A page an agent opens reaches less than the agent does.** Chrome stops a page on the internet from fetching from the hub's computer or a private address. A page can still send its tab to one, by a link, a redirect, a form or `window.open`, and can reach one over WebRTC.
 - **Turning it on downloads Chrome from Google,** about 200 MB, in the background, so an agent's first page doesn't wait for it. While it's on, the hub looks for a newer Stable build once a day.
 - **Turning it off closes the pages every agent has open,** stops Chrome, and asks Google nothing more.
 
 The switch doesn't show for a hub on a computer Chrome for Testing has no build for, such as one on Windows on ARM.
+
+[The browser](../concepts/the-browser.md) says what agents can do with it, and how long what it keeps lasts.
 
 ## Voice
 
