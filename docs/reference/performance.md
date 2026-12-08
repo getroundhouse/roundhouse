@@ -26,7 +26,7 @@ How to measure the desktop app's speed against `docs/principles/performance.md`,
 | `l` | 15,000 | The longest cloud session |
 | `xl` | 50,000 | Headroom, at about 3.5x the real maximum |
 
-Bars are decided through `l`, and `xl` is only reported. The sizes come from real use, which is heavy tailed: a worst case is about 15,000 items with a few over 1 MB, and tool calls and command output make up most of a transcript. `mobile-poc/test-server/gen.ts` generates sessions of these sizes.
+Bars are decided through `l`, and `xl` is only reported. The sizes come from real use, which is heavy tailed: a worst case is about 15,000 items with a few over 1 MB, and tool calls and command output make up most of a transcript.
 
 ## What helps
 
