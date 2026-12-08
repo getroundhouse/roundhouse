@@ -1,6 +1,7 @@
 use gpui_kit::component::{TITLE_BAR_HEIGHT, window_paddings};
 use gpui_kit::{Pixels, Size, Window, px, size};
-use look::{fit, pixels};
+use image_view::{PixelSize, fit};
+use look::pixels;
 
 /// All of the window but its own frame, and the strip along the top that the kit's dialogs leave to the window's
 /// buttons and to dragging it.
@@ -11,9 +12,9 @@ pub(crate) fn room(window: &Window) -> Size<Pixels> {
     size(viewport.width - frame.left - frame.right - clear, viewport.height - frame.top - frame.bottom - clear)
 }
 
-pub(crate) fn fitted((width, height): (u32, u32), room: Size<Pixels>) -> Size<Pixels> {
-    let scale = fit((width, height), room);
-    size(px(pixels(width) * scale), px(pixels(height) * scale))
+pub(crate) fn fitted(image: PixelSize, room: Size<Pixels>) -> Size<Pixels> {
+    let scale = fit(image, room);
+    size(px(pixels(image.width) * scale), px(pixels(image.height) * scale))
 }
 
 #[cfg(test)]
@@ -22,7 +23,7 @@ mod tests {
 
     /// Room 932 by 732, which leaves 930 by 730 for an image inside its edge.
     fn in_the_room(width: u32, height: u32) -> Size<Pixels> {
-        fitted((width, height), size(px(932.), px(732.)))
+        fitted(PixelSize::new(width, height), size(px(932.), px(732.)))
     }
 
     #[test]

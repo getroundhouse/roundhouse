@@ -229,8 +229,8 @@ impl FileView {
         let was = std::mem::replace(&mut self.contents, contents);
         self.release_unless_shown(was.image(), cx);
         if let Some(image) = self.contents.zoomed() {
-            let (picture, covers) = (image.picture(), (image.width, image.height));
-            self.zoomed.update(cx, |zoomed, cx| zoomed.show(picture, covers, cx));
+            let (picture, size) = (image.picture(), image.size);
+            self.zoomed.update(cx, |zoomed, cx| zoomed.show(picture, size, cx));
         }
         self.shown = shown;
         self.following.shows(version);
@@ -362,7 +362,7 @@ impl Render for FileView {
 pub(crate) const KEY_CONTEXT: &str = "FileTab";
 
 fn drawing(image: &FileImage) -> AnyElement {
-    let (image, covers) = (image.clone(), (image.width, image.height));
-    let room = fitted(covers, Placed::Middle, move |scale, cx| image.whole(scale, cx));
+    let (image, size) = (image.clone(), image.size);
+    let room = fitted(size, Placed::Middle, move |scale, cx| image.whole(scale, cx));
     div().flex_1().w_full().min_h_0().p(look::Space::XLarge).child(room.size_full()).into_any_element()
 }

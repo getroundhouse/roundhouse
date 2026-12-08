@@ -10,6 +10,7 @@ use gpui_kit::{
     App, AppContext as _, Entity, Image, ImageCacheError, ImageFormat, ImageSource, RenderImage, SharedUri, WeakEntity,
     Window,
 };
+use image_view::PixelSize;
 use parking_lot::Mutex;
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::event::LinkedImage;
@@ -43,7 +44,7 @@ type Arrived<W> = Box<dyn Fn(Vec<W>, &mut App) + Send + Sync>;
 
 pub(super) enum Linked<W> {
     Loading(Vec<W>),
-    Ready(Decoded, (u32, u32)),
+    Ready(Decoded, PixelSize),
     /// Plays where it's drawn alone, and its still is drawn anywhere else.
     Video(Entity<VideoPlayer>, Drawn),
     /// It couldn't be read, so it's not asked for again until a new connection has caught up.
@@ -52,7 +53,7 @@ pub(super) enum Linked<W> {
     NotDrawn(NotDrawn),
 }
 
-pub(super) type Drawn = (Decoded, (u32, u32));
+pub(super) type Drawn = (Decoded, PixelSize);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Source {
@@ -128,7 +129,7 @@ impl<W: Waiter> LinkedImages<W> {
             return Some(Err(e));
         }
         match self.0.images.lock().get(source) {
-            Some(Linked::Ready(image, covers)) => Some(Ok((image.clone(), *covers))),
+            Some(Linked::Ready(image, size)) => Some(Ok((image.clone(), *size))),
             Some(Linked::Video(_, drawn)) => Some(Ok(drawn.clone())),
             _ => None,
         }
@@ -214,20 +215,20 @@ impl<W: Waiter> LinkedImages<W> {
             let Drawable { bytes, says } = drawable(format, bytes)?;
             let image = Arc::new(Image::from_bytes(format, bytes));
             // Drawn whole, one too big to draw as one picture would show nothing, so it's held as a smaller copy.
-            if let Some(covers) = size_of(image.bytes()).filter(|covers| !image_view::fits_one_picture(*covers)) {
-                return Decoded::shrunk(&image).map(|shrunk| Read::Image(shrunk, covers));
+            if let Some(size) = size_of(image.bytes()).filter(|size| !image_view::fits_one_picture(*size)) {
+                return Decoded::shrunk(&image).map(|shrunk| Read::Image(shrunk, size));
             }
             let image = image.to_image_data(renderer).ok()?;
-            let covers = says.or_else(|| pixels(&image))?;
-            Some(Read::Image(image.into(), covers))
+            let size = says.or_else(|| pixels(&image))?;
+            Some(Read::Image(image.into(), size))
         });
         cx.spawn(async move |cx| {
             let read = loading.await;
             let linked = cx.update(|cx| match read {
-                Some(Read::Image(image, covers)) => Some(Linked::Ready(image, covers)),
+                Some(Read::Image(image, size)) => Some(Linked::Ready(image, size)),
                 Some(Read::NotDrawn(why)) => Some(Linked::NotDrawn(why)),
                 Some(Read::Video(video, still)) => {
-                    let drawn = (still.image.clone().into(), still.covers);
+                    let drawn = (still.image.clone().into(), still.size);
                     Some(Linked::Video(cx.new(|cx| VideoPlayer::new(video, still, cx)), drawn))
                 }
                 // Read on a connection before the one that has caught up now, so it's asked for again as it's next
@@ -252,7 +253,7 @@ impl<W: Waiter> LinkedImages<W> {
 }
 
 enum Read {
-    Image(Decoded, (u32, u32)),
+    Image(Decoded, PixelSize),
     Video(VideoSource, Still),
     NotDrawn(NotDrawn),
 }
@@ -261,7 +262,7 @@ enum Read {
 /// when it's very large.
 struct Drawable {
     bytes: Vec<u8>,
-    says: Option<(u32, u32)>,
+    says: Option<PixelSize>,
 }
 
 /// `None` for a drawing that can't be made safe, as `drawings` says.
@@ -274,10 +275,10 @@ fn drawable(format: ImageFormat, bytes: Vec<u8>) -> Option<Drawable> {
 }
 
 /// `None` for one with none, which has no shape to draw it at.
-fn pixels(image: &RenderImage) -> Option<(u32, u32)> {
+fn pixels(image: &RenderImage) -> Option<PixelSize> {
     let pixels = image.size(0);
     let side = |pixels: i32| u32::try_from(pixels).ok().filter(|side| *side > 0);
-    Some((side(pixels.width.0)?, side(pixels.height.0)?))
+    Some(PixelSize::new(side(pixels.width.0)?, side(pixels.height.0)?))
 }
 
 /// `None` if it isn't drawn: on the web, elsewhere on the machine, in the workspace without a copy the hub kept, or a

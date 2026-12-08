@@ -263,11 +263,11 @@ impl VideoPlayer {
 
     fn drawn(&mut self, expandable: bool, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.advance(window, cx);
-        let (width, height) = (pixels(self.still.covers.0), pixels(self.still.covers.1));
+        let width = pixels(self.still.size.width);
         let image = self.frame.as_ref().map_or_else(|| self.still.image.clone(), |(_, image)| image.clone());
         let picture = div()
             .w_full()
-            .aspect_ratio(width / height)
+            .aspect_ratio(self.still.size.shape())
             .child(img(image).size_full().object_fit(ObjectFit::Contain))
             .into_any_element();
         let shows = match self.at {
@@ -351,7 +351,7 @@ impl Render for Expanded {
 
 /// Carrying on from where it is.
 pub(crate) fn expand(player: Entity<VideoPlayer>, window: &mut Window, cx: &mut App) {
-    let covers = player.read(cx).still.covers;
+    let still = player.read(cx).still.size;
     let expanded = cx.new(|cx| {
         cx.observe(&player, |_, _, cx| cx.notify()).detach();
         Expanded(player)
@@ -359,7 +359,7 @@ pub(crate) fn expand(player: Entity<VideoPlayer>, window: &mut Window, cx: &mut 
     look::open_plain_dialog(window, cx, move |window, _| {
         // Fitted again as the window is resized.
         let room = room(window);
-        let width = fitted(covers, size(room.width, room.height - video_bar_height())).width;
+        let width = fitted(still, size(room.width, room.height - video_bar_height())).width;
         look::plain_dialog(div().w(width).child(expanded.clone()), width).centered()
     });
 }

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use gpui_kit::RenderImage;
 use image::{DynamicImage, Frame, ImageDecoder as _, ImageFormat, ImageReader};
 
+use super::size::PixelSize;
 use super::tiled::swap_red_and_blue;
 
 /// The longest side drawn as one picture: half the 16,384 pixels a Mac's GPU holds, since some GPUs hold fewer, and
@@ -14,8 +15,8 @@ use super::tiled::swap_red_and_blue;
 const ONE_PICTURE: u32 = 8192;
 
 /// Whether an image of this many pixels is drawn whole as one picture, on any GPU.
-pub fn fits_one_picture((width, height): (u32, u32)) -> bool {
-    width.max(height) <= ONE_PICTURE
+pub fn fits_one_picture(size: PixelSize) -> bool {
+    size.longest_side() <= ONE_PICTURE
 }
 
 /// The image, turned as its orientation says. `None` if it can't be decoded within the memory the image crate allows.

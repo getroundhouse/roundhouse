@@ -72,7 +72,7 @@ impl<W: Waiter> LinkedImages<W> {
         let Some(diagram) = node.data::<Diagram>() else { return div().into_any_element() };
         let source = Source::Diagram(diagram.text.clone(), Palette::of(cx));
         match self.drawn(&source, waiter, cx) {
-            Some(Ok((image, covers))) => images_that_open::whole(div().id(diagram.element()), image, covers),
+            Some(Ok((image, size))) => images_that_open::whole(div().id(diagram.element()), image, size),
             Some(Err(_)) => as_code(diagram, self.not_drawn(&source), window, cx),
             None => div().into_any_element(),
         }

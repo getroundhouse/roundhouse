@@ -1,4 +1,5 @@
 use image::{Rgba, RgbaImage};
+use image_view::PixelSize;
 
 use super::{CELL, Changes, Place, joined, uncovered};
 
@@ -83,13 +84,16 @@ fn what_only_one_image_covers_is_set_apart_and_not_compared() {
 
     assert_eq!((changes.width, changes.height, changes.count()), (12, 10, 1));
     assert_eq!(changes.places(), [Place { x: 3, y: 3, width: 1, height: 1 }]);
-    assert_eq!(uncovered([(10, 10), (12, 10)]), [Place { x: 10, y: 0, width: 2, height: 10 }]);
+    assert_eq!(
+        uncovered([PixelSize::new(10, 10), PixelSize::new(12, 10)]),
+        [Place { x: 10, y: 0, width: 2, height: 10 }]
+    );
 }
 
 /// One wider and the other taller: each has what's to the right of or below what both cover.
 #[test]
 fn what_only_one_covers_is_found_whichever_way_each_is_bigger() {
-    let [wider, taller] = [(100, 50), (50, 100)];
+    let [wider, taller] = [PixelSize::new(100, 50), PixelSize::new(50, 100)];
 
     assert_eq!(
         uncovered([wider, taller]),

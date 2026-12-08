@@ -6,6 +6,8 @@
 use gpui_kit::{Pixels, Point, Size, point, px, size};
 use look::pixels;
 
+use crate::picture::{PixelSize, fit};
+
 /// How many of the screen's pixels each of the image's is drawn across.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub(crate) struct Ratio(pub(crate) f32);
@@ -52,8 +54,7 @@ pub(crate) enum Step {
 /// An image in the room its host gives it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Laid {
-    /// In its pixels.
-    pub(crate) image: (u32, u32),
+    pub(crate) image: PixelSize,
     pub(crate) room: Size<Pixels>,
     /// The screen's pixels to a point.
     pub(crate) scale_factor: f32,
@@ -69,7 +70,7 @@ impl Laid {
     pub(crate) fn fit(&self) -> Ratio {
         let around = look::Space::XLarge.size() * 2.;
         let room = size((self.room.width - around).max(px(0.)), (self.room.height - around).max(px(0.)));
-        Ratio(look::fit(self.image, room) * self.scale_factor)
+        Ratio(fit(self.image, room) * self.scale_factor)
     }
 
     /// The smallest it's drawn: fitted, or at its own pixels where that's smaller, so that's always in reach.
@@ -93,7 +94,7 @@ impl Laid {
     pub(crate) fn origin(&self, zoom: Zoom) -> Point<Pixels> {
         let scale = self.scale(zoom);
         let middle = match zoom {
-            Zoom::Fit => (pixels(self.image.0) / 2., pixels(self.image.1) / 2.),
+            Zoom::Fit => (pixels(self.image.width) / 2., pixels(self.image.height) / 2.),
             Zoom::At { middle, .. } => middle,
         };
         let along = |side: u32, room: Pixels, middle: f32| {
@@ -105,7 +106,7 @@ impl Laid {
                 (room / 2. - px(middle * scale)).clamp(room - margin - drawn, margin)
             }
         };
-        point(along(self.image.0, self.room.width, middle.0), along(self.image.1, self.room.height, middle.1))
+        point(along(self.image.width, self.room.width, middle.0), along(self.image.height, self.room.height, middle.1))
     }
 
     /// The zoom at `ratio`, or as near as an image is drawn, with what's `at` in the room staying there.

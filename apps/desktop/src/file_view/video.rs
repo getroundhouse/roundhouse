@@ -14,7 +14,7 @@ use video::About;
 
 use super::FileView;
 use super::contents::Contents;
-use image_view::{Placed, fitted_over};
+use image_view::{PixelSize, Placed, fitted_over};
 
 pub(crate) struct FileVideo {
     media_type: MediaType,
@@ -38,7 +38,7 @@ pub(crate) enum Opening {
 impl FileVideo {
     pub(super) fn playing(media_type: MediaType, bytes: u64, player: Entity<VideoPlayer>, cx: &App) -> Self {
         let still = player.read(cx).still();
-        let about = About { size: Some(still.covers), duration: still.length };
+        let about = About { size: Some((still.size.width, still.size.height)), duration: still.length };
         FileVideo { media_type, bytes, about, plays: Plays::Here(player) }
     }
 
@@ -78,10 +78,11 @@ impl FileVideo {
     pub(super) fn drawn(&self, cx: &mut Context<FileView>) -> AnyElement {
         let body = match &self.plays {
             Plays::Here(player) => {
-                let covers = self.about.size.unwrap_or((1, 1));
+                let (width, height) = self.about.size.unwrap_or((1, 1));
+                let size = PixelSize::new(width, height);
                 let player = player.clone();
-                let room = fitted_over(covers, look::video_bar_height(), Placed::Middle, move |scale, _| {
-                    div().w(px(look::pixels(covers.0) * scale).max(look::VIDEO_LEAST_WIDTH)).child(player)
+                let room = fitted_over(size, look::video_bar_height(), Placed::Middle, move |scale, _| {
+                    div().w(px(look::pixels(width) * scale).max(look::VIDEO_LEAST_WIDTH)).child(player)
                 });
                 room.size_full().into_any_element()
             }

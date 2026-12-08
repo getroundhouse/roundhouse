@@ -1,5 +1,6 @@
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
+use image_view::PixelSize;
 use std::sync::Arc;
 use std::time::Duration;
 use video::{Rows, Shown};
@@ -9,7 +10,7 @@ use super::VideoSource;
 #[derive(Clone)]
 pub struct Still {
     pub image: Arc<RenderImage>,
-    pub covers: (u32, u32),
+    pub size: PixelSize,
     pub length: Option<Duration>,
 }
 
@@ -22,7 +23,7 @@ pub fn still(source: &VideoSource) -> Option<Still> {
     let mut bgra = Vec::new();
     frame.picture.to_bgra(&mut Rows::default(), &mut bgra);
     let image = render_image(Shown { seek: 0, time: frame.time, width, height, bgra })?;
-    Some(Still { image: Arc::new(image), covers: (width, height), length })
+    Some(Still { image: Arc::new(image), size: PixelSize::new(width, height), length })
 }
 
 /// `None` for one with no pixels. GPUI takes an image's pixels as blue, green, red and alpha, which is how a frame has

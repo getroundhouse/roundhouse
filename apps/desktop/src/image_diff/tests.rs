@@ -4,6 +4,7 @@ use std::sync::Arc;
 use client_core::ClientError;
 use gpui_kit::SvgRenderer;
 use image::Rgba;
+use image_view::PixelSize;
 use protocol::attachment::{AttachmentBytes, MediaType, describe_size};
 use protocol::model::FileContents;
 
@@ -44,7 +45,7 @@ fn an_image_read_again_is_left_as_it_is_unless_it_changed() {
 
     assert!(side(Ok(image(&shown)), Some(hash(&shown)), None).is_none(), "the same bytes again");
     let Some(Side::Image(read)) = side(Ok(image(&changed)), Some(hash(&shown)), None) else { panic!("it changed") };
-    assert_eq!((read.width, read.hash), (8, hash(&changed)));
+    assert_eq!((read.size.width, read.hash), (8, hash(&changed)));
     assert!(side(Err(ClientError::Disconnected), None, None).is_none(), "lost with the connection");
 }
 
@@ -72,6 +73,6 @@ fn a_shape_that_moved_in_an_svg_is_where_it_moved() {
     let same = Difference::between(&before, &before, colour).unwrap();
     let moved = Difference::between(&before, &after, colour).unwrap();
 
-    assert_eq!((same.changed, (same.width, same.height)), (0, (40, 30)));
+    assert_eq!((same.changed, same.size), (0, PixelSize::new(40, 30)));
     assert_eq!(moved.places, [Place { x: 10, y: 10, width: 14, height: 4 }]);
 }

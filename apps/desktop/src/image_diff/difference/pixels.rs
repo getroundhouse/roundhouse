@@ -1,7 +1,7 @@
 use crate::file_image::FileImage;
 use gpui_kit::Hsla;
 use image::{Rgba, RgbaImage};
-use image_view::Tiled;
+use image_view::{PixelSize, Tiled};
 use std::cell::RefCell;
 use std::sync::Arc;
 
@@ -19,8 +19,7 @@ const TINT: f32 = 0.6;
 
 pub(crate) struct Difference {
     pub(crate) picture: Tiled,
-    pub(crate) width: u32,
-    pub(crate) height: u32,
+    pub(crate) size: PixelSize,
     pub(crate) changed: u64,
     /// In order down and then across.
     pub(crate) places: Vec<Place>,
@@ -42,12 +41,11 @@ impl Difference {
     pub(crate) fn between(before: &FileImage, after: &FileImage, colour: Rgba<u8>) -> Option<Difference> {
         let (before, after) = (before.pixels()?, after.pixels()?);
         let changes = Changes::between(&before, &after);
-        let sizes = [before.dimensions(), after.dimensions()];
+        let sizes = [before.dimensions(), after.dimensions()].map(|(width, height)| PixelSize::new(width, height));
         let picture = changes.picture(&before, &after, colour);
         Some(Difference {
             picture: Tiled::cut(picture.into()),
-            width: changes.width,
-            height: changes.height,
+            size: PixelSize::new(changes.width, changes.height),
             changed: changes.count(),
             places: changes.places(),
             uncovered: uncovered(sizes),
@@ -70,10 +68,10 @@ impl Difference {
     }
 }
 
-pub(super) fn uncovered(sizes: [(u32, u32); 2]) -> Vec<Place> {
-    let shared = (sizes[0].0.min(sizes[1].0), sizes[0].1.min(sizes[1].1));
+pub(super) fn uncovered(sizes: [PixelSize; 2]) -> Vec<Place> {
+    let shared = (sizes[0].width.min(sizes[1].width), sizes[0].height.min(sizes[1].height));
     let mut uncovered = Vec::new();
-    for (width, height) in sizes {
+    for PixelSize { width, height } in sizes {
         if width > shared.0 {
             uncovered.push(Place { x: shared.0, y: 0, width: width - shared.0, height });
         }

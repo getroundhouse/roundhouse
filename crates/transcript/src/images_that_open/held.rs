@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use gpui_kit::{Image, ImageSource, RenderImage};
+use image_view::PixelSize;
 
 #[derive(Clone)]
 pub(crate) enum Held {
@@ -23,9 +24,9 @@ pub(crate) struct Decoded {
 impl Held {
     /// With a smaller copy to draw in the column, if this many pixels are too many to draw as one picture, which
     /// would draw nothing. Decoding it takes a while, so it's for a background thread.
-    pub(crate) fn drawable(self, covers: (u32, u32)) -> Held {
+    pub(crate) fn drawable(self, size: PixelSize) -> Held {
         match self {
-            Held::Carried(image) if !image_view::fits_one_picture(covers) => match Decoded::shrunk(&image) {
+            Held::Carried(image) if !image_view::fits_one_picture(size) => match Decoded::shrunk(&image) {
                 Some(shrunk) => Held::Decoded(shrunk),
                 None => Held::Carried(image),
             },

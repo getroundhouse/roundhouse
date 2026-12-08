@@ -9,7 +9,7 @@ use gpui_kit::{
     ParentElement as _, Pixels, Render, RenderImage, StatefulInteractiveElement as _, Styled as _, Task,
     TestSupportExt as _, Window, div, px,
 };
-use image_view::{ImageView, Tiled};
+use image_view::{ImageView, PixelSize, Tiled};
 use look::{Hand as _, Shaped as _};
 
 use super::held::{Decoded, Held};
@@ -18,8 +18,8 @@ use super::room::room;
 /// How far the pointer moves between pressing and letting go before it has dragged the image rather than clicked it.
 const A_DRAG: Pixels = px(4.);
 
-pub(super) fn open(image: Held, covers: (u32, u32), window: &mut Window, cx: &mut App) {
-    let opened = cx.new(|cx| Opened::new(image, covers, window, cx));
+pub(super) fn open(image: Held, size: PixelSize, window: &mut Window, cx: &mut App) {
+    let opened = cx.new(|cx| Opened::new(image, size, window, cx));
     let focus = opened.read(cx).focus.clone();
     look::open_plain_dialog(window, cx, move |window, _| {
         // Sized again as the window is resized, so it always fits.
@@ -61,7 +61,7 @@ impl From {
 impl Opened {
     /// Shows at once what the column drew, and then the image cut into tiles, which takes a while for a big one: only
     /// tiles draw one too big to be one picture, and only their smaller copies keep thin lines whole zoomed out.
-    fn new(image: Held, covers: (u32, u32), window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(image: Held, size: PixelSize, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (now, from) = match image {
             Held::Carried(image) => match image.clone().get_render_image(window, cx) {
                 Some(drawn) => (Some(drawn.clone()), From::Drawn(drawn)),
@@ -73,14 +73,14 @@ impl Opened {
         let view = cx.new(|cx| {
             let mut view = ImageView::new();
             if let Some(now) = now {
-                view.show(Tiled::whole(now), covers, cx);
+                view.show(Tiled::whole(now), size, cx);
             }
             view
         });
         let cutting = cx.spawn(async move |this, cx| {
             let Some(cut) = cx.background_spawn(async move { from.cut() }).await else { return };
             let _ = this.update(cx, |this, cx| {
-                this.view.update(cx, |view, cx| view.show(cut.clone(), covers, cx));
+                this.view.update(cx, |view, cx| view.show(cut.clone(), size, cx));
                 this.cut = Some(cut);
             });
         });

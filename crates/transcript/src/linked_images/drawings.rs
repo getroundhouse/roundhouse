@@ -2,13 +2,14 @@
 //! from one such as `/dev/zero`. So each drawing is read here first, with any image it names by a path or an address
 //! left out, and written out again as the SVG GPUI draws. The file tab and the diff draw the worktree's SVGs with it too.
 
+use image_view::PixelSize;
 use std::sync::{Arc, LazyLock};
 use usvg::{ImageHrefResolver, Options, Tree, WriteOptions, fontdb};
 
 /// An SVG as GPUI draws it, with the size it says it is, in pixels, which GPUI keeps to itself.
 pub struct Drawing {
     pub svg: Vec<u8>,
-    pub size: (u32, u32),
+    pub size: PixelSize,
 }
 
 /// `None` if they aren't one, or it has no size. Slow, since its text is laid out with the machine's fonts, so it's for
@@ -23,7 +24,7 @@ pub fn safe(bytes: &[u8]) -> Option<Drawing> {
     let tree = Tree::from_data(bytes, &options).ok()?;
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a side of a drawing, in whole pixels")]
     let whole = |side: f32| Some(side.ceil() as u32).filter(|side| *side > 0);
-    let size = (whole(tree.size().width())?, whole(tree.size().height())?);
+    let size = PixelSize::new(whole(tree.size().width())?, whole(tree.size().height())?);
     // Its words as words, since GPUI lays them out again with the fonts it has.
     let written = tree.to_string(&WriteOptions { preserve_text: true, ..WriteOptions::default() });
     Some(Drawing { svg: written.into_bytes(), size })
@@ -42,6 +43,7 @@ pub(crate) fn system_fonts() -> Arc<fontdb::Database> {
 #[cfg(test)]
 mod tests {
     use super::safe;
+    use image_view::PixelSize;
     use protocol::attachment::AttachmentBytes;
 
     #[test]
@@ -65,7 +67,7 @@ mod tests {
         let written = String::from_utf8(safe.svg).unwrap();
         assert_eq!(written.matches("<image").count(), 1, "only the one it holds: {written}");
         assert!(!written.contains("elsewhere"), "{written}");
-        assert_eq!(safe.size, (60, 30), "the size it says");
+        assert_eq!(safe.size, PixelSize::new(60, 30), "the size it says");
     }
 
     #[test]

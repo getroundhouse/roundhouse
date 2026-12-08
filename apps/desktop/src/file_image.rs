@@ -5,15 +5,13 @@ use image::RgbaImage;
 use look::pixels;
 use protocol::attachment::{MediaType, describe_size};
 
-use image_view::{Tiled, decoded, edged, on_checkerboard, swap_red_and_blue};
+use image_view::{PixelSize, Tiled, decoded, edged, on_checkerboard, swap_red_and_blue};
 
 #[derive(Clone)]
 pub(crate) struct FileImage {
     picture: Tiled,
     media_type: MediaType,
-    /// The way it's drawn, as a photo's orientation turns it.
-    pub(crate) width: u32,
-    pub(crate) height: u32,
+    pub(crate) size: PixelSize,
     bytes: u64,
     /// As [`crate::file_view::hash`] makes it, which tells an image read again that hasn't changed before it's decoded.
     pub(crate) hash: u64,
@@ -47,9 +45,9 @@ impl FileImage {
             | MediaType::Unknown => return None,
         };
         let frame = decoded(format, data)?;
-        let (width, height) = (frame.width(), frame.height());
+        let size = PixelSize::new(frame.width(), frame.height());
         let picture = Tiled::cut(frame);
-        Some(FileImage { picture, media_type, width, height, bytes: length(data), hash, drawing: None })
+        Some(FileImage { picture, media_type, size, bytes: length(data), hash, drawing: None })
     }
 
     /// An SVG, at the size it says it is. Takes a while, since its words are laid out, so it's for a background thread.
@@ -57,16 +55,15 @@ impl FileImage {
     pub(crate) fn drawn(svg: &[u8], hash: u64, renderer: SvgRenderer) -> Option<FileImage> {
         let safe = transcript::drawings::safe(svg)?;
         let picture = Tiled::whole(renderer.render_single_frame(&safe.svg, 1.).ok()?);
-        let (width, height) = safe.size;
         let drawing = Some(Drawing { svg: safe.svg.into(), renderer });
-        Some(FileImage { picture, media_type: MediaType::Svg, width, height, bytes: length(svg), hash, drawing })
+        Some(FileImage { picture, media_type: MediaType::Svg, size: safe.size, bytes: length(svg), hash, drawing })
     }
 
     /// Red first, as an image is read, and a drawing drawn at the size it says. Copying a big one takes a
     /// while, so it's for a background thread.
     pub(crate) fn pixels(&self) -> Option<RgbaImage> {
         let mut pixels = match &self.drawing {
-            Some(drawing) => drawing.at_its_size(self.width, self.height)?,
+            Some(drawing) => drawing.at_its_size(self.size)?,
             None => self.picture.pixels()?,
         };
         swap_red_and_blue(&mut pixels);
@@ -100,7 +97,7 @@ impl FileImage {
 
     /// As `1440 × 900 · 214 KB`.
     pub(crate) fn sizes(&self) -> String {
-        format!("{} × {} · {}", self.width, self.height, describe_size(self.bytes))
+        format!("{} × {} · {}", self.size.width, self.size.height, describe_size(self.bytes))
     }
 
     pub(crate) fn same_kind(&self, other: &FileImage) -> bool {
@@ -124,23 +121,22 @@ impl FileImage {
     }
 
     pub(crate) fn whole(&self, scale: f32, cx: &App) -> Div {
-        edged(on_checkerboard(self.picture.clone(), (self.width, self.height), scale, cx), cx)
+        edged(on_checkerboard(self.picture.clone(), self.size, scale, cx), cx)
     }
 
     /// `covers` is such as what two images cover between them, so each pixel of it is where the same pixel of the other
     /// is.
-    pub(crate) fn within(&self, covers: (u32, u32), scale: f32, cx: &App) -> Div {
-        let (width, height) = covers;
+    pub(crate) fn within(&self, covers: PixelSize, scale: f32, cx: &App) -> Div {
         let edged = |side: u32| px(pixels(side) * scale + 2. * f32::from(look::EDGE));
-        div().flex_none().w(edged(width)).h(edged(height)).child(self.whole(scale, cx))
+        div().flex_none().w(edged(covers.width)).h(edged(covers.height)).child(self.whole(scale, cx))
     }
 }
 
 impl Drawing {
     /// In GPUI's order of channels, and smaller if it's too big for GPUI to draw.
-    fn at_its_size(&self, width: u32, height: u32) -> Option<RgbaImage> {
+    fn at_its_size(&self, its_size: PixelSize) -> Option<RgbaImage> {
         let side = |side: u32| i32::try_from(side).ok().map(DevicePixels);
-        let exact = SvgSize::ExactSize(size(side(width)?, side(height)?));
+        let exact = SvgSize::ExactSize(size(side(its_size.width)?, side(its_size.height)?));
         let picture = self.renderer.render_parsed(&self.renderer.parse_svg(&self.svg).ok()?, exact).ok()?;
         let drawn = picture.size(0);
         let side = |side: DevicePixels| u32::try_from(side.0).ok();
