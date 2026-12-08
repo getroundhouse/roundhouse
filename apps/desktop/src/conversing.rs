@@ -127,7 +127,7 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
             let retry = Action { id: SPEECH_RETRY, label: "Retry", off: false, act: |cx| retry(cx) };
             StatusBox {
                 action: Some(retry),
-                ..said(Lucide::TriangleAlert, Tone::Problem, "Couldn't download the voice:", why)
+                ..said(Lucide::CircleX, Tone::Failed, "Couldn't download the voice:", why)
             }
         }
     })

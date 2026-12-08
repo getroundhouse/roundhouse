@@ -154,6 +154,19 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::OpenSettings, VOICE, Step::WaitFor("settings-speech-speed")],
     },
     Screen {
+        name: "settings-voice-failed",
+        world: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::FailVoiceDownload,
+            Step::OpenSettings,
+            VOICE,
+            Step::ScrollToTheEnd("settings-body"),
+            Step::WaitFor(desktop::conversing::SPEECH_RETRY),
+        ],
+    },
+    Screen {
         name: "settings-dictation-downloading",
         world: Some(conversation),
         frame: Frame::Layout,
