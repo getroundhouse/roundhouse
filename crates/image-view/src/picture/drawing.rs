@@ -5,7 +5,9 @@ use gpui_kit::{
     AnyElement, App, AvailableSpace, Bounds, Corners, Div, IntoElement, ParentElement as _, Pixels, Styled, Window,
     canvas, checkerboard, div, point, px, size,
 };
-use look::{fit, pixels};
+use look::pixels;
+
+use super::size::{PixelSize, fit};
 
 use super::frames::frame_now;
 use super::tiled::{Level, Tile, Tiled};
@@ -55,13 +57,13 @@ pub(super) fn edge(at: u32, side: u32, from: Pixels, length: Pixels, scale: f32)
     px(on_screen.round() / scale)
 }
 
-pub fn on_checkerboard(picture: Tiled, covers: (u32, u32), scale: f32, cx: &App) -> Div {
+pub fn on_checkerboard(picture: Tiled, size: PixelSize, scale: f32, cx: &App) -> Div {
     let drawn = canvas(|_, _, _| {}, move |bounds, (), window, cx| picture.paint(bounds, window, cx));
-    frame(covers, scale).relative().child(checkered(cx)).child(drawn.absolute().top_0().left_0().size_full())
+    frame(size, scale).relative().child(checkered(cx)).child(drawn.absolute().top_0().left_0().size_full())
 }
 
-fn frame((width, height): (u32, u32), scale: f32) -> Div {
-    div().w(px(pixels(width) * scale)).h(px(pixels(height) * scale))
+fn frame(size: PixelSize, scale: f32) -> Div {
+    div().w(px(pixels(size.width) * scale)).h(px(pixels(size.height) * scale))
 }
 
 fn checkered(cx: &App) -> Div {
@@ -81,19 +83,19 @@ pub enum Placed {
     Middle,
 }
 
-/// Never bigger than `covers`. Fitting takes the room's size, which layout alone can't give, so it's laid out once
+/// Never bigger than `size`. Fitting takes the room's size, which layout alone can't give, so it's laid out once
 /// that's known, and the element itself takes no room.
 pub fn fitted(
-    covers: (u32, u32),
+    size: PixelSize,
     placed: Placed,
     draw: impl FnOnce(f32, &App) -> Div + 'static,
 ) -> impl IntoElement + Styled {
-    fitted_over(covers, px(0.), placed, draw)
+    fitted_over(size, px(0.), placed, draw)
 }
 
 /// Less `below` at its foot for what's drawn under them at its own size, such as a video's bar.
 pub fn fitted_over(
-    covers: (u32, u32),
+    image: PixelSize,
     below: Pixels,
     placed: Placed,
     draw: impl FnOnce(f32, &App) -> Div + 'static,
@@ -106,7 +108,7 @@ pub fn fitted_over(
                 Placed::Middle => row.items_center(),
             };
             let room = size(bounds.size.width, (bounds.size.height - below).max(px(0.)));
-            let mut element: AnyElement = row.child(draw(fit(covers, room), cx)).into_any_element();
+            let mut element: AnyElement = row.child(draw(fit(image, room), cx)).into_any_element();
             element.prepaint_as_root(bounds.origin, bounds.size.map(AvailableSpace::Definite), window, cx);
             element
         },

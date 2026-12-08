@@ -5,8 +5,8 @@ use proptest::test_runner::RngSeed;
 use super::laid::{Laid, Ratio, Step, Zoom};
 
 /// A room 600 by 400 points, on a screen with two pixels to a point.
-fn laid(image: (u32, u32)) -> Laid {
-    Laid { image, room: size(px(600.), px(400.)), scale_factor: 2. }
+fn laid((width, height): (u32, u32)) -> Laid {
+    Laid { image: crate::PixelSize::new(width, height), room: size(px(600.), px(400.)), scale_factor: 2. }
 }
 
 /// The margin kept around an image: the room around a fitted one, and its edge.

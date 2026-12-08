@@ -15,7 +15,7 @@ use crate::file_header::{bar, copy_path};
 use crate::file_image::FileImage;
 use crate::file_view::FilePreview;
 use crate::shared_choice::{OnASwitch as _, choose};
-use image_view::{Placed, fitted};
+use image_view::{PixelSize, Placed, fitted};
 
 impl Render for ImageDiff {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -224,8 +224,8 @@ fn flips_to(side: Shown, view: &WeakEntity<ImageDiff>) -> impl Fn(&mut Window, &
 }
 
 fn alone(image: &FileImage) -> AnyElement {
-    let (shown, covers) = (image.clone(), (image.width, image.height));
-    let picture = fitted(covers, Placed::Top, move |scale, cx| shown.whole(scale, cx));
+    let (shown, size) = (image.clone(), image.size);
+    let picture = fitted(size, Placed::Top, move |scale, cx| shown.whole(scale, cx));
     v_flex().flex_1().min_h_0().w_full().p(look::Space::XLarge).child(picture.flex_1().w_full()).into_any_element()
 }
 
@@ -246,7 +246,7 @@ fn side_by_side(before: &Side, after: &Side) -> AnyElement {
 }
 
 /// Draws a side's column, at the top left of what both cover, so a pixel is in the same place in each column.
-fn column(side: &Side, covers: (u32, u32)) -> Div {
+fn column(side: &Side, covers: PixelSize) -> Div {
     let body = match side {
         Side::Image(image) => {
             let image = image.clone();
@@ -259,9 +259,9 @@ fn column(side: &Side, covers: (u32, u32)) -> Div {
     v_flex().flex_1().min_w_0().h_full().child(body)
 }
 
-fn covers<const N: usize>(sides: [&Side; N]) -> (u32, u32) {
-    sides.into_iter().fold((1, 1), |(width, height), side| match side {
-        Side::Image(image) => (width.max(image.width), height.max(image.height)),
-        Side::Loading | Side::Absent | Side::Other(_) => (width, height),
+fn covers<const N: usize>(sides: [&Side; N]) -> PixelSize {
+    sides.into_iter().fold(PixelSize::new(1, 1), |covers, side| match side {
+        Side::Image(image) => PixelSize::new(covers.width.max(image.size.width), covers.height.max(image.size.height)),
+        Side::Loading | Side::Absent | Side::Other(_) => covers,
     })
 }

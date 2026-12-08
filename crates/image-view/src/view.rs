@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use crate::keys::{KEY_CONTEXT, ZoomIn, ZoomOut, ZoomToActualSize, ZoomToFit};
-use crate::picture::{Tiled, edged, on_checkerboard};
+use crate::picture::{PixelSize, Tiled, edged, on_checkerboard};
 use crate::zoom::{Laid, Ratio, Step, Zoom};
 
 /// The room the image moves in, which hears the wheel.
@@ -33,8 +33,7 @@ pub struct ImageView {
 
 struct Shown {
     picture: Tiled,
-    /// In its pixels.
-    covers: (u32, u32),
+    size: PixelSize,
 }
 
 impl ImageView {
@@ -44,8 +43,8 @@ impl ImageView {
     }
 
     /// Keeps the zoom and the part that shows, so an image read again shows what changed where it was being looked at.
-    pub fn show(&mut self, picture: Tiled, covers: (u32, u32), cx: &mut Context<Self>) {
-        self.shown = Some(Shown { picture, covers });
+    pub fn show(&mut self, picture: Tiled, size: PixelSize, cx: &mut Context<Self>) {
+        self.shown = Some(Shown { picture, size });
         cx.notify();
     }
 
@@ -89,7 +88,7 @@ impl ImageView {
 
     /// The image that shows, in the room it was last drawn in. `None` until it's been drawn.
     fn laid(&self) -> Option<(Laid, Bounds<Pixels>)> {
-        let image = self.shown.as_ref()?.covers;
+        let image = self.shown.as_ref()?.size;
         let (room, scale_factor) = self.room.get()?;
         Some((Laid { image, room: room.size, scale_factor }, room))
     }
@@ -152,7 +151,7 @@ impl ImageView {
 
     fn picture(&self, shown: &Shown, cx: &mut Context<Self>) -> impl IntoElement + Styled + use<> {
         let (zoom, known, view) = (self.zoom, self.room.clone(), cx.weak_entity());
-        let (picture, covers) = (shown.picture.clone(), shown.covers);
+        let (picture, its_size) = (shown.picture.clone(), shown.size);
         canvas(
             move |room, window, cx| {
                 let scale_factor = window.scale_factor();
@@ -160,12 +159,12 @@ impl ImageView {
                 if known.replace(Some((room, scale_factor))) != Some((room, scale_factor)) {
                     window.request_animation_frame();
                 }
-                let laid = Laid { image: covers, room: room.size, scale_factor };
+                let laid = Laid { image: its_size, room: room.size, scale_factor };
                 let origin = room.origin + laid.origin(zoom) - point(look::EDGE, look::EDGE);
                 // On a whole pixel of the screen, so an image at its own pixels has each on one of the screen's.
                 let on_a_pixel = |at: Pixels| px((f32::from(at) * scale_factor).round() / scale_factor);
                 let origin = point(on_a_pixel(origin.x), on_a_pixel(origin.y));
-                let image = edged(on_checkerboard(picture, covers, laid.scale(zoom), cx), cx);
+                let image = edged(on_checkerboard(picture, its_size, laid.scale(zoom), cx), cx);
                 let shown = div().id(IMAGE_ID).child(image).test_support();
                 let (mut shown, as_big_as_it_is) = (shown.into_any_element(), AvailableSpace::MinContent);
                 window.with_content_mask(Some(ContentMask { bounds: room }), |window| {

@@ -12,7 +12,8 @@ use gpui_kit::{
     AnyElement, App, ClickEvent, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
-use look::{Hand as _, pixels};
+use image_view::PixelSize;
+use look::Hand as _;
 use parking_lot::Mutex;
 use protocol::event::LinkedImage;
 use std::collections::HashSet;
@@ -167,11 +168,11 @@ struct Lookup<W> {
 impl<W: Waiter> Lookup<W> {
     pub(super) fn alone(&self, node: &MarkdownNode, cx: &mut App) -> AnyElement {
         let drawn = node.data::<Pointed>().and_then(|image| {
-            let (ready, covers) = self.ready(image, cx)?;
+            let (ready, size) = self.ready(image, cx)?;
             Some(match self.player(image) {
                 // In a row, as an image is, so it's no taller than its own shape.
                 Some(player) => h_flex().id(image.element()).w_full().child(player).test_support().into_any_element(),
-                None => images_that_open::whole(div().id(image.element()), ready, covers),
+                None => images_that_open::whole(div().id(image.element()), ready, size),
             })
         });
         // Nothing while it loads, or if it can't be shown, as the kit draws one.
@@ -180,14 +181,14 @@ impl<W: Waiter> Lookup<W> {
 
     /// A video among words is its still, which a click opens over the window, to play there.
     pub(super) fn among_words(&self, image: &Pointed, height: Pixels, cx: &mut App) -> AnyElement {
-        let Some((ready, covers)) = self.ready(image, cx) else { return div().size(height).into_any_element() };
+        let Some((ready, size)) = self.ready(image, cx) else { return div().size(height).into_any_element() };
         let frame = div().id(image.element());
         let frame = match self.player(image) {
             Some(player) => frame.hand().on_click(move |_: &ClickEvent, window, cx| expand(player.clone(), window, cx)),
-            None => images_that_open::opening(frame, ready.clone(), covers),
+            None => images_that_open::opening(frame, ready.clone(), size),
         };
         frame
-            .w(height * (pixels(covers.0) / pixels(covers.1)))
+            .w(height * size.shape())
             .h(height)
             .child(images_that_open::picture(&ready.into()).size_full())
             .test_support()
@@ -199,7 +200,7 @@ impl<W: Waiter> Lookup<W> {
     }
 
     /// Starts it loading the first time it's asked for.
-    pub(super) fn ready(&self, image: &Pointed, cx: &mut App) -> Option<(Decoded, (u32, u32))> {
+    pub(super) fn ready(&self, image: &Pointed, cx: &mut App) -> Option<(Decoded, PixelSize)> {
         self.linked.ready(&image.address, &self.kept, self.waiter, cx)
     }
 }

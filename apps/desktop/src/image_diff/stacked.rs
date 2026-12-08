@@ -9,7 +9,7 @@ use look::{Hand as _, Shaped as _, pixels};
 
 use super::{ImageDiff, Outcome, Shown};
 use crate::file_image::FileImage;
-use image_view::{Placed, edged, fitted, on_checkerboard};
+use image_view::{PixelSize, Placed, edged, fitted, on_checkerboard};
 
 /// How far the outline around a place that changed stands off it on the screen, so it doesn't hide the change.
 const STAND_OFF: f32 = 4.;
@@ -22,7 +22,7 @@ const WASH: look::Strength = look::Strength::XSoft;
 const STRIPES: look::Strength = look::Strength::Strong;
 
 pub(super) fn flip(before: &FileImage, after: &FileImage, shown: Shown, view: WeakEntity<ImageDiff>) -> AnyElement {
-    let covers = (before.width.max(after.width), before.height.max(after.height));
+    let covers = PixelSize::new(before.size.width.max(after.size.width), before.size.height.max(after.size.height));
     let image = match shown {
         Shown::Before => before.clone(),
         Shown::After => after.clone(),
@@ -48,7 +48,7 @@ pub(super) fn difference(outcome: Outcome<'_>, cx: &App) -> AnyElement {
     };
     let colors = look::colors(cx);
     let (colour, apart) = (colors.modified, STRIPES.of(colors.text_muted));
-    let covers = (difference.width, difference.height);
+    let covers = difference.size;
     let drawn = fitted(covers, Placed::Top, move |scale, cx| {
         let at = |side: u32| px(pixels(side) * scale);
         // Across what only one covers, so it reads as set apart rather than as what changed.

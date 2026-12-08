@@ -16,7 +16,8 @@ use gpui_kit::{
 };
 use image::ImageDecoder as _;
 use image::metadata::Orientation;
-use look::{IconSizing as _, Shaped as _, Typeset as _, pixels};
+use image_view::PixelSize;
+use look::{IconSizing as _, Shaped as _, Typeset as _};
 use protocol::attachment::{Attachment, MediaType, describe_size};
 use protocol::model::Seq;
 
@@ -34,8 +35,10 @@ const THUMBNAIL_GUESSED_WIDTH: f32 = 190.;
 pub(crate) enum Picture {
     /// Asked for, and not back yet.
     Loading,
-    /// `width` and `height` are its pixels, the way it's drawn.
-    Ready { image: Held, width: u32, height: u32 },
+    Ready {
+        image: Held,
+        size: PixelSize,
+    },
     /// The hub couldn't give it, or it couldn't be read.
     Unreadable,
 }
@@ -45,9 +48,7 @@ impl Picture {
     pub(crate) fn read(media_type: MediaType, bytes: Vec<u8>) -> Picture {
         let Some(format) = image_format(media_type) else { return Picture::Unreadable };
         match size_of(&bytes) {
-            Some((width, height)) => {
-                Picture::Ready { image: Held::Carried(Arc::new(Image::from_bytes(format, bytes))), width, height }
-            }
+            Some(size) => Picture::Ready { image: Held::Carried(Arc::new(Image::from_bytes(format, bytes))), size },
             None => Picture::Unreadable,
         }
     }
@@ -56,16 +57,14 @@ impl Picture {
     /// it's for a background thread.
     pub(crate) fn drawable(self) -> Picture {
         match self {
-            Picture::Ready { image, width, height } => {
-                Picture::Ready { image: image.drawable((width, height)), width, height }
-            }
+            Picture::Ready { image, size } => Picture::Ready { image: image.drawable(size), size },
             Picture::Loading | Picture::Unreadable => self,
         }
     }
 
     pub(crate) fn fits_one_picture(&self) -> bool {
         match self {
-            Picture::Ready { width, height, .. } => image_view::fits_one_picture((*width, *height)),
+            Picture::Ready { size, .. } => image_view::fits_one_picture(*size),
             Picture::Loading | Picture::Unreadable => true,
         }
     }
@@ -84,15 +83,19 @@ pub fn image_format(media_type: MediaType) -> Option<ImageFormat> {
     }
 }
 
-/// An image's width and height, which a photo's orientation can swap.
-pub(crate) fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
+/// An image's size, which a photo's orientation can turn.
+pub(crate) fn size_of(bytes: &[u8]) -> Option<PixelSize> {
     let mut decoder = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
     let (width, height) = decoder.dimensions();
     let turned = matches!(
         decoder.orientation().unwrap_or(Orientation::NoTransforms),
         Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH
     );
-    (width > 0 && height > 0).then_some(if turned { (height, width) } else { (width, height) })
+    (width > 0 && height > 0).then_some(if turned {
+        PixelSize::new(height, width)
+    } else {
+        PixelSize::new(width, height)
+    })
 }
 
 pub(crate) struct Carried {
@@ -155,15 +158,15 @@ pub(crate) fn view(carried: &[Carried], cx: &App) -> Option<AnyElement> {
 }
 
 pub(crate) fn whole(file: &Carried, cx: &App) -> AnyElement {
-    let Some((image, width, height)) = ready(file) else { return not_ready(file, cx) };
-    images_that_open::whole(frame(file, cx), image, (width, height))
+    let Some((image, size)) = ready(file) else { return not_ready(file, cx) };
+    images_that_open::whole(frame(file, cx), image, size)
 }
 
 fn thumbnail(file: &Carried, cx: &App) -> AnyElement {
-    let Some((image, width, height)) = ready(file) else { return not_ready(file, cx) };
-    let shape = pixels(width) / pixels(height);
+    let Some((image, size)) = ready(file) else { return not_ready(file, cx) };
+    let shape = size.shape();
     let drawn = img(image.inline()).size_full().object_fit(ObjectFit::Cover);
-    images_that_open::opening(frame(file, cx), image, (width, height))
+    images_that_open::opening(frame(file, cx), image, size)
         .h(px(THUMBNAIL_HEIGHT))
         .w(px((THUMBNAIL_HEIGHT * shape).clamp(32., THUMBNAIL_MAX_WIDTH)))
         .child(drawn)
@@ -183,9 +186,9 @@ fn frame(file: &Carried, cx: &App) -> Stateful<Div> {
         .bg(colors.inset)
 }
 
-fn ready(file: &Carried) -> Option<(Held, u32, u32)> {
+fn ready(file: &Carried) -> Option<(Held, PixelSize)> {
     match &file.picture {
-        Some(Picture::Ready { image, width, height }) => Some((image.clone(), *width, *height)),
+        Some(Picture::Ready { image, size }) => Some((image.clone(), *size)),
         Some(Picture::Loading | Picture::Unreadable) | None => None,
     }
 }
