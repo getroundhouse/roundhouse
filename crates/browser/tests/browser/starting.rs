@@ -112,6 +112,7 @@ async fn a_builds_first_start_asks_its_user_agent_and_starts_it_with_headless_ta
         "--remote-debugging-pipe",
         "--disable-blink-features=AutomationControlled",
         "--window-size=1440,900",
+        "--screen-info={1920x1080}",
         "--no-first-run",
         "--no-default-browser-check",
         "--use-mock-keychain",
@@ -123,6 +124,9 @@ async fn a_builds_first_start_asks_its_user_agent_and_starts_it_with_headless_ta
         starts.iter().map(|start| start.iter().find_map(|arg| arg.strip_prefix("--user-data-dir="))).collect();
     let profile = hub.profile().display().to_string();
     assert_eq!(profiles, [Some(format!("{profile}-asking").as_str()), Some(profile.as_str())]);
+    let reports: Vec<_> = record.lines().iter().filter_map(|line| line["dumps"].as_str().map(PathBuf::from)).collect();
+    let in_profile = [hub.dir.path().join("profile-asking/Crashpad"), hub.profile().join("Crashpad")];
+    assert_eq!(reports, in_profile, "each start's crash reports are kept in its profile");
     assert!(!hub.dir.path().join("profile-asking").exists());
 }
 

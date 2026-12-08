@@ -4,6 +4,7 @@ use protocol::model::{ChildWorktree, WorkspaceStatus};
 use protocol::prompt::Prompt;
 use protocol::worker::{GitStatus, WorkerRequest};
 
+use crate::browser_sessions::tests::stand_in::{stopped, with_a_stand_in};
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, a_turn, answering_first, hub_with_stand_in_workers};
 use crate::hub::workspace_lines;
 
@@ -62,4 +63,25 @@ async fn a_worktree_whose_status_cant_be_read_is_archived_only_when_forced() {
 
         assert_eq!(forced.status, WorkspaceStatus::Archived, "{case}");
     }
+}
+
+/// The browser stops once no session is open, as it does once they're unused.
+#[tokio::test]
+async fn archiving_a_workspace_closes_its_browser_session_and_the_browser_with_the_last() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub_with_stand_in_workers(dir.path());
+    let record = with_a_stand_in(dir.path());
+    let (workspace, chat) = a_chat(&hub).await;
+    let tab = hub.browser.chat_tab(&workspace.id, &chat.id).await.unwrap();
+    hub.browser.chat_tab(&"elsewhere".into(), &"a".into()).await.unwrap();
+    let browser = record.browsers()[0];
+
+    hub.workspace_archive(workspace.id.clone(), true).await.unwrap();
+    let (closed, running) = (record.closed(), process::testing::is_running(browser));
+    hub.browser.close(&"elsewhere".into()).await;
+
+    assert_eq!(closed, [tab.tab.context().clone()]);
+    assert!(running, "it stopped with a session open");
+    assert!(hub.browser.tabs(&workspace.id).is_empty());
+    stopped(browser).await;
 }

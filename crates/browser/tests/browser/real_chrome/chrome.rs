@@ -1,0 +1,100 @@
+//! The real browser, started as the hub starts it, and what the tests ask of its tabs.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use browser::testing::builds_for_tests;
+use browser::{Browser, Contexts, Tab};
+use process::testing::is_running;
+use serde_json::{Value, json};
+
+pub(super) const LIMIT: Duration = Duration::from_secs(10);
+
+/// Chrome, its contexts followed, with its profile in a folder of the test's.
+pub(super) struct Chrome {
+    pub(super) browser: Browser,
+    pub(super) contexts: Contexts,
+    pub(super) dir: tempfile::TempDir,
+}
+
+impl Chrome {
+    pub(super) async fn start() -> Self {
+        let builds = builds_for_tests().unwrap();
+        let ensuring = builds.clone();
+        tokio::task::spawn_blocking(move || ensuring.ensure()).await.unwrap().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path().join("profile");
+        let (browser, events) = Browser::start(&builds, &profile, &dir.path().join("browser.log")).await.unwrap();
+        let contexts = Contexts::follow(browser.client(), events).await.unwrap();
+        Self { browser, contexts, dir }
+    }
+
+    pub(super) fn profile(&self) -> PathBuf {
+        self.dir.path().join("profile")
+    }
+
+    /// A tab in a new context, at `url`.
+    pub(super) async fn tab_at(&self, url: &str) -> Tab {
+        let context = self.contexts.open().await.unwrap();
+        let tab = self.contexts.open_tab(&context).await.unwrap();
+        visit(&tab, url).await;
+        tab
+    }
+
+    /// Stops it, and finds none of its processes left, nor its profile.
+    pub(super) async fn stop(self) {
+        let Self { browser, dir, .. } = self;
+        let (id, profile) = (browser.id(), dir.path().join("profile"));
+        browser.stop().await;
+        // Chrome's helpers can go a moment after it.
+        let gone = || !is_running(id) && helpers_left(&profile).is_empty();
+        waiting::task::until(LIMIT, "Chrome's processes are still running", gone).await;
+        assert!(!profile.exists());
+    }
+}
+
+/// Returns once the page has started to load.
+pub(super) async fn visit(tab: &Tab, url: &str) {
+    let navigated = tab.send("Page.navigate", json!({ "url": url }), LIMIT).await.unwrap();
+    assert_eq!(navigated.get("errorText"), None, "{url}: {navigated}");
+}
+
+/// What `expression` comes to in the tab's page, with the user's gesture, as a click would give it.
+pub(super) async fn run(tab: &Tab, expression: &str) -> Result<Value, String> {
+    let evaluate = json!({ "expression": expression, "returnByValue": true, "userGesture": true });
+    let evaluated = tab.send("Runtime.evaluate", evaluate, LIMIT).await.map_err(|e| e.to_string())?;
+    match evaluated.get("exceptionDetails") {
+        Some(thrown) => Err(thrown.to_string()),
+        None => Ok(evaluated["result"]["value"].clone()),
+    }
+}
+
+/// The helpers of the browser with this profile still running, which are told its folder. Other tests' browsers run
+/// from the same build at the same time, so it's by the profile, not by the build's folder.
+#[cfg(unix)]
+fn helpers_left(profile: &Path) -> Vec<String> {
+    let listed = std::process::Command::new("ps").args(["-ax", "-o", "command="]).output().unwrap();
+    let listed = String::from_utf8_lossy(&listed.stdout);
+    listed.lines().filter(|command| command.contains(profile.to_str().unwrap())).map(str::to_string).collect()
+}
+
+/// No program's arguments are read here, and Windows removes the profile only once no helper has it open, which
+/// [`Chrome::stop`] finds.
+#[cfg(windows)]
+fn helpers_left(_profile: &Path) -> Vec<String> {
+    Vec::new()
+}
+
+/// The files under `dir` whose bytes hold `text`.
+pub(super) fn files_holding(dir: &Path, text: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files_holding(&path, text));
+        } else if std::fs::read(&path).is_ok_and(|bytes| bytes.windows(text.len()).any(|at| at == text.as_bytes())) {
+            found.push(path);
+        }
+    }
+    found
+}
