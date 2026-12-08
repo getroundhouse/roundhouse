@@ -48,7 +48,7 @@ The Simulator runs a build for `aarch64-apple-ios-sim` (`rustup target add aarch
 What differs there:
 
 - **The Keychain refuses the token** of a build signed with `-`, which has no entitlements, and the Simulator won't open one that has any. The app says it couldn't keep the token, and pairs again the next time it opens.
-- **iOS asks before opening a link** that `xcrun simctl openurl` sends, and `simctl` can't tap, so pairing from a link needs the Simulator's window or an XCUITest driver. One like `mobile-poc/uitest/` taps by coordinates, types on the on-screen keyboard and turns the device.
+- **iOS asks before opening a link** that `xcrun simctl openurl` sends, and `simctl` can't tap, so pairing from a link needs the Simulator's window or an XCUITest driver.
 - **The Simulator listens on the Mac's own network,** so a hub listening on loopback, as the UI tests' does, is reachable from it.
 
 ## Pairing with a hub

@@ -79,8 +79,6 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/reference/performance.md` | How to measure the desktop app's speed, and what helps it meet the bars |
 | `docs/reference/inspiration.md` | What Conductor does, as a source of ideas |
 | `apps/mobile-ios/README.md` | How the iPhone app is tested, built and run on a phone or in the Simulator, and how it's put together |
-| `mobile-poc/README.md` | How to build and run the mobile proof of concept |
-| `mobile-poc/test-server/README.md` | The simulated hub for testing clients on a phone |
 | `third_party/README.md` | What the copies of other projects' code are, how each is changed, and how a change goes upstream and a release comes in |
 | `site/README.md` | How to preview the marketing site, and how it follows the app's look |
 | `tools/guide/README.md` | How the guide is organized and written, and how it's built and published |

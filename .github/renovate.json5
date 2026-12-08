@@ -364,28 +364,6 @@
       ],
     },
     {
-      description: [
-        'mobile-poc is a prototype on pinned GPUI snapshots, which docs/standards/rust.md exempts, so all of its updates, its',
-        "patched sources' among them, are on the Dashboard, and come in one PR when approved.",
-      ],
-      matchFileNames: [
-        'mobile-poc/**',
-      ],
-      groupName: 'the mobile proof of concept',
-      groupSlug: 'mobile-poc',
-      dependencyDashboardApproval: true,
-    },
-    {
-      description: 'Its lockfiles hold the GPUI snapshots it was built on.',
-      matchFileNames: [
-        'mobile-poc/**',
-      ],
-      matchUpdateTypes: [
-        'lockFileMaintenance',
-      ],
-      enabled: false,
-    },
-    {
       description: "infra/ is applied by hand, so its updates wait for approval, and come in one PR, as its providers have to agree with RunsOn's module.",
       matchFileNames: [
         'infra/**',

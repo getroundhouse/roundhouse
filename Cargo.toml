@@ -131,10 +131,8 @@ default-members = [
     "tools/stand-ins/recording-adapter",
     "tools/stand-ins/stand-in-hub",
 ]
-# The mobile proof of concept is a separate project, and the copies in `third_party/` keep upstream's manifests and
-# lints.
+# The copies in `third_party/` keep upstream's manifests and lints.
 exclude = [
-    "mobile-poc",
     "third_party/gpui-kit/vendor",
     "third_party/gpui-pre-apple",
     "third_party/gpui-pre-ios",
