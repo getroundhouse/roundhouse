@@ -104,7 +104,7 @@ impl Fetcher {
         Ok(())
     }
 
-    fn call(&self, url: &str) -> Result<ureq::http::Response<ureq::Body>, FetchError> {
+    pub(crate) fn call(&self, url: &str) -> Result<ureq::http::Response<ureq::Body>, FetchError> {
         answer(url, self.get(url), |status| status == 200)
     }
 }

@@ -32,6 +32,7 @@ members = [
     "crates/dictation-ui",
     "crates/now-playing",
     "crates/fetching",
+    "crates/browser",
     "crates/models",
     "crates/sound",
     "crates/phonon",
@@ -68,6 +69,7 @@ members = [
     "tools/stand-ins/login-standin",
     "tools/stand-ins/misbehaving-worker",
     "tools/stand-ins/native-standin",
+    "tools/stand-ins/chrome-standin",
     "tools/stand-ins/session-starter",
     "tools/stand-ins/recording-adapter",
     "tools/stand-ins/stand-in-hub",
@@ -99,6 +101,7 @@ default-members = [
     "crates/model-asr-nemotron",
     "crates/now-playing",
     "crates/fetching",
+    "crates/browser",
     "crates/models",
     "crates/sound",
     "crates/phonon",
@@ -127,6 +130,7 @@ default-members = [
     "tools/stand-ins/login-standin",
     "tools/stand-ins/misbehaving-worker",
     "tools/stand-ins/native-standin",
+    "tools/stand-ins/chrome-standin",
     "tools/stand-ins/session-starter",
     "tools/stand-ins/recording-adapter",
     "tools/stand-ins/stand-in-hub",
@@ -174,6 +178,7 @@ dictation = { path = "crates/dictation" }
 model-asr-nemotron = { path = "crates/model-asr-nemotron" }
 dictation-ui = { path = "crates/dictation-ui" }
 fetching = { path = "crates/fetching" }
+browser = { path = "crates/browser" }
 models = { path = "crates/models" }
 sound = { path = "crates/sound" }
 phonon = { path = "crates/phonon" }
@@ -366,6 +371,8 @@ uuid = { version = "1.29.3", features = ["v4"] }
 velopack = { version = "=1.2.161", features = ["public-utils"] }
 windows-sys = "0.61.2"
 windows = "0.62.2"
+# Only what Chrome for Testing's archives need, as the version velopack is on.
+zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }

@@ -96,6 +96,7 @@ crates/
   dictation-ui/    Dictation in a text field, in GPUI
   now-playing/     Pausing what's playing while dictating, on a Mac from inside perl
   fetching/        Downloading files over HTTP
+  browser/         The hub's headless Chrome: downloading Chrome for Testing as Google's Stable channel moves, starting it, and its debugging protocol over a pipe
   update-feed/     What a release adds to the update feed
   windows-resources/  The name and icon each Windows program carries, for their build scripts
   video/           Decoding the WebM videos agents make, with libvpx

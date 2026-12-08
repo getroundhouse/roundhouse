@@ -8,6 +8,7 @@ mod copying;
 mod environment;
 mod group;
 mod os_user;
+mod piped;
 mod printed_environment;
 mod record;
 mod running_from;
@@ -39,6 +40,7 @@ pub use group::{Detached, STARTS_IN_A_SESSION, Signal, exec_in_session, own_grou
 pub use os_user::{HomeAndShell, home_and_shell};
 #[cfg(unix)]
 pub use os_user::{OsUser, login_shell};
+pub use piped::{PipeNumbers, Piped, Pipes, start_piped};
 pub use printed_environment::{ENVIRONMENT_PRINTER, PRINTS_ENVIRONMENT, print_environment, printed_environment};
 pub use record::{ProcessRecord, start_time};
 pub use running_from::{Claimed, RunningFrom, claim_unused};

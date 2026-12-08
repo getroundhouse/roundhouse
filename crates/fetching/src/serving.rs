@@ -21,6 +21,11 @@ impl Reply {
         Self::new("200 OK", Vec::new(), body.into())
     }
 
+    /// A web page, which a browser shows rather than downloads.
+    pub fn page(body: impl Into<Vec<u8>>) -> Self {
+        Self::new("200 OK", vec!["Content-Type: text/html; charset=utf-8".to_string()], body.into())
+    }
+
     pub fn gzipped(body: &[u8]) -> io::Result<Self> {
         let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
         encoder.write_all(body)?;

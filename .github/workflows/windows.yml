@@ -61,7 +61,7 @@ jobs:
           restore-keys: test-windows-amd64-windows-2025-vs2026-
       # Not --all-targets, since most tests only build on Unix.
       - run: cargo clippy --workspace --locked -- -D warnings
-      - run: cargo test --locked -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
+      - run: cargo test --locked -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build -p browser
       - run: >-
           cargo test --locked -p daemon --test e2e --
           dialing:: carrying_on:: disconnected:: dropped:: misbehaving_worker:: worker_state:: environment::a_setup_script_on_windows_runs_in_gits_bash
@@ -89,8 +89,9 @@ jobs:
       - name: Show the hub's log
         if: always()
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
+      # Not with the build of Chrome the real browser's test fetched, which a run without it fetches again.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        run: cargo clean --workspace
+        run: cargo clean --workspace && rm -rf target/tmp/chrome-for-testing
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
