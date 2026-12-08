@@ -28,10 +28,11 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 /// Long enough for a connection that failed to be taken, such as for want of file descriptors, to free what it needs.
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
-/// More than four agents keep open with the worker's two servers and ten of the hub's, which is 96. Each connection to a
-/// hub's server takes a second descriptor, so this many take 192 of the 256 a Mac gives a process with sixteen of them
-/// to the worker's two servers, and 208 at most, leaving the rest to agents, git and scripts. *Unconfirmed:* that 48 left is
-/// enough.
+/// More than four agents keep open, which is 96: each up to two to each of the worker's two servers, and to each of ten
+/// of the hub's one for a call under way and one for its stream of events. A connection to a hub's server takes a
+/// second descriptor, for the worker's connection to it, so this many take 192 of the 256 a Mac gives a process when
+/// sixteen are to the worker's servers, as four agents' are, and 208 at most, leaving 48 to agents, git and scripts.
+/// *Unconfirmed:* that 48 is enough.
 pub(super) const MAX_CONNECTIONS: usize = 104;
 
 #[derive(Debug)]

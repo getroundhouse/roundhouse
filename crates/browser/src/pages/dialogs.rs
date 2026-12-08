@@ -25,7 +25,8 @@ impl Tab {
             if let Some(text) = prompt_text {
                 answering["promptText"] = json!(text);
             }
-            self.send_by("Page.handleJavaScriptDialog", answering, until).await?;
+            let limit = until.saturating_duration_since(Instant::now());
+            self.send("Page.handleJavaScriptDialog", answering, limit).await?;
             // So one the page opens next is told from this one.
             waited(&mut self.page(), until, |state| state.dialog.is_none()).await;
             Ok(Some(self.after_acting(&before, after, until).await?))

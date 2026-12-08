@@ -10,6 +10,6 @@ fn a_null_structured_result_is_none() {
     let (given, _) = mcp_result(&json!({"content": [], "structuredContent": {"rows": 2}}));
 
     let ok = vec![McpContent::Text { text: "ok".into() }];
-    assert_eq!(sent, CallOutput::Mcp { content: ok, structured: None });
-    assert_eq!(given, CallOutput::Mcp { content: Vec::new(), structured: Some(json!({"rows": 2})) });
+    assert_eq!(sent, CallOutput::Mcp { content: ok, summary: None, structured: None });
+    assert_eq!(given, CallOutput::Mcp { content: Vec::new(), summary: None, structured: Some(json!({"rows": 2})) });
 }

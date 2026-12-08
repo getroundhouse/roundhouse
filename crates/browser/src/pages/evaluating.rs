@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::client::CommandError;
-use crate::contexts::Tab;
+use crate::contexts::{Tab, unless_dialog};
 
 /// What a script run in a page came to.
 #[derive(Clone, Debug, PartialEq)]
@@ -27,7 +27,7 @@ impl Tab {
         let timeout = u64::try_from(until.saturating_duration_since(Instant::now()).as_millis()).unwrap_or(u64::MAX);
         let evaluating =
             json!({ "expression": expression, "awaitPromise": true, "returnByValue": true, "timeout": timeout });
-        let Some(mut said) = self.unless_dialog(self.send_by("Runtime.evaluate", evaluating, until)).await? else {
+        let Some(mut said) = unless_dialog(self.send_by("Runtime.evaluate", evaluating, until).await)? else {
             return Ok(Evaluated::DialogOpen);
         };
         if let Some(thrown) = said.get_mut("exceptionDetails") {

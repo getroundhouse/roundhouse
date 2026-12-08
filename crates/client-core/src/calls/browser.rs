@@ -3,18 +3,16 @@
 //! hub or a CLI that joins a result's texts, it's shown by what its input says it does. Neither ever says an element's
 //! number, which means nothing to a person. *Unconfirmed:* the words.
 
-use protocol::capability::calls::output::McpContent;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::model::web_site;
-use protocol::worker::{BROWSER_SERVER, BrowserToolName};
+use protocol::short_text::first_line;
+use protocol::worker::{BROWSER_SERVER, BrowserAnswer, BrowserToolName};
 use serde_json::Value;
 
 use super::recorded::str_field;
-use super::{first_line, typed};
 
-/// The most of what's looked for, or of a key's name, that a line holds before it's cut, as the hub cuts a summary's.
-const PART_CHARS: usize = 60;
-/// The most of a summary a line holds, which the hub keeps shorter, so only a newer hub's could be cut.
+/// The most of a summary a line holds. A hub's is shorter, but for one that names a site with a very long name, since
+/// the hub cuts only the parts of it [`BrowserAnswer::PART_CHARS`] limits.
 const LINE_CHARS: usize = 200;
 
 pub struct Browser<'a> {
@@ -44,7 +42,7 @@ impl<'a> Browser<'a> {
                 input("url").and_then(web_site).map_or_else(|| "Open an address".into(), |site| format!("Open {site}"))
             }
             BrowserToolName::NavigateBack => "Go back".into(),
-            BrowserToolName::Snapshot => match input("find").map(part).filter(|find| !find.is_empty()) {
+            BrowserToolName::Snapshot => match input("find").and_then(part) {
                 Some(find) => format!("Look for \"{find}\""),
                 None => "List what can be acted on".into(),
             },
@@ -61,7 +59,7 @@ impl<'a> Browser<'a> {
                 Some(fields) if fields > 1 => format!("Fill {fields} fields"),
                 _ => "Fill a form".into(),
             },
-            BrowserToolName::PressKey => match input("key").map(part).filter(|key| !key.is_empty()) {
+            BrowserToolName::PressKey => match input("key").and_then(part) {
                 Some(key) => format!("Press {key}"),
                 None => "Press a key".into(),
             },
@@ -91,54 +89,29 @@ impl<'a> Browser<'a> {
     }
 }
 
-/// The hub's summary of what the call did. The hub sends it as the first of two texts or more, so one text alone is all
-/// a result is, as from an older hub, or a CLI that joins a result's texts.
 fn summary(output: &CallOutput) -> Option<&str> {
-    summary_at(output).map(|(_, summary)| summary)
-}
-
-/// What came back but the summary, as one text, or `None` for a result with no summary.
-pub fn without_summary(output: &CallOutput) -> Option<String> {
-    let (CallOutput::Mcp { content, structured }, Some((first, _))) = (output, summary_at(output)) else { return None };
-    let rest = content.iter().enumerate().filter(|(at, _)| *at != first).map(|(_, content)| content.clone());
-    Some(typed::output(&CallOutput::Mcp { content: rest.collect(), structured: structured.clone() }))
-}
-
-fn summary_at(output: &CallOutput) -> Option<(usize, &str)> {
-    let CallOutput::Mcp { content, .. } = output else { return None };
-    let mut texts = content.iter().enumerate().filter_map(|(at, content)| match content {
-        McpContent::Text { text } => Some((at, text.as_str())),
-        McpContent::Resource { .. } | McpContent::Image { .. } | McpContent::Other { .. } | McpContent::Unknown => None,
-    });
-    let first = texts.next()?;
-    texts.next().map(|_| first)
+    let CallOutput::Mcp { summary, .. } = output else { return None };
+    summary.as_deref()
 }
 
 fn line(summary: &str) -> String {
-    cut(first_line(summary), LINE_CHARS)
+    first_line(summary, LINE_CHARS).unwrap_or_default()
 }
 
-fn part(text: &str) -> String {
-    cut(first_line(text), PART_CHARS)
-}
-
-fn cut(text: &str, most: usize) -> String {
-    let mut chars = text.chars();
-    let kept: String = chars.by_ref().take(most).collect();
-    if chars.next().is_some() { format!("{kept}…") } else { kept }
+/// What's looked for, or a key's name, cut as the hub cuts a summary's.
+fn part(text: &str) -> Option<String> {
+    first_line(text, BrowserAnswer::PART_CHARS)
 }
 
 #[cfg(test)]
 mod tests {
-    use protocol::attachment::{Attachment, MediaType};
     use protocol::capability::calls::output::McpContent;
     use protocol::capability::calls::{Call, CallOutput};
-    use protocol::model::AttachmentId;
     use protocol::worker::BrowserToolName;
     use serde_json::{Value, json};
 
     use super::super::{Recorded, ToolCall};
-    use super::{Browser, summary, without_summary};
+    use super::Browser;
 
     fn browser(server: &str, tool: &str, input: Value) -> Call {
         Call::Mcp { server: server.into(), tool: tool.into(), input }
@@ -153,9 +126,9 @@ mod tests {
         browser.line(None)
     }
 
-    fn texts(texts: &[&str]) -> CallOutput {
+    fn answered(summary: Option<&str>, texts: &[&str]) -> CallOutput {
         let content = texts.iter().map(|text| McpContent::Text { text: (*text).to_string() }).collect();
-        CallOutput::Mcp { content, structured: None }
+        CallOutput::Mcp { content, summary: summary.map(Into::into), structured: None }
     }
 
     /// Each tool once, and again with any input that changes what it does, by what the input says alone.
@@ -228,54 +201,33 @@ mod tests {
         ];
 
         assert_eq!(&said[..5], ["Open an address", "Fill a form", "Press a key", "Scroll", "Answer the dialog"]);
-        assert_eq!(said[5], format!("Press {}…", "word ".repeat(12)));
+        assert_eq!(said[5], format!("Press {}…", "word ".repeat(12).trim_end()));
     }
 
-    /// Every tool's line once it answered is the hub's summary, whichever tool it was and whether it failed.
+    /// Every tool's line once it answered is the hub's summary, whichever tool it was.
     #[test]
     fn a_call_that_answered_says_what_the_hub_summed_it_up_as() {
-        let image = McpContent::Image {
-            image: Attachment {
-                id: AttachmentId::from("shot"),
-                name: "shot.png".into(),
-                media_type: MediaType::Png,
-                size_bytes: 3,
-            },
-        };
-        let mut shot = texts(&["Took a screenshot of example.com", "The chat's tab as it shows now."]);
-        if let CallOutput::Mcp { content, .. } = &mut shot {
-            content.push(image);
-        }
-        let call = browser("browser", "take_screenshot", json!({}));
-        let screenshot = Browser::of(&call).unwrap();
+        let output = answered(Some("Did it on example.com"), &["What it said."]);
 
         for tool in BrowserToolName::ALL {
             let call = browser("browser", tool.name(), json!({}));
-            let output = texts(&["Did it on example.com", "What it said."]);
             assert_eq!(Browser::of(&call).unwrap().line(Some(&output)), "Did it on example.com", "{tool:?}");
         }
-        assert_eq!(screenshot.line(Some(&shot)), "Took a screenshot of example.com");
-        assert_eq!(summary(&shot), Some("Took a screenshot of example.com"));
-        assert_eq!(without_summary(&shot).as_deref(), Some("The chat's tab as it shows now."), "the image isn't text");
-        let failed = texts(&["Couldn't click Next page", "Element 3 is under a cookie banner."]);
-        assert_eq!(without_summary(&failed).as_deref(), Some("Element 3 is under a cookie banner."));
     }
 
-    /// One text is all an older hub's answer is, and all a CLI that joins a result's texts gives, so it's never taken
-    /// for a summary.
+    /// An older hub's answer has none, and so has one through a CLI that joins a result's texts.
     #[test]
     fn an_answer_with_no_summary_says_what_the_input_does() {
         let call = browser("browser", "take_screenshot", json!({}));
         let screenshot = Browser::of(&call).unwrap();
 
         let said = [
-            screenshot.line(Some(&texts(&["The chat's tab as it shows now."]))),
+            screenshot.line(Some(&answered(None, &["The chat's tab as it shows now."]))),
             screenshot.line(Some(&CallOutput::Words { text: "Couldn't: the browser is off.".into() })),
-            screenshot.line(Some(&texts(&[]))),
+            screenshot.line(Some(&answered(None, &[]))),
         ];
 
         assert_eq!(said, ["Take a screenshot"; 3]);
-        assert_eq!((summary(&texts(&["One text"])), without_summary(&texts(&["One text"]))), (None, None));
     }
 
     #[test]

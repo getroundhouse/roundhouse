@@ -37,21 +37,20 @@ pub(crate) fn browser_calls() -> World {
 fn calls(image: Attachment) -> Vec<EventBody> {
     let reply = "Added the Braided USB-C cable, 2 m, at $12.99, the cheapest braided one with over a thousand reviews.";
     let mut events = vec![text("msg-1", "I'll search the shop in the browser, since its pages need JavaScript.")];
-    for (n, (tool, input, said, failed)) in steps().into_iter().enumerate() {
+    for (n, (tool, input, summary, said, failed)) in steps().into_iter().enumerate() {
         let id = format!("browser-{n}");
         let call = Call::Mcp { server: "browser".into(), tool: tool.into(), input };
         events.push(typed_call(&format!("msg-call-{n}"), &id, call));
-        events.push(typed_result(&id, texts(&said), failed));
+        events.push(typed_result(&id, answered(summary, vec![McpContent::Text { text: said.into() }]), failed));
     }
     let shown = vec![
-        McpContent::Text { text: SCREENSHOT.into() },
         McpContent::Text { text: "The chat's tab as it shows now: \"Cart\" at https://www.shop.example/cart.".into() },
         McpContent::Image { image },
     ];
     let screenshot = Call::Mcp { server: "browser".into(), tool: "take_screenshot".into(), input: json!({}) };
     events.extend([
         typed_call("msg-shot", "browser-shot", screenshot),
-        typed_result("browser-shot", CallOutput::Mcp { content: shown, structured: None }, false),
+        typed_result("browser-shot", answered(Some(SCREENSHOT), shown), false),
         text("msg-2", reply),
         replied(reply, 48, 0.21),
     ]);
@@ -61,71 +60,63 @@ fn calls(image: Attachment) -> Vec<EventBody> {
     )
 }
 
-fn texts(said: &[&str]) -> CallOutput {
-    CallOutput::Mcp {
-        content: said.iter().map(|text| McpContent::Text { text: (*text).into() }).collect(),
-        structured: None,
-    }
+fn answered(summary: Option<&str>, content: Vec<McpContent>) -> CallOutput {
+    CallOutput::Mcp { content, summary: summary.map(Into::into), structured: None }
 }
 
-/// Each call with what the hub said: its summary first, then the rest, as the agent was given it. The last is from an
-/// older hub, with no summary, so its line says what its input does.
-fn steps() -> Vec<(&'static str, Value, Vec<&'static str>, bool)> {
+/// Each call with what the hub said: its summary, as the adapter records it, then the rest. The last is from an older
+/// hub, with no summary, so its line says what its input does.
+fn steps() -> Vec<(&'static str, Value, Option<&'static str>, &'static str, bool)> {
     vec![
         (
             "navigate",
             json!({ "url": "https://www.shop.example/" }),
-            vec!["Opened shop.example", "Loaded \"Shop\" at https://www.shop.example/.\n\nShop\n[Cables](/c/cables)"],
+            Some("Opened shop.example"),
+            "Loaded \"Shop\" at https://www.shop.example/.\n\nShop\n[Cables](/c/cables)",
             false,
         ),
         (
             "type",
             json!({ "element": 2, "text": "braided usb c cable", "submit": true }),
-            vec![
-                "Typed braided usb c cable into Search and pressed Enter on shop.example",
-                "Loaded \"Results for braided usb c cable\" at https://www.shop.example/s?k=braided+usb+c+cable.",
-            ],
+            Some("Typed braided usb c cable into Search and pressed Enter on shop.example"),
+            "Loaded \"Results for braided usb c cable\" at https://www.shop.example/s?k=braided+usb+c+cable.",
             false,
         ),
         (
             "snapshot",
             json!({ "find": "add to cart" }),
-            vec![
-                "Found 3 elements matching \"add to cart\" on shop.example",
-                "[14] button \"Add to cart\"\n[22] button \"Add to cart\"\n[30] button \"Add to cart\"",
-            ],
+            Some("Found 3 elements matching \"add to cart\" on shop.example"),
+            "[14] button \"Add to cart\"\n[22] button \"Add to cart\"\n[30] button \"Add to cart\"",
             false,
         ),
         (
             "click",
             json!({ "element": 14 }),
-            vec![
-                "Couldn't click Add to cart",
-                "Element 14 is under div \"We use cookies\", which a click would reach instead.",
-            ],
+            Some("Couldn't click Add to cart"),
+            "Element 14 is under div \"We use cookies\", which a click would reach instead.",
             true,
         ),
         (
             "click",
             json!({ "element": 31 }),
-            vec!["Clicked Accept cookies on shop.example", "The page changed in place, and no new page loaded."],
+            Some("Clicked Accept cookies on shop.example"),
+            "The page changed in place, and no new page loaded.",
             false,
         ),
         (
             "scroll",
             json!({ "direction": "down" }),
-            vec![
-                "Scrolled down on shop.example",
-                "The page scrolled down by 900 pixels, and shows 900 to 1800 of its 4200.",
-            ],
+            Some("Scrolled down on shop.example"),
+            "The page scrolled down by 900 pixels, and shows 900 to 1800 of its 4200.",
             false,
         ),
         (
             "click",
             json!({ "element": 14 }),
-            vec!["Clicked Add to cart on shop.example", "Loaded \"Cart\" at https://www.shop.example/cart."],
+            Some("Clicked Add to cart on shop.example"),
+            "Loaded \"Cart\" at https://www.shop.example/cart.",
             false,
         ),
-        ("evaluate", json!({ "function": "() => document.title" }), vec!["The function returned:\n\n\"Cart\""], false),
+        ("evaluate", json!({ "function": "() => document.title" }), None, "The function returned:\n\n\"Cart\"", false),
     ]
 }

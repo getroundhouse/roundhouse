@@ -141,3 +141,33 @@ async fn chromes_crash_reports_are_kept_in_its_profile_and_go_with_it() {
     waiting::task::until(LIMIT, "the crash handlers kept nothing in the profile", || settings.is_file()).await;
     chrome.stop().await;
 }
+
+/// Ending Chrome signals its process group, which reaches its helpers, but nothing does once Chrome has gone by itself,
+/// as by crashing, since what led the group is gone. Its helpers go with it. Unix's alone, since on Windows `process`
+/// can't ask whether a group still runs.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn chromes_helpers_go_once_chrome_alone_is_killed() {
+    let site = site();
+    let chrome = Chrome::start().await;
+    chrome.tab_showing(&format!("{}/set", site.base)).await;
+    let group = chrome.browser.id();
+    let with_helpers = in_group(group);
+
+    let killed = std::process::Command::new("kill").args(["-KILL", &group.to_string()]).status().unwrap();
+    let gone = waiting::task::up_to(Duration::from_secs(3), || !process::group_running(group)).await;
+    let left = in_group(group);
+    process::signal_group(group, process::Signal::Kill);
+    chrome.stop().await;
+
+    assert!(with_helpers > 1, "Chrome had no helpers: {with_helpers} in its group");
+    assert!(killed.success());
+    assert!(gone, "{left} of Chrome's group still ran");
+}
+
+/// The processes in `group`, which leads it, as `ps` lists them.
+#[cfg(unix)]
+fn in_group(group: u32) -> usize {
+    let listed = std::process::Command::new("ps").args(["-ax", "-o", "pgid="]).output().unwrap();
+    String::from_utf8_lossy(&listed.stdout).lines().filter(|pgid| pgid.trim() == group.to_string()).count()
+}

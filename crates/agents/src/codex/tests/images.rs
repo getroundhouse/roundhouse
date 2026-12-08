@@ -143,7 +143,7 @@ async fn an_image_not_kept_or_not_made_says_why() {
 
 /// Codex gives an MCP tool's image as MCP does, in base64 in the completed item's result, which is kept as an
 /// attachment the result names in its place, and the line without its bytes. A block that isn't an image, whatever it
-/// says it is, stays in the line.
+/// says it is, stays in the line. The browser's first text is its summary.
 #[tokio::test]
 async fn an_mcp_tools_image_is_kept_in_its_place_and_the_line_keeps_none_of_its_bytes() {
     let base64 = AttachmentBytes::new(PNG.to_vec()).to_base64();
@@ -163,13 +163,13 @@ async fn an_mcp_tools_image_is_kept_in_its_place_and_the_line_keeps_none_of_its_
 
     let (_, results) = calls(&output);
     let [shot] = &results[..] else { panic!("{results:?}") };
-    let CallOutput::Mcp { content, .. } = shot.output else { panic!("{shot:?}") };
+    let CallOutput::Mcp { content, summary, .. } = shot.output else { panic!("{shot:?}") };
     let [kept] = shot.kept else { panic!("{} images kept", shot.kept.len()) };
     assert_eq!((kept.data.as_slice(), kept.attachment.media_type), (PNG, MediaType::Png));
+    assert_eq!(summary.as_deref(), Some("Took a screenshot of example.com"));
     assert_eq!(
         content,
         &[
-            McpContent::Text { text: "Took a screenshot of example.com".into() },
             McpContent::Text { text: "The chat's tab as it shows now.".into() },
             McpContent::Image { image: kept.attachment.clone() },
             McpContent::Unknown,

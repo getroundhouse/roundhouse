@@ -7,8 +7,9 @@ use fetching::FolderLock;
 
 use crate::{GOOGLES_LISTING, Platform, Version};
 
-/// How many builds are kept: the newest that may start, and the one before it, to go back to.
-const KEPT: usize = 2;
+/// How many builds are kept: the newest that may start, and the one before it, to go back to, which a start tries
+/// when the newest won't.
+pub(crate) const KEPT: usize = 2;
 const WONT_START: &str = ".wont-start";
 const USER_AGENT: &str = "user-agent";
 /// What a download or an unpacking stopped partway leaves, by the ends of their names.
@@ -100,7 +101,11 @@ impl Builds {
             let path = entry.path();
             if let Ok(version) = name.parse::<Version>() {
                 if kept.iter().all(|build| build.version != version) {
-                    removed(&path)?;
+                    // Named as what an unpacking left first, so a removal stopped partway leaves no half a build.
+                    let leftover = self.dir.join(format!("{name}.unpacking"));
+                    removed(&leftover)?;
+                    fs::rename(&path, &leftover)?;
+                    removed(&leftover)?;
                 }
             } else if let Some(version) = name.strip_suffix(WONT_START).and_then(|stem| stem.parse::<Version>().ok()) {
                 if kept.last().is_some_and(|oldest| version < oldest.version) {

@@ -48,13 +48,17 @@ pub enum CommandError {
     Refused { method: String, code: i64, message: String },
     #[error("the browser didn't answer {method} within {limit:?}")]
     TimedOut { method: String, limit: Duration },
-    /// The browser has gone, or its pipe has.
+    /// The browser has gone, or its pipe has, or the tab a command went to.
     #[error("the browser's pipe is closed")]
     Closed,
     #[error("{method} is never sent, since {why}")]
     NeverSent { method: String, why: &'static str },
     #[error("the browser answered {method} without what it answers with")]
     Unexpected { method: String },
+    /// The tab's page has a dialog open, or opened one first, which holds the page until it's answered, so nothing run
+    /// in it answers meanwhile.
+    #[error("a dialog holds the page until it's answered")]
+    DialogOpen,
 }
 
 /// A client of Chrome's debugging protocol over its pipe, where each message is JSON ended by a NUL. Every target's

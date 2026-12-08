@@ -243,7 +243,8 @@ pub fn output(output: &CallOutput) -> String {
         CallOutput::Lines(lines) => lines.lines.join("\n"),
         CallOutput::Paths(paths) => paths.paths.join("\n"),
         CallOutput::Changed { files } => files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>().join("\n"),
-        CallOutput::Mcp { content, structured } => {
+        // A summary is said as the call's line, not again under it.
+        CallOutput::Mcp { content, structured, summary: _ } => {
             let mut texts: Vec<String> = content
                 .iter()
                 .filter_map(|c| match c {

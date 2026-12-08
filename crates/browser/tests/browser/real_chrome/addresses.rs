@@ -8,7 +8,7 @@ use fetching::serving::{Reply, serve};
 use serde_json::json;
 
 use super::acting::{PATIENT, STAYS, by};
-use super::chrome::{Chrome, READ, run, show};
+use super::chrome::{Chrome, run, show};
 
 /// The address of a file of the machine's, in the test's folder, as `file:` names it on each system.
 fn file_url(path: &std::path::Path) -> String {
@@ -112,9 +112,9 @@ async fn chrome_opens_a_file_its_asked_to_and_a_served_page_can_go_back_to_it() 
     let chrome = Chrome::start().await;
     let file = chrome.dir.path().join("hub-file.txt");
     std::fs::write(&file, "the hub's file").unwrap();
-    let tab = chrome.tab_at("about:blank").await;
+    let tab = chrome.tab_showing(&file_url(&file)).await;
 
-    let opened = tab.navigate(&file_url(&file), READ, by(PATIENT)).await.unwrap();
+    let opened = run(&tab, "document.body.innerText").await;
     show(&tab, &format!("{}/page", site.base)).await;
     tab.evaluate("() => history.back()", by(PATIENT)).await.unwrap();
     let back = waiting::task::until_ok_async(PATIENT, || async {
@@ -124,6 +124,6 @@ async fn chrome_opens_a_file_its_asked_to_and_a_served_page_can_go_back_to_it() 
     .await;
     chrome.stop().await;
 
-    assert_eq!((opened.load, opened.text.as_deref()), (Load::NewPage, Some("the hub's file")));
+    assert_eq!(opened, Ok(json!("the hub's file")));
     assert_eq!(back.address, file_url(&file));
 }

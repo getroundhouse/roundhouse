@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::client::{CommandError, SessionId};
-use crate::contexts::{ANSWERED_WITHIN, BackendNodeId, ElementNumber, Named, Node, Tab, TargetId, Unnumbered};
+use crate::contexts::{
+    ANSWERED_WITHIN, BackendNodeId, ElementNumber, Named, Node, Tab, TargetId, Unnumbered, unless_dialog,
+};
 
 /// The roles of what a person can act on: click, type in, choose or move.
 const ACTIONABLE: [&str; 20] = [
@@ -109,7 +111,7 @@ impl Tab {
     pub async fn elements(&self, until: Instant) -> Result<Option<Vec<Element>>, CommandError> {
         let document = self.page().borrow().document;
         let mut found = Vec::new();
-        let Some(nodes) = self.unless_dialog(self.tree(self.session(), json!({}), until)).await? else {
+        let Some(nodes) = unless_dialog(self.tree(self.session(), json!({}), until).await)? else {
             return Ok(None);
         };
         for node in nodes {
@@ -140,11 +142,11 @@ impl Tab {
             Some(frame) => self.frame_session(frame, until).await.map_err(|_| ElementError::Gone)?,
             None => self.session().clone(),
         };
-        let client = self.client()?;
-        let limit = until.saturating_duration_since(Instant::now());
         let resolving = json!({ "backendNodeId": node.backend.0 });
-        let Ok(mut resolved) = client.send("DOM.resolveNode", resolving, Some(&session), limit).await else {
-            return Err(ElementError::Gone);
+        let mut resolved = match self.send_in(&session, "DOM.resolveNode", resolving, until).await {
+            Ok(resolved) => resolved,
+            Err(e @ CommandError::DialogOpen) => return Err(e.into()),
+            Err(_) => return Err(ElementError::Gone),
         };
         let object = resolved["object"]["objectId"].take();
         let object = object.as_str().ok_or(ElementError::Gone)?.to_string();
@@ -180,15 +182,13 @@ impl Tab {
             "arguments": arguments,
             "returnByValue": true,
         });
-        let limit = until.saturating_duration_since(Instant::now());
-        let mut called = self.client()?.send("Runtime.callFunctionOn", calling, Some(&found.session), limit).await?;
+        let mut called = self.send_in(&found.session, "Runtime.callFunctionOn", calling, until).await?;
         Ok(called["result"]["value"].take())
     }
 
     async fn tree(&self, session: &SessionId, params: Value, until: Instant) -> Result<Vec<AxNode>, CommandError> {
         const METHOD: &str = "Accessibility.getFullAXTree";
-        let limit = until.saturating_duration_since(Instant::now());
-        let mut tree = self.client()?.send(METHOD, params, Some(session), limit).await?;
+        let mut tree = self.send_in(session, METHOD, params, until).await?;
         let nodes = serde_json::from_value(tree["nodes"].take())
             .map_err(|_| CommandError::Unexpected { method: METHOD.to_string() })?;
         Ok(in_page_order(nodes))
@@ -197,10 +197,8 @@ impl Tab {
     /// The elements of the frame the element `owner` holds. One of the page's site is in the tab's session, and one
     /// from another site in a separate target's. A frame that went meanwhile has none.
     async fn framed(&self, owner: BackendNodeId, until: Instant) -> Vec<(Option<TargetId>, (BackendNodeId, Element))> {
-        let limit = until.saturating_duration_since(Instant::now());
         let Ok(client) = self.client() else { return Vec::new() };
-        let described =
-            client.send("DOM.describeNode", json!({ "backendNodeId": owner.0 }), Some(self.session()), limit);
+        let described = self.send_by("DOM.describeNode", json!({ "backendNodeId": owner.0 }), until);
         let Some(frame) = described.await.ok().and_then(|said| said["node"]["frameId"].as_str().map(str::to_string))
         else {
             return Vec::new();

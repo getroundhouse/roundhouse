@@ -3,7 +3,7 @@ use serde_json::json;
 use tokio::time::Instant;
 
 use crate::client::CommandError;
-use crate::contexts::Tab;
+use crate::contexts::{Tab, unless_dialog};
 
 const READING: &str = include_str!("reading.js");
 
@@ -40,29 +40,9 @@ impl Tab {
         const METHOD: &str = "Runtime.evaluate";
         let expression = format!("({READING})({})", reading.longest_address);
         let reading = json!({ "expression": expression, "returnByValue": true });
-        let Some(mut read) = self.unless_dialog(self.send_by(METHOD, reading, until)).await? else { return Ok(None) };
+        let Some(mut read) = unless_dialog(self.send_by(METHOD, reading, until).await)? else { return Ok(None) };
         serde_json::from_value(read["result"]["value"].take())
             .map(Some)
             .map_err(|_| CommandError::Unexpected { method: METHOD.to_string() })
-    }
-
-    /// What `doing` answers, unless the tab's page has a dialog open, or opens one first, which holds the page until
-    /// it's answered, so `doing` wouldn't answer meanwhile.
-    pub(crate) async fn unless_dialog<T>(
-        &self,
-        doing: impl Future<Output = Result<T, CommandError>>,
-    ) -> Result<Option<T>, CommandError> {
-        let mut page = self.page();
-        // A tab that has gone opens no dialog, and what's sent to it fails.
-        let opened = async {
-            if page.wait_for(|state| state.dialog.is_some()).await.is_err() {
-                std::future::pending::<()>().await;
-            }
-        };
-        tokio::select! {
-            biased;
-            () = opened => Ok(None),
-            done = doing => done.map(Some),
-        }
     }
 }

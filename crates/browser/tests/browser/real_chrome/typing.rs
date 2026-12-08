@@ -1,8 +1,11 @@
 //! Typing, pressing keys, filling a form and scrolling in real Chrome.
 
-use browser::{Acted, Direction, Key, Load, Named, NotActed, Scrolled, Tab, TextField};
+use browser::{
+    ActError, Acted, CommandError, DialogKind, Direction, Key, Load, Named, NotActed, Scrolled, Tab, TextField,
+};
 use fetching::serving::{Reply, serve};
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use super::acting::{LOADS, PATIENT, STAYS, by, not_acted, numbers};
 use super::chrome::{Chrome, run, show};
@@ -46,6 +49,8 @@ async fn typing_replaces_what_a_field_holds_in_the_page_or_a_frame_and_submit_pr
         secret.push(tab.type_text(numbered[name], "hunter2", false, STAYS, by(PATIENT)).await.unwrap().into);
     }
     let typed = [value_of(&tab, "Notes").await, value_of(&tab, "Editor").await, value_of(&tab, "Card number").await];
+    let listed = tab.elements(by(PATIENT)).await.unwrap().unwrap();
+    let values: Vec<_> = listed.iter().filter_map(|element| element.value.as_deref()).collect();
     let refused = [
         not_acted(tab.type_text(numbered["Fixed"], "x", false, STAYS, by(PATIENT)).await),
         not_acted(tab.type_text(numbered["Not a field"], "x", false, STAYS, by(PATIENT)).await),
@@ -57,6 +62,11 @@ async fn typing_replaces_what_a_field_holds_in_the_page_or_a_frame_and_submit_pr
     assert_eq!(named, Some(Named { role: "textbox".into(), name: "Password".into() }), "as snapshot listed it");
     assert_eq!(into, [TextField::Text; 4]);
     assert_eq!(secret, [TextField::Password; 2], "a password's field, or what holds one, is told from the rest");
+    assert_eq!(
+        values,
+        ["old words", "new text", "fixed", "•••••••", "•••••••", "4242"],
+        "a password is listed as dots"
+    );
     assert_eq!(refused, [NotActed::TakesNoText, NotActed::TakesNoText]);
     assert_eq!((searched.acted.load, searched.acted.text.as_deref()), (Load::NewPage, Some("Cables")));
     let asked = site.requests().into_iter().filter(|request| request.starts_with("GET /search?"));
@@ -154,6 +164,33 @@ async fn a_form_is_filled_field_by_field_saying_which_couldnt_be() {
     assert_eq!(filled.fields.iter().map(|(number, _)| *number).collect::<Vec<_>>(), fields.map(|(number, _)| number));
     let values: Value = serde_json::from_str(values.as_str().unwrap()).unwrap();
     assert_eq!(values, json!(["Ada", true, false, false, true, "fr", ["fr"]]));
+}
+
+/// A list whose page asks before it takes a choice holds the page as the choice is made, so filling says the dialog
+/// opened as soon as it does, with the list filled and the field after it untried. A field whose page asks as it's
+/// clicked takes no text.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dialog_a_choice_or_a_click_on_a_field_opens_is_said_as_soon_as_it_opens() {
+    let page = r#"<!doctype html><title>Asks</title><input aria-label="Name" onclick="alert('Name yourself?')">
+<select aria-label="Plan" onchange="confirm('Change your plan?')"><option>Free</option><option>Paid</option></select>"#;
+    let site = serve(vec![("asks".to_string(), vec![Reply::page(page)])]).unwrap();
+    let chrome = Chrome::start().await;
+    let tab = chrome.tab_showing(&format!("{}/asks", site.base)).await;
+    let numbered = numbers(&tab).await;
+    let fields = [(numbered["Plan"], "Paid".to_string()), (numbered["Name"], "Ada".to_string())];
+
+    let started = Instant::now();
+    let filled = tab.fill(&fields, STAYS, by(PATIENT)).await.unwrap();
+    let took = started.elapsed();
+    tab.answer_dialog(true, None, STAYS, by(PATIENT)).await.unwrap();
+    let typed = tab.type_text(numbered["Name"], "Ada", false, STAYS, by(PATIENT)).await;
+    chrome.stop().await;
+
+    assert!(matches!(typed, Err(ActError::Command(CommandError::DialogOpen))), "{typed:?}");
+    assert_eq!(filled.fields, [(numbered["Plan"], Ok(()))]);
+    let dialog = filled.acted.dialog.unwrap();
+    assert_eq!((dialog.kind, dialog.message.as_str()), (DialogKind::Confirm, "Change your plan?"));
+    assert!(took < PATIENT / 2, "it took {took:?}");
 }
 
 async fn scroll(tab: &Tab, direction: Direction) -> (Scrolled, Acted) {

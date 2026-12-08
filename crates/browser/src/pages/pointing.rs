@@ -44,18 +44,16 @@ impl Tab {
             Some("hidden") => return Err(NotActed::Hidden.into()),
             _ => {}
         }
-        let client = self.client()?;
-        let limit = || until.saturating_duration_since(Instant::now());
         let node = json!({ "backendNodeId": found.node.backend.0 });
-        let session = Some(&found.session);
+        let session = &found.session;
         // Chrome refuses both for an element with no box, as one whose part of the page isn't laid out has.
-        let scrolled = client.send("DOM.scrollIntoViewIfNeeded", node.clone(), session, limit()).await;
-        let quads = match scrolled.and(client.send("DOM.getContentQuads", node, session, limit()).await) {
+        let scrolled = self.send_in(session, "DOM.scrollIntoViewIfNeeded", node.clone(), until).await;
+        let quads = match scrolled.and(self.send_in(session, "DOM.getContentQuads", node, until).await) {
             Ok(quads) => quads,
             Err(CommandError::Refused { .. }) => return Err(NotActed::Hidden.into()),
             Err(e) => return Err(e.into()),
         };
-        let metrics = client.send("Page.getLayoutMetrics", json!({}), session, limit()).await?;
+        let metrics = self.send_in(session, "Page.getLayoutMetrics", json!({}), until).await?;
         let window = &metrics["cssVisualViewport"];
         let size = |along: &str| window[along].as_f64().unwrap_or(0.0);
         let mut covered = None;
@@ -77,15 +75,15 @@ impl Tab {
     /// What's over the element at `at`, in its frame's page rather than its window, since `DOM.getNodeForLocation`
     /// takes that, and finds only what's shown. `None` if nothing is.
     async fn over(&self, found: &Found, (x, y): (i32, i32), until: Instant) -> Result<Option<String>, CommandError> {
-        let client = self.client()?;
-        let limit = || until.saturating_duration_since(Instant::now());
-        let session = Some(&found.session);
+        let session = &found.session;
         let locating = json!({ "x": x, "y": y });
-        let Ok(hit) = client.send("DOM.getNodeForLocation", locating, session, limit()).await else {
-            return Ok(Some("the edge of the window".to_string()));
+        let hit = match self.send_in(session, "DOM.getNodeForLocation", locating, until).await {
+            Ok(hit) => hit,
+            Err(e @ CommandError::DialogOpen) => return Err(e),
+            Err(_) => return Ok(Some("the edge of the window".to_string())),
         };
         let resolving = json!({ "backendNodeId": hit["backendNodeId"] });
-        let mut resolved = client.send("DOM.resolveNode", resolving, session, limit()).await?;
+        let mut resolved = self.send_in(session, "DOM.resolveNode", resolving, until).await?;
         let hit = resolved["object"]["objectId"].take();
         let asking = json!({
             "objectId": found.object,
@@ -93,12 +91,12 @@ impl Tab {
             "arguments": [{ "objectId": hit }],
             "returnByValue": true,
         });
-        let said = match client.send("Runtime.callFunctionOn", asking, session, limit()).await {
+        let said = match self.send_in(session, "Runtime.callFunctionOn", asking, until).await {
             Ok(mut said) => said["result"]["value"].take(),
             // What's over it is in another frame of the page's, which a function on the element can't be given.
             Err(CommandError::Refused { .. }) => {
                 let describing = json!({ "objectId": hit, "functionDeclaration": format!("function() {{ return ({DESCRIBE})(this) }}"), "returnByValue": true });
-                client.send("Runtime.callFunctionOn", describing, session, limit()).await?["result"]["value"].take()
+                self.send_in(session, "Runtime.callFunctionOn", describing, until).await?["result"]["value"].take()
             }
             Err(e) => return Err(e),
         };
@@ -109,12 +107,9 @@ impl Tab {
     /// element in the tab's page, which Chrome places in the tab already, those in frames from its site included.
     async fn frame_offset(&self, found: &Found, until: Instant) -> Result<(f64, f64), CommandError> {
         let Some(frame) = &found.node.frame else { return Ok((0.0, 0.0)) };
-        let client = self.client()?;
-        let limit = || until.saturating_duration_since(Instant::now());
-        let owner =
-            client.send("DOM.getFrameOwner", json!({ "frameId": frame }), Some(self.session()), limit()).await?;
+        let owner = self.send_by("DOM.getFrameOwner", json!({ "frameId": frame }), until).await?;
         let owner = json!({ "backendNodeId": owner["backendNodeId"] });
-        let said = client.send("DOM.getBoxModel", owner, Some(self.session()), limit()).await?;
+        let said = self.send_by("DOM.getBoxModel", owner, until).await?;
         let corners: Option<Vec<f64>> =
             said["model"]["content"].as_array().map(|at| at.iter().filter_map(Value::as_f64).collect());
         match corners.as_deref() {

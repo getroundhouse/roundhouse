@@ -4,13 +4,12 @@
 
 use browser::{ElementNumber, Named, TextField};
 use protocol::model::web_site;
+use protocol::short_text::first_line;
+use protocol::worker::BrowserAnswer;
 
 use super::calls::BrowserCall;
-use super::words::{cut, ends};
+use super::words::ends;
 
-/// The most of an element's name, or of what was typed, that a summary holds, so a line has room for the site.
-/// *Unconfirmed.*
-const PART_CHARS: usize = 60;
 /// Past this many, a form's fields are counted rather than named.
 const NAMED_FIELDS: usize = 3;
 
@@ -170,12 +169,11 @@ impl Deed {
 /// An element by its name, or else its role, as the last snapshot listed it.
 fn element(named: Option<Named>) -> String {
     match named {
-        Some(Named { name, .. }) if !name.trim().is_empty() => part(&name),
-        Some(Named { role, .. }) => {
+        Some(Named { name, role }) => first_line(&name, BrowserAnswer::PART_CHARS).unwrap_or_else(|| {
             let role = role.to_lowercase();
             let article = if role.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
             format!("{article} {role}")
-        }
+        }),
         None => "an element".to_string(),
     }
 }
@@ -193,11 +191,9 @@ fn named_fields(mut names: Vec<String>) -> String {
     }
 }
 
-/// Its first line with anything on it, cut to [`PART_CHARS`].
+/// Its first line with anything on it, tidied and cut, as a summary holds a page's or an agent's words.
 fn part(text: &str) -> String {
-    let line = text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
-    let (kept, left_out) = cut(line, PART_CHARS);
-    if left_out > 0 { format!("{kept}…") } else { kept.to_string() }
+    first_line(text, BrowserAnswer::PART_CHARS).unwrap_or_default()
 }
 
 fn quoted(text: &str) -> String {

@@ -1,4 +1,4 @@
-# The hub downloads and runs Chrome, and serves it to agents as the `browser` tool server
+# The hub downloads and runs Chrome, and serves it to agents as the `browser` server
 
 **Status:** Decided, and built: the hub downloads and starts Chrome, with a private session for each workspace and a tab for each chat, while a switch in Settings has it on. An agent launched then is given the `browser` server, whose tools open, read, click and type in `http` and `https` pages.
 **First recorded:** 2026-12-07, in #3464.
@@ -12,6 +12,7 @@ Each workspace has one session in the browser, with nothing saved at first. Agen
 ## Chosen over
 
 - **The Chrome installed on the person's machine.** The hub that downloads its browser needs no Chrome installed, on any machine it runs on.
+- **Chrome on the worker's machine.** In a sandbox, it never cleared Cloudflare's challenge.
 - **Firefox.** Mozilla signs its digests, but Firefox read fewer sites, can't turn off `navigator.webdriver` at launch, and writes a session's cookies to disk.
 - **A version Roundhouse pins, with digests it publishes,** by hand or from a scheduled job. Each security release would wait for that.
 - **Playwright's MCP server.** It always offers `browser_run_code_unsafe`, which runs code on the machine it's on. It has no authentication, and its upload tools read file paths on that machine. It gives a session to each connection, not to each workspace.

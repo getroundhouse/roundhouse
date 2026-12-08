@@ -61,7 +61,10 @@ jobs:
           restore-keys: test-windows-amd64-windows-2025-vs2026-
       # Not --all-targets, since most tests only build on Unix.
       - run: cargo clippy --workspace --locked -- -D warnings
-      - run: cargo test --locked -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build -p browser
+      - run: cargo test --locked -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
+      # Two at a time, since most start a Chrome. With four on the runner's four cores, a Chrome answered nothing for up
+      # to 10 seconds, and two at a time take no longer.
+      - run: cargo test --locked -p browser -- --test-threads=2
       - run: >-
           cargo test --locked -p daemon --test e2e --
           dialing:: carrying_on:: disconnected:: dropped:: misbehaving_worker:: worker_state:: environment::a_setup_script_on_windows_runs_in_gits_bash

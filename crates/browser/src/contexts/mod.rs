@@ -18,4 +18,5 @@ pub(crate) use opening::ANSWERED_WITHIN;
 pub use opening::{Contexts, TabError};
 pub(crate) use page_state::PageState;
 pub use page_state::{Dialog, DialogKind};
+pub(crate) use tab::unless_dialog;
 pub use tab::{Screenshot, Showing, Tab, TabEvents};

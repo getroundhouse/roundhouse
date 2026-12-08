@@ -45,6 +45,11 @@ pub enum CallOutput {
     },
     Mcp {
         content: Vec<McpContent>,
+        /// What the hub's browser said the call did, which a chat shows as the call's line. The agent was given it as
+        /// the first of the result's texts, which `content` then leaves out. `None` for any other server's call, and
+        /// where the agent's CLI joins a result's texts into one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        summary: Option<String>,
         /// `None` where it gave none, or gave `null`, which reads back as none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         structured: Option<Value>,

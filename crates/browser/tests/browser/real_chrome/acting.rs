@@ -3,12 +3,12 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use browser::{ActError, AfterAction, DialogKind, ElementNumber, Load, NotActed, Tab, Unnumbered};
+use browser::{ActError, AfterAction, CommandError, DialogKind, ElementNumber, Load, NotActed, Tab, Unnumbered};
 use fetching::serving::{Release, Reply, Server, serve};
 use serde_json::json;
 use tokio::time::Instant;
 
-use super::chrome::{Chrome, READ, run};
+use super::chrome::{Chrome, READ, openable, run};
 
 /// Far longer than any page here takes, so a test that waits it out fails as one that took too long.
 pub(super) const PATIENT: Duration = Duration::from_secs(8);
@@ -92,14 +92,22 @@ addEventListener('popstate', () => show('/first'));
 /// Long after a page's load stops, and longer than a page that began no request is waited for.
 const HELD: Duration = Duration::from_millis(750);
 
-/// Answered `after` it's asked, as [`HELD`] is, so only following the request waits for it. The wait for it takes
-/// however long it takes, so a slow machine only answers it sooner.
-fn answered_later(release: Release, after: Duration) {
-    std::thread::spawn(move || {
+/// What `acting` comes to, with `path`, which `release` holds, answered [`HELD`] after the site is asked for it, so
+/// only following the request waits for it.
+pub(super) async fn answered_later<T>(
+    site: &Server,
+    path: &str,
+    release: Release,
+    acting: impl Future<Output = T>,
+) -> T {
+    let answering = async {
+        let asked = || site.asked().iter().any(|asked| asked == path);
+        waiting::task::until(PATIENT, format!("{path} wasn't asked for"), asked).await;
         #[expect(clippy::disallowed_methods, reason = "a site that answers a while after it's asked")]
-        std::thread::sleep(after);
+        tokio::time::sleep(HELD).await;
         release.now();
-    });
+    };
+    tokio::join!(acting, answering).0
 }
 
 fn results_site() -> (Server, Release, Release) {
@@ -125,8 +133,8 @@ async fn a_click_that_takes_a_page_to_another_address_in_place_says_what_it_put_
     let tab = chrome.tab_showing(&results).await;
     let numbered = numbers(&tab).await;
 
-    answered_later(more_later, HELD);
-    let next = tab.click(numbered["Next page"], LOADS, by(PATIENT)).await.unwrap();
+    let clicking = tab.click(numbered["Next page"], LOADS, by(PATIENT));
+    let next = answered_later(&site, "more", more_later, clicking).await.unwrap();
     chrome.stop().await;
 
     assert_eq!(
@@ -145,10 +153,9 @@ async fn going_back_in_place_says_what_the_page_put_in_and_going_to_a_part_of_it
     let tab = chrome.tab_showing(&results).await;
     run(&tab, "history.pushState({}, '', '/results/2')").await.unwrap();
 
-    answered_later(first_later, HELD);
     let previous = tab.previous(by(PATIENT)).await.unwrap().unwrap();
-    let back = tab.go_back_to(&previous, READ, by(PATIENT)).await.unwrap();
-    let part = tab.navigate(&format!("{results}#part"), READ, by(PATIENT)).await.unwrap();
+    let back = answered_later(&site, "first", first_later, tab.go_back_to(&previous, READ, by(PATIENT))).await.unwrap();
+    let part = tab.navigate(&openable(&format!("{results}#part")), READ, by(PATIENT)).await.unwrap();
     chrome.stop().await;
 
     assert_eq!(
@@ -250,8 +257,8 @@ async fn answering_a_dialog_says_what_the_page_did_with_the_answer_once_what_it_
     let named = tab.click(numbered["Name"], LOADS, by(PATIENT)).await.unwrap();
     let typed = tab.answer_dialog(true, Some("Ada"), SOON_AFTER, by(PATIENT)).await.unwrap().unwrap();
     tab.click(numbered["Delete"], LOADS, by(PATIENT)).await.unwrap();
-    answered_later(deleted_later, HELD);
-    let deleted = tab.answer_dialog(true, None, SOON_AFTER, by(PATIENT)).await.unwrap().unwrap();
+    let answering = tab.answer_dialog(true, None, SOON_AFTER, by(PATIENT));
+    let deleted = answered_later(&site, "delete", deleted_later, answering).await.unwrap().unwrap();
     chrome.stop().await;
 
     assert_eq!(named.dialog.map(|dialog| dialog.kind), Some(DialogKind::Prompt));
@@ -340,11 +347,42 @@ document.getElementById('file').addEventListener(kind, () => heard.push(kind)); 
     let numbered = numbers(&tab).await;
 
     let clicked = tab.click(numbered["Upload"], SOON_AFTER, by(PATIENT)).await.unwrap();
-    let heard = run(&tab, "JSON.stringify([heard, document.getElementById('file').files.length])").await.unwrap();
+    let heard = waiting::task::until_ok_async(PATIENT, || async {
+        let heard = run(&tab, "JSON.stringify([heard, document.getElementById('file').files.length])").await?;
+        if heard.as_str().is_some_and(|heard| heard.contains("cancel")) { Ok(heard) } else { Err(heard.to_string()) }
+    })
+    .await;
     let tabs = chrome.contexts.tabs(tab.context()).len();
     chrome.stop().await;
 
     assert_eq!((clicked.load, clicked.dialog, clicked.opened), (Load::SamePage, None, Vec::new()));
     assert_eq!(heard, json!(r#"[["click","cancel"],0]"#));
     assert_eq!(tabs, 1);
+}
+
+/// Chrome answers nothing still waiting in a tab as it closes, so a script that awaits what never comes answers as its
+/// tab goes, rather than once its time is up. Chrome lets a page close only a tab a page opened.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_script_still_running_as_its_tab_closes_answers_as_it_goes() {
+    let page = r#"<!doctype html><title>Opens</title><button onclick="window.open('/opened')">Open</button>"#;
+    let site = serve(vec![
+        ("opens".to_string(), vec![Reply::page(page)]),
+        ("opened".to_string(), vec![Reply::page("<!doctype html><title>Opened</title>")]),
+    ])
+    .unwrap();
+    let chrome = Chrome::start().await;
+    let tab = chrome.tab_showing(&format!("{}/opens", site.base)).await;
+    let opened = tab.click(numbers(&tab).await["Open"], LOADS, by(PATIENT)).await.unwrap();
+    let opened = chrome.contexts.tab(&opened.opened[0]).unwrap();
+
+    let started = Instant::now();
+    let closing = "() => { setTimeout(() => window.close(), 200); return new Promise(() => {}) }";
+    let gone = opened.evaluate(closing, by(PATIENT)).await;
+    let took = started.elapsed();
+    let tabs = chrome.contexts.tabs(tab.context());
+    chrome.stop().await;
+
+    assert!(matches!(gone, Err(CommandError::Closed)), "{gone:?}");
+    assert!(took < PATIENT / 2, "it took {took:?}");
+    assert_eq!(tabs, [tab], "the tab the page opened closed");
 }

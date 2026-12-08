@@ -320,7 +320,11 @@ fn output() -> impl Strategy<Value = CallOutput> {
         (text(), of(any::<u16>()), text()).prop_map(|(url, status, text)| CallOutput::Page { url, status, text }),
         (vec(result, 0..3), of(text())).prop_map(|(results, summary)| CallOutput::WebResults { results, summary }),
         text().prop_map(|report| CallOutput::Report { report }),
-        (vec(content, 0..3), structured).prop_map(|(content, structured)| CallOutput::Mcp { content, structured }),
+        (vec(content, 0..3), of(text()), structured).prop_map(|(content, summary, structured)| CallOutput::Mcp {
+            content,
+            summary,
+            structured
+        }),
         text().prop_map(|text| CallOutput::Words { text }),
         Just(CallOutput::Encrypted),
         of(name()).prop_map(|task| CallOutput::Backgrounded { task: task.map(Into::into) }),

@@ -5,7 +5,7 @@ use process::PipeNumbers;
 
 /// What headless Chrome is started with, so a page sees an ordinary Chrome, in every frame, and the browser asks
 /// nothing of the machine. `docs/reference/chrome.md` has what each does, and what a page sees without it.
-const SWITCHES: [&str; 10] = [
+const SWITCHES: [&str; 11] = [
     "--headless=new",
     "--remote-debugging-pipe",
     // Keeps `navigator.webdriver` false, which is true whenever the pipe is in use.
@@ -23,6 +23,9 @@ const SWITCHES: [&str; 10] = [
     "--password-store=basic",
     // No tab in the default session that nothing uses. A session's tab opens in a new window.
     "--no-startup-window",
+    // Chrome's search box that opens from anywhere, which puts an item in the menu bar of the hub's machine, headless
+    // or not.
+    "--disable-features=OmniboxEverywhere",
 ];
 
 /// What Chrome's crash handlers are told their folder is, in Chrome's environment. No switch moves it, and otherwise it's

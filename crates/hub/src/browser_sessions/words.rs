@@ -2,11 +2,11 @@ use std::fmt::Write as _;
 
 use browser::{
     Acted, Challenge, Dialog, DialogKind, Direction, Element, ElementNumber, Evaluated, Filled, Load, NotActed,
-    Reading, Scrolled, Showing, Unnumbered,
+    NotOpened, Reading, Scrolled, Showing, Unnumbered,
 };
 use protocol::worker::BrowserAnswer;
 
-use super::addresses::{NotOpened, shown};
+use super::addresses::shown;
 use super::summaries::Deed;
 
 /// The most of a page's text a result holds. Claude refuses a tool's result over 25,000 tokens by default, and links'
@@ -215,13 +215,28 @@ pub(super) fn evaluated(evaluated: &Evaluated) -> BrowserAnswer {
     }
 }
 
-/// `text` cut to at most `most` characters where a line ends, or else where a word does, with how many were left out.
+/// `text` cut to at most `most` characters where a line ends, or else where a word does, in the second half of what
+/// fits, with how many were left out.
 pub(super) fn cut(text: &str, most: usize) -> (&str, usize) {
     let Some((end, _)) = text.char_indices().nth(most) else { return (text, 0) };
     let within = &text[..end];
-    let at = within.rfind('\n').filter(|at| *at > end / 2).or_else(|| within.rfind(' ')).unwrap_or(end);
+    let late = |at: &usize| *at > end / 2;
+    let at = within.rfind('\n').filter(late).or_else(|| within.rfind(' ').filter(late)).unwrap_or(end);
     let kept = within[..at].trim_end();
     (kept, text[kept.len()..].trim_start().chars().count())
+}
+
+/// Said when a dialog held the page as a tool ran, and had gone by the time it was to be said.
+pub(super) const DIALOG_GONE: &str = "A dialog held the page as this ran, so it stopped there, and the dialog has gone \
+    since. `snapshot` lists what the page shows now.";
+
+/// What a call says when another call acting on its tab, of its chat or one switched to the tab, still held the tab as
+/// its time ran out.
+pub(super) fn tab_held(deed: &Deed) -> BrowserAnswer {
+    let couldnt = deed.couldnt();
+    BrowserAnswer::failed(format!(
+        "{couldnt}: another call was still acting on the tab, which takes one call at a time, so this one did nothing."
+    ))
 }
 
 /// Said when `handle_dialog` finds nothing to answer.
@@ -278,7 +293,12 @@ pub(super) fn filled(given: usize, filled: &Filled, deed: &mut Deed) -> BrowserA
     if done > 0 && done < given {
         deed.did_instead(format!("Filled {done} of {given} fields"));
     }
-    let mut said = format!("Filled {done} of the {given} fields.");
+    let mut said = match (done, given) {
+        (1, 1) => "Filled the field.".to_string(),
+        (0, 1) => "Didn't fill the field.".to_string(),
+        (0, _) => format!("Filled none of the {given} fields."),
+        _ => format!("Filled {done} of the {given} fields."),
+    };
     for (element, outcome) in &filled.fields {
         if let Err(not) = outcome {
             let _ = write!(said, " {}", not_acted(*element, not));

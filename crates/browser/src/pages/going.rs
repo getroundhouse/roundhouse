@@ -5,7 +5,8 @@ use tokio::time::Instant;
 use super::arriving::{Acted, Load};
 use super::reading::Reading;
 use crate::client::CommandError;
-use crate::contexts::Tab;
+use crate::contexts::{Tab, unless_dialog};
+use crate::openable::Openable;
 
 /// A page the tab showed before the one it shows, which going back returns to.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -22,13 +23,12 @@ struct History {
 }
 
 impl Tab {
-    /// Opens `url` in the tab, and waits for it as [`Tab::arrival`] does. Whether the address may be opened is the
-    /// caller's to decide, since Chrome opens anything, a file of the machine's included.
-    pub async fn navigate(&self, url: &str, reading: Reading, until: Instant) -> Result<Acted, CommandError> {
+    /// Opens `to` in the tab, and waits for it as [`Tab::arrival`] does.
+    pub async fn navigate(&self, to: &Openable, reading: Reading, until: Instant) -> Result<Acted, CommandError> {
         self.following(until, async || {
             let before = self.before().await?;
             // A page that asks before it's left holds this with a `beforeunload` dialog.
-            let sent = self.unless_dialog(self.send_by("Page.navigate", json!({ "url": url }), until)).await?;
+            let sent = unless_dialog(self.send_by("Page.navigate", json!({ "url": to.as_str() }), until).await)?;
             if let Some(error) = sent.as_ref().and_then(|sent| sent["errorText"].as_str()) {
                 return self.acted(&before, Load::Failed(error.to_string()), None, None).await;
             }
@@ -40,7 +40,7 @@ impl Tab {
     /// The page before the one the tab shows, if it has one.
     pub async fn previous(&self, until: Instant) -> Result<Option<HistoryEntry>, CommandError> {
         const METHOD: &str = "Page.getNavigationHistory";
-        let said = self.send_by(METHOD, json!({}), until).await?;
+        let said = self.send(METHOD, json!({}), until.saturating_duration_since(Instant::now())).await?;
         let mut history: History =
             serde_json::from_value(said).map_err(|_| CommandError::Unexpected { method: METHOD.to_string() })?;
         let at = history.current_index.checked_sub(1);
@@ -57,7 +57,7 @@ impl Tab {
         self.following(until, async || {
             let before = self.before().await?;
             let going = self.send_by("Page.navigateToHistoryEntry", json!({ "entryId": entry.id }), until);
-            self.unless_dialog(going).await?;
+            unless_dialog(going.await)?;
             self.arrival(&before, reading, until).await
         })
         .await

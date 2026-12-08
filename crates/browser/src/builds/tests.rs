@@ -155,3 +155,27 @@ fn tidying_keeps_the_two_newest_builds_and_marks_newer_than_them_and_nothing_lef
     assert_eq!(while_held, 10, "nothing goes while a download may be under way");
     assert_eq!(names(dir.path()), [".lock", "157.0.0.1", "158.0.0.1", "159.0.0.1.wont-start", "notes"]);
 }
+
+/// A folder whose entries can't be removed stops removing the build it's in partway, as the hub's ending would.
+#[cfg(unix)]
+#[test]
+fn a_build_removed_partway_isnt_taken_for_one() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["156.0.0.1", "157.0.0.1", "158.0.0.1"] {
+        fs::create_dir_all(dir.path().join(name).join("chrome")).unwrap();
+    }
+    fs::write(dir.path().join("156.0.0.1/chrome/program"), "").unwrap();
+    let holding = |name: &str, mode| {
+        let _ = fs::set_permissions(dir.path().join(name).join("chrome"), fs::Permissions::from_mode(mode));
+    };
+    holding("156.0.0.1", 0o555);
+    let builds = builds(dir.path(), NOWHERE);
+
+    let tidied = builds.tidy();
+    let left = installed(&builds);
+    holding("156.0.0.1.unpacking", 0o755);
+    holding("156.0.0.1", 0o755);
+
+    assert_eq!(left, ["158.0.0.1", "157.0.0.1"], "{tidied:?}");
+}

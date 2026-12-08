@@ -1,11 +1,11 @@
 use std::fmt::Write as _;
 
+use protocol::client::ErrorCode;
 use protocol::model::SessionId;
-use protocol::worker::{BrowserAnswer, UseBrowser};
+use protocol::worker::{BrowserAnswer, BrowserToolName, UseBrowser};
 use serde_json::{Map, Value};
 
 use super::input::{Unread, changes, tool_of};
-use super::server::names;
 use crate::asks::Asks;
 use crate::tools::mcp::{Called, Code, RpcError};
 use crate::tools::{call_of, key_of};
@@ -18,12 +18,16 @@ pub(crate) async fn call(asks: &Asks, session_id: &SessionId, params: &Map<Strin
         Ok(tool) => tool,
         Err(Unread::Failed(why)) => return Ok(Called::failed(why.to_string())),
         Err(Unread::Unknown) => {
-            return Err(RpcError::new(Code::InvalidParams, format!("this server offers only {}", names().join(", "))));
+            let names = BrowserToolName::ALL.map(BrowserToolName::name).join(", ");
+            return Err(RpcError::new(Code::InvalidParams, format!("this server offers only {names}")));
         }
     };
     let key = changes(&tool).then(|| key_of(call_of(params).as_ref()));
     Ok(match asks.ask(session_id.clone(), UseBrowser { tool, key }).await {
         Ok(answer) => called(answer),
+        Err(e) if e.code == ErrorCode::Unsupported => {
+            Called::failed(format!("Roundhouse's hub refused the call: {}", e.message))
+        }
         Err(e) => Called::failed(format!("Roundhouse couldn't reach the browser: {}", e.message)),
     })
 }

@@ -7,7 +7,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::sync::watch;
+use tokio::sync::{OwnedMutexGuard, watch};
 use tokio::time::Instant;
 
 use super::following::Following;
@@ -64,16 +64,44 @@ impl Tab {
         self.seen.opener.is_some()
     }
 
+    /// Waits for the call acting on the tab, if one is, to let go of it, and holds it for the caller until what's
+    /// returned is dropped. `None` if another call still held it at `until`.
+    pub async fn acting(&self, until: Instant) -> Option<OwnedMutexGuard<()>> {
+        let acting = self.following.known.lock().acting(&self.seen.target).unwrap_or_default();
+        tokio::time::timeout_at(until, acting.lock_owned()).await.ok()
+    }
+
     /// Sends `method` to the tab, and returns what it answered, or fails once `limit` passes.
     pub async fn send(&self, method: &str, params: Value, limit: Duration) -> Result<Value, CommandError> {
         let client = self.following.client.upgrade().ok_or(CommandError::Closed)?;
         client.send(method, params, Some(&self.seen.session), limit).await
     }
 
-    /// Sends `method` to the tab, and returns what it answered, or fails once `until` passes.
+    /// Sends `method` to the tab, and returns what it answered, or fails once `until` passes, or as
+    /// [`Tab::send_in`] says.
     pub(crate) async fn send_by(&self, method: &str, params: Value, until: Instant) -> Result<Value, CommandError> {
+        self.send_in(&self.seen.session, method, params, until).await
+    }
+
+    /// Sends `method` to `session`, the tab's or a frame's in it, and returns what it answered, or fails once `until`
+    /// passes. Fails with [`CommandError::DialogOpen`] if the page has a dialog open, or opens one first, rather than
+    /// waiting behind it, and with [`CommandError::Closed`] once the tab has gone, since Chrome answers nothing that
+    /// waits in a tab as it goes. Only what the browser answers while a dialog is open goes another way.
+    pub(crate) async fn send_in(
+        &self,
+        session: &SessionId,
+        method: &str,
+        params: Value,
+        until: Instant,
+    ) -> Result<Value, CommandError> {
         let client = self.client()?;
-        client.send(method, params, Some(&self.seen.session), until.saturating_duration_since(Instant::now())).await
+        let mut page = self.page();
+        let opened = async { page.wait_for(|state| state.dialog.is_some()).await.is_ok() };
+        tokio::select! {
+            biased;
+            open = opened => Err(if open { CommandError::DialogOpen } else { CommandError::Closed }),
+            sent = client.send(method, params, Some(session), until.saturating_duration_since(Instant::now())) => sent,
+        }
     }
 
     pub(crate) fn client(&self) -> Result<Arc<Client>, CommandError> {
@@ -110,9 +138,8 @@ impl Tab {
     /// which Chrome doesn't draw past.
     pub async fn screenshot(&self) -> Result<Option<Screenshot>, CommandError> {
         const METHOD: &str = "Page.captureScreenshot";
-        let Some(taken) = self.unless_dialog(self.send(METHOD, json!({ "format": "png" }), DRAWN_WITHIN)).await? else {
-            return Ok(None);
-        };
+        let drawing = self.send_by(METHOD, json!({ "format": "png" }), Instant::now() + DRAWN_WITHIN).await;
+        let Some(taken) = unless_dialog(drawing)? else { return Ok(None) };
         let png = taken["data"].as_str().and_then(|data| STANDARD.decode(data).ok());
         let screenshot = png.map(|png| Screenshot { png });
         screenshot.map(Some).ok_or_else(|| CommandError::Unexpected { method: METHOD.to_string() })
@@ -141,6 +168,14 @@ impl Tab {
         let client = self.following.client.upgrade().ok_or(CommandError::Closed)?;
         let closing = json!({ "targetId": self.seen.target });
         client.send("Target.closeTarget", closing, None, ANSWERED_WITHIN).await.map(|_| ())
+    }
+}
+
+/// What was answered, or `None` where a dialog held the page, for a call that says so rather than failing.
+pub(crate) fn unless_dialog<T>(sent: Result<T, CommandError>) -> Result<Option<T>, CommandError> {
+    match sent {
+        Err(CommandError::DialogOpen) => Ok(None),
+        sent => sent.map(Some),
     }
 }
 

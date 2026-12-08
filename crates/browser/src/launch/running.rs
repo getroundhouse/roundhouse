@@ -1,10 +1,9 @@
-use std::ffi::OsStr;
 use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use process::{Signal, signal_group, start_piped};
+use process::{Environment, Signal, signal_group, start_piped};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tracing::debug;
@@ -47,9 +46,8 @@ impl Running {
         user_agent: Option<&str>,
         stderr: Option<File>,
     ) -> Result<(Self, Events, Value), LaunchError> {
-        let reports = crash_reports(profile);
-        let added = [(OsStr::new(CRASH_REPORTS_AT), reports.as_os_str())];
-        let spawned = start_piped(program, |pipes| switches(profile, user_agent, pipes), &added, stderr);
+        let environment = Environment::NONE.with(CRASH_REPORTS_AT, crash_reports(profile));
+        let spawned = start_piped(program, |pipes| switches(profile, user_agent, pipes), &environment, stderr);
         let (child, pipes) =
             spawned.map_err(|source| LaunchError::Spawn { program: program.display().to_string(), source })?;
         let (client, events) = Client::over(pipes.from_program, pipes.to_program);

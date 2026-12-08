@@ -3,7 +3,7 @@ use tokio::time::Instant;
 
 use super::arriving::{Acted, AfterAction};
 use crate::client::CommandError;
-use crate::contexts::Tab;
+use crate::contexts::{Tab, unless_dialog};
 
 /// A key, by the name Playwright gives it, since models know those: `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`,
 /// the arrows, `PageUp`, `PageDown`, `Home`, `End`, `Space` or a character, after any of `Shift`, `Control`, `Alt` and
@@ -144,7 +144,7 @@ impl Tab {
             self.send_by("Input.dispatchKeyEvent", key.event(true), until).await?;
             self.send_by("Input.dispatchKeyEvent", key.event(false), until).await
         };
-        self.unless_dialog(pressing).await.map(|_| ())
+        unless_dialog(pressing.await).map(|_| ())
     }
 }
 
