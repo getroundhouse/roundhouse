@@ -26,15 +26,14 @@ impl Hub {
     /// `before_serving` for the dial, which only paces how often the hub's stopping is noticed. A worker that dials and
     /// drops again as it's taken up is waited for again.
     pub(super) async fn wait_for_worker(self: Arc<Self>, workspace_id: WorkspaceId) {
-        loop {
-            if self.shutting_down.load(Ordering::SeqCst) {
-                break;
-            }
+        // A stopping hub needs the disconnected entry to end the worker through its provider.
+        while !self.shutting_down.load(Ordering::SeqCst) {
             let read = self.blocking(LeftAtWork::read).await;
             let id = workspace_id.clone();
             let Ok(LeftAtWork { mut sessions, workspaces, untaken }) = read else {
                 warn!(name: "recovery.unread", %workspace_id, "Couldn't read what is left at work to wait for a worker");
-                break;
+                self.disconnected.clear(&workspace_id);
+                return;
             };
             let being_moved = workspaces.iter().any(|workspace| {
                 workspace.id == id
@@ -49,7 +48,6 @@ impl Hub {
                 return;
             }
         }
-        self.disconnected.clear(&workspace_id);
     }
 
     /// Marks the workspace disconnected before anything else sees the connection ended, and returns whether it newly

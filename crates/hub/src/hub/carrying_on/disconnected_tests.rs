@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use protocol::client::ErrorCode;
@@ -8,6 +9,7 @@ use tokio::time::Instant;
 use super::disconnected_workspaces::Cause;
 use crate::hub::Hub;
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
+use crate::hub::tests::hub_in;
 use crate::worker_link::dial_unless_gone;
 
 async fn looking_for(hub: &Arc<Hub>, workspace: &protocol::model::Workspace, for_how_long: Duration) {
@@ -17,6 +19,19 @@ async fn looking_for(hub: &Arc<Hub>, workspace: &protocol::model::Workspace, for
         let dialed = dial_unless_gone(hub, provider.as_ref(), &workspace.instance_id, within).await;
         assert!(matches!(dialed, Ok(None)), "nothing dialed, and nothing said it was gone");
     }
+}
+
+#[tokio::test]
+async fn a_worker_stays_disconnected_for_the_stopping_hub_after_the_wait_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let workspace = hub.workspace(&"w".into()).await.unwrap();
+    hub.disconnected.mark(&workspace.id, &workspace.instance_id, Cause::LeftByEarlierHub, true, None);
+
+    hub.shutting_down.store(true, Ordering::SeqCst);
+    hub.clone().wait_for_worker(workspace.id.clone()).await;
+
+    assert!(hub.is_disconnected(&workspace.id));
 }
 
 #[tokio::test(start_paused = true)]
