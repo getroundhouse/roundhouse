@@ -18,3 +18,10 @@ path = "junit.xml"
 inherits = "ci"
 # One per core on the self-hosted Mac's VMs of 12. At 24, 10 to 18 tests a run took over 10 s, and at 16, 3.
 test-threads = 12
+
+# Each of these starts a Chrome, which is several processes. Beside the other tests on the Mac's VMs, the slowest took
+# 7.5 to 8.7 s of the 10 a test may take. Each counts for 3 of the 12 threads, so the 4 at once have nothing beside
+# them, and the slowest took 4.4 to 4.7 s.
+[[profile.mac.overrides]]
+filter = "package(browser) & binary(browser) & test(/^real_chrome::/)"
+threads-required = 3

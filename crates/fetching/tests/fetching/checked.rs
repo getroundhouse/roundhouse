@@ -203,7 +203,11 @@ fn a_folder_lock_keeps_any_other_out_until_it_goes() {
     let other = std::fs::File::open(dir.path().join("models/.lock")).unwrap();
 
     assert!(matches!(other.try_lock(), Err(std::fs::TryLockError::WouldBlock)));
+    assert!(FolderLock::try_take(&dir.path().join("models")).unwrap().is_none(), "trying doesn't wait");
     drop(lock);
+    let tried = FolderLock::try_take(&dir.path().join("models")).unwrap();
+    assert!(matches!(other.try_lock(), Err(std::fs::TryLockError::WouldBlock)), "the one tried for holds it");
+    drop(tried);
     other.try_lock().unwrap();
 }
 

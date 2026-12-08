@@ -21,6 +21,11 @@ impl Reply {
         Self::new("200 OK", Vec::new(), body.into())
     }
 
+    /// A web page, which a browser shows rather than downloads.
+    pub fn page(body: impl Into<Vec<u8>>) -> Self {
+        Self::new("200 OK", vec!["Content-Type: text/html; charset=utf-8".to_string()], body.into())
+    }
+
     pub fn gzipped(body: &[u8]) -> io::Result<Self> {
         let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
         encoder.write_all(body)?;
@@ -119,6 +124,10 @@ pub fn serve(paths: Vec<(String, Vec<Reply>)>) -> io::Result<Server> {
         };
         for mut stream in listener.incoming().flatten() {
             let Ok(request) = read_request(&mut stream) else { continue };
+            // A browser opens connections ahead of what it asks, and sends nothing on some, which asked for nothing.
+            if request.is_empty() {
+                continue;
+            }
             let target = request.split_whitespace().nth(1).unwrap_or_default();
             let path = target.trim_start_matches('/').split('?').next().unwrap_or_default().to_string();
             let reply = next(&path);

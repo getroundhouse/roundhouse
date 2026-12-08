@@ -8,6 +8,7 @@ mod fetcher;
 mod lock;
 #[cfg(any(test, feature = "testing"))]
 pub mod serving;
+mod unverified;
 
 pub use checked::{CheckError, Expected, Fetched};
 pub use fetcher::{FetchError, Fetcher};
