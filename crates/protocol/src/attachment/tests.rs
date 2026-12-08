@@ -82,6 +82,11 @@ fn a_drawing_is_an_image_that_goes_to_a_model_as_text() {
     assert!(MediaType::Svg.is_image() && MediaType::Png.is_image());
     assert!(!MediaType::Svg.is_bitmap() && MediaType::Png.is_bitmap());
     assert!(MediaType::Svg.is_text() && MediaType::Text.is_text() && !MediaType::Png.is_text());
+    assert_eq!(MediaType::Svg.image_kind(), Some(ImageKind::Svg));
+    assert_eq!(MediaType::Webp.image_kind(), Some(ImageKind::Bitmap(Bitmap::Webp)));
+    assert_eq!((MediaType::Webp.bitmap(), MediaType::Svg.bitmap()), (Some(Bitmap::Webp), None));
+    assert_eq!(MediaType::Text.image_kind(), None, "text that isn't a drawing");
+    assert_eq!(MediaType::Webm.image_kind(), None, "a video");
 }
 
 #[test]

@@ -7,14 +7,14 @@ use std::sync::{Arc, LazyLock};
 use usvg::{ImageHrefResolver, Options, Tree, WriteOptions, fontdb};
 
 /// An SVG as GPUI draws it, with the size it says it is, in pixels, which GPUI keeps to itself.
-pub struct Drawing {
+pub struct SafeSvg {
     pub svg: Vec<u8>,
     pub size: PixelSize,
 }
 
 /// `None` if they aren't one, or it has no size. Slow, since its text is laid out with the machine's fonts, so it's for
 /// another thread.
-pub fn safe(bytes: &[u8]) -> Option<Drawing> {
+pub fn safe(bytes: &[u8]) -> Option<SafeSvg> {
     let resolver = ImageHrefResolver {
         resolve_data: ImageHrefResolver::default_data_resolver(),
         // Anything but a `data:` address, such as a path, isn't read.
@@ -27,7 +27,7 @@ pub fn safe(bytes: &[u8]) -> Option<Drawing> {
     let size = PixelSize::new(whole(tree.size().width())?, whole(tree.size().height())?);
     // Its words as words, since GPUI lays them out again with the fonts it has.
     let written = tree.to_string(&WriteOptions { preserve_text: true, ..WriteOptions::default() });
-    Some(Drawing { svg: written.into_bytes(), size })
+    Some(SafeSvg { svg: written.into_bytes(), size })
 }
 
 /// The system's fonts, which a drawing's words are laid out with, as GPUI lays them out.

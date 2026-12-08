@@ -35,8 +35,10 @@ impl Transcript {
         let written = Written::new(prompt);
         {
             let mut m = self.model.borrow_mut();
-            for file in written.prompt.files.iter().filter(|file| file.attachment.media_type.is_bitmap()) {
-                let picture = Picture::read(file.attachment.media_type, file.data.clone());
+            let pictures =
+                written.prompt.files.iter().filter_map(|file| Some((file, file.attachment.media_type.bitmap()?)));
+            for (file, bitmap) in pictures {
+                let picture = Picture::read(bitmap, file.data.clone());
                 if !picture.fits_one_picture() {
                     Self::make_drawable(file.attachment.id.clone(), picture.clone(), cx);
                 }

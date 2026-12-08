@@ -3,51 +3,41 @@ use std::sync::Arc;
 use gpui_kit::{App, DevicePixels, Div, ParentElement as _, Styled as _, SvgRenderer, SvgSize, div, px, size};
 use image::RgbaImage;
 use look::pixels;
-use protocol::attachment::{MediaType, describe_size};
+use protocol::attachment::{Bitmap, MediaType, describe_size};
 
 use image_view::{PixelSize, Tiled, decoded, edged, on_checkerboard, swap_red_and_blue};
 
 #[derive(Clone)]
 pub(crate) struct FileImage {
     picture: Tiled,
-    media_type: MediaType,
+    made_from: MadeFrom,
     pub(crate) size: PixelSize,
     bytes: u64,
     /// As [`crate::file_view::hash`] makes it, which tells an image read again that hasn't changed before it's decoded.
     pub(crate) hash: u64,
-    /// For an SVG, whose picture is drawn at twice its size so it's sharp on any screen.
-    drawing: Option<Drawing>,
 }
 
 #[derive(Clone)]
-struct Drawing {
-    /// As [`transcript::drawings::safe`] writes it.
-    svg: Arc<[u8]>,
-    renderer: SvgRenderer,
+enum MadeFrom {
+    Bitmap(Bitmap),
+    /// Its picture is drawn at twice its size, so it's sharp on any screen, so its pixels are drawn again from it.
+    Svg {
+        /// As [`transcript::drawings::safe`] writes it.
+        svg: Arc<[u8]>,
+        renderer: SvgRenderer,
+    },
 }
 
 impl FileImage {
-    /// Takes a while for a big image, so it's for a background thread. `None` when it isn't a kind that's drawn, or it
-    /// can't be decoded within the memory the image crate allows.
+    /// Takes a while for a big image, so it's for a background thread. `None` when it isn't a bitmap, since the worker
+    /// sends a drawing as its text, which [`Self::drawn`] draws, or it can't be decoded within the memory the image
+    /// crate allows.
     pub(crate) fn read(media_type: MediaType, data: &[u8], hash: u64) -> Option<FileImage> {
-        let format = match media_type {
-            MediaType::Png => image::ImageFormat::Png,
-            MediaType::Jpeg => image::ImageFormat::Jpeg,
-            MediaType::Gif => image::ImageFormat::Gif,
-            MediaType::Webp => image::ImageFormat::WebP,
-            // The worker sends a drawing as its text, which `drawn` draws.
-            MediaType::Svg
-            | MediaType::Text
-            | MediaType::Webm
-            | MediaType::Mp4
-            | MediaType::Mov
-            | MediaType::Other
-            | MediaType::Unknown => return None,
-        };
-        let frame = decoded(format, data)?;
+        let bitmap = media_type.bitmap()?;
+        let frame = decoded(decoder_format(bitmap), data)?;
         let size = PixelSize::new(frame.width(), frame.height());
         let picture = Tiled::cut(frame);
-        Some(FileImage { picture, media_type, size, bytes: length(data), hash, drawing: None })
+        Some(FileImage { picture, made_from: MadeFrom::Bitmap(bitmap), size, bytes: length(data), hash })
     }
 
     /// An SVG, at the size it says it is. Takes a while, since its words are laid out, so it's for a background thread.
@@ -55,16 +45,16 @@ impl FileImage {
     pub(crate) fn drawn(svg: &[u8], hash: u64, renderer: SvgRenderer) -> Option<FileImage> {
         let safe = transcript::drawings::safe(svg)?;
         let picture = Tiled::whole(renderer.render_single_frame(&safe.svg, 1.).ok()?);
-        let drawing = Some(Drawing { svg: safe.svg.into(), renderer });
-        Some(FileImage { picture, media_type: MediaType::Svg, size: safe.size, bytes: length(svg), hash, drawing })
+        let made_from = MadeFrom::Svg { svg: safe.svg.into(), renderer };
+        Some(FileImage { picture, made_from, size: safe.size, bytes: length(svg), hash })
     }
 
     /// Red first, as an image is read, and a drawing drawn at the size it says. Copying a big one takes a
     /// while, so it's for a background thread.
     pub(crate) fn pixels(&self) -> Option<RgbaImage> {
-        let mut pixels = match &self.drawing {
-            Some(drawing) => drawing.at_its_size(self.size)?,
-            None => self.picture.pixels()?,
+        let mut pixels = match &self.made_from {
+            MadeFrom::Bitmap(_) => self.picture.pixels()?,
+            MadeFrom::Svg { svg, renderer } => at_its_size(svg, renderer, self.size)?,
         };
         swap_red_and_blue(&mut pixels);
         Some(pixels)
@@ -105,18 +95,12 @@ impl FileImage {
     }
 
     fn kind(&self) -> &'static str {
-        match self.media_type {
-            MediaType::Png => "PNG",
-            MediaType::Jpeg => "JPEG",
-            MediaType::Gif => "GIF",
-            MediaType::Webp => "WebP",
-            MediaType::Svg => "SVG",
-            MediaType::Text
-            | MediaType::Webm
-            | MediaType::Mp4
-            | MediaType::Mov
-            | MediaType::Other
-            | MediaType::Unknown => "Image",
+        match self.made_from {
+            MadeFrom::Bitmap(Bitmap::Png) => "PNG",
+            MadeFrom::Bitmap(Bitmap::Jpeg) => "JPEG",
+            MadeFrom::Bitmap(Bitmap::Gif) => "GIF",
+            MadeFrom::Bitmap(Bitmap::Webp) => "WebP",
+            MadeFrom::Svg { .. } => "SVG",
         }
     }
 
@@ -132,15 +116,22 @@ impl FileImage {
     }
 }
 
-impl Drawing {
-    /// In GPUI's order of channels, and smaller if it's too big for GPUI to draw.
-    fn at_its_size(&self, its_size: PixelSize) -> Option<RgbaImage> {
-        let side = |side: u32| i32::try_from(side).ok().map(DevicePixels);
-        let exact = SvgSize::ExactSize(size(side(its_size.width)?, side(its_size.height)?));
-        let picture = self.renderer.render_parsed(&self.renderer.parse_svg(&self.svg).ok()?, exact).ok()?;
-        let drawn = picture.size(0);
-        let side = |side: DevicePixels| u32::try_from(side.0).ok();
-        RgbaImage::from_raw(side(drawn.width)?, side(drawn.height)?, picture.as_bytes(0)?.to_vec())
+/// In GPUI's order of channels, and smaller if it's too big for GPUI to draw.
+fn at_its_size(svg: &[u8], renderer: &SvgRenderer, its_size: PixelSize) -> Option<RgbaImage> {
+    let side = |side: u32| i32::try_from(side).ok().map(DevicePixels);
+    let exact = SvgSize::ExactSize(size(side(its_size.width)?, side(its_size.height)?));
+    let picture = renderer.render_parsed(&renderer.parse_svg(svg).ok()?, exact).ok()?;
+    let drawn = picture.size(0);
+    let side = |side: DevicePixels| u32::try_from(side.0).ok();
+    RgbaImage::from_raw(side(drawn.width)?, side(drawn.height)?, picture.as_bytes(0)?.to_vec())
+}
+
+fn decoder_format(bitmap: Bitmap) -> image::ImageFormat {
+    match bitmap {
+        Bitmap::Png => image::ImageFormat::Png,
+        Bitmap::Jpeg => image::ImageFormat::Jpeg,
+        Bitmap::Gif => image::ImageFormat::Gif,
+        Bitmap::Webp => image::ImageFormat::WebP,
     }
 }
 

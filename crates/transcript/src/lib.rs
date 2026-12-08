@@ -34,7 +34,7 @@ mod texts;
 mod transcript;
 mod videos;
 
-pub use attachments::{file_card, image_format};
+pub use attachments::{bitmap_format, file_card};
 pub use client_core::calls::agent::shown_kind;
 pub use document::Document;
 pub use linked_images::drawings;

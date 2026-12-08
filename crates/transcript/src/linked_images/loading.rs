@@ -1,5 +1,5 @@
 use super::{drawings, drawn};
-use crate::attachments::{image_format, size_of};
+use crate::attachments::{bitmap_format, size_of};
 use crate::diagrams::{self, NotDrawn, Palette};
 use crate::images_that_open::Decoded;
 use crate::transcript::Transcript;
@@ -7,12 +7,12 @@ use crate::videos::{Still, VideoPlayer, VideoSource, still};
 use client_core::{Hub, Round};
 use gpui_kit::component::text::MarkdownExtensions;
 use gpui_kit::{
-    App, AppContext as _, Entity, Image, ImageCacheError, ImageFormat, ImageSource, RenderImage, SharedUri, WeakEntity,
-    Window,
+    App, AppContext as _, Entity, Image, ImageCacheError, ImageFormat, ImageSource, RenderImage, SharedUri,
+    SvgRenderer, WeakEntity, Window,
 };
 use image_view::PixelSize;
 use parking_lot::Mutex;
-use protocol::attachment::{AttachmentBytes, MediaType};
+use protocol::attachment::{AttachmentBytes, ImageKind, MediaType};
 use protocol::event::LinkedImage;
 use protocol::model::{AttachmentId, Seq, SessionId};
 use std::collections::HashMap;
@@ -210,17 +210,7 @@ impl<W: Waiter> LinkedImages<W> {
                     Err(why) => return Some(Read::NotDrawn(why)),
                 },
             };
-            let bytes = bytes?;
-            let format = image_format(MediaType::sniff(&bytes))?;
-            let Drawable { bytes, says } = drawable(format, bytes)?;
-            let image = Arc::new(Image::from_bytes(format, bytes));
-            // Drawn whole, one too big to draw as one picture would show nothing, so it's held as a smaller copy.
-            if let Some(size) = size_of(image.bytes()).filter(|size| !image_view::fits_one_picture(*size)) {
-                return Decoded::shrunk(&image).map(|shrunk| Read::Image(shrunk, size));
-            }
-            let image = image.to_image_data(renderer).ok()?;
-            let size = says.or_else(|| pixels(&image))?;
-            Some(Read::Image(image.into(), size))
+            read_image(bytes?, renderer)
         });
         cx.spawn(async move |cx| {
             let read = loading.await;
@@ -258,20 +248,28 @@ enum Read {
     NotDrawn(NotDrawn),
 }
 
-/// The size it says it is, if it's a drawing, since GPUI keeps that to itself: it draws one at twice that, and smaller
-/// when it's very large.
-struct Drawable {
-    bytes: Vec<u8>,
-    says: Option<PixelSize>,
-}
-
-/// `None` for a drawing that can't be made safe, as `drawings` says.
-fn drawable(format: ImageFormat, bytes: Vec<u8>) -> Option<Drawable> {
-    if format != ImageFormat::Svg {
-        return Some(Drawable { bytes, says: None });
-    }
-    let drawing = drawings::safe(&bytes)?;
-    Some(Drawable { bytes: drawing.svg, says: Some(drawing.size) })
+/// `None` if it isn't an image, or can't be read, or is a drawing that can't be made safe, as `drawings` says. It takes
+/// a while, so it's for a background thread.
+fn read_image(bytes: Vec<u8>, renderer: SvgRenderer) -> Option<Read> {
+    let (image, size) = match MediaType::sniff(&bytes).image_kind()? {
+        ImageKind::Bitmap(bitmap) => {
+            let image = Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes));
+            // Drawn whole, one too big to draw as one picture would show nothing, so it's held as a smaller copy.
+            if let Some(size) = size_of(image.bytes()).filter(|size| !image_view::fits_one_picture(*size)) {
+                return Decoded::shrunk(&image).map(|shrunk| Read::Image(shrunk, size));
+            }
+            let image = image.to_image_data(renderer).ok()?;
+            let size = pixels(&image)?;
+            (image, size)
+        }
+        // At the size it says, since GPUI keeps that to itself: it draws one at twice that, and smaller when it's very
+        // large.
+        ImageKind::Svg => {
+            let safe = drawings::safe(&bytes)?;
+            (Image::from_bytes(ImageFormat::Svg, safe.svg).to_image_data(renderer).ok()?, safe.size)
+        }
+    };
+    Some(Read::Image(image.into(), size))
 }
 
 /// `None` for one with none, which has no shape to draw it at.
