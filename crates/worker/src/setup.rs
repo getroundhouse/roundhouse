@@ -264,7 +264,7 @@ mod tests {
         let mut warnings = Vec::new();
         let mut copied = copy_local_files(&given(), Some(&repo), &worktree, &Settings::default(), &mut warnings).await;
         copied.sort();
-        assert!(copied.contains(&".env.local".to_string()), "{copied:?}");
+        assert!(copied.iter().any(|path| path == ".env.local"), "{copied:?}");
         assert_eq!(std::fs::read_to_string(worktree.join(".env.local")).unwrap(), "A=1\n");
         assert!(!worktree.join("secret.txt").exists());
         assert!(!worktree.join("work-in-progress.txt").exists());

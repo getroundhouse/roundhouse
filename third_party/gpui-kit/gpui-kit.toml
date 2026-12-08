@@ -62,4 +62,5 @@ patches = [
     "editor-line-ending",
     "editor-wrap-ahead",
     "editor-scroll-stretch",
+    "newer-clippy-lints",
 ]

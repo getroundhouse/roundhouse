@@ -41,6 +41,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/standards/stacks.md` | Where to split a change into stacked pull requests, and in what order |
 | `docs/standards/merging.md` | Which checks a pull request needs, how it merges through the queue, and what to do about a flaky test |
 | `docs/standards/dependencies.md` | What a dependency has to meet before it's added: its license, and how its updates arrive |
+| `docs/standards/toolchain.md` | Which Rust builds the code, and how it's bumped |
 | `docs/standards/reviews.md` | How agents review a change when the owner asks for a review |
 | `docs/standards/manual-checks.md` | What a person has to judge by hand |
 | `docs/principles/parts.md` | Which process does which job: hubs, workers, providers and clients |

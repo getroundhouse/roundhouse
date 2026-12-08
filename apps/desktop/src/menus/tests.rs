@@ -162,7 +162,7 @@ fn file_says_what_marking_the_workspace_showing_does() {
             let menus = arranged_saying(system, Says { marking, ..Says::default() });
             menus.into_iter().find(|(name, _)| name == "File").unwrap().1
         };
-        assert!(file(Some(Mark::Read)).contains(&"Mark as Read".to_string()), "{system:?}");
-        assert!(file(Some(Mark::Unread)).contains(&"Mark as Unread".to_string()), "{system:?}");
+        assert!(file(Some(Mark::Read)).iter().any(|item| item == "Mark as Read"), "{system:?}");
+        assert!(file(Some(Mark::Unread)).iter().any(|item| item == "Mark as Unread"), "{system:?}");
     }
 }

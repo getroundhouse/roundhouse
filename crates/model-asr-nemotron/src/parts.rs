@@ -34,7 +34,7 @@ pub(crate) enum Encoders {
     /// takes audio padded to that length, and holds its attention fixed, since the Neural Engine runs only fixed
     /// shapes.
     #[cfg_attr(
-        all(not(any(target_os = "macos", target_os = "ios")), not(test), not(feature = "testing")),
+        all(not(any(target_os = "macos", target_os = "ios")), not(test)),
         expect(
             dead_code,
             reason = "Core ML's encoder, the one with a function for each pass, runs only on Apple's systems"

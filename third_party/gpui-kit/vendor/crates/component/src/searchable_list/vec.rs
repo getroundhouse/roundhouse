@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use gpui::{App, SharedString, Task, Window};
 
 use crate::IndexPath;
@@ -52,7 +53,7 @@ impl<T: SearchableListItem + 'static> SearchableListDelegate for Vec<T> {
     }
 
     fn item(&self, ix: IndexPath) -> Option<&Self::Item> {
-        self.as_slice().get(ix.row)
+        self.get(ix.row)
     }
 
     fn position<V>(&self, value: &V) -> Option<IndexPath>

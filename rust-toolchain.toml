@@ -1,4 +1,4 @@
-# The Docker command in docs/reference/commands.md uses the same version.
+# A nightly for its build settings, as docs/standards/toolchain.md says.
 [toolchain]
-channel = "1.100.0"
+channel = "nightly-2026-12-05"
 components = ["clippy", "rustfmt"]

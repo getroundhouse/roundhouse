@@ -85,8 +85,8 @@ async fn a_workspace_from_before_opens_with_its_branches_not_known_and_its_link_
         let mut statement = db.prepare(&format!("SELECT name FROM pragma_table_info('{table}')")).unwrap();
         statement.query_map([], OneValue::read).unwrap().map(Result::unwrap).collect()
     };
-    assert!(!columns("workspaces").contains(&"branches".to_string()));
-    assert!(!columns("child_worktrees").contains(&"branches".to_string()));
+    assert!(!columns("workspaces").iter().any(|column| column == "branches"));
+    assert!(!columns("child_worktrees").iter().any(|column| column == "branches"));
     let stored: String =
         db.query_row("SELECT pull_request_link FROM workspaces WHERE id = 'w'", [], OneValue::read).unwrap();
     assert_eq!(stored, r#"{"repository":"o/r","number":7,"url":"https://github.com/o/r/pull/7"}"#);

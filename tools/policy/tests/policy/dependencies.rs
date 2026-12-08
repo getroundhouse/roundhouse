@@ -95,9 +95,9 @@ fn no_client_builds_ghostty() {
         building.into_iter().map(|built| built.join().unwrap()).collect()
     });
     for (package, built) in clients.into_iter().zip(builds) {
-        assert!(built.contains(&"client-core".to_string()), "{package} builds client-core, as every client does");
+        assert!(built.iter().any(|name| name == "client-core"), "{package} builds client-core, as every client does");
         for banned in ["terminal-state", "libghostty-vt"] {
-            assert!(!built.contains(&banned.to_string()), "{package} builds {banned}");
+            assert!(!built.iter().any(|name| name == banned), "{package} builds {banned}");
         }
     }
 }

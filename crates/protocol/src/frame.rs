@@ -54,12 +54,12 @@ pub fn reply_id(line: &[u8]) -> Option<u64> {
 
 const KEPT_BUFFER_BYTES: usize = 1024 * 1024;
 
-/// One that grew to take a large frame is let go, or the connection would hold that much for as long as it lasts.
+/// Empties the buffer, and frees one that grew to take a large frame, which the connection would otherwise hold for as
+/// long as it lasts.
 pub fn clear_buffer(buffer: &mut Vec<u8>) {
+    buffer.clear();
     if buffer.capacity() > KEPT_BUFFER_BYTES {
-        *buffer = Vec::new();
-    } else {
-        buffer.clear();
+        buffer.shrink_to_fit();
     }
 }
 

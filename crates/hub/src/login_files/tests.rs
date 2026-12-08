@@ -70,7 +70,7 @@ fn a_secret_of_another_kind_is_read_back_whole_from_its_own_directory_and_a_file
 
     assert_eq!(files.read(&kept).unwrap(), Stored::Secret(two_parts("an-access-token")));
     assert_eq!(files.read(&not_one).unwrap(), Stored::Nothing);
-    assert!(names_in(dir.path()).contains(&kept.as_str().to_string()), "it's in its kind's directory");
+    assert!(names_in(dir.path()).iter().any(|name| name == kept.as_str()), "it's in its kind's directory");
 }
 
 #[test]

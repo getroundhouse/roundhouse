@@ -10780,7 +10780,7 @@ mod tests {
                 state.set_value("fn main() {}", window, cx);
                 let no_highlighter: InputHighlighterFactory = Rc::new(|_: &str| None);
                 state.set_highlighter_factory(no_highlighter, cx);
-                assert!(state.last_input_edits.as_slice().is_empty());
+                assert!(state.last_input_edits.is_empty());
 
                 state.replace_text_in_ranges(&[(12..12, "\n".to_string())], window, cx);
                 assert_eq!(state.value(), "fn main() {}\n");
@@ -10809,10 +10809,10 @@ mod tests {
         cx.update(|window, cx| {
             input.update(cx, |state, cx| {
                 state.replace_text_in_ranges(&[(5..5, "!".to_string())], window, cx);
-                assert_eq!(state.last_input_edits.as_slice().len(), 1);
+                assert_eq!(state.last_input_edits.len(), 1);
 
                 state.set_value("replaced", window, cx);
-                assert!(state.last_input_edits.as_slice().is_empty());
+                assert!(state.last_input_edits.is_empty());
 
                 state.replace_text_in_ranges(&[(8..8, "?".to_string())], window, cx);
                 let edits = state.last_input_edits.as_slice();
