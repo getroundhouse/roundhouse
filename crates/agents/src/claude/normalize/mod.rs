@@ -36,8 +36,9 @@ mod turn_end;
 mod user;
 
 mod normalizer;
+use crate::sent_images::each_string;
 #[cfg(test)]
 use normalizer::parse_line;
 pub(crate) use normalizer::value_of;
 pub use normalizer::{Normalized, Normalizer, Parsed};
-use normalizer::{each_string, id_of, other, str_of, string_of};
+use normalizer::{id_of, other, str_of, string_of};

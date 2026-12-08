@@ -6,10 +6,17 @@ use browser::{
 };
 use serde_json::json;
 
+use super::super::calls::BrowserCall;
+use super::super::summaries::Deed;
 use super::super::words::{
     ELEMENTS_CHARS, EVALUATED_CHARS, NOT_SHOWN, TEXT_CHARS, acted, cut, elements, evaluated, filled, not_acted,
     scrolled,
 };
+
+/// What these tests' calls are summed up as doesn't matter to them, which `summaries.rs` tests.
+fn deed() -> Deed {
+    Deed::of(&BrowserCall::Click { element: ElementNumber(1) }, |_| None)
+}
 
 fn showing(address: &str) -> Showing {
     Showing { title: "Cables".to_string(), address: address.to_string() }
@@ -40,22 +47,24 @@ fn element(number: u32, role: &str, name: &str) -> Element {
 
 #[test]
 fn an_action_says_what_loaded_with_the_pages_text_and_what_else_happened() {
-    let new_page = acted(&loaded("Cables\n[USB-C cable](/c/1)"));
-    let challenged = acted(&Acted {
-        challenge: Some(Challenge::StillThere),
-        refused: Some(Refusal { status: Some(403) }),
-        opened: vec![TargetId("T2".to_string())],
-        dialog: Some(Dialog { kind: DialogKind::Confirm, message: "Leave?".to_string() }),
-        ..loaded("Checking your browser")
-    });
-    let same = acted(&Acted { load: Load::SamePage, text: None, ..loaded("") });
+    let new_page = acted(&loaded("Cables\n[USB-C cable](/c/1)"), &deed());
+    let challenged = acted(
+        &Acted {
+            challenge: Some(Challenge::StillThere),
+            refused: Some(Refusal { status: Some(403) }),
+            opened: vec![TargetId("T2".to_string())],
+            dialog: Some(Dialog { kind: DialogKind::Confirm, message: "Leave?".to_string() }),
+            ..loaded("Checking your browser")
+        },
+        &deed(),
+    );
+    let same = acted(&Acted { load: Load::SamePage, text: None, ..loaded("") }, &deed());
     // Just after a load fails, the tab's address is empty.
-    let failed = acted(&Acted {
-        load: Load::Failed("net::ERR_NAME_NOT_RESOLVED".to_string()),
-        showing: showing(""),
-        ..loaded("")
-    });
-    let file = acted(&Acted { showing: showing("file:///etc/hosts"), ..loaded("127.0.0.1 localhost") });
+    let failed = acted(
+        &Acted { load: Load::Failed("net::ERR_NAME_NOT_RESOLVED".to_string()), showing: showing(""), ..loaded("") },
+        &deed(),
+    );
+    let file = acted(&Acted { showing: showing("file:///etc/hosts"), ..loaded("127.0.0.1 localhost") }, &deed());
 
     assert_eq!(
         new_page.text,
@@ -85,7 +94,7 @@ fn a_pages_text_over_the_limit_is_cut_where_a_line_ends_saying_how_much_was_left
     let line = "word ".repeat(19) + "end\n";
     let text = line.repeat(TEXT_CHARS / line.len() + 10);
 
-    let said = acted(&loaded(&text)).text;
+    let said = acted(&loaded(&text), &deed()).text;
     let (kept, left_out) = cut(&text, TEXT_CHARS);
 
     assert!(kept.ends_with("end"), "{:?}", &kept[kept.len() - 10..]);
@@ -109,10 +118,10 @@ fn a_snapshot_lists_elements_by_number_and_find_keeps_those_whose_role_or_name_h
     let listed = [element(1, "button", "Add to cart"), search, agree, card];
     let page = showing("https://shop.example/");
 
-    let all = elements(&page, &listed, None);
-    let found = elements(&page, &listed, Some("CART button"));
-    let none = elements(&page, &listed, Some("checkout"));
-    let empty = elements(&page, &[], None);
+    let all = elements(&page, &listed, None, &mut deed()).text;
+    let found = elements(&page, &listed, Some("CART button"), &mut deed()).text;
+    let none = elements(&page, &listed, Some("checkout"), &mut deed()).text;
+    let empty = elements(&page, &[], None, &mut deed()).text;
 
     assert_eq!(
         all,
@@ -130,7 +139,7 @@ fn a_snapshot_lists_elements_by_number_and_find_keeps_those_whose_role_or_name_h
 fn a_snapshot_over_the_limit_lists_the_first_elements_and_says_how_many_more() {
     let listed: Vec<Element> = (1..=2000).map(|number| element(number, "link", "A product with a long name")).collect();
 
-    let said = elements(&showing("https://shop.example/"), &listed, None);
+    let said = elements(&showing("https://shop.example/"), &listed, None, &mut deed()).text;
 
     let shown = said.matches("\n[").count() - 1;
     assert!(said.len() <= ELEMENTS_CHARS + 200, "{}", said.len());
@@ -157,9 +166,10 @@ fn a_page_changed_in_place_and_how_far_a_scroll_went_are_said_before_what_the_pa
     let changed = Acted { load: Load::Changed, text: None, ..loaded("") };
     let at = |moved, page| Scrolled { page, moved, at: 875, shown: 1000, of: 5016 };
 
-    let down = scrolled(Direction::Down, &at(875, true), &changed);
-    let pane = scrolled(Direction::Up, &at(875, false), &Acted { load: Load::SamePage, ..changed.clone() });
-    let at_the_end = scrolled(Direction::Down, &at(0, true), &Acted { load: Load::SamePage, ..changed.clone() });
+    let same = Acted { load: Load::SamePage, ..changed.clone() };
+    let down = scrolled(Direction::Down, &at(875, true), &changed, &mut deed());
+    let pane = scrolled(Direction::Up, &at(875, false), &same, &mut deed());
+    let at_the_end = scrolled(Direction::Down, &at(0, true), &same, &mut deed());
 
     assert_eq!(
         down.text,
@@ -177,8 +187,8 @@ fn a_form_is_said_to_be_filled_field_by_field_and_fails_only_if_no_field_was() {
     let (one, two) = (ElementNumber(1), ElementNumber(2));
     let fields = vec![(one, Ok(())), (two, Err(NotActed::Covered("div \"We use cookies\"".to_string())))];
 
-    let partly = filled(3, &Filled { fields, acted: same.clone() });
-    let none = filled(1, &Filled { fields: vec![(one, Err(NotActed::Disabled))], acted: same });
+    let partly = filled(3, &Filled { fields, acted: same.clone() }, &mut deed());
+    let none = filled(1, &Filled { fields: vec![(one, Err(NotActed::Disabled))], acted: same }, &mut deed());
 
     assert!(!partly.failed);
     assert!(
@@ -197,7 +207,7 @@ fn a_form_is_said_to_be_filled_field_by_field_and_fails_only_if_no_field_was() {
 /// an agent, so its text comes as a new page's does.
 #[test]
 fn a_page_that_went_to_an_address_in_place_is_said_with_its_text() {
-    let moved = acted(&Acted { load: Load::NewAddress, ..loaded("Cables, page 2") });
+    let moved = acted(&Acted { load: Load::NewAddress, ..loaded("Cables, page 2") }, &deed());
 
     assert!(
         moved.text.starts_with(

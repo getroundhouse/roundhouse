@@ -3,6 +3,10 @@ use serde_json::{Value, json};
 
 /// What a tool said, which the agent is given as its result in either version.
 pub(in super::super) struct Called {
+    /// What the call did, in a sentence, which a client shows as the call's line. Given as the first text, before
+    /// `text`, so a client finds it there in either version, and one that doesn't know it reads it as part of the
+    /// result.
+    pub(in super::super) summary: Option<String>,
     pub(in super::super) text: String,
     /// Given after the text, as both versions give an image.
     pub(in super::super) image: Option<PageImage>,
@@ -12,11 +16,11 @@ pub(in super::super) struct Called {
 
 impl Called {
     pub(in super::super) fn text(text: String) -> Self {
-        Self { text, image: None, is_error: false }
+        Self { summary: None, text, image: None, is_error: false }
     }
 
     pub(in super::super) fn failed(text: String) -> Self {
-        Self { text, image: None, is_error: true }
+        Self { summary: None, text, image: None, is_error: true }
     }
 
     pub(in super::super) fn to_json(&self) -> Value {
@@ -29,7 +33,8 @@ impl Called {
     }
 
     fn content(&self) -> Vec<Value> {
-        let mut content = vec![json!({ "type": "text", "text": self.text })];
+        let summary = self.summary.iter().map(|summary| json!({ "type": "text", "text": summary }));
+        let mut content: Vec<Value> = summary.chain([json!({ "type": "text", "text": self.text })]).collect();
         if let Some(PageImage { media_type, data }) = &self.image {
             content.push(json!({ "type": "image", "data": data, "mimeType": media_type.mime() }));
         }

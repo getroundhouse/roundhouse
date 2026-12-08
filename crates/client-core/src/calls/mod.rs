@@ -1,6 +1,7 @@
 //! A client draws kinds of call, as the agent's adapter typed them, and never reads an agent's names for its tools.
 
 pub mod agent;
+mod browser;
 mod command;
 mod failure;
 pub mod files;
@@ -12,6 +13,7 @@ pub mod subagents;
 pub mod web;
 
 pub use agent::Agent;
+pub use browser::{Browser, without_summary};
 pub use command::{Command, Only, UNDESCRIBED};
 pub use failure::{Ending, Failure, ResultForm};
 pub use files::{EditFile, ReadFile, WriteFile};

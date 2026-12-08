@@ -6,8 +6,8 @@ use super::translate::mcp_result;
 
 #[test]
 fn a_null_structured_result_is_none() {
-    let sent = mcp_result(&json!({"content": [{"type": "text", "text": "ok"}], "structuredContent": null}));
-    let given = mcp_result(&json!({"content": [], "structuredContent": {"rows": 2}}));
+    let (sent, _) = mcp_result(&json!({"content": [{"type": "text", "text": "ok"}], "structuredContent": null}));
+    let (given, _) = mcp_result(&json!({"content": [], "structuredContent": {"rows": 2}}));
 
     let ok = vec![McpContent::Text { text: "ok".into() }];
     assert_eq!(sent, CallOutput::Mcp { content: ok, structured: None });

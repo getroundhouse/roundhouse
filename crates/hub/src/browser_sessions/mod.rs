@@ -9,6 +9,7 @@ mod calls;
 mod keeper;
 mod sessions;
 mod starting;
+mod summaries;
 mod table;
 #[cfg(test)]
 pub(crate) mod tests;

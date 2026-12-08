@@ -63,6 +63,84 @@ pub enum BrowserTool {
     Unknown,
 }
 
+impl BrowserTool {
+    /// Which of the tools this is a call of, or `None` for one of a newer worker's.
+    pub fn tool(&self) -> Option<BrowserToolName> {
+        Some(match self {
+            Self::TakeScreenshot => BrowserToolName::TakeScreenshot,
+            Self::Tabs { .. } => BrowserToolName::Tabs,
+            Self::Navigate { .. } => BrowserToolName::Navigate,
+            Self::NavigateBack => BrowserToolName::NavigateBack,
+            Self::Snapshot { .. } => BrowserToolName::Snapshot,
+            Self::Evaluate { .. } => BrowserToolName::Evaluate,
+            Self::Click { .. } => BrowserToolName::Click,
+            Self::Type { .. } => BrowserToolName::Type,
+            Self::FillForm { .. } => BrowserToolName::FillForm,
+            Self::PressKey { .. } => BrowserToolName::PressKey,
+            Self::Scroll { .. } => BrowserToolName::Scroll,
+            Self::HandleDialog { .. } => BrowserToolName::HandleDialog,
+            Self::Unknown => return None,
+        })
+    }
+}
+
+/// Each of the tools, by the name an agent calls it, which [`BrowserTool`] holds the input of. A client tells a call of
+/// one by it, so a tool a newer worker serves is one it doesn't know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BrowserToolName {
+    Navigate,
+    NavigateBack,
+    Snapshot,
+    Evaluate,
+    TakeScreenshot,
+    Tabs,
+    Click,
+    Type,
+    FillForm,
+    PressKey,
+    Scroll,
+    HandleDialog,
+}
+
+impl BrowserToolName {
+    /// In the order the server lists them.
+    pub const ALL: [Self; 12] = [
+        Self::Navigate,
+        Self::NavigateBack,
+        Self::Snapshot,
+        Self::Evaluate,
+        Self::TakeScreenshot,
+        Self::Tabs,
+        Self::Click,
+        Self::Type,
+        Self::FillForm,
+        Self::PressKey,
+        Self::Scroll,
+        Self::HandleDialog,
+    ];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Navigate => "navigate",
+            Self::NavigateBack => "navigate_back",
+            Self::Snapshot => "snapshot",
+            Self::Evaluate => "evaluate",
+            Self::TakeScreenshot => "take_screenshot",
+            Self::Tabs => "tabs",
+            Self::Click => "click",
+            Self::Type => "type",
+            Self::FillForm => "fill_form",
+            Self::PressKey => "press_key",
+            Self::Scroll => "scroll",
+            Self::HandleDialog => "handle_dialog",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|tool| tool.name() == name)
+    }
+}
+
 /// An element of a page, by the number `snapshot` gave it.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(transparent)]
@@ -127,15 +205,20 @@ pub struct BrowserAnswer {
     pub image: Option<PageImage>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub failed: bool,
+    /// What the call did, in one short sentence a chat shows as the call's line, such as "Clicked Next page on
+    /// amazon.com". Only the hub knows what a call acted on, since its input has only an element's number. The worker
+    /// gives it to the agent as the result's first text, before `text`. `None` from an older hub.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
 }
 
 impl BrowserAnswer {
     pub fn said(text: impl Into<String>) -> Self {
-        Self { text: text.into(), image: None, failed: false }
+        Self { text: text.into(), image: None, failed: false, summary: None }
     }
 
     pub fn failed(text: impl Into<String>) -> Self {
-        Self { text: text.into(), image: None, failed: true }
+        Self { text: text.into(), image: None, failed: true, summary: None }
     }
 }
 

@@ -1,6 +1,6 @@
 //! Typing, pressing keys, filling a form and scrolling in real Chrome.
 
-use browser::{Acted, Direction, Key, Load, NotActed, Scrolled, Tab};
+use browser::{Acted, Direction, Key, Load, Named, NotActed, Scrolled, Tab, TextField};
 use fetching::serving::{Reply, serve};
 use serde_json::{Value, json};
 
@@ -17,6 +17,7 @@ const FORM: &str = r#"<!doctype html><title>Form</title>
 <form action="/search"><input aria-label="Search" name="q" value="old words"><button>Go</button></form>
 <textarea aria-label="Notes">old notes</textarea><div contenteditable role="textbox" aria-label="Editor">old text</div>
 <input aria-label="Fixed" readonly value="fixed"><button>Not a field</button>
+<input type="password" aria-label="Password"><div role="searchbox" aria-label="Pin" style="display: inline-block"><input type="password"></div>
 <iframe src="FRAME" style="width: 300px; height: 60px"></iframe>"#;
 
 /// From `localhost`, another site than the page's, as a payment form is.
@@ -34,9 +35,15 @@ async fn typing_replaces_what_a_field_holds_in_the_page_or_a_frame_and_submit_pr
     let chrome = Chrome::start().await;
     let tab = chrome.tab_showing(&format!("{}/form", site.base)).await;
     let numbered = numbers(&tab).await;
+    let named = tab.named(numbered["Password"]);
 
+    let mut into = Vec::new();
     for (name, text) in [("Notes", "new notes"), ("Editor", "new text"), ("Card number", "4242"), ("Notes", "")] {
-        tab.type_text(numbered[name], text, false, STAYS, by(PATIENT)).await.unwrap();
+        into.push(tab.type_text(numbered[name], text, false, STAYS, by(PATIENT)).await.unwrap().into);
+    }
+    let mut secret = Vec::new();
+    for name in ["Password", "Pin"] {
+        secret.push(tab.type_text(numbered[name], "hunter2", false, STAYS, by(PATIENT)).await.unwrap().into);
     }
     let typed = [value_of(&tab, "Notes").await, value_of(&tab, "Editor").await, value_of(&tab, "Card number").await];
     let refused = [
@@ -47,8 +54,11 @@ async fn typing_replaces_what_a_field_holds_in_the_page_or_a_frame_and_submit_pr
     chrome.stop().await;
 
     assert_eq!(typed, [json!(""), json!("new text"), json!("4242")]);
+    assert_eq!(named, Some(Named { role: "textbox".into(), name: "Password".into() }), "as snapshot listed it");
+    assert_eq!(into, [TextField::Text; 4]);
+    assert_eq!(secret, [TextField::Password; 2], "a password's field, or what holds one, is told from the rest");
     assert_eq!(refused, [NotActed::TakesNoText, NotActed::TakesNoText]);
-    assert_eq!((searched.load, searched.text.as_deref()), (Load::NewPage, Some("Cables")));
+    assert_eq!((searched.acted.load, searched.acted.text.as_deref()), (Load::NewPage, Some("Cables")));
     let asked = site.requests().into_iter().filter(|request| request.starts_with("GET /search?"));
     let asked: Vec<_> = asked.map(|request| request.lines().next().unwrap_or_default().to_string()).collect();
     assert_eq!(asked, ["GET /search?q=usb+c+cable HTTP/1.1"], "what was in the field was replaced");

@@ -25,15 +25,46 @@ pub(in super::super) fn say(body: &mut EventBody, answered: &[(ToolUseId, Call)]
         let CallOutput::Words { text } = output else { continue };
         let text = std::mem::take(text);
         let call = answered.iter().find(|(id, _)| id == tool_use_id).map(|(_, call)| call);
-        *output = of(call, text, *is_error, line);
+        *output = of(call, Said { text, texts: texts_of(line, tool_use_id) }, *is_error, line);
     }
 }
 
+/// What the CLI said came back for a call.
+pub(super) struct Said {
+    /// Its texts as one.
+    pub(super) text: String,
+    /// Each of its texts, where the CLI kept them apart, as it does an MCP tool's.
+    pub(super) texts: Option<Vec<String>>,
+}
+
+/// The texts of the result for `tool_use_id` in `line`, where it's in blocks rather than one string.
+fn texts_of(line: &Value, tool_use_id: &ToolUseId) -> Option<Vec<String>> {
+    let results = line.get("message")?.get("content")?.as_array()?;
+    let result = results.iter().find(|result| {
+        result.get("type").and_then(Value::as_str) == Some("tool_result")
+            && result.get("tool_use_id").and_then(Value::as_str) == Some(tool_use_id.as_str())
+    })?;
+    let blocks = result.get("content")?.as_array()?;
+    let text = |block: &Value| {
+        let text = block.get("text").and_then(Value::as_str);
+        (block.get("type").and_then(Value::as_str) == Some("text")).then_some(text).flatten().map(str::to_owned)
+    };
+    Some(blocks.iter().filter_map(text).collect())
+}
+
 /// A call this adapter doesn't know, as when the CLI answers one from before it was started again, is read as a failed
-/// command's, since the CLI says how a command exited whatever the call was.
-pub(super) fn of(call: Option<&Call>, text: String, is_error: bool, line: &Value) -> CallOutput {
+/// command's, since the CLI says how a command exited whatever the call was. An MCP tool's texts are kept apart, as a
+/// client may read one of them alone, such as the browser's summary, which comes first, whether the call failed or not.
+pub(super) fn of(call: Option<&Call>, said: Said, is_error: bool, line: &Value) -> CallOutput {
     let result = line.get("tool_use_result");
+    let Said { text, texts } = said;
     match call {
+        Some(Call::Mcp { .. })
+            if let Some(texts) = texts
+                && (texts.len() > 1 || !is_error) =>
+        {
+            mcp(texts)
+        }
         Some(Call::Command(_)) | None if is_error => match exit_code(&text) {
             Some((code, printed)) => command(printed.to_owned(), Some(code)),
             None if call.is_none() => words(refused(&text)),
@@ -59,12 +90,14 @@ pub(super) fn of(call: Option<&Call>, text: String, is_error: bool, line: &Value
         Some(Call::WebSearch(_)) => web_results(&text),
         Some(Call::Subagent(_)) if text.starts_with(LAUNCHED) => CallOutput::Backgrounded { task: None },
         Some(Call::Subagent(_)) => CallOutput::Report { report: text },
-        Some(Call::Mcp { .. }) => {
-            let content = if text.is_empty() { Vec::new() } else { vec![McpContent::Text { text }] };
-            CallOutput::Mcp { content, structured: None }
-        }
+        Some(Call::Mcp { .. }) => mcp(vec![text]),
         Some(_) | None => words(text),
     }
+}
+
+fn mcp(texts: Vec<String>) -> CallOutput {
+    let content = texts.into_iter().filter(|text| !text.is_empty()).map(|text| McpContent::Text { text }).collect();
+    CallOutput::Mcp { content, structured: None }
 }
 
 fn words(text: String) -> CallOutput {

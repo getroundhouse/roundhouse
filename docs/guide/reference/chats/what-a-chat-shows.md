@@ -50,6 +50,7 @@ Each call is a line: what it is, and what it's about. Click it to open it.
 | A web search | What it looked for, and how many pages it found, where its agent says which | The pages, which open in the browser, then what was made of them |
 | A fetch | The site | The address, what was asked of it, and the answer |
 | Making an image, as Codex can | What it was asked for, once it's made | All of what it was asked for, then the image |
+| A call of [the browser](../../concepts/the-browser.md) | What it did, such as `Clicked Next page on shop.example`, once it's done | Its input, then what came back, and a screenshot it took |
 | Any other tool | Its name made readable, and the MCP server it's from, by the name you gave it if it's one of Roundhouse's | Its input, then what came back |
 
 ![Commands, one opened with its output](../../../spec/screens/tool-commands.png)
@@ -58,6 +59,10 @@ Each call is a line: what it is, and what it's about. Click it to open it.
 - **A command that went on in the background says so when it's opened,** under what it printed by then, since what it prints from then on isn't the call's.
 - **A command that only reads a file shows as reading it,** with the file's name, and opens to what it printed. That's a command that runs one program to print a file, such as `cat a.rs` or `sed -n '1,40p' a.rs`, so `cd src && cat a.rs` shows as a command. One that only searches shows as a search, and opens to its matching lines under their files, or to what it printed. A patch of one file shows as an edit or a write of it does, and a look at an image shows as reading it, opening to the image.
 - **A web search whose agent says what it found only in words doesn't say how many pages it found,** and opens to the words. One whose agent completed without sharing its results says `Results not available` on its line and doesn't open.
+- **A browser call says what it did by the names of what it acted on and the page's site,** such as `Typed usb c cable into Search on shop.example`, and never repeats what was typed into a password field. One that failed says what it couldn't do, with why on the red line. Until it's done, and for every call in an Antigravity chat, the line says what the agent asked for, such as `Click` or `Type into a field`, without what it typed. Opened, a call shows its input, what was typed included.
+
+![Browser calls, each saying what it did, and one that failed saying why](../../../spec/screens/tool-browser.png)
+
 - **Hovering an edit shows its diff,** without opening it.
 - **An opened call's text is selected with the rest of the chat,** such as a command and what it printed, what went wrong, and a question and its answer. So a drag from one reply into the next takes in a call opened between them, and `Cmd-A` takes in every opened call. A tool's input, a file's numbered lines, a diff, a search's matching lines, a web search's pages, what a fetch asked, what you told the agent when you denied a call, and output over 16 KB aren't selected.
 - **A command has a button that copies all of it,** to run elsewhere.

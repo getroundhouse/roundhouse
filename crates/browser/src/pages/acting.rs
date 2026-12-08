@@ -54,12 +54,31 @@ impl From<ElementError> for ActError {
     }
 }
 
-/// Whether the element is a field that takes text, or holds one, as a search box's wrapper does.
+/// The kind of field `type` typed into, which says whether what was typed may be repeated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextField {
+    Text,
+    /// A password's field, or an element holding one, whose text is said nowhere.
+    Password,
+}
+
+/// What typing did: what it typed into, and what the page did then.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Typed {
+    pub into: TextField,
+    pub acted: Acted,
+}
+
+/// `'password'` for a password's field, or one holding a field of any kind that takes text and a password's, `'text'`
+/// for any other field that takes text, or holds one, as a search box's wrapper does, and `false` for the rest. The
+/// click goes to the element, so which of the fields it holds gets the text isn't known before it.
 const TAKES_TEXT: &str = "function() {
     const takes = (field) => field.isContentEditable || ((field instanceof HTMLTextAreaElement ||
         (field instanceof HTMLInputElement && !['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio',
             'range', 'reset', 'submit'].includes(field.type))) && !field.readOnly);
-    return takes(this) || [...this.querySelectorAll('input, textarea, [contenteditable]')].some(takes);
+    const fields = [this, ...this.querySelectorAll('input, textarea, [contenteditable]')].filter(takes);
+    if (fields.length === 0) return false;
+    return fields.some((field) => field instanceof HTMLInputElement && field.type === 'password') ? 'password' : 'text';
 }";
 
 /// Selects what's in the field the click put the focus in, so what's typed replaces it, or `false` if the focus isn't
@@ -101,24 +120,31 @@ impl Tab {
         submit: bool,
         after: AfterAction,
         until: Instant,
-    ) -> Result<Acted, ActError> {
+    ) -> Result<Typed, ActError> {
         self.following(until, async || {
             let before = self.ready_to_act(until).await?;
             let found = self.element(number, until).await?;
+            let into = self.text_field(&found, until).await?;
             if self.type_into(&found, text, until).await? && submit {
                 self.press_key(&Key::enter(), until).await?;
             }
-            Ok(self.after_acting(&before, after, until).await?)
+            Ok(Typed { into, acted: self.after_acting(&before, after, until).await? })
         })
         .await
     }
 
-    /// Clicks the field, selects what's in it and types `text` over it. `false` if a dialog the click opened holds the
-    /// page, so nothing was typed.
-    pub(super) async fn type_into(&self, found: &Found, text: &str, until: Instant) -> Result<bool, ActError> {
-        if self.call_on(found, TAKES_TEXT, until).await? != Value::Bool(true) {
-            return Err(NotActed::TakesNoText.into());
+    /// Which kind of field the element is, or holds, or that it takes no text.
+    pub(super) async fn text_field(&self, found: &Found, until: Instant) -> Result<TextField, ActError> {
+        match self.call_on(found, TAKES_TEXT, until).await?.as_str() {
+            Some("password") => Ok(TextField::Password),
+            Some("text") => Ok(TextField::Text),
+            _ => Err(NotActed::TakesNoText.into()),
         }
+    }
+
+    /// Clicks the field [`Tab::text_field`] found, selects what's in it and types `text` over it. `false` if a dialog
+    /// the click opened holds the page, so nothing was typed.
+    pub(super) async fn type_into(&self, found: &Found, text: &str, until: Instant) -> Result<bool, ActError> {
         let at = self.point_at(found, until).await?;
         self.click_at(at, until).await?;
         match self.unless_dialog(self.call_on(found, SELECTS_ALL, until)).await? {

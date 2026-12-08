@@ -1,4 +1,4 @@
-use client_core::calls::{self, Failure, ResultForm, Returned};
+use client_core::calls::{self, Failure, Recorded, ResultForm, Returned};
 use client_core::session_log::SessionLog;
 use protocol::capability::calls::CallOutput;
 use protocol::event::{ContentBlock, Denied, EventBody, FileChange, Hunk, SessionEvent};
@@ -35,6 +35,17 @@ impl Reply {
 
     pub(in crate::rows) fn result(&self) -> Option<&Answer> {
         if let Reply::Result(answer) = self { Some(answer) } else { None }
+    }
+
+    /// The answer to `call`, which for one of the hub's browser shows what came back without the hub's summary, since
+    /// the call's line says it.
+    pub(super) fn answering(self, call: Option<Recorded<'_>>) -> Self {
+        match self {
+            Reply::Result(answer) if call.is_some_and(|call| call.browser().is_some()) => {
+                Reply::Result(answer.without_summary())
+            }
+            reply @ (Reply::Nothing | Reply::Result(_) | Reply::Dropped) => reply,
+        }
     }
 }
 
@@ -104,6 +115,13 @@ impl Answer {
     pub(in crate::rows) fn hunks(&self) -> Option<&[Hunk]> {
         let Some(FileChange::Changed { hunks }) = &self.change else { return None };
         (!hunks.is_empty()).then_some(hunks.as_slice())
+    }
+
+    fn without_summary(self) -> Self {
+        match calls::without_summary(&self.output) {
+            Some(text) => Self { text, ..self },
+            None => self,
+        }
     }
 
     fn of(block: &ContentBlock, m: &Model) -> Option<Answer> {

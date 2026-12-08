@@ -40,6 +40,11 @@ pub(super) fn shown(other: &Other, input: &Value, answer: Option<&Answer>, key: 
     if other.tool.is_some() {
         gather.plain(key, Text::Title, &other.title);
     }
+    shown_opened(input, answer, key, gather);
+}
+
+/// What [`opened`] shows.
+pub(super) fn shown_opened(input: &Value, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     gather.inside(key, Fold::Output, |gather| {
         gather.plain(key, Text::Input, block::code_text(&json(input)));
         if let Some(text) = came_back(answer).and_then(Answer::text_beside_images) {
@@ -57,7 +62,8 @@ fn json(input: &Value) -> String {
     serde_json::to_string_pretty(input).unwrap_or_default()
 }
 
-fn opened(input: &Value, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> Div {
+/// The call's input, then what came back.
+pub(super) fn opened(input: &Value, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> Div {
     let colors = look::colors(cx);
     block::frame(cx)
         .child(block::label("Input", cx))

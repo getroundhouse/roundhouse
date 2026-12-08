@@ -10,8 +10,8 @@ mod tool_servers;
 mod worktrees;
 
 pub use browser::{
-    BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, PageImage, PageImageBytes, ScrollDirection,
-    UseBrowser,
+    BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, BrowserToolName, FormField, PageImage, PageImageBytes,
+    ScrollDirection, UseBrowser,
 };
 pub use comments::{DiffComments, ReadDiffComments};
 pub use proposals::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};

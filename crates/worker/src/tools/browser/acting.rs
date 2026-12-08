@@ -1,16 +1,17 @@
 //! The tools that act on a page as a person would, each on an element `snapshot` numbered or where the focus is, and
 //! each answered by what the action did, as `navigate` is.
 
+use protocol::worker::BrowserToolName;
 use serde_json::{Value, json};
 
 use super::definition::{Does, definition};
 
-pub(crate) const CLICK: &str = "click";
-pub(crate) const TYPE: &str = "type";
-pub(crate) const FILL_FORM: &str = "fill_form";
-pub(crate) const PRESS_KEY: &str = "press_key";
-pub(crate) const SCROLL: &str = "scroll";
-pub(crate) const HANDLE_DIALOG: &str = "handle_dialog";
+pub(crate) const CLICK: &str = BrowserToolName::Click.name();
+pub(crate) const TYPE: &str = BrowserToolName::Type.name();
+pub(crate) const FILL_FORM: &str = BrowserToolName::FillForm.name();
+pub(crate) const PRESS_KEY: &str = BrowserToolName::PressKey.name();
+pub(crate) const SCROLL: &str = BrowserToolName::Scroll.name();
+pub(crate) const HANDLE_DIALOG: &str = BrowserToolName::HandleDialog.name();
 
 const CLICK_DESCRIPTION: &str = "Clicks an element `snapshot` numbered, as a person's mouse would, where nothing \
     covers it, once it's scrolled into view. Says what that did, as `navigate` does: whether a page loaded, with its \

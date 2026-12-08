@@ -241,7 +241,7 @@ impl BlockAround {
                 let hands_off = recorded.is_some_and(|call| call.hands_off());
                 let subagent = hands_off.then(|| Subagent::read(log, m, seq, id, open, opening));
                 let names = recorded.and_then(|call| Names::read(m, call));
-                (Reply::to(log, m, seq, id), subagent, names, m.proposals.get(id).cloned())
+                (Reply::to(log, m, seq, id).answering(recorded), subagent, names, m.proposals.get(id).cloned())
             }
             ContentBlock::CallResult { .. } if !with_call => (Reply::of(block, m), None, None, None),
             ContentBlock::CallResult { .. }

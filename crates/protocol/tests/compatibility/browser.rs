@@ -1,8 +1,8 @@
 use protocol::attachment::MediaType;
 use protocol::model::AskKey;
 use protocol::worker::{
-    Ask as _, AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, PageImage, PageImageBytes,
-    ScrollDirection, UseBrowser, WorkerAsk,
+    Ask as _, AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, BrowserToolName, FormField,
+    PageImage, PageImageBytes, ScrollDirection, UseBrowser, WorkerAsk,
 };
 
 use super::keeps_its_form;
@@ -85,15 +85,49 @@ fn a_call_of_the_tools_that_act_keeps_its_form() {
 #[test]
 fn what_the_browsers_tools_say_keeps_its_form() {
     let image = PageImage { media_type: MediaType::Png, data: PageImageBytes::new(b"png".to_vec()) };
-    let shown = BrowserAnswer { text: "shown".into(), image: Some(image), failed: false };
+    let summary = Some("Took a screenshot of example.com".to_string());
+    let shown = BrowserAnswer { text: "shown".into(), image: Some(image), failed: false, summary };
+    let refused = BrowserAnswer { summary: Some("Couldn't click".into()), ..BrowserAnswer::failed("covered") };
 
     keeps_its_form(&AskReply::Browser(BrowserAnswer::said("listed")), r#"{"result":"browser","text":"listed"}"#);
     keeps_its_form(
         &AskReply::Browser(shown),
-        r#"{"result":"browser","text":"shown","image":{"media_type":"image/png","data":"cG5n"}}"#,
+        r#"{"result":"browser","text":"shown","image":{"media_type":"image/png","data":"cG5n"},"summary":"Took a screenshot of example.com"}"#,
     );
     keeps_its_form(
         &AskReply::Browser(BrowserAnswer::failed("off")),
         r#"{"result":"browser","text":"off","failed":true}"#,
     );
+    keeps_its_form(
+        &AskReply::Browser(refused),
+        r#"{"result":"browser","text":"covered","failed":true,"summary":"Couldn't click"}"#,
+    );
+}
+
+/// A client tells a call of each tool by the name the agent called, so each tool's name is the one its call is sent by.
+#[test]
+fn each_tools_name_is_the_one_its_call_is_sent_by() {
+    let element = BrowserElement::new(1);
+    let calls = [
+        BrowserTool::Navigate { url: "https://example.com/".into() },
+        BrowserTool::NavigateBack,
+        BrowserTool::Snapshot { find: None },
+        BrowserTool::Evaluate { function: "() => 1".into() },
+        BrowserTool::TakeScreenshot,
+        BrowserTool::Tabs { switch: None },
+        BrowserTool::Click { element },
+        BrowserTool::Type { element, text: String::new(), submit: false },
+        BrowserTool::FillForm { fields: Vec::new() },
+        BrowserTool::PressKey { key: "Enter".into() },
+        BrowserTool::Scroll { direction: ScrollDirection::Down },
+        BrowserTool::HandleDialog { accept: true, prompt_text: None },
+    ];
+
+    let sent: Vec<String> = calls.iter().map(|call| serde_json::to_value(call).unwrap()["name"].to_string()).collect();
+    let named: Vec<String> = calls.iter().map(|call| format!("{:?}", call.tool().map(BrowserToolName::name))).collect();
+
+    assert_eq!(calls.iter().filter_map(BrowserTool::tool).collect::<Vec<_>>(), BrowserToolName::ALL, "every tool once");
+    assert_eq!(named, sent.iter().map(|name| format!("Some({name})")).collect::<Vec<_>>());
+    assert_eq!(BrowserTool::Unknown.tool(), None);
+    assert_eq!(BrowserToolName::named("drag"), None, "a newer worker's tool");
 }

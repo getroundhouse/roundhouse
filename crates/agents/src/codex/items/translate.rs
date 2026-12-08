@@ -14,7 +14,11 @@ use super::{
     native::{Item, Status},
     patches,
 };
+use crate::sent_images::{self, Taken};
 use crate::{AgentError, AgentOutput, codex::running::Shared};
+
+/// Codex doesn't say what a tool's image is called, and the call names the tool.
+const IMAGE_NAME: &str = "image";
 
 pub(in crate::codex) struct Reader<'a> {
     pub(in crate::codex) shared: &'a Shared,
@@ -57,12 +61,13 @@ impl Reader<'_> {
             }
             Item::McpToolCall { id, server, tool: name, arguments, status, result, error } => {
                 let call = Call::Mcp { server: server.into(), tool: name, input: arguments };
-                let output = if let Some(error) = error {
-                    CallOutput::Words { text: error.to_string() }
-                } else {
-                    mcp_result(&result.unwrap_or_default())
+                let (output, taken) = match error {
+                    Some(error) => (CallOutput::Words { text: error.to_string() }, Vec::new()),
+                    None => mcp_result(&result.unwrap_or_default()),
                 };
-                self.tool(id, call, output, status, completed, raw).await;
+                let raw = without_images(raw, &taken);
+                let images = taken.into_iter().map(|taken| taken.kept).collect();
+                self.tool_with(id, call, (output, images), status, completed, raw).await;
             }
             Item::ImageView { id, path } => self.looked(id, path, completed, raw).await,
             Item::ImageGeneration(made) => self.made(made, completed, raw).await,
@@ -223,8 +228,21 @@ impl Reader<'_> {
     }
 
     async fn tool(&self, id: String, call: Call, output: CallOutput, status: Status, completed: bool, raw: String) {
+        self.tool_with(id, call, (output, Vec::new()), status, completed, raw).await;
+    }
+
+    /// With the images what came back holds, kept as the session's attachments.
+    async fn tool_with(
+        &self,
+        id: String,
+        call: Call,
+        (output, images): (CallOutput, Vec<NewAttachment>),
+        status: Status,
+        completed: bool,
+        raw: String,
+    ) {
         if completed {
-            self.settled(id.into(), output, Vec::new(), status, raw).await;
+            self.settled(id.into(), output, images, status, raw).await;
         } else {
             self.started(id.into(), call, raw).await;
         }
@@ -289,7 +307,9 @@ fn compaction(completed: bool, took_ms: Option<u64>, asked: Option<Seq>) -> Even
     EventBody::AgentCompacted { asked, keeping: None, outcome }
 }
 
-pub(super) fn mcp_result(result: &Value) -> CallOutput {
+/// An image is kept as an attachment, which the result names where the image was, so a client draws it in its place.
+pub(super) fn mcp_result(result: &Value) -> (CallOutput, Vec<Taken>) {
+    let mut taken = Vec::new();
     let content = result["content"]
         .as_array()
         .into_iter()
@@ -297,6 +317,10 @@ pub(super) fn mcp_result(result: &Value) -> CallOutput {
         .map(|block| {
             if let Some(text) = block["text"].as_str() {
                 McpContent::Text { text: text.into() }
+            } else if let Some(image) = image(block) {
+                let content = McpContent::Image { image: image.kept.attachment.clone() };
+                taken.push(image);
+                content
             } else {
                 McpContent::Unknown
             }
@@ -304,5 +328,24 @@ pub(super) fn mcp_result(result: &Value) -> CallOutput {
         .collect();
     // A null one is none, which is how it reads back.
     let structured = result.get("structuredContent").filter(|value| !value.is_null()).cloned();
-    CallOutput::Mcp { content, structured }
+    (CallOutput::Mcp { content, structured }, taken)
+}
+
+/// As MCP gives one, in base64 with its media type, which isn't trusted, since its bytes say what it is.
+fn image(block: &Value) -> Option<Taken> {
+    if block["type"] != "image" {
+        return None;
+    }
+    sent_images::taken(block["data"].as_str()?, IMAGE_NAME)
+}
+
+/// The line is kept without the images' bytes, each in its place as the attachment it's kept as.
+fn without_images(raw: String, taken: &[Taken]) -> String {
+    if taken.is_empty() {
+        return raw;
+    }
+    match serde_json::from_str::<Value>(&raw) {
+        Ok(line) => sent_images::without(&line, taken),
+        Err(_) => raw,
+    }
 }

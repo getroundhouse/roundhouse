@@ -13,7 +13,7 @@ mod tests;
 pub use ids::{ContextId, TargetId};
 pub use known::TABS_AT_ONCE;
 pub(crate) use numbers::{BackendNodeId, Node};
-pub use numbers::{ElementNumber, Unnumbered};
+pub use numbers::{ElementNumber, Named, Unnumbered};
 pub(crate) use opening::ANSWERED_WITHIN;
 pub use opening::{Contexts, TabError};
 pub(crate) use page_state::PageState;

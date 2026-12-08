@@ -3,6 +3,7 @@
 use look::Region;
 use protocol::model::SessionStatus;
 
+use super::browser_chats::{SCREENSHOT, browser_calls};
 use super::frame::{CHAT, Frame, Part};
 use super::image_chats::{
     AFTER_DRAWN, DIAGRAM_DRAWN, NOT_DRAWN_SHOWN, VIDEO_DRAWN, diagrammed, not_drawn, pointed, pointed_among_words,
@@ -176,6 +177,13 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
         world: Some(|| chat_world(SessionStatus::Idle, tool_chats::web())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Search the web"), Step::Open("Fetch")],
+    },
+    Screen { name: "tool-browser", world: Some(browser_calls), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen {
+        name: "tool-browser-opened",
+        world: Some(browser_calls),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS), Step::Open(SCREENSHOT)],
     },
     Screen {
         name: "tool-advisor",

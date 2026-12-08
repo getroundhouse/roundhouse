@@ -219,7 +219,8 @@ fn any_other_tool_and_any_input_its_kind_doesnt_take_are_told_as_they_are() {
 
 fn output(tool: Option<(&str, Value)>, is_error: bool, text: &str, beside: &Value) -> CallOutput {
     let call = tool.map(|(tool, input)| call(tool, &input));
-    outputs::of(call.as_ref(), text.into(), is_error, &json!({ "tool_use_result": beside }))
+    let said = outputs::Said { text: text.into(), texts: None };
+    outputs::of(call.as_ref(), said, is_error, &json!({ "tool_use_result": beside }))
 }
 
 fn printed(output: &str, exit_code: Option<i32>) -> CallOutput {

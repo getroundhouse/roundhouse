@@ -236,15 +236,6 @@ pub(super) fn string_of(value: &Value, key: &str) -> Option<String> {
     str_of(value, key).map(str::to_string)
 }
 
-pub(super) fn each_string(value: &mut Value, change: &mut impl FnMut(&mut String)) {
-    match value {
-        Value::String(text) => change(text),
-        Value::Array(items) => items.iter_mut().for_each(|item| each_string(item, change)),
-        Value::Object(fields) => fields.values_mut().for_each(|field| each_string(field, change)),
-        Value::Null | Value::Bool(_) | Value::Number(_) => {}
-    }
-}
-
 fn control_reply(value: &Value) -> Parsed {
     let response = value.get("response").unwrap_or(&Value::Null);
     match str_of(response, "request_id") {

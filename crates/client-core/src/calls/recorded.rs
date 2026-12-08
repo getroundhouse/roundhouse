@@ -1,5 +1,6 @@
-use super::{agent, command, files, other, search, subagents, web};
+use super::{agent, browser, command, files, other, search, subagents, web};
 use agent::Agent;
+use browser::Browser;
 use command::Command;
 use files::{EditFile, ReadFile, WriteFile};
 use other::Other;
@@ -23,6 +24,8 @@ pub enum ToolCall<'a> {
     ToSubagents(ToSubagents<'a>),
     Fetch(Fetch<'a>),
     WebSearch(WebSearch<'a>),
+    /// A call of the hub's browser, which says what it did once it answered.
+    Browser(Browser<'a>),
     Advisor,
     Patch(&'a Patch),
     NotebookEdit(&'a NotebookEdit),
@@ -78,6 +81,12 @@ impl<'a> Recorded<'a> {
         }
     }
 
+    /// A call of the hub's browser, whose answer comes with a summary of what it did.
+    pub fn browser(&self) -> Option<Browser<'a>> {
+        let Self::Typed(call) = *self;
+        Browser::of(call)
+    }
+
     /// As its agent calls it, which [`crate::tool_servers::ToolServerNames`] says how to show.
     pub fn server(&self) -> Option<&'a ServerName> {
         match *self {
@@ -111,6 +120,7 @@ impl<'a> ToolCall<'a> {
             ToolCall::ToSubagents(to) => return to.summary(),
             ToolCall::Fetch(fetch) => fetch.url,
             ToolCall::WebSearch(search) => search.query,
+            ToolCall::Browser(browser) => return Some(browser.doing()),
             ToolCall::Advisor => return None,
             ToolCall::Patch(patch) => return Some(super::typed::paths(patch)),
             ToolCall::NotebookEdit(edit) => &edit.path,
