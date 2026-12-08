@@ -1,18 +1,20 @@
 //! The app decides how the window shows images, so most open on a fake hub holding made-up images. Only reading an
-//! image again once it's changed needs the real one.
+//! image again once it's changed needs the real one. A Markdown file in the file tab draws the images it points to in
+//! its worktree, as a reply draws the copies the hub kept.
 
 #![cfg(test)]
 
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use client_core::fake_hub::World;
 use desktop::image_diff::{Comparison, Shown, comparison};
-use gpui_kit::{AppContext as _, TestAppContext};
+use gpui_kit::{AppContext as _, Pixels, TestAppContext, px};
 use protocol::attachment::{AttachmentBytes, MediaType, describe_size};
 use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorktreeFiles};
 
-use crate::support::{Diff, FakeHub, Stack, Ui, git};
+use crate::all_files::{browsing_on_a_fake_hub_with, rendered, show_all_files};
+use crate::support::{Diff, FakeHub, Gate, Stack, Ui, git};
 
 fn png(width: u32, height: u32) -> Vec<u8> {
     marked_png(width, height, &[])
@@ -272,4 +274,86 @@ fn the_image_after_is_read_again_with_the_diff(cx: &mut TestAppContext) {
 
     ui.wait("the new image", |ui| sides(ui, &diff).1 == described(&again, 50, 20));
     assert_eq!(sides(&ui, &diff).0, described(&before, 30, 20), "the base hasn't changed");
+}
+
+/// One beside it is drawn, and a click opens it over the window. One above the worktree, or on the web, isn't read. A
+/// diagram is drawn as a reply's is.
+#[gpui_kit::test]
+fn a_markdown_file_draws_the_images_it_points_to_in_the_worktree(cx: &mut TestAppContext) {
+    let images =
+        "![The board](screens/board.png)\n\n![Above it](../secret.png)\n\n![On the web](https://example.com/a.png)";
+    let diagram = "```mermaid\nflowchart TD\n  A[Ask] --> B[Decide]\n  B --> C[Build]\n```";
+    let plan = format!("# Plan\n\n{images}\n\n{diagram}\n");
+    let (_fake, mut ui, _) = browsing_on_a_fake_hub_with(cx, |world| {
+        world.worktree.paths.push("plan.md".to_string());
+        world.worktree_files.insert("plan.md".to_string(), FileContents::Text { text: plan, version: None });
+        let board =
+            FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(png(4, 40)), version: None };
+        world.worktree_files.insert("screens/board.png".to_string(), board);
+    });
+
+    ui.click("all-file-plan.md");
+    ui.wait("the file, rendered", |ui| rendered(ui).is_some());
+    ui.wait("its picture, from the worktree", |ui| ui.shown("linked-image/").len() == 1);
+
+    let image = ui.shown("linked-image/").remove(0);
+    assert!(ui.bounds(image.clone()).size.height >= px(40.), "as tall as it is");
+    ui.click(image);
+    assert!(ui.has_dialog() && ui.shown("opened-picture").len() == 1, "a click opens it");
+    ui.press("escape");
+
+    ui.wait("the diagram", |ui| {
+        ui.shown("diagram/").first().is_some_and(|diagram| ui.bounds(diagram.clone()).size.height > px(150.))
+    });
+}
+
+/// The summary of the changes says nothing of a picture, so it's read again as each turn ends with the file in front, or
+/// as the tab comes in front after one ended behind it.
+#[gpui_kit::test]
+fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let mut ui = Ui::open(cx, &stack);
+    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    let workspace = ui.new_workspace();
+    let worktree = ui.worktree(&workspace);
+    write_in(&worktree.join("docs/shot.png"), &png(4, 100));
+    write_in(&worktree.join("docs/plan.md"), b"# Plan\n\n![The shot](shot.png)\n");
+    ui.wait("the changes", |ui| ui.has("file-docs/plan.md"));
+    show_all_files(&mut ui);
+    ui.click("all-folder-docs");
+    ui.click("all-file-docs/plan.md");
+    ui.wait("the picture", |ui| picture_height(ui).is_some_and(|height| height >= px(100.)));
+
+    let chat = ui.active_chat();
+    ui.show_chat(&chat);
+
+    write_in(&worktree.join("docs/shot.png"), &png(4, 300));
+    ui.have_the_agent_run("true");
+    ui.wait_for_the_turn();
+    ui.click("show-file-tab");
+
+    ui.wait("the picture as it is now", |ui| picture_height(ui).is_some_and(|height| height >= px(300.)));
+
+    write_in(&worktree.join("docs/shot.png"), &png(4, 500));
+    ui.show_chat(&chat);
+    let done = Gate::new(&stack, "done");
+    ui.paste_text(&format!("slow-until:{done}:done"));
+    ui.press("enter");
+    ui.wait("the turn to start", |ui| ui.session_status() != Some(SessionStatus::Idle));
+    ui.click("show-file-tab");
+    ui.frame();
+    assert!(picture_height(&mut ui).is_some_and(|height| height < px(500.)), "not read until the turn ends");
+    done.open();
+    ui.wait("the picture once the turn ends", |ui| picture_height(ui).is_some_and(|height| height >= px(500.)));
+}
+
+fn write_in(path: &Path, bytes: &[u8]) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
+fn picture_height(ui: &mut Ui<'_>) -> Option<Pixels> {
+    let image = ui.shown("linked-image/").into_iter().next()?;
+    Some(ui.bounds(image).size.height)
 }

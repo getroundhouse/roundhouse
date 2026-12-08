@@ -266,3 +266,30 @@ fn a_video_playing_in_the_tab_stops_where_it_was_on_a_new_connection(cx: &mut Te
     assert!(frame.is_some_and(|time| time < Duration::from_millis(1900)), "stopped short of its end: {frame:?}");
     assert!(!decodes, "and let go of its decoder");
 }
+
+#[gpui_kit::test]
+fn a_video_a_markdown_file_points_to_plays_where_it_is(cx: &mut TestAppContext) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let paths = vec!["demo.md".to_string(), "media/demo.webm".to_string()];
+    world.worktree = WorktreeFiles { paths, folders: Vec::new(), truncated: false };
+    let text = "# Demo\n\n![The demo](media/demo.webm)\n".to_string();
+    world.worktree_files.insert("demo.md".to_string(), FileContents::Text { text, version: None });
+    let bytes = u64::try_from(TWO_SECONDS.len()).unwrap();
+    let video = FileContents::Video { media_type: MediaType::Webm, bytes };
+    world.worktree_files.insert("media/demo.webm".to_string(), video);
+    world.worktree_videos.insert("media/demo.webm".to_string(), TWO_SECONDS.to_vec());
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&workspace) && ui.pane().is_some());
+    ui.click("sidebar-tab-all-files");
+    ui.wait("All files to list it", |ui| ui.has("all-file-demo.md"));
+    ui.click("all-file-demo.md");
+    ui.wait("the video's still", |ui| ui.labelled("Play").len() == 2);
+
+    ui.click_labelled("Play", 0);
+
+    play_until(&mut ui, "a second in", |ui| ui.texts_shown().contains("0:01 / 0:02"));
+}

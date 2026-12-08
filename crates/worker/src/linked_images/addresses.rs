@@ -1,7 +1,6 @@
 //! Where the images a text points to are, found with the same Markdown parser as the transcript's drawing of a text, so
 //! the address the worker keeps an image by is the one a client asks for.
 
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use markdown::ParseOptions;
@@ -56,17 +55,4 @@ fn walk<'a>(node: &'a Node, visit: &mut impl FnMut(&'a Node)) {
     for child in node.children().into_iter().flatten() {
         walk(child, visit);
     }
-}
-
-/// `None` if it's somewhere else, such as on the web or a `data:` URL, which a client draws from the text.
-pub(super) fn path(address: &str) -> Option<String> {
-    if address.starts_with("data:") {
-        return None;
-    }
-    let path = address.trim_prefix("file://");
-    if path.is_empty() || path.contains("://") {
-        return None;
-    }
-    let decoded = percent_encoding::percent_decode_str(path).decode_utf8();
-    Some(decoded.map_or_else(|_| path.to_string(), Cow::into_owned))
 }

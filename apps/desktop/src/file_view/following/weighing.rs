@@ -112,6 +112,10 @@ impl Following {
         true
     }
 
+    pub(in crate::file_view) fn in_front(&self) -> bool {
+        self.in_front
+    }
+
     /// Says whether to read the file now, as the tab comes in front.
     pub(in crate::file_view) fn set_in_front(&mut self, in_front: bool) -> bool {
         let came = in_front && !self.in_front;

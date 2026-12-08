@@ -1,7 +1,9 @@
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
-use super::{AgentRunState, AgentTask, ApprovalChange, EndedTask, EventBody, ExitReason, TaskKind, TaskOutcome};
+use super::{
+    AgentRunState, AgentTask, ApprovalChange, EndedTask, EventBody, ExitReason, LinkedImage, TaskKind, TaskOutcome,
+};
 use crate::capability::turns::OwnTurn;
 use crate::model::{EndedWait, WaitEnd, WaitEnded, WaitUntil, Watching};
 
@@ -86,4 +88,24 @@ proptest! {
 
         prop_assert_eq!(serde_json::from_str::<EventBody>(&json).unwrap(), own);
     }
+}
+
+#[test]
+fn an_image_in_the_worktree_is_named_by_its_path_however_it_was_written() {
+    assert_eq!(LinkedImage::path("docs/shot.png").as_deref(), Some("docs/shot.png"));
+    assert_eq!(LinkedImage::path("/work/repo/shot.png").as_deref(), Some("/work/repo/shot.png"));
+    assert_eq!(LinkedImage::path("file:///work/repo/a%20shot.png").as_deref(), Some("/work/repo/a shot.png"));
+    assert_eq!(LinkedImage::path("100%.png").as_deref(), Some("100%.png"), "a % that escapes nothing stays");
+    assert_eq!(
+        LinkedImage::path("%FF.png").as_deref(),
+        Some("%FF.png"),
+        "so does one that isn't text once it's decoded"
+    );
+}
+
+#[test]
+fn an_image_on_the_web_or_written_into_the_text_isnt_read_from_the_worktree() {
+    assert_eq!(LinkedImage::path("https://example.com/shot.png"), None);
+    assert_eq!(LinkedImage::path("data:image/png;base64,R0lGODlh"), None);
+    assert_eq!(LinkedImage::path(""), None);
 }
