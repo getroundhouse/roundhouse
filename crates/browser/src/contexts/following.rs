@@ -10,6 +10,18 @@ use super::known::{Arrived, Known, TargetInfo};
 use super::opening::ANSWERED_WITHIN;
 use crate::client::{Client, Event, Events, SessionId};
 
+/// Watches a tab's page as it attaches: its loads, navigations and dialogs, with the times its network went quiet.
+/// Neither command lets a page tell it's watched, as `docs/reference/chrome.md` says.
+async fn watch(client: &Client, session: &SessionId) {
+    let enabling = client.send("Page.enable", json!({}), Some(session), ANSWERED_WITHIN);
+    let events = json!({ "enabled": true });
+    let lifecycle = client.send("Page.setLifecycleEventsEnabled", events, Some(session), ANSWERED_WITHIN);
+    let (enabled, lifecycle) = tokio::join!(enabling, lifecycle);
+    if let Err(error) = enabled.and(lifecycle) {
+        debug!(name: "browser.tab.unwatched", %error, "A tab went before its page could be watched");
+    }
+}
+
 /// What's shared between [`super::Contexts`], its tabs, and the task reading the browser's events.
 pub(super) struct Following {
     /// Weak, so nothing here keeps the browser's pipe open once its owner has gone.
@@ -61,16 +73,28 @@ fn attached(following: &Arc<Following>, event: Event) {
     // Apart from the events, which go on arriving while the browser answers.
     tokio::spawn(async move {
         let Some(client) = following.client.upgrade() else { return };
-        let running = client.send("Runtime.runIfWaitingForDebugger", json!({}), Some(&session), ANSWERED_WITHIN);
-        let settled = match arrived {
-            Arrived::Tab | Arrived::Other => running.await.map(|_| ()),
-            // Closed before it's let run, so it never loads. A page that opened it with an opener waits for it to run,
-            // closed or not, so it's let run too, after, which its session may already have gone for.
-            Arrived::PastTheLimit => {
-                let closing = client.send("Target.closeTarget", json!({ "targetId": target }), None, ANSWERED_WITHIN);
-                tokio::join!(closing, running).0.map(|_| ())
+        // Sent before it's let run, so Chrome takes them first, since a dialog its page opens before `Page` is enabled
+        // is never told, and holds `Page.enable` until it's answered. They're answered together, since Chrome answers
+        // `Page.enable` in a tab a page opened only once it runs.
+        let watched = async {
+            if arrived == Arrived::Tab {
+                watch(&client, &session).await;
             }
         };
+        let settling = async {
+            let running = client.send("Runtime.runIfWaitingForDebugger", json!({}), Some(&session), ANSWERED_WITHIN);
+            match arrived {
+                Arrived::Tab | Arrived::Other => running.await.map(|_| ()),
+                // Closed before it's let run, so it never loads. A page that opened it with an opener waits for it to
+                // run, closed or not, so it's let run too, after, which its session may already have gone for.
+                Arrived::PastTheLimit => {
+                    let closing =
+                        client.send("Target.closeTarget", json!({ "targetId": target }), None, ANSWERED_WITHIN);
+                    tokio::join!(closing, running).0.map(|_| ())
+                }
+            }
+        };
+        let ((), settled) = tokio::join!(watched, settling);
         if let Err(error) = settled {
             debug!(name: "browser.target.unsettled", %error, "A target the browser held went before it was let go");
             return;

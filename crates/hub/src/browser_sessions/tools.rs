@@ -1,35 +1,79 @@
 use std::fmt::Write as _;
+use std::time::Duration;
 
-use browser::{Showing, Tab, TargetId};
+use browser::{Tab, TargetId};
 use protocol::attachment::MediaType;
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::model::{AskKey, SessionId, WorkspaceId};
 use protocol::worker::{BrowserAnswer, BrowserTabId, PageImage, PageImageBytes};
+use tokio::time::Instant;
 
+use super::acting;
+use super::addresses::shown;
+use super::calls::BrowserCall;
 use super::table::{AT_ONCE, UNUSED_FOR};
+use super::words::{self, NOT_SHOWN, described, dialog_open};
 use super::{BrowserError, BrowserSessions, ChatTab, Closed};
 
-/// The browser's tools, by what each does, as [`protocol::worker::BrowserTool`] names them, but for one a hub doesn't
-/// know, which it refuses before this.
-pub(crate) enum BrowserCall {
-    TakeScreenshot,
-    Tabs { switch: Option<BrowserTabId> },
-}
+/// How long a tool's call has once its tab is ready, so it answers before the agent's CLI gives up on it and the agent
+/// tries again, acting twice. Claude gives an HTTP server's call 60 seconds, the least of the three CLIs, as their
+/// references in `docs/reference/` say, and opening a session's tab takes some of that first. A first call that waits
+/// for Chrome to start, or to download, can take longer than Claude waits, which nothing here bounds. *Unconfirmed.*
+pub(super) const CALL_LIMIT: Duration = Duration::from_secs(40);
 
 impl BrowserSessions {
     /// Answers a call of an agent in `chat` with what the tool says, in the chat's tab of the workspace's session, which
     /// it opens if need be. Every call goes through [`BrowserSessions::chat_tab`], so none gets past the hub's setting,
-    /// and a chat whose session closed under it is told why, as the first thing it's told.
-    pub(crate) async fn use_tool(&self, workspace: &WorkspaceId, chat: &SessionId, call: BrowserCall) -> BrowserAnswer {
+    /// and a chat whose session closed under it is told why, as the first thing it's told. A call asked again with its
+    /// `key` is answered with what it did the first time.
+    pub(crate) async fn use_tool(
+        &self,
+        workspace: &WorkspaceId,
+        chat: &SessionId,
+        call: BrowserCall,
+        key: Option<AskKey>,
+    ) -> BrowserAnswer {
+        // Boxed, since every tool's future is in it, which would make every ask's answer as large.
+        self.answered.once(chat, key, Box::pin(self.answer(workspace, chat, call))).await
+    }
+
+    async fn answer(&self, workspace: &WorkspaceId, chat: &SessionId, call: BrowserCall) -> BrowserAnswer {
         let doing = call.doing();
         let couldnt = |e: BrowserError| BrowserAnswer::failed(format!("Couldn't {doing}: {e}."));
         let ChatTab { tab, closed_before } = match self.chat_tab(workspace, chat).await {
             Ok(chat_tab) => chat_tab,
             Err(e) => return couldnt(e),
         };
+        let until = Instant::now() + CALL_LIMIT;
         let mut answer = match call {
-            BrowserCall::TakeScreenshot => screenshot(&tab).await,
+            BrowserCall::Navigate { to } => {
+                unless_dialog(&tab, |tab| async move {
+                    Ok(words::acted(&tab.navigate(to.as_str(), words::READING, until).await?))
+                })
+                .await
+            }
+            BrowserCall::NavigateBack => in_page(&tab, |tab| back(tab, until)).await,
+            BrowserCall::Snapshot { find } => in_page(&tab, |tab| snapshot(tab, find, until)).await,
+            BrowserCall::Evaluate { function } => in_page(&tab, |tab| evaluate(tab, function, until)).await,
+            BrowserCall::TakeScreenshot => in_page(&tab, screenshot).await,
             BrowserCall::Tabs { switch: None } => Ok(BrowserAnswer::said(self.listed(workspace, &tab).await)),
             BrowserCall::Tabs { switch: Some(to) } => self.switched(workspace, chat, &to).await,
+            BrowserCall::Click { element } => in_page(&tab, |tab| acting::click(tab, element, until)).await,
+            BrowserCall::Type { element, text, submit } => {
+                in_page(&tab, |tab| async move { acting::type_text(tab, element, &text, submit, until).await }).await
+            }
+            BrowserCall::FillForm { fields } => {
+                in_page(&tab, |tab| async move { acting::fill(tab, &fields, until).await }).await
+            }
+            BrowserCall::PressKey { key } => {
+                in_page(&tab, |tab| async move { acting::press(tab, &key, until).await }).await
+            }
+            BrowserCall::Scroll { direction } => in_page(&tab, |tab| acting::scroll(tab, direction, until)).await,
+            // The one tool for a page a dialog holds.
+            BrowserCall::HandleDialog { accept, prompt_text } => {
+                let answering =
+                    |tab| async move { acting::answer_dialog(tab, accept, prompt_text.as_deref(), until).await };
+                at_an_address_it_opens(&tab, answering).await
+            }
         }
         .unwrap_or_else(couldnt);
         if let Some(closed) = closed_before {
@@ -47,7 +91,12 @@ impl BrowserSessions {
             // A tab that closed since it was listed isn't one to switch to.
             let Ok(showing) = tab.showing().await else { continue };
             let own = if tab == *chats { " (this chat's)" } else { "" };
-            let _ = write!(listed, "\n- {}{own}: {}", tab.target().0, described(&showing));
+            let page = if shown(&showing.address) {
+                described(&showing)
+            } else {
+                "an address the browser doesn't open".into()
+            };
+            let _ = write!(listed, "\n- {}{own}: {page}", tab.target().0);
         }
         listed
     }
@@ -60,35 +109,92 @@ impl BrowserSessions {
     ) -> Result<BrowserAnswer, BrowserError> {
         let tab = self.switch(workspace, chat, &TargetId(to.as_str().to_string()))?;
         let showing = tab.showing().await?;
-        Ok(BrowserAnswer::said(format!(
-            "This chat acts on tab {} from now on, which shows {}.",
-            tab.target().0,
-            described(&showing)
-        )))
+        let page =
+            if shown(&showing.address) { described(&showing) } else { "an address the browser doesn't open".into() };
+        Ok(BrowserAnswer::said(format!("This chat acts on tab {} from now on, which shows {page}.", tab.target().0)))
     }
+}
+
+fn not_shown() -> BrowserAnswer {
+    BrowserAnswer::failed(NOT_SHOWN)
+}
+
+/// What `using` answers of the tab's page, if the tab shows one the browser opens and no dialog holds it.
+async fn in_page<'a, F>(tab: &'a Tab, using: impl FnOnce(&'a Tab) -> F) -> Result<BrowserAnswer, BrowserError>
+where
+    F: Future<Output = Result<BrowserAnswer, BrowserError>>,
+{
+    at_an_address_it_opens(tab, |tab| unless_dialog(tab, using)).await
+}
+
+/// What `using` answers of the tab's page, if the tab shows one the browser opens.
+async fn at_an_address_it_opens<'a, F>(
+    tab: &'a Tab,
+    using: impl FnOnce(&'a Tab) -> F,
+) -> Result<BrowserAnswer, BrowserError>
+where
+    F: Future<Output = Result<BrowserAnswer, BrowserError>>,
+{
+    if !shown(&tab.showing().await?.address) {
+        return Ok(not_shown());
+    }
+    using(tab).await
+}
+
+/// What `using` answers, unless a dialog holds the tab's page, which is said rather than waited behind. One that opens
+/// as `using` runs is `using`'s to say. A navigation goes through this alone, so it leaves a page of any address.
+async fn unless_dialog<'a, F>(tab: &'a Tab, using: impl FnOnce(&'a Tab) -> F) -> Result<BrowserAnswer, BrowserError>
+where
+    F: Future<Output = Result<BrowserAnswer, BrowserError>>,
+{
+    if let Some(dialog) = tab.dialog() {
+        return Ok(BrowserAnswer::failed(dialog_open(&dialog)));
+    }
+    using(tab).await
+}
+
+/// Back a page, if the one before is one the browser opens, which a tab that once showed a file of the hub's machine
+/// could otherwise return to.
+async fn back(tab: &Tab, until: Instant) -> Result<BrowserAnswer, BrowserError> {
+    let Some(previous) = tab.previous(until).await? else {
+        return Ok(BrowserAnswer::failed("The tab has no page before this one to go back to."));
+    };
+    if !shown(&previous.url) {
+        return Ok(not_shown());
+    }
+    Ok(words::acted(&tab.go_back_to(&previous, words::READING, until).await?))
+}
+
+/// The function's value, unless the page it ran in took the tab to an address the browser doesn't open.
+async fn evaluate(tab: &Tab, function: String, until: Instant) -> Result<BrowserAnswer, BrowserError> {
+    let evaluated = tab.evaluate(&function, until).await?;
+    Ok(if shown(&tab.showing().await?.address) { words::evaluated(&evaluated) } else { not_shown() })
+}
+
+async fn snapshot(tab: &Tab, find: Option<String>, until: Instant) -> Result<BrowserAnswer, BrowserError> {
+    let Some(elements) = tab.elements(until).await? else { return Ok(dialog_held(tab)) };
+    let showing = tab.showing().await?;
+    if !shown(&showing.address) {
+        return Ok(not_shown());
+    }
+    Ok(BrowserAnswer::said(words::elements(&showing, &elements, find.as_deref())))
 }
 
 /// What fits in the tab's window, with what the tab shows, so an agent knows which page it's of.
 async fn screenshot(tab: &Tab) -> Result<BrowserAnswer, BrowserError> {
-    let png = tab.screenshot().await?.png;
+    let Some(shot) = tab.screenshot().await? else { return Ok(dialog_held(tab)) };
     let showing = tab.showing().await?;
-    let image = PageImage { media_type: MediaType::Png, data: PageImageBytes::new(png) };
+    if !shown(&showing.address) {
+        return Ok(not_shown());
+    }
+    let image = PageImage { media_type: MediaType::Png, data: PageImageBytes::new(shot.png) };
     let text = format!("The chat's tab as it shows now: {}.", described(&showing));
     Ok(BrowserAnswer { text, image: Some(image), failed: false })
 }
 
-fn described(showing: &Showing) -> String {
-    format!("\"{}\" at {}", showing.title, showing.address)
-}
-
-impl BrowserCall {
-    fn doing(&self) -> &'static str {
-        match self {
-            Self::TakeScreenshot => "take a screenshot",
-            Self::Tabs { switch: None } => "list the tabs",
-            Self::Tabs { switch: Some(_) } => "switch tabs",
-        }
-    }
+/// What a tool says when a dialog it opened, or one that opened as it ran, holds the page.
+pub(super) fn dialog_held(tab: &Tab) -> BrowserAnswer {
+    BrowserAnswer::failed(tab.dialog().map_or_else(String::new, |dialog| dialog_open(&dialog)))
 }
 
 /// What a chat is told as it first acts after its session closed under it, so it doesn't carry on as if the session's

@@ -5749,6 +5749,7 @@ dependencies = [
  "tool-sign-in",
  "tracing",
  "update-feed",
+ "url",
  "uuid",
  "waiting",
  "windows-sys 0.61.2",

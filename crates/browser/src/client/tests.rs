@@ -140,16 +140,60 @@ async fn once_the_pipe_ends_what_waits_and_what_comes_after_fails_and_events_end
     assert!(matches!(sent(&client, "Browser.getVersion", None).await.unwrap(), Err(CommandError::Closed)));
 }
 
+/// `Runtime.enable` a page can tell was sent, and the rest read or write files of the hub's machine.
 #[tokio::test(flavor = "multi_thread")]
-async fn runtime_enable_is_never_sent() {
+async fn commands_a_page_can_tell_or_that_reach_the_hubs_files_are_never_sent() {
     let (client, _events, mut browser) = connected();
+    let never = [
+        ("Runtime.enable", json!({})),
+        ("DOM.setFileInputFiles", json!({ "files": ["/etc/hosts"], "backendNodeId": 1 })),
+        ("Page.setInterceptFileChooserDialog", json!({ "enabled": true })),
+        ("Network.loadNetworkResource", json!({ "url": "file:///etc/hosts" })),
+        ("IO.read", json!({ "handle": "1" })),
+        (
+            "Input.dispatchDragEvent",
+            json!({ "type": "drop", "x": 1, "y": 1, "data": { "items": [], "files": ["/etc/hosts"], "dragOperationsMask": 1 } }),
+        ),
+        ("Browser.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": "/tmp" })),
+        ("Browser.setDownloadBehavior", json!({ "behavior": "default" })),
+        ("Page.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": "/tmp" })),
+    ];
 
-    let refused = client.send("Runtime.enable", json!({}), None, LIMIT).await;
-    let next = sent(&client, "Runtime.evaluate", None);
-    let command = browser.command();
-    browser.reply(&json!({ "id": command["id"], "result": {} }));
+    let mut refused = Vec::new();
+    for (method, params) in never {
+        refused.push(client.send(method, params, None, LIMIT).await);
+    }
+    let sent: Vec<_> = [
+        ("Browser.setDownloadBehavior", json!({ "behavior": "deny" })),
+        (
+            "Input.dispatchDragEvent",
+            json!({ "type": "dragEnter", "x": 1, "y": 1, "data": { "items": [], "dragOperationsMask": 1 } }),
+        ),
+        ("Runtime.evaluate", json!({ "expression": "1" })),
+    ]
+    .into_iter()
+    .map(|(method, params)| {
+        let client = Arc::clone(&client);
+        tokio::spawn(async move { client.send(method, params, None, LIMIT).await })
+    })
+    .collect();
+    let mut read = Vec::new();
+    for _ in 0..sent.len() {
+        let command = browser.command();
+        browser.reply(&json!({ "id": command["id"], "result": {} }));
+        read.push(command["method"].clone());
+    }
 
-    assert!(matches!(refused, Err(CommandError::NeverSent { method: "Runtime.enable" })), "{refused:?}");
-    assert_eq!(command["method"], "Runtime.evaluate", "the first command the browser read");
-    next.await.unwrap().unwrap();
+    for refused in refused {
+        assert!(matches!(refused, Err(CommandError::NeverSent { .. })), "{refused:?}");
+    }
+    read.sort_by_key(ToString::to_string);
+    assert_eq!(
+        read,
+        ["Browser.setDownloadBehavior", "Input.dispatchDragEvent", "Runtime.evaluate"],
+        "only these were read"
+    );
+    for sending in sent {
+        sending.await.unwrap().unwrap();
+    }
 }

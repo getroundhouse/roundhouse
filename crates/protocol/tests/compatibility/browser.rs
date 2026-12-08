@@ -1,13 +1,16 @@
 use protocol::attachment::MediaType;
+use protocol::model::AskKey;
 use protocol::worker::{
-    Ask as _, AskReply, BrowserAnswer, BrowserTabId, BrowserTool, PageImage, PageImageBytes, UseBrowser, WorkerAsk,
+    Ask as _, AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, PageImage, PageImageBytes,
+    ScrollDirection, UseBrowser, WorkerAsk,
 };
 
 use super::keeps_its_form;
 
 #[test]
 fn a_call_of_the_browsers_tools_keeps_its_form() {
-    let use_tool = |tool| UseBrowser { tool }.into_ask();
+    let use_tool = |tool| UseBrowser { tool, key: None }.into_ask();
+    let keyed = |tool| UseBrowser { tool, key: Some(AskKey::from("k")) }.into_ask();
 
     keeps_its_form(&use_tool(BrowserTool::TakeScreenshot), r#"{"method":"browser","tool":{"name":"take_screenshot"}}"#);
     keeps_its_form(&use_tool(BrowserTool::Tabs { switch: None }), r#"{"method":"browser","tool":{"name":"tabs"}}"#);
@@ -15,8 +18,68 @@ fn a_call_of_the_browsers_tools_keeps_its_form() {
         &use_tool(BrowserTool::Tabs { switch: Some(BrowserTabId::new("T")) }),
         r#"{"method":"browser","tool":{"name":"tabs","switch":"T"}}"#,
     );
-    let newer: WorkerAsk = serde_json::from_str(r#"{"method":"browser","tool":{"name":"click","at":[1,2]}}"#).unwrap();
+    keeps_its_form(
+        &keyed(BrowserTool::Navigate { url: "https://example.com/".into() }),
+        r#"{"method":"browser","tool":{"name":"navigate","url":"https://example.com/"},"key":"k"}"#,
+    );
+    keeps_its_form(
+        &keyed(BrowserTool::NavigateBack),
+        r#"{"method":"browser","tool":{"name":"navigate_back"},"key":"k"}"#,
+    );
+    keeps_its_form(
+        &use_tool(BrowserTool::Snapshot { find: None }),
+        r#"{"method":"browser","tool":{"name":"snapshot"}}"#,
+    );
+    keeps_its_form(
+        &use_tool(BrowserTool::Snapshot { find: Some("search".into()) }),
+        r#"{"method":"browser","tool":{"name":"snapshot","find":"search"}}"#,
+    );
+    keeps_its_form(
+        &keyed(BrowserTool::Evaluate { function: "() => document.title".into() }),
+        r#"{"method":"browser","tool":{"name":"evaluate","function":"() => document.title"},"key":"k"}"#,
+    );
+    let newer: WorkerAsk = serde_json::from_str(r#"{"method":"browser","tool":{"name":"drag","to":[1,2]}}"#).unwrap();
     assert_eq!(newer, use_tool(BrowserTool::Unknown), "a newer worker's tool reads as one the hub refuses");
+    let unkeyed: WorkerAsk = serde_json::from_str(r#"{"method":"browser","tool":{"name":"navigate_back"}}"#).unwrap();
+    assert_eq!(unkeyed, use_tool(BrowserTool::NavigateBack), "an older worker's call has no key");
+}
+
+#[test]
+fn a_call_of_the_tools_that_act_keeps_its_form() {
+    let keyed = |tool| UseBrowser { tool, key: Some(AskKey::from("k")) }.into_ask();
+    let element = BrowserElement::new(12);
+    keeps_its_form(
+        &keyed(BrowserTool::Click { element }),
+        r#"{"method":"browser","tool":{"name":"click","element":12},"key":"k"}"#,
+    );
+    keeps_its_form(
+        &keyed(BrowserTool::Type { element, text: "usb c cable".into(), submit: true }),
+        r#"{"method":"browser","tool":{"name":"type","element":12,"text":"usb c cable","submit":true},"key":"k"}"#,
+    );
+    keeps_its_form(
+        &keyed(BrowserTool::Type { element, text: String::new(), submit: false }),
+        r#"{"method":"browser","tool":{"name":"type","element":12,"text":""},"key":"k"}"#,
+    );
+    keeps_its_form(
+        &keyed(BrowserTool::FillForm { fields: vec![FormField { element, value: "true".into() }] }),
+        r#"{"method":"browser","tool":{"name":"fill_form","fields":[{"element":12,"value":"true"}]},"key":"k"}"#,
+    );
+    keeps_its_form(
+        &keyed(BrowserTool::PressKey { key: "Control+a".into() }),
+        r#"{"method":"browser","tool":{"name":"press_key","key":"Control+a"},"key":"k"}"#,
+    );
+    keeps_its_form(
+        &keyed(BrowserTool::Scroll { direction: ScrollDirection::Down }),
+        r#"{"method":"browser","tool":{"name":"scroll","direction":"down"},"key":"k"}"#,
+    );
+    keeps_its_form(
+        &keyed(BrowserTool::HandleDialog { accept: true, prompt_text: Some("Ada".into()) }),
+        r#"{"method":"browser","tool":{"name":"handle_dialog","accept":true,"prompt_text":"Ada"},"key":"k"}"#,
+    );
+    keeps_its_form(
+        &keyed(BrowserTool::HandleDialog { accept: false, prompt_text: None }),
+        r#"{"method":"browser","tool":{"name":"handle_dialog","accept":false},"key":"k"}"#,
+    );
 }
 
 #[test]

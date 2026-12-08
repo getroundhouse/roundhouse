@@ -1,3 +1,6 @@
+[test-groups]
+real-chrome = { max-threads = 4 }
+
 [profile.ci]
 fail-fast = false
 # A test that passes on a second try is flaky, and gets fixed rather than hidden.
@@ -14,14 +17,21 @@ final-status-level = "slow"
 [profile.ci.junit]
 path = "junit.xml"
 
+# Each of these starts a Chrome, which is several processes, so 4 run at once of the 32. The slowest then takes about
+# 4 s on CI's Linux runner.
+[[profile.ci.overrides]]
+filter = "package(browser) & binary(browser) & test(/^real_chrome::/)"
+test-group = "real-chrome"
+
 [profile.mac]
 inherits = "ci"
 # One per core on the self-hosted Mac's VMs of 12. At 24, 10 to 18 tests a run took over 10 s, and at 16, 3.
 test-threads = 12
 
-# Each of these starts a Chrome, which is several processes. Beside the other tests on the Mac's VMs, the slowest took
-# 7.5 to 8.7 s of the 10 a test may take. Each counts for 3 of the 12 threads, so the 4 at once have nothing beside
-# them, and the slowest took 4.4 to 4.7 s.
+# Beside the other tests on the Mac's VMs, the slowest of those that start a Chrome took 7.5 to 8.7 s of the 10 a test
+# may take, with 4 at once. Each counts for 3 of the 12 threads, so the 4 at once have nothing beside them, and the
+# slowest took 4.4 to 4.7 s. They leave the group, whose 4 threads one that counts for 3 would fill.
 [[profile.mac.overrides]]
 filter = "package(browser) & binary(browser) & test(/^real_chrome::/)"
+test-group = "@global"
 threads-required = 3

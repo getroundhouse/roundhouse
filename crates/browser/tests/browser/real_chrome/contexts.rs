@@ -100,7 +100,7 @@ async fn a_page_opens_tabs_in_its_own_context_up_to_the_limit_and_one_past_it_ne
     assert_eq!(others, [elsewhere]);
 }
 
-/// A page's download is a real one, as one into a folder a test allows shows.
+/// A page's download is a real one, as one into a folder a test allows shows, which the hub never allows.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_download_a_page_starts_writes_no_file() {
     let page = r#"<!doctype html><a id="get" href="/download" download="roundhouse-download.bin">Get it</a>"#;
@@ -113,7 +113,7 @@ async fn a_download_a_page_starts_writes_no_file() {
     let allowing = chrome.tab_at(&format!("{}/page", site.base)).await;
     let allowed = chrome.dir.path().join("allowed");
     let allow = json!({ "behavior": "allow", "downloadPath": allowed, "browserContextId": allowing.context() });
-    chrome.browser.client().send("Browser.setDownloadBehavior", allow, None, LIMIT).await.unwrap();
+    chrome.browser.client().send_for_a_test("Browser.setDownloadBehavior", allow, None, LIMIT).await.unwrap();
 
     run(&refusing, "document.getElementById('get').click()").await.unwrap();
     let asked = || site.asked().iter().filter(|asked| *asked == "download").count() == 1;

@@ -69,7 +69,7 @@ async fn the_browsers_tools_are_answered_at_their_own_path() {
 
     assert_eq!(status, StatusCode::OK);
     let body: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(body["result"]["tools"][0]["name"], "take_screenshot");
+    assert_eq!(body["result"]["tools"][0]["name"], "navigate");
 }
 
 struct NotToBeRead;

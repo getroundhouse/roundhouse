@@ -92,3 +92,24 @@ fn an_agent_launched_while_the_browser_is_on_gets_a_screenshot_as_an_image_and_o
     let [browser] = started.as_slice() else { panic!("one browser: {started:?}") };
     wait_until("the browser to stop once it's off", || !is_alive(*browser));
 }
+
+/// Chrome opens a file of the hub's machine if it's asked to, so an agent's call for one is refused before Chrome is
+/// asked anything, or even started.
+#[test]
+fn an_agents_call_to_open_a_file_of_the_hubs_machine_is_refused_without_starting_chrome() {
+    let stack = Stack::start();
+    let record = with_a_stand_in(&stack);
+    let client = stack.client();
+    client.hub_configure(browser(true)).unwrap();
+    let (_, chat) = stack.workspace(&client);
+
+    let refused = calls::run(&client, &chat.id, r#"mcp:browser/navigate {"url":"file:///etc/hosts"}"#, 1);
+
+    let [(why, true)] = refused.as_slice() else { panic!("one call that failed: {refused:?}") };
+    assert_eq!(
+        why,
+        "Didn't open \"file:///etc/hosts\", which is a `file:` address: the browser opens only `http` and `https` \
+         addresses."
+    );
+    assert_eq!(browsers(&record), Vec::<u32>::new(), "Chrome started");
+}

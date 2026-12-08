@@ -1,0 +1,190 @@
+//! Typing, pressing keys, filling a form and scrolling in real Chrome.
+
+use browser::{Acted, Direction, Key, Load, NotActed, Scrolled, Tab};
+use fetching::serving::{Reply, serve};
+use serde_json::{Value, json};
+
+use super::acting::{LOADS, PATIENT, STAYS, by, not_acted, numbers};
+use super::chrome::{Chrome, run, show};
+
+/// The value of the element `name` names, in whichever frame it's in.
+async fn value_of(tab: &Tab, name: &str) -> Value {
+    let found = tab.element(numbers(tab).await[name], by(PATIENT)).await.unwrap();
+    tab.call_on(&found, "function() { return this.value ?? this.innerText }", by(PATIENT)).await.unwrap()
+}
+
+const FORM: &str = r#"<!doctype html><title>Form</title>
+<form action="/search"><input aria-label="Search" name="q" value="old words"><button>Go</button></form>
+<textarea aria-label="Notes">old notes</textarea><div contenteditable role="textbox" aria-label="Editor">old text</div>
+<input aria-label="Fixed" readonly value="fixed"><button>Not a field</button>
+<iframe src="FRAME" style="width: 300px; height: 60px"></iframe>"#;
+
+/// From `localhost`, another site than the page's, as a payment form is.
+const CARD: &str = r#"<!doctype html><input aria-label="Card number" value="0000">"#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn typing_replaces_what_a_field_holds_in_the_page_or_a_frame_and_submit_presses_enter() {
+    let frame = serve(vec![("card".to_string(), vec![Reply::page(CARD)])]).unwrap();
+    let frame_url = frame.base.replace("127.0.0.1", "localhost") + "/card";
+    let site = serve(vec![
+        ("form".to_string(), vec![Reply::page(FORM.replace("FRAME", &frame_url))]),
+        ("search".to_string(), vec![Reply::page("<!doctype html><title>Results</title><p>Cables")]),
+    ])
+    .unwrap();
+    let chrome = Chrome::start().await;
+    let tab = chrome.tab_showing(&format!("{}/form", site.base)).await;
+    let numbered = numbers(&tab).await;
+
+    for (name, text) in [("Notes", "new notes"), ("Editor", "new text"), ("Card number", "4242"), ("Notes", "")] {
+        tab.type_text(numbered[name], text, false, STAYS, by(PATIENT)).await.unwrap();
+    }
+    let typed = [value_of(&tab, "Notes").await, value_of(&tab, "Editor").await, value_of(&tab, "Card number").await];
+    let refused = [
+        not_acted(tab.type_text(numbered["Fixed"], "x", false, STAYS, by(PATIENT)).await),
+        not_acted(tab.type_text(numbered["Not a field"], "x", false, STAYS, by(PATIENT)).await),
+    ];
+    let searched = tab.type_text(numbered["Search"], "usb c cable", true, LOADS, by(PATIENT)).await.unwrap();
+    chrome.stop().await;
+
+    assert_eq!(typed, [json!(""), json!("new text"), json!("4242")]);
+    assert_eq!(refused, [NotActed::TakesNoText, NotActed::TakesNoText]);
+    assert_eq!((searched.load, searched.text.as_deref()), (Load::NewPage, Some("Cables")));
+    let asked = site.requests().into_iter().filter(|request| request.starts_with("GET /search?"));
+    let asked: Vec<_> = asked.map(|request| request.lines().next().unwrap_or_default().to_string()).collect();
+    assert_eq!(asked, ["GET /search?q=usb+c+cable HTTP/1.1"], "what was in the field was replaced");
+}
+
+/// The page hears each key as a person's, with its modifiers, and Enter in a form's field sends the form.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_is_pressed_where_the_focus_is_with_its_modifiers() {
+    let page = r#"<!doctype html><title>Keys</title><form action="/sent">
+<input aria-label="First" name="first"><input aria-label="Second" name="second"><button>Send</button></form>
+<script>window.heard = []; addEventListener('keydown', (e) => heard.push([e.key, e.code, e.ctrlKey, e.shiftKey]));</script>"#;
+    let site = serve(vec![
+        ("keys".to_string(), vec![Reply::page(page)]),
+        ("sent".to_string(), vec![Reply::page("<!doctype html><title>Sent</title>")]),
+    ])
+    .unwrap();
+    let chrome = Chrome::start().await;
+    let tab = chrome.tab_showing(&format!("{}/keys", site.base)).await;
+    let numbered = numbers(&tab).await;
+    let key = |name: &str| Key::parse(name).unwrap();
+
+    tab.type_text(numbered["First"], "abc", false, STAYS, by(PATIENT)).await.unwrap();
+    for name in ["Backspace", "Tab", "Shift+x", "Control+k"] {
+        tab.press(&key(name), STAYS, by(PATIENT)).await.unwrap();
+    }
+    let heard = run(&tab, "JSON.stringify(heard)").await.unwrap();
+    let sent = tab.press(&key("Enter"), LOADS, by(PATIENT)).await.unwrap();
+    chrome.stop().await;
+
+    let heard: Value = serde_json::from_str(heard.as_str().unwrap()).unwrap();
+    assert_eq!(
+        heard,
+        json!([
+            ["Backspace", "Backspace", false, false],
+            ["Tab", "Tab", false, false],
+            ["X", "KeyX", false, true],
+            ["k", "KeyK", true, false],
+        ])
+    );
+    assert_eq!((sent.load, sent.showing.address), (Load::NewPage, format!("{}/sent?first=ab&second=X", site.base)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_form_is_filled_field_by_field_saying_which_couldnt_be() {
+    let page = r#"<!doctype html><title>Fill</title><input aria-label="Name" value="old">
+<input type="checkbox" aria-label="Agree"><input type="checkbox" aria-label="News" checked>
+<input type="radio" name="size" aria-label="Small" checked><input type="radio" name="size" aria-label="Large">
+<select aria-label="Country"><option>Canada</option><option value="fr">France</option></select>
+<button>Not a field</button>
+<script>window.chosen = []; document.querySelector('select').addEventListener('change', (e) => chosen.push(e.target.value));</script>"#;
+    let site = serve(vec![("fill".to_string(), vec![Reply::page(page)])]).unwrap();
+    let chrome = Chrome::start().await;
+    let tab = chrome.tab_showing(&format!("{}/fill", site.base)).await;
+    let numbered = numbers(&tab).await;
+    let fields = [
+        ("Name", "Ada"),
+        ("Agree", "true"),
+        ("News", "false"),
+        ("Small", "false"),
+        ("Large", "true"),
+        ("Country", "France"),
+        ("Country", "Spain"),
+        ("Agree", "yes"),
+        ("Not a field", "x"),
+    ]
+    .map(|(name, value)| (numbered[name], value.to_string()));
+
+    let filled = tab.fill(&fields, STAYS, by(PATIENT)).await.unwrap();
+    let values = run(
+        &tab,
+        "JSON.stringify([...document.querySelectorAll('input, select')].map((field) => \
+         field.type === 'checkbox' || field.type === 'radio' ? field.checked : field.value).concat([chosen]))",
+    )
+    .await
+    .unwrap();
+    chrome.stop().await;
+
+    let outcomes: Vec<_> = filled.fields.iter().map(|(_, outcome)| outcome.clone()).collect();
+    assert_eq!(
+        outcomes,
+        [
+            Ok(()),
+            Ok(()),
+            Ok(()),
+            Err(NotActed::RadioCleared),
+            Ok(()),
+            Ok(()),
+            Err(NotActed::NoOption),
+            Err(NotActed::NotTrueOrFalse),
+            Err(NotActed::TakesNoText),
+        ]
+    );
+    assert_eq!(filled.fields.iter().map(|(number, _)| *number).collect::<Vec<_>>(), fields.map(|(number, _)| number));
+    let values: Value = serde_json::from_str(values.as_str().unwrap()).unwrap();
+    assert_eq!(values, json!(["Ada", true, false, false, true, "fr", ["fr"]]));
+}
+
+async fn scroll(tab: &Tab, direction: Direction) -> (Scrolled, Acted) {
+    tab.scroll(direction, STAYS, by(PATIENT)).await.unwrap().unwrap()
+}
+
+/// A part of the page in the middle of the window that scrolls apart from it is what scrolls, as a person's wheel
+/// there would.
+#[tokio::test(flavor = "multi_thread")]
+async fn scrolling_moves_most_of_a_window_and_says_how_far_through_it_is() {
+    let site = serve(vec![
+        (
+            "long".to_string(),
+            vec![Reply::page(r#"<!doctype html><title>Long</title><div style="height: 5000px"></div>"#)],
+        ),
+        (
+            "pane".to_string(),
+            vec![Reply::page(
+                r#"<!doctype html><title>Pane</title><div style="position: fixed; inset: 0; overflow: auto">
+<div style="height: 3000px"></div></div>"#,
+            )],
+        ),
+    ])
+    .unwrap();
+    let chrome = Chrome::start().await;
+    let tab = chrome.tab_showing(&format!("{}/long", site.base)).await;
+
+    let (down, acted) = scroll(&tab, Direction::Down).await;
+    let (up, _) = scroll(&tab, Direction::Up).await;
+    let (at_the_top, _) = scroll(&tab, Direction::Up).await;
+    let (sideways, _) = scroll(&tab, Direction::Right).await;
+    show(&tab, &format!("{}/pane", site.base)).await;
+    let (pane, _) = scroll(&tab, Direction::Down).await;
+    chrome.stop().await;
+
+    assert!(down.page && down.moved == down.at && down.at > down.shown / 2, "{down:?}");
+    assert_eq!(down.moved, (down.shown * 7 + 4) / 8, "seven eighths of the window, rounded: {down:?}");
+    assert_eq!(down.of, 5016, "the page's height, with the body's margins");
+    assert_eq!(acted.load, Load::SamePage);
+    assert_eq!((up.moved, up.at), (down.moved, 0));
+    assert_eq!((at_the_top.moved, at_the_top.at), (0, 0));
+    assert_eq!(sideways.moved, 0, "nothing is wider than the window");
+    assert!(!pane.page && pane.moved > 0 && pane.of == 3000, "{pane:?}");
+}
