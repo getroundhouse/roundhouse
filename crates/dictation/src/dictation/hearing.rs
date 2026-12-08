@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use super::buffer::Buffer;
 use super::joins::{self, Ends, Join, is_mark};
 use super::recording::{Cancelled, Input, Update};
-use crate::pauses::{Cut, Pauses};
+use crate::pauses::{Cut, INTO_PAUSE, Pauses};
 use crate::{DictationError, Ending, Engine, Heard, Hints, Language, Listening, Samples};
 
 /// `None` if the recording is cancelled rather than stopped.
@@ -77,6 +77,16 @@ struct Ended {
     end: Samples,
     speech: bool,
     live: Vec<Heard>,
+    after: After,
+}
+
+/// What the recording has after a piece.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum After {
+    /// More of it: the pause the piece was cut in, or the next words of a sentence too long to hear whole.
+    More,
+    /// Nothing, since it was stopped there, which can be as the last word ends.
+    Nothing,
 }
 
 impl Ended {
@@ -109,7 +119,7 @@ impl Hearing<'_> {
         self.take(heard);
         self.audio.extend_from_slice(audio);
         for cut in self.pauses.hear(audio) {
-            self.end_piece(cut);
+            self.end_piece(cut, After::More);
         }
         self.finish_sentences(Given::Through(self.listening.heard_through()))?;
         self.show();
@@ -120,7 +130,7 @@ impl Hearing<'_> {
         let held = self.listening.finish()?;
         self.take(held);
         let end = self.start + Samples(self.audio.len());
-        self.end_piece(Cut { at: end, speech: self.pauses.speech() });
+        self.end_piece(Cut { at: end, speech: self.pauses.speech() }, After::Nothing);
         // Text given as said at the very end, or past it, is the last piece's, since nothing follows it.
         let past_the_end = std::mem::take(&mut self.live);
         if let Some(last) = self.ended.back_mut() {
@@ -144,11 +154,11 @@ impl Hearing<'_> {
         }
     }
 
-    fn end_piece(&mut self, cut: Cut) {
+    fn end_piece(&mut self, cut: Cut, after: After) {
         let audio = self.audio.drain(..(cut.at - self.start).0).collect();
-        let (live, after) = self.live.drain(..).partition(|heard| heard.at < cut.at);
-        self.live = after;
-        self.ended.push_back(Ended { audio, start: self.start, end: cut.at, speech: cut.speech, live });
+        let (live, later) = self.live.drain(..).partition(|heard| heard.at < cut.at);
+        self.live = later;
+        self.ended.push_back(Ended { audio, start: self.start, end: cut.at, speech: cut.speech, live, after });
         self.start = cut.at;
     }
 
@@ -213,7 +223,11 @@ impl Hearing<'_> {
     fn finish_sentence(&mut self, pieces: Vec<Ended>, ends: Ends) -> Result<(), DictationError> {
         let words = pieces.iter().flat_map(|piece| &piece.live).skip_while(|heard| is_mark(heard));
         let live: String = words.map(|heard| heard.text.as_str()).collect();
-        let audio: Vec<f32> = pieces.into_iter().flat_map(|piece| piece.audio).collect();
+        let after = pieces.last().map_or(After::More, |piece| piece.after);
+        let mut audio: Vec<f32> = pieces.into_iter().flat_map(|piece| piece.audio).collect();
+        if after == After::Nothing {
+            self.silence_after(&mut audio);
+        }
         let heard = self.engine.transcribe(&audio, self.hints, self.language)?;
         let text = self.hints.spell(if joins::has_words(&heard) { &heard } else { &live });
         let carries_on = std::mem::take(&mut self.carries_on);
@@ -223,6 +237,14 @@ impl Hearing<'_> {
             self.send(Update::Final(text));
         }
         Ok(())
+    }
+
+    /// The model often leaves out a last word with nothing after it, as a recording stopped as that word ends has. So
+    /// the audio gets as much silence after it as a piece cut in a pause has, or as much as the longest piece the
+    /// engine takes leaves room for.
+    fn silence_after(&self, audio: &mut Vec<f32>) {
+        let length = (audio.len() + INTO_PAUSE.0).min(self.engine.longest_piece().0);
+        audio.resize(length.max(audio.len()), 0.0);
     }
 
     /// Marks before its first word join it to what's final already, which has its own marks.

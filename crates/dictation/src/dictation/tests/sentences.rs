@@ -138,6 +138,24 @@ fn the_live_text_of_a_sentence_goes_once_it_is_final_however_late_it_comes() {
 }
 
 #[test]
+fn a_last_word_said_right_up_to_the_stop_is_final_even_in_a_sentence_as_long_as_the_engine_takes() {
+    // Stopped as the last word ends, as when Space is let go of then, and an engine that leaves out a word with nothing
+    // after it. In the second case the sentence leaves the engine room for only 60 ms of silence after it.
+    for longest in [Samples::from_secs(15), Samples::from_millis(1200)] {
+        let engine = FakeEngine::new(SCRIPT).leaving_out_a_word_with_nothing_after().with_longest_piece(longest);
+        let mut audio = engine.saying("fix the test");
+        audio.truncate(audio.iter().rposition(|x| x.abs() > 0.01).unwrap() + 1);
+        let dictation = dictation(engine);
+        let (recording, updates) = dictation.record(AudioIn::Fed, crate::Hints::default(), crate::Language::Auto);
+
+        feed(&recording, &audio);
+        recording.stop();
+
+        assert_eq!(finals(&the_rest(&updates)), ["Fix the test."], "{longest:?}");
+    }
+}
+
+#[test]
 fn a_recording_with_no_speech_ends_with_nothing_heard() {
     let engine = FakeEngine::new(SCRIPT);
     let quiet = engine.saying("/ /");
