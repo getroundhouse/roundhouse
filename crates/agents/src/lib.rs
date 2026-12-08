@@ -19,6 +19,7 @@ mod options;
 mod output;
 mod registry;
 mod run;
+mod sent_images;
 mod spoken;
 mod starting;
 mod stdio;

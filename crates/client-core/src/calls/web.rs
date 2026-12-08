@@ -19,12 +19,6 @@ impl WebSearch<'_> {
     pub const TITLE: &'static str = "Search the web";
 }
 
-pub fn site(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    host.trim_prefix("www.")
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub struct Link {
     pub title: String,
@@ -103,7 +97,7 @@ mod tests {
     use protocol::capability::calls::output::WebResult;
 
     use super::super::typed;
-    use super::{Link, Results, site};
+    use super::{Link, Results};
 
     fn found(output: &CallOutput, expected: &Results, summary: Option<&str>) {
         let text = typed::output(output);
@@ -139,11 +133,5 @@ mod tests {
 
         let encrypted = CallOutput::Encrypted;
         found(&encrypted, &Results::Unavailable, Some("Results not available"));
-    }
-
-    #[test]
-    fn a_page_is_known_by_its_site() {
-        assert_eq!(site("https://www.example.org/docs/a?b=1"), "example.org");
-        assert_eq!(site("docs.rs/signals"), "docs.rs");
     }
 }

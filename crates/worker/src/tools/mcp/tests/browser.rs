@@ -10,8 +10,8 @@ use base64::engine::general_purpose::STANDARD;
 use protocol::attachment::MediaType;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::{
-    AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, PageImage, PageImageBytes,
-    ScrollDirection, UseBrowser, WorkerAsk,
+    AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, BrowserToolName, FormField, PageImage,
+    PageImageBytes, ScrollDirection, UseBrowser, WorkerAsk,
 };
 use serde_json::{Value, json};
 
@@ -48,35 +48,22 @@ async fn the_browser_is_a_separate_server_in_both_versions_with_only_the_browser
     assert_eq!(initialized["serverInfo"]["name"], "browser");
     assert_eq!(initialized["instructions"], browser::INSTRUCTIONS);
     for listed in [&listed.to_json()["result"], &listed_before.to_json()["result"]] {
-        assert_eq!(
-            names(listed),
-            [
-                browser::NAVIGATE,
-                browser::NAVIGATE_BACK,
-                browser::SNAPSHOT,
-                browser::EVALUATE,
-                browser::TAKE_SCREENSHOT,
-                browser::TABS,
-                browser::CLICK,
-                browser::TYPE,
-                browser::FILL_FORM,
-                browser::PRESS_KEY,
-                browser::SCROLL,
-                browser::HANDLE_DIALOG,
-            ]
-        );
+        assert_eq!(names(listed), BrowserToolName::ALL.map(BrowserToolName::name), "each by its one name, in order");
         assert_eq!(listed["tools"], json!(browser::definitions()));
     }
 }
 
-/// The image goes after the text, as each version gives one, in base64 with its media type.
+/// The summary goes first, as a separate text, so a client finds it there, then the text, then the image, as each
+/// version gives one, in base64 with its media type.
 #[tokio::test]
-async fn a_screenshot_is_asked_of_the_hub_and_its_answer_is_the_result_with_the_image_in_both_versions() {
+async fn a_screenshot_is_asked_of_the_hub_and_its_answer_is_the_result_with_the_summary_first_in_both_versions() {
     let (asks, mut sent) = asks();
     let call = json!({ "name": browser::TAKE_SCREENSHOT, "arguments": {} });
     let image = PageImage { media_type: MediaType::Png, data: PageImageBytes::new(PNG.to_vec()) };
-    let shown = BrowserAnswer { text: "The chat's tab.".into(), image: Some(image), failed: false };
+    let summary = Some("Took a screenshot of example.com".to_string());
+    let shown = BrowserAnswer { text: "The chat's tab.".into(), image: Some(image), failed: false, summary };
     let content = json!([
+        { "type": "text", "text": "Took a screenshot of example.com" },
         { "type": "text", "text": "The chat's tab." },
         { "type": "image", "data": STANDARD.encode(PNG), "mimeType": "image/png" },
     ]);
@@ -98,12 +85,13 @@ async fn a_screenshot_is_asked_of_the_hub_and_its_answer_is_the_result_with_the_
 }
 
 /// A tool that couldn't do what it's for, as while the hub's browser is off, or a hub that couldn't be asked, is the
-/// agent's to read as the result, not MCP failing.
+/// agent's to read as the result, not MCP failing. A summary comes first where the hub sent one, as an older hub doesn't.
 #[tokio::test]
 async fn what_the_hub_couldnt_do_and_a_hub_that_couldnt_answer_are_results_saying_why() {
     let (asks, mut sent) = asks();
     let switch = json!({ "name": browser::TABS, "arguments": { "switch": "T-2" } });
-    let refused = BrowserAnswer::failed("Couldn't switch tabs: the hub's browser is off.");
+    let off = BrowserAnswer::failed("The hub's browser is off.");
+    let refused = BrowserAnswer { summary: Some("Couldn't switch tabs".to_string()), ..off.clone() };
     let unavailable = ApiError::new(ErrorCode::Unsupported, "this hub doesn't know that");
 
     let (said_twice, switching) = (headers("tools/call", Some(browser::TABS)), request("tools/call", &switch));
@@ -111,6 +99,9 @@ async fn what_the_hub_couldnt_do_and_a_hub_that_couldnt_answer_are_results_sayin
     let calling = at_browser(&asks, &said_twice, &switching);
     let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(refused)));
     let (failed, asked) = tokio::join!(calling, hub);
+    let calling = at_browser(&asks, &said_twice, &switching);
+    let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(off)));
+    let (from_an_older_hub, _) = tokio::join!(calling, hub);
     let calling = at_browser(&asks, &said_twice, &switching);
     let hub = hub_answers(&asks, &mut sent, Err(unavailable));
     let (unanswered, _) = tokio::join!(calling, hub);
@@ -120,10 +111,13 @@ async fn what_the_hub_couldnt_do_and_a_hub_that_couldnt_answer_are_results_sayin
     assert!(key.is_some(), "a switch changes which tab the chat acts on, so it's keyed");
     let content = |text: &str| json!([{ "type": "text", "text": text }]);
     let failed = &failed.to_json()["result"];
-    assert_eq!(
-        (&failed["content"], &failed["isError"]),
-        (&content("Couldn't switch tabs: the hub's browser is off."), &json!(true))
-    );
+    let summed_up = json!([
+        { "type": "text", "text": "Couldn't switch tabs" },
+        { "type": "text", "text": "The hub's browser is off." },
+    ]);
+    assert_eq!((&failed["content"], &failed["isError"]), (&summed_up, &json!(true)));
+    let older = &from_an_older_hub.to_json()["result"];
+    assert_eq!(older["content"], content("The hub's browser is off."), "with no summary, only the text");
     let unanswered = &unanswered.to_json()["result"];
     let why = "Roundhouse couldn't reach the browser: this hub doesn't know that";
     assert_eq!((&unanswered["content"], &unanswered["isError"]), (&content(why), &json!(true)));

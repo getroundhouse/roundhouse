@@ -1,6 +1,7 @@
 use super::super::{BlockAround, Opening, Reply};
 use super::lately;
 use crate::transcript::Model;
+use client_core::calls::Recorded;
 use client_core::session_log::SessionLog;
 use lately::Lately;
 use protocol::event::ContentBlock;
@@ -42,7 +43,7 @@ impl Subagent {
                 // What came back is in the subagent's events, which the chat doesn't hold, so it comes from the record.
                 let mut around = BlockAround::read(log, m, seq, &block, key, opening);
                 if let Some(result) = &result {
-                    around.reply = Reply::of(result, m);
+                    around.reply = Reply::of(result, m).answering(Recorded::of(&block));
                 }
                 (block, around)
             })

@@ -1,5 +1,6 @@
-use protocol::attachment::{MediaType, NewAttachment};
+use protocol::attachment::{AttachmentBytes, MediaType, NewAttachment};
 use protocol::capability::calls::call::{GenerateImage, ViewImage};
+use protocol::capability::calls::output::McpContent;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, EventBody};
 use serde_json::{Value, json};
@@ -138,4 +139,47 @@ async fn an_image_not_kept_or_not_made_says_why() {
     assert_eq!(too_big, (format!("The image wasn't kept: {big} is bigger than 32 MB").as_str(), false));
     assert_eq!(limited, ("Codex's limit on making images was reached", true));
     assert_eq!(failed, ("", true), "Codex tells only the model why");
+}
+
+/// Codex gives an MCP tool's image as MCP does, in base64 in the completed item's result, which is kept as an
+/// attachment the result names in its place, and the line without its bytes. A block that isn't an image, whatever it
+/// says it is, stays in the line.
+#[tokio::test]
+async fn an_mcp_tools_image_is_kept_in_its_place_and_the_line_keeps_none_of_its_bytes() {
+    let base64 = AttachmentBytes::new(PNG.to_vec()).to_base64();
+    let not_an_image = AttachmentBytes::new(b"plain text".to_vec()).to_base64();
+    let call = |status: &str, result: Value| {
+        json!({"type":"mcpToolCall","id":"mcp-1","server":"browser","tool":"take_screenshot","arguments":{},
+            "status":status,"result":result,"error":null})
+    };
+    let result = json!({"content":[
+        {"type":"text","text":"Took a screenshot of example.com"},
+        {"type":"text","text":"The chat's tab as it shows now."},
+        {"type":"image","data":base64,"mimeType":"image/png"},
+        {"type":"image","data":not_an_image,"mimeType":"image/png"}
+    ],"structuredContent":null});
+
+    let output = played(call("inProgress", Value::Null), call("completed", result)).await;
+
+    let (_, results) = calls(&output);
+    let [shot] = &results[..] else { panic!("{results:?}") };
+    let CallOutput::Mcp { content, .. } = shot.output else { panic!("{shot:?}") };
+    let [kept] = shot.kept else { panic!("{} images kept", shot.kept.len()) };
+    assert_eq!((kept.data.as_slice(), kept.attachment.media_type), (PNG, MediaType::Png));
+    assert_eq!(
+        content,
+        &[
+            McpContent::Text { text: "Took a screenshot of example.com".into() },
+            McpContent::Text { text: "The chat's tab as it shows now.".into() },
+            McpContent::Image { image: kept.attachment.clone() },
+            McpContent::Unknown,
+        ]
+    );
+    let raw = output.iter().find_map(|out| {
+        if let AgentOutput::Event { body: EventBody::AgentUser { .. }, raw, .. } = out { raw.clone() } else { None }
+    });
+    let raw = raw.expect("the completed line is kept");
+    assert!(!raw.contains(&base64), "the line keeps none of the image's bytes");
+    assert!(raw.contains(&crate::sent_images::marker(&kept.attachment.id)), "{raw}");
+    assert!(raw.contains(&not_an_image), "what isn't an image stays");
 }

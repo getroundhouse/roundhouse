@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::client::{CommandError, SessionId};
-use crate::contexts::{ANSWERED_WITHIN, BackendNodeId, ElementNumber, Node, Tab, TargetId, Unnumbered};
+use crate::contexts::{ANSWERED_WITHIN, BackendNodeId, ElementNumber, Named, Node, Tab, TargetId, Unnumbered};
 
 /// The roles of what a person can act on: click, type in, choose or move.
 const ACTIONABLE: [&str; 20] = [
@@ -123,7 +123,8 @@ impl Tab {
         }
         let numbered = found.into_iter().filter_map(|(frame, (backend, mut element))| {
             let node = Node { frame, backend };
-            element.number = self.with_numbers(|numbers| numbers.number(document, node))?;
+            let named = Named { role: element.role.clone(), name: element.name.clone() };
+            element.number = self.with_numbers(|numbers| numbers.number(document, node, named))?;
             Some(element)
         });
         Ok(Some(numbered.collect()))
@@ -150,6 +151,13 @@ impl Tab {
         let found = Found { number, session, object, node };
         let connected = self.call_on(&found, "function() { return this.isConnected }", until).await?;
         if connected == Value::Bool(true) { Ok(found) } else { Err(ElementError::Gone) }
+    }
+
+    /// What the element `number` was given to is, as the last snapshot of this page listed it, which asks the page
+    /// nothing. `None` for a number no snapshot of this page gave.
+    pub fn named(&self, number: ElementNumber) -> Option<Named> {
+        let document = self.page().borrow().document;
+        self.with_numbers(|numbers| numbers.named(document, number).cloned()).flatten()
     }
 
     /// What `function`, a JavaScript function's declaration, returns, called with the element as `this`, by value.

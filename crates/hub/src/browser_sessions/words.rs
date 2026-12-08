@@ -7,6 +7,7 @@ use browser::{
 use protocol::worker::BrowserAnswer;
 
 use super::addresses::{NotOpened, shown};
+use super::summaries::Deed;
 
 /// The most of a page's text a result holds. Claude refuses a tool's result over 25,000 tokens by default, and links'
 /// addresses, which are about half of a shop's page even as [`READING`] gives them, run fewer characters to a token
@@ -46,12 +47,16 @@ pub(super) fn not_opened(given: &str, why: &NotOpened) -> String {
     format!("Didn't open {given:?}, which {why}: the browser opens only `http` and `https` addresses.")
 }
 
-/// What an action did, by one rule for every tool that acts, with the text of a new page cut to [`TEXT_CHARS`].
-/// A load that failed is said before the address is checked, since just after one the tab's address is empty.
-pub(super) fn acted(acted: &Acted) -> BrowserAnswer {
+/// What an action did, by one rule for every tool that acts, with the text of a new page cut to [`TEXT_CHARS`], and the
+/// summary of `deed`. A load that failed is said before the address is checked, since just after one the tab's address
+/// is empty.
+pub(super) fn acted(acted: &Acted, deed: &Deed) -> BrowserAnswer {
     let page = described(&acted.showing);
     let mut said = match &acted.load {
-        Load::Failed(why) => return BrowserAnswer::failed(format!("Couldn't load the page: {why}.")),
+        Load::Failed(why) => {
+            let failed = BrowserAnswer::failed(format!("Couldn't load the page: {why}."));
+            return BrowserAnswer { summary: Some(deed.not_loaded()), ..failed };
+        }
         Load::NewPage => format!("Loaded {page}."),
         Load::StillLoading => {
             format!("{page} was still loading when the call had to answer, so this is what it showed then.")
@@ -97,7 +102,13 @@ pub(super) fn acted(acted: &Acted) -> BrowserAnswer {
             );
         }
     }
-    BrowserAnswer::said(said)
+    BrowserAnswer { summary: Some(deed.done(&acted.showing.address)), ..BrowserAnswer::said(said) }
+}
+
+/// `answer` with the summary of `deed` done on the page at `address`, unless it failed, which the hub says by one
+/// rule for every tool.
+pub(super) fn summed(answer: BrowserAnswer, deed: &Deed, address: &str) -> BrowserAnswer {
+    if answer.failed { answer } else { BrowserAnswer { summary: Some(deed.done(address)), ..answer } }
 }
 
 /// What a dialog holding the page is, so the agent knows why the page isn't read, and how to answer it.
@@ -116,14 +127,21 @@ pub(super) fn dialog_open(dialog: &Dialog) -> String {
 }
 
 /// The elements as `snapshot` lists them, those whose role or name holds each word of `find` if it's given, cut to
-/// [`ELEMENTS_CHARS`] in the page's order.
-pub(super) fn elements(showing: &Showing, elements: &[Element], find: Option<&str>) -> String {
-    let words: Vec<String> = find.map_or_default(|find| find.split_whitespace().map(str::to_lowercase).collect());
-    let holds = |element: &&Element| {
-        let said = format!("{} {}", element.role, element.name).to_lowercase();
-        words.iter().all(|word| said.contains(word.as_str()))
-    };
-    let kept: Vec<&Element> = elements.iter().filter(holds).collect();
+/// [`ELEMENTS_CHARS`] in the page's order, summed up as how many it found.
+pub(super) fn elements(showing: &Showing, elements: &[Element], find: Option<&str>, deed: &mut Deed) -> BrowserAnswer {
+    let listed = listed(showing, elements, find);
+    deed.found(find, elements.iter().filter(|element| holds(element, find)).count());
+    BrowserAnswer { summary: Some(deed.done(&showing.address)), ..BrowserAnswer::said(listed) }
+}
+
+/// Whether the element's role or name holds each word of `find`.
+fn holds(element: &Element, find: Option<&str>) -> bool {
+    let said = format!("{} {}", element.role, element.name).to_lowercase();
+    find.is_none_or(|find| find.split_whitespace().all(|word| said.contains(word.to_lowercase().as_str())))
+}
+
+fn listed(showing: &Showing, elements: &[Element], find: Option<&str>) -> String {
+    let kept: Vec<&Element> = elements.iter().filter(|element| holds(element, find)).collect();
     let mut said = match find {
         Some(find) if kept.is_empty() => {
             return format!(
@@ -255,8 +273,11 @@ pub(super) fn unknown_key(key: &str) -> String {
 }
 
 /// What `fill_form` did to each of the `given` fields, and then to the page. It failed only if no field was filled.
-pub(super) fn filled(given: usize, filled: &Filled) -> BrowserAnswer {
+pub(super) fn filled(given: usize, filled: &Filled, deed: &mut Deed) -> BrowserAnswer {
     let done = filled.fields.iter().filter(|(_, outcome)| outcome.is_ok()).count();
+    if done > 0 && done < given {
+        deed.did_instead(format!("Filled {done} of {given} fields"));
+    }
     let mut said = format!("Filled {done} of the {given} fields.");
     for (element, outcome) in &filled.fields {
         if let Err(not) = outcome {
@@ -268,37 +289,45 @@ pub(super) fn filled(given: usize, filled: &Filled) -> BrowserAnswer {
         1 => said.push_str(" A dialog opened, so the last field wasn't tried."),
         untried => _ = write!(said, " A dialog opened, so the last {untried} fields weren't tried."),
     }
-    let mut answer = after(&said, &filled.acted);
-    answer.failed |= done == 0 && given > 0;
+    let mut answer = after(&said, &filled.acted, deed);
+    if done == 0 && given > 0 {
+        answer = BrowserAnswer { failed: true, summary: Some(deed.couldnt()), ..answer };
+    }
     answer
 }
 
-/// How far `scroll` moved, so an agent knows whether there's more, and what the page did.
-pub(super) fn scrolled(direction: Direction, scrolled: &Scrolled, acted: &Acted) -> BrowserAnswer {
-    let (way, end) = match direction {
+/// Which way `direction` is, and what's at its end.
+pub(super) fn ends(direction: Direction) -> (&'static str, &'static str) {
+    match direction {
         Direction::Up => ("up", "top"),
         Direction::Down => ("down", "bottom"),
         Direction::Left => ("left", "left edge"),
         Direction::Right => ("right", "right edge"),
-    };
+    }
+}
+
+/// How far `scroll` moved, so an agent knows whether there's more, and what the page did.
+pub(super) fn scrolled(direction: Direction, scrolled: &Scrolled, acted: &Acted, deed: &mut Deed) -> BrowserAnswer {
+    let (way, end) = ends(direction);
     let what = if scrolled.page { "The page" } else { "The part of the page in the middle of the window" };
     let Scrolled { moved, at, shown, of, .. } = *scrolled;
     let said = if moved == 0 {
+        deed.then(format!("already at the {end}"));
         format!("{what} was already at its {end}, so it didn't move.")
     } else {
         format!("{what} scrolled {way} by {moved} pixels, and shows {at} to {} of its {of}.", (at + shown).min(of))
     };
-    after(&said, acted)
+    after(&said, acted, deed)
 }
 
 /// What answering the dialog did to the page.
-pub(super) fn answered(accept: bool, acted: &Acted) -> BrowserAnswer {
-    after(if accept { "Accepted the dialog." } else { "Dismissed the dialog." }, acted)
+pub(super) fn answered(accept: bool, acted: &Acted, deed: &Deed) -> BrowserAnswer {
+    after(if accept { "Accepted the dialog." } else { "Dismissed the dialog." }, acted, deed)
 }
 
 /// `first`, then what the action did, by [`acted`].
-fn after(first: &str, done: &Acted) -> BrowserAnswer {
-    let mut answer = acted(done);
+fn after(first: &str, done: &Acted, deed: &Deed) -> BrowserAnswer {
+    let mut answer = acted(done, deed);
     answer.text = format!("{first} {}", answer.text);
     answer
 }

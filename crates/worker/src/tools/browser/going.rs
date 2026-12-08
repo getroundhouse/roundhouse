@@ -1,15 +1,16 @@
 //! The tools that open pages, read them and choose the tab.
 
+use protocol::worker::BrowserToolName;
 use serde_json::{Value, json};
 
 use super::definition::{Does, definition};
 
-pub(crate) const TAKE_SCREENSHOT: &str = "take_screenshot";
-pub(crate) const TABS: &str = "tabs";
-pub(crate) const NAVIGATE: &str = "navigate";
-pub(crate) const NAVIGATE_BACK: &str = "navigate_back";
-pub(crate) const SNAPSHOT: &str = "snapshot";
-pub(crate) const EVALUATE: &str = "evaluate";
+pub(crate) const TAKE_SCREENSHOT: &str = BrowserToolName::TakeScreenshot.name();
+pub(crate) const TABS: &str = BrowserToolName::Tabs.name();
+pub(crate) const NAVIGATE: &str = BrowserToolName::Navigate.name();
+pub(crate) const NAVIGATE_BACK: &str = BrowserToolName::NavigateBack.name();
+pub(crate) const SNAPSHOT: &str = BrowserToolName::Snapshot.name();
+pub(crate) const EVALUATE: &str = BrowserToolName::Evaluate.name();
 
 const NAVIGATE_DESCRIPTION: &str = "Opens an `http` or `https` address in this chat's tab, waits for the page to load, \
     and returns its title, address and text, with each link as [its text](its address), up to a limit. Says if the \

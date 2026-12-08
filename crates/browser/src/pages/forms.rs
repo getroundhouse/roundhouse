@@ -82,7 +82,10 @@ impl Tab {
         let field = serde_json::from_value(self.call_on(&found, KIND, until).await?)
             .map_err(|_| CommandError::Unexpected { method: "Runtime.callFunctionOn".to_string() })?;
         match field {
-            Field::Text => self.type_into(&found, value, until).await.map(|_| ()),
+            Field::Text => {
+                self.text_field(&found, until).await?;
+                self.type_into(&found, value, until).await.map(|_| ())
+            }
             Field::Choice { radio, checked } => {
                 let wanted = match value.trim().to_ascii_lowercase().as_str() {
                     "true" => true,

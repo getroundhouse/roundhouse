@@ -1,5 +1,6 @@
 use super::super::*;
 use protocol::attachment::{AttachmentBytes, MediaType};
+use protocol::capability::calls::output::McpContent;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, FileChange};
 use serde_json::json;
@@ -158,4 +159,38 @@ fn the_advisor_s_result_has_its_advice_only_when_it_can_be_read() {
     // Nothing says these are encrypted, so they aren't taken to be.
     assert_eq!(result(json!({"type":"advisor_result_v2","text":"Newer."})), said("Newer."));
     assert_eq!(result(Value::Null), said(""));
+}
+
+/// The browser's summary comes as its own text before the rest, which a client reads alone, so an MCP tool's texts are
+/// kept apart as the CLI writes them, whether the call failed or not.
+#[test]
+fn an_mcp_tool_s_texts_are_kept_apart_failed_or_not() {
+    let call = json!({"type":"tool_use","id":"t1","name":"mcp__browser__click","input":{"element":3}});
+    let result = |content: Value, is_error: bool| {
+        let mut normalizer = Normalizer::default();
+        normalizer.line(&from_the_agent(&call));
+        let line = json!({"type":"user","message":{"role":"user","content":[{
+            "type":"tool_result","tool_use_id":"t1","content":content,"is_error":is_error
+        }]},"tool_use_result":content});
+        let parsed = normalizer.line(&line.to_string()).parsed;
+        let Parsed::Event(EventBody::AgentUser { blocks, .. }) = parsed else { panic!("{parsed:?}") };
+        let [ContentBlock::CallResult { output, .. }] = blocks.as_slice() else { panic!("{blocks:?}") };
+        output.clone()
+    };
+    let texts = |texts: &[&str]| CallOutput::Mcp {
+        content: texts.iter().map(|text| McpContent::Text { text: (*text).to_string() }).collect(),
+        structured: None,
+    };
+    let blocks = |first: &str, then: &str| json!([{"type":"text","text":first},{"type":"text","text":then}]);
+
+    assert_eq!(
+        result(blocks("Clicked Next page", "Loaded \"Cables\""), false),
+        texts(&["Clicked Next page", "Loaded \"Cables\""])
+    );
+    assert_eq!(
+        result(blocks("Couldn't click Next page", "It's covered."), true),
+        texts(&["Couldn't click Next page", "It's covered."])
+    );
+    assert_eq!(result(json!([{"type":"text","text":"Loaded"}]), false), texts(&["Loaded"]));
+    assert_eq!(result(json!("The browser is off."), true), CallOutput::Words { text: "The browser is off.".into() });
 }

@@ -1,7 +1,7 @@
 //! A web search whose agent completed without sharing its results says `Results not available` and doesn't open, as one
 //! with `Nothing found` doesn't.
 
-use client_core::calls::web::{Link, Results, site};
+use client_core::calls::web::{Link, Results};
 use client_core::calls::{Fetch, WebSearch};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -9,6 +9,7 @@ use gpui_kit::{
     AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement, SharedString, Styled, div,
 };
 use look::{LineText, Typeset as _};
+use protocol::model::site;
 
 use super::line::{Line, Part};
 use super::{Answer, Toggle, block, line};

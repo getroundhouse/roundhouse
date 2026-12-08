@@ -89,6 +89,8 @@ async fn an_agent_sees_its_own_chats_tab_and_lists_only_its_own_workspaces_tabs(
     assert!(image.data.as_slice().starts_with(PNG_SIGNATURE), "{:?}", image.data);
     assert_eq!(shot.text, "The chat's tab as it shows now: \"about:blank\" at about:blank.");
     assert!(!shot.failed);
+    let summaries = [shot.summary.as_deref(), listed.summary.as_deref()];
+    assert_eq!(summaries, [Some("Took a screenshot"), Some("Listed the tabs")], "a blank page has no site to say");
     let [a_tab, b_tab] = [&tabs[0], &tabs[1]].map(|tab| tab.target().0.clone());
     assert_eq!(screenshots_of(&record), [Value::from(a_tab.clone()), Value::from(others[0].target().0.clone())]);
     assert!(listed.text.contains(&format!("\n- {a_tab}: \"about:blank\" at about:blank")), "{}", listed.text);
@@ -125,6 +127,8 @@ async fn a_chat_switched_to_another_of_its_workspaces_tabs_screenshots_that_one_
     assert_eq!(screenshots_of(&record)[2], Value::from(b_tab), "a's screenshot was of b's tab");
     assert!(refused.failed);
     assert_eq!(refused.text, "Couldn't switch tabs: the workspace's session has no such tab.");
+    let summaries = [switched.summary.as_deref(), refused.summary.as_deref()];
+    assert_eq!(summaries, [Some("Switched to a tab"), Some("Couldn't switch tabs")]);
 }
 
 /// A worker that listed the browser's tools as the browser was on still asks once it's off, and is told why it can't,
@@ -151,6 +155,7 @@ async fn once_the_browser_is_turned_off_a_call_fails_saying_so_and_once_its_on_a
     let started = record.browsers();
 
     let off_words = "the hub's browser is off, until a person turns it on in Roundhouse's Settings.";
+    assert_eq!(never_on.summary.as_deref(), Some("Couldn't take a screenshot"), "with no tab to name a site of");
     assert_eq!((never_on.failed, never_on.text), (true, format!("Couldn't take a screenshot: {off_words}")));
     assert_eq!(never_on.image, None);
     assert_eq!(started_while_off, Vec::<u32>::new(), "Chrome started while the browser was off");
@@ -200,6 +205,8 @@ async fn a_navigation_to_an_address_that_isnt_http_or_https_is_refused_with_noth
     );
     assert!(refused[1].text.contains("is a `chrome:` address"), "{}", refused[1].text);
     assert!(refused[3].text.contains("isn't an address"), "{}", refused[3].text);
+    let summaries: Vec<_> = refused.iter().map(|answer| answer.summary.as_deref()).collect();
+    assert_eq!(summaries, [Some("Couldn't open the address"); 4]);
     assert_eq!(record.browsers(), Vec::<u32>::new(), "Chrome started");
 }
 
@@ -217,6 +224,7 @@ async fn a_key_that_isnt_ones_name_is_refused_with_nothing_sent_to_chrome() {
 
     assert!(refused.failed);
     assert!(refused.text.starts_with("\"Hyper+q\" isn't a key's name."), "{}", refused.text);
+    assert_eq!(refused.summary.as_deref(), Some("Couldn't press Hyper+q"));
     assert_eq!(record.browsers(), Vec::<u32>::new(), "Chrome started");
 }
 
@@ -238,6 +246,7 @@ async fn answering_a_dialog_when_none_is_open_says_so_with_nothing_sent_to_chrom
         (answered.failed, answered.text.as_str()),
         (true, "The page has no dialog open, so there's nothing to answer.")
     );
+    assert_eq!(answered.summary.as_deref(), Some("Couldn't accept the dialog"));
     let methods: Vec<&str> = sent.iter().filter_map(|line| line["method"].as_str()).collect();
     assert!(methods.iter().all(|method| *method == "Target.getTargetInfo"), "sent to Chrome: {methods:?}");
 }
@@ -287,6 +296,15 @@ async fn no_tool_reads_or_acts_on_a_tab_at_an_address_the_browser_doesnt_open_bu
     assert!(listed.text.contains(": an address the browser doesn't open"), "{}", listed.text);
     assert!(!listed.text.contains("file:"), "{}", listed.text);
     assert!(left.text.starts_with("Loaded \"https://example.com/\" at https://example.com/."), "{}", left.text);
+    let summaries = [&went, &left, &shot, &back].map(|answer| answer.summary.as_deref());
+    let went_to = Some("Couldn't open goes-to-a-file.invalid");
+    assert_eq!(
+        summaries,
+        [went_to, Some("Opened example.com"), Some("Took a screenshot of example.com"), Some("Couldn't go back")]
+    );
+    for answer in &refused {
+        assert!(answer.summary.as_ref().is_some_and(|said| said.starts_with("Couldn't ")), "{:?}", answer.summary);
+    }
     assert!(shot.image.is_some(), "{}", shot.text);
     let went_back = record.lines().into_iter().filter(|line| line["method"] == "Page.navigateToHistoryEntry").count();
     assert_eq!(went_back, 0, "went back to the file");
@@ -322,6 +340,8 @@ async fn a_call_asked_again_with_its_key_is_sent_to_chrome_once() {
     assert_eq!(evaluated, 2, "once for the key, and once unkeyed");
     assert!(first.text.starts_with("The function returned:\n\n{"), "{}", first.text);
     assert_eq!([again.text, after.text, unkeyed.text], [(); 3].map(|()| first.text.clone()));
+    assert_eq!(first.summary.as_deref(), Some("Ran JavaScript"));
+    assert_eq!(again.summary, first.summary, "what the first did is said again, summary and all");
     let keys = record.lines().into_iter().filter(|line| line["method"] == "Input.dispatchKeyEvent").count();
     assert_eq!(keys, 2, "the key pressed once, down and up");
     assert!(pressed.text.starts_with("The tab still shows"), "{}", pressed.text);
