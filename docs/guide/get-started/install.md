@@ -28,7 +28,7 @@ What differs from the Mac:
 
 - No sound plays when an agent needs you.
 - Nothing keeps the computer awake while agents work.
-- Dictation can't mute the sound or dictate in other apps.
+- You can't dictate in other apps.
 - There's no conversation mode, and no reading a reply aloud.
 - The app's keys have `Ctrl` where a Mac's have `Cmd`, as [Keys](../reference/keys.md) says.
 - The menus open from the first button in the window's top left corner, or `F10`. Settings… and Exit are in File, and About Roundhouse and Check for Updates… in Help.

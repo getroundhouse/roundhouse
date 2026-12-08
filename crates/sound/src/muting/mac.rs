@@ -1,4 +1,4 @@
-//! Each call waits on `coreaudiod`, another process, so only the thread in `muting` makes them.
+//! Each call waits on `coreaudiod`, another process, so only the thread in `holding` makes them.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
@@ -10,9 +10,11 @@ use objc2_core_audio::{
     kAudioObjectSystemObject, kAudioObjectUnknown,
 };
 
+pub(super) type Muted = AudioObjectID;
+
 /// `None` where nothing was muted, so nothing is to be unmuted: there's no output device, it's muted already, or it
 /// can't be muted, as a display's speakers often can't.
-pub(super) fn mute_default() -> Option<AudioObjectID> {
+pub(super) fn mute_default() -> Option<Muted> {
     let system = AudioObjectID::try_from(kAudioObjectSystemObject).ok()?;
     let device = read(system, address(kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal))?;
     if device == kAudioObjectUnknown || read(device, mute())? != 0 {
@@ -23,7 +25,7 @@ pub(super) fn mute_default() -> Option<AudioObjectID> {
 
 /// Unmutes `device` even once sound plays from another, such as headphones plugged in meanwhile, so it's left as it
 /// was.
-pub(super) fn unmute(device: AudioObjectID) {
+pub(super) fn unmute(device: Muted) {
     // A device that's gone, such as headphones unplugged, can't be unmuted, and needs no more.
     let _ = set_muted(device, false);
 }

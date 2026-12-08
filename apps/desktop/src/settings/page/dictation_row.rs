@@ -61,13 +61,22 @@ pub(super) fn elsewhere() -> Setting {
     }
 }
 
+/// What muting leaves playing. Windows mutes in software an output it can't mute itself, so nothing plays on there.
+const PLAYS_ON: &str = if cfg!(target_os = "macos") {
+    " A display's speakers, and some USB speakers and amps, whose volume only they can set, play on."
+} else {
+    ""
+};
+
 pub(super) fn quieting(how: Quieting) -> Setting {
+    static MUTES: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "Mute {HERE}'s sound while you dictate, and unmute it once you stop, so music or a video doesn't drown \
+             you out.{PLAYS_ON}"
+        )
+    });
     let (name, does) = match how {
-        Quieting::MuteOutput => (
-            "Mute sound while dictating",
-            "Mute this Mac's sound while you dictate, and unmute it once you stop, so music or a video doesn't drown \
-             you out. A display's speakers, and some USB speakers and amps, whose volume only they can set, play on.",
-        ),
+        Quieting::MuteOutput => ("Mute sound while dictating", MUTES.as_str()),
         Quieting::PauseMedia => (
             "Pause media while dictating",
             "Pause the music or video playing while you dictate, and play it again once you stop, whatever speakers \
@@ -117,7 +126,9 @@ fn languages(mut menu: look::Menu, _: &mut Window, cx: &mut App) -> look::Menu {
 
 #[cfg(test)]
 mod tests {
-    use super::setting;
+    use sound::Quieting;
+
+    use super::{quieting, setting};
 
     /// Each platform's, which a new model's files change.
     #[test]
@@ -129,5 +140,19 @@ mod tests {
         };
 
         assert!(setting().does.contains(says), "{}", setting().does);
+    }
+
+    /// Each platform's, which says what a Mac's muting leaves playing.
+    #[test]
+    fn muting_says_whose_sound_it_mutes_and_what_plays_on() {
+        let says = if cfg!(target_os = "macos") {
+            "Mute this Mac's sound while you dictate, and unmute it once you stop, so music or a video doesn't drown \
+             you out. A display's speakers, and some USB speakers and amps, whose volume only they can set, play on."
+        } else {
+            "Mute this computer's sound while you dictate, and unmute it once you stop, so music or a video doesn't \
+             drown you out."
+        };
+
+        assert_eq!(quieting(Quieting::MuteOutput).does, says);
     }
 }
