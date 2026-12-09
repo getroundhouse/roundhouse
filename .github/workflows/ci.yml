@@ -514,11 +514,20 @@ jobs:
           echo CARGO_INCREMENTAL=1 >> "$GITHUB_ENV"
           .github/install-mac-tools.sh
       - run: git config --global user.name ci && git config --global user.email ci@example.com
+      - name: Disk before clippy
+        if: ${{ !cancelled() }}
+        run: df -h /Volumes/Sticky /private/tmp; du -sh target target/debug/* 2>/dev/null | sort -h | tail -8; du -sh /Volumes/Sticky/* /Volumes/Sticky/cache/* /Volumes/Sticky/cache/cargo/* /Volumes/Sticky/cache/rustup/toolchains/* 2>/dev/null | sort -h | tail -25
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Disk after clippy
+        if: ${{ !cancelled() }}
+        run: df -h /Volumes/Sticky /private/tmp; du -sh target target/debug/* 2>/dev/null | sort -h | tail -8
       # The stand-ins the tests run, which the tests would otherwise build as the run starts, with the first tests
       # waiting on them, and `mac-tests`, which picks the tests below.
       - if: ${{ !cancelled() }}
         run: cargo build --workspace --examples --bin mac-tests --locked
+      - name: Disk after build
+        if: ${{ !cancelled() }}
+        run: df -h /Volumes/Sticky /private/tmp; du -sh target target/debug/* 2>/dev/null | sort -h | tail -8
       # Brings the build of Chrome the real browser's test starts, kept on the sticky disk, up to Stable's, and starts
       # it once, so the test, whose time is limited, only starts it.
       - if: ${{ !cancelled() }}
@@ -542,6 +551,9 @@ jobs:
       # Fails the job for each hub or worker the tests left running.
       - if: ${{ !cancelled() }}
         run: .github/hubs-left-running.sh
+      - name: Disk at the end
+        if: ${{ always() }}
+        run: df -h /Volumes/Sticky /private/tmp; du -sh target target/debug/* 2>/dev/null | sort -h | tail -8; du -sh /Volumes/Sticky/* /Volumes/Sticky/cache/* /Volumes/Sticky/cache/cargo/* /Volumes/Sticky/cache/rustup/toolchains/* 2>/dev/null | sort -h | tail -25
 
   checks:
     needs: [changes, lint, test, publish, guide, kit, steps, x86, macos]
