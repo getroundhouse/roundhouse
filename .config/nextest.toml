@@ -1,5 +1,6 @@
 [test-groups]
 real-chrome = { max-threads = 4 }
+daemon-copies = { max-threads = 1 }
 
 [profile.ci]
 fail-fast = false
@@ -35,3 +36,8 @@ test-threads = 12
 filter = "package(browser) & binary(browser) & test(/^real_chrome::/)"
 test-group = "@global"
 threads-required = 3
+
+# Each hub-copy test copies and signs the debug daemon, so running them one at a time keeps them from piling up.
+[[profile.mac.overrides]]
+filter = "package(daemon) & binary(e2e) & test(/^hub_copies::/)"
+test-group = "daemon-copies"

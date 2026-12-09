@@ -45,10 +45,20 @@ impl Stack {
     }
 
     pub(crate) fn start_with(env: Vec<(&'static str, String)>) -> Stack {
-        let mut stack = Stack::unstarted(env);
+        let mut stack = Stack::prepared_with(env);
+        stack.start_hub();
+        stack
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn prepared() -> Stack {
+        Stack::prepared_with(Vec::new())
+    }
+
+    fn prepared_with(env: Vec<(&'static str, String)>) -> Stack {
+        let stack = Stack::unstarted(env);
         // So its first hub opens a migrated store rather than running every migration on nothing.
         hub::store::give_a_migrated_database(&stack.paths());
-        stack.start_hub();
         stack
     }
 

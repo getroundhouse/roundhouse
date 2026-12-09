@@ -20,6 +20,7 @@ on:
       - Cargo.lock
       - "**/Cargo.toml"
       - rust-toolchain.toml
+      - .cargo/**
       - .github/workflows/windows.yml
       - .github/actions/zig/**
   workflow_dispatch:
