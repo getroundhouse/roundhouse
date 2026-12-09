@@ -2,18 +2,23 @@
 [env]
 ROUNDHOUSE_HOME = { value = ".context/dev", relative = true }
 ROUNDHOUSE_WORKSPACES = { value = ".context/dev/workspaces", relative = true }
-# Ghostty's build script builds it unoptimized whenever there's debug info, and unoptimized it parses under
-# 0.1 MB/s, so a burst of output would take minutes.
+# Ghostty's build script builds it unoptimized whenever there's debug info, and then it takes minutes to parse a burst
+# of output.
 LIBGHOSTTY_VT_SYS_OPTIMIZE = "ReleaseFast"
 
-# Time for scanners to find malware, and the 72 hours in which crates.io lets a new crate's owner delete it. A
-# security fix Renovate proposes at once goes in Cargo.lock with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow
-# cargo update -p <crate> --precise <version>`.
+# Time for scanners to find malware, and for crates.io's 72 hours in which a new crate can be deleted. A security fix
+# goes in sooner with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <version>`.
 [registry]
 global-min-publish-age = "3 days"
 
-# LLD, since GNU ld takes twice as long to relink the tests. RUSTFLAGS set in the environment would replace this.
-# This and the `lld` the workflows install can go once Rust links with its own LLD on ARM64, as
-# https://github.com/rust-lang/rust/issues/165555 proposes.
+# So a file written back unchanged, as switching branches does, rebuilds nothing. Build scripts still go by times.
+[unstable]
+checksum-freshness = true
+
+[build]
+fingerprint = "content"
+
+# LLD, since GNU ld takes twice as long to relink the tests, until Rust links with the LLD it ships on ARM64
+# (https://github.com/rust-lang/rust/issues/165555). RUSTFLAGS set in the environment replace this.
 [target.aarch64-unknown-linux-gnu]
 rustflags = ["-C", "link-arg=-fuse-ld=lld"]
