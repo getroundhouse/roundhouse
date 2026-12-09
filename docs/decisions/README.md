@@ -15,6 +15,7 @@ A decision record holds one consequential choice among real alternatives—costl
 | [worker-tools-over-mcp-http.md](worker-tools-over-mcp-http.md) | The worker serves Roundhouse's tools to its agents over MCP, as HTTP on 127.0.0.1 |
 | [hub-holds-agent-logins.md](hub-holds-agent-logins.md) | The hub holds each agent account's login and hands it to every launch |
 | [hub-holds-tool-servers.md](hub-holds-tool-servers.md) | The hub has its own tool servers and holds their sign-ins, and agents reach them through a proxy on the worker |
+| [hub-runs-its-own-browser.md](hub-runs-its-own-browser.md) | The hub downloads and runs Chrome, and serves it to agents as the `browser` tool server. Partly built |
 | [register-where-no-client-document.md](register-where-no-client-document.md) | The hub registers Roundhouse with a service that doesn't take its client document |
 | [git-credential-set-by-hub.md](git-credential-set-by-hub.md) | The hub sets the GitHub credential for every process a worker starts |
 | [machine-gh-token-handed-to-hub.md](machine-gh-token-handed-to-hub.md) | While each machine's own `gh` login is the default, the hub reads GitHub with the token a worker hands it. Replaced |

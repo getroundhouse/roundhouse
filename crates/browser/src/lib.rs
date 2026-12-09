@@ -1,0 +1,21 @@
+//! The hub's headless Chrome, as `docs/decisions/hub-runs-its-own-browser.md` says.
+
+#![warn(clippy::wildcard_enum_match_arm)]
+
+mod builds;
+mod client;
+mod launch;
+mod listing;
+mod platform;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
+mod unpacking;
+mod version;
+
+pub use builds::{Build, Builds, Source, UpdateError, Updated};
+pub use client::{Client, CommandError, Event, Events, SessionId};
+pub use launch::{Browser, LaunchError, StartError};
+pub use listing::{GOOGLES_LISTING, ListingError, Offered};
+pub use platform::Platform;
+pub use unpacking::UnpackError;
+pub use version::{NotAVersion, Version};

@@ -1452,6 +1452,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "browser"
+version = "0.1.0"
+dependencies = [
+ "browser",
+ "fetching",
+ "logging",
+ "parking_lot",
+ "process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "waiting",
+ "zip",
+]
+
+[[package]]
 name = "bstr"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1750,6 +1769,13 @@ dependencies = [
  "cipher",
  "poly1305",
  "zeroize",
+]
+
+[[package]]
+name = "chrome-standin"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
