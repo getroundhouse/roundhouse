@@ -6,6 +6,8 @@ mod side;
 #[cfg(test)]
 mod side_by_side;
 #[cfg(test)]
+mod side_by_side_ends;
+#[cfg(test)]
 mod side_by_side_wrapping;
 #[cfg(test)]
 mod tests;

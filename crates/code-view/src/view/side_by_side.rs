@@ -47,7 +47,7 @@ pub(super) fn editors_of(pair: &CodeView) -> [gpui_kit::Entity<gpui_kit::base::i
     [pair.sides[0].editor.clone(), pair.sides[1].editor.clone()]
 }
 
-fn focus(pair: &Entity<CodeView>, side: usize, cx: &mut VisualTestContext) {
+pub(super) fn focus(pair: &Entity<CodeView>, side: usize, cx: &mut VisualTestContext) {
     let editor = cx.read_entity(pair, |pair, _| pair.sides[side].editor.clone());
     cx.update(|window, cx| window.focus(&editor.focus_handle(cx), cx));
     // Where the keyboard went is told as the window is drawn.
@@ -70,7 +70,7 @@ fn scrolled(pair: &Entity<CodeView>, cx: &mut VisualTestContext) -> [(Pixels, Pi
 }
 
 /// A point over a side's lines.
-fn over(pair: &Entity<CodeView>, side: usize, cx: &VisualTestContext) -> gpui_kit::Point<Pixels> {
+pub(super) fn over(pair: &Entity<CodeView>, side: usize, cx: &VisualTestContext) -> gpui_kit::Point<Pixels> {
     cx.read_entity(pair, |pair, cx| {
         let editor = pair.editors()[side].read(cx);
         editor.row_bounds(editor.visible_row_range().unwrap().start + 2).unwrap().center()

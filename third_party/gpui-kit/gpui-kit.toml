@@ -61,4 +61,5 @@ patches = [
     "edits-keep-the-history",
     "editor-line-ending",
     "editor-wrap-ahead",
+    "editor-scroll-stretch",
 ]
