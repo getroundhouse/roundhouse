@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 
 use super::agent::Agent;
+use super::browser::Browser;
 use super::command::Only;
 use super::other::{self, Other};
 use super::search::{Looks, Search};
@@ -41,6 +42,7 @@ pub(super) fn read(call: &Call) -> ToolCall<'_> {
         Call::MessageSubagent(to) => ToolCall::ToSubagents(to.into()),
         Call::WaitForSubagents(wait) => ToolCall::ToSubagents(wait.into()),
         Call::StopSubagent(stop) => ToolCall::ToSubagents(stop.into()),
+        Call::Mcp { .. } if let Some(browser) = Browser::of(call) => ToolCall::Browser(browser),
         Call::Mcp { tool, input, .. } | Call::Other { tool, input } => ToolCall::Other(Other::typed(tool, input)),
         Call::Advisor => ToolCall::Advisor,
         Call::WriteInput(_)

@@ -105,6 +105,10 @@ impl<'a> ToolUseAsked<'a> {
                 let given = gives_something(recorded.input()).then(|| Given::Input(typed::input(typed)));
                 (other.name().to_string(), None, given)
             }
+            ToolCall::Browser(browser) => {
+                let given = gives_something(recorded.input()).then(|| Given::Input(typed::input(typed)));
+                (browser.doing(), None, given)
+            }
             ToolCall::Read(_)
             | ToolCall::Search(_)
             | ToolCall::Agent(_)

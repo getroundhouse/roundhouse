@@ -14,7 +14,7 @@ mod pointing;
 mod reading;
 mod scrolling;
 
-pub use acting::{ActError, NotActed};
+pub use acting::{ActError, NotActed, TextField, Typed};
 pub use arriving::{Acted, AfterAction, Challenge, Load, Refusal};
 pub use elements::{Element, ElementError, Found};
 pub use evaluating::Evaluated;

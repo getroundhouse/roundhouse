@@ -3,7 +3,7 @@ use super::super::line::{Line, Part};
 use super::super::shown::Gather;
 use super::super::{InRow, Shared, line};
 use super::{
-    advisor, agent, block, command, files, image, notebook, other, patch, proposal, search, to_subagents, web,
+    advisor, agent, block, browser, command, files, image, notebook, other, patch, proposal, search, to_subagents, web,
 };
 use crate::find::{FindLook, Marks, Part as Text};
 use crate::folds::Fold;
@@ -54,6 +54,7 @@ pub(in super::super) fn call(toggle: &Toggle, recorded: Recorded<'_>, drawing: &
         ToolCall::ToSubagents(to) => to_subagents::draw(&to, answer, drawing.names.as_ref(), toggle, cx),
         ToolCall::Fetch(fetch) => web::fetch(&fetch, answer, toggle, cx),
         ToolCall::WebSearch(search) => web::search(&search, answer, toggle, cx),
+        ToolCall::Browser(browser) => browser::draw(&browser, input, answer, toggle, cx),
         ToolCall::Advisor => advisor::draw(reply, toggle, cx),
         ToolCall::Patch(patch) => patch::draw(patch, answer, toggle, cx),
         ToolCall::NotebookEdit(edit) => notebook::draw(edit, answer, toggle, cx),
@@ -80,6 +81,7 @@ pub(in super::super) fn shown(key: &ItemKey, recorded: Recorded<'_>, drawing: &B
         ToolCall::ToSubagents(to) => to_subagents::shown(&to, answer, key, gather),
         ToolCall::Fetch(fetch) => web::shown_fetch(&fetch, answer, key, gather),
         ToolCall::WebSearch(search) => web::shown_search(&search, answer, key, gather),
+        ToolCall::Browser(browser) => browser::shown(&browser, input, answer, key, gather),
         ToolCall::Advisor => advisor::shown(reply, key, gather),
         ToolCall::Patch(patch) => patch::shown(patch, answer, key, gather),
         ToolCall::NotebookEdit(edit) => notebook::shown(edit, answer, key, gather),

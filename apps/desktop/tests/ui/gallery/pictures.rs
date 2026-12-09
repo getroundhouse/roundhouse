@@ -86,6 +86,29 @@ pub(crate) fn signal_at_caution() -> Vec<u8> {
     encode(&image)
 }
 
+/// A shop's page, with its search box at the top and a row of products, one of them added to the cart.
+pub(crate) fn shop_page() -> Vec<u8> {
+    const PAGE: Rgba<u8> = Rgba([0xf4, 0xf1, 0xec, 0xff]);
+    const BAR: Rgba<u8> = Rgba([0x23, 0x2b, 0x33, 0xff]);
+    const TILE: Rgba<u8> = Rgba([0xff, 0xff, 0xff, 0xff]);
+    const INK: Rgba<u8> = Rgba([0x6a, 0x64, 0x5f, 0xff]);
+    const AMBER: Rgba<u8> = Rgba([0xf0, 0xa8, 0x30, 0xff]);
+    let mut image = RgbaImage::from_pixel(640, 300, PAGE);
+    fill(&mut image, (0, 0), (640, 48), BAR);
+    fill(&mut image, (20, 18), (70, 12), AMBER);
+    fill(&mut image, (120, 12), (380, 24), TILE);
+    fill(&mut image, (580, 14), (40, 20), GREEN);
+    for tile in 0..3 {
+        let x = 20 + 210 * tile;
+        fill(&mut image, (x, 72), (190, 210), TILE);
+        fill(&mut image, (x + 20, 88), (150, 100), EDGE);
+        fill(&mut image, (x + 20, 204), (120, 8), INK);
+        fill(&mut image, (x + 20, 220), (60, 8), INK);
+        fill(&mut image, (x + 20, 246), (150, 22), if tile == 0 { GREEN } else { AMBER });
+    }
+    encode(&image)
+}
+
 fn fill(image: &mut RgbaImage, (x, y): (u32, u32), (width, height): (u32, u32), color: Rgba<u8>) {
     for py in y..(y + height).min(image.height()) {
         for px in x..(x + width).min(image.width()) {

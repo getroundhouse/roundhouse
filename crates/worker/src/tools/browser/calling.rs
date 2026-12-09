@@ -30,7 +30,7 @@ pub(crate) async fn call(asks: &Asks, session_id: &SessionId, params: &Map<Strin
 
 /// An image of a kind a model doesn't take, which only a newer hub could send, is left out, saying so.
 fn called(answer: BrowserAnswer) -> Called {
-    let BrowserAnswer { mut text, image, failed } = answer;
+    let BrowserAnswer { mut text, image, failed, summary } = answer;
     let image = match image {
         Some(image) if !image.media_type.is_bitmap() => {
             let _ = write!(text, "\n\nThe hub sent an image as {}, which isn't passed on.", image.media_type.mime());
@@ -38,5 +38,5 @@ fn called(answer: BrowserAnswer) -> Called {
         }
         image => image,
     };
-    Called { text, image, is_error: failed }
+    Called { summary, text, image, is_error: failed }
 }

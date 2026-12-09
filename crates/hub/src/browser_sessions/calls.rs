@@ -2,22 +2,48 @@ use browser::{Direction, ElementNumber, Key};
 use protocol::worker::{BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, ScrollDirection};
 
 use super::addresses::Openable;
+use super::summaries::Deed;
 use super::words;
 
 /// The browser's tools, by what each does, as [`protocol::worker::BrowserTool`] names them.
 pub(crate) enum BrowserCall {
     TakeScreenshot,
-    Tabs { switch: Option<BrowserTabId> },
-    Navigate { to: Openable },
+    Tabs {
+        switch: Option<BrowserTabId>,
+    },
+    Navigate {
+        to: Openable,
+    },
     NavigateBack,
-    Snapshot { find: Option<String> },
-    Evaluate { function: String },
-    Click { element: ElementNumber },
-    Type { element: ElementNumber, text: String, submit: bool },
-    FillForm { fields: Vec<(ElementNumber, String)> },
-    PressKey { key: Key },
-    Scroll { direction: Direction },
-    HandleDialog { accept: bool, prompt_text: Option<String> },
+    Snapshot {
+        find: Option<String>,
+    },
+    Evaluate {
+        function: String,
+    },
+    Click {
+        element: ElementNumber,
+    },
+    Type {
+        element: ElementNumber,
+        text: String,
+        submit: bool,
+    },
+    FillForm {
+        fields: Vec<(ElementNumber, String)>,
+    },
+    /// With the key as the agent named it, as a person reads it.
+    PressKey {
+        key: Key,
+        given: String,
+    },
+    Scroll {
+        direction: Direction,
+    },
+    HandleDialog {
+        accept: bool,
+        prompt_text: Option<String>,
+    },
 }
 
 /// Why a tool's call isn't one to make.
@@ -25,7 +51,7 @@ pub(crate) enum NotACall {
     /// A newer worker's tool, which the hub refuses as unsupported.
     Unknown,
     /// Input the browser would never be given, as an address it doesn't open, answered without Chrome being asked
-    /// anything, or even started.
+    /// anything, or even started, with its summary.
     Answered(BrowserAnswer),
 }
 
@@ -37,7 +63,11 @@ impl BrowserCall {
             BrowserTool::Tabs { switch } => Self::Tabs { switch },
             BrowserTool::Navigate { url } => match Openable::parse(&url) {
                 Ok(to) => Self::Navigate { to },
-                Err(why) => return Err(NotACall::Answered(BrowserAnswer::failed(words::not_opened(&url, &why)))),
+                Err(why) => {
+                    let refused = BrowserAnswer::failed(words::not_opened(&url, &why));
+                    let summary = Some(Deed::opening(&url).couldnt());
+                    return Err(NotACall::Answered(BrowserAnswer { summary, ..refused }));
+                }
             },
             BrowserTool::NavigateBack => Self::NavigateBack,
             BrowserTool::Snapshot { find } => Self::Snapshot { find },
@@ -47,10 +77,14 @@ impl BrowserCall {
             BrowserTool::FillForm { fields } => Self::FillForm {
                 fields: fields.into_iter().map(|field| (number(field.element), field.value)).collect(),
             },
-            BrowserTool::PressKey { key } => match Key::parse(&key) {
-                Ok(key) => Self::PressKey { key },
-                Err(_) => return Err(NotACall::Answered(BrowserAnswer::failed(words::unknown_key(&key)))),
-            },
+            BrowserTool::PressKey { key: given } => {
+                let Ok(key) = Key::parse(&given) else {
+                    let refused = BrowserAnswer::failed(words::unknown_key(&given));
+                    let summary = Some(Deed::pressing(&given).couldnt());
+                    return Err(NotACall::Answered(BrowserAnswer { summary, ..refused }));
+                };
+                Self::PressKey { key, given }
+            }
             BrowserTool::Scroll { direction } => Self::Scroll {
                 direction: match direction {
                     ScrollDirection::Up => Direction::Up,
