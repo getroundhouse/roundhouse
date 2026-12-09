@@ -45,6 +45,7 @@ A decision record holds one consequential choice among real alternatives—costl
 | [machines-fetch-their-worker.md](machines-fetch-their-worker.md) | A machine fetches its own worker from its hub's published archive, and hub archives stay published |
 | [rust-nightly.md](rust-nightly.md) | Rust is a dated nightly, for its unstable build features, and the code stays stable Rust |
 | [no-strong-copyleft.md](no-strong-copyleft.md) | Nothing that ships is under GPL, AGPL or LGPL |
+| [tls-on-aws-lc.md](tls-on-aws-lc.md) | TLS runs on rustls with aws-lc, for its post-quantum key exchange |
 | [onnxruntime-with-eigen.md](onnxruntime-with-eigen.md) | The Windows and Linux app ships Microsoft's ONNX Runtime, with the MPL-2.0 Eigen inside it |
 | [windows-installs-visual-cpp-runtime.md](windows-installs-visual-cpp-runtime.md) | The Windows installer installs Microsoft's Visual C++ runtime where it's missing |
 | [webm-through-libvpx.md](webm-through-libvpx.md) | The videos agents make are WebM, decoded by libvpx built from its source at a pinned commit |

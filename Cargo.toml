@@ -216,7 +216,7 @@ claxon = "0.4.3"
 # Builds against libasound2-dev on Linux.
 cpal = "0.18.2"
 fastrand = "2.5.0"
-iroh = { version = "1.5.0", default-features = false, features = ["tls-ring", "fast-apple-datapath"] }
+iroh = { version = "1.5.0", default-features = false, features = ["tls-aws-lc-rs", "fast-apple-datapath"] }
 # Moves with iroh.
 iroh-relay = { version = "1.5.0", default-features = false }
 flume = "0.12.0"
@@ -269,7 +269,7 @@ image = { version = "0.25.10", default-features = false }
 http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.0", features = ["http1", "server"] }
-hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "native-tokio", "ring", "tls12"] }
+hyper-rustls = { version = "0.27.10", default-features = false, features = ["aws-lc-rs", "http1", "native-tokio", "tls12"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 jiff = "1.1.0"
 libc = "0.2.191"
@@ -308,7 +308,7 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std",
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNNotificationSettings", "UNUserNotificationCenter"] }
 # Without its timeouts, which the hub's own limit on each call covers, or its tracing, which would turn on tracing's
 # `log` wherever the hub is built.
-octocrab = { version = "0.54.9", default-features = false, features = ["default-client", "rustls", "rustls-ring"] }
+octocrab = { version = "0.54.9", default-features = false, features = ["default-client", "rustls", "rustls-aws-lc-rs"] }
 # Loads ONNX Runtime's library at run time, from where it's given, so nothing downloads while building. `api-24` is
 # the oldest ONNX Runtime it takes, which is what tools/onnxruntime-fetch.sh pins.
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-24"] }
@@ -374,9 +374,9 @@ windows = "0.62.2"
 # Only what Chrome for Testing's archives need, as the version velopack is on.
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 
-rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
+rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs", "crypto"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 qrcode = { version = "0.14.1", default-features = false }
 unicode-properties = { version = "0.1.5", default-features = false, features = ["general-category"] }
 
