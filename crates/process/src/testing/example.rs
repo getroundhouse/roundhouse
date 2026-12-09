@@ -96,9 +96,8 @@ fn names(stand_ins: &Path) -> std::io::Result<Vec<String>> {
     Ok(names)
 }
 
-/// Whether the test running is in Cargo's `release` folder, as `target/release/deps/<test>` is, so the programs it
-/// runs are built as it was.
+/// Whether the test running was built for release, so the programs it runs are built as it was. Release is the only
+/// profile here without debug assertions.
 fn built_for_release() -> bool {
-    let exe = std::env::current_exe().unwrap_or_else(|e| panic!("couldn't find the running test's program: {e}"));
-    exe.parent().and_then(Path::parent).and_then(Path::file_name).is_some_and(|profile| profile == "release")
+    !cfg!(debug_assertions)
 }

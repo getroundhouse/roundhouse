@@ -73,7 +73,7 @@ async fn which_build_a_worker_is_is_not_known_after_a_restart_nor_from_a_databas
         let mut statement = db.prepare("SELECT name FROM pragma_table_info('workspaces')").unwrap();
         statement.query_map([], OneValue::read).unwrap().map(Result::unwrap).collect()
     };
-    assert!(!columns.contains(&"worker_build".to_string()), "{columns:?}");
+    assert!(!columns.iter().any(|column| column == "worker_build"), "{columns:?}");
     let cache = Database::open(dir.path().join("github-cache.db")).unwrap();
     let tables: Vec<String> = cache
         .prepare("SELECT name FROM sqlite_schema WHERE name LIKE '%worker_build%'")

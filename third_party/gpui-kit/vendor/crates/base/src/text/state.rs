@@ -2315,7 +2315,7 @@ mod tests {
             .unwrap();
         }
 
-        let mut future = Box::pin(UpdateFuture::new(TextViewFormat::Markdown, rx, tx_result));
+        let mut future = std::pin::pin!(UpdateFuture::new(TextViewFormat::Markdown, rx, tx_result));
         let waker = futures::task::noop_waker();
         let mut task_cx = std::task::Context::from_waker(&waker);
 

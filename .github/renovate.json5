@@ -120,18 +120,19 @@
       dependencyDashboardApproval: true,
     },
     {
-      description: [
-        'rust-toolchain.toml enforces a standard, so a new Rust needs the owner, and its new lints usually need code',
-        "changes. AGENTS.md's Docker command moves with it.",
-      ],
+      description: 'rust-toolchain.toml enforces a standard, so its PR needs the owner.',
       matchDatasources: [
         'rust-version',
       ],
       groupName: 'Rust',
       groupSlug: 'rust',
-      dependencyDashboardApproval: true,
+      minimumReleaseAge: '3 days',
+      internalChecksFilter: 'strict',
       labels: [
         'needs/owner',
+      ],
+      prBodyNotes: [
+        "> [!WARNING]\n> Follow \"Moving to a new nightly\" in `docs/standards/toolchain.md` before merging.",
       ],
     },
     {
@@ -472,9 +473,9 @@
     },
     {
       customType: 'regex',
-      description: 'The Docker command in AGENTS.md uses the same Rust as rust-toolchain.toml.',
+      description: "The Docker command's image, a stable release, since its rustup installs the pinned nightly.",
       managerFilePatterns: [
-        '/^AGENTS\\.md$/',
+        '/^docs/reference/commands\\.md$/',
       ],
       matchStrings: [
         'rust:(?<currentValue>\\d+\\.\\d+\\.\\d+)',
@@ -485,9 +486,9 @@
     },
     {
       customType: 'regex',
-      description: 'The Docker command in AGENTS.md installs the same Zig as the workflows.',
+      description: 'The Docker command in docs/reference/commands.md installs the same Zig as the workflows.',
       managerFilePatterns: [
-        '/^AGENTS\\.md$/',
+        '/^docs/reference/commands\\.md$/',
       ],
       matchStrings: [
         '\\bv=(?<currentValue>\\d+\\.\\d+\\.\\d+); z=zig-',

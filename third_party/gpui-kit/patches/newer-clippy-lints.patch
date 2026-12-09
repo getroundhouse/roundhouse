@@ -1,0 +1,52 @@
+diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
+index 184f2a8..3f785de 100644
+--- a/crates/base/src/input/base/state.rs
++++ b/crates/base/src/input/base/state.rs
+@@ -10692,7 +10692,7 @@ mod tests {
+                 state.set_value("fn main() {}", window, cx);
+                 let no_highlighter: InputHighlighterFactory = Rc::new(|_: &str| None);
+                 state.set_highlighter_factory(no_highlighter, cx);
+-                assert!(state.last_input_edits.as_slice().is_empty());
++                assert!(state.last_input_edits.is_empty());
+ 
+                 state.replace_text_in_ranges(&[(12..12, "\n".to_string())], window, cx);
+                 assert_eq!(state.value(), "fn main() {}\n");
+@@ -10721,10 +10721,10 @@ mod tests {
+         cx.update(|window, cx| {
+             input.update(cx, |state, cx| {
+                 state.replace_text_in_ranges(&[(5..5, "!".to_string())], window, cx);
+-                assert_eq!(state.last_input_edits.as_slice().len(), 1);
++                assert_eq!(state.last_input_edits.len(), 1);
+ 
+                 state.set_value("replaced", window, cx);
+-                assert!(state.last_input_edits.as_slice().is_empty());
++                assert!(state.last_input_edits.is_empty());
+ 
+                 state.replace_text_in_ranges(&[(8..8, "?".to_string())], window, cx);
+                 let edits = state.last_input_edits.as_slice();
+diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
+index 888cdf0..0b2079b 100644
+--- a/crates/base/src/text/state.rs
++++ b/crates/base/src/text/state.rs
+@@ -2314,7 +2314,7 @@ mod tests {
+             .unwrap();
+         }
+ 
+-        let mut future = Box::pin(UpdateFuture::new(TextViewFormat::Markdown, rx, tx_result));
++        let mut future = std::pin::pin!(UpdateFuture::new(TextViewFormat::Markdown, rx, tx_result));
+         let waker = futures::task::noop_waker();
+         let mut task_cx = std::task::Context::from_waker(&waker);
+ 
+diff --git a/crates/component/src/searchable_list/vec.rs b/crates/component/src/searchable_list/vec.rs
+index 12542d5..67c419a 100644
+--- a/crates/component/src/searchable_list/vec.rs
++++ b/crates/component/src/searchable_list/vec.rs
+@@ -52,7 +52,7 @@ impl<T: SearchableListItem + 'static> SearchableListDelegate for Vec<T> {
+     }
+ 
+     fn item(&self, ix: IndexPath) -> Option<&Self::Item> {
+-        self.as_slice().get(ix.row)
++        self.get(ix.row)
+     }
+ 
+     fn position<V>(&self, value: &V) -> Option<IndexPath>

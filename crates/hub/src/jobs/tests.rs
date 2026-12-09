@@ -133,7 +133,7 @@ async fn a_job_about_a_busy_key_or_past_what_its_kind_may_run_at_once_isnt_start
     for _ in 0..=keys.len() {
         assert_eq!(next(&mut ended).await, Ended::Finished);
     }
-    until(|| !jobs.busy().contains(&"w".to_string())).await;
+    until(|| !jobs.busy().iter().any(|workspace| workspace == "w")).await;
     assert!(jobs.has_room(KIND));
 }
 

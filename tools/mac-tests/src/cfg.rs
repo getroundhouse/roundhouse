@@ -83,10 +83,8 @@ fn attr_differs(attr: &Attribute) -> bool {
     let Meta::List(list) = &attr.meta else { return false };
     if list.path.is_ident("cfg") {
         predicate_differs(&list.tokens)
-    } else if list.path.is_ident("cfg_attr") {
-        cfg_attr_differs(list.tokens.clone())
     } else {
-        false
+        list.path.is_ident("cfg_attr") && cfg_attr_differs(list.tokens.clone())
     }
 }
 
@@ -104,10 +102,8 @@ fn attr_tokens_differ(tokens: TokenStream) -> bool {
         [TokenTree::Ident(name), TokenTree::Group(group)] if group.delimiter() == Delimiter::Parenthesis => {
             if name == "cfg" {
                 predicate_differs(&group.stream())
-            } else if name == "cfg_attr" {
-                cfg_attr_differs(group.stream())
             } else {
-                false
+                name == "cfg_attr" && cfg_attr_differs(group.stream())
             }
         }
         _ => false,

@@ -375,6 +375,7 @@ unicode-properties = { version = "0.1.5", default-features = false, features = [
 
 [workspace.lints.rust]
 unreachable_pub = "warn"
+unstable_features = "deny"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }

@@ -9,7 +9,7 @@ Two ideas sit behind the rules:
 
 ## Toolchain and workspace
 
-- `rust-toolchain.toml` pins Rust's version and components, and rustup installs them on first use. There's no `rust-version`: nothing is published, so the pin is the only version to keep.
+- `rust-toolchain.toml` pins a dated nightly, as `docs/standards/toolchain.md` says. There's no `rust-version`: nothing is published.
 - Every crate inherits `[workspace.package]`, sets `[lints] workspace = true`, and takes each dependency from `[workspace.dependencies]`, turning on only the features it uses. A dependency only one platform's code calls goes in that platform's `[target.'cfg(…)'.dependencies]`, since Cargo's `unused_dependencies` fails the build on the others.
 - `[workspace.dependencies]` gives each crate its full version, such as `serde = "1.0.229"` rather than `"1"`, so `Cargo.toml` says which version each is on. Renovate raises them as new ones come out, as `.github/renovate.json5` says, but for three: `gpui-kit`, which is taken from our copy by path, `gpui-pre-apple`, which has to be the kit's GPUI, and `gpui-pre-ios`, which has to be on that GPUI too. `tools/kit-sync` moves the first two to the versions the copy has, and `gpui-pre-ios` moves by hand when its copy is replaced, as `third_party/README.md` says. The crates under ours are only in `Cargo.lock`.
 - A crate's version is three days old before Cargo takes it, as `.cargo/config.toml` has it, and before Renovate proposes it: time for scanners to find malware, and, for a new crate, the 72 hours in which crates.io lets its owner delete it. Renovate proposes a security fix at once, but Cargo still waits for it, unless it's taken by hand, as `.cargo/config.toml` says. The age is for what's taken automatically: one taken by hand, such as a copy's new release in `third_party/`, needn't wait, as the owner decided, so CI's `kit` job takes the kit's test dependencies however new.
@@ -25,6 +25,7 @@ Two ideas sit behind the rules:
 | Clippy's pedantic group, except four that mostly ask for noise | `pedantic`, minus `missing_errors_doc`, `missing_panics_doc`, `must_use_candidate` and `assert_is_empty`, which would have `assert!(ids.is_empty())` spelled `assert_eq!(ids, [] as [SessionId; 0])` |
 | Cargo's own lints, such as `unused_dependencies`, which checks `[dependencies]` and `[build-dependencies]` but not dev-dependencies. | Its `style` and `suspicious` groups, at `deny`, since the checks' `-D warnings` reaches only the compiler's lints |
 | No `#[allow]` | `allow_attributes`, `allow_attributes_without_reason` |
+| Code that builds on stable Rust | `unstable_features` |
 | No `unwrap`, `expect` or `dbg!` outside tests | `unwrap_used`, `expect_used`, `dbg_macro`, with `allow-*-in-tests` in `clippy.toml` |
 | Modules with children use `mod.rs` | `self_named_module_files` |
 | Definitions live in named files, not `mod.rs` | `definition_in_module_root` |

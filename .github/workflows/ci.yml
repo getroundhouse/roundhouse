@@ -109,7 +109,9 @@ jobs:
                     any((p) => under(p, 'docs/guide') || under(p, 'docs/spec/screens') || under(p, 'tools/guide') ||
                       p === 'README.md' || p === 'Cargo.lock' || p === 'rust-toolchain.toml') ||
                     files.some((f) => f.status === 'removed' || f.status === 'renamed');
-                  out.kit = any((p) => under(p, 'third_party/gpui-kit/vendor') || p === '.github/workflows/ci.yml');
+                  out.kit = any((p) =>
+                    under(p, 'third_party/gpui-kit/vendor') || p === 'rust-toolchain.toml' ||
+                    p === '.cargo/config.toml' || p === '.github/workflows/ci.yml');
                   // *Unconfirmed:* that the check runs for a change to only these.
                   out.steps = any((p) =>
                     under(p, 'crates/protocol/src/worker') || under(p, 'crates/update-feed') ||

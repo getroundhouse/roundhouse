@@ -118,7 +118,7 @@ fn settings_given_take_the_place_of_those_it_had_and_those_alike_are_heard_toget
     }
 
     assert_eq!(hear(&folder, &data.path().join("as-kept"), Settings::default(), &engine), [1.0, 2.0]);
-    assert!(engine.last_hints().words().contains(&"sqlite-vec".to_string()));
+    assert!(engine.last_hints().words().iter().any(|word| word == "sqlite-vec"));
     let other = Settings { boost: Some(3.0), no_hints: true, ..Settings::default() };
     assert_eq!(hear(&folder, &data.path().join("other"), other, &engine), [3.0]);
     assert!(engine.last_hints().words().is_empty());

@@ -84,10 +84,10 @@ fn flag_value(args: &[String], flag: &str) -> Option<String> {
 fn first_launch_names_the_conversation_and_later_ones_resume_it() {
     let first = args(&spec(None, crate::claude::claims::full_access()), false);
     assert_eq!(flag_value(&first, "--session-id").as_deref(), Some("abc"));
-    assert!(!first.contains(&"--resume".to_string()));
+    assert!(!first.iter().any(|arg| arg == "--resume"));
     let later = args(&spec(None, crate::claude::claims::full_access()), true);
     assert_eq!(flag_value(&later, "--resume").as_deref(), Some("abc"));
-    assert!(!later.contains(&"--session-id".to_string()));
+    assert!(!later.iter().any(|arg| arg == "--session-id"));
 }
 
 /// Launches have full access even for a chat that's planning, and for one in a mode only the CLI has, which a chat

@@ -279,6 +279,13 @@ fn effort() -> impl TypedValueParser<Value = Effort> {
     clap::builder::StringValueParser::new().try_map(|name| Effort::parse(&name).ok_or("not a level of effort"))
 }
 
+#[derive(Subcommand)]
+pub(crate) enum DeviceCmd {
+    Pair,
+    List,
+    Revoke { device: String },
+}
+
 fn agent_kind() -> impl TypedValueParser<Value = AgentKind> {
     PossibleValuesParser::new(AgentKind::ALL.map(AgentKind::as_str))
         .try_map(|name| AgentKind::parse(&name).ok_or("not an agent kind"))
@@ -332,11 +339,4 @@ mod tests {
             assert_eq!(agent, Some(kind));
         }
     }
-}
-
-#[derive(Subcommand)]
-pub(crate) enum DeviceCmd {
-    Pair,
-    List,
-    Revoke { device: String },
 }
