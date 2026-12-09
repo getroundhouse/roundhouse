@@ -27,6 +27,7 @@ impl BrowserSessions {
         };
         if let Some(before) = before {
             let _ = before.await;
+            refused(&self.state.lock())?;
         }
         let builds = self.builds()?;
         let ensuring = builds.clone();
@@ -48,11 +49,10 @@ impl BrowserSessions {
             if let Err(refused) = refused(&state) {
                 Err((browser, refused))
             } else {
-                state.started += 1;
-                let (number, kept) = (state.started, Arc::clone(&self.state));
-                let keeper = keep(browser, number, kept, contexts.clone(), asked_to_stop, Arc::clone(&nudge));
+                let kept = Arc::clone(&self.state);
+                let keeper = keep(browser, kept, contexts.clone(), asked_to_stop, Arc::clone(&nudge));
                 state.keeper = Some(tokio::spawn(keeper));
-                state.running = Some(Running { contexts: contexts.clone(), number, _keep: keeping, nudge });
+                state.running = Some(Running { contexts: contexts.clone(), _keep: keeping, nudge });
                 Ok(())
             }
         };

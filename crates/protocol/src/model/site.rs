@@ -1,9 +1,10 @@
 /// The site an address is on, as a person names it: its host without `www.`, such as `example.org` for
 /// `https://www.example.org/docs`. A fetch's line and the browser's summaries both say a page by it. A name and
-/// password an address has before its host aren't part of it, since a chat's line shows it.
+/// password an address has before its host aren't part of it, since a chat's line shows it. A `\` ends the host as a
+/// `/` does, as the URL standard reads an `http` or `https` address, so the site is the one a browser goes to.
 pub fn site(address: &str) -> &str {
     let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    let host = rest.split(['/', '\\', '?', '#']).next().unwrap_or(rest);
     let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
     host.trim_prefix("www.")
 }
@@ -26,6 +27,7 @@ mod tests {
         assert_eq!(site("https://www.example.org/docs/a?b=1"), "example.org");
         assert_eq!(site("docs.rs/signals"), "docs.rs");
         assert_eq!(site("https://ada:secret@www.example.org/docs"), "example.org", "without who signs in");
+        assert_eq!(site("https://evil.example\\@good.example/"), "evil.example", "where a browser goes");
         assert_eq!(site("file:///etc/hosts"), "", "an address with no host has no site");
     }
 

@@ -2,7 +2,7 @@
 use protocol::capability::calls::{
     Call, CallOutput,
     call::{Command, CommandPart, MessageSubagent, Replaces, StartSubagent, StopSubagent},
-    output::{Ended, Lines},
+    output::{Ended, Lines, McpContent},
 };
 use protocol::capability::setup::ServerName;
 use protocol::model::ModelName;
@@ -69,6 +69,26 @@ fn command_read_and_mcp_calls_translate_cleanly_and_strip_agy_wrappers() {
             input: json!({ "pull_requests": [42] }),
         }
     );
+}
+
+/// The CLI joins a result's texts into one, so the browser's summary isn't told apart from the rest.
+#[test]
+fn a_browser_calls_joined_result_has_no_summary() {
+    let joined = "Clicked Next page on shop.example\n\nLoaded \"Cables\".";
+    let wire = ToolCallWire {
+        tool_call_id: "m3".into(),
+        status: Some(ToolStatusWire::Completed),
+        title: Some("browser: click".into()),
+        name: Some("mcp_browser_click".into()),
+        args: Some(json!({ "element": 3 })),
+        raw_output: Some(json!(joined)),
+        ..ToolCallWire::default()
+    };
+
+    let output = translate_output(&translate_call(&wire), &wire, false, false);
+
+    let content = vec![McpContent::Text { text: joined.into() }];
+    assert_eq!(output, CallOutput::Mcp { content, summary: None, structured: None });
 }
 
 #[test]

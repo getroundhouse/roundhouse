@@ -235,7 +235,11 @@ const WEB_WORDS: &str = "A flashing yellow is a preliminary caution on most rail
 const PAGE: &str = "Signal aspects\n\nStop, caution, preliminary caution and clear.";
 
 pub(crate) fn mcp_tools() -> Vec<EventBody> {
-    let said = |text: &str| CallOutput::Mcp { content: vec![McpContent::Text { text: text.into() }], structured: None };
+    let said = |text: &str| CallOutput::Mcp {
+        content: vec![McpContent::Text { text: text.into() }],
+        summary: None,
+        structured: None,
+    };
     let search = json!({ "query": "signal stopped without a reason", "project": "signals" });
     let search = Call::Mcp { server: "sentry".into(), tool: "search_issues".into(), input: search };
     let reply = "Filed as #271.";

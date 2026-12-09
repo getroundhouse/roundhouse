@@ -12,6 +12,7 @@ use protocol::model::ModelName;
 use serde_json::Value;
 
 use crate::acp::{ToolCallWire, ToolKindWire, ToolStatusWire};
+use crate::browser_summary;
 
 const MCP_PREFIX: &str = "mcp_";
 const COMMAND_MARKER: &str = "\nCommand output:\n";
@@ -225,7 +226,8 @@ pub(super) fn translate_output(call: &Call, wire: &ToolCallWire, cancelling: boo
         Call::Write(write) => changed_file(&write.path),
         Call::Edit(edit) => changed_file(&edit.path),
         Call::Mcp { .. } => {
-            CallOutput::Mcp { content: vec![McpContent::Text { text: raw_text(raw, wire) }], structured: None }
+            let content = vec![McpContent::Text { text: raw_text(raw, wire) }];
+            browser_summary::lifted(call, CallOutput::Mcp { content, summary: None, structured: None })
         }
         Call::WriteInput(_)
         | Call::Patch(_)

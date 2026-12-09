@@ -8,9 +8,6 @@ use serde_json::Value;
 pub(super) use crate::sent_images::marker;
 pub(super) use crate::sent_images::{Taken, without};
 
-/// The CLI doesn't say what an image is called, and the call that read it names the file.
-const NAME: &str = "image";
-
 /// `blocks` must have been read from `content`, in the same order.
 pub(super) fn take(content: Option<&Value>, blocks: &mut [ContentBlock]) -> Vec<Taken> {
     let Some(Value::Array(items)) = content else { return Vec::new() };
@@ -30,5 +27,5 @@ fn image(part: &Value) -> Option<Taken> {
     if part.get("type").and_then(Value::as_str) != Some("image") {
         return None;
     }
-    crate::sent_images::taken(part.get("source")?.get("data")?.as_str()?, NAME)
+    crate::sent_images::taken(part.get("source")?.get("data")?.as_str()?)
 }

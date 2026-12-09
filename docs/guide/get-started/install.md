@@ -54,6 +54,8 @@ What differs from the Mac:
 - Dictation can't mute the sound, pause what's playing, or dictate in other apps.
 - There's no conversation mode, and no reading a reply aloud.
 
+For [the browser](../concepts/the-browser.md), a Linux hub needs Chrome's shared libraries, which `deb.deps` in Chrome for Testing's download lists. The hub's user must also be allowed to make a user namespace, which Chrome's sandbox needs. Without either, Chrome doesn't start.
+
 ## A hub installed as a service
 
 A Mac or a Linux machine with no app on it, such as a server, can run a hub that starts at boot, with nobody logged in, for the app on your other machines to [connect to](../guides/connect-another-hub.md). On that machine, run:

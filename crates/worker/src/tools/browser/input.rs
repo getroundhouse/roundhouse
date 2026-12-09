@@ -1,10 +1,8 @@
 //! A call's input, read into the ask, or why it can't be.
 
-use protocol::worker::{BrowserElement, BrowserTabId, BrowserTool, FormField, ScrollDirection};
+use protocol::worker::{BrowserElement, BrowserTabId, BrowserTool, BrowserToolName, FormField, ScrollDirection};
+use serde::Deserialize as _;
 use serde_json::{Map, Value};
-
-use super::acting::{CLICK, FILL_FORM, HANDLE_DIALOG, PRESS_KEY, SCROLL, TYPE};
-use super::going::{EVALUATE, NAVIGATE, NAVIGATE_BACK, SNAPSHOT, TABS, TAKE_SCREENSHOT};
 
 pub(super) enum Unread {
     Unknown,
@@ -46,49 +44,49 @@ fn element_of(given: &Value) -> Result<BrowserElement, Unread> {
 
 pub(super) fn tool_of(params: &Map<String, Value>) -> Result<BrowserTool, Unread> {
     let input = Input(params.get("arguments").and_then(Value::as_object));
-    Ok(match params.get("name").and_then(Value::as_str) {
-        Some(NAVIGATE) => BrowserTool::Navigate {
+    let named = params.get("name").and_then(Value::as_str).and_then(BrowserToolName::named);
+    Ok(match named.ok_or(Unread::Unknown)? {
+        BrowserToolName::Navigate => BrowserTool::Navigate {
             url: input.needed(
                 "url",
                 "`url` is the address to open, as text.",
                 "Give `url`, the `http` or `https` address to open.",
             )?,
         },
-        Some(NAVIGATE_BACK) => BrowserTool::NavigateBack,
-        Some(SNAPSHOT) => BrowserTool::Snapshot { find: input.text("find", "`find` is words, as text.")? },
-        Some(EVALUATE) => BrowserTool::Evaluate {
+        BrowserToolName::NavigateBack => BrowserTool::NavigateBack,
+        BrowserToolName::Snapshot => BrowserTool::Snapshot { find: input.text("find", "`find` is words, as text.")? },
+        BrowserToolName::Evaluate => BrowserTool::Evaluate {
             function: input.needed(
                 "function",
                 "`function` is the function's source, as text.",
                 "Give `function`, the source to run.",
             )?,
         },
-        Some(TAKE_SCREENSHOT) => BrowserTool::TakeScreenshot,
-        Some(TABS) => {
+        BrowserToolName::TakeScreenshot => BrowserTool::TakeScreenshot,
+        BrowserToolName::Tabs => {
             let switch = input.text("switch", "`switch` is a tab's ID, as they're listed.")?;
             BrowserTool::Tabs { switch: switch.map(|to| BrowserTabId::new(to.as_str())) }
         }
-        Some(CLICK) => BrowserTool::Click { element: input.element()? },
-        Some(TYPE) => BrowserTool::Type {
+        BrowserToolName::Click => BrowserTool::Click { element: input.element()? },
+        BrowserToolName::Type => BrowserTool::Type {
             element: input.element()?,
             text: input.needed("text", "`text` is what to type, as text.", "Give `text`, what to type.")?,
             submit: input
                 .given("submit")
                 .map_or(Ok(false), |submit| submit.as_bool().ok_or(Unread::Failed("`submit` is `true` or `false`.")))?,
         },
-        Some(FILL_FORM) => BrowserTool::FillForm { fields: fields_of(input.given("fields"))? },
-        Some(PRESS_KEY) => BrowserTool::PressKey {
+        BrowserToolName::FillForm => BrowserTool::FillForm { fields: fields_of(input.given("fields"))? },
+        BrowserToolName::PressKey => BrowserTool::PressKey {
             key: input.needed("key", "`key` is a key's name, as text.", "Give `key`, the key to press.")?,
         },
-        Some(SCROLL) => BrowserTool::Scroll { direction: direction_of(input.given("direction"))? },
-        Some(HANDLE_DIALOG) => BrowserTool::HandleDialog {
+        BrowserToolName::Scroll => BrowserTool::Scroll { direction: direction_of(input.given("direction"))? },
+        BrowserToolName::HandleDialog => BrowserTool::HandleDialog {
             accept: input
                 .given("accept")
                 .and_then(Value::as_bool)
                 .ok_or(Unread::Failed("Give `accept`, `true` for OK or `false` for Cancel."))?,
             prompt_text: input.text("promptText", "`promptText` is what to type into a prompt, as text.")?,
         },
-        _ => return Err(Unread::Unknown),
     })
 }
 
@@ -109,14 +107,12 @@ fn fields_of(given: Option<&Value>) -> Result<Vec<FormField>, Unread> {
         .collect()
 }
 
+/// One this build doesn't know is refused here, since the hub would read only that it's unknown.
 fn direction_of(given: Option<&Value>) -> Result<ScrollDirection, Unread> {
-    Ok(match given.and_then(Value::as_str) {
-        Some("up") => ScrollDirection::Up,
-        Some("down") => ScrollDirection::Down,
-        Some("left") => ScrollDirection::Left,
-        Some("right") => ScrollDirection::Right,
-        _ => return Err(Unread::Failed("Give `direction`: `up`, `down`, `left` or `right`.")),
-    })
+    given
+        .and_then(|given| ScrollDirection::deserialize(given).ok())
+        .filter(|direction| *direction != ScrollDirection::Unknown)
+        .ok_or(Unread::Failed("Give `direction`: `up`, `down`, `left` or `right`."))
 }
 
 /// Whether the call changes something, so has a [`protocol::worker::UseBrowser::key`]. One that reads is done again if

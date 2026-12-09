@@ -14,11 +14,9 @@ use super::{
     native::{Item, Status},
     patches,
 };
+use crate::browser_summary;
 use crate::sent_images::{self, Taken};
 use crate::{AgentError, AgentOutput, codex::running::Shared};
-
-/// Codex doesn't say what a tool's image is called, and the call names the tool.
-const IMAGE_NAME: &str = "image";
 
 pub(in crate::codex) struct Reader<'a> {
     pub(in crate::codex) shared: &'a Shared,
@@ -65,6 +63,7 @@ impl Reader<'_> {
                     Some(error) => (CallOutput::Words { text: error.to_string() }, Vec::new()),
                     None => mcp_result(&result.unwrap_or_default()),
                 };
+                let output = browser_summary::lifted(&call, output);
                 let raw = without_images(raw, &taken);
                 let images = taken.into_iter().map(|taken| taken.kept).collect();
                 self.tool_with(id, call, (output, images), status, completed, raw).await;
@@ -328,7 +327,7 @@ pub(super) fn mcp_result(result: &Value) -> (CallOutput, Vec<Taken>) {
         .collect();
     // A null one is none, which is how it reads back.
     let structured = result.get("structuredContent").filter(|value| !value.is_null()).cloned();
-    (CallOutput::Mcp { content, structured }, taken)
+    (CallOutput::Mcp { content, summary: None, structured }, taken)
 }
 
 /// As MCP gives one, in base64 with its media type, which isn't trusted, since its bytes say what it is.
@@ -336,7 +335,7 @@ fn image(block: &Value) -> Option<Taken> {
     if block["type"] != "image" {
         return None;
     }
-    sent_images::taken(block["data"].as_str()?, IMAGE_NAME)
+    sent_images::taken(block["data"].as_str()?)
 }
 
 /// The line is kept without the images' bytes, each in its place as the attachment it's kept as.

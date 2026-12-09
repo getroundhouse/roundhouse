@@ -186,7 +186,7 @@ pub fn reported(id: &str, report: &str) -> EventBody {
 
 pub fn mcp_said(id: &str, text: &str, is_error: bool) -> EventBody {
     let content = if text.is_empty() { Vec::new() } else { vec![McpContent::Text { text: text.into() }] };
-    typed_result(id, CallOutput::Mcp { content, structured: None }, is_error)
+    typed_result(id, CallOutput::Mcp { content, summary: None, structured: None }, is_error)
 }
 
 /// A change its agent said nothing of, as Claude's CLI does for one too long to carry.

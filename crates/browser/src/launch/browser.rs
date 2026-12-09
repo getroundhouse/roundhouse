@@ -12,11 +12,9 @@ use tracing::{info, warn};
 use super::running::{ENDED_LIMIT, LaunchError, Running};
 use super::switches::user_agent_with_a_window;
 use crate::Version;
-use crate::builds::{Build, Builds};
+use crate::builds::{Build, Builds, KEPT};
 use crate::client::{Client, Events};
 
-/// How many builds a start tries, newest first: the newest, and the one before, as [`Builds`] keeps them.
-const TRIED: usize = 2;
 /// How often a profile that couldn't be removed is tried again, while Chrome's helpers let go of it.
 const REMOVING_AGAIN: Duration = Duration::from_millis(100);
 
@@ -73,7 +71,7 @@ impl Browser {
             return Err(StartError::NoBuild);
         }
         let mut failed = Vec::new();
-        for build in installed.into_iter().take(TRIED) {
+        for build in installed.into_iter().take(KEPT) {
             match launch(&build, profile, log).await {
                 Ok((browser, events)) => {
                     let (builds, wont_start) = (builds.clone(), failed.into_iter().map(|(build, _)| build).collect());
@@ -133,10 +131,16 @@ async fn launch(build: &Build, profile: &Path, log: &Path) -> Result<(Browser, E
 async fn asked_user_agent(build: &Build, profile: &Path, log: &Path) -> Result<String, Failed> {
     let mut asking = OsString::from(profile.as_os_str());
     asking.push("-asking");
+    let stderr = stderr(log)?;
     let asking = fresh(Path::new(&asking))?;
-    let (started, _, said) = Running::start(&build.program(), &asking, None, stderr(log)?).await?;
-    started.stop().await;
+    let said = async {
+        let (started, _, said) = Running::start(&build.program(), &asking, None, stderr).await?;
+        started.stop().await;
+        Ok::<_, LaunchError>(said)
+    };
+    let said = said.await;
     removed_once_let_go(asking).await;
+    let said = said?;
     let headless = said["userAgent"].as_str().filter(|said| !said.is_empty()).ok_or(LaunchError::NoUserAgent)?;
     let user_agent = user_agent_with_a_window(headless);
     build.keep_user_agent(&user_agent).map_err(|source| folder(build.dir().to_path_buf(), source))?;

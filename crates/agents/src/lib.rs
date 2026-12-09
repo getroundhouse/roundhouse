@@ -6,6 +6,7 @@ mod acp;
 pub mod antigravity;
 mod attachments;
 mod binary;
+mod browser_summary;
 pub mod claude;
 pub mod codex;
 mod command_parts;

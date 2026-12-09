@@ -105,6 +105,7 @@ fn a_pages_text_over_the_limit_is_cut_where_a_line_ends_saying_how_much_was_left
     );
     assert_eq!(cut("short", 10), ("short", 0));
     assert_eq!(cut("one two three", 9), ("one two", 5), "where a word ends, if no line does");
+    assert_eq!(cut("a bcdefghijklmnop", 9), ("a bcdefgh", 8), "in a word, rather than keep only the first");
 }
 
 #[test]
@@ -188,7 +189,10 @@ fn a_form_is_said_to_be_filled_field_by_field_and_fails_only_if_no_field_was() {
     let fields = vec![(one, Ok(())), (two, Err(NotActed::Covered("div \"We use cookies\"".to_string())))];
 
     let partly = filled(3, &Filled { fields, acted: same.clone() }, &mut deed());
-    let none = filled(1, &Filled { fields: vec![(one, Err(NotActed::Disabled))], acted: same }, &mut deed());
+    let none = filled(1, &Filled { fields: vec![(one, Err(NotActed::Disabled))], acted: same.clone() }, &mut deed());
+    let both = vec![(one, Err(NotActed::Disabled)), (two, Err(NotActed::Disabled))];
+    let none_of_two = filled(2, &Filled { fields: both, acted: same.clone() }, &mut deed());
+    let the_one = filled(1, &Filled { fields: vec![(one, Ok(()))], acted: same }, &mut deed());
 
     assert!(!partly.failed);
     assert!(
@@ -200,7 +204,9 @@ fn a_form_is_said_to_be_filled_field_by_field_and_fails_only_if_no_field_was() {
     );
     assert!(partly.text.contains("A dialog opened, so the last field wasn't tried. The tab still shows"));
     assert!(none.failed);
-    assert!(none.text.starts_with("Filled 0 of the 1 fields. Element 1 is disabled"), "{}", none.text);
+    assert!(none.text.starts_with("Didn't fill the field. Element 1 is disabled"), "{}", none.text);
+    assert!(none_of_two.text.starts_with("Filled none of the 2 fields. Element 1"), "{}", none_of_two.text);
+    assert!(the_one.text.starts_with("Filled the field. The tab still shows"), "{}", the_one.text);
 }
 
 /// A page that draws its next results itself goes to their address without loading a document, which is a new page to

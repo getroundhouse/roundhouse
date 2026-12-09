@@ -161,12 +161,13 @@ fn the_advisor_s_result_has_its_advice_only_when_it_can_be_read() {
     assert_eq!(result(Value::Null), said(""));
 }
 
-/// The browser's summary comes as its own text before the rest, which a client reads alone, so an MCP tool's texts are
-/// kept apart as the CLI writes them, whether the call failed or not.
+/// The browser's summary comes as its own text before the rest, so an MCP tool's texts are kept apart as the CLI writes
+/// them, whether the call failed or not, and the browser's first of two is its summary.
 #[test]
-fn an_mcp_tool_s_texts_are_kept_apart_failed_or_not() {
-    let call = json!({"type":"tool_use","id":"t1","name":"mcp__browser__click","input":{"element":3}});
-    let result = |content: Value, is_error: bool| {
+fn an_mcp_tool_s_texts_are_kept_apart_failed_or_not_and_the_browsers_first_is_its_summary() {
+    let result_of = |server: &str, content: Value, is_error: bool| {
+        let name = format!("mcp__{server}__click");
+        let call = json!({"type":"tool_use","id":"t1","name":name,"input":{"element":3}});
         let mut normalizer = Normalizer::default();
         normalizer.line(&from_the_agent(&call));
         let line = json!({"type":"user","message":{"role":"user","content":[{
@@ -177,20 +178,27 @@ fn an_mcp_tool_s_texts_are_kept_apart_failed_or_not() {
         let [ContentBlock::CallResult { output, .. }] = blocks.as_slice() else { panic!("{blocks:?}") };
         output.clone()
     };
-    let texts = |texts: &[&str]| CallOutput::Mcp {
+    let result = |content: Value, is_error: bool| result_of("browser", content, is_error);
+    let texts = |summary: Option<&str>, texts: &[&str]| CallOutput::Mcp {
         content: texts.iter().map(|text| McpContent::Text { text: (*text).to_string() }).collect(),
+        summary: summary.map(Into::into),
         structured: None,
     };
     let blocks = |first: &str, then: &str| json!([{"type":"text","text":first},{"type":"text","text":then}]);
 
     assert_eq!(
         result(blocks("Clicked Next page", "Loaded \"Cables\""), false),
-        texts(&["Clicked Next page", "Loaded \"Cables\""])
+        texts(Some("Clicked Next page"), &["Loaded \"Cables\""])
     );
     assert_eq!(
         result(blocks("Couldn't click Next page", "It's covered."), true),
-        texts(&["Couldn't click Next page", "It's covered."])
+        texts(Some("Couldn't click Next page"), &["It's covered."])
     );
-    assert_eq!(result(json!([{"type":"text","text":"Loaded"}]), false), texts(&["Loaded"]));
+    assert_eq!(result(json!([{"type":"text","text":"Loaded"}]), false), texts(None, &["Loaded"]));
     assert_eq!(result(json!("The browser is off."), true), CallOutput::Words { text: "The browser is off.".into() });
+    assert_eq!(
+        result_of("playwright", blocks("Clicked", "Loaded"), false),
+        texts(None, &["Clicked", "Loaded"]),
+        "a server a person added"
+    );
 }

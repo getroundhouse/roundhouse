@@ -14,15 +14,18 @@ What Chrome for Testing, the builds of Chrome that Google publishes for automati
 
 - **On Ubuntu 26.04 on arm64, Chrome starts once these are installed:** `libasound2t64`, `libatk1.0-0t64`, `libatk-bridge2.0-0t64`, `libatspi2.0-0t64`, `libcairo2`, `libcups2t64`, `libdbus-1-3`, `libgbm1`, `libglib2.0-0t64`, `libnspr4`, `libnss3`, `libpango-1.0-0`, `libxcomposite1`, `libxdamage1`, `libxfixes3`, `libxkbcommon0` and `libxrandr2`. They're the libraries `ldd` said were missing, by their names on 26.04.
 - **Chrome's sandbox makes a user namespace,** and Chrome exits at once when it can't. Under Docker's default seccomp profile, which refuses it, Chrome printed "No usable sandbox!" and named AppArmor's limit on Ubuntu 23.10 and later. With seccomp unconfined, it started. The hub never passes `--no-sandbox`.
-- **CI turns off AppArmor's limit with `sysctl kernel.apparmor_restrict_unprivileged_userns=0`.** *Unconfirmed*, since only the container was tried.
+- **CI turns off AppArmor's limit with `sysctl kernel.apparmor_restrict_unprivileged_userns=0`.** Only the container was tried, so whether the limit stops Chrome on an Ubuntu host wasn't seen.
 
 ## The pipe
 
 - **With `--remote-debugging-pipe`, Chrome reads commands on file descriptor 3 and writes on 4,** on macOS and Linux. Each message is JSON ended by a NUL byte.
 - **Closing the descriptor Chrome reads ends Chrome,** with exit code 0, in about 120 ms on the Mac.
+- **Killing the browser's process alone ends its helpers.** On the Mac, with one tab open, none of the nine processes that had its profile in their arguments was left 40 ms after a `SIGKILL` to the browser only. `real_chrome/contexts.rs` checks that none of the browser's process group is left 3 seconds after the browser alone is killed, which held with 159.0.8154.59 on the Mac. CI runs it on Linux too, where it wasn't tried by hand. It doesn't run on Windows, where `process` can't ask whether a group still runs.
+- **Chrome answers `Browser.close` at once, and sometimes hasn't exited 10 seconds later.** Seen on the Mac each time a field's `onfocus` had opened an alert, answered or not, and after a script closed two tabs a page had opened. It also happened now and then while the Mac was busy. The hub ends a Chrome that hasn't exited by then.
 - **On Windows, `--remote-debugging-io-pipes=<reads>,<writes>` names the pipe's two handles,** beside `--remote-debugging-pipe`. Each is the decimal value of a handle Chrome inherits, and the one it reads comes first. This is from Chromium's source, `content/browser/devtools/devtools_agent_host_impl.cc`, and wasn't tried on Windows.
 - **`Browser.getVersion` returns the product, `Chrome/158.0.8127.107`, and the headless user agent,** which names `HeadlessChrome/158.0.0.0`, with only the major version.
 - **`Runtime.evaluate` works without `Runtime.enable`,** in a session that `Target.attachToTarget` with `flatten` gives.
+- **Headless Chrome 159 can put an item in the Mac's menu bar, "Search with Chromium",** with a hidden window of that name, for its search box that opens from anywhere. A hub's Chrome showed it a few minutes into acting on pages. Started by hand with the hub's switches, on a new profile and on a copy of the hub's, it didn't in 100 seconds. `--disable-features=OmniboxEverywhere` turns the feature off: with it Chrome leaves the feature's setting, `omnibox_everywhere` in `Local State`, as it found it, and without it writes it at every start. *Unconfirmed:* that the switch keeps the item away, since nothing here made it appear.
 - **`--no-startup-window` starts the browser with no window, and it keeps running.** A page in a context from `Target.createBrowserContext` then needs `newWindow: true` in `Target.createTarget`. Without it, Chrome refuses with "Failed to open new tab - no browser is open".
 
 ## What a page sees
@@ -60,9 +63,11 @@ Seen on the Mac, with the hub's switches.
 Seen on the Mac, with the hub's switches, as `real_chrome/loading.rs`, `elements.rs` and `addresses.rs` check.
 
 - **The hub sends `Page.enable` and `Page.setLifecycleEventsEnabled` in a tab's session as it attaches, before it's let run.** Sent once a dialog was open, `Page.enable` never answered. In tabs a page opened, waiting for both answers before letting the tab run held some tabs from running, so the three are sent in order and answered together. With both, a tab says `Page.frameNavigated`, `frameStartedLoading`, `frameStoppedLoading`, `lifecycleEvent` with `init` and `networkAlmostIdle`, and `javascriptDialogOpening` and `javascriptDialogClosed`. Its main frame's ID is its target's.
-- **Going back to a page Chrome kept in its back/forward cache says `frameNavigated` and `frameStoppedLoading`, and no `loadEventFired`.** So a page has loaded once its document has changed and it has stopped loading. Its `frameNavigated` has `type` `BackForwardCacheRestore`, and no `networkAlmostIdle` follows, so the hub takes its network as quiet. Waiting for one took going back 3 s.
+- **Going back to a page Chrome kept in its back/forward cache says `frameNavigated` and `frameStoppedLoading`, and no `loadEventFired`.** So a page has loaded once its document has changed and it has stopped loading. Its `frameNavigated` has `type` `BackForwardCacheRestore`, and no `networkAlmostIdle` follows, so the hub takes its network as quiet. Waiting for that event made each going back to a page from the cache take 3 seconds.
 - **`performance.getEntriesByType('navigation')[0].responseStatus` is the page's HTTP status,** without `Network.enable`.
-- **While a dialog is open, `Runtime.evaluate`, `Page.captureScreenshot` and `Accessibility.getFullAXTree` don't answer.** `Target.getTargetInfo` does.
+- **While a dialog is open, `Runtime.evaluate`, `Page.captureScreenshot` and `Accessibility.getFullAXTree` don't answer.** `Target.getTargetInfo` does. So do `Page.bringToFront` and `Page.getNavigationHistory` in the tab's session, within 3 ms of being sent with an alert open, on 159.0.8154.59.
+- **A command still waiting in a tab's session as the tab closes is never answered.** A `Runtime.evaluate` of a promise that never settles, in a tab a timer then closed, waited out its limit. So the hub fails what waits in a tab as the tab goes.
+- **A link whose `href` doesn't parse, such as `http://[::1`, gives the attribute as it's written for `a.href`,** and `new URL` of that throws. `http://{{url}}` parses.
 - **`Runtime.evaluate` with a `timeout` stops a script that never ends,** saying "Execution was terminated", and the page answers after.
 - **`Page.navigate` to a port Chrome won't open, such as 1 on `127.0.0.1`, answers with `errorText` `net::ERR_UNSAFE_PORT`.** Just after, `Target.getTargetInfo` says the tab's `url` is empty, and the page's `location.href` is `chrome-error://chromewebdata/`.
 - **The hub never sends `Runtime.enable`, which a page can tell.** A page that logs an `Error` whose `stack` getter counts its reads, with `console.debug`, read 0 both with only `Page` enabled and with `Runtime` enabled. So on 158 that way of telling shows neither. `crates/browser/src/client/connection.rs` lists what else is never sent.
@@ -74,6 +79,7 @@ Seen on the Mac, as `real_chrome/elements.rs` checks.
 - **`Accessibility.getFullAXTree`, `DOM.resolveNode`, `DOM.describeNode` and `DOM.getBoxModel` answer with no domain enabled.**
 - **`getFullAXTree` lists its `nodes` a level at a time, not in the page's order.** Following each node's `childIds` from the root puts them in the page's order.
 - **A frame from another site is a node with the role `Iframe` and no children.** Its elements come from attaching to the frame's target, with `Target.attachToTarget` given the frame's ID as `targetId`, and `getFullAXTree` in that session. A frame from the page's site is in the page's target, and `getFullAXTree` with its `frameId` lists it.
+- **`getFullAXTree` gives a password field's value as one `•` for each character,** never what's typed in it, as `real_chrome/typing.rs` checks. An element that holds a password field has no value.
 - **`DOM.getBoxModel` of an element in a frame from another site is where it is in its frame.** Adding the left and top of the box of the frame's element, from `DOM.getFrameOwner` and `getBoxModel` in the page's session, gives where it is in the tab.
 
 ## Addresses
@@ -99,6 +105,7 @@ Seen on the Mac with Chrome 158, as `real_chrome/acting.rs` and `typing.rs` chec
 - **A link with `target="_blank"` says `Page.windowOpen` within 10 ms,** then a new target. A download link says only `Page.downloadWillBegin` and its cancelled progress, and nothing of loading.
 - **Going back to a page in the back/forward cache says `frameStartedNavigating` with `navigationType` `historyDifferentDocument`,** then `frameStartedLoading` and `frameStoppedLoading`, and only then `frameNavigated`.
 - **A new page says `networkAlmostIdle` about a second after it loads,** which each action that loads one waits for.
+- **A page with three requests left unanswered says no `networkAlmostIdle`.** With a fetch every 100 ms beside them, none came within 3 seconds of its load, on 159.0.8154.59. So waiting for it is bounded, as `real_chrome/loading.rs` checks.
 - **Enter submits a form only with `text: "\r"` in its `keyDown`.** A form with two text fields and no submit button isn't submitted by Enter, as the HTML standard has it.
 - **A click on a `<select>` shows no list.** The page hears `mousedown` and nothing changes, so an option is chosen by setting it and sending `input` and `change`.
 - **A click on a file input chooses no file.** The page hears `click`, then `cancel`, with no files, and no tab, dialog or `Page.fileChooserOpened` follows.
@@ -106,7 +113,7 @@ Seen on the Mac with Chrome 158, as `real_chrome/acting.rs` and `typing.rs` chec
 
 ## Real pages
 
-Measured by hand on 2026-12-08, with five pages, each loaded once: two shops' search results, a news site's front page, a long encyclopedia article, and a list of links that people vote on. Each loaded in 0.8 to 3.8 seconds, with no challenge and no refusal. *Unconfirmed*, since five pages are few.
+Measured by hand with five pages, each loaded once: two shops' search results, a news site's front page, a long encyclopedia article, and a list of links that people vote on. Each loaded in 0.8 to 3.8 seconds, with no challenge and no refusal. Other pages weren't tried, and five are too few to say how they'd measure.
 
 - **A page's text, with each link's whole address, was 5,615 to 425,021 characters.** A shop's was 91,142 and 155,419, and links' addresses were 68% and 85% of it. The longest address was 1,496 characters.
 - **Giving an address on the page's site as its path, and cutting any past 100 characters, brings a shop's text to 55,604 and 52,223 characters, of which addresses are 47% and 55%.** Most of each shop's links were to its own site, and none of their paths was over 100 characters, so what's cut is a query. The cut was worked out from the text saved with whole addresses, taking the site most links went to as the page's, rather than by loading the pages again. The limit cut 29% and 88% of a shop's addresses, and at most 2% of the other pages'. A limit of 150 left addresses at 51% and 64% of a shop's text.

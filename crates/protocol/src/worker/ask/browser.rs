@@ -63,27 +63,6 @@ pub enum BrowserTool {
     Unknown,
 }
 
-impl BrowserTool {
-    /// Which of the tools this is a call of, or `None` for one of a newer worker's.
-    pub fn tool(&self) -> Option<BrowserToolName> {
-        Some(match self {
-            Self::TakeScreenshot => BrowserToolName::TakeScreenshot,
-            Self::Tabs { .. } => BrowserToolName::Tabs,
-            Self::Navigate { .. } => BrowserToolName::Navigate,
-            Self::NavigateBack => BrowserToolName::NavigateBack,
-            Self::Snapshot { .. } => BrowserToolName::Snapshot,
-            Self::Evaluate { .. } => BrowserToolName::Evaluate,
-            Self::Click { .. } => BrowserToolName::Click,
-            Self::Type { .. } => BrowserToolName::Type,
-            Self::FillForm { .. } => BrowserToolName::FillForm,
-            Self::PressKey { .. } => BrowserToolName::PressKey,
-            Self::Scroll { .. } => BrowserToolName::Scroll,
-            Self::HandleDialog { .. } => BrowserToolName::HandleDialog,
-            Self::Unknown => return None,
-        })
-    }
-}
-
 /// Each of the tools, by the name an agent calls it, which [`BrowserTool`] holds the input of. A client tells a call of
 /// one by it, so a tool a newer worker serves is one it doesn't know.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,6 +150,8 @@ pub enum ScrollDirection {
     Down,
     Left,
     Right,
+    #[serde(other)]
+    Unknown,
 }
 
 /// A tab of the workspace's, as the hub lists it.
@@ -213,6 +194,10 @@ pub struct BrowserAnswer {
 }
 
 impl BrowserAnswer {
+    /// The most of an element's name, of what was typed or looked for, or of a key's name, that a summary holds, so a
+    /// chat's line has room for the site. A client says a call by its input the same way. *Unconfirmed.*
+    pub const PART_CHARS: usize = 60;
+
     pub fn said(text: impl Into<String>) -> Self {
         Self { text: text.into(), image: None, failed: false, summary: None }
     }

@@ -62,6 +62,20 @@ proptest! {
     }
 
     #[test]
+    fn a_first_line_is_the_first_with_anything_on_it_tidied_and_cut_at_a_word(text in text(), most in 0..80usize) {
+        let first = first_line(&text, most);
+
+        prop_assert_eq!(first.is_some(), !one_line(&text, usize::MAX).is_empty());
+        if let Some(first) = first {
+            reads_on_one_line(&first);
+            prop_assert!(first.chars().count() <= most + 1, "{first:?} is longer than {most} and `…`");
+            let line = text.split(breaks_line).map(|line| one_line(line, usize::MAX)).find(|line| !line.is_empty());
+            let line = line.unwrap();
+            prop_assert!(line.starts_with(first.trim_suffix('…')), "{first:?} doesn't start {line:?}");
+        }
+    }
+
+    #[test]
     fn the_start_of_a_text_says_whether_it_was_cut(text in "\\PC{0,40}", most in 0usize..30) {
         let (start, cut) = start_of(&text, most);
 

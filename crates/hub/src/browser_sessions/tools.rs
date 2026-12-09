@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use browser::{Tab, TargetId};
+use browser::{CommandError, Tab, TargetId};
 use protocol::attachment::MediaType;
 use protocol::model::{AskKey, SessionId, WorkspaceId};
 use protocol::worker::{BrowserAnswer, BrowserTabId, PageImage, PageImageBytes};
@@ -12,13 +12,15 @@ use super::addresses::shown;
 use super::calls::BrowserCall;
 use super::summaries::Deed;
 use super::table::{AT_ONCE, UNUSED_FOR};
-use super::words::{self, NOT_SHOWN, described, dialog_open, summed};
+use super::words::{self, DIALOG_GONE, NOT_SHOWN, described, dialog_open, summed};
 use super::{BrowserError, BrowserSessions, ChatTab, Closed};
 
-/// How long a tool's call has once its tab is ready, so it answers before the agent's CLI gives up on it and the agent
-/// tries again, acting twice. Claude gives an HTTP server's call 60 seconds, the least of the three CLIs, as their
-/// references in `docs/reference/` say, and opening a session's tab takes some of that first. A first call that waits
-/// for Chrome to start, or to download, can take longer than Claude waits, which nothing here bounds. *Unconfirmed.*
+/// How long a tool's call has once its tab is ready, waiting for another call acting on the tab included, so it answers
+/// before the agent's CLI gives up on it and the agent tries again, acting twice. Claude gives an HTTP server's call 60
+/// seconds, the least of the three CLIs, as their references in `docs/reference/` say, and opening a session's tab
+/// takes some of that first. A first call that waits for Chrome to start, or to download, can take longer than Claude
+/// waits, which nothing here bounds. Reading the tab's address, a screenshot and listing the tabs don't count against
+/// this, but each has its own limit in `crates/browser`, which a browser that's stuck can add to it. *Unconfirmed.*
 pub(super) const CALL_LIMIT: Duration = Duration::from_secs(40);
 
 impl BrowserSessions {
@@ -39,15 +41,28 @@ impl BrowserSessions {
 
     /// Every answer has a summary: what the tool said of what it did, or else that it couldn't, or what it did.
     async fn answer(&self, workspace: &WorkspaceId, chat: &SessionId, call: BrowserCall) -> BrowserAnswer {
-        let doing = call.doing();
-        let couldnt = |e: BrowserError| BrowserAnswer::failed(format!("Couldn't {doing}: {e}."));
         let ChatTab { tab, closed_before } = match self.chat_tab(workspace, chat).await {
             Ok(chat_tab) => chat_tab,
-            Err(e) => return summed_up(couldnt(e), &Deed::of(&call, |_| None)),
+            Err(e) => {
+                let deed = Deed::of(&call, |_| None);
+                return summed_up(couldnt(&deed, &e), &deed);
+            }
         };
+        let until = Instant::now() + CALL_LIMIT;
+        // Held until the call has answered, so another acting on the tab, of this chat or one switched to it, waits for
+        // it. Listing or switching tabs acts on none.
+        let acting = if let BrowserCall::Tabs { .. } = call { None } else { Some(tab.acting(until).await) };
         // Named before the call acts, since a page it loads numbers its elements afresh.
         let mut deed = Deed::of(&call, |element| tab.named(element));
-        let mut answer = self.used(workspace, chat, &tab, call, &mut deed).await.unwrap_or_else(couldnt);
+        let mut answer = if matches!(acting, Some(None)) {
+            words::tab_held(&deed)
+        } else {
+            match self.used(workspace, chat, &tab, call, &mut deed, until).await {
+                Ok(answer) => answer,
+                Err(BrowserError::Command(CommandError::DialogOpen)) => dialog_held(&tab),
+                Err(e) => couldnt(&deed, &e),
+            }
+        };
         if let Some(closed) = closed_before {
             answer.text = format!("{}\n\n{}", said_of(closed), answer.text);
         }
@@ -61,13 +76,13 @@ impl BrowserSessions {
         tab: &Tab,
         call: BrowserCall,
         deed: &mut Deed,
+        until: Instant,
     ) -> Result<BrowserAnswer, BrowserError> {
-        let until = Instant::now() + CALL_LIMIT;
         match call {
             BrowserCall::Navigate { to } => {
                 let deed = &*deed;
                 unless_dialog(tab, |tab| async move {
-                    Ok(words::acted(&tab.navigate(to.as_str(), words::READING, until).await?, deed))
+                    Ok(words::acted(&tab.navigate(&to, words::READING, until).await?, deed))
                 })
                 .await
             }
@@ -136,6 +151,11 @@ impl BrowserSessions {
     }
 }
 
+/// Why the call couldn't do what `deed` does.
+fn couldnt(deed: &Deed, e: &BrowserError) -> BrowserAnswer {
+    BrowserAnswer::failed(format!("{}: {e}.", deed.couldnt()))
+}
+
 fn not_shown() -> BrowserAnswer {
     BrowserAnswer::failed(NOT_SHOWN)
 }
@@ -154,7 +174,8 @@ where
     at_an_address_it_opens(tab, |tab| unless_dialog(tab, using)).await
 }
 
-/// What `using` answers of the tab's page, if the tab shows one the browser opens.
+/// What `using` answers of the tab's page, if the tab shows one the browser opens before it, and still does after it.
+/// A failed answer stands when the tab's address is empty after, as it is just after a load fails.
 async fn at_an_address_it_opens<'a, F>(
     tab: &'a Tab,
     using: impl FnOnce(&'a Tab) -> F,
@@ -165,7 +186,9 @@ where
     if !shown(&tab.showing().await?.address) {
         return Ok(not_shown());
     }
-    using(tab).await
+    let answer = using(tab).await?;
+    let address = tab.showing().await?.address;
+    Ok(if shown(&address) || (answer.failed && address.is_empty()) { answer } else { not_shown() })
 }
 
 /// What `using` answers, unless a dialog holds the tab's page, which is said rather than waited behind. One that opens
@@ -192,11 +215,9 @@ async fn back(tab: &Tab, deed: &Deed, until: Instant) -> Result<BrowserAnswer, B
     Ok(words::acted(&tab.go_back_to(&previous, words::READING, until).await?, deed))
 }
 
-/// The function's value, unless the page it ran in took the tab to an address the browser doesn't open.
 async fn evaluate(tab: &Tab, function: String, deed: &Deed, until: Instant) -> Result<BrowserAnswer, BrowserError> {
     let evaluated = tab.evaluate(&function, until).await?;
-    let address = tab.showing().await?.address;
-    Ok(if shown(&address) { summed(words::evaluated(&evaluated), deed, &address) } else { not_shown() })
+    Ok(summed(words::evaluated(&evaluated), deed, &tab.showing().await?.address))
 }
 
 async fn snapshot(
@@ -206,20 +227,13 @@ async fn snapshot(
     until: Instant,
 ) -> Result<BrowserAnswer, BrowserError> {
     let Some(elements) = tab.elements(until).await? else { return Ok(dialog_held(tab)) };
-    let showing = tab.showing().await?;
-    if !shown(&showing.address) {
-        return Ok(not_shown());
-    }
-    Ok(words::elements(&showing, &elements, find.as_deref(), deed))
+    Ok(words::elements(&tab.showing().await?, &elements, find.as_deref(), deed))
 }
 
 /// What fits in the tab's window, with what the tab shows, so an agent knows which page it's of.
 async fn screenshot(tab: &Tab, deed: &Deed) -> Result<BrowserAnswer, BrowserError> {
     let Some(shot) = tab.screenshot().await? else { return Ok(dialog_held(tab)) };
     let showing = tab.showing().await?;
-    if !shown(&showing.address) {
-        return Ok(not_shown());
-    }
     let image = PageImage { media_type: MediaType::Png, data: PageImageBytes::new(shot.png) };
     let text = format!("The chat's tab as it shows now: {}.", described(&showing));
     let summary = Some(deed.done(&showing.address));
@@ -228,7 +242,7 @@ async fn screenshot(tab: &Tab, deed: &Deed) -> Result<BrowserAnswer, BrowserErro
 
 /// What a tool says when a dialog it opened, or one that opened as it ran, holds the page.
 pub(super) fn dialog_held(tab: &Tab) -> BrowserAnswer {
-    BrowserAnswer::failed(tab.dialog().map_or_else(String::new, |dialog| dialog_open(&dialog)))
+    BrowserAnswer::failed(tab.dialog().map_or_else(|| DIALOG_GONE.to_string(), |dialog| dialog_open(&dialog)))
 }
 
 /// What a chat is told as it first acts after its session closed under it, so it doesn't carry on as if the session's

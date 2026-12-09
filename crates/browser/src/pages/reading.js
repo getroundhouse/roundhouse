@@ -14,11 +14,14 @@
     length += text.length;
   };
   const words = (text) => text.replace(/\s+/g, ' ');
-  // An address on the page's site is given as its path, query and fragment, as a page's `href` often is.
+  // An address on the page's site is given as its path, query and fragment, as a page's `href` often is. One the
+  // browser can't read, such as `http://`, is given as the page wrote it.
   const address = (href) => {
-    const url = new URL(href);
-    const onSite = url.origin !== 'null' && url.origin === location.origin;
-    const given = onSite ? url.pathname + url.search + url.hash : href;
+    let given = href;
+    try {
+      const url = new URL(href);
+      if (url.origin !== 'null' && url.origin === location.origin) given = url.pathname + url.search + url.hash;
+    } catch {}
     return given.length > longestAddress ? `${given.slice(0, longestAddress)}…` : given;
   };
   const shown = (element) =>

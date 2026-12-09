@@ -6,7 +6,7 @@ The app updates itself, and updating never stops a running agent unless you choo
 
 1. **The app downloads an update in the background.** A card at the bottom of the sidebar says `Update ready`.
 2. **It installs when you quit, or when you click `Restart to update`,** which opens the app again. On a Mac that keeps Roundhouse in the menu bar, or Windows that keeps it in the system tray, quitting is Quit Roundhouse in its item there. Agents keep running meanwhile, since the hub outlives the app.
-3. **The new app restarts the hub at once,** even with agents at work. That stops nothing: each agent carries on where it was, on the version it started with.
+3. **The new app restarts the hub at once,** even with agents at work. That stops no agent: each carries on where it was, on the version it started with. It does close every [browser session](../concepts/the-browser.md#each-workspace-has-its-own-session), so an agent that had signed in to a site signs in again.
 4. **Each workspace moves to the new version by itself,** once nothing is at work in it.
 
 Right after two changes close together in how the hub talks to its agents, an update comes in two steps, so neither stops an agent. The first is the version just before the second change, and once every workspace has moved to it, the newest version downloads by itself, to install the next time you quit or restart to update.

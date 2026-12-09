@@ -30,7 +30,7 @@ fn a_typed_result_keeps_its_images_beside_what_the_call_did() {
 }
 
 #[test]
-fn an_encrypted_or_backgrounded_result_and_a_searchs_summary_keep_their_forms() {
+fn an_encrypted_or_backgrounded_result_and_a_summary_keep_their_forms() {
     let result = |output: Value| json!({"type":"call_result","tool_use_id":"c","is_error":false,"output":output});
 
     assert_eq!(output(reads_back_as_written(&result(json!({"kind":"encrypted"})))), CallOutput::Encrypted);
@@ -38,6 +38,8 @@ fn an_encrypted_or_backgrounded_result_and_a_searchs_summary_keep_their_forms() 
     assert_eq!(later, CallOutput::Backgrounded { task: Some("t".into()) });
     let unnamed = output(reads_back_as_written(&result(json!({"kind":"backgrounded"}))));
     assert_eq!(unnamed, CallOutput::Backgrounded { task: None });
+    let summed = output(reads_back_as_written(&result(json!({"kind":"mcp","content":[],"summary":"Clicked Next"}))));
+    assert_eq!(summed, CallOutput::Mcp { content: Vec::new(), summary: Some("Clicked Next".into()), structured: None });
     let found = output(reads_back_as_written(&result(json!({"kind":"web_results","results":[],"summary":"two"}))));
     assert_eq!(found, CallOutput::WebResults { results: Vec::new(), summary: Some("two".into()) });
     let before = output(reads_back_as_written(&result(json!({"kind":"web_results","results":[]}))));
@@ -66,14 +68,12 @@ fn an_mcp_block_the_adapter_didnt_know_is_kept_and_one_this_build_doesnt_know_re
         let output = json!({"kind":"mcp","content":content});
         json!({"type":"call_result","tool_use_id":"c","is_error":false,"output":output})
     };
+    let mcp = |content| CallOutput::Mcp { content, summary: None, structured: None };
 
     let kept = output(reads_back_as_written(&result(json!([{"type":"other","value":{"type":"audio"}}]))));
-    assert_eq!(
-        kept,
-        CallOutput::Mcp { content: vec![McpContent::Other { value: json!({"type":"audio"}) }], structured: None }
-    );
+    assert_eq!(kept, mcp(vec![McpContent::Other { value: json!({"type":"audio"}) }]));
     let future: ContentBlock = serde_json::from_value(result(json!([{"type":"future_block"}]))).unwrap();
-    assert_eq!(output(future), CallOutput::Mcp { content: vec![McpContent::Unknown], structured: None });
+    assert_eq!(output(future), mcp(vec![McpContent::Unknown]), "and one from before summaries has none");
     let unknown: ContentBlock = serde_json::from_value(json!({"type":"call_result","tool_use_id":"c",
         "is_error":false,"output":{"kind":"future_output"}}))
     .unwrap();

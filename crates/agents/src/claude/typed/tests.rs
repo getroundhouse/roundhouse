@@ -377,6 +377,9 @@ fn a_fetch_is_its_page_a_subagent_its_report_and_an_mcp_tool_what_it_said() {
     assert_eq!(output(agent, false, launched, &Value::Null), CallOutput::Backgrounded { task: None });
     let CallOutput::Mcp { content, .. } = output(mcp(), false, "an issue", &Value::Null) else { panic!() };
     assert_eq!(content.len(), 1);
-    assert_eq!(output(mcp(), false, "", &Value::Null), CallOutput::Mcp { content: Vec::new(), structured: None });
+    assert_eq!(
+        output(mcp(), false, "", &Value::Null),
+        CallOutput::Mcp { content: Vec::new(), summary: None, structured: None }
+    );
     assert_eq!(output(Some(("ToolSearch", json!({}))), false, "found 2", &Value::Null), words("found 2"));
 }

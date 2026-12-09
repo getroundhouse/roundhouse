@@ -7,6 +7,7 @@ mod client;
 mod contexts;
 mod launch;
 mod listing;
+mod openable;
 mod pages;
 mod platform;
 #[cfg(any(test, feature = "testing"))]
@@ -22,6 +23,7 @@ pub use contexts::{
 };
 pub use launch::{Browser, LaunchError, StartError};
 pub use listing::{GOOGLES_LISTING, ListingError, Offered};
+pub use openable::{NotOpened, Openable};
 pub use pages::{
     ActError, Acted, AfterAction, Challenge, Direction, Element, ElementError, Evaluated, Filled, Found, HistoryEntry,
     Key, Load, NotActed, Reading, Refusal, Scrolled, TextField, Typed, UnknownKey,

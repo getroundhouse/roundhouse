@@ -163,7 +163,11 @@ fn every_kind_of_output_reads_back_as_it_was_written() {
             summary: None,
         },
         CallOutput::Report { report: "done".into() },
-        CallOutput::Mcp { content: vec![McpContent::Text { text: "x".into() }], structured: Some(json!({"kind": 1})) },
+        CallOutput::Mcp {
+            content: vec![McpContent::Text { text: "x".into() }],
+            summary: Some("Did x".into()),
+            structured: Some(json!({"kind": 1})),
+        },
         CallOutput::Words { text: "ok".into() },
     ];
     for output in &outputs {
@@ -194,6 +198,7 @@ fn more_outputs() -> Vec<CallOutput> {
                 McpContent::Image { image },
                 McpContent::Resource { uri: "file:///a".into(), text: Some("x".into()) },
             ],
+            summary: None,
             structured: None,
         },
     ]

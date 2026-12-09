@@ -10,8 +10,11 @@ pub(crate) struct Taken {
     base64: String,
 }
 
+/// A CLI doesn't say what a tool's image is called, and the call names the tool, or the file it read.
+const NAME: &str = "image";
+
 /// `None` for bytes that aren't an image a model can see, whatever the CLI said they were.
-pub(crate) fn taken(base64: &str, name: &str) -> Option<Taken> {
+pub(crate) fn taken(base64: &str) -> Option<Taken> {
     let data = AttachmentBytes::from_base64(base64)?;
     // Known by its bytes, as a prompt's file is, rather than by the type the CLI gives it.
     let media_type = MediaType::sniff(data.as_slice());
@@ -20,11 +23,11 @@ pub(crate) fn taken(base64: &str, name: &str) -> Option<Taken> {
     }
     let id = AttachmentId::from(uuid::Uuid::new_v4().to_string());
     let size_bytes = u64::try_from(data.len()).unwrap_or(u64::MAX);
-    let attachment = Attachment { id, name: name.to_string(), media_type, size_bytes };
+    let attachment = Attachment { id, name: NAME.to_string(), media_type, size_bytes };
     Some(Taken { kept: NewAttachment { attachment, data }, base64: base64.to_string() })
 }
 
-/// A rebuild of the views finds each image among the session's attachments by its [`marker`].
+/// The line as it's kept, with each image's base64 replaced by its [`marker`], which names the attachment it's kept as.
 pub(crate) fn without(line: &Value, taken: &[Taken]) -> String {
     let mut line = line.clone();
     each_string(&mut line, &mut |text| {

@@ -2,7 +2,7 @@
 
 Some pages a plain fetch can't read: a site refuses it, draws the page with JavaScript, or shows what's wanted only once something is clicked or typed. For those, agents can use a browser, a Chrome that the hub downloads from Google and runs on its computer, with no window.
 
-It's off until you turn on **Let agents use a browser** in [Settings](../reference/settings.md#the-browser), which says what the browser reaches before you do. Agents started after you turn it on have the browser's tools, and those already running don't.
+It's off until you turn on **Let agents use a browser** in [Settings](../reference/settings.md#the-browser), where the switch says what the browser can reach. Agents started after you turn it on have the browser's tools, and those already running don't. Choosing [Restart agent](../reference/chats/finding-tabs-and-closing.md#tabs) in a chat tab's menu gives its agent the browser's tools.
 
 ## What an agent can do with it
 
@@ -20,11 +20,12 @@ What a session keeps, such as a sign-in, is kept in memory only. It's lost when 
 - **After 30 minutes unused.**
 - **When a ninth opens.** At most 8 sessions are open at once, and the one used longest ago closes.
 - **When the browser is turned off,** or exits.
+- **When the hub restarts,** as it does for an update.
 
-A chat whose session closed is told so the next time it uses the browser. A session holds at most 10 tabs, and a page that opens more has them closed.
+A chat whose session closed is told so the next time it uses the browser, except after the hub restarts.
 
 ## What it doesn't do
 
 - **It opens only `http` and `https` addresses,** so an agent never reads a file of the hub's computer this way, or Chrome's own pages.
-- **It isn't hidden.** Pages see an ordinary Chrome, but a site can still tell it's automated, or refuse it. An agent is told when a site refuses it, or when a page that checks a person is there doesn't go.
-- **It's no faster than the site.** Each tool waits for what it did, up to about 40 seconds, and says if the page was still loading then.
+- **It isn't hidden.** Pages see an ordinary Chrome, but a site can still tell it's automated, or refuse it. An agent is told when a site refuses it, or when a page that asks it to prove it's a person stays.
+- **It's no faster than the site.** Each tool waits for what it did, and says if the page was still loading when it stopped waiting.
