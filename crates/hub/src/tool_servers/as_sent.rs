@@ -54,6 +54,11 @@ impl ServersAsSent {
         self.0.insert(id, server);
     }
 
+    pub(super) fn of_only<'a>(&self, ids: impl IntoIterator<Item = &'a ToolServerId>) -> Self {
+        let kept = ids.into_iter().filter_map(|id| Some((id.clone(), self.0.get(id)?.clone())));
+        Self(kept.collect())
+    }
+
     /// `saved_anyway` is whether the person saved what has changed though the hub couldn't use it.
     pub(super) fn after(
         &self,

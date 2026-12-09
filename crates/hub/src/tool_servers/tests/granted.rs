@@ -45,7 +45,7 @@ fn what_was_granted_is_kept_beside_its_sign_in_alone() {
     assert_eq!(holding(dir.path(), "made-up:default"), ["tool-servers"], "nothing clients are told of has it");
     assert_eq!(status_of(&store, "t"), ToolSignInStatus::Works);
     let works = Some(ServerSignIn::Works { token: FIRST });
-    assert_eq!(servers.sent_server(&"t".into()).unwrap().sign_in, works);
+    assert_eq!(servers.sent_server(&"t".into(), &"r".into()).unwrap().sign_in, works);
 }
 
 /// The file is one from a build that kept nothing of what was granted.

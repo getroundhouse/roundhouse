@@ -138,6 +138,7 @@ impl World {
             link: Linking::NoAddress,
             created_at_ms,
             rev: Rev::default(),
+            tool_servers: None,
         });
         id
     }

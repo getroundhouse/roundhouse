@@ -3,7 +3,7 @@ use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
 use protocol::client::listed::SessionRecords;
 use protocol::fixtures::{self, observed};
 use protocol::model::{
-    Records, Rev, RunCapabilities, RunId, Session, SessionId, ToolServer, ToolServerAuth, ToolServerName,
+    Records, Repo, Rev, RunCapabilities, RunId, Session, SessionId, ToolServer, ToolServerAuth, ToolServerName,
     ToolSignInStatus,
 };
 
@@ -32,10 +32,22 @@ pub(super) fn said(name: &str, hubs: Option<&str>, state: ServerState) -> ToolSe
     }
 }
 
+/// The chat's project has each of `servers`.
 pub(super) fn held(servers: Vec<ToolServer>, said: Option<Vec<ToolServerState>>) -> Snapshot {
+    holding(fixtures::chat_with_tool_servers(servers), said)
+}
+
+/// The hub has `servers`, of which the chat's project lists `theirs`.
+fn held_with(servers: Vec<ToolServer>, theirs: &[&str], said: Option<Vec<ToolServerState>>) -> Snapshot {
+    let mut listed = fixtures::chat_with_tool_servers(servers);
+    listed.repos = vec![listing("r", theirs)];
+    holding(listed, said)
+}
+
+fn holding(listed: Records, said: Option<Vec<ToolServerState>>) -> Snapshot {
     let observations = said.map(|said| observed::tool_servers("s", said)).into_iter().collect();
     let mut held = HubRecords::default();
-    held.apply_list(Records { tool_servers: servers, ..Records::default() });
+    held.apply_list(listed);
     held.want_session(&"s".into());
     held.apply_session_list(SessionRecords {
         session_id: "s".into(),
@@ -55,19 +67,27 @@ fn chat(says: bool) -> Session {
     Session { id: SessionId::from("s"), agent_capabilities, ..fixtures::session("s") }
 }
 
+/// The project `id`, whose record lists `servers`.
+fn listing(id: &str, servers: &[&str]) -> Repo {
+    Repo { tool_servers: Some(servers.iter().map(|id| (*id).into()).collect()), ..fixtures::repo(id) }
+}
+
 fn listed(servers: &[ChatToolServer]) -> Vec<(&str, Stands)> {
     servers.iter().map(|server| (server.name.as_str(), server.stands.clone())).collect()
 }
 
 #[test]
-fn a_chat_has_the_hubs_servers_by_the_persons_names_and_its_clis_by_theirs() {
+fn a_chat_has_the_hubs_servers_its_project_has_by_the_persons_names_and_its_clis_by_theirs() {
     let hub = vec![
         named("t-1", "runbooks"),
         named("t-2", "Linear (Northwind)"),
         named("t-3", "Docs"),
         needing_sign_in("t-4", "Notion"),
         named("t-5", "Mail"),
+        needing_sign_in("t-6", "Sentry"),
+        named("t-7", "Figma (Northwind)"),
     ];
+    let theirs = ["t-1", "t-2", "t-3", "t-4", "t-5"];
     let agents = vec![
         said("zebra", None, ServerState::NeedsSignIn),
         ToolServerState { tools: Some(3), ..said("Browser", None, ServerState::Connected) },
@@ -76,9 +96,11 @@ fn a_chat_has_the_hubs_servers_by_the_persons_names_and_its_clis_by_theirs() {
         said("Notes", Some("t-4"), ServerState::Connected),
         said("Mail", Some("t-5"), ServerState::Unknown),
         said("Old_one", Some("t-9"), ServerState::Connected),
+        said("Figma_Northwind", Some("t-7"), ServerState::Connected),
     ];
 
-    let servers = ChatToolServers::of(&held(hub, Some(agents)), &chat(true), None, ReloadRequest::Known).unwrap();
+    let held = held_with(hub, &theirs, Some(agents));
+    let servers = ChatToolServers::of(&held, &chat(true), None, ReloadRequest::Known).unwrap();
 
     assert_eq!(
         listed(&servers.hubs),
@@ -88,9 +110,11 @@ fn a_chat_has_the_hubs_servers_by_the_persons_names_and_its_clis_by_theirs() {
             ("Mail", Stands::NotSaid),
             ("Notion", Stands::NeedsSignIn { server: "t-4".into(), wanted: SignInFor::Use, sign_in: None }),
             ("runbooks", Stands::CantBeReached { why: Some("refused".into()) }),
+            ("Figma (Northwind)", Stands::Removed),
             ("Old_one", Stands::Removed),
         ],
-        "by which they are, so one renamed since is itself, and a sign-in is the record's to say"
+        "by which they are, so one renamed since is itself, and a sign-in is the record's to say. Another project's \
+         isn't there, but for one the agent still has, which is removed as one the hub no longer has is"
     );
     assert_eq!(servers.hubs[0].said(), "Docs, Not connected, Connects once the agent is idle, or on reload");
     let OwnToolServers::Listed(own) = &servers.own else { panic!("{servers:?}") };
@@ -257,13 +281,27 @@ fn each_state_is_said_in_a_few_words_and_only_whats_in_the_way_is_a_problem() {
 
 #[test]
 fn a_server_is_shown_by_the_persons_name_for_it_as_the_hub_has_it_now() {
-    let names = ToolServerNames::of(&[named("t-1", "Linear (Northwind)"), named("t-2", "Docs")], None);
+    let hub = [named("t-1", "Linear (Northwind)"), named("t-2", "Docs"), named("t-3", "Linear Northwind")];
+    let (project, another) = (listing("r", &["t-1", "t-2"]), listing("r2", &["t-2", "t-3"]));
+    let names = ToolServerNames::of(&hub, Some(&project), None);
     let shown = |server: &str| names.shown(&server.into()).to_string();
 
-    assert_eq!(shown("Linear_Northwind"), "Linear (Northwind)");
+    assert_eq!(shown("Linear_Northwind"), "Linear (Northwind)", "its project's, and not another's that agents call so");
     assert_eq!(shown("Docs"), "Docs");
     assert_eq!(shown("linear_northwind"), "linear_northwind", "another, since agents are given its case");
     assert_eq!(shown("github"), "github");
+    let of_another = ToolServerNames::of(&hub, Some(&another), None);
+    assert_eq!(of_another.shown(&"Linear_Northwind".into()), "Linear Northwind");
+    assert_eq!(of_another.shown(&"Docs".into()), "Docs", "one both projects have");
+    let of_an_older_hubs = ToolServerNames::of(&hub[..2], Some(&fixtures::repo("r")), None);
+    assert_eq!(
+        of_an_older_hubs.shown(&"Linear_Northwind".into()),
+        "Linear (Northwind)",
+        "which lists none, so has each"
+    );
+    let not_known = ToolServerNames::of(&hub, None, None);
+    assert_eq!(not_known.shown(&"Docs".into()), "Docs", "as its agent calls it, while its project isn't known");
+    assert_eq!(not_known.shown(&"Linear_Northwind".into()), "Linear_Northwind");
 }
 
 #[test]

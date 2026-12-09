@@ -35,7 +35,7 @@ pub enum Stands {
     /// One of the hub's that the agent doesn't have yet, which the hub gives it once it can without stopping anything,
     /// or which it has once it's restarted.
     NotConnected,
-    /// One the agent has that the hub no longer does.
+    /// One the agent has that the hub no longer does, or that the chat's project no longer does.
     Removed,
 }
 

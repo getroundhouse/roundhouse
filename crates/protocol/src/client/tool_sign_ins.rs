@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
-use crate::model::{ToolServer, ToolServerId, ToolSignInId};
+use crate::model::{RepoId, ToolServer, ToolServerId, ToolSignInId};
 
 crate::tokens!(
     ToolSignInPage,
@@ -35,7 +35,8 @@ pub fn redirect(port: u16) -> String {
 /// sign-in waits [`SIGN_IN_WAITS`] under it.
 ///
 /// Refused as [`ToolServerAdd`](super::tool_servers::ToolServerAdd) says of a name and a URL, and with `Conflict` when
-/// the hub has a server of the new one's ID, or a sign-in of the same `id` waits. Refused with `InvalidRequest` when
+/// the hub has a server of the new one's ID, or a sign-in of the same `id` waits. Refused with `NotFound` when the hub
+/// has no such project as the new one's. Refused with `InvalidRequest` when
 /// the server to sign in to again isn't signed in to, or what the servers say can't be right.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ToolSignInStart {
@@ -47,8 +48,15 @@ pub struct ToolSignInStart {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolSignInTo {
-    /// The hub checks the name and the URL as the sign-in starts and again as it's finished.
+    /// A new server every project has. The hub checks the name and the URL as the sign-in starts and again as it's
+    /// finished.
     New { id: ToolServerId, name: String, url: String },
+    /// A new server `project` alone has, checked as [`ToolSignInTo::New`] is, with the project. It's another kind,
+    /// which a hub from before projects had theirs refuses, as
+    /// [`ProjectToolServerAdd`](super::project_tool_servers::ProjectToolServerAdd) says.
+    ///
+    /// *Not built:* a client that sends it, as `docs/decisions/project-tool-servers.md` says.
+    NewInProject { id: ToolServerId, name: String, url: String, project: RepoId },
     /// Keeps its ID, its name and its URL.
     Again { id: ToolServerId },
     /// Changes what's given here, and has the server know the person by this sign-in. What's left out stays.

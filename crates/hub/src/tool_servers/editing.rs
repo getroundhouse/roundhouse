@@ -3,8 +3,7 @@
 use protocol::client::tool_servers::ToolServerEdit;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    ToolServer, ToolServerAuth, ToolServerAuthEdit, ToolServerHeader, ToolServerId, ToolServerKey, ToolServerName,
-    ToolServerUrl,
+    ToolServer, ToolServerAuth, ToolServerAuthEdit, ToolServerHeader, ToolServerKey, ToolServerName, ToolServerUrl,
 };
 
 use super::secret::{ToolServerSecret, read_key, refused, unknown_way};
@@ -87,21 +86,21 @@ impl ToolServers {
     pub(super) fn editing(&self, asked: ToolServerEdit) -> Result<Editing, ApiError> {
         let ToolServerEdit { id, name, url, auth, saved_anyway: _ } = asked;
         let (server, file) = self.store.tool_server(&id)?.ok_or_else(|| gone(&id))?;
-        let changes = self.changes(&id, name, url)?;
+        let changes = self.changes(&server, name, url)?;
         let becomes = becomes(&server, &changes, auth)?;
         Ok(Editing { server, file, changes, becomes })
     }
 
     pub(super) fn changes(
         &self,
-        id: &ToolServerId,
+        server: &ToolServer,
         name: Option<String>,
         url: Option<String>,
     ) -> Result<Changes, ApiError> {
         let name = name.map(|name| ToolServerName::typed(&name)).transpose()?;
         let url = url.map(|url| ToolServerUrl::typed(&url)).transpose()?;
         if let Some(name) = &name {
-            self.free(name, id)?;
+            self.free_to_rename(name, &server.id)?;
         }
         Ok(Changes { name, url })
     }
@@ -129,7 +128,7 @@ impl ToolServers {
                 && *auth == server.auth;
             if as_it_was {
                 files.replace(file, secret).map_err(|e| internal(format!("couldn't keep the secret: {e}")))?;
-                return Ok(ToolServerChange { server, changed: false });
+                return Ok(ToolServerChange::none(server));
             }
         }
         files.connect(secret, |new| {
@@ -145,8 +144,8 @@ impl ToolServers {
         known_by: Option<KnownBy<'_>>,
     ) -> Result<ToolServerChange, ApiError> {
         Ok(match self.store.edit_tool_server(&server.id, &changes.editing(known_by))? {
-            Some(server) => ToolServerChange { server, changed: true },
-            None => ToolServerChange { server, changed: false },
+            Some(server) => ToolServerChange::to(server),
+            None => ToolServerChange::none(server),
         })
     }
 }

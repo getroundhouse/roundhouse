@@ -130,7 +130,7 @@ mod tests {
             ..protocol::fixtures::tool_server("t")
         };
         let mut held = client_core::records::HubRecords::default();
-        held.apply_list(protocol::model::Records { tool_servers: vec![northwind], ..Default::default() });
+        held.apply_list(protocol::fixtures::chat_with_tool_servers(vec![northwind]));
         let mut task = ended(TaskKind::Command, Some("Linear_Northwind/export_issues"), TaskOutcome::Finished);
         task.task.tool = Some(TaskTool { server: "Linear_Northwind".into(), tool: "export_issues".into() });
 

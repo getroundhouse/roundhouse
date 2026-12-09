@@ -70,7 +70,7 @@ fn a_server_is_edited_once_its_signed_in_to_however_it_knew_the_person_and_what_
         assert_eq!(record(), expected);
         assert_eq!(holding(dir.path(), &format!("made-up-{id}")), Vec::<String>::new(), "{id}: what it had is gone");
         assert_eq!(holding(dir.path(), "made-up-edit"), ["tool-servers"]);
-        let proxied = servers.sent_server(&id.into()).unwrap();
+        let proxied = servers.sent_server(&id.into(), &"r".into()).unwrap();
         assert_eq!(
             (proxied.url, proxied.header.unwrap().value.as_str()),
             (expected.url.clone(), "Bearer made-up-edit")
@@ -92,7 +92,10 @@ fn a_moved_servers_tokens_go_on_from_the_ones_before_and_none_of_those_is_renewe
     keep(&servers, &signing_in).unwrap();
 
     let second = TokenNumber::FIRST.next();
-    assert_eq!(servers.sent_server(&"t".into()).unwrap().sign_in, Some(ServerSignIn::Works { token: second }));
+    assert_eq!(
+        servers.sent_server(&"t".into(), &"r".into()).unwrap().sign_in,
+        Some(ServerSignIn::Works { token: second })
+    );
     assert_ne!(path(dir.path(), &store, &"t".into()), file);
     assert!(!servers.holds(&due).unwrap());
     assert!(servers.refused(&"t".into(), TokenNumber::FIRST).unwrap().due.is_empty());

@@ -10,10 +10,10 @@ use tokio::sync::oneshot;
 use super::edited::given;
 use super::reconnecting::settled;
 use super::reloading::{Running, claims_reloading};
-use crate::hub::tests::tool_servers_of;
+use crate::hub::tests::{store_of, tool_servers_of};
 use crate::session::queue::tests::ended;
 use crate::session::{Item, LiveSession};
-use crate::tool_servers::tests::with_key;
+use crate::tool_servers::tests::{add_to_project, with_key};
 
 async fn taking(taken: Taken) -> Running {
     let mut claims = claims_reloading();
@@ -33,6 +33,19 @@ impl Running {
         settled(&self.live).await;
     }
 
+    /// Adds the server `v` to the project `r2`, where the run's workspace is of the project `r`.
+    async fn added_elsewhere(&self) {
+        store_of(&self.hub).add_repo(&"r2".into(), "second", "/second", 0).unwrap();
+        add_to_project(tool_servers_of(&self.hub), "r2", with_key("v", "Zulip", "made-up")).unwrap();
+        settled(&self.live).await;
+    }
+
+    /// Adds the server `w` to the run's project.
+    async fn added_to_its_project(&self) {
+        add_to_project(tool_servers_of(&self.hub), "r", with_key("w", "Notion", "made-up")).unwrap();
+        settled(&self.live).await;
+    }
+
     async fn removed(&self) {
         tool_servers_of(&self.hub).remove(&"t".into()).unwrap();
         settled(&self.live).await;
@@ -45,14 +58,16 @@ impl Running {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_claude_run_is_given_a_server_added_or_removed_mid_turn_at_once() {
+async fn a_claude_run_is_given_a_server_added_to_its_project_or_removed_mid_turn_at_once() {
     let claude = taking(Taken::AtOnce).await;
     claude.turn(AgentRunState::Running).await;
 
     claude.added().await;
+    claude.added_elsewhere().await;
+    claude.added_to_its_project().await;
     claude.removed().await;
 
-    assert_eq!(claude.told(), ["give t u", "give u"]);
+    assert_eq!(claude.told(), ["give t u", "give t u w", "give u w"], "and nothing of another project's");
 }
 
 #[tokio::test(start_paused = true)]

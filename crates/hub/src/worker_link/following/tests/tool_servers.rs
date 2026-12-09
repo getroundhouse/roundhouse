@@ -14,7 +14,7 @@ use super::super::{Following, SET_WITHIN, Servers};
 use super::support::{until, until_set};
 use crate::store::tests::open_in;
 use crate::tool_servers::ToolServers;
-use crate::tool_servers::tests::named;
+use crate::tool_servers::tests::{add_to_project, named};
 use crate::worker_link::WorkerLink;
 
 fn servers_in(dir: &Path) -> ToolServers {
@@ -34,13 +34,22 @@ fn following(
     servers: &ToolServers,
     answer: impl Fn() -> Option<Result<WorkerResponse, ApiError>> + Send + 'static,
 ) -> (Arc<WorkerLink>, watch::Receiver<Vec<ToolServersSet>>) {
+    following_for("r", servers, answer)
+}
+
+/// A link of a workspace of `project`.
+fn following_for(
+    project: &str,
+    servers: &ToolServers,
+    answer: impl Fn() -> Option<Result<WorkerResponse, ApiError>> + Send + 'static,
+) -> (Arc<WorkerLink>, watch::Receiver<Vec<ToolServersSet>>) {
     let (kept, sets) = watch::channel(Vec::new());
     let link = WorkerLink::answering(move |request| {
         let WorkerRequest::ToolServersSet(set) = request else { panic!("{request:?}") };
         kept.send_modify(|sets| sets.push(set));
         answer()
     });
-    tokio::spawn(Following::new(Arc::clone(&link), Servers::new(servers.sent())).follow());
+    tokio::spawn(Following::new(Arc::clone(&link), Servers::new(servers.sent(), project.into())).follow());
     (link, sets)
 }
 
@@ -90,6 +99,39 @@ async fn every_link_is_sent_the_whole_set_as_a_server_is_added_renamed_and_remov
         assert_eq!(sets, expected);
     }
     assert!(links.iter().all(|(link, _)| link.is_open()));
+}
+
+/// A change to another project's server sends a link its set again, which is as it was.
+#[tokio::test(start_paused = true)]
+async fn a_link_is_sent_only_the_servers_its_workspaces_project_has_as_they_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(open_in(dir.path()));
+    for project in ["r", "r2"] {
+        store.add_repo(&project.into(), project, &format!("/{project}"), 0).unwrap();
+    }
+    let servers = ToolServers::new(store, dir.path());
+    let answer = || Some(Ok(WorkerResponse::Ok));
+    let (mut first, mut second) = (following_for("r", &servers, answer), following_for("r2", &servers, answer));
+    let url = || "https://mcp.example.com/mcp".to_string();
+    let changes: [&dyn Fn(); 3] = [
+        &|| add(&servers, "every", "Docs", ToolServerAuthGiven::Neither),
+        &|| {
+            let (id, name) = ("k".into(), "Linear".to_string());
+            add_to_project(&servers, "r", ToolServerAdd { id, name, url: url(), auth: a_key() }).unwrap();
+        },
+        &|| drop(servers.remove(&"k".into()).unwrap()),
+    ];
+    let mut made = Vec::new();
+
+    for (at, change) in changes.iter().enumerate() {
+        change();
+        made = vec![until_set(&mut first.1, at + 1).await, until_set(&mut second.1, at + 1).await];
+    }
+
+    let (docs, linear) = (("Docs", "Docs", None), ("Linear", "Linear", Some(("Authorization", "Bearer made-up"))));
+    let sets = |of: usize| made[of].iter().map(spelled).collect::<Vec<_>>();
+    assert_eq!(sets(0), [vec![docs], vec![docs, linear], vec![docs]]);
+    assert_eq!(sets(1), [vec![docs], vec![docs], vec![docs]]);
 }
 
 /// A worker from before it passed calls on, which answers a request it doesn't know so.

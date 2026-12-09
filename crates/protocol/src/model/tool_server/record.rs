@@ -5,11 +5,12 @@ use serde::{Deserialize, Serialize};
 use super::{ToolServerAuth, ToolServerName, ToolServerUrl};
 use crate::model::{Rev, ToolServerId};
 
-/// It's in every project. What it knows the person by, such as a key, is in a file of the hub's, never on the record.
+/// The hub's, whichever projects have it, which each project's record says. What it knows the person by, such as a
+/// key, is in a file of the hub's, never on the record.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ToolServer {
     pub id: ToolServerId,
-    /// No two servers of a hub share what agents call it.
+    /// No two servers that one project has share what agents call it.
     pub name: ToolServerName,
     /// Two servers can have the same, as for two accounts at it.
     pub url: ToolServerUrl,

@@ -170,7 +170,7 @@ A table named here is in the hub's database, except `facets`, `observed_workspac
 | GitHub accounts: the GitHub user each is, by its ID, its held login, and the app installation it is | Roundhouse's, and what it holds | `github_accounts`, and the login files | The hub's level |
 | GitHub Apps, by their ID, with their keys and what each was made from | Roundhouse made each, through GitHub | `github_apps`, and the key files | The hub's level |
 | Sign-ins with GitHub | Roundhouse's, so every client shows the same code | `github_sign_ins` | The hub's level |
-| Tool servers: name, URL and how each knows the person | A person added each | `tool_servers`, and the files of their keys and sign-ins | The hub's level |
+| Tool servers: name, URL and how each knows the person, and which servers each project has | A person added each | `tool_servers` and `project_tool_servers`, and the files of their keys and sign-ins | The hub's level |
 | Clients the hub admits by their keys: each key and the name it's listed under | A person or the client listed each, a device by pairing | `authorized-clients`, in the hub's data directory, with `authorized-clients.lock`, which is held while it changes | `DeviceList` |
 | Paired devices: when each paired and was last seen | Roundhouse's, and what it holds | `paired_devices` | `DeviceList` |
 | A workspace's open terminals | A person opened each. Kept while its shell runs | The hub's memory | The hub's level |
@@ -227,7 +227,7 @@ The hub reads these from a worker, or from its own machine, each time a client a
 | Where each attachment was put in the worktree, and whether a client added it | `attachments.placed_at` and `by_client` |
 | Where each login and key is | `login_file` of `accounts` and `github_accounts`, `github_apps.key_file` and `made_from`, and `tool_servers.secret_file` |
 | The sign-ins to tool servers in progress, and how the last renewal of each went | The hub's memory |
-| What workers are sent for the tool servers, with their keys and access tokens, which each worker has in memory too | The hub's memory, worked out from `tool_servers` and the files of their keys and sign-ins |
+| What workers are sent for the tool servers, with their keys and access tokens, and which projects have each. Each worker has its project's in memory too | The hub's memory, worked out from `tool_servers`, `project_tool_servers` and the files of their keys and sign-ins |
 | How each run has had each of its tool servers, and which of them it has been asked to connect to again and hasn't answered for | The hub's memory |
 | How each worker has each tool server: its URL, and which change or sign-in what it's known by is from | The hub's memory, on the worker's link, from the sets it has applied |
 | What each client shows of GitHub, and when the hub reads GitHub next | The hub's memory |

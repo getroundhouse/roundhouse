@@ -96,7 +96,7 @@ fn renewed_tokens_take_the_place_of_those_before_and_leave_the_record_as_it_is()
 
     let change = servers.renewed(&due, Renewal::Renewed(granted("made-up-second")), ends_at_ms()).unwrap();
 
-    assert_eq!(change, Some(ToolServerChange { server: server.clone(), changed: false }));
+    assert_eq!(change, Some(ToolServerChange::none(server.clone())));
     assert_eq!(store.list_records().unwrap().tool_servers, std::slice::from_ref(&server));
     let kept = files_in(dir.path());
     let ends_at_ms = later_ms(ends_at_ms(), LASTS);

@@ -12,11 +12,15 @@ use hub::{
 };
 use protocol::capability::settings::Settings;
 use protocol::capability::setup::ServerState;
+use protocol::client::project_tool_servers::ProjectToolServerAdd;
+use protocol::client::tool_server_checks::ToolServerToCheck;
+use protocol::client::tool_server_saves::{SaveWhen, ToolServerSave, ToolServerSaved};
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit, ToolServerRemove};
 use protocol::client::tool_sign_ins::{ToolSignInBegun, ToolSignInReturned, ToolSignInTo, redirect};
 use protocol::event::EventBody;
 use protocol::model::{
-    AgentKind, Observation, Observed, SessionId, ToolServerAuth, ToolServerAuthGiven, ToolServerKey, ToolSignInStatus,
+    AgentKind, Observation, Observed, RepoId, SessionId, ToolServerAuth, ToolServerAuthGiven, ToolServerKey,
+    ToolServerSaveId, ToolSignInStatus,
 };
 
 use crate::carrying_on::update;
@@ -105,8 +109,20 @@ pub(crate) fn holding(dir: &Path, text: &str) -> Vec<PathBuf> {
 
 /// Adds the server at `url` as `Linear (Northwind)`, which agents call `Linear_Northwind`.
 pub(crate) fn add(client: &Connection, url: String) {
+    client.call(adding(url)).unwrap();
+}
+
+fn adding(url: String) -> ToolServerAdd {
     let auth = ToolServerAuthGiven::Key { header: "X-Key".into(), key: ToolServerKey::new(KEY) };
-    client.call(ToolServerAdd { id: "t".into(), name: "Linear (Northwind)".into(), url, auth }).unwrap();
+    ToolServerAdd { id: "t".into(), name: "Linear (Northwind)".into(), url, auth }
+}
+
+/// Saved without asking the server anything, as a person who saves it anyway has it.
+fn add_to(client: &Connection, add: ToolServerAdd, project: RepoId) {
+    let id = ToolServerSaveId::from(format!("save-{}", add.id));
+    let of = ToolServerToCheck::AddToProject(ProjectToolServerAdd { project, add });
+    let saved = client.call(ToolServerSave { id, of, when: SaveWhen::Anyway }).unwrap();
+    assert!(matches!(saved, ToolServerSaved::Saved { .. }), "{saved:?}");
 }
 
 #[test]
@@ -146,14 +162,40 @@ fn an_agent_that_has_a_server_the_person_removes_no_longer_has_it() {
 
     client.call(ToolServerRemove { id: "t".into() }).unwrap();
 
+    assert_eq!(once_its_agent_lacks_it(&client, &chat.id), [("no such MCP server was given".to_string(), true)]);
+}
+
+/// How the first call is answered that the chat's agent makes once it's without the server, after one call that
+/// worked.
+fn once_its_agent_lacks_it(client: &Connection, chat: &SessionId) -> Vec<(String, bool)> {
     let refused_by_its_worker = |said: &str| said.contains("Roundhouse can't use this MCP server now");
     let (mut turn, mut answered) = (1, Vec::new());
     wait_until("a call to fail for an agent that no longer has the server", || {
         turn += 1;
-        answered = calls::run(&client, &chat.id, CALL, turn);
+        answered = calls::run(client, chat, CALL, turn);
         answered.iter().any(|(said, is_error)| *is_error && !refused_by_its_worker(said))
     });
-    assert_eq!(answered, [("no such MCP server was given".to_string(), true)]);
+    answered
+}
+
+/// Its worker is sent only the servers its workspace's project has.
+#[test]
+fn an_agent_is_given_the_server_of_its_workspaces_project_and_not_another_projects() {
+    let (url, _) = stand_in();
+    let stack = Stack::start();
+    let client = stack.client();
+    process::testing::repository_with_a_commit(&stack.path("another"));
+    let another = client.repo_add(stack.path("another").to_str().unwrap()).unwrap();
+    let (workspace, chat) = stack.workspace(&client);
+    let elsewhere = ToolServerAdd { id: "elsewhere".into(), name: "Sentry".into(), ..adding(url.clone()) };
+    add_to(&client, elsewhere, another.id);
+    add_to(&client, adding(url), workspace.repo_id);
+
+    let answered = calls::run(&client, &chat.id, CALL, 1);
+
+    assert_eq!(answered, [("Found issue 7".to_string(), false)]);
+    let given = std::fs::read_to_string(stack.agent_state().join("last-mcp-config")).unwrap();
+    assert!(given.contains("Linear_Northwind") && !given.contains("Sentry"), "{given}");
 }
 
 fn new(stand_in: &ToolServerStandIn) -> ToolSignInTo {

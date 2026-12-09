@@ -1,4 +1,5 @@
 use protocol::client::{ApiError, ErrorCode};
+use protocol::model::RepoId;
 use protocol::worker::ToolServersSet;
 use tokio::sync::watch;
 use tracing::info;
@@ -10,12 +11,14 @@ use crate::tool_servers::{SentToolServers, ServersAsSent};
 pub(in super::super) struct Servers {
     /// `None` once the link's worker has said it passes on none, as one from before they did says.
     sent: Option<watch::Receiver<SentToolServers>>,
+    /// Its workspace's, whose servers are all its worker is sent.
+    project: RepoId,
     last: ServersAsSent,
 }
 
 impl Servers {
-    pub(in super::super) fn new(sent: watch::Receiver<SentToolServers>) -> Self {
-        Self { sent: Some(sent), last: ServersAsSent::default() }
+    pub(in super::super) fn new(sent: watch::Receiver<SentToolServers>, project: RepoId) -> Self {
+        Self { sent: Some(sent), project, last: ServersAsSent::default() }
     }
 }
 
@@ -26,9 +29,9 @@ impl Followed for Servers {
 
     fn set(&mut self) -> ToolServersSet {
         let Some(sent) = &mut self.sent else { return ToolServersSet { servers: Vec::new() } };
-        let sent = sent.borrow_and_update();
-        self.last = sent.as_sent().clone();
-        sent.set()
+        let (theirs, as_sent) = sent.borrow_and_update().to(&self.project);
+        self.last = as_sent;
+        theirs
     }
 
     fn applied(&mut self, link: &WorkerLink) {

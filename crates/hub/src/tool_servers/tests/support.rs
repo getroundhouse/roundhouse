@@ -1,11 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use protocol::client::project_tool_servers::ProjectToolServerAdd;
+use protocol::client::tool_server_checks::ToolServerToCheck;
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{ToolServerAuthGiven, ToolServerId, ToolServerKey};
 
-use super::super::ToolServers;
+use super::super::{Kept, Saving, ToolServerChange, ToolServers, When};
 use crate::store::Store;
 use crate::store::tests::open_in;
 
@@ -22,6 +24,18 @@ pub(crate) fn with_key(id: &str, name: &str, key: &str) -> ToolServerAdd {
 pub(super) fn with_neither(id: &str, name: &str) -> ToolServerAdd {
     let url = "https://mcp.example.com/mcp".into();
     ToolServerAdd { id: id.into(), name: name.into(), url, auth: ToolServerAuthGiven::Neither }
+}
+
+/// Adds `add` to `project` alone, as a save of it does that asks its server nothing.
+pub(crate) fn add_to_project(
+    servers: &ToolServers,
+    project: &str,
+    add: ToolServerAdd,
+) -> Result<ToolServerChange, ApiError> {
+    let of = ToolServerToCheck::AddToProject(ProjectToolServerAdd { project: project.into(), add });
+    let saving = servers.save_or_ask(&of, When::Anyway, || true)?;
+    let Saving::Done(Kept::Saved(change)) = saving else { panic!("{saving:?}") };
+    Ok(change)
 }
 
 pub(crate) fn edit(id: &str) -> ToolServerEdit {

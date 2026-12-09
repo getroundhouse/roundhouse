@@ -6,7 +6,8 @@ use crate::records::Snapshot;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatToolServers {
-    /// By the person's names for them, then any the agent has that the hub has removed.
+    /// Those the chat's project has, by the person's names for them, then any the agent has that the project no longer
+    /// does.
     pub hubs: Vec<ChatToolServer>,
     pub own: OwnToolServers,
 }
@@ -51,7 +52,8 @@ impl ChatToolServers {
             let reload = Reload::of(session, agents.map(|said| &said.name), &stands, request);
             ChatToolServer { name, stands, reload }
         };
-        let servers = Self { hubs: hubs(records, said, sign_in, &row), own: own(records, session, said, &row) };
+        let hubs = hubs(records, session, said, sign_in, &row);
+        let servers = Self { hubs, own: own(records, session, said, &row) };
         let own = matches!(&servers.own, OwnToolServers::Listed(own) if !own.is_empty());
         (own || !servers.hubs.is_empty()).then_some(servers)
     }
@@ -100,20 +102,22 @@ type Row<'a> = &'a dyn Fn(String, Option<&ToolServerState>, Stands) -> ChatToolS
 
 fn hubs(
     records: &Snapshot,
+    session: &Session,
     said: Option<&[ToolServerState]>,
     sign_in: Option<&SignIn>,
     row: Row,
 ) -> Vec<ChatToolServer> {
     let said_of = |id| said.into_iter().flatten().find(|server| server.hubs.as_ref() == Some(id));
-    let held = records.tool_servers().iter().map(|server| {
+    let held = records.tool_servers_of(session).map(|server| {
         let agents = said_of(&server.id);
         row(server.name.to_string(), agents, Stands::of_the_hubs(server, agents, said.is_some(), sign_in))
     });
     let gone = said.into_iter().flatten().filter_map(|server| {
         let id = server.hubs.as_ref()?;
-        // The person's name for it went with its record.
-        let removed = || row(server.name.to_string(), Some(server), Stands::Removed);
-        records.tool_server(id).is_none().then(removed)
+        // The person's name for it, unless that went with its record.
+        let name = records.tool_server(id).map_or(server.name.as_str(), |held| held.name.as_str());
+        let removed = || row(name.to_string(), Some(server), Stands::Removed);
+        (!records.tool_servers_of(session).any(|held| held.id == *id)).then(removed)
     });
     held.chain(by_name(gone)).collect()
 }

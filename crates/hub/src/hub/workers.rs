@@ -79,13 +79,14 @@ impl Hub {
         jobs::step("starting the workspace's worker");
         // Whichever provider runs it, what its worker writes to stderr is kept here.
         let log = protocol::paths::worker_log(&self.worker_logs_dir, &workspace.instance_id);
-        let (id, instance_id) = (workspace.id.clone(), workspace.instance_id.clone());
+        let (id, project) = (workspace.id.clone(), workspace.repo_id.clone());
+        let instance_id = workspace.instance_id.clone();
         // Its worker is on the instance from the moment it starts, and not in the map until it's opened, so a start
         // dropped between leaves the next one to clear the instance first, and so does one that failed, which may not
         // have ended what it started. One refused because another worker serves the instance leaves it as it was,
         // since clearing it would end that worker.
         let was_cleared = std::mem::replace(&mut *cleared, false);
-        let opened = WorkerLink::open(self.clone(), provider, id, instance_id, &log, Opening::Started).await;
+        let opened = WorkerLink::open(self.clone(), provider, id, project, instance_id, &log, Opening::Started).await;
         let refused = opened.as_ref().is_err_and(|e| e.code == ErrorCode::Conflict);
         if opened.is_ok() || refused {
             *cleared = was_cleared;
@@ -113,8 +114,9 @@ impl Hub {
         let gate = self.worker_gate(workspace_id);
         let mut cleared = gate.lock().await;
         let log = protocol::paths::worker_log(&self.worker_logs_dir, &workspace.instance_id);
-        let (id, instance_id) = (workspace.id.clone(), workspace.instance_id);
-        let link = match WorkerLink::open(self.clone(), provider, id, instance_id, &log, Opening::LeftRunning).await {
+        let (id, project, instance_id) = (workspace.id.clone(), workspace.repo_id, workspace.instance_id);
+        let opening = WorkerLink::open(self.clone(), provider, id, project, instance_id, &log, Opening::LeftRunning);
+        let link = match opening.await {
             Ok(link) => link,
             // One that hasn't dialed, and isn't said to be gone, may be at work yet, so it's left, and waited for.
             Err(e) if e.code == ErrorCode::Unavailable => return Err(e),

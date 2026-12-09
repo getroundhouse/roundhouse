@@ -1,3 +1,4 @@
+use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::{NoToolList, ToolServerToCheck};
 use protocol::client::tool_server_saves::{SaveWhen, ToolServerSave, ToolServerSaveCancel, ToolServerSaved};
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
@@ -21,8 +22,13 @@ fn a_save_of_a_tool_server_holds_what_would_be_done_and_when_and_keeps_its_form(
     let edit = ToolServerEdit { id: "t".into(), name: None, url: Some(url()), auth: Some(auth), saved_anyway: false };
 
     asked(
-        save(ToolServerToCheck::Add(add), SaveWhen::Listed),
+        save(ToolServerToCheck::Add(add.clone()), SaveWhen::Listed),
         r#"{"method":"tool_server_save","id":"s","of":{"kind":"add","id":"t","name":"Docs","url":"https://mcp.example.com/mcp","auth":{"kind":"key","header":"X-Key","key":"made-up"}},"when":"listed"}"#,
+    );
+    let to_a_project = ProjectToolServerAdd { project: "r".into(), add: add.clone() };
+    asked(
+        save(ToolServerToCheck::AddToProject(to_a_project), SaveWhen::Listed),
+        r#"{"method":"tool_server_save","id":"s","of":{"kind":"add_to_project","project":"r","add":{"id":"t","name":"Docs","url":"https://mcp.example.com/mcp","auth":{"kind":"key","header":"X-Key","key":"made-up"}}},"when":"listed"}"#,
     );
     asked(
         save(ToolServerToCheck::Edit(edit), SaveWhen::Anyway),

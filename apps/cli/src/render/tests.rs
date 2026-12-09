@@ -7,7 +7,7 @@ use protocol::event::{
     Again, AgentTask, ContentBlock, Denied, EndedTask, FailureKind, RequestFailure, TaskKind, TaskOutcome, TaskTool,
 };
 use protocol::fixtures;
-use protocol::model::{EndedWait, Records, RevisionNumber, Seq, ToolServer, ToolServerName, WaitEnd, WaitEnded};
+use protocol::model::{EndedWait, RevisionNumber, Seq, ToolServer, ToolServerName, WaitEnd, WaitEnded};
 use protocol::prompt::PromptFrom;
 use serde_json::json;
 
@@ -34,7 +34,7 @@ fn a_list_of_background_tasks_said_again_with_a_kind_changed_prints_once() {
 fn a_background_task_of_an_mcp_servers_tool_prints_the_persons_name_for_the_server() {
     let northwind =
         ToolServer { name: ToolServerName::stored("Linear (Northwind)".into()), ..fixtures::tool_server("t") };
-    let records = crate::run::held(Records { tool_servers: vec![northwind], ..Records::default() });
+    let records = crate::run::held(fixtures::chat_with_tool_servers(vec![northwind]));
     let names = records.tool_server_names(&"s".into());
     let mut export = task("a", TaskKind::Command);
     export.tool = Some(TaskTool { server: "Linear_Northwind".into(), tool: "export_issues".into() });

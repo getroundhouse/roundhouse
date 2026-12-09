@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ProviderName, WorkspaceId};
+use protocol::model::{ProviderName, RepoId, WorkspaceId};
 use protocol::worker::{Hello, HelloReply};
 use providers::Provider;
 use tokio::time::Instant;
@@ -19,12 +19,13 @@ pub(super) struct Followings {
 }
 
 impl Followings {
-    pub(super) fn of(link: &Arc<WorkerLink>, hub: &Hub, provider: &dyn Provider) -> Self {
+    /// `project` is the link's workspace's, whose tool servers are the ones its worker is sent.
+    pub(super) fn of(link: &Arc<WorkerLink>, hub: &Hub, provider: &dyn Provider, project: RepoId) -> Self {
         let left_to_machine = hub.leaves_github_to_machine(&ProviderName::from(provider.name()));
         let credential = Credential((!left_to_machine).then(|| hub.git_credential()));
         Self {
             credential: Following::new(Arc::clone(link), credential),
-            tool_servers: Following::new(Arc::clone(link), Servers::new(hub.sent_tool_servers())),
+            tool_servers: Following::new(Arc::clone(link), Servers::new(hub.sent_tool_servers(), project)),
         }
     }
 
@@ -106,7 +107,7 @@ mod tests {
             let (_, servers) = watch::channel(SentToolServers::default());
             let followings = Followings {
                 credential: Following::new(link.clone(), Credential(None)),
-                tool_servers: Following::new(link.clone(), Servers::new(servers)),
+                tool_servers: Following::new(link.clone(), Servers::new(servers, "r".into())),
             };
 
             let Err(refused) = link.greet(Duration::from_secs(1), followings).await else {

@@ -2,7 +2,7 @@ use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit, ToolServerRe
 use protocol::client::{ClientRequest, ClientResponse, HubNotice};
 use protocol::frame;
 use protocol::model::{
-    RecordKey, Records, Rev, ToolServer, ToolServerAuth, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey,
+    RecordKey, Records, Repo, Rev, ToolServer, ToolServerAuth, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey,
     ToolServerName, ToolServerUrl,
 };
 
@@ -44,6 +44,28 @@ fn every_request_about_a_tool_server_keeps_its_form() {
         ClientRequest::ToolServerRemove(ToolServerRemove { id: "t".into() }),
         r#"{"method":"tool_server_remove","id":"t"}"#,
     );
+}
+
+/// A hub from before projects listed theirs says nothing, which reads as every server the hub has.
+#[test]
+fn a_projects_record_lists_its_tool_servers_once_each_in_the_order_of_their_ids() {
+    let listing = |servers: &[&str]| Repo {
+        tool_servers: Some(servers.iter().map(|id| (*id).into()).collect()),
+        ..protocol::fixtures::repo("r")
+    };
+    let said = |servers: &str| {
+        format!(
+            r#"{{"result":"repo","id":"r","name":"r","origin":{{"kind":"checkout","path":"/r"}},"link":{{"state":"no_address"}},"created_at_ms":0{servers},"rev":0}}"#
+        )
+    };
+
+    answered(ClientResponse::Repo(listing(&["t-2", "t-1", "t-2"])), &said(r#","tool_servers":["t-1","t-2"]"#));
+    answered(ClientResponse::Repo(listing(&[])), &said(r#","tool_servers":[]"#));
+    answered(ClientResponse::Repo(protocol::fixtures::repo("r")), &said(""));
+
+    let (older, theirs) = (protocol::fixtures::repo("r"), listing(&["t-1"]));
+    assert!(older.has_tool_server(&"t-1".into()) && older.has_tool_server(&"t-2".into()));
+    assert!(theirs.has_tool_server(&"t-1".into()) && !theirs.has_tool_server(&"t-2".into()));
 }
 
 #[test]

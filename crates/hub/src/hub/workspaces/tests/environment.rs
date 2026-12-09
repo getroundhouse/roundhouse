@@ -183,6 +183,7 @@ fn hub_machine_uses_clone_source_for_remote_only_repo_and_omits_root_path() {
         link: Linking::Linked { link: RepoLink::Plain { url: url.clone() } },
         created_at_ms: 0,
         rev: Rev::default(),
+        tool_servers: None,
     };
     let placement = resolve_placement(&repo, Ok(url.clone()), "local", WorkerEnvironment::HUB_MACHINE).unwrap();
     assert_eq!(placement.source, RepoSource::Clone { url: url.as_str().to_owned() });

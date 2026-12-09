@@ -7,7 +7,7 @@ use std::time::Duration;
 use acks::Acks;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, error_chain};
-use protocol::model::{InstanceId, RunId, SessionId, WorkspaceId};
+use protocol::model::{InstanceId, RepoId, RunId, SessionId, WorkspaceId};
 use protocol::worker::{
     AskAnswer, Reply, Request, RunningAgent, RunningAgents, Stop, WorkerCall, WorkerFrame, WorkerResponse,
 };
@@ -69,11 +69,12 @@ fn unexpected(reply: &WorkerResponse) -> ApiError {
 }
 
 impl WorkerLink {
-    /// On failure nothing is left running, so the next attempt starts clean.
+    /// On failure nothing is left running, so the next attempt starts clean. `project` is the workspace's.
     pub(crate) async fn open(
         hub: Arc<Hub>,
         provider: Arc<dyn Provider>,
         workspace_id: WorkspaceId,
+        project: RepoId,
         instance_id: InstanceId,
         log: &std::path::Path,
         opening: Opening,
@@ -95,7 +96,7 @@ impl WorkerLink {
             reports: OnceLock::new(),
             tool_servers: watch::Sender::default(),
         });
-        let followings = Followings::of(&link, &hub, provider.as_ref());
+        let followings = Followings::of(&link, &hub, provider.as_ref(), project);
         let span = spans::worker(&workspace_id, &instance_id);
         tokio::spawn(acks::acknowledge(hub.clone(), link.clone()).instrument(span.clone()));
         tokio::spawn(

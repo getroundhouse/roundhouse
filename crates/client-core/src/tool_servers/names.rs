@@ -2,18 +2,19 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use protocol::capability::setup::{ServerName, ToolServerState};
-use protocol::model::{ToolServer, ToolServerName};
+use protocol::model::{Repo, ToolServer, ToolServerName};
 
-/// What the person calls each of the hub's tool servers, by what a chat's agent calls it.
+/// What the person calls each of the hub's tool servers that a chat's project has, by what the chat's agent calls it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ToolServerNames(Arc<HashMap<ServerName, ToolServerName>>);
 
 impl ToolServerNames {
     /// Each name the run says it has is the server its worker says it is, so one renamed since the agent started still
-    /// shows the person's name. A name it doesn't say, as of a call from an earlier run, is the one agents get now.
-    pub(crate) fn of(servers: &[ToolServer], said: Option<&[ToolServerState]>) -> Self {
-        let mut names: HashMap<_, _> =
-            servers.iter().map(|server| (server.name.for_agents(), server.name.clone())).collect();
+    /// shows the person's name, and so does one its project no longer has. A name it doesn't say, as of a call from an
+    /// earlier run, is the one agents of `project` get now. `None` is a chat whose project isn't known.
+    pub(crate) fn of(servers: &[ToolServer], project: Option<&Repo>, said: Option<&[ToolServerState]>) -> Self {
+        let theirs = servers.iter().filter(|server| project.is_some_and(|project| project.has_tool_server(&server.id)));
+        let mut names: HashMap<_, _> = theirs.map(|server| (server.name.for_agents(), server.name.clone())).collect();
         for said in said.into_iter().flatten() {
             let theirs = said.hubs.as_ref().and_then(|id| servers.iter().find(|server| server.id == *id));
             match theirs {

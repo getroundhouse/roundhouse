@@ -176,6 +176,8 @@ async fn a_server_removed_as_its_sign_in_is_renewed_stays_removed_with_nothing_k
     assert_eq!(std::fs::read_dir(dir.path().join("tool-servers")).unwrap().count(), 0);
     let HubNotice::Removed { record, .. } = Arc::unwrap_or_clone(feed.try_recv().unwrap()) else { panic!() };
     assert_eq!(record, RecordKey::ToolServer { id: "t".into() });
+    let HubNotice::Repo(project) = Arc::unwrap_or_clone(feed.try_recv().unwrap()) else { panic!() };
+    assert_eq!(project.tool_servers, Some([].into()), "its project no longer lists it");
     assert!(feed.try_recv().is_err(), "nothing more is told");
 }
 

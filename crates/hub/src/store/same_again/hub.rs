@@ -66,7 +66,7 @@ pub(super) fn new_draft(store: &Store) -> Said {
 
 pub(super) fn tool_server(store: &Store) {
     let ToolServer { id, name, url, auth, .. } = protocol::fixtures::tool_server("t");
-    let adding = AddingToolServer { id: &id, name: &name, url: &url, auth: &auth, secret: None };
+    let adding = AddingToolServer { id: &id, name: &name, url: &url, auth: &auth, secret: None, project: None };
     store.add_tool_server(&adding).unwrap();
 }
 

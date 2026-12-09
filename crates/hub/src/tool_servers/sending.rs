@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use protocol::model::{ToolServer, ToolServerAuth, ToolServerId, ToolSignInId};
+use protocol::model::{RepoId, ToolServer, ToolServerAuth, ToolServerId, ToolSignInId};
 use protocol::worker::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSignIn, TokenNumber, ToolServersSet};
 use tokio::sync::watch;
 use tracing::{error, warn};
@@ -12,22 +12,41 @@ use super::as_sent::Change;
 use super::secret::{ToolServerSecret, as_sent};
 use super::{ServersAsSent, ToolServers};
 use crate::login_files::{Locked, LoginFile, Stored};
-use crate::store::StoreError;
+use crate::store::{InProjects, StoreError};
 
-/// It isn't `Debug`, since nothing but a worker is told of the keys.
+/// Every project's, so each worker's link takes its project's from it. It isn't `Debug`, since nothing but a worker is
+/// told of the keys.
 #[derive(Clone, Default)]
 pub(crate) struct SentToolServers {
-    sent: Vec<ProxiedServer>,
+    sent: Vec<Sent>,
     as_sent: ServersAsSent,
     last: Change,
     left_out: Vec<(ToolServerId, LeftOut)>,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct Sent {
+    server: ProxiedServer,
+    projects: InProjects,
+}
+
 impl SentToolServers {
-    pub(crate) fn set(&self) -> ToolServersSet {
-        ToolServersSet { servers: self.sent.clone() }
+    /// What the worker of a workspace of `project` is sent, which is the servers that project has, and how it then
+    /// has each. So a server's key reaches no machine but those of its projects' workspaces.
+    pub(crate) fn to(&self, project: &RepoId) -> (ToolServersSet, ServersAsSent) {
+        let theirs = self.sent.iter().filter(|sent| sent.projects.has(project));
+        let servers: Vec<ProxiedServer> = theirs.map(|sent| sent.server.clone()).collect();
+        let as_sent = self.as_sent.of_only(servers.iter().map(|server| &server.id));
+        (ToolServersSet { servers }, as_sent)
     }
 
+    /// Every project's servers, as a worker would be sent them.
+    #[cfg(test)]
+    pub(crate) fn set(&self) -> ToolServersSet {
+        ToolServersSet { servers: self.sent.iter().map(|sent| sent.server.clone()).collect() }
+    }
+
+    #[cfg(test)]
     pub(crate) fn as_sent(&self) -> &ServersAsSent {
         &self.as_sent
     }
@@ -40,15 +59,15 @@ impl SentToolServers {
     fn add(
         &mut self,
         before: &SentToolServers,
-        server: ProxiedServer,
+        sent: Sent,
         signed_in_by: Option<ToolSignInId>,
         saved_anyway: Option<&ToolServerId>,
     ) {
-        let was = before.sent.iter().find(|was| was.id == server.id);
-        let saved_anyway = saved_anyway == Some(&server.id);
-        let as_sent = before.as_sent.after(was, &server, signed_in_by, saved_anyway, &mut self.last);
-        self.as_sent.set(server.id.clone(), as_sent);
-        self.sent.push(server);
+        let was = before.sent.iter().find(|was| was.server.id == sent.server.id).map(|was| &was.server);
+        let saved_anyway = saved_anyway == Some(&sent.server.id);
+        let as_sent = before.as_sent.after(was, &sent.server, signed_in_by, saved_anyway, &mut self.last);
+        self.as_sent.set(sent.server.id.clone(), as_sent);
+        self.sent.push(sent);
     }
 }
 
@@ -56,6 +75,7 @@ impl SentToolServers {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum LeftOut {
     UnknownAuth,
+    UnknownProjects,
     Newer,
     Gone,
     Unreadable(std::io::ErrorKind),
@@ -65,6 +85,7 @@ impl fmt::Display for LeftOut {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LeftOut::UnknownAuth => f.write_str("only a newer build knows how it knows the person"),
+            LeftOut::UnknownProjects => f.write_str("only a newer build knows which projects have it"),
             LeftOut::Newer => f.write_str("only a newer build can read its key or its sign-in"),
             LeftOut::Gone => f.write_str("its key or its sign-in is gone"),
             LeftOut::Unreadable(kind) => write!(f, "its file can't be read: {kind}"),
@@ -79,9 +100,11 @@ impl ToolServers {
         self.sent.subscribe()
     }
 
-    /// `None` when workers aren't sent it, or the hub hasn't it.
-    pub(crate) fn sent_server(&self, id: &ToolServerId) -> Option<ProxiedServer> {
-        self.sent.borrow().sent.iter().find(|server| server.id == *id).cloned()
+    /// `None` when `project`'s workers aren't sent it, or the hub hasn't it.
+    pub(crate) fn sent_server(&self, id: &ToolServerId, project: &RepoId) -> Option<ProxiedServer> {
+        let sent = self.sent.borrow();
+        let theirs = sent.sent.iter().find(|sent| sent.server.id == *id && sent.projects.has(project));
+        theirs.map(|sent| sent.server.clone())
     }
 
     /// Works out what workers are sent whether `change` worked or not, since one that failed part way can have changed
@@ -140,12 +163,16 @@ impl ToolServers {
         let named = self.store.tool_servers_with_secrets()?.into_iter().map(|(server, file)| (server.id, file));
         let secrets: HashMap<_, _> = named.collect();
         let mut worked_out = SentToolServers { last: before.last, ..SentToolServers::default() };
-        for server in self.store.tool_servers()? {
+        for (server, projects) in self.store.tool_servers_in_projects()? {
+            if projects == InProjects::Unknown {
+                worked_out.left_out.push((server.id, LeftOut::UnknownProjects));
+                continue;
+            }
             let file = secrets.get(&server.id).and_then(Option::as_ref);
             match knows_by(&server.auth, || secret(files, file)) {
                 Ok(known) => {
                     let signed_in_by = if let Known::SignedIn { by, .. } = &known { Some(by.clone()) } else { None };
-                    worked_out.add(before, proxied(server, known), signed_in_by, saved_anyway);
+                    worked_out.add(before, sent(server, projects, known), signed_in_by, saved_anyway);
                 }
                 Err(why) => worked_out.left_out.push((server.id, why)),
             }
@@ -205,7 +232,7 @@ pub(super) fn secret(
     }
 }
 
-fn proxied(server: ToolServer, known: Known) -> ProxiedServer {
+fn sent(server: ToolServer, projects: InProjects, known: Known) -> Sent {
     let (header, sign_in) = match known {
         Known::Not => (None, None),
         Known::By(header) => (Some(header), None),
@@ -213,5 +240,5 @@ fn proxied(server: ToolServer, known: Known) -> ProxiedServer {
         Known::NeedsSignIn => (None, Some(ServerSignIn::NeedsSignIn)),
     };
     let ToolServer { id, name, url, auth: _, rev: _ } = server;
-    ProxiedServer { id, name: name.for_agents(), label: name, url, header, sign_in }
+    Sent { server: ProxiedServer { id, name: name.for_agents(), label: name, url, header, sign_in }, projects }
 }

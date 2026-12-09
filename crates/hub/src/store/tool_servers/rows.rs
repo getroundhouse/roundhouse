@@ -1,11 +1,41 @@
-use protocol::model::{Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl};
+use std::collections::BTreeSet;
+
+use protocol::model::{RepoId, Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl};
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
 use super::super::{ByColumn, Columns, Store, StoreError, columns, json_at, lock, rev_of};
+use super::InProjects;
 use crate::login_files::LoginFile;
 
 columns! {
-    struct ServerColumns { id, name, url, auth, secret_file, rev }
+    struct ServerColumns {
+        id,
+        name,
+        url,
+        auth,
+        secret_file,
+        projects,
+        only_in = "(SELECT json_group_array(repo_id) FROM project_tool_servers WHERE server_id = tool_servers.id)",
+        rev,
+    }
+}
+
+/// What a server's row says of its projects: every one, or only those `project_tool_servers` has a row of it for.
+const EVERY: &str = "every";
+
+const ONLY: &str = "only";
+
+/// A choice this build can't read, which only a newer build's row could hold, is `Unknown`.
+fn in_projects_at(row: &Row<'_>) -> rusqlite::Result<InProjects> {
+    let c = ServerColumns::at(0);
+    Ok(match row.at::<String>(c.projects)?.as_str() {
+        EVERY => InProjects::Every,
+        ONLY => {
+            let projects: Option<BTreeSet<RepoId>> = json_at(row, c.only_in)?;
+            InProjects::Only { projects: projects.unwrap_or_default() }
+        }
+        _ => InProjects::Unknown,
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -16,6 +46,8 @@ pub(crate) struct AddingToolServer<'a> {
     pub(crate) auth: &'a ToolServerAuth,
     /// `None` for one that doesn't know them.
     pub(crate) secret: Option<&'a LoginFile>,
+    /// `None` for one every project has.
+    pub(crate) project: Option<&'a RepoId>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -63,13 +95,29 @@ fn row_of(conn: &Connection, id: &ToolServerId) -> rusqlite::Result<Option<(Tool
 }
 
 impl Store {
-    pub(crate) fn tool_servers(&self) -> Result<Vec<ToolServer>, StoreError> {
-        Ok(tool_servers(&lock(&self.reader))?)
-    }
-
     /// The file is `None` for one that doesn't know them, and for a file the hub doesn't make.
     pub(crate) fn tool_server(&self, id: &ToolServerId) -> Result<Option<(ToolServer, Option<LoginFile>)>, StoreError> {
         Ok(row_of(&lock(&self.reader), id)?)
+    }
+
+    /// Each server with the projects that have it, in the order `protocol` lists the servers in.
+    pub(crate) fn tool_servers_in_projects(&self) -> Result<Vec<(ToolServer, InProjects)>, StoreError> {
+        let conn = lock(&self.reader);
+        let mut statement = conn.prepare_cached(&format!("SELECT {} FROM tool_servers", ServerColumns::LIST))?;
+        let rows = statement.query_map([], |row| Ok((server_at(row)?, in_projects_at(row)?)))?;
+        let mut servers = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        servers.sort_by(|(one, _), (other, _)| one.by_name(other));
+        Ok(servers)
+    }
+
+    /// One server with the projects that have it. `None` when there's no such server.
+    pub(crate) fn tool_server_in_projects(
+        &self,
+        id: &ToolServerId,
+    ) -> Result<Option<(ToolServer, InProjects)>, StoreError> {
+        let select = format!("SELECT {} FROM tool_servers WHERE id = ?", ServerColumns::LIST);
+        let read = |row: &Row| Ok((server_at(row)?, in_projects_at(row)?));
+        Ok(lock(&self.reader).query_row(&select, [id.as_str()], read).optional()?)
     }
 
     /// The file is `None` for one the hub doesn't make. A server that doesn't know the person names none, so it isn't
@@ -85,13 +133,18 @@ impl Store {
     /// Its secret is in its file already. On disk before this returns, so a secret the hub has said it holds isn't lost
     /// to a power cut.
     pub(crate) fn add_tool_server(&self, adding: &AddingToolServer<'_>) -> Result<ToolServer, StoreError> {
-        let AddingToolServer { id, name, url, auth, secret } = *adding;
+        let AddingToolServer { id, name, url, auth, secret, project } = *adding;
         let auth = serde_json::to_string(auth)?;
         self.lasting(|tx| {
+            let kind = if project.is_some() { ONLY } else { EVERY };
             tx.execute(
-                "INSERT INTO tool_servers (id, name, url, auth, secret_file) VALUES (?, ?, ?, ?, ?)",
-                params![id.as_str(), name.as_str(), url.as_str(), auth, secret.map(LoginFile::as_str)],
+                "INSERT INTO tool_servers (id, name, url, auth, secret_file, projects) VALUES (?, ?, ?, ?, ?, ?)",
+                params![id.as_str(), name.as_str(), url.as_str(), auth, secret.map(LoginFile::as_str), kind],
             )?;
+            if let Some(project) = project {
+                let insert = "INSERT INTO project_tool_servers (repo_id, server_id) VALUES (?, ?)";
+                tx.execute(insert, [project.as_str(), id.as_str()])?;
+            }
             Ok(row_of(tx, id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?.0)
         })
     }
