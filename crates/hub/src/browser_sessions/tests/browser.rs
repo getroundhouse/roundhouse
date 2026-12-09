@@ -48,12 +48,15 @@ async fn a_workspace_has_one_session_with_a_tab_for_each_chat_and_another_worksp
     assert!(!dir.path().join("browser/profile").exists());
 }
 
-/// Each opens a tab, since neither finds one, and the second to open one closes the tab it opened.
+/// Each opens a tab, since neither finds one, and the second to open one closes the tab it opened. Another chat opens
+/// the workspace's session first. A call that waited for the session to open could find the other call's tab there
+/// already, and open none.
 #[tokio::test]
 async fn two_first_calls_of_a_chat_at_once_leave_it_one_tab() {
     let dir = tempfile::tempdir().unwrap();
     let record = with_a_stand_in(dir.path());
     let sessions = turned_on(dir.path());
+    chat_tab(&sessions, "w", "b").await;
 
     let (first, second) = tokio::join!(chat_tab(&sessions, "w", "a"), chat_tab(&sessions, "w", "a"));
     sessions.stop().await;
