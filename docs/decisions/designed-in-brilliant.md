@@ -1,6 +1,6 @@
 # The product is designed in Brilliant before it's built
 
-**Status:** Decided. Not built.
+**Status:** Replaced by [designed-on-boards.md](designed-on-boards.md).
 **First recorded:** 2026-11-25, in #2725.
 
 How the product looks and what a person does with it are designed in Brilliant, a design tool agents and the owner both work in, and settled there before code. Its files are text, in `design/`, branched and merged with the code. Code is built from what's ready, in the gallery and then in the app, as `docs/standards/design.md` says.

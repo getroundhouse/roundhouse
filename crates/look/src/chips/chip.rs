@@ -17,7 +17,7 @@ use crate::typography::Typeset as _;
 
 /// A chip's gap and padding, set for chips rather than taken from the spaces: more than the smallest space, which
 /// crowded its mark and its name, and less than the next.
-pub(crate) const INSIDE: Pixels = px(6.0);
+const INSIDE: Pixels = px(6.0);
 
 /// For a file or a folder, `names` is its path, of which it shows the last part.
 pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> Chip {

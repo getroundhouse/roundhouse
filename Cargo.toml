@@ -52,7 +52,6 @@ members = [
     "crates/hint-words",
     "crates/libvpx-build",
     "tools/policy",
-    "tools/design",
     "tools/guide",
     "tools/kit-sync",
     "tools/update-steps",
@@ -116,7 +115,6 @@ default-members = [
     "crates/hint-words",
     "crates/libvpx-build",
     "tools/policy",
-    "tools/design",
     "tools/guide",
     "tools/kit-sync",
     "tools/update-steps",
@@ -199,7 +197,6 @@ video = { path = "crates/video" }
 libvpx-build = { path = "crates/libvpx-build" }
 desktop = { path = "apps/desktop" }
 mobile-ios = { path = "apps/mobile-ios" }
-design = { path = "tools/design" }
 board = { path = "tools/board" }
 board-files = { path = "tools/board-files" }
 kit-sync = { path = "tools/kit-sync" }

@@ -19,7 +19,7 @@ Every client is designed on purpose for the device it's on, rather than another 
 - **Screens are never shared.** Each client lays out its own screens, for what it's used for there.
 - **A layout is designed for a width, not a device.** A compact one serves a phone and a foldable that's closed, a regular one a tablet and a foldable that's open, and a wide one the desktop's sidebar, chat and changes. Each is designed on purpose for that room, and a client lays itself out again as its width changes. *Not built:* the regular layout, so the iOS app lays out a phone's at every width, an iPad's too. *Unconfirmed.*
 - **A change of width shows the same things open, scrolled where they were,** such as when a foldable opens: the same workspace, chat and panel, in the new layout, with nothing opened again. *Unconfirmed.*
-- **Each client's screens are in the gallery at each width it lays out, and with each input it takes,** and the tables here and in `components.md` give a value for each reach. *Not built:* the foundations, and the components every client shares, are drawn only at a desk's sizes, with a pointer.
+- **Each client's screens are in the gallery at each width it lays out, and with each input it takes,** and the tables here and in `components.md` give a value for each reach. Each foundation's values are drawn on its board, in `design/boards/foundations`, at a desk's sizes and at a handheld's. *Not built:* the components every client shares are drawn only at a desk's sizes, with a pointer.
 
 What a client is, at any moment, is three traits rather than one kind of device, since one device can be several shapes. A foldable is a phone and nearly a tablet in one session, a tablet can have a trackpad attached, and a desktop window can be made narrow. Each decides one thing, and each value comes in with the first client that uses it. *Unconfirmed.*
 
@@ -120,10 +120,6 @@ Each colour means one thing.
 | `code_tag` | `#808080` | A markup doctype |
 | `code_preprocessor` | `#9b9b9b` | A preprocessor's line, such as `#include` |
 
-**Every colour by its name, as the app draws it.**
-
-![Every colour by its name](screens/colours.png)
-
 **Every strength, by its name.** Each is a step in `look::Strength`, from the faintest: how much of a role shows where it's drawn over another. Every wash, edge and faded word takes one of these seven, as the owner decided, so the next one drawn is a choice among them rather than a new number, and the design has the same seven.
 
 | Name | Strength | For |
@@ -135,10 +131,6 @@ Each colour means one thing.
 | `Strong` | 30% | What's selected in text, the edge of what's washed, such as a label's or a pull request's button's, the words that changed in a diff's line, a boxed field's fill, a split diff's side with no line, the tab's line under the pointer, and the stripes over what only one image covers |
 | `XStrong` | 55% | A strong edge, such as a comment's in the diff, a composer's that's planning or a change's in an image's comparison, the match being shown, and counts as they were last read |
 | `XXStrong` | 75% | What's faded but still read, such as a sidebar's heading, a call's command, a changed line's number in a call, and dictation's line |
-
-**Every strength, as the app draws it,** over the pane, in `text`, `brand`, `needs_you`, `stopped` and `added`.
-
-![Every strength](screens/strengths.png)
 
 A colour faded for something other than a strength keeps its own opacity. Those are the mark's, the app icon's and plan mode's texture's own drawing, the shadow's layers and Windows' caption buttons. A terminal's faint text is one too, at half its colour, as terminals draw it. So does a part faded whole, such as a prompt waiting in the queue.
 
@@ -181,20 +173,12 @@ Six strengths have names, since several places draw with them. What's selected i
 | Heading 6 | 12.13px | 14.73px | 13/15 |
 | Inline code | 12.25px | 14.88px | 0.875 |
 
-**Every kind of text, as the app sets it.**
-
-![Every kind of text](screens/type.png)
-
 **How far apart code's lines are, by where it's read.** Each is a kind in `look::CodeLines`.
 
 | Name | Height | On a handheld | For |
 |---|---|---|---|
 | `File` | 20px | 22px | Read line by line, often beside their numbers: a file, a diff, and a call's numbered lines |
 | `Chat` | 17px | 19px | Glanced at among the chat's prose: a code block in a reply, and what a call was given and put out, however long it is |
-
-**Every spacing of code's lines, as the same code.**
-
-![The same code at each spacing](screens/code-lines.png)
 
 ## Space and shape
 
@@ -213,10 +197,6 @@ Six strengths have names, since several places draw with them. What's selected i
 | `XLarge` | 24px | Around what's in Agents' panel, and around a picture in the file viewer or an image's comparison; under a setting; between the two sides in the bar under an image's comparison's; and the least room between the two ends of a line laid out to its ends, such as a setting's name and its switch |
 | `XXLarge` | 32px | At the sides of a Settings page, and between its lists, such as Agents' |
 
-**Every step of space, as the app leaves it.**
-
-![Every step of space](screens/spaces.png)
-
 ### Corners
 
 - **Corners are 6px on controls, and 10px on cards and the composer.**
@@ -231,10 +211,6 @@ Six strengths have names, since several places draw with them. What's selected i
 | `InlineControl` | 4px | A control about as tall as a line of text, such as Settings' key or a question's checkbox |
 | `Glyph` | 2px | What's drawn a few pixels across, or as a fine line around something, such as the square in Stop, the image diff's swatch, or its outline around what changed between two images |
 
-**Every corner, as the app rounds it.**
-
-![Every corner](screens/corners.png)
-
 ### Controls
 
 - **Every control has a size for where it sits,** whether it's a button or a field. That way the controls in the same kind of place are the same size, wherever it is, and a field is as tall as the buttons beside it. Each leaves a little room at its ends, around what it says. That room is a step of space, so it's the same at both reaches, as the owner decided. A small one is set in a line of text or a row one line tall, a regular one is a bar's or a card's own control, set apart from its text, and a large one is on its own. `look::ControlSize` holds the sizes, and `components.md` says how each control takes them.
@@ -246,10 +222,6 @@ Six strengths have names, since several places draw with them. What's selected i
 | `Small` | 24px | 8px | Detail | 32px | Set in a line of text or a row one line tall: a row of a list, a tab, the heading over a list, a call's line in the chat, a line of a card's text, the composer's bar, the find bar, a banner and a fold, and the window's own buttons in its corner, beside the Mac's. A switch's segments are small, so the switch, with the room around them, is as tall as a regular button |
 | `Regular` | 28px | 12px | Body | 36px | A bar's own controls, along a pane's edge, such as a header's, a tab bar's, the pull request's bar's or Home's bar's, or a card's or a page's own action, set apart from its text, such as the update card's, a comment's on a diff, a setting's or a list's of accounts, and the button over the chat back to its end |
 | `Large` | 32px | 16px | Body | 44px | On its own: a dialog's buttons, a menu's rows, the one thing an empty pane says to do, and what answers a card in the chat, such as approving a plan or retrying a request |
-
-**Every size of a control, as the app draws it.**
-
-![Every size of a control](screens/controls.png)
 
 ### Bars and rows
 
@@ -272,10 +244,6 @@ Six strengths have names, since several places draw with them. What's selected i
 | `Regular` | 36px | 44px | Most lists, such as the places to go in a sidebar: the sidebar's own places, its projects and their workspaces, and Settings' pages |
 | `Large` | 44px | 56px | A row of a table: Home's workspaces, and the accounts in Settings' Agents and Git, which have a line between each and the next, and on a handheld, an action sheet's choices and the new workspace's repositories |
 
-**Every size of a bar and of a row, as the app draws them.**
-
-![Every size of a bar and of a row](screens/heights.png)
-
 ### Icons
 
 - **Every icon has a size for where it's drawn,** so the icons in the same kind of place are the same size, wherever it is. One set among text, as one of its words, is as big as the text at the app's own scale, as the owner decided. It's small, a detail's size, among a detail's or code's text, and regular, body text's size, among body text. One that stands for what a row, a tab, a bar, a card or a call's line is, at its start, is large. It's as big as a mark beside text, since that's the place a workspace or a chat has its mark. So a file tab's icon is as big as a chat tab's mark, and a call's icon as big as the working line's mark. A button's icon is sized by the button, as its table in `components.md` says. One inside a control about as tall as a line of text, such as the check in a checkbox, is small, so it has room inside it. Each is in pixels, so an icon stays as it is whatever size text is set at. `look::IconSize` holds the sizes. What's drawn rather than an icon, such as the mark in the sidebar or a cache's mark, keeps its own size. A mark beside text and a task's ring are as big as a large icon at each reach, as the owner decided. So on a handheld too, a call's icon and the working line's mark take one place, and the words after them line up. *Not built:* the kit's own parts size their icons themselves, but for a menu's, which `components.md` sizes.
@@ -287,10 +255,6 @@ Six strengths have names, since several places draw with them. What's selected i
 | `Small` | 12px | 15px | Among a detail's or code's text: a rule's across the chat, such as a compaction's, and the compaction's in the outline; the speaker that says how a reply was heard, on its turn's line; the build line's answer; a changed file's state at its row's end, and a folder's chevron, in Changes; the check in a checkbox; and the `+` that adds a comment to a diff's line, on a button as tall as the line; and a small chip's mark, beside its detail's text. Beside a small button's words |
 | `Regular` | 14px | 17px | Among body text: a warning before the body text it warns of, such as an account's standing; the microphone at the start of a prompt said out loud; a project's chevron after its name; the arrow before an answer to a question, and the check on an option chosen; a file sent with a prompt waiting in the queue; a draft's pencil at a workspace's row's end; the glass in a search field; the arrow after a pull request's number; and the update card's details. Beside a regular button's words, and alone on a small or regular button, as a square, such as Send, a tab's close or closed chats |
 | `Large` | 16px | 22px | Standing for what a row, a tab, a bar, a card or a call's line is, at its start: a file's or a folder's, in All files or Changes; a place's or a project's in the sidebar; a page's in Settings; an account's; a file tab's, and a subagent's, on its tab and its bar; a terminal's, on its tab; a file's card, sent with a prompt; a failed request's; and a call's kind, or the chevron that takes its place, and the robot of a subagent at work. Beside a large button's words, and alone on a large button, and on a menu's row, whether it's the row's icon or its check |
-
-**Every size of an icon, as the app draws it.**
-
-![Every size of an icon](screens/icons.png)
 
 ## Motion
 
@@ -319,10 +283,6 @@ Six strengths have names, since several places draw with them. What's selected i
 | `FADE` | 200ms | What comes and goes in place, such as the button back down to a chat's end and the archive button at a workspace's row's end |
 | `DIALOG_OPENS` | 200ms | A dialog arriving, with the dim behind it |
 | `SCROLL` | 300ms | A scroll that passes rows on its way, such as a chat sent back down to its end |
-
-**Every motion, as a bar a pixel long for each millisecond it takes.**
-
-![Every motion](screens/motions.png)
 
 ## Layout
 

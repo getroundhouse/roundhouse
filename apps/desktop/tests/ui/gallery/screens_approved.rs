@@ -10,12 +10,11 @@ use update_screens::UPDATE_SCREENS;
 use super::screens::SCREENS;
 use super::{
     approval_chats, background_chats, banner_kinds, bar_kinds, baselines, button_states, cache_screens, call_screens,
-    capture, cards, code_lines, colours, compaction_chats, component_screens, context_screens, controls,
-    conversation_chats, corners, dialog_widths, dictation_screens, diff_screens, elsewhere_strip, empty_kinds,
-    failure_chats, failures_in_a_row, field_states, heights, home_screens, icon_sizes, key_kinds, kinds_of_text, lines,
-    list_rows, mark_states, menu_rows, motions, own_turn_chats, proposal_chats, pull_requests, settings_screens,
-    sidebar_screens, small_things, spaces, steps, strengths, subagent_chats, switch_kinds, tab_widths,
-    terminal_screens, toggle_states, tool_screens, tooltips, turn_screens, update_screens, workspace_screens,
+    capture, cards, compaction_chats, component_screens, context_screens, conversation_chats, dialog_widths,
+    dictation_screens, diff_screens, elsewhere_strip, empty_kinds, failure_chats, failures_in_a_row, field_states,
+    home_screens, key_kinds, lines, list_rows, mark_states, menu_rows, own_turn_chats, proposal_chats, pull_requests,
+    settings_screens, sidebar_screens, small_things, steps, subagent_chats, switch_kinds, tab_widths, terminal_screens,
+    toggle_states, tool_screens, tooltips, turn_screens, update_screens, workspace_screens,
 };
 
 #[test]
@@ -46,28 +45,6 @@ fn every_state_of_the_mark_looks_as_approved() {
 
     let mut problems = DESKTOP.look_at(mark_states::NAME, &picture);
     problems.extend(DESKTOP.look_at(mark_states::AT_ONE_PIXEL, &at_one_pixel));
-    report(&problems);
-}
-
-#[test]
-fn every_colour_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
-
-    let (picture, places) = colours::draw(&text_system);
-
-    let mut problems = DESKTOP.look_at(colours::NAME, &picture);
-    problems.extend(places.look_at(colours::NAME));
-    report(&problems);
-}
-
-#[test]
-fn every_kind_of_text_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
-
-    let (picture, places) = kinds_of_text::draw(&text_system);
-
-    let mut problems = DESKTOP.look_at(kinds_of_text::NAME, &picture);
-    problems.extend(places.look_at(kinds_of_text::NAME));
     report(&problems);
 }
 
@@ -110,11 +87,7 @@ fn every_screen_looks_as_approved() {
             elsewhere_strip::NAME,
             mark_states::NAME,
             mark_states::AT_ONE_PIXEL,
-            colours::NAME,
-            kinds_of_text::NAME,
-            corners::NAME,
             button_states::NAME,
-            controls::NAME,
             key_kinds::NAME,
             toggle_states::NAME,
             tooltips::NAME,
@@ -133,12 +106,6 @@ fn every_screen_looks_as_approved() {
             empty_kinds::NAME,
             banner_kinds::NAME,
             field_states::NAME,
-            heights::NAME,
-            code_lines::NAME,
-            icon_sizes::NAME,
-            spaces::NAME,
-            strengths::NAME,
-            motions::NAME,
         ])
         .collect();
     problems.extend(DESKTOP.without_a_screen(&names).into_iter().map(|name| format!("{name}.png has no screen")));
@@ -207,92 +174,4 @@ pub(super) fn screens() -> impl Iterator<Item = &'static steps::Screen> {
         .chain(super::prompt_screens::SCREENS)
         .chain(super::steps_screens::SCREENS)
         .chain(super::tall_image::SCREENS)
-}
-
-#[test]
-fn every_corner_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
-
-    let (picture, places) = corners::draw(&text_system);
-
-    let mut problems = DESKTOP.look_at(corners::NAME, &picture);
-    problems.extend(places.look_at(corners::NAME));
-    report(&problems);
-}
-
-#[test]
-fn every_motion_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
-
-    let (picture, places) = motions::draw(&text_system);
-
-    let mut problems = DESKTOP.look_at(motions::NAME, &picture);
-    problems.extend(places.look_at(motions::NAME));
-    report(&problems);
-}
-
-#[test]
-fn every_control_size_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
-
-    let (picture, places) = controls::draw(&text_system);
-
-    let mut problems = DESKTOP.look_at(controls::NAME, &picture);
-    problems.extend(places.look_at(controls::NAME));
-    report(&problems);
-}
-
-#[test]
-fn every_bar_and_row_height_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
-
-    let (picture, places) = heights::draw(&text_system);
-
-    let mut problems = DESKTOP.look_at(heights::NAME, &picture);
-    problems.extend(places.look_at(heights::NAME));
-    report(&problems);
-}
-
-#[test]
-fn every_spacing_of_codes_lines_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
-
-    let (picture, places) = code_lines::draw(&text_system);
-
-    let mut problems = DESKTOP.look_at(code_lines::NAME, &picture);
-    problems.extend(places.look_at(code_lines::NAME));
-    report(&problems);
-}
-
-#[test]
-fn every_icon_size_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
-
-    let (picture, places) = icon_sizes::draw(&text_system);
-
-    let mut problems = DESKTOP.look_at(icon_sizes::NAME, &picture);
-    problems.extend(places.look_at(icon_sizes::NAME));
-    report(&problems);
-}
-
-#[test]
-fn every_step_of_space_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
-
-    let (picture, places) = spaces::draw(&text_system);
-
-    let mut problems = DESKTOP.look_at(spaces::NAME, &picture);
-    problems.extend(places.look_at(spaces::NAME));
-    report(&problems);
-}
-
-#[test]
-fn every_strength_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
-
-    let (picture, places) = strengths::draw(&text_system);
-
-    let mut problems = DESKTOP.look_at(strengths::NAME, &picture);
-    problems.extend(places.look_at(strengths::NAME));
-    report(&problems);
 }

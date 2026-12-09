@@ -34,6 +34,13 @@ pub enum RenderError {
     NotDrawn { commands: Vec<String> },
     #[error("couldn't read the screen's image {}: {why}", .file.display())]
     Unreadable { file: PathBuf, why: String },
+    #[error(
+        "{id} is drawn at a handheld's sizes, which takes another process, since a process draws at one reach. The \
+         `boards` program draws it"
+    )]
+    NoHandheld { id: Id },
+    #[error("couldn't draw {id} at a handheld's sizes: {why}")]
+    Handheld { id: Id, why: String },
     /// What's refused of the board only once its screens' images are read, such as a cut that runs past its screen.
     #[error("the board is refused")]
     Refused(Vec<Refusal>),

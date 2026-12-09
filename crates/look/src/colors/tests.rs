@@ -2,6 +2,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
 use super::contrast::Contrast;
+use super::made::Made;
 use super::oklab::Oklab;
 use super::palette::DARK;
 use super::ramp::{Lightness, Stop};
@@ -116,6 +117,40 @@ fn the_greys_are_evenly_spaced_in_lightness() {
         let made = Oklab::from(ramp.grey(Stop(stop))).l;
         assert!((made - planned).abs() < step / 5.0, "stop {stop}: {made} for {planned}");
     }
+}
+
+#[test]
+fn every_role_that_is_a_grey_is_under_its_stop_of_the_ramp_and_no_other() {
+    let colors = Colors::dark();
+
+    let greys = colors.greys();
+
+    assert_eq!(greys.len(), usize::from(DARK.greys.stops));
+    assert_eq!(greys[0].roles, ["pane"], "the pane is the darkest");
+    for grey in &greys {
+        for name in &grey.roles {
+            let role = colors.roles().into_iter().find(|role| role.name == *name).unwrap();
+            assert_eq!(role.color, grey.color, "{name}");
+        }
+    }
+    let under_a_stop = greys.iter().map(|grey| grey.roles.len()).sum::<usize>();
+    let made_grey = colors.roles().iter().filter(|role| matches!(role.made, Made::Grey(_))).count();
+    assert_eq!(under_a_stop, made_grey);
+}
+
+#[test]
+fn a_role_says_which_way_it_is_made() {
+    let roles = Colors::dark().roles();
+    let ways = |name: &str| {
+        let role = roles.iter().find(|role| role.name == name).unwrap();
+        [role.text_contrast().is_some(), role.tint_contrast().is_some(), role.wash().is_some()]
+    };
+
+    assert_eq!(ways("text_muted"), [true, false, false]);
+    assert_eq!(ways("link"), [false, true, false]);
+    assert_eq!(ways("prompt"), [false, false, true]);
+    assert_eq!(ways("pane"), [false, false, false], "a grey");
+    assert_eq!(ways("brand"), [false, false, false], "a fixed colour");
 }
 
 #[test]

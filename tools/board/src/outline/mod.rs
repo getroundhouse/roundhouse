@@ -7,6 +7,7 @@ mod assemble;
 mod checked;
 mod drafts;
 mod frame;
+mod handheld;
 mod methods;
 mod part;
 mod parts;
@@ -18,6 +19,7 @@ mod tests;
 pub use checked::Checked;
 pub use drafts::{PartSize, Shape, across, grid, icon, mark, panel, shape, stack, text, words};
 pub use frame::{frame, holder};
+pub use handheld::Handheld;
 pub use part::Part;
 pub use parts::{
     Board, board, cost, decided, note, option, part, question, rail, recommend, reuse, says, screen, section,

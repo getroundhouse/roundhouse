@@ -5,6 +5,7 @@ use gpui_kit::{Bounds, Context, ElementId, HeadlessAppContext, Pixels, Point, Si
 use image::{RgbaImage, imageops};
 
 use super::error::RenderError;
+use super::handheld::pictures;
 use super::icons::Icons;
 use super::laid::Laid;
 use super::placed::{Placed, placed};
@@ -171,12 +172,18 @@ pub(super) fn whole_pixels(points: f32) -> u32 {
 /// Lays the board out until its notes stay where they are, measuring every element.
 pub(super) fn lay_out(board: &Checked, only: Option<&Id>) -> Result<(HeadlessAppContext, Laid), RenderError> {
     let made = board.board();
-    only.map(|id| address(&made, id)).transpose()?;
+    let alone = only.map(|id| address(&made, id)).transpose()?;
     let mut cx = headless::app(&text_system()?, Icons);
-    let shown = images(&made, board.screens())?;
+    let shown = images(&made, board.screens(), alone.as_ref())?;
+    let at_a_handheld = pictures(&made, board.handheld())?;
     cx.update(|cx| {
         look::hold_still(0, cx);
+        // A handheld is touched, so what's drawn at its sizes is drawn as touch asks.
+        if look::Reach::now() == look::Reach::Handheld {
+            look::Input::Touch.choose(cx);
+        }
         cx.set_global(shown.clone());
+        cx.set_global(at_a_handheld);
     });
     let mut pins = Pins::of(&made);
     let mut passes = 0;

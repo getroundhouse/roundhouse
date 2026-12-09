@@ -18,8 +18,6 @@ mod control_sizes;
 mod controls;
 mod copy;
 mod counts;
-#[cfg(test)]
-mod design_tokens;
 mod dialogs;
 mod empty_states;
 mod fan;
@@ -79,9 +77,9 @@ pub use clock::{
     ago, changes_in_ms, date, date_and_time, day_ago, day_and_time, days_apart, hold_still, local_time, months_apart,
     next_day_at_ms, now_ms, time_of_day,
 };
-#[cfg(any(test, feature = "testing"))]
-pub use colors::NamedColor;
 pub use colors::{Color, Colors, Strength, colors};
+#[cfg(any(test, feature = "testing"))]
+pub use colors::{Grey, NamedColor};
 pub use control_sizes::ControlSize;
 pub use controls::{Button, ButtonKind, MenuButton, Side, Sizing, button, glyph_button, icon_button, stop_button};
 pub use copy::{copy_button, copy_button_shown_while_over, in_the_cutout};

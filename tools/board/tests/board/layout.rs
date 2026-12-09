@@ -36,6 +36,49 @@ fn a_board_laid_out_by_its_author_draws_with_nothing_to_warn_of() {
     assert!(rendered.image.width() > 2 * 560, "its two columns are side by side: {}", rendered.image.width());
 }
 
+const VALUES: [&str; 12] = [
+    "colours",
+    "greys",
+    "made-colours",
+    "strengths",
+    "spaces",
+    "corners",
+    "kinds-of-text",
+    "code-lines",
+    "controls",
+    "heights",
+    "icons",
+    "motions",
+];
+
+fn every_value() -> Board {
+    board("V").of([section("Values").of([
+        frame("colours", values::colours()),
+        frame("greys", values::greys()),
+        frame("made-colours", values::made_colours()),
+        frame("strengths", values::strengths()),
+        frame("spaces", values::spaces()),
+        frame("corners", values::corners()),
+        frame("kinds-of-text", values::kinds_of_text()),
+        frame("code-lines", values::code_lines()),
+        frame("controls", values::controls()),
+        frame("heights", values::heights()),
+        frame("icons", values::icons()),
+        frame("motions", values::motions()),
+    ])])
+}
+
+#[test]
+fn every_value_of_a_foundation_is_drawn_from_look_with_nothing_to_warn_of() {
+    let rendered = rendered(every_value, None).unwrap();
+
+    assert_eq!(rendered.warnings, []);
+    for id in VALUES {
+        let alone = drawn(every_value, Some(id));
+        assert!(alone.width() > 100 && alone.height() > 100, "{id}: {} by {}", alone.width(), alone.height());
+    }
+}
+
 fn four_options() -> Board {
     let choice = |id: &str, title: &str| {
         let costly = "A cost long enough to run past an option's least width if nothing wrapped it, twice over.";

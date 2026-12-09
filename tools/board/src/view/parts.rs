@@ -1,6 +1,5 @@
 //! The board's own parts, each laid out and drawn in `look`'s values.
 
-use design::Status;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, px};
@@ -9,7 +8,7 @@ use look::{Colors, Corner, Space, Type, Typeset as _};
 use super::measured::holding;
 use super::nodes::{SAYS_WIDTH, nodes, placed, said, sized, wrapped};
 use super::pins::Pins;
-use crate::model::{Address, Arrange, Board, Choice, Group, Note, Question, Rail, Said, Section, Sizing, Step};
+use crate::model::{Address, Arrange, Board, Choice, Group, Note, Question, Rail, Said, Section, Sizing, Status, Step};
 
 const STATUS_HEIGHT: f32 = 20.0;
 /// A note's widest, unless it's given a width.
