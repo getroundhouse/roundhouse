@@ -109,8 +109,8 @@ async fn a_download_a_page_starts_writes_no_file() {
         serve(vec![("page".to_string(), vec![Reply::page(page)]), ("download".to_string(), vec![Reply::file(body)])])
             .unwrap();
     let chrome = Chrome::start().await;
-    let refusing = chrome.tab_at(&format!("{}/page", site.base)).await;
-    let allowing = chrome.tab_at(&format!("{}/page", site.base)).await;
+    let refusing = chrome.tab_showing(&format!("{}/page", site.base)).await;
+    let allowing = chrome.tab_showing(&format!("{}/page", site.base)).await;
     let allowed = chrome.dir.path().join("allowed");
     let allow = json!({ "behavior": "allow", "downloadPath": allowed, "browserContextId": allowing.context() });
     chrome.browser.client().send_for_a_test("Browser.setDownloadBehavior", allow, None, LIMIT).await.unwrap();
