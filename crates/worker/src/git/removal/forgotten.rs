@@ -1,12 +1,14 @@
 //! `git worktree remove` forgets a worktree even when it couldn't delete all of its folder, as when a file in it is
 //! held open. Git can't say what's left in it, so it's deleted only when forced.
 
+use std::path::{Path, PathBuf};
+
+use process::Environment;
+use protocol::client::{ApiError, ErrorCode};
+
 use super::super::{git_ok, off_thread};
 use super::deleting::{Deleting, couldnt_lock};
 use crate::deleting::Deleter;
-use process::Environment;
-use protocol::client::{ApiError, ErrorCode};
-use std::path::{Path, PathBuf};
 
 pub(super) async fn forgotten(given: &Environment, repo: &Path, worktree: &Path) -> Result<bool, ApiError> {
     let common = git_ok(given, repo, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await?;

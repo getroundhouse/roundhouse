@@ -12,7 +12,7 @@ use super::super::{PaneEvent, WorkspacePane};
 use crate::asking::{self, Question};
 
 /// Wide enough that what's left of each account's week fits beside its name.
-const MENU_WIDTH: gpui_kit::Pixels = gpui_kit::px(240.);
+const MENU_WIDTH: gpui_kit::Pixels = gpui_kit::px(240.0);
 
 #[derive(Clone)]
 pub(in super::super) struct Moves {

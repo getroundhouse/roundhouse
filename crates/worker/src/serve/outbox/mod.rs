@@ -3,9 +3,10 @@
 //! for a hub that connects partway through.
 
 #[cfg(test)]
-use protocol::worker::WorkerFrame;
-#[cfg(test)]
 use std::sync::Arc;
+
+#[cfg(test)]
+use protocol::worker::WorkerFrame;
 #[cfg(test)]
 use tokio::sync::mpsc;
 

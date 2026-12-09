@@ -2,13 +2,14 @@
 
 use std::collections::BTreeMap;
 
+use dictation::Engine;
+use dictation::fake::FakeEngine;
+
 use crate::clip::{Clip, Condition, Set, Source};
 use crate::compare::compare;
 use crate::hear_all::hear_all;
 use crate::hearing::Hearer;
 use crate::results::{Baseline, Run, Stamp};
-use dictation::Engine;
-use dictation::fake::FakeEngine;
 
 const SCRIPT: &[&str] = &["fix", "the", "test", "run", "it"];
 

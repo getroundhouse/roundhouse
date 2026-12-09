@@ -1,11 +1,12 @@
 //! Each frame is turned into BGRA on the player's thread, so whatever shows it only draws. That keeps the time, takes
 //! each frame when it's due, and says where to go.
 
-use crate::bgra::Rows;
-use crate::webm::{OpenError, WebmVideo};
 use std::io::{self, Read, Seek};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::time::Duration;
+
+use crate::bgra::Rows;
+use crate::webm::{OpenError, WebmVideo};
 
 #[derive(Debug)]
 pub enum Decoded {

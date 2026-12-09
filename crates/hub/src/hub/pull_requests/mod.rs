@@ -2,13 +2,15 @@
 //! changes on GitHub while nobody's looking, so the hub reads it again when asked, as a turn ends, and on its own.
 
 #[cfg(test)]
-use crate::worker_link::WorkerLink;
+use std::time::Duration;
+
 #[cfg(test)]
 use protocol::client::ErrorCode;
 #[cfg(test)]
 use protocol::model::{BranchName, WorkspaceId};
+
 #[cfg(test)]
-use std::time::Duration;
+use crate::worker_link::WorkerLink;
 
 mod schedule;
 #[cfg(test)]
@@ -25,7 +27,8 @@ pub(super) use reading::{Reading, When};
 mod own;
 mod polling;
 mod remote;
-use super::Hub;
 use reading::ReadsHeld;
 pub(super) use remote::ReadsAs;
 pub(super) use schedule::read_in_turn;
+
+use super::Hub;

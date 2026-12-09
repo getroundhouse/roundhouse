@@ -1,10 +1,12 @@
+use std::time::Duration;
+
+use protocol::client::{ApiError, HubNotice};
+use protocol::model::{NewWorkspaceDraft, NewWorkspaceDraftToKeep};
+use tracing::warn;
+
 use super::super::Hub;
 use crate::attachment_files::FileFor;
 use crate::store::{Store, now_ms};
-use protocol::client::{ApiError, HubNotice};
-use protocol::model::{NewWorkspaceDraft, NewWorkspaceDraftToKeep};
-use std::time::Duration;
-use tracing::warn;
 
 /// A client adds a file just before keeping the draft that names it, so one nothing names after this never will be.
 const UNNAMED_FOR: Duration = Duration::from_hours(24);

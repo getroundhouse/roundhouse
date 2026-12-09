@@ -1,10 +1,10 @@
-use protocol::paths::Paths;
 use std::io;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
 use client_core::Result;
+use protocol::paths::Paths;
 
 use super::{Manager, launchd};
 use crate::connecting::once_listening;

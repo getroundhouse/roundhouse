@@ -1,7 +1,6 @@
 use protocol::capability::Control;
 use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::settings::Effort;
-use protocol::capability::settings::{Effort as Level, Settings};
+use protocol::capability::settings::{Effort, Effort as Level, Settings};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::{EventBody, ExitReason};
 use protocol::model::{AgentKind, ModelName, Seq, Session, SessionId, SetupStatus};

@@ -1,7 +1,6 @@
-use protocol::model::ProposalId;
 use protocol::model::{
-    MAX_HEADER_CHARS, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS, OptionLetter, ProposalOption, ProposalQuestion,
-    Proposed, Recommendation,
+    MAX_HEADER_CHARS, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS, OptionLetter, ProposalId, ProposalOption,
+    ProposalQuestion, Proposed, Recommendation,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};

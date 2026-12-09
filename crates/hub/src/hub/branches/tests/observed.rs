@@ -8,11 +8,10 @@ use rusqlite::Connection;
 use crate::hub::Hub;
 use crate::hub::observations::{ChildWorktreeBranches, ChildWorktreeKey, WorkspaceBranches};
 use crate::hub::tests::{hub_in_again, hub_with_worktree, taking_worker};
-use crate::store::BEFORE_BRANCHES_OBSERVED;
 use crate::store::columns::OneValue;
-use crate::store::now_ms;
 use crate::store::older::store_from_before;
 use crate::store::tests::another_workspace;
+use crate::store::{BEFORE_BRANCHES_OBSERVED, now_ms};
 use crate::worker_link::WorkerLink;
 
 fn on(name: &str) -> Branches {

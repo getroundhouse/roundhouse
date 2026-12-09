@@ -52,8 +52,8 @@ pub fn plan_texture(cx: &App, corner: Corner) -> impl IntoElement + use<> {
 /// Most of each big row is outside, so only the dots of a row that can be inside are worked out.
 fn dots(bounds: Bounds<Pixels>, corner: Pixels) -> Vec<(Point<Pixels>, f32)> {
     let center = point(bounds.origin.x + bounds.size.width * 0.5, bounds.bottom() + px(BELOW));
-    let half_width = bounds.size.width * 0.5 / px(1.);
-    let to_top = bounds.size.height / px(1.) + BELOW;
+    let half_width = bounds.size.width * 0.5 / px(1.0);
+    let to_top = bounds.size.height / px(1.0) + BELOW;
     let mut placed = Vec::new();
     let mut radius = INNER;
     while radius < half_width.hypot(to_top) {
@@ -108,7 +108,7 @@ fn inside(bounds: Bounds<Pixels>, corner: Pixels, at: Point<Pixels>) -> bool {
     }
     let nearest_x = at.x.clamp(bounds.origin.x + corner, bounds.right() - corner);
     let nearest_y = at.y.clamp(bounds.origin.y + corner, bounds.bottom() - corner);
-    ((at.x - nearest_x) / px(1.)).hypot((at.y - nearest_y) / px(1.)) <= (corner - margin) / px(1.)
+    ((at.x - nearest_x) / px(1.0)).hypot((at.y - nearest_y) / px(1.0)) <= (corner - margin) / px(1.0)
 }
 
 #[cfg(test)]
@@ -123,11 +123,11 @@ mod tests {
     const CORNER: f32 = 7.0;
 
     fn composer() -> Bounds<Pixels> {
-        Bounds::new(point(px(16.), px(600.)), size(px(748.), px(112.)))
+        Bounds::new(point(px(16.0), px(600.0)), size(px(748.0), px(112.0)))
     }
 
     fn wide() -> Bounds<Pixels> {
-        Bounds::new(point(px(0.), px(0.)), size(px(1540.), px(220.)))
+        Bounds::new(point(px(0.0), px(0.0)), size(px(1540.0), px(220.0)))
     }
 
     fn placed(bounds: Bounds<Pixels>) -> Vec<(Point<Pixels>, f32)> {
@@ -141,24 +141,24 @@ mod tests {
         let mean_between = |from: f32, to: f32| {
             let band: Vec<f32> = placed
                 .iter()
-                .filter(|(at, _)| (from..to).contains(&((at.y - bounds.origin.y) / px(1.))))
+                .filter(|(at, _)| (from..to).contains(&((at.y - bounds.origin.y) / px(1.0))))
                 .map(|(_, strength)| *strength)
                 .collect();
             band.iter().sum::<f32>() / f32::from(u16::try_from(band.len()).unwrap())
         };
 
         // Without the fade they'd be the same.
-        let (top, bottom) = (mean_between(0., 20.), mean_between(92., 112.));
+        let (top, bottom) = (mean_between(0.0, 20.0), mean_between(92.0, 112.0));
         assert!(top > bottom * 1.5, "{top} at the top against {bottom} at the bottom");
     }
 
     #[test]
     fn its_dots_lie_on_rows_around_a_point_under_the_composer() {
         let bounds = composer();
-        let center = (bounds.center().x / px(1.), bounds.bottom() / px(1.) + BELOW);
+        let center = (bounds.center().x / px(1.0), bounds.bottom() / px(1.0) + BELOW);
 
         for (at, _) in placed(bounds) {
-            let (x, y) = (at.x / px(1.), at.y / px(1.));
+            let (x, y) = (at.x / px(1.0), at.y / px(1.0));
             let radius = (x - center.0).hypot(y - center.1);
             let rows_out = (radius - INNER) / ROW_GAP;
             assert!((rows_out - rows_out.round()).abs() < 1e-3, "{at:?} is off its row");
@@ -216,7 +216,7 @@ mod tests {
         let bounds = composer();
         let (left, top, right, bottom) = (bounds.origin.x, bounds.origin.y, bounds.right(), bounds.bottom());
         for (x, y, across, down) in
-            [(left, top, 1., 1.), (right, top, -1., 1.), (left, bottom, 1., -1.), (right, bottom, -1., -1.)]
+            [(left, top, 1.0, 1.0), (right, top, -1.0, 1.0), (left, bottom, 1.0, -1.0), (right, bottom, -1.0, -1.0)]
         {
             let inset = |by: f32| point(x + px(across * by), y + px(down * by));
             assert!(!super::inside(bounds, px(CORNER), inset(2.0)), "{:?} is beyond the curve", inset(2.0));
@@ -239,7 +239,7 @@ mod tests {
             for (at, _) in placed {
                 assert!(bounds.contains(&at), "{at:?}");
                 for (x, y) in corners {
-                    let (dx, dy) = ((at.x - x).abs() / px(1.), (at.y - y).abs() / px(1.));
+                    let (dx, dy) = ((at.x - x).abs() / px(1.0), (at.y - y).abs() / px(1.0));
                     if dx < CORNER && dy < CORNER {
                         assert!((CORNER - dx).hypot(CORNER - dy) < CORNER, "{at:?} is outside the corner");
                     }

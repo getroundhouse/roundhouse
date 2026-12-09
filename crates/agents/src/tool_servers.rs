@@ -1,7 +1,8 @@
+use std::path::PathBuf;
+
 use protocol::capability::setup::{ServerName, ServerState, ToolServerState};
 use protocol::model::ToolServerId;
 use protocol::worker::{BROWSER_SERVER, TOOLS_SERVER, ToolsToken};
-use std::path::PathBuf;
 
 #[derive(Clone, Debug)]
 pub struct ToolServers {

@@ -1,6 +1,7 @@
-use crate::transcript::Model;
 use client_core::calls::{Recorded, ToolCall};
 use protocol::model::SubagentId;
+
+use crate::transcript::Model;
 
 pub(in crate::rows) struct Names {
     pub(in crate::rows) subagents: Vec<Named>,
@@ -10,8 +11,8 @@ pub(in crate::rows) struct Names {
 
 pub(in crate::rows) struct Named {
     pub(in crate::rows) id: SubagentId,
-    /// What it's called, or else its kind, once the hub has sent its record. An agent that doesn't record its subagents
-    /// has none.
+    /// What it's called, or else its kind, once the hub has sent its record. An agent that doesn't record its
+    /// subagents has none.
     pub(in crate::rows) called: Option<String>,
 }
 

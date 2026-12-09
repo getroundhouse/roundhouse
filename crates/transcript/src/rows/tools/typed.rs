@@ -1,14 +1,15 @@
+use client_core::calls::{Recorded, typed};
+use gpui_kit::assets::IconName;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement};
+use protocol::capability::calls::Call;
+
 use super::line::{Line, Part};
 use super::{Answer, Toggle, block, line};
 use crate::find::Part as Text;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
-use client_core::calls::{Recorded, typed};
-use gpui_kit::assets::IconName;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement};
-use protocol::capability::calls::Call;
 
 pub(in crate::rows) const ICON: IconName = IconName::Wrench;
 

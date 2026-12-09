@@ -6,14 +6,14 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, WindowControlArea, deferred, div, font,
     px,
 };
+use look::IconSizing as _;
 
 use super::TOP_STRIP;
 use crate::sides::{self, WindowButtons};
-use look::IconSizing as _;
 
 /// Segoe MDL2 Assets has the same glyphs at the same code points, on Windows 10.
 const ICON_FONTS: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
-const GLYPH_SIZE: Pixels = px(10.);
+const GLYPH_SIZE: Pixels = px(10.0);
 /// The buttons' drawing priority: over a dialog, which the kit draws from 10 up over a backdrop that's a title bar to
 /// Windows, so the buttons still work while one is open, and under the menus and tooltips it draws at 100 and 200.
 const PRIORITY: usize = 50;

@@ -2,11 +2,13 @@
 //! the same on both.
 
 #[cfg(test)]
-use crate::patch::FilePatch;
+use std::ops::Range;
+
 #[cfg(test)]
 use protocol::model::PageLine;
+
 #[cfg(test)]
-use std::ops::Range;
+use crate::patch::FilePatch;
 
 #[cfg(test)]
 mod tests;
@@ -14,5 +16,4 @@ mod tests;
 mod coloured;
 mod lines;
 pub(super) use coloured::Line;
-pub(super) use lines::Side;
-pub(super) use lines::{Extent, Run, Sides, Versions};
+pub(super) use lines::{Extent, Run, Side, Sides, Versions};

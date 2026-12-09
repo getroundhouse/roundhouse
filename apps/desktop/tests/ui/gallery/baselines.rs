@@ -15,10 +15,10 @@ use look::LineText;
 use super::headless;
 
 /// Displays' usual scales, fractional ones included. None is above the app's, so all of it fits in the picture.
-pub(crate) const SCALES: [f32; 5] = [1., 1.25, 1.5, 1.75, 2.];
+pub(crate) const SCALES: [f32; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
 /// Row heights whose middles fall on a whole device pixel at some scales and between two at others.
-const ROWS: [f32; 4] = [28., 35., 36., 41.];
-const CELL: f32 = 40.;
+const ROWS: [f32; 4] = [28.0, 35.0, 36.0, 41.0];
+const CELL: f32 = 40.0;
 const KINDS: usize = 3;
 
 struct Sheet;
@@ -38,9 +38,9 @@ impl Render for Sheet {
 /// The lowest row of device pixels each kind's "H" is drawn in, since an "H" stands flat on the baseline.
 pub(crate) fn bottoms(text_system: &Arc<dyn PlatformTextSystem>, scale: f32) -> Vec<[u32; KINDS]> {
     let mut cx = headless::app(text_system);
-    let (width, height) = (CELL * 3., ROWS.iter().sum::<f32>() * 2.);
+    let (width, height) = (CELL * 3.0, ROWS.iter().sum::<f32>() * 2.0);
     let image = headless::draw_at(&mut cx, size(px(width), px(height)), Some(scale), |_| Sheet).image;
-    let mut top = 0.;
+    let mut top = 0.0;
     ROWS.iter()
         .chain(&ROWS)
         .map(|row| {

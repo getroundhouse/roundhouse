@@ -1,14 +1,14 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use client_core::fake_hub::World;
 use gpui_kit::PlatformTextSystem;
 use protocol::event::{EventBody, ExitReason, FailureKind, NoticeLevel, RequestFailure, TurnOutcome};
 use protocol::model::SessionStatus;
+use spec_screens::subagent_chats;
 
 use super::worlds::{codex_images, sidebar};
 use super::{capture, file_chats, tool_chats, typed_chats};
-use client_core::fake_hub::World;
-use spec_screens::subagent_chats;
 
 #[test]
 fn what_each_kind_of_call_draws_is_what_finding_counts() {

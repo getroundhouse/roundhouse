@@ -1,5 +1,3 @@
-use super::super::Approval;
-use crate::calls::{EditFile, Recorded, ToolCall, WriteFile, typed};
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::call::Patch;
@@ -7,6 +5,9 @@ use protocol::capability::setup::ServerName;
 use protocol::event::EventBody;
 use protocol::model::{SubagentId, UseChoice};
 use serde_json::{Map, Value};
+
+use super::super::Approval;
+use crate::calls::{EditFile, Recorded, ToolCall, WriteFile, typed};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolUseAsked<'a> {

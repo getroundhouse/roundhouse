@@ -1,11 +1,13 @@
-use crate::login_files::{LoginFiles, LoginSecret, Stored};
-use crate::pasted_token::pasted_token;
-use crate::store::{Connected, Connecting, IdFrom, Placed, Store, StoreError};
+use std::path::Path;
+use std::sync::Arc;
+
 use protocol::client::accounts::AccountConnect;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Account, AccountId, AgentKind, AgentLogin, HubSettings, LoginDescription, LoginToken};
-use std::path::Path;
-use std::sync::Arc;
+
+use crate::login_files::{LoginFiles, LoginSecret, Stored};
+use crate::pasted_token::pasted_token;
+use crate::store::{Connected, Connecting, IdFrom, Placed, Store, StoreError};
 
 /// Longer than any name a person gives an account, which every client is sent on its record.
 const MAX_NAME_BYTES: usize = 200;

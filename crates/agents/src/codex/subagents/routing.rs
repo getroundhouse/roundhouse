@@ -1,7 +1,8 @@
 use protocol::model::SubagentId;
 use serde_json::Value;
 
-use crate::codex::{running::Shared, state::ThreadId};
+use crate::codex::running::Shared;
+use crate::codex::state::ThreadId;
 
 #[derive(Default)]
 pub(in crate::codex) struct Scope {

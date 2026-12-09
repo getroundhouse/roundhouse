@@ -1,7 +1,5 @@
-use super::super::WorkspacePane;
-use super::super::composer::{Hub, Slot, middle};
-use super::moving::Moves;
-use super::{card, words};
+use std::f32::consts::TAU;
+
 use client_core::records::Snapshot;
 use gpui_kit::base::plot::shape::{Arc, ArcData};
 use gpui_kit::{
@@ -10,14 +8,18 @@ use gpui_kit::{
 };
 use look::HoverCard;
 use protocol::model::{Account, UsageLimit};
-use std::f32::consts::TAU;
+
+use super::super::WorkspacePane;
+use super::super::composer::{Hub, Slot, middle};
+use super::moving::Moves;
+use super::{card, words};
 
 /// As wide as a mark beside text.
-const RING: Pixels = px(16.);
-const LINE: f32 = 2.;
+const RING: Pixels = px(16.0);
+const LINE: f32 = 2.0;
 /// How tall a limit's bar is, on the grid, so the bars come to a whole number of pixels either side of the slot's
 /// middle.
-const LIMIT: Pixels = px(4.);
+const LIMIT: Pixels = px(4.0);
 
 /// Worked out once each time the pane is drawn, so the bars, their card and the ring's card agree on whether there are
 /// any.
@@ -84,7 +86,7 @@ impl WorkspacePane {
             .limits
             .iter()
             .map(|(_, limit)| Bar {
-                left: f32::from(limit.left_percent()) / 100.,
+                left: f32::from(limit.left_percent()) / 100.0,
                 in_reserve: crate::limits::in_reserve(&usage.account, limit),
             })
             .collect();
@@ -119,11 +121,11 @@ fn ring(used: f32, cx: &App) -> impl IntoElement {
     canvas(
         |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| bounds,
         move |_, bounds, window, _| {
-            let outer = bounds.size.width.min(bounds.size.height).as_f32() / 2.;
+            let outer = bounds.size.width.min(bounds.size.height).as_f32() / 2.0;
             let arc = Arc::new().inner_radius(outer - LINE).outer_radius(outer);
-            arc.paint(&ArcData::new(&(), 0, 1., 0., TAU), look::Strength::Medium.of(color), &bounds, window);
-            if used > 0. {
-                arc.paint(&ArcData::new(&(), 1, used, 0., used * TAU), color, &bounds, window);
+            arc.paint(&ArcData::new(&(), 0, 1.0, 0.0, TAU), look::Strength::Medium.of(color), &bounds, window);
+            if used > 0.0 {
+                arc.paint(&ArcData::new(&(), 1, used, 0.0, used * TAU), color, &bounds, window);
             }
         },
     )
@@ -136,7 +138,7 @@ fn bars(each: &[Bar], cx: &App) -> impl IntoElement {
     let (color, warning) = (colors.text_muted, colors.warning);
     let bar = move |bar: &Bar| {
         let fill = if bar.in_reserve { warning } else { color };
-        let filled = div().h_full().w(relative(bar.left.clamp(0., 1.))).rounded_full().bg(fill);
+        let filled = div().h_full().w(relative(bar.left.clamp(0.0, 1.0))).rounded_full().bg(fill);
         div().w(RING).h(LIMIT).rounded_full().bg(look::Strength::Medium.of(color)).child(filled)
     };
     div().flex().flex_col().gap(between_limits(each.len())).children(each.iter().map(bar))
@@ -165,8 +167,8 @@ fn drawn(each: &[Bar]) -> Vec<Bar> {
 fn between_limits(bars: usize) -> Pixels {
     match bars {
         0..=3 => LIMIT,
-        4 => px(2.),
-        _ => px(1.),
+        4 => px(2.0),
+        _ => px(1.0),
     }
 }
 
@@ -179,8 +181,8 @@ mod tests {
         for bars in 1..=u8::try_from(MOST_BARS).unwrap() {
             let between = between_limits(usize::from(bars)).as_f32();
             let tall = f32::from(bars) * LIMIT.as_f32() + f32::from(bars - 1) * between;
-            let either_side = (Slot::SIZE.height().as_f32() - tall) / 2.;
-            assert!(either_side >= 0. && either_side.fract() == 0., "{bars} bars are {tall} px tall");
+            let either_side = (Slot::SIZE.height().as_f32() - tall) / 2.0;
+            assert!(either_side >= 0.0 && either_side.fract() == 0.0, "{bars} bars are {tall} px tall");
         }
 
         let drawn_of = |left: &[f32]| {

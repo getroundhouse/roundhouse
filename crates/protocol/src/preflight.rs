@@ -3,8 +3,9 @@
 //!
 //! There's no hello, since the stream carries one question, and [`VERSION`] goes up only for a break.
 
-use crate::model::AgentLogin;
 use serde::{Deserialize, Serialize};
+
+use crate::model::AgentLogin;
 
 pub const VERSION: u32 = 1;
 

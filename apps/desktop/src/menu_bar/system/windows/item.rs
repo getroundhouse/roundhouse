@@ -87,8 +87,9 @@ impl Item {
             lpszClassName: class.as_ptr(),
             ..WNDCLASSEXW::default()
         };
-        // SAFETY: a whole class, with its size, whose name ends in a 0 and outlives the call, which copies it, and whose
-        // procedure is `listen`. The second time, as the setting is turned on again, it fails, and the class stays.
+        // SAFETY: a whole class, with its size, whose name ends in a 0 and outlives the call, which copies it, and
+        // whose procedure is `listen`. The second time, as the setting is turned on again, it fails, and the class
+        // stays.
         unsafe { RegisterClassExW(&raw const registered) };
         let title = title(data_dir);
         // SAFETY: the class and title each end in a 0, and outlive the call. A window with no parent, menu or data,
@@ -212,7 +213,8 @@ impl Tray {
 }
 
 /// What Windows tells the item's window: what's done with the icon, the menu to open, a second copy of the app opened,
-/// the hub's status taking too long, and the taskbar starting again. Anything else, and anything once the item has gone, is left to Windows.
+/// the hub's status taking too long, and the taskbar starting again. Anything else, and anything once the item has
+/// gone, is left to Windows.
 unsafe extern "system" fn listen(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let Some(tray) = tray(window) else {
         // SAFETY: as Windows passed them.

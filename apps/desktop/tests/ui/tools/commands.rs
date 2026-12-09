@@ -26,7 +26,7 @@ fn a_command_shows_whole_and_copies_as_it_was_written(cx: &mut TestAppContext) {
     {
         nothing_copied(&mut ui);
         let shown = ui.bounds(text(&command));
-        let (from, to) = (shown.origin + point(px(1.), px(4.)), shown.bottom_right() - point(px(1.), px(4.)));
+        let (from, to) = (shown.origin + point(px(1.0), px(4.0)), shown.bottom_right() - point(px(1.0), px(4.0)));
 
         ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
         ui.press("secondary-c");
@@ -45,7 +45,7 @@ fn clicking_a_command_leaves_it_as_it_is_and_a_double_click_selects_a_word(cx: &
 
     assert_eq!(ui.bounds(command.clone()), before, "nothing about it changes");
 
-    let twice = ClickOptions::new().with_offset(point(px(4.), px(6.))).with_count(2);
+    let twice = ClickOptions::new().with_offset(point(px(4.0), px(6.0))).with_count(2);
     ui.cx.update_window(ui.handle, |_, window, cx| window.click_with_options(text(&command), twice, cx)).unwrap();
     ui.press("secondary-c");
 
@@ -67,8 +67,8 @@ fn a_command_s_copy_button_shows_while_it_s_hovered_and_copies_all_of_it(cx: &mu
     assert_eq!(copied(&mut ui).as_deref(), Some(LONG));
 }
 
-/// Which of them says so, and in what words, is `transcript`'s rule, which a test there pins, so this shows only that an
-/// opened command draws it.
+/// Which of them says so, and in what words, is `transcript`'s rule, which a test there pins, so this shows only that
+/// an opened command draws it.
 #[gpui_kit::test]
 fn a_command_that_went_on_in_the_background_opens_to_a_line_saying_so(cx: &mut TestAppContext) {
     let went_on = |printed: &str| command_output(printed, None, Ended::Backgrounded { task: "task-1".into() });
@@ -96,15 +96,15 @@ fn a_long_command_scrolls_by_itself_under_its_copy_button(cx: &mut TestAppContex
     let (_fake, mut ui, opened) = open_on_commands(cx, None, &[(&script, &printed)]);
     let (command, _) = opened[0].clone();
     let (held, shown) = (ui.bounds(area(&command)), ui.bounds(text(&command)));
-    assert_eq!(held.size.height, px(118.), "half as tall as what it printed can be");
+    assert_eq!(held.size.height, px(118.0), "half as tall as what it printed can be");
     ui.hover(area(&command));
     let button = ui.bounds(copy(&command));
-    assert!(button.top() < held.top() + px(20.), "at its top");
+    assert!(button.top() < held.top() + px(20.0), "at its top");
     assert!(shown.right() <= button.left(), "and the text stops short of it");
 
-    ui.scroll(area(&command), ScrollDelta::Pixels(point(px(0.), px(-60.))));
+    ui.scroll(area(&command), ScrollDelta::Pixels(point(px(0.0), px(-60.0))));
 
-    assert!(ui.bounds(text(&command)).top() < shown.top() - px(30.), "the command scrolled up");
+    assert!(ui.bounds(text(&command)).top() < shown.top() - px(30.0), "the command scrolled up");
     assert_eq!(ui.bounds(copy(&command)), button, "and the button stayed where it was");
 }
 
@@ -121,7 +121,7 @@ fn what_a_command_printed_selects_across_its_lines_as_it_s_dragged_and_copies_as
     assert!(ui.has(ElementId::from((blank.clone(), "lines"))), "drawn a line at a time, rather than as one text");
     let printed = ui.bounds(blank);
     // From the space the block gives it above and before its first line to the space after its last.
-    let (from, to) = (printed.origin + point(px(4.), px(4.)), printed.bottom_right() - point(px(4.), px(4.)));
+    let (from, to) = (printed.origin + point(px(4.0), px(4.0)), printed.bottom_right() - point(px(4.0), px(4.0)));
 
     ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
     ui.press("secondary-c");
@@ -145,7 +145,7 @@ fn what_a_command_printed_stays_selected_once_its_row_has_left_the_window(cx: &m
     ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
 
     for _ in 0..10 {
-        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(400.))));
+        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(400.0))));
     }
     assert!(!ui.visible(output), "its row has left the window");
     ui.press("secondary-c");
@@ -172,7 +172,7 @@ fn a_click_on_what_a_command_printed_selects_from_the_line_under_it(cx: &mut Tes
     assert_eq!(copied(&mut ui).as_deref(), Some("signal 1"), "a triple-click: the line, not its first word");
 
     nothing_copied(&mut ui);
-    let twice = ClickOptions::new().with_offset(point(px(14.), px(3.))).with_count(2);
+    let twice = ClickOptions::new().with_offset(point(px(14.0), px(3.0))).with_count(2);
     ui.cx.update_window(ui.handle, |_, window, cx| window.click_with_options(here, twice, cx)).unwrap();
     ui.press("secondary-c");
 
@@ -186,7 +186,7 @@ fn a_double_click_on_a_command_s_dollar_selects_its_first_word(cx: &mut TestAppC
     let (command, _) = opened[0].clone();
     let dollar = ui.bounds(text(&command)).left_center() - ui.bounds(command.clone()).origin;
 
-    let twice = ClickOptions::new().with_offset(point(dollar.x - px(10.), px(4.))).with_count(2);
+    let twice = ClickOptions::new().with_offset(point(dollar.x - px(10.0), px(4.0))).with_count(2);
     ui.cx.update_window(ui.handle, |_, window, cx| window.click_with_options(command, twice, cx)).unwrap();
     ui.press("secondary-c");
 
@@ -243,7 +243,7 @@ fn across(printed: Bounds<Pixels>) -> (Point<Pixels>, Point<Pixels>) {
 }
 
 fn inside() -> Point<Pixels> {
-    point(px(14.), px(12.))
+    point(px(14.0), px(12.0))
 }
 
 /// Empties the clipboard, so what a case copies can't be what one before it left there.
@@ -262,7 +262,7 @@ fn selected_while_dragged(ui: &mut Ui<'_>, from: Point<Pixels>, to: Point<Pixels
     let modifiers = Modifiers::default();
     ui.send(MouseMoveEvent { position: from, pressed_button: None, modifiers });
     ui.send(MouseDownEvent { button: left, position: from, modifiers, click_count: 1, first_mouse: false });
-    ui.send(MouseMoveEvent { position: (from + to) / 2., pressed_button: pressed, modifiers });
+    ui.send(MouseMoveEvent { position: (from + to) / 2.0, pressed_button: pressed, modifiers });
     ui.send(MouseMoveEvent { position: to, pressed_button: pressed, modifiers });
     let transcript = ui.transcript().expect("the chat");
     let selected = ui.cx.read_entity(&transcript, |t, _| t.as_copied());

@@ -16,9 +16,9 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "spaces";
 const KIND: &str = "look::Space";
-const BLOCK: f32 = 32.;
+const BLOCK: f32 = 32.0;
 /// Its samples wide enough for two blocks and the largest step between them.
-const COLUMNS: Columns = Columns { name: 90., sample: 140., written: 50., row: 48. };
+const COLUMNS: Columns = Columns { name: 90.0, sample: 140.0, written: 50.0, row: 48.0 };
 
 fn rows(cx: &App) -> Vec<AnyElement> {
     let colors = look::colors(cx);

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use protocol::client::records::{RepoList, Repos};
 use protocol::client::subscriptions::Follow;
-use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
+use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
 use protocol::model::{ChangedFileAt, FileDiff, FileDiffBody, FileVersion};
 use protocol::prompt::Prompt;
 
@@ -11,7 +11,6 @@ use super::stand_ins::{NEVER, TIMEOUT, Tries, doesnt_know, listing};
 use crate::link::{Link, LinkState, Waits};
 use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection, DraftChange, Hub, NotTaken, Opening, View, Written};
-use protocol::client::{ApiError, ErrorCode};
 
 /// Lists its records once `list` is sent something, and has no repositories.
 fn hub_that_lists_after(socket: &Path, list: flume::Receiver<()>) -> (Connection, flume::Receiver<ClientRequest>) {

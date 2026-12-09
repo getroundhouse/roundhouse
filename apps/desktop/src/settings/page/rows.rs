@@ -1,7 +1,6 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{Anchor, AnyElement, App, IntoElement, ParentElement as _, Styled as _, div};
-use look::Lined as _;
-use look::Typeset as _;
+use look::{Lined as _, Typeset as _};
 
 use super::{Control, Setting};
 

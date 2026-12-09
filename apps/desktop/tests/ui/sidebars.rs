@@ -10,8 +10,8 @@ use crate::support::{FakeHub, Ui};
 const LEFT_EDGE: &str = "left-sidebar-edge";
 const RIGHT_EDGE: &str = "right-sidebar-edge";
 /// How wide each sidebar is until it's dragged, as `docs/spec/sidebar.md` says.
-const LEFT_USUALLY: Pixels = px(290.);
-const RIGHT_USUALLY: Pixels = px(432.);
+const LEFT_USUALLY: Pixels = px(290.0);
+const RIGHT_USUALLY: Pixels = px(432.0);
 
 fn with_two_workspaces(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
     let mut world = World::default();
@@ -58,7 +58,7 @@ fn drag_edge_at(ui: &mut Ui, edge: &'static str, down: Pixels, to: Pixels) {
 
 /// Too narrow for both sidebars at their usual widths, so the right gives way to 300px and the left to 240px.
 fn narrow_the_window(ui: &mut Ui) {
-    ui.cx.simulate_window_resize(ui.handle, size(px(900.), px(800.)));
+    ui.cx.simulate_window_resize(ui.handle, size(px(900.0), px(800.0)));
     ui.frame();
 }
 
@@ -108,12 +108,12 @@ fn the_button_beside_the_windows_buttons_hides_the_sidebar_and_shows_it_again(cx
     ui.click("home");
     ui.wait("Home", |ui| ui.has("home-page"));
     let search = ui.bounds("home-search");
-    assert_eq!(search.left(), LEFT_USUALLY + px(16.), "beside the sidebar, Home starts where a header does");
+    assert_eq!(search.left(), LEFT_USUALLY + px(16.0), "beside the sidebar, Home starts where a header does");
 
     ui.click("toggle-sidebar");
 
     let search = ui.bounds("home-search");
-    assert_eq!(search.left(), button.right() + px(16.), "Home's search starts after the button: {search:?}");
+    assert_eq!(search.left(), button.right() + px(16.0), "Home's search starts after the button: {search:?}");
     assert!(ui.has("home-page") && !ui.has("add-project"));
 }
 
@@ -125,20 +125,20 @@ fn a_sidebar_is_as_wide_as_its_edge_was_dragged_to_in_every_workspace_and_in_set
     assert_eq!(left_shown(&mut ui), LEFT_USUALLY);
     assert_eq!(right_shown(&mut ui), RIGHT_USUALLY);
 
-    drag_edge(&mut ui, LEFT_EDGE, px(350.));
-    let to = window_width(&mut ui) - px(500.);
+    drag_edge(&mut ui, LEFT_EDGE, px(350.0));
+    let to = window_width(&mut ui) - px(500.0);
     drag_edge(&mut ui, RIGHT_EDGE, to);
 
-    assert_eq!(left_shown(&mut ui), px(350.));
-    assert_eq!(right_shown(&mut ui), px(500.));
-    assert_eq!(ui.bounds("workspace-title").left(), px(350. + 16.), "the workspace starts where it ends");
+    assert_eq!(left_shown(&mut ui), px(350.0));
+    assert_eq!(right_shown(&mut ui), px(500.0));
+    assert_eq!(ui.bounds("workspace-title").left(), px(350.0 + 16.0), "the workspace starts where it ends");
 
-    let in_the_strip = px(20.);
-    drag_edge_at(&mut ui, LEFT_EDGE, in_the_strip, px(360.));
-    let to = window_width(&mut ui) - px(510.);
+    let in_the_strip = px(20.0);
+    drag_edge_at(&mut ui, LEFT_EDGE, in_the_strip, px(360.0));
+    let to = window_width(&mut ui) - px(510.0);
     drag_edge_at(&mut ui, RIGHT_EDGE, in_the_strip, to);
 
-    let dragged = (px(360.), px(510.));
+    let dragged = (px(360.0), px(510.0));
     assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), dragged, "dragged in the strip along the top");
 
     ui.click("toggle-sidebar");
@@ -149,7 +149,7 @@ fn a_sidebar_is_as_wide_as_its_edge_was_dragged_to_in_every_workspace_and_in_set
 
     ui.press("secondary-,");
 
-    assert_eq!(ui.bounds("settings-back").right(), px(360. - 12.), "Settings has Back at its top right");
+    assert_eq!(ui.bounds("settings-back").right(), px(360.0 - 12.0), "Settings has Back at its top right");
 }
 
 #[gpui_kit::test]
@@ -162,22 +162,22 @@ fn a_sidebar_slides_shut_and_whats_beside_it_moves_with_it(cx: &mut TestAppConte
     ui.click("toggle-diff");
 
     assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), (LEFT_USUALLY, RIGHT_USUALLY), "each starts where it was");
-    assert_eq!(ui.bounds("workspace-title").left(), LEFT_USUALLY + px(16.));
+    assert_eq!(ui.bounds("workspace-title").left(), LEFT_USUALLY + px(16.0));
     slide_on(&mut ui, 0.5);
 
     let (left, right) = (left_shown(&mut ui), right_shown(&mut ui));
-    assert!(px(0.) < left && left < LEFT_USUALLY, "partway shut: {left:?}");
-    assert!(px(0.) < right && right < RIGHT_USUALLY, "partway shut: {right:?}");
+    assert!(px(0.0) < left && left < LEFT_USUALLY, "partway shut: {left:?}");
+    assert!(px(0.0) < right && right < RIGHT_USUALLY, "partway shut: {right:?}");
     let tab = ui.bounds("sidebar-tab-changes");
     assert!(tab.right() > window_width(&mut ui), "the rest of it is past the window's edge: {tab:?}");
     let title = ui.bounds("workspace-title").left();
-    assert_eq!(title, left.max(button.right()) + px(16.), "the header starts where the sidebar ends, or the button");
+    assert_eq!(title, left.max(button.right()) + px(16.0), "the header starts where the sidebar ends, or the button");
     let across = window_width(&mut ui);
-    assert_eq!(ui.bounds("toggle-diff").right(), across - right - px(12.), "and ends where the other starts");
+    assert_eq!(ui.bounds("toggle-diff").right(), across - right - px(12.0), "and ends where the other starts");
 
     slide_on(&mut ui, 0.6);
     assert!(!ui.has(LEFT_EDGE) && !ui.has(RIGHT_EDGE), "shut, they're not drawn");
-    assert_eq!(ui.bounds("workspace-title").left(), button.right() + px(16.));
+    assert_eq!(ui.bounds("workspace-title").left(), button.right() + px(16.0));
     // The composer moved with the sidebar, so the frame it arrived on reports where its caret went on the next.
     ui.bring_the_next_frame();
     assert_eq!(slide_on(&mut ui, 0.1), 0, "and nothing asks for another frame");
@@ -194,7 +194,7 @@ fn a_sidebar_turned_back_partway_slides_from_where_it_had_got_to(cx: &mut TestAp
     assert!(!ui.has(LEFT_EDGE), "none of it shows yet");
     slide_on(&mut ui, 0.5);
     let partway = left_shown(&mut ui);
-    assert!(px(0.) < partway && partway < LEFT_USUALLY, "partway open: {partway:?}");
+    assert!(px(0.0) < partway && partway < LEFT_USUALLY, "partway open: {partway:?}");
 
     ui.click("toggle-sidebar");
     assert_eq!(left_shown(&mut ui), partway);
@@ -215,8 +215,8 @@ fn a_workspace_shown_partway_through_a_slide_starts_its_header_where_the_sidebar
     ui.cx.update(|cx| view.update(cx, |view, cx| view.select(first, cx)));
 
     let (left, title) = (left_shown(&mut ui), ui.bounds("workspace-title").left());
-    assert!(left > px(102.), "the sidebar still covers the button: {left:?}");
-    assert_eq!(title, left + px(16.));
+    assert!(left > px(102.0), "the sidebar still covers the button: {left:?}");
+    assert_eq!(title, left + px(16.0));
 }
 
 #[gpui_kit::test]
@@ -224,7 +224,7 @@ fn in_a_narrow_window_a_sidebar_leaves_its_room_where_its_not_drawn_and_as_it_sl
     let (_hub, mut ui, _) = with_two_workspaces(cx);
     let workspace = ui.view().selected().cloned().unwrap();
     narrow_the_window(&mut ui);
-    assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), (px(240.), px(300.)));
+    assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), (px(240.0), px(300.0)));
 
     ui.click("home");
     ui.wait("Home", |ui| ui.has("home-page"));
@@ -232,18 +232,18 @@ fn in_a_narrow_window_a_sidebar_leaves_its_room_where_its_not_drawn_and_as_it_sl
     assert_eq!(left_shown(&mut ui), LEFT_USUALLY, "on Home, where no changes show");
 
     show(&mut ui, &workspace);
-    assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), (px(240.), px(300.)), "back in the workspace");
+    assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), (px(240.0), px(300.0)), "back in the workspace");
     ui.allow_motion();
 
     ui.click("toggle-sidebar");
 
-    assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), (px(240.), px(300.)), "nothing has moved yet");
+    assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), (px(240.0), px(300.0)), "nothing has moved yet");
     // A slide slows as it arrives, so a tenth of its time takes it about a quarter of the way.
     slide_on(&mut ui, 0.1);
     let (left, right) = (left_shown(&mut ui), right_shown(&mut ui));
-    assert!(left < px(240.) && px(300.) < right && right < RIGHT_USUALLY, "partway: {left:?} and {right:?}");
-    assert!(px(900.) - left - right >= px(359.), "with the room between them all the way");
-    slide_on(&mut ui, 1.);
+    assert!(left < px(240.0) && px(300.0) < right && right < RIGHT_USUALLY, "partway: {left:?} and {right:?}");
+    assert!(px(900.0) - left - right >= px(359.0), "with the room between them all the way");
+    slide_on(&mut ui, 1.0);
     assert_eq!(right_shown(&mut ui), RIGHT_USUALLY, "and the one on the right has its usual width once it's gone");
 }
 
@@ -252,13 +252,13 @@ fn under_an_error_the_header_starts_at_the_windows_edge_and_the_button_leaves_th
     let (_hub, mut ui, _) = with_two_workspaces(cx);
     ui.click("toggle-sidebar");
     let button = ui.bounds("toggle-sidebar");
-    assert_eq!(ui.bounds("workspace-title").left(), button.right() + px(16.));
+    assert_eq!(ui.bounds("workspace-title").left(), button.right() + px(16.0));
 
     show_an_error(&mut ui);
 
     let title = ui.bounds("workspace-title");
     assert!(title.top() >= button.bottom(), "the header is below the button: {title:?}");
-    assert_eq!(title.left(), px(16.));
+    assert_eq!(title.left(), px(16.0));
     let error = ui.bounds("error-text");
     assert!(error.left() >= button.right(), "the error starts after the button: {error:?}");
 

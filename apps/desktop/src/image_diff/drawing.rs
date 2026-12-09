@@ -7,15 +7,14 @@ use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
     SharedString, Styled as _, TestSupportExt as _, WeakEntity, Window, div, px,
 };
-use look::Lined as _;
-use look::{Shaped as _, Typeset as _};
+use image_view::{PixelSize, Placed, fitted};
+use look::{Lined as _, Shaped as _, Typeset as _};
 
 use super::{Comparison, ImageDiff, Outcome, Shown, Side, comparison, has_lines_too, stacked};
 use crate::file_header::{bar, copy_path};
 use crate::file_image::FileImage;
 use crate::file_view::FilePreview;
 use crate::shared_choice::{OnASwitch as _, choose};
-use image_view::{PixelSize, Placed, fitted};
 
 impl Render for ImageDiff {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -139,7 +138,7 @@ fn strip(told: Told, cx: &App) -> Div {
         return strip.px(look::Space::XLarge).gap(look::Space::XLarge).children(columns);
     }
     let changed = told.changed.map(|changed| {
-        let swatch = div().flex_none().size(px(8.)).corners(look::Corner::Glyph).bg(colors.modified);
+        let swatch = div().flex_none().size(px(8.0)).corners(look::Corner::Glyph).bg(colors.modified);
         h_flex().flex_none().ml_auto().pl(look::Space::Large).gap(look::Space::Small).child(swatch).child(changed)
     });
     strip
@@ -152,9 +151,9 @@ fn strip(told: Told, cx: &App) -> Div {
 
 /// How much faster the folders in its path give up their room than its name, so the name is cut short only once the
 /// folders are gone, and the choices stay whole.
-const FOLDERS_SHRINK: f32 = 1000.;
+const FOLDERS_SHRINK: f32 = 1000.0;
 /// Room for `…/`, the least of the folders that's shown.
-const FOLDERS_LEAST: Pixels = px(16.);
+const FOLDERS_LEAST: Pixels = px(16.0);
 
 fn header(path: Option<SharedString>, choices: Option<look::Switch>, cx: &App) -> impl IntoElement {
     let muted = look::colors(cx).text_muted;

@@ -5,13 +5,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use protocol::attachment::AttachmentBytes;
-use protocol::client::CLIENT_PROTOCOL_VERSION;
 use protocol::client::log::ReadLimit;
 use protocol::client::subscriptions::Follow;
 use protocol::client::tool_server_saves::SaveWhen;
 use protocol::client::{
-    ApiError, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HelloReply, HubFrame, ReplyOutcome, admin,
-    attachments, comments, drafts, files, github_accounts, log, proposals, records, references, sessions, workspaces,
+    ApiError, CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HelloReply, HubFrame,
+    ReplyOutcome, admin, attachments, comments, drafts, files, github_accounts, log, proposals, records, references,
+    sessions, workspaces,
 };
 use protocol::event::SessionEvent;
 use protocol::find::{Found, Needle};

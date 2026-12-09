@@ -1,3 +1,4 @@
+use github::{GithubAppKey, MadeApp};
 use protocol::client::github_apps::GithubManifestCode;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{GithubAccount, GithubApp, GithubAppId, Rev};
@@ -6,7 +7,6 @@ use super::{GithubLogin, GithubLogins};
 use crate::error::internal;
 use crate::login_files::{Locked, Stored};
 use crate::store::{GithubAppMaking, StoreError};
-use github::{GithubAppKey, MadeApp};
 
 /// An app after a change to it, with whether it changed, so the hub announces only what did.
 pub(crate) struct AppChange {

@@ -1,6 +1,7 @@
+use protocol::model::Rev;
+
 use super::super::*;
 use crate::store::tests::store_with_session;
-use protocol::model::Rev;
 
 pub(super) fn logged_in(email: &str, plan: &str) -> AgentAccount {
     AgentAccount {

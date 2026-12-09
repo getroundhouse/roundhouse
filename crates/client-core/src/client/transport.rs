@@ -1,6 +1,7 @@
 use std::io::{Read, Write};
 
-/// A stream another crate supplies, as `client-dial` does over iroh, so only a client that dials needs what dialing takes.
+/// A stream another crate supplies, as `client-dial` does over iroh, so only a client that dials needs what dialing
+/// takes.
 pub trait Ends: Send + Sync {
     /// Has to end what's reading it, and may be called again once it's closed.
     fn end(&self);

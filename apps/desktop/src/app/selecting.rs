@@ -2,9 +2,8 @@ use client_core::records::Snapshot;
 use gpui_kit::{App, Context};
 use protocol::model::WorkspaceId;
 
-use super::AppView;
 use super::selection::Way;
-use super::wrapped_step;
+use super::{AppView, wrapped_step};
 use crate::preferences;
 
 impl AppView {

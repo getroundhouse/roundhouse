@@ -1,9 +1,7 @@
 #![cfg(test)]
-use protocol::capability::calls::{
-    Call, CallOutput,
-    call::{Command, CommandPart, MessageSubagent, Replaces, StartSubagent, StopSubagent},
-    output::{Ended, Lines, McpContent},
-};
+use protocol::capability::calls::call::{Command, CommandPart, MessageSubagent, Replaces, StartSubagent, StopSubagent};
+use protocol::capability::calls::output::{Ended, Lines, McpContent};
+use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::setup::ServerName;
 use protocol::model::ModelName;
 use serde_json::json;
@@ -267,11 +265,12 @@ fn invoke_subagent_populates_explicit_model_and_leaves_inherit_or_absent_unset()
 
 #[test]
 fn a_command_left_going_is_listed_by_its_description_or_else_by_what_it_runs() {
-    use super::super::state::{Conversation, OpenCall};
     use protocol::capability::calls::call::{Call, Command, Runs};
     use protocol::capability::settings::Effort;
     use protocol::event::{AgentTask, TaskKind};
     use protocol::model::{ModelName, ToolUseId};
+
+    use super::super::state::{Conversation, OpenCall};
 
     let model = ModelName::named("gemini-4-carbon");
     let mut conv = Conversation::new(model, super::super::claims::full_access(), Effort::Medium, true);

@@ -34,7 +34,7 @@ const FILES: [(&str, AppIconSize); 10] = [
 const WINDOWS_ICON: &str = "AppIcon.ico";
 /// Its files are named by points and scale, as an iconset's are. The app has them as `menu_bar::system`'s `ICON`.
 const MENU_BAR: &str = "menu-bar";
-const MENU_BAR_FILES: [(&str, f32); 2] = [("icon_26x16.png", 1.), ("icon_26x16@2x.png", 2.)];
+const MENU_BAR_FILES: [(&str, f32); 2] = [("icon_26x16.png", 1.0), ("icon_26x16@2x.png", 2.0)];
 
 #[test]
 fn every_size_of_the_icon_looks_as_approved() {
@@ -90,7 +90,7 @@ fn the_menu_bar_icon_looks_as_approved() {
     for (file, scale) in MENU_BAR_FILES {
         let drawn = draw(&mut cx, Drawn::Template, Some(scale));
         let points = look::template_mark_size();
-        let pixels = (device_pixels(points.width / px(1.) * scale), device_pixels(points.height / px(1.) * scale));
+        let pixels = (device_pixels(points.width / px(1.0) * scale), device_pixels(points.height / px(1.0) * scale));
         assert_eq!(drawn.dimensions(), pixels, "{file} is the item's size at {scale} pixels to a point");
         assert!(drawn.pixels().all(|pixel| pixel.0[..3] == [0, 0, 0]), "the {file} template has a colour");
         drawn.save(out.join(format!("icon-menu-bar-{}.png", pixels.0))).unwrap();
@@ -117,7 +117,7 @@ fn the_menu_bar_icon_looks_as_approved() {
 fn the_phone_icon_looks_as_approved() {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
     let mut cx = headless::app(&text_system);
-    let picture = headless::draw(&mut cx, size(px(512.), px(512.)), |_| PhoneIcon);
+    let picture = headless::draw(&mut cx, size(px(512.0), px(512.0)), |_| PhoneIcon);
     assert!(picture.settled, "the phone's icon keeps changing");
     let drawn = picture.image;
     assert_eq!(drawn.dimensions(), (1024, 1024), "drawn at 2x, so each point is two pixels");
@@ -198,7 +198,7 @@ fn over(cx: &mut HeadlessAppContext, drawn: Drawn, scale: Option<f32>, backdrop:
     assert!(picture.settled, "the {which} icon, {points:?}, keeps changing");
     // Drawn at a smaller scale than the app's, it's in the picture's top left corner.
     let Some(scale) = scale else { return picture.image };
-    let pixels = |points: Pixels| device_pixels(points / px(1.) * scale);
+    let pixels = |points: Pixels| device_pixels(points / px(1.0) * scale);
     image::imageops::crop_imm(&picture.image, 0, 0, pixels(points.width), pixels(points.height)).to_image()
 }
 

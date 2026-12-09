@@ -1,5 +1,4 @@
-use protocol::capability::asking::QuestionAnswer;
-use protocol::capability::asking::{Choose, TypedAnswer};
+use protocol::capability::asking::{Choose, QuestionAnswer, TypedAnswer};
 use protocol::event::{TokenUsage, TurnOutcome};
 use serde_json::json;
 

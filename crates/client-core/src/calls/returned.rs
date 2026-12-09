@@ -91,9 +91,8 @@ fn change_of(output: &CallOutput) -> Option<&FileChange> {
 
 #[cfg(test)]
 mod tests {
-    use protocol::capability::calls::Call;
-    use protocol::capability::calls::CallOutput;
     use protocol::capability::calls::output::{Ended, FileOutcome, McpContent};
+    use protocol::capability::calls::{Call, CallOutput};
     use protocol::event::{ContentBlock, FileChange};
     use protocol::fixtures::{self, image};
 

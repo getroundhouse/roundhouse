@@ -1,13 +1,12 @@
-use super::every_facet::{EVERY_FACET, every_facet};
 use protocol::frame;
-use protocol::model::{Local, OwnPullRequest};
-use protocol::model::{Wait, WaitEnd, WaitEnded, WaitUntil};
-use protocol::worker::Request as _;
+use protocol::model::{Local, OwnPullRequest, Wait, WaitEnd, WaitEnded, WaitUntil};
 use protocol::worker::{
     AskAnswer, AskId, AskOutcome, AskReply, CancelWait, PrepareWorkspace, PullRequestAnswer, ReadWait, RepoSource,
-    RestoreWorkspace, ServeTools, ToWorker, ToolsServing, WaitAnswer, WorkerAsk, WorkerCall, WorkerFrame,
+    Request as _, RestoreWorkspace, ServeTools, ToWorker, ToolsServing, WaitAnswer, WorkerAsk, WorkerCall, WorkerFrame,
     WorkerOutcome, WorkerRequest, WorkerResponse, WorkspaceReady, WorktreeFolder, WorktreeThere, WorktreeThereReply,
 };
+
+use super::every_facet::{EVERY_FACET, every_facet};
 
 #[test]
 fn what_a_worker_asks_and_what_its_hub_answers_keep_their_form() {

@@ -40,7 +40,7 @@ impl Geometry {
             Geometry::Markdown(leaf) => (leaf.position_for_index(byte), leaf.line_height()),
             Geometry::Plain(pieces) => pieces.caret(byte),
         };
-        Bounds::new(top, size(px(1.), row))
+        Bounds::new(top, size(px(1.0), row))
     }
 
     /// If a row wraps there, the start of the next row, with the character after it ending at `next`. GPUI draws a

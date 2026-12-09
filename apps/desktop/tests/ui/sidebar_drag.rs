@@ -49,7 +49,7 @@ fn two_projects(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [RepoId; 2], [Work
 }
 
 /// How much shorter [`one_long`] makes the window, so the sidebar's list is some 440 points tall rather than 660.
-const SHORTER: Pixels = px(220.);
+const SHORTER: Pixels = px(220.0);
 
 /// The long project is over twice as tall as what shows of the list, so one held near either end has a long way to
 /// scroll.
@@ -115,24 +115,24 @@ fn a_dragged_projects_row_and_workspaces_follow_the_pointer_as_one_and_slide_to_
 
     // The drag starts once the pointer has moved a little way, and the row follows it from there, so it doesn't jump.
     // Then down past the middle of the other project, which is 58px below where this one's row starts without it.
-    let started = from + point(px(0.), px(10.));
+    let started = from + point(px(0.0), px(10.0));
     hold_at(&mut ui, started);
-    hold_at(&mut ui, started + point(px(0.), px(60.)));
+    hold_at(&mut ui, started + point(px(0.0), px(60.0)));
 
-    assert_eq!(top(&mut ui, project_row(&first)), row_was + px(60.), "its row is where the pointer has it");
-    assert_eq!(top(&mut ui, row(&upper)), upper_was + px(60.), "and its workspaces go with it");
-    assert_eq!(top(&mut ui, row(&lower)), lower_was + px(60.));
+    assert_eq!(top(&mut ui, project_row(&first)), row_was + px(60.0), "its row is where the pointer has it");
+    assert_eq!(top(&mut ui, row(&upper)), upper_was + px(60.0), "and its workspaces go with it");
+    assert_eq!(top(&mut ui, row(&lower)), lower_was + px(60.0));
     ui.settle(look::motion::PANEL / 4);
     assert_eq!(top(&mut ui, project_row(&second)), row_was, "the other has slid up into its place");
-    assert_eq!(top(&mut ui, project_row(&first)), row_was + px(60.), "while it stays with the pointer");
+    assert_eq!(top(&mut ui, project_row(&first)), row_was + px(60.0), "while it stays with the pointer");
     assert!(ui.view().dragging_a_project());
 
-    let_go(&mut ui, started + point(px(0.), px(60.)));
+    let_go(&mut ui, started + point(px(0.0), px(60.0)));
 
-    assert_eq!(top(&mut ui, project_row(&first)), row_was + px(60.), "let go, it starts from where it was left");
+    assert_eq!(top(&mut ui, project_row(&first)), row_was + px(60.0), "let go, it starts from where it was left");
     ui.play(look::motion::PANEL / 2);
     let halfway = top(&mut ui, project_row(&first));
-    assert!(row_was + px(60.) < halfway && halfway < place, "{halfway:?} isn't on its way to {place:?}");
+    assert!(row_was + px(60.0) < halfway && halfway < place, "{halfway:?} isn't on its way to {place:?}");
     ui.settle(look::motion::PANEL / 4);
     assert_eq!(top(&mut ui, project_row(&first)), place, "and comes to rest there");
     assert_eq!(top(&mut ui, row(&upper)) - place, upper_was - row_was, "with its workspaces under it");
@@ -146,9 +146,9 @@ fn a_project_held_near_the_bottom_of_the_list_scrolls_it_on_as_far_as_its_end(cx
     assert!(!ui.has(row(&last_of_all)), "the second project's last workspace is below the window");
     let (area, from) = (ui.bounds("workspaces-list"), ui.bounds(project_row(&first)).center());
     press(&mut ui, from);
-    hold_at(&mut ui, from + point(px(0.), px(10.)));
+    hold_at(&mut ui, from + point(px(0.0), px(10.0)));
 
-    let near_the_bottom = point(from.x, area.bottom() - px(8.));
+    let near_the_bottom = point(from.x, area.bottom() - px(8.0));
     hold_at(&mut ui, near_the_bottom);
 
     let was = top(&mut ui, project_row(&second));
@@ -170,13 +170,13 @@ fn a_project_held_near_the_bottom_of_the_list_scrolls_it_on_as_far_as_its_end(cx
 fn a_project_held_near_the_top_of_the_list_scrolls_it_back_as_far_as_its_top(cx: &mut TestAppContext) {
     let (fake, mut ui, [first, second], [_, lower, ..], newest) = one_long(cx, 0);
     let first_was = top(&mut ui, project_row(&first));
-    ui.scroll(row(&newest), ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll(row(&newest), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     assert!(!ui.has(project_row(&first)), "the first project's row is above the window");
     let (area, from) = (ui.bounds("workspaces-list"), ui.bounds(project_row(&second)).center());
     press(&mut ui, from);
-    hold_at(&mut ui, from - point(px(0.), px(10.)));
+    hold_at(&mut ui, from - point(px(0.0), px(10.0)));
 
-    let near_the_top = point(from.x, area.top() + px(8.));
+    let near_the_top = point(from.x, area.top() + px(8.0));
     hold_at(&mut ui, near_the_top);
 
     // The first project's last workspace, just above it.
@@ -196,13 +196,13 @@ fn a_project_held_near_the_top_of_the_list_scrolls_it_back_as_far_as_its_top(cx:
 #[gpui_kit::test]
 fn a_project_held_past_the_top_of_the_list_is_on_its_surface_with_its_row_out_of_sight(cx: &mut TestAppContext) {
     let (_fake, mut ui, [_, second], [.., third, _], newest) = one_long(cx, 0);
-    ui.scroll(row(&newest), ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll(row(&newest), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     let (area, from) = (ui.bounds("workspaces-list"), ui.bounds(project_row(&second)).center());
     press(&mut ui, from);
-    hold_at(&mut ui, from - point(px(0.), px(10.)));
+    hold_at(&mut ui, from - point(px(0.0), px(10.0)));
     assert!(ui.has("dragged-project"), "it's on its surface");
 
-    hold_at(&mut ui, point(from.x, area.top() - px(40.)));
+    hold_at(&mut ui, point(from.x, area.top() - px(40.0)));
 
     assert!(!ui.has(project_row(&second)), "its row is above what's in sight");
     assert!(ui.has(row(&third)), "and its first workspace isn't");
@@ -216,8 +216,8 @@ fn a_project_let_go_while_the_list_scrolls_on_under_it_stays_where_it_was_let_go
     let (_fake, mut ui, [first, second], _, newest) = one_long(cx, 1);
     let (area, from) = (ui.bounds("workspaces-list"), ui.bounds(project_row(&first)).center());
     press(&mut ui, from);
-    hold_at(&mut ui, from + point(px(0.), px(10.)));
-    let near_the_bottom = point(from.x, area.bottom() - px(8.));
+    hold_at(&mut ui, from + point(px(0.0), px(10.0)));
+    let near_the_bottom = point(from.x, area.bottom() - px(8.0));
     hold_at(&mut ui, near_the_bottom);
     ui.play(Duration::from_millis(50));
     ui.play(Duration::from_millis(50));

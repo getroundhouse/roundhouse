@@ -1,10 +1,12 @@
-use super::addresses;
+use std::collections::HashMap;
+use std::path::Path;
+
 use protocol::attachment::{Attachment, AttachmentBytes, NewAttachment};
 use protocol::event::{ContentBlock, EventBody, LinkedImage};
 use protocol::model::AttachmentId;
-use std::collections::HashMap;
-use std::path::Path;
 use tracing::debug;
+
+use super::addresses;
 
 /// An event or a proposal travels to the hub in one frame with what it carries, as base64, which
 /// [`protocol::frame::MAX_FRAME_BYTES`] caps, so this leaves room for the event or proposal itself.

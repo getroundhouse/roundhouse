@@ -15,7 +15,8 @@ pub(crate) struct PairedTimes {
 }
 
 impl Store {
-    /// Notes that the client with this key paired, as `paired_devices` says. One that pairs again keeps when it first did.
+    /// Notes that the client with this key paired, as `paired_devices` says. One that pairs again keeps when it first
+    /// did.
     pub(crate) fn add_paired_device(&self, key: &str, at_ms: i64) -> Result<(), StoreError> {
         let sql = "INSERT INTO paired_devices (key, paired_at_ms, last_seen_ms) VALUES (?1, ?2, ?2)
                    ON CONFLICT (key) DO UPDATE SET last_seen_ms = ?2";
@@ -43,7 +44,8 @@ impl Store {
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    /// Whether any client has paired and not been revoked since, which is what a hub reaches its relay for as it starts.
+    /// Whether any client has paired and not been revoked since, which is what a hub reaches its relay for as it
+    /// starts.
     pub(crate) fn has_paired_devices(&self) -> Result<bool, StoreError> {
         Ok(lock(&self.reader).query_row("SELECT EXISTS (SELECT 1 FROM paired_devices)", [], OneValue::read)?)
     }

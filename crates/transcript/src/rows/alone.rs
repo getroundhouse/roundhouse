@@ -10,8 +10,7 @@ use protocol::model::{Subagent, SubagentStatus};
 
 use super::around::blocks_of;
 use super::tools::agent;
-use super::turn_times;
-use super::{Shared, from_blocks, row};
+use super::{Shared, from_blocks, row, turn_times};
 use crate::calls::count;
 use crate::find::{self, Part};
 use crate::item_key::ItemKey;

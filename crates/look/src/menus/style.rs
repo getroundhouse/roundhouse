@@ -22,13 +22,13 @@ pub(crate) fn style(colors: &Colors) -> PopupMenuStyle {
         item_gap: Some(Space::Small.size()),
         item_radius: Some(ROW_CORNER.radius()),
         padding: Some(AROUND.size()),
-        row_gap: Some(gpui_kit::px(0.)),
+        row_gap: Some(gpui_kit::px(0.0)),
         icon_size: Some(Size::Size(ROW.icon_with_words().size())),
         icon_color: Some(colors.text_muted),
         hover: Some(UNDER_POINTER.of(colors.text)),
         separator_width: Some(EDGE),
         separator_margin: Some(Space::XSmall.size()),
-        separator_overhang: Some(gpui_kit::px(0.)),
+        separator_overhang: Some(gpui_kit::px(0.0)),
         // At the row's end, so a menu where only some rows can be chosen, such as the hub switcher, doesn't push them
         // all over to keep room for one, and a check takes room only in the row that has it.
         check_side: Some(Side::Right),

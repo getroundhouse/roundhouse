@@ -1,8 +1,10 @@
 //! What each tool's call is summed up as, for a chat's line: what it did, by the element's name and the page's site,
 //! that it changed nothing, or that it couldn't. *Unconfirmed:* the words.
 
-use browser::{Acted, Direction, Element, ElementNumber, Evaluated, Filled, Key, Load, Named, NotActed, Scrolled};
-use browser::{Openable, Showing, TextField};
+use browser::{
+    Acted, Direction, Element, ElementNumber, Evaluated, Filled, Key, Load, Named, NotActed, Openable, Scrolled,
+    Showing, TextField,
+};
 use protocol::worker::{BrowserAnswer, BrowserTabId};
 
 use super::super::calls::BrowserCall;

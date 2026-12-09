@@ -1,8 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Access, Asks, Capability, Request, Rule, RuleEffect};
-use crate::capability::asking::QuestionAnswer;
-use crate::capability::asking::{self, PlanContext, ServerAnswer};
+use crate::capability::asking::{self, PlanContext, QuestionAnswer, ServerAnswer};
 use crate::capability::{Capabilities, Capability as Any};
 
 /// What a decision can do besides allowing a use once or refusing it, which every request takes. A request takes a

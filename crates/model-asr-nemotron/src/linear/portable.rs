@@ -23,7 +23,7 @@ pub(crate) fn linear_rows(x: &[f32], rows: usize, weight: &[f32], bias: &[f32], 
 fn dot(x: &[f32], w: &[f32]) -> f32 {
     let (x_lanes, x_rest) = x.as_chunks::<LANES>();
     let (w_lanes, w_rest) = w.as_chunks::<LANES>();
-    let mut sums = [0.0_f32; LANES];
+    let mut sums = [0f32; LANES];
     for (xs, ws) in x_lanes.iter().zip(w_lanes) {
         for ((sum, &xv), &wv) in sums.iter_mut().zip(xs).zip(ws) {
             *sum += xv * wv;

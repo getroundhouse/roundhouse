@@ -1,7 +1,8 @@
 //! Why a diagram is its code, said under it, so a mistake isn't taken for a diagram the agent meant as code.
 
-use super::drawing::DEADLINE;
 use merman::RenderError;
+
+use super::drawing::DEADLINE;
 
 /// The renderer's own words for a mistake start by naming its parser, such as `flowchart-v2`, which says nothing to
 /// the person.

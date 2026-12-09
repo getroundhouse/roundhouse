@@ -1,7 +1,8 @@
 #[cfg(test)]
-use crate::folds::{Fold, Folds};
-#[cfg(test)]
 use protocol::event::{AgentTask, TaskKind};
+
+#[cfg(test)]
+use crate::folds::{Fold, Folds};
 
 #[cfg(test)]
 mod tests;

@@ -1,3 +1,10 @@
+use client_core::records::Snapshot;
+use gpui_kit::{AppContext as _, Context, Window};
+use in_view::InView;
+use protocol::client::new_workspace::NewWorkspaceCreate;
+use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspaceRestore};
+use protocol::model::{Repo, RepoId, WorkspaceId, WorkspaceStatus};
+
 use super::super::AppView;
 use super::{in_view, made};
 use crate::asking::{self, Question};
@@ -7,12 +14,6 @@ use crate::rename;
 use crate::rename::Renaming;
 use crate::settings::PageId;
 use crate::workspace_pane::{OfHub, PaneEvent, WorkspacePane};
-use client_core::records::Snapshot;
-use gpui_kit::{AppContext as _, Context, Window};
-use in_view::InView;
-use protocol::client::new_workspace::NewWorkspaceCreate;
-use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspaceRestore};
-use protocol::model::{Repo, RepoId, WorkspaceId, WorkspaceStatus};
 
 impl AppView {
     pub(in super::super) fn make_selected_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {

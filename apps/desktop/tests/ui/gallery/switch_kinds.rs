@@ -17,11 +17,11 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "switch-kinds";
 const KIND: &str = "look::SwitchKind";
-const NAME_WIDTH: f32 = 90.;
-const ICONS_WIDTH: f32 = 160.;
-const WORDS_WIDTH: f32 = 320.;
-const ROW: f32 = 56.;
-const MARGIN: f32 = 16.;
+const NAME_WIDTH: f32 = 90.0;
+const ICONS_WIDTH: f32 = 160.0;
+const WORDS_WIDTH: f32 = 320.0;
+const ROW: f32 = 56.0;
+const MARGIN: f32 = 16.0;
 
 struct Sheet;
 
@@ -65,8 +65,8 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Place
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows")]
     let rows = SwitchKind::ALL.len() as f32;
-    let width = px(MARGIN * 2. + NAME_WIDTH + ICONS_WIDTH + WORDS_WIDTH);
+    let width = px(MARGIN * 2.0 + NAME_WIDTH + ICONS_WIDTH + WORDS_WIDTH);
     let names: Vec<String> = SwitchKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(width, px(MARGIN * 2. + rows * ROW));
+    let size = size(width, px(MARGIN * 2.0 + rows * ROW));
     headless::draw_and_measure(&mut cx, size, None, |_| Sheet, |window| Places::of(window, &[(KIND, &names)]))
 }

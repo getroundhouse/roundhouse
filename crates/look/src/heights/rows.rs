@@ -1,7 +1,7 @@
-use crate::traits::Reach;
 use gpui_kit::{Pixels, px};
 
 use crate::named::named;
+use crate::traits::Reach;
 
 named! {
     /// How tall a row of a list is that's one line tall, chosen by what the list is, so the rows of the same kind of
@@ -26,14 +26,14 @@ impl RowSize {
     pub const fn height_at(self, reach: Reach) -> Pixels {
         match reach {
             Reach::Desk => match self {
-                RowSize::Small => px(28.),
-                RowSize::Regular => px(36.),
-                RowSize::Large => px(44.),
+                RowSize::Small => px(28.0),
+                RowSize::Regular => px(36.0),
+                RowSize::Large => px(44.0),
             },
             Reach::Handheld => match self {
-                RowSize::Small => px(36.),
-                RowSize::Regular => px(44.),
-                RowSize::Large => px(56.),
+                RowSize::Small => px(36.0),
+                RowSize::Regular => px(44.0),
+                RowSize::Large => px(56.0),
             },
         }
     }

@@ -47,8 +47,8 @@ pub(crate) fn hand_over(_paths: &Paths) -> anyhow::Result<()> {
 /// this build is to run:
 ///
 /// - Root's, since anything the data directory's user runs can put a program there, and it would run as root.
-/// - Where no service runs the hub of the caller's data directory, which is then as old as the app or the checkout
-///   this build came with.
+/// - Where no service runs the hub of the caller's data directory, which is then as old as the app or the checkout this
+///   build came with.
 /// - In a data directory the caller named that's another user's, whose programs are that user's.
 /// - Where the build the service is on is this one, or holds no `roundhouse`.
 ///

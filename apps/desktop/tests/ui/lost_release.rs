@@ -6,8 +6,9 @@
 
 use client_core::fake_hub::World;
 use desktop::lost_release::{self, Button};
-use gpui_kit::{ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString, TestAppContext};
-use gpui_kit::{point, px};
+use gpui_kit::{
+    ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString, TestAppContext, point, px,
+};
 use protocol::model::WorkspaceId;
 
 use crate::support::{FakeHub, Ui, open_on_the_world, sidebar_row, with_a_chat};
@@ -47,7 +48,7 @@ fn a_press_held_while_moves_say_no_button_is_held_is_let_go_only_when_it_is_rele
     let (_fake, mut ui, _) = in_a_workspace(cx);
     assert!(ui.changes_open(), "the sidebar of changes starts open");
     let on = ui.bounds("toggle-diff").center();
-    let beside = on + point(px(1.), px(0.));
+    let beside = on + point(px(1.0), px(0.0));
     ui.cx.update(|cx| lost_release::the_left_button_is(Button::Down, cx));
     ui.send(MouseMoveEvent { position: on, pressed_button: None, ..Default::default() });
     ui.send(MouseDownEvent { button: MouseButton::Left, position: on, click_count: 1, ..Default::default() });

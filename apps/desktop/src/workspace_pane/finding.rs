@@ -1,14 +1,13 @@
 //! Find looks in a file's lines while the file tab shows them, a file's or its diff's, and in the chat while it shows.
 
 use code_view::CodeView;
-
-use crate::file_diff::FileDiff;
 use gpui_kit::{App, Context, Entity, Window};
 use transcript::Transcript;
 
 use super::WorkspacePane;
 use super::file_tab::Opened;
 use super::pane::Showing;
+use crate::file_diff::FileDiff;
 
 enum FoundIn {
     Chat(Entity<Transcript>),

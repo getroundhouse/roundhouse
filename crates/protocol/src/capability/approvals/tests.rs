@@ -1,5 +1,6 @@
-use super::RuleEffect;
-use super::{Access, AfterDenial, Asks, Covers, Decision, Kept, Lasts, NetworkProtocol, Remember, Request, Rule};
+use super::{
+    Access, AfterDenial, Asks, Covers, Decision, Kept, Lasts, NetworkProtocol, Remember, Request, Rule, RuleEffect,
+};
 use crate::capability::asking::{Choose, PlanContext, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use crate::capability::calls::{Call, CallKind};
 use crate::fixtures::typed_command;

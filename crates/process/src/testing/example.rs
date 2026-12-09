@@ -18,8 +18,8 @@ impl Example {
     }
 
     /// Under nextest it's built with every other stand-in, as [`stand_ins`] says. Under `cargo test` a test binary's
-    /// tests share a process, which builds only this one, so a run of a few packages' tests, as Windows CI's is, doesn't
-    /// build the hub for a stand-in that's only a few lines.
+    /// tests share a process, which builds only this one, so a run of a few packages' tests, as Windows CI's is,
+    /// doesn't build the hub for a stand-in that's only a few lines.
     pub fn path(&self) -> PathBuf {
         let folder = if std::env::var_os("NEXTEST_RUN_ID").is_some() {
             stand_ins()

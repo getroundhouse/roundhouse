@@ -1,11 +1,11 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::model::{FileContents, WorktreeFiles};
+use video::fixtures::RECORDING_WEBM;
 
 use super::pictures;
-use client_core::fake_hub::World;
-use video::fixtures::RECORDING_WEBM;
 
 pub(crate) fn put_in(world: &mut World) {
     let strings = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();

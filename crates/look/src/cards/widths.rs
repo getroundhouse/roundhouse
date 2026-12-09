@@ -20,8 +20,8 @@ impl CardWidth {
     /// `None` for one with no fixed width.
     pub fn width(self) -> Option<Pixels> {
         match self {
-            CardWidth::Small => Some(px(300.)),
-            CardWidth::Regular => Some(px(380.)),
+            CardWidth::Small => Some(px(300.0)),
+            CardWidth::Regular => Some(px(380.0)),
             CardWidth::Content | CardWidth::Fills => None,
         }
     }

@@ -5,8 +5,7 @@ use std::process::{Child, Stdio};
 use process::testing::WholeEnvironment;
 use protocol::client::ErrorCode;
 use protocol::frame;
-use protocol::worker::WORKER_PROTOCOL_VERSION;
-use protocol::worker::{Hello, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest};
+use protocol::worker::{Hello, WORKER_PROTOCOL_VERSION, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest};
 
 fn worker(dir: &Path) -> Child {
     WholeEnvironment::for_a_test(&dir.join("home"))

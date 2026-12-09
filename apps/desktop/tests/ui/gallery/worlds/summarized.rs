@@ -1,10 +1,11 @@
 #![cfg(test)]
 
-use super::super::patch;
-use super::scenarios::diff;
 use client_core::fake_hub::World;
 use desktop::patch::FileStatus;
 use protocol::model::{ChangeStatus, ChangeSummary, ChangedFile, CommitId, LineCounts, Observation, Observed, Rev};
+
+use super::super::patch;
+use super::scenarios::diff;
 
 /// Leaves out 1,204 more files, as an unignored folder of generated files would, with its totals over all of them.
 pub(in super::super) fn summarized() -> World {

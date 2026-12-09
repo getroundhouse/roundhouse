@@ -26,13 +26,13 @@ impl Render for Harness {
         let card = HoverCard::new("card", OPENS, CLOSES)
             .anchor(gpui_kit::Anchor::TopLeft)
             .on_open_change(move |open, _, _| changes.borrow_mut().push(*open))
-            .trigger(div().debug_selector(|| "trigger".into()).size(px(20.)))
+            .trigger(div().debug_selector(|| "trigger".into()).size(px(20.0)))
             .content(move |hold, _, _| {
                 *kept.borrow_mut() = Some(hold.clone());
-                div().debug_selector(|| "card".into()).size(px(10.))
+                div().debug_selector(|| "card".into()).size(px(10.0))
             });
         let card = if self.focuses { card.on_focus(Role::Group, "Square", "A card") } else { card };
-        div().p(px(200.)).child(card)
+        div().p(px(200.0)).child(card)
     }
 }
 
@@ -89,7 +89,7 @@ pub(super) fn showing(cx: &mut VisualTestContext) -> bool {
 }
 
 fn held_open(cx: &mut VisualTestContext, hold: &Kept<Option<HoldOpen>>) -> Entity<Menu> {
-    move_to(cx, 210., 210., OPENS);
+    move_to(cx, 210.0, 210.0, OPENS);
     let hold = hold.borrow().clone().expect("the card was drawn, with its hold");
     let menu = cx.update(|_, cx| cx.new(|_| Menu));
     cx.update(|window, cx| hold.while_open(&menu, window, cx));
@@ -104,16 +104,16 @@ fn dismiss(cx: &mut VisualTestContext, menu: &Entity<Menu>) {
 fn a_card_shows_once_the_pointer_has_rested_on_its_trigger_and_goes_once_it_has_left_both(cx: &mut TestAppContext) {
     let (cx, _, changes) = harness(cx);
 
-    move_to(cx, 210., 210., OPENS / 2);
+    move_to(cx, 210.0, 210.0, OPENS / 2);
     assert!(!showing(cx), "not before it has rested");
-    move_to(cx, 211., 211., OPENS);
+    move_to(cx, 211.0, 211.0, OPENS);
     assert!(showing(cx));
     let card = cx.debug_bounds("card").unwrap().center();
     move_to(cx, card.x.as_f32(), card.y.as_f32(), CLOSES * 2);
     assert!(showing(cx), "the pointer crossed to the card");
-    move_to(cx, 210., 210., OPENS);
+    move_to(cx, 210.0, 210.0, OPENS);
     assert!(showing(cx), "and back");
-    move_to(cx, 5., 5., CLOSES);
+    move_to(cx, 5.0, 5.0, CLOSES);
 
     assert!(!showing(cx));
     assert_eq!(*changes.borrow(), [true, false], "it said it opened once, though the pointer came back to the trigger");
@@ -123,8 +123,8 @@ fn a_card_shows_once_the_pointer_has_rested_on_its_trigger_and_goes_once_it_has_
 fn a_card_whose_pointer_left_before_its_delay_doesnt_show(cx: &mut TestAppContext) {
     let (cx, _, changes) = harness(cx);
 
-    move_to(cx, 210., 210., OPENS / 2);
-    move_to(cx, 5., 5., OPENS * 4);
+    move_to(cx, 210.0, 210.0, OPENS / 2);
+    move_to(cx, 5.0, 5.0, OPENS * 4);
 
     assert!(!showing(cx));
     assert!(changes.borrow().is_empty());
@@ -135,7 +135,7 @@ fn a_card_held_open_by_a_menu_stays_wherever_the_pointer_goes_until_the_menu_is_
     let (cx, hold, changes) = harness(cx);
     let menu = held_open(cx, &hold);
 
-    move_to(cx, 5., 5., CLOSES * 4);
+    move_to(cx, 5.0, 5.0, CLOSES * 4);
     let stayed = showing(cx);
     dismiss(cx, &menu);
     settle(cx, CLOSES);
@@ -149,7 +149,7 @@ fn a_card_held_open_by_a_menu_stays_wherever_the_pointer_goes_until_the_menu_is_
 fn a_card_held_open_by_a_menu_that_goes_without_being_dismissed_goes_too(cx: &mut TestAppContext) {
     let (cx, hold, _) = harness(cx);
     let menu = held_open(cx, &hold);
-    move_to(cx, 5., 5., CLOSES * 4);
+    move_to(cx, 5.0, 5.0, CLOSES * 4);
     let stayed = showing(cx);
 
     drop(menu);
@@ -167,7 +167,7 @@ fn a_card_stays_while_anything_holds_it(cx: &mut TestAppContext) {
     let second = cx.update(|_, cx| cx.new(|_| Menu));
     let hold = hold.borrow().clone().unwrap();
     cx.update(|window, cx| hold.while_open(&second, window, cx));
-    move_to(cx, 5., 5., CLOSES * 4);
+    move_to(cx, 5.0, 5.0, CLOSES * 4);
 
     // As a menu is, dismissed, then dropped a frame later, which has to let go of nothing the other holds.
     dismiss(cx, &first);
@@ -203,16 +203,16 @@ fn a_card_let_go_of_with_the_pointer_on_it_or_what_its_for_stays(cx: &mut TestAp
 #[gpui_kit::test]
 fn a_hold_kept_after_its_card_closed_doesnt_hold_it_once_it_opens_again(cx: &mut TestAppContext) {
     let (cx, hold, _) = harness(cx);
-    move_to(cx, 210., 210., OPENS);
+    move_to(cx, 210.0, 210.0, OPENS);
     let kept = hold.borrow().clone().unwrap();
-    move_to(cx, 5., 5., CLOSES);
+    move_to(cx, 5.0, 5.0, CLOSES);
     let menu = cx.update(|_, cx| cx.new(|_| Menu));
     cx.update(|window, cx| kept.while_open(&menu, window, cx));
-    move_to(cx, 210., 210., OPENS);
+    move_to(cx, 210.0, 210.0, OPENS);
     let opened_again = showing(cx);
 
     cx.update(|window, cx| kept.while_open(&menu, window, cx));
-    move_to(cx, 5., 5., CLOSES * 4);
+    move_to(cx, 5.0, 5.0, CLOSES * 4);
 
     assert!(opened_again);
     assert!(!showing(cx));
@@ -241,12 +241,12 @@ fn a_card_that_shows_on_focus_shows_at_once_as_the_keyboard_moves_the_focus_ther
 fn a_card_whose_trigger_a_click_focused_shows_and_goes_by_the_pointer(cx: &mut TestAppContext) {
     let (cx, _, _) = harness_that(cx, true);
 
-    cx.simulate_click(point(px(210.), px(210.)), Modifiers::default());
+    cx.simulate_click(point(px(210.0), px(210.0)), Modifiers::default());
     settle(cx, OPENS / 2);
     let at_once = showing(cx);
     settle(cx, OPENS);
     let once_rested = showing(cx);
-    move_to(cx, 5., 5., CLOSES);
+    move_to(cx, 5.0, 5.0, CLOSES);
 
     assert!(!at_once, "not before the pointer has rested");
     assert!(once_rested);
@@ -262,9 +262,9 @@ impl Render for Placed {
         let card = HoverCard::new("card", OPENS, CLOSES)
             .anchor(gpui_kit::Anchor::TopLeft)
             .flips_to_fit()
-            .trigger(div().debug_selector(|| "trigger".into()).size(px(20.)))
-            .content(|_, _, _| div().debug_selector(|| "card".into()).size(px(10.)));
-        let window = div().size_full().flex().flex_col().p(px(100.));
+            .trigger(div().debug_selector(|| "trigger".into()).size(px(20.0)))
+            .content(|_, _, _| div().debug_selector(|| "card".into()).size(px(10.0)));
+        let window = div().size_full().flex().flex_col().p(px(100.0));
         if self.low { window.justify_end() } else { window.justify_start() }.child(card)
     }
 }
@@ -302,21 +302,21 @@ fn under_touch_a_tap_shows_a_card_and_a_tap_anywhere_but_the_card_puts_it_away(c
     cx.update(|cx| crate::Input::Touch.choose(cx));
     let (cx, _, changes) = harness(cx);
 
-    move_to(cx, 210., 210., OPENS * 4);
+    move_to(cx, 210.0, 210.0, OPENS * 4);
     assert!(!showing(cx), "resting doesn't show it under touch");
-    cx.simulate_click(point(px(210.), px(210.)), Modifiers::default());
+    cx.simulate_click(point(px(210.0), px(210.0)), Modifiers::default());
     settle(cx, Duration::ZERO);
     assert!(showing(cx), "a tap on what it's for does");
     let card = cx.debug_bounds("card").unwrap().center();
     cx.simulate_click(card, Modifiers::default());
     settle(cx, CLOSES * 2);
     assert!(showing(cx), "a tap on the card leaves it");
-    cx.simulate_click(point(px(5.), px(5.)), Modifiers::default());
+    cx.simulate_click(point(px(5.0), px(5.0)), Modifiers::default());
     settle(cx, Duration::ZERO);
     assert!(!showing(cx), "a tap elsewhere puts it away");
-    cx.simulate_click(point(px(210.), px(210.)), Modifiers::default());
+    cx.simulate_click(point(px(210.0), px(210.0)), Modifiers::default());
     settle(cx, Duration::ZERO);
-    cx.simulate_click(point(px(210.), px(210.)), Modifiers::default());
+    cx.simulate_click(point(px(210.0), px(210.0)), Modifiers::default());
     settle(cx, Duration::ZERO);
 
     assert!(!showing(cx), "a second tap on what it's for puts it away");

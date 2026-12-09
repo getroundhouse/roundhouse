@@ -16,7 +16,6 @@ use gpui_kit::component::input::{
     SelectToPreviousWordStart,
 };
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
-
 use transcript::{SelectStepBack, SelectStepOn, StepBack, StepOn};
 
 use crate::workspace_pane::CHAT_KEY_CONTEXT;
@@ -79,8 +78,8 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-w", CloseSettings, in_settings, cx),
         key(settings::FIND_KEY, FindSetting, in_settings, cx),
         key("secondary-n", NewWorkspace, outside_a_terminal, cx),
-        // Left out of a terminal, where off the Mac Ctrl+B is the program's, as tmux's prefix and back a character in a
-        // shell. There the corner's button and the View menu hide it.
+        // Left out of a terminal, where off the Mac Ctrl+B is the program's, as tmux's prefix and back a character in
+        // a shell. There the corner's button and the View menu hide it.
         key("secondary-b", ToggleSidebar, outside_a_terminal, cx),
         key("secondary-shift-b", ToggleDiff, None, cx),
         key("space", FlipImage, Some(image_diff::KEY_CONTEXT), cx),
@@ -107,7 +106,8 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-w", CloseChat, outside_a_terminal, cx),
         // Shift with a bracket comes as the brace it types, on every system, so that's what's bound. Bound before
         // Ctrl+Tab, so a Mac's menu bar, which shows the first binding, shows these, since it can't show Tab, and the
-        // menus the app draws elsewhere, which show the last binding, show Ctrl+Tab, as Windows and Linux apps have it.
+        // menus the app draws elsewhere, which show the last binding, show Ctrl+Tab, as Windows and Linux apps have
+        // it.
         key("secondary-}", NextChat, None, cx),
         key("secondary-{", PreviousChat, None, cx),
         key("ctrl-tab", NextChat, None, cx),
@@ -116,7 +116,8 @@ pub(crate) fn set(cx: &mut App) {
         key("shift-tab", TogglePlanMode, Some(&in_a_prompt), cx),
         // Left out of a terminal, as the app's other keys on Ctrl and a letter are, though nothing in a terminal is
         // saved or found, so it's never there to take them from the program. Save is bound beyond the file tab, which
-        // alone takes it, since the menus the app draws off the Mac show only a key bound where focus is or everywhere.
+        // alone takes it, since the menus the app draws off the Mac show only a key bound where focus is or
+        // everywhere.
         key("secondary-s", SaveFile, outside_a_terminal, cx),
         key("secondary-f", Find, outside_a_terminal, cx),
         key("secondary-g", FindNext, outside_a_terminal, cx),

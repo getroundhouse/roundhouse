@@ -1,10 +1,8 @@
 //! Kept one to a file in [`PATCHES`], in the order [`crate::Record`] lists them.
 
 use std::collections::BTreeSet;
-use std::fmt;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fmt, fs, io};
 
 use serde::{Deserialize, Deserializer};
 

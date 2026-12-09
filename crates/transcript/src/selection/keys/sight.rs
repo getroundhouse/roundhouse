@@ -24,8 +24,8 @@ pub(super) struct ToDo {
     line: Option<Pixels>,
     /// Down, or up for less than nothing.
     scroll: Option<Pixels>,
-    /// Whether the `Reveal` has been asked to bring the end into view, since it isn't drawn, or to go to where the move
-    /// goes.
+    /// Whether the `Reveal` has been asked to bring the end into view, since it isn't drawn, or to go to where the
+    /// move goes.
     drawing: bool,
 }
 

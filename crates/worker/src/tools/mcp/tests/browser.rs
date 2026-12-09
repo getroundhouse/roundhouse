@@ -1,10 +1,6 @@
 //! The `browser` server, which passes each call to the hub as an ask, and the hub's answer to the agent as the tool's
 //! result.
 
-use super::legacy::{body, said};
-use super::support::{answered, answered_at, asks, caller, code, headers, hub_answers, offering_tasks, request};
-use super::*;
-use crate::tools::browser;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use protocol::attachment::MediaType;
@@ -14,6 +10,11 @@ use protocol::worker::{
     PageImageBytes, ScrollDirection, UseBrowser, WorkerAsk,
 };
 use serde_json::{Value, json};
+
+use super::legacy::{body, said};
+use super::support::{answered, answered_at, asks, caller, code, headers, hub_answers, offering_tasks, request};
+use super::*;
+use crate::tools::browser;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n and the rest";
 
@@ -303,9 +304,9 @@ async fn a_call_missing_what_it_needs_says_so_without_asking_the_hub() {
     assert!(sent.try_recv().is_err(), "refused before the hub is asked");
 }
 
-/// By the rule in `crates/worker/src/tools/browser/definition.rs`: read-only for a tool that changes nothing a page, a site or
-/// another chat sees, destructive for one a site may act on, idempotent for one that does nothing more asked again, and
-/// open-world for every tool, since each reads or acts on pages of the web.
+/// By the rule in `crates/worker/src/tools/browser/definition.rs`: read-only for a tool that changes nothing a page, a
+/// site or another chat sees, destructive for one a site may act on, idempotent for one that does nothing more asked
+/// again, and open-world for every tool, since each reads or acts on pages of the web.
 #[test]
 fn each_tools_hints_follow_from_what_it_does() {
     let hints: Vec<(String, Value)> = browser::definitions()

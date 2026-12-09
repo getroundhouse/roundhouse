@@ -1,11 +1,12 @@
-use crate::named::named;
 use gpui_kit::{Pixels, Styled, px};
 
+use crate::named::named;
+
 /// The width of every edge, and of a line between two things.
-pub const EDGE: Pixels = px(1.);
+pub const EDGE: Pixels = px(1.0);
 /// A rule that stands for an edge on that side only, so it's wider than one.
-pub const QUOTE_RULE: Pixels = px(2.);
-pub const TAB_LINE: Pixels = px(2.);
+pub const QUOTE_RULE: Pixels = px(2.0);
+pub const TAB_LINE: Pixels = px(2.0);
 
 named! {
     /// A corner, by what it's on.
@@ -24,10 +25,10 @@ named! {
 impl Corner {
     pub const fn radius(self) -> Pixels {
         match self {
-            Corner::Control => px(6.),
-            Corner::Card => px(10.),
-            Corner::InlineControl => px(4.),
-            Corner::Glyph => px(2.),
+            Corner::Control => px(6.0),
+            Corner::Card => px(10.0),
+            Corner::InlineControl => px(4.0),
+            Corner::Glyph => px(2.0),
         }
     }
 

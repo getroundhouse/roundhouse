@@ -1,11 +1,12 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode, Outcome};
 use protocol::model::{AgentKind, AgentLogin, RepoOrigin};
 use protocol::preflight::{Asked, Question};
 use protocol::provider::OpenPreflight;
 use providers::Provider;
-use std::sync::Arc;
-use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 use super::super::Hub;

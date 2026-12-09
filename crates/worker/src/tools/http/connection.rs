@@ -1,7 +1,7 @@
-use super::super::mcp::{Code, Headers, Reply, Said, Served};
-use super::super::{BROWSER_PATH, PATH, Tools, mcp, proxy};
-use super::{AnswerBody, empty, whole};
-use crate::tools::Caller;
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::time::Duration;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
@@ -13,11 +13,13 @@ use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use protocol::model::ToolServerId;
 use protocol::worker::ToolsToken;
-use std::convert::Infallible;
-use std::sync::Arc;
-use std::time::Duration;
 use tokio::net::TcpStream;
 use tracing::debug;
+
+use super::super::mcp::{Code, Headers, Reply, Said, Served};
+use super::super::{BROWSER_PATH, PATH, Tools, mcp, proxy};
+use super::{AnswerBody, empty, whole};
+use crate::tools::Caller;
 
 /// Far more than any call to these tools carries, which is a few kilobytes.
 const MAX_BODY_BYTES: usize = 1024 * 1024;

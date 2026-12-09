@@ -47,7 +47,7 @@ fn a_long_list_draws_only_the_workspaces_on_screen_and_scrolls_to_the_rest(cx: &
     assert!(!ui.has(last.clone()), "a row below the bottom isn't drawn");
 
     // Over a row, since the kit's test window only finds what it records, and the list itself isn't.
-    ui.scroll(first.clone(), ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll(first.clone(), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
 
     assert!(ui.has(last), "scrolling reaches the last row");
     assert!(!ui.has(first), "a row above the top isn't drawn");
@@ -119,7 +119,7 @@ fn a_rows_archive_button_stays_under_a_press_while_the_pointer_moves(cx: &mut Te
             let at = window.find(button.clone()).bounds().center();
             window.pointer_move(at, None, cx);
             window.pointer_down(at, MouseButton::Left, cx);
-            let at = at + point(px(1.), px(0.));
+            let at = at + point(px(1.0), px(0.0));
             window.pointer_move(at, Some(MouseButton::Left), cx);
             (window.try_find(button.clone()).is_some(), at)
         })
@@ -148,7 +148,7 @@ fn a_rows_archive_button_stays_while_the_row_is_pressed_and_goes_if_its_let_go_e
         ui.cx
             .update_window(ui.handle, |_, window, cx| {
                 window.pointer_down(on_row, MouseButton::Left, cx);
-                window.pointer_move(on_row + point(px(1.), px(0.)), held, cx);
+                window.pointer_move(on_row + point(px(1.0), px(0.0)), held, cx);
             })
             .unwrap();
     };
@@ -167,7 +167,7 @@ fn a_rows_archive_button_stays_while_the_row_is_pressed_and_goes_if_its_let_go_e
 
     ui.hover(row(&pressed));
     press_and_move(&mut ui);
-    let at = on_row + point(px(1.), px(0.));
+    let at = on_row + point(px(1.0), px(0.0));
     ui.cx.update_window(ui.handle, |_, window, cx| window.pointer_up(at, MouseButton::Left, cx)).unwrap();
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&pressed));
     assert!(ui.has(button.clone()), "let go on the row, the pointer is still over it");

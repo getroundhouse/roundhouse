@@ -2,9 +2,10 @@
 //! `crate::hub::observations::GithubUsername` says.
 
 #[cfg(test)]
-use crate::login_files::LoginFile;
-#[cfg(test)]
 use protocol::model::{GithubAccountId, GithubLoginKind, GithubUser, GithubUserId};
+
+#[cfg(test)]
+use crate::login_files::LoginFile;
 
 #[cfg(test)]
 mod tests;

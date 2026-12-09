@@ -61,7 +61,8 @@ pub enum RewindFiles {
 
 ids!(
     /// Where a prompt starts in the agent's conversation, which a fork, a rewind and putting files back go by. The hub
-    /// keeps it with the prompt, so a later launch, or a worker on another machine, can name it without having seen it.
+    /// keeps it with the prompt, so a later launch, or a worker on another machine, can name it without having seen
+    /// it.
     AgentPoint,
 );
 

@@ -297,18 +297,18 @@ fn a_markdown_file_draws_the_images_it_points_to_in_the_worktree(cx: &mut TestAp
     ui.wait("its picture, from the worktree", |ui| ui.shown("linked-image/").len() == 1);
 
     let image = ui.shown("linked-image/").remove(0);
-    assert!(ui.bounds(image.clone()).size.height >= px(40.), "as tall as it is");
+    assert!(ui.bounds(image.clone()).size.height >= px(40.0), "as tall as it is");
     ui.click(image);
     assert!(ui.has_dialog() && ui.shown("opened-picture").len() == 1, "a click opens it");
     ui.press("escape");
 
     ui.wait("the diagram", |ui| {
-        ui.shown("diagram/").first().is_some_and(|diagram| ui.bounds(diagram.clone()).size.height > px(150.))
+        ui.shown("diagram/").first().is_some_and(|diagram| ui.bounds(diagram.clone()).size.height > px(150.0))
     });
 }
 
-/// The summary of the changes says nothing of a picture, so it's read again as each turn ends with the file in front, or
-/// as the tab comes in front after one ended behind it.
+/// The summary of the changes says nothing of a picture, so it's read again as each turn ends with the file in front,
+/// or as the tab comes in front after one ended behind it.
 #[gpui_kit::test]
 fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -323,7 +323,7 @@ fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     show_all_files(&mut ui);
     ui.click("all-folder-docs");
     ui.click("all-file-docs/plan.md");
-    ui.wait("the picture", |ui| picture_height(ui).is_some_and(|height| height >= px(100.)));
+    ui.wait("the picture", |ui| picture_height(ui).is_some_and(|height| height >= px(100.0)));
 
     let chat = ui.active_chat();
     ui.show_chat(&chat);
@@ -333,7 +333,7 @@ fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     ui.wait_for_the_turn();
     ui.click("show-file-tab");
 
-    ui.wait("the picture as it is now", |ui| picture_height(ui).is_some_and(|height| height >= px(300.)));
+    ui.wait("the picture as it is now", |ui| picture_height(ui).is_some_and(|height| height >= px(300.0)));
 
     write_in(&worktree.join("docs/shot.png"), &png(4, 500));
     ui.show_chat(&chat);
@@ -343,9 +343,9 @@ fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     ui.wait("the turn to start", |ui| ui.session_status() != Some(SessionStatus::Idle));
     ui.click("show-file-tab");
     ui.frame();
-    assert!(picture_height(&mut ui).is_some_and(|height| height < px(500.)), "not read until the turn ends");
+    assert!(picture_height(&mut ui).is_some_and(|height| height < px(500.0)), "not read until the turn ends");
     done.open();
-    ui.wait("the picture once the turn ends", |ui| picture_height(ui).is_some_and(|height| height >= px(500.)));
+    ui.wait("the picture once the turn ends", |ui| picture_height(ui).is_some_and(|height| height >= px(500.0)));
 }
 
 fn write_in(path: &Path, bytes: &[u8]) {

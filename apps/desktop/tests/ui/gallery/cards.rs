@@ -18,9 +18,9 @@ use super::places::{self, Places};
 pub(crate) const NAME: &str = "card-kinds";
 const KIND: &str = "look::CardKind";
 const WIDTH: &str = "look::CardWidth";
-const COLUMN: f32 = 520.;
-const MARGIN: f32 = 32.;
-const BETWEEN: f32 = 48.;
+const COLUMN: f32 = 520.0;
+const MARGIN: f32 = 32.0;
+const BETWEEN: f32 = 48.0;
 
 fn muted(words: &'static str, cx: &App) -> AnyElement {
     div().text_color(look::colors(cx).text_muted).child(words).into_any_element()
@@ -110,7 +110,7 @@ impl Render for Sheet {
         // In a line, so one as wide as what it holds isn't stretched to the column, as it isn't where it opens.
         let width =
             |width: CardWidth, cx: &App| named(WIDTH, &width.written()[0], h_flex().child(of_width(width, cx)), cx);
-        let column = |width: f32| v_flex().flex_none().w(px(width)).gap(px(BETWEEN / 2.));
+        let column = |width: f32| v_flex().flex_none().w(px(width)).gap(px(BETWEEN / 2.0));
         h_flex()
             .size_full()
             .items_start()
@@ -118,7 +118,7 @@ impl Render for Sheet {
             .p(px(MARGIN))
             .bg(colors.pane)
             .text_color(colors.text)
-            .child(column(300.).child(kind(CardKind::Over, cx)).child(kind(CardKind::InPlace, cx)))
+            .child(column(300.0).child(kind(CardKind::Over, cx)).child(kind(CardKind::InPlace, cx)))
             .child(
                 column(COLUMN)
                     .child(kind(CardKind::Chat, cx))
@@ -140,7 +140,7 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Place
     let mut cx = headless::app(text_system);
     let kinds: Vec<String> = CardKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
     let widths: Vec<String> = CardWidth::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(px(MARGIN * 2. + 300. + COLUMN * 2. + BETWEEN * 2.), px(560.));
+    let size = size(px(MARGIN * 2.0 + 300.0 + COLUMN * 2.0 + BETWEEN * 2.0), px(560.0));
     headless::draw_and_measure(
         &mut cx,
         size,

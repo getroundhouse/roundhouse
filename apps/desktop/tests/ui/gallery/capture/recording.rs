@@ -102,7 +102,7 @@ impl Recorder<'_> {
             Shot::Point(target) => self.arrive(Input::Point(*target), format!("points at {}", named(*target))),
             Shot::Scroll { over, down, frames } => {
                 let down = f32::from(*down);
-                let way = if down < 0. { "up" } else { "down" };
+                let way = if down < 0.0 { "up" } else { "down" };
                 let (over, Frames(frames)) = (*over, *frames);
                 self.note(format!("scrolls {} points {way} over {}, in {frames} frames", down.abs(), named(over)));
                 let share = px(down / f32::from(u16::try_from(frames).unwrap()));
@@ -184,7 +184,7 @@ fn send(input: Input, window: &mut Window, cx: &mut App) -> Option<HeldKey> {
         Input::Scroll(target, down) => {
             let id = id_in(window, target);
             // GPUI's wheel scrolls up for more than nothing.
-            window.between_frames().scroll(id, ScrollDelta::Pixels(point(px(0.), -down)), cx);
+            window.between_frames().scroll(id, ScrollDelta::Pixels(point(px(0.0), -down)), cx);
         }
         Input::Type(character) => window.between_frames().type_character(character, cx),
     }

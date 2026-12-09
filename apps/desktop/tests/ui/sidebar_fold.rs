@@ -12,7 +12,7 @@ use crate::support::{
 
 /// Where what follows `project` starts once it's collapsed: under its row, and the 8px between projects.
 fn after_collapsed(ui: &mut Ui, project: &RepoId) -> Pixels {
-    ui.bounds(project_row(project)).bottom() + px(8.)
+    ui.bounds(project_row(project)).bottom() + px(8.0)
 }
 
 fn open_on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {

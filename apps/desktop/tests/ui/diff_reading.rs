@@ -5,13 +5,12 @@
 
 use std::fmt::Write as _;
 
+use desktop::file_diff::FileDiff;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{
     AppContext as _, Bounds, ElementId, Focusable as _, InputEvent as _, MouseButton, Pixels, Point, ScrollDelta,
     ScrollEvent, TestAppContext, point, px,
 };
-
-use desktop::file_diff::FileDiff;
 use protocol::model::{CommentDraft, DiffSide};
 
 use crate::diff_lines::{PATCH, changed_on_a_fake_hub};
@@ -148,9 +147,9 @@ fn lines_opened_above_and_a_comment_started_leave_the_top_line_and_what_s_select
     };
     let selected = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::selected_text);
     ui.cx.update_entity(&diff.file, |f, cx| f.open_folded(7..27, cx));
-    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(0.), px(-200.))));
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(0.0), px(-200.0))));
     let (from, to) = (bounds_of(&mut ui, "add-comment-new-20"), bounds_of(&mut ui, "add-comment-new-21"));
-    drag(&mut ui, point(from.right() + px(30.), from.center().y), point(to.right() + px(30.), to.center().y));
+    drag(&mut ui, point(from.right() + px(30.0), from.center().y), point(to.right() + px(30.0), to.center().y));
     let (before, chosen) = (top(&mut ui), selected(&ui));
     assert!(before.0.is_some() && chosen.is_some(), "{before:?} {chosen:?}");
 
@@ -180,8 +179,8 @@ fn a_comment_box_grows_as_it_s_typed_in_side_by_side_and_keeps_its_keys_from_the
     let (grown, line_now) = (bounds_of(&mut ui, "comment-draft"), below(&mut ui));
     assert!(grown.size.height > field.size.height, "it grew as its words wrapped: {field:?} to {grown:?}");
     assert!(grown.bottom() <= line_now, "{grown:?} over the line below it at {line_now:?}");
-    assert_eq!(((line_now - line) / look::CodeLines::File.height()).fract(), 0., "by whole lines");
-    assert!(grown.size.width > bounds_of(&mut ui, "diff-lines").size.width / 2., "across both sides");
+    assert_eq!(((line_now - line) / look::CodeLines::File.height()).fract(), 0.0, "by whole lines");
+    assert!(grown.size.width > bounds_of(&mut ui, "diff-lines").size.width / 2.0, "across both sides");
     let lines_selected = ui.cx.read_entity(&diff.file, FileDiff::selected_text);
     assert_eq!(lines_selected, None, "⌘A selected what's typed, and nothing of the lines");
 }
@@ -214,18 +213,18 @@ fn a_line_s_add_button_starts_a_comment_on_it_on_either_side_scrolled_sideways_a
 
     ui.cx.update_entity(&diff.file, |f, cx| f.open_folded(20..27, cx));
     // Over the old side's code, since the middle of the lines is the line between the sides.
-    let code = ui.add_button(0, "old", 30).center() + point(px(100.), px(0.));
+    let code = ui.add_button(0, "old", 30).center() + point(px(100.0), px(0.0));
     ui.cx
         .update_window(ui.handle, |_, window, cx| {
             let wheel = ScrollEvent {
                 position: code,
-                delta: ScrollDelta::Pixels(point(px(-120.), px(0.))),
+                delta: ScrollDelta::Pixels(point(px(-120.0), px(0.0))),
                 ..ScrollEvent::default()
             };
             window.dispatch_event(wheel.to_platform_input(), cx);
         })
         .unwrap();
-    assert_eq!(ui.cx.read_entity(&diff.file, FileDiff::scrolled_across), px(120.), "by line 22, opened above");
+    assert_eq!(ui.cx.read_entity(&diff.file, FileDiff::scrolled_across), px(120.0), "by line 22, opened above");
     add(&mut ui, 0, "old", 30);
     assert_eq!(writing(&ui), Some((DiffSide::Old, 30)), "with the code scrolled sideways, under lines opened");
     add(&mut ui, 1, "new", 29);
@@ -244,7 +243,7 @@ fn switching_to_side_by_side_and_back_keeps_the_line_at_the_top_and_the_find_bar
         ui.cx.read_entity(&diff.file, FileDiff::line_at_the_top)
     };
     let says = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::find_says);
-    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(0.), px(-1000.))));
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(0.0), px(-1000.0))));
     let before = top(&mut ui);
     assert!(before.as_deref().is_some_and(|line| line != "line 27"), "{before:?}");
     ui.press("secondary-f");

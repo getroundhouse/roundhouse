@@ -1,3 +1,4 @@
+use github::{Headed, HeadsAsk};
 use protocol::client::ErrorCode;
 use protocol::fixtures::workspace;
 use protocol::model::{
@@ -9,7 +10,6 @@ use protocol::model::{
 use super::judging::{OwnRepository, PullRequestsIn, Wanted, chosen, found_on_another_branch, local, wanted};
 use super::scopes::scopes;
 use crate::hub::pull_requests::remote::Waited;
-use github::{Headed, HeadsAsk};
 
 fn name(name: &str) -> GithubRepositoryName {
     GithubRepositoryName::try_from(name.to_string()).unwrap()

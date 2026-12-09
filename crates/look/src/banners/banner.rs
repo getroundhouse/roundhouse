@@ -19,7 +19,7 @@ use crate::typography::{Type, Typeset as _};
 pub(super) const ICON: IconSize = IconSize::Regular;
 
 pub fn banner(kind: BannerKind) -> Banner {
-    Banner { kind, clear: (px(0.), px(0.)), id: None, words: Vec::new(), answers: Vec::new() }
+    Banner { kind, clear: (px(0.0), px(0.0)), id: None, words: Vec::new(), answers: Vec::new() }
 }
 
 #[derive(IntoElement)]

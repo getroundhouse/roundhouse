@@ -1,4 +1,3 @@
-use crate::tools::pull_requests;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{DiffComment, DiffSide, Rev, WaitEnd};
 use protocol::worker::{
@@ -9,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::support::{answered, asks, caller, code, headers, hub_answers, offering_tasks, request};
 use super::*;
+use crate::tools::pull_requests;
 use crate::tools::wait::tests::{ended, waiting};
 
 #[tokio::test]

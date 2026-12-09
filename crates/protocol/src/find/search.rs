@@ -1,10 +1,12 @@
-use super::loose;
-use crate::event::{ContentBlock, EventBody};
-use crate::model::Place;
+use std::ops::Range;
+
 use loose::{Loose, Written};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::ops::Range;
+
+use super::loose;
+use crate::event::{ContentBlock, EventBody};
+use crate::model::Place;
 
 /// A character matches one that's the same once both are in lower case, so `É` finds `é`. One whose lower case is more
 /// than one character, such as `İ`, matches only all of them, so a match always starts and ends between characters.

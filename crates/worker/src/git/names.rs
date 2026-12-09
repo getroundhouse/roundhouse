@@ -1,10 +1,10 @@
 //! The names git has taken in a repository: the branches a new one can't be made beside, and the names a new
 //! workspace can't have, since its branches go in a folder of its name.
 
-use process::Environment;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::BranchName;
 use protocol::worker::WorktreeFolder;

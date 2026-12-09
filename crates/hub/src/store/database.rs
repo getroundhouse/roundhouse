@@ -1,6 +1,6 @@
-use super::columns::{At, ByColumn, Column, OneValue};
-use super::{error, schema};
-use crate::error::JsonProblem;
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use error::StoreError;
 use parking_lot::{Mutex, MutexGuard};
 use protocol::event::SessionEvent;
@@ -10,9 +10,11 @@ use schema::{migrate, open_connection};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::warn;
+
+use super::columns::{At, ByColumn, Column, OneValue};
+use super::{error, schema};
+use crate::error::JsonProblem;
 
 pub struct Store {
     /// One writer, which is what gives each session a gapless sequence.

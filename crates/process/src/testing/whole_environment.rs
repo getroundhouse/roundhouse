@@ -3,8 +3,9 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::Command;
 
-use crate::Environment;
 use protocol::testing::ENV_TEST_PROCESS;
+
+use crate::Environment;
 
 const KEPT: &[&str] =
     if cfg!(windows) { &["PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "TEMP", "TMP"] } else { &["PATH", "TMPDIR"] };

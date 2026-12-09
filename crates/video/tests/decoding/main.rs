@@ -39,11 +39,12 @@
 //! Each frame's hash is ffmpeg's own decoder's, not libvpx's: VP8 and VP9 decode exactly, so the two agree on every
 //! platform, whichever of libvpx's paths decodes it.
 
-use proptest::prelude::*;
-use proptest::test_runner::{Config, RngSeed};
 use std::io::Cursor;
 use std::num::NonZeroU32;
 use std::time::Duration;
+
+use proptest::prelude::*;
+use proptest::test_runner::{Config, RngSeed};
 use video::{DecodeError, OpenError, Picture, ReadError, WebmVideo};
 
 mod iso_media;

@@ -1,8 +1,5 @@
 #![cfg(test)]
 
-use super::super::screens::FOCUS;
-use super::super::{file_chats, patch, pictures, pull_requests, typed_chats, worktree};
-use super::accounts;
 use client_core::fake_hub::{HOUR_MS, HubBuild, NOW_MS, World};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::model::{
@@ -11,6 +8,10 @@ use protocol::model::{
     WorkspaceId, WorkspaceStatus,
 };
 use spec_screens::chats;
+
+use super::super::screens::FOCUS;
+use super::super::{file_chats, patch, pictures, pull_requests, typed_chats, worktree};
+use super::accounts;
 
 pub(in super::super) fn finishing_update() -> World {
     older_hub(true)

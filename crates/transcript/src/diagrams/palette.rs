@@ -1,7 +1,8 @@
-use gpui_kit::{App, Global, Hsla};
-use serde_json::{Map, Value, json};
 use std::borrow::Cow;
 use std::sync::Arc;
+
+use gpui_kit::{App, Global, Hsla};
+use serde_json::{Map, Value, json};
 
 /// The chat's text's.
 const FONT_SIZE: &str = "14px";
@@ -142,9 +143,9 @@ const IN_TURN: u16 = 12;
 /// fills, and brighter as lines and edges.
 fn scales(brand: Hsla) -> impl Iterator<Item = (String, Hsla)> {
     (0..IN_TURN).flat_map(move |place| {
-        let hue = (brand.h + f32::from(place * 150 % 360) / 360.).fract();
-        let shade = |s: f32, l: f32| Hsla { h: hue, s, l, a: 1. };
-        let label = Hsla { h: hue, s: 0.2, l: 0.92, a: 1. };
+        let hue = (brand.h + f32::from(place * 150 % 360) / 360.0).fract();
+        let shade = |s: f32, l: f32| Hsla { h: hue, s, l, a: 1.0 };
+        let label = Hsla { h: hue, s: 0.2, l: 0.92, a: 1.0 };
         let fill = shade(0.35, 0.3);
         let mut named = vec![
             (format!("cScale{place}"), fill),

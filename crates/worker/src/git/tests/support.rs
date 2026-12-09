@@ -1,9 +1,11 @@
-use super::super::{Place, prepare_workspace};
-use crate::testing::given;
+use std::path::{Path, PathBuf};
+
 use protocol::client::ApiError;
 use protocol::model::BranchName;
 use protocol::worker::{WorkspaceReady, WorktreeFolder};
-use std::path::{Path, PathBuf};
+
+use super::super::{Place, prepare_workspace};
+use crate::testing::given;
 
 pub(crate) fn run(cwd: &Path, args: &[&str]) -> String {
     process::testing::git(cwd, args)

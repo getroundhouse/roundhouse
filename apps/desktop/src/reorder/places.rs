@@ -40,7 +40,7 @@ impl<K: Clone + Eq + Hash> Places<K> {
         window: &mut Window,
         cx: &App,
     ) -> Arrangement {
-        let (mut top, mut at_rest, mut drawn, mut moving) = (px(0.), Vec::new(), Vec::new(), Vec::new());
+        let (mut top, mut at_rest, mut drawn, mut moving) = (px(0.0), Vec::new(), Vec::new(), Vec::new());
         let mut placed = HashMap::with_capacity(self.rows.len());
         for (id, height) in rows {
             let place = match self.rows.remove(&id) {

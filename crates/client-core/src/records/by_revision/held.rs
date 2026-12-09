@@ -22,13 +22,13 @@ pub(in super::super) trait Revised: PartialEq + Debug {
 #[derive(Debug)]
 pub(in super::super) struct ByRevision<T: Revised> {
     pub(in super::super) held: HashMap<T::Key, Kept<Arc<T>>>,
-    /// Removed since the newest list of its level, as of which revision, so an older copy that arrives late can't bring
-    /// one back. One of no level stays here, since no list says it's gone.
+    /// Removed since the newest list of its level, as of which revision, so an older copy that arrives late can't
+    /// bring one back. One of no level stays here, since no list says it's gone.
     removed: HashMap<T::Key, Kept<Rev>>,
     /// The revision of the newest list of each level listed since it was last let go of.
     listed: HashMap<Level, Kept<Rev>>,
-    /// When the current connection began. What was taken in before it came from an earlier connection, maybe to another
-    /// hub, so its revision says nothing of one taken in since.
+    /// When the current connection began. What was taken in before it came from an earlier connection, maybe to
+    /// another hub, so its revision says nothing of one taken in since.
     connected: Taken,
 }
 

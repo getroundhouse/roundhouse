@@ -32,7 +32,8 @@ impl Connection {
         self.hello_until(introduction, None)
     }
 
-    /// Says hello as [`Connection::hello`] does, giving up on the connection if the hub's reply hasn't come by `deadline`.
+    /// Says hello as [`Connection::hello`] does, giving up on the connection if the hub's reply hasn't come by
+    /// `deadline`.
     pub fn hello_until(&self, introduction: Introduction, deadline: Option<Instant>) -> Result<()> {
         let Introduction { client, device } = introduction;
         // Remembered as the device this connection is on, which the hub's records of a conversation name, so what

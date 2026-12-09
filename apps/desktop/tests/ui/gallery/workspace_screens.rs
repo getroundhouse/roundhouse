@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use look::Region;
 use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, SetupStatus, Title, WorkspaceStatus};
 
@@ -7,7 +8,6 @@ use super::frame::{Frame, Part, SIDEBAR, SIDEBAR_MENU};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{conversation, sidebar, titled};
-use client_core::fake_hub::World;
 
 /// What's typed for a workspace the screen's hub never finishes making.
 const TASK: &str = "Keep the PR badge at its own width when the sidebar is narrow";

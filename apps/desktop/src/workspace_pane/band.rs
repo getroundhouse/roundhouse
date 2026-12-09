@@ -27,7 +27,7 @@ impl Band {
             let link = div()
                 .id(SharedString::from(format!("{}-band-chat", self.id)))
                 .min_w_0()
-                .max_w(px(240.))
+                .max_w(px(240.0))
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
@@ -42,7 +42,7 @@ impl Band {
                 .test_support();
             // It gives way well before what it's about does, which is what the page is about.
             let slash = div().flex_none().typeset(look::Type::Body).text_color(colors.text_faint).child("/");
-            h_flex().flex_shrink(100.).min_w(px(56.)).gap(look::Space::Small).child(link).child(slash)
+            h_flex().flex_shrink(100.0).min_w(px(56.0)).gap(look::Space::Small).child(link).child(slash)
         });
         let title = div()
             .min_w_0()

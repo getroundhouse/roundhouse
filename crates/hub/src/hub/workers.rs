@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use crate::spans;
 use protocol::client::{ApiError, ErrorCode, error_chain};
 use protocol::event::ExitReason;
 use protocol::model::{InstanceId, Workspace, WorkspaceId};
@@ -13,9 +12,9 @@ use tracing::{Instrument as _, warn};
 use super::Hub;
 use super::observations::Keeper;
 use super::ready::ReadyWorkspace;
-use crate::jobs;
 use crate::session::Item;
 use crate::worker_link::{Opening, STOP_GRACE, WorkerLink};
+use crate::{jobs, spans};
 
 impl Hub {
     pub(in crate::hub) fn worker_gate(&self, workspace_id: &WorkspaceId) -> Arc<AsyncMutex<bool>> {

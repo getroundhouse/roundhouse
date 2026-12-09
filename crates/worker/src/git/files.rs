@@ -1,9 +1,9 @@
 //! What `git ls-files` says is in a worktree, from which `crate::files` makes All files' list.
 
-use process::Environment;
 use std::collections::HashSet;
 use std::path::Path;
 
+use process::Environment;
 use protocol::client::ApiError;
 
 use super::{git_failed, run};

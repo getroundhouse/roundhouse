@@ -7,13 +7,12 @@ use protocol::model::{AskKey, SessionId, WorkspaceId};
 use protocol::worker::{BrowserAnswer, BrowserTabId, PageImage, PageImageBytes};
 use tokio::time::Instant;
 
-use super::acting;
 use super::addresses::shown;
 use super::calls::BrowserCall;
 use super::summaries::Deed;
 use super::table::{AT_ONCE, UNUSED_FOR};
 use super::words::{self, DIALOG_GONE, NOT_SHOWN, described, dialog_open, summed};
-use super::{BrowserError, BrowserSessions, ChatTab, Closed};
+use super::{BrowserError, BrowserSessions, ChatTab, Closed, acting};
 
 /// How long a tool's call has once its tab is ready, waiting for another call acting on the tab included, so it answers
 /// before the agent's CLI gives up on it and the agent tries again, acting twice. Claude gives an HTTP server's call 60
@@ -24,10 +23,10 @@ use super::{BrowserError, BrowserSessions, ChatTab, Closed};
 pub(super) const CALL_LIMIT: Duration = Duration::from_secs(40);
 
 impl BrowserSessions {
-    /// Answers a call of an agent in `chat` with what the tool says, in the chat's tab of the workspace's session, which
-    /// it opens if need be. Every call goes through [`BrowserSessions::chat_tab`], so none gets past the hub's setting,
-    /// and a chat whose session closed under it is told why, as the first thing it's told. A call asked again with its
-    /// `key` is answered with what it did the first time.
+    /// Answers a call of an agent in `chat` with what the tool says, in the chat's tab of the workspace's session,
+    /// which it opens if need be. Every call goes through [`BrowserSessions::chat_tab`], so none gets past the hub's
+    /// setting, and a chat whose session closed under it is told why, as the first thing it's told. A call asked again
+    /// with its `key` is answered with what it did the first time.
     pub(crate) async fn use_tool(
         &self,
         workspace: &WorkspaceId,

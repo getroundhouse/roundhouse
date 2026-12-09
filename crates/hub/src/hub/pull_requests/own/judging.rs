@@ -1,9 +1,8 @@
+use github::{Headed, HeadsAsk};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
     Branch, BranchName, Branches, GithubRepositoryName, Head, Local, PrState, RepoUrl, Upstream, Workspace,
 };
-
-use github::{Headed, HeadsAsk};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::hub) enum Wanted {

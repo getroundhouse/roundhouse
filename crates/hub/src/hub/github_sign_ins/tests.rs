@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use github::{Answer, Script, StandIn};
 use protocol::client::HubNotice;
 use protocol::model::{GithubLoginKind, GithubSignInId, GithubSignInStatus, RecordKey};
 use protocol::worker::{GitIdentity, GithubCredential};
@@ -9,7 +10,6 @@ use protocol::worker::{GitIdentity, GithubCredential};
 use super::*;
 use crate::hub::Hub;
 use crate::hub::tests::hub_calling_github;
-use github::{Answer, Script, StandIn};
 
 fn start(id: &str) -> GithubSignInStart {
     GithubSignInStart { id: id.into() }

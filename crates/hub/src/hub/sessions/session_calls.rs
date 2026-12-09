@@ -1,8 +1,6 @@
-use super::super::Hub;
-use crate::error::internal;
-use crate::hub::SessionKey;
-use crate::session::{Command, LiveSession, ReadingOn, Unready};
-use crate::store::{Places, Reading, Store, StoreError};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
 use protocol::capability::approvals::Decision;
 use protocol::capability::settings::Settings;
 use protocol::capability::setup::ServerName;
@@ -17,10 +15,14 @@ use protocol::model::{
     MessageId, Place, PromptLine, RecordKey, RunId, Seq, Session, SessionId, SpokenThrough, SubagentId, WorkspaceId,
 };
 use protocol::prompt::Prompt;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use tokio::sync::oneshot;
 use tracing::warn;
+
+use super::super::Hub;
+use crate::error::internal;
+use crate::hub::SessionKey;
+use crate::session::{Command, LiveSession, ReadingOn, Unready};
+use crate::store::{Places, Reading, Store, StoreError};
 
 #[derive(Default)]
 pub(in super::super) struct Sessions {

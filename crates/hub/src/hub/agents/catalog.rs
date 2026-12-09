@@ -1,7 +1,8 @@
-use super::super::Hub;
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AgentDescription, AgentKind};
+
+use super::super::Hub;
 
 impl Hub {
     pub(crate) fn agent_list(&self) -> Vec<AgentDescription> {

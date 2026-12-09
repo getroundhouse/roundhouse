@@ -23,7 +23,7 @@ use super::usage::card_over;
 use crate::tool_sign_in::{SignInTo, UnderWay};
 
 /// About ten rows, so a long list stays in the window.
-const MOST_HEIGHT: Pixels = px(360.);
+const MOST_HEIGHT: Pixels = px(360.0);
 
 impl WorkspacePane {
     /// It's one of Tab's stops, since its card has buttons.

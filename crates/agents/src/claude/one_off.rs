@@ -2,10 +2,9 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-
 use process::Environment;
 use protocol::model::AgentLogin;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::process::start;
 use crate::stdio::GroupGuard;

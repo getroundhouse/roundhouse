@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use github::{Answer, Gate, Script, StandIn};
 use protocol::client::github_apps::GithubManifestCode;
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::model::{GithubApp, GithubAppId, GithubToken, ObservationKey, RecordKey};
@@ -11,7 +12,6 @@ use protocol::worker::{GitCredential, GitIdentity, GithubCredential};
 use crate::hub::Hub;
 use crate::hub::tests::hub_calling_github;
 use crate::store::now_ms;
-use github::{Answer, Gate, Script, StandIn};
 
 pub(super) const APP: GithubAppId = GithubAppId::new(9);
 pub(super) const MINUTE_MS: i64 = 60 * 1000;

@@ -1,11 +1,13 @@
-use super::system;
+use std::path::Path;
+use std::time::Duration;
+
 use client_core::this_device::{Saver, read_json, write_json};
 use gpui_kit::{
     AnyWindowHandle, App, Bounds, Context, DisplayId, Global, Pixels, Task, Window, WindowBounds, point, px, size,
 };
 use serde::{Deserialize, Serialize};
-use std::path::Path;
-use std::time::Duration;
+
+use super::system;
 
 pub(super) const FILE: &str = "window.json";
 
@@ -13,11 +15,11 @@ pub(super) const FILE: &str = "window.json";
 pub(crate) const SETTLES_AFTER: Duration = Duration::from_millis(500);
 
 /// The window's size, in the middle of the main display, until it has been left somewhere.
-const USUAL_SIZE: (f32, f32) = (1320., 860.);
+const USUAL_SIZE: (f32, f32) = (1320.0, 860.0);
 
 /// The height of the strip along the window's top, which it's moved by, so it has to be on its display for the window
 /// to open where it was.
-const WITHIN_REACH: Pixels = px(40.);
+const WITHIN_REACH: Pixels = px(40.0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opens {

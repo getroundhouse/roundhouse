@@ -1,6 +1,7 @@
-use super::super::automatic::{Candidate, choose};
 use protocol::fixtures::account;
 use protocol::model::{Account, AccountId, AgentKind, HeldLogin, LimitWindow, Reserve, UsageLimit};
+
+use super::super::automatic::{Candidate, choose};
 
 const NOW: i64 = 1_000_000_000;
 const HOUR: i64 = 60 * 60 * 1000;

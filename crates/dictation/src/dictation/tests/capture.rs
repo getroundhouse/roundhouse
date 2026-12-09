@@ -153,7 +153,7 @@ fn overflow_and_device_failure_release_capture_while_the_model_is_blocked() {
         reached.recv_timeout(TIMEOUT).unwrap();
 
         let expected = if overflow {
-            audio.audio(vec![0.; MAX_SAMPLES]);
+            audio.audio(vec![0.0; MAX_SAMPLES]);
             audio.audio(vec![0.1]);
             DictationError::AudioBacklog
         } else {

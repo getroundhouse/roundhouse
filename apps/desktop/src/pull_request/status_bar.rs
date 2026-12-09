@@ -1,7 +1,5 @@
-use super::words;
-use crate::busy::Busy;
-use crate::sides;
-use crate::sides::AtTheTop;
+use std::rc::Rc;
+
 use client_core::records::WorkspacePullRequest;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex};
@@ -11,9 +9,12 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, Sign, Typeset as _, Work};
 use protocol::model::{Observed, PullRequestSaid, RepositoryUnseen, Standing};
-use std::rc::Rc;
 use words::Action;
 
+use super::words;
+use crate::busy::Busy;
+use crate::sides;
+use crate::sides::AtTheTop;
 use crate::warnings::{self, OpenGit, Warning};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,7 +91,7 @@ pub fn bar(
     let on_action: OnAction = Rc::new(on_action);
     let row = look::bar(look::BarKind::Words, look::BarSize::Regular)
         .id("pull-request-bar")
-        .clear(gpui_kit::px(0.), sides::clearance(AtTheTop::RightSidebar, cx).end)
+        .clear(gpui_kit::px(0.0), sides::clearance(AtTheTop::RightSidebar, cx).end)
         .of_work(work);
     if let Lookup::Unseen(unseen) = lookup {
         let open_git = on_action.clone();

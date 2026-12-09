@@ -297,9 +297,9 @@ fn definite(room: Size<Pixels>) -> Size<AvailableSpace> {
 }
 
 impl Element for Layered {
+    type PrepaintState = Placed;
     /// Each side's layout.
     type RequestLayoutState = Vec<LayoutId>;
-    type PrepaintState = Placed;
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -318,10 +318,10 @@ impl Element for Layered {
     ) -> (LayoutId, Vec<LayoutId>) {
         let sides: Vec<LayoutId> = self.sides.iter_mut().map(|side| side.element.request_layout(window, cx)).collect();
         let mut style = Style { display: Display::Flex, flex_direction: FlexDirection::Row, ..Style::default() };
-        style.size.width = relative(1.).into();
-        style.size.height = relative(1.).into();
-        style.min_size.height = px(0.).into();
-        style.min_size.width = px(0.).into();
+        style.size.width = relative(1.0).into();
+        style.size.height = relative(1.0).into();
+        style.min_size.height = px(0.0).into();
+        style.min_size.width = px(0.0).into();
         (window.request_layout(style, sides.iter().copied(), cx), sides)
     }
 

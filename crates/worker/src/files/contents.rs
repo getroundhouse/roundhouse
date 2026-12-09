@@ -1,13 +1,15 @@
-use crate::git::files::{Tracked, entries};
-use crate::worktree_file::relative;
-use process::Environment;
-use protocol::attachment::{AttachmentBytes, MediaType};
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{CommitId, FileContents, FileVersion, MAX_TEXT_BYTES, WorktreeFiles};
 use std::collections::HashSet;
 use std::io;
 use std::io::Read as _;
 use std::path::Path;
+
+use process::Environment;
+use protocol::attachment::{AttachmentBytes, MediaType};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{CommitId, FileContents, FileVersion, MAX_TEXT_BYTES, WorktreeFiles};
+
+use crate::git::files::{Tracked, entries};
+use crate::worktree_file::relative;
 
 /// Far more than a repository an agent works in usually has, and few enough that a client lays them out in a moment.
 const MAX_FILES: usize = 50_000;
@@ -202,8 +204,9 @@ impl Held {
     }
 }
 
-/// Reads `file`, where [`crate::worktree_file::find`] found `path`, once, with `read`, and looks at its size and modified
-/// time before and after, and at whether the path still names the file read, as after a rename over it or a checkout.
+/// Reads `file`, where [`crate::worktree_file::find`] found `path`, once, with `read`, and looks at its size and
+/// modified time before and after, and at whether the path still names the file read, as after a rename over it or a
+/// checkout.
 pub(super) fn take(
     file: &Path,
     path: &str,

@@ -1,3 +1,4 @@
+use github::{Answer, StandIn};
 use protocol::model::{GithubAccount, GithubToken, GithubUsername, Observation, Observed};
 use protocol::worker::{GitIdentity, GithubCredential};
 use rusqlite::Connection;
@@ -6,11 +7,9 @@ use super::*;
 use crate::github_logins::Heard;
 use crate::hub::Hub;
 use crate::hub::tests::{hub_calling_github, hub_calling_github_again};
-use crate::store::BEFORE_GITHUB_USERS_OBSERVED;
 use crate::store::columns::OneValue;
-use crate::store::now_ms;
 use crate::store::older::store_from_before;
-use github::{Answer, StandIn};
+use crate::store::{BEFORE_GITHUB_USERS_OBSERVED, now_ms};
 
 /// A stand-in for GitHub that says `a-token` is ada's, who goes by Ada Lovelace and shows her email.
 async fn github_of_ada() -> StandIn {

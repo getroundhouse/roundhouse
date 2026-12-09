@@ -1,7 +1,7 @@
-use protocol::client::admin::HubConfigure;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName as Lucide;
+use protocol::client::admin::HubConfigure;
 use protocol::model::{HubSettings, HubSettingsChange};
 
 use super::{Body, Control, OfHub, Page, PageId, Setting};

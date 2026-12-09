@@ -1,7 +1,8 @@
-use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, log, subscriptions};
-use protocol::model::{Place, Seq, Session};
 use std::path::Path;
 use std::time::Duration;
+
+use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, log, subscriptions};
+use protocol::model::{Place, Seq, Session};
 
 use crate::stand_in_hub::{Does, StandIn, stops};
 

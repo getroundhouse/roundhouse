@@ -2,17 +2,19 @@
 //! whole chat for each.
 
 #[cfg(test)]
+use std::ops::Range;
+
+#[cfg(test)]
+use protocol::event::SessionEvent;
+#[cfg(test)]
+use protocol::find::Needle;
+
+#[cfg(test)]
 use super::View;
 #[cfg(test)]
 use crate::session_log::Position;
 #[cfg(test)]
 use crate::{ClientError, Connection};
-#[cfg(test)]
-use protocol::event::SessionEvent;
-#[cfg(test)]
-use protocol::find::Needle;
-#[cfg(test)]
-use std::ops::Range;
 
 #[cfg(test)]
 mod tests;

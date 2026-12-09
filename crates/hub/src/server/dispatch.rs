@@ -1,16 +1,18 @@
-use super::Connection;
-use super::admit::Greeting;
-use crate::attachment_files::FileFor;
-use crate::hub::Hub;
-use crate::session::{ReadingOn, Unready};
-use crate::store::AddedBy;
+use std::sync::Arc;
+
 use protocol::client::{
     ApiError, ClientRequest, ClientResponse, ErrorCode, accounts, admin, agent, attachments, comments, conversation,
     drafts, files, github_accounts, github_apps, log, new_workspace, queue, records, references, sessions,
     tool_server_saves, tool_servers, tool_sign_ins, waits, workspaces,
 };
 use protocol::model::ByteRange;
-use std::sync::Arc;
+
+use super::Connection;
+use super::admit::Greeting;
+use crate::attachment_files::FileFor;
+use crate::hub::Hub;
+use crate::session::{ReadingOn, Unready};
+use crate::store::AddedBy;
 #[expect(clippy::too_many_lines, reason = "a flat dispatch, with one short arm per request")]
 pub(super) async fn handle(
     hub: &Arc<Hub>,

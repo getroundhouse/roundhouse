@@ -1,7 +1,8 @@
 #[cfg(test)]
-use super::answer::Answer;
-#[cfg(test)]
 use std::time::{Duration, SystemTime};
+
+#[cfg(test)]
+use super::answer::Answer;
 
 #[cfg(test)]
 mod tests;

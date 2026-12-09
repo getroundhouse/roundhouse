@@ -1,15 +1,16 @@
-use super::difference;
-use super::has_pictures;
-use crate::file_image::FileImage;
-use crate::file_view::{Read, Unshown, hash, is_drawing, what_it_gives};
-use crate::review::{Review, ReviewEvent};
-use crate::shared_choice::{Chosen, chosen};
+use std::rc::Rc;
+
 use client_core::ClientError;
 use difference::Difference;
 use gpui_kit::{App, AppContext as _, Context, Entity, SharedString, Subscription, SvgRenderer, Task};
 use protocol::client::files::{WorkspaceFileRead, WorkspaceFileReadAt};
 use protocol::model::{CommitId, FileContents};
-use std::rc::Rc;
+
+use super::{difference, has_pictures};
+use crate::file_image::FileImage;
+use crate::file_view::{Read, Unshown, hash, is_drawing, what_it_gives};
+use crate::review::{Review, ReviewEvent};
+use crate::shared_choice::{Chosen, chosen};
 
 /// The file diff has it only while it shows images.
 pub const KEY_CONTEXT: &str = "ImageDiff";

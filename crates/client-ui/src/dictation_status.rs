@@ -1,10 +1,9 @@
 //! The box Settings draws under the setting, and the microphone opens while dictation isn't ready, as
 //! `docs/spec/settings.md` says.
 
+use dictation::{DoesntRunHere, Failure, Model, Readiness};
 use gpui_kit::App;
 use gpui_kit::assets::IconName as Lucide;
-
-use dictation::{DoesntRunHere, Failure, Model, Readiness};
 
 use crate::{Action, StatusBox, Tone};
 

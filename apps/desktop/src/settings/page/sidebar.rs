@@ -4,8 +4,7 @@ use gpui_kit::component::{Icon, IconName, v_flex};
 use gpui_kit::{
     App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Styled as _, Window, div,
 };
-use look::Lined as _;
-use look::{IconSizing as _, Typeset as _};
+use look::{IconSizing as _, Lined as _, Typeset as _};
 
 use super::{FIND_KEY, Page, PageId, Section};
 use crate::app::TOP_STRIP;

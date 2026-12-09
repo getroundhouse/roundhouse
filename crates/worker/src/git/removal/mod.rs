@@ -2,15 +2,17 @@
 //! One that can't be moved is refused, since git forgets a worktree even when deleting it stops part way.
 
 #[cfg(test)]
-use super::status;
-#[cfg(test)]
-use crate::deleting::Deleter;
-#[cfg(test)]
-use protocol::client::{ApiError, ErrorCode};
-#[cfg(test)]
 use std::fs::File;
 #[cfg(test)]
 use std::path::{Path, PathBuf};
+
+#[cfg(test)]
+use protocol::client::{ApiError, ErrorCode};
+
+#[cfg(test)]
+use super::status;
+#[cfg(test)]
+use crate::deleting::Deleter;
 
 #[cfg(test)]
 mod tests;

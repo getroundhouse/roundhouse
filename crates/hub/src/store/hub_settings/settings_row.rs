@@ -1,9 +1,10 @@
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
 use protocol::model::{
     AccountDefault, AccountId, AgentKind, GithubAccountId, GithubSettings, HubId, HubSettings, HubSettingsChange,
     ProviderName, SentCredential,
 };
 use rusqlite::{Connection, params};
+
+use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
 
 columns! {
     struct SettingsColumns {

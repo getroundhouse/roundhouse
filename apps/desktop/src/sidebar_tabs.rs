@@ -107,8 +107,9 @@ fn tab_element(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use SidebarTab::{AllFiles, Changes};
+
+    use super::*;
 
     fn after(shown: &mut TabShown, readings: &[usize]) -> Option<SidebarTab> {
         for changed in readings {

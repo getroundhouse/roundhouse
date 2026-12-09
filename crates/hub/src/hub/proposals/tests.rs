@@ -9,7 +9,6 @@ use protocol::model::{Proposed, RevisionNumber, ToolUseId};
 use protocol::worker::Propose;
 
 use crate::attachment_files::FileFor;
-
 use crate::hub::tests::hub_in;
 use crate::store::now_ms;
 

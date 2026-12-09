@@ -49,8 +49,8 @@ pub struct HeldGithubLogin {
     /// *Unconfirmed.*
     #[serde(default)]
     pub ends_at_ms: Option<i64>,
-    /// Whether it can't be renewed, so the person has to sign in again. Signing in again, or connecting a token, clears
-    /// it. *Unconfirmed.*
+    /// Whether it can't be renewed, so the person has to sign in again. Signing in again, or connecting a token,
+    /// clears it. *Unconfirmed.*
     #[serde(default)]
     pub needs_sign_in: bool,
 }

@@ -1,11 +1,12 @@
-use super::super::Hub;
-use super::reading::Counted;
-use super::unseen::OwnUnread;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
     BranchName, GithubRepositoryName, IssueNumber, OwnPullRequest, PullRequestFound, PullRequestLink,
     PullRequestLinked, Workspace,
 };
+
+use super::super::Hub;
+use super::reading::Counted;
+use super::unseen::OwnUnread;
 
 impl Hub {
     /// GitHub showing no repository says nothing of whether there's one, so a pull request found before is kept, and

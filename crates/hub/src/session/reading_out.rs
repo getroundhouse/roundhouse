@@ -23,7 +23,8 @@ pub(super) struct ReadingOut {
     /// The reply being read out and the place reached, until the device says how it ended, or the hub settles it. Each
     /// subscriber's tail has the place, as [`protocol::tail::Tail::speaking`] says.
     speaking: Option<Speaking>,
-    /// The connection a task waits on to close, so there's one task for each connection, however many replies it reads.
+    /// The connection a task waits on to close, so there's one task for each connection, however many replies it
+    /// reads.
     watching: Option<u64>,
 }
 

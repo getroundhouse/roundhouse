@@ -1,12 +1,13 @@
 //! Builds the tables the file icons are found in, sorted, so the app finds each by a binary search and never reads
 //! Catppuccin's manifest itself.
 
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use serde_json::Value;
 
 /// A large icon's size in `look::IconSize`, as a test holds it. Each icon is embedded at it, since GPUI draws an SVG
 /// at the size it says it is, and a few of Catppuccin's are a point or two taller.

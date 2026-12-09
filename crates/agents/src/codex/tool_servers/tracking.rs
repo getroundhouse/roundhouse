@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use tracing::debug;
 
 use super::why::why;
-use crate::codex::{running::Shared, subagents::Scope};
+use crate::codex::running::Shared;
+use crate::codex::subagents::Scope;
 use crate::{AgentError, AgentOutput};
 
 /// By name, so two reports of the same are equal. Held while it's reported, so a report never follows a newer one.

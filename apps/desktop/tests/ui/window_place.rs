@@ -8,7 +8,7 @@ use gpui_kit::{App, AppContext as _, Pixels, Size, TestAppContext, Window, px, s
 use crate::support::{FakeHub, Ui};
 
 /// Larger than the window opens until it has been left somewhere, as when it fills a display.
-const FILLING: Size<Pixels> = size(px(1728.), px(1079.));
+const FILLING: Size<Pixels> = size(px(1728.0), px(1079.0));
 
 fn hub() -> FakeHub {
     FakeHub::holding(World::default())
@@ -25,7 +25,7 @@ fn window_size(ui: &mut Ui<'_>) -> Size<Pixels> {
 fn left_filling<'a>(cx: &'a mut TestAppContext, fake: &FakeHub) -> Ui<'a> {
     let mut ui = Ui::open_on(cx, fake);
     assert_ne!(window_size(&mut ui), FILLING);
-    ui.cx.simulate_window_resize(ui.handle, size(px(1500.), px(900.)));
+    ui.cx.simulate_window_resize(ui.handle, size(px(1500.0), px(900.0)));
     ui.cx.simulate_window_resize(ui.handle, FILLING);
     ui.cx.executor().advance_clock(desktop::WINDOW_SETTLES_AFTER);
     ui.wait("where the window is to be saved", |_| saved(fake).is_some_and(|saved| saved["width"] == 1728.0));
@@ -61,7 +61,7 @@ fn a_window_opened_for_a_picture_opens_in_its_usual_place_wherever_it_was_left(c
     let fake = hub();
     let mut ui = left_filling(cx, &fake);
 
-    assert_eq!(opened_again(&mut ui, &fake, desktop::Opens::InItsUsualPlace), size(px(1320.), px(860.)));
+    assert_eq!(opened_again(&mut ui, &fake, desktop::Opens::InItsUsualPlace), size(px(1320.0), px(860.0)));
 }
 
 #[gpui_kit::test]
@@ -79,7 +79,7 @@ fn where_the_window_is_as_the_app_quits_is_saved(cx: &mut TestAppContext) {
     assert_eq!(saved["display"], display);
     assert_ne!(at.x, at.y, "or one saved as the other wouldn't show");
     assert_eq!((saved["x"].as_f64(), saved["y"].as_f64()), (Some(f64::from(at.x)), Some(f64::from(at.y))));
-    assert_eq!((saved["width"].as_f64(), saved["height"].as_f64()), (Some(1728.), Some(1079.)));
+    assert_eq!((saved["width"].as_f64(), saved["height"].as_f64()), (Some(1728.0), Some(1079.0)));
     assert_eq!(saved["mode"], "windowed");
 }
 
@@ -88,7 +88,7 @@ fn where_the_window_is_as_the_app_quits_is_saved(cx: &mut TestAppContext) {
 fn a_window_that_changed_without_saying_and_is_then_closed_is_saved_as_it_was(cx: &mut TestAppContext) {
     let fake = hub();
     let mut ui = Ui::open_on(cx, &fake);
-    ui.cx.simulate_window_resize(ui.handle, size(px(1500.), px(900.)));
+    ui.cx.simulate_window_resize(ui.handle, size(px(1500.0), px(900.0)));
     // With nothing said, as when a window has finished leaving full screen.
     ui.cx.update_window(ui.handle, |_, window, _| window.resize(FILLING)).unwrap();
 
@@ -101,7 +101,7 @@ fn a_window_that_changed_without_saying_and_is_then_closed_is_saved_as_it_was(cx
 fn a_closed_window_isnt_saved_as_it_was_before_it_was_last_saved(cx: &mut TestAppContext) {
     let fake = hub();
     let mut ui = Ui::open_on(cx, &fake);
-    ui.cx.simulate_window_resize(ui.handle, size(px(1500.), px(900.)));
+    ui.cx.simulate_window_resize(ui.handle, size(px(1500.0), px(900.0)));
     ui.cx.update_window(ui.handle, |_, window, _| window.resize(FILLING)).unwrap();
     ui.cx.executor().advance_clock(desktop::WINDOW_SETTLES_AFTER);
     ui.wait("where the window is to be saved", |_| saved(&fake).is_some_and(|saved| saved["width"] == 1728.0));

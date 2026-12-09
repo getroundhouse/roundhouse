@@ -24,12 +24,12 @@ named! {
 impl Space {
     pub const fn size(self) -> Pixels {
         match self {
-            Space::XSmall => px(4.),
-            Space::Small => px(8.),
-            Space::Medium => px(12.),
-            Space::Large => px(16.),
-            Space::XLarge => px(24.),
-            Space::XXLarge => px(32.),
+            Space::XSmall => px(4.0),
+            Space::Small => px(8.0),
+            Space::Medium => px(12.0),
+            Space::Large => px(16.0),
+            Space::XLarge => px(24.0),
+            Space::XXLarge => px(32.0),
         }
     }
 

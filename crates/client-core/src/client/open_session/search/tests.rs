@@ -1,4 +1,3 @@
-use crate::Hub;
 use std::time::Duration;
 
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, log};
@@ -11,6 +10,7 @@ use super::super::tests::{
     LAST_PLACE, answered_simply, answers, refused, requests_until_unsubscribed, session, start_hub_answering, until,
 };
 use super::*;
+use crate::Hub;
 use crate::session_log::SessionLog;
 use crate::stand_in_hub::{self, Does};
 

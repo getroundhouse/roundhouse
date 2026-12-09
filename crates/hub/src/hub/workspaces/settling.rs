@@ -6,7 +6,6 @@ use protocol::worker::{WorktreeThere, WorktreeThereReply};
 use tracing::{info, warn};
 
 use super::ephemeral::uses_ephemeral_clone;
-
 use crate::error::internal;
 use crate::hub::Hub;
 use crate::hub::ready::ReadyWorkspace;

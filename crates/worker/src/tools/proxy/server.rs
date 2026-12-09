@@ -1,10 +1,12 @@
-use super::path::path_of;
-use super::{Failure, Sent, UnderWay, Upstream};
+use std::sync::Arc;
+
 use protocol::capability::setup::ServerName;
 use protocol::model::{ToolServerId, ToolServerName, ToolServerPlace};
 use protocol::worker::{ProxiedServer, ServerSignIn, TokenNumber};
-use std::sync::Arc;
 use tokio::sync::watch;
+
+use super::path::path_of;
+use super::{Failure, Sent, UnderWay, Upstream};
 
 #[derive(Default)]
 pub(crate) struct Proxy {

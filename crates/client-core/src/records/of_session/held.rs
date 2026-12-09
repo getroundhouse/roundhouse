@@ -1,11 +1,13 @@
+use std::cell::OnceCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use protocol::model::{Level, Rev, SessionId};
+
 use super::super::Taken;
 use super::super::by_revision::ByRevision;
 use super::super::snapshot::SessionsListed;
 use super::OfSession;
-use protocol::model::{Level, Rev, SessionId};
-use std::cell::OnceCell;
-use std::collections::HashMap;
-use std::sync::Arc;
 
 #[derive(Debug)]
 pub(crate) struct BySession<R: OfSession> {

@@ -1,8 +1,9 @@
+use protocol::model::{BranchName, CommitId, GithubRepositoryName, GithubToken, PrState};
+
 use super::super::heads::{HeadsAsk, HeadsRead, HeadsUnread};
 use super::reader::answer_with;
 use super::*;
 use crate::{Answer, Github, GithubConfig, Leaving, Script, StandIn};
-use protocol::model::{BranchName, CommitId, GithubRepositoryName, GithubToken, PrState};
 
 fn name(name: &str) -> GithubRepositoryName {
     GithubRepositoryName::try_from(name.to_string()).unwrap()

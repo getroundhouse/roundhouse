@@ -16,7 +16,7 @@ use crate::outline::Checked;
 /// What's drawn, which the window is measured by.
 pub(crate) const DRAWN: &str = "board";
 /// How big a note's dot is across.
-const DOT: f32 = 6.;
+const DOT: f32 = 6.0;
 
 /// A board as the app draws it, on `pane` edge to edge: its head and its parts down a column, as they're written or
 /// as its rows, columns and grids set them out, and the rail at the column's top right unless the board places it.
@@ -91,8 +91,8 @@ impl BoardView {
             }
             let dot = div()
                 .absolute()
-                .left(line.dot.x - px(DOT / 2.))
-                .top(line.dot.y - px(DOT / 2.))
+                .left(line.dot.x - px(DOT / 2.0))
+                .top(line.dot.y - px(DOT / 2.0))
                 .size(px(DOT))
                 .rounded_full()
                 .bg(colors.brand);

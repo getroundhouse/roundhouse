@@ -48,12 +48,12 @@ impl Probe {
         let start = Instant::now();
         match self {
             Self::Scroll(step) => {
-                for direction in [1., -1.] {
+                for direction in [1.0, -1.0] {
                     loop {
                         dispatch(handle, cx, wheel(bounds.center(), step * direction));
                         cx.background_executor().timer(TICK).await;
                         let (fraction, top) = report(&transcript, start, None, cx);
-                        if (direction > 0. && top == (0, px(0.))) || (direction < 0. && fraction >= 1.) {
+                        if (direction > 0.0 && top == (0, px(0.0))) || (direction < 0.0 && fraction >= 1.0) {
                             break;
                         }
                     }
@@ -61,9 +61,9 @@ impl Probe {
             }
             Self::Drag(step) => {
                 // The bar shows once the list moves, with the thumb at the bottom of its track.
-                dispatch(handle, cx, wheel(bounds.center(), 10.));
+                dispatch(handle, cx, wheel(bounds.center(), 10.0));
                 cx.background_executor().timer(Duration::from_millis(50)).await;
-                let mut at = point(bounds.right() - px(8.), bounds.bottom() - px(20.));
+                let mut at = point(bounds.right() - px(8.0), bounds.bottom() - px(20.0));
                 dispatch(
                     handle,
                     cx,
@@ -141,7 +141,7 @@ fn point_at(handle: &AnyWindowHandle, cx: &mut AsyncApp, position: Point<Pixels>
 }
 
 fn wheel(position: Point<Pixels>, up: f32) -> ScrollEvent {
-    ScrollEvent { position, delta: ScrollDelta::Pixels(point(px(0.), px(up))), ..Default::default() }
+    ScrollEvent { position, delta: ScrollDelta::Pixels(point(px(0.0), px(up))), ..Default::default() }
 }
 
 fn press(position: Point<Pixels>) -> MouseDownEvent {
@@ -170,7 +170,7 @@ fn report(
     eprintln!(
         "PROBE {} {:.0} {} {:.1} {:.5} {:.0}",
         start.elapsed().as_millis(),
-        pointer.map_or(-1., f32::from),
+        pointer.map_or(-1.0, f32::from),
         top.row,
         f32::from(top.offset),
         fraction,

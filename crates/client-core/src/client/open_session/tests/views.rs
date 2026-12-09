@@ -1,4 +1,3 @@
-use crate::Hub;
 use std::path::Path;
 use std::time::Duration;
 
@@ -10,8 +9,8 @@ use protocol::model::{Place, Seq, Session, SubagentId};
 use super::super::{OpenSession, View};
 use super::follows_session;
 use crate::session_log::Row;
-use crate::stand_in_hub;
 use crate::stand_in_hub::{Does, StandIn, subscribed};
+use crate::{Hub, stand_in_hub};
 
 /// The agent's events at the odd `seq`s and a subagent's at the even ones, so no event but the first has its `seq` as
 /// its place. Each says the build of the hub that served it.

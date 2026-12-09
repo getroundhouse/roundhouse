@@ -57,7 +57,8 @@ pub struct ToolServerEdit {
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auth: Option<ToolServerAuthEdit>,
-    /// The person saved it though the hub couldn't use the server. Only a client from before `ToolServerSave` sends it.
+    /// The person saved it though the hub couldn't use the server. Only a client from before `ToolServerSave` sends
+    /// it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub saved_anyway: bool,
 }

@@ -1,15 +1,17 @@
 #[cfg(test)]
-use crate::{Feature, InstanceState, Provider, ProviderError};
+use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::time::Duration;
+
 #[cfg(test)]
 use process::ProcessRecord;
 #[cfg(test)]
 use protocol::model::InstanceId;
 #[cfg(test)]
 use protocol::paths::WORKER_RECORD_FILE;
+
 #[cfg(test)]
-use std::path::{Path, PathBuf};
-#[cfg(test)]
-use std::time::Duration;
+use crate::{Feature, InstanceState, Provider, ProviderError};
 
 #[cfg(test)]
 mod tests;

@@ -1,6 +1,7 @@
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at, rev_of, text_of};
 use protocol::model::{Ending, MessageId, ReplyHeard, SessionId, SettledBy};
 use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at, rev_of, text_of};
 
 columns! {
     struct ReplyHeardColumns { session_id, message, ending, rev, settled_by }

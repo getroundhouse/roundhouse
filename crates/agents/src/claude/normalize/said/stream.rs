@@ -1,7 +1,8 @@
-use super::super::str_of;
 use protocol::event::{EventBody, FailureKind, NoticeLevel, RequestFailure};
 use protocol::model::SubagentId;
 use serde_json::Value;
+
+use super::super::str_of;
 
 /// The CLI's name for the model of a message it wrote itself, such as one saying the API failed.
 const NO_MODEL: &str = "<synthetic>";

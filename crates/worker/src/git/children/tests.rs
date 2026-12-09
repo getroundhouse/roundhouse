@@ -1,4 +1,3 @@
-use crate::testing::given;
 use std::path::{Path, PathBuf};
 
 use protocol::client::{ApiError, ErrorCode};
@@ -7,6 +6,7 @@ use protocol::worker::ChildBranch;
 
 use super::add_child_worktree;
 use crate::git::tests::{new_repo, post_checkout_hook, prepare, run};
+use crate::testing::given;
 
 struct Made {
     _dir: tempfile::TempDir,

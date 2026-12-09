@@ -1,3 +1,14 @@
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use protocol::model::{ChangeStatus, ChangeSummary};
+use protocol::worker::WorkerFrame;
+use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
+
 use super::each_folder::EachFolder;
 use super::from_the_top::FromTheTop;
 use super::heard::{Heard, News};
@@ -6,20 +17,8 @@ use super::system::Watching;
 use super::watching::*;
 use crate::git::ChangeSummaries;
 use crate::git::tests::{new_repo, prepare, run};
-use crate::serve::Outbox;
-use crate::serve::Outgoing;
+use crate::serve::{Outbox, Outgoing};
 use crate::testing::given;
-use protocol::model::ChangeStatus;
-use protocol::model::ChangeSummary;
-use protocol::worker::WorkerFrame;
-use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
-use tokio::sync::mpsc;
-use tokio::sync::watch;
-use tokio::time::Instant;
 
 /// Long enough for a busy machine, and only waited out when the watch has failed to send.
 const PATIENCE: Duration = Duration::from_secs(20);

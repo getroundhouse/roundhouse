@@ -1,12 +1,14 @@
 //! macOS's and Windows' watch, from the top of the worktree, since `FSEvents` watches a whole tree for about the same
 //! at any size, and Windows watches a folder and all in it with one handle.
 
-use super::heard::Heard;
-use super::system::{TooMany, Watching, folders_in, os_watcher, unwatch};
-use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use tracing::warn;
+
+use super::heard::Heard;
+use super::system::{TooMany, Watching, folders_in, os_watcher, unwatch};
 
 /// Whether each top folder is watched on its own, which it is on Windows, since notify ends a watch whose 16 KB buffer
 /// a build's burst into `target/` fills, without saying. So `target/`, and a `node_modules/` at the top, aren't watched

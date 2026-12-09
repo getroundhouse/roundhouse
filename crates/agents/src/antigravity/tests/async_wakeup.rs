@@ -1,11 +1,8 @@
 #![cfg(test)]
-use protocol::capability::{
-    Control,
-    approvals::{Asks, Decision, Remember},
-    conversation::Start,
-    laws,
-    turns::OwnTurn,
-};
+use protocol::capability::approvals::{Asks, Decision, Remember};
+use protocol::capability::conversation::Start;
+use protocol::capability::turns::OwnTurn;
+use protocol::capability::{Control, laws};
 use protocol::event::{
     AgentRunState, AgentTask, EndedTask, EventBody, ExitReason, SessionEvent, TaskKind, TaskOutcome, TurnOutcome,
 };

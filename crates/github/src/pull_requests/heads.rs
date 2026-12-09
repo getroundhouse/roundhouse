@@ -9,8 +9,7 @@ use serde_json::Value;
 
 use super::query::{named, quote};
 use super::rounds::{Leaving, Spent};
-use super::said::RateLimit;
-use super::said::{failed, incomplete};
+use super::said::{RateLimit, failed, incomplete};
 use crate::Github;
 
 /// Each asks for two lists of at most [`NEWEST`], so a query costs a point or two.

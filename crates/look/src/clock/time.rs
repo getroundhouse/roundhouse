@@ -1,9 +1,11 @@
-use super::system_zone::system_zone;
+use std::time::Instant;
+
 use gpui_kit::{App, Global};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
-use std::time::Instant;
+
+use super::system_zone::system_zone;
 
 struct Started(Instant);
 
@@ -30,7 +32,7 @@ pub(crate) fn start(cx: &mut App) {
 /// such as a test that doesn't apply the look, no time has passed.
 pub(crate) fn elapsed(cx: &App) -> f64 {
     cx.try_global::<Started>()
-        .map_or(0., |Started(at)| cx.background_executor().now().saturating_duration_since(*at).as_secs_f64())
+        .map_or(0.0, |Started(at)| cx.background_executor().now().saturating_duration_since(*at).as_secs_f64())
 }
 
 /// In milliseconds since the Unix epoch. In pictures it's the moment they hold.

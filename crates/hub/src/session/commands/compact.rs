@@ -78,9 +78,9 @@ impl LiveSession {
         }
     }
 
-    /// Records a `CompactionAsked` unless the agent can't compact now, under the lock everything is recorded under, so a
-    /// prompt can't slip in between. One recorded already under `client_msg_id` is returned as a duplicate, so a request
-    /// sent again isn't queued once its first has made the agent busy.
+    /// Records a `CompactionAsked` unless the agent can't compact now, under the lock everything is recorded under, so
+    /// a prompt can't slip in between. One recorded already under `client_msg_id` is returned as a duplicate, so a
+    /// request sent again isn't queued once its first has made the agent busy.
     pub(in super::super) async fn ask_to_compact(
         &self,
         hub: &Hub,

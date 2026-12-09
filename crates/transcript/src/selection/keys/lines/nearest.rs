@@ -125,10 +125,10 @@ fn nearest_line(
                 }
                 let y = match way {
                     Way::Back if block.top() < caret.top() - SAME_ROW => {
-                        (block.bottom().min(caret.top()) - px(1.)).max(block.top())
+                        (block.bottom().min(caret.top()) - px(1.0)).max(block.top())
                     }
                     Way::On if block.bottom() > caret.bottom() + SAME_ROW => {
-                        (block.top().max(caret.bottom()) + px(1.)).min(block.bottom() - SAME_ROW)
+                        (block.top().max(caret.bottom()) + px(1.0)).min(block.bottom() - SAME_ROW)
                     }
                     Way::Back | Way::On => continue,
                 };
@@ -145,7 +145,7 @@ fn nearest_line(
     }
     let closest = rows.iter().map(|(far, ..)| *far).reduce(Pixels::min)?;
     // Within half a row of the nearest is as near, so a cell beside the one across from it, a little lower, isn't it.
-    let as_near = rows.iter().filter(|(far, ..)| *far <= closest + caret.size.height / 2.);
+    let as_near = rows.iter().filter(|(far, ..)| *far <= closest + caret.size.height / 2.0);
     let (_, _, y, text, leaf, geometry) = as_near.min_by(|a, b| a.1.as_f32().total_cmp(&b.1.as_f32()))?;
     let found = geometry.index_for_position(point(x, *y), geometry.bounds());
     let shown = leaves(&text.text);
@@ -174,7 +174,7 @@ fn before_every(drawn: &[Drawn], way: Way) -> Option<Bounds<Pixels>> {
         Way::Back => all.bottom(),
         Way::On => all.top() - row,
     };
-    Some(Bounds::new(point(all.left(), top), size(px(1.), row)))
+    Some(Bounds::new(point(all.left(), top), size(px(1.0), row)))
 }
 
 /// Partly as high up, as a cell beside another in a table's row is.

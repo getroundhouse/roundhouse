@@ -19,7 +19,8 @@ use crate::error::internal;
 
 const PAIRING_LIFE: Duration = Duration::from_mins(10);
 
-/// How many devices can be pairing at once, which is room for several since a phone pairs within a second. One more is closed.
+/// How many devices can be pairing at once, which is room for several since a phone pairs within a second. One more is
+/// closed.
 pub(crate) const MAX_PAIRING: usize = 16;
 
 pub(crate) struct Remote {

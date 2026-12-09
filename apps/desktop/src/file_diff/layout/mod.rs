@@ -2,11 +2,12 @@
 //! the end.
 
 #[cfg(test)]
+use protocol::model::{CommentId, DiffSide};
+
+#[cfg(test)]
 use super::opened::Opened;
 #[cfg(test)]
 use crate::patch::FilePatch;
-#[cfg(test)]
-use protocol::model::{CommentId, DiffSide};
 
 #[cfg(test)]
 mod tests;

@@ -11,6 +11,7 @@ pub(crate) struct ReleaseOffered;
 impl Kind for ReleaseOffered {
     type Of = ();
     type Value = ReleaseOffer;
+
     const FORM: Form = Form { table: "release_offered", version: 1 };
     const IN_MEMORY_ALONE: bool = true;
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;

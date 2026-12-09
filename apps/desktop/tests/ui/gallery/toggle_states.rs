@@ -15,9 +15,9 @@ use super::headless;
 pub(crate) const NAME: &str = "toggle-states";
 const STATES: [(&str, bool, bool); 4] =
     [("On", true, false), ("Off", false, false), ("On, greyed out", true, true), ("Off, greyed out", false, true)];
-const STATE_WIDTH: f32 = 140.;
-const HEIGHT: f32 = 80.;
-const MARGIN: f32 = 16.;
+const STATE_WIDTH: f32 = 140.0;
+const HEIGHT: f32 = 80.0;
+const MARGIN: f32 = 16.0;
 
 struct Sheet;
 
@@ -40,5 +40,5 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "four states")]
     let states = STATES.len() as f32;
-    headless::draw(&mut cx, size(px(MARGIN * 2. + states * STATE_WIDTH), px(HEIGHT)), |_| Sheet)
+    headless::draw(&mut cx, size(px(MARGIN * 2.0 + states * STATE_WIDTH), px(HEIGHT)), |_| Sheet)
 }

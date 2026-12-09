@@ -1,5 +1,5 @@
-//! What only an agent says is as of [`SAID_AT_MS`], since a hub can't ask for it again, and what the hub watches or asks
-//! for again is current.
+//! What only an agent says is as of [`SAID_AT_MS`], since a hub can't ask for it again, and what the hub watches or
+//! asks for again is current.
 
 use crate::capability::output::TodoList;
 use crate::capability::settings::ModelCatalog;

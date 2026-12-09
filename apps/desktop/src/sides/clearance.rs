@@ -3,11 +3,11 @@ use gpui_kit::{App, Pixels, px};
 use super::Sides;
 
 /// How far macOS's buttons are asked to sit from the window's top and its left.
-pub(crate) const WINDOW_BUTTONS_INSET: Pixels = px(12.);
+pub(crate) const WINDOW_BUTTONS_INSET: Pixels = px(12.0);
 /// On macOS 27 each is 14px wide and they're 9px apart.
-const MACOS_BUTTONS_WIDTH: Pixels = px(60.);
+const MACOS_BUTTONS_WIDTH: Pixels = px(60.0);
 /// Leaves the next button's icon about as far from macOS's buttons as they are from each other.
-const AFTER_MACOS_BUTTONS: Pixels = px(6.);
+const AFTER_MACOS_BUTTONS: Pixels = px(6.0);
 const CORNER_BUTTON: look::ControlSize = look::ControlSize::Small;
 const BETWEEN_THE_BUTTONS: look::Space = look::Space::XSmall;
 
@@ -19,7 +19,7 @@ pub(crate) enum MenusButton {
     InTheCorner,
 }
 /// Each 46px, as Windows draws them.
-pub(crate) const WINDOWS_BUTTONS_WIDTH: Pixels = px(46. * 3.);
+pub(crate) const WINDOWS_BUTTONS_WIDTH: Pixels = px(46.0 * 3.0);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum WindowButtons {
@@ -70,12 +70,12 @@ impl Clearance {
     /// What's beside a sidebar clears only what the sidebar doesn't cover, which at the left is nothing while it's
     /// open. The right sidebar's top clears the buttons whenever it shows, even partway through its slide.
     pub(super) fn of(self, at: AtTheTop) -> Insets {
-        let beside = |room: Pixels, shown: Pixels| (room - shown).max(px(0.));
+        let beside = |room: Pixels, shown: Pixels| (room - shown).max(px(0.0));
         let (start, end) = (self.start_room(), self.end_room());
         match at {
             AtTheTop::Header | AtTheTop::RightSidebar if self.above_the_header => Insets::default(),
             AtTheTop::Header => Insets { start: beside(start, self.shown.0), end: beside(end, self.shown.1) },
-            AtTheTop::RightSidebar => Insets { start: px(0.), end },
+            AtTheTop::RightSidebar => Insets { start: px(0.0), end },
             AtTheTop::AboveTheHeader => Insets { start: beside(start, self.shown.0), end },
         }
     }
@@ -101,7 +101,7 @@ impl Clearance {
     fn end_room(self) -> Pixels {
         match self.buttons {
             WindowButtons::AtTheEnd => WINDOWS_BUTTONS_WIDTH,
-            WindowButtons::InTheCorner | WindowButtons::Absent => px(0.),
+            WindowButtons::InTheCorner | WindowButtons::Absent => px(0.0),
         }
     }
 }

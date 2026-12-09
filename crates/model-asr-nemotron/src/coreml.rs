@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn a_buffer_with_padded_rows_reads_only_its_elements_and_one_too_short_is_refused() {
         // Two rows of three, each padded to four.
-        let mut held = [1.0_f32, 2.0, 3.0, -1.0, 4.0, 5.0, 6.0, -1.0];
+        let mut held = [1f32, 2.0, 3.0, -1.0, 4.0, 5.0, 6.0, -1.0];
         let start = NonNull::new(held.as_mut_ptr().cast::<c_void>()).unwrap();
         let bytes = isize::try_from(size_of_val(&held)).unwrap();
         let buffer = Buffer { start, bytes, shape: &[2, 3], strides: &[4, 1] };

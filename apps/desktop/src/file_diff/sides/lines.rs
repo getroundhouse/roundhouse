@@ -1,9 +1,11 @@
-use super::coloured::{Line, coloured_lines};
-use crate::patch::{FilePatch, Hunk, LineKind, PatchLine};
-use gpui_kit::SharedString;
-use protocol::model::PageLine;
 use std::collections::HashMap;
 use std::ops::Range;
+
+use gpui_kit::SharedString;
+use protocol::model::PageLine;
+
+use super::coloured::{Line, coloured_lines};
+use crate::patch::{FilePatch, Hunk, LineKind, PatchLine};
 
 #[derive(Clone, Debug, Default)]
 pub(in super::super) struct Sides {

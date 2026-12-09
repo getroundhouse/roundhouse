@@ -1,6 +1,8 @@
-use crate::client::{ClientError, new_attachment_id};
-use protocol::attachment::{Attachment, MAX_FILE_BYTES, MediaType, describe_size, file_name};
 use std::path::Path;
+
+use protocol::attachment::{Attachment, MAX_FILE_BYTES, MediaType, describe_size, file_name};
+
+use crate::client::{ClientError, new_attachment_id};
 
 /// Shown by its ID before and after it's recorded. Sent again under the same ID, it isn't added twice.
 #[derive(Clone)]

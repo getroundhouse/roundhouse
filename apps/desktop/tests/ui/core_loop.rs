@@ -1,15 +1,14 @@
 #![cfg(test)]
 
 use desktop::app::BuildLine;
+use desktop::busy::Busy;
 use desktop::new_workspace::Request;
+use desktop::workspace_pane::Showing;
 use gpui_kit::component::Theme;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::event::EventBody;
 use protocol::model::{AgentKind, RepoId, WorkspaceId, WorkspaceStatus};
 use protocol::prompt::Prompt;
-
-use desktop::busy::Busy;
-use desktop::workspace_pane::Showing;
 
 use crate::support::{Stack, Ui, git, home_row};
 

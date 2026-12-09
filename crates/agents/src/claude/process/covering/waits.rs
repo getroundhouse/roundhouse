@@ -8,12 +8,12 @@ use protocol::event::{ContentBlock, EventBody};
 use protocol::model::{InteractionMode, Seq};
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use tokio::sync::mpsc;
+use tracing::Instrument as _;
 
 use super::super::Shared;
 use super::lately::Lately;
 use super::stand_in::{StandIn, Starting};
 use crate::AgentOutput;
-use tracing::Instrument as _;
 
 /// How long a busy agent, and one only thinking about what was said, has to answer before its line is said, as the
 /// spec's cover-line rule says.

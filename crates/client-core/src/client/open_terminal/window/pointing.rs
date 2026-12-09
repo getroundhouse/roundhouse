@@ -13,7 +13,7 @@ impl Window {
         let col = nearest(at.col, screen.size.cols);
         let row = top.plus(u64::from(nearest(at.row, screen.size.rows)));
         let across =
-            (at.col.clamp(0., f32::from(screen.size.cols)) * 1000.).min(f32::from(screen.size.cols) * 1000. - 1.);
+            (at.col.clamp(0.0, f32::from(screen.size.cols)) * 1000.0).min(f32::from(screen.size.cols) * 1000.0 - 1.0);
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped to the grid first")]
         let across = (across as u32) % 1000;
         Some((TerminalPoint { row, col }, across))
@@ -71,5 +71,5 @@ impl Window {
 
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped to the cells there are first")]
 fn nearest(at: f32, cells: u16) -> u16 {
-    at.floor().clamp(0., f32::from(cells.saturating_sub(1))) as u16
+    at.floor().clamp(0.0, f32::from(cells.saturating_sub(1))) as u16
 }

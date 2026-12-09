@@ -1,10 +1,12 @@
-use super::super::attachments::{FileColumns, file_from_row, named_on};
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, now_ms, rev_of, text_of};
-use crate::attachment_files::FileFor;
+use std::collections::HashSet;
+
 use protocol::attachment::Attachment;
 use protocol::model::{AttachmentId, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Rev};
 use rusqlite::{Connection, OptionalExtension as _, params};
-use std::collections::HashSet;
+
+use super::super::attachments::{FileColumns, file_from_row, named_on};
+use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, now_ms, rev_of, text_of};
+use crate::attachment_files::FileFor;
 
 const UNNAMED: &str = "NOT EXISTS (
     SELECT 1 FROM new_workspace_draft, json_each(new_workspace_draft.draft, '$.files') AS named

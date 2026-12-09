@@ -1,16 +1,15 @@
+use client_core::fake_hub::World;
 use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::observed;
 use protocol::model::{
     CheckState, PullRequest, PullRequestNumber, PullRequestSelection, QueueState, QueuedCompaction, QueuedPrompt,
     SessionStatus, Wait, WaitRead, WaitUntil,
 };
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
+use spec_screens::chats;
 
 use super::{chat_world, sidebar};
 use crate::gallery::pull_requests;
-use client_core::fake_hub::World;
-use protocol::prompt::PromptFrom;
-use spec_screens::chats;
 
 pub(in crate::gallery) fn streaming() -> World {
     let mut world = World::default();

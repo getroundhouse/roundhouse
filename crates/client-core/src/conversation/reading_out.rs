@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use protocol::client::conversation::{SessionConversationEnd, SessionReplyHeard, SessionSpeaking};
 use protocol::event::SessionEvent;
 use protocol::model::{Session, SessionId};
 use protocol::tail::Tail;
@@ -13,7 +14,6 @@ use super::reading::Reading;
 use super::telling::{Do, FromVoice, ToHub, ToVoice};
 use crate::Hub;
 use crate::client::{ClientError, LiveItem, LiveLog, Reply, Result};
-use protocol::client::conversation::{SessionConversationEnd, SessionReplyHeard, SessionSpeaking};
 
 pub trait Voice: Send + 'static {
     type Said: Send + 'static;

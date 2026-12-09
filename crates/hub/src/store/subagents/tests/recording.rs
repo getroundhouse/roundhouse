@@ -1,13 +1,13 @@
-use super::super::*;
-use crate::store::now_ms;
-use crate::store::tests::store_with_session;
-use crate::store::{ByColumn, Columns, columns, lock};
 use protocol::capability::calls::call::Read;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::client::listed::SessionRecords;
 use protocol::event::{ExitReason, TaskOutcome};
 use protocol::fixtures;
 use protocol::model::SubagentStatus::{Finished, Stopped, Working};
+
+use super::super::*;
+use crate::store::tests::store_with_session;
+use crate::store::{ByColumn, Columns, columns, lock, now_ms};
 
 pub(super) fn started(call: &str) -> EventBody {
     EventBody::SubagentStarted {

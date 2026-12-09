@@ -170,7 +170,7 @@ fn a_click_anywhere_else_closes_the_menus(cx: &mut TestAppContext) {
     ui.click("menus");
     let button = ui.bounds("menus");
 
-    ui.click_at(button.center() + point(px(600.), px(300.)));
+    ui.click_at(button.center() + point(px(600.0), px(300.0)));
 
     assert!(!open(&mut ui));
 }

@@ -1,13 +1,15 @@
-use super::super::{Hub, off_thread};
-use crate::hub::observations::AccountLimits;
-use crate::logins::{AccountChange, Connect, Handed, Launching, Logins};
-use crate::store::{SessionLogin, now_ms};
+use std::sync::Arc;
+
 use protocol::client::accounts::{AccountConnect, AccountSetAutomatic, AccountSetDefault, AccountSetReserve};
 use protocol::client::sessions::SessionAssignAccount;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Account, AccountId, AgentKind, HubSettings, LoginDescription, Session};
-use std::sync::Arc;
 use tracing::error;
+
+use super::super::{Hub, off_thread};
+use crate::hub::observations::AccountLimits;
+use crate::logins::{AccountChange, Connect, Handed, Launching, Logins};
+use crate::store::{SessionLogin, now_ms};
 
 impl Hub {
     /// The kind's lists of models are let go of, since the login can be another plan's.

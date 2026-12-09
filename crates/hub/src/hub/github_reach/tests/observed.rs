@@ -1,18 +1,16 @@
+use github::{Answer, Repositories, Script, StandIn};
 use protocol::model::{Observation, Observed, Reach, RepoUrl};
 use protocol::worker::{RepoUrlReply, WorkerRequest, WorkerResponse};
 use rusqlite::Connection;
 use tokio::sync::watch;
 
 use super::support::{CLI, account, checking, told};
-use crate::hub::Hub;
-use crate::hub::RepositoryReach;
-use crate::hub::linked_on_github;
 use crate::hub::tests::{hub_calling_github, hub_calling_github_again, reading_as_ada, serving};
+use crate::hub::{Hub, RepositoryReach, linked_on_github};
 use crate::store::BEFORE_REACH_OBSERVED;
 use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
 use crate::worker_link::WorkerLink;
-use github::{Answer, Repositories, Script, StandIn};
 
 /// Refuses every push to `cli/cli`, which it has as `R_cli`.
 async fn refusing() -> StandIn {

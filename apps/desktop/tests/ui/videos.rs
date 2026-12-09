@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{finished_turn, taken, text_pointing, user_prompt};
+use desktop::file_view::opened_with_system;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::LinkedImage;
@@ -14,7 +15,6 @@ use protocol::model::{AttachmentId, FileContents, Seq, SessionStatus, WorktreeFi
 use video::fixtures::{AV1, MP4, TEN_BIT, TWO_SECONDS, UNKNOWN_LENGTH};
 
 use crate::support::{FakeHub, Ui};
-use desktop::file_view::opened_with_system;
 
 /// How far the test's clock moves for each frame it draws while a video plays, a little more than a frame's worth of
 /// the fixture's ten a second.

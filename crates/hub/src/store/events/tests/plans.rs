@@ -1,12 +1,13 @@
 //! SQLite chooses how it reads, so a read that took the session's every event would still give the right answer, only
 //! from far more of the database.
 
+use rusqlite::params_from_iter;
+use rusqlite::types::Null;
+
 use super::super::recording::newest_own_failure;
 use super::super::{Connection, lock};
 use crate::store::tests::store_with_session;
 use crate::store::{approvals, builds, lines};
-use rusqlite::params_from_iter;
-use rusqlite::types::Null;
 
 #[expect(
     clippy::disallowed_methods,

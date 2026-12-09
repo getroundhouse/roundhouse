@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use github::TokenOwner;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{GithubAccount, GithubAccountId, GithubToken, GithubUserId, GithubUsername};
 use tracing::warn;
@@ -10,7 +11,6 @@ use tracing::warn;
 use super::{Due, GithubLogin, GithubLogins};
 use crate::hub::{GithubAppBot, GithubProfile, GithubUsername as Username};
 use crate::login_files::{Locked, LoginFile, Stored};
-use github::TokenOwner;
 
 /// How often each account's profile is read, so a change on GitHub reaches workers within a day, at a call a day for
 /// each account. One the hub doesn't know is asked at the next check. *Unconfirmed.*

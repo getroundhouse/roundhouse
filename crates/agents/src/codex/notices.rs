@@ -1,7 +1,8 @@
 use protocol::event::{EventBody, NoticeLevel};
 use serde_json::Value;
 
-use super::{running::Shared, subagents::Scope};
+use super::running::Shared;
+use super::subagents::Scope;
 
 pub(super) async fn warning(shared: &Shared, params: &Value, scope: &Scope, raw: String) {
     let body = match params["message"].as_str() {

@@ -1,7 +1,8 @@
 #![cfg(test)]
-use crate::testing::Asking;
 use protocol::capability::asking::TypedAnswer;
 use serde_json::json;
+
+use crate::testing::Asking;
 
 #[test]
 fn native_questions_preserve_choices_open_text_and_secrets() {
@@ -15,15 +16,17 @@ fn native_questions_preserve_choices_open_text_and_secrets() {
     assert_eq!(typed(&json!({"options":choices,"isSecret":true})), TypedAnswer::Secret);
 }
 
+use protocol::capability::Control;
+use protocol::capability::approvals::Decision;
+use protocol::capability::settings::Settings;
+use protocol::event::{ContentBlock, EventBody, TurnOutcome};
+use protocol::model::Seq;
+use protocol::prompt::Prompt;
+
 use super::harness::Harness;
 use super::script::{bodies, command, item, play, turn};
 use crate::codex::claims::{full_access, plan};
 use crate::{AgentOutput, AgentProcess};
-use protocol::capability::settings::Settings;
-use protocol::capability::{Control, approvals::Decision};
-use protocol::event::{ContentBlock, EventBody, TurnOutcome};
-use protocol::model::Seq;
-use protocol::prompt::Prompt;
 
 #[tokio::test]
 async fn keeping_a_plan_restores_read_only_even_after_settings_changed() {

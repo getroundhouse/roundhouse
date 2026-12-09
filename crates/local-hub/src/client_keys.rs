@@ -78,9 +78,9 @@ impl ClientKeys {
         }
     }
 
-    /// The key a hub that isn't on this machine knows this client by, which it lists when the client pairs. A key kept in
-    /// a file would be one the hub never listed, so unlike [`ClientKeys::key`] this waits for as long as the app takes
-    /// to give its key, and is an error if the credential store refuses it.
+    /// The key a hub that isn't on this machine knows this client by, which it lists when the client pairs. A key kept
+    /// in a file would be one the hub never listed, so unlike [`ClientKeys::key`] this waits for as long as the app
+    /// takes to give its key, and is an error if the credential store refuses it.
     fn paired_key(&self) -> io::Result<ClientKey> {
         let Source::Given(given, _) = &self.0 else { return self.key() };
         let mut state = given.state.lock();
@@ -143,9 +143,9 @@ pub(crate) fn client_key() -> io::Result<(ClientKey, String)> {
     Ok((keys.key()?, keys.name()))
 }
 
-/// The key this process pairs with hubs on other machines with, and dials them by: the one it dials its own hub with. The
-/// app's waits for the credential store, and is an error if it refuses, since a key in a file would be unlisted on a paired
-/// hub, and refused.
+/// The key this process pairs with hubs on other machines with, and dials them by: the one it dials its own hub with.
+/// The app's waits for the credential store, and is an error if it refuses, since a key in a file would be unlisted on
+/// a paired hub, and refused.
 pub fn paired_key() -> io::Result<ClientKey> {
     KEYS.get_or_init(|| ClientKeys::in_file(CLI)).paired_key()
 }
@@ -208,8 +208,8 @@ mod tests {
         }
     }
 
-    /// A paired hub knows the app by the key the store gives, so it's waited for however long that takes, and a refusal is
-    /// an error, not a file.
+    /// A paired hub knows the app by the key the store gives, so it's waited for however long that takes, and a refusal
+    /// is an error, not a file.
     #[test]
     #[expect(
         clippy::disallowed_methods,

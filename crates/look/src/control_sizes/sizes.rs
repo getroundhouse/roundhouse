@@ -1,10 +1,9 @@
 use gpui_kit::{Pixels, px};
 
-use crate::traits::Reach;
-
 use crate::icon_sizes::IconSize;
 use crate::named::named;
 use crate::space::Space;
+use crate::traits::Reach;
 use crate::typography::Type;
 
 named! {
@@ -28,14 +27,14 @@ impl ControlSize {
     pub const fn height_at(self, reach: Reach) -> Pixels {
         match reach {
             Reach::Desk => match self {
-                ControlSize::Small => px(24.),
-                ControlSize::Regular => px(28.),
-                ControlSize::Large => px(32.),
+                ControlSize::Small => px(24.0),
+                ControlSize::Regular => px(28.0),
+                ControlSize::Large => px(32.0),
             },
             Reach::Handheld => match self {
-                ControlSize::Small => px(32.),
-                ControlSize::Regular => px(36.),
-                ControlSize::Large => px(44.),
+                ControlSize::Small => px(32.0),
+                ControlSize::Regular => px(36.0),
+                ControlSize::Large => px(44.0),
             },
         }
     }
@@ -52,7 +51,7 @@ impl ControlSize {
 
     /// Something that lines the icon up with an edge past the square takes the square out by this.
     pub fn inset(self) -> Pixels {
-        (self.height() - self.icon().size()) / 2.
+        (self.height() - self.icon().size()) / 2.0
     }
 
     /// A detail for a small one, since it's set among text.

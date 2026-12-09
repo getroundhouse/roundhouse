@@ -41,9 +41,9 @@ pub(crate) struct Line {
 }
 
 /// Between notes in a column, and their least room from what's above.
-const APART: Pixels = px(8.);
+const APART: Pixels = px(8.0);
 /// How far a line's ends keep from a box's corners.
-const INSET: Pixels = px(6.);
+const INSET: Pixels = px(6.0);
 
 impl Pins {
     pub(crate) fn of(board: &Board) -> Self {
@@ -88,11 +88,11 @@ impl Pins {
             placed.sort_by(|a, b| f32::from(a.1.center().y).total_cmp(&f32::from(b.1.center().y)));
             let mut below = column.top();
             for (note, target, drawn) in placed {
-                let top = (target.center().y - drawn.size.height / 2.).max(below);
+                let top = (target.center().y - drawn.size.height / 2.0).max(below);
                 placement.tops.insert(note.clone(), top - column.top());
                 below = top + drawn.size.height + APART;
             }
-            placement.columns.insert(holder.clone(), (below - APART - column.top()).max(px(0.)));
+            placement.columns.insert(holder.clone(), (below - APART - column.top()).max(px(0.0)));
         }
         for (note, on) in &self.notes {
             if let (Some(drawn), Some(target)) = (bounds(note), bounds(on)) {
@@ -107,7 +107,7 @@ impl Pins {
         let far = measured
             .boxes
             .values()
-            .fold(point(px(0.), px(0.)), |far, each| point(far.x.max(each.right()), far.y.max(each.bottom())));
+            .fold(point(px(0.0), px(0.0)), |far, each| point(far.x.max(each.right()), far.y.max(each.bottom())));
         let margin = look::Space::XXLarge.size();
         placement.extent = Size { width: far.x + margin, height: far.y + margin };
         placement
@@ -154,7 +154,7 @@ fn line(note: Bounds<Pixels>, target: Bounds<Pixels>) -> Option<(Point<Pixels>, 
 
 /// `value` kept `INSET` inside `low` to `high`, or their middle where they're too close for that.
 fn within(value: Pixels, low: Pixels, high: Pixels) -> Pixels {
-    if high - low <= INSET * 2. { (low + high) / 2. } else { value.clamp(low + INSET, high - INSET) }
+    if high - low <= INSET * 2.0 { (low + high) / 2.0 } else { value.clamp(low + INSET, high - INSET) }
 }
 
 /// Straight where its ends are level, and otherwise turning halfway.
@@ -163,13 +163,13 @@ fn bent(from: Point<Pixels>, to: Point<Pixels>, across: bool) -> Segments {
         if (from.y - to.y).abs() < px(0.5) {
             return vec![(from, point(to.x, from.y))];
         }
-        let turn = from.x + (to.x - from.x) / 2.;
+        let turn = from.x + (to.x - from.x) / 2.0;
         vec![(from, point(turn, from.y)), (point(turn, from.y), point(turn, to.y)), (point(turn, to.y), to)]
     } else {
         if (from.x - to.x).abs() < px(0.5) {
             return vec![(from, point(from.x, to.y))];
         }
-        let turn = from.y + (to.y - from.y) / 2.;
+        let turn = from.y + (to.y - from.y) / 2.0;
         vec![(from, point(from.x, turn)), (point(from.x, turn), point(to.x, turn)), (point(to.x, turn), to)]
     }
 }
@@ -186,14 +186,14 @@ mod tests {
 
     #[test]
     fn a_line_runs_from_the_side_that_faces_the_note() {
-        let target = at(0., 0., 100., 40.);
+        let target = at(0.0, 0.0, 100.0, 40.0);
 
-        let (dot, segments) = line(at(140., 0., 80., 40.), target).unwrap();
-        assert_eq!((dot, segments.len()), (point(px(100.), px(20.)), 1));
+        let (dot, segments) = line(at(140.0, 0.0, 80.0, 40.0), target).unwrap();
+        assert_eq!((dot, segments.len()), (point(px(100.0), px(20.0)), 1));
 
-        let (dot, _) = line(at(0., 80., 80., 40.), target).unwrap();
-        assert_eq!(dot.y, px(40.));
+        let (dot, _) = line(at(0.0, 80.0, 80.0, 40.0), target).unwrap();
+        assert_eq!(dot.y, px(40.0));
 
-        assert!(line(at(10., 10., 20., 20.), target).is_none(), "a note over what it's pinned to has no line");
+        assert!(line(at(10.0, 10.0, 20.0, 20.0), target).is_none(), "a note over what it's pinned to has no line");
     }
 }

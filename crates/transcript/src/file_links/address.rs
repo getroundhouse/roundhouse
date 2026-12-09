@@ -1,6 +1,7 @@
-use protocol::markdown_path;
 use std::borrow::Cow;
 use std::num::NonZeroU32;
+
+use protocol::markdown_path;
 
 /// A path as the link names it, on the worker's machine.
 #[derive(Clone, Debug)]

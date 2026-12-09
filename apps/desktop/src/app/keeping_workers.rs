@@ -3,12 +3,11 @@
 //! fewer workspaces are on a worker of another build, and once an hour while the hub runs older workers.
 //! *Unconfirmed:* when it reads the status again.
 
-use protocol::client::admin;
 use std::time::Duration;
 
 use client_core::records::{Snapshot, WorkerBuild};
 use gpui_kit::{Context, Task};
-use protocol::client::HubStatus;
+use protocol::client::{HubStatus, admin};
 use protocol::model::Workspace;
 
 use super::{AppView, hub_source};

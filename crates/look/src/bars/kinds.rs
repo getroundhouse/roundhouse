@@ -12,6 +12,9 @@ named! {
 }
 
 impl BarKind {
+    /// A button's room in from it, whatever it holds.
+    pub const END: Space = Space::Medium;
+
     /// A bar that draws itself takes this too, such as the one under an image's comparison.
     pub fn start(self) -> Space {
         match self {
@@ -19,9 +22,6 @@ impl BarKind {
             BarKind::Tabs => Space::XSmall,
         }
     }
-
-    /// A button's room in from it, whatever it holds.
-    pub const END: Space = Space::Medium;
 
     pub(super) fn gap(self) -> Space {
         match self {

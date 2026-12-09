@@ -6,7 +6,7 @@ use crate::copy::SHOWN;
 use crate::{Button, ButtonKind, ControlSize, Corner, Shaped as _, colors, glyph_button, icon_button};
 
 /// As wide as the square in Stop's icon at the size Copy's icon is, so the two weigh the same.
-const STOP_SQUARE: Pixels = px(10.);
+const STOP_SQUARE: Pixels = px(10.0);
 
 /// Drawn as Copy is, to sit beside it, in [`crate::in_the_cutout`]: a speaker while it's still, and Stop, filled and
 /// lit as a button that's on, while it reads.

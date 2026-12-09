@@ -4,11 +4,13 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use protocol::worker::AgentSpec;
 use tokio::sync::{mpsc, watch};
+use tracing::Instrument as _;
 
-use super::{launch, rpc::Rpc, state::Conversation, supervise};
+use super::rpc::Rpc;
+use super::state::Conversation;
+use super::{launch, supervise};
 use crate::run::Run;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
-use tracing::Instrument as _;
 
 pub(super) struct Shared {
     pub(super) rpc: Rpc,

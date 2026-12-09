@@ -1,4 +1,3 @@
-use crate::Hub;
 use std::time::Duration;
 
 use protocol::client::listed::{Listed, SessionRecords};
@@ -15,8 +14,7 @@ use super::super::events::{subagent_ended, subagent_started, taken, task, text, 
 use super::super::{Following, World};
 use super::served::served;
 use crate::session_log::Row;
-use crate::stand_in_hub;
-use crate::{ClientError, Connection, OpenSession, RecordsFeed, SubscriptionItem, View};
+use crate::{ClientError, Connection, Hub, OpenSession, RecordsFeed, SubscriptionItem, View, stand_in_hub};
 
 #[test]
 fn a_client_reads_what_the_world_holds_and_is_refused_a_change() {

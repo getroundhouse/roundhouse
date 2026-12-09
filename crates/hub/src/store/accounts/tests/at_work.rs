@@ -1,6 +1,7 @@
+use protocol::model::{AccountSource, SessionStatus};
+
 use super::*;
 use crate::store::tests::idle_session;
-use protocol::model::{AccountSource, SessionStatus};
 
 fn chat(store: &Store, id: &str, account: &str, source: AccountSource, status: SessionStatus, closed: bool) {
     let mut stored = idle_session(0);

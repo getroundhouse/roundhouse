@@ -1,5 +1,6 @@
 //! A doc with room left takes one more rule every time something goes wrong, so `docs/standards/documentation.md` gives
-//! each one a limit. A limit is on how much a doc says, so a doc past one says less, and its sentences stay as they are.
+//! each one a limit. A limit is on how much a doc says, so a doc past one says less, and its sentences stay as they
+//! are.
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
+use github::{Answer, GithubProfile, Script, StandIn, TokenOwner};
 use protocol::model::{GithubAccountId, GithubToken, GithubUser, GithubUserId, GithubUsername};
 
 use super::*;
 use crate::github_logins::Connect;
 use crate::hub::Hub;
 use crate::hub::tests::hub_calling_github;
-use github::{Answer, GithubProfile, Script, StandIn, TokenOwner};
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
 

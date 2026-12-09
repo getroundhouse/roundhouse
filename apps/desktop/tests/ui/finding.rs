@@ -8,9 +8,8 @@ use client_core::fake_hub::World;
 use client_core::fake_hub::events::{
     command, launched, printed, subagent, subagent_ended, subagent_started, text, turn, user_prompt, within,
 };
-use gpui_kit::AppContext as _;
 use gpui_kit::test::ElementSnapshot;
-use gpui_kit::{ScrollDelta, TestAppContext, point, px};
+use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::calls::call::Runs;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus, SettledAt};
@@ -303,7 +302,7 @@ fn the_wheel_over_the_bar_scrolls_the_chat(cx: &mut TestAppContext) {
     let top = |ui: &Ui<'_>| ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.list().top());
     let before = top(&ui);
 
-    ui.scroll("find-says", ScrollDelta::Pixels(point(px(0.), px(300.))));
+    ui.scroll("find-says", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     ui.settle(FRAME);
 
     assert_ne!(top(&ui), before, "it scrolled");

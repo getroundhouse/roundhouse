@@ -10,7 +10,8 @@ use gpui_kit::{
     KeyBindingContextPredicate, KeyUpEvent, KeystrokeEvent, ParentElement as _, Render, Styled as _, Task, Window, div,
 };
 
-use crate::{keyboard, recording::Started, source};
+use crate::recording::Started;
+use crate::{keyboard, source};
 
 gpui_kit::actions!(dictation, [HoldToDictate, CancelDictation]);
 

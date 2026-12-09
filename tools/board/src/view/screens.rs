@@ -4,8 +4,9 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use gpui_kit::{AnyElement, App, Global, IntoElement as _, ParentElement as _, SharedString, Styled as _, Window};
-use gpui_kit::{div, img, px};
+use gpui_kit::{
+    AnyElement, App, Global, IntoElement as _, ParentElement as _, SharedString, Styled as _, Window, div, img, px,
+};
 use look::{Corner, Space, Type, Typeset as _};
 
 use crate::model::{Cut, Drawn, Screen};
@@ -31,11 +32,11 @@ impl Global for ScreenImages {}
 
 /// How wide a window's edge and a ring are, wide enough to show in a board fitted to a tab, where a point is a
 /// fraction of a pixel.
-const EDGE: f32 = 2.;
-const RING: f32 = 3.;
-/// How far outside its box a ring is drawn, so it's round what it names and not over it. A ring is in the text's colour,
-/// which is no status's and not the focus ring's, so it isn't taken for part of the screen.
-const ROUND: f32 = 4.;
+const EDGE: f32 = 2.0;
+const RING: f32 = 3.0;
+/// How far outside its box a ring is drawn, so it's round what it names and not over it. A ring is in the text's
+/// colour, which is no status's and not the focus ring's, so it isn't taken for part of the screen.
+const ROUND: f32 = 4.0;
 
 /// The gallery's picture at its true size, a pixel of it to each of the window's, or the part of it the board cuts
 /// it to, over a caption that says whose picture it is. It's as wide as the picture, so it isn't stretched across what
@@ -59,14 +60,14 @@ pub(super) fn screen(screen: &Screen, window: &Window, cx: &App) -> AnyElement {
     };
     for ring in &screen.rings {
         let (left, top) = (f32::from(ring.x) - ROUND, f32::from(ring.y) - ROUND);
-        let (wide, tall) = (f32::from(ring.width) + 2. * ROUND, f32::from(ring.height) + 2. * ROUND);
+        let (wide, tall) = (f32::from(ring.width) + 2.0 * ROUND, f32::from(ring.height) + 2.0 * ROUND);
         let drawn = div().absolute().left(px(left)).top(px(top)).w(px(wide)).h(px(tall));
         picture = picture.child(drawn.border(px(RING)).border_color(colors.text).rounded(Corner::Control.radius()));
     }
     let edged = screen.drawn.window && screen.cut.is_none();
     let (picture, width) = if edged {
         let edge = div().flex_none().border(px(EDGE)).border_color(colors.control_edge).child(picture);
-        (edge.into_any_element(), width + 2. * EDGE)
+        (edge.into_any_element(), width + 2.0 * EDGE)
     } else {
         (picture.into_any_element(), width)
     };

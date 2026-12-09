@@ -5,11 +5,13 @@
 //! in `**parser** is` or across a line. A phrase across a link, which renders as only its words, isn't found.
 
 #[cfg(test)]
-use crate::event::{ContentBlock, EventBody};
+use std::ops::Range;
+
 #[cfg(test)]
 use serde_json::Value;
+
 #[cfg(test)]
-use std::ops::Range;
+use crate::event::{ContentBlock, EventBody};
 
 mod loose;
 #[cfg(test)]

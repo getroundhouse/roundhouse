@@ -1,6 +1,5 @@
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
-
 use update_feed::UpdateFeedKey;
 
 pub(crate) fn key_pair() -> Ed25519KeyPair {

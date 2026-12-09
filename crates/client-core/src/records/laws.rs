@@ -2,7 +2,6 @@ use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::test_runner::{Config, RngSeed};
-
 use protocol::model::{
     Account, HubSettings, HubUpdate, NewWorkspaceDraft, Record, Session, SessionId, Title, ToolServer, ToolServerName,
 };

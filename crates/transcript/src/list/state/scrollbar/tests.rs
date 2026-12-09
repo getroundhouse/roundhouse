@@ -5,47 +5,47 @@ use crate::list::layout::Start;
 
 #[test]
 fn the_scrollbar_reads_how_far_the_session_is_scrolled_and_how_tall_it_is() {
-    let state = scrolled_to(100, 50., 10, 5.);
-    let short = session(3, 50.);
+    let state = scrolled_to(100, 50.0, 10, 5.0);
+    let short = session(3, 50.0);
 
-    assert_eq!(state.bar_scrolled(), px(505.));
-    assert_eq!(state.bar_tall(), px(5000.));
-    assert_eq!(short.bar_tall(), px(300.), "never shorter than its window");
+    assert_eq!(state.bar_scrolled(), px(505.0));
+    assert_eq!(state.bar_tall(), px(5000.0));
+    assert_eq!(short.bar_tall(), px(300.0), "never shorter than its window");
 }
 
 #[test]
 fn a_drag_of_the_thumb_goes_by_the_heights_as_they_were_when_it_began() {
-    let mut state = session(100, 50.);
+    let mut state = session(100, 50.0);
     state.start_drag();
-    state.bar_scroll_to(px(2000.));
+    state.bar_scroll_to(px(2000.0));
     let held = state.top();
-    assert_eq!(held, at(40, 0.));
+    assert_eq!(held, at(40, 0.0));
 
     // Rows load under the thumb and turn out far taller than they were taken to be.
     for row in 0..30 {
-        state.measured(row, px(900.));
+        state.measured(row, px(900.0));
     }
-    state.bar_scroll_to(px(2000.));
+    state.bar_scroll_to(px(2000.0));
 
     assert_eq!(state.top(), held, "the same place on the track is the same row");
-    assert_eq!(state.bar_scrolled(), px(2000.), "and the thumb is where it was put");
-    assert_eq!(state.bar_tall(), px(5000.), "on a track as long as it was");
+    assert_eq!(state.bar_scrolled(), px(2000.0), "and the thumb is where it was put");
+    assert_eq!(state.bar_tall(), px(5000.0), "on a track as long as it was");
 
     state.end_drag();
-    assert_eq!(state.bar_tall(), px(30. * 900. + 70. * 50.), "which is put right once it's let go");
+    assert_eq!(state.bar_tall(), px(30.0 * 900.0 + 70.0 * 50.0), "which is put right once it's let go");
 }
 
 #[test]
 fn as_far_down_as_the_scrollbar_goes_keeps_to_the_latest_row_again() {
-    let mut dragged = scrolled_to(100, 50., 10, 0.);
+    let mut dragged = scrolled_to(100, 50.0, 10, 0.0);
     dragged.start_drag();
-    dragged.bar_scroll_to(px(4699.));
+    dragged.bar_scroll_to(px(4699.0));
     assert!(dragged.is_scrolled_up());
-    dragged.bar_scroll_to(px(4700.));
-    let mut wheeled = scrolled_to(100, 50., 93, 0.);
-    wheeled.bar_scroll_to(px(4690.));
+    dragged.bar_scroll_to(px(4700.0));
+    let mut wheeled = scrolled_to(100, 50.0, 93, 0.0);
+    wheeled.bar_scroll_to(px(4690.0));
     assert!(wheeled.is_scrolled_up());
-    wheeled.bar_scroll_to(px(4700.));
+    wheeled.bar_scroll_to(px(4700.0));
 
     assert!(!dragged.is_scrolled_up());
     // Before the next frame, so what's drawn in it has no button back to the latest row.
@@ -55,11 +55,15 @@ fn as_far_down_as_the_scrollbar_goes_keeps_to_the_latest_row_again() {
 
 #[test]
 fn anything_else_that_scrolls_the_bar_moves_by_the_difference_as_the_wheel_does() {
-    let mut state = scrolled_to(100, 50., 10, 5.);
+    let mut state = scrolled_to(100, 50.0, 10, 5.0);
 
-    state.bar_scroll_to(px(475.));
+    state.bar_scroll_to(px(475.0));
 
-    assert_eq!(lay_from(&state), Start::Top { at: at(10, 5.), moved: px(-30.) }, "passed row by row at the next frame");
+    assert_eq!(
+        lay_from(&state),
+        Start::Top { at: at(10, 5.0), moved: px(-30.0) },
+        "passed row by row at the next frame"
+    );
 }
 
 #[test]

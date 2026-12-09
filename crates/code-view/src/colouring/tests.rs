@@ -8,7 +8,7 @@ use proptest::test_runner::{Config, RngSeed};
 use super::Coloured;
 
 fn style(hue: f32) -> HighlightStyle {
-    HighlightStyle { color: Some(hsla(hue, 0.5, 0.5, 1.)), ..HighlightStyle::default() }
+    HighlightStyle { color: Some(hsla(hue, 0.5, 0.5, 1.0)), ..HighlightStyle::default() }
 }
 
 fn edit(start: usize, old_end: usize, new_end: usize) -> InputEdit {

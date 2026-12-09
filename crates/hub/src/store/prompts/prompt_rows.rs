@@ -1,7 +1,8 @@
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock};
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId};
 use rusqlite::{Connection, params};
+
+use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock};
 
 /// Notes how `body` changes the session's waiting prompts, in the transaction that records it, and returns them if it
 /// changed them. A prompt waits until a `PromptTaken` or `PromptDropped` names it.

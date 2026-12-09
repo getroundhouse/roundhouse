@@ -18,12 +18,12 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "tab-widths";
 const WIDTH: &str = "look::TabWidth";
-const MARGIN: f32 = 32.;
-const BETWEEN: f32 = 28.;
+const MARGIN: f32 = 32.0;
+const BETWEEN: f32 = 28.0;
 /// Wide enough for four even tabs and a little room after them.
-const EVEN_BAR: f32 = 840.;
+const EVEN_BAR: f32 = 840.0;
 /// The sidebar's width, about.
-const FITS_BAR: f32 = 400.;
+const FITS_BAR: f32 = 400.0;
 /// The tabs the pointer is over, by the ID of the box the pointer goes to the middle of.
 const POINTED: [&str; 2] = ["even-pointed-tab", "fits-pointed-tab"];
 
@@ -101,7 +101,7 @@ impl Render for Sheet {
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let widths: Vec<String> = TabWidth::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(px(MARGIN * 2. + EVEN_BAR), px(MARGIN * 2. + BETWEEN + 2. * (40. + 24.)));
+    let size = size(px(MARGIN * 2.0 + EVEN_BAR), px(MARGIN * 2.0 + BETWEEN + 2.0 * (40.0 + 24.0)));
     let pointed: Vec<(ElementId, Pointer)> =
         POINTED.iter().map(|id| (ElementId::Name((*id).into()), Pointer::Over)).collect();
     headless::draw_pointing(&mut cx, size, None, |_| Sheet, &pointed, |window| Places::of(window, &[(WIDTH, &widths)]))

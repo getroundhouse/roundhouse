@@ -1,10 +1,12 @@
-use crate::app::AppView;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
 use gpui_kit::{
     Context, Div, InteractiveElement as _, MouseMoveEvent, Stateful, StatefulInteractiveElement as _, Task,
 };
 use protocol::model::{Workspace, WorkspaceId};
-use std::collections::HashMap;
-use std::time::{Duration, Instant};
+
+use crate::app::AppView;
 
 /// Long enough to finish a click it was on its way to, and short enough that a pointer left resting there while
 /// someone types doesn't keep the order from changing.

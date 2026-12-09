@@ -41,7 +41,7 @@ fn the_search_leaves_what_matches_what_is_typed_there_and_the_keys_still_reach_s
     type_after(&mut ui, "awake");
     assert_eq!(left(&mut ui), (false, true), "Tab: what's typed after it finds a setting by what it's called");
 
-    click_at(&mut ui, point(px(700.), px(300.)));
+    click_at(&mut ui, point(px(700.0), px(300.0)));
     type_after(&mut ui, " nothing like it");
     assert_eq!(left(&mut ui), (false, true), "a press on the page: what's typed after it isn't in the search");
     ui.press("escape");
@@ -56,7 +56,7 @@ fn the_search_leaves_what_matches_what_is_typed_there_and_the_keys_still_reach_s
 
     // The strip along the top stands in for a title bar in Settings too, so pressing it leaves the cursor where it
     // was.
-    click_at(&mut ui, point(px(700.), px(20.)));
+    click_at(&mut ui, point(px(700.0), px(20.0)));
     type_after(&mut ui, " nothing like it");
     assert_eq!(left(&mut ui), (false, false), "a press on the strip: what's typed after it goes on in the search");
     assert!(ui.has("settings-nothing-found"), "a search that matches nothing says so");

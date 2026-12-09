@@ -1,8 +1,6 @@
-use super::super::LinkedImages;
-use super::super::loading::Waiter;
-use super::diagrams::DIAGRAM;
-use crate::images_that_open::{self, Decoded, Picture};
-use crate::videos::{VideoPlayer, expand};
+use std::collections::HashSet;
+use std::sync::Arc;
+
 use gpui_kit::component::h_flex;
 use gpui_kit::component::text::markdown_ast::{Delete, Emphasis, Image, Link, LinkReference, Node, Strong};
 use gpui_kit::component::text::{
@@ -15,8 +13,12 @@ use gpui_kit::{
 use look::Hand as _;
 use parking_lot::Mutex;
 use protocol::event::LinkedImage;
-use std::collections::HashSet;
-use std::sync::Arc;
+
+use super::super::LinkedImages;
+use super::super::loading::Waiter;
+use super::diagrams::DIAGRAM;
+use crate::images_that_open::{self, Decoded, Picture};
+use crate::videos::{VideoPlayer, expand};
 
 /// The names the kit knows each kind of node by.
 pub(super) const ALONE: &str = "linked-image-alone";
@@ -259,5 +261,5 @@ impl<'a> Inside<'a> {
 /// headless tests draw with gives it below zero, so it's read as a size either way. With a baseline outside it, the kit
 /// would draw what the element says in its place.
 pub(super) fn in_the_middle(height: Pixels, ascent: Pixels, descent: Pixels) -> Pixels {
-    ((height + ascent - descent.abs()) / 2.).clamp(px(0.), height)
+    ((height + ascent - descent.abs()) / 2.0).clamp(px(0.0), height)
 }

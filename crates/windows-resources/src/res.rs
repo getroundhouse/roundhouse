@@ -53,7 +53,7 @@ pub(crate) fn add(res: &mut Vec<u8>, kind: Kind, id: u16, data: &[u8]) -> Result
     res.extend(u32::try_from(data.len()).map_err(|_| Unwritable::TooLong)?.to_le_bytes());
     res.extend(HEADER.to_le_bytes());
     // 0xFFFF before each says it's a number rather than a name.
-    for word in [0xFFFF, kind.type_id(), 0xFFFF, id] {
+    for word in [0xffff, kind.type_id(), 0xffff, id] {
         res.extend(word.to_le_bytes());
     }
     // The data's version, which `rc.exe` leaves at 0 too.

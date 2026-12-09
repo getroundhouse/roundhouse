@@ -40,7 +40,7 @@ fn wraps(layout: &TextLayout, text: &str) -> Vec<usize> {
 
 #[gpui_kit::test]
 fn a_line_above_or_below_is_found_across_from_where_the_end_was(cx: &mut TestAppContext) {
-    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abcdef", "ab", "abcdef"], 6.);
+    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abcdef", "ab", "abcdef"], 6.0);
     let (texts, said) = ([drawn("output", 1, pieces, None)], "abcdef\nab\nabcdef");
     let at_d = layouts[0].position_for_index(3).unwrap().x;
 
@@ -68,7 +68,7 @@ fn a_line_above_or_below_is_found_across_from_where_the_end_was(cx: &mut TestApp
 #[gpui_kit::test]
 fn a_move_down_from_the_start_of_a_line_that_wraps_goes_to_the_start_of_each_row_in_turn(cx: &mut TestAppContext) {
     let long = "trains wait at a stop signal until it clears and the line ahead is free of other trains";
-    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &[long, "next"], 6.);
+    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &[long, "next"], 6.0);
     let said: &'static str = Box::leak(format!("{long}\nnext").into_boxed_str());
     let texts = [drawn("output", 1, pieces, None)];
     let rows = wraps(&layouts[0], long);
@@ -85,10 +85,10 @@ fn a_move_down_from_the_start_of_a_line_that_wraps_goes_to_the_start_of_each_row
 
 #[gpui_kit::test]
 fn a_line_that_an_area_has_moved_out_of_sight_is_one_to_move_to(cx: &mut TestAppContext) {
-    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["one", "two", "three"], 6.);
+    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["one", "two", "three"], 6.0);
     let (first, second) = (layouts[0].bounds(), layouts[1].bounds());
     // What shows of it stops just above its second line, and another text shows below.
-    let shows = Bounds::from_corners(first.origin, point(px(200.), second.top() - px(1.)));
+    let shows = Bounds::from_corners(first.origin, point(px(200.0), second.top() - px(1.0)));
     let texts = [drawn("cut", 1, pieces.clone(), Some(shows)), drawn("below", 2, pieces, None)];
 
     let down = moved(&texts, "one\ntwo\nthree", &end("cut", 1), None, Way::On);
@@ -120,7 +120,7 @@ fn a_move_down_in_a_table_goes_to_the_cell_under_rather_than_the_one_beside(cx: 
 
 #[gpui_kit::test]
 fn past_the_end_the_line_is_the_first_of_the_texts_drawn(cx: &mut TestAppContext) {
-    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abcdef", "ab"], 6.);
+    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abcdef", "ab"], 6.0);
     let texts = [drawn("below", 2, pieces, None)];
     let across = layouts[0].position_for_index(2).unwrap().x;
     let run = Run { end: end("gone", 0), across, wrapped: false };
@@ -137,11 +137,11 @@ fn what_an_area_hides_of_another_text_is_not_a_line_to_go_to(cx: &mut TestAppCon
     const OUTPUT: [&str; 10] = ["101", "102", "103", "104", "105", "106", "107", "108", "109", "110"];
     const REPLY: [&str; 2] = ["first paragraph", "second paragraph"];
     let window = cx.add_empty_window();
-    let (lines, _) = one_above_another(window, &OUTPUT, &REPLY, 1000.);
+    let (lines, _) = one_above_another(window, &OUTPUT, &REPLY, 1000.0);
     // The area shows the first three lines, and the reply is drawn just below it, over where the others are laid out.
     let cut = lines[2].bounds().bottom();
-    let (lines, paragraphs) = one_above_another(window, &OUTPUT, &REPLY, cut.as_f32() + 28.);
-    let shows = Bounds::from_corners(lines[0].bounds().origin, point(px(200.), cut));
+    let (lines, paragraphs) = one_above_another(window, &OUTPUT, &REPLY, cut.as_f32() + 28.0);
+    let shows = Bounds::from_corners(lines[0].bounds().origin, point(px(200.0), cut));
     let texts = [
         drawn("output", 1, pieces(&OUTPUT, &lines), Some(shows)),
         drawn("reply", 2, pieces(&REPLY, &paragraphs), None),

@@ -94,7 +94,7 @@ struct Archivable(Shown);
 
 impl Render for Archivable {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(div().size(px(100.)).right_click_menu(archiving(&self.0)))
+        div().size_full().child(div().size(px(100.0)).right_click_menu(archiving(&self.0)))
     }
 }
 
@@ -105,7 +105,7 @@ fn a_right_click_menus_rows_show_no_keys_and_a_buttons_show_them_with_a_pointer(
     let shown = Shown::default();
     let (_, cx) = cx.add_window_view(|_, _| Archivable(shown.clone()));
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    let press = point(px(10.), px(10.));
+    let press = point(px(10.0), px(10.0));
 
     cx.simulate_mouse_down(press, MouseButton::Right, gpui_kit::Modifiers::default());
     cx.simulate_mouse_up(press, MouseButton::Right, gpui_kit::Modifiers::default());

@@ -121,12 +121,14 @@ impl Field {
             Self::Secret(input) => input.read(cx).text().to_string(),
         }
     }
+
     fn focus(&self, window: &mut Window, cx: &mut App) {
         match self {
             Self::Text(input) => input.update(cx, |i, cx| i.focus(window, cx)),
             Self::Secret(input) => input.update(cx, |i, cx| i.focus(window, cx)),
         }
     }
+
     pub(super) fn restore(&self, value: String, window: &mut Window, cx: &mut App) {
         // Secret inputs are never restored from a shared draft.
         if let Self::Text(input) = self {

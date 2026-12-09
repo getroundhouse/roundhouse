@@ -1,8 +1,5 @@
-use super::panel::OpenPanel;
-use super::{agents, general, git, notifications, permissions, providers, rows, sidebar, tool_servers, voice};
-use crate::app::TOP_STRIP;
-use crate::tool_sign_in::ToolSigningIn;
-use crate::{CloseSettingsPanel, FindSetting};
+use std::rc::Rc;
+
 use client_core::records::Snapshot;
 use client_core::{Hub, RecordsFeed};
 use client_ui::StatusBox;
@@ -17,7 +14,12 @@ use gpui_kit::{
     div,
 };
 use look::Typeset as _;
-use std::rc::Rc;
+
+use super::panel::OpenPanel;
+use super::{agents, general, git, notifications, permissions, providers, rows, sidebar, tool_servers, voice};
+use crate::app::TOP_STRIP;
+use crate::tool_sign_in::ToolSigningIn;
+use crate::{CloseSettingsPanel, FindSetting};
 
 pub(crate) const KEY_CONTEXT: &str = "Settings";
 
@@ -90,8 +92,8 @@ impl RenderOnce for SettingsView {
                     search.select_all(window, cx);
                 });
             })
-            // Wherever the keyboard's focus is in Settings, since a panel with no field leaves it on Settings, or in the
-            // search. With no panel open, Escape goes on to close Settings.
+            // Wherever the keyboard's focus is in Settings, since a panel with no field leaves it on Settings, or in
+            // the search. With no panel open, Escape goes on to close Settings.
             .on_action(move |_: &CloseSettingsPanel, window, cx| {
                 if !open_panel.close(window, cx) {
                     cx.propagate();

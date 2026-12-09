@@ -33,13 +33,13 @@ impl Layout {
         let first = fan::first_row(fan.rows) - usize::from(odd(fan.dot));
         let around =
             |center: (f32, f32)| fan::rows_of_dots(point(px(center.0), px(center.1)), px(fan.spacing), first, fan.rows);
-        let outer = around((0., 0.)).map(|dot| -dot.at.y / px(1.)).fold(0., f32::max);
-        let (up, down) = (outer + fan.dot / 2.0, (fan.hub / 2.0).max(fan.ring.unwrap_or(0.)));
+        let outer = around((0.0, 0.0)).map(|dot| -dot.at.y / px(1.0)).fold(0.0, f32::max);
+        let (up, down) = (outer + fan.dot / 2.0, (fan.hub / 2.0).max(fan.ring.unwrap_or(0.0)));
         // On the line between the tile's two middle pixels, and centred up and down on what it reaches.
         let center = (canvas / 2.0, ((canvas + up - down) / 2.0).round());
         let mut dots: Vec<Square> = Vec::new();
         for dot in around(center).filter(|d| d.along <= 0.5) {
-            let at = (on_whole_pixels(dot.at.x / px(1.), fan.dot), on_whole_pixels(dot.at.y / px(1.), fan.dot));
+            let at = (on_whole_pixels(dot.at.x / px(1.0), fan.dot), on_whole_pixels(dot.at.y / px(1.0), fan.dot));
             dots.push(Square { at, along: dot.along, row: dot.row });
             if dot.along < 0.5 {
                 dots.push(Square { at: (center.0 * 2.0 - at.0, at.1), along: 1.0 - dot.along, row: dot.row });
@@ -86,7 +86,7 @@ mod tests {
             for (i, a) in centres(&layout).iter().enumerate() {
                 for b in &centres(&layout)[i + 1..] {
                     let apart = (a.0 - b.0).abs().max((a.1 - b.1).abs());
-                    assert!(apart >= fan.dot + 1., "{pixels}: dots at {a:?} and {b:?} touch");
+                    assert!(apart >= fan.dot + 1.0, "{pixels}: dots at {a:?} and {b:?} touch");
                 }
                 let reach = (a.0 - fan.dot / 2.0, a.0 + fan.dot / 2.0, a.1 - fan.dot / 2.0, a.1 + fan.dot / 2.0);
                 let tile = (fan.inset, canvas - fan.inset);
@@ -110,7 +110,7 @@ mod tests {
     fn every_dot_on_whole_pixels_has_a_pixel_clear_of_the_turntable() {
         for (pixels, fan) in on_pixels() {
             let layout = Layout::of(&fan, f32::from(pixels));
-            let turntable = (fan.hub / 2.0).max(fan.ring.unwrap_or(0.));
+            let turntable = (fan.hub / 2.0).max(fan.ring.unwrap_or(0.0));
             let (cx, cy) = layout.center;
 
             for (x, y) in &centres(&layout) {

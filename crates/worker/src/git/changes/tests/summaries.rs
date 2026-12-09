@@ -1,10 +1,12 @@
-use super::super::ChangeSummaries;
-use crate::git::tests::{new_repo, prepare, run};
-use crate::testing::given;
-use protocol::model::{ChangeStatus, ChangeSummary, CommitId, FileVersion, LineCounts};
 use std::fs::File;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
+
+use protocol::model::{ChangeStatus, ChangeSummary, CommitId, FileVersion, LineCounts};
+
+use super::super::ChangeSummaries;
+use crate::git::tests::{new_repo, prepare, run};
+use crate::testing::given;
 
 /// Each file's path, the path it was renamed from, how it changed and its lines.
 type Row<'a> = (&'a str, Option<&'a str>, ChangeStatus, Option<(u64, u64)>);

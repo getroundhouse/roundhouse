@@ -1,4 +1,6 @@
-use super::reading;
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use client_core::{FileToSend, FilesFor};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::attachment::{Attachment as Card, AttachmentGroup, AttachmentMedia};
@@ -8,8 +10,8 @@ use protocol::attachment::MAX_PER_PROMPT;
 use protocol::model::AttachmentId;
 use protocol::prompt::PromptProblem;
 use reading::read_into;
-use std::path::PathBuf;
-use std::sync::Arc;
+
+use super::reading;
 
 pub(crate) struct Attached {
     pub(super) file: FileToSend,

@@ -7,8 +7,8 @@ use std::time::Duration;
 use crate::Samples;
 use crate::windows::Window;
 
-/// How many whole windows of the narrowest are timed before it's judged. It's judged by the middle one, so a step slowed
-/// for a moment by something else doesn't decide.
+/// How many whole windows of the narrowest are timed before it's judged. It's judged by the middle one, so a step
+/// slowed for a moment by something else doesn't decide.
 pub(crate) const TIMED: usize = 5;
 
 /// Kept by the engine, so once a recording finds the narrowest window too slow, the next begins with the wider one.

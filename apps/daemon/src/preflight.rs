@@ -1,9 +1,10 @@
+use std::path::{Path, PathBuf};
+
 use agents::{AgentOptions, BinaryLookup};
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode, Outcome};
 use protocol::model::AgentKind;
 use protocol::preflight::{Asked, Question};
-use std::path::{Path, PathBuf};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 pub(crate) fn parse_agent(name: &str) -> Result<AgentKind, &'static str> {

@@ -1,11 +1,10 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
+use client_core::fake_hub::events::{replied, text, turn_ending_with, user_prompt};
 use client_core::session_log::SessionLog;
 use protocol::event::EventBody;
 use protocol::model::{Place, PromptLine, Seq, SessionStatus};
-
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{replied, text, turn_ending_with, user_prompt};
 
 pub(crate) const TURNS: [(&str, &str); 20] = [
     (

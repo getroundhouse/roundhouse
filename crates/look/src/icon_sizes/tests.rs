@@ -5,10 +5,9 @@ use gpui_kit::{
 };
 
 use super::{IconSize, IconSizing as _};
-use crate::ControlSize;
-use crate::spec_table;
 use crate::traits::Reach;
 use crate::typography::{Type, rem};
+use crate::{ControlSize, spec_table};
 
 #[test]
 fn the_specs_table_has_every_icon_size_in_order_as_the_app_sizes_it() {

@@ -1,6 +1,7 @@
+use std::time::Duration;
+
 #[cfg(any(test, feature = "testing"))]
 use protocol::testing::ENV_TEST_WORKER_TIMERS;
-use std::time::Duration;
 
 /// A worker runs with [`Timers::DEFAULT`], and only a test's daemon gives it others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +36,11 @@ impl Timers {
 
 #[cfg(any(test, feature = "testing"))]
 impl Timers {
+    /// A wait is asked after every 250 ms, the most often the Claude CLI takes. The terminal stop grace stays at the
+    /// default, since it's a limit that guards against a slow process, as on a busy runner.
+    pub const FOR_TESTS: Self =
+        Self { wait_poll: Duration::from_millis(250), look_in_front_every: Duration::from_millis(50), ..Self::DEFAULT };
+
     /// [`Timers::DEFAULT`] where the variable [`Timers::env`] names isn't set.
     ///
     /// # Panics
@@ -49,11 +55,6 @@ impl Timers {
             .map_or(Self::DEFAULT, |given| serde_json::from_str(&given).expect("timers as `Timers::env` writes them"))
     }
 
-    /// A wait is asked after every 250 ms, the most often the Claude CLI takes. The terminal stop grace stays at the
-    /// default, since it's a limit that guards against a slow process, as on a busy runner.
-    pub const FOR_TESTS: Self =
-        Self { wait_poll: Duration::from_millis(250), look_in_front_every: Duration::from_millis(50), ..Self::DEFAULT };
-
     #[must_use]
     #[expect(clippy::expect_used, reason = "nothing but durations, which always serialize")]
     pub fn env(&self) -> (&'static str, String) {
@@ -63,9 +64,10 @@ impl Timers {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use proptest::prelude::*;
     use proptest::test_runner::{Config, RngSeed};
+
+    use super::*;
 
     proptest! {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]

@@ -50,7 +50,7 @@ impl Place {
     pub(super) fn laid_out(&mut self, bounds: Bounds<Pixels>, scroll: &ScrollHandle, window: &mut Window) {
         let revealed = match self.reveal.take() {
             Some(Reveal::Whole) => bounds,
-            Some(Reveal::End) => Bounds::new(bounds.bottom_left(), size(bounds.size.width, px(0.))),
+            Some(Reveal::End) => Bounds::new(bounds.bottom_left(), size(bounds.size.width, px(0.0))),
             None => return,
         };
         if bring_into_sight(scroll, revealed) {

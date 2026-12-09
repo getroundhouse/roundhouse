@@ -1,8 +1,7 @@
 use gpui_kit::{AppContext as _, Context, Entity, FocusHandle, Window};
 
-use crate::settings::{Asking, OfHub, PageId};
-
 use super::AppView;
+use crate::settings::{Asking, OfHub, PageId};
 
 pub(super) struct Shown {
     focus_before: Option<FocusHandle>,

@@ -1,9 +1,10 @@
 //! A stand-in for Anthropic's Messages API whose every reply a scenario's script makes, so a trial costs nothing and
 //! goes the same way every time. The requests it keeps hold no credentials, since those come in headers.
 
-use crate::conformance::http::{self, Body, Server, json_response};
 use hyper::StatusCode;
 use serde_json::{Value, json};
+
+use crate::conformance::http::{self, Body, Server, json_response};
 
 pub type Script = fn(&Request) -> Reply;
 
@@ -110,12 +111,15 @@ impl ScriptedModel {
         .await
         .map(Self)
     }
+
     pub fn url(&self) -> &str {
         self.0.url()
     }
+
     pub fn port(&self) -> &str {
         self.0.port()
     }
+
     pub fn requests(&self) -> Vec<Value> {
         self.0.requests()
     }

@@ -1,6 +1,7 @@
-use super::super::temporary_prefix;
 use protocol::StampedBuild;
 use protocol::paths::{Paths, hub_copy_files};
+
+use super::super::temporary_prefix;
 
 /// Leaves `own`'s copy, as well as any a process runs from, as [`process::Builds::remove_unused`] says.
 pub(in super::super) fn remove_unused(paths: &Paths, own: &StampedBuild) {

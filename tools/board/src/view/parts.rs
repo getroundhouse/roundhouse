@@ -11,13 +11,13 @@ use super::nodes::{SAYS_WIDTH, nodes, placed, said, sized, wrapped};
 use super::pins::Pins;
 use crate::model::{Address, Arrange, Board, Choice, Group, Note, Question, Rail, Said, Section, Sizing, Step};
 
-const STATUS_HEIGHT: f32 = 20.;
+const STATUS_HEIGHT: f32 = 20.0;
 /// A note's widest, unless it's given a width.
-pub(super) const NOTE_WIDTH: f32 = 240.;
+pub(super) const NOTE_WIDTH: f32 = 240.0;
 /// The least an option is wide, and where its cost wraps unless the option or the cost is given a width.
-const OPTION_WIDTH: f32 = 360.;
+const OPTION_WIDTH: f32 = 360.0;
 /// The rail's, unless it's given a width.
-const RAIL_WIDTH: f32 = 320.;
+const RAIL_WIDTH: f32 = 320.0;
 
 pub(super) fn status(status: Status, colors: &Colors) -> AnyElement {
     let (words, ink) = match status {
@@ -96,13 +96,13 @@ fn with_notes(shows: AnyElement, holder: &Address, pins: &Pins, cx: &App) -> Any
         .map(|(address, note)| {
             let drawn = note_box(note, address, &colors);
             let drawn = match tops.and_then(|placed| placed.tops.get(address)) {
-                Some(&top) => div().absolute().top(top).left(px(0.)).child(drawn).into_any_element(),
+                Some(&top) => div().absolute().top(top).left(px(0.0)).child(drawn).into_any_element(),
                 None => drawn,
             };
             (Some(address.clone()), drawn)
         })
         .collect();
-    let width = notes.iter().map(|(_, note)| note_width(note)).fold(px(0.), gpui_kit::Pixels::max);
+    let width = notes.iter().map(|(_, note)| note_width(note)).fold(px(0.0), gpui_kit::Pixels::max);
     let column = v_flex().flex_none().w(width).gap(Space::Small);
     let column = match tops.and_then(|placed| placed.columns.get(holder)) {
         Some(&height) => column.relative().h(height),

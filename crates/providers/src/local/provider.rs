@@ -1,15 +1,17 @@
-use crate::{
-    Capabilities, Feature, Instance, InstanceState, Provider, ProviderError, Size, WorkerBuilds, WorkerCommand,
-    WorkerLiveness, WorkerReach,
-};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
 use async_trait::async_trait;
 use process::{Environment, ProcessRecord, Signal, signal_group};
 use protocol::dialing::WorkerTicket;
 use protocol::model::{InstanceId, ProviderName};
 use protocol::paths::{AGENTS_DIR, WORKER_RECORD_FILE};
-use std::path::{Path, PathBuf};
-use std::time::Duration;
 use tracing::{info, warn};
+
+use crate::{
+    Capabilities, Feature, Instance, InstanceState, Provider, ProviderError, Size, WorkerBuilds, WorkerCommand,
+    WorkerLiveness, WorkerReach,
+};
 
 /// Long enough for an agent to stop its own tools.
 const ORPHAN_GRACE: Duration = Duration::from_secs(3);

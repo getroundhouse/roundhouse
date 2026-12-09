@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::io::Write;
+
 use client_core::calls::{Recorded, Returned, first_line};
 use client_core::tool_servers::ToolServerNames;
 use protocol::attachment::Attachment;
@@ -10,8 +13,6 @@ use protocol::event::{
 use protocol::model::{ApprovalId, MessageId, Seq, SubagentId, TaskId};
 use protocol::prompt::PromptFrom;
 use protocol::tail::{DeltaChange, StreamDelta, Tail};
-use std::collections::HashMap;
-use std::io::Write;
 
 use super::turns::{named, own_turn, request_failed};
 
@@ -20,8 +21,8 @@ const RESULT_PREVIEW_LINES: usize = 6;
 
 #[derive(Default)]
 pub(crate) struct Printer {
-    /// How much of each block is printed, so a tail that replaces what's held, as when following starts again, and then
-    /// the finished block, only print what's new.
+    /// How much of each block is printed, so a tail that replaces what's held, as when following starts again, and
+    /// then the finished block, only print what's new.
     pub(super) printed: HashMap<(MessageId, u32), usize>,
     pub(super) mid_line: bool,
     /// The background list last printed, so a list that says the same isn't printed again. The agent lists a monitor's

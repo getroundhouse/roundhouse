@@ -1,4 +1,3 @@
-use super::{agent, browser, command, files, other, search, subagents, web};
 use agent::Agent;
 use browser::Browser;
 use command::Command;
@@ -13,6 +12,8 @@ use search::Search;
 use serde_json::Value;
 use subagents::ToSubagents;
 use web::{Fetch, WebSearch};
+
+use super::{agent, browser, command, files, other, search, subagents, web};
 
 pub enum ToolCall<'a> {
     Command(Command<'a>),

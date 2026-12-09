@@ -14,8 +14,8 @@ use crate::fine_line::FineLine;
 /// How much of what's heard shows, from its end, so the newest words are always in sight.
 const SHOWS_CHARACTERS: usize = 52;
 /// The window's room around the card, for its shadow, which the window would otherwise cut off.
-const AROUND: f32 = 16.;
-const SIZE: (f32, f32) = (380. + 2. * AROUND, 48. + 2. * AROUND);
+const AROUND: f32 = 16.0;
+const SIZE: (f32, f32) = (380.0 + 2.0 * AROUND, 48.0 + 2.0 * AROUND);
 
 pub struct Strip {
     line: Entity<FineLine>,

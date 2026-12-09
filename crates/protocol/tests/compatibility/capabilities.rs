@@ -1,4 +1,5 @@
-use protocol::capability::{Capabilities, Control, conversation::Start};
+use protocol::capability::conversation::Start;
+use protocol::capability::{Capabilities, Control};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::AgentKind;
 use protocol::worker::{AgentControl, AgentSpec, WorkerRequest};
@@ -87,8 +88,7 @@ fn current_calls_keep_typed_input_once_and_old_calls_dont_fail_their_event() {
 #[test]
 fn every_control_a_run_of_this_build_claims_keeps_its_form() {
     use protocol::capability::approvals::{AfterDenial, Decision, Remember};
-    use protocol::capability::asking::PlanContext;
-    use protocol::capability::asking::QuestionAnswer;
+    use protocol::capability::asking::{PlanContext, QuestionAnswer};
     use protocol::capability::prompts::Extras;
     use protocol::capability::settings::{Effort, Settings};
     use protocol::model::{ModelName, Seq};

@@ -8,7 +8,6 @@ use protocol::model::{BranchName, Branches, Head, Seq, SetupStatus};
 use protocol::worker::{WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse};
 
 use crate::dialing::NextHub;
-
 use crate::support::{
     self, Follower, Gate, Stack, assert_gapless, assistant_text, commit_settings, is_alive, pending_approval, read_all,
     started_pid, wait_for_approval, wait_for_setup, wait_for_turn_end, wait_until,

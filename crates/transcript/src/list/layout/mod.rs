@@ -2,9 +2,10 @@
 //! it. One out of the window whose height is known is only given its place.
 
 #[cfg(test)]
-use super::state::Place;
-#[cfg(test)]
 use gpui_kit::{Pixels, px};
+
+#[cfg(test)]
+use super::state::Place;
 
 #[cfg(test)]
 mod tests;

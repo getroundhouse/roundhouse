@@ -1,3 +1,11 @@
+use compaction::CompactionOutcome;
+use content::ContentBlock;
+use ending::{ExitReason, TaskOutcome, TurnOutcome};
+use failure::{Again, RequestFailure};
+use serde::{Deserialize, Serialize};
+use task::{AgentTask, TaskChange};
+use tokens::TokenUsage;
+
 use super::{compaction, content, ending, failure, task, tokens};
 use crate::attachment::Attachment;
 use crate::capability::approvals::{ApprovalMode, Decision, Request};
@@ -6,13 +14,6 @@ use crate::model::{
     SubagentId, TaskId, ToolUseId, UsageLimit,
 };
 use crate::prompt::{Prompt, PromptFrom};
-use compaction::CompactionOutcome;
-use content::ContentBlock;
-use ending::{ExitReason, TaskOutcome, TurnOutcome};
-use failure::{Again, RequestFailure};
-use serde::{Deserialize, Serialize};
-use task::{AgentTask, TaskChange};
-use tokens::TokenUsage;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionEvent {
@@ -191,8 +192,8 @@ pub enum EventBody {
         approval_id: ApprovalId,
         /// Boxed, since few events are approvals, and every event takes the room of the largest.
         request: Box<Request>,
-        /// The call it asks to make, which a typed request doesn't name. The call's result then says whether the person
-        /// denied it.
+        /// The call it asks to make, which a typed request doesn't name. The call's result then says whether the
+        /// person denied it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tool_use_id: Option<ToolUseId>,
         /// The request is among the agent's own events whichever asks, since it waits on the person.

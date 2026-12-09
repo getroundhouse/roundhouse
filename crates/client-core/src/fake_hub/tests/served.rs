@@ -1,7 +1,5 @@
-use crate::Connection;
-
 use super::super::{Serving, World, serve};
-use crate::stand_in_hub;
+use crate::{Connection, stand_in_hub};
 
 pub(super) fn served(world: World) -> ((Serving, tempfile::TempDir), Connection) {
     let dir = tempfile::tempdir().unwrap();

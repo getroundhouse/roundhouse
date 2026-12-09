@@ -1,12 +1,12 @@
 #![cfg(test)]
 
+use client_core::OlderSide;
+use client_core::fake_hub::World;
 use desktop::updates::Kind;
 use gpui_kit::Pixels;
 
 use super::frame::Frame;
 use crate::support::Cells;
-use client_core::OlderSide;
-use client_core::fake_hub::World;
 
 pub(crate) struct Screen {
     /// The screen's name, which is also its image's file name.
@@ -81,7 +81,8 @@ pub(crate) enum Step {
     FailDictationDownload,
     /// Readies conversation mode with stand-ins for the model and the voice, so it starts at once.
     ConversationReady,
-    /// Readies speech with a voice that says nothing, so what's read aloud is still being read when the picture's taken.
+    /// Readies speech with a voice that says nothing, so what's read aloud is still being read when the picture's
+    /// taken.
     SpeechReadySilently,
     /// The server sends 40% of the voice's files and then nothing more.
     StallVoiceDownload,

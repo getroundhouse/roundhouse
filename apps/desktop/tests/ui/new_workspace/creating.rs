@@ -1,11 +1,12 @@
 #![cfg(test)]
 
-use crate::support::{FakeHub, Held, Stack, Ui, git, sidebar_row};
 use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, SharedString, TestAppContext};
 use protocol::event::EventBody;
 use protocol::model::SessionStatus;
 use protocol::prompt::Prompt;
+
+use crate::support::{FakeHub, Held, Stack, Ui, git, sidebar_row};
 
 pub(super) fn open_with_a_repo<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();

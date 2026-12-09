@@ -1,4 +1,3 @@
-use super::super::normalize::todos::parse_status;
 use protocol::capability::calls::call::{
     CellEdit, Command, Edit, Fetch, FindFiles, LineRange, Monitor, NotebookEdit, Read, Replace, Replaces, Runs, Search,
     Shows, StartSubagent, UseSkill, WebSearch, Write,
@@ -7,6 +6,8 @@ use protocol::capability::calls::{Call, CallKind};
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::capability::setup::ServerName;
 use serde_json::Value;
+
+use super::super::normalize::todos::parse_status;
 
 pub(in super::super) const QUESTIONS: &str = "AskUserQuestion";
 pub(in super::super) const PLAN: &str = "ExitPlanMode";

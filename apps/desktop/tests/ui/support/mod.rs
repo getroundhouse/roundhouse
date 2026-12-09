@@ -40,23 +40,22 @@ pub(crate) use click::{click, under_the_middle_of, under_the_point};
 pub(crate) use daemons::{binaries, hub_environment};
 pub(crate) use diff::{Diff, sidebar_loaded};
 pub(crate) use drawn::scrollbar_thumb_is_painted;
+/// Only a Mac draws the gallery.
+#[cfg(target_os = "macos")]
+pub(crate) use fake::Served;
 pub(crate) use fake::{FakeHub, hub_source, one_chat, open_on_the_chat};
 pub(crate) use files::files_holding;
 pub(crate) use frozen::Frozen;
 pub(crate) use gate::Gate;
 pub(crate) use held::Held;
 pub(crate) use hub::{SERVICE, install_a_service};
-pub(crate) use labels::{MENU, click_menu_item, labelled};
-
-/// Only a Mac draws the gallery.
-#[cfg(target_os = "macos")]
-pub(crate) use fake::Served;
 #[cfg(target_os = "macos")]
 pub(crate) use labels::first_labelled_in;
 #[cfg(target_os = "macos")]
 pub(crate) use labels::menu_item;
 #[cfg(not(target_os = "macos"))]
 pub(crate) use labels::open_menu_item;
+pub(crate) use labels::{MENU, click_menu_item, labelled};
 pub(crate) use order::{
     MORE_THAN_FIT, after_every_workspace, archive_elsewhere, order, three_workspaces, three_workspaces_on_a_fake_hub,
     top, wait_out_setup, worked_in,

@@ -1,5 +1,6 @@
+use protocol::capability::Capabilities;
+use protocol::capability::approvals::Decision;
 use protocol::capability::asking::{PlanContext, QuestionAnswer, TypedAnswer};
-use protocol::capability::{Capabilities, approvals::Decision};
 use protocol::event::EventBody;
 use protocol::fixtures::{allow_once, approval_request, asking, cancelled, decided, deny, plan, question, to_run};
 use protocol::model::{RunCapabilities, RunId};

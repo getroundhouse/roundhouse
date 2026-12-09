@@ -1,8 +1,10 @@
-use super::super::opened::Opened;
-use crate::patch::{FilePatch, Hunk, LineKind, Unchanged};
-use protocol::model::{CommentId, CommitId, DiffSide};
 use std::collections::HashMap;
 use std::ops::Range;
+
+use protocol::model::{CommentId, CommitId, DiffSide};
+
+use super::super::opened::Opened;
+use crate::patch::{FilePatch, Hunk, LineKind, Unchanged};
 
 /// How many lines a fold's arrow opens at a time.
 pub(in super::super) const STEP: u32 = 20;

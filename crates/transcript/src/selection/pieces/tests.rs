@@ -10,50 +10,50 @@ use super::{Pieces, Span, boxes, highlight};
 /// line.
 #[gpui_kit::test]
 fn a_press_goes_to_the_nearer_side_of_the_character_under_it(cx: &mut TestAppContext) {
-    let layout = laid_out(cx.add_empty_window(), &["abc\nde"], 0.).remove(0);
+    let layout = laid_out(cx.add_empty_window(), &["abc\nde"], 0.0).remove(0);
     let pieces = Pieces::whole(layout.clone());
     let start = |index| layout.position_for_index(index).expect("it's laid out");
     let (width, row) = (start(1).x - start(0).x, layout.line_height());
     assert!(width > Pixels::ZERO, "its characters have room");
     // A point a fraction of the way across the character at `index`, half way down its row.
-    let across = |index: usize, fraction: f32| start(index) + point(width * fraction, row / 2.);
+    let across = |index: usize, fraction: f32| start(index) + point(width * fraction, row / 2.0);
     let at = |point: Point<Pixels>| pieces.index_for_position(point, pieces.bounds());
 
     assert_eq!(at(across(0, 0.25)), 0, "the first character's left half is before it");
     assert_eq!(at(across(0, 0.75)), 1, "and its right half after it");
     assert_eq!(at(across(1, 0.25)), 1);
     assert_eq!(at(across(4, 0.75)), 5, "on the second line too");
-    assert_eq!(at(start(0) + point(px(150.), row / 2.)), 3, "past the first line's end is its end");
-    assert_eq!(at(start(4) + point(px(1.), row * 3.)), 4, "below the last line is on it");
-    assert_eq!(at(start(0) - point(px(5.), px(5.))), 0, "and above and left of it is its start");
+    assert_eq!(at(start(0) + point(px(150.0), row / 2.0)), 3, "past the first line's end is its end");
+    assert_eq!(at(start(4) + point(px(1.0), row * 3.0)), 4, "below the last line is on it");
+    assert_eq!(at(start(0) - point(px(5.0), px(5.0))), 0, "and above and left of it is its start");
 }
 
 /// A point in the space between is on the next piece, if it shows, and otherwise on the one above, so where an area
 /// cuts the text short there, no point is taken to be in what's cut off.
 #[gpui_kit::test]
 fn a_place_in_a_piece_counts_from_the_start_of_the_text(cx: &mut TestAppContext) {
-    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abc", "de"], 6.);
+    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abc", "de"], 6.0);
     let (all, top, above) = (pieces.bounds(), layouts[1].bounds().top(), layouts[0].bounds().bottom());
-    let (row, between) = (layouts[1].line_height(), point(px(150.), (above + top) / 2.));
-    let second = point(px(150.), top + row / 2.);
+    let (row, between) = (layouts[1].line_height(), point(px(150.0), (above + top) / 2.0));
+    let second = point(px(150.0), top + row / 2.0);
     // What shows of them where an area cuts them short at `bottom`, and where one cuts them at their top between them.
     let down_to = |bottom: Pixels| Bounds::from_corners(all.origin, point(all.right(), bottom));
     let below = Bounds::from_corners(point(all.left(), between.y), all.bottom_right());
     let at = |point: Point<Pixels>, shows: Bounds<Pixels>| pieces.index_for_position(point, shows);
 
     assert_eq!(pieces.len(), 6);
-    assert_eq!(at(point(px(150.), row / 2.), all), 3, "the end of the first");
+    assert_eq!(at(point(px(150.0), row / 2.0), all), 3, "the end of the first");
     assert_eq!(at(second, all), 6, "the end of the second");
     assert_eq!(at(between, all), 6, "between them, past their ends, a point is on the second");
-    assert_eq!(at(between, down_to(between.y + px(1.))), 3, "and on the first, if it's cut off between them");
-    assert_eq!(at(second, down_to(second.y + px(1.))), 6, "but not if it's cut in the second");
-    assert_eq!(at(point(px(0.), between.y), below), 4, "and cut off above, between them, it's the second's start");
+    assert_eq!(at(between, down_to(between.y + px(1.0))), 3, "and on the first, if it's cut off between them");
+    assert_eq!(at(second, down_to(second.y + px(1.0))), 6, "but not if it's cut in the second");
+    assert_eq!(at(point(px(0.0), between.y), below), 4, "and cut off above, between them, it's the second's start");
     assert_eq!(all.bottom(), layouts[1].bounds().bottom(), "and they're as tall as both");
 }
 
 #[gpui_kit::test]
 fn pieces_lay_out_only_what_their_text_says(cx: &mut TestAppContext) {
-    let (pieces, _) = in_pieces(cx.add_empty_window(), &["abc", "de"], 0.);
+    let (pieces, _) = in_pieces(cx.add_empty_window(), &["abc", "de"], 0.0);
 
     assert!(pieces.lay_out("abc\nde"));
     assert!(!pieces.lay_out("abc de"), "a line break between them, not anything else");
@@ -66,7 +66,7 @@ fn pieces_lay_out_only_what_their_text_says(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn each_piece_is_laid_out_knowing_where_it_is_in_the_text(cx: &mut TestAppContext) {
     let texts = ["one\n", "three"];
-    let layouts = laid_out(cx.add_empty_window(), &texts, 0.);
+    let layouts = laid_out(cx.add_empty_window(), &texts, 0.0);
     let (mut given, mut each) = (Vec::new(), layouts.into_iter());
 
     Pieces::lines(texts, |within, text| {
@@ -79,35 +79,40 @@ fn each_piece_is_laid_out_knowing_where_it_is_in_the_text(cx: &mut TestAppContex
 
 #[test]
 fn a_selection_within_a_row_is_one_box_and_across_rows_reaches_the_line_s_edges() {
-    let line = Bounds::from_corners(point(px(0.), px(0.)), point(px(100.), px(60.)));
+    let line = Bounds::from_corners(point(px(0.0), px(0.0)), point(px(100.0), px(60.0)));
 
-    assert_eq!(highlight(point(px(10.), px(0.)), point(px(40.), px(0.)), line, px(20.)).len(), 1);
+    assert_eq!(highlight(point(px(10.0), px(0.0)), point(px(40.0), px(0.0)), line, px(20.0)).len(), 1);
 
-    let across = highlight(point(px(10.), px(0.)), point(px(40.), px(40.)), line, px(20.));
+    let across = highlight(point(px(10.0), px(0.0)), point(px(40.0), px(40.0)), line, px(20.0));
     assert_eq!(across.len(), 3);
-    assert_eq!(across[0].right(), px(100.), "the first row to the line's right edge");
-    assert_eq!(across[2].origin, Point::new(px(0.), px(40.)), "the last from its left edge");
+    assert_eq!(across[0].right(), px(100.0), "the first row to the line's right edge");
+    assert_eq!(across[2].origin, Point::new(px(0.0), px(40.0)), "the last from its left edge");
 
-    let next = highlight(point(px(10.), px(0.)), point(px(40.), px(20.)), line, px(20.));
+    let next = highlight(point(px(10.0), px(0.0)), point(px(40.0), px(20.0)), line, px(20.0));
     assert_eq!(next.len(), 2, "with no rows between, there's nothing between to fill");
 }
 
 #[test]
 fn a_selection_across_pieces_reaches_each_one_s_edge_and_fills_the_space_between() {
-    let piece = |top: f32| Bounds::new(point(px(0.), px(top)), size(px(100.), px(20.)));
+    let piece = |top: f32| Bounds::new(point(px(0.0), px(top)), size(px(100.0), px(20.0)));
     let span = |top: f32, from: f32, to: f32| Span {
         start: point(px(from), px(top)),
         end: point(px(to), px(top)),
         bounds: piece(top),
-        row: px(20.),
+        row: px(20.0),
     };
-    let spans = [span(0., 30., 60.), span(24., 0., 0.), span(48., 0., 40.)];
+    let spans = [span(0.0, 30.0, 60.0), span(24.0, 0.0, 0.0), span(48.0, 0.0, 40.0)];
 
     let corners = |bounds: &Bounds<Pixels>| (bounds.left(), bounds.top(), bounds.right(), bounds.bottom());
     let painted: Vec<(Pixels, Pixels, Pixels, Pixels)> = boxes(&spans).iter().map(corners).collect();
 
-    let expected =
-        [(30., 0., 100., 20.), (0., 20., 100., 24.), (0., 24., 100., 44.), (0., 44., 100., 48.), (0., 48., 40., 68.)];
+    let expected = [
+        (30.0, 0.0, 100.0, 20.0),
+        (0.0, 20.0, 100.0, 24.0),
+        (0.0, 24.0, 100.0, 44.0),
+        (0.0, 44.0, 100.0, 48.0),
+        (0.0, 48.0, 40.0, 68.0),
+    ];
     assert_eq!(painted, expected.map(|(left, top, right, bottom)| (px(left), px(top), px(right), px(bottom))));
 }
 
@@ -115,7 +120,7 @@ fn a_selection_across_pieces_reaches_each_one_s_edge_and_fills_the_space_between
 #[gpui_kit::test]
 fn what_s_selected_is_painted_on_the_pieces_it_reaches_and_no_others(cx: &mut TestAppContext) {
     let said = "one\n\nthree";
-    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["one\n", "three"], 4.);
+    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["one\n", "three"], 4.0);
     let (first, last, row) = (layouts[0].bounds(), layouts[1].bounds(), layouts[1].line_height());
     assert!(pieces.lay_out(said));
 
@@ -140,15 +145,15 @@ fn a_selection_from_where_a_line_wraps_starts_on_the_row_it_wraps_onto(cx: &mut 
     let wide = |width: Pixels, window: &mut VisualTestContext| {
         let shown = StyledText::new(text);
         let layout = shown.layout().clone();
-        window.draw(point(px(0.), px(0.)), size(width, px(100.)), |_, _| shown.into_element());
+        window.draw(point(px(0.0), px(0.0)), size(width, px(100.0)), |_, _| shown.into_element());
         layout
     };
-    let one_row = wide(px(1000.), window);
+    let one_row = wide(px(1000.0), window);
     let width = one_row.position_for_index(1).unwrap().x - one_row.position_for_index(0).unwrap().x;
     // Room for `aaaa ` and not the rest.
     let layout = wide(width * 6.5, window);
     let (bounds, row) = (layout.bounds(), layout.line_height());
-    assert_eq!(bounds.size.height, row * 2., "it wraps onto a second row");
+    assert_eq!(bounds.size.height, row * 2.0, "it wraps onto a second row");
 
     let painted = Pieces::whole(layout.clone()).selected_boxes(5..9, text);
 

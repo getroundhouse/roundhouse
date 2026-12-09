@@ -1,10 +1,7 @@
 #![cfg(test)]
-use crate::testing::Asking;
-use protocol::capability::{
-    Control,
-    conversation::Start,
-    settings::{Effort, Settings},
-};
+use protocol::capability::Control;
+use protocol::capability::conversation::Start;
+use protocol::capability::settings::{Effort, Settings};
 use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{AgentSessionId, Seq};
 use protocol::prompt::Prompt;
@@ -12,6 +9,7 @@ use serde_json::json;
 
 use super::harness::Harness;
 use crate::antigravity::state::Ending;
+use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 #[tokio::test]

@@ -1,6 +1,5 @@
-use super::{hello, instances};
-use crate::client::Outcome;
-use crate::model::InstanceId;
+use std::time::Duration;
+
 use hello::{Hello, HelloReply};
 #[cfg(test)]
 use instances::{Command, List};
@@ -8,7 +7,10 @@ use instances::{
     Create, Destroy, EndWorker, Instances, KillWorker, MakeBaseImage, Start, WorkerState, WorkerStateReply,
 };
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
+
+use super::{hello, instances};
+use crate::client::Outcome;
+use crate::model::InstanceId;
 
 /// Apart from the client and worker protocols', so a break in one doesn't break the other.
 pub const PROVIDER_PROTOCOL_VERSION: u32 = 1;

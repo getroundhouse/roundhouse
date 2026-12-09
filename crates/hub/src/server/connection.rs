@@ -1,31 +1,28 @@
 //! Serving clients over iroh. Each connection reads its requests in order,
 //! and answers them alongside one another, but for what `super::in_order` takes in the order it was sent.
 
-use super::counted::Counted;
-use super::in_order::{Answering, Subscribes, in_order};
-use super::subscribing::Served;
-use super::{admit, dispatch};
-
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use admit::{Admit, Gate, Greeting};
 use parking_lot::Mutex;
 use protocol::client::{ClientRequest, HubFrame, Outcome, ReplyOutcome};
 use protocol::dialing::{DevicePaired, PAIR_ALPN, PairRequest};
 use protocol::frame;
-
-use crate::spans;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Notify, OwnedSemaphorePermit, mpsc, watch};
 use tokio::task::JoinHandle;
 use tracing::{Instrument as _, debug, warn};
 
-use crate::worker_dial::{Arrived, Endpoint};
-use admit::{Admit, Gate, Greeting};
-
+use super::counted::Counted;
+use super::in_order::{Answering, Subscribes, in_order};
+use super::subscribing::Served;
+use super::{admit, dispatch};
 use crate::hub::Hub;
+use crate::spans;
+use crate::worker_dial::{Arrived, Endpoint};
 
 /// How many events a page a subscriber is fed holds at most, up to [`protocol::client::log::ReadLimit::BYTES`].
 pub(crate) const PUMP_PAGE_EVENTS: u32 = 256;
@@ -48,7 +45,8 @@ const CLOSED_WITHIN: Duration = Duration::from_secs(1);
 /// What the hub closes a connection with when the device it belongs to is revoked, as QUIC's application error code.
 const REVOKED: u32 = 3;
 
-/// Serves each client the hub's endpoints admitted by its key, and pairs each device that asks to, each on its own task.
+/// Serves each client the hub's endpoints admitted by its key, and pairs each device that asks to, each on its own
+/// task.
 pub(crate) async fn accept_dialed_clients(hub: Arc<Hub>, mut arrived: mpsc::UnboundedReceiver<Arrived>) {
     while let Some(Arrived { connection, endpoint }) = arrived.recv().await {
         if connection.alpn() == PAIR_ALPN {
@@ -82,8 +80,8 @@ async fn serve_dialed(hub: Arc<Hub>, connection: client_endpoint::Connection, en
     connection.close(0u32.into(), b"served");
 }
 
-/// Lists the key a device's connection proved, if the pairing code it says is live. The code alone admits it: its key is on
-/// no list yet, and this is the only ALPN the endpoint takes for such a key.
+/// Lists the key a device's connection proved, if the pairing code it says is live. The code alone admits it: its key
+/// is on no list yet, and this is the only ALPN the endpoint takes for such a key.
 async fn pair_dialed(hub: Arc<Hub>, connection: client_endpoint::Connection) {
     let key = dialing::remote_key(&connection);
     // Held until it's answered, so connections that never say a code can't use up the hub's descriptors.

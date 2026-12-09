@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use protocol::terminal::TerminalSize;
 
 use super::frame::{TABS_MENU, TERMINAL};
@@ -7,7 +8,6 @@ use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{conversation, converse, sidebar};
 use crate::support::Cells;
-use client_core::fake_hub::World;
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {

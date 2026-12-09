@@ -1,9 +1,3 @@
-use super::passed_on::{Of, is_for_events};
-use super::server::Server;
-use super::under_way::TooMany;
-use super::{Failure, PassedOn, Proxy, Target, failure, headers};
-use crate::asks::Asks;
-use crate::tools::http::AnswerBody;
 use http_body_util::Either;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{CONNECTION, HeaderMap, HeaderValue};
@@ -12,6 +6,13 @@ use protocol::model::{SessionId, ToolServerId};
 use protocol::worker::{AskForToolAccess, RenewToolServer, ToolAccess};
 use tool_server_http::{Redirected, access_wanted};
 use tracing::warn;
+
+use super::passed_on::{Of, is_for_events};
+use super::server::Server;
+use super::under_way::TooMany;
+use super::{Failure, PassedOn, Proxy, Target, failure, headers};
+use crate::asks::Asks;
+use crate::tools::http::AnswerBody;
 
 pub(in super::super) const METHODS: [Method; 3] = [Method::POST, Method::GET, Method::DELETE];
 

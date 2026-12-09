@@ -37,7 +37,6 @@ mod tool_server;
 mod wait;
 mod worktrees;
 
-pub use crate::prompt::PromptFrom;
 pub use account::{
     Account, AccountSource, AgentAccount, AgentLogin, HeldLogin, LimitWindow, LoginToken, ModelLabel, Reserve,
     ReserveOutOfRange, UsageLimit,
@@ -113,6 +112,8 @@ pub use tool_server::{
 pub use wait::{EndedWait, Wait, WaitEnd, WaitEnded, WaitUntil, Watching};
 pub use worktrees::{CHILDREN, ChildStatus, ChildWorktree, MadeBy, WorkName, WorkNameError};
 
+pub use crate::prompt::PromptFrom;
+
 mod ids;
 pub(crate) use ids::ids;
 mod tokens;
@@ -128,9 +129,8 @@ pub use repo::{AddressForm, Linking, Repo, RepoLink, RepoOrigin, RepoUrl, RepoUr
 mod comment;
 pub use comment::{DiffComment, DiffSide};
 mod workspace;
-pub use workspace::{PORTS_PER_WORKSPACE, SetupStatus, Workspace, WorkspaceStatus};
-
 pub use pr_watch::{
     GitHubRepository, PullRequestNumber, PullRequestSelection, PullRequestWaitResult, PullRequestWatch,
     PullRequestsSnapshot, SelectionError, WaitBaseline, WaitOutcome,
 };
+pub use workspace::{PORTS_PER_WORKSPACE, SetupStatus, Workspace, WorkspaceStatus};

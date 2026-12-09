@@ -1,6 +1,7 @@
-use super::*;
 use protocol::fixtures::{pull_request, pull_request_wait};
 use protocol::model::{Checks, History, LeftQueue, ObservedCheck, Stack, Summary};
+
+use super::*;
 
 fn number(n: u64) -> PullRequestNumber {
     PullRequestNumber::try_from(n).unwrap()

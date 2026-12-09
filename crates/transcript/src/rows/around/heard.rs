@@ -114,7 +114,6 @@ fn ended_on(log: &SessionLog, seq: Seq) -> Option<&MessageId> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use proptest::prelude::*;
     use proptest::test_runner::{Config, RngSeed};
     use protocol::event::TurnOutcome;
@@ -122,6 +121,7 @@ mod tests {
     use protocol::model::{Rev, SettledBy};
 
     use super::super::Around;
+    use super::*;
     use crate::fixtures::{event, log, prompt, within};
 
     fn place(block: u32, through: u32) -> ReplyPlace {

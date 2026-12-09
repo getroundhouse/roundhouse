@@ -17,9 +17,9 @@ use super::headless::{self, Pointer};
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "list-rows";
-const MARGIN: f32 = 32.;
-const BETWEEN: f32 = 24.;
-const LIST: f32 = 320.;
+const MARGIN: f32 = 32.0;
+const BETWEEN: f32 = 24.0;
+const LIST: f32 = 320.0;
 const POINTED: [&str; 3] = ["small-2", "regular-2", "large-2"];
 
 fn rows(size: RowSize) -> [(&'static str, &'static str); 4] {
@@ -94,7 +94,7 @@ impl Render for Sheet {
 /// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut cx = headless::app(text_system);
-    let size = size(px(MARGIN * 2. + LIST * 3. + BETWEEN * 2.), px(MARGIN * 2. + 24. + 4. * 44. + 8.));
+    let size = size(px(MARGIN * 2.0 + LIST * 3.0 + BETWEEN * 2.0), px(MARGIN * 2.0 + 24.0 + 4.0 * 44.0 + 8.0));
     let pointed: Vec<(ElementId, Pointer)> =
         POINTED.iter().map(|id| (ElementId::Name((*id).into()), Pointer::Over)).collect();
     headless::draw_pointing(&mut cx, size, None, |_| Sheet, &pointed, |_| ()).0

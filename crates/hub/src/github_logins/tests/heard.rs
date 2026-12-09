@@ -1,6 +1,7 @@
+use protocol::model::GithubAppId;
+
 use super::*;
 use crate::hub::{GithubProfile, GithubUsername, Observations};
-use protocol::model::GithubAppId;
 
 pub(crate) fn heard(logins: &GithubLogins, account: &GithubAccountId, owner: &TokenOwner, at_ms: i64) {
     let observations = &logins.observations;

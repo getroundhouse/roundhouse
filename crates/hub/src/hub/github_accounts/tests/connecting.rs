@@ -1,13 +1,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use github::{Answer, StandIn};
 use protocol::model::{GithubToken, RecordKey};
 use protocol::worker::{GitIdentity, GithubCredential};
 use tokio::sync::broadcast::error::TryRecvError;
 
 use super::*;
 use crate::hub::tests::hub_calling_github;
-use github::{Answer, StandIn};
 
 fn asking(token: &str) -> GithubAccountConnect {
     GithubAccountConnect { token: GithubToken::new(token), id: None }

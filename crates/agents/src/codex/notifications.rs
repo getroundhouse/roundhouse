@@ -5,8 +5,9 @@ use protocol::tail::{DeltaChange, StreamDelta};
 use serde_json::Value;
 use tokio::sync::mpsc;
 
+use super::running::Shared;
 use super::state::{Ended, ThreadId, TurnId};
-use super::{approvals, control, items, notices, running::Shared, subagents, tool_servers, turn_reports, usage};
+use super::{approvals, control, items, notices, subagents, tool_servers, turn_reports, usage};
 use crate::{AgentError, AgentOutput};
 
 pub(super) async fn read(shared: Arc<Shared>, mut input: mpsc::Receiver<(Value, String)>) {

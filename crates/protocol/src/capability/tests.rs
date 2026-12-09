@@ -1,16 +1,16 @@
 use serde_json::json;
 
-use super::approvals::{Access, Asks, Covers, Lasts, Request, Rule, RuleEffect, Unasked};
-use super::approvals::{AfterDenial, ApprovalMode, Beyond, Decision, DecisionPart, Kept, Modes, Remember, Requests};
-use super::asking::PlanContext;
-use super::asking::ServerAnswer;
+use super::approvals::{
+    Access, AfterDenial, ApprovalMode, Asks, Beyond, Covers, Decision, DecisionPart, Kept, Lasts, Modes, Remember,
+    Request, Requests, Rule, RuleEffect, Unasked,
+};
+use super::asking::{PlanContext, ServerAnswer};
 use super::calls::CallKind;
 use super::context::{Compaction, Keeping};
 use super::conversation::{AgentPoint, PromptPoint, Start};
 use super::output::ThinkingForm;
 use super::prompts::Extras;
-use super::settings::{Budget, BudgetUnit, Budgets, Effort, LiveChanges, Settings, Takes};
-use super::settings::{PersonaName, Verbosity};
+use super::settings::{Budget, BudgetUnit, Budgets, Effort, LiveChanges, PersonaName, Settings, Takes, Verbosity};
 use super::*;
 use crate::model::{AgentSessionId, ApprovalId, Seq, TaskId};
 use crate::prompt::Prompt;

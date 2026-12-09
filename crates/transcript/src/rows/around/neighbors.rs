@@ -1,3 +1,19 @@
+use std::sync::Arc;
+
+use client_core::calls::Recorded;
+use client_core::session_log::{PromptAt, PromptState, SessionLog};
+use client_core::tool_servers::ToolServerNames;
+use client_core::{Approval, ToolUseAsked};
+use gpui_kit::SharedString;
+use protocol::capability::approvals::{ApprovalMode, Decision};
+use protocol::capability::asking::Question;
+use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::model::{ApprovalId, Proposal, ProposalId, RevisionNumber, Seq, ToolUseId};
+use protocol::prompt::PromptFrom;
+use reply::{Answer, Reply};
+use settled::Settled;
+use subagent::{Names, Subagent};
+
 use super::failures::Failures;
 use super::heard::{self, Heard};
 use super::{nearby, reply, settled, subagent};
@@ -6,21 +22,6 @@ use crate::attachments::Carried;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::transcript::{AtWork, IdleCache, Model, ProposalCall};
-use client_core::calls::Recorded;
-use client_core::session_log::{PromptAt, PromptState, SessionLog};
-use client_core::tool_servers::ToolServerNames;
-use client_core::{Approval, ToolUseAsked};
-use gpui_kit::SharedString;
-use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::approvals::Decision;
-use protocol::capability::asking::Question;
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{ApprovalId, Proposal, ProposalId, RevisionNumber, Seq, ToolUseId};
-use protocol::prompt::PromptFrom;
-use reply::{Answer, Reply};
-use settled::Settled;
-use std::sync::Arc;
-use subagent::{Names, Subagent};
 
 /// A result follows its call within a few events. One further away is drawn where it is.
 pub(crate) const NEAR: usize = 64;

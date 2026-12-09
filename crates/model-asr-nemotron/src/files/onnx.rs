@@ -14,12 +14,11 @@ pub enum Precision {
 }
 
 impl Precision {
+    #[cfg(any(test, feature = "testing"))]
+    const ALL: [Self; 3] = [Self::Int8, Self::Fp16, Self::Fp32];
     /// The only one the app downloads, since it's the fastest on a CPU, as
     /// `docs/decisions/dictation-encoder-on-the-cpu.md` says. The speech eval times the others in an export's folder.
     pub const DOWNLOADED: Self = Self::Int8;
-
-    #[cfg(any(test, feature = "testing"))]
-    const ALL: [Self; 3] = [Self::Int8, Self::Fp16, Self::Fp32];
 
     pub(crate) const fn file(self) -> &'static str {
         match self {

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
-use tracing::Instrument as _;
 
+use github::{Github, GithubConfig, PullRequests, References, Script, StandIn};
 use protocol::Build;
 use protocol::capability::Capabilities;
 use protocol::capability::settings::Effort;
@@ -15,6 +15,7 @@ use protocol::tail::{DeltaChange, StreamDelta, Tail};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
 use tokio::sync::oneshot;
+use tracing::Instrument as _;
 
 use super::{Hub, HubDirs};
 use crate::github_logins::Connect;
@@ -25,7 +26,6 @@ use crate::store::Store;
 use crate::store::tests::{open_in, store_with_session};
 use crate::timers::Timers;
 use crate::worker_link::WorkerLink;
-use github::{Github, GithubConfig, PullRequests, References, Script, StandIn};
 
 /// A chat nobody has chosen for runs on Sonnet at High, so a test can tell what the description gave it. Its token
 /// lasts [`A_TOKEN_LASTS_MS`].
@@ -43,8 +43,7 @@ pub(super) fn described() -> AgentDescription {
 }
 
 pub(crate) fn claimed() -> Capabilities {
-    use protocol::capability::approvals;
-    use protocol::capability::{Claimed, context, settings};
+    use protocol::capability::{Claimed, approvals, context, settings};
     let modes = protocol::fixtures::modes();
     let compaction = context::Compaction { keeping: context::Keeping::Read };
     let sonnet = protocol::fixtures::offer("sonnet", "Sonnet", &[Effort::Low, Effort::High], Effort::High);

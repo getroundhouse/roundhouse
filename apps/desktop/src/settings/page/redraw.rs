@@ -41,6 +41,6 @@ pub(super) fn bring_into_sight(scroll: &ScrollHandle, bounds: Bounds<Pixels>) ->
         return false;
     };
     let offset = scroll.offset();
-    scroll.set_offset(point(offset.x, (offset.y + by).min(px(0.))));
+    scroll.set_offset(point(offset.x, (offset.y + by).min(px(0.0))));
     true
 }

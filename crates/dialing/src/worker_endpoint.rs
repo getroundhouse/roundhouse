@@ -1,17 +1,15 @@
 use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, SocketAddr};
-
 use std::time::Duration;
 
-use iroh::endpoint::PortmapperConfig;
-use iroh::endpoint::{Connection, RecvStream, SendStream, presets};
+use client_endpoint::no_relay_transport;
+use iroh::endpoint::{Connection, PortmapperConfig, RecvStream, SendStream, presets};
 use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl};
 use parking_lot::Mutex;
 use protocol::dialing::{HubAddress, TicketSecret, WORKER_ALPN};
 use protocol::model::InstanceId;
 
 use crate::DialError;
-use client_endpoint::no_relay_transport;
 
 /// A loopback handshake takes a few milliseconds at most. Without this, a dial to a port the hub has left waits out
 /// the connection's silence limit before the worker reads the hub's address file, against the 5 s the next hub waits

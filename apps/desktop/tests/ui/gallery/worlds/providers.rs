@@ -1,8 +1,7 @@
+use client_core::fake_hub::World;
 use protocol::model::{GhLogin, GhLoginWorks, MachineLogins, SshLogin};
 
-use super::github_app_installed;
-use super::github_gh_default;
-use client_core::fake_hub::World;
+use super::{github_app_installed, github_gh_default};
 
 fn ada_logged_in() -> GhLogin {
     GhLogin::LoggedIn { username: "ada".into(), works: GhLoginWorks::Yes }

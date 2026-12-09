@@ -12,8 +12,9 @@ use crate::AgentOutput;
 const STOP_GRACE: Duration = Duration::from_secs(3);
 
 pub(crate) struct Run {
-    /// Changes when Antigravity's adapter replaces its CLI, and when Claude's starts its CLI again to correct a launch.
-    /// It's 0 from the CLI's reaping until another replaces it, since the reaped pid may be another process's by then.
+    /// Changes when Antigravity's adapter replaces its CLI, and when Claude's starts its CLI again to correct a
+    /// launch. It's 0 from the CLI's reaping until another replaces it, since the reaped pid may be another process's
+    /// by then.
     pid: AtomicU32,
     /// Set before what the CLI said has all been read.
     gone: AtomicBool,

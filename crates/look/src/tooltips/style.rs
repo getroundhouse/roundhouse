@@ -11,7 +11,7 @@ use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
 /// The widest a tooltip gets, so one that says more than a few words reads as a line or two.
-pub(super) const WIDEST: Pixels = px(320.);
+pub(super) const WIDEST: Pixels = px(320.0);
 /// A control's corner, since it's small.
 pub(super) const CORNER: Corner = Corner::Control;
 

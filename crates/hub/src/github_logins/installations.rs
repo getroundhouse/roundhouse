@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use github::{GithubAppKey, Installation, Minted};
 use protocol::client::ApiError;
 use protocol::model::{
     GithubAccount, GithubAccountId, GithubAppId, GithubInstallation, GithubInstallationId, GithubLoginKind, GithubUser,
@@ -14,7 +15,6 @@ use super::{GithubAccountChange, GithubLogin, GithubLogins, InstallationToken};
 use crate::hub::GithubAppSaid;
 use crate::login_files::{Locked, LoginFile, Stored};
 use crate::store::{GithubConnected, GithubConnecting, later_ms};
-use github::{GithubAppKey, Installation, Minted};
 
 /// How much an installation's token has left when the hub makes the next token. GitHub's tokens last an hour, so the
 /// next is made about every 40 minutes, and the check every minute tries twenty times before the token ends. Making

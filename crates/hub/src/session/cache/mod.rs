@@ -8,7 +8,6 @@ mod tests;
 
 mod expiration;
 mod telling;
-pub(crate) use telling::CacheHeld;
-
 #[cfg(test)]
 use expiration::{after, found_expired};
+pub(crate) use telling::CacheHeld;

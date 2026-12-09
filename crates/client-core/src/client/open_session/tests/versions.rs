@@ -1,18 +1,17 @@
-use crate::Hub;
+use std::sync::Arc;
+
 use parking_lot::Mutex;
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome, log};
 use protocol::event::{EventBody, NoticeLevel};
 use protocol::model::{Place, QueuedPrompt, Seq};
-use protocol::prompt::Prompt;
-use std::sync::Arc;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::super::View;
 use super::super::source::SessionSource;
 use super::{answered_simply, session, start_hub_answering};
 use crate::client::follow::Source as _;
 use crate::session_log::SessionLog;
-use crate::stand_in_hub;
-use protocol::prompt::PromptFrom;
+use crate::{Hub, stand_in_hub};
 
 #[test]
 fn a_version_stays_as_it_was_while_the_log_goes_on() {

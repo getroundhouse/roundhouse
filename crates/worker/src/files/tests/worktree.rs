@@ -1,6 +1,5 @@
 //! Listing the worktree's files and folders, and reading a file as the worktree holds it.
 
-use crate::testing::given;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,6 +14,7 @@ use super::super::{MAX_IMAGE_BYTES, MAX_TEXT_BYTES, bounded, list, read, read_fo
 use super::support::{PNG, from_the_worktree, image, text};
 use crate::git::tests::{new_repo, run};
 use crate::settling::QUIET;
+use crate::testing::given;
 
 #[tokio::test]
 async fn every_file_is_listed_in_order_ignored_ones_too() {

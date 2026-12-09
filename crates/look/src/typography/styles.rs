@@ -1,16 +1,17 @@
-use crate::named::named;
-use crate::traits::Reach;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
     AbsoluteLength, App, DefiniteLength, FontStyle, FontWeight, Pixels, Rems, SharedString, StrikethroughStyle, Styled,
     UnderlineStyle, phi, px, rems,
 };
 
+use crate::named::named;
+use crate::traits::Reach;
+
 /// The kit's theme is given it, and the window measures the kinds that are in rems by it.
-pub(crate) const REM: Pixels = px(16.);
+pub(crate) const REM: Pixels = px(16.0);
 /// As big as makes the kit's own text, which is 0.875 rem as body text is at a desk, as big as body text is on a
 /// handheld.
-const HANDHELD_REM: Pixels = px(17. / 0.875);
+const HANDHELD_REM: Pixels = px(17.0 / 0.875);
 
 pub(crate) fn rem(reach: Reach) -> Pixels {
     match reach {
@@ -33,7 +34,7 @@ pub const STRONG: FontWeight = FontWeight::SEMIBOLD;
 pub const INLINE_CODE: f32 = 0.875;
 /// As shares of the size of the text they're in. They stand out by their weight, [`STRONG`], so they keep their places
 /// against the text at any size.
-pub const MARKDOWN_HEADINGS: [f32; 6] = [1.8, 4. / 3., 17. / 15., 1., 14. / 15., 13. / 15.];
+pub const MARKDOWN_HEADINGS: [f32; 6] = [1.8, 4.0 / 3.0, 17.0 / 15.0, 1.0, 14.0 / 15.0, 13.0 / 15.0];
 /// A rem is what sets the kit's text, so they grow with a handheld's rem as its text does.
 pub const PARAGRAPH_GAP: Rems = rems(0.75);
 /// As a share of the size of its text.
@@ -42,7 +43,7 @@ pub const LIST_ITEM_GAP: f32 = 0.25;
 /// On a Mac, font-kit, which GPUI finds fonts with, reads the system font's Medium face as a little under 530 and finds
 /// Regular for 500, so this asks for a little over 500, until #1951 fixes font-kit's table.
 #[cfg(target_os = "macos")]
-const MEDIUM_AS_FOUND: FontWeight = FontWeight(510.);
+const MEDIUM_AS_FOUND: FontWeight = FontWeight(510.0);
 #[cfg(not(target_os = "macos"))]
 const MEDIUM_AS_FOUND: FontWeight = FontWeight::MEDIUM;
 
@@ -86,7 +87,7 @@ impl Type {
                 let key = rems(0.625).into();
                 match self {
                     Type::PageTitle => Set { weight: Some(EMPHASIS), ..read(rems(1.5).into()) },
-                    Type::Heading => Set { weight: Some(EMPHASIS), ..read(rems(1.).into()) },
+                    Type::Heading => Set { weight: Some(EMPHASIS), ..read(rems(1.0).into()) },
                     Type::Body => read(rems(0.875).into()),
                     Type::Detail => read(rems(0.75).into()),
                     Type::Code => Set { font: Font::Code, ..read(rems(0.75).into()) },
@@ -95,15 +96,15 @@ impl Type {
                 }
             }
             Reach::Handheld => {
-                let key = px(12.).into();
+                let key = px(12.0).into();
                 match self {
-                    Type::PageTitle => Set { weight: Some(EMPHASIS), ..read(px(28.).into()) },
-                    Type::Heading => Set { weight: Some(EMPHASIS), ..read(px(17.).into()) },
-                    Type::Body => Set { line: Some(px(25.).into()), ..read(px(17.).into()) },
-                    Type::Detail => read(px(15.).into()),
-                    Type::Code => Set { font: Font::Code, ..read(px(14.).into()) },
+                    Type::PageTitle => Set { weight: Some(EMPHASIS), ..read(px(28.0).into()) },
+                    Type::Heading => Set { weight: Some(EMPHASIS), ..read(px(17.0).into()) },
+                    Type::Body => Set { line: Some(px(25.0).into()), ..read(px(17.0).into()) },
+                    Type::Detail => read(px(15.0).into()),
+                    Type::Code => Set { font: Font::Code, ..read(px(14.0).into()) },
                     Type::Key => on_a_key(key, key),
-                    Type::KeyHeld => on_a_key(px(9.).into(), key),
+                    Type::KeyHeld => on_a_key(px(9.0).into(), key),
                 }
             }
         }
@@ -199,8 +200,8 @@ pub trait Typeset: Styled + Sized {
         let text = self.text_style();
         text.font_weight = Some(FontWeight::NORMAL);
         text.font_style = Some(FontStyle::Normal);
-        text.underline = Some(UnderlineStyle { thickness: px(0.), ..UnderlineStyle::default() });
-        text.strikethrough = Some(StrikethroughStyle { thickness: px(0.), ..StrikethroughStyle::default() });
+        text.underline = Some(UnderlineStyle { thickness: px(0.0), ..UnderlineStyle::default() });
+        text.strikethrough = Some(StrikethroughStyle { thickness: px(0.0), ..StrikethroughStyle::default() });
         self
     }
 }

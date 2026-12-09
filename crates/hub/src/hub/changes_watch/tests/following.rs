@@ -2,11 +2,10 @@ use protocol::model::{LineCounts, Observed};
 use protocol::worker::{WatchChanges, WorkerFrame};
 
 use super::stand_in::{Watch, frame, next_changes, next_lines, summary, summed_up, until_watches, w, watches, worker};
-use crate::hub::Followed;
 use crate::hub::observations::WorkspaceLines;
 use crate::hub::stand_in_workers::hub_with_stand_in_workers;
 use crate::hub::tests::hub_with_worktree;
-use crate::hub::workspace_lines;
+use crate::hub::{Followed, workspace_lines};
 use crate::store::now_ms;
 
 #[tokio::test]

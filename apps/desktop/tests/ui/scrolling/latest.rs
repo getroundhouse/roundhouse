@@ -20,11 +20,11 @@ fn scrolling_back_down_to_the_latest_row_takes_away_the_button_to_it(cx: &mut Te
     let (_fake, mut ui) = open_on_a_long_chat(cx);
     assert!(!shows(&mut ui), "there's no button at the latest row");
 
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     assert!(shows(&mut ui));
 
     // Near enough that the latest row's end is in sight.
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(-299.5))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(-299.5))));
     assert!(!shows(&mut ui), "the button is still there with the latest row's end in sight");
 }
 
@@ -32,20 +32,20 @@ fn scrolling_back_down_to_the_latest_row_takes_away_the_button_to_it(cx: &mut Te
 #[gpui_kit::test]
 fn the_button_slides_the_chat_down_to_the_latest_row(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     assert!(shows(&mut ui));
     ui.allow_motion();
-    let away = 1. - thumb(&ui);
+    let away = 1.0 - thumb(&ui);
 
     ui.click(button(&ui));
 
     assert!(ui.off(button(&ui)), "it's on its way out");
-    assert!((1. - thumb(&ui) - away).abs() < f32::EPSILON, "nothing has moved yet");
+    assert!((1.0 - thumb(&ui) - away).abs() < f32::EPSILON, "nothing has moved yet");
     ui.play(SCROLL / 2);
-    let left = (1. - thumb(&ui)) / away;
+    let left = (1.0 - thumb(&ui)) / away;
     assert!((left - 0.125).abs() < 0.01, "an eighth of the way is left halfway through, not {left}");
     ui.settle(A_FRAME);
-    assert!((thumb(&ui) - 1.).abs() < f32::EPSILON, "it's at the latest row, not at {}", thumb(&ui));
+    assert!((thumb(&ui) - 1.0).abs() < f32::EPSILON, "it's at the latest row, not at {}", thumb(&ui));
     assert!(!shows(&mut ui));
     assert_eq!(ui.play(A_FRAME), 0, "and nothing asks for another frame");
 }
@@ -53,29 +53,29 @@ fn the_button_slides_the_chat_down_to_the_latest_row(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn reduce_motion_takes_the_button_straight_to_the_latest_row(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     assert!(shows(&mut ui));
 
     ui.click(button(&ui));
 
-    assert!((thumb(&ui) - 1.).abs() < f32::EPSILON, "it's at the latest row, not at {}", thumb(&ui));
+    assert!((thumb(&ui) - 1.0).abs() < f32::EPSILON, "it's at the latest row, not at {}", thumb(&ui));
     assert!(!shows(&mut ui));
 }
 
 #[gpui_kit::test]
 fn reduce_motion_turned_on_partway_takes_the_scroll_the_rest_of_the_way_at_once(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     assert!(shows(&mut ui));
     ui.allow_motion();
     ui.click(button(&ui));
     ui.play(SCROLL / 4);
-    assert!(thumb(&ui) < 1., "it's partway");
+    assert!(thumb(&ui) < 1.0, "it's partway");
 
     ui.cx.update(|cx| cx.set_reduce_motion(true));
     ui.play(A_FRAME);
 
-    assert!((thumb(&ui) - 1.).abs() < f32::EPSILON, "it's at the latest row, not at {}", thumb(&ui));
+    assert!((thumb(&ui) - 1.0).abs() < f32::EPSILON, "it's at the latest row, not at {}", thumb(&ui));
     assert!(!shows(&mut ui));
 }
 
@@ -84,7 +84,7 @@ fn reduce_motion_turned_on_partway_takes_the_scroll_the_rest_of_the_way_at_once(
 #[gpui_kit::test]
 fn the_button_sits_on_the_composers_left_edge_just_above_it(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     assert!(shows(&mut ui));
     on_the_composers_edge_just_above_it(&mut ui);
 
@@ -92,7 +92,7 @@ fn the_button_sits_on_the_composers_left_edge_just_above_it(cx: &mut TestAppCont
 
     assert!(shows(&mut ui), "it's still scrolled up");
     let (pane, composer) = (ui.bounds(Region::Transcript.id()), ui.bounds(Region::Composer.id()));
-    assert!(composer.left() - pane.left() > px(16.), "the composer isn't centred, at {:?}", composer.left());
+    assert!(composer.left() - pane.left() > px(16.0), "the composer isn't centred, at {:?}", composer.left());
     on_the_composers_edge_just_above_it(&mut ui);
 }
 
@@ -100,7 +100,7 @@ fn the_button_sits_on_the_composers_left_edge_just_above_it(cx: &mut TestAppCont
 #[gpui_kit::test]
 fn a_click_on_the_button_leaves_the_call_under_it_closed(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_chat_of_commands(cx);
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     assert!(shows(&mut ui));
     let middle = ui.bounds(Region::LatestButton.id()).center();
     let lines = ui.labelled(COMMAND_LINE);
@@ -123,12 +123,12 @@ fn in_a_subagent_s_tab_the_button_rests_above_the_tab_s_bottom_edge(cx: &mut Tes
     ui.wait("the subagent's work", |ui| ui.labelled(SUBAGENT_CALL).len() > 10);
     ui.settle(A_FRAME);
 
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
 
     ui.settle(A_FRAME);
     let (tab, button) = (ui.bounds(Region::Transcript.id()), ui.bounds(Region::LatestButton.id()));
     let room = tab.bottom() - button.bottom();
-    assert!((room - px(8.)).abs() < px(0.5), "it rests {room:?} above the tab's bottom edge, not 8px");
+    assert!((room - px(8.0)).abs() < px(0.5), "it rests {room:?} above the tab's bottom edge, not 8px");
 }
 
 fn on_the_composers_edge_just_above_it(ui: &mut Ui<'_>) {
@@ -140,7 +140,7 @@ fn on_the_composers_edge_just_above_it(ui: &mut Ui<'_>) {
         composer.left()
     );
     let room = composer.top() - button.bottom();
-    assert!((room - px(8.)).abs() < px(0.5), "it rests {room:?} above the composer, not 8px");
+    assert!((room - px(8.0)).abs() < px(0.5), "it rests {room:?} above the composer, not 8px");
 }
 
 /// A few commands to a prompt, as a person would ask, open at its end. The hub goes with the test, so it's returned to
@@ -183,11 +183,11 @@ fn open_on_a_subagent_s_work(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
 #[gpui_kit::test]
 fn the_wheel_over_the_button_scrolls_the_chat(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     assert!(shows(&mut ui));
     let before = thumb(&ui);
 
-    ui.scroll(button(&ui), ScrollDelta::Pixels(point(px(0.), px(300.))));
+    ui.scroll(button(&ui), ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     ui.settle(A_FRAME);
 
     assert!(thumb(&ui) < before, "it went on up, to {} from {before}", thumb(&ui));

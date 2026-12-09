@@ -18,7 +18,7 @@ pub(crate) fn of_parity(pixels: f32, odd: bool) -> f32 {
 }
 
 pub(crate) fn in_pixels(length: Pixels, scale: f32) -> f32 {
-    (length / px(1.) * scale).round()
+    (length / px(1.0) * scale).round()
 }
 
 pub(crate) fn in_points(pixels: f32, scale: f32) -> Pixels {
@@ -39,7 +39,9 @@ mod tests {
 
     #[test]
     fn what_is_odd_across_centres_on_a_pixel_and_what_is_even_between_two() {
-        for (at, across, on) in [(12.5, 5., 12.5), (12.5, 4., 13.), (12.2, 3., 12.5), (12.2, 2., 12.), (0.4, 1., 0.5)] {
+        for (at, across, on) in
+            [(12.5, 5.0, 12.5), (12.5, 4.0, 13.0), (12.2, 3.0, 12.5), (12.2, 2.0, 12.0), (0.4, 1.0, 0.5)]
+        {
             assert!((on_whole_pixels(at, across) - on).abs() < f32::EPSILON, "{across} across near {at}");
             let edge = on - across / 2.0;
             assert!(edge.fract().abs() < f32::EPSILON, "{across} across at {on} starts at {edge}");

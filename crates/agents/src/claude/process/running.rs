@@ -1,10 +1,9 @@
-use super::super::approvals::Waiting;
-use super::super::tool_servers::ToolServers;
-use super::launch::resolve_binary;
-use super::startup::begin;
-use super::{compact, context, prompt, tap, usage};
-use crate::run::Run;
-use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use async_trait::async_trait;
 use compact::{AskedToCompact, ToCompact};
 use context::ContextWatch;
@@ -17,17 +16,20 @@ use protocol::model::{ApprovalId, Seq};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 use tap::Tap;
 use tokio::io::AsyncWriteExt;
 use tokio::process::ChildStdin;
 use tokio::sync::{mpsc, oneshot};
 use tracing::debug;
 use usage::UsageWatch;
+
+use super::super::approvals::Waiting;
+use super::super::tool_servers::ToolServers;
+use super::launch::resolve_binary;
+use super::startup::begin;
+use super::{compact, context, prompt, tap, usage};
+use crate::run::Run;
+use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
 
 /// A CLI that's still starting runs the user's hooks first, which can take a while.
 const CONTROL_REPLY_TIMEOUT: Duration = Duration::from_secs(20);
@@ -40,7 +42,8 @@ pub(super) struct Shared {
     /// out through it. The rest goes out on the readers' and the supervisor's output, once `confirmed` lets it.
     pub(super) run: Run,
     /// Set by the CLI's `init`, or its taking or dropping a prompt, since a launch with the wrong conversation flag
-    /// exits without reading one. Until then output is held back and prompts are kept, since the launch may be retried.
+    /// exits without reading one. Until then output is held back and prompts are kept, since the launch may be
+    /// retried.
     pub(super) confirmed: AtomicBool,
     pub(super) held_output: Mutex<Vec<AgentOutput>>,
     pub(super) unconfirmed_prompts: Mutex<Vec<Value>>,
@@ -54,8 +57,8 @@ pub(super) struct Shared {
     pub(super) given: Mutex<super::given::Given>,
     pub(super) context: Mutex<ContextWatch>,
     pub(super) usage: Mutex<UsageWatch>,
-    /// Set from asking a launch into plan mode until the CLI next reports its mode, starts a turn or refuses, as `plan`
-    /// says.
+    /// Set from asking a launch into plan mode until the CLI next reports its mode, starts a turn or refuses, as
+    /// `plan` says.
     pub(super) entering_plan: AtomicBool,
     pub(super) tap: Option<Tap>,
     pub(super) covering: super::covering::Covering,

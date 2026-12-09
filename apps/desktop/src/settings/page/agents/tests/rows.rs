@@ -1,3 +1,4 @@
+use client_core::Agents;
 use gpui_kit::{AppContext as _, ScrollHandle, TestAppContext};
 use protocol::fixtures::{account, claude_default, observed};
 use protocol::model::{Account, AccountId, AccountIdentity, HeldLogin, LimitWindow, Observation};
@@ -9,7 +10,6 @@ use super::super::row::changes_at_ms;
 use super::super::words::{self, Says};
 use super::super::{Drawing, listed};
 use super::made_up::{DAY_MS, MINUTE_MS, NOW_MS, added, claude, holding, limit};
-use client_core::Agents;
 
 fn says(cx: &mut TestAppContext, account: &Account, observed: &[Observation]) -> Says {
     cx.update(|cx| {

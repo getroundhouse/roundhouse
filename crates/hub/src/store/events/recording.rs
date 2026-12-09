@@ -1,3 +1,8 @@
+use protocol::client::log::ReadLimit;
+use protocol::event::{EventBody, SessionEvent};
+use protocol::model::{ApprovalId, ClientMessageId, InteractionMode, Place, RunId, Seq, SessionId, SubagentId};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+
 use super::super::approvals::note_approvals;
 use super::super::claims::clear_claims;
 use super::super::prompts::note_prompts;
@@ -8,10 +13,6 @@ use super::super::{
     place_of, seq_column, seq_of, text_of,
 };
 use super::change::{SessionChange, change_session};
-use protocol::client::log::ReadLimit;
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{ApprovalId, ClientMessageId, InteractionMode, Place, RunId, Seq, SessionId, SubagentId};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 impl Appended {
     pub(super) fn already_recorded(event: SessionEvent) -> Self {

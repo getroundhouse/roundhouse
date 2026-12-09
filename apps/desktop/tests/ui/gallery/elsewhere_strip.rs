@@ -30,5 +30,5 @@ impl Render for OverAnApp {
 
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut cx = headless::app(text_system);
-    headless::draw(&mut cx, size(px(412.), px(80.)), |cx| OverAnApp(cx.new(|cx| Strip::still(HEARD, cx))))
+    headless::draw(&mut cx, size(px(412.0), px(80.0)), |cx| OverAnApp(cx.new(|cx| Strip::still(HEARD, cx))))
 }

@@ -6,9 +6,8 @@ use gpui_kit::{Context, Window};
 use protocol::client::github_accounts::{GithubSignInCancel, GithubSignInStart};
 use protocol::model::{GithubSignIn, GithubSignInId};
 
-use super::Asking;
 use super::kept::{Kept, Shows};
-use super::sign_in_words;
+use super::{Asking, sign_in_words};
 
 pub(super) struct SignInPanel {
     pub(super) id: GithubSignInId,

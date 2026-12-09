@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use client_core::records::Snapshot;
+use client_core::{Hub, RecordsFeed};
 use gpui_kit::base::ScrollBounce;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::v_flex;
@@ -20,18 +22,16 @@ use crate::selection::{Scrolled, Selection, Way};
 use crate::step_keys::{Steps, with_step_keys};
 use crate::stops::{Within, stop_beside};
 use crate::texts::{Of, TextAt, Texts};
-use client_core::records::Snapshot;
-use client_core::{Hub, RecordsFeed};
 
 /// A way that splits in two, for the options it offers.
 pub const ICON: gpui_kit::assets::IconName = gpui_kit::assets::IconName::Split;
 /// As wide as an option's label needs to be read at a glance.
-const OUTLINE_WIDTH: f32 = 220.;
+const OUTLINE_WIDTH: f32 = 220.0;
 
 /// How far a part under the question is set in, so it reads as part of the question.
 const UNDER: look::Space = look::Space::Medium;
 /// As wide as the chat's column, so its lines are as easy to read.
-pub(super) const COLUMN: f32 = 848.;
+pub(super) const COLUMN: f32 = 848.0;
 
 pub struct ProposalView {
     pub(super) proposal: Arc<Proposal>,
@@ -120,7 +120,7 @@ impl ProposalView {
     }
 
     pub(super) fn scroll_to_top(&self) {
-        self.scroll.set_offset(point(px(0.), px(0.)));
+        self.scroll.set_offset(point(px(0.0), px(0.0)));
     }
 
     /// What was being brought into view gives way, rather than scroll back to it after.

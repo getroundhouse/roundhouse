@@ -7,8 +7,8 @@ use crate::contexts::{Tab, unless_dialog};
 
 /// A key, by the name Playwright gives it, since models know those: `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`,
 /// the arrows, `PageUp`, `PageDown`, `Home`, `End`, `Space` or a character, after any of `Shift`, `Control`, `Alt` and
-/// `Meta`, joined by `+`, as `Control+a` is. A key with `Control`, `Alt` or `Meta` types nothing, and a page hears it as
-/// a shortcut.
+/// `Meta`, joined by `+`, as `Control+a` is. A key with `Control`, `Alt` or `Meta` types nothing, and a page hears it
+/// as a shortcut.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Key {
     /// As a page's `KeyboardEvent.key` has it.

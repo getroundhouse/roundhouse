@@ -1,11 +1,11 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use protocol::model::{CommitId, GitDiff};
 
 use super::worktree::{SHOT_HEIGHT, png};
 use super::worlds::{finished_chat, sidebar};
 use super::{patch, pictures};
-use client_core::fake_hub::World;
 
 pub(crate) const CHANGED: &str = "docs/spec/screens/sidebar.png";
 const ADDED: &str = "docs/spec/screens/sidebar-narrow.png";

@@ -1,6 +1,7 @@
+use gpui_kit::{Pixels, px};
+
 use super::super::Line;
 use crate::reorder::Arrangement;
-use gpui_kit::{Pixels, px};
 
 /// Each line has its project's fold, which for a line above the first project is `Open`.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -80,7 +81,7 @@ struct Folding {
 pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement) -> Laid {
     let at = |resting: usize| sent.drawn[resting];
     let end = sent.drawn.len() - 1;
-    let gap_below = |from: usize| lines.get(from + 1).map_or(px(0.), |next| lines[from].gap_before(*next));
+    let gap_below = |from: usize| lines.get(from + 1).map_or(px(0.0), |next| lines[from].gap_before(*next));
     let (mut drawn, mut settled) = (Vec::new(), Vec::new());
     // How many lines that rest came before this one.
     let (mut resting, mut folding) = (0, None);
@@ -89,11 +90,11 @@ pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement) 
             Some(Folding { next, edge, moving }) if line.is_workspace() => {
                 let top = *next;
                 *next += line.height() + gap_below(index);
-                (top, Some((*edge - top).clamp(px(0.), line.height())), *moving)
+                (top, Some((*edge - top).clamp(px(0.0), line.height())), *moving)
             }
             _ => (at(resting), None, sent.moving[resting]),
         };
-        let mut out = 1.;
+        let mut out = 1.0;
         if let Line::Repo(repo) = line {
             let rows = lines[index + 1..].iter().take_while(|line| line.is_workspace()).count();
             let (after, last) = (resting + 1 + if fold.collapsed() { 0 } else { rows }, index + rows);
@@ -103,9 +104,9 @@ pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement) 
             let all = (index + 1..=last).map(|row| lines[row].height() + gap_below(row)).sum::<Pixels>() - kept;
             let edge = at(after) - kept;
             out = match fold {
-                Fold::Opening | Fold::Closing if all > px(0.) => ((edge - under) / all).clamp(0., 1.),
-                Fold::Open | Fold::Opening => 1.,
-                Fold::Closing | Fold::Collapsed => 0.,
+                Fold::Opening | Fold::Closing if all > px(0.0) => ((edge - under) / all).clamp(0.0, 1.0),
+                Fold::Open | Fold::Opening => 1.0,
+                Fold::Closing | Fold::Collapsed => 0.0,
             };
             folding = fold.moving().then_some(Folding { next: under, edge, moving });
             // Both, since what comes after can be on a different clock, as when a project above it was folded a

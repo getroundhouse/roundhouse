@@ -1,8 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use crate::claude::login_check::Output;
-use crate::claude::tool_servers;
 use protocol::capability::Report;
 use protocol::capability::output::TodoList;
 use protocol::event::{ApprovalChange, EventBody};
@@ -14,7 +12,9 @@ use tracing::warn;
 use super::{Shared, context, plan, usage, write_line};
 use crate::AgentOutput;
 use crate::claude::approvals::Waiting;
+use crate::claude::login_check::Output;
 use crate::claude::normalize::{Normalized, Normalizer, Parsed, PromptProgress};
+use crate::claude::tool_servers;
 
 pub(super) async fn read_stdout(
     mut stdout: Output,

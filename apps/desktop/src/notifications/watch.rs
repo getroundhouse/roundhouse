@@ -1,6 +1,7 @@
+use std::collections::{HashMap, HashSet};
+
 use client_core::marking::waiting_on_you;
 use protocol::model::{Seq, Session, SessionId, Title, WorkspaceId};
-use std::collections::{HashMap, HashSet};
 
 /// The Mac bundle's identifier, which Windows takes as the app's ID too. A Mac reads it from the bundle.
 pub(crate) const APP_ID: &str = "dev.getroundhouse.desktop";

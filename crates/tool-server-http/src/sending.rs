@@ -24,9 +24,9 @@ use crate::connecting::{ConnectsInTime, configured};
 struct Vetted(Vec<SocketAddr>);
 
 impl Service<Name> for Vetted {
-    type Response = vec::IntoIter<SocketAddr>;
     type Error = Infallible;
     type Future = Ready<Result<Self::Response, Infallible>>;
+    type Response = vec::IntoIter<SocketAddr>;
 
     fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
         Poll::Ready(Ok(()))

@@ -1,10 +1,11 @@
-use super::*;
-use crate::hub::tests::{hub_reading_github, hub_without_account};
-use crate::timers::Timers;
 use github::{Answer, Script, StandIn};
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::fixtures::{pull_request, pull_request_wait};
 use protocol::model::{GithubToken, PullRequestNumber, Wait};
+
+use super::*;
+use crate::hub::tests::{hub_reading_github, hub_without_account};
+use crate::timers::Timers;
 
 fn wait(id: &str, numbers: &[u64]) -> Wait {
     let mut wait = pull_request_wait(id);

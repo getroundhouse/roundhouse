@@ -15,8 +15,8 @@ use super::settings;
 const NEWER_HUB: &str = "This workspace's worker is older than Roundhouse's hub, and can't use the GitHub account it was \
                          given, so its agents push as nobody until the hub replaces the worker with its own build.";
 
-/// What git and `gh` are given in every process the worker starts: the worker's git settings, and the git credential its
-/// hub sets.
+/// What git and `gh` are given in every process the worker starts: the worker's git settings, and the git credential
+/// its hub sets.
 pub(crate) struct GitEnvironment {
     files: Arc<Files>,
     /// The worker's environment before its git settings, which a credential the hub sets builds on, since it replaces

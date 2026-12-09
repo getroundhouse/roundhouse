@@ -45,8 +45,8 @@ struct PlainElement {
 }
 
 impl Element for PlainElement {
-    type RequestLayoutState = ();
     type PrepaintState = Hitbox;
+    type RequestLayoutState = ();
 
     fn id(&self) -> Option<ElementId> {
         None

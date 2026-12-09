@@ -1,9 +1,11 @@
-use super::super::answer::Answer;
-use super::super::source::SourceError;
-use fetching::FetchError;
-use gpui_kit::Global;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use fetching::FetchError;
+use gpui_kit::Global;
+
+use super::super::answer::Answer;
+use super::super::source::SourceError;
 
 /// A laptop is often offline for an hour or two, which says nothing about updating.
 const QUIET_FOR: Duration = Duration::from_hours(24);

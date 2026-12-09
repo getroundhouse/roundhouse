@@ -3,8 +3,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use iroh::endpoint::PortmapperConfig;
-use iroh::endpoint::presets;
+use iroh::endpoint::{PortmapperConfig, presets};
 use iroh::{Endpoint, RelayMode};
 use protocol::dialing::{CLIENT_ALPN, HubAddress, PAIR_ALPN, WORKER_ALPN};
 use tracing::{info, warn};
@@ -37,8 +36,8 @@ impl Ports {
 
 const LOOPBACK_TRIES: u16 = 64;
 
-/// What an endpoint admits besides workers: the clients on the list and, on the one devices reach the hub through, a device
-/// that's pairing.
+/// What an endpoint admits besides workers: the clients on the list and, on the one devices reach the hub through, a
+/// device that's pairing.
 #[derive(Clone, Debug)]
 pub struct Clients {
     /// The same list for every endpoint, so a key is admitted on each or on none.

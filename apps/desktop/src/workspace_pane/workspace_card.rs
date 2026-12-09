@@ -12,7 +12,7 @@ use protocol::model::{PORTS_PER_WORKSPACE, Workspace};
 use crate::warnings::{self, OpenGit, Warning};
 
 /// As wide as the widest label, so the values line up.
-const LABEL: Pixels = px(56.);
+const LABEL: Pixels = px(56.0);
 
 /// A warning's Open Settings does what `open_git` does.
 pub(super) fn card(name: impl IntoElement + 'static, said: Said, open_git: OpenGit) -> HoverCard {

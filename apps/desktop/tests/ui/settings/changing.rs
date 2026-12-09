@@ -1,8 +1,5 @@
 #![cfg(test)]
 
-use crate::menus::{SETTINGS, choose};
-use crate::support;
-use crate::support::{FakeHub, Gate, Stack, Ui, labelled, open_on_the_world};
 use client_core::RecordsFeed;
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{finished_turn, text, thought, user_prompt};
@@ -10,6 +7,9 @@ use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::model::{HubSettings, Record, Rev, SessionStatus, WorkspaceStatus};
 
 use super::made_up::{in_a_workspace, thought_then_answered};
+use crate::menus::{SETTINGS, choose};
+use crate::support;
+use crate::support::{FakeHub, Gate, Stack, Ui, labelled, open_on_the_world};
 
 pub(super) fn settings_showing(ui: &mut Ui<'_>) -> bool {
     ui.has("settings-back")

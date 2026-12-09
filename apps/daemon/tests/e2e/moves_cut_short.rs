@@ -11,8 +11,9 @@ use process::ProcessRecord;
 use protocol::model::{SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
 use protocol::paths::WORKER_RECORD_FILE;
 
-use crate::support::{Gate, Stack, commit_settings, wait_for_setup, wait_for_turn_end};
-use crate::support::{assistant_text, wait_until, workspace};
+use crate::support::{
+    Gate, Stack, assistant_text, commit_settings, wait_for_setup, wait_for_turn_end, wait_until, workspace,
+};
 
 fn held(started: &Path, go: &Gate) -> String {
     format!("touch {}; {}", started.display(), go.shell_wait())

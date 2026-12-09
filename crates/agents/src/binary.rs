@@ -1,5 +1,6 @@
-use crate::BinaryLookup;
 use std::path::PathBuf;
+
+use crate::BinaryLookup;
 
 /// `PATH` first, then the places the installers use. A hub started from Finder may have neither
 /// `~/.local/bin` nor Homebrew on its `PATH`, and it may not be able to read the login shell's.

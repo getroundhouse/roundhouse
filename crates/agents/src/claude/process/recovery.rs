@@ -1,8 +1,9 @@
 //! One correction of a conversation flag, whether the CLI refuses before verification or after a prompt.
 
-use crate::AgentOutput;
 use protocol::event::{EventBody, NoticeLevel};
 use tokio::sync::mpsc;
+
+use crate::AgentOutput;
 
 #[derive(Default)]
 pub(super) struct Recovery {

@@ -14,7 +14,7 @@ use super::drawable::Picture;
 use super::room::room;
 
 /// How far the pointer moves between pressing and letting go before it has dragged the image rather than clicked it.
-const A_DRAG: Pixels = px(4.);
+const A_DRAG: Pixels = px(4.0);
 
 pub(super) fn open(picture: Picture, window: &mut Window, cx: &mut App) {
     let opened = cx.new(|cx| Opened::new(picture, window, cx));

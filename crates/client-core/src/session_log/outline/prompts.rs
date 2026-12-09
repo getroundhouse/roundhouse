@@ -1,8 +1,10 @@
-use super::super::{Position, SessionLog};
-use protocol::event::SessionEvent;
-use protocol::model::{CompactionLine, Place, PromptLine, Seq};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use protocol::event::SessionEvent;
+use protocol::model::{CompactionLine, Place, PromptLine, Seq};
+
+use super::super::{Position, SessionLog};
 
 /// Stays when the events are dropped, since each line is small.
 #[derive(Clone, Debug, Default)]

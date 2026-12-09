@@ -7,12 +7,11 @@ use gpui_kit::{
 use look::{Hand as _, IconSizing as _};
 
 use super::super::field::labelled;
-use super::Drawing;
 use super::gh_choice::ChoosingPanel;
 use super::kept::{Kept, Panel};
 use super::panel::{Closes, Framed, button, buttons, choice, choices, framed};
 use super::token::TokenPanel;
-use super::{app_words, words};
+use super::{Drawing, app_words, words};
 
 const WHICH: &str = "https://getroundhouse.dev/docs/concepts/who-agents-are-on-github/";
 

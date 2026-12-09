@@ -13,11 +13,10 @@ use gpui_kit::{
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
 use protocol::model::{AttachmentId, SessionStatus};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use transcript::TranscriptEvent;
 
 use crate::support::{FakeHub, Stack, Ui};
-use protocol::prompt::PromptFrom;
 
 /// Real, so the app can read its size, as it does for any image it shows.
 pub(crate) fn png() -> Vec<u8> {
@@ -215,7 +214,7 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_zooms_and_a_click_or_esc
     ui.wait("the image's thumbnail", |ui| {
         ui.transcript().is_some() && ui.has(thumbnail.clone()) && {
             let drawn = ui.bounds(thumbnail.clone());
-            drawn.size.width > drawn.size.height * 2.
+            drawn.size.width > drawn.size.height * 2.0
         }
     });
     let before = ui.bounds(thumbnail.clone());
@@ -225,13 +224,13 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_zooms_and_a_click_or_esc
     assert!(ui.has_dialog(), "it opens over the window");
     let (dialog, opened) = (ui.bounds("opened-picture"), image(&mut ui));
     let window = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size()).unwrap();
-    let clear = TITLE_BAR_HEIGHT * 2.;
+    let clear = TITLE_BAR_HEIGHT * 2.0;
     let room =
         Bounds::new(point(TITLE_BAR_HEIGHT, TITLE_BAR_HEIGHT), size(window.width - clear, window.height - clear));
     assert_eq!(dialog, room, "the dialog is all of the window but the strips around it");
     assert_eq!(ui.bounds("surface"), dialog, "and it's all the dialog is");
     assert!(dialog.contains(&opened.origin) && dialog.contains(&opened.bottom_right()), "{opened:?} fits in it");
-    assert!((opened.size.height - opened.size.width / 40.).abs() < px(1.), "{opened:?} keeps its shape");
+    assert!((opened.size.height - opened.size.width / 40.0).abs() < px(1.0), "{opened:?} keeps its shape");
     assert_eq!(ui.bounds(thumbnail.clone()), before, "nothing in the chat moves");
 
     // One example of the view's keys and of moving it reaching an image opened here. The file tab's tests have the
@@ -240,11 +239,11 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_zooms_and_a_click_or_esc
     let zoomed = image(&mut ui);
     assert!(zoomed.size.width > dialog.size.width, "{zoomed:?} is at its own pixels, wider than the window");
     let from = dialog.center();
-    let to = from + point(px(-40.), px(0.));
+    let to = from + point(px(-40.0), px(0.0));
     ui.send(MouseDownEvent { button: MouseButton::Left, position: from, click_count: 1, ..Default::default() });
     ui.send(MouseMoveEvent { position: to, pressed_button: Some(MouseButton::Left), ..Default::default() });
     ui.send(MouseUpEvent { button: MouseButton::Left, position: to, click_count: 1, ..Default::default() });
-    assert_eq!(image(&mut ui).origin, zoomed.origin + point(px(-40.), px(0.)), "it follows the pointer held on it");
+    assert_eq!(image(&mut ui).origin, zoomed.origin + point(px(-40.0), px(0.0)), "it follows the pointer held on it");
     assert!(ui.has_dialog(), "and a drag isn't a click, so it stays open");
     ui.click("image-fit");
     assert_eq!(image(&mut ui), opened, "and the bar's switch fits it again");
@@ -256,7 +255,7 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_zooms_and_a_click_or_esc
     assert!(!ui.has_dialog(), "and so does a click on it");
 
     ui.click(thumbnail);
-    ui.click_at(point(dialog.center().x, dialog.bottom() + px(10.)));
+    ui.click_at(point(dialog.center().x, dialog.bottom() + px(10.0)));
     assert!(!ui.has_dialog(), "or around it");
 }
 

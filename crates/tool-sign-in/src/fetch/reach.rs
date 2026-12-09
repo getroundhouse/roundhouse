@@ -1,11 +1,10 @@
 use std::io;
 use std::net::SocketAddr;
 
+use protocol::model::ToolServerUrl;
 use thiserror::Error;
 use tool_server_http::{Names, is_private};
 use url::Url;
-
-use protocol::model::ToolServerUrl;
 
 use crate::Failure;
 

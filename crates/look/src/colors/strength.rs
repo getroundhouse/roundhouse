@@ -44,11 +44,11 @@ impl Strength {
     /// `shown` of the way from none of it, at 0, to all, at 1.
     #[expect(clippy::disallowed_methods, reason = "a strength, faded as what's drawn with it fades")]
     pub fn of_fading(self, color: Hsla, shown: f32) -> Hsla {
-        color.opacity(self.share() * shown.clamp(0., 1.))
+        color.opacity(self.share() * shown.clamp(0.0, 1.0))
     }
 
     #[cfg(any(test, feature = "testing"))]
     pub fn written(self) -> [String; 2] {
-        [format!("{self:?}"), format!("{}%", (self.share() * 100.).round())]
+        [format!("{self:?}"), format!("{}%", (self.share() * 100.0).round())]
     }
 }

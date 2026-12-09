@@ -2,11 +2,10 @@
 //! that's open for writing fails with "text file busy", so on Unix another process writes the program.
 
 use std::ffi::OsString;
-use std::fs;
-use std::io;
 use std::path::Path;
 #[cfg(unix)]
 use std::process::Command;
+use std::{fs, io};
 
 pub fn write_program(path: &Path, body: impl AsRef<[u8]>) -> io::Result<()> {
     let mut source = OsString::from(path.as_os_str());

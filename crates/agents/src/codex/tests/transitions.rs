@@ -1,12 +1,12 @@
 #![cfg(test)]
-use super::harness::Harness;
-use crate::testing::Asking;
-use crate::{AgentError, AgentOutput, AgentProcess};
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
-
 use serde_json::json;
+
+use super::harness::Harness;
+use crate::testing::Asking;
+use crate::{AgentError, AgentOutput, AgentProcess};
 
 fn turn(id: &str, complete: bool) -> Vec<serde_json::Value> {
     let mut events = vec![

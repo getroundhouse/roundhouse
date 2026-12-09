@@ -1,10 +1,10 @@
+use protocol::event::{EventBody, SessionEvent};
 use protocol::fixtures::{self, event};
 use protocol::model::{ApprovalId, OpenApproval, Place, Seq};
 
 use super::super::pages::page_range;
 use super::super::tests::{is_rewritten, page, rewritten};
 use super::super::{Position, RecordedApprovals, Row, SessionLog};
-use protocol::event::{EventBody, SessionEvent};
 
 fn waiting(seq: Seq) -> RecordedApprovals {
     RecordedApprovals { open: vec![OpenApproval { seq, approval_id: ApprovalId::from("a") }], through: seq }

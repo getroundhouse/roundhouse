@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(test)]
 use std::time::Duration;
+
 #[cfg(test)]
 use timing::Delays;
 #[cfg(test)]

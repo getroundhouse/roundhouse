@@ -1,6 +1,7 @@
+use serde::{Deserialize, Serialize};
+
 use crate::event::EventBody;
 use crate::model::{MessageId, RunId, Seq, SpokenThrough, SubagentId};
-use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

@@ -3,8 +3,7 @@ use gpui_kit::component::button::Button as KitButton;
 use gpui_kit::{CursorStyle, DefiniteLength, Length, Styled as _, TestAppContext, px};
 
 use super::{Button, ButtonKind, Sizing as _, button, icon_button};
-use crate::ControlSize;
-use crate::spec_table;
+use crate::{ControlSize, spec_table};
 
 #[test]
 fn a_button_with_words_is_as_tall_as_its_size_with_its_room_at_each_end() {
@@ -27,7 +26,7 @@ fn a_button_thats_only_an_icon_is_a_square_of_its_size_with_no_room_taken() {
 
         let side = Some(Length::from(size.height()));
         assert_eq!([style.size.width, style.size.height], [side; 2], "{size:?}");
-        let none = Some(DefiniteLength::from(px(0.)));
+        let none = Some(DefiniteLength::from(px(0.0)));
         let padding = &style.padding;
         assert_eq!([padding.top, padding.right, padding.bottom, padding.left], [none; 4], "{size:?}");
     }
@@ -86,7 +85,7 @@ impl gpui_kit::Render for Resting {
     fn render(&mut self, _: &mut gpui_kit::Window, _: &mut gpui_kit::Context<Self>) -> impl gpui_kit::IntoElement {
         use gpui_kit::ParentElement as _;
         gpui_kit::div()
-            .p(px(40.))
+            .p(px(40.0))
             .child(button("says", ButtonKind::Borderless, ControlSize::Regular, "Add").tooltip("Adds one"))
     }
 }
@@ -109,7 +108,7 @@ fn a_button_says_what_it_does_while_the_pointer_rests_on_it_and_not_under_touch(
         let cx = &mut VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| window.draw(cx).clear(cx));
 
-        cx.simulate_mouse_move(gpui_kit::point(px(50.), px(50.)), None, gpui_kit::Modifiers::default());
+        cx.simulate_mouse_move(gpui_kit::point(px(50.0), px(50.0)), None, gpui_kit::Modifiers::default());
         cx.executor().advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked();
         let raised = cx.update(|window, cx| {

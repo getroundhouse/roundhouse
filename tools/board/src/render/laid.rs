@@ -95,6 +95,6 @@ pub(super) fn measured_elements(board: &Board, laid: &Laid) -> Vec<(Address, Str
 
 /// A length in points, to a tenth.
 pub(super) fn points(value: Pixels) -> String {
-    let value = (f32::from(value) * 10.).round() / 10.;
-    if value.fract() == 0. { format!("{value:.0}") } else { format!("{value:.1}") }
+    let value = (f32::from(value) * 10.0).round() / 10.0;
+    if value.fract() == 0.0 { format!("{value:.0}") } else { format!("{value:.1}") }
 }

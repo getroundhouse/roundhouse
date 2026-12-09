@@ -43,8 +43,8 @@ fn address(selector: AudioObjectPropertySelector, scope: u32) -> AudioObjectProp
 fn read(object: AudioObjectID, address: AudioObjectPropertyAddress) -> Option<u32> {
     let mut value = 0_u32;
     let mut size = SIZE;
-    // SAFETY: `value` is as big as `size` says, and Core Audio writes no more than that into it, and the address and the
-    // size are read and written only during the call.
+    // SAFETY: `value` is as big as `size` says, and Core Audio writes no more than that into it, and the address and
+    // the size are read and written only during the call.
     let status = unsafe {
         AudioObjectGetPropertyData(
             object,

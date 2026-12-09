@@ -1,6 +1,7 @@
+use fetching::FetchError;
+
 use super::*;
 use crate::updates::source::SourceError;
-use fetching::FetchError;
 
 fn unreachable() -> Result<(), Problem> {
     Err(Problem { kind: Kind::Unreachable, detail: "connection refused".to_string() })

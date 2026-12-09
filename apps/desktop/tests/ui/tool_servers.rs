@@ -2,6 +2,7 @@
 
 use client_core::fake_hub::events::{first_turn, replied, task, text, user_prompt};
 use client_core::fake_hub::{Asked, World};
+use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, px};
 use hub::{ToolServerPerson, ToolServerRefreshing};
 use protocol::capability::setup::{ServerState, ToolServerState};
@@ -9,8 +10,6 @@ use protocol::client::tool_sign_ins::{ToolSignInBegun, ToolSignInPage};
 use protocol::event::{EventBody, TaskKind, TaskTool};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
 use protocol::model::{SessionId, SessionStatus, ToolServer, ToolServerName};
-
-use desktop::workspace_pane::WorkspacePane;
 
 use crate::settings::open_settings;
 use crate::support::{Serving, Stack, Ui, one_chat, open_on_the_chat, renewing_often};
@@ -268,8 +267,8 @@ fn a_card_of_more_servers_than_fit_stays_in_the_window_and_scrolls_to_the_last(c
 
     let window = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size()).unwrap();
     let card = ui.bounds("mcp-card");
-    assert!(card.top() >= px(0.) && card.bottom() <= window.height, "{card:?} in {window:?}");
+    assert!(card.top() >= px(0.0) && card.bottom() <= window.height, "{card:?} in {window:?}");
     assert!(ui.visible("mcp-sign-in-t-00") && !ui.visible("mcp-sign-in-t-39"));
-    ui.scroll("mcp-listed", ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll("mcp-listed", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     assert!(ui.visible("mcp-sign-in-t-39") && !ui.visible("mcp-sign-in-t-00"));
 }

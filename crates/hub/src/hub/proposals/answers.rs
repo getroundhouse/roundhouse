@@ -3,8 +3,6 @@
 
 use std::sync::Arc;
 
-use super::super::{Hub, new_id};
-use crate::store::{AnswerToKeep, Answering, now_ms};
 use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer};
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{
@@ -13,6 +11,9 @@ use protocol::model::{
 };
 use protocol::prompt::Prompt;
 use tracing::warn;
+
+use super::super::{Hub, new_id};
+use crate::store::{AnswerToKeep, Answering, now_ms};
 
 impl Hub {
     pub(crate) async fn answer_proposal(self: &Arc<Self>, answer: ProposalAnswer) -> Result<Proposal, ApiError> {

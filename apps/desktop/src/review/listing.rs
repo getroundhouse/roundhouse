@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use client_core::workspace_lines::counted;
 use gpui_kit::{Context, SharedString};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileVersion, LineCounts, Observed, WorkspaceId,
@@ -8,7 +9,6 @@ use protocol::model::{
 use super::Review;
 use super::listed::Summary;
 use crate::patch::FileStatus;
-use client_core::workspace_lines::counted;
 
 /// One path can be two changed files, as a file taken out of git's index and left in the worktree is: its deletion and
 /// the untracked file.

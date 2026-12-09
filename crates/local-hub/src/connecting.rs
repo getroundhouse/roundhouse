@@ -3,11 +3,10 @@ use std::time::{Duration, Instant};
 use client_core::{ClientError, Connection, Introduction, Result, hub_is_missing};
 use protocol::paths::Paths;
 
-use crate::Daemon;
 use crate::daemon::start_hub;
 use crate::dialed::hub_runs;
-use crate::old_copies;
 use crate::service::Manager;
+use crate::{Daemon, old_copies};
 
 const STARTING: Duration = Duration::from_secs(10);
 
@@ -123,10 +122,11 @@ pub(crate) fn once_listening<T>(for_up_to: Duration, mut connect: impl FnMut() -
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
     use crate::service::launchd::launch_daemon;
     use crate::service::{Definition, Service};
-    use std::path::Path;
 
     fn launch_daemon_at(path: &Path, data_dir: &Path) -> Definition {
         let service = Service {

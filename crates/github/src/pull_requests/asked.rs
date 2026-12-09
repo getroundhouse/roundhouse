@@ -1,9 +1,10 @@
-use super::facets::{PullFacets, Rules};
-use super::said::RateLimit;
 use protocol::client::ApiError;
 use protocol::model::{
     BranchName, GithubRepositoryName, PullRequestNumber, PullRequestSelection, PullRequestsSnapshot, Reference,
 };
+
+use super::facets::{PullFacets, Rules};
+use super::said::RateLimit;
 
 /// An ask for a repository's pull requests, as `selection` says, which also reads those open under them in their
 /// stacks.

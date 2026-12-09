@@ -52,8 +52,9 @@ impl std::fmt::Debug for StartedHubs {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::process::Command;
+
+    use super::*;
 
     #[test]
     fn it_keeps_each_hub_it_starts_and_starts_none_once_closed() {

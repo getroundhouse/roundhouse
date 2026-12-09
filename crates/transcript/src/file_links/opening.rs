@@ -1,5 +1,6 @@
-use gpui_kit::{App, SharedString};
 use std::sync::Arc;
+
+use gpui_kit::{App, SharedString};
 
 use super::address::{Address, FileLink};
 

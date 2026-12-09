@@ -1,3 +1,18 @@
+use std::collections::{HashMap, VecDeque};
+
+use attaching::{Composed, Waiting};
+use client_core::records::InWorkspace;
+use client_core::tool_servers::ReloadRequest;
+use client_core::{Drafts, Hub, RecordsFeed, Round};
+use conversation::Conversations;
+use file_tab::FileTab;
+use gpui_kit::component::input::TextareaState;
+use gpui_kit::{AnyWindowHandle, Context, Entity, Subscription, Task, Window};
+use protocol::attachment::Attachment;
+use protocol::model::{AgentKind, Seq, Session, SessionId, TerminalId, Workspace, WorkspaceStatus};
+use reading::Reading;
+use transcript::Transcript;
+
 use super::{
     OfHub, attaching, closed, composer, dictating, file_tab, proposal_tab, queue, reading, subagent_tab, terminals,
 };
@@ -10,19 +25,6 @@ use crate::file_view::FileView;
 use crate::review::Review;
 use crate::sidebar_tabs::TabShown;
 use crate::tool_sign_in::ToolSigningIn;
-use attaching::{Composed, Waiting};
-use client_core::records::InWorkspace;
-use client_core::tool_servers::ReloadRequest;
-use client_core::{Drafts, Hub, RecordsFeed, Round};
-use conversation::Conversations;
-use file_tab::FileTab;
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{AnyWindowHandle, Context, Entity, Subscription, Task, Window};
-use protocol::attachment::Attachment;
-use protocol::model::{AgentKind, Seq, Session, SessionId, TerminalId, Workspace, WorkspaceStatus};
-use reading::Reading;
-use std::collections::{HashMap, VecDeque};
-use transcript::Transcript;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Showing {
@@ -85,8 +87,8 @@ pub struct WorkspacePane {
     pub(super) round: Round,
     pub(super) records: RecordsFeed,
     pub(super) shown: InWorkspace,
-    /// The chat or terminal to show next, only the last whose reply came, so one whose record comes after a newer one's
-    /// doesn't take the front from it.
+    /// The chat or terminal to show next, only the last whose reply came, so one whose record comes after a newer
+    /// one's doesn't take the front from it.
     pub(super) showing_next: Option<Next>,
     pub active: Option<SessionId>,
     pub(super) chats: HashMap<SessionId, Chat>,
@@ -104,8 +106,8 @@ pub struct WorkspacePane {
     pub(super) reading: Reading,
     pub(super) dictation: Entity<dictation_ui::Field>,
     pub(super) dictation_chat: Option<SessionId>,
-    /// The chat being talked to, and what the composer held as talking began, which isn't part of what they say, and is
-    /// put back once it's sent.
+    /// The chat being talked to, and what the composer held as talking began, which isn't part of what they say, and
+    /// is put back once it's sent.
     pub(super) typed_before_talking: Option<(SessionId, String)>,
     pub(super) conversations: Entity<Conversations>,
     /// The view draws the window again as it changes.

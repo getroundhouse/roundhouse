@@ -24,5 +24,5 @@ pub(crate) fn editor_style(cx: &App) -> InputEditorStyle {
 /// Room above the first line and below the last.
 pub(crate) fn paddings() -> Edges<gpui_kit::Pixels> {
     let room = look::Space::XSmall.size();
-    Edges { top: room, bottom: room, left: px(0.), right: px(0.) }
+    Edges { top: room, bottom: room, left: px(0.0), right: px(0.0) }
 }

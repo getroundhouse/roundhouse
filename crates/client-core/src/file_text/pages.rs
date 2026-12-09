@@ -1,7 +1,8 @@
-use protocol::model::{FilePage, OpenedText, PageLine};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::Arc;
+
+use protocol::model::{FilePage, OpenedText, PageLine};
 
 /// Cheap to clone, since its pages are shared.
 #[derive(Clone, Debug)]

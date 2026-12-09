@@ -7,10 +7,6 @@ mod new_copy;
 mod old_copies;
 
 #[cfg(test)]
-use protocol::paths::{DAEMON_NAME, Paths};
-#[cfg(test)]
-use protocol::{Build, StampedBuild};
-#[cfg(test)]
 use std::fs::OpenOptions;
 #[cfg(test)]
 use std::path::{Path, PathBuf};
@@ -18,6 +14,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 #[cfg(test)]
 use std::time::Duration;
+
+#[cfg(test)]
+use protocol::paths::{DAEMON_NAME, Paths};
+#[cfg(test)]
+use protocol::{Build, StampedBuild};
 
 #[cfg(test)]
 mod tests;

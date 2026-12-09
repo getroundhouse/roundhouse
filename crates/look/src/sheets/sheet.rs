@@ -13,7 +13,7 @@ use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
 /// The drawing's own size.
-const GRABBER: (Pixels, Pixels) = (px(36.), px(5.));
+const GRABBER: (Pixels, Pixels) = (px(36.0), px(5.0));
 const BEHIND: &str = "sheet-behind";
 const SHEET: &str = "sheet";
 
@@ -21,7 +21,7 @@ use super::dimmed::OnTap as OnClose;
 
 /// It fills what it's put in, so whatever owns what's open draws it last, over the rest.
 pub fn sheet() -> Sheet {
-    Sheet { title: None, clear: px(0.), id: None, on_close: None, children: Vec::new() }
+    Sheet { title: None, clear: px(0.0), id: None, on_close: None, children: Vec::new() }
 }
 
 #[derive(IntoElement)]

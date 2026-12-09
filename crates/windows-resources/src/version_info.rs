@@ -4,11 +4,11 @@
 use crate::program::{PRODUCT, Program};
 use crate::res::Unwritable;
 
-const SIGNATURE: u32 = 0xFEEF_04BD;
+const SIGNATURE: u32 = 0xfeef_04bd;
 /// The layout of the numbers, 1.0.
 const LAYOUT: u32 = 0x0001_0000;
 /// Every flag Windows defines, as Visual Studio's template has it, though none is set.
-const FLAGS_MASK: u32 = 0x3F;
+const FLAGS_MASK: u32 = 0x3f;
 /// `VOS_NT_WINDOWS32`.
 const OS: u32 = 0x0004_0004;
 /// `VFT_APP`, a program rather than a library or a driver.

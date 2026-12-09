@@ -5,8 +5,9 @@ use std::process::Child;
 use std::process::Command;
 use std::time::Duration;
 
-use super::Stack;
 use protocol::paths::Paths;
+
+use super::Stack;
 
 /// Returns what `kill` did. Signal 0 only checks that the process exists.
 #[cfg(unix)]

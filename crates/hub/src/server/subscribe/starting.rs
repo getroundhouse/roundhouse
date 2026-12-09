@@ -8,7 +8,6 @@ use protocol::client::{ApiError, ErrorCode};
 use tokio::sync::oneshot;
 
 use super::{hub_level, reference_level, session_level, workspace_level};
-
 use crate::hub::{Followed, Hub};
 use crate::server::Connection;
 use crate::server::subscribing::{self, taken, unsubscribe};

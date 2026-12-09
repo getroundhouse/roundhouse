@@ -1,8 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use super::super::{AgentKind, ModelName};
 use crate::capability::Capabilities;
 use crate::capability::approvals::ApprovalMode;
 use crate::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Models, Settings};
-use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RunCapabilities {

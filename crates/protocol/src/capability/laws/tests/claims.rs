@@ -1,13 +1,12 @@
 use super::super::*;
-use crate::capability::Claimed;
+use super::log::*;
 use crate::capability::output::{Thinking, ThinkingForm};
-use crate::capability::{Capabilities, Capability, approvals, asking, background, context, turns};
-use crate::event::{AgentTask, TokenUsage, TurnOutcome};
-use crate::event::{CompactedBy, CompactionOutcome, ContentBlock, EventBody, TaskKind};
+use crate::capability::{Capabilities, Capability, Claimed, approvals, asking, background, context, turns};
+use crate::event::{
+    AgentTask, CompactedBy, CompactionOutcome, ContentBlock, EventBody, TaskKind, TokenUsage, TurnOutcome,
+};
 use crate::fixtures::{approval_request, subagent_started, turn_ended};
 use crate::model::{RunId, Seq};
-
-use super::log::*;
 
 #[test]
 fn what_a_run_records_needs_only_what_it_claims_and_the_hubs_records_need_no_claim() {

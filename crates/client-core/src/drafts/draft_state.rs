@@ -1,13 +1,15 @@
-use super::keeper;
-use crate::{Connection, FileToSend};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
 use parking_lot::Mutex;
 use protocol::model::{
     AttachmentId, CommentDraft, DecisionDraft, Draft, DraftToKeep, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Rev,
     Session, SessionId, Workspace, WorkspaceId,
 };
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use super::keeper;
+use crate::{Connection, FileToSend};
 
 /// The longest a change waits to be kept while typing goes on, so typing a word isn't a call for each letter.
 pub(crate) const PAUSE: Duration = Duration::from_millis(500);

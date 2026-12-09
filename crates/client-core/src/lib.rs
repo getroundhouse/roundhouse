@@ -47,15 +47,6 @@ pub use approval::{Answered, Approval, Given, ToolUseAnswer, ToolUseAsked, claim
 pub use attachments::{FileToSend, NotAttached};
 #[cfg(any(test, feature = "testing"))]
 pub use client::Open;
-pub use drafts::{CameBack, DraftChange, DraftKey, Drafts, FilesFor, KeptDraft, NotReadBack, ReadBack};
-#[cfg(any(test, feature = "testing"))]
-pub use hub::LinkHeld;
-#[cfg(any(test, feature = "testing"))]
-pub use hub::OnHub;
-pub use hub::{Hub, Round, StopIfIdle};
-pub use new_chat::new_chat_settings;
-pub use sending::{NotTaken, Taking, Written};
-
 pub use client::{
     ClientError, Commands, Connection, Ended, Ends, FollowError, FollowedWorkspace, GithubFeed, GithubView, HubAdmin,
     IdleStop, Introduction, LiveItem, LiveLog, OlderSide, OpenFile, OpenSession, OpenTerminal, Opening, PairingWait,
@@ -64,3 +55,11 @@ pub use client::{
     new_message_id, new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id, restart_hub, stop_hub_by,
     stop_hub_if_idle, stop_hub_if_still_by,
 };
+pub use drafts::{CameBack, DraftChange, DraftKey, Drafts, FilesFor, KeptDraft, NotReadBack, ReadBack};
+#[cfg(any(test, feature = "testing"))]
+pub use hub::LinkHeld;
+#[cfg(any(test, feature = "testing"))]
+pub use hub::OnHub;
+pub use hub::{Hub, Round, StopIfIdle};
+pub use new_chat::new_chat_settings;
+pub use sending::{NotTaken, Taking, Written};

@@ -7,8 +7,8 @@ use client_core::{Ends, Transport};
 use client_endpoint::{Closer, Connection as Dialed, RecvStream, SendStream, not_listed};
 use tokio::runtime::{Handle, Runtime};
 
-/// How long the endpoint gets to say goodbye as its link is dropped, so the hub sees the client gone at once, not once the
-/// connection idles out.
+/// How long the endpoint gets to say goodbye as its link is dropped, so the hub sees the client gone at once, not once
+/// the connection idles out.
 const CLOSE_WITHIN: Duration = Duration::from_secs(1);
 
 fn runtime() -> io::Result<&'static Runtime> {
@@ -43,8 +43,8 @@ where
     }
 }
 
-/// How long one write to the hub has, since a hub that stopped reading would otherwise hold it as long as the connection
-/// lasts. Over it, the connection is closed and the client connects again.
+/// How long one write to the hub has, since a hub that stopped reading would otherwise hold it as long as the
+/// connection lasts. Over it, the connection is closed and the client connects again.
 const WRITE_WITHIN: Duration = Duration::from_secs(10);
 
 struct Link {
@@ -65,8 +65,9 @@ struct Writer {
     connection: Dialed,
 }
 
-/// The stream a dialed connection opened, as the bytes `client-core` reads and writes. `hub_runs` is given for a hub on this
-/// machine: a client that asked it to stop waits for it to be false, since the hub closes its connections before it has finished.
+/// The stream a dialed connection opened, as the bytes `client-core` reads and writes. `hub_runs` is given for a hub on
+/// this machine: a client that asked it to stop waits for it to be false, since the hub closes its connections before
+/// it has finished.
 pub fn wire(
     dialed: client_endpoint::Dialed,
     endpoint: Closer,
@@ -91,9 +92,9 @@ impl Ends for Link {
         self.hub_runs.is_some()
     }
 
-    /// The hub closes this connection as it closes its endpoint, before it has finished, where a socket stays open until
-    /// its process is gone, so a client that has asked a hub to stop waits for the hub's lock to be let go of as well, to
-    /// know it has stopped, and that the next hub can start.
+    /// The hub closes this connection as it closes its endpoint, before it has finished, where a socket stays open
+    /// until its process is gone, so a client that has asked a hub to stop waits for the hub's lock to be let go of as
+    /// well, to know it has stopped, and that the next hub can start.
     #[expect(
         clippy::disallowed_methods,
         reason = "the pace a client looks again whether the hub it asked to stop has let go of its lock"

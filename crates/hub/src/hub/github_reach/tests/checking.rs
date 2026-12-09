@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use github::{Answer, Gate, Script, StandIn};
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::github_apps::GithubManifestCode;
 use protocol::model::{GithubToken, InstalledApp, Observation, Observed, Reach, RepoUrl, Unlinked};
@@ -8,10 +9,8 @@ use tokio::sync::watch;
 use super::super::CHECKED_AGAIN_EVERY;
 use super::support::{CLI, account, checking, reads, told, told_within};
 use crate::github_logins::DefaultCredential;
-use crate::hub::Hub;
 use crate::hub::tests::hub_calling_github;
-use crate::hub::{RepositoryReach, RepositoryUnlinked};
-use github::{Answer, Gate, Script, StandIn};
+use crate::hub::{Hub, RepositoryReach, RepositoryUnlinked};
 
 fn refused_as(username: &str) -> Reach {
     let reason = "Permission to cli/cli.git denied.".into();

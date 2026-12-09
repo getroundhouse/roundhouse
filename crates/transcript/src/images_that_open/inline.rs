@@ -17,7 +17,8 @@ pub(crate) fn opening(frame: Stateful<Div>, picture: impl Into<Picture>) -> Stat
     frame.hand().on_click(move |_: &ClickEvent, window, cx| open(picture.clone(), window, cx))
 }
 
-/// Draws `picture` up to its own width, and opens it on a click, so one made smaller to fit can be seen as big as it is.
+/// Draws `picture` up to its own width, and opens it on a click, so one made smaller to fit can be seen as big as it
+/// is.
 pub(crate) fn whole(frame: Stateful<Div>, picture: impl Into<Picture>) -> AnyElement {
     let picture = picture.into();
     let (width, shape) = (pixels(picture.size.width), picture.size.shape());

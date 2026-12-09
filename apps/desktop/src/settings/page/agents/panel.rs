@@ -8,9 +8,8 @@ use look::{Shaped as _, Typeset as _};
 
 use super::super::field::{FIELDS_WIDTH, labelled as field};
 use super::super::panel::{Closes, button, buttons as buttons_row};
-use super::Drawing;
 use super::kept::{Panel, To};
-use super::words;
+use super::{Drawing, words};
 
 pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, cx: &App) -> AnyElement {
     let colors = look::colors(cx);

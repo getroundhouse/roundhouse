@@ -1,8 +1,10 @@
-use super::super::SessionLog;
-use protocol::event::{ApprovalChange, EventBody, SessionEvent};
-use protocol::model::{ApprovalId, OpenApproval, Seq, Session};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+
+use protocol::event::{ApprovalChange, EventBody, SessionEvent};
+use protocol::model::{ApprovalId, OpenApproval, Seq, Session};
+
+use super::super::SessionLog;
 
 /// `through` is the newest event the record had, so what's loaded after it says what has changed since.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

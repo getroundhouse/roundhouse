@@ -1,15 +1,17 @@
-use super::super::Taken;
-use super::by_session::SessionsListed;
-use super::github::GithubListed;
-use super::observed::ObservationsListed;
-use crate::Agents;
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use protocol::model::{
     Account, AccountId, DiffComment, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey, NewWorkspaceDraft,
     Proposal, ProposalId, Reach, Record, ReplyHeard, Repo, RepoId, Session, SessionId, Subagent, SubagentId, Terminal,
     ToolServer, Workspace, WorkspaceId,
 };
-use std::collections::HashMap;
-use std::sync::Arc;
+
+use super::super::Taken;
+use super::by_session::SessionsListed;
+use super::github::GithubListed;
+use super::observed::ObservationsListed;
+use crate::Agents;
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {

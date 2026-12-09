@@ -1,7 +1,8 @@
 //! Overlapping scopes share one ask. Disjoint scopes are asked apart, so one failing PR cannot fail the others.
 
-use protocol::model::{GitHubRepository, PullRequestNumber, PullRequestSelection, Wait, WorkspaceId};
 use std::collections::{BTreeSet, HashMap};
+
+use protocol::model::{GitHubRepository, PullRequestNumber, PullRequestSelection, Wait, WorkspaceId};
 
 /// The pull requests waited for in one repository, with every wait whose scope meets another's taken together.
 #[derive(Clone, Debug, PartialEq, Eq)]

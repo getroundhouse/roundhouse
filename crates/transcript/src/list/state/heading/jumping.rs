@@ -1,12 +1,13 @@
-use super::super::{Keeping, State};
 use gpui_kit::px;
 use look::motion::Scrolling;
 
+use super::super::{Keeping, State};
+
 /// In windows' heights.
-const SLIDES_UP_TO: f32 = 2.;
+const SLIDES_UP_TO: f32 = 2.0;
 /// In windows' heights above the latest row. Sliding further would pass rows too quickly to follow, and load pages of
 /// history nobody would see. A jump is a window or more, so it doesn't look like a stumble.
-const SLIDES_FROM: f32 = 1.;
+const SLIDES_FROM: f32 = 1.0;
 
 impl State {
     pub(in crate::list) fn head_to_latest(&mut self, scrolling: Scrolling) {
@@ -31,11 +32,11 @@ impl State {
             return;
         };
         let share_to_go = move_on(scrolling);
-        if share_to_go <= 0. {
+        if share_to_go <= 0.0 {
             self.go_to_latest();
             return;
         }
-        let to_go = (self.furthest() - self.down(&self.heights)).max(px(0.));
-        self.moved += to_go * (1. - share_to_go);
+        let to_go = (self.furthest() - self.down(&self.heights)).max(px(0.0));
+        self.moved += to_go * (1.0 - share_to_go);
     }
 }

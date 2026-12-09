@@ -1,13 +1,13 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
+use client_core::workspace_order::Sort;
 use gpui_kit::Pixels;
 use protocol::model::{RepoId, WorkspaceId};
 
 use super::LineId;
 use super::drag::Dragging;
 use crate::reorder::{Hold, Places};
-use client_core::workspace_order::Sort;
 
 #[derive(Default)]
 pub(crate) struct Kept {

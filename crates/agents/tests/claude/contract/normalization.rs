@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+use std::collections::HashMap;
+
 use agents::claude::{Normalizer, Parsed};
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::{Call, CallKind, CallOutput};
@@ -7,7 +9,6 @@ use protocol::event::{AgentRunState, ContentBlock, EventBody, FileChange, TurnOu
 use protocol::model::{ApprovalId, CacheRequest, CacheTtl, Seq, ToolUseId};
 use protocol::tail::{BlockKind, Tail};
 use serde_json::Value;
-use std::collections::HashMap;
 
 const FIXTURE: &str = include_str!("../../fixtures/claude.jsonl");
 

@@ -1,6 +1,7 @@
+use serde::{Deserialize, Serialize};
+
 use super::containers;
 use crate::model::AttachmentId;
-use serde::{Deserialize, Serialize};
 
 /// The most a prompt can carry, as many files as most people would pick by hand.
 pub const MAX_PER_PROMPT: usize = 10;

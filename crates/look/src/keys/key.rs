@@ -1,8 +1,9 @@
 use gpui_kit::component::h_flex;
 use gpui_kit::component::kbd::Kbd;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, IntoElement, Keystroke, OperatingSystem, ParentElement as _, RenderOnce, SharedString, Styled as _, Window,
-    div, prelude::FluentBuilder as _, px,
+    div, px,
 };
 
 use super::KeyKind;
@@ -62,7 +63,7 @@ impl RenderOnce for Key {
                     .map(|(ix, part)| div().when(ix < pressed, |held| held.typeset(Type::KeyHeld)).child(part));
                 h_flex()
                     .flex_none()
-                    .h(px(16.))
+                    .h(px(16.0))
                     .px(Space::XSmall)
                     .gap(Space::XSmall)
                     .corners(Corner::InlineControl)

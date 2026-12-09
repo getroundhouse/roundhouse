@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use look::Region;
 use protocol::model::{GithubLoginKind, GithubRepositoryName, RepositoryUnseen};
 
@@ -7,7 +8,6 @@ use super::frame::{Frame, Part, WORKSPACE_CARD};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::diff;
-use client_core::fake_hub::World;
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {

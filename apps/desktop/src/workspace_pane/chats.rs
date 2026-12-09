@@ -1,9 +1,9 @@
-use protocol::client::sessions::{SessionClose, SessionCreate, SessionEnsure, SessionRename, SessionReopen};
 use std::time::Duration;
 
 use client_core::ClientError;
 use client_core::records::InWorkspace;
 use gpui_kit::{AppContext, Context, Result, Window};
+use protocol::client::sessions::{SessionClose, SessionCreate, SessionEnsure, SessionRename, SessionReopen};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Session, SessionId};
 use transcript::{Transcript, TranscriptEvent};

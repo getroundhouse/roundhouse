@@ -40,9 +40,9 @@ where
     C::Error: Into<Box<dyn Error + Send + Sync>>,
     C::Future: Send + 'static,
 {
-    type Response = C::Response;
     type Error = Box<dyn Error + Send + Sync>;
     type Future = Pin<Box<dyn Future<Output = Result<C::Response, Self::Error>> + Send>>;
+    type Response = C::Response;
 
     fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         self.0.poll_ready(cx).map_err(Into::into)

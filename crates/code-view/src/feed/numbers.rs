@@ -7,7 +7,7 @@ use gpui_kit::{App, Pixels, ShapedLine, SharedString, TextRun, TextStyle, Window
 use super::{Change, Feed};
 
 /// About a digit's width in code's font, which each line number's lane leaves room for.
-const DIGIT: Pixels = px(8.);
+const DIGIT: Pixels = px(8.0);
 /// Room before the widest number.
 const BEFORE: look::Space = look::Space::XSmall;
 /// Between the numbers and the code.
@@ -93,7 +93,7 @@ impl EditorLineNumberRenderer for Labels {
                 let advance = advance(body, window);
                 let lane = (advance * gutter.characters() as f32 + BEFORE.size()).max(gutter.least);
                 // The sign's column is as wide as `GAP`, so the code starts as far from the numbers as without one.
-                (lane, (GAP.size() - advance).max(px(0.)))
+                (lane, (GAP.size() - advance).max(px(0.0)))
             }
         }
     }

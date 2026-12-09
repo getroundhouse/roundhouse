@@ -1,12 +1,10 @@
 use protocol::event::{AgentRunState, EventBody, ExitReason, NoticeLevel, SessionEvent, TurnOutcome};
 use protocol::fixtures::event;
-use protocol::model::SettledAt;
-use protocol::model::{Place, Seq};
-use protocol::prompt::Prompt;
+use protocol::model::{Place, Seq, SettledAt};
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
 use crate::session_log::Position;
-use protocol::prompt::PromptFrom;
 
 fn prompt() -> EventBody {
     EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("steer"), from: PromptFrom::Person }

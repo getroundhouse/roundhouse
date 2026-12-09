@@ -1,3 +1,7 @@
+use std::collections::BTreeMap;
+
+use markdown::mdast::{AlignKind, Blockquote, Code, Heading, Image, Link, List, ListItem, Node, Paragraph, Table};
+
 use super::callout;
 use crate::error::{Error, NotDrawn};
 use crate::links::{Target, target};
@@ -5,8 +9,6 @@ use crate::page::{Page, PagePath, plain_all};
 use crate::picture::Pictures;
 use crate::slug::Slugs;
 use crate::source::Source;
-use markdown::mdast::{AlignKind, Blockquote, Code, Heading, Image, Link, List, ListItem, Node, Paragraph, Table};
-use std::collections::BTreeMap;
 
 /// `pages` is every page of the guide, which a link to one is checked against.
 pub(crate) fn draw(

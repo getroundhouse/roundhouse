@@ -1,13 +1,14 @@
+use protocol::model::{
+    GithubAccountId, GithubLoginKind, GithubSignIn, GithubSignInId, GithubSignInStatus, GithubUser, Rev,
+};
+use rusqlite::{Connection, OptionalExtension as _, Row, params};
+
 use super::super::github_accounts::{connect_login, signed_in_as};
 use super::super::{
     ByColumn, Columns, GithubConnected, GithubConnecting, Store, StoreError, columns, current_rev, json_at, lock,
     rev_of,
 };
 use crate::login_files::LoginFile;
-use protocol::model::{
-    GithubAccountId, GithubLoginKind, GithubSignIn, GithubSignInId, GithubSignInStatus, GithubUser, Rev,
-};
-use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
 columns! {
     struct SignInColumns { id, status, rev }

@@ -1,12 +1,13 @@
 //! A Markdown file and an SVG drawing each show as they're meant to be seen, or as their source, and a changed SVG's
 //! diff shows as pictures or as lines by the same choice. Every workspace shares it until the app quits.
 
+use std::num::NonZeroU32;
+
 use gpui_kit::assets::IconName as Lucide;
+use gpui_kit::{AnyElement, App, Context, IntoElement as _};
 
 use super::FileView;
 use crate::shared_choice::{OnASwitch, choose, chosen, switch, switch_with};
-use gpui_kit::{AnyElement, App, Context, IntoElement as _};
-use std::num::NonZeroU32;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum FilePreview {

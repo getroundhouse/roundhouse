@@ -1,16 +1,14 @@
 #![cfg(test)]
 
 use client_core::{IdleStop, stop_hub_if_idle};
+use hub::GithubPullRequestState::{Merged, Open};
+use hub::Watchers;
 use protocol::event::{EventBody, ExitReason, TaskKind};
 use protocol::model::{DiffSide, SessionStatus};
 
-use hub::GithubPullRequestState::{Merged, Open};
-use hub::Watchers;
-
-use crate::support::calls;
 use crate::support::github::{StandInGithub, workspace_on_github};
 use crate::support::{
-    Stack, assistant_text, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
+    Stack, assistant_text, calls, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
     wait_for_turn_end, wait_until,
 };
 

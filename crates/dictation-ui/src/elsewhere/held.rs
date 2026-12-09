@@ -40,9 +40,9 @@ impl Hold {
             (Hold::Up, Key::RightCommandDown { alone: true }) => (Hold::Held, Some(Asks::Listen)),
             (Hold::Up, Key::RightCommandDown { alone: false }) => (Hold::Shortcut, None),
             (Hold::Held, Key::RightCommandUp) => (Hold::Up, Some(Asks::Insert)),
-            // Another key makes it a shortcut. So does the key pressed again, since a modifier doesn't repeat: a release
-            // went unheard, as when the system stopped telling of keys a moment, and dropping what was heard keeps a
-            // recording or a mute from staying on until the next release.
+            // Another key makes it a shortcut. So does the key pressed again, since a modifier doesn't repeat: a
+            // release went unheard, as when the system stopped telling of keys a moment, and dropping what was heard
+            // keeps a recording or a mute from staying on until the next release.
             (Hold::Held, Key::Other | Key::RightCommandDown { .. }) => (Hold::Shortcut, Some(Asks::Cancel)),
             (Hold::Shortcut, Key::RightCommandUp) => (Hold::Up, None),
             // A release of what was never heard pressed, or more of a shortcut.

@@ -3,6 +3,7 @@ use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 
+use github::TokenOwner;
 use parking_lot::Mutex;
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::{ApiError, ErrorCode};
@@ -21,7 +22,6 @@ use crate::hub::{GithubAppSaid as AppSaid, GithubUsername as Username, Installed
 use crate::login_files::{Locked, LoginFiles};
 use crate::pasted_token::pasted_token;
 use crate::store::{GithubConnected, GithubConnecting, GithubRemoved, Store, StoreError};
-use github::TokenOwner;
 
 /// One at a time, under their files' lock, so none finds another half done. Synchronous, and only called off the async
 /// threads. Nothing here calls GitHub, which is asked before the lock is taken, a worker, or a client.

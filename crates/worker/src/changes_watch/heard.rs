@@ -1,11 +1,13 @@
-use super::ignored::Ignored;
-use crate::settling::Told;
+use std::ffi::OsStr;
+use std::path::{Component, Path, PathBuf};
+
 use notify::event::{ModifyKind, RemoveKind};
 use notify::{Event, EventKind};
 use parking_lot::{Mutex, RwLock};
-use std::ffi::OsStr;
-use std::path::{Component, Path, PathBuf};
 use tokio::sync::Notify;
+
+use super::ignored::Ignored;
+use crate::settling::Told;
 
 /// The files in a worktree's own git directory that change its summary: the index, and `HEAD`, which can change the
 /// base. git writes each by renaming a lock onto it.

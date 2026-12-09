@@ -76,10 +76,11 @@ impl<'a> ToSubagents<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::ToSubagents;
-    use crate::calls::{Recorded, ToolCall, typed};
     use protocol::capability::calls::Call;
     use protocol::capability::calls::call::{MessageSubagent, StopSubagent, WaitForSubagents};
+
+    use super::ToSubagents;
+    use crate::calls::{Recorded, ToolCall, typed};
 
     #[test]
     fn a_call_to_subagents_at_work_says_what_it_does_and_to_which() {

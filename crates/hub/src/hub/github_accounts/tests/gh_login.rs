@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use github::{Answer, StandIn};
 use protocol::client::ErrorCode;
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::model::{GhLogin, GhLoginWorks, GithubLoginKind, GithubToken, SentCredential, UnusableLogin};
@@ -11,7 +12,6 @@ use crate::github_logins::GhSaid;
 use crate::hub::Hub;
 use crate::hub::tests::{hub_calling_github, hub_calling_github_again, hub_calling_github_given};
 use crate::store::now_ms;
-use github::{Answer, StandIn};
 
 /// A stand-in for `gh` in `dir`'s `bin`, logged in as nobody until [`log_in`] says. Given `GH_TOKEN`, it uses that
 /// over its own login, as `gh` does, and says it's whoever [`GH_TOKEN_OWNER`] names, as `gh` says who GitHub named.

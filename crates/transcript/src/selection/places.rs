@@ -92,7 +92,7 @@ pub(super) fn spot_at(drawn: &[Drawn], position: Point<Pixels>) -> Option<(Spot,
                 continue;
             }
             let cut = shows.bottom() < whole.bottom();
-            let end = point(shows.right(), shows.bottom() - px(1.));
+            let end = point(shows.right(), shows.bottom() - px(1.0));
             let byte = if cut { geometry.index_for_position(end, shows) } else { geometry.len() };
             nearest = Some((Spot { at, leaf, byte }, text));
         }
@@ -216,16 +216,16 @@ mod tests {
     /// an area cuts short in the space between its two pieces.
     #[gpui_kit::test]
     fn a_text_that_shows_none_of_its_leaves_is_not_one_to_be_on(cx: &mut TestAppContext) {
-        let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abc", "de"], 6.);
-        let cut = (layouts[0].bounds().bottom() + layouts[1].bounds().top()) / 2.;
+        let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abc", "de"], 6.0);
+        let cut = (layouts[0].bounds().bottom() + layouts[1].bounds().top()) / 2.0;
         let shows = Bounds::from_corners(pieces.bounds().origin, point(pieces.bounds().right(), cut));
         let (above, edge) = (TextAt::only(Seq::new(1), 0), TextAt::only(Seq::new(2), 0));
         let leaves = vec![(0, Geometry::Plain(pieces))];
         let cut_short = Drawn { text: TextKey::named("above"), at: above, bounds: shows, area: None, leaves };
-        let bounds = Bounds::new(point(px(0.), cut), size(px(200.), px(8.)));
+        let bounds = Bounds::new(point(px(0.0), cut), size(px(200.0), px(8.0)));
         let edge = Drawn { text: TextKey::named("edge"), at: edge, bounds, area: None, leaves: vec![] };
         let drawn = [cut_short, edge];
-        let (inside, just_over) = (point(px(10.), cut + px(4.)), point(px(150.), cut - px(1.)));
+        let (inside, just_over) = (point(px(10.0), cut + px(4.0)), point(px(150.0), cut - px(1.0)));
         let found = |at| spot_at(&drawn, at).map(|(spot, text)| (spot.at, spot.byte, text.clone()));
 
         assert!(text_under(&drawn, inside).is_none());

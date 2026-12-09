@@ -6,10 +6,9 @@ use browser::{ActError, AfterAction, Direction, ElementNumber, Key, Tab};
 use protocol::worker::BrowserAnswer;
 use tokio::time::Instant;
 
-use super::BrowserError;
 use super::summaries::Deed;
 use super::tools::dialog_held;
-use super::words;
+use super::{BrowserError, words};
 
 /// How long an action waits for a page to begin loading before it says none did, which each action that loads nothing
 /// waits all of. In `crates/browser`'s tests, a link, a form and a script that sets `location` began loading within

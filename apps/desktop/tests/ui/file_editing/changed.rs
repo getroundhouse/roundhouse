@@ -18,9 +18,9 @@ type Listed<'a> = &'a [(&'static str, &'a str)];
 #[gpui_kit::test]
 fn the_file_is_read_again_only_as_the_summary_changes_what_s_at_its_path(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(200));
-    e.ui.scroll("file-lines", ScrollDelta::Pixels(point(px(0.), px(-1000.))));
+    e.ui.scroll("file-lines", ScrollDelta::Pixels(point(px(0.0), px(-1000.0))));
     let place = scrolled(&e);
-    assert!(place.y < px(0.), "scrolled down");
+    assert!(place.y < px(0.0), "scrolled down");
     let written = |n: usize| numbered(200).replace("line 150\n", &format!("line 150 written {n}\n"));
     let (first, second) = (written(1), written(2));
     let steps: [(&str, Listed<'_>, bool); 4] = [

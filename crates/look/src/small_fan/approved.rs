@@ -19,8 +19,8 @@ pub(super) struct Approved {
 
 pub(super) const APPROVED: [Approved; 4] = [
     Approved {
-        width: 26.,
-        scale: 2.,
+        width: 26.0,
+        scale: 2.0,
         wide: 52,
         tall: 32,
         dot: 5,
@@ -44,8 +44,8 @@ pub(super) const APPROVED: [Approved; 4] = [
         ],
     },
     Approved {
-        width: 16.,
-        scale: 2.,
+        width: 16.0,
+        scale: 2.0,
         wide: 32,
         tall: 20,
         dot: 3,
@@ -69,13 +69,13 @@ pub(super) const APPROVED: [Approved; 4] = [
         ],
     },
     Approved {
-        width: 26.,
-        scale: 1.,
+        width: 26.0,
+        scale: 1.0,
         wide: 26,
         tall: 16,
         dot: 2,
         turntable: Turntable::Ring { ring: 6, line: 1, pivot: 2 },
-        middle: (13., 13.),
+        middle: (13.0, 13.0),
         rows: &[
             &[(-7, 0), (-6, -3), (-3, -6), (0, -7), (3, -6), (6, -3), (7, 0)],
             &[
@@ -94,13 +94,13 @@ pub(super) const APPROVED: [Approved; 4] = [
         ],
     },
     Approved {
-        width: 16.,
-        scale: 1.,
+        width: 16.0,
+        scale: 1.0,
         wide: 16,
         tall: 10,
         dot: 2,
         turntable: Turntable::Solid(4),
-        middle: (8., 8.),
+        middle: (8.0, 8.0),
         rows: &[&[(-7, 0), (-6, -3), (-3, -6), (0, -7), (3, -6), (6, -3), (7, 0)]],
     },
 ];
@@ -116,21 +116,21 @@ pub(crate) struct Still {
 }
 
 pub(crate) const TWO_ROWS: Still = Still {
-    width: 26.,
-    scale: 2.,
+    width: 26.0,
+    scale: 2.0,
     working: &[
-        &[0., 0.4504, 0.8529, 0.3162, 0., 0., 0.],
-        &[0.4933, 0.8154, 0.7026, 0.3806, 0.0586, 0., 0., 0., 0., 0., 0.],
+        &[0.0, 0.4504, 0.8529, 0.3162, 0.0, 0.0, 0.0],
+        &[0.4933, 0.8154, 0.7026, 0.3806, 0.0586, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     ],
-    background: &[&[0.5175, 0.7858, 0.2492, 0., 0., 0., 0.], &[0.; 11]],
+    background: &[&[0.5175, 0.7858, 0.2492, 0.0, 0.0, 0.0, 0.0], &[0.0; 11]],
     set_up: &[2, 2],
 };
 
 /// How the fan beside text is lit when it's still, on a display with one pixel to a point.
 pub(crate) const ONE_ROW: Still = Still {
-    width: 16.,
-    scale: 1.,
-    working: &[&[0., 0.4504, 0.8529, 0.3162, 0., 0., 0.]],
-    background: &[&[0.5175, 0.7858, 0.2492, 0., 0., 0., 0.]],
+    width: 16.0,
+    scale: 1.0,
+    working: &[&[0.0, 0.4504, 0.8529, 0.3162, 0.0, 0.0, 0.0]],
+    background: &[&[0.5175, 0.7858, 0.2492, 0.0, 0.0, 0.0, 0.0]],
     set_up: &[2],
 };

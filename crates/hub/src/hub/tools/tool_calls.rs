@@ -1,14 +1,16 @@
-use super::super::{Hub, new_id};
-use crate::browser_sessions::{BrowserCall, NotACall};
-use crate::worker_link::WorkerLink;
+use std::sync::Arc;
+use std::time::Duration;
+
 use protocol::client::{ApiError, ErrorCode, error_chain};
 use protocol::model::{SessionId, WorkspaceId};
 use protocol::worker::{
     AskReply, CancelWait, CreateWorktree, DiffComments, PullRequestAnswer, ReadWait, RemoveWorktree, ServeTools,
     ToolsServing, ToolsToken, UseBrowser, WorkerAsk,
 };
-use std::sync::Arc;
-use std::time::Duration;
+
+use super::super::{Hub, new_id};
+use crate::browser_sessions::{BrowserCall, NotACall};
+use crate::worker_link::WorkerLink;
 
 /// A worker on this machine starts serving in milliseconds, so one slow to serve fails the launch, and the next launch
 /// asks it again.

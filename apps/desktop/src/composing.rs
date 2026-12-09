@@ -15,8 +15,7 @@ use gpui_kit::{
 };
 use look::Shaped as _;
 
-use crate::TogglePlanMode;
-use crate::attached;
+use crate::{TogglePlanMode, attached};
 
 /// The composer's key context, where Shift-Tab turns plan mode on or off in place of the text field's own outdent.
 pub(crate) const KEY_CONTEXT: &str = "Composer";

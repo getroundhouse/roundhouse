@@ -1,9 +1,11 @@
-use crate::{Config, Input, Out, Prompt, cache, emit, pause};
-use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::{Config, Input, Out, Prompt, cache, emit, pause};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Block {

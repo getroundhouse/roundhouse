@@ -30,7 +30,7 @@ pub(crate) fn pressable(target: &ElementSnapshot, named: &str) {
 pub(crate) fn click_at(window: &mut Window, at: Point<Pixels>, cx: &mut App) {
     window.pointer_move(at, None, cx);
     window.pointer_down(at, MouseButton::Left, cx);
-    let at = at + point(px(1.), px(0.));
+    let at = at + point(px(1.0), px(0.0));
     window.pointer_move(at, Some(MouseButton::Left), cx);
     window.pointer_up(at, MouseButton::Left, cx);
 }

@@ -8,14 +8,12 @@ use look::{IconSizing as _, Typeset as _};
 use protocol::model::GithubAccount;
 
 use super::super::field::labelled;
-use super::Drawing;
 use super::app_made::installation;
-use crate::timers::Timers;
-
 use super::app_panel::{AppPanel, AppStep, Choosing, OnGithub};
-use super::app_words;
 use super::kept::{Kept, Panel};
 use super::panel::{Closes, Framed, button, buttons, framed, refusal};
+use super::{Drawing, app_words};
+use crate::timers::Timers;
 use crate::waiting_line::waiting_line;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

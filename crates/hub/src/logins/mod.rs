@@ -2,17 +2,19 @@
 //! keep a token once it was disconnected.
 
 #[cfg(test)]
-use crate::login_files::LoginFile;
-#[cfg(test)]
-use crate::store::Store;
+use std::sync::Arc;
+
 #[cfg(test)]
 use protocol::client::ErrorCode;
 #[cfg(test)]
 use protocol::client::accounts::AccountConnect;
 #[cfg(test)]
 use protocol::model::{AccountId, AgentKind, LoginDescription, LoginToken};
+
 #[cfg(test)]
-use std::sync::Arc;
+use crate::login_files::LoginFile;
+#[cfg(test)]
+use crate::store::Store;
 
 #[cfg(test)]
 mod tests;
@@ -21,6 +23,5 @@ mod accounts;
 mod automatic;
 mod reserves;
 mod targets;
-pub(crate) use targets::{Launching, NO_ACCOUNT_TO_SPARE};
-
 pub(crate) use accounts::{AccountChange, Connect, Handed, Logins};
+pub(crate) use targets::{Launching, NO_ACCOUNT_TO_SPARE};

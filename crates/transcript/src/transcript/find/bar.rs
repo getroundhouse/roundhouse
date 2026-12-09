@@ -8,7 +8,7 @@ use crate::transcript::Transcript;
 /// How long finding waits after a key, so a word isn't looked for a letter at a time.
 const PAUSE: Duration = Duration::from_millis(150);
 /// Clear of the outline's ticks.
-const RIGHT: Pixels = px(32.);
+const RIGHT: Pixels = px(32.0);
 
 pub(crate) struct Bar {
     input: Entity<InputState>,

@@ -28,7 +28,7 @@ const CHOICES: [(Option<Reserve>, &str); 5] = [
 ];
 
 /// About as wide as the switch above it.
-const WEEK_WIDTH: Pixels = px(320.);
+const WEEK_WIDTH: Pixels = px(320.0);
 
 pub(super) struct Reserving {
     account: AccountId,

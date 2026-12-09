@@ -5,14 +5,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::Build;
 use protocol::event::EventBody;
-use protocol::frame;
 use protocol::model::{AgentKind, RunId};
 use protocol::worker::{
     AgentSpec, AgentStarted, Hello, Received, RunningAgent, RunningAgentsReply, WORKER_PROTOCOL_VERSION, WorkerCall,
     WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
+use protocol::{Build, frame};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
 use tokio::sync::{Mutex, mpsc};
 use tokio::task::JoinHandle;

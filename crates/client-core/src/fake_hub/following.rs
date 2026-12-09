@@ -9,11 +9,10 @@ use protocol::client::{ApiError, ClientResponse, ErrorCode, HubFrame, HubNotice,
 use protocol::event::SessionEvent;
 use protocol::model::{Level, Place, Seq, SessionId, WorkspaceId};
 
-use super::github;
 use super::logs::{log_from, places_from};
 use super::serve::{Outcome, write};
-use super::terminals;
 use super::world::World;
+use super::{github, terminals};
 
 /// Every clone shares it, so a test keeps one before the hub is given the world.
 #[derive(Clone, Default)]

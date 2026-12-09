@@ -1,9 +1,10 @@
+use std::borrow::Cow;
+
 use protocol::capability::Capabilities;
 use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember, Request};
 use protocol::capability::asking::{PlanContext, Question, QuestionAnswer, TypedAnswer};
 use protocol::event::EventBody;
 use protocol::model::{RunCapabilities, RunId};
-use std::borrow::Cow;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Approval<'a> {

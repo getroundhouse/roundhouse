@@ -1,9 +1,9 @@
+use client_core::workspace_order::Sort;
 use gpui_kit::{Context, Window};
 use protocol::model::RepoId;
 
 use super::{AppView, Linking};
 use crate::home::{ArchiveFilter, Home};
-use client_core::workspace_order::Sort;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum Main {

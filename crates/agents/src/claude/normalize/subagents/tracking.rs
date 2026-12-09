@@ -1,9 +1,11 @@
-use super::super::tasks::outcome;
-use super::super::{id_of, str_of, string_of};
+use std::collections::{HashMap, HashSet};
+
 use protocol::event::{EventBody, TaskOutcome};
 use protocol::model::{SubagentId, TaskId, ToolUseId};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+
+use super::super::tasks::outcome;
+use super::super::{id_of, str_of, string_of};
 
 /// Each subagent is named by the task it runs as, which its lines name as `agent_id`. Not by its call, since the CLI
 /// starts the task again under a new call when the agent carries on with it, and a task's end doesn't always name it.

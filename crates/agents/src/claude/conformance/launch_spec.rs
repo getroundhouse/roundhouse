@@ -1,8 +1,10 @@
-use crate::conformance::scenario::{Failed, Scenario};
+use std::path::Path;
+
 use protocol::capability::settings::Effort;
 use protocol::model::{AgentKind, AgentSessionId, ModelName, RunId};
 use protocol::worker::AgentSpec;
-use std::path::Path;
+
+use crate::conformance::scenario::{Failed, Scenario};
 
 /// The cheapest model, by its full ID, since the CLI answers a chat in plan mode on the alias `haiku` with Sonnet, as
 /// `docs/reference/claude-cli.md` says. The scripted model answers to any name, and says it's the one asked for.

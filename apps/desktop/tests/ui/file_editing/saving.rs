@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use client_core::fake_hub::WorktreeTexts;
 use desktop::file_diff::FileDiff;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ErrorCode};
@@ -10,7 +11,6 @@ use crate::all_files::{browsing_on_a_fake_hub_with, rendered, show_all_files, sh
 use crate::file_lines::{lines, wait_for_the_keyboard_in_the_lines};
 use crate::menus::{choose, enabled};
 use crate::support::Ui;
-use client_core::fake_hub::WorktreeTexts;
 
 #[gpui_kit::test]
 fn what_s_typed_shows_and_cmd_s_saves_only_the_lines_typed(cx: &mut TestAppContext) {

@@ -145,7 +145,8 @@ pub struct FilePage {
 pub struct PageLine {
     /// Bytes that aren't UTF-8 are replaced.
     pub text: String,
-    /// The whole line's bytes, when it's too long to be sent whole and `text` is its start, cut where a character ends.
+    /// The whole line's bytes, when it's too long to be sent whole and `text` is its start, cut where a character
+    /// ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<u64>,
 }

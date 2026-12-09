@@ -7,7 +7,7 @@ use gpui_kit::{
 use look::Typeset as _;
 use protocol::model::{Account, LimitWindow, Reserve, UsageLimit};
 
-pub(crate) const BAR_IN_A_CARD: Pixels = px(6.);
+pub(crate) const BAR_IN_A_CARD: Pixels = px(6.0);
 
 /// One whose window has ended since it was heard has started again, so how much of it was used is no longer so, and
 /// one over a window this build has no name for couldn't be told from another.
@@ -36,19 +36,19 @@ fn window(limit: &UsageLimit) -> Option<String> {
 /// the warning's colour, since a chat on it is spending what the person kept for themselves.
 pub(crate) fn bar(left_percent: u8, reserve: Option<Reserve>, tall: Pixels, cx: &App) -> Div {
     let colors = look::colors(cx);
-    let left = f32::from(left_percent.min(100)) / 100.;
+    let left = f32::from(left_percent.min(100)) / 100.0;
     let track = || div().h_full().rounded_full().bg(look::Strength::Soft.of(colors.text));
-    let filled = |share: f32, fill| div().h_full().rounded_full().bg(fill).w(relative(share.clamp(0., 1.)));
+    let filled = |share: f32, fill| div().h_full().rounded_full().bg(fill).w(relative(share.clamp(0.0, 1.0)));
     let Some(reserve) = reserve else {
         return track().w_full().h(tall).child(filled(left, colors.text));
     };
     let fill = if reserve.reached_at(left_percent) { colors.warning } else { colors.text };
-    let kept = f32::from(reserve.percent()) / 100.;
-    let rest = (kept < 1.).then(|| track().flex_1().child(filled((left - kept) / (1. - kept), fill)));
+    let kept = f32::from(reserve.percent()) / 100.0;
+    let rest = (kept < 1.0).then(|| track().flex_1().child(filled((left - kept) / (1.0 - kept), fill)));
     h_flex()
         .w_full()
         .h(tall)
-        .gap(px(2.))
+        .gap(px(2.0))
         .child(track().w(relative(kept)).flex_shrink_0().child(filled(left / kept, fill)))
         .children(rest)
 }

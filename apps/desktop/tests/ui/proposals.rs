@@ -132,7 +132,7 @@ fn an_image_a_proposal_points_to_in_the_worktree_is_drawn_on_its_page(cx: &mut T
     ui.wait("the drawing, from the hub", |ui| ui.shown("linked-image/").len() == 1);
     let image = ui.shown("linked-image/").remove(0);
     let drawn = ui.bounds(image);
-    assert_eq!(drawn.size.height, gpui_kit::px(140.), "at the size it says: {drawn:?}");
+    assert_eq!(drawn.size.height, gpui_kit::px(140.0), "at the size it says: {drawn:?}");
 }
 
 #[gpui_kit::test]
@@ -172,7 +172,7 @@ fn a_diagram_in_a_proposal_is_drawn_on_its_page_and_opens_in_the_view_that_zooms
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
     ui.wait("the diagram", |ui| ui.shown("diagram/").len() == 1);
     let diagram = ui.shown("diagram/").remove(0);
-    assert!(ui.bounds(diagram.clone()).size.height > gpui_kit::px(80.), "two boxes, one under the other");
+    assert!(ui.bounds(diagram.clone()).size.height > gpui_kit::px(80.0), "two boxes, one under the other");
 
     ui.click(diagram);
 

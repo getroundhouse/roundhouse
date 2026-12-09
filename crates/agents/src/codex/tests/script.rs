@@ -1,10 +1,10 @@
-use crate::testing::Asking;
 use protocol::event::EventBody;
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
 use super::harness::Harness;
+use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 pub(super) fn turn(thread: &str, id: &str, status: &str) -> Value {

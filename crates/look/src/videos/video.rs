@@ -1,11 +1,12 @@
+use std::rc::Rc;
+use std::time::Duration;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, Bounds, ElementId, HitboxBehavior, Hsla, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, TestSupportExt as _, Window, canvas, div, fill, px,
 };
-use std::rc::Rc;
-use std::time::Duration;
 
 use super::length::length;
 use crate::{
@@ -13,14 +14,14 @@ use crate::{
 };
 
 /// The track under a playing video, which a click goes along.
-const TRACK: Pixels = px(4.);
+const TRACK: Pixels = px(4.0);
 
 /// A small video's picture is made bigger to fill it, so its bar has room for all it holds.
-pub const VIDEO_LEAST_WIDTH: Pixels = px(240.);
+pub const VIDEO_LEAST_WIDTH: Pixels = px(240.0);
 
 /// Its bar, and its edge at the top and the bottom, which fitting a video in some room leaves room for.
 pub fn video_bar_height() -> Pixels {
-    ControlSize::Small.height() + Space::XSmall.size() * 2. + EDGE * 2.
+    ControlSize::Small.height() + Space::XSmall.size() * 2.0 + EDGE * 2.0
 }
 
 type Handler<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
@@ -105,14 +106,14 @@ impl Video {
             Some(of) => format!("{} / {}", length(at), length(of)),
             None => length(at),
         };
-        let shown = self.length.map_or(0., |of| (at.as_secs_f32() / of.as_secs_f32().max(f32::EPSILON)).min(1.));
+        let shown = self.length.map_or(0.0, |of| (at.as_secs_f32() / of.as_secs_f32().max(f32::EPSILON)).min(1.0));
         let bar = div()
             .flex()
             .items_center()
             .gap(Space::Small)
             .px(Space::Small)
             .py(Space::XSmall)
-            .h(video_bar_height() - EDGE * 2.)
+            .h(video_bar_height() - EDGE * 2.0)
             .bg(colors.raised)
             .child(toggle)
             .child(
@@ -145,16 +146,16 @@ fn track(shown: f32, empty: Hsla, filled: Hsla, seek: Option<Handler<f32>>) -> A
     let line = canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds: Bounds<Pixels>, hitbox, window, _| {
-            let middle = bounds.origin.y + (bounds.size.height - TRACK) / 2.;
+            let middle = bounds.origin.y + (bounds.size.height - TRACK) / 2.0;
             let whole = Bounds::new(gpui_kit::point(bounds.origin.x, middle), gpui_kit::size(bounds.size.width, TRACK));
-            window.paint_quad(fill(whole, empty).corner_radii(TRACK / 2.));
+            window.paint_quad(fill(whole, empty).corner_radii(TRACK / 2.0));
             let done = Bounds::new(whole.origin, gpui_kit::size(whole.size.width * shown, TRACK));
-            window.paint_quad(fill(done, filled).corner_radii(TRACK / 2.));
+            window.paint_quad(fill(done, filled).corner_radii(TRACK / 2.0));
             let Some(seek) = seek.clone() else { return };
             window.on_mouse_event(move |press: &MouseDownEvent, phase, window, cx| {
                 if phase.bubble() && press.button == MouseButton::Left && hitbox.is_hovered(window) {
                     let along = (press.position.x - bounds.origin.x) / bounds.size.width;
-                    seek(along.clamp(0., 1.), window, cx);
+                    seek(along.clamp(0.0, 1.0), window, cx);
                 }
             });
         },

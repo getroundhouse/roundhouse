@@ -1,15 +1,17 @@
-use super::super::State;
-use crate::branch_watch::Whose;
-use crate::{branch_watch, changes_watch, git, setup};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
 use protocol::client::ApiError;
 use protocol::worker::{
     AddChildWorktree, CaptureArchive, ChildWorktreeAdded, NamesGitHas, NamesGitHasReply, PrepareWorkspace,
     RemoveWorkspace, RestoreWorkspace, WatchChanges, WorkerResponse, WorktreeThere, WorktreeThereReply,
 };
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use tokio::sync::oneshot;
 use tokio::task::{AbortHandle, JoinHandle};
+
+use super::super::State;
+use crate::branch_watch::Whose;
+use crate::{branch_watch, changes_watch, git, setup};
 
 #[derive(Default)]
 pub(in super::super) struct Watches {

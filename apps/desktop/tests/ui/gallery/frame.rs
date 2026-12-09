@@ -12,16 +12,16 @@ use super::steps::{Screen, Step};
 use crate::support::{MENU, first_labelled_in};
 
 /// In points, so the edges and corners of what it's about show against the pane.
-const ROOM: f32 = 16.;
+const ROOM: f32 = 16.0;
 /// How far past its bounds a menu's edge reaches, in points: the kit draws its ring and shadow outside them, the
 /// shadow up to 6 points below it.
-const MENU_EDGE: f32 = 8.;
+const MENU_EDGE: f32 = 8.0;
 /// How far the chat's rows are inset from the pane's right edge, in points. The strip they leave holds the scrollbar
 /// and the outline's ticks, which a [`Frame::Transcript`] takes in only by naming them.
-const ROWS_INSET: f32 = 28.;
+const ROWS_INSET: f32 = 28.0;
 /// In points. Room for the composer at its widest, 896 points and 16 of the pane each side, beside both sidebars at
 /// their widest, 480 and 800, so a sidebar's width leaves the pictures of the chat alone.
-pub(crate) const WIDE: f32 = 2208.;
+pub(crate) const WIDE: f32 = 2208.0;
 
 const NOTHING_MORE: &[Part] = &[];
 pub(crate) const SIDEBAR: Frame = Frame::Exactly(Part::Region(Region::LeftSidebar), NOTHING_MORE);
@@ -346,5 +346,5 @@ fn drawn_in(image: &RgbaImage, area: Area) -> Area {
     reason = "clamped at zero first, and a place in a window is far smaller than u32's range"
 )]
 pub(crate) fn to_pixels(points: f32, scale: f32) -> u32 {
-    (points * scale).round().max(0.) as u32
+    (points * scale).round().max(0.0) as u32
 }

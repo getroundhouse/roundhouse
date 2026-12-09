@@ -1,9 +1,9 @@
 use libghostty_vt::key::{self, Action, Encoder, Event};
 use libghostty_vt::mode::Mode;
 use libghostty_vt::screen::Screen;
+use protocol::terminal::{Key, KeyPress, Mods, Typed};
 
 use crate::{Mirror, MirrorError};
-use protocol::terminal::{Key, KeyPress, Mods, Typed};
 
 pub(in crate::mirror) struct Typing {
     encoder: Encoder<'static>,

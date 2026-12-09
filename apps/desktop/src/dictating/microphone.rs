@@ -1,5 +1,6 @@
 //! It dictates once dictation is ready, and until then opens a popover, as `docs/spec/chats.md` says.
 
+use client_core::this_device::Choice;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{Icon, h_flex};
@@ -8,10 +9,8 @@ use gpui_kit::{
 };
 use look::Region;
 
-use crate::HoldToDictate;
-use crate::dictating;
 use crate::settings::{change, get};
-use client_core::this_device::Choice;
+use crate::{HoldToDictate, dictating};
 
 pub const MICROPHONE: &str = "dictate";
 pub const TURN_ON: &str = "dictation-turn-on";

@@ -111,8 +111,8 @@ fn the_command_asked_about_can_be_selected_and_copied_while_the_typing_row_has_f
     ui.click(id("question-other"));
 
     let given = ui.bounds(id("question-given"));
-    let from = point(given.left() + px(14.), given.center().y);
-    let to = point(given.right() - px(14.), given.center().y);
+    let from = point(given.left() + px(14.0), given.center().y);
+    let to = point(given.right() - px(14.0), given.center().y);
     ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
     ui.frame();
     ui.cx.write_to_clipboard(ClipboardItem::new_string(String::new()));

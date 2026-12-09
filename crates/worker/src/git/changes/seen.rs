@@ -1,8 +1,9 @@
-use super::super::path_from_git;
-use super::reading::{Read, read};
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
+
+use super::super::path_from_git;
+use super::reading::{Read, read};
 
 /// A file modified this recently is read again at each look, since a write in the same tick of the filesystem's clock,
 /// two seconds on FAT, leaves its time as it was.

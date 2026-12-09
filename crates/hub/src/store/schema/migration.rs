@@ -1,11 +1,13 @@
+use std::path::Path;
+
+use migrations::{AT_FLOOR, MIGRATIONS};
+use rusqlite::Connection;
+use tracing::info;
+use update_feed::{FLOOR, Floor};
+
 use super::super::backup::back_up;
 use super::super::{OneValue, StoreError};
 use super::migrations;
-use migrations::{AT_FLOOR, MIGRATIONS};
-use rusqlite::Connection;
-use std::path::Path;
-use tracing::info;
-use update_feed::{FLOOR, Floor};
 
 /// Each runs in its own transaction, which commits only once it's done, so one that fails part way leaves the database
 /// as the step before left it.

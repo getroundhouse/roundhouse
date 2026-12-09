@@ -3,8 +3,7 @@ use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled as _,
     TestSupportExt as _, div,
 };
-use look::Lined as _;
-use look::Typeset as _;
+use look::{Lined as _, Typeset as _};
 
 pub(super) fn heading(
     name: impl Into<SharedString>,

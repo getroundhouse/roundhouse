@@ -9,14 +9,13 @@ use protocol::client::{
 };
 use protocol::event::{CompactedBy, SessionEvent};
 use protocol::find::Found;
-use protocol::fixtures;
-use protocol::frame;
 use protocol::model::{
     Account, CompactionLine, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion,
     GhLogin, GhLoginWorks, GitDiff, GitStatus, GithubAccount, GithubLoginKind, GithubSettings, GithubSignIn,
     HeldGithubLogin, HubSettings, MachineLogins, NewWorkspaceDraft, Place, PromptLine, Repo, Reserve, Rev, Seq,
     SshLogin, WorktreeFiles,
 };
+use protocol::{fixtures, frame};
 
 use super::answered;
 

@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 mod tests;
 
 mod message;
-#[cfg(test)]
-use crate::attachments::INLINE_IMAGE_BYTES;
 pub(super) use message::user_message;
 pub(in crate::claude) use message::{image_block, user_line_saying};
+
+#[cfg(test)]
+use crate::attachments::INLINE_IMAGE_BYTES;

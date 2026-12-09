@@ -1,5 +1,3 @@
-use super::super::Hub;
-use super::timing;
 use std::future::pending;
 use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
@@ -7,12 +5,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use std::{fmt, io};
+
 use timing::{Delays, Step, Timing};
 use tokio::process::{Child, Command};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tracing::warn;
+
+use super::super::Hub;
+use super::timing;
 
 const DELAYS: Delays = Delays {
     // Work often stops for a moment, such as just before a queued prompt is sent, so the machine is kept awake across

@@ -1,9 +1,10 @@
-use super::super::{Hub, new_id};
-use crate::store::{Commented, Made, now_ms};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
     ClientRequestId, CommentDraft, CommentId, DiffComment, DiffSide, RecordKey, Rev, Workspace, WorkspaceId,
 };
+
+use super::super::{Hub, new_id};
+use crate::store::{Commented, Made, now_ms};
 
 const UNKNOWN_SIDE: &str = "this hub doesn't know that side of a diff";
 

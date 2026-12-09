@@ -1,21 +1,23 @@
-use super::super::fold::Drawn;
-use super::super::{GROUP_GAP, Kept, LIST_PAD, Line, LineId};
-use crate::app::AppView;
-use crate::reorder;
-use crate::settings::Settings;
+use std::iter;
+use std::ops::Range;
+
 use gpui_kit::{
     AnyElement, App, Bounds, Context, CursorStyle, DragMoveEvent, Empty, InteractiveElement as _, IntoElement,
     ParentElement as _, Pixels, Render, Styled as _, TestSupportExt as _, Window, div, point, px,
 };
 use look::motion::ScrollingOn;
 use protocol::model::{Repo, RepoId};
-use std::iter;
-use std::ops::Range;
+
+use super::super::fold::Drawn;
+use super::super::{GROUP_GAP, Kept, LIST_PAD, Line, LineId};
+use crate::app::AppView;
+use crate::reorder;
+use crate::settings::Settings;
 
 const AROUND: look::Space = look::Space::XSmall;
 /// How near the list's top or bottom a held project scrolls it on. Inside the list, since a project held past its
 /// edge is out of sight.
-const NEAR_THE_EDGE: Pixels = px(24.);
+const NEAR_THE_EDGE: Pixels = px(24.0);
 
 /// Those `order` names first, then any it doesn't, such as one added since, in the hub's order.
 pub(in super::super) fn ordered(repos: &[Repo], order: &[RepoId]) -> Vec<usize> {
@@ -62,7 +64,7 @@ pub(in super::super) fn stack(heights: impl IntoIterator<Item = Pixels>, top: Pi
 /// dragged one, so it can't go back and forth under a pointer that's holding still.
 pub(in super::super) fn slot(groups: &[Range<Pixels>], dragged: usize, top: Pixels) -> usize {
     let others = groups.iter().enumerate().filter(|&(at, _)| at != dragged).map(|(_, reach)| reach.end - reach.start);
-    let middle = |reach: &Range<Pixels>| reach.start + (reach.end - reach.start) / 2.;
+    let middle = |reach: &Range<Pixels>| reach.start + (reach.end - reach.start) / 2.0;
     stack(others, groups[0].start).iter().filter(|reach| middle(reach) <= top).count()
 }
 
@@ -108,7 +110,7 @@ fn with_its_workspaces<T>(lines: &[T], row: usize, line: impl Fn(&T) -> Line) ->
 pub(in super::super) fn surface_drawn(reach: &Range<Pixels>) -> reorder::Drawn {
     reorder::Drawn {
         top: reach.start - AROUND.size(),
-        height: reach.end - reach.start + AROUND.size() * 2.,
+        height: reach.end - reach.start + AROUND.size() * 2.0,
         above: true,
     }
 }
@@ -199,11 +201,11 @@ impl AppView {
         let Some(dragging) = self.sidebar.dragging.as_mut().filter(|dragging| dragging.held) else { return };
         let Some((y, list)) = dragging.pointer else { return };
         let near = list.top() + NEAR_THE_EDGE..list.bottom() - NEAR_THE_EDGE;
-        let further = if y < near.start { offset.y < px(0.) } else { offset.y > furthest };
+        let further = if y < near.start { offset.y < px(0.0) } else { offset.y > furthest };
         if !further {
             dragging.scrolling = ScrollingOn::default();
         } else if let Some(by) = dragging.scrolling.by(y, near, now) {
-            self.sidebar_scroll.set_offset(point(offset.x, (offset.y - by).clamp(furthest, px(0.))));
+            self.sidebar_scroll.set_offset(point(offset.x, (offset.y - by).clamp(furthest, px(0.0))));
             window.request_animation_frame();
         }
     }

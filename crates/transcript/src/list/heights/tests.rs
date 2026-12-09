@@ -19,15 +19,15 @@ fn heights(rows: &[Option<f32>]) -> Heights {
 /// and past the end.
 #[test]
 fn a_place_down_the_session_is_in_the_row_that_covers_it() {
-    let all = heights(&[Some(10.), None, Some(30.), None, Some(0.), Some(50.)]);
+    let all = heights(&[Some(10.0), None, Some(30.0), None, Some(0.0), Some(50.0)]);
 
-    assert_eq!(all.row_at(px(0.)), (0, px(0.)));
-    assert_eq!(all.row_at(px(9.)), (0, px(9.)));
-    assert_eq!(all.row_at(px(10.)), (1, px(0.)));
-    assert_eq!(all.row_at(px(40.)), (2, px(7.5)));
-    assert_eq!(all.row_at(px(85.)), (5, px(0.)), "a row of no height covers nothing");
-    assert_eq!(all.row_at(px(134.)), (5, px(49.)));
-    assert_eq!(all.row_at(px(500.)), (5, px(415.)), "past the end, it's the last row");
+    assert_eq!(all.row_at(px(0.0)), (0, px(0.0)));
+    assert_eq!(all.row_at(px(9.0)), (0, px(9.0)));
+    assert_eq!(all.row_at(px(10.0)), (1, px(0.0)));
+    assert_eq!(all.row_at(px(40.0)), (2, px(7.5)));
+    assert_eq!(all.row_at(px(85.0)), (5, px(0.0)), "a row of no height covers nothing");
+    assert_eq!(all.row_at(px(134.0)), (5, px(49.0)));
+    assert_eq!(all.row_at(px(500.0)), (5, px(415.0)), "past the end, it's the last row");
 }
 
 #[derive(Clone, Debug)]
@@ -58,7 +58,7 @@ fn after(changes: &[Change]) -> (Heights, Vec<Option<f32>>) {
                 plain.resize(*rows, None);
             }
             Change::Measured(row, quarters) if !plain.is_empty() => {
-                let (row, height) = (row % plain.len(), f32::from(*quarters) / 4.);
+                let (row, height) = (row % plain.len(), f32::from(*quarters) / 4.0);
                 heights.measure(row, px(height));
                 plain[row] = Some(height);
             }

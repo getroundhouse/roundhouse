@@ -16,9 +16,9 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "dialog-widths";
 const KIND: &str = "look::DialogWidth";
-const NAME_WIDTH: f32 = 90.;
-const ROW: f32 = 200.;
-const MARGIN: f32 = 24.;
+const NAME_WIDTH: f32 = 90.0;
+const ROW: f32 = 200.0;
+const MARGIN: f32 = 24.0;
 
 fn asked(width: DialogWidth) -> look::Dialog {
     let answer = |id: &str, kind, words| look::button(format!("{width:?}-{id}"), kind, ControlSize::Large, words);
@@ -67,9 +67,9 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Place
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows")]
     let rows = DialogWidth::ALL.len() as f32;
-    let widest = DialogWidth::ALL.iter().map(|width| f32::from(width.width())).fold(0., f32::max);
-    let width = px(MARGIN * 2. + NAME_WIDTH + widest);
+    let widest = DialogWidth::ALL.iter().map(|width| f32::from(width.width())).fold(0.0, f32::max);
+    let width = px(MARGIN * 2.0 + NAME_WIDTH + widest);
     let names: Vec<String> = DialogWidth::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(width, px(MARGIN * 2. + rows * ROW));
+    let size = size(width, px(MARGIN * 2.0 + rows * ROW));
     headless::draw_and_measure(&mut cx, size, None, |_| Sheet, |window| Places::of(window, &[(KIND, &names)]))
 }

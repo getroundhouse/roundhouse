@@ -2,14 +2,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use github::{Checks, FacetsRead, PullFacets, Rules};
 use parking_lot::Mutex;
-use protocol::model::{PrState, PullRequest, Read, Reference, ReferenceRead};
+use protocol::model::{
+    BranchName, GithubRepositoryName, IssueNumber, PrState, PullRequest, Read, Reference, ReferenceRead,
+};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, watch};
 use tracing::warn;
-
-use github::{Checks, FacetsRead, PullFacets, Rules};
-use protocol::model::{BranchName, GithubRepositoryName, IssueNumber};
 
 use super::file::{GithubFile, Row};
 use super::keys::{BranchOf, Facet, Item, Subject};

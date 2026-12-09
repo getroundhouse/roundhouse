@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use protocol::model::GithubSignInStatus;
 
 use super::frame::Frame;
@@ -10,7 +11,6 @@ use super::worlds::{
     github_gh_other_user, github_gh_refused, github_gh_unread, github_no_default, github_signing_in,
     github_signing_in_to, github_unnamed, no_github_accounts,
 };
-use client_core::fake_hub::World;
 
 const GIT: Step = Step::Click("settings-page-git");
 

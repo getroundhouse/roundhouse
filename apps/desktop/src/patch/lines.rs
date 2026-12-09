@@ -1,6 +1,7 @@
-use gpui_kit::SharedString;
 use std::ops::Range;
 use std::sync::Arc;
+
+use gpui_kit::SharedString;
 
 /// It has at least one side, and its hunks are in order down the file, apart from each other.
 #[derive(Clone, Debug, PartialEq)]

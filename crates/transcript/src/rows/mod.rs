@@ -35,8 +35,9 @@ use notices::exit_output;
 use plan_card::plan_card;
 pub(crate) use shown::{Found, of_row as found_in_row, rows_drawing, rows_to_count};
 use text::{from_blocks, reply, written};
+pub(crate) use tools::ChangeAsked;
+pub(crate) use tools::agent::Opens;
 pub use tools::proposal::{ResponseLine as ProposalResponseLine, response_line as proposal_response_line};
-pub(crate) use tools::{ChangeAsked, agent::Opens};
 
 mod rendering;
 pub(crate) use rendering::{Item, RULE_ICON, Shared, list_row_of, render_row};

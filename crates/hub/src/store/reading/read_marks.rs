@@ -1,7 +1,8 @@
-use super::super::sessions::{SessionColumns, session_from_row};
-use super::super::{Columns, Store, StoreError, StoredSession, lock, seq_column};
 use protocol::model::{Seq, SessionId};
 use rusqlite::{Connection, OptionalExtension, params};
+
+use super::super::sessions::{SessionColumns, session_from_row};
+use super::super::{Columns, Store, StoreError, StoredSession, lock, seq_column};
 
 pub struct Reading {
     pub session: StoredSession,

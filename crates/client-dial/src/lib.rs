@@ -1,6 +1,6 @@
-//! A client's connection to a hub over iroh, as the blocking stream `client-core` reads and writes, and a device's pairing
-//! with a hub elsewhere. It's apart from `client-core`, which has no async runtime, and from `local-hub`, which a phone
-//! doesn't link, since it starts hubs.
+//! A client's connection to a hub over iroh, as the blocking stream `client-core` reads and writes, and a device's
+//! pairing with a hub elsewhere. It's apart from `client-core`, which has no async runtime, and from `local-hub`, which
+//! a phone doesn't link, since it starts hubs.
 
 mod paired;
 mod wire;

@@ -1,7 +1,8 @@
 #[cfg(test)]
-use super::layout::{Anchor, Start};
-#[cfg(test)]
 use std::ops::Range;
+
+#[cfg(test)]
+use super::layout::{Anchor, Start};
 
 mod heading;
 mod scrollbar;

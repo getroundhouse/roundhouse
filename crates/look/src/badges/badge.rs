@@ -10,7 +10,7 @@ use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
 /// Smaller than a pill or a chip, so it reads as said of what it's beside.
-pub(crate) const HEIGHT: Pixels = px(18.);
+pub(crate) const HEIGHT: Pixels = px(18.0);
 
 pub fn badge(kind: BadgeKind, words: impl Into<SharedString>) -> Badge {
     Badge { kind, words: words.into(), id: None }

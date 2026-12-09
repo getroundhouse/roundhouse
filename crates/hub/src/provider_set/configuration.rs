@@ -1,22 +1,23 @@
-use crate::error::JsonProblem;
-use crate::machine_environment::MachineEnvironment;
-use crate::provider_link;
-use crate::provider_link::{ADAPTER_GRACE, AdapterCommand, AdapterProvider};
-use crate::published_workers::PublishedWorkers;
-use protocol::Build;
-use protocol::client::{ApiError, ErrorCode, error_chain};
-use protocol::model::{HubId, ProviderName, WorkerTarget};
-use providers::{Provider, WorkerBuilds};
-use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+
+use protocol::Build;
+use protocol::client::{ApiError, ErrorCode, error_chain};
+use protocol::model::{HubId, ProviderName, WorkerTarget};
+use providers::{Provider, WorkerBuilds};
+use serde::Deserialize;
 use tokio::task::JoinSet;
 use tracing::{error, info, warn};
 
 use super::worker_builds::{WorkerEntry, with_checksums};
+use crate::error::JsonProblem;
+use crate::machine_environment::MachineEnvironment;
+use crate::provider_link;
+use crate::provider_link::{ADAPTER_GRACE, AdapterCommand, AdapterProvider};
+use crate::published_workers::PublishedWorkers;
 
 pub(crate) struct ProviderSet {
     pub(super) by_name: HashMap<ProviderName, Arc<dyn Provider>>,

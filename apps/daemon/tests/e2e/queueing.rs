@@ -7,11 +7,10 @@ use client_core::{Connection, FileToSend, Written};
 use protocol::attachment::MediaType;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ClientMessageId, QueuedPrompt, Seq, SessionId, SessionStatus};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use crate::support::calls::wait_for_tool;
 use crate::support::{Gate, Stack, assistant_text, wait_for_status, wait_for_turn_end, wait_until};
-use protocol::prompt::PromptFrom;
 
 fn sent_at(events: &[SessionEvent], id: &str) -> Option<Seq> {
     events.iter().find_map(|e| match &e.body {

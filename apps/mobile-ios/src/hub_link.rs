@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use crate::vault::Vault;
 use client_core::link::{Connect, Link, Lost, Refused, Waits};
 use client_core::records::Snapshot;
 use client_core::{ClientError, Connection, Drafts, Hub, OlderSide, RecordsFeed};
@@ -9,6 +8,8 @@ use client_endpoint::Route;
 use client_ui::{NeedsUpdating, needs_updating};
 use gpui_kit::{Context, Task};
 use protocol::model::{Workspace, WorkspaceStatus};
+
+use crate::vault::Vault;
 
 const CLIENT_NAME: &str = "roundhouse-ios";
 
@@ -71,8 +72,8 @@ struct Dialing {
 }
 
 impl Connect for Dialing {
-    type With = ();
     type Failure = Failure;
+    type With = ();
 
     fn connect(&mut self) -> Result<(Connection, ()), Refused<Failure>> {
         (self.connect)(&self.hub).map(|client| (client, ())).map_err(|e| Refused::by(&e, Failure::of(&self.hub, &e)))

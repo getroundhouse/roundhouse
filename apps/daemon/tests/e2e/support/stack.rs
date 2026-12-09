@@ -1,7 +1,10 @@
 #![cfg(test)]
 
-use super::examples;
-use super::processes::Hub;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
 use client_core::{Connection, OnHub, SubscriptionItem};
 use examples::fake_agent;
 use hub::{Timers, Watchers};
@@ -15,11 +18,10 @@ use protocol::client::listed::{Listed, SessionRecords};
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::model::{AgentKind, Seq, Session, SessionId, SessionStatus, Workspace, WorkspaceId};
 use protocol::paths::Paths;
-use std::fs::File;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::Duration;
 use tempfile::TempDir;
+
+use super::examples;
+use super::processes::Hub;
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 

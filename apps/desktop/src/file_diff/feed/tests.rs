@@ -31,7 +31,7 @@ fn one_column_has_each_line_once_with_both_numbers_its_tint_and_where_a_comment_
         Row::Band(Band::Fold(Fold { old: 4..10, new_start: 4, top: false, end: true, opens: true })),
     ];
 
-    let fed = feed(&rows, &changing_line_2(), false, Some((DiffSide::New, 1)), (3, px(40.)));
+    let fed = feed(&rows, &changing_line_2(), false, Some((DiffSide::New, 1)), (3, px(40.0)));
 
     let (lines, at) = &fed.columns[0];
     assert_eq!(lines.text(), "a\n\tb = 1;\n\tb = 2;\nc", "one line each, with its tab, and no ending after the last");
@@ -61,7 +61,7 @@ fn side_by_side_a_side_with_no_line_beside_the_other_s_has_filler_rows_and_share
     ];
     let sides = Sides::from_patch(&file("--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n a\n-b\n+B\n+C\n"), None);
 
-    let fed = feed(&rows, &sides, true, None, (3, px(40.)));
+    let fed = feed(&rows, &sides, true, None, (3, px(40.0)));
 
     let [(old, old_at), (new, _)] = &fed.columns[..] else { panic!("two columns") };
     assert_eq!((old.text().as_ref(), new.text().as_ref()), ("a\nb", "a\nB\nC"));
@@ -80,7 +80,7 @@ fn a_side_with_no_lines_stands_its_one_empty_line_in_for_the_first_filler_row() 
     ];
     let sides = Sides::from_patch(&file("--- /dev/null\n+++ b/f\n@@ -0,0 +1,3 @@\n+a\n+b\n+c\n"), None);
 
-    let fed = feed(&rows, &sides, true, None, (3, px(40.)));
+    let fed = feed(&rows, &sides, true, None, (3, px(40.0)));
 
     let (old, at) = &fed.columns[0];
     assert_eq!(old.text(), "");
@@ -103,7 +103,7 @@ fn both_sides_numbers_are_as_wide_as_the_file_s_highest_line() {
     let rows =
         [Row::Pair { old: Some(1), new: Some(1), same: true }, Row::Pair { old: Some(2), new: Some(2), same: false }];
 
-    let fed = feed(&rows, &changing_line_2(), true, None, (1_200, px(40.)));
+    let fed = feed(&rows, &changing_line_2(), true, None, (1_200, px(40.0)));
 
     let widths: Vec<usize> = fed.columns.iter().map(|(lines, _)| digits(&lines.feed().numbers)).collect();
     assert_eq!(widths, [4, 4]);
@@ -121,8 +121,8 @@ fn a_line_is_keyed_by_its_old_number_where_it_has_one() {
     let pairs =
         [Row::Pair { old: Some(1), new: Some(1), same: true }, Row::Pair { old: Some(2), new: Some(2), same: false }];
 
-    let column = feed(&one, &changing_line_2(), false, None, (3, px(40.)));
-    let sides = feed(&pairs, &changing_line_2(), true, None, (3, px(40.)));
+    let column = feed(&one, &changing_line_2(), false, None, (3, px(40.0)));
+    let sides = feed(&pairs, &changing_line_2(), true, None, (3, px(40.0)));
 
     let keys = |fed: &super::Fed, ix: usize| fed.columns[ix].0.feed().keys.clone();
     let (same, removed, added) = (keys(&column, 0)[0], keys(&column, 0)[1], keys(&column, 0)[2]);

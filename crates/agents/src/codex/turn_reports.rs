@@ -3,7 +3,8 @@ use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{running::Shared, subagents::Scope};
+use super::running::Shared;
+use super::subagents::Scope;
 use crate::{AgentError, AgentOutput};
 
 /// A subagent's thread has its own turns, whose plan says nothing of the agent's.

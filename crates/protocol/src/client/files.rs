@@ -58,8 +58,8 @@ impl Request for WorkspaceFileRead {
 }
 
 /// Saves an edit of a file in the worktree as a patch against the text last read of it, which the worker applies with
-/// its context matched exactly. `patch` is the hunks of a unified diff of that one file, each line with its line ending,
-/// and may start with git's `diff --git`, `index`, `---` and `+++` lines, which aren't read. `made_from` is the
+/// its context matched exactly. `patch` is the hunks of a unified diff of that one file, each line with its line
+/// ending, and may start with git's `diff --git`, `index`, `---` and `+++` lines, which aren't read. `made_from` is the
 /// [`TextHash`] of the text it was made from.
 ///
 /// Each hunk has a line before its changes unless they start the text, and one after them unless they end it, as a

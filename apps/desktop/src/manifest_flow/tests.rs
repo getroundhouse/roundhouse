@@ -6,8 +6,7 @@ use serde_json::json;
 
 use super::browsing::{come_back, form};
 use super::listening::Listening;
-use super::page;
-use super::{Bound, Ended, Organization, Under};
+use super::{Bound, Ended, Organization, Under, page};
 use crate::loopback::browsing::fetch;
 use crate::loopback::page::said;
 

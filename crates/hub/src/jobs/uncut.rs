@@ -1,5 +1,6 @@
-use super::Progress;
 use tracing::Instrument as _;
+
+use super::Progress;
 
 /// Runs `work` on a spawned task, so stopping the job this is in doesn't cut it off. A job stopped meanwhile runs
 /// its after-step once this has ended.

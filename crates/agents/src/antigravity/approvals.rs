@@ -1,19 +1,14 @@
 use std::sync::Arc;
 
-use protocol::capability::{
-    approvals::{AfterDenial, ApprovalMode, Asks, Decision, Remember, Request},
-    asking::PlanContext,
-};
+use protocol::capability::approvals::{AfterDenial, ApprovalMode, Asks, Decision, Remember, Request};
+use protocol::capability::asking::PlanContext;
 use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
 
-use super::{
-    calls, control, notifications,
-    running::Shared,
-    state::{Ending, NativeRequest, Waiting},
-    turn,
-};
+use super::running::Shared;
+use super::state::{Ending, NativeRequest, Waiting};
+use super::{calls, control, notifications, turn};
 use crate::{AgentError, acp, jsonrpc};
 
 pub(super) async fn requested(

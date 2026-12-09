@@ -1,9 +1,7 @@
-use crate::calls::{Calls, NotSent};
-use crate::child_process::{ChildProcess, Spawned, Stderr};
-use crate::frames::FrameReader;
-use crate::machine_environment::MachineEnvironment;
-use crate::published_workers::PublishedWorkers;
-use crate::{child_process, versions};
+use std::io;
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode, error_chain};
@@ -16,12 +14,16 @@ use protocol::provider::{
 };
 use protocol::{Build, frame};
 use providers::{Capabilities, Instance, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment};
-use std::io;
-use std::sync::{Arc, Weak};
-use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 use tracing::{info, warn};
+
+use crate::calls::{Calls, NotSent};
+use crate::child_process::{ChildProcess, Spawned, Stderr};
+use crate::frames::FrameReader;
+use crate::machine_environment::MachineEnvironment;
+use crate::published_workers::PublishedWorkers;
+use crate::{child_process, versions};
 
 /// How long an adapter gets to exit once its stdin closes.
 pub(crate) const ADAPTER_GRACE: Duration = Duration::from_secs(5);

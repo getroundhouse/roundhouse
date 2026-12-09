@@ -39,7 +39,8 @@ impl Connection {
             client_msg_id: client_msg_id.clone(),
             prompt: prompt.clone(),
         }) {
-            // Goes at client protocol 7: a hub from before `SessionSend` refuses it, and takes a `/compact` as a prompt.
+            // Goes at client protocol 7: a hub from before `SessionSend` refuses it, and takes a `/compact` as a
+            // prompt.
             Err(e) if e.is_unsupported() => {
                 let (seq, duplicate) = self.prompt_carried(id, Some(client_msg_id), prompt)?;
                 Ok(agent::PromptSent::Recorded { seq, duplicate })

@@ -2,9 +2,10 @@
 //! under.
 
 #[cfg(test)]
-use super::{Store, lock};
-#[cfg(test)]
 use protocol::model::{AccountId, RunId, SessionId};
+
+#[cfg(test)]
+use super::{Store, lock};
 
 #[cfg(test)]
 mod tests;

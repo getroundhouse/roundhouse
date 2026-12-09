@@ -1,9 +1,3 @@
-use self::kept::{Kept, To};
-use super::super::account_row::COLUMN_WIDTH;
-use super::super::lists::{heading, list, said_in_the_list};
-use super::super::panel::OpenPanel;
-use super::super::{Asking, Body, OfHub, Page, PageId, Within};
-use super::{kept, panel, row, words};
 use client_core::Agents;
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
@@ -13,6 +7,13 @@ use gpui_kit::{
     Window, div,
 };
 use protocol::model::{Account, AccountDefault, AgentDescription, AgentKind};
+
+use self::kept::{Kept, To};
+use super::super::account_row::COLUMN_WIDTH;
+use super::super::lists::{heading, list, said_in_the_list};
+use super::super::panel::OpenPanel;
+use super::super::{Asking, Body, OfHub, Page, PageId, Within};
+use super::{kept, panel, row, words};
 
 pub(in super::super) fn page(hub: &OfHub) -> Page {
     let (records, asking) = (hub.records.clone(), hub.asking.clone());

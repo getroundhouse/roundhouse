@@ -1,13 +1,15 @@
-use crate::error::internal;
-use protocol::attachment::AttachmentBytes;
-use protocol::client::ApiError;
-use protocol::model::{AttachmentId, ByteRange, FileRange, SessionId};
-use protocol::paths;
 use std::collections::HashSet;
 use std::io;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use protocol::attachment::AttachmentBytes;
+use protocol::client::ApiError;
+use protocol::model::{AttachmentId, ByteRange, FileRange, SessionId};
+use protocol::paths;
+
+use crate::error::internal;
 
 /// Has a `.`, so no session's directory can be it. Kept as it was first named, since a hub may have files there.
 pub(super) const NEW_WORKSPACE_DRAFT_DIR: &str = "workspace-draft.files";

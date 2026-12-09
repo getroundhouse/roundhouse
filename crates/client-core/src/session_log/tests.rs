@@ -1,11 +1,11 @@
-use super::pages::{PAGE_EVENTS, page_range};
-use super::*;
 use protocol::event::NoticeLevel;
 use protocol::fixtures::event;
 use protocol::model::Place;
-use protocol::prompt::Prompt;
-use protocol::prompt::PromptFrom;
+use protocol::prompt::{Prompt, PromptFrom};
 use protocol::tail::DeltaChange;
+
+use super::pages::{PAGE_EVENTS, page_range};
+use super::*;
 
 fn notice(seq: Seq) -> SessionEvent {
     event(seq, EventBody::Notice { level: NoticeLevel::Info, message: format!("{seq}"), subagent: None })

@@ -8,11 +8,10 @@ use gpui_kit::{
 
 use super::super::field::{FIELDS_WIDTH, Field, Says, captioned, setting_field};
 use super::super::panel::{self, Closes, Framed, button, buttons};
-use super::Drawing;
 use super::form::{AuthFields, Form, Of};
 use super::going::FormStands;
 use super::kept::{Kept, Panel, Shows};
-use super::{sign_in_panel, words};
+use super::{Drawing, sign_in_panel, words};
 use crate::waiting_line::waiting_line;
 
 const PAGE: &str = "mcp";
@@ -20,10 +19,10 @@ const PAGE: &str = "mcp";
 const AUTHENTICATION: &str = "Authentication";
 
 /// As wide as the header's field under it, so their ends line up.
-const WAY_WIDTH: Pixels = px(200.);
+const WAY_WIDTH: Pixels = px(200.0);
 
 /// Room for a way and its note.
-const WAYS_WIDTH: Pixels = px(320.);
+const WAYS_WIDTH: Pixels = px(320.0);
 
 pub(super) fn draw(drawing: &Drawing<'_>, open: &Panel, cx: &App) -> AnyElement {
     let framed = match &open.shows {

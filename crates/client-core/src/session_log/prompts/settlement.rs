@@ -1,8 +1,10 @@
-use super::super::{Row, SessionLog};
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{Seq, SettledAt, Settlement};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use protocol::event::{EventBody, SessionEvent};
+use protocol::model::{Seq, SettledAt, Settlement};
+
+use super::super::{Row, SessionLog};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PromptState {

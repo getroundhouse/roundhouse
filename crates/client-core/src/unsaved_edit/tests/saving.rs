@@ -145,7 +145,8 @@ fn a_file_put_back_after_a_save_is_taken_in_and_saved_over() {
 }
 
 /// Told the file changed while a save is out, as the summary of what the save wrote can come before its reply, the
-/// edit reads it once, after the reply, rather than now and again then, and after a reply that says the save failed too.
+/// edit reads it once, after the reply, rather than now and again then, and after a reply that says the save failed
+/// too.
 #[test]
 fn a_file_changed_while_a_save_is_out_is_read_once_after_the_reply() {
     let (mut edit, save) = saving_two();

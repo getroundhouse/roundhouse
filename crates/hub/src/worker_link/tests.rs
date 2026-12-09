@@ -1,6 +1,7 @@
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 
+use github::{Github, PullRequestState, PullRequests, Script, StandIn};
 use process::ProcessRecord;
 use protocol::client::HubStart;
 use protocol::client::tool_servers::ToolServerAdd;
@@ -19,7 +20,6 @@ use crate::hub::tests::{NO_GITHUB, pushed, reading_as_ada, serving};
 use crate::provider_set::ProviderSet;
 use crate::store::tests::store_with_session;
 use crate::timers::Timers;
-use github::{Github, PullRequestState, PullRequests, Script, StandIn};
 
 fn provider_running(dir: &Path, script: &str) -> Arc<dyn Provider> {
     let exe = dir.join("worker");

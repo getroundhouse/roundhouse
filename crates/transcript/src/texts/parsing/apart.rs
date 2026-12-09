@@ -1,7 +1,9 @@
+use std::rc::Rc;
+
+use gpui_kit::App;
+
 use super::super::parse::Again;
 use super::super::{AT_ONCE, Of, Parsed, Taken, Text, TextKey, Texts, parse};
-use gpui_kit::App;
-use std::rc::Rc;
 
 pub(in super::super) struct Apart {
     pub(super) source: String,

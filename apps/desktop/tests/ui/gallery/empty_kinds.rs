@@ -16,9 +16,9 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "empty-kinds";
 const KIND: &str = "look::EmptyKind";
-const MARGIN: f32 = 32.;
-const BETWEEN: f32 = 24.;
-const PANE: (f32, f32) = (480., 380.);
+const MARGIN: f32 = 32.0;
+const BETWEEN: f32 = 24.0;
+const PANE: (f32, f32) = (480.0, 380.0);
 
 fn pane(inside: impl IntoElement, cx: &App) -> gpui_kit::Div {
     div().w(px(PANE.0)).h(px(PANE.1)).flex().bg(look::colors(cx).pane).child(inside)
@@ -63,6 +63,6 @@ impl Render for Sheet {
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let kinds: Vec<String> = EmptyKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(px(MARGIN * 2. + PANE.0 * 3. + BETWEEN * 2.), px(MARGIN * 2. + PANE.1));
+    let size = size(px(MARGIN * 2.0 + PANE.0 * 3.0 + BETWEEN * 2.0), px(MARGIN * 2.0 + PANE.1));
     headless::draw_and_measure(&mut cx, size, None, |_| Sheet, |window| Places::of(window, &[(KIND, &kinds)]))
 }

@@ -1,9 +1,9 @@
+use github::TokenOwner;
 use protocol::client::ApiError;
 use protocol::model::{GithubAccountId, GithubSignIn, GithubSignInId, GithubSignInStatus};
 
 use super::{GithubAccountChange, GithubLogin, GithubLogins, SignedIn};
 use crate::store::{GithubApproved, GithubApproving, GithubConnected, StoreError};
-use github::TokenOwner;
 
 pub(crate) struct Approved {
     pub(crate) sign_in: GithubSignInId,

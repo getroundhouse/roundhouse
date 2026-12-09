@@ -26,8 +26,8 @@ macro_rules! counters {
 }
 
 counters!(
-    /// A record's revision, taken from one counter per hub that every record shares, so a copy at a higher one replaces
-    /// one at a lower. 0 is no record's.
+    /// A record's revision, taken from one counter per hub that every record shares, so a copy at a higher one
+    /// replaces one at a lower. 0 is no record's.
     #[derive(Default)]
     Rev,
     /// One launch of an agent. It never repeats, even across hub restarts, and a later launch has a higher one.

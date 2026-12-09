@@ -1,7 +1,8 @@
 #[cfg(test)]
-use super::Store;
-#[cfg(test)]
 use protocol::model::Seq;
+
+#[cfg(test)]
+use super::Store;
 
 #[cfg(test)]
 mod tests;

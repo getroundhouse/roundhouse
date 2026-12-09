@@ -84,7 +84,7 @@ impl<'a> Phone<'a> {
         cx.update(|cx| mobile::the_retry_waits_are(RETRY_WAITS, cx));
         let (links, opened) = flume::unbounded();
         // An iPhone's screen, in points.
-        let screen = Bounds::new(point(px(0.), px(0.)), size(px(402.), px(874.)));
+        let screen = Bounds::new(point(px(0.0), px(0.0)), size(px(402.0), px(874.0)));
         let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(screen)), ..Default::default() };
         let shared: Arc<dyn Vault> = vault.clone();
         let (handle, app) = cx.update(|cx| open(shared, opened, options, cx)).unwrap();
@@ -171,7 +171,7 @@ impl<'a> Phone<'a> {
         self.frame();
         let start_position = self
             .cx
-            .update_window(self.handle, |_, window, _| point(px(5.), window.viewport_size().height / 2.))
+            .update_window(self.handle, |_, window, _| point(px(5.0), window.viewport_size().height / 2.0))
             .unwrap();
         let swipe = |phone: &mut Self, phase, progress| {
             let step = BackGestureEvent { phase, start_position, progress };
@@ -184,14 +184,14 @@ impl<'a> Phone<'a> {
         // UIKit gives the app the finger's touch before iOS asks whether the swipe may begin, and takes it back once it
         // does, so what the app knows of the last input is the touch, even straight after typing.
         self.touch(TouchPhase::Started, start_position);
-        let taken = swipe(self, BackGesturePhase::Started, 0.);
+        let taken = swipe(self, BackGesturePhase::Started, 0.0);
         if taken {
             self.touch(TouchPhase::Cancelled, start_position);
             swipe(self, BackGesturePhase::Progressed, 0.6);
             swipe(self, ends, 0.6);
         } else {
             // A swipe nothing takes is the finger's to carry across the screen, rather than a tap where it started.
-            let across = start_position + point(px(200.), px(0.));
+            let across = start_position + point(px(200.0), px(0.0));
             self.touch(TouchPhase::Moved, across);
             self.touch(TouchPhase::Ended, across);
         }

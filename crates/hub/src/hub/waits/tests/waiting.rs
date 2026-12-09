@@ -1,8 +1,3 @@
-use super::super::*;
-use crate::hub::Followed;
-use crate::hub::tests::{hub_in, hub_on_github, hub_with_worktree};
-use crate::store::tests::idle_session;
-use crate::store::{SessionChange, StatusChange};
 use github::PullRequestState;
 use protocol::event::{AgentTask, EventBody, ExitReason, NoticeLevel, TaskKind};
 use protocol::model::{OwnPullRequest, Seq, SessionStatus, Workspace};
@@ -10,6 +5,12 @@ use protocol::worker::{
     Answer as _, CancelWait, PullRequestWaitUntil, ReadWait, StartPullRequestWait, WaitAnswer, WorkerAsk,
     WorkerRequest, WorkerResponse,
 };
+
+use super::super::*;
+use crate::hub::Followed;
+use crate::hub::tests::{hub_in, hub_on_github, hub_with_worktree};
+use crate::store::tests::idle_session;
+use crate::store::{SessionChange, StatusChange};
 
 /// A wait of session `s`'s, in workspace `w`, on #7's required checks, as [`hub_in`] makes them, that hasn't ended.
 pub(in super::super) fn wait() -> Wait {

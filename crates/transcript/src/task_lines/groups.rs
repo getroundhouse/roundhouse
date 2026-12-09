@@ -1,6 +1,7 @@
+use protocol::event::{AgentTask, TaskKind};
+
 use crate::folds::{Fold, Folds};
 use crate::item_key::ItemKey;
-use protocol::event::{AgentTask, TaskKind};
 
 /// With more, a group with several is gathered into one line. Four is as many as read at a glance under the working
 /// line.

@@ -1,13 +1,15 @@
-use super::super::state::Place;
-use gpui_kit::{Pixels, px};
 use std::collections::VecDeque;
 use std::ops::Range;
 
+use gpui_kit::{Pixels, px};
+
+use super::super::state::Place;
+
 /// How far past the window rows are laid out, so a row that hasn't been fetched is asked for before it's in sight, and
 /// one whose height is out of date has it before it scrolls in.
-pub(in super::super) const OVERDRAW: Pixels = px(400.);
+pub(in super::super) const OVERDRAW: Pixels = px(400.0);
 /// Less of a row than this at the window's bottom doesn't count, since rounding can leave a fraction of a pixel there.
-const SLIVER: Pixels = px(1.);
+const SLIVER: Pixels = px(1.0);
 
 pub(in super::super) trait Rows<T> {
     /// `None` for a row that has to be drawn to find out: one never measured, or not since it changed or the list did.
@@ -38,7 +40,7 @@ impl<T> LaidRow<T> {
 }
 
 fn shows(top: Pixels, height: Pixels, tall: Pixels) -> bool {
-    height > px(0.) && top < tall && top + height > px(0.)
+    height > px(0.0) && top < tall && top + height > px(0.0)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,22 +108,22 @@ pub(in super::super) fn lay_out<T>(rows: usize, start: Start, tall: Pixels, of: 
         Start::Latest => place(last, &|height| tall - height),
         Start::Top { at, moved } => place(at.row.min(last), &|height| -at.offset.min(height) - moved),
         Start::Anchored { at, moved } => place(at.row.min(last), &|height| at.top.max(-height) - moved),
-        Start::AtBottom { row } => place(row.min(last), &|height| (tall - height).max(px(0.))),
+        Start::AtBottom { row } => place(row.min(last), &|height| (tall - height).max(px(0.0))),
     });
-    fill_up(&mut laid, px(0.), &mut place);
+    fill_up(&mut laid, px(0.0), &mut place);
     fill_down(&mut laid, last, tall + OVERDRAW, &mut place);
     // The rows ended short of the window's bottom, so the last of them goes there, and more show above.
     let short = tall - laid.back().map_or(tall, LaidRow::bottom);
-    if short > px(0.) {
+    if short > px(0.0) {
         for row in &mut laid {
             row.top += short;
         }
-        fill_up(&mut laid, px(0.), &mut place);
+        fill_up(&mut laid, px(0.0), &mut place);
     }
     fill_up(&mut laid, -OVERDRAW, &mut place);
     show(&mut laid, tall, of);
-    let top = laid.iter().find(|row| row.bottom() > px(0.)).or(laid.back());
-    let top = top.map_or(Place::default(), |at| Place { row: at.row, offset: (-at.top).max(px(0.)) });
+    let top = laid.iter().find(|row| row.bottom() > px(0.0)).or(laid.back());
+    let top = top.map_or(Place::default(), |at| Place { row: at.row, offset: (-at.top).max(px(0.0)) });
     let last_in_sight = laid.iter().rev().find(|row| row.shows(tall - SLIVER)).map_or(top.row, |row| row.row);
     let end_in_sight = laid.back().is_some_and(|row| row.row == last && row.bottom() <= tall + SLIVER);
     let anchor = anchor(&laid, start, top, tall);
@@ -133,12 +135,12 @@ pub(in super::super) fn lay_out<T>(rows: usize, start: Start, tall: Pixels, of: 
 fn anchor<T>(laid: &VecDeque<LaidRow<T>>, start: Start, top: Place, tall: Pixels) -> Option<Anchor> {
     let at = |row: &LaidRow<T>| Anchor { row: row.row, top: row.top };
     let kept = match start {
-        Start::Anchored { at: kept, moved } if moved == px(0.) => {
+        Start::Anchored { at: kept, moved } if moved == px(0.0) => {
             laid.iter().find(|row| row.row == kept.row && row.shows(tall)).map(at)
         }
         Start::Latest | Start::Top { .. } | Start::Anchored { .. } | Start::AtBottom { .. } => None,
     };
-    let first_in_sight = || laid.iter().find(|row| row.top >= px(0.) && row.shows(tall)).map(at);
+    let first_in_sight = || laid.iter().find(|row| row.top >= px(0.0) && row.shows(tall)).map(at);
     let at_the_top = || laid.iter().find(|row| row.row == top.row).map(|_| Anchor { row: top.row, top: -top.offset });
     kept.or_else(first_in_sight).or_else(at_the_top)
 }
@@ -151,8 +153,8 @@ fn fill_up<T>(laid: &mut VecDeque<LaidRow<T>>, to: Pixels, place: &mut PlaceRow<
         let (row, below) = (first.row - 1, first.top);
         laid.push_front(place(row, &|height| below - height));
     }
-    let gap = laid.front().map_or(px(0.), |first| first.top);
-    if gap > px(0.) {
+    let gap = laid.front().map_or(px(0.0), |first| first.top);
+    if gap > px(0.0) {
         for row in laid.iter_mut() {
             row.top -= gap;
         }
@@ -169,7 +171,7 @@ fn fill_down<T>(laid: &mut VecDeque<LaidRow<T>>, last: usize, to: Pixels, place:
 /// A row can have been given its place out of the window and then moved into it, when the rows stopped at an end of the
 /// session. If it comes out another height than was known, the rows after it move by the difference.
 fn show<T>(laid: &mut VecDeque<LaidRow<T>>, tall: Pixels, of: &mut impl Rows<T>) {
-    let mut moved = px(0.);
+    let mut moved = px(0.0);
     for row in laid.iter_mut() {
         row.top += moved;
         if !row.shows(tall) {

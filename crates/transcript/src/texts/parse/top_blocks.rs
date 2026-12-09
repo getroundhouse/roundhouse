@@ -2,14 +2,13 @@
 //! as a written document's are. What a block refers to elsewhere, a link's or a footnote's definition, it's parsed
 //! with, after its own text, and doesn't draw.
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 
 use gpui_kit::base::text::editor_host::{BlockNode, ColumnAlign, FlowPosition};
 
 pub(crate) use super::markdown::TableCell;
-use std::collections::HashSet;
-
 use super::markdown::{keyed, keyed_table, read};
 use super::taken::Taken;
 

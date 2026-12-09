@@ -1,6 +1,5 @@
-use crate::login_files::{LoginSecret as _, Stored};
-
 use super::*;
+use crate::login_files::{LoginSecret as _, Stored};
 
 fn signed_in() -> SignedIn {
     SignedIn {

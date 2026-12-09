@@ -1,6 +1,9 @@
 //! GPUI has no way to make a menu bar item, so it's `AppKit`'s status item. `AppKit` tells what's done with it to an
 //! object defined here, which passes it on over a channel, since nothing `AppKit` calls can reach the app's state.
 
+use std::path::Path;
+
+use gpui_kit::{App, px};
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{AllocAnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -9,10 +12,6 @@ use objc2_app_kit::{
     NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
 };
 use objc2_foundation::{NSData, NSSize, NSString};
-
-use std::path::Path;
-
-use gpui_kit::{App, px};
 
 use super::super::entries::{Choice, Entry, Heard, Reading};
 
@@ -130,7 +129,7 @@ impl Drop for Item {
 
 fn icon() -> Retained<NSImage> {
     let size = look::template_mark_size();
-    let points = NSSize::new(f64::from(size.width / px(1.)), f64::from(size.height / px(1.)));
+    let points = NSSize::new(f64::from(size.width / px(1.0)), f64::from(size.height / px(1.0)));
     let image = NSImage::initWithSize(NSImage::alloc(), points);
     for png in ICON {
         if let Some(drawing) = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(png)) {

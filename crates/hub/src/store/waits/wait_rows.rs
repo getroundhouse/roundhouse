@@ -1,11 +1,13 @@
-use super::super::{
-    ByColumn, Columns, OneValue, Store, StoreError, columns, json_from, lock, text_at, text_from, text_of,
-};
+use std::collections::HashSet;
+
 use protocol::model::{
     PullRequestWatch, SessionId, ToolUseId, Wait, WaitEnd, WaitEnded, WaitId, WorkspaceId, WorkspaceStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use std::collections::HashSet;
+
+use super::super::{
+    ByColumn, Columns, OneValue, Store, StoreError, columns, json_from, lock, text_at, text_from, text_of,
+};
 
 columns! {
     pub(super) struct WaitColumns {

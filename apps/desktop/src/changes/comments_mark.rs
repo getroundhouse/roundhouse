@@ -43,8 +43,9 @@ pub(super) fn mark(path: &str, count: usize, line_text: &LineText, cx: &App) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{ChangedRow, commented, in_folder};
     use protocol::model::{DiffComment, DiffSide, Rev};
+
+    use super::{ChangedRow, commented, in_folder};
 
     fn comment(path: &str) -> DiffComment {
         DiffComment {

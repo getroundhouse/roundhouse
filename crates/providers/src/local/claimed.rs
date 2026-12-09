@@ -1,6 +1,8 @@
-use crate::WorkerLiveness;
-use protocol::paths::WORKER_LOCK_FILE;
 use std::path::Path;
+
+use protocol::paths::WORKER_LOCK_FILE;
+
+use crate::WorkerLiveness;
 
 /// The system lets go of the claim when its holder dies, however it dies, so it's the one thing that says a worker has
 /// gone. It never creates the lock file, since a worker that is starting would then find it already there, and
@@ -20,11 +22,13 @@ pub(super) fn claim_liveness(dir: &Path) -> WorkerLiveness {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use protocol::model::InstanceId;
+
     use super::*;
     use crate::Provider as _;
     use crate::local::{LocalConfig, LocalProvider};
-    use protocol::model::InstanceId;
-    use std::time::Duration;
 
     fn provider(dir: &Path) -> LocalProvider {
         LocalProvider::new(LocalConfig {

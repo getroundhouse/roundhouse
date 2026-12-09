@@ -1,7 +1,7 @@
-use crate::hub::observations::{ChildWorktreeBranches, ChildWorktreeKey};
 use protocol::worker::WorkerFrame;
 
 use super::*;
+use crate::hub::observations::{ChildWorktreeBranches, ChildWorktreeKey};
 
 #[tokio::test]
 async fn each_record_is_settled_from_whether_its_worktree_is_there() {

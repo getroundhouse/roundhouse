@@ -1,13 +1,15 @@
 //! A build from before a migration can't open what the migration leaves, so a copy from before it is the way back.
 
 #[cfg(test)]
-use super::error::BackupError;
-#[cfg(test)]
-use rusqlite::Connection;
-#[cfg(test)]
 use std::fs;
 #[cfg(test)]
 use std::path::Path;
+
+#[cfg(test)]
+use rusqlite::Connection;
+
+#[cfg(test)]
+use super::error::BackupError;
 
 #[cfg(test)]
 mod tests;

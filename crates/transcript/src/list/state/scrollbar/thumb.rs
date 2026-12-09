@@ -1,6 +1,7 @@
+use gpui_kit::{Pixels, px};
+
 use super::super::{Keeping, Place, State};
 use crate::list::heights::Heights;
-use gpui_kit::{Pixels, px};
 
 /// Less than this is only the same place read back and rounded.
 const NO_MOVE: Pixels = px(0.01);
@@ -31,8 +32,8 @@ impl State {
         match &self.dragging {
             // Where the row at the top was when the drag began, so the thumb stays under the pointer.
             Some(heights) => {
-                let furthest = (heights.total() - self.tall()).max(px(0.));
-                self.down(heights).clamp(px(0.), furthest)
+                let furthest = (heights.total() - self.tall()).max(px(0.0));
+                self.down(heights).clamp(px(0.0), furthest)
             }
             None => self.scrolled(),
         }
@@ -43,8 +44,8 @@ impl State {
     /// as the scrollbar goes is the latest row, which is kept to again.
     pub(in crate::list) fn bar_scroll_to(&mut self, down: Pixels) {
         let furthest = if let Some(heights) = &self.dragging {
-            let furthest = (heights.total() - self.tall()).max(px(0.));
-            let (row, offset) = heights.row_at(down.clamp(px(0.), furthest));
+            let furthest = (heights.total() - self.tall()).max(px(0.0));
+            let (row, offset) = heights.row_at(down.clamp(px(0.0), furthest));
             self.send_to(Place { row, offset });
             self.keeping = Keeping::Place;
             furthest
@@ -55,7 +56,7 @@ impl State {
             }
             self.furthest()
         };
-        if furthest > px(0.) && down >= furthest {
+        if furthest > px(0.0) && down >= furthest {
             self.go_to_latest();
         }
     }

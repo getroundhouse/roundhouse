@@ -34,7 +34,6 @@ impl Window {
     /// What Core ML's live encoder was exported for, which it can't change: 5.6 s before, then 0.16 s new and 0.4 s
     /// after.
     pub const CORE_ML: Self = Self { before: Steps(70), new: Steps(2), after: Steps(5) };
-
     /// For a machine too slow for [`Self::CORE_ML`]: 5.6 s before, then 0.56 s new and 0.56 s after, so live text comes
     /// about 1.1 s after it's said rather than 0.4 s, from under a third as many windows. Its steps before and after
     /// its new ones are as many as `CORE_ML` holds in all, so a recording can change to it once a window is whole.

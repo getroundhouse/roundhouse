@@ -1,6 +1,5 @@
 //! Reading a file as a commit holds it.
 
-use crate::testing::given;
 use std::path::Path;
 
 use protocol::client::ErrorCode;
@@ -9,6 +8,7 @@ use protocol::model::{CommitId, FileContents};
 use super::super::{MAX_TEXT_BYTES, read_at};
 use super::support::{PNG, image, text};
 use crate::git::tests::{new_repo, run};
+use crate::testing::given;
 
 /// It does so after the worktree has changed it, as the side a diff was taken from.
 #[tokio::test]

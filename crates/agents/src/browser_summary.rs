@@ -1,5 +1,5 @@
-//! The hub's browser says what each call did, such as "Clicked Next page on shop.example", which the worker sends as the
-//! first of the result's texts, since texts are all a CLI carries back to its agent.
+//! The hub's browser says what each call did, such as "Clicked Next page on shop.example", which the worker sends as
+//! the first of the result's texts, since texts are all a CLI carries back to its agent.
 
 use protocol::capability::calls::output::McpContent;
 use protocol::capability::calls::{Call, CallOutput};

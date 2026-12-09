@@ -257,7 +257,7 @@ fn nothing_sent_is_kept_for_what_wasnt_dictated_was_let_go_of_turned_off_or_dele
     dictate(&mut ui, &engine);
     ui.wait("it to go in", |ui| !ui.composer_text().is_empty());
     open_voice_settings(&mut ui);
-    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     ui.wait("how much room they take", |ui| ui.has(RECORDINGS_STATUS));
     ui.click(DELETE_RECORDINGS);
     ui.click(SharedString::from(format!("{DELETE_RECORDINGS}-act")));

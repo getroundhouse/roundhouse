@@ -1,5 +1,9 @@
 use std::fmt::Write as _;
 
+use protocol::capability::calls::call::{CellEdit, CommandPart, FilePatch, NotebookEdit, Patch, PatchChange};
+use protocol::capability::calls::output::{FileOutcome, Found, McpContent};
+use protocol::capability::calls::{Call, CallOutput};
+
 use super::agent::Agent;
 use super::browser::Browser;
 use super::command::Only;
@@ -8,9 +12,6 @@ use super::search::{Looks, Search};
 use super::subagents::ToSubagents;
 use super::web::{Fetch, WebSearch};
 use super::{Command, EditFile, ReadFile, Recorded, ToolCall, WriteFile, count, first_line, plain};
-use protocol::capability::calls::call::{CellEdit, CommandPart, FilePatch, NotebookEdit, Patch, PatchChange};
-use protocol::capability::calls::output::{FileOutcome, Found, McpContent};
-use protocol::capability::calls::{Call, CallOutput};
 
 pub(super) fn read(call: &Call) -> ToolCall<'_> {
     match call {

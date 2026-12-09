@@ -1,14 +1,16 @@
+use std::ops::Range;
+use std::sync::Arc;
+
+use protocol::find::Needle;
+use protocol::model::{ClientMessageId, Place, QueuedPrompt, Session, SessionId, SubagentId};
+use search::{Search, Searched, Searches};
+
 use super::super::follow::{Carried, FollowError, Following};
 use super::super::{Connection, RecordsFeed};
 use super::search;
 use super::source::SessionSource;
 use crate::Hub;
 use crate::session_log::{Changes, RecordedApprovals, SessionLog};
-use protocol::find::Needle;
-use protocol::model::{ClientMessageId, Place, QueuedPrompt, Session, SessionId, SubagentId};
-use search::{Search, Searched, Searches};
-use std::ops::Range;
-use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum View {

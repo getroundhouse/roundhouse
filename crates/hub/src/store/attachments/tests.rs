@@ -1,11 +1,10 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
 use protocol::model::AttachmentId;
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::super::tests::{idle_session, store_with_session};
 use super::*;
-use protocol::prompt::PromptFrom;
 
 fn log_file(id: &str, name: &str) -> Attachment {
     Attachment { id: AttachmentId::from(id), name: name.to_string(), media_type: MediaType::Text, size_bytes: 3 }

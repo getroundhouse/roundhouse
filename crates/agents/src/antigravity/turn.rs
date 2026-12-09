@@ -3,12 +3,13 @@ use std::sync::Arc;
 use protocol::event::{AgentRunState, EventBody, NoticeLevel, TokenUsage, TurnOutcome};
 use protocol::model::Seq;
 use serde_json::Value;
+use tracing::Instrument as _;
 
+use super::running::Shared;
 use super::state::{Ending, InFlightPrompt};
-use super::{approvals, notifications, running::Shared};
+use super::{approvals, notifications};
 use crate::acp::{self, StopReason};
 use crate::jsonrpc::RpcReply;
-use tracing::Instrument as _;
 
 pub(super) async fn prompt_finished(shared: &Arc<Shared>, rpc_id: u64, reply: RpcReply, raw: String) {
     // Wait out an idle prompt's write-and-take so `entry.taken` is settled and `PromptTaken` is out before the reply.

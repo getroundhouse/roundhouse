@@ -1,11 +1,13 @@
 //! They aren't settings, since they change as the app is used, and nobody has to be told they couldn't be saved.
 
-use crate::saving::saved_before_quitting;
-use crate::window_place::Opens;
+use std::path::Path;
+
 use client_core::this_device::{LongLines, Preferences};
 use gpui_kit::{App, Context, Global, Subscription, Window};
 use protocol::model::WorkspaceId;
-use std::path::Path;
+
+use crate::saving::saved_before_quitting;
+use crate::window_place::Opens;
 
 struct Kept(Preferences);
 

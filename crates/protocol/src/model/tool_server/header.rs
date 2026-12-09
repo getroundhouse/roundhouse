@@ -52,6 +52,9 @@ const FOR_A_PROXY: &str = "proxy-";
 const AUTHORIZATION: &str = "Authorization";
 
 impl ToolServerHeader {
+    /// Longer than the name of any header a server reads a key from.
+    pub const MOST_BYTES: usize = 128;
+
     pub fn authorization() -> Self {
         Self(AUTHORIZATION.into())
     }
@@ -59,9 +62,6 @@ impl ToolServerHeader {
     pub fn is_authorization(&self) -> bool {
         self.0.eq_ignore_ascii_case(AUTHORIZATION)
     }
-
-    /// Longer than the name of any header a server reads a key from.
-    pub const MOST_BYTES: usize = 128;
 
     pub fn typed(text: &str) -> Result<Self, ToolServerHeaderError> {
         let header = text.trim();

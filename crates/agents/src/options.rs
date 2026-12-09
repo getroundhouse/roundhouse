@@ -1,9 +1,11 @@
-use crate::ToolServers;
-use process::Environment;
-use protocol::model::AgentLogin;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
+
+use process::Environment;
+use protocol::model::AgentLogin;
+
+use crate::ToolServers;
 
 #[derive(Clone, Debug, Default)]
 pub struct BinaryLookup {

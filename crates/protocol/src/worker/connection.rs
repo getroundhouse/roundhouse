@@ -9,8 +9,9 @@ pub struct Hello {
     pub protocol_version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_protocol_version: Option<u32>,
-    /// The hub asks with [`Stop`] when it means the worker to stop, so a worker that loses it without being asked keeps
-    /// its agents running for the next hub, and numbers what it sends. A worker not told this stops when it loses it.
+    /// The hub asks with [`Stop`] when it means the worker to stop, so a worker that loses it without being asked
+    /// keeps its agents running for the next hub, and numbers what it sends. A worker not told this stops when it
+    /// loses it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keep_running_without_hub: bool,
 }
@@ -31,8 +32,8 @@ pub struct HelloReply {
     /// workspace. `None` from an older worker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
-    /// That each [`RunningAgent`] says what the worker holds of its agent's line. A hub can't tell what an older worker
-    /// holds, so it sends it nothing it would have to send again.
+    /// That each [`RunningAgent`] says what the worker holds of its agent's line. A hub can't tell what an older
+    /// worker holds, so it sends it nothing it would have to send again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reports_what_it_holds: bool,
 }

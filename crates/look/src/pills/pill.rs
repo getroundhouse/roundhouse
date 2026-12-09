@@ -7,7 +7,7 @@ use crate::space::Space;
 use crate::typography::Typeset as _;
 
 /// As tall as a small control, so it sits in a line of body text.
-pub(crate) const HEIGHT: Pixels = px(24.);
+pub(crate) const HEIGHT: Pixels = px(24.0);
 
 /// `value` is its words, or its words with what's marked in them, such as what a find matched.
 pub fn pill(kind: PillKind, value: impl IntoElement) -> Pill {

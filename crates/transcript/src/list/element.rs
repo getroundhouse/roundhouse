@@ -16,7 +16,7 @@ use crate::selection::drawn_last_frame;
 
 /// In windows' heights. Further than that goes by what the rows between are guessed to come to, since finding it row by
 /// row measures each row passed.
-const WALKED: f32 = 3.;
+const WALKED: f32 = 3.0;
 /// On top of those in sight. At about 40 µs a row, that's 2 ms of a frame, and it gets through a page that's just
 /// loaded in six frames.
 const OUT_OF_SIGHT: usize = 48;
@@ -103,8 +103,8 @@ impl ListElement {
 }
 
 impl Element for ListElement {
-    type RequestLayoutState = ();
     type PrepaintState = Vec<AnyElement>;
+    type RequestLayoutState = ();
 
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())
@@ -122,9 +122,9 @@ impl Element for ListElement {
         cx: &mut App,
     ) -> (LayoutId, ()) {
         let mut style = Style::default();
-        style.size.width = relative(1.).into();
-        style.size.height = relative(1.).into();
-        style.min_size.height = px(0.).into();
+        style.size.width = relative(1.0).into();
+        style.size.height = relative(1.0).into();
+        style.min_size.height = px(0.0).into();
         (window.request_layout(style, [], cx), ())
     }
 
@@ -156,7 +156,7 @@ impl Element for ListElement {
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for row in layout.rows {
                 if let Some(mut element) = row.drawn {
-                    element.prepaint_at(bounds.origin + point(px(0.), row.top), window, cx);
+                    element.prepaint_at(bounds.origin + point(px(0.0), row.top), window, cx);
                     rows.push(element);
                 }
             }

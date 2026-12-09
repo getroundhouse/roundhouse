@@ -4,13 +4,12 @@
 #![cfg(test)]
 
 use client_core::Connection;
+use hub::GithubPullRequestState::{Merged, Open};
 use protocol::capability::settings::Settings;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Account, AgentKind, LoginToken, SessionId, SessionStatus};
 
 use crate::accounts::log_out;
-use hub::GithubPullRequestState::{Merged, Open};
-
 use crate::support::github::{StandInGithub, wait_for_link};
 use crate::support::{Stack, assistant_text, read_all, wait_for_status, wait_for_turn_end, wait_until};
 

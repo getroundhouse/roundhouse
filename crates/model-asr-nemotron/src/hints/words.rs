@@ -177,7 +177,8 @@ fn split_hyphens(phrase: &str) -> Option<String> {
     (phrase.contains('-') && between_words && !phrase.contains('/')).then(|| phrase.replace('-', " "))
 }
 
-/// Leaves out single characters, pure numbers, hex hashes, and two-letter lowercase fragments that match ordinary words.
+/// Leaves out single characters, pure numbers, hex hashes, and two-letter lowercase fragments that match ordinary
+/// words.
 fn worth_keeping(phrase: &str) -> bool {
     if phrase.chars().count() < 2 || phrase.chars().all(|c| c.is_ascii_digit() || !c.is_alphabetic()) {
         return false;

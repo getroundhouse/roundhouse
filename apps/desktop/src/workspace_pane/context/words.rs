@@ -2,12 +2,12 @@ use protocol::model::{AgentDescription, ContextUsage, MaxSetBy};
 
 /// A share from 0 to 1, as a percentage to a tenth: `59.7%`.
 pub(super) fn percent(share: f32) -> String {
-    format!("{:.1}%", share * 100.)
+    format!("{:.1}%", share * 100.0)
 }
 
 /// A share from 0 to 1, as a whole percentage: `63%`.
 pub(super) fn whole_percent(share: f32) -> String {
-    format!("{:.0}%", share * 100.)
+    format!("{:.0}%", share * 100.0)
 }
 
 /// An agent that keeps room back shrinks the conversation once the rest is full, so for one that `compacts` it's how
@@ -47,14 +47,14 @@ mod tests {
     fn a_share_is_a_percentage_to_a_tenth() {
         assert_eq!(percent(0.597), "59.7%");
         assert_eq!(percent(0.001), "0.1%");
-        assert_eq!(percent(1.), "100.0%");
+        assert_eq!(percent(1.0), "100.0%");
     }
 
     #[test]
     fn a_whole_percentage_is_rounded_to_the_nearest() {
         assert_eq!(whole_percent(0.627), "63%");
         assert_eq!(whole_percent(0.004), "0%");
-        assert_eq!(whole_percent(1.), "100%");
+        assert_eq!(whole_percent(1.0), "100%");
     }
 
     #[test]

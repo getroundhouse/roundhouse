@@ -1,7 +1,6 @@
 use std::fs::File;
 
 use process::RunningFrom;
-
 use protocol::paths::{DaemonFiles, daemon_file};
 
 use super::super::tests::{build, copy_name, files_in, paths_in};

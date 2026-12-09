@@ -36,7 +36,7 @@ pub(in super::super) fn add_button(
         .bg(colors.main)
         .text_color(colors.on_main)
         .hand()
-        .when(!shown, |button| button.opacity(0.))
+        .when(!shown, |button| button.opacity(0.0))
         .child(Icon::new(IconName::Plus).sized(look::IconSize::Small))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| {

@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 use gpui_kit::{Pixels, px};
 
 /// In points a second for each point past the edge.
-const PAST_THE_EDGE: f32 = 30.;
+const PAST_THE_EDGE: f32 = 30.0;
 /// In points a second.
-const SLOWEST: f32 = 240.;
-const FASTEST: f32 = 4800.;
+const SLOWEST: f32 = 240.0;
+const FASTEST: f32 = 4800.0;
 /// The longest a frame counts for, so a stall doesn't throw what scrolls a long way.
 const LONGEST_FRAME: Duration = Duration::from_millis(50);
 
@@ -50,30 +50,30 @@ mod tests {
     /// 100 and 500.
     fn speed(y: f32) -> Option<f32> {
         let (mut scrolling, from) = (ScrollingOn::default(), Instant::now());
-        scrolling.by(px(y), px(100.)..px(500.), from);
-        let by = scrolling.by(px(y), px(100.)..px(500.), from + FRAME)?;
+        scrolling.by(px(y), px(100.0)..px(500.0), from);
+        let by = scrolling.by(px(y), px(100.0)..px(500.0), from + FRAME)?;
         Some((f32::from(by) / FRAME.as_secs_f32()).round())
     }
 
     #[test]
     fn it_scrolls_only_past_an_edge_toward_it_and_faster_the_further_past_it_is() {
-        assert_eq!(speed(300.), None, "between the edges");
-        assert_eq!(speed(100.), None, "on one");
-        assert_eq!(speed(510.), Some(300.), "10pt past the bottom");
-        assert_eq!(speed(80.), Some(-600.), "and 20pt past the top, up");
-        assert_eq!(speed(501.), Some(240.), "but never slower than this");
-        assert_eq!(speed(9_000.), Some(4_800.), "or faster than this");
+        assert_eq!(speed(300.0), None, "between the edges");
+        assert_eq!(speed(100.0), None, "on one");
+        assert_eq!(speed(510.0), Some(300.0), "10pt past the bottom");
+        assert_eq!(speed(80.0), Some(-600.0), "and 20pt past the top, up");
+        assert_eq!(speed(501.0), Some(240.0), "but never slower than this");
+        assert_eq!(speed(9_000.0), Some(4_800.0), "or faster than this");
     }
 
     #[test]
     fn it_scrolls_nothing_as_the_pointer_gets_past_and_a_stall_counts_as_a_short_frame() {
-        let (mut scrolling, from, edges) = (ScrollingOn::default(), Instant::now(), px(100.)..px(500.));
+        let (mut scrolling, from, edges) = (ScrollingOn::default(), Instant::now(), px(100.0)..px(500.0));
 
-        assert_eq!(scrolling.by(px(600.), edges.clone(), from), Some(px(0.)), "the first frame starts the clock");
-        let stalled = scrolling.by(px(600.), edges.clone(), from + Duration::from_secs(2));
-        assert_eq!(stalled, Some(px(150.)), "two seconds count as 50ms");
-        assert_eq!(scrolling.by(px(300.), edges.clone(), from + Duration::from_secs(3)), None);
-        let again = scrolling.by(px(600.), edges, from + Duration::from_secs(4));
-        assert_eq!(again, Some(px(0.)), "and back past it, the clock starts again");
+        assert_eq!(scrolling.by(px(600.0), edges.clone(), from), Some(px(0.0)), "the first frame starts the clock");
+        let stalled = scrolling.by(px(600.0), edges.clone(), from + Duration::from_secs(2));
+        assert_eq!(stalled, Some(px(150.0)), "two seconds count as 50ms");
+        assert_eq!(scrolling.by(px(300.0), edges.clone(), from + Duration::from_secs(3)), None);
+        let again = scrolling.by(px(600.0), edges, from + Duration::from_secs(4));
+        assert_eq!(again, Some(px(0.0)), "and back past it, the clock starts again");
     }
 }

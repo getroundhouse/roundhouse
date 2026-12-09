@@ -7,8 +7,8 @@ use protocol::client::tool_sign_ins::SIGN_IN_WAITS;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Timers {
-    /// The longest quitting, or restarting to update, waits for what's on its way to the hub and for what the app keeps on
-    /// this device to be saved.
+    /// The longest quitting, or restarting to update, waits for what's on its way to the hub and for what the app
+    /// keeps on this device to be saved.
     pub keeping: Duration,
     pub github_sends_back: Duration,
     pub tool_sign_in_sends_back: Duration,

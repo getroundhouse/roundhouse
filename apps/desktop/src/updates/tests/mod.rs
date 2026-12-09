@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
+use fetching::serving::{NOWHERE, Reply, Server, serve};
 use gpui_kit::{IntoElement, Render, TestAppContext, Window};
 use protocol::versions::Versions;
 use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
@@ -9,7 +10,6 @@ use velopack::locator::VelopackLocatorConfig;
 
 use super::*;
 use crate::updates::signing::{key_pair, public};
-use fetching::serving::{NOWHERE, Reply, Server, serve};
 
 mod app;
 mod looks;

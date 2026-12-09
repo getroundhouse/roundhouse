@@ -74,8 +74,8 @@ fn a_file_chip_can_be_selected_as_its_words_and_opens_only_on_a_click(cx: &mut T
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     ui.wait("the explicit link", |ui| ui.has(chip("docs/guide.txt")));
     let bounds = ui.bounds(chip("docs/guide.txt"));
-    let end = point(bounds.left() + px(1.), bounds.center().y);
-    let from = point(bounds.right() + px(50.), end.y);
+    let end = point(bounds.left() + px(1.0), bounds.center().y);
+    let from = point(bounds.right() + px(50.0), end.y);
     let button = MouseButton::Left;
     ui.send(MouseDownEvent { button, position: from, click_count: 1, ..Default::default() });
     ui.send(MouseMoveEvent { position: end, pressed_button: Some(button), ..Default::default() });
@@ -111,7 +111,7 @@ pub(crate) fn click_words(ui: &mut Ui<'_>, words: &str) {
             .cx
             .update_window(ui.handle, |_, window, _| {
                 let text = texts(window).into_iter().find(|text| text.visible() && text.text() == words)?;
-                Some(point(text.bounds().left() + px(3.), text.bounds().center().y))
+                Some(point(text.bounds().left() + px(3.0), text.bounds().center().y))
             })
             .unwrap();
         at.is_some()

@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use desktop::dictating::{DELETE, DELETE_RECORDINGS, RETRY, STATUS};
 use look::Region;
 
@@ -7,7 +8,6 @@ use super::frame::Frame;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::{accounts, automatic, conversation, none_found, reserves};
-use client_core::fake_hub::World;
 
 const FIND: &str = "secondary-f";
 

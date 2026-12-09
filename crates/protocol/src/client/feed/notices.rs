@@ -1,9 +1,10 @@
+use serde::{Deserialize, Serialize};
+
 use crate::model::{
     Account, DiffComment, GithubAccount, GithubApp, GithubSignIn, HubSettings, HubUpdate, ModelList, NewWorkspaceDraft,
     Observation, ObservationKey, Proposal, Record, RecordKey, ReplyHeard, Repo, Rev, Session, Subagent, Terminal,
     ToolServer, Workspace,
 };
-use serde::{Deserialize, Serialize};
 
 /// Carries the whole record and its revision, so a client only ever replaces its copy with a newer one.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

@@ -7,12 +7,11 @@ use gpui_kit::{
 };
 use look::pixels;
 
-use super::size::{PixelSize, fit};
-
 use super::frames::frame_now;
+use super::size::{PixelSize, fit};
 use super::tiled::{Level, Tile, Tiled};
 
-const SQUARE: f32 = 8.;
+const SQUARE: f32 = 8.0;
 
 impl Tiled {
     /// Fills `bounds` with the image, from the tiles of it in sight, at the level that suits how big it's drawn.
@@ -90,7 +89,7 @@ pub fn fitted(
     placed: Placed,
     draw: impl FnOnce(f32, &App) -> Div + 'static,
 ) -> impl IntoElement + Styled {
-    fitted_over(size, px(0.), placed, draw)
+    fitted_over(size, px(0.0), placed, draw)
 }
 
 /// Less `below` at its foot for what's drawn under them at its own size, such as a video's bar.
@@ -107,7 +106,7 @@ pub fn fitted_over(
                 Placed::Top => row.items_start(),
                 Placed::Middle => row.items_center(),
             };
-            let room = size(bounds.size.width, (bounds.size.height - below).max(px(0.)));
+            let room = size(bounds.size.width, (bounds.size.height - below).max(px(0.0)));
             let mut element: AnyElement = row.child(draw(fit(image, room), cx)).into_any_element();
             element.prepaint_as_root(bounds.origin, bounds.size.map(AvailableSpace::Definite), window, cx);
             element

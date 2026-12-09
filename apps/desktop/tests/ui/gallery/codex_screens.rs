@@ -1,10 +1,10 @@
+use client_core::fake_hub::World;
+use protocol::capability::settings::Effort;
+use protocol::model::{AgentKind, ModelName, Observation};
+
 use super::frame::{Frame, TABS_MENU};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
-use client_core::fake_hub::World;
-
-use protocol::capability::settings::Effort;
-use protocol::model::{AgentKind, ModelName, Observation};
 
 const MODELS: [(&str, &str, Effort, bool); 8] = [
     ("gpt-6.1-sol", "GPT-6.1 Sol", Effort::Low, true),

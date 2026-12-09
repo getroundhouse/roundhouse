@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+use client_core::fake_hub::events::{first_turn, replied, text, typed_call, typed_result, user_prompt};
 use protocol::attachment::Attachment;
 use protocol::capability::calls::call::{
     CellEdit, Command, CommandPart, Fetch, FilePatch, FindFiles, GenerateImage, NotebookEdit, Patch, PatchChange,
@@ -14,7 +15,6 @@ use protocol::fixtures::{command_output, typed_command};
 use serde_json::json;
 
 use super::tool_chats::ASK;
-use client_core::fake_hub::events::{first_turn, replied, text, typed_call, typed_result, user_prompt};
 
 pub(crate) const BACKGROUND_LINE: &str = "Start the depot simulator";
 

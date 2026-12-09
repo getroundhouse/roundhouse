@@ -78,9 +78,9 @@ impl ContextUsage {
 )]
 fn fraction(tokens: u64, of: u64) -> f32 {
     if of == 0 {
-        return 0.;
+        return 0.0;
     }
-    (tokens as f64 / of as f64).clamp(0., 1.) as f32
+    (tokens as f64 / of as f64).clamp(0.0, 1.0) as f32
 }
 
 #[cfg(test)]
@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn a_context_that_holds_nothing_or_less_than_it_uses_still_has_a_share() {
         assert!(context(10, 0).used_fraction().abs() < f32::EPSILON);
-        assert!((context(600, 500).used_fraction() - 1.).abs() < f32::EPSILON);
+        assert!((context(600, 500).used_fraction() - 1.0).abs() < f32::EPSILON);
     }
 
     #[test]

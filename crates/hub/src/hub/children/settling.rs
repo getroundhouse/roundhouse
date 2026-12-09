@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use crate::spans;
 use protocol::client::ErrorCode;
 use protocol::model::{ChildStatus, ChildWorktree, WorkspaceId};
 use protocol::worker::{WorktreeThere, WorktreeThereReply};
@@ -8,6 +7,7 @@ use tracing::{Instrument as _, debug, info};
 
 use super::{Making, add, watch_child};
 use crate::hub::Hub;
+use crate::spans;
 use crate::worker_link::WorkerLink;
 
 impl Hub {

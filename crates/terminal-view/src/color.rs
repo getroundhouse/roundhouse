@@ -22,7 +22,7 @@ pub(crate) fn to_rgb(color: Hsla) -> Rgb {
 
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a colour's channel, from 0 to 1")]
 fn channel(value: f32) -> u8 {
-    (value.clamp(0., 1.) * 255.).round() as u8
+    (value.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 #[cfg(test)]

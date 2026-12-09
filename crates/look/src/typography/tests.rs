@@ -47,7 +47,7 @@ fn only_a_keys_kinds_and_body_text_on_a_handheld_set_their_line_height() {
         for &kind in Type::ALL {
             let own = match kind {
                 Type::Key | Type::KeyHeld => Some(key.into()),
-                Type::Body if reach == Reach::Handheld => Some(px(25.).into()),
+                Type::Body if reach == Reach::Handheld => Some(px(25.0).into()),
                 Type::PageTitle | Type::Heading | Type::Body | Type::Detail | Type::Code => None,
             };
             assert_eq!(kind.set_at(reach).line, own, "{kind:?} at {reach:?}");
@@ -106,7 +106,7 @@ fn the_specs_table_has_every_share_of_markdown_at_each_reach() {
 
     let at = |share: f32, reach| {
         let size = f32::from(Type::Body.set_at(reach).size.to_pixels(super::styles::rem(reach)) * share);
-        format!("{}px", (size * 100.).round() / 100.)
+        format!("{}px", (size * 100.0).round() / 100.0)
     };
     let headings = (1..).zip(super::MARKDOWN_HEADINGS).map(|(level, share)| (format!("Heading {level}"), share));
     let shares: Vec<[String; 3]> = headings

@@ -1,10 +1,3 @@
-use super::super::made::Made;
-use super::super::queue::{Queued, queue_on};
-use super::super::{Columns, OneValue, Store, StoreError, lock};
-use super::proposal_reads::{
-    PROPOSAL_WITH_NEWEST, RevisionColumns, proposal_columns, proposal_from_row, proposal_on, revision_from_row,
-    with_summaries,
-};
 use protocol::attachment::Attachment;
 use protocol::event::LinkedImage;
 use protocol::model::{
@@ -13,6 +6,14 @@ use protocol::model::{
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Connection, OptionalExtension, params};
+
+use super::super::made::Made;
+use super::super::queue::{Queued, queue_on};
+use super::super::{Columns, OneValue, Store, StoreError, lock};
+use super::proposal_reads::{
+    PROPOSAL_WITH_NEWEST, RevisionColumns, proposal_columns, proposal_from_row, proposal_on, revision_from_row,
+    with_summaries,
+};
 
 pub enum Answering {
     /// It's answered now, and the prompt that tells its agent is queued.

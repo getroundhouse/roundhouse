@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use github::{Answer, Gate, GithubProfile, StandIn, TokenOwner};
 use protocol::model::{GithubToken, GithubUser, GithubUserId, Observation, Observed};
 use protocol::worker::{GitIdentity, GithubCredential};
 
@@ -9,8 +10,6 @@ use crate::github_logins::{Connect, DefaultCredential};
 use crate::hub::Hub;
 use crate::hub::tests::hub_calling_github;
 use crate::store::now_ms;
-use github::GithubProfile;
-use github::{Answer, Gate, StandIn, TokenOwner};
 
 /// Nothing is kept of who she is on GitHub, so the first check asks.
 fn hub_with_ada(dir: &std::path::Path, github: &StandIn) -> Arc<Hub> {

@@ -30,7 +30,7 @@ mod tests {
         assert!((f16_to_f32(0x3c00) - 1.0).abs() < 1e-6);
         assert!((f16_to_f32(0xc000) + 2.0).abs() < 1e-6);
         assert!((f16_to_f32(0x41a8) - 2.828_125).abs() < 1e-6);
-        assert!((f16_to_f32(0x0001) - 2.0_f32.powi(-24)).abs() < 1e-13);
+        assert!((f16_to_f32(0x0001) - 2f32.powi(-24)).abs() < 1e-13);
         assert!(f16_to_f32(0x7c00).is_infinite() && f16_to_f32(0x7c00).is_sign_positive());
         assert!(f16_to_f32(0x7e00).is_nan());
     }

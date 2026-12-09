@@ -1,10 +1,10 @@
 use gpui_kit::{Pixels, px};
 
 /// About what a session's rows come to on average, most showing nothing and a few screens long.
-pub(super) const FIRST_GUESS: f64 = 48.;
+pub(super) const FIRST_GUESS: f64 = 48.0;
 /// The least a row that hasn't been measured counts as. A session can open on a run of rows that show nothing, and
 /// with the average of those as the guess, a window would take every row of the session to fill.
-pub(super) const LEAST_GUESS: f64 = 4.;
+pub(super) const LEAST_GUESS: f64 = 4.0;
 
 #[derive(Clone, Debug, Default)]
 pub(in super::super) struct Heights {
@@ -68,7 +68,7 @@ impl Heights {
             return;
         }
         let newly = usize::from(was.is_none());
-        let taller = height.to_f64() - was.map_or(0., Pixels::to_f64);
+        let taller = height.to_f64() - was.map_or(0.0, Pixels::to_f64);
         let mut at = row + 1;
         while at < self.tree.len() {
             self.tree[at].measured += newly;
@@ -125,10 +125,10 @@ impl Heights {
     /// The row `down` from the top, and how far into that row. Past the end, it's the last row, and however far past
     /// its top that is.
     pub(in super::super) fn row_at(&self, down: Pixels) -> (usize, Pixels) {
-        let (guess, down) = (self.guess_at(), down.max(px(0.)).to_f64());
+        let (guess, down) = (self.guess_at(), down.max(px(0.0)).to_f64());
         let rows = self.rows();
         // Down the tree, a power of two rows at a time, taking each run that ends at or before the place.
-        let (mut row, mut passed) = (0, 0.);
+        let (mut row, mut passed) = (0, 0.0);
         let mut step = rows.checked_next_power_of_two().unwrap_or(rows);
         while step > 0 {
             let next = row + step;

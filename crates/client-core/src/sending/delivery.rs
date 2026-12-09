@@ -1,10 +1,10 @@
+use protocol::client::agent::PromptSent;
+use protocol::model::{AttachmentId, ClientMessageId, QueuedPrompt, Session, SessionId};
+use protocol::prompt::{Prompt, PromptFrom};
+
 use crate::Hub;
 use crate::attachments::FileToSend;
 use crate::client::{ClientError, Connection, OpenSession, Place, Reply, Result, Shown, new_message_id};
-use protocol::client::agent::PromptSent;
-use protocol::model::{AttachmentId, ClientMessageId, QueuedPrompt, Session, SessionId};
-use protocol::prompt::Prompt;
-use protocol::prompt::PromptFrom;
 
 pub struct Written {
     pub client_msg_id: ClientMessageId,

@@ -1,4 +1,3 @@
-use crate::testing::Asking;
 use protocol::event::{AgentRunState, EventBody};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
@@ -7,6 +6,7 @@ use serde_json::json;
 use super::super::harness::Harness;
 use super::fixtures::activity;
 use crate::codex::tests::script::{command, turn};
+use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 #[tokio::test]

@@ -1,6 +1,7 @@
+use std::borrow::Cow;
+
 use serde::Deserialize;
 use serde_json::Value;
-use std::borrow::Cow;
 
 /// A notification has no ID, and an answer to the server's own request has no method, so it isn't read as a message.
 pub(super) struct Message<'a> {

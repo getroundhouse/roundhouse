@@ -1,13 +1,15 @@
-use super::{answer, location, problem, source};
-use crate::appimage;
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
 use answer::{Answer, OwnUpdate};
 use flume::RecvTimeoutError;
 use gpui_kit::{App, BorrowAppContext as _, Context, Global, Subscription};
 use problem::{Kind, OutOfReach, Problem, Said, Shown, Step};
 use source::{Heard, Kept, SignedSource, ToKeep};
-use std::path::Path;
-use std::time::{Duration, SystemTime};
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, UpdateOptions, VelopackApp};
+
+use super::{answer, location, problem, source};
+use crate::appimage;
 
 /// Often enough that a release shows within minutes of being published.
 const CHECK_EVERY: Duration = Duration::from_mins(10);

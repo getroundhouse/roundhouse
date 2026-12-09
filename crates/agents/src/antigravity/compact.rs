@@ -9,11 +9,10 @@ use protocol::model::Seq;
 use serde_json::{Value, json};
 
 use super::control::{between_endings, write_prompt_request};
-use super::notifications;
 use super::running::Shared;
 use super::state::{InFlightPrompt, PromptOrigin};
 use super::swap::ensure_mode_process;
-use super::turn;
+use super::{notifications, turn};
 use crate::AgentError;
 use crate::acp::{self, StopReason};
 

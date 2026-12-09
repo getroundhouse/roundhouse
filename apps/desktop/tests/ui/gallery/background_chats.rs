@@ -1,5 +1,10 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
+use client_core::fake_hub::events::{
+    command, first_turn, in_background, launched, monitor, printed, replied, said, subagent, subagent_started, task,
+    text, undescribed, user_prompt,
+};
 use protocol::capability::calls::call::Runs;
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::model::SessionStatus;
@@ -8,11 +13,6 @@ use super::frame::{CHAT, Frame, Part};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::chat_world;
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    command, first_turn, in_background, launched, monitor, printed, replied, said, subagent, subagent_started, task,
-    text, undescribed, user_prompt,
-};
 
 /// The background tasks' lines, from the first to the last, without the calls above that started them.
 const LINES: Frame = Frame::Around(Part::Line("6 subagents"), &[Part::Line("2 monitors")]);

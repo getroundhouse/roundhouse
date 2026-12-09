@@ -15,8 +15,8 @@ use crate::{ClientKey, DialError, address_file, no_relay_transport, not_listed};
 /// file finds out at once.
 const HANDSHAKE_WITHIN: Duration = Duration::from_secs(2);
 
-/// Long enough to reach a relay and then the hub through it on a slow network, and short enough that a gone hub is found
-/// out well before iroh's own idle limit.
+/// Long enough to reach a relay and then the hub through it on a slow network, and short enough that a gone hub is
+/// found out well before iroh's own idle limit.
 const RELAYED_HANDSHAKE_WITHIN: Duration = Duration::from_secs(10);
 
 /// Longer than a worker's idle limit, since a hub held still, as when its machine sleeps, is no reason to drop a
@@ -27,13 +27,14 @@ pub struct ClientEndpoint {
     endpoint: Endpoint,
 }
 
-/// What a client pairs with and dials hubs on other machines from, through the relays they name. Every one with the same key
-/// is the same endpoint, since a relay passes a key's packets only to the endpoint that last took the key's place there, so
-/// a second endpoint would leave the first's connections hearing nothing. It closes once the last that holds it lets go.
+/// What a client pairs with and dials hubs on other machines from, through the relays they name. Every one with the
+/// same key is the same endpoint, since a relay passes a key's packets only to the endpoint that last took the key's
+/// place there, so a second endpoint would leave the first's connections hearing nothing. It closes once the last that
+/// holds it lets go.
 pub struct PairedEndpoint(Arc<Endpoint>);
 
-/// Which paths a [`PairedEndpoint`] takes to its hubs, fixed as it's bound, so every connection that shares it takes the
-/// same.
+/// Which paths a [`PairedEndpoint`] takes to its hubs, fixed as it's bound, so every connection that shares it takes
+/// the same.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
     /// Through the hub's relay, and directly once iroh finds a way.
@@ -107,9 +108,9 @@ impl ClientEndpoint {
 }
 
 impl PairedEndpoint {
-    /// The endpoint with `key`, bound now if nothing holds one, by `route` and with the relay `hub` names as its home. Those
-    /// two count only as it binds, so the first to bind it decides them for every connection that shares it. It reaches
-    /// any other hub's relay as it dials that hub.
+    /// The endpoint with `key`, bound now if nothing holds one, by `route` and with the relay `hub` names as its home.
+    /// Those two count only as it binds, so the first to bind it decides them for every connection that shares it. It
+    /// reaches any other hub's relay as it dials that hub.
     pub async fn of(key: &ClientKey, route: Route, hub: &HubAddress) -> Result<Self, DialError> {
         let mut shared = SHARED.lock().await;
         shared.retain(|_, held| held.strong_count() > 0);
@@ -121,8 +122,8 @@ impl PairedEndpoint {
         Ok(Self(endpoint))
     }
 
-    /// Dials `hub` and opens the stream the client protocol runs on. A hub that doesn't list this client's key refuses it,
-    /// which is [`DialError::NotListed`].
+    /// Dials `hub` and opens the stream the client protocol runs on. A hub that doesn't list this client's key refuses
+    /// it, which is [`DialError::NotListed`].
     pub async fn dial(&self, hub: &HubAddress) -> Result<Dialed, DialError> {
         open(dial_paired(&self.0, hub, CLIENT_ALPN).await?).await
     }
@@ -152,9 +153,9 @@ impl PairedEndpoint {
     }
 }
 
-/// With the relay `hub` names as the endpoint's home, or none for a hub that names none, which is dialed directly. A hub
-/// with no relay and only loopback addresses, such as a test's hub, is dialed only on loopback, as a worker's hub is.
-/// So the endpoint listens on no other interface.
+/// With the relay `hub` names as the endpoint's home, or none for a hub that names none, which is dialed directly. A
+/// hub with no relay and only loopback addresses, such as a test's hub, is dialed only on loopback, as a worker's hub
+/// is. So the endpoint listens on no other interface.
 async fn bind(key: &ClientKey, route: Route, hub: &HubAddress) -> Result<Endpoint, DialError> {
     let on_loopback =
         hub.relay.is_none() && !hub.direct.is_empty() && hub.direct.iter().all(|direct| direct.ip().is_loopback());
@@ -195,8 +196,8 @@ fn relay_url(relay: &str) -> Result<RelayUrl, DialError> {
     relay.parse().map_err(|e| DialError::Ticket(format!("{e}")))
 }
 
-/// Connects to `addr` on `alpn`, within `within`. A hub that refuses the client's key can close the connection before this
-/// returns, or just after: both are [`DialError::NotListed`].
+/// Connects to `addr` on `alpn`, within `within`. A hub that refuses the client's key can close the connection before
+/// this returns, or just after: both are [`DialError::NotListed`].
 async fn connect(
     endpoint: &Endpoint,
     addr: EndpointAddr,
@@ -218,8 +219,8 @@ async fn open(connection: Connection) -> Result<Dialed, DialError> {
     Ok(Dialed { connection, send, recv })
 }
 
-/// [`DialError::NotListed`] if the hub closed the connection because it doesn't list the client's key, wherever in the dial
-/// `error` has that as its cause.
+/// [`DialError::NotListed`] if the hub closed the connection because it doesn't list the client's key, wherever in the
+/// dial `error` has that as its cause.
 fn dial_error(error: &(dyn std::error::Error + 'static)) -> DialError {
     let mut cause = Some(error);
     while let Some(error) = cause {

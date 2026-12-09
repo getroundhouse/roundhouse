@@ -8,10 +8,9 @@ use protocol::model::{GithubToken, GithubUsername};
 use serde::Deserialize;
 use tokio::time::Instant;
 
-use crate::machine_environment::MachineEnvironment;
-
 use super::running::{Unran, run_gh};
 use super::token::token;
+use crate::machine_environment::MachineEnvironment;
 
 /// Every run of `gh` for a read together, so a `gh` that hangs holds up only the read.
 const READ_WITHIN: Duration = Duration::from_secs(15);

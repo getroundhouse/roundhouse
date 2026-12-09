@@ -1,5 +1,6 @@
-use crate::short_text::{first_line, one_line};
 use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::short_text::{first_line, one_line};
 
 /// One line of single spaces, never empty, with no control characters and none that hide or reorder text. Every way to
 /// make one tidies the text first, but for the hub's reading of one it stored.

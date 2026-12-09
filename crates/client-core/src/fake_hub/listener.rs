@@ -6,7 +6,8 @@ use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use super::{World, serve::serve_connection};
+use super::World;
+use super::serve::serve_connection;
 
 /// Polling a nonblocking listener lets the fixture wake it to stop, even if its socket path has gone.
 const ACCEPT_INTERVAL: Duration = Duration::from_millis(2);
@@ -91,10 +92,11 @@ struct Client {
 
 #[cfg(test)]
 mod tests {
-    use super::{World, serve};
     use std::io::ErrorKind;
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
+
+    use super::{World, serve};
 
     /// Allows the client's reader thread to observe the closed socket on a busy machine.
     const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(5);

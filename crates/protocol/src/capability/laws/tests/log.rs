@@ -1,13 +1,12 @@
 use super::super::*;
 use crate::capability::calls::{Call, CallOutput};
-use crate::capability::{Capabilities, approvals};
-use crate::capability::{Claimed, approvals as approval_claims, background as background_claims};
-use crate::event::{ContentBlock, EventBody, SessionEvent};
-use crate::event::{ExitReason, TaskOutcome};
+use crate::capability::{
+    Capabilities, Claimed, approvals, approvals as approval_claims, background as background_claims,
+};
+use crate::event::{ContentBlock, EventBody, ExitReason, SessionEvent, TaskOutcome};
 use crate::fixtures::{allow_once, approval_request, decided, event, typed_call, typed_command, typed_result};
 use crate::model::{RunId, Seq};
-use crate::prompt::Prompt;
-use crate::prompt::PromptFrom;
+use crate::prompt::{Prompt, PromptFrom};
 
 pub(super) fn call(id: &str) -> ContentBlock {
     typed_call(id, Call::Command(typed_command("ls")))

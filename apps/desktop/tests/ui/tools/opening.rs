@@ -1,6 +1,8 @@
 #![cfg(test)]
 
-use crate::support::{FakeHub, Stack, Ui};
+use std::io::Cursor;
+use std::time::Duration;
+
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{
     self, advice_failed, advised, advised_encrypted, failed, finished_turn, first_turn, text, typed_call, typed_result,
@@ -14,8 +16,8 @@ use protocol::capability::calls::output::WebResult;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::EventBody;
 use protocol::model::SessionStatus;
-use std::io::Cursor;
-use std::time::Duration;
+
+use crate::support::{FakeHub, Stack, Ui};
 
 /// The fake agent's commands come with no description.
 pub(crate) const COMMAND_LINE: &str = "Run";
@@ -131,7 +133,7 @@ pub(super) fn open_on_words_around(cx: &mut TestAppContext, did: Vec<EventBody>)
         let (list, top) = (t.list(), t.list().top());
         (0..top.row).map(|row| list.row_height(row).unwrap_or_default()).sum::<Pixels>() + top.offset
     });
-    assert!(above > px(400.), "the transcript can scroll a long way up past the window's top: {above:?}");
+    assert!(above > px(400.0), "the transcript can scroll a long way up past the window's top: {above:?}");
     (fake, ui)
 }
 

@@ -1,3 +1,8 @@
+use feed::HubNotice;
+use hello::HelloReply;
+use request::ClientRequest;
+use serde::{Deserialize, Serialize};
+
 use super::{
     ApiError, admin, agent, attachments, comments, feed, github_apps, hello, log, new_workspace, proposals, records,
     request, sessions, tool_server_checks, tool_server_saves, tool_sign_ins, workspaces,
@@ -15,10 +20,6 @@ use crate::terminal::{
     TerminalBoundsReply, TerminalFitReply, TerminalPicture, TerminalRowsReply, TerminalTextReply, TerminalUpdate,
 };
 use crate::versions::Versions;
-use feed::HubNotice;
-use hello::HelloReply;
-use request::ClientRequest;
-use serde::{Deserialize, Serialize};
 
 /// Apart from the worker protocol's, so a break in one doesn't break the other.
 pub const CLIENT_PROTOCOL_VERSION: u32 = 6;

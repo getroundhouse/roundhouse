@@ -5,8 +5,10 @@ use libghostty_vt::grid_ref::GridRef;
 use libghostty_vt::point::{Coordinate, Point};
 use libghostty_vt::screen::{CellContentTag, CellWide};
 use libghostty_vt::style::{self, StyleColor};
-use protocol::terminal::{CellAttributes, CellColor, CellStyle, Numbering, RowNumber, Span, TerminalRow, Underline};
-use protocol::terminal::{MOST_ROWS, TerminalRowsReply};
+use protocol::terminal::{
+    CellAttributes, CellColor, CellStyle, MOST_ROWS, Numbering, RowNumber, Span, TerminalRow, TerminalRowsReply,
+    Underline,
+};
 
 use super::Counting;
 use super::counting::Numbered;

@@ -1,9 +1,10 @@
-use super::super::*;
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::capability::calls::output::McpContent;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, FileChange};
 use serde_json::json;
+
+use super::super::*;
 
 /// Enough for its bytes to say what it is.
 pub(super) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";

@@ -62,10 +62,10 @@ fn a_window_stretched_to_its_displays_height_is_where_it_is_rather_than_where_it
 
 #[test]
 fn a_minimized_window_has_no_bounds_however_it_goes_back() {
-    let usual = gpui_bounds(rect(100, 100, 1320, 860), STRETCHED_FRAME, 1.);
+    let usual = gpui_bounds(rect(100, 100, 1320, 860), STRETCHED_FRAME, 1.0);
 
     for gpui in [WindowBounds::Windowed(usual), WindowBounds::Maximized(usual), WindowBounds::Fullscreen(usual)] {
-        assert_eq!(bounds(gpui, Shown::Minimized, 1.), None, "{gpui:?}");
+        assert_eq!(bounds(gpui, Shown::Minimized, 1.0), None, "{gpui:?}");
     }
 }
 

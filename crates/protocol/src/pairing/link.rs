@@ -1,9 +1,10 @@
 //! The link a phone opens to pair with a hub, from a QR code its camera reads.
 //!
 //! `roundhouse://pair?v=1&name=…&key=…&relay=…&addr=…&code=…`. `key` is the hub's iroh key and `relay` its home relay,
-//! which a device dials by, `addr` is where it is directly, written only for a hub with no relay, and `code` is what the
-//! device says on the connection that pairs it. `v` is the link's own version: a link with a higher one is refused, so an
-//! older app says to update, and unknown parameters are ignored, so a newer hub can add some without a new version.
+//! which a device dials by, `addr` is where it is directly, written only for a hub with no relay, and `code` is what
+//! the device says on the connection that pairs it. `v` is the link's own version: a link with a higher one is refused,
+//! so an older app says to update, and unknown parameters are ignored, so a newer hub can add some without a new
+//! version.
 
 use std::fmt;
 

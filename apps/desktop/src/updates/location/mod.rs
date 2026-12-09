@@ -1,7 +1,8 @@
 #[cfg(test)]
-use super::problem::Kind;
-#[cfg(test)]
 use std::path::PathBuf;
+
+#[cfg(test)]
+use super::problem::Kind;
 
 #[cfg(test)]
 mod tests;

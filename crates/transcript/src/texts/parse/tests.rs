@@ -1,9 +1,8 @@
+use gpui_kit::base::text::editor_host::BlockNode;
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::test_runner::{Config, RngSeed};
-
-use gpui_kit::base::text::editor_host::BlockNode;
 
 use super::{ATOM, Leaf, Parsed, Taken, again, gone_on, leaves, parse, parse_shown, top_blocks};
 use crate::{linked_images, references};

@@ -3,12 +3,11 @@ use gpui_kit::{AnyElement, App, SharedString};
 use protocol::model::{GithubAccount, GithubApp, GithubInstallation};
 
 use super::super::account_row::{self, Detail, Picture, Row, Tone, failed_line};
-use super::Drawing;
 use super::app_menu::{app_menu, installation_menu};
-use super::app_words;
 use super::git_page::COLUMNS;
 use super::kept::Asked;
 use super::words::Standing;
+use super::{Drawing, app_words};
 
 pub(super) fn installation_parts(
     drawing: &Drawing<'_>,

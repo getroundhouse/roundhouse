@@ -1,12 +1,14 @@
-use super::super::removal::remove_part_made;
-use super::super::{
-    branches, commit_of, exists, made_there, make_on_branch, make_on_new_branch, ref_exists, valid_branch_name,
-};
+use std::path::{Component, Path};
+
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{CHILDREN, CommitId};
 use protocol::worker::ChildBranch;
-use std::path::{Component, Path};
+
+use super::super::removal::remove_part_made;
+use super::super::{
+    branches, commit_of, exists, made_there, make_on_branch, make_on_new_branch, ref_exists, valid_branch_name,
+};
 
 /// Returns the commit it has checked out. One there already on the branch asked for counts as made, as by this ask
 /// heard before. The caller has `path` to itself.

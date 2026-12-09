@@ -7,7 +7,7 @@ use super::portable;
 /// long as the lanes the portable layer sums in, with and without some left over.
 fn layer() -> impl Strategy<Value = (usize, Vec<f32>, Vec<f32>, Vec<f32>)> {
     (0..5_usize, 1..6_usize, 1..70_usize).prop_flat_map(|(rows, out_dim, in_dim)| {
-        let values = |n| prop::collection::vec(-2.0_f32..2.0, n);
+        let values = |n| prop::collection::vec(-2f32..2.0, n);
         (Just(rows), values(rows * in_dim), values(out_dim * in_dim), values(out_dim))
     })
 }
@@ -42,14 +42,14 @@ proptest! {
 fn accelerate_and_portable_agree_across_multiple_rows() {
     let x = [0.5_f32, -1.25, 2.0, 0.75, -0.5, 1.5];
     let weight = [
-        1.0_f32, 0.5, -0.25, // out 0
+        1f32, 0.5, -0.25, // out 0
         -2.0, 1.5, 0.75, // out 1
         0.25, -0.5, 1.25, // out 2
         3.0, -1.0, 0.5, // out 3
     ];
     let bias = [0.1_f32, -0.2, 0.3, -0.4];
-    let mut accel = [0.0_f32; 8];
-    let mut rust = [0.0_f32; 8];
+    let mut accel = [0f32; 8];
+    let mut rust = [0f32; 8];
 
     super::accelerate::linear_rows(&x, 2, &weight, &bias, &mut accel);
     portable::linear_rows(&x, 2, &weight, &bias, &mut rust);

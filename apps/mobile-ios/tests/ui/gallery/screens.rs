@@ -15,22 +15,22 @@ pub(super) enum Device {
 impl Device {
     pub(super) fn size(self) -> (f32, f32) {
         match self {
-            Device::Phone => (402., 874.),
-            Device::IpadOnItsSide => (1180., 820.),
+            Device::Phone => (402.0, 874.0),
+            Device::IpadOnItsSide => (1180.0, 820.0),
         }
     }
 
     pub(super) fn status_bar(self) -> f32 {
         match self {
-            Device::Phone => 62.,
-            Device::IpadOnItsSide => 32.,
+            Device::Phone => 62.0,
+            Device::IpadOnItsSide => 32.0,
         }
     }
 
     pub(super) fn home_indicator(self) -> f32 {
         match self {
-            Device::Phone => 34.,
-            Device::IpadOnItsSide => 20.,
+            Device::Phone => 34.0,
+            Device::IpadOnItsSide => 20.0,
         }
     }
 }

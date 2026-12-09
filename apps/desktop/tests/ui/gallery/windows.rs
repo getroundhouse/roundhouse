@@ -41,7 +41,8 @@ fn the_screens_asked_for_are_drawn_in_their_windows() {
         let (picture, window, capture_problems) = take_with_its_window(screen, &text_system);
         problems.extend(capture_problems.into_iter().map(|problem| format!("{}: {problem}", screen.name)));
         window.save(windows.join(format!("{}.png", screen.name))).unwrap();
-        // A build's own picture of the screen, since the one in `.context/gallery` is the checkout's without the change.
+        // A build's own picture of the screen, since the one in `.context/gallery` is the checkout's without the
+        // change.
         if let Some(built) = &built {
             picture.image.save(built.join(format!("{}.png", screen.name))).unwrap();
         }

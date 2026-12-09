@@ -1,11 +1,9 @@
 use hyper::StatusCode;
 use serde_json::{Value, json};
 
-use crate::conformance::{
-    http::{self, Server, json_response},
-    scenario::Scenario,
-    scenarios::{ASKED, ECHO, PLAN, READY, SLOW, THOUGHT, WORD},
-};
+use crate::conformance::http::{self, Server, json_response};
+use crate::conformance::scenario::Scenario;
+use crate::conformance::scenarios::{ASKED, ECHO, PLAN, READY, SLOW, THOUGHT, WORD};
 
 pub(super) async fn start(scenario: &'static Scenario) -> std::io::Result<Server> {
     Server::start(move |path, request, made| {

@@ -2,9 +2,10 @@
 //! process on the machine can read it.
 
 #[cfg(test)]
-use crate::{HubToolServer, ToolServers};
-#[cfg(test)]
 use std::fs::File;
+
+#[cfg(test)]
+use crate::{HubToolServer, ToolServers};
 
 #[cfg(test)]
 mod tests;

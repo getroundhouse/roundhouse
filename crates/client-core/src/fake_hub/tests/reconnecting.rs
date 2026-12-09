@@ -1,4 +1,3 @@
-use crate::Hub;
 use std::time::Duration;
 
 use protocol::model::{
@@ -8,7 +7,7 @@ use protocol::model::{
 
 use super::super::World;
 use super::served::served;
-use crate::{RecordsFeed, View};
+use crate::{Hub, RecordsFeed, View};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 

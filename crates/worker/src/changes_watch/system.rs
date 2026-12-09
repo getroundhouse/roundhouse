@@ -1,8 +1,10 @@
-use super::heard::Heard;
-use notify::{Config, RecommendedWatcher, Watcher as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use notify::{Config, RecommendedWatcher, Watcher as _};
 use tracing::warn;
+
+use super::heard::Heard;
 
 pub(super) trait Watching: Send {
     /// Watches each of `folders`, which have appeared in the worktree and which git doesn't ignore. Fails once that's

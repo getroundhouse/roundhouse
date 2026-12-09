@@ -2,10 +2,9 @@ use gpui_kit::{AnyElement, App, Context, SharedString, Window};
 use protocol::model::{GithubAccount, GithubLoginKind};
 
 use super::super::account_row;
-use super::Drawing;
 use super::kept::Kept;
 use super::token::Renewing;
-use super::words;
+use super::{Drawing, words};
 
 type Act = fn(&mut Kept, &GithubAccount, &str, bool, &mut Window, &mut Context<Kept>);
 

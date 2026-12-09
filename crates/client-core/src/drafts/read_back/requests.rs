@@ -1,6 +1,7 @@
+use protocol::attachment::Attachment;
+
 use super::super::FilesFor;
 use crate::{ClientError, Connection, FileToSend};
-use protocol::attachment::Attachment;
 
 #[derive(Debug)]
 pub struct ReadBack(pub(super) Vec<(Attachment, Result<Vec<u8>, ClientError>)>);

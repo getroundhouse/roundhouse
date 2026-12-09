@@ -1,11 +1,13 @@
-use super::locking::{Changing, Hold, WAITING, Worktrees};
-use crate::git::tests::{new_repo, prepare, run};
-use crate::testing::given;
-use logging::testing::Logs;
 use std::fmt::Debug;
 use std::fs::{OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+use logging::testing::Logs;
+
+use super::locking::{Changing, Hold, WAITING, Worktrees};
+use crate::git::tests::{new_repo, prepare, run};
+use crate::testing::given;
 
 /// Long enough for git on a busy machine.
 const TIMEOUT: Duration = Duration::from_secs(10);

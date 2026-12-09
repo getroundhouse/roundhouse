@@ -1,10 +1,9 @@
-use super::feed::Folding;
-use super::frames::{end_connection, read_frames};
-use super::older_side::OlderSide;
-use super::sent_call::SentCall;
-use super::subscribing::Channels;
-use super::transport::{Closer, Transport};
-use super::{commands, lines, queueing};
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::Instant;
+
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
 use protocol::client::{
@@ -15,11 +14,14 @@ use protocol::frame;
 use protocol::model::{AttachmentId, DeviceId, SessionId};
 use protocol::tail::{StreamDelta, Tail};
 use protocol::terminal::{TerminalPicture, TerminalUpdate};
-use std::collections::{HashMap, HashSet};
-use std::io::Write;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
-use std::time::Instant;
+
+use super::feed::Folding;
+use super::frames::{end_connection, read_frames};
+use super::older_side::OlderSide;
+use super::sent_call::SentCall;
+use super::subscribing::Channels;
+use super::transport::{Closer, Transport};
+use super::{commands, lines, queueing};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
@@ -60,10 +62,10 @@ impl ClientError {
         matches!(self, ClientError::Api(e) if e.code == ErrorCode::Unauthorized)
     }
 
-    /// Trying again can't fix it, so a person has to: the hub doesn't list this device's key, the device has no key to dial
-    /// with, or the hub is across a protocol break from this client, which is the older of the two. Anything else may be gone
-    /// by the next try, such as a hub that can't be reached, a connection that went, or an older hub, which someone may
-    /// update.
+    /// Trying again can't fix it, so a person has to: the hub doesn't list this device's key, the device has no key to
+    /// dial with, or the hub is across a protocol break from this client, which is the older of the two. Anything else
+    /// may be gone by the next try, such as a hub that can't be reached, a connection that went, or an older hub, which
+    /// someone may update.
     pub fn needs_a_person(&self) -> bool {
         self.is_unauthorized()
             || matches!(self.older_side(), Some(OlderSide::Client { .. }))

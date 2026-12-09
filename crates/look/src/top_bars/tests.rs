@@ -20,7 +20,7 @@ fn a_title_and_the_line_under_it_fit_the_bar_on_a_handheld() {
 }
 
 /// As wide as an iPhone's screen, in points.
-const PHONE: f32 = 402.;
+const PHONE: f32 = 402.0;
 
 struct Bar {
     menu: bool,

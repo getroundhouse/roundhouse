@@ -14,7 +14,7 @@ use gpui_kit::{Bounds, ElementId, IntoElement, Pixels, Styled as _, TextLayout, 
 use crate::texts::Of;
 
 /// The room kept between what's brought into view and the edge, so it isn't on the very edge.
-const ROOM: Pixels = px(48.);
+const ROOM: Pixels = px(48.0);
 
 /// How many frames bringing something into view tries for, at most. Bringing something into view takes a few once it's
 /// drawn, and more only while what it's drawn in won't settle, such as a reply that's coming in.
@@ -37,7 +37,8 @@ struct Slot {
     at: Option<Of>,
     /// Where it was last drawn, unless what it's drawn in scrolled after.
     drawn: Option<Drawn>,
-    /// Whether an area that scrolls what it's in has scrolled since it was last drawn, so it's still to be drawn there.
+    /// Whether an area that scrolls what it's in has scrolled since it was last drawn, so it's still to be drawn
+    /// there.
     moved: bool,
     frames: u32,
     #[cfg(any(test, feature = "testing"))]
@@ -174,7 +175,7 @@ pub(crate) fn here(layout: TextLayout, start: usize, area: Option<ElementId>, re
         |_, _, _| {},
         move |_, (), _, _| {
             let Some(at) = layout.position_for_index(start) else { return };
-            let bounds = Bounds::new(at, gpui_kit::size(px(1.), layout.line_height()));
+            let bounds = Bounds::new(at, gpui_kit::size(px(1.0), layout.line_height()));
             reveal.drawn_at(Wanted::Match, bounds, area.clone());
         },
     )
@@ -196,7 +197,7 @@ fn scrolls(wanted: Wanted, visible: Bounds<Pixels>, bounds: Bounds<Pixels>) -> (
 /// view already. Back is less than nothing.
 fn with_room(visible: Range<Pixels>, bounds: Range<Pixels>) -> Option<Pixels> {
     let inside = bounds.start >= visible.start && bounds.end <= visible.end;
-    (!inside).then(|| bounds.start - visible.start - ROOM.min((visible.end - visible.start) / 4.))
+    (!inside).then(|| bounds.start - visible.start - ROOM.min((visible.end - visible.start) / 4.0))
 }
 
 /// What's as long as the view, or longer, is brought in from its start.
@@ -218,11 +219,11 @@ mod tests {
     use crate::texts::Of;
 
     fn view(tall: f32) -> Bounds<Pixels> {
-        Bounds::new(point(px(0.), px(0.)), size(px(300.), px(tall)))
+        Bounds::new(point(px(0.0), px(0.0)), size(px(300.0), px(tall)))
     }
 
     fn at(x: f32, y: f32) -> Bounds<Pixels> {
-        Bounds::new(point(px(x), px(y)), size(px(1.), px(20.)))
+        Bounds::new(point(px(x), px(y)), size(px(1.0), px(20.0)))
     }
 
     #[test]
@@ -230,16 +231,20 @@ mod tests {
         let match_ = |visible, drawn| scrolls(Wanted::Match, visible, drawn);
         let end = |visible, drawn| scrolls(Wanted::End, visible, drawn);
 
-        assert_eq!(match_(view(400.), at(10., 500.)), (Some(px(452.)), None), "below, with 48 above it");
-        assert_eq!(end(view(400.), at(10., 500.)), (Some(px(120.)), None), "below, to the view's bottom");
-        assert_eq!(match_(view(400.), at(10., -100.)), (Some(px(-148.)), None), "above");
-        assert_eq!(end(view(400.), at(10., -100.)), (Some(px(-100.)), None), "above, to the view's top");
-        assert_eq!(match_(view(400.), at(400., 100.)), (None, Some(px(352.))), "off to the right, across");
-        assert_eq!(end(view(400.), at(400., 100.)), (None, Some(px(101.))), "off to the right, to the view's edge");
-        assert_eq!(match_(view(100.), at(10., 200.)), (Some(px(175.)), None), "with room a quarter of a short view");
-        assert_eq!(end(view(10.), at(10., 50.)), (Some(px(50.)), None), "taller than the view, from its top");
-        assert_eq!(match_(view(400.), at(10., 100.)), (None, None), "in view");
-        assert_eq!(end(view(400.), at(10., 100.)), (None, None), "in view");
+        assert_eq!(match_(view(400.0), at(10.0, 500.0)), (Some(px(452.0)), None), "below, with 48 above it");
+        assert_eq!(end(view(400.0), at(10.0, 500.0)), (Some(px(120.0)), None), "below, to the view's bottom");
+        assert_eq!(match_(view(400.0), at(10.0, -100.0)), (Some(px(-148.0)), None), "above");
+        assert_eq!(end(view(400.0), at(10.0, -100.0)), (Some(px(-100.0)), None), "above, to the view's top");
+        assert_eq!(match_(view(400.0), at(400.0, 100.0)), (None, Some(px(352.0))), "off to the right, across");
+        assert_eq!(end(view(400.0), at(400.0, 100.0)), (None, Some(px(101.0))), "off to the right, to the view's edge");
+        assert_eq!(
+            match_(view(100.0), at(10.0, 200.0)),
+            (Some(px(175.0)), None),
+            "with room a quarter of a short view"
+        );
+        assert_eq!(end(view(10.0), at(10.0, 50.0)), (Some(px(50.0)), None), "taller than the view, from its top");
+        assert_eq!(match_(view(400.0), at(10.0, 100.0)), (None, None), "in view");
+        assert_eq!(end(view(400.0), at(10.0, 100.0)), (None, None), "in view");
     }
 
     #[test]
@@ -247,24 +252,24 @@ mod tests {
         let (reveal, of, area) = (Reveal::default(), Of::Event(Seq::new(1)), ElementId::Name("output".into()));
 
         reveal.want(Wanted::Match, of);
-        assert_eq!(reveal.as_frame_starts(view(400.)), Some(Scroll::Show(of)), "to its row first");
-        assert_eq!(reveal.as_frame_starts(view(400.)), None, "and not drawn after that, as a closed thought isn't");
+        assert_eq!(reveal.as_frame_starts(view(400.0)), Some(Scroll::Show(of)), "to its row first");
+        assert_eq!(reveal.as_frame_starts(view(400.0)), None, "and not drawn after that, as a closed thought isn't");
         assert!(!reveal.wants(Wanted::Match), "it's done with it");
 
         reveal.want(Wanted::End, of);
-        reveal.drawn_at(Wanted::End, at(10., 500.), Some(area));
+        reveal.drawn_at(Wanted::End, at(10.0, 500.0), Some(area));
         reveal.moved();
-        assert_eq!(reveal.as_frame_starts(view(400.)), None, "where an area scrolled it, it waits to be drawn there");
+        assert_eq!(reveal.as_frame_starts(view(400.0)), None, "where an area scrolled it, it waits to be drawn there");
         assert!(reveal.wants(Wanted::End), "rather than being done");
-        reveal.drawn_at(Wanted::Match, at(10., 500.), None);
-        assert_eq!(reveal.as_frame_starts(view(400.)), None, "a match drawn isn't the end");
+        reveal.drawn_at(Wanted::Match, at(10.0, 500.0), None);
+        assert_eq!(reveal.as_frame_starts(view(400.0)), None, "a match drawn isn't the end");
         assert!(!reveal.wants(Wanted::End), "which, drawn nowhere, it's done with");
 
         reveal.want(Wanted::End, of);
-        reveal.drawn_at(Wanted::End, at(10., 500.), None);
-        assert_eq!(reveal.as_frame_starts(view(400.)), Some(Scroll::By(px(120.))), "drawn, it's scrolled to");
-        reveal.drawn_at(Wanted::End, at(10., 380.), None);
-        assert_eq!(reveal.as_frame_starts(view(400.)), None, "until it's in view");
+        reveal.drawn_at(Wanted::End, at(10.0, 500.0), None);
+        assert_eq!(reveal.as_frame_starts(view(400.0)), Some(Scroll::By(px(120.0))), "drawn, it's scrolled to");
+        reveal.drawn_at(Wanted::End, at(10.0, 380.0), None);
+        assert_eq!(reveal.as_frame_starts(view(400.0)), None, "until it's in view");
         assert!(!reveal.wants(Wanted::End), "when it's done");
     }
 }

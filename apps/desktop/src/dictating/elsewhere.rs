@@ -1,10 +1,10 @@
+use client_core::this_device::Choice;
+use client_ui::{Action, StatusBox, Tone};
 use gpui_kit::App;
 use gpui_kit::assets::IconName as Lucide;
 
 use crate::permissions::{self, Permission, Standing};
 use crate::settings::get;
-use client_core::this_device::Choice;
-use client_ui::{Action, StatusBox, Tone};
 
 /// IDs for tests and a screen reader to find them by.
 pub const STATUS: &str = "dictate-elsewhere-status";

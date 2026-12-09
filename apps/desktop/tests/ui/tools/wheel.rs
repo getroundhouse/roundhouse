@@ -4,12 +4,11 @@
 use std::time::Duration;
 
 use client_core::fake_hub::events::{edit, updated};
-use protocol::event::EventBody;
-
 use gpui_kit::{
     AppContext as _, ElementId, InputEvent as _, Modifiers, MouseMoveEvent, Pixels, Point, ScrollDelta, ScrollEvent,
     TestAppContext, TouchPhase, point, px,
 };
+use protocol::event::EventBody;
 use transcript::Place;
 
 use super::COMMAND_LINE;
@@ -28,64 +27,64 @@ fn a_call_s_output_takes_a_gesture_that_starts_on_it_and_leaves_the_rest_to_the_
     let scrolled_in = |ui: &mut Ui<'_>| top(ui, command.clone()) - top(ui, output.clone());
     let (start, transcript) = (scrolled_in(&mut ui), scrolled_to(&ui));
 
-    wheel(&mut ui, &over(&output), 40.);
+    wheel(&mut ui, &over(&output), 40.0);
 
     assert_ne!(scrolled_to(&ui), transcript, "at the top of the output, the wheel up scrolls the transcript");
     assert_eq!(scrolled_in(&mut ui), start, "and leaves the output at its top");
 
     let transcript = scrolled_to(&ui);
-    wheel(&mut ui, &over(&output), -100.);
-    wheel(&mut ui, &over(&output), 40.);
+    wheel(&mut ui, &over(&output), -100.0);
+    wheel(&mut ui, &over(&output), 40.0);
 
     assert_eq!(scrolled_to(&ui), transcript, "the wheel over the output leaves the transcript under it");
-    assert_eq!(scrolled_in(&mut ui), start + px(60.), "and scrolls the output");
+    assert_eq!(scrolled_in(&mut ui), start + px(60.0), "and scrolls the output");
 
-    wheel(&mut ui, &over(&output), -1000.);
+    wheel(&mut ui, &over(&output), -1000.0);
     let end = scrolled_in(&mut ui);
     assert!(end > start, "the wheel down takes the output to its end first");
     assert_eq!(scrolled_to(&ui), transcript, "without the transcript");
 
-    keep_turning(&mut ui, &over(&output), -40.);
+    keep_turning(&mut ui, &over(&output), -40.0);
 
     assert_ne!(scrolled_to(&ui), transcript, "at the end of the output, the wheel down scrolls the transcript");
     assert_eq!(scrolled_in(&mut ui), end, "and leaves the output at its end");
 
     let transcript = scrolled_to(&ui);
-    wheel(&mut ui, &over(&output), 40.);
+    wheel(&mut ui, &over(&output), 40.0);
 
-    assert_eq!(scrolled_in(&mut ui), end - px(40.), "back up after a pause, the wheel scrolls the output again");
+    assert_eq!(scrolled_in(&mut ui), end - px(40.0), "back up after a pause, the wheel scrolls the output again");
     assert_eq!(scrolled_to(&ui), transcript, "and leaves the transcript");
 
     let line = ui.labelled(COMMAND_LINE)[0].path().last().unwrap().clone();
-    wheel(&mut ui, &line, 40.);
+    wheel(&mut ui, &line, 40.0);
     let (inside, transcript) = (scrolled_in(&mut ui), scrolled_to(&ui));
 
-    keep_turning(&mut ui, &over(&output), 30.);
+    keep_turning(&mut ui, &over(&output), 30.0);
 
     assert_ne!(scrolled_to(&ui), transcript, "a spin that starts on the transcript scrolls it on over the output");
     assert_eq!(scrolled_in(&mut ui), inside, "and leaves the output where it was");
 
     let transcript = scrolled_to(&ui);
-    wheel(&mut ui, &over(&output), 30.);
+    wheel(&mut ui, &over(&output), 30.0);
 
-    assert_eq!(scrolled_in(&mut ui), inside - px(30.), "after a pause, the wheel scrolls the output");
+    assert_eq!(scrolled_in(&mut ui), inside - px(30.0), "after a pause, the wheel scrolls the output");
     assert_eq!(scrolled_to(&ui), transcript, "and not the transcript");
 
     // Down to the end of the output, so a swipe up has the output to scroll and the transcript to carry on into.
-    wheel(&mut ui, &over(&output), -1000.);
-    swipe(&mut ui, &over(&output), TouchPhase::Started, 40.);
-    swipe(&mut ui, &over(&output), TouchPhase::Moved, 1000.);
-    swipe(&mut ui, &over(&output), TouchPhase::Ended, 0.);
+    wheel(&mut ui, &over(&output), -1000.0);
+    swipe(&mut ui, &over(&output), TouchPhase::Started, 40.0);
+    swipe(&mut ui, &over(&output), TouchPhase::Moved, 1000.0);
+    swipe(&mut ui, &over(&output), TouchPhase::Ended, 0.0);
     let transcript = scrolled_to(&ui);
     assert_eq!(scrolled_in(&mut ui), start, "a swipe takes the output back to its top");
 
-    swipe(&mut ui, &over(&output), TouchPhase::Moved, 60.);
-    swipe(&mut ui, &over(&output), TouchPhase::Moved, 60.);
+    swipe(&mut ui, &over(&output), TouchPhase::Moved, 60.0);
+    swipe(&mut ui, &over(&output), TouchPhase::Moved, 60.0);
 
     assert_eq!(scrolled_to(&ui), transcript, "the fling it leaves stops there, without carrying the transcript on");
     assert_eq!(scrolled_in(&mut ui), start, "and leaves the output at its top");
 
-    swipe(&mut ui, &over(&output), TouchPhase::Started, 40.);
+    swipe(&mut ui, &over(&output), TouchPhase::Started, 40.0);
 
     assert_ne!(scrolled_to(&ui), transcript, "touching again, the swipe scrolls the transcript");
 }
@@ -96,37 +95,37 @@ fn a_line_too_long_for_its_block_scrolls_sideways_to_its_end(cx: &mut TestAppCon
     let lines = ui.shown("file/").remove(0);
     let (start, transcript) = (ui.bounds(lines.clone()).origin, scrolled_to(&ui));
     let at = ui.bounds(over(&lines)).center();
-    let above = point(at.x, ui.bounds(over(&lines)).top() - px(4.));
+    let above = point(at.x, ui.bounds(over(&lines)).top() - px(4.0));
 
     // Sideways from the start, so the block hears it as sideways, and decides by what the gesture went to.
-    turn_at(&mut ui, above, point(px(-40.), px(0.)));
+    turn_at(&mut ui, above, point(px(-40.0), px(0.0)));
     point_to(&mut ui, at);
-    keep_turning_at(&mut ui, at, point(px(-40.), px(0.)));
+    keep_turning_at(&mut ui, at, point(px(-40.0), px(0.0)));
 
     assert_eq!(ui.bounds(lines.clone()).origin, start, "a swipe that started on the transcript passes over the block");
 
-    turn_at(&mut ui, at, point(px(-100.), px(0.)));
+    turn_at(&mut ui, at, point(px(-100.0), px(0.0)));
 
-    assert_eq!(ui.bounds(lines.clone()).origin, start - point(px(100.), px(0.)), "a sideways swipe moves along");
+    assert_eq!(ui.bounds(lines.clone()).origin, start - point(px(100.0), px(0.0)), "a sideways swipe moves along");
     assert_eq!(scrolled_to(&ui), transcript, "and leaves the transcript");
 
-    turn_at(&mut ui, at, point(px(0.), px(-40.)));
+    turn_at(&mut ui, at, point(px(0.0), px(-40.0)));
 
-    assert_eq!(ui.bounds(lines.clone()).origin, start - point(px(100.), px(40.)), "the wheel down still scrolls");
+    assert_eq!(ui.bounds(lines.clone()).origin, start - point(px(100.0), px(40.0)), "the wheel down still scrolls");
     assert_eq!(scrolled_to(&ui), transcript, "the block, and not the transcript");
 
-    keep_turning_at(&mut ui, at, point(px(30.), px(-4.)));
+    keep_turning_at(&mut ui, at, point(px(30.0), px(-4.0)));
 
-    assert_eq!(ui.bounds(lines.clone()).origin, start - point(px(100.), px(44.)), "a wobble doesn't drift it");
+    assert_eq!(ui.bounds(lines.clone()).origin, start - point(px(100.0), px(44.0)), "a wobble doesn't drift it");
 
-    turn_at(&mut ui, at, point(px(-100_000.), px(0.)));
+    turn_at(&mut ui, at, point(px(-100_000.0), px(0.0)));
     let (end, edge) = (ui.bounds(lines.clone()).right(), ui.bounds(over(&lines)).right());
     assert!(
-        (end - edge).abs() < px(1.),
+        (end - edge).abs() < px(1.0),
         "it goes to the end of the longest line: {end:?}, at the block's edge {edge:?}"
     );
 
-    turn_at(&mut ui, at, point(px(-100.), px(0.)));
+    turn_at(&mut ui, at, point(px(-100.0), px(0.0)));
 
     assert_eq!(ui.bounds(lines).right(), end, "and stops there");
 }
@@ -146,12 +145,12 @@ fn an_edit_s_diff_stays_while_the_pointer_is_on_it_and_scrolls(cx: &mut TestAppC
     assert!(ui.visible("edit-preview"), "the diff stays while the pointer is on it");
     let (lines, transcript) = (ui.bounds("edit-preview-lines").origin, scrolled_to(&ui));
     let over = ui.bounds("edit-preview").center();
-    turn_at(&mut ui, over, point(px(0.), px(-100.)));
-    keep_turning_at(&mut ui, over, point(px(0.), px(40.)));
+    turn_at(&mut ui, over, point(px(0.0), px(-100.0)));
+    keep_turning_at(&mut ui, over, point(px(0.0), px(40.0)));
     assert_eq!(scrolled_to(&ui), transcript, "the wheel over the diff leaves the transcript under it");
-    assert_eq!(ui.bounds("edit-preview-lines").origin, lines - point(px(0.), px(60.)), "and scrolls the diff");
-    turn_at(&mut ui, over, point(px(-100.), px(0.)));
-    assert_eq!(ui.bounds("edit-preview-lines").origin, lines - point(px(100.), px(60.)), "and sideways");
+    assert_eq!(ui.bounds("edit-preview-lines").origin, lines - point(px(0.0), px(60.0)), "and scrolls the diff");
+    turn_at(&mut ui, over, point(px(-100.0), px(0.0)));
+    assert_eq!(ui.bounds("edit-preview-lines").origin, lines - point(px(100.0), px(60.0)), "and sideways");
 
     ui.hover("new-tab");
     ui.wait_out_a_tooltip();
@@ -186,7 +185,7 @@ fn wheel(ui: &mut Ui<'_>, id: &ElementId, y: f32) {
 }
 
 fn keep_turning(ui: &mut Ui<'_>, id: &ElementId, y: f32) {
-    ui.scroll(id.clone(), ScrollDelta::Pixels(point(px(0.), px(y))));
+    ui.scroll(id.clone(), ScrollDelta::Pixels(point(px(0.0), px(y))));
 }
 
 /// The fling the fingers leave is what GPUI calls moving too.
@@ -195,7 +194,7 @@ fn swipe(ui: &mut Ui<'_>, id: &ElementId, phase: TouchPhase, y: f32) {
     let position = ui.bounds(id.clone()).center();
     ui.send(ScrollEvent {
         position,
-        delta: ScrollDelta::Pixels(point(px(0.), px(y))),
+        delta: ScrollDelta::Pixels(point(px(0.0), px(y))),
         touch_phase: phase,
         ..ScrollEvent::default()
     });

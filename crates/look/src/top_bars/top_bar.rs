@@ -36,7 +36,7 @@ pub fn top_bar(title: impl Into<SharedString>) -> TopBar {
         mark: None,
         start: Vec::new(),
         end: Vec::new(),
-        clear: px(0.),
+        clear: px(0.0),
         id: None,
         menu: None,
     }
@@ -116,7 +116,7 @@ impl RenderOnce for TopBar {
             });
         let title = h_flex()
             .min_w_0()
-            .flex_shrink(1.)
+            .flex_shrink(1.0)
             .gap(Space::Small)
             .px(Space::Small)
             .children(self.mark.map(|mark| div().flex_none().child(mark)))
@@ -140,7 +140,7 @@ impl RenderOnce for TopBar {
                 });
                 // The kit holds the title in an element that keeps it whole, which would push the bar's buttons off its
                 // end, so this one holds it to the room the sides leave.
-                div().min_w_0().flex_shrink(1.).child(menu).into_any_element()
+                div().min_w_0().flex_shrink(1.0).child(menu).into_any_element()
             }
             None => title.into_any_element(),
         };

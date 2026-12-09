@@ -1,10 +1,12 @@
-use super::super::{GitOutput, git, git_error, git_ok, off_thread};
-use process::Environment;
-use protocol::client::ApiError;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+
+use process::Environment;
+use protocol::client::ApiError;
 use tracing::info;
+
+use super::super::{GitOutput, git, git_error, git_ok, off_thread};
 
 /// Never deleted, since workers share it. Not named like git's own `.lock` files, which people are told they can
 /// delete when one is left behind. *Unconfirmed*

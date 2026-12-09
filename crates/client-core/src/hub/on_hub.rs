@@ -28,8 +28,8 @@ impl OnHub {
 struct Via(Box<dyn FnMut() -> crate::Result<Connection> + Send>);
 
 impl Connect for Via {
-    type With = ();
     type Failure = String;
+    type With = ();
 
     fn connect(&mut self) -> Result<(Connection, ()), Refused<String>> {
         (self.0)().map(|connection| (connection, ())).map_err(|e| Refused::by(&e, e.to_string()))

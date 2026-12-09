@@ -1,8 +1,5 @@
-use super::bar;
-use crate::app::AppView;
-use crate::reorder::{Arrangement, Drawn, Hold, Places};
-use crate::sidebar::{Standing, doing, lines, standing};
-use crate::{prompt_cache, reorder};
+use std::rc::Rc;
+
 use client_core::workspace_order::Sort;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -14,12 +11,17 @@ use gpui_kit::{
 };
 use look::{InRegion as _, LineText, Placed, Region, RowSize};
 use protocol::model::{RepoId, Workspace, WorkspaceId, WorkspaceStatus};
-use std::rc::Rc;
+
+use super::bar;
+use crate::app::AppView;
+use crate::reorder::{Arrangement, Drawn, Hold, Places};
+use crate::sidebar::{Standing, doing, lines, standing};
+use crate::{prompt_cache, reorder};
 
 /// As a table's rows are. The list places each row by its size, so what's drawn there takes it from here too.
 const ROW_SIZE: RowSize = RowSize::Large;
 /// Wide enough for most names.
-const REPO_WIDTH: Pixels = px(160.);
+const REPO_WIDTH: Pixels = px(160.0);
 
 pub(crate) struct Home {
     pub(crate) search: Entity<InputState>,

@@ -1,10 +1,11 @@
+use protocol::model::{ClientRequestId, CommentDraft, CommentId, DiffComment, Rev, Workspace, WorkspaceId};
+use rusqlite::{Connection, OptionalExtension as _, Row, params};
+
 use super::super::made::{Made, inserted, made_by};
 use super::super::workspaces::workspace_on;
 use super::super::{
     ByColumn, Columns, OneValue, Store, StoreError, columns, current_rev, lock, rev_of, text_at, text_of,
 };
-use protocol::model::{ClientRequestId, CommentDraft, CommentId, DiffComment, Rev, Workspace, WorkspaceId};
-use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
 columns! {
     pub(in super::super) struct CommentColumns {

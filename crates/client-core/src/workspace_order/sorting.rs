@@ -1,6 +1,7 @@
+use std::cmp::Reverse;
+
 use protocol::model::Workspace;
 use serde::{Deserialize, Serialize};
-use std::cmp::Reverse;
 
 /// Saved by its name in the desktop app's settings.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]

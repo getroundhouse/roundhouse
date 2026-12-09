@@ -1,5 +1,4 @@
-use protocol::model::Workspace;
-use protocol::model::{RepoId, WorkspaceStatus};
+use protocol::model::{RepoId, Workspace, WorkspaceStatus};
 
 use super::{ArchiveFilter, Sort, listed};
 

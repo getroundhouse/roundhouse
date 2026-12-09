@@ -1,7 +1,8 @@
-use super::super::{At, ByColumn, Column, Columns, StoreError, columns, json_at, rev_of};
 use protocol::model::{Proposal, ProposalId, ProposalRevision, Proposed, Response, RevisionNumber, RevisionSummary};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row};
+
+use super::super::{At, ByColumn, Column, Columns, StoreError, columns, json_at, rev_of};
 
 columns! {
     /// The columns of `proposals`, as `p`, which a read takes with its newest revision's [`RevisionColumns`] after

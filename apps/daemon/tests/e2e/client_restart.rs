@@ -200,8 +200,9 @@ fn common_prefix(a: &str, b: &str) -> usize {
 
 #[test]
 fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
-    use protocol::client::{ClientFrame, HubFrame};
     use std::io::Write;
+
+    use protocol::client::{ClientFrame, HubFrame};
     let stack = Stack::start();
     let client = stack.client();
     let (_, session) = stack.workspace(&client);

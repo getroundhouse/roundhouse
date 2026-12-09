@@ -1,8 +1,10 @@
-use super::super::heights::Heights;
-use super::super::layout::{Anchor, Start};
+use std::ops::Range;
+
 use gpui_kit::{Bounds, Pixels, px};
 use look::motion::Scrolling;
-use std::ops::Range;
+
+use super::super::heights::Heights;
+use super::super::layout::{Anchor, Start};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Place {
@@ -27,9 +29,9 @@ pub(in super::super) struct State {
     pub(in super::super) last_in_sight: usize,
     /// In order, which are the ones there's anything to measure of.
     pub(super) loaded: Vec<Range<usize>>,
-    /// The measuring each row's height is from, by [`State::measuring`], or 0 for one whose height has gone out of date
-    /// by itself. A row whose height isn't from this one keeps it as a guess, and is measured again when it's drawn, or
-    /// a few at a time between.
+    /// The measuring each row's height is from, by [`State::measuring`], or 0 for one whose height has gone out of
+    /// date by itself. A row whose height isn't from this one keeps it as a guess, and is measured again when it's
+    /// drawn, or a few at a time between.
     pub(super) measured_at: Vec<u32>,
     /// Counts the times every row's height has gone out of date at once, from 1: each width the list is drawn at, and
     /// each change that can alter any row.
@@ -78,7 +80,7 @@ impl State {
     }
 
     pub(in super::super) fn furthest(&self) -> Pixels {
-        (self.heights.total() - self.tall()).max(px(0.))
+        (self.heights.total() - self.tall()).max(px(0.0))
     }
 
     pub(in super::super) fn top(&self) -> Place {
@@ -86,7 +88,7 @@ impl State {
     }
 
     pub(in super::super) fn is_scrolled_up(&self) -> bool {
-        self.furthest() > px(0.) && !self.is_following()
+        self.furthest() > px(0.0) && !self.is_following()
     }
 
     pub(super) fn is_following(&self) -> bool {
@@ -101,7 +103,7 @@ impl State {
         if self.is_following() {
             return self.furthest();
         }
-        self.down(&self.heights).clamp(px(0.), self.furthest())
+        self.down(&self.heights).clamp(px(0.0), self.furthest())
     }
 
     pub(super) fn down(&self, heights: &Heights) -> Pixels {
@@ -113,7 +115,7 @@ impl State {
     pub(in super::super) fn scroll_by(&mut self, turned: Pixels) {
         match self.keeping {
             // There's nothing further down.
-            Keeping::Latest if turned <= px(0.) => return,
+            Keeping::Latest if turned <= px(0.0) => return,
             // From where keeping to the latest row had it.
             Keeping::Latest => self.go_to(self.furthest()),
             Keeping::Place | Keeping::ToLatest(_) | Keeping::AtBottom(_) => {}
@@ -124,13 +126,13 @@ impl State {
 
     /// Goes to `down` from the list's top, by what its rows are known and guessed to come to.
     pub(super) fn go_to(&mut self, down: Pixels) {
-        let (row, offset) = self.heights.row_at(down.clamp(px(0.), self.furthest()));
+        let (row, offset) = self.heights.row_at(down.clamp(px(0.0), self.furthest()));
         self.send_to(Place { row, offset });
     }
 
     pub(in super::super) fn go_to_row(&mut self, row: usize) {
         if row < self.heights.rows() {
-            self.send_to(Place { row, offset: px(0.) });
+            self.send_to(Place { row, offset: px(0.0) });
             self.keeping = Keeping::Place;
         }
     }
@@ -167,7 +169,7 @@ impl State {
 
     /// The next frame lays the rows out from it and chooses which to keep where it is.
     pub(super) fn send_to(&mut self, top: Place) {
-        (self.top, self.moved, self.anchor) = (top, px(0.), None);
+        (self.top, self.moved, self.anchor) = (top, px(0.0), None);
     }
 
     /// A top that's moved more than `walked` is found from what the rows are guessed to come to instead, since finding
@@ -184,14 +186,14 @@ impl State {
                 None => Start::Top { at: self.top, moved: self.moved },
             };
         }
-        let (row, offset) = self.heights.row_at(self.down(&self.heights).max(px(0.)));
-        Start::Top { at: Place { row, offset }, moved: px(0.) }
+        let (row, offset) = self.heights.row_at(self.down(&self.heights).max(px(0.0)));
+        Start::Top { at: Place { row, offset }, moved: px(0.0) }
     }
 
     /// Whatever it was keeping to, a list laid out with the latest row's end in sight keeps to it again, as someone
     /// does who has scrolled back down to it.
     pub(in super::super) fn laid_out(&mut self, top: Place, anchor: Option<Anchor>, end_in_sight: bool) {
-        (self.top, self.moved, self.anchor) = (top, px(0.), anchor);
+        (self.top, self.moved, self.anchor) = (top, px(0.0), anchor);
         if end_in_sight {
             self.go_to_latest();
         }
@@ -248,7 +250,7 @@ impl State {
             return None;
         }
         let height = self.heights.measured(row)?;
-        let only_the_width_since = measured_at >= self.altered_at && height == px(0.);
+        let only_the_width_since = measured_at >= self.altered_at && height == px(0.0);
         (measured_at == self.measuring || only_the_width_since).then_some(height)
     }
 

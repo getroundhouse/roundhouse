@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use github::{GithubProfile, TokenOwner};
 use logging::testing::Logs;
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::{ApiError, ErrorCode};
@@ -14,8 +15,6 @@ use super::support::{until, until_set};
 use crate::github_logins::{Connect, DefaultCredential, GithubLogins};
 use crate::store::tests::store_with_session;
 use crate::worker_link::WorkerLink;
-use github::GithubProfile;
-use github::TokenOwner;
 
 fn following(
     credential: Option<watch::Receiver<DefaultCredential>>,

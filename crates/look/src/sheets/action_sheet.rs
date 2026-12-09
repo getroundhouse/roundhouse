@@ -7,6 +7,7 @@ use gpui_kit::{
     SharedString, Styled as _, TestSupportExt as _, Window, div, px,
 };
 
+use super::dimmed::OnTap as OnClick;
 use crate::colors::colors;
 use crate::heights::RowSize;
 use crate::lines::Lined as _;
@@ -14,8 +15,6 @@ use crate::list_rows::list_row;
 use crate::raised::raised;
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
-
-use super::dimmed::OnTap as OnClick;
 
 const BEHIND: &str = "action-sheet-behind";
 const CANCEL: &str = "action-sheet-cancel";
@@ -26,7 +25,7 @@ pub fn action_sheet(asks: impl Into<SharedString>) -> ActionSheet {
         asks: asks.into(),
         says: None,
         choices: Vec::new(),
-        clear: px(0.),
+        clear: px(0.0),
         on_cancel: None,
         cancel_says: "Cancel".into(),
     }

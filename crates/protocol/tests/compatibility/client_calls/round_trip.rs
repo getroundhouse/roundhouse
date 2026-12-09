@@ -1,5 +1,6 @@
-use super::super::keeps_its_form;
 use protocol::client::{ClientFrame, ClientRequest, ClientResponse, HubFrame, ReplyOutcome};
+
+use super::super::keeps_its_form;
 
 pub(super) fn asked(request: ClientRequest, form: &str) {
     keeps_its_form(&ClientFrame { id: 7, request }, &format!(r#"{{"id":7,"request":{form}}}"#));

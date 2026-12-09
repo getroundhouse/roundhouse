@@ -1,13 +1,15 @@
-use super::super::error::BackupError;
-use crate::lasting;
-use rusqlite::Connection;
-#[cfg(any(test, feature = "testing"))]
-use rusqlite::OpenFlags;
 use std::cmp::Reverse;
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::{fmt, fs, io};
+
+use rusqlite::Connection;
+#[cfg(any(test, feature = "testing"))]
+use rusqlite::OpenFlags;
 use tracing::warn;
+
+use super::super::error::BackupError;
+use crate::lasting;
 
 /// How many schema versions keep a copy. Each copy is a whole database, so they can't pile up, and three
 /// steps back through the last three updates that migrated. *Unconfirmed.*

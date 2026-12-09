@@ -61,7 +61,7 @@ struct Phone {
 
 fn window_on(device: Device) -> WindowOptions {
     let (width, height) = device.size();
-    let screen = Bounds::new(point(px(0.), px(0.)), size(px(width), px(height)));
+    let screen = Bounds::new(point(px(0.0), px(0.0)), size(px(width), px(height)));
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(screen)),
         focus: false,

@@ -4,8 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::client::terminals as client;
-use protocol::client::{ClientRequest, ClientResponse, HubFrame, ReplyOutcome};
+use protocol::client::{ClientRequest, ClientResponse, HubFrame, ReplyOutcome, terminals as client};
 use protocol::terminal::{Numbering, TerminalFitReply, TerminalSize, Typed};
 use protocol::worker::{TerminalTyped, WorkerRequest, WorkerResponse};
 use tokio::sync::{mpsc, watch};

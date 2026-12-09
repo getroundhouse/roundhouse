@@ -6,12 +6,11 @@ use protocol::event::{
     TaskOutcome, TurnOutcome,
 };
 use protocol::model::ApprovalId;
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::json;
 
 use super::*;
 use crate::store::TurnEdge;
-use protocol::prompt::PromptFrom;
 
 fn progress(status: SessionStatus, tasks: usize) -> Progress {
     let task = |i: usize| AgentTask::new(format!("t{i}"), TaskKind::Command);

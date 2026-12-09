@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use github::{GithubAppKey, Installation, Minted};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{GithubApp, GithubAppId, GithubUser};
 use tracing::{error, warn};
@@ -10,7 +11,6 @@ use super::super::{Hub, off_thread};
 use crate::github_logins::{GithubAccountChange, InstallationToken, Looked, MintDue, PROFILE_READ_EVERY};
 use crate::hub::{GithubAppBot, GithubAppSaid, InstalledOn};
 use crate::store::{StoreError, now_ms};
-use github::{GithubAppKey, Installation, Minted};
 
 impl Hub {
     /// Refused with GitHub's first failure, which leaves what was connected before it, and when the app's key is gone

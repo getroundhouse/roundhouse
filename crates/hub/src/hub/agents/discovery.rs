@@ -1,7 +1,8 @@
+use std::sync::Arc;
+
 use protocol::capability::settings::{ModelCatalog, Settings};
 use protocol::client::{ApiError, ErrorCode, admin};
 use protocol::model::{AgentDescription, AgentKind, ModelList, ModelListKey, WorkspaceId};
-use std::sync::Arc;
 
 use super::super::Hub;
 use super::model_lists::Lookup;

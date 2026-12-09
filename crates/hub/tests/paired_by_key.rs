@@ -1,5 +1,6 @@
 //! A device pairs with a hub by the code in its link and dials it by its key, through a relay, as
-//! `docs/decisions/clients-dial-the-hub.md` says. The same list admits it as a client on the hub's machine, on both endpoints.
+//! `docs/decisions/clients-dial-the-hub.md` says. The same list admits it as a client on the hub's machine, on both
+//! endpoints.
 
 #![cfg(test)]
 
@@ -15,7 +16,6 @@ use protocol::client::{
 use protocol::dialing::{HubAddress, PairRequest};
 use protocol::pairing::{PairingCode, PairingLink};
 use protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE;
-
 use running::{Running, WITHIN};
 
 struct Device {
@@ -81,8 +81,9 @@ async fn dialed(device: &Device) -> Asking {
     Asking::hello(device.dial().await.unwrap(), None).await
 }
 
-/// Whether the hub refused the dial in the handshake: the dial fails as [`DialError::NotListed`], or the connection closes
-/// with the not-listed code before anything is answered. A client that took it for any other failure would retry for ever.
+/// Whether the hub refused the dial in the handshake: the dial fails as [`DialError::NotListed`], or the connection
+/// closes with the not-listed code before anything is answered. A client that took it for any other failure would retry
+/// for ever.
 async fn refused(dialed: Result<Dialed, DialError>) -> bool {
     match dialed {
         Err(error) => matches!(error, DialError::NotListed),
@@ -204,7 +205,8 @@ async fn the_device_list_holds_only_those_that_paired() {
     assert!(running.list().contains(&own.public()), "{}", running.list());
 }
 
-/// What lists a device, and the hub's reaching its relay for it, outlast the hub, so an update doesn't have it pair again.
+/// What lists a device, and the hub's reaching its relay for it, outlast the hub, so an update doesn't have it pair
+/// again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_that_paired_is_admitted_again_by_the_hub_that_follows() {
     let mut running = Running::start().await;
@@ -220,8 +222,8 @@ async fn a_device_that_paired_is_admitted_again_by_the_hub_that_follows() {
     assert!(listed.iter().any(|listed| listed.id == id && listed.name == "Ada’s iPhone"), "{listed:?}");
 }
 
-/// A device through the relay is the key it proved, whatever its hello says; a client on the hub's machine is the one that
-/// says it.
+/// A device through the relay is the key it proved, whatever its hello says; a client on the hub's machine is the one
+/// that says it.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_device_a_request_is_from_is_the_key_through_the_relay_and_the_hello_on_the_hubs_machine() {
     let running = Running::start().await;
@@ -260,8 +262,8 @@ struct Paired {
 }
 
 impl client_core::link::Connect for Paired {
-    type With = ();
     type Failure = String;
+    type With = ();
 
     fn connect(&mut self) -> Result<(Connection, ()), client_core::link::Refused<String>> {
         client_dial::connect(&self.hub, &self.key, Route::Any, "test")
@@ -309,9 +311,9 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
     assert_eq!(running.local.records().unwrap().new_workspace_draft.unwrap().text, "Kept across re-pairing");
 }
 
-// A device connected to several hubs at once, and pairing with one while connected to another, only through their relays,
-// as `Route::RelaysOnly` says why. A relay passes a key's packets to the one endpoint that last took the key's place there,
-// so a device dials every hub from one endpoint.
+// A device connected to several hubs at once, and pairing with one while connected to another, only through their
+// relays, as `Route::RelaysOnly` says why. A relay passes a key's packets to the one endpoint that last took the key's
+// place there, so a device dials every hub from one endpoint.
 
 /// Well past an answer through a relay on this machine, which takes a few milliseconds.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(3);

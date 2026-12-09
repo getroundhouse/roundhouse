@@ -10,10 +10,11 @@ mod tests;
 mod contents;
 mod range;
 
-use crate::worktree_file::relative;
 use contents::SNIFF_BYTES;
 #[cfg(test)]
 use contents::{MAX_IMAGE_BYTES, bounded};
 pub(crate) use contents::{list, read, read_at, read_folder};
 use protocol::model::MAX_TEXT_BYTES;
 pub(crate) use range::read_range;
+
+use crate::worktree_file::relative;

@@ -1,8 +1,8 @@
-use crate::traits::Reach;
 use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::{Pixels, px};
 
 use crate::named::named;
+use crate::traits::Reach;
 
 named! {
     /// How big an icon is, as wide as it's tall. One set among text is as big as the text at the app's own scale.
@@ -25,14 +25,14 @@ impl IconSize {
     pub const fn size_at(self, reach: Reach) -> Pixels {
         match reach {
             Reach::Desk => match self {
-                IconSize::Small => px(12.),
-                IconSize::Regular => px(14.),
-                IconSize::Large => px(16.),
+                IconSize::Small => px(12.0),
+                IconSize::Regular => px(14.0),
+                IconSize::Large => px(16.0),
             },
             Reach::Handheld => match self {
-                IconSize::Small => px(15.),
-                IconSize::Regular => px(17.),
-                IconSize::Large => px(22.),
+                IconSize::Small => px(15.0),
+                IconSize::Regular => px(17.0),
+                IconSize::Large => px(22.0),
             },
         }
     }

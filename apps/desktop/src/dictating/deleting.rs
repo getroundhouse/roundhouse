@@ -1,8 +1,8 @@
+use client_core::this_device::Choice;
+use client_ui::dictation_model::dictating;
 use gpui_kit::{App, AsyncApp};
 
 use super::readiness::follow_the_choice;
-use client_core::this_device::Choice;
-use client_ui::dictation_model::dictating;
 
 /// Turns dictation off first if it's on. If the files can't all be deleted, the person is told why.
 pub(super) fn delete_the_model(cx: &mut App) {

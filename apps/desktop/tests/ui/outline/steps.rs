@@ -16,7 +16,7 @@ fn step(ui: &mut Ui<'_>, key: &str) {
 }
 
 fn at_the_end(ui: &Ui<'_>) -> bool {
-    ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| (t.list().thumb().0 - 1.).abs() < f32::EPSILON)
+    ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| (t.list().thumb().0 - 1.0).abs() < f32::EPSILON)
 }
 
 #[gpui_kit::test]

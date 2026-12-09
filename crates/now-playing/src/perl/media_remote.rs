@@ -17,8 +17,8 @@ type Send = unsafe extern "C" fn(command: u32, options: *const c_void) -> u8;
 pub(crate) struct MediaRemote {
     /// `MRMediaRemoteGetNowPlayingApplicationPID`, whose block takes an `int`.
     app: Ask,
-    /// `MRMediaRemoteGetNowPlayingApplicationIsPlaying`, whose block takes a C `bool`, taken here as the byte it is, so
-    /// a value but 0 or 1 is read rather than being undefined.
+    /// `MRMediaRemoteGetNowPlayingApplicationIsPlaying`, whose block takes a C `bool`, taken here as the byte it is,
+    /// so a value but 0 or 1 is read rather than being undefined.
     playing: Ask,
     send: Send,
     queue: *mut c_void,

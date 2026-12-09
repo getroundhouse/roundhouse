@@ -22,14 +22,14 @@ mod tests {
     /// A right click is told as `WM_CONTEXTMENU`, with the icon's number in the high half.
     #[test]
     fn what_was_done_is_the_low_half_alone() {
-        assert_eq!(super::what(0x0001_007B), 0x7B);
+        assert_eq!(super::what(0x0001_007b), 0x7b);
         assert_eq!(super::what(0x0400), 0x400);
     }
 
     #[test]
     fn a_point_left_of_or_above_the_main_display_is_negative() {
-        assert_eq!(super::at((0x0409 << 16) | 0x003C), (60, 1033));
-        let left_and_above = (0xFFFF_usize << 16) | 0xFF38;
+        assert_eq!(super::at((0x0409 << 16) | 0x003c), (60, 1033));
+        let left_and_above = (0xffff_usize << 16) | 0xff38;
         assert_eq!(super::at(left_and_above), (-200, -1));
     }
 }

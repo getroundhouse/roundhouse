@@ -1,10 +1,12 @@
-use super::{Worktrees, nul_separated};
+use std::path::{Path, PathBuf};
+use std::process::{ExitStatus, Stdio};
+
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{BranchName, CommitId, GitDiff, GitFile, GitStatus};
-use std::path::{Path, PathBuf};
-use std::process::{ExitStatus, Stdio};
 use tokio::process::Command;
+
+use super::{Worktrees, nul_separated};
 
 /// Keeps a diff response bounded when an agent leaves build output untracked and unignored.
 const MAX_UNTRACKED_FILES: usize = 200;
@@ -35,8 +37,8 @@ pub(super) async fn run(given: &Environment, cwd: &Path, args: &[&str]) -> Resul
     output.map_err(|e| git_error(format!("could not run git in {}: {e}", cwd.display())))
 }
 
-/// `diff.lfs.binary` has git diff a file Git LFS keeps, which `git lfs track` marks `diff=lfs`, as binary rather than as
-/// its pointer's text. `core.longpaths` lets Git for Windows handle paths longer than 260 characters, as a build's
+/// `diff.lfs.binary` has git diff a file Git LFS keeps, which `git lfs track` marks `diff=lfs`, as binary rather than
+/// as its pointer's text. `core.longpaths` lets Git for Windows handle paths longer than 260 characters, as a build's
 /// output in a worktree can have, or removing a worktree fails part way, and git elsewhere ignores it. As arguments
 /// rather than in `GIT_CONFIG_COUNT`, which every process the worker starts is given, so only the worker's own git gets
 /// them.

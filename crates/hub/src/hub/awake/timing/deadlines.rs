@@ -1,6 +1,8 @@
-use super::super::Hold;
 use std::time::Duration;
+
 use tokio::time::Instant;
+
+use super::super::Hold;
 
 #[derive(Clone, Copy, Debug)]
 pub(in super::super) struct Delays {

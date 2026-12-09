@@ -10,6 +10,4 @@ use serde_json::{Value, json};
 pub(super) mod tests;
 
 mod waiting;
-pub(super) use waiting::{cancel, get};
-
-pub(super) use waiting::{how, iso, task};
+pub(super) use waiting::{cancel, get, how, iso, task};

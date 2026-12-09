@@ -1,11 +1,4 @@
 #[cfg(any(test, feature = "testing"))]
-use crate::StartedHubs;
-use crate::new_copy::publish_copy;
-use crate::service::{self, Definition, Manager};
-use process::Detached;
-use protocol::paths::{DaemonFiles, Paths};
-use protocol::{Build, StampedBuild};
-#[cfg(any(test, feature = "testing"))]
 use std::ffi::OsStr;
 use std::ffi::OsString;
 #[cfg(windows)]
@@ -13,6 +6,15 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
+
+use process::Detached;
+use protocol::paths::{DaemonFiles, Paths};
+use protocol::{Build, StampedBuild};
+
+#[cfg(any(test, feature = "testing"))]
+use crate::StartedHubs;
+use crate::new_copy::publish_copy;
+use crate::service::{self, Definition, Manager};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Daemon {

@@ -1,13 +1,12 @@
 //! A host can use these without drawing any microphone, as question answers do.
 
-use gpui_kit::Focusable as _;
+use std::time::Duration;
+
 use gpui_kit::{
-    App, Entity, InteractiveElement, IntoElement, ParentElement as _, Role, StatefulInteractiveElement as _, Styled,
-    TestSupportExt as _, div,
+    App, Entity, Focusable as _, InteractiveElement, IntoElement, ParentElement as _, Role,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, div,
 };
 use look::Typeset as _;
-
-use std::time::Duration;
 
 use crate::holding::{SPACE_DICTATES_AFTER, SPACE_TALKS_AFTER};
 use crate::recording::Started;

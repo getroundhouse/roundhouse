@@ -1,7 +1,8 @@
-use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, place_of};
 use protocol::event::EventBody;
 use protocol::find::{Found, Needle};
 use protocol::model::{Place, SessionId, SubagentId};
+
+use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, place_of};
 
 impl Store {
     /// Oldest first, as [`Needle::is_in_event`] says, in one statement, so it's as of one moment. A body is parsed only

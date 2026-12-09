@@ -2,23 +2,21 @@
 
 use std::convert::Infallible;
 use std::panic::AssertUnwindSafe;
-use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering},
-};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use http_body_util::{BodyExt, Channel, Full, combinators::BoxBody};
-use hyper::{
-    Method, StatusCode,
-    body::{Bytes, Incoming},
-    header::HeaderValue,
-    server::conn::http1,
-    service::service_fn,
-};
+use http_body_util::combinators::BoxBody;
+use http_body_util::{BodyExt, Channel, Full};
+use hyper::body::{Bytes, Incoming};
+use hyper::header::HeaderValue;
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper::{Method, StatusCode};
 use hyper_util::rt::TokioIo;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
-use tokio::{net::TcpListener, task::JoinHandle};
+use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
 
 pub(crate) type Body = BoxBody<Bytes, Infallible>;
 type Script = dyn Fn(&str, &Value, u64) -> hyper::Response<Body> + Send + Sync;
@@ -51,12 +49,15 @@ impl Server {
         });
         Ok(Self { url, requests, task })
     }
+
     pub(crate) fn url(&self) -> &str {
         &self.url
     }
+
     pub(crate) fn port(&self) -> &str {
         self.url.rsplit(':').next().unwrap_or_default()
     }
+
     pub(crate) fn requests(&self) -> Vec<Value> {
         self.requests.lock().clone()
     }

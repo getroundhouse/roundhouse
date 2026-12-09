@@ -6,7 +6,7 @@ use super::layout::{self, Layout};
 use crate::fan::{Dot, Turntable, as_f32};
 use crate::whole_pixels::{in_pixels, in_points, on_whole_pixels, whole};
 
-const WIDEST: Pixels = px(32.);
+const WIDEST: Pixels = px(32.0);
 
 pub(crate) fn draws(width: Pixels) -> bool {
     width <= WIDEST

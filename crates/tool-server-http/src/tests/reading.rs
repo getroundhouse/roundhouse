@@ -1,8 +1,10 @@
-use crate::{Challenge, access_wanted, is_private};
+use std::net::IpAddr;
+
 use http::HeaderMap;
 use http::header::WWW_AUTHENTICATE;
 use protocol::model::ToolScopes;
-use std::net::IpAddr;
+
+use crate::{Challenge, access_wanted, is_private};
 
 fn scopes(text: &str) -> ToolScopes {
     ToolScopes::from(text.to_string())

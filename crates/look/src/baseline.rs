@@ -50,7 +50,7 @@ impl Placing {
         // GPUI rounds the move to whole device pixels, and then each glyph's baseline, so the two roundings could leave
         // the baselines a pixel apart. So the move comes from the pixel each baseline lands on.
         let scale = window.scale_factor();
-        let lands = |below_middle: Pixels| nearest_pixel((self.line_height / 2. + below_middle).scale(scale));
+        let lands = |below_middle: Pixels| nearest_pixel((self.line_height / 2.0 + below_middle).scale(scale));
         let shift = lands(self.below_middle) - lands(below_middle(&family, size, window));
         Placed { family, size, line_height: self.line_height, shift: px(shift.0 / scale) }
     }
@@ -62,7 +62,7 @@ pub(crate) fn below_middle(family: &SharedString, size: Pixels, window: &Window)
     const SAMPLE: &str = "Hg";
     let run = TextRun { len: SAMPLE.len(), font: font(family.clone()), ..TextRun::default() };
     let line = window.text_system().layout_line(SAMPLE, size, &[run], None);
-    (line.ascent - line.descent) / 2.
+    (line.ascent - line.descent) / 2.0
 }
 
 /// The one above at a tie, as GPUI places a glyph.

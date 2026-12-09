@@ -1,9 +1,11 @@
-use super::super::changes::{tracked, untracked};
-use super::super::git;
+use std::path::Path;
+
 use process::Environment;
 use protocol::client::ApiError;
 use protocol::model::{ChangeStatus, CommitId};
-use std::path::Path;
+
+use super::super::changes::{tracked, untracked};
+use super::super::git;
 
 /// `git diff --no-index` reads this as no file on every platform.
 pub(super) const NOTHING: &str = "/dev/null";

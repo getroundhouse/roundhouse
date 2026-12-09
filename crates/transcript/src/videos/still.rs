@@ -1,8 +1,9 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
 use image_view::PixelSize;
-use std::sync::Arc;
-use std::time::Duration;
 use video::{Rows, Shown};
 
 use super::VideoSource;

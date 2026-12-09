@@ -1,5 +1,6 @@
-use rusqlite::Connection;
 use std::path::Path;
+
+use rusqlite::Connection;
 
 use super::super::{KNOWN, migrate_to, open_connection};
 

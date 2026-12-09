@@ -85,16 +85,16 @@ fn an_image_pointed_to_again_after_it_changed_shows_as_it_is_then(cx: &mut TestA
     write_png(&shot, 100);
     ui.input("say:![The shot](shot.png)");
     ui.press("enter");
-    ui.wait("the first picture", |ui| replies(ui).first().is_some_and(|height| *height >= px(100.)));
+    ui.wait("the first picture", |ui| replies(ui).first().is_some_and(|height| *height >= px(100.0)));
     let first = replies(&mut ui)[0];
     write_png(&shot, 300);
 
     ui.input("say:![The shot](shot.png)");
     ui.press("enter");
 
-    ui.wait("a second picture", |ui| replies(ui).get(1).is_some_and(|height| *height >= px(100.)));
+    ui.wait("a second picture", |ui| replies(ui).get(1).is_some_and(|height| *height >= px(100.0)));
     let drawn = replies(&mut ui);
-    assert!(drawn[1] >= px(300.), "the second reply shows the file as it is now, not as it was: {drawn:?}");
+    assert!(drawn[1] >= px(300.0), "the second reply shows the file as it is now, not as it was: {drawn:?}");
     assert_eq!(drawn[0], first, "the first reply keeps the picture it showed");
 }
 
@@ -103,7 +103,7 @@ fn images_one_after_another_are_each_drawn_as_tall_as_they_are(cx: &mut TestAppC
     let (_hub, mut ui) =
         replied(cx, "![Before](before.png)\n![After](after.png)", &[("before.png", 100), ("after.png", 100)]);
 
-    ui.wait("both pictures, one under the other", |ui| replies(ui).first().is_some_and(|height| *height >= px(200.)));
+    ui.wait("both pictures, one under the other", |ui| replies(ui).first().is_some_and(|height| *height >= px(200.0)));
 }
 
 #[gpui_kit::test]
@@ -131,9 +131,9 @@ fn a_drawing_a_reply_points_to_is_drawn_as_tall_as_it_says(cx: &mut TestAppConte
     let (_hub, mut ui) =
         replied_with(cx, "![How it flows](flow.svg)", &[("flow.svg", MediaType::Svg, drawing.to_vec())]);
 
-    ui.wait("the drawing", |ui| replies(ui).first().is_some_and(|height| *height >= px(120.)));
+    ui.wait("the drawing", |ui| replies(ui).first().is_some_and(|height| *height >= px(120.0)));
     let drawn = replies(&mut ui)[0];
-    assert!(drawn < px(200.), "at its own size, not twice it: {drawn:?}");
+    assert!(drawn < px(200.0), "at its own size, not twice it: {drawn:?}");
     let image = ui.shown("linked-image/").remove(0);
     ui.click(image);
     assert!(ui.has_dialog() && ui.shown("opened-picture").len() == 1, "and a click opens it");
@@ -148,7 +148,7 @@ fn a_diagram_in_a_reply_is_drawn_as_a_picture_that_opens(cx: &mut TestAppContext
     ui.wait("the diagram", |ui| ui.shown("diagram/").len() == 1);
     let diagram = ui.shown("diagram/").remove(0);
     let tall = ui.bounds(diagram.clone()).size.height;
-    assert!(tall > px(150.), "three boxes, one under another: {tall:?}");
+    assert!(tall > px(150.0), "three boxes, one under another: {tall:?}");
     ui.wait("the row grown to hold it", |ui| replies(ui).first().is_some_and(|height| *height > tall));
     assert!(ui.shown("code-block-actions").is_empty(), "drawn, not as its code");
     ui.click(diagram);
@@ -203,7 +203,7 @@ fn a_diagram_in_a_plan_to_approve_is_drawn(cx: &mut TestAppContext) {
 fn an_image_thats_a_link_is_still_drawn_as_tall_as_it_is(cx: &mut TestAppContext) {
     let (_hub, mut ui) = replied(cx, "[![A link](shot.png)](https://example.com)", &[("shot.png", 100)]);
 
-    ui.wait("the picture", |ui| replies(ui).first().is_some_and(|height| *height >= px(100.)));
+    ui.wait("the picture", |ui| replies(ui).first().is_some_and(|height| *height >= px(100.0)));
     assert!(ui.shown("linked-image/").is_empty(), "and it isn't the transcript's to open");
 }
 
@@ -211,7 +211,7 @@ fn an_image_thats_a_link_is_still_drawn_as_tall_as_it_is(cx: &mut TestAppContext
 fn an_image_alone_in_bold_is_drawn_as_tall_as_it_is_and_is_the_transcripts_to_open(cx: &mut TestAppContext) {
     let (_hub, mut ui) = replied(cx, "**![In bold](shot.png)**", &[("shot.png", 100)]);
 
-    ui.wait("the picture", |ui| replies(ui).first().is_some_and(|height| *height >= px(100.)));
+    ui.wait("the picture", |ui| replies(ui).first().is_some_and(|height| *height >= px(100.0)));
     assert_eq!(ui.shown("linked-image/").len(), 1, "and it's the transcript's to open");
 }
 

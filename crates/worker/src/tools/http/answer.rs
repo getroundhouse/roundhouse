@@ -1,8 +1,9 @@
-use super::super::proxy::PassedOn;
 use http_body_util::{Either, Full};
 use hyper::body::Bytes;
 use hyper::header::{CONTENT_TYPE, HeaderValue};
 use hyper::{Response, StatusCode};
+
+use super::super::proxy::PassedOn;
 
 pub(in super::super) type AnswerBody = Either<Full<Bytes>, PassedOn>;
 

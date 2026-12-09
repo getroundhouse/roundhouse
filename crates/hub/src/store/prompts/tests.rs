@@ -1,10 +1,9 @@
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
 use crate::store::tests::store_with_session;
-use protocol::prompt::PromptFrom;
 
 fn prompt() -> EventBody {
     EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x"), from: PromptFrom::Person }

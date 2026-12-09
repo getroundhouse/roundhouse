@@ -1,4 +1,3 @@
-use crate::Hub;
 use std::collections::VecDeque;
 use std::path::Path;
 use std::time::Duration;
@@ -11,9 +10,8 @@ use super::super::{FollowError, OpenSession, View};
 use super::{
     answered_simply, follows_session, refused, requests_until_unsubscribed, session, start_hub_answering, until,
 };
-use crate::ClientError;
-use crate::stand_in_hub;
 use crate::stand_in_hub::refusing_every_start;
+use crate::{ClientError, Hub, stand_in_hub};
 
 const GONE: &str = "gone";
 

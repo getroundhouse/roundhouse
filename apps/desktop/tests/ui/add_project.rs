@@ -75,9 +75,9 @@ fn the_list_reads_the_next_page_as_its_end_is_scrolled_to(cx: &mut TestAppContex
     ui.click("add-project");
     ui.wait("the first page", |ui| ui.has("github-repository-R_00"));
 
-    ui.scroll("add-project-list", ScrollDelta::Pixels(point(px(0.), px(-100_000.))));
+    ui.scroll("add-project-list", ScrollDelta::Pixels(point(px(0.0), px(-100_000.0))));
     ui.wait("the next page's last", |ui| {
-        ui.scroll("add-project-list", ScrollDelta::Pixels(point(px(0.), px(-100_000.))));
+        ui.scroll("add-project-list", ScrollDelta::Pixels(point(px(0.0), px(-100_000.0))));
         ui.has("github-repository-R_59")
     });
 

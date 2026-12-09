@@ -1,9 +1,11 @@
+use std::time::Duration;
+
+use protocol::worker::{RemoveWorkspace, RepoSource};
+
 use super::super::*;
 use crate::git::tests::{named, new_repo, run};
 use crate::git::{prepare_workspace, restore_workspace, worktree_there};
 use crate::testing::given;
-use protocol::worker::{RemoveWorkspace, RepoSource};
-use std::time::Duration;
 
 /// Long enough to delete a few files on a busy machine.
 const DELETE_TIMEOUT: Duration = Duration::from_secs(30);

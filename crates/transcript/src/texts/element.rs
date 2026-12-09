@@ -9,10 +9,9 @@ use gpui_kit::{
     InspectorElementId, IntoElement, LayoutId, ParentElement as _, Pixels, Styled as _, Window, div, px, size,
 };
 
-use super::code_blocks;
 use super::dimming::Dimmed;
 use super::parsing::Apart;
-use super::{Draws, Leaf, Parsed, Style, TextAt, TextKey, Texts};
+use super::{Draws, Leaf, Parsed, Style, TextAt, TextKey, Texts, code_blocks};
 use crate::find::Marks;
 use crate::reveal::Wanted;
 use crate::selection::{Geometry, Selection};
@@ -35,8 +34,8 @@ pub(super) struct ProseElement {
 }
 
 impl Element for ProseElement {
-    type RequestLayoutState = (AnyElement, Hsla);
     type PrepaintState = Hitbox;
+    type RequestLayoutState = (AnyElement, Hsla);
 
     fn id(&self) -> Option<ElementId> {
         Some(self.known.0.clone())
@@ -163,7 +162,7 @@ impl ProseElement {
         let Some((leaf, range, reveal)) = here else { return };
         let Some(geometry) = leaves.get(&leaf) else { return };
         let at = geometry.position_for_index(range.start);
-        let at = Bounds::new(at, size(px(1.), geometry.line_height()));
+        let at = Bounds::new(at, size(px(1.0), geometry.line_height()));
         reveal.drawn_at(Wanted::Match, at, self.area.clone());
     }
 }

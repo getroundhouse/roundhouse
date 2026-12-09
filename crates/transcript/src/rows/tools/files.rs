@@ -1,14 +1,12 @@
 use std::rc::Rc;
 
+use client_core::calls::{EditFile, ReadFile, WriteFile, count, files};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement, Render,
     SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
-
-use client_core::calls::files;
-use client_core::calls::{EditFile, ReadFile, WriteFile, count};
 use look::{InRegion as _, Region, Typeset as _, language};
 
 use super::line::{Line, Part, Preview};

@@ -2,32 +2,26 @@
 
 #![cfg(test)]
 
-use crate::testing::Asking;
 use std::path::Path;
 use std::time::Duration;
 
 use hyper::StatusCode;
-use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::settings::Effort;
-use protocol::capability::{
-    Control,
-    approvals::{Asks, Decision, Remember},
-    asking::PlanContext,
-    conversation::Start,
-    laws,
-    settings::Settings,
-};
+use protocol::capability::approvals::{ApprovalMode, Asks, Decision, Remember};
+use protocol::capability::asking::PlanContext;
+use protocol::capability::conversation::Start;
+use protocol::capability::settings::{Effort, Settings};
+use protocol::capability::{Control, laws};
 use protocol::event::{AgentRunState, EventBody, ExitReason, SessionEvent, TurnOutcome};
 use protocol::fixtures;
 use protocol::model::{AgentKind, ApprovalId, ModelName, RunId, Seq};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::conformance::http::{self, Server, json_response};
+use crate::testing::Asking;
 use crate::{AgentOptions, AgentOutput, AgentProcess, BinaryLookup};
-use protocol::prompt::PromptFrom;
 
 pub(super) const RUN: RunId = RunId::new(1);
 
@@ -199,7 +193,8 @@ async fn recv_output(rx: &mut mpsc::Receiver<AgentOutput>) -> AgentOutput {
 #[tokio::test]
 #[ignore = "runs against the installed agy binary"]
 async fn real_agy_parallel_background_commands_stay_in_one_turn_and_obey_laws() {
-    use protocol::capability::{Report, calls::CallOutput};
+    use protocol::capability::Report;
+    use protocol::capability::calls::CallOutput;
     use protocol::event::ContentBlock;
 
     let room = tempfile::tempdir().unwrap();

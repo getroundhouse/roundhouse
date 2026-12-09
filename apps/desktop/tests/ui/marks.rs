@@ -83,7 +83,7 @@ fn frames_for(drawn: Vec<Drawn>, motion: Motion) -> usize {
         Motion::HeldStill => cx.update(|cx| look::hold_still(0, cx)),
     }
     let options = |cx: &mut gpui_kit::App| WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(200.), px(40.)), cx))),
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(200.0), px(40.0)), cx))),
         focus: false,
         show: false,
         ..Default::default()

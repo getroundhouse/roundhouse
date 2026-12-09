@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use protocol::client::HubNotice;
 use protocol::model::{Observation, ObservationKey, Observed, Rev};
-
 use rusqlite::Connection;
 use tokio::sync::oneshot;
 

@@ -1,9 +1,8 @@
 use gpui_kit::base::TextSelection;
 use gpui_kit::{Context, Window};
 
-use crate::file_diff::FileDiff;
-
 use super::{Next, Opened, PaneEvent, Showing, WorkspacePane};
+use crate::file_diff::FileDiff;
 
 impl WorkspacePane {
     pub fn showing(&self) -> Showing {

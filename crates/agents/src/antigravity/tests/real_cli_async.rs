@@ -2,13 +2,10 @@
 
 #![cfg(test)]
 
-use crate::testing::Asking;
-use protocol::capability::{
-    Control,
-    approvals::{Asks, Decision},
-    asking::QuestionAnswer,
-    turns::OwnTurn,
-};
+use protocol::capability::Control;
+use protocol::capability::approvals::{Asks, Decision};
+use protocol::capability::asking::QuestionAnswer;
+use protocol::capability::turns::OwnTurn;
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
@@ -18,6 +15,7 @@ use super::real_cli::{
     all_text, calls_sse, cmd_call, last_part_has_fn_response, last_user_request, recv_event, scripted_gemini,
     spawn_real_agy, text_sse,
 };
+use crate::testing::Asking;
 
 fn daemon_script(req: &Value) -> Vec<Value> {
     let (full, last_req, has_fn) = (all_text(req), last_user_request(req), last_part_has_fn_response(req));

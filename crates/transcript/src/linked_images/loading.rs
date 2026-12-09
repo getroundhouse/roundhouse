@@ -1,10 +1,6 @@
-use super::sources::{ReadFrom, Source, embedded};
-use super::{drawings, drawn};
-use crate::attachments::{bitmap_format, size_of};
-use crate::diagrams::{self, NotDrawn};
-use crate::images_that_open::{Decoded, Picture};
-use crate::transcript::Transcript;
-use crate::videos::{Still, VideoPlayer, VideoSource, still};
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use client_core::{Hub, Round};
 use gpui_kit::component::text::MarkdownExtensions;
 use gpui_kit::{
@@ -17,8 +13,14 @@ use protocol::attachment::{ImageKind, MediaType};
 use protocol::client::files::WorkspaceFileRead;
 use protocol::event::LinkedImage;
 use protocol::model::{FileContents, Seq, SessionId};
-use std::collections::HashMap;
-use std::sync::Arc;
+
+use super::sources::{ReadFrom, Source, embedded};
+use super::{drawings, drawn};
+use crate::attachments::{bitmap_format, size_of};
+use crate::diagrams::{self, NotDrawn};
+use crate::images_that_open::{Decoded, Picture};
+use crate::transcript::Transcript;
+use crate::videos::{Still, VideoPlayer, VideoSource, still};
 
 /// `W` is what waits for one, such as the row of a transcript, which is told when it comes. Cheap to clone.
 pub(crate) struct LinkedImages<W>(pub(super) Arc<Shared<W>>);

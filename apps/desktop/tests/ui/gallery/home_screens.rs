@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use look::Region;
 use protocol::model::{WorkspaceId, WorkspaceStatus};
 
@@ -7,7 +8,6 @@ use super::frame::{Frame, Part};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{titled, unread_titled, with_lines};
-use client_core::fake_hub::World;
 
 const HOME: Frame = Frame::Exactly(Part::Region(Region::Home), &[]);
 

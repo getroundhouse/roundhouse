@@ -1,5 +1,6 @@
-use super::super::ModelName;
 use serde::{Deserialize, Serialize};
+
+use super::super::ModelName;
 
 /// A cache warns with a quarter of its time left, so a 1h cache warns with 15 minutes left.
 const WARN_WITH_TTL_DIVIDED_BY: i64 = 4;

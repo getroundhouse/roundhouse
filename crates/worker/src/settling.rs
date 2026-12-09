@@ -1,6 +1,7 @@
+use std::time::Duration;
+
 use notify::event::{AccessKind, AccessMode};
 use notify::{Event, EventKind};
-use std::time::Duration;
 use tokio::sync::{Notify, watch};
 
 #[derive(Debug)]
@@ -82,9 +83,11 @@ impl Settling {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use notify::event::{CreateKind, DataChange, Flag, ModifyKind};
     use std::sync::Arc;
+
+    use notify::event::{CreateKind, DataChange, Flag, ModifyKind};
+
+    use super::*;
 
     #[test]
     fn only_what_writes_or_loses_track_is_told_as_a_change() {

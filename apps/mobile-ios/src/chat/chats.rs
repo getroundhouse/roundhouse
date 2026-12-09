@@ -1,22 +1,22 @@
-use protocol::client::sessions::{SessionCreate, SessionReopen};
 use std::cmp::Reverse;
 
 use client_core::refusals::couldnt;
 use gpui_kit::assets::IconName;
 use gpui_kit::{App, Context, Pixels, WeakEntity, Window, px};
 use look::{Menu, NoteKind, Space};
+use protocol::client::sessions::{SessionCreate, SessionReopen};
 use protocol::model::{Session, SessionId};
 
 use super::over::Over;
 use super::view::ChatView;
 
 /// Room for a title of a few words beside how long ago, which any phone's width leaves. A longer title is cut short.
-const WIDTH: Pixels = px(320.);
+const WIDTH: Pixels = px(320.0);
 
 pub(super) fn chats_menu(this: WeakEntity<ChatView>) -> impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static {
     move |menu, window, cx| {
         let Some(chat) = this.upgrade() else { return menu };
-        let mut menu = menu.width(WIDTH.min(window.viewport_size().width - Space::Medium.size() * 2.));
+        let mut menu = menu.width(WIDTH.min(window.viewport_size().width - Space::Medium.size() * 2.0));
         let (records, workspace, shown) = {
             let chat = chat.read(cx);
             (chat.feed.snapshot(), chat.workspace.id.clone(), chat.session().cloned())

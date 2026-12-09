@@ -1,7 +1,8 @@
-use proptest::prelude::*;
-use proptest::test_runner::{Config, RngSeed};
 use std::io::Cursor;
 use std::time::Duration;
+
+use proptest::prelude::*;
+use proptest::test_runner::{Config, RngSeed};
 use video::WebmVideo;
 
 use super::{THREADS, UNKNOWN_LENGTH, VP8_KEYFRAMES, hash};

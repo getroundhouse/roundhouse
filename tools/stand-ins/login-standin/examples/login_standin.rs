@@ -1,9 +1,10 @@
 //! The Claude stream controls used to verify a login, with synthetic scripted replies on every platform.
 #![expect(clippy::unwrap_used, reason = "a test program whose failure must fail its caller")]
 
-use serde_json::{Value, json};
 use std::io::{BufRead as _, Write as _};
 use std::path::Path;
+
+use serde_json::{Value, json};
 
 fn main() {
     let binary = std::env::current_exe().unwrap();

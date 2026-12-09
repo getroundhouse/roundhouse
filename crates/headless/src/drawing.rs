@@ -90,7 +90,7 @@ fn open<V: Render>(
     view: impl FnOnce(&mut Context<V>) -> V + 'static,
 ) -> Result<AnyWindowHandle, Error> {
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(0.), px(0.)), size))),
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(0.0), px(0.0)), size))),
         focus: false,
         show: false,
         ..Default::default()
@@ -131,7 +131,7 @@ fn pointing(
     pointer: Pointer,
 ) -> Result<Pointed, Error> {
     // Nowhere a sheet draws anything that takes the pointer: its top left corner, in its margin.
-    let away = point(px(1.), px(1.));
+    let away = point(px(1.0), px(1.0));
     let send = |cx: &mut HeadlessAppContext, event: PlatformInput| {
         cx.update_window(handle, |_, window, cx| window.dispatch_event(event, cx)).map_err(Error::gpui("point at it"))
     };

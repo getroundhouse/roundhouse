@@ -35,8 +35,8 @@ pub fn add(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
     file.write_all(format!("{key} {}\n", name.trim()).as_bytes()).map_err(|e| failed(e.to_string()))
 }
 
-/// Lists `key` under `name`, replacing the name it was listed under, in one rewrite under one lock, so a connected client
-/// is never off the list meanwhile. The same rules for `name` as [`add`].
+/// Lists `key` under `name`, replacing the name it was listed under, in one rewrite under one lock, so a connected
+/// client is never off the list meanwhile. The same rules for `name` as [`add`].
 pub fn set_name(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
     let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
     check(path, key, name)?;
@@ -136,7 +136,8 @@ fn parse(text: &str) -> Vec<Listed> {
         .collect()
 }
 
-/// Held while the list changes by more than one append, so a client that lists itself as another is taken off isn't lost.
+/// Held while the list changes by more than one append, so a client that lists itself as another is taken off isn't
+/// lost.
 struct Locked(#[expect(dead_code, reason = "held for its lock, which is let go of as it drops")] std::fs::File);
 
 impl Locked {

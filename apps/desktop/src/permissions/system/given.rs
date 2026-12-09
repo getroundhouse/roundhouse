@@ -20,18 +20,17 @@ pub(crate) struct System {
 impl Global for System {}
 
 impl System {
-    pub(crate) const THIS_MACHINES: Self = Self {
-        read: machines::read,
-        ask: machines::ask,
-        open_settings: machines::open_settings,
-        ask_for_badges: machines::ask_for_badges,
-    };
-
     const NONE: Self = Self {
         read: none::read,
         ask: none::ask,
         open_settings: none::open_settings,
         ask_for_badges: none::ask_for_badges,
+    };
+    pub(crate) const THIS_MACHINES: Self = Self {
+        read: machines::read,
+        ask: machines::ask,
+        open_settings: machines::open_settings,
+        ask_for_badges: machines::ask_for_badges,
     };
 
     fn of(cx: &App) -> Self {

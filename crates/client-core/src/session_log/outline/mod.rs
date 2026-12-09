@@ -2,11 +2,12 @@
 //! a window. Between them they miss none, since each list is asked for once the subscription has started.
 
 #[cfg(test)]
-use super::{Position, SessionLog};
-#[cfg(test)]
 use protocol::event::SessionEvent;
 #[cfg(test)]
 use protocol::model::{CompactionLine, PromptLine, Seq};
+
+#[cfg(test)]
+use super::{Position, SessionLog};
 
 #[cfg(test)]
 mod tests;

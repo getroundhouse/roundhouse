@@ -1,12 +1,14 @@
+use std::collections::{BTreeMap, HashSet};
+use std::ops::Range;
+use std::sync::Arc;
+
+use gpui_kit::SharedString;
+use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, LinkMark, Paragraph, Table, parse_markdown};
+
 use super::leaf::Leaf;
 use super::taken::Taken;
 use crate::parser_panics::unless_it_panics;
 use crate::{linked_images, references};
-use gpui_kit::SharedString;
-use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, LinkMark, Paragraph, Table, parse_markdown};
-use std::collections::{BTreeMap, HashSet};
-use std::ops::Range;
-use std::sync::Arc;
 
 /// What anything drawn inline that isn't text is in a leaf's text, as the kit counts it.
 pub(crate) const ATOM: char = '\u{FFFC}';

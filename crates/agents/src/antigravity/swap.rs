@@ -1,12 +1,11 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use protocol::capability::approvals::ApprovalMode;
 use protocol::event::{EventBody, NoticeLevel};
 use protocol::model::AgentSessionId;
 use tokio::sync::watch;
+use tracing::Instrument as _;
 
 use super::running::{ChildSlot, Shared};
 use super::{launch, supervise};
@@ -14,7 +13,6 @@ use crate::AgentError;
 use crate::jsonrpc::{Dialect, Rpc};
 use crate::run::stop_group;
 use crate::starting::start_piped;
-use tracing::Instrument as _;
 
 /// Callers hold `shared.controls`.
 pub(super) async fn ensure_mode_process(shared: &Arc<Shared>) -> Result<(), AgentError> {

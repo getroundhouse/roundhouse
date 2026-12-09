@@ -1,3 +1,10 @@
+use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
 use super::prose;
 use super::writing::{Block, Turn, message_id};
 use crate::tools::{ask_questions, edit_file, present_plan, run_tool};
@@ -6,11 +13,6 @@ use crate::{
     Config, Input, Out, Prompt, advisor, asking_subagents, background, cache, current_mode, current_model, emit, fail,
     lifecycle, mcp, read, subagent,
 };
-use serde_json::{Value, json};
-use std::collections::VecDeque;
-use std::path::Path;
-use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
 /// Only a pace: a test waits for `FILE.said`, never for a number of chunks.
 const UNTIL_POLL: Duration = Duration::from_millis(100);

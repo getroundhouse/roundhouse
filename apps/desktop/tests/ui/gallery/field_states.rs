@@ -19,12 +19,12 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "field-states";
 const KIND: &str = "look::FieldKind";
-const NAME_WIDTH: f32 = 90.;
-const STATE_WIDTH: f32 = 200.;
-const FIELD_WIDTH: f32 = 184.;
-const HEADING: f32 = 32.;
-const ROW: f32 = 56.;
-const MARGIN: f32 = 16.;
+const NAME_WIDTH: f32 = 90.0;
+const STATE_WIDTH: f32 = 200.0;
+const FIELD_WIDTH: f32 = 184.0;
+const HEADING: f32 = 32.0;
+const ROW: f32 = 56.0;
+const MARGIN: f32 = 16.0;
 
 #[derive(Clone, Copy)]
 enum State {
@@ -86,7 +86,7 @@ impl Render for Sheet {
                     .icon(IconName::Search)
                     .off(matches!(state, State::Off));
                 // Room around it for the ring it has while it's typed in, which is drawn outside its edge.
-                let field = div().id(cell(kind, state)).test_support().p(px(4.)).w(px(FIELD_WIDTH)).child(field);
+                let field = div().id(cell(kind, state)).test_support().p(px(4.0)).w(px(FIELD_WIDTH)).child(field);
                 // The design system's page shows each kind by its name as it is empty.
                 let field = match state {
                     State::Empty => field.id(place.clone()).test_support().into_any_element(),
@@ -111,8 +111,8 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Place
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows and states")]
     let (rows, states) = (FieldKind::ALL.len() as f32, State::ALL.len() as f32);
-    let width = px(MARGIN * 2. + NAME_WIDTH + states * STATE_WIDTH);
-    let size = size(width, px(MARGIN * 2. + HEADING + rows * ROW));
+    let width = px(MARGIN * 2.0 + NAME_WIDTH + states * STATE_WIDTH);
+    let size = size(width, px(MARGIN * 2.0 + HEADING + rows * ROW));
     let names: Vec<String> = FieldKind::ALL.iter().map(|kind| kind.written()[0].clone()).collect();
     let pressed: Vec<(ElementId, Pointer)> =
         FieldKind::ALL.iter().map(|&kind| (cell(kind, State::TypedIn), Pointer::Pressing)).collect();

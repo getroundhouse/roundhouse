@@ -72,7 +72,7 @@ impl PlainDialog {
         let (on_confirm, on_close) = (self.on_confirm, self.on_close);
         surface
             .p_0()
-            .min_h(px(0.))
+            .min_h(px(0.0))
             .w(self.width)
             .close_button(false)
             .bg(transparent_black())

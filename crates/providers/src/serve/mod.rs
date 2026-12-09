@@ -1,7 +1,8 @@
 #[cfg(test)]
-use crate::{Provider, ProviderError};
-#[cfg(test)]
 use std::sync::Arc;
+
+#[cfg(test)]
+use crate::{Provider, ProviderError};
 
 #[cfg(test)]
 mod tests;

@@ -25,40 +25,51 @@ impl Provider for Fake {
     fn name(&self) -> &'static str {
         "fake"
     }
+
     fn starts_or_stops_within(&self) -> std::time::Duration {
         std::time::Duration::from_secs(1)
     }
+
     fn capabilities(&self) -> Capabilities {
         Capabilities { targets: vec![], features: vec![Feature::BaseImages] }
     }
+
     async fn environment(&self) -> Result<WorkerEnvironment, ProviderError> {
         Ok(self.environment)
     }
+
     async fn create(&self, _: &InstanceId, _: Option<&InstanceId>, _: Option<Size>) -> Result<(), ProviderError> {
         Ok(())
     }
+
     async fn start(&self, _: &InstanceId, _: &WorkerBuilds, _: Option<&WorkerTicket>) -> Result<(), ProviderError> {
         self.let_start_go.notified().await;
         Ok(())
     }
+
     async fn end_worker(&self, _: &InstanceId) -> Result<(), ProviderError> {
         Ok(())
     }
+
     async fn kill_worker(&self, _: &InstanceId) -> Result<(), ProviderError> {
         panic!("a provider with a bug");
     }
+
     async fn destroy(&self, id: &InstanceId) -> Result<(), ProviderError> {
         Err(ProviderError::NotFound(id.clone()))
     }
+
     async fn list(&self) -> Result<Vec<Instance>, ProviderError> {
         Ok(vec![Instance { instance_id: "i".into(), state: InstanceState::Running, base_image: false }])
     }
+
     async fn worker_state(&self, id: &InstanceId) -> Result<crate::WorkerLiveness, ProviderError> {
         if id.as_str() == "i" {
             return Ok(crate::WorkerLiveness::Gone);
         }
         Err(ProviderError::Unsupported("say whether a worker runs"))
     }
+
     async fn make_base_image(&self, _: &InstanceId) -> Result<(), ProviderError> {
         Err(ProviderError::Unsupported("make one in a test"))
     }

@@ -46,10 +46,10 @@ pub struct ReadLimit {
 }
 
 impl ReadLimit {
-    /// The most events a read sends, whatever it asks for.
-    pub const MOST_EVENTS: u32 = 2000;
     /// The limit on bytes for a read that names none.
     pub const BYTES: u64 = 4 * 1024 * 1024;
+    /// The most events a read sends, whatever it asks for.
+    pub const MOST_EVENTS: u32 = 2000;
 
     pub fn asked(limit: u32, max_bytes: Option<u64>) -> Self {
         ReadLimit { events: limit.clamp(1, Self::MOST_EVENTS), bytes: max_bytes.unwrap_or(Self::BYTES) }

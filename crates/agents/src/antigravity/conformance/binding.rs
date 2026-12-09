@@ -35,12 +35,15 @@ impl JsonRpcAgent for Antigravity {
     fn name(&self) -> &'static str {
         "Antigravity"
     }
+
     fn dialect(&self) -> Dialect {
         Dialect::JsonRpc2
     }
+
     fn description(&self) -> AgentDescription {
         crate::antigravity::description()
     }
+
     fn model(&self) -> ModelName {
         ModelName::named(super::super::description::TRIAL_MODEL)
     }

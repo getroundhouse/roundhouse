@@ -1,16 +1,18 @@
 //! Patches are checked by the lines they add and remove, and by what git says of a rename, which every git prints the
 //! same.
 
+use std::path::Path;
+
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{ChangedFile, ChangedFileAt, FileDiff, FileDiffBody, MOST_PATCH_PAGE_BYTES};
+use protocol::worker::DiffFile;
+
 use super::diff_file;
 use super::diffing::of_one_version;
 use super::pages::{Page, read_page};
 use crate::git::ChangeSummaries;
 use crate::git::tests::{new_repo, run};
 use crate::testing::given;
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ChangedFile, ChangedFileAt, FileDiff, FileDiffBody, MOST_PATCH_PAGE_BYTES};
-use protocol::worker::DiffFile;
-use std::path::Path;
 
 /// Diffs `file` as a request that doesn't say whether it's untracked does.
 async fn diff(worktree: &Path, file: &str, from: Option<&str>, first_line: u32) -> Result<FileDiff, ApiError> {

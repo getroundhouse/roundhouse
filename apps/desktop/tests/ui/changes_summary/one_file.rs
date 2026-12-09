@@ -3,15 +3,14 @@
 use std::sync::Arc;
 
 use client_core::fake_hub::WorkerReads;
+use desktop::patch::FilePatch;
+use desktop::review::Diffed;
 use gpui_kit::{AppContext as _, TestAppContext};
 use parking_lot::Mutex;
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileDiff, FileDiffBody, FileVersion,
     Observation, Observed, Record, Rev, Workspace, WorkspaceStatus,
 };
-
-use desktop::patch::FilePatch;
-use desktop::review::Diffed;
 
 use super::world::{
     BASE, VERSION, current, drawn_line, every_file, file, listing, page_with, pages_of, patch_of, reading_a_txt,

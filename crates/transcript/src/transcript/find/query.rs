@@ -1,17 +1,19 @@
-use super::super::{Model, Transcript, TranscriptEvent};
-use super::{bar, count, stretch};
-use crate::find::FindLook;
-use crate::reveal::Wanted;
-use crate::rows::{NEAR, found_in_row, rows_drawing, rows_to_count};
+use std::collections::BTreeSet;
+use std::ops::Range;
+use std::rc::Rc;
+
 use bar::Bar;
 use client_core::session_log::{Position, Row, SessionLog};
 use client_core::{Search, Searched};
 use count::{At, Counts};
 use gpui_kit::{Context, Task, Window};
 use protocol::find::Needle;
-use std::collections::BTreeSet;
-use std::ops::Range;
-use std::rc::Rc;
+
+use super::super::{Model, Transcript, TranscriptEvent};
+use super::{bar, count, stretch};
+use crate::find::FindLook;
+use crate::reveal::Wanted;
+use crate::rows::{NEAR, found_in_row, rows_drawing, rows_to_count};
 
 pub(crate) struct Finding {
     pub(super) bar: Bar,

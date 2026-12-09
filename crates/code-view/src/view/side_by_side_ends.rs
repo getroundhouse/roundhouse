@@ -32,7 +32,7 @@ fn tops(editors: &[Entity<EditorState>; 2], cx: &VisualTestContext) -> [Pixels; 
 
 /// One packet from a trackpad, and the frame after it.
 fn swipe(at: Point<Pixels>, by: f32, touch_phase: TouchPhase, cx: &mut VisualTestContext) {
-    let delta = ScrollDelta::Pixels(point(px(0.), px(by)));
+    let delta = ScrollDelta::Pixels(point(px(0.0), px(by)));
     cx.simulate_event(ScrollEvent { position: at, delta, touch_phase, ..Default::default() });
     cx.run_until_parked();
     draw(cx);
@@ -63,14 +63,14 @@ fn a_side_pulled_past_its_end_takes_the_other_with_it(cx: &mut TestAppContext) {
     for pulled in [0, 1] {
         focus(&pair, 1 - pulled, cx);
         let at = over(&pair, pulled, cx);
-        swipe(at, 20., TouchPhase::Started, cx);
-        swipe(at, 300., TouchPhase::Moved, cx);
+        swipe(at, 20.0, TouchPhase::Started, cx);
+        swipe(at, 300.0, TouchPhase::Moved, cx);
 
         let stretch = cx.read_entity(&editors[pulled], |editor, _| editor.scroll_stretch()).unwrap();
-        assert!(stretch > px(0.), "side {pulled} is pulled past its top: {stretch:?}");
+        assert!(stretch > px(0.0), "side {pulled} is pulled past its top: {stretch:?}");
         assert_eq!(tops(&editors, cx), [rest[0] + stretch; 2], "and both sides are drawn that far down");
 
-        swipe(at, 0., TouchPhase::Ended, cx);
+        swipe(at, 0.0, TouchPhase::Ended, cx);
         come_back_as_one(&editors, rest, &format!("side {pulled} let go"), cx);
     }
 }
@@ -84,14 +84,14 @@ fn text_flung_into_its_end_on_one_side_throws_both_sides_past_it(cx: &mut TestAp
     for flung in [0, 1] {
         focus(&pair, 1 - flung, cx);
         let at = over(&pair, flung, cx);
-        swipe(at, -20., TouchPhase::Started, cx);
-        swipe(at, -20., TouchPhase::Moved, cx);
-        swipe(at, 0., TouchPhase::Ended, cx);
-        assert_eq!(tops(&editors, cx), [rest[0] - px(40.); 2], "scrolled down a little");
+        swipe(at, -20.0, TouchPhase::Started, cx);
+        swipe(at, -20.0, TouchPhase::Moved, cx);
+        swipe(at, 0.0, TouchPhase::Ended, cx);
+        assert_eq!(tops(&editors, cx), [rest[0] - px(40.0); 2], "scrolled down a little");
 
         // What a trackpad sends after the finger lifts: the first is all scroll, and the second runs into the top.
-        swipe(at, 30., TouchPhase::Moved, cx);
-        swipe(at, 200., TouchPhase::Moved, cx);
+        swipe(at, 30.0, TouchPhase::Moved, cx);
+        swipe(at, 200.0, TouchPhase::Moved, cx);
         let thrown = cx.read_entity(&editors[flung], |editor, _| editor.scroll_stretch());
         assert!(thrown.is_some(), "side {flung}'s edge is on its way");
         let [old, new] = tops(&editors, cx);

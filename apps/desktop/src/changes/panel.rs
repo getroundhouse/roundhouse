@@ -1,8 +1,6 @@
-use super::{comments_mark, rows};
-use crate::file_tree::{List, Row, chain, folder_row, row_frame, split};
-use crate::patch::FileStatus;
-use crate::review::{ChangedEntry, ChangedRow, Review};
-use crate::shared_choice::{choose, chosen};
+use std::collections::HashSet;
+use std::ops::Range;
+
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -13,8 +11,12 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, LineText, Placed, Typeset as _};
 use rows::Layout;
-use std::collections::HashSet;
-use std::ops::Range;
+
+use super::{comments_mark, rows};
+use crate::file_tree::{List, Row, chain, folder_row, row_frame, split};
+use crate::patch::FileStatus;
+use crate::review::{ChangedEntry, ChangedRow, Review};
+use crate::shared_choice::{choose, chosen};
 
 #[derive(Clone, Debug)]
 pub enum ChangesEvent {
@@ -268,7 +270,7 @@ fn file_row(
         .whitespace_nowrap()
         // The folders give way before the name does.
         .when(layout == Layout::List && !folders.is_empty(), |d| {
-            d.child(div().flex_shrink(1.).min_w_0().overflow_hidden().text_ellipsis().text_color(muted).child(folders))
+            d.child(div().flex_shrink(1.0).min_w_0().overflow_hidden().text_ellipsis().text_color(muted).child(folders))
         })
         .child(div().flex_shrink_0().child(name));
     let status = status_icon(file.status, cx);

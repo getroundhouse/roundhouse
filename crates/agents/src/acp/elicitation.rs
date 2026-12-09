@@ -1,5 +1,4 @@
-use protocol::capability::asking::QuestionAnswer;
-use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
+use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 

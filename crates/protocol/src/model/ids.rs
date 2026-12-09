@@ -46,18 +46,18 @@ ids!(
     ApprovalId,
     InstanceId,
     ProviderName,
-    /// Made once and kept, so a provider adapter serving several hubs on one host works only with the instances it made
-    /// for the one that's asking.
+    /// Made once and kept, so a provider adapter serving several hubs on one host works only with the instances it
+    /// made for the one that's asking.
     HubId,
-    /// A hub's public key as iroh writes it, which is how a device that paired with it knows it, and tells one paired hub from
-    /// another.
+    /// A hub's public key as iroh writes it, which is how a device that paired with it knows it, and tells one paired
+    /// hub from another.
     HubKey,
     /// The Rust target a worker binary is built for, such as `x86_64-unknown-linux-gnu`.
     WorkerTarget,
     AgentSessionId,
     ClientMessageId,
-    /// A UUID chosen by whoever has the file first: a client before it adds the file, or the worker for an image a tool
-    /// sent back. Unique within its session.
+    /// A UUID chosen by whoever has the file first: a client before it adds the file, or the worker for an image a
+    /// tool sent back. Unique within its session.
     AttachmentId,
     ClientRequestId,
     MessageId,
@@ -81,8 +81,8 @@ ids!(
     AskKey,
     /// A UUID the hub chose, since one GitHub user can be connected more than once.
     GithubAccountId,
-    /// What GitHub's API calls a user's `login`. The user can change it, and GitHub compares it without case, so a user
-    /// is told apart by its [`GithubUserId`](super::GithubUserId).
+    /// What GitHub's API calls a user's `login`. The user can change it, and GitHub compares it without case, so a
+    /// user is told apart by its [`GithubUserId`](super::GithubUserId).
     GithubUsername,
     /// Chosen by the client that starts it, so starting it again is the same sign-in. Unique within a hub.
     GithubSignInId,

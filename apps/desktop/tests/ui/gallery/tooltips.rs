@@ -13,9 +13,9 @@ use super::headless;
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "tooltips";
-const NAME_WIDTH: f32 = 140.;
-const ROW: f32 = 64.;
-const MARGIN: f32 = 16.;
+const NAME_WIDTH: f32 = 140.0;
+const ROW: f32 = 64.0;
+const MARGIN: f32 = 16.0;
 
 const TOOLTIPS: [(&str, &str, Option<&str>); 4] = [
     ("Words", "Hide sidebar", None),
@@ -44,7 +44,7 @@ impl Render for Sheet {
                 .items_center()
                 .child(div().w(px(NAME_WIDTH)).typeset(Type::Detail).text_color(muted).child(what))
                 // The kit leaves room round a tooltip for its shadow, which this takes back.
-                .child(h_flex().ml(px(-12.)).child(look::shown_tooltip(words, key, window, cx)))
+                .child(h_flex().ml(px(-12.0)).child(look::shown_tooltip(words, key, window, cx)))
         };
         let rows: Vec<_> = TOOLTIPS.iter().map(|tooltip| row(tooltip, window, cx)).collect();
         v_flex().size_full().bg(pane).text_color(text).p(px(MARGIN)).children(rows)
@@ -56,5 +56,7 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows")]
     let rows = TOOLTIPS.len() as f32;
-    headless::draw(&mut cx, size(px(MARGIN * 2. + NAME_WIDTH + 360.), px(MARGIN * 2. + rows * ROW + 24.)), |_| Sheet)
+    headless::draw(&mut cx, size(px(MARGIN * 2.0 + NAME_WIDTH + 360.0), px(MARGIN * 2.0 + rows * ROW + 24.0)), |_| {
+        Sheet
+    })
 }

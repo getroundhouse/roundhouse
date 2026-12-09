@@ -310,8 +310,9 @@ impl Hub {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use protocol::model::{AgentKind, Rev};
+
+    use super::*;
 
     fn key(cli_version: Option<&str>) -> ModelListKey {
         let cli_version = cli_version.map(|v| serde_json::from_value(v.into()).unwrap());

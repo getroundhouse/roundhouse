@@ -8,6 +8,9 @@ mod problem;
 mod signing;
 mod source;
 
+#[cfg(test)]
+use std::time::Duration;
+
 pub(crate) use answer::{Answer, OwnUpdate};
 #[cfg(test)]
 use gpui_kit::Context;
@@ -18,8 +21,6 @@ use problem::problem;
 pub use problem::{Kind, Problem, Refusal, Step};
 #[cfg(test)]
 use source::{SignedSource, ToKeep};
-#[cfg(test)]
-use std::time::Duration;
 #[cfg(test)]
 use update_feed::UpdateFeedKey;
 #[cfg(test)]

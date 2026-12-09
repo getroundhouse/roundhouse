@@ -7,8 +7,8 @@ use super::Pieces;
 pub(super) fn laid_out(window: &mut VisualTestContext, texts: &[&'static str], gap: f32) -> Vec<TextLayout> {
     let shown: Vec<StyledText> = texts.iter().map(|text| StyledText::new(*text)).collect();
     let layouts = shown.iter().map(|text| text.layout().clone()).collect();
-    let column = div().w(px(200.)).flex().flex_col().gap(px(gap)).children(shown);
-    window.draw(point(px(0.), px(0.)), size(px(200.), px(200.)), |_, _| column.into_element());
+    let column = div().w(px(200.0)).flex().flex_col().gap(px(gap)).children(shown);
+    window.draw(point(px(0.0), px(0.0)), size(px(200.0), px(200.0)), |_, _| column.into_element());
     layouts
 }
 
@@ -29,10 +29,10 @@ pub(super) fn side_by_side(
         .map(|(row, texts)| [0, 1].map(|cell| (row[cell], texts[cell].layout().clone())))
         .collect();
     let rows = shown.into_iter().map(|[name, said]| {
-        div().flex().flex_row().child(div().w(px(60.)).child(name)).child(div().w(px(140.)).child(said))
+        div().flex().flex_row().child(div().w(px(60.0)).child(name)).child(div().w(px(140.0)).child(said))
     });
-    let table = div().w(px(200.)).flex().flex_col().children(rows);
-    window.draw(point(px(0.), px(0.)), size(px(200.), px(200.)), |_, _| table.into_element());
+    let table = div().w(px(200.0)).flex().flex_col().children(rows);
+    window.draw(point(px(0.0), px(0.0)), size(px(200.0), px(200.0)), |_, _| table.into_element());
     layouts
 }
 
@@ -47,12 +47,12 @@ pub(super) fn one_above_another(
     let layouts = |texts: &[StyledText]| texts.iter().map(|text| text.layout().clone()).collect();
     let laid_out = (layouts(&first), layouts(&second));
     let column =
-        |top: f32, gap: f32| div().absolute().top(px(top)).left(px(0.)).w(px(200.)).flex().flex_col().gap(px(gap));
+        |top: f32, gap: f32| div().absolute().top(px(top)).left(px(0.0)).w(px(200.0)).flex().flex_col().gap(px(gap));
     let both = div()
         .relative()
         .size_full()
-        .child(column(0., 4.).children(first))
-        .child(column(second_top, 12.).children(second));
-    window.draw(point(px(0.), px(0.)), size(px(200.), px(2000.)), |_, _| both.into_element());
+        .child(column(0.0, 4.0).children(first))
+        .child(column(second_top, 12.0).children(second));
+    window.draw(point(px(0.0), px(0.0)), size(px(200.0), px(2000.0)), |_, _| both.into_element());
     laid_out
 }

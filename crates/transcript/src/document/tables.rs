@@ -6,9 +6,8 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use similar::{Algorithm, DiffOp, capture_diff_slices};
-
 use gpui_kit::base::text::editor_host::ColumnAlign;
+use similar::{Algorithm, DiffOp, capture_diff_slices};
 
 use super::cells::{Cell, Merged, Placed};
 use crate::texts::{Leaf, TableCell, TopBlock, top_blocks};

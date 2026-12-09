@@ -18,9 +18,9 @@ use super::places::{self, Places};
 pub(crate) const NAME: &str = "heights";
 const BARS: &str = "look::BarSize";
 const ROWS: &str = "look::RowSize";
-const BAND_WIDTH: f32 = 260.;
+const BAND_WIDTH: f32 = 260.0;
 /// Its samples a band and the room after it, and its rows taller than the tallest, with room.
-const COLUMNS: Columns = Columns { name: 110., sample: BAND_WIDTH + 12., written: 48., row: 56. };
+const COLUMNS: Columns = Columns { name: 110.0, sample: BAND_WIDTH + 12.0, written: 48.0, row: 56.0 };
 
 struct Sample {
     name: String,

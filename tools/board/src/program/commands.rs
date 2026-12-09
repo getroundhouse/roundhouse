@@ -90,8 +90,8 @@ fn written(out: &Path, rendered: &Rendered) -> Result<(), Failed> {
     for warning in &rendered.warnings {
         eprintln!("warning: {warning}");
     }
-    let shrunk = if rendered.scale < 1. {
-        format!(", at {:.0}% of its true size", (rendered.scale * 100.).max(1.))
+    let shrunk = if rendered.scale < 1.0 {
+        format!(", at {:.0}% of its true size", (rendered.scale * 100.0).max(1.0))
     } else {
         String::new()
     };

@@ -14,7 +14,7 @@ fn the_specs_table_has_every_step_of_space_in_order_as_the_app_has_it() {
 #[test]
 fn every_step_is_on_the_grid_and_more_room_than_the_one_before_it() {
     for &space in Space::ALL {
-        assert_eq!(f32::from(space.size()) % 4., 0., "{space:?} is on the 4px grid");
+        assert_eq!(f32::from(space.size()) % 4.0, 0.0, "{space:?} is on the 4px grid");
     }
     for pair in Space::ALL.windows(2) {
         assert!(pair[0].size() < pair[1].size(), "{:?} is more room than {:?}", pair[1], pair[0]);

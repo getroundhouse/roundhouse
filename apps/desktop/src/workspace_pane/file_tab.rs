@@ -1,10 +1,11 @@
 //! Clicking another file shows that one in the same tab, so reviewing a branch never leaves a trail of tabs.
 
+use std::num::NonZeroU32;
+use std::path::PathBuf;
+
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{AnyElement, Context, IntoElement as _, SharedString};
 use look::IconSizing as _;
-use std::num::NonZeroU32;
-use std::path::PathBuf;
 
 use super::{PaneEvent, Showing, WorkspacePane, tab};
 use crate::file_diff::FileDiff;
@@ -112,8 +113,8 @@ impl WorkspacePane {
         }
     }
 
-    /// Going elsewhere drops a leave waiting for what's typed to be saved, so a file that's moved to once its save is in
-    /// only ever moves while the file tab is in front, and never takes another tab's place.
+    /// Going elsewhere drops a leave waiting for what's typed to be saved, so a file that's moved to once its save is
+    /// in only ever moves while the file tab is in front, and never takes another tab's place.
     pub(super) fn leave_dropped_unless_in_front(&mut self) {
         if !self.in_front() {
             self.stays();

@@ -9,11 +9,10 @@ use protocol::worker::{self, Request, RunningTerminal};
 use tokio::sync::MutexGuard as AsyncMutexGuard;
 use tracing::{Instrument as _, warn};
 
+use super::{Open, Queued, Stage};
 use crate::hub::Hub;
 use crate::store::Store;
 use crate::worker_link::{WorkerLink, WorkerLinkId, answered_at_once};
-
-use super::{Open, Queued, Stage};
 
 impl Hub {
     /// Answers without waiting for the shell to end. The record goes once the shell's end reaches the hub, as any

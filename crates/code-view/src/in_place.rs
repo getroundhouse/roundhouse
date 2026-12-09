@@ -157,8 +157,8 @@ mod tests {
         assert!(edits(old, old).is_empty());
     }
 
-    /// Lines opened straight above a line with the same text go above it, where the host put them, rather than below it,
-    /// where a text diff slides them.
+    /// Lines opened straight above a line with the same text go above it, where the host put them, rather than below
+    /// it, where a text diff slides them.
     #[test]
     fn lines_put_in_beside_the_same_text_go_where_their_keys_say() {
         let (old, new) = ("A\n}\nB", "A\n}\nB\nX\nB");

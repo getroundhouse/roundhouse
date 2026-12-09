@@ -1,16 +1,17 @@
-use super::{controls, update_card};
-use crate::app::{AppView, BuildLine};
-use crate::checkout::Checkout;
-use crate::updates::{Answer, Kind, Said};
+use std::path::Path;
+
 use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString,
     StyleRefinement, Styled, TestSupportExt as _, div,
 };
-use look::{IconSizing as _, Region, TaskRing, Typeset as _};
-use look::{Lined as _, Tooltipped as _};
-use std::path::Path;
+use look::{IconSizing as _, Lined as _, Region, TaskRing, Tooltipped as _, Typeset as _};
+
+use super::{controls, update_card};
+use crate::app::{AppView, BuildLine};
+use crate::checkout::Checkout;
+use crate::updates::{Answer, Kind, Said};
 
 /// Whatever it says, so a check for updates never moves the sidebar above it.
 const SIZE: look::RowSize = look::RowSize::Small;

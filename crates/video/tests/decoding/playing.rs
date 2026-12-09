@@ -1,6 +1,7 @@
 use std::io::Cursor;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
+
 use video::{Decoded, Player, WebmVideo};
 
 use super::{THREADS, VP8_KEYFRAMES};

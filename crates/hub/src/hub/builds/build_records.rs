@@ -1,12 +1,14 @@
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use protocol::model::{OtherBuild, RunId, WorkspaceId};
+use tracing::{Instrument as _, debug, info, warn};
+
 use super::super::Hub;
 use crate::hub::observations::{Keeper, WorkerWord, WorkspaceWorkerBuild};
 use crate::spans;
 use crate::store::now_ms;
 use crate::worker_link::WorkerLink;
-use protocol::model::{OtherBuild, RunId, WorkspaceId};
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
-use tracing::{Instrument as _, debug, info, warn};
 
 impl Hub {
     /// Replaces `link` once two looks in a row find nothing in the workspace at work.

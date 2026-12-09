@@ -1,8 +1,9 @@
+use std::time::Duration;
+
 use super::{
     Asks, Called, CheckState, Map, PullRequest, PullRequestSelection, PullRequestWatch, PullRequestsSnapshot,
     ReadPullRequests, SessionId, StartPullRequestWait, Value, Wait, WaitEnd, WaitUntil, json,
 };
-use std::time::Duration;
 
 pub(in crate::tools) const READ: &str = "get_pull_requests";
 pub(in crate::tools) const WAIT: &str = protocol::worker::WAITS_TOOL;

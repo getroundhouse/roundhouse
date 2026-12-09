@@ -58,8 +58,8 @@ mod tests {
     #[test]
     fn inline_code_paragraphs_a_lists_items_and_headings_are_as_look_has_them() {
         for kind in [Style::Markdown, Style::Thinking] {
-            let given = TextViewStyle::default().with_inline_code_scale(1.).with_list_item_gap(1.);
-            let style = kind.styled(given.with_paragraph_gap(gpui_kit::rems(1.)).with_heading_scales([1.; 6]));
+            let given = TextViewStyle::default().with_inline_code_scale(1.0).with_list_item_gap(1.0);
+            let style = kind.styled(given.with_paragraph_gap(gpui_kit::rems(1.0)).with_heading_scales([1.0; 6]));
 
             let drawn = (style.inline_code_scale(), style.paragraph_gap(), style.list_item_gap());
             assert_eq!(drawn, (look::INLINE_CODE, look::PARAGRAPH_GAP, look::LIST_ITEM_GAP));
