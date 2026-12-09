@@ -58,7 +58,7 @@ jobs:
             ~/.cargo/git/db/
             target/
           # No restore-keys, since it runs only on main.
-          key: testflight-ios-arm64-xcode-27-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          key: testflight-ios-arm64-xcode-27-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
       - id: changes
         env:
           GH_TOKEN: ${{ github.token }}

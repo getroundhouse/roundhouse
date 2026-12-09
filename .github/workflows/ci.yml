@@ -161,9 +161,10 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          # Named for the runner, since a target/ fits only the image it was built on. Every Cargo.toml too, since a
-          # profile or a feature changes what's built without changing Cargo.lock.
-          key: lint-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          # Named for the runner, since a target/ fits only the image it was built on. Every Cargo.toml and
+          # .cargo/config.toml too, since a profile, a feature or a flag changes what's built without changing
+          # Cargo.lock.
+          key: lint-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
           # Main starts from nothing when the key changes, so a cache holds one lockfile's build.
           restore-keys: ${{ github.ref != 'refs/heads/main' && 'lint-linux-arm64-runs-on-arm64-16-' || '' }}
       - run: cargo fmt --all --check
@@ -221,7 +222,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: test-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          key: test-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
           restore-keys: ${{ github.ref != 'refs/heads/main' && 'test-linux-arm64-runs-on-arm64-16-' || '' }}
       # The build of Chrome the real browser's test starts, cached by Stable's version.
       # With Google's listing out of reach, an earlier build is restored, and the tests start that.
@@ -321,7 +322,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/gpui-kit/
-          key: kit-linux-arm64-ubuntu-26.04-arm-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'third_party/gpui-kit/vendor/**/Cargo.toml') }}
+          key: kit-linux-arm64-ubuntu-26.04-arm-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', 'third_party/gpui-kit/vendor/**/Cargo.toml') }}
           restore-keys: ${{ github.ref != 'refs/heads/main' && 'kit-linux-arm64-ubuntu-26.04-arm-' || '' }}
       # Our lockfile, so the kit is checked on the versions the app ships.
       - run: cp Cargo.lock third_party/gpui-kit/vendor/Cargo.lock
@@ -374,7 +375,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: x86-linux-amd64-ubuntu-latest-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'crates/video/Cargo.toml', 'crates/libvpx-build/Cargo.toml') }}
+          key: x86-linux-amd64-ubuntu-latest-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', 'crates/video/Cargo.toml', 'crates/libvpx-build/Cargo.toml') }}
           restore-keys: ${{ github.ref != 'refs/heads/main' && 'x86-linux-amd64-ubuntu-latest-' || '' }}
       - run: cargo test --locked -p video -p libvpx-build
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
