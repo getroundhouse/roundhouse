@@ -2,8 +2,11 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tokio::sync::watch;
 
 use super::ids::{ContextId, TargetId};
+use super::numbers::Numbers;
+use super::page_state::{PageState, heard};
 use crate::client::{Event, SessionId};
 
 /// At most this many tabs in a context, since a page can open them, and each runs in a separate process. Every tab
@@ -28,6 +31,8 @@ struct Followed {
     ready: bool,
     order: u64,
     listeners: Vec<UnboundedSender<Event>>,
+    page: watch::Sender<PageState>,
+    numbers: Numbers,
 }
 
 /// A tab as the browser said it attached it.
@@ -36,7 +41,8 @@ pub(super) struct Seen {
     pub(super) target: TargetId,
     pub(super) context: ContextId,
     pub(super) session: SessionId,
-    pub(super) by_page: bool,
+    /// The tab whose page opened this one, if a page did.
+    pub(super) opener: Option<TargetId>,
 }
 
 /// What's done with a target the browser attached to and holds until it's resumed.
@@ -85,20 +91,35 @@ impl Known {
         if info.kind != "page" {
             return Arrived::Other;
         }
-        let by_page = info.opener_id.is_some();
-        if by_page && self.tabs.values().filter(|followed| followed.seen.context == context).count() >= TABS_AT_ONCE {
+        if info.opener_id.is_some()
+            && self.tabs.values().filter(|followed| followed.seen.context == context).count() >= TABS_AT_ONCE
+        {
             return Arrived::PastTheLimit;
         }
         self.attached += 1;
         self.sessions.insert(session.clone(), info.target_id.clone());
-        let seen = Seen { target: info.target_id.clone(), context, session, by_page };
-        self.tabs.insert(info.target_id, Followed { seen, ready: false, order: self.attached, listeners: Vec::new() });
+        let seen = Seen { target: info.target_id.clone(), context, session, opener: info.opener_id };
+        self.tabs.insert(
+            info.target_id,
+            Followed {
+                seen,
+                ready: false,
+                order: self.attached,
+                listeners: Vec::new(),
+                page: watch::channel(PageState::default()).0,
+                numbers: Numbers::default(),
+            },
+        );
         Arrived::Tab
     }
 
+    /// Listed from now on, and counted as one its opener's page opened.
     pub(super) fn resumed(&mut self, target: &TargetId) {
-        if let Some(followed) = self.tabs.get_mut(target) {
-            followed.ready = true;
+        let Some(followed) = self.tabs.get_mut(target) else { return };
+        followed.ready = true;
+        let opener = followed.seen.opener.clone();
+        if let Some(opener) = opener.and_then(|opener| self.tabs.get(&opener)) {
+            opener.page.send_modify(|state| state.opened += 1);
         }
     }
 
@@ -108,12 +129,29 @@ impl Known {
         }
     }
 
-    /// Sends a tab's event to each of its listeners still listening.
+    /// Keeps what a tab's event says of its page, and sends it to each of the tab's listeners still listening.
     pub(super) fn route(&mut self, event: &Event) {
         let Some(target) = event.session.as_ref().and_then(|session| self.sessions.get(session)) else { return };
         if let Some(followed) = self.tabs.get_mut(target) {
+            followed.page.send_if_modified(|state| heard(state, target, event));
             followed.listeners.retain(|listener| listener.send(event.clone()).is_ok());
         }
+    }
+
+    /// What's known of the page the tab shows, as it changes, which ends once the tab has gone. `None` for a tab that
+    /// isn't here.
+    pub(super) fn page(&self, target: &TargetId) -> Option<watch::Receiver<PageState>> {
+        self.tabs.get(target).map(|followed| followed.page.subscribe())
+    }
+
+    pub(super) fn forget_requests(&self, target: &TargetId) {
+        if let Some(followed) = self.tabs.get(target) {
+            followed.page.send_modify(|state| state.requests.clear());
+        }
+    }
+
+    pub(super) fn numbers(&mut self, target: &TargetId) -> Option<&mut Numbers> {
+        self.tabs.get_mut(target).map(|followed| &mut followed.numbers)
     }
 
     /// Ends at once for a tab that isn't here.

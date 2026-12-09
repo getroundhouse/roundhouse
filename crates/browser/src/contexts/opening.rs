@@ -12,7 +12,7 @@ use super::tab::Tab;
 use crate::client::{Client, CommandError, Events};
 
 /// Chrome answers these in milliseconds, so one that hasn't by then is stuck.
-pub(super) const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
+pub(crate) const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
 
 /// The browser's contexts opened here, and the tabs in each, those its pages open included. Each context keeps its
 /// cookies and storage in memory, and refuses every download.

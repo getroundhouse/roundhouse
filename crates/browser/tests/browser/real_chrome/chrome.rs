@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use browser::testing::builds_for_tests;
-use browser::{Browser, Contexts, Tab};
+use browser::{Browser, Contexts, Reading, Tab};
 use process::testing::is_running;
 use serde_json::{Value, json};
 
 pub(super) const LIMIT: Duration = Duration::from_secs(10);
+/// As the hub reads a page.
+pub(super) const READ: Reading = Reading { longest_address: 100 };
 
 /// Chrome, its contexts followed, with its profile in a folder of the test's.
 pub(super) struct Chrome {
@@ -41,6 +43,14 @@ impl Chrome {
         tab
     }
 
+    /// A tab in a new context whose page at `url` has loaded, as [`show`] waits for it.
+    pub(super) async fn tab_showing(&self, url: &str) -> Tab {
+        let context = self.contexts.open().await.unwrap();
+        let tab = self.contexts.open_tab(&context).await.unwrap();
+        show(&tab, url).await;
+        tab
+    }
+
     /// Stops it, and finds none of its processes left, nor its profile.
     pub(super) async fn stop(self) {
         let Self { browser, dir, .. } = self;
@@ -57,6 +67,17 @@ impl Chrome {
 pub(super) async fn visit(tab: &Tab, url: &str) {
     let navigated = tab.send("Page.navigate", json!({ "url": url }), LIMIT).await.unwrap();
     assert_eq!(navigated.get("errorText"), None, "{url}: {navigated}");
+}
+
+/// Opens `url` in the tab, and returns once its page has loaded. [`Tab::navigate`] then waits for the page's network
+/// to go quiet, which Chrome says about a second after a load, so a test that isn't about that opens its page here.
+pub(super) async fn show(tab: &Tab, url: &str) {
+    visit(tab, url).await;
+    waiting::task::until_ok_async(LIMIT, || async {
+        let at = run(tab, "document.readyState + ' ' + location.href").await?;
+        if at == format!("complete {url}") { Ok(()) } else { Err(format!("{url} hasn't loaded: {at}")) }
+    })
+    .await;
 }
 
 /// What `expression` comes to in the tab's page, with the user's gesture, as a click would give it.

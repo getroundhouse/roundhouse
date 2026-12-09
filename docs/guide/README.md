@@ -21,6 +21,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Full access and plan mode](concepts/full-access-and-plan-mode.md): what an agent does without asking
 - [Who agents are on GitHub](concepts/who-agents-are-on-github.md): an account you add, and your own machine's login
 - [The window](concepts/the-window.md): what each part of the app is called
+- [The browser](concepts/the-browser.md): a Chrome on the hub's computer, for pages a fetch can't read
 
 ## Guides
 

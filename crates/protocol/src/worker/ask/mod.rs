@@ -9,7 +9,10 @@ mod pull_requests;
 mod tool_servers;
 mod worktrees;
 
-pub use browser::{BrowserAnswer, BrowserTabId, BrowserTool, PageImage, PageImageBytes, UseBrowser};
+pub use browser::{
+    BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, PageImage, PageImageBytes, ScrollDirection,
+    UseBrowser,
+};
 pub use comments::{DiffComments, ReadDiffComments};
 pub use proposals::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 

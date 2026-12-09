@@ -10,6 +10,7 @@ use tokio::sync::{Mutex as AsyncMutex, Notify, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use super::answered::Answered;
 use super::table::{Closed, Table};
 
 /// Each workspace's private session in the hub's browser, with a tab for each of its chats, as
@@ -27,6 +28,8 @@ pub(crate) struct BrowserSessions {
     /// Held while the browser starts and a session opens, which only those asking for a tab wait on. Closing a session,
     /// and the hub stopping, never do, since a start can wait on a download.
     pub(super) one_at_a_time: AsyncMutex<()>,
+    /// The keyed calls of each chat, so one asked again isn't done twice.
+    pub(super) answered: Answered,
 }
 
 #[derive(Default)]
@@ -88,7 +91,14 @@ pub(crate) enum BrowserError {
 
 impl BrowserSessions {
     pub(crate) fn new(dir: PathBuf, source: Option<Source>, look_every: Duration) -> Self {
-        Self { dir, source, look_every, state: Arc::default(), one_at_a_time: AsyncMutex::new(()) }
+        Self {
+            dir,
+            source,
+            look_every,
+            state: Arc::default(),
+            one_at_a_time: AsyncMutex::new(()),
+            answered: Answered::default(),
+        }
     }
 
     /// Turns the browser on or off, as the hub's setting says. Turned on, it looks for a build at once, so the first

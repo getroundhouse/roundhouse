@@ -2,13 +2,17 @@ use serde::{Deserialize, Serialize};
 
 use super::{Answer, Ask, AskReply, WorkerAsk};
 use crate::attachment::MediaType;
+use crate::model::AskKey;
 
 /// A call to one of the `browser` server's tools, which the hub answers in the tab of the chat that called, in the
 /// session of the workspace the worker is for. Nothing in it names a workspace or a session, so a worker can't reach
-/// another workspace's.
+/// another workspace's. A call that changes something carries a `key`, and asked again with it, the hub answers with
+/// what the first did rather than doing it again.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct UseBrowser {
     pub tool: BrowserTool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<AskKey>,
 }
 
 /// Each tool with its input, by the name the agent calls it.
@@ -22,9 +26,73 @@ pub enum BrowserTool {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         switch: Option<BrowserTabId>,
     },
+    /// Opens an address in the chat's tab, which has to be `http` or `https`.
+    Navigate { url: String },
+    /// Goes back a page in the chat's tab.
+    NavigateBack,
+    /// The elements of the chat's tab a person can act on, numbered, or only those whose role or name holds `find`.
+    Snapshot {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        find: Option<String>,
+    },
+    /// Runs a JavaScript function in the chat's tab's page, and returns its value.
+    Evaluate { function: String },
+    /// Clicks an element of the chat's tab's page.
+    Click { element: BrowserElement },
+    /// Types `text` in place of what a field holds, and with `submit` presses Enter after.
+    Type {
+        element: BrowserElement,
+        text: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        submit: bool,
+    },
+    /// Fills each field with its value, in turn.
+    FillForm { fields: Vec<FormField> },
+    /// Presses a key where the page's focus is, by Playwright's name for it, such as `Enter` or `Control+a`.
+    PressKey { key: String },
+    /// Scrolls about a window.
+    Scroll { direction: ScrollDirection },
+    /// Accepts or dismisses the dialog the page has open, with `prompt_text` in a prompt's field.
+    HandleDialog {
+        accept: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prompt_text: Option<String>,
+    },
     /// A tool of a newer worker's, which a hub refuses as unsupported.
     #[serde(other)]
     Unknown,
+}
+
+/// An element of a page, by the number `snapshot` gave it.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(transparent)]
+pub struct BrowserElement(u32);
+
+impl BrowserElement {
+    pub fn new(number: u32) -> Self {
+        Self(number)
+    }
+
+    pub fn number(self) -> u32 {
+        self.0
+    }
+}
+
+/// A field of a form, and what to fill it with: text, `true` or `false` for a box or a radio button, or a list's
+/// option.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct FormField {
+    pub element: BrowserElement,
+    pub value: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ScrollDirection {
+    Up,
+    Down,
+    Left,
+    Right,
 }
 
 /// A tab of the workspace's, as the hub lists it.

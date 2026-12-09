@@ -37,6 +37,8 @@ tokio.workspace = true
 tool-sign-in.workspace = true
 tracing.workspace = true
 update-feed.workspace = true
+# Reads an address an agent asks the browser to open as Chrome would, to check its scheme.
+url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

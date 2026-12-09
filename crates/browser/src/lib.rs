@@ -7,6 +7,7 @@ mod client;
 mod contexts;
 mod launch;
 mod listing;
+mod pages;
 mod platform;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
@@ -15,9 +16,16 @@ mod version;
 
 pub use builds::{Build, Builds, Source, UpdateError, Updated};
 pub use client::{Client, CommandError, Event, Events, SessionId};
-pub use contexts::{ContextId, Contexts, Screenshot, Showing, TABS_AT_ONCE, Tab, TabError, TabEvents, TargetId};
+pub use contexts::{
+    ContextId, Contexts, Dialog, DialogKind, ElementNumber, Screenshot, Showing, TABS_AT_ONCE, Tab, TabError,
+    TabEvents, TargetId, Unnumbered,
+};
 pub use launch::{Browser, LaunchError, StartError};
 pub use listing::{GOOGLES_LISTING, ListingError, Offered};
+pub use pages::{
+    ActError, Acted, AfterAction, Challenge, Direction, Element, ElementError, Evaluated, Filled, Found, HistoryEntry,
+    Key, Load, NotActed, Reading, Refusal, Scrolled, UnknownKey,
+};
 pub use platform::Platform;
 pub use unpacking::UnpackError;
 pub use version::{NotAVersion, Version};

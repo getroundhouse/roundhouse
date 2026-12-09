@@ -2,8 +2,8 @@ use super::super::mcp::Called;
 use super::described::{describe, responded_before};
 use super::input::{proposed, revise_schema, revised, schema};
 use crate::asks::Asks;
-use crate::tools::Caller;
-use protocol::model::{AskKey, Proposal, RevisionNumber, SessionId, ToolUseId};
+use crate::tools::{Caller, call_of, key_of};
+use protocol::model::{Proposal, RevisionNumber, SessionId};
 use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 use serde_json::{Map, Value, json};
 
@@ -149,15 +149,6 @@ fn revised_in_words(proposal: &Proposal) -> String {
          prompt. Carry on with other work, or end your turn.{responded}",
         proposal.current.proposed.title, proposal.current.number, proposal.id
     )
-}
-
-/// The agent's call, when its CLI names it.
-fn call_of(params: &Map<String, Value>) -> Option<ToolUseId> {
-    params.get("_meta").and_then(|meta| meta.get("claudecode/toolUseId")).and_then(Value::as_str).map(Into::into)
-}
-
-fn key_of(call: Option<&ToolUseId>) -> AskKey {
-    call.map_or_else(|| AskKey::from(uuid::Uuid::new_v4().to_string()), |call| call.as_str().into())
 }
 
 /// Keyed by nothing, since withdrawing again leaves it as it was.

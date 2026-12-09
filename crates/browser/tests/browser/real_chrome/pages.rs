@@ -97,7 +97,7 @@ async fn a_screenshot_of_a_tab_behind_another_is_of_what_fits_in_its_window_and_
     let shot = older.screenshot().await;
     chrome.stop().await;
 
-    let png = shot.unwrap().png;
+    let png = shot.unwrap().unwrap().png;
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     let number = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
     // The first chunk is the header, whose first fields are the width and the height.

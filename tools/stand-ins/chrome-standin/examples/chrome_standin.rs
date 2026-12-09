@@ -2,9 +2,14 @@
 //! or the handles `--remote-debugging-io-pipes` names, each ended by a NUL. It answers `Browser.getVersion` with a
 //! headless user agent, or the one `--user-agent` gives, and `Browser.close` by exiting. It keeps contexts and tabs as
 //! Chrome does, for the commands the hub's sessions send: a tab made in a context is attached, as `Target.setAutoAttach`
-//! has Chrome do, before the answer that made it, and detached as it or its context closes. A tab answers
-//! `Page.captureScreenshot` with [`SCREENSHOT`], and `Target.getTargetInfo` with the address it opened at, which is
-//! its title too, as Chrome's is for a page without one. It refuses every other command. It writes a line of JSON to
+//! has Chrome do, before the answer that made it, and detached as it or its context closes. A tab answers `Page.enable`,
+//! `Page.setLifecycleEventsEnabled`, `Page.bringToFront`, `Network.enable`, `Network.disable` and
+//! `Input.dispatchKeyEvent` as Chrome does, though a key it's sent does nothing and it says no request, `Page.captureScreenshot` with [`SCREENSHOT`], and `Runtime.evaluate`, whatever it's asked to run,
+//! with what the hub reads of a page, said of the address it shows.
+//! `Page.navigate` goes to its address at once, saying the events of a page that loaded, but for [`GOES_TO_A_FILE`],
+//! which shows [`A_FILE`], as a tab that went back to a file would. `Page.getNavigationHistory` lists each address the
+//! tab showed. `Target.getTargetInfo` says the address it shows, which is its title too, as Chrome's is for a page
+//! without one. It refuses every other command. It writes a line of JSON to
 //! `standin-record.jsonl` beside itself for its arguments, process ID and `BREAKPAD_DUMP_LOCATION`, where Chrome writes
 //! crash reports, as it starts, and for each command, with the target of the tab it was sent to.
 #![expect(clippy::unwrap_used, reason = "a test program whose failure must fail its caller")]
@@ -22,12 +27,18 @@ const HEADLESS: &str =
 const SCREENSHOT: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR4nGNQSDgARww4OQAdNg8BkwvKGAAAAABJRU5ErkJggg==";
 
-/// A tab, by its target, the session it's attached in, and its context, with the address it opened at.
+/// An address a tab given it shows [`A_FILE`] for, so a test can see what the hub does with a tab at an address it
+/// never opens.
+const GOES_TO_A_FILE: &str = "https://goes-to-a-file.invalid/";
+const A_FILE: &str = "file:///etc/hosts";
+
+/// A tab, by its target, the session it's attached in, and its context, with each address it has shown, the last of
+/// which it shows.
 struct Tab {
     target: String,
     session: String,
     context: String,
-    url: Value,
+    history: Vec<Value>,
 }
 
 /// What the stand-in keeps, as Chrome would.
@@ -93,6 +104,9 @@ impl Browser {
         params: &Value,
         said: &mut Vec<Value>,
     ) -> Result<Value, Value> {
+        if let Some(answered) = tab.and_then(|tab| self.tabs[tab].answer(method, params, said)) {
+            return answered;
+        }
         match method {
             "Browser.getVersion" => Ok(json!({
                 "protocolVersion": "1.3",
@@ -103,18 +117,17 @@ impl Browser {
             | "Target.setAutoAttach"
             | "Browser.setDownloadBehavior"
             | "Runtime.runIfWaitingForDebugger" => Ok(json!({})),
-            "Page.captureScreenshot" if tab.is_some() => Ok(json!({ "data": SCREENSHOT })),
             "Target.getTargetInfo" => {
                 let tab = self.tabs.iter().find(|tab| params["targetId"] == tab.target);
                 let tab = tab.ok_or_else(|| json!({ "code": -32602, "message": "No target with given id found" }))?;
-                let info = json!({ "targetId": tab.target, "type": "page", "url": tab.url, "title": tab.url });
+                let info = json!({ "targetId": tab.target, "type": "page", "url": tab.url(), "title": tab.url() });
                 Ok(json!({ "targetInfo": info }))
             }
             "Target.createBrowserContext" => Ok(json!({ "browserContextId": self.id("context") })),
             "Target.createTarget" => {
                 let context = params["browserContextId"].as_str().unwrap().to_string();
                 let (target, session) = (self.id("target"), self.id("session"));
-                let tab = Tab { target, session, context, url: params["url"].clone() };
+                let tab = Tab { target, session, context, history: vec![params["url"].clone()] };
                 let info = json!({ "targetId": tab.target, "type": "page", "url": params["url"], "browserContextId": tab.context });
                 let attached = json!({ "sessionId": tab.session, "targetInfo": info, "waitingForDebugger": true });
                 said.push(json!({ "method": "Target.attachedToTarget", "params": attached }));
@@ -145,6 +158,52 @@ impl Browser {
             let detached = json!({ "sessionId": tab.session, "targetId": tab.target });
             said.push(json!({ "method": "Target.detachedFromTarget", "params": detached }));
         }
+    }
+}
+
+impl Tab {
+    fn url(&self) -> &Value {
+        self.history.last().unwrap()
+    }
+
+    /// What a command sent in the tab's session is answered with, if it's one only a tab answers.
+    fn answer(&mut self, method: &str, params: &Value, said: &mut Vec<Value>) -> Option<Result<Value, Value>> {
+        Some(Ok(match method {
+            "Page.enable"
+            | "Page.setLifecycleEventsEnabled"
+            | "Page.bringToFront"
+            | "Network.enable"
+            | "Network.disable"
+            | "Input.dispatchKeyEvent" => json!({}),
+            "Page.captureScreenshot" => json!({ "data": SCREENSHOT }),
+            "Runtime.evaluate" => {
+                let url = self.url();
+                let read = json!({
+                    "address": url, "title": url, "text": "The stand-in's page.",
+                    "status": 200, "challenge": false, "refused": false,
+                });
+                json!({ "result": { "type": "object", "value": read } })
+            }
+            "Page.navigate" => {
+                let url = if params["url"] == GOES_TO_A_FILE { json!(A_FILE) } else { params["url"].clone() };
+                self.history.push(url.clone());
+                let (frame, session) = (&self.target, &self.session);
+                for (method, params) in [
+                    ("Page.frameNavigated", json!({ "frame": { "id": frame, "url": url } })),
+                    ("Page.frameStoppedLoading", json!({ "frameId": frame })),
+                    ("Page.lifecycleEvent", json!({ "frameId": frame, "name": "networkAlmostIdle" })),
+                ] {
+                    said.push(json!({ "method": method, "params": params, "sessionId": session }));
+                }
+                json!({ "frameId": frame })
+            }
+            "Page.getNavigationHistory" => {
+                let entries: Vec<Value> =
+                    self.history.iter().enumerate().map(|(id, url)| json!({ "id": id, "url": url })).collect();
+                json!({ "currentIndex": self.history.len() - 1, "entries": entries })
+            }
+            _ => return None,
+        }))
     }
 }
 

@@ -55,6 +55,64 @@ Seen on the Mac, with the hub's switches.
 - **`Target.disposeBrowserContext` detaches every tab in the context,** with a `Target.detachedFromTarget` for each.
 - **`Page.captureScreenshot` with `format: png` draws a tab behind another,** at the size of its window, `innerWidth` and `innerHeight` times `devicePixelRatio`, as `real_chrome/pages.rs` checks. It's sent in the tab's session. `Target.getTargetInfo` with the tab's `targetId`, sent to the browser, says its page's `title` and `url`.
 
+## Pages
+
+Seen on the Mac, with the hub's switches, as `real_chrome/loading.rs`, `elements.rs` and `addresses.rs` check.
+
+- **The hub sends `Page.enable` and `Page.setLifecycleEventsEnabled` in a tab's session as it attaches, before it's let run.** Sent once a dialog was open, `Page.enable` never answered. In tabs a page opened, waiting for both answers before letting the tab run held some tabs from running, so the three are sent in order and answered together. With both, a tab says `Page.frameNavigated`, `frameStartedLoading`, `frameStoppedLoading`, `lifecycleEvent` with `init` and `networkAlmostIdle`, and `javascriptDialogOpening` and `javascriptDialogClosed`. Its main frame's ID is its target's.
+- **Going back to a page Chrome kept in its back/forward cache says `frameNavigated` and `frameStoppedLoading`, and no `loadEventFired`.** So a page has loaded once its document has changed and it has stopped loading. Its `frameNavigated` has `type` `BackForwardCacheRestore`, and no `networkAlmostIdle` follows, so the hub takes its network as quiet. Waiting for one took going back 3 s.
+- **`performance.getEntriesByType('navigation')[0].responseStatus` is the page's HTTP status,** without `Network.enable`.
+- **While a dialog is open, `Runtime.evaluate`, `Page.captureScreenshot` and `Accessibility.getFullAXTree` don't answer.** `Target.getTargetInfo` does.
+- **`Runtime.evaluate` with a `timeout` stops a script that never ends,** saying "Execution was terminated", and the page answers after.
+- **`Page.navigate` to a port Chrome won't open, such as 1 on `127.0.0.1`, answers with `errorText` `net::ERR_UNSAFE_PORT`.** Just after, `Target.getTargetInfo` says the tab's `url` is empty, and the page's `location.href` is `chrome-error://chromewebdata/`.
+- **The hub never sends `Runtime.enable`, which a page can tell.** A page that logs an `Error` whose `stack` getter counts its reads, with `console.debug`, read 0 both with only `Page` enabled and with `Runtime` enabled. So on 158 that way of telling shows neither. `crates/browser/src/client/connection.rs` lists what else is never sent.
+
+## Elements
+
+Seen on the Mac, as `real_chrome/elements.rs` checks.
+
+- **`Accessibility.getFullAXTree`, `DOM.resolveNode`, `DOM.describeNode` and `DOM.getBoxModel` answer with no domain enabled.**
+- **`getFullAXTree` lists its `nodes` a level at a time, not in the page's order.** Following each node's `childIds` from the root puts them in the page's order.
+- **A frame from another site is a node with the role `Iframe` and no children.** Its elements come from attaching to the frame's target, with `Target.attachToTarget` given the frame's ID as `targetId`, and `getFullAXTree` in that session. A frame from the page's site is in the page's target, and `getFullAXTree` with its `frameId` lists it.
+- **`DOM.getBoxModel` of an element in a frame from another site is where it is in its frame.** Adding the left and top of the box of the frame's element, from `DOM.getFrameOwner` and `getBoxModel` in the page's session, gives where it is in the tab.
+
+## Addresses
+
+Seen on the Mac, as `real_chrome/addresses.rs` checks.
+
+- **A page can't send its tab, or open a tab, to a `file:` address or a `chrome:` page.** From a blank tab and from a page on `127.0.0.1`, setting `location`, and `window.open` with a user gesture, left the tab where it was and opened none. So did a click, as `Input.dispatchMouseEvent` sends it, on a link to either, in the tab or with `target="_blank"`.
+- **`Page.navigate` opens a `file:` address,** and `history.back()` from a page on `127.0.0.1` returns to one in the tab's history. So the hub checks an address before it sends it, and every tool checks the address of what its tab shows.
+
+## Acting
+
+Seen on the Mac with Chrome 158, as `real_chrome/acting.rs` and `typing.rs` check.
+
+- **A click's `mouseReleased` isn't answered while a dialog the click opened is open.** So a click ends when the dialog opens.
+- **A tab a page opens goes in front, and the opener's page is then `hidden`.** Its `mouseMoved` events go unanswered, though presses and releases are answered. `Page.bringToFront` in the opener's session makes it visible again.
+- **`DOM.getNodeForLocation` takes whole pixels in the page, not the window, and finds only what's in view.** It refuses a fractional point as "Invalid parameters", and a point out of view as "No node found at given location". Adding `pageX` and `pageY` from `Page.getLayoutMetrics` gives the page's point.
+- **It finds what's in frames from the page's site,** returning the deepest node, such as the text's `span` inside a button.
+- **`DOM.getContentQuads` gives a quad for each line of a link that wraps,** so the middle of the link's whole box can be on nothing. For frames from the page's site, the quads are already where they are in the tab.
+- **A navigation begins within about 15 ms of a click.** A link said `frameRequestedNavigation`, then `frameStartedLoading`. A form's submit began within 4 to 14 ms. A script that set `location` after a 300 ms timer began at 312 ms.
+- **A link to a part of the page, and `history.pushState`, say `frameStartedLoading` and `frameStoppedLoading` within 10 ms,** with `navigatedWithinDocument` and no `frameNavigated`. So does a link answered with 204, which loads nothing.
+- **A page that changes its address with `history.pushState` and then fetches says no lifecycle event, `networkAlmostIdle` included.** Its load stopped at 10 ms, and only `Network.requestWillBeSent` and `loadingFinished` said when the fetch began and ended. `Network.enable` answered in 4 ms, so the hub enables it for each tool that moves a page, and disables it after.
+- **Neither `Network.enable` nor `Network.disable` answers while a dialog is open.** One sent then answered once the dialog was answered, after a `fetch` the answer began, which it didn't see. So following stays on while a dialog an action opened is open.
+- **A link with `target="_blank"` says `Page.windowOpen` within 10 ms,** then a new target. A download link says only `Page.downloadWillBegin` and its cancelled progress, and nothing of loading.
+- **Going back to a page in the back/forward cache says `frameStartedNavigating` with `navigationType` `historyDifferentDocument`,** then `frameStartedLoading` and `frameStoppedLoading`, and only then `frameNavigated`.
+- **A new page says `networkAlmostIdle` about a second after it loads,** which each action that loads one waits for.
+- **Enter submits a form only with `text: "\r"` in its `keyDown`.** A form with two text fields and no submit button isn't submitted by Enter, as the HTML standard has it.
+- **A click on a `<select>` shows no list.** The page hears `mousedown` and nothing changes, so an option is chosen by setting it and sending `input` and `change`.
+- **A click on a file input chooses no file.** The page hears `click`, then `cancel`, with no files, and no tab, dialog or `Page.fileChooserOpened` follows.
+- **`Input.insertText` replaces what's selected, and an empty text deletes it.** It types into the focused element, in a frame from another site too.
+
+## Real pages
+
+Measured by hand on 2026-12-08, with five pages, each loaded once: two shops' search results, a news site's front page, a long encyclopedia article, and a list of links that people vote on. Each loaded in 0.8 to 3.8 seconds, with no challenge and no refusal. *Unconfirmed*, since five pages are few.
+
+- **A page's text, with each link's whole address, was 5,615 to 425,021 characters.** A shop's was 91,142 and 155,419, and links' addresses were 68% and 85% of it. The longest address was 1,496 characters.
+- **Giving an address on the page's site as its path, and cutting any past 100 characters, brings a shop's text to 55,604 and 52,223 characters, of which addresses are 47% and 55%.** Most of each shop's links were to its own site, and none of their paths was over 100 characters, so what's cut is a query. The cut was worked out from the text saved with whole addresses, taking the site most links went to as the page's, rather than by loading the pages again. The limit cut 29% and 88% of a shop's addresses, and at most 2% of the other pages'. A limit of 150 left addresses at 51% and 64% of a shop's text.
+- **So the hub's limit of 40,000 holds all of the front page and the list, and about 21,000 and 18,000 characters of a shop's words,** from 14,000 and 6,000 with whole addresses. The article's text was 338,828 characters, and its first 40,000 hold about 23,000 of words either way.
+- **Each page had 125 to 4,025 elements a person can act on,** and 2 and 5 of them were in frames from other sites. `snapshot`'s list of them was 5,655 to 114,611 characters, and a shop's was 25,551 and 27,491. So the hub's limit of 30,000 holds all of four, and the start of the article's.
+
 ## Downloads
 
 Seen on the Mac, for a link with `download`, a page sent to an address that answers with `Content-Disposition: attachment`, and a link to a `blob:` address with `download`.

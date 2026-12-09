@@ -85,6 +85,8 @@ async fn a_tab_runs_once_followed_and_hears_only_its_own_events_until_it_closes(
     // As Chrome does, the tab is attached before the answer that made it.
     played.attaches("S1", "T1", "page", None);
     played.say(&json!({ "id": asked["id"], "result": { "targetId": "T1" } }));
+    let watched =
+        [played.answer("Page.enable", &json!({})), played.answer("Page.setLifecycleEventsEnabled", &json!({}))];
     let resumed = played.answer("Runtime.runIfWaitingForDebugger", &json!({}));
     let tab = opening.await.unwrap().unwrap();
     let mut events = tab.events();
@@ -94,6 +96,7 @@ async fn a_tab_runs_once_followed_and_hears_only_its_own_events_until_it_closes(
     played.say(&json!({ "method": "Target.detachedFromTarget", "params": { "sessionId": "S1", "targetId": "T1" } }));
 
     assert_eq!(asked["params"], json!({ "url": "about:blank", "browserContextId": "C1", "newWindow": true }));
+    assert_eq!(watched.map(|watching| watching["sessionId"].clone()), [json!("S1"), json!("S1")], "before it runs");
     assert_eq!(resumed["sessionId"], "S1");
     assert_eq!((tab.target(), tab.opened_by_page()), (&TargetId("T1".to_string()), false));
     let heard = events.recv().await.unwrap();
@@ -103,30 +106,37 @@ async fn a_tab_runs_once_followed_and_hears_only_its_own_events_until_it_closes(
 }
 
 /// Every target the browser holds is let run, or it would hang, but a tab a page opens past the limit is closed first.
+/// A tab's page is watched before it runs.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tab_a_page_opens_past_the_limit_is_closed_without_running_and_anything_else_runs() {
     let (contexts, mut played, _client) = following().await;
 
     played.attaches("W", "worker", "service_worker", None);
-    let mut asked = vec![played.command()];
     for tab in 0..=TABS_AT_ONCE {
         played.attaches(&format!("S{tab}"), &format!("T{tab}"), "page", Some("P"));
-        asked.push(played.command());
     }
-    asked.push(played.command());
-    for command in &asked {
+    // Each tab's commands are sent one after another, so each is answered as it comes.
+    let mut settled = Vec::new();
+    while settled.len() < 1 + TABS_AT_ONCE * 3 + 2 {
+        let command = played.command();
         played.say(&json!({ "id": command["id"], "result": {} }));
+        settled.push((command["method"].clone(), command["sessionId"].clone(), command["params"]["targetId"].clone()));
     }
 
-    let settled: Vec<_> =
-        asked.iter().map(|command| (command["method"].clone(), command["sessionId"].clone())).collect();
-    let resumed = |session: &str| (json!("Runtime.runIfWaitingForDebugger"), json!(session));
-    let expected: Vec<_> = std::iter::once(resumed("W"))
-        .chain((0..TABS_AT_ONCE).map(|tab| resumed(&format!("S{tab}"))))
-        .chain([(json!("Target.closeTarget"), Value::Null), resumed(&format!("S{TABS_AT_ONCE}"))])
-        .collect();
-    assert_eq!(settled, expected, "the tab past the limit is closed before it's let run, so it never loads");
-    assert_eq!(asked[TABS_AT_ONCE + 1]["params"]["targetId"], format!("T{TABS_AT_ONCE}"));
+    let of = |session: &str| -> Vec<_> {
+        settled.iter().filter(|(_, sent_to, _)| *sent_to == json!(session)).map(|(method, ..)| method.clone()).collect()
+    };
+    let watched_and_run = ["Page.enable", "Page.setLifecycleEventsEnabled", "Runtime.runIfWaitingForDebugger"];
+    assert_eq!(of("W"), ["Runtime.runIfWaitingForDebugger"]);
+    for tab in 0..TABS_AT_ONCE {
+        assert_eq!(of(&format!("S{tab}")), watched_and_run, "S{tab}");
+    }
+    let past = format!("T{TABS_AT_ONCE}");
+    let closed =
+        settled.iter().position(|(method, _, target)| *method == "Target.closeTarget" && *target == json!(past));
+    let run = settled.iter().position(|(_, session, _)| *session == json!(format!("S{TABS_AT_ONCE}")));
+    assert!(closed.unwrap() < run.unwrap(), "the tab past the limit is closed before it's let run, so it never loads");
+    assert_eq!(of(&format!("S{TABS_AT_ONCE}")), ["Runtime.runIfWaitingForDebugger"], "and it isn't watched");
     let ten = || contexts.tabs(&ContextId("C1".to_string())).len() == TABS_AT_ONCE;
     waiting::task::until(Duration::from_secs(10), "the tabs that ran weren't listed", ten).await;
 }

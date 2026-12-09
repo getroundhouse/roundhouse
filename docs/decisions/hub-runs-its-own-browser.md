@@ -1,6 +1,6 @@
 # The hub downloads and runs Chrome, and serves it to agents as the `browser` tool server
 
-**Status:** Decided. Partly built: `crates/browser` downloads and starts the browser, and the hub keeps a private session for each workspace, with a tab for each chat. A switch in Settings turns the browser on, off until a person does. An agent launched while it's on is given the `browser` server, with `take_screenshot` and `tabs`, and nothing opens a page yet.
+**Status:** Decided, and built: the hub downloads and starts Chrome, with a private session for each workspace and a tab for each chat, while a switch in Settings has it on. An agent launched then is given the `browser` server, whose tools open, read, click and type in `http` and `https` pages.
 **First recorded:** 2026-12-07, in #3464.
 
 An agent opens a page with a tool of the `browser` server, and the page loads in a headless Chrome on the hub's machine. The page sees an ordinary Chrome: no `HeadlessChrome` in its user agent, `navigator.webdriver` false, and a window of 1440×900.
