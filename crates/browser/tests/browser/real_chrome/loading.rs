@@ -81,9 +81,11 @@ async fn a_links_address_is_its_path_on_the_pages_site_and_one_too_long_is_cut()
     assert_eq!(read.text.unwrap(), expected.join(" "));
 }
 
-/// As Cloudflare's does, the challenge answers 403, holds still while it works, and then loads the page behind it.
+/// As Cloudflare's does, the challenge answers 403, holds still while it works, and then loads the page behind it. It
+/// holds for 2 seconds, since a page is first read once its network has gone quiet, about half a second after it
+/// loads, and a challenge that has gone by then is never seen.
 const CHALLENGE: &str = r"<!doctype html><title>Just a moment...</title><p>Performing security verification.</p>
-<script>setTimeout(() => location.reload(), 1000)</script>";
+<script>setTimeout(() => location.reload(), 2000)</script>";
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_challenge_that_goes_after_a_while_is_waited_out_and_the_page_behind_it_returned() {
