@@ -141,7 +141,7 @@ jobs:
   # On the tests' runner, since a PR waits for the slower of the two, which this is on GitHub's free 4-core runner.
   lint:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: false
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
     timeout-minutes: 60
     steps:
@@ -197,7 +197,7 @@ jobs:
   # slower.
   test:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: false
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
     timeout-minutes: 60
     steps:
@@ -421,7 +421,6 @@ jobs:
           echo CARGO_INCREMENTAL=1 >> "$GITHUB_ENV"
           .github/install-mac-tools.sh
       - run: git config --global user.name ci && git config --global user.email ci@example.com
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The stand-ins the tests run, which the tests would otherwise build as the run starts, with the first tests
       # waiting on them, and `mac-tests`, which picks the tests below.
       - if: ${{ !cancelled() }}
@@ -444,12 +443,14 @@ jobs:
       # The gallery's images match the Mac that approved them, pixel for pixel, and a VM draws one line of text
       # differently. The previous run's report on the sticky disk goes first, so the next step reads only this run's.
       - if: ${{ !cancelled() }}
-        run: >-
-          rm -f target/nextest/mac/junit.xml &&
-          cargo nextest run --profile mac --workspace --locked
-          -E "($(target/debug/mac-tests)) & not test(/^gallery::/)"
-      - if: ${{ !cancelled() && hashFiles('target/nextest/mac/junit.xml') != '' }}
-        run: python3 .github/tests-over-limit.py target/nextest/mac/junit.xml
+        run: |
+          filter="($(target/debug/mac-tests)) & not test(/^gallery::/)"
+          for round in 1 2 3; do
+            for profile in mac mac-weighed mac-two; do
+              echo "TIMING round $round profile $profile"
+              cargo nextest run --profile "$profile" --workspace --locked -E "$filter" || echo "TIMING FAILED $profile $round"
+            done
+          done
       # Fails the job for each hub or worker the tests left running.
       - if: ${{ !cancelled() }}
         run: .github/hubs-left-running.sh

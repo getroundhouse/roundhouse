@@ -1,5 +1,6 @@
 [test-groups]
 real-chrome = { max-threads = 4 }
+real-chrome-two = { max-threads = 2 }
 
 [profile.ci]
 fail-fast = false
@@ -27,3 +28,20 @@ test-group = "real-chrome"
 inherits = "ci"
 # One per core on the self-hosted Mac's VMs of 12. At 24, 10 to 18 tests a run took over 10 s, and at 16, 3.
 test-threads = 12
+
+# Each real-Chrome test counts for 3 of the 12 threads, so 4 at once run with nothing else.
+[profile.mac-weighed]
+inherits = "mac"
+
+[[profile.mac-weighed.overrides]]
+filter = "package(browser) & binary(browser) & test(/^real_chrome::/)"
+test-group = "@global"
+threads-required = 3
+
+# Two real-Chrome tests at once, beside the other tests.
+[profile.mac-two]
+inherits = "mac"
+
+[[profile.mac-two.overrides]]
+filter = "package(browser) & binary(browser) & test(/^real_chrome::/)"
+test-group = "real-chrome-two"
