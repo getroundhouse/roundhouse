@@ -118,6 +118,9 @@
       groupName: 'Velopack',
       groupSlug: 'velopack',
       dependencyDashboardApproval: true,
+      prBodyNotes: [
+        "> [!WARNING]\n> Move `zip` in `Cargo.toml` to the version this Velopack uses, so `Cargo.lock` holds one copy. Velopack 1.2.161 is on zip 8, and zip 9 fixes advisories that #3521 would have taken alone. In zip 9, `name()` returns a `Result`, so `crates/browser/src/unpacking/archive.rs` needs `entry.name()?.into_owned()`. Once both are on zip 9, remove this note from `.github/renovate.json5`.",
+      ],
     },
     {
       description: 'rust-toolchain.toml enforces a standard, so its PR needs the owner.',
