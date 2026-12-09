@@ -238,6 +238,26 @@
     },
     {
       description: [
+        "The owner publishes zlangbert/homelab-ci-action for the Mac's CI, so there's no stranger's release to wait",
+        "three days on. A new version gets a separate PR on the next run, rather than going in Monday's PR for the other",
+        'actions. Its tag moving still waits for approval, as the rule above has it.',
+      ],
+      matchPackageNames: [
+        'zlangbert/homelab-ci-action',
+      ],
+      matchUpdateTypes: [
+        'major',
+        'minor',
+        'patch',
+      ],
+      groupName: null,
+      minimumReleaseAge: null,
+      schedule: [
+        'at any time',
+      ],
+    },
+    {
+      description: [
         'The Linux build runs in an Ubuntu release for its glibc, the oldest the AppImage supports, so it stays on',
         'that release, pinned to an image that moves with its fixes, alongside the actions.',
       ],
