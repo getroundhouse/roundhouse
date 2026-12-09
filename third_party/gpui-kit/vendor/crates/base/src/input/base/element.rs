@@ -3797,7 +3797,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             } else if state.overscroll.step(cx.background_executor().now()) {
                 window.request_animation_frame();
             }
-            state.overscroll.offset()
+            state
+                .scroll_stretch_override
+                .map_or(state.overscroll.offset(), Pixels::as_f32)
         });
 
         let state = self.state.read(cx);

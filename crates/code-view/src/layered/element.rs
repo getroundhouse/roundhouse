@@ -91,8 +91,10 @@ impl Layered {
     /// The sides scroll as one: the one that leads lays out first, and the others go where it went, down and
     /// sideways, before they lay out, so they're level in the same frame whatever moved it: the wheel, a scrollbar,
     /// the caret, a match shown, or its spacers and lines changing as it keeps its place. A side scrolled since the
-    /// last frame leads, or else the one with the keyboard, or one told to. Each scrolls sideways as far as the widest
-    /// does, given how wide the others' text was as they last laid out. Each is to be `widths` wide.
+    /// last frame leads, or else one told to, one pulled past an end, or the one with the keyboard. The others are
+    /// drawn as far past an end as it is, so a pull at an end and the bounce back move them as one. Each scrolls
+    /// sideways as far as the widest does, given how wide the others' text was as they last laid out. Each is to be
+    /// `widths` wide.
     fn prepaint_sides(&mut self, widths: &[Pixels], window: &mut Window, cx: &mut App) {
         let mut layer = self.layer.borrow_mut();
         let now: Vec<(Point<Pixels>, f64)> = self.sides.iter().map(|side| scrolled_to(&side.editor, cx)).collect();
@@ -100,9 +102,11 @@ impl Layered {
         let moved: Vec<usize> =
             (0..self.sides.len()).filter(|ix| layer.scrolled[*ix].is_some_and(|was| !same(was, now[*ix]))).collect();
         let told = layer.lead.take().filter(|side| *side < self.sides.len());
+        // The pull is the editor's under the pointer, which may not have the keyboard, and scrolls nothing.
+        let pulled = self.sides.iter().position(|side| side.editor.read(cx).scroll_stretch().is_some());
         let leading = match moved.as_slice() {
             [only] => *only,
-            _ => told.unwrap_or(if layer.scrolled.get(self.leading).copied().flatten().is_some() {
+            _ => told.or(pulled).unwrap_or(if layer.scrolled.get(self.leading).copied().flatten().is_some() {
                 self.leading
             } else {
                 0
@@ -118,12 +122,15 @@ impl Layered {
         let rows_before: Vec<usize> = self.sides.iter().map(|side| rows_of(&side.editor, cx)).collect();
         let mut text_widths: Vec<Pixels> = self.sides.iter().map(|side| side.editor.read(cx).text_width()).collect();
         let mut led = None;
+        let mut stretched = None;
         for (place, ix) in order.iter().copied().enumerate() {
             let side = &mut self.sides[ix];
             let others = text_widths.iter().enumerate().filter(|(other, _)| *other != ix).map(|(_, width)| *width);
             let least = others.max().unwrap_or_default();
             side.editor.update(cx, |editor, cx| {
                 editor.set_least_text_width(least);
+                // The one that leads draws the stretch it holds, which it works out as it lays out.
+                editor.set_scroll_stretch_override(stretched);
                 // Always, as a scroll set on this side may still be waiting for its layout, which this replaces.
                 if let Some((at, y)) = led {
                     editor.set_scroll_offset(at, cx);
@@ -134,6 +141,7 @@ impl Layered {
             text_widths[ix] = side.editor.read(cx).text_width();
             let after = scrolled_to(&side.editor, cx);
             led = led.or(Some(after));
+            stretched = stretched.or(Some(side.editor.read(cx).scroll_stretch().unwrap_or_default()));
             layer.scrolled[ix] = Some(after);
             let rows = rows_of(&self.sides[ix].editor, cx);
             layer.drawn[ix] = Some((widths[ix], rows));

@@ -604,6 +604,9 @@ pub struct InputBaseState<M: InputModeKind> {
     scroll_bounce: bool,
     /// The text's stretch past an end, while it lasts.
     pub(super) overscroll: Overscroll,
+    /// A stretch to draw in place of the one it holds, see
+    /// [`Self::set_scroll_stretch_override`].
+    pub(super) scroll_stretch_override: Option<Pixels>,
     /// The deferred scroll offset to apply on next layout.
     pub(crate) deferred_scroll_offset: Option<Point<Pixels>>,
     /// Authoritative `f64` vertical scroll offset (`<= 0.0`) to preserve precision past `2^24` px.
@@ -1156,6 +1159,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             scroll_handle: ScrollHandle::new(),
             scroll_bounce: crate::ScrollBounce::enabled_by_default(),
             overscroll: Overscroll::default(),
+            scroll_stretch_override: None,
             scroll_size: gpui::size(px(0.), px(0.)),
             scroll_y_f64: 0.0,
             deferred_scroll_y_f64: None,
@@ -3884,6 +3888,27 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// [`Self::set_least_text_width`] set.
     pub fn text_width(&self) -> Pixels {
         self.text_width.get()
+    }
+
+    /// How far the text is drawn from where it's scrolled to, while it's
+    /// stretched past an end or on its way back, see [`Self::scroll_bounce`].
+    /// `None` at rest. An edge just thrown is on its way before it has moved,
+    /// so this can be `Some` of nothing.
+    ///
+    /// This is the stretch the editor holds, whatever
+    /// [`Self::set_scroll_stretch_override`] has it draw.
+    pub fn scroll_stretch(&self) -> Option<Pixels> {
+        let stretched = self.overscroll.offset() != 0. || self.overscroll.is_moving();
+        stretched.then(|| px(self.overscroll.offset()))
+    }
+
+    /// Draws the text as far from where it's scrolled to as `stretch`, in
+    /// place of the stretch it holds, from the next layout. An app that scrolls
+    /// two editors as one gives each the [`Self::scroll_stretch`] of the one
+    /// under the pointer, so they stretch as one. `None` draws the one it holds
+    /// again.
+    pub fn set_scroll_stretch_override(&mut self, stretch: Option<Pixels>) {
+        self.scroll_stretch_override = stretch;
     }
 
     /// Scrolls sideways as if its longest unwrapped line were at least
@@ -7529,6 +7554,68 @@ mod tests {
         view.input.read_with(cx, |state, _| {
             (state.scroll_handle.offset().y, state.overscroll.offset())
         })
+    }
+
+    #[gpui::test]
+    fn test_scroll_stretch_is_how_far_the_text_is_drawn_until_it_is_back(cx: &mut TestAppContext) {
+        let view = InputView::build_textarea(cx, |state| {
+            state.scroll_bounce(true).default_value(long_text())
+        });
+        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+        let scroll_stretch = |cx: &mut VisualTestContext| {
+            view.input.read_with(cx, |state, _| state.scroll_stretch())
+        };
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert_eq!(scroll_stretch(&mut cx), None, "at rest");
+
+        let (_, stretch) = swipe_past_the_end(&view, &mut cx);
+        assert!(stretch < 0.);
+        assert_eq!(
+            scroll_stretch(&mut cx),
+            Some(px(stretch)),
+            "held past the end"
+        );
+
+        swipe(&view, &mut cx, 0., gpui::TouchPhase::Ended);
+        assert!(scroll_stretch(&mut cx).is_some(), "on its way back");
+        for _ in 0..120 {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(16));
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+        assert_eq!(scroll_stretch(&mut cx), None, "back");
+    }
+
+    #[gpui::test]
+    fn test_scroll_stretch_override_is_drawn_in_place_of_the_editors(cx: &mut TestAppContext) {
+        let view = InputView::build_textarea(cx, |state| {
+            state.scroll_bounce(true).default_value(long_text())
+        });
+        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+        let drawn_with = |stretch: Option<Pixels>, cx: &mut VisualTestContext| {
+            view.input
+                .update(cx, |state, _| state.set_scroll_stretch_override(stretch));
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            view.input
+                .read_with(cx, |state, _| state.last_bounds.unwrap().origin.y)
+        };
+        let at_rest = drawn_with(None, &mut cx);
+        assert_eq!(drawn_with(Some(px(30.)), &mut cx), at_rest + px(30.));
+        assert_eq!(drawn_with(None, &mut cx), at_rest);
+
+        let (_, stretch) = swipe_past_the_end(&view, &mut cx);
+        let held = drawn_with(None, &mut cx);
+        assert_eq!(
+            drawn_with(Some(px(0.)), &mut cx),
+            held - px(stretch),
+            "the stretch it holds isn't drawn"
+        );
+        assert_eq!(
+            view.input.read_with(&cx, |state, _| state.scroll_stretch()),
+            Some(px(stretch)),
+            "and is still held"
+        );
+        assert_eq!(drawn_with(None, &mut cx), held);
     }
 
     #[gpui::test]
