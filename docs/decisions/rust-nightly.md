@@ -11,7 +11,7 @@ What the nightly makes possible here, from earlier measurements:
 
 - **Feature unification.** `cargo test -p agents`, `cargo test` and `cargo test --workspace` build 22 crates with different features, such as `serde` and `syn`. Unified, the commands in a checkout share one build of each crate. Every partial build then builds more, though: plain `cargo test` 19 more packages, and a release its members' `testing` features.
 - **The parallel frontend,** which runs rustc's analysis on several threads: 2 unless told, and 8 as `.cargo/config.toml` tells it. On an M4 Max, 8 threads against stable's one checked the workspace's own crates 1.6 times as fast, and built the backend's tests cold 1.23 times as fast. A one-file change rebuilt no faster incrementally, but without incremental builds, as on CI's Linux runners, the desktop app's UI tests rebuilt 1.3 times as fast.
-- **Cranelift for debug builds,** which compiles faster than LLVM. Without incremental builds, a change to the hub rebuilt the app about 1.15 times as fast; with them, no faster. On ARM64, each crate it builds warns of an ABI mismatch with `std`, and no tests have run under it. The nightlies of December 2026 lack it for Windows on ARM64.
+- **Cranelift for debug builds,** which compiles faster than LLVM. Building every test from nothing took 59% less CPU, with three crates left on LLVM. But on macOS a panic aborts, which fails each test that catches one and would stop the hub, and the UI tests took three times the CPU. [Unwinding on macOS](https://github.com/rust-lang/rustc_codegen_cranelift/issues/1567) isn't built yet.
 - **Checksum freshness,** which tells what changed from file contents, so a fresh checkout over a restored `target/` rebuilds only what changed.
 
 ## Chosen over
