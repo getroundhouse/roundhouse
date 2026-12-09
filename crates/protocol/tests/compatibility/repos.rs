@@ -15,7 +15,15 @@ fn repo(origin: RepoOrigin) -> HubNotice {
 }
 
 fn linked(origin: RepoOrigin, link: Linking) -> HubNotice {
-    HubNotice::Repo(Repo { id: "r".into(), name: "repo".into(), origin, link, created_at_ms: 1, rev: Rev::new(2) })
+    HubNotice::Repo(Repo {
+        id: "r".into(),
+        name: "repo".into(),
+        origin,
+        link,
+        created_at_ms: 1,
+        rev: Rev::new(2),
+        tool_servers: None,
+    })
 }
 
 #[test]

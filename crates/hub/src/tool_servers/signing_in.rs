@@ -1,4 +1,4 @@
-use protocol::model::{ToolScopes, ToolServerId, ToolServerName, ToolServerPlace, ToolServerUrl};
+use protocol::model::{RepoId, ToolScopes, ToolServerId, ToolServerName, ToolServerPlace, ToolServerUrl};
 use tool_sign_in::{Issuer, Registration};
 
 use super::editing::Changes;
@@ -35,6 +35,7 @@ pub(super) enum To {
     New {
         id: ToolServerId,
         name: ToolServerName,
+        project: Option<RepoId>,
     },
     /// Its file, which no other server's ever is.
     Again {

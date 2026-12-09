@@ -53,4 +53,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     // no secret of a device.
     Sql(super::devices::TOKEN_DEVICES_DROPPED),
     Sql(super::browser::BROWSER_ON),
+    Sql(super::tool_servers::PROJECT_TOOL_SERVERS),
 ];

@@ -3,16 +3,16 @@ use std::sync::Arc;
 
 use protocol::client::tool_servers::ToolServerAdd;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl};
+use protocol::model::{Repo, RepoId, Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl};
 use tokio::sync::watch;
 
 use super::SentToolServers;
 use super::secret::{ToolServerSecret, read};
 use crate::login_files::{Locked, LoginFiles};
-use crate::store::{AddingToolServer, Store, StoreError};
+use crate::store::{AddingToolServer, InProjects, Store, StoreError};
 
-/// One at a time, under its files' lock, so none finds another half done, and no two servers are given names agents
-/// would call the same. Synchronous, and only called off the async threads.
+/// One at a time, under its files' lock, so none finds another half done, and no two servers one project has are given
+/// names agents would call the same. Synchronous, and only called off the async threads.
 pub(crate) struct ToolServers {
     pub(super) store: Arc<Store>,
     pub(super) files: LoginFiles<ToolServerSecret>,
@@ -20,17 +20,31 @@ pub(crate) struct ToolServers {
     pub(super) sent: watch::Sender<SentToolServers>,
 }
 
-/// A tool server after a change to it, with whether it changed, so the hub announces only what did.
+/// A tool server after a change to it, with whether it changed, so the hub announces only what did. `projects` are
+/// the records of those whose list of servers the change changed, which only adding one does.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ToolServerChange {
     pub(crate) server: ToolServer,
     pub(crate) changed: bool,
+    pub(crate) projects: Vec<Repo>,
 }
 
+impl ToolServerChange {
+    pub(crate) fn to(server: ToolServer) -> Self {
+        Self { server, changed: true, projects: Vec::new() }
+    }
+
+    pub(crate) fn none(server: ToolServer) -> Self {
+        Self { server, changed: false, projects: Vec::new() }
+    }
+}
+
+/// `projects` are the records of those that had it, as they are without it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ToolServerRemoved {
     pub(crate) server: ToolServer,
     pub(crate) rev: Rev,
+    pub(crate) projects: Vec<Repo>,
 }
 
 pub(super) enum ToAdd {
@@ -44,6 +58,7 @@ pub(super) struct Adding {
     pub(super) url: ToolServerUrl,
     pub(super) auth: ToolServerAuth,
     pub(super) secret: Option<ToolServerSecret>,
+    pub(super) project: Option<RepoId>,
 }
 
 impl ToolServers {
@@ -58,19 +73,21 @@ impl ToolServers {
     /// One of its ID is that server again, whatever else is asked, so it's looked for before anything is checked. The
     /// key is kept before the row is written, as [`Locked::connect`](crate::login_files::Locked::connect) says.
     pub(crate) fn add(&self, asked: ToolServerAdd) -> Result<ToolServerChange, ApiError> {
-        self.changing(|files| self.add_to(files, asked))
+        self.changing(|files| self.add_to(files, asked, None))
     }
 
     pub(super) fn add_to(
         &self,
         files: &Locked<'_, ToolServerSecret>,
         asked: ToolServerAdd,
+        project: Option<RepoId>,
     ) -> Result<ToolServerChange, ApiError> {
-        let Adding { id, name, url, auth, secret } = match self.adding(asked)? {
-            ToAdd::There(server) => return Ok(ToolServerChange { server, changed: false }),
+        let Adding { id, name, url, auth, secret, project } = match self.adding(asked, project)? {
+            ToAdd::There(server) => return Ok(ToolServerChange::none(server)),
             ToAdd::New(adding) => adding,
         };
-        let adding = AddingToolServer { id: &id, name: &name, url: &url, auth: &auth, secret: None };
+        let project = project.as_ref();
+        let adding = AddingToolServer { id: &id, name: &name, url: &url, auth: &auth, secret: None, project };
         let server = match secret {
             Some(secret) => files.connect(&secret, |file| {
                 let adding = AddingToolServer { secret: Some(file), ..adding };
@@ -78,10 +95,23 @@ impl ToolServers {
             })?,
             None => self.store.add_tool_server(&adding)?,
         };
-        Ok(ToolServerChange { server, changed: true })
+        self.added(server)
     }
 
-    pub(super) fn adding(&self, asked: ToolServerAdd) -> Result<ToAdd, ApiError> {
+    /// What adding `server` changed: its record, and that of each project that has it.
+    pub(super) fn added(&self, server: ToolServer) -> Result<ToolServerChange, ApiError> {
+        let projects = self.projects_with(&server.id)?;
+        Ok(ToolServerChange { server, changed: true, projects })
+    }
+
+    fn projects_with(&self, id: &ToolServerId) -> Result<Vec<Repo>, StoreError> {
+        let mut projects = self.store.list_repos()?;
+        projects.retain(|project| project.has_tool_server(id));
+        Ok(projects)
+    }
+
+    /// What adding it to `project` would add, or to every project where that's none.
+    pub(super) fn adding(&self, asked: ToolServerAdd, project: Option<RepoId>) -> Result<ToAdd, ApiError> {
         let ToolServerAdd { id, name, url, auth } = asked;
         if let Some((server, _)) = self.store.tool_server(&id)? {
             return Ok(ToAdd::There(server));
@@ -89,8 +119,8 @@ impl ToolServers {
         let name = ToolServerName::typed(&name)?;
         let url = ToolServerUrl::typed(&url)?;
         let (auth, secret) = read(auth)?;
-        self.free(&name, &id)?;
-        Ok(ToAdd::New(Adding { id, name, url, auth, secret }))
+        self.free_in(&name, &id, project.as_ref())?;
+        Ok(ToAdd::New(Adding { id, name, url, auth, secret, project }))
     }
 
     /// The file goes first, as [`Locked::disconnect`](crate::login_files::Locked::disconnect) says, so a hub that stops
@@ -98,12 +128,15 @@ impl ToolServers {
     pub(crate) fn remove(&self, id: &ToolServerId) -> Result<ToolServerRemoved, ApiError> {
         self.changing(|files| {
             let (server, secret) = self.store.tool_server(id)?.ok_or_else(|| gone(id))?;
+            let had_it: Vec<RepoId> = self.projects_with(id)?.into_iter().map(|project| project.id).collect();
             let remove = || Ok(self.store.remove_tool_server(id)?.ok_or_else(|| gone(id))?);
             let rev = match secret {
                 Some(file) => files.disconnect(&file, remove)?,
                 None => remove()?,
             };
-            Ok(ToolServerRemoved { server, rev })
+            let mut projects = self.store.list_repos()?;
+            projects.retain(|project| had_it.contains(&project.id));
+            Ok(ToolServerRemoved { server, rev, projects })
         })
     }
 
@@ -120,11 +153,20 @@ impl ToolServers {
         })
     }
 
-    /// Says which, and that agents would call them the same when the names as typed don't show it.
-    pub(super) fn free(&self, name: &ToolServerName, id: &ToolServerId) -> Result<(), ApiError> {
-        let servers = self.store.tool_servers()?;
-        let Some(has_it) = servers.iter().find(|server| server.id != *id && server.name.is_same_for_agents(name))
-        else {
+    /// As [`free`](ToolServers::free), for a server the hub has, among the projects that have it.
+    pub(super) fn free_to_rename(&self, name: &ToolServerName, id: &ToolServerId) -> Result<(), ApiError> {
+        let (_, projects) = self.store.tool_server_in_projects(id)?.ok_or_else(|| gone(id))?;
+        self.free(name, id, &projects)
+    }
+
+    /// Refused where another server than `id` that one of `projects` has is called `name`, or what agents would call
+    /// the same. Says which, and that agents would call them the same when the names as typed don't show it.
+    pub(super) fn free(&self, name: &ToolServerName, id: &ToolServerId, projects: &InProjects) -> Result<(), ApiError> {
+        let servers = self.store.tool_servers_in_projects()?;
+        let taken = |(server, theirs): &&(ToolServer, InProjects)| {
+            server.id != *id && server.name.is_same_for_agents(name) && theirs.could_share_one_with(projects)
+        };
+        let Some((has_it, _)) = servers.iter().find(taken) else {
             return Ok(());
         };
         let message = if has_it.name == *name {

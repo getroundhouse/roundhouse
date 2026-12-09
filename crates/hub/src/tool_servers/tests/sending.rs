@@ -33,7 +33,7 @@ fn a_signed_in_server_is_sent_with_each_access_token_and_which_it_is_and_with_no
         let works = ServerSignIn::Works { token: number };
         (vec![("t".to_string(), Some(header))], Some(works))
     };
-    let sent = || (sent(&servers), servers.sent_server(&"t".into()).unwrap().sign_in);
+    let sent = || (sent(&servers), servers.sent_server(&"t".into(), &"r".into()).unwrap().sign_in);
     let second = TokenNumber::FIRST.next();
 
     signed_in(&servers, "t", "Linear");
@@ -74,6 +74,7 @@ fn a_server_whose_key_cant_be_read_or_whose_way_of_knowing_the_person_isnt_known
         url: &ToolServerUrl::typed("https://figma.example.com/mcp").unwrap(),
         auth: &ToolServerAuth::Unknown,
         secret: None,
+        project: None,
     };
     store.add_tool_server(&unknown).unwrap();
 

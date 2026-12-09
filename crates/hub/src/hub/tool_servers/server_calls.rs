@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{RecordKey, ToolServer, ToolServerId};
+use protocol::model::{RecordKey, Repo, ToolServer, ToolServerId};
 use tokio::sync::watch;
 use tracing::error;
 
@@ -22,9 +22,10 @@ impl Hub {
 
     pub(crate) async fn tool_server_remove(&self, id: ToolServerId) -> Result<ToolServer, ApiError> {
         let servers = Arc::clone(&self.tool_servers);
-        let ToolServerRemoved { server, rev } = off_thread(move || servers.remove(&id)).await?;
+        let ToolServerRemoved { server, rev, projects } = off_thread(move || servers.remove(&id)).await?;
         self.tool_sign_ins.in_doubt.settled(&server.id);
         self.notify(HubNotice::Removed { record: RecordKey::ToolServer { id: server.id.clone() }, rev });
+        self.announce_projects(projects);
         Ok(server)
     }
 
@@ -43,10 +44,21 @@ impl Hub {
         self.tool_servers.sent()
     }
 
-    pub(super) fn announce_tool_server(&self, ToolServerChange { server, changed }: ToolServerChange) -> ToolServer {
+    /// A client lists only the servers it holds of those a project's record names, so it's right whichever of the two
+    /// it's told of first.
+    pub(super) fn announce_tool_server(&self, change: ToolServerChange) -> ToolServer {
+        let ToolServerChange { server, changed, projects } = change;
         if changed {
             self.notify(HubNotice::ToolServer(server.clone()));
         }
+        self.announce_projects(projects);
         server
+    }
+
+    /// Tells clients of each project whose list of tool servers changed.
+    pub(super) fn announce_projects(&self, changed: Vec<Repo>) {
+        for project in changed {
+            self.notify(HubNotice::Repo(project));
+        }
     }
 }

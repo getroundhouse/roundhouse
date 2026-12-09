@@ -9,6 +9,7 @@ mod as_sent;
 mod checking;
 mod editing;
 mod kept;
+mod projects;
 mod renewals;
 mod saving;
 mod secret;

@@ -3,7 +3,9 @@ use serde::{Deserialize, Serialize};
 use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::{ToolServer, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerId};
 
-/// The hub never sends its key to a client, and asks the server nothing as it's added:
+/// Adds a server every project has, those added later too.
+/// [`ProjectToolServerAdd`](super::project_tool_servers::ProjectToolServerAdd) adds one to one project. The hub never
+/// sends its key to a client, and asks the server nothing as it's added:
 /// [`ToolServerSave`](super::tool_server_saves::ToolServerSave) adds one once it has. Sending the same `id` again
 /// answers with that server's record, however the rest of the request differs.
 ///
@@ -12,7 +14,7 @@ use crate::model::{ToolServer, ToolServerAuthEdit, ToolServerAuthGiven, ToolServ
 /// [`ToolServerUrl::typed`](crate::model::ToolServerUrl::typed) and
 /// [`ToolServerHeader::typed`](crate::model::ToolServerHeader::typed) say, when the key can't be sent in a header, and
 /// when this hub doesn't know the way the server is to know the person.
-/// Refused with `Conflict` when agents would call it what they call another server, as
+/// Refused with `Conflict` when one project's agents would call it what they call another server, as
 /// [`ToolServerName::for_agents`](crate::model::ToolServerName::for_agents) says. A URL another server has isn't
 /// refused, since two can be for two accounts at it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -39,7 +41,8 @@ impl Reply for ToolServer {
 }
 
 /// What's left out stays as it is, so clients that edit different things don't undo each other. A running agent is
-/// asked to connect to the server again where it has to be.
+/// asked to connect to the server again where it has to be. Every project that has the server has it as edited, and
+/// which projects those are stays as it is.
 ///
 /// What the server knows the person by is never sent to another server, as
 /// [`ToolServerUrl::is_same_server`](crate::model::ToolServerUrl::is_same_server) tells them apart. So one with a key

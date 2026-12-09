@@ -68,7 +68,7 @@ fn what_a_server_wants_is_kept_beside_its_sign_in_once_and_its_record_says_only_
     assert!(kept(dir.path()).ends_with(r#""wants":"made-up:write read"}"#), "{}", kept(dir.path()));
     assert_eq!((again, store.list_records().unwrap()), (ASKED, records), "asked twice");
     let works = Some(ServerSignIn::Works { token: FIRST });
-    assert_eq!(servers.sent_server(&"t".into()).unwrap().sign_in, works);
+    assert_eq!(servers.sent_server(&"t".into(), &"r".into()).unwrap().sign_in, works);
     assert!(!sent.has_changed().unwrap());
 }
 

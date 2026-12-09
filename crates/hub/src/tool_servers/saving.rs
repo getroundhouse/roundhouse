@@ -1,6 +1,7 @@
 //! The hub asks the server with no lock held, so what would be asked is worked out again under the lock the change is
 //! made under, and the change is made only where that's what was asked.
 
+use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::ToolServerToCheck;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::ToolServerId;
@@ -85,7 +86,10 @@ impl ToolServers {
             return Ok(Kept::LetGo);
         }
         let change = match of.clone() {
-            ToolServerToCheck::Add(add) => self.add_to(files, add)?,
+            ToolServerToCheck::Add(add) => self.add_to(files, add, None)?,
+            ToolServerToCheck::AddToProject(ProjectToolServerAdd { project, add }) => {
+                self.add_to(files, add, Some(project))?
+            }
             ToolServerToCheck::Edit(edit) => self.edit_in(files, edit)?,
             ToolServerToCheck::Unknown => return Err(refused("this hub doesn't know what that would save")),
         };
@@ -96,6 +100,6 @@ impl ToolServers {
 fn edited(of: &ToolServerToCheck) -> Option<&ToolServerId> {
     match of {
         ToolServerToCheck::Edit(edit) => Some(&edit.id),
-        ToolServerToCheck::Add(_) | ToolServerToCheck::Unknown => None,
+        ToolServerToCheck::Add(_) | ToolServerToCheck::AddToProject(_) | ToolServerToCheck::Unknown => None,
     }
 }

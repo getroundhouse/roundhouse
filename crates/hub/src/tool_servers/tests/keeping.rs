@@ -60,7 +60,7 @@ fn adding_one_of_an_id_again_is_the_server_as_it_is_whatever_else_is_asked() {
     let again = servers.add(with_key("k", "Linear", "Bearer made-up")).unwrap();
     let otherwise = servers.add(ToolServerAdd { url: "not a URL".into(), ..with_key("k", "", "another") }).unwrap();
 
-    assert_eq!(again, ToolServerChange { server: renamed, changed: false });
+    assert_eq!(again, ToolServerChange::none(renamed));
     assert_eq!(otherwise, again);
     assert_eq!(store.list_records().unwrap(), before);
     assert_eq!(files_in(dir.path()), [KEY_FILE]);

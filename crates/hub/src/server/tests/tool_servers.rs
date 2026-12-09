@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use protocol::client::listed::Listed;
+use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::subscriptions::{Follow, Subscribe, Subscription};
 use protocol::client::tool_server_checks::{ToolServerCheck, ToolServerChecked, ToolServerToCheck};
 use protocol::client::tool_server_saves::{SaveWhen, ToolServerSave, ToolServerSaveCancel, ToolServerSaved};
@@ -21,7 +22,7 @@ use tool_sign_in::{Asks, AuthorizationPage, Gate, Script, StandIn};
 
 use super::{Connection, WAIT};
 use crate::hub::Hub;
-use crate::hub::tests::{hub_in, hub_in_again};
+use crate::hub::tests::{hub_in, hub_in_again, store_of};
 
 async fn client(hub: &Arc<Hub>) -> Connection {
     Connection::greeted(hub, CLIENT_PROTOCOL_VERSION).await
@@ -64,14 +65,23 @@ fn files_in(dir: &Path) -> usize {
 }
 
 #[tokio::test]
-async fn a_server_one_client_adds_edits_and_removes_reaches_another() {
+async fn a_server_one_client_adds_to_a_project_edits_and_removes_reaches_another() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let mut adds = client(&hub).await;
     let (mut second, listed) = following(&hub).await;
 
-    let added = ask(&mut adds, 2, add("t", "Linear", a_key())).await;
+    let to_a_project = ProjectToolServerAdd { project: "r".into(), add: add("t", "Linear", a_key()) };
+    let save =
+        ToolServerSave { id: "s".into(), of: ToolServerToCheck::AddToProject(to_a_project), when: SaveWhen::Anyway };
+    let reply = adds.reply(2, &save.into_request()).await;
+    let ReplyOutcome::Response(ClientResponse::ToolServerSaved(ToolServerSaved::Saved { server: added })) = reply
+    else {
+        panic!("{reply:?}")
+    };
     told(&mut second, &HubNotice::ToolServer(added.clone())).await;
+    let listing = store_of(&hub).get_repo(&"r".into()).unwrap();
+    told(&mut second, &HubNotice::Repo(listing.clone())).await;
     let rename =
         ToolServerEdit { id: "t".into(), name: Some("Sentry".into()), url: None, auth: None, saved_anyway: false };
     let edited = ask(&mut adds, 3, rename).await;
@@ -88,7 +98,11 @@ async fn a_server_one_client_adds_edits_and_removes_reaches_another() {
 
     assert_eq!(listed, []);
     assert_eq!(edited.name.as_str(), "Sentry");
+    assert_eq!(listing.tool_servers, Some(["t".into()].into()));
     assert_eq!(removed, edited);
+    let without = store_of(&hub).get_repo(&"r".into()).unwrap();
+    told(&mut second, &HubNotice::Repo(without.clone())).await;
+    assert_eq!(without.tool_servers, Some([].into()));
 }
 
 /// What's asked, and what's made of the answer, is tested in `crate::hub` and the `tool-sign-in` crate.

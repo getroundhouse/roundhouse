@@ -82,8 +82,14 @@ impl Hub {
                 let comments = self.comment_list(workspace_id.clone()).await?;
                 Ok(AskReply::DiffComments(DiffComments { comments }))
             }
-            WorkerAsk::RenewToolServer(asked) => self.tool_server_refused(asked).await.map(AskReply::ToolServer),
-            WorkerAsk::AskForToolAccess(asked) => self.tool_server_wants_access(asked).await.map(AskReply::ToolAccess),
+            WorkerAsk::RenewToolServer(asked) => {
+                let project = self.project_with(workspace_id, &asked.server).await?;
+                self.tool_server_refused(asked, &project).await.map(AskReply::ToolServer)
+            }
+            WorkerAsk::AskForToolAccess(asked) => {
+                self.project_with(workspace_id, &asked.server).await?;
+                self.tool_server_wants_access(asked).await.map(AskReply::ToolAccess)
+            }
             WorkerAsk::Browser(UseBrowser { tool, key }) => match BrowserCall::of(tool) {
                 Ok(call) => Ok(AskReply::Browser(self.browser.use_tool(workspace_id, &session_id, call, key).await)),
                 Err(NotACall::Answered(answer)) => Ok(AskReply::Browser(answer)),

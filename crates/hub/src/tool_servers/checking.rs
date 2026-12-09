@@ -1,8 +1,10 @@
 //! It changes nothing, and the hub asks the server once the servers' lock has been let go.
 
 use protocol::client::ApiError;
+use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::{ToolServerCheck, ToolServerToCheck};
-use protocol::model::{ToolServerAuth, ToolServerId, ToolServerUrl};
+use protocol::client::tool_servers::ToolServerAdd;
+use protocol::model::{RepoId, ToolServerAuth, ToolServerId, ToolServerUrl};
 use protocol::worker::ServerHeader;
 
 use super::ToolServers;
@@ -31,6 +33,15 @@ impl ToolServers {
         self.checking_in(&self.files.lock(), asked.of)
     }
 
+    fn checking_add(&self, add: ToolServerAdd, project: Option<RepoId>) -> Result<Checking, ApiError> {
+        Ok(match self.adding(add, project)? {
+            ToAdd::There(_) => Checking::Nothing,
+            ToAdd::New(Adding { url, auth, secret, .. }) => {
+                Checking::of(None, url, knows_by(&auth, || secret.ok_or(LeftOut::Gone)))
+            }
+        })
+    }
+
     /// A key is read with where the server is, under the lock, so it's only ever asked of the server it was given for.
     pub(super) fn checking_in(
         &self,
@@ -38,12 +49,10 @@ impl ToolServers {
         of: ToolServerToCheck,
     ) -> Result<Checking, ApiError> {
         match of {
-            ToolServerToCheck::Add(add) => Ok(match self.adding(add)? {
-                ToAdd::There(_) => Checking::Nothing,
-                ToAdd::New(Adding { url, auth, secret, .. }) => {
-                    Checking::of(None, url, knows_by(&auth, || secret.ok_or(LeftOut::Gone)))
-                }
-            }),
+            ToolServerToCheck::Add(add) => self.checking_add(add, None),
+            ToolServerToCheck::AddToProject(ProjectToolServerAdd { project, add }) => {
+                self.checking_add(add, Some(project))
+            }
             ToolServerToCheck::Edit(edit) => {
                 let Editing { server, file, changes, becomes } = self.editing(edit)?;
                 let kept = || secret(files, file.as_ref());

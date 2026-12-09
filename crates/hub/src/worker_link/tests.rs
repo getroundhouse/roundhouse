@@ -109,9 +109,16 @@ async fn a_worker_refused_its_instance_leaves_the_one_serving_it_running() {
     ProcessRecord::write(&dir.path().join("instances/i").join(WORKER_RECORD_FILE), serving.id()).unwrap();
     let hub = hub_using(dir.path(), &provider);
 
-    let opened =
-        WorkerLink::open(hub, provider, "w".into(), instance_id, &dir.path().join("logs/i.log"), Opening::Started)
-            .await;
+    let opened = WorkerLink::open(
+        hub,
+        provider,
+        "w".into(),
+        "r".into(),
+        instance_id,
+        &dir.path().join("logs/i.log"),
+        Opening::Started,
+    )
+    .await;
 
     assert!(matches!(&opened, Err(e) if e.code == ErrorCode::Conflict), "{:?}", opened.err());
     assert!(serving.try_wait().unwrap().is_none(), "the worker serving the instance was ended");
@@ -131,7 +138,7 @@ async fn a_reply_this_hub_cant_read_fails_its_call_rather_than_leaving_it_waitin
     let hub = hub_timed(dir.path(), &provider, Timers { hello_within: Duration::from_mins(10), ..Timers::DEFAULT });
 
     let log = dir.path().join("logs/i.log");
-    let opening = WorkerLink::open(hub, provider, "w".into(), instance_id, &log, Opening::Started);
+    let opening = WorkerLink::open(hub, provider, "w".into(), "r".into(), instance_id, &log, Opening::Started);
     let opened = tokio::time::timeout(Duration::from_secs(10), opening).await.expect("it waited for the time limit");
 
     let Err(e) = opened else { panic!("the hello's reply was read") };
@@ -158,9 +165,16 @@ async fn a_worker_that_chose_another_version_is_not_used() {
     provider.create(&instance_id, None, None).await.unwrap();
     let hub = hub_using(dir.path(), &provider);
 
-    let opened =
-        WorkerLink::open(hub, provider, "w".into(), instance_id, &dir.path().join("logs/i.log"), Opening::Started)
-            .await;
+    let opened = WorkerLink::open(
+        hub,
+        provider,
+        "w".into(),
+        "r".into(),
+        instance_id,
+        &dir.path().join("logs/i.log"),
+        Opening::Started,
+    )
+    .await;
 
     let Err(e) = opened else { panic!("it was used") };
     assert_eq!(e.code, ErrorCode::VersionMismatch, "{e:?}");
@@ -197,6 +211,7 @@ async fn a_worker_asking_for_its_pull_request_is_answered_once_it_has_answered_t
         hub.clone(),
         provider,
         "w".into(),
+        "r".into(),
         "w".into(),
         &dir.path().join("logs/i.log"),
         Opening::Started,
@@ -226,10 +241,17 @@ async fn an_ask_this_hub_cant_read_is_refused() {
     provider.create(&"w".into(), None, None).await.unwrap();
     let hub = hub_using(dir.path(), &provider);
 
-    let link =
-        WorkerLink::open(hub, provider, "w".into(), "w".into(), &dir.path().join("logs/i.log"), Opening::Started)
-            .await
-            .unwrap();
+    let link = WorkerLink::open(
+        hub,
+        provider,
+        "w".into(),
+        "r".into(),
+        "w".into(),
+        &dir.path().join("logs/i.log"),
+        Opening::Started,
+    )
+    .await
+    .unwrap();
 
     let answer = answered(dir.path()).await;
     assert_eq!(answer.answer, AskId::new(9));
@@ -277,7 +299,7 @@ async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>
     hub.tool_server_add(docs).await.unwrap();
     let credential = hub.git_credential().borrow().for_workers();
     let log = dir.join("logs/i.log");
-    let opening = WorkerLink::open(hub, provider, "w".into(), "w".into(), &log, Opening::Started);
+    let opening = WorkerLink::open(hub, provider, "w".into(), "r".into(), "w".into(), &log, Opening::Started);
     let opened = tokio::time::timeout(Duration::from_secs(5), opening).await.expect("the link to open");
     (opened.unwrap(), credential)
 }

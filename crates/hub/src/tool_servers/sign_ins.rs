@@ -4,7 +4,7 @@
 use protocol::client::tool_sign_ins::ToolSignInTo;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl, ToolSignInId, ToolSignInStatus,
+    RepoId, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl, ToolSignInId, ToolSignInStatus,
 };
 use protocol::worker::TokenNumber;
 use tool_sign_in::{Registration, SignedIn};
@@ -23,10 +23,9 @@ impl ToolServers {
     pub(crate) fn signing_in(&self, to: ToolSignInTo) -> Result<SigningIn, ApiError> {
         let files = self.files.lock();
         match to {
-            ToolSignInTo::New { id, name, url } => {
-                let (name, url) = (ToolServerName::typed(&name)?, ToolServerUrl::typed(&url)?);
-                self.free_for_new(&id, &name)?;
-                Ok(SigningIn { to: To::New { id, name }, url, before: None })
+            ToolSignInTo::New { id, name, url } => self.signing_in_to_new(id, &name, &url, None),
+            ToolSignInTo::NewInProject { id, name, url, project } => {
+                self.signing_in_to_new(id, &name, &url, Some(project))
             }
             ToolSignInTo::Again { id } => {
                 let (server, file) = self.store.tool_server(&id)?.ok_or_else(|| gone(&id))?;
@@ -38,7 +37,7 @@ impl ToolServers {
             }
             ToolSignInTo::Edit { id, name, url } => {
                 let (server, file) = self.store.tool_server(&id)?.ok_or_else(|| gone(&id))?;
-                let changes = self.changes(&id, name, url)?;
+                let changes = self.changes(&server, name, url)?;
                 let url = changes.url_of(&server).clone();
                 let before = file.as_ref().and_then(|file| kept_in(&files, &id, file)).map(Before::of);
                 // What another server was asked to allow is nothing to this one.
@@ -73,16 +72,17 @@ impl ToolServers {
         given_at_ms: i64,
     ) -> Result<ToolServerChange, ApiError> {
         match &to.to {
-            To::New { id, name } => {
-                self.free_for_new(id, name)?;
+            To::New { id, name, project } => {
+                let project = project.as_ref();
+                self.free_for_new(id, name, project)?;
                 let kept = KeptSignIn::new(made_by, signed_in, given_at_ms, TokenNumber::FIRST, None);
                 let auth = ToolServerAuth::SignIn { status: kept.status() };
                 let secret = ToolServerSecret::SignIn(Box::new(kept));
                 let server = files.connect(&secret, |file| {
-                    let adding = AddingToolServer { id, name, url: &to.url, auth: &auth, secret: Some(file) };
+                    let adding = AddingToolServer { id, name, url: &to.url, auth: &auth, secret: Some(file), project };
                     Ok((self.store.add_tool_server(&adding)?, None))
                 })?;
-                Ok(ToolServerChange { server, changed: true })
+                self.added(server)
             }
             To::Again { id, file } => {
                 // One removed, and added again under its ID, has another file.
@@ -100,7 +100,7 @@ impl ToolServers {
                     .filter(|(server, holds)| holds == file && server.url.place() == *at)
                     .ok_or_else(changed_meanwhile)?;
                 if let Some(name) = &changes.name {
-                    self.free(name, id)?;
+                    self.free_to_rename(name, id)?;
                 }
                 let before = holds.as_ref().and_then(|file| kept_in(files, id, file));
                 // On from what another server's were too, so its worker's word of one of those is never of one of
@@ -158,10 +158,10 @@ impl ToolServers {
     pub(super) fn say(&self, id: &ToolServerId, status: ToolSignInStatus) -> Result<ToolServerChange, ApiError> {
         let auth = ToolServerAuth::SignIn { status };
         if let Some(server) = self.store.set_tool_server_auth(id, &auth)? {
-            return Ok(ToolServerChange { server, changed: true });
+            return Ok(ToolServerChange::to(server));
         }
         let (server, _) = self.store.tool_server(id)?.ok_or_else(|| gone(id))?;
-        Ok(ToolServerChange { server, changed: false })
+        Ok(ToolServerChange::none(server))
     }
 
     pub(super) fn signed_in(&self) -> Result<Vec<(ToolServer, LoginFile)>, ApiError> {
@@ -186,11 +186,24 @@ impl ToolServers {
         Ok(())
     }
 
-    fn free_for_new(&self, id: &ToolServerId, name: &ToolServerName) -> Result<(), ApiError> {
+    /// A new server, for `project` alone, or for every project where that's none.
+    fn signing_in_to_new(
+        &self,
+        id: ToolServerId,
+        name: &str,
+        url: &str,
+        project: Option<RepoId>,
+    ) -> Result<SigningIn, ApiError> {
+        let (name, url) = (ToolServerName::typed(name)?, ToolServerUrl::typed(url)?);
+        self.free_for_new(&id, &name, project.as_ref())?;
+        Ok(SigningIn { to: To::New { id, name, project }, url, before: None })
+    }
+
+    fn free_for_new(&self, id: &ToolServerId, name: &ToolServerName, project: Option<&RepoId>) -> Result<(), ApiError> {
         if self.store.tool_server(id)?.is_some() {
             return Err(ApiError::new(ErrorCode::Conflict, "the hub has that MCP server already"));
         }
-        self.free(name, id)
+        self.free_in(name, id, project)
     }
 }
 

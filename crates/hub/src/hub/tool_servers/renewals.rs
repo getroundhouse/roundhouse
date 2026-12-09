@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode, error_chain};
-use protocol::model::ToolServer;
+use protocol::model::{RepoId, ToolServer};
 use protocol::worker::{ProxiedServer, RenewToolServer};
 use tool_sign_in::Renewal;
 use tracing::{error, warn};
@@ -40,10 +40,11 @@ impl Hub {
     }
 
     /// One that asks as the token is being renewed waits for that, and one whose token was renewed moments ago has what
-    /// that came to. `NotFound` when the server has been removed.
+    /// that came to. `NotFound` when the server has been removed, or `project`, the asking worker's, no longer has it.
     pub(crate) async fn tool_server_refused(
         self: &Arc<Self>,
         asked: RenewToolServer,
+        project: &RepoId,
     ) -> Result<ProxiedServer, ApiError> {
         let RenewToolServer { server, refused } = asked;
         loop {
@@ -63,12 +64,12 @@ impl Hub {
             }
         }
         let gone = || ApiError::new(ErrorCode::NotFound, "the hub has no such MCP server to send a worker");
-        self.tool_servers.sent_server(&server).ok_or_else(gone)
+        self.tool_servers.sent_server(&server, project).ok_or_else(gone)
     }
 
     fn announce_tool_servers(&self, changed: Vec<ToolServer>) {
         for server in changed {
-            self.announce_tool_server(ToolServerChange { server, changed: true });
+            self.announce_tool_server(ToolServerChange::to(server));
         }
     }
 

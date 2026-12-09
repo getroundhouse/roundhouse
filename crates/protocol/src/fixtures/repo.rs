@@ -7,6 +7,7 @@ pub fn repo(id: &str) -> Repo {
         origin: RepoOrigin::Checkout { path: format!("/{id}") },
         link: Linking::NoAddress,
         created_at_ms: 0,
+        tool_servers: None,
         rev: Rev::default(),
     }
 }

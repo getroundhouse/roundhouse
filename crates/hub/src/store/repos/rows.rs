@@ -1,15 +1,28 @@
-use protocol::model::{Linking, Repo, RepoId, RepoLink, RepoOrigin, RepoUrl};
+use std::collections::BTreeSet;
+
+use protocol::model::{Linking, Repo, RepoId, RepoLink, RepoOrigin, RepoUrl, ToolServerId};
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::super::{At, ByColumn, Column, Columns, Store, StoreError, columns, json_at, lock, rev_of};
 
 columns! {
-    pub(in super::super) struct RepoColumns { id, name, path, url, link, created_at_ms, rev }
+    pub(in super::super) struct RepoColumns {
+        id,
+        name,
+        path,
+        url,
+        link,
+        created_at_ms,
+        tool_servers = "(SELECT json_group_array(s.id) FROM tool_servers AS s WHERE s.projects = 'every' OR (s.projects = 'only' AND EXISTS (SELECT 1 FROM project_tool_servers AS p WHERE p.server_id = s.id AND p.repo_id = repos.id)))",
+        rev,
+    }
 }
 
 /// Its checkout, with the address a worker read from it where one has, or the address it was added by, for one added
-/// only by its link.
+/// only by its link. Its tool servers are those every project has, and those that name projects and that
+/// `project_tool_servers` has a row of it for. One whose projects only a newer build knows is on no project's list,
+/// whatever rows it has, as [`InProjects`](crate::store::InProjects) reads it.
 pub(in super::super) fn repo_from_row(row: &Row) -> rusqlite::Result<Repo> {
     let c = RepoColumns::at(0);
     let path = row.at::<Option<String>>(c.path)?;
@@ -28,6 +41,7 @@ pub(in super::super) fn repo_from_row(row: &Row) -> rusqlite::Result<Repo> {
         origin,
         link,
         created_at_ms: row.at(c.created_at_ms)?,
+        tool_servers: Some(json_at::<BTreeSet<ToolServerId>>(row, c.tool_servers)?.unwrap_or_default()),
         rev: rev_of(row, c.rev)?,
     })
 }

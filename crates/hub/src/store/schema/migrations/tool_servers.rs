@@ -21,3 +21,33 @@ pub(super) const TOOL_SERVERS: &str = r"
         UPDATE counters SET value = value + 1 WHERE name = 'rev';
     END;
 ";
+
+/// Which tool servers each project has. A server's `projects` is `every`, or `only` for those `project_tool_servers`
+/// has a row of it for, so a project or a server that goes takes its rows with it. Every server from before is in every
+/// project, as it was. A project's record lists its servers, so whatever changes the list moves the project's revision.
+pub(super) const PROJECT_TOOL_SERVERS: &str = r"
+    ALTER TABLE tool_servers ADD COLUMN projects TEXT NOT NULL DEFAULT 'every';
+    CREATE TABLE project_tool_servers (
+        repo_id TEXT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+        server_id TEXT NOT NULL REFERENCES tool_servers(id) ON DELETE CASCADE,
+        PRIMARY KEY (repo_id, server_id)
+    );
+    CREATE TRIGGER repos_rev_on_project_tool_server_added AFTER INSERT ON project_tool_servers BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE repos SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.repo_id;
+    END;
+    CREATE TRIGGER repos_rev_on_project_tool_server_removed AFTER DELETE ON project_tool_servers BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE repos SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = OLD.repo_id;
+    END;
+    CREATE TRIGGER repos_rev_on_tool_server_of_every_added AFTER INSERT ON tool_servers
+        WHEN NEW.projects = 'every' BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE repos SET rev = (SELECT value FROM counters WHERE name = 'rev');
+    END;
+    CREATE TRIGGER repos_rev_on_tool_server_of_every_removed AFTER DELETE ON tool_servers
+        WHEN OLD.projects = 'every' BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE repos SET rev = (SELECT value FROM counters WHERE name = 'rev');
+    END;
+";

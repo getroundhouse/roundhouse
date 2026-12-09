@@ -82,7 +82,7 @@ pub(crate) use run_logins::Placed;
 pub(crate) use sessions::SessionLogin;
 pub(crate) use still_there::Record;
 pub use titles::{Retitle, Retitled};
-pub(crate) use tool_servers::{AddingToolServer, EditingToolServer, KnownBy};
+pub(crate) use tool_servers::{AddingToolServer, EditingToolServer, InProjects, KnownBy};
 pub use workspaces::{Ended, Move, WorkspacePlacement};
 
 mod database;

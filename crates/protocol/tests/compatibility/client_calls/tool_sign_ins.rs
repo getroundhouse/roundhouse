@@ -17,6 +17,16 @@ fn every_request_about_a_sign_in_to_a_tool_server_keeps_its_form() {
         ClientRequest::ToolSignInStart(start(new)),
         r#"{"method":"tool_sign_in_start","id":"i","to":{"kind":"new","id":"t","name":"Docs","url":"https://mcp.example.com"},"redirect":"http://127.0.0.1:17867/callback"}"#,
     );
+    let in_a_project = ToolSignInTo::NewInProject {
+        id: "t".into(),
+        name: "Docs".into(),
+        url: "https://mcp.example.com".into(),
+        project: "r".into(),
+    };
+    asked(
+        ClientRequest::ToolSignInStart(start(in_a_project)),
+        r#"{"method":"tool_sign_in_start","id":"i","to":{"kind":"new_in_project","id":"t","name":"Docs","url":"https://mcp.example.com","project":"r"},"redirect":"http://127.0.0.1:17867/callback"}"#,
+    );
     asked(
         ClientRequest::ToolSignInStart(start(ToolSignInTo::Again { id: "t".into() })),
         r#"{"method":"tool_sign_in_start","id":"i","to":{"kind":"again","id":"t"},"redirect":"http://127.0.0.1:17867/callback"}"#,

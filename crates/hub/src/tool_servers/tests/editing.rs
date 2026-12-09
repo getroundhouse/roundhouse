@@ -37,7 +37,7 @@ fn key_in(header: &str) -> ToolServerAuth {
 }
 
 fn sent_url(servers: &ToolServers) -> String {
-    servers.sent_server(&"t".into()).unwrap().url.as_str().to_string()
+    servers.sent_server(&"t".into(), &"r".into()).unwrap().url.as_str().to_string()
 }
 
 fn carries(servers: &ToolServers) -> Option<String> {
@@ -70,7 +70,7 @@ fn an_edit_changes_what_it_gives_alone_and_the_same_again_changes_nothing() {
     assert!(renamed.changed && renamed.server.rev > added.rev);
     let name = ToolServerName::typed("Sentry").unwrap();
     assert_eq!(renamed.server, ToolServer { name, rev: renamed.server.rev, ..added });
-    assert_eq!(again, ToolServerChange { server: renamed.server.clone(), changed: false });
+    assert_eq!(again, ToolServerChange::none(renamed.server.clone()));
     let url = ToolServerUrl::typed(QUERIED).unwrap();
     assert_eq!(queried.server, ToolServer { url, rev: queried.server.rev, ..renamed.server });
     assert!(queried.changed);
@@ -124,7 +124,8 @@ fn a_key_and_a_sign_in_are_kept_as_the_query_changes_and_a_server_is_never_moved
     signed_in(&servers, "t", "Linear");
     let (name, url) = (ToolServerName::typed("Newer").unwrap(), ToolServerUrl::typed(URL).unwrap());
     let auth = ToolServerAuth::Unknown;
-    let newer = AddingToolServer { id: &"newer".into(), name: &name, url: &url, auth: &auth, secret: None };
+    let newer =
+        AddingToolServer { id: &"newer".into(), name: &name, url: &url, auth: &auth, secret: None, project: None };
     store.add_tool_server(&newer).unwrap();
     let kept = files_in(dir.path());
 
@@ -172,9 +173,9 @@ fn a_server_is_moved_with_its_own_key_or_where_it_has_none_and_the_key_before_is
 
     assert!(moved.changed && moved_neither.changed);
     assert_eq!(moved.server.url.as_str(), ELSEWHERE);
-    assert_eq!(again, ToolServerChange { server: moved.server, changed: false });
+    assert_eq!(again, ToolServerChange::none(moved.server));
     assert_eq!((sent_url(&servers), moved_neither.server.url.as_str()), (ELSEWHERE.into(), ELSEWHERE));
-    assert_eq!(servers.sent_server(&"t".into()).unwrap().header.unwrap().value.as_str(), "Bearer another");
+    assert_eq!(servers.sent_server(&"t".into(), &"r".into()).unwrap().header.unwrap().value.as_str(), "Bearer another");
     assert_eq!(files_in(dir.path()), [r#"{"format":"key","key":"another"}"#]);
     let moved_to = path(dir.path(), &store, &"t".into());
     assert_ne!(moved_to, file, "another server's key is in another file");
@@ -214,7 +215,7 @@ fn a_key_given_takes_the_place_of_the_one_there_was_and_one_left_out_is_kept_in_
     let key = |key| format!(r#"{{"format":"key","key":"{key}"}}"#);
 
     let another = edited(keyed("t", "Authorization", Some(" another\n"), URL));
-    assert_eq!(another, ToolServerChange { server: added.clone(), changed: false });
+    assert_eq!(another, ToolServerChange::none(added.clone()));
     assert_eq!(carries(&servers).as_deref(), Some("Authorization: Bearer another"));
     assert_eq!(files_in(dir.path()), [key("another")]);
     assert_eq!(edited(keyed("t", "Authorization", Some("another"), URL)), another, "the same again");
@@ -254,7 +255,7 @@ fn how_a_server_knows_the_person_changes_and_whats_no_use_any_more_is_forgotten(
     carried.sort();
     let of = |id: &str, carried: Option<&str>| (id.to_string(), carried.map(str::to_string));
     assert_eq!(carried, [of("k", None), of("n", Some("X-Key: key-n")), of("s", None), of("t", Some("X-Key: key-t"))]);
-    assert_eq!(servers.sent_server(&"s".into()).unwrap().sign_in, None);
+    assert_eq!(servers.sent_server(&"s".into(), &"r".into()).unwrap().sign_in, None);
     assert_eq!(servers.check_sign_ins(later_ms(GIVEN_AT_MS, LASTS)).unwrap().due.len(), 0, "nothing's left to renew");
 }
 

@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::project_tool_servers::ProjectToolServerAdd;
 use super::tool_servers::{ToolServerAdd, ToolServerEdit};
 use super::{ClientRequest, ClientResponse, Reply, Request};
 
@@ -18,6 +19,7 @@ pub struct ToolServerCheck {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolServerToCheck {
     Add(ToolServerAdd),
+    AddToProject(ProjectToolServerAdd),
     Edit(ToolServerEdit),
     /// One a newer client sent, which the hub refuses.
     #[serde(other)]

@@ -1,6 +1,6 @@
 # The hub has its own tool servers and holds their sign-ins, and agents reach them through the worker
 
-**Status:** Decided. Partly [replaced](register-where-no-client-document.md).
+**Status:** Decided. Partly replaced by [register-where-no-client-document.md](register-where-no-client-document.md) and [project-tool-servers.md](project-tool-servers.md).
 **First recorded:** 2026-11-24, in #2675.
 
 A person adds a tool server, which is an MCP server over HTTP, to the hub once and signs in to it once. Every agent in every workspace has it, whichever CLI it runs and machine it's on.
