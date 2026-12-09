@@ -1,5 +1,6 @@
 use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{fs, io};
 
 use fetching::FolderLock;
@@ -141,7 +142,11 @@ impl Build {
     }
 
     pub(crate) fn keep_user_agent(&self, user_agent: &str) -> io::Result<()> {
-        let writing = self.dir.join(format!("{USER_AGENT}.writing"));
+        // Each write goes to a separate temporary file. Two browsers starting the same build at the same time both
+        // write here, and with one shared file the second rename would find it gone.
+        static WRITES: AtomicU64 = AtomicU64::new(0);
+        let write = WRITES.fetch_add(1, Ordering::Relaxed);
+        let writing = self.dir.join(format!("{USER_AGENT}.{}.{write}.writing", std::process::id()));
         fs::write(&writing, user_agent)?;
         fs::rename(writing, self.dir.join(USER_AGENT))
     }

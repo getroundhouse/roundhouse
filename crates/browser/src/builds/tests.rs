@@ -1,5 +1,5 @@
-use std::fs;
 use std::path::Path;
+use std::{fs, io};
 
 use fetching::FolderLock;
 use fetching::serving::{NOWHERE, Reply, Server, serve};
@@ -178,4 +178,22 @@ fn a_build_removed_partway_isnt_taken_for_one() {
     holding("156.0.0.1", 0o755);
 
     assert_eq!(left, ["158.0.0.1", "157.0.0.1"], "{tidied:?}");
+}
+
+/// The tests start several browsers on one build at the same time, and each saves the build's user agent.
+#[test]
+fn browsers_starting_a_build_at_the_same_time_all_save_its_user_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir_all(dir.path().join(STABLE)).unwrap();
+    let build = builds(dir.path(), NOWHERE).installed().unwrap().remove(0);
+    let said = "Mozilla/5.0 Chrome/158.0.0.0";
+
+    let kept: Vec<io::Result<()>> = std::thread::scope(|scope| {
+        let keeping: Vec<_> =
+            (0..4).map(|_| scope.spawn(|| (0..50).try_for_each(|_| build.keep_user_agent(said)))).collect();
+        keeping.into_iter().map(|keeping| keeping.join().unwrap()).collect()
+    });
+
+    assert!(kept.iter().all(Result::is_ok), "{kept:?}");
+    assert_eq!(build.user_agent().as_deref(), Some(said));
 }
