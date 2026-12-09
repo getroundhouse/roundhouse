@@ -8,6 +8,7 @@ pub struct Config {
     pub hub_watchers: hub::Watchers,
     pub worker_timers: worker::Timers,
     pub github: hub::GithubConfig,
+    pub browser_builds: hub::BrowserBuilds,
     /// Used where `ROUNDHOUSE_RELAYS` names none.
     pub relays: hub::Relays,
     /// Bound where the hub's endpoints have no relays.
@@ -28,6 +29,7 @@ impl Config {
             hub_watchers: hub::Watchers::ALL,
             worker_timers: worker::Timers::DEFAULT,
             github: hub::GithubConfig::github(),
+            browser_builds: hub::BrowserBuilds::googles(),
             relays: hub::Relays::Roundhouse,
             endpoint_ports: hub::EndpointPorts::PRODUCT,
             stops_with: Box::pin(std::future::pending()),

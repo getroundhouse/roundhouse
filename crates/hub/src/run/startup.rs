@@ -1,3 +1,4 @@
+use crate::browser_sessions::BrowserBuilds;
 use crate::error::HubError;
 use crate::hub::{Hub, HubDirs, LeftAtWork, UpdateFeed};
 use crate::machine_environment::{LoginShell, MachineEnvironment};
@@ -49,6 +50,8 @@ pub struct HubConfig {
     pub released_hubs: ReleasedHubs,
     /// Given, so a hub can be pointed at a stand-in.
     pub github: GithubConfig,
+    /// Given, so a test's hub reads a listing the test serves, and never Google's.
+    pub browser_builds: BrowserBuilds,
 }
 
 pub(super) struct LeftHalfDone {
@@ -183,7 +186,7 @@ pub enum Ended {
 pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Result<Ended, HubError> {
     let (update_feed, relays, watchers) = (config.update_feed, config.relays, config.watchers);
     let released_hubs = config.released_hubs;
-    let endpoint_ports = config.endpoint_ports;
+    let (endpoint_ports, browser_builds) = (config.endpoint_ports, config.browser_builds.source);
     let HubConfig { build, paths, worker_exe, shell, home, path, start, agents, timers, github, .. } = config;
     private_files::create_dir_all(&paths.data_dir)
         .map_err(|e| HubError::io(format!("creating {}", paths.data_dir.display()), e))?;
@@ -200,7 +203,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let machine = read_machine_environment(shell.as_deref(), home.as_deref(), &worker_exe, path.as_deref()).await;
     let providers = load_providers(build, &paths, worker_exe, &machine, &store, &timers, released_hubs)?;
     let github = Github::new(github);
-    let dirs = HubDirs { relays, endpoint_ports, ..HubDirs::of(&paths) };
+    let dirs = HubDirs { browser_builds, relays, endpoint_ports, ..HubDirs::of(&paths) };
     let hub = Arc::new(Hub::new(build, store, dirs, providers, github, machine, agents, start, timers));
     // Before any client is served, so none is told the hub doesn't read the feed while it's starting to.
     read_update_feed(&hub, update_feed, build);

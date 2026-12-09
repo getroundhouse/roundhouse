@@ -45,6 +45,7 @@ pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
         timers: given.hub_timers,
         watchers: given.hub_watchers,
         github: given.github,
+        browser_builds: given.browser_builds,
         update_feed,
         released_hubs: hub::ReleasedHubs::published(),
     };

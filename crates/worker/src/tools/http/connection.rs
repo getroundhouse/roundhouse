@@ -1,5 +1,5 @@
-use super::super::mcp::{Code, Headers, Reply, Said};
-use super::super::{PATH, Tools, mcp, proxy};
+use super::super::mcp::{Code, Headers, Reply, Said, Served};
+use super::super::{BROWSER_PATH, PATH, Tools, mcp, proxy};
 use super::{AnswerBody, empty, whole};
 use crate::tools::Caller;
 use base64::Engine;
@@ -50,25 +50,30 @@ pub(in super::super) async fn serve_connection(stream: TcpStream, tools: Arc<Too
 }
 
 pub(super) enum Route {
-    Tools,
+    /// A server the worker answers itself, rather than passes on to one of the hub's.
+    Own(Served),
     Server(ToolServerId),
 }
 
 impl Route {
     fn of(path: &str) -> Option<Self> {
-        if path == PATH { Some(Route::Tools) } else { proxy::server_in(path).map(Route::Server) }
+        match path {
+            PATH => Some(Route::Own(Served::Roundhouse)),
+            BROWSER_PATH => Some(Route::Own(Served::Browser)),
+            _ => proxy::server_in(path).map(Route::Server),
+        }
     }
 
     fn methods(&self) -> &'static [Method] {
         match self {
-            Route::Tools => &[Method::POST],
+            Route::Own(_) => &[Method::POST],
             Route::Server(_) => &proxy::METHODS,
         }
     }
 
     pub(super) fn max_body_bytes(&self) -> usize {
         match self {
-            Route::Tools => MAX_BODY_BYTES,
+            Route::Own(_) => MAX_BODY_BYTES,
             Route::Server(_) => MAX_PROXIED_BODY_BYTES,
         }
     }
@@ -106,7 +111,7 @@ where
         Err(_) => return empty(StatusCode::BAD_REQUEST),
     };
     match route {
-        Route::Tools => call(tools, &caller, headers, &body).await,
+        Route::Own(served) => call(served, tools, &caller, headers, &body).await,
         Route::Server(id) => {
             let (session_id, asks) = (&caller.session_id, &*tools.asks);
             tools.proxy.forward(&id, proxy::Asked { method, headers, body, session_id, asks }).await
@@ -114,8 +119,14 @@ where
     }
 }
 
-async fn call(tools: &Tools, caller: &Arc<Caller>, headers: &HeaderMap, body: &Bytes) -> Response<AnswerBody> {
-    match mcp::answer(&tools.asks, tools.build, tools.wait_poll, caller, &headers_of(headers), body).await {
+async fn call(
+    served: Served,
+    tools: &Tools,
+    caller: &Arc<Caller>,
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> Response<AnswerBody> {
+    match mcp::answer(served, &tools.asks, tools.build, tools.wait_poll, caller, &headers_of(headers), body).await {
         Reply::Accepted => empty(StatusCode::ACCEPTED),
         Reply::Answer(answer) => {
             let status = match &answer.outcome {

@@ -6,14 +6,6 @@
 #![recursion_limit = "256"]
 
 mod attachment_files;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        unused_imports,
-        reason = "the worker's requests for the browser's tools call into it, from #3456 on"
-    )
-)]
 mod browser_sessions;
 mod cache_file;
 mod calls;
@@ -48,6 +40,7 @@ mod watchers;
 mod worker_dial;
 mod worker_link;
 
+pub use crate::browser_sessions::BrowserBuilds;
 pub use crate::error::HubError;
 pub use crate::hub::UpdateFeed;
 pub use crate::published_workers::ReleasedHubs;

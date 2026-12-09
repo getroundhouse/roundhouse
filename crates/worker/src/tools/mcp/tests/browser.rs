@@ -1,0 +1,147 @@
+//! The `browser` server, which passes each call to the hub as an ask, and the hub's answer to the agent as the tool's
+//! result.
+
+use super::legacy::{body, said};
+use super::support::{answered, answered_at, asks, caller, code, headers, hub_answers, offering_tasks, request};
+use super::*;
+use crate::tools::browser;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use protocol::attachment::MediaType;
+use protocol::client::{ApiError, ErrorCode};
+use protocol::worker::{
+    AskReply, BrowserAnswer, BrowserTabId, BrowserTool, PageImage, PageImageBytes, UseBrowser, WorkerAsk,
+};
+use serde_json::{Value, json};
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n and the rest";
+
+async fn at_browser(asks: &Asks, headers: &Headers, body: &[u8]) -> Answer {
+    answered_at(Served::Browser, asks, &caller(), headers, body).await
+}
+
+fn names(listed: &Value) -> Vec<&str> {
+    let tools = listed["tools"].as_array().map_or_default(Vec::as_slice);
+    tools.iter().map(|tool| tool["name"].as_str().unwrap_or_default()).collect()
+}
+
+/// It has no tasks, so it says it has none, even to a client that offers them.
+#[tokio::test]
+async fn the_browser_is_a_separate_server_in_both_versions_with_only_the_browsers_tools_and_no_tasks() {
+    let (asks, _) = asks();
+    let init =
+        body("initialize", &json!({ "protocolVersion": crate::tools::mcp::legacy::VERSION, "capabilities": {} }));
+    let nothing = Headers { version: Said::Nothing, method: Said::Nothing, name: Said::Nothing };
+
+    let discovered =
+        at_browser(&asks, &headers("server/discover", None), &offering_tasks("server/discover", &json!({}))).await;
+    let listed = at_browser(&asks, &headers("tools/list", None), &offering_tasks("tools/list", &json!({}))).await;
+    let initialized = at_browser(&asks, &nothing, &init).await;
+    let listed_before = at_browser(&asks, &said(), &body("tools/list", &json!({}))).await;
+
+    let discovered = &discovered.to_json()["result"];
+    assert_eq!(discovered["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "browser");
+    assert_eq!(discovered["capabilities"], json!({ "tools": {} }), "no tasks");
+    assert_eq!(discovered["instructions"], browser::INSTRUCTIONS);
+    let initialized = &initialized.to_json()["result"];
+    assert_eq!(initialized["serverInfo"]["name"], "browser");
+    assert_eq!(initialized["instructions"], browser::INSTRUCTIONS);
+    for listed in [&listed.to_json()["result"], &listed_before.to_json()["result"]] {
+        assert_eq!(names(listed), [browser::TAKE_SCREENSHOT, browser::TABS]);
+        assert_eq!(listed["tools"], json!(browser::definitions()));
+    }
+}
+
+/// The image goes after the text, as each version gives one, in base64 with its media type.
+#[tokio::test]
+async fn a_screenshot_is_asked_of_the_hub_and_its_answer_is_the_result_with_the_image_in_both_versions() {
+    let (asks, mut sent) = asks();
+    let call = json!({ "name": browser::TAKE_SCREENSHOT, "arguments": {} });
+    let image = PageImage { media_type: MediaType::Png, data: PageImageBytes::new(PNG.to_vec()) };
+    let shown = BrowserAnswer { text: "The chat's tab.".into(), image: Some(image), failed: false };
+    let content = json!([
+        { "type": "text", "text": "The chat's tab." },
+        { "type": "image", "data": STANDARD.encode(PNG), "mimeType": "image/png" },
+    ]);
+
+    let (current, legacy) = (headers("tools/call", Some(browser::TAKE_SCREENSHOT)), said());
+    let (calling, calling_before) = (request("tools/call", &call), body("tools/call", &call));
+
+    let calling = at_browser(&asks, &current, &calling);
+    let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(shown.clone())));
+    let (answer, asked) = tokio::join!(calling, hub);
+    let calling_before = at_browser(&asks, &legacy, &calling_before);
+    let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(shown)));
+    let (answer_before, asked_before) = tokio::join!(calling_before, hub);
+
+    let screenshot = WorkerAsk::Browser(UseBrowser { tool: BrowserTool::TakeScreenshot });
+    assert_eq!((asked, asked_before), (screenshot.clone(), screenshot));
+    assert_eq!(answer.to_json()["result"], json!({ "resultType": "complete", "content": content, "isError": false }));
+    assert_eq!(answer_before.to_json()["result"], json!({ "content": content, "isError": false }));
+}
+
+/// A tool that couldn't do what it's for, as while the hub's browser is off, or a hub that couldn't be asked, is the
+/// agent's to read as the result, not MCP failing.
+#[tokio::test]
+async fn what_the_hub_couldnt_do_and_a_hub_that_couldnt_answer_are_results_saying_why() {
+    let (asks, mut sent) = asks();
+    let switch = json!({ "name": browser::TABS, "arguments": { "switch": "T-2" } });
+    let refused = BrowserAnswer::failed("Couldn't switch tabs: the hub's browser is off.");
+    let unavailable = ApiError::new(ErrorCode::Unsupported, "this hub doesn't know that");
+
+    let (said_twice, switching) = (headers("tools/call", Some(browser::TABS)), request("tools/call", &switch));
+
+    let calling = at_browser(&asks, &said_twice, &switching);
+    let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(refused)));
+    let (failed, asked) = tokio::join!(calling, hub);
+    let calling = at_browser(&asks, &said_twice, &switching);
+    let hub = hub_answers(&asks, &mut sent, Err(unavailable));
+    let (unanswered, _) = tokio::join!(calling, hub);
+
+    let to = Some(BrowserTabId::new("T-2"));
+    assert_eq!(asked, WorkerAsk::Browser(UseBrowser { tool: BrowserTool::Tabs { switch: to } }));
+    let content = |text: &str| json!([{ "type": "text", "text": text }]);
+    let failed = &failed.to_json()["result"];
+    assert_eq!(
+        (&failed["content"], &failed["isError"]),
+        (&content("Couldn't switch tabs: the hub's browser is off."), &json!(true))
+    );
+    let unanswered = &unanswered.to_json()["result"];
+    let why = "Roundhouse couldn't reach the browser: this hub doesn't know that";
+    assert_eq!((&unanswered["content"], &unanswered["isError"]), (&content(why), &json!(true)));
+}
+
+/// Each server answers only its own tools, so neither is reached through the other.
+#[tokio::test]
+async fn each_server_refuses_the_others_tools_and_the_browser_any_task_or_a_tab_that_isnt_one_without_asking_the_hub() {
+    let (asks, mut sent) = asks();
+    let call = |name: &str, arguments: Value| request("tools/call", &json!({ "name": name, "arguments": arguments }));
+    let roundhouses = "get_diff_comments";
+
+    let at_browser_refused = [
+        at_browser(&asks, &headers("tools/call", Some(roundhouses)), &call(roundhouses, json!({}))).await,
+        at_browser(&asks, &said(), &body("tools/call", &json!({ "name": roundhouses, "arguments": {} }))).await,
+    ];
+    let switch_to_a_number =
+        at_browser(&asks, &headers("tools/call", Some(browser::TABS)), &call(browser::TABS, json!({ "switch": 2 })))
+            .await;
+    let tasks =
+        at_browser(&asks, &headers("tasks/get", Some("w")), &offering_tasks("tasks/get", &json!({ "taskId": "w" })))
+            .await;
+    let at_roundhouse = answered(
+        &asks,
+        &headers("tools/call", Some(browser::TAKE_SCREENSHOT)),
+        &call(browser::TAKE_SCREENSHOT, json!({})),
+    )
+    .await;
+
+    for refused in &at_browser_refused {
+        assert_eq!(code(refused), Code::InvalidParams);
+    }
+    let switch_to_a_number = &switch_to_a_number.to_json()["result"];
+    assert_eq!(switch_to_a_number["content"][0]["text"], "`switch` is a tab's ID, as they're listed.");
+    assert_eq!(switch_to_a_number["isError"], true, "the agent's to read, not MCP failing");
+    assert_eq!(code(&tasks), Code::MethodNotFound);
+    assert_eq!(code(&at_roundhouse), Code::InvalidParams);
+    assert!(sent.try_recv().is_err(), "refused before the hub is asked");
+}

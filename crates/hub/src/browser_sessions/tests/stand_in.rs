@@ -7,7 +7,7 @@ use browser::{ContextId, Platform, Source};
 use process::testing::{Example, install_program, is_running};
 use serde_json::Value;
 
-use crate::browser_sessions::BrowserSessions;
+use crate::browser_sessions::{BrowserBuilds, BrowserSessions};
 
 static STAND_IN: Example = Example::new("chrome_standin");
 
@@ -29,8 +29,7 @@ pub(crate) fn turned_on(dir: &Path) -> BrowserSessions {
 
 /// A hub's browser folder, with the stand-in as its one build, beside what it was asked.
 pub(crate) fn with_a_stand_in(dir: &Path) -> Record {
-    let platform = browser::Platform::of_this_machine().unwrap();
-    let program = dir.join("browser/builds/158.0.8127.107").join(platform.program());
+    let program = BrowserBuilds::stand_in_at(&dir.join("browser")).unwrap();
     std::fs::create_dir_all(program.parent().unwrap()).unwrap();
     install_program(&STAND_IN.path(), &program).unwrap();
     Record(program.with_file_name("standin-record.jsonl"))

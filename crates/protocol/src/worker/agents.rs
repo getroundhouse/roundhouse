@@ -32,6 +32,10 @@ pub struct AgentSpec {
     /// Changes are told with [`crate::capability::Control::Interaction`].
     #[serde(default, skip_serializing_if = "InteractionMode::is_typing")]
     pub interaction: InteractionMode,
+    /// Whether the agent is given [`BROWSER_SERVER`](super::BROWSER_SERVER), which the hub sets while its browser is
+    /// on. An older worker gives none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub browser: bool,
 }
 
 impl Request for AgentSpec {

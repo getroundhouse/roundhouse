@@ -70,5 +70,6 @@ pub(super) fn spec(
         login: None,
         repository: None,
         interaction: InteractionMode::Typing,
+        browser: false,
     })
 }

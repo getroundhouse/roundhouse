@@ -39,6 +39,10 @@ crate::tokens!(
 /// servers is called it.
 pub const TOOLS_SERVER: &str = "roundhouse";
 
+/// The worker's second server, whose tools act in the hub's browser, which an agent has while the hub's browser is on.
+/// None of the hub's tool servers is called it either.
+pub const BROWSER_SERVER: &str = "browser";
+
 /// The name of the tool that waits on pull requests, by which an adapter tells a wait from the agent's other work in
 /// the background.
 pub const WAITS_TOOL: &str = "wait_for_pull_requests";

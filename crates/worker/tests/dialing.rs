@@ -97,6 +97,7 @@ impl Dialing {
             login: None,
             repository: None,
             interaction: protocol::model::InteractionMode::Typing,
+            browser: false,
         })
     }
 

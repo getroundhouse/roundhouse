@@ -182,7 +182,7 @@ fn hub(id: &str, name: &str) -> HubToolServer {
 
 fn launched_with(hubs: Vec<HubToolServer>) -> ToolServers {
     let (tools_url, token) = ("http://127.0.0.1:1/mcp".into(), ToolsToken::new("the-token"));
-    ToolServers { tools_url, hubs, token, config: "mcp.json".into() }
+    ToolServers { tools_url, browser_url: None, hubs, token, config: "mcp.json".into() }
 }
 
 fn sent(h: &Harness) -> Vec<Value> {

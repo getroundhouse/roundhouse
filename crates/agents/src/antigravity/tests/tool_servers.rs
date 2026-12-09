@@ -39,7 +39,13 @@ async fn a_set_resumes_the_session_between_turns_and_waits_for_a_turn_to_end() {
         {"on": "session/prompt", "at": 2, "actions": []},
     ]);
     let (tools_url, token) = ("http://127.0.0.1:1/mcp".into(), ToolsToken::new("the-token"));
-    let tools = ToolServers { tools_url, hubs: vec![hub("t-1", "Linear")], token, config: "mcp.json".into() };
+    let tools = ToolServers {
+        tools_url,
+        browser_url: None,
+        hubs: vec![hub("t-1", "Linear")],
+        token,
+        config: "mcp.json".into(),
+    };
     let full_access = super::super::claims::full_access();
     let mut h = Harness::with_tools(&rules, full_access, Start::New { conversation: None }, Some(tools));
     let agent = h.started().await;
