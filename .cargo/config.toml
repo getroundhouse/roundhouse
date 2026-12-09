@@ -20,8 +20,10 @@ fingerprint = "content"
 
 # rustc's analysis of a crate on 8 threads, where the nightly's default is 2. For every target, since a target's
 # own rustflags, as below, take the place of `build.rustflags`. RUSTFLAGS set in the environment replace both.
+# `-Zthreads` is the older name of `--jobs-frontend`, which can't be given twice, as it is in a checkout inside
+# another, since Cargo joins the rustflags of every config file above it.
 [target.'cfg(all())']
-rustflags = ["-Zunstable-options", "--jobs-frontend=8"]
+rustflags = ["-Zthreads=8"]
 
 # LLD, since GNU ld takes twice as long to relink the tests, until Rust links with the LLD it ships on ARM64
 # (https://github.com/rust-lang/rust/issues/165555).
