@@ -1,9 +1,10 @@
+use protocol::client::ApiError;
+use protocol::model::{HubSettings, Reserve};
+
 use super::super::automatic::Heard;
 use super::super::*;
 use super::{connect, logins_in};
 use crate::store::{Placed, SessionLogin};
-use protocol::client::ApiError;
-use protocol::model::{HubSettings, Reserve};
 
 fn placed(logins: &Logins, now: i64) -> Result<(AccountId, Placed), ApiError> {
     let handed = logins.to_hand(AgentKind::Claude, &SessionLogin::NoneYet, &Heard::default(), now)?.unwrap();

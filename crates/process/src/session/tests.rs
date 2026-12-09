@@ -23,9 +23,9 @@ fn a_program_on_a_pty_leads_a_session_on_it_and_has_nothing_else_of_this_process
     has_nothing_else_of_this_process();
 }
 
-/// It leads its session once started, so a hangup sent to its group at once reaches it. `cat` never touches its terminal,
-/// as a shell may, so it has what it was given. It's started with SIGINT ignored, as what a script starts in the
-/// background has it, and blocked, as on the desktop app's thread that starts a hub, so Ctrl-C ends it only if both
+/// It leads its session once started, so a hangup sent to its group at once reaches it. `cat` never touches its
+/// terminal, as a shell may, so it has what it was given. It's started with SIGINT ignored, as what a script starts in
+/// the background has it, and blocked, as on the desktop app's thread that starts a hub, so Ctrl-C ends it only if both
 /// are undone.
 fn leads_a_session_on_its_pty() {
     let (mut primary, pty) = open_pty();

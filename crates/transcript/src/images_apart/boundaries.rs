@@ -1,8 +1,9 @@
+use std::borrow::Cow;
+use std::ops::Range;
+
 use markdown::ParseOptions;
 use markdown::mdast::{Link, LinkReference, ListItem, Node, Paragraph};
 use markdown::unist::Point;
-use std::borrow::Cow;
-use std::ops::Range;
 
 use crate::parser_panics::unless_it_panics;
 

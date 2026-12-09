@@ -1,14 +1,16 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use protocol::model::{Branches, ChildWorktreeId, Head, Upstream, WorkspaceId};
+use protocol::worker::{WatchBranches, WorkerFrame};
+use tracing::{debug, warn};
+
 use super::super::Hub;
 use super::super::pull_requests::When;
 use super::super::ready::ReadyWorkspace;
 use crate::hub::observations::{ChildWorktreeBranches, ChildWorktreeKey, WorkerWord, WorkspaceBranches};
 use crate::store::now_ms;
 use crate::worker_link::WorkerLink;
-use protocol::model::{Branches, ChildWorktreeId, Head, Upstream, WorkspaceId};
-use protocol::worker::{WatchBranches, WorkerFrame};
-use std::sync::Arc;
-use std::time::Duration;
-use tracing::{debug, warn};
 
 /// A worker reads the branches in milliseconds. Hitting this means something is wrong with it.
 const FIRST_READ_TIMEOUT: Duration = Duration::from_secs(10);

@@ -2,7 +2,8 @@
 //! stored rows hold it and every peer reads and writes it.
 
 use protocol::attachment::{Attachment, MediaType};
-use protocol::client::{ClientFrame, ClientRequest, agent, queue::SessionQueue};
+use protocol::client::queue::SessionQueue;
+use protocol::client::{ClientFrame, ClientRequest, agent};
 use protocol::event::EventBody;
 use protocol::frame;
 use protocol::model::{AttachmentId, Place, PromptLine, QueuedCompaction, QueuedPrompt, RevisionNumber, Seq};

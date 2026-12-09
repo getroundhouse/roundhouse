@@ -28,10 +28,9 @@ pub(crate) use github_kinds::{
 pub(crate) use hub_kinds::ReleaseOffered;
 pub(crate) use keepers::Keeper;
 pub(crate) use kept::Observations;
-pub(crate) use kinds::Kind;
 pub(crate) use kinds::{
-    AccountIdentity, AccountLimits, ModelCatalog, Referenced, SessionCache, SessionContext, SessionKey, SessionTodos,
-    SessionToolServers, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
+    AccountIdentity, AccountLimits, Kind, ModelCatalog, Referenced, SessionCache, SessionContext, SessionKey,
+    SessionTodos, SessionToolServers, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
     WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
 };
 pub(crate) use subjects::ChildWorktreeKey;

@@ -1,12 +1,11 @@
 use protocol::capability::calls::Call;
 use protocol::capability::output::{CoverLine, CoverWait};
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
 use protocol::fixtures::{event, turn_ended, typed_call, typed_command};
 use protocol::model::{Ending, InteractionMode, ReplyPlace, RunId, Seq, SpokenThrough};
 use protocol::tail::{BlockKind, Covering, Tail, TailBlock, TailMessage};
 
 use crate::conversation::{Do, FromVoice, Reading, ToHub, ToVoice, VoiceText};
-use protocol::event::TurnOutcome;
 
 fn text(text: &str) -> ContentBlock {
     ContentBlock::Text { text: text.into(), images: Vec::new() }

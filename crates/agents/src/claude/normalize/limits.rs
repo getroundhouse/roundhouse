@@ -32,7 +32,7 @@ fn limit(name: &str, window: &Value) -> Option<UsageLimit> {
     Some(UsageLimit {
         window: window_kind,
         model: None,
-        used_percent: whole_percent(share * 100.),
+        used_percent: whole_percent(share * 100.0),
         resets_at_ms,
         heard_at_ms: None,
     })
@@ -55,7 +55,7 @@ pub(in crate::claude) fn whole_percent(used: f64) -> u8 {
     if used.is_nan() {
         return 0;
     }
-    used.round().clamp(0., 100.) as u8
+    used.round().clamp(0.0, 100.0) as u8
 }
 
 #[cfg(test)]

@@ -1,14 +1,16 @@
-use super::super::follow::{Reach, Source};
-use super::super::{Connection, Result, Subscription, SubscriptionItem};
-use super::View;
-use crate::records::HubRecords;
-use crate::session_log::{Position, SessionLog};
+use std::sync::Arc;
+
 use parking_lot::{MappedMutexGuard, Mutex, MutexGuard};
 use protocol::client::listed::Listed;
 use protocol::client::subscriptions::{Follow, LogFrom};
 use protocol::event::SessionEvent;
 use protocol::model::{Place, SessionId, SubagentId};
-use std::sync::Arc;
+
+use super::super::follow::{Reach, Source};
+use super::super::{Connection, Result, Subscription, SubscriptionItem};
+use super::View;
+use crate::records::HubRecords;
+use crate::session_log::{Position, SessionLog};
 
 pub(super) struct SessionSource {
     pub(super) session_id: SessionId,

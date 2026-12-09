@@ -1,13 +1,12 @@
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
+use protocol::model::Place;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::pages::PAGE_EVENTS;
 use super::tests::{is_rewritten, page, rewritten};
 use super::*;
-use protocol::model::Place;
-use protocol::prompt::Prompt;
-use protocol::prompt::PromptFrom;
 
 fn opened(last: Place) -> SessionLog {
     let mut log = SessionLog::new(last);

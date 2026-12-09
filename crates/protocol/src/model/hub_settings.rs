@@ -6,7 +6,8 @@ use super::{AccountId, AgentKind, GithubAccountId, ProviderName, Rev, SentCreden
 pub struct HubSettings {
     pub keep_awake: bool,
     /// Whether it allows a tool's use itself when an agent with full access asks anyway, as Claude's CLI does before
-    /// a command it can't check. `None` where that's not known, which a client shows as off and doesn't let be changed.
+    /// a command it can't check. `None` where that's not known, which a client shows as off and doesn't let be
+    /// changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_asked_in_full_access: Option<bool>,
     /// Whether agents can use the hub's browser, which reaches whatever the hub's machine does. `None` from a hub that
@@ -31,8 +32,8 @@ pub struct GithubSettings {
     /// whose login is disconnected or has ended stays the default.
     #[serde(default)]
     pub account: Option<GithubAccountId>,
-    /// It moves the settings' revision only when what's sent changes. `None` until the hub first records what it sends,
-    /// and a client works nothing out in its place.
+    /// It moves the settings' revision only when what's sent changes. `None` until the hub first records what it
+    /// sends, and a client works nothing out in its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent: Option<SentCredential>,
     /// The providers whose workers are given none of the default: the local provider, and any other whose entry in the

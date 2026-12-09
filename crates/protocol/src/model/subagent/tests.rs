@@ -1,11 +1,10 @@
+use super::lately::{CALLS_KEPT, RESULT_KEPT, TEXT_KEPT, kept};
 use crate::capability::calls::call::Read;
 use crate::capability::calls::output::{FileOutcome, Found, Lines, McpContent};
 use crate::capability::calls::{Call, CallOutput};
 use crate::event::{ContentBlock, Denied, EventBody, ExitReason, FileChange, SessionEvent, TaskOutcome};
 use crate::fixtures;
 use crate::model::{Lately, Seq, Subagent, SubagentId, SubagentStatus, TouchedSubagents};
-
-use super::lately::{CALLS_KEPT, RESULT_KEPT, TEXT_KEPT, kept};
 
 /// One whose ID is another's call is found by its ID.
 #[test]

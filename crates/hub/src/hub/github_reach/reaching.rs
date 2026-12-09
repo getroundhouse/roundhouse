@@ -1,7 +1,7 @@
+use github::{Github, PushAnswer};
 use protocol::model::{GithubRepositoryName, GithubUsername, InstalledApp, Reach, Unlinked};
 
 use crate::github_logins::DefaultCredential;
-use github::{Github, PushAnswer};
 
 /// Nothing of GitHub's works for one `Unlinked` until it's linked, so the check asks GitHub nothing of it. Its `why` is
 /// `None` while the hub hasn't asked.

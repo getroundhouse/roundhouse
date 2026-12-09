@@ -1,9 +1,11 @@
-use crate::context_dir::Folder;
-use protocol::client::{ApiError, ErrorCode};
 use std::io;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use protocol::client::{ApiError, ErrorCode};
+
+use crate::context_dir::Folder;
 
 const MAX_SAME_NAME: u32 = 1000;
 

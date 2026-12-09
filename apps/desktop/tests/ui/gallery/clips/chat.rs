@@ -12,7 +12,7 @@ const BACK_TO_THE_END_TO_WRITE: Clip = Clip {
     steps: &[Step::Select(FOCUS)],
     shots: &[
         Shot::Hold(Frames(20)),
-        Shot::Scroll { over: Target::Id("transcript"), down: px(-1200.), frames: Frames(30) },
+        Shot::Scroll { over: Target::Id("transcript"), down: px(-1200.0), frames: Frames(30) },
         Shot::Hold(Frames(30)),
         Shot::Point(Target::Id("latest-button")),
         Shot::Hold(Frames(20)),

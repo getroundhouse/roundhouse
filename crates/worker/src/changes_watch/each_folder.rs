@@ -1,13 +1,15 @@
 //! Linux's watch: an inotify watch on each folder git doesn't ignore, and none on what it does, since a large
 //! `node_modules` alone can take more than a stock limit of the user's watches.
 
-use super::heard::Heard;
-use super::system::{TooMany, Watching, folders_in, os_watcher, unwatch};
-use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use tracing::{info, warn};
+
+use super::heard::Heard;
+use super::system::{TooMany, Watching, folders_in, os_watcher, unwatch};
 
 #[cfg(target_os = "linux")]
 const MOST_USER_WATCHES: &str = "/proc/sys/fs/inotify/max_user_watches";

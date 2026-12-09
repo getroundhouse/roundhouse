@@ -1,6 +1,7 @@
-use super::super::*;
 use protocol::tail::Retrying;
 use serde_json::json;
+
+use super::super::*;
 
 /// One with no try is kept for a later build.
 #[test]

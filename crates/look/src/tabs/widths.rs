@@ -16,7 +16,7 @@ impl TabWidth {
     /// `None` for one as wide as its name.
     pub fn width(self) -> Option<Pixels> {
         match self {
-            TabWidth::Even => Some(px(200.)),
+            TabWidth::Even => Some(px(200.0)),
             TabWidth::Fits => None,
         }
     }

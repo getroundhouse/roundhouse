@@ -1,14 +1,13 @@
 use std::path::Path;
 use std::time::Instant;
 
-use tokio::time::sleep_until;
-
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::{EventBody, ExitReason};
 use protocol::model::{ObservationKey, RunId, SessionStatus};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::{GitStatus, WorkerRequest, WorkerResponse, previous};
 use tokio::sync::broadcast::error::TryRecvError;
+use tokio::time::sleep_until;
 
 use super::*;
 use crate::hub::observations::{Keeper, SessionToolServers, WorkspaceWorkerBuild};
@@ -16,7 +15,6 @@ use crate::hub::setup::SetupGate;
 use crate::hub::tests::{carried_on, flushed, hub_in, hub_with_worktree, serving, stand_in_worker, terminal_in_w};
 use crate::session::{Item, LiveSession, Origin};
 use crate::versions;
-use protocol::prompt::PromptFrom;
 
 const RUN: RunId = RunId::new(7);
 const TIMEOUT: Duration = Duration::from_secs(10);

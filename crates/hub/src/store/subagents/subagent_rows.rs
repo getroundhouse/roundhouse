@@ -1,10 +1,11 @@
-use super::super::{
-    ByColumn, Column, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of,
-};
 use protocol::event::SessionEvent;
 use protocol::model::{ModelName, SessionId, Subagent, SubagentId, SubagentStatus, TouchedSubagents};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
+
+use super::super::{
+    ByColumn, Column, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of,
+};
 
 columns! {
     struct SubagentColumns {
@@ -198,7 +199,7 @@ fn repaired_text_at(row: &Row<'_>, column: Column) -> rusqlite::Result<Option<St
                 let (valid, rest) = bytes.split_at(e.valid_up_to());
                 text.push_str(&String::from_utf8_lossy(valid));
                 text.push(char::REPLACEMENT_CHARACTER);
-                let half = matches!(rest, [0xED, 0xA0..=0xBF, 0x80..=0xBF, ..]);
+                let half = matches!(rest, [0xed, 0xa0..=0xbf, 0x80..=0xbf, ..]);
                 let skipped = if half { 3 } else { e.error_len().unwrap_or(rest.len()) };
                 bytes = rest.get(skipped..).unwrap_or_default();
             }

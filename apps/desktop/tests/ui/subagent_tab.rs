@@ -88,11 +88,11 @@ fn the_subagent_tab_s_band_stays_in_view_however_far_its_work_scrolls(cx: &mut T
     ui.wait("the subagent's work, at its end", |ui| top(ui).row > 40);
     let (band, at_the_end) = (ui.bounds("subagent-band-chat"), top(&ui));
 
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(600.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(600.0))));
 
     assert_ne!(top(&ui), at_the_end, "its work scrolled");
     assert_eq!(ui.bounds("subagent-band-chat"), band, "under the band, which stays where it was");
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(100_000.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(100_000.0))));
     assert_eq!(top(&ui).row, 0, "all the way to its start");
     assert_eq!(ui.bounds("subagent-band-chat"), band);
 }

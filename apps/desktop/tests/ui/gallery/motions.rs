@@ -17,14 +17,14 @@ use super::places::{self, Places};
 pub(crate) const NAME: &str = "motions";
 const KIND: &str = "look::motion";
 /// Its names as wide as the longest on one line, and its samples long enough for the longest bar, with room after it.
-const COLUMNS: Columns = Columns { name: 130., sample: 320., written: 50., row: 40. };
+const COLUMNS: Columns = Columns { name: 130.0, sample: 320.0, written: 50.0, row: 40.0 };
 
 fn rows(cx: &App) -> Vec<AnyElement> {
     let colors = look::colors(cx);
     let row = |&motion: &(&str, Duration)| {
         let [name, time] = look::motion::written(motion);
         let bar = div()
-            .w(px(motion.1.as_secs_f32() * 1000.))
+            .w(px(motion.1.as_secs_f32() * 1000.0))
             .h(Space::Small.size())
             .corners(Corner::InlineControl)
             .bg(colors.current)

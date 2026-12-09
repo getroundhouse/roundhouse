@@ -1,10 +1,10 @@
-use crate::testing::given;
 use std::path::Path;
 
 use protocol::model::{Apart, BranchName, CommitId, Head, RemoteName, RepoUrl, Upstream};
 
 use super::*;
 use crate::git::tests::{new_repo, run};
+use crate::testing::given;
 
 fn worktree(dir: &Path) -> (PathBuf, PathBuf) {
     let repo = new_repo(dir);

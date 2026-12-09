@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, IntoElement, Render, WeakEntity, Window};
-
 use protocol::model::HubKey;
 
 use crate::app::{AppView, HubSource, PairedHub, quitting};

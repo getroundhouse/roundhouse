@@ -108,7 +108,7 @@ fn faked(cx: &mut App) -> &mut Faked {
                 Some(heard)
             },
             target: |cx| cx.try_global::<Faked>().and_then(|faked| faked.target.clone()),
-            displays: |_| vec![Display { id: 1, bounds: Rect { x: 0., y: 0., width: 1440., height: 900. } }],
+            displays: |_| vec![Display { id: 1, bounds: Rect { x: 0.0, y: 0.0, width: 1440.0, height: 900.0 } }],
             float_apart: |window, cx| faked(cx).floating_apart.push(window.window_handle().window_id()),
             insert: |text, cx| {
                 let faked = faked(cx);
@@ -135,7 +135,7 @@ fn faked(cx: &mut App) -> &mut Faked {
 /// or a password field has focus.
 #[cfg(any(test, feature = "testing"))]
 pub fn focus_another_app(app: Option<&str>, cx: &mut App) {
-    let field = Some(Rect { x: 200., y: 300., width: 480., height: 28. });
+    let field = Some(Rect { x: 200.0, y: 300.0, width: 480.0, height: 28.0 });
     faked(cx).target = app.map(|app| Target { app: Some(app.to_string()), field });
 }
 

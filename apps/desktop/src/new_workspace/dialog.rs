@@ -1,6 +1,6 @@
-use super::{Request, keeping};
-use crate::attached;
-use crate::attached::{Attachments, joined};
+use std::path::PathBuf;
+use std::rc::Rc;
+
 use client_core::hints::Field;
 use client_core::records::Snapshot;
 use client_core::{Agents, FileToSend, FilesFor};
@@ -16,11 +16,13 @@ use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Effort;
 use protocol::model::{AgentDescription, AgentKind, AttachmentId, ModelName, RepoId};
 use protocol::prompt::Prompt;
-use std::path::PathBuf;
-use std::rc::Rc;
+
+use super::{Request, keeping};
+use crate::attached;
+use crate::attached::{Attachments, joined};
 
 /// Wide enough for a few lines of a task's description, and narrower than the transcript's column.
-const WIDTH: Pixels = px(720.);
+const WIDTH: Pixels = px(720.0);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Offer {

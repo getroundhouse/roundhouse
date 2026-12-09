@@ -4,10 +4,9 @@ use protocol::terminal::{
     CellColor, CursorShape, DEFAULT_PALETTE, PaletteColor, RowJson, RowNumber, ScreenState, Wheel,
 };
 
+use super::pair::{SIZE, lines};
 use crate::Mirror;
 use crate::mirror::rows::reading::{Place, row};
-
-use super::pair::{SIZE, lines};
 
 fn written(bytes: &str) -> Mirror {
     let mut mirror = Mirror::new(SIZE).unwrap();

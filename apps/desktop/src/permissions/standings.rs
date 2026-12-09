@@ -5,8 +5,7 @@ use std::collections::HashMap;
 
 use gpui_kit::{App, Global, Subscription};
 
-use super::system;
-use super::{Badges, Permission, Standing};
+use super::{Badges, Permission, Standing, system};
 
 #[derive(Default)]
 struct Standings(HashMap<Permission, Standing>);

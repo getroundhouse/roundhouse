@@ -133,7 +133,7 @@ fn a_width_is_a_token_or_a_whole_number_of_points() {
     let Built::Section(section) = &built.parts[0] else { unreachable!() };
     let [Node::Box(boxed)] = section.content.as_slice() else { unreachable!() };
     assert_eq!(boxed.sizing.width, Some(Length::Fill));
-    assert_eq!(boxed.sizing.height.and_then(Length::points).map(f32::from), Some(44.));
+    assert_eq!(boxed.sizing.height.and_then(Length::points).map(f32::from), Some(44.0));
     assert_eq!(boxed.id, None::<Id>);
 }
 

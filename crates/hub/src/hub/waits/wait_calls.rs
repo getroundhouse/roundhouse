@@ -1,10 +1,12 @@
-use super::super::{Hub, now_ms};
+use std::sync::Arc;
+use std::time::Duration;
+
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Session, SessionId, ToolUseId, Wait, WaitEnd, WaitEnded, WaitId, WorkspaceId};
 use protocol::worker::WaitAnswer;
-use std::sync::Arc;
-use std::time::Duration;
 use tracing::{error, info, warn};
+
+use super::super::{Hub, now_ms};
 
 /// Well within the minute a worker waits for its hub to answer an ask, so a wait is never recorded after the agent that
 /// asked for it has stopped waiting to hear of it, which would leave it for nobody.

@@ -1,6 +1,7 @@
-use protocol::client::{ApiError, ErrorCode};
 use std::io;
 use std::path::{Component, Path, PathBuf};
+
+use protocol::client::{ApiError, ErrorCode};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Last {

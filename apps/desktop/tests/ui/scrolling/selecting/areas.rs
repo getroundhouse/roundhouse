@@ -74,8 +74,8 @@ pub(super) fn held_past(ui: &mut Ui<'_>, transcript: &Entity<Transcript>, name: 
     let area_id = ElementId::from((ElementId::from((text.clone(), "scroll")), "area"));
     let area = bounds(ui, area_id.clone());
     let before = bounds(ui, text.clone());
-    let start = point(area.left() + px(60.), area.top() + px(20.));
-    let below = point(start.x, area.bottom() + px(30.));
+    let start = point(area.left() + px(60.0), area.top() + px(20.0));
+    let below = point(start.x, area.bottom() + px(30.0));
 
     let (button, held) = (MouseButton::Left, Some(MouseButton::Left));
     press(ui, MouseDownEvent { button, position: start, click_count: 1, ..Default::default() });
@@ -103,8 +103,8 @@ pub(super) fn held_past(ui: &mut Ui<'_>, transcript: &Entity<Transcript>, name: 
         .unwrap();
     press(ui, MouseUpEvent { button, position: below, click_count: 1, ..Default::default() });
 
-    assert!(before.bottom() > area.bottom() + px(100.), "{name} starts far past its area: {before:?} in {area:?}");
-    assert!((after.bottom() - area.bottom()).abs() < px(2.), "{name} ends at its end: {after:?} in {area:?}");
+    assert!(before.bottom() > area.bottom() + px(100.0), "{name} starts far past its area: {before:?} in {area:?}");
+    assert!((after.bottom() - area.bottom()).abs() < px(2.0), "{name} ends at its end: {after:?} in {area:?}");
 }
 
 /// Read from a frame without waiting, it can be missing, as when what came from the hub since moves it. A wait that
@@ -125,7 +125,7 @@ fn a_press_below_a_long_summary_is_on_what_s_drawn_there(cx: &mut TestAppContext
 
     // Indented less than the summary's list, so under its text.
     let on_it = on_the_reply_saying(&ui, summary.window, LAST);
-    click(&mut ui, point(on_it.x + px(100.), on_it.y), 2);
+    click(&mut ui, point(on_it.x + px(100.0), on_it.y), 2);
     let word = copy(&mut ui);
 
     assert!(!word.trim().is_empty() && LAST.contains(&word), "a word of the reply: {word:?}");
@@ -135,9 +135,9 @@ fn a_press_below_a_long_summary_is_on_what_s_drawn_there(cx: &mut TestAppContext
 fn a_drag_held_past_a_long_summary_scrolls_it_on_either_way(cx: &mut TestAppContext) {
     let (_fake, mut ui, summary) = with_a_long_summary(cx);
     let area = bounds(&mut ui, summary.area);
-    let start = point(area.left() + px(60.), area.top() + px(40.));
-    let (below, above) = (point(start.x, area.bottom() + px(30.)), point(start.x, area.top() - px(30.)));
-    let inside = point(start.x, area.bottom() - px(10.));
+    let start = point(area.left() + px(60.0), area.top() + px(40.0));
+    let (below, above) = (point(start.x, area.bottom() + px(30.0)), point(start.x, area.top() - px(30.0)));
+    let inside = point(start.x, area.bottom() - px(10.0));
 
     let (button, held) = (MouseButton::Left, Some(MouseButton::Left));
     press(&mut ui, MouseDownEvent { button, position: start, click_count: 1, ..Default::default() });
@@ -162,14 +162,14 @@ fn a_drag_up_to_a_scrolled_summary_starts_at_what_shows_of_it(cx: &mut TestAppCo
     let (_fake, mut ui, summary) = with_a_long_summary(cx);
     // So the end of the prompt above the compaction is in sight too.
     let size = ui.cx.update_window(ui.handle, |_, window, _| window.bounds().size).unwrap();
-    ui.cx.simulate_window_resize(ui.handle, gpui_kit::size(size.width, size.height + px(300.)));
+    ui.cx.simulate_window_resize(ui.handle, gpui_kit::size(size.width, size.height + px(300.0)));
     let window = settled_at_its_last_row(&mut ui);
     let area = bounds(&mut ui, summary.area.clone());
-    assert!(area.top() > window.top() + px(150.), "with room above the summary: {area:?} in {window:?}");
-    turn_at(&mut ui, area.center(), px(-300.));
+    assert!(area.top() > window.top() + px(150.0), "with room above the summary: {area:?} in {window:?}");
+    turn_at(&mut ui, area.center(), px(-300.0));
     let area = bounds(&mut ui, summary.area);
     let from = on_the_reply_saying(&ui, window, LAST);
-    let above = point(area.left() + px(60.), area.top() - px(4.));
+    let above = point(area.left() + px(60.0), area.top() - px(4.0));
 
     let (button, held) = (MouseButton::Left, Some(MouseButton::Left));
     press(&mut ui, MouseDownEvent { button, position: from, click_count: 1, ..Default::default() });
@@ -212,6 +212,6 @@ fn with_a_long_summary(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Summary) {
 fn turn_at(ui: &mut Ui<'_>, at: Point<Pixels>, y: Pixels) {
     ui.cx.executor().advance_clock(A_PAUSE);
     press(ui, MouseMoveEvent { position: at, ..Default::default() });
-    press(ui, ScrollEvent { position: at, delta: ScrollDelta::Pixels(point(px(0.), y)), ..Default::default() });
+    press(ui, ScrollEvent { position: at, delta: ScrollDelta::Pixels(point(px(0.0), y)), ..Default::default() });
     ui.settle(A_FRAME);
 }

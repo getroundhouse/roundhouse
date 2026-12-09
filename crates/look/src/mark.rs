@@ -18,7 +18,7 @@ impl Size {
 
     pub const fn width_at(self, reach: Reach) -> Pixels {
         match self {
-            Size::Row => px(26.),
+            Size::Row => px(26.0),
             Size::Inline => IconSize::Large.size_at(reach),
         }
     }
@@ -69,7 +69,7 @@ pub fn template_mark() -> impl IntoElement {
 
 /// A whole number of points tall, a fraction less than a mark's own box, since the menu bar is given an image.
 pub fn template_mark_size() -> gpui_kit::Size<Pixels> {
-    size(Size::Row.width(), px(16.))
+    size(Size::Row.width(), px(16.0))
 }
 
 /// Returns whether it moves, so the caller asks for the next frame.
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn only_an_agent_with_something_running_moves_the_mark() {
-        let fan = Fan::within(Bounds::new(point(px(0.), px(0.)), size(px(60.), px(37.2))));
+        let fan = Fan::within(Bounds::new(point(px(0.0), px(0.0)), size(px(60.0), px(37.2))));
         let at = |signal, t| fan.dots().map(|dot| brightness(signal, &dot, fan.rows, t)).collect::<Vec<_>>();
 
         for still in [Signal::Idle, Signal::Failed] {
@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn a_small_mark_held_still_is_lit_as_the_design_draws_it() {
         for still in [TWO_ROWS, ONE_ROW] {
-            let box_ = Bounds::new(point(px(0.), px(0.)), size(px(still.width), px(still.width * ASPECT)));
+            let box_ = Bounds::new(point(px(0.0), px(0.0)), size(px(still.width), px(still.width * ASPECT)));
             let fan = SmallFan::within(box_, still.scale);
             let of = |signal| {
                 Vec::from_fn(fan.rows(), |row| {
@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn work_in_the_background_lights_only_the_inner_row() {
-        let fan = Fan::within(Bounds::new(point(px(0.), px(0.)), size(px(60.), px(37.2))));
+        let fan = Fan::within(Bounds::new(point(px(0.0), px(0.0)), size(px(60.0), px(37.2))));
         let lit =
             |signal, t| fan.dots().filter(|dot| brightness(signal, dot, fan.rows, t).1 > 0.0).map(|dot| dot.row).max();
 

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use github::{Headed, HeadsAsk, HeadsUnread, PullRequestsAsk, RateLimit, Unread};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
     Branch, BranchName, GithubRepositoryName, GithubToken, Local, OwnPullRequest, PullRequestNumber,
@@ -18,7 +19,6 @@ use crate::hub::pull_requests::reading::couldnt_read;
 use crate::hub::pull_requests::recording::Found;
 use crate::hub::pull_requests::unseen::OwnUnread;
 use crate::jobs;
-use github::{Headed, HeadsAsk, HeadsUnread, PullRequestsAsk, RateLimit, Unread};
 
 const STATUS_WITHIN: Duration = Duration::from_secs(10);
 

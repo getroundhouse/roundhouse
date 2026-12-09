@@ -6,6 +6,7 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
+use client_core::fake_hub::World;
 use gpui_kit::{PlatformTextSystem, px};
 use image::{GenericImageView as _, Rgba, RgbaImage};
 use protocol::attachment::MediaType;
@@ -17,7 +18,6 @@ use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::diff;
 use super::{capture, worktree};
-use client_core::fake_hub::World;
 
 const BOARD: &str = ".context/gallery/board.png";
 
@@ -111,7 +111,7 @@ pub(crate) const SCREENS: &[Screen] = &[Screen {
         Step::Click("all-folder-.context/gallery"),
         Step::ViewFile(BOARD),
         Step::Press("secondary-0"),
-        Step::WheelDown(image_view::VIEW_ID, px(100_000.)),
+        Step::WheelDown(image_view::VIEW_ID, px(100_000.0)),
         Step::MoveAway,
     ],
 }];
@@ -148,7 +148,7 @@ const OPENED_FROM_A_REPLY: Screen = Screen {
         Step::Click(AMONG_WORDS),
         Step::WaitFor("opened-in-tiles"),
         Step::Press("secondary-0"),
-        Step::WheelDown(image_view::VIEW_ID, px(100_000.)),
+        Step::WheelDown(image_view::VIEW_ID, px(100_000.0)),
         Step::MoveAway,
     ],
 };

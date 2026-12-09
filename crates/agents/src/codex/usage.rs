@@ -4,7 +4,8 @@ use protocol::event::EventBody;
 use protocol::model::{ContextUsage, LimitWindow, UsageLimit};
 use serde_json::Value;
 
-use super::{running::Shared, subagents::Scope};
+use super::running::Shared;
+use super::subagents::Scope;
 use crate::AgentOutput;
 
 /// The newest request's total is what the context holds, as Codex's own interface counts it. The agent's own goes

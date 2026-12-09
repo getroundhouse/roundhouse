@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use client_core::fake_hub::World;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::PlatformTextSystem;
 use gpui_kit::test::TestWindowExt as _;
@@ -9,7 +10,6 @@ use gpui_kit::test::TestWindowExt as _;
 use super::{Driver, open, selected_pane};
 use crate::gallery::screens::FOCUS;
 use crate::gallery::steps::Step;
-use client_core::fake_hub::World;
 
 impl Driver {
     /// Finds in the chat showing, or in the file's lines or a diff's while the file tab shows them.

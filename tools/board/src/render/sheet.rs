@@ -1,5 +1,6 @@
 //! Pictures set out for an agent to read as one: side by side or one under another, each under what it's called, or one
-//! with marks over it that say what's where. It's drawn by the app's engine, as a board is, so its words are set as the board's are.
+//! with marks over it that say what's where. It's drawn by the app's engine, as a board is, so its words are set as the
+//! board's are.
 
 use std::sync::Arc;
 
@@ -19,7 +20,7 @@ use super::error::RenderError;
 /// What's drawn, which the window is measured by.
 const DRAWN: &str = "sheet";
 /// What a sheet is laid out in to learn its size, wider than any sheet an agent reads whole.
-const MEASURING: Size<Pixels> = Size { width: px(4096.), height: px(1024.) };
+const MEASURING: Size<Pixels> = Size { width: px(4096.0), height: px(1024.0) };
 
 #[derive(Clone)]
 pub(super) struct Sheet {

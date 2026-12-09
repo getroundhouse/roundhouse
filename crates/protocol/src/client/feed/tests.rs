@@ -1,9 +1,8 @@
+use super::{HubNotice, ObservationNotice, RecordNotice};
 use crate::model::{
     DiffComment, DiffSide, Ending, GithubAccount, GithubSignIn, HubSettings, Level, LineCounts, NewWorkspaceDraft,
     Observation, ObservationKey, Observed, Record, RecordKey, ReplyHeard, Repo, Rev, SettledBy, Subagent, Terminal,
 };
-
-use super::{HubNotice, ObservationNotice, RecordNotice};
 
 fn subagent(rev: u64) -> Subagent {
     Subagent { rev: Rev::new(rev), ..crate::fixtures::subagent("c") }

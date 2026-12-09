@@ -4,10 +4,9 @@
 use serde::{Deserialize, Serialize};
 use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
 
+use super::PairingLink;
 use crate::client::{ApiError, ErrorCode};
 use crate::model::DeviceId;
-
-use super::PairingLink;
 
 /// Enough for any name a phone or computer gives itself.
 pub const MAX_DEVICE_NAME_CHARS: usize = 100;
@@ -77,7 +76,8 @@ secrets!(
     PairingCode,
 );
 
-/// A client the hub lists, such as a phone that paired with it, or the app on the hub's own machine. Its ID is its key, as iroh writes it.
+/// A client the hub lists, such as a phone that paired with it, or the app on the hub's own machine. Its ID is its key,
+/// as iroh writes it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     pub id: DeviceId,

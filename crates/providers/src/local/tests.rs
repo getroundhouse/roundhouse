@@ -1,6 +1,7 @@
+use std::os::unix::process::ExitStatusExt;
+
 use super::*;
 use crate::WorkerBuilds;
-use std::os::unix::process::ExitStatusExt;
 
 /// Short enough that a test of a process that won't stop doesn't wait out the product's grace.
 const GRACE: Duration = Duration::from_millis(500);

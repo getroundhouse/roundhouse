@@ -1,12 +1,13 @@
+use parking_lot::Mutex;
+use protocol::client::listed::Listed;
+use protocol::client::subscriptions::Follow;
+use protocol::model::WorkspaceId;
+
 use super::super::follow::{FollowError, Following, Reach, Source};
 use super::super::workspace_level::{FollowedWorkspace, Workspaces};
 use super::super::{ClientError, Connection, GithubFeed, Result, Subscription, SubscriptionItem};
 use crate::Agents;
 use crate::records::{HubRecords, Snapshot};
-use parking_lot::Mutex;
-use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Follow;
-use protocol::model::WorkspaceId;
 
 /// Follows the hub until every clone of this has gone.
 #[derive(Clone)]

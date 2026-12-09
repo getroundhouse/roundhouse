@@ -1,12 +1,14 @@
-use crate::colors::{Colors, Strength};
-use crate::shape::Corner;
-use crate::traits::Reach;
-use crate::typography::{mono_size, rem};
+use std::rc::Rc;
+
 use gpui_kit::base::TextViewDefaults;
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode};
 use gpui_kit::{App, Hsla, Pixels, Rgba};
 use serde_json::{Map, Value, json};
-use std::rc::Rc;
+
+use crate::colors::{Colors, Strength};
+use crate::shape::Corner;
+use crate::traits::Reach;
+use crate::typography::{mono_size, rem};
 
 /// How strongly what's under the pointer is washed, so it shows on whatever ground it's on.
 pub(crate) const UNDER_POINTER: Strength = Strength::XXSoft;
@@ -177,7 +179,7 @@ pub fn hex(color: Hsla) -> String {
     reason = "a channel is between 0 and 1, so it rounds to a byte"
 )]
 fn byte(channel: f32) -> u8 {
-    (channel.clamp(0., 1.) * 255.).round() as u8
+    (channel.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a corner is a few whole pixels")]

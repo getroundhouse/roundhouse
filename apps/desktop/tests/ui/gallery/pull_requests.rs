@@ -24,12 +24,12 @@ use super::headless;
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "pull-request-states";
 /// `Side::Right.usual_width()`.
-const SIDEBAR: f32 = 432.;
+const SIDEBAR: f32 = 432.0;
 /// Enough for the widest number and action the header shows.
-const HEADER: f32 = 300.;
-const ROW: f32 = 40.;
-const GAP: f32 = 8.;
-const MARGIN: f32 = 16.;
+const HEADER: f32 = 300.0;
+const ROW: f32 = 40.0;
+const GAP: f32 = 8.0;
+const MARGIN: f32 = 16.0;
 
 /// Each state changes one thing about it.
 pub(crate) fn open() -> OwnPullRequest {
@@ -188,7 +188,7 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a couple of dozen rows")]
     let rows = states().len() as f32;
-    let width = px(MARGIN * 3. + SIDEBAR + HEADER);
-    let height = px(MARGIN * 2. + rows * ROW + (rows - 1.) * GAP);
+    let width = px(MARGIN * 3.0 + SIDEBAR + HEADER);
+    let height = px(MARGIN * 2.0 + rows * ROW + (rows - 1.0) * GAP);
     headless::draw(&mut cx, size(width, height), |_| Sheet { states: states() })
 }

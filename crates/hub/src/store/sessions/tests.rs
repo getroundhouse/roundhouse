@@ -1,13 +1,11 @@
 use protocol::attachment::{Attachment, MediaType};
-use protocol::capability::settings::Effort;
-use protocol::capability::settings::Settings;
+use protocol::capability::settings::{Effort, Settings};
 use protocol::model::{AttachmentId, ModelName};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::super::tests::{notice, store_with_session};
 use super::super::{AddedBy, SessionChange};
 use super::*;
-use protocol::prompt::PromptFrom;
 
 fn effort(store: &Store) -> Effort {
     store.get_session(&"s".into()).unwrap().session.effort

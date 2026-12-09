@@ -1,14 +1,15 @@
-use crate::hub::Hub;
-use crate::server::Outgoing;
-use crate::session::{Live, LiveItem, LiveSession};
+use std::sync::Arc;
+
 use protocol::client::{ApiError, HubFrame};
 use protocol::event::SessionEvent;
 use protocol::model::{Place, Seq, SessionId, SubagentId};
 use protocol::tail::Tail;
-use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc};
-
 use tracing::warn;
+
+use crate::hub::Hub;
+use crate::server::Outgoing;
+use crate::session::{Live, LiveItem, LiveSession};
 
 pub(in super::super) enum Following {
     /// Every event, and the next `seq` to send.

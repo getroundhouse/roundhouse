@@ -1,13 +1,14 @@
-use self::wheel::{Owner, Wheel};
-use super::wheel;
-use crate::reveal::Reveal;
-use crate::selection::Selection;
 use gpui_kit::base::{InteractiveElementExt as _, Scrollbar};
 use gpui_kit::{
     AnyElement, App, DispatchPhase, ElementId, HitboxBehavior, InteractiveElement as _, IntoElement, ParentElement,
     Pixels, RenderOnce, ScrollEvent, ScrollHandle, StatefulInteractiveElement as _, Styled, TestSupportExt as _,
     Window, canvas, div, point, px,
 };
+
+use self::wheel::{Owner, Wheel};
+use super::wheel;
+use crate::reveal::Reveal;
+use crate::selection::Selection;
 
 #[derive(IntoElement)]
 pub(crate) struct ScrollArea {
@@ -111,7 +112,7 @@ fn follows_the_drag(id: ElementId, handle: ScrollHandle, selection: Selection) -
             let now = cx.background_executor().now();
             let Some(by) = selection.scroll_area_past_edge(&id, handle.bounds(), now) else { return };
             // The first frame only starts the clock, and one at the end has nothing to wait for.
-            if scroll(&handle, Scrolls::Down, Some(by), None) || by == px(0.) {
+            if scroll(&handle, Scrolls::Down, Some(by), None) || by == px(0.0) {
                 window.request_animation_frame();
             }
         },
@@ -125,12 +126,12 @@ fn scroll(handle: &ScrollHandle, scrolls: Scrolls, down: Option<Pixels>, across:
     let (offset, max) = (handle.offset(), handle.max_offset());
     let mut to = offset;
     if let Some(by) = down {
-        to.y = (offset.y - by).clamp(-max.y, px(0.));
+        to.y = (offset.y - by).clamp(-max.y, px(0.0));
     }
     if scrolls == Scrolls::BothWays
         && let Some(by) = across
     {
-        to.x = (offset.x - by).clamp(-max.x, px(0.));
+        to.x = (offset.x - by).clamp(-max.x, px(0.0));
     }
     if to != offset {
         handle.set_offset(to);
@@ -154,7 +155,7 @@ fn takes_the_wheel(id: ElementId, scrolls: Scrolls, handle: ScrollHandle) -> imp
                     scrolled(offset.y, max.y, delta.y).map(|y| point(offset.x, y))
                 } else {
                     match scrolls {
-                        Scrolls::BothWays if delta.x != px(0.) => {
+                        Scrolls::BothWays if delta.x != px(0.0) => {
                             scrolled(offset.x, max.x, delta.x).map(|x| point(x, offset.y))
                         }
                         Scrolls::BothWays | Scrolls::Down => return,
@@ -211,7 +212,7 @@ fn turn<T>(owner: &mut Owner, me: &ElementId, flinging: bool, to: Option<T>) -> 
 /// The area goes from 0 at its top or left to `-max` at its end. `None` when it's already at the end the wheel is
 /// turning toward.
 fn scrolled(offset: Pixels, max: Pixels, delta: Pixels) -> Option<Pixels> {
-    let to = (offset + delta).clamp(-max, px(0.));
+    let to = (offset + delta).clamp(-max, px(0.0));
     (to != offset).then_some(to)
 }
 
@@ -223,17 +224,17 @@ mod tests {
 
     #[test]
     fn the_wheel_scrolls_the_area_while_it_has_room() {
-        assert_eq!(scrolled(px(0.), px(100.), px(-40.)), Some(px(-40.)));
-        assert_eq!(scrolled(px(-60.), px(100.), px(40.)), Some(px(-20.)));
+        assert_eq!(scrolled(px(0.0), px(100.0), px(-40.0)), Some(px(-40.0)));
+        assert_eq!(scrolled(px(-60.0), px(100.0), px(40.0)), Some(px(-20.0)));
     }
 
     #[test]
     fn the_wheel_stops_at_an_end_and_then_passes_on() {
-        assert_eq!(scrolled(px(-80.), px(100.), px(-40.)), Some(px(-100.)), "it goes as far as the end");
-        assert_eq!(scrolled(px(-100.), px(100.), px(-40.)), None, "down at the end");
-        assert_eq!(scrolled(px(0.), px(100.), px(40.)), None, "up at the top");
-        assert_eq!(scrolled(px(0.), px(0.), px(-40.)), None, "nothing to scroll");
-        assert_eq!(scrolled(px(-50.), px(100.), px(0.)), None, "no movement");
+        assert_eq!(scrolled(px(-80.0), px(100.0), px(-40.0)), Some(px(-100.0)), "it goes as far as the end");
+        assert_eq!(scrolled(px(-100.0), px(100.0), px(-40.0)), None, "down at the end");
+        assert_eq!(scrolled(px(0.0), px(100.0), px(40.0)), None, "up at the top");
+        assert_eq!(scrolled(px(0.0), px(0.0), px(-40.0)), None, "nothing to scroll");
+        assert_eq!(scrolled(px(-50.0), px(100.0), px(0.0)), None, "no movement");
     }
 
     fn me() -> ElementId {
@@ -247,9 +248,9 @@ mod tests {
 
     #[test]
     fn a_gesture_goes_to_the_area_if_its_first_movement_can_scroll_it() {
-        let to = Some(px(-40.));
+        let to = Some(px(-40.0));
 
-        assert_eq!(turned(Owner::Undecided, false, to), (Turn::Scroll(px(-40.)), Owner::Area(me())));
+        assert_eq!(turned(Owner::Undecided, false, to), (Turn::Scroll(px(-40.0)), Owner::Area(me())));
         assert_eq!(
             turned(Owner::Undecided, false, None),
             (Turn::Pass, Owner::Transcript),
@@ -259,7 +260,7 @@ mod tests {
 
     #[test]
     fn at_its_end_the_area_hands_the_gesture_on_but_stops_a_fling() {
-        assert_eq!(turned(Owner::Area(me()), false, Some(px(-40.))), (Turn::Scroll(px(-40.)), Owner::Area(me())));
+        assert_eq!(turned(Owner::Area(me()), false, Some(px(-40.0))), (Turn::Scroll(px(-40.0)), Owner::Area(me())));
         assert_eq!(turned(Owner::Area(me()), false, None), (Turn::Pass, Owner::Transcript));
         assert_eq!(turned(Owner::Area(me()), true, None), (Turn::Keep, Owner::Area(me())));
     }
@@ -269,7 +270,7 @@ mod tests {
         let other = Owner::Area(ElementId::Name("another".into()));
         for owner in [Owner::Transcript, other] {
             for flinging in [false, true] {
-                assert_eq!(turned(owner.clone(), flinging, Some(px(-40.))), (Turn::Pass, owner.clone()));
+                assert_eq!(turned(owner.clone(), flinging, Some(px(-40.0))), (Turn::Pass, owner.clone()));
             }
         }
     }

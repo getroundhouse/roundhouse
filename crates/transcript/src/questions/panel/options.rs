@@ -11,7 +11,7 @@ use protocol::capability::asking::{Question, QuestionOption};
 use super::QuestionPanel;
 
 /// About seven options with a line of description each. A longer list scrolls, so the transcript keeps its room.
-const OPTIONS_MOST_HEIGHT: f32 = 360.;
+const OPTIONS_MOST_HEIGHT: f32 = 360.0;
 
 const ROW_SIZE: look::RowSize = look::RowSize::Regular;
 
@@ -56,16 +56,16 @@ const LINES: f32 = 1.43;
 const DESCRIPTION_LINES: f32 = 1.33;
 
 /// How far the typing row's text sits in from its edge, at its smallest size.
-const TYPING_INSET: f32 = 4.;
+const TYPING_INSET: f32 = 4.0;
 
 /// The typing row's checkbox. A chosen option's check is centred in a place as wide, so the two are in line down the
 /// rows' ends.
-const CHECKBOX: f32 = 16.;
+const CHECKBOX: f32 = 16.0;
 
 fn number(n: usize, muted: Hsla) -> impl IntoElement {
     div()
         .flex_none()
-        .w(px(12.))
+        .w(px(12.0))
         .h(line())
         .flex()
         .items_center()
@@ -115,7 +115,8 @@ fn option_row(
         .into_any_element()
 }
 
-/// Clicking anywhere on it but its checkbox goes to its text, and Escape comes back out, so the number keys choose again.
+/// Clicking anywhere on it but its checkbox goes to its text, and Escape comes back out, so the number keys choose
+/// again.
 fn other_row(
     other: &super::typing::Field,
     chosen: bool,
@@ -128,7 +129,7 @@ fn other_row(
     let checkbox = div()
         .id("question-other-check")
         .flex_none()
-        .mt((line() - px(CHECKBOX)) / 2.)
+        .mt((line() - px(CHECKBOX)) / 2.0)
         .size(px(CHECKBOX))
         .flex()
         .items_center()

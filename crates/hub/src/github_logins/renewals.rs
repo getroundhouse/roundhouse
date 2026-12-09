@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use github::{GithubRefreshToken, Renewal};
 use protocol::client::ApiError;
 use protocol::model::{GithubAccount, GithubAccountId, GithubAppId, GithubLoginKind};
 use tracing::{error, info, warn};
@@ -10,7 +11,6 @@ use super::{GithubAccountChange, GithubLogin, GithubLogins, MintDue, ProfileDue,
 use crate::error::internal;
 use crate::login_files::{Locked, LoginFile, Stored};
 use crate::store::later_ms;
-use github::{GithubRefreshToken, Renewal};
 
 /// GitHub's last 8 hours, so the check every minute tries sixty times before the token ends. Renewing earlier would
 /// renew more often, and each renewal revokes the token a push under way may be using. *Unconfirmed.*

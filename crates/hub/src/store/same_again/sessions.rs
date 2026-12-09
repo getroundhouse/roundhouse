@@ -2,12 +2,11 @@ use protocol::capability::Capabilities;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures;
 use protocol::model::{DraftToKeep, Ending, QueuedPrompt, Rev, RunCapabilities, RunId, Seq, SessionStatus, SettledBy};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::super::tests::notice;
 use super::super::{Queued, StatusChange, Store, TurnEdge};
 use super::rule::Said;
-use protocol::prompt::PromptFrom;
 
 pub(super) fn session(store: &Store) -> Rev {
     store.get_session(&"s".into()).unwrap().session.rev

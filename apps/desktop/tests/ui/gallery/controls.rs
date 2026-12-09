@@ -17,7 +17,7 @@ use super::places::{self, Places};
 pub(crate) const NAME: &str = "controls";
 const KIND: &str = "look::ControlSize";
 /// Its samples wide enough for the three buttons of the largest size, apart.
-const COLUMNS: Columns = Columns { name: 90., sample: 260., written: 150., row: 56. };
+const COLUMNS: Columns = Columns { name: 90.0, sample: 260.0, written: 150.0, row: 56.0 };
 
 fn rows(cx: &App) -> Vec<AnyElement> {
     let row = |&control: &ControlSize| {

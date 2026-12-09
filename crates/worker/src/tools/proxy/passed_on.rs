@@ -1,10 +1,12 @@
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+use hyper::Method;
+use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
+
 use super::Asked;
 use super::message::Message;
 use super::under_way::Counted;
-use hyper::Method;
-use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
-use std::pin::Pin;
-use std::task::{Context, Poll};
 
 /// What a server on protocol `2026-07-28` is asked to send its events with, where one on those before is sent a GET.
 const LISTEN: &str = "subscriptions/listen";

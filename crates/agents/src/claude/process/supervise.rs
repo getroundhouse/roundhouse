@@ -3,9 +3,6 @@ use std::process::ExitStatus;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use crate::claude::login_check::Output;
-use crate::claude::normalize::Normalizer;
-use crate::claude::tool_servers::ToolServers;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::event::EventBody;
 use protocol::worker::AgentSpec;
@@ -18,6 +15,9 @@ use super::output::read_stdout;
 use super::run_files::RunFiles;
 use super::verified_launch::launch;
 use super::{Shared, plan, write_to};
+use crate::claude::login_check::Output;
+use crate::claude::normalize::Normalizer;
+use crate::claude::tool_servers::ToolServers;
 use crate::stdio::{self, signal_of};
 use crate::{AgentOptions, AgentOutput, DrainGrace};
 

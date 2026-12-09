@@ -16,8 +16,8 @@ pub(crate) fn handle(cx: &App) -> Option<AnyWindowHandle> {
     cx.try_global::<MainWindow>().map(|main| main.0)
 }
 
-/// Once what the app keeps on this device is saved, waiting up to [`Timers::keeping`], since nothing else holds quitting
-/// back once the window has gone. A test, which can't quit, has `quit` say so.
+/// Once what the app keeps on this device is saved, waiting up to [`Timers::keeping`], since nothing else holds
+/// quitting back once the window has gone. A test, which can't quit, has `quit` say so.
 pub fn quit_once_it_closes(quit: fn(&mut App), cx: &mut App) {
     cx.on_window_closed(move |cx, closed| {
         if handle(cx).is_some_and(|main| main.window_id() == closed) {

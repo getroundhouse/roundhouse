@@ -1,8 +1,7 @@
 use protocol::attachment::MediaType;
 use protocol::event::{ContentBlock, EventBody};
 
-use super::addresses;
-use super::keep;
+use super::{addresses, keep};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
 

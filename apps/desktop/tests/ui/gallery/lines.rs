@@ -14,18 +14,19 @@ use super::headless;
 
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "lines";
-const MARGIN: f32 = 32.;
-const BETWEEN: f32 = 24.;
-const WIDTH: f32 = 420.;
-const HEIGHT: f32 = 360.;
+const MARGIN: f32 = 32.0;
+const BETWEEN: f32 = 24.0;
+const WIDTH: f32 = 420.0;
+const HEIGHT: f32 = 360.0;
 
 fn muted(words: &'static str, cx: &App) -> AnyElement {
     div().text_color(look::colors(cx).text_muted).child(words).into_any_element()
 }
 
 fn bar_and_rows(cx: &App) -> AnyElement {
-    let row =
-        |words: &'static str| h_flex().h(px(48.)).px(look::Space::Large).line_under(cx).child(words).into_any_element();
+    let row = |words: &'static str| {
+        h_flex().h(px(48.0)).px(look::Space::Large).line_under(cx).child(words).into_any_element()
+    };
     v_flex()
         .w(px(WIDTH))
         .h(px(HEIGHT))
@@ -78,6 +79,6 @@ impl Render for Sheet {
 /// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut cx = headless::app(text_system);
-    let size = size(px(MARGIN * 2. + WIDTH * 2. + BETWEEN), px(MARGIN * 2. + HEIGHT));
+    let size = size(px(MARGIN * 2.0 + WIDTH * 2.0 + BETWEEN), px(MARGIN * 2.0 + HEIGHT));
     headless::draw(&mut cx, size, |_| Sheet)
 }

@@ -1,12 +1,13 @@
 //! What a conformance trial captures the CLI's stdio with. It's in the adapter, since a program between it and the CLI
 //! would change the process the trial is about. Only a `testing` build can make one, since what people write is in it.
 
-#[cfg(any(test, feature = "testing"))]
-pub(crate) use crate::conformance::capture::Tap;
 #[cfg(not(any(test, feature = "testing")))]
 use protocol::model::AgentSessionId;
 #[cfg(not(any(test, feature = "testing")))]
 use serde_json::Value;
+
+#[cfg(any(test, feature = "testing"))]
+pub(crate) use crate::conformance::capture::Tap;
 
 /// Without `testing` a process's `Option<Tap>` is always `None`, and the calls that would tell it something compile to
 /// nothing.

@@ -11,7 +11,7 @@ use super::words::Standing;
 use super::{Asking, Body, OfHub, Page, PageId, Within, added, words};
 
 /// Room for `Signed in` or `Token`, and for when a token ends.
-pub(super) const COLUMNS: Columns = Columns { how: px(140.), detail: px(200.) };
+pub(super) const COLUMNS: Columns = Columns { how: px(140.0), detail: px(200.0) };
 
 pub(in super::super) fn page(hub: &OfHub) -> Page {
     let (records, asking) = (hub.records.clone(), hub.asking.clone());

@@ -17,10 +17,10 @@ use super::places::{self, Places};
 pub(crate) const NAME: &str = "icons";
 const KIND: &str = "look::IconSize";
 /// Wide enough for three of the largest, apart.
-const ALONE_WIDTH: f32 = 90.;
+const ALONE_WIDTH: f32 = 90.0;
 /// Wide enough for the longest of the icons beside text.
-const BESIDE_WIDTH: f32 = 150.;
-const COLUMNS: Columns = Columns { name: 90., sample: ALONE_WIDTH + BESIDE_WIDTH, written: 50., row: 48. };
+const BESIDE_WIDTH: f32 = 150.0;
+const COLUMNS: Columns = Columns { name: 90.0, sample: ALONE_WIDTH + BESIDE_WIDTH, written: 50.0, row: 48.0 };
 
 fn beside(size: IconSize) -> (IconName, &'static str, Type) {
     match size {

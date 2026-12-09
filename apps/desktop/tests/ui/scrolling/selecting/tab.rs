@@ -19,7 +19,7 @@ fn what_the_subagent_tab_says_it_was_asked_and_reported_is_selected_with_the_res
 
     let asked = drawn(&mut ui, "what it was asked", "prompt/call/");
     let asked = bounds(&mut ui, asked);
-    click(&mut ui, point(asked.left() + px(20.), asked.top() + px(8.)), 1);
+    click(&mut ui, point(asked.left() + px(20.0), asked.top() + px(8.0)), 1);
     ui.press("secondary-a");
 
     assert_eq!(copy(&mut ui), format!("{ASKED}\n\n{REPORT}"));
@@ -76,7 +76,7 @@ fn open_its_tab(ui: &mut Ui<'_>, open: impl Into<ElementId>) {
                     let drawn = |part: &str| {
                         elements.iter().any(|element| {
                             matches!(element.path().last(), Some(ElementId::Name(name)) if name.starts_with(part))
-                                && element.bounds().size.height > px(0.)
+                                && element.bounds().size.height > px(0.0)
                         })
                     };
                     drawn("prompt/call/") && drawn("report/call/")

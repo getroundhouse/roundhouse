@@ -18,10 +18,10 @@ use super::headless;
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "mark-states";
 pub(crate) const AT_ONE_PIXEL: &str = "mark-states-1x";
-const LABEL: f32 = 250.;
-const CELL: f32 = 112.;
-const ROW: f32 = 40.;
-const MARGIN: f32 = 16.;
+const LABEL: f32 = 250.0;
+const CELL: f32 = 112.0;
+const ROW: f32 = 40.0;
+const MARGIN: f32 = 16.0;
 
 const SIGNALS: [Signal; 5] = [Signal::Idle, Signal::Working, Signal::SettingUp, Signal::Background, Signal::Failed];
 const WORKS: [Work; 6] = [Work::NoPr, Work::Draft, Work::Open, Work::Queued, Work::Merged, Work::Closed];
@@ -101,7 +101,7 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
 
 /// Each of its pixels drawn as four, so the picture is as big as the one at the app's scale.
 pub(crate) fn draw_at_one_pixel(text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
-    let Picture { image, settled } = draw_at(text_system, Some(1.));
+    let Picture { image, settled } = draw_at(text_system, Some(1.0));
     // Drawn at a smaller scale, the sheet is in the picture's top left corner, half as wide and as tall.
     let own = crop_imm(&image, 0, 0, image.width() / 2, image.height() / 2).to_image();
     Picture { image: resize(&own, image.width(), image.height(), FilterType::Nearest), settled }
@@ -112,7 +112,7 @@ fn draw_at(text_system: &Arc<dyn PlatformTextSystem>, scale: Option<f32>) -> Pic
     cx.update(|cx| look::hold_still(0, cx));
     #[expect(clippy::cast_precision_loss, reason = "a dozen rows and columns")]
     let (rows, columns) = ((1 + SIGNALS.len() + RINGS.len() + 1) as f32, WORKS.len() as f32);
-    let width = px(MARGIN * 2. + LABEL + columns * CELL);
-    let height = px(MARGIN * 2. + rows * ROW);
+    let width = px(MARGIN * 2.0 + LABEL + columns * CELL);
+    let height = px(MARGIN * 2.0 + rows * ROW);
     headless::draw_at(&mut cx, size(width, height), scale, |_| Sheet)
 }

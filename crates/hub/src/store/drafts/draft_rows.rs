@@ -1,13 +1,14 @@
+use protocol::model::{
+    AttachmentId, CommentDraft, DecisionDraft, Draft, DraftToKeep, SessionId, Workspace, WorkspaceId,
+};
+use rusqlite::{Connection, OptionalExtension as _, params};
+
 use super::super::attachments::named_on;
 use super::super::reading::session_on;
 use super::super::sessions::draft_column;
 use super::super::workspaces::workspace_on;
 use super::super::{OneValue, Reading, Store, StoreError, lock, now_ms};
 use crate::attachment_files::FileFor;
-use protocol::model::{
-    AttachmentId, CommentDraft, DecisionDraft, Draft, DraftToKeep, SessionId, Workspace, WorkspaceId,
-};
-use rusqlite::{Connection, OptionalExtension as _, params};
 
 impl Store {
     /// Refused if what's kept is from a change typed after it, as `SessionDraft` says of `typed_at_ms`. Files the

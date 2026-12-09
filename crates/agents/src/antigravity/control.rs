@@ -10,13 +10,10 @@ use protocol::model::{AgentSessionId, ModelName, Seq};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
-use super::{
-    approvals, launch, notifications,
-    running::{AntigravityProcess, Shared, effort_str, ensure_model_offers_effort, ensure_sign_in_offers_model},
-    state::{Conversation, Ending, InFlightPrompt, PromptOrigin},
-    swap::ensure_mode_process,
-    turn,
-};
+use super::running::{AntigravityProcess, Shared, effort_str, ensure_model_offers_effort, ensure_sign_in_offers_model};
+use super::state::{Conversation, Ending, InFlightPrompt, PromptOrigin};
+use super::swap::ensure_mode_process;
+use super::{approvals, launch, notifications, turn};
 use crate::{AgentError, AgentProcess, acp};
 
 const END_WAIT: Duration = Duration::from_secs(10);
@@ -26,9 +23,11 @@ impl AgentProcess for AntigravityProcess {
     fn capabilities(&self) -> protocol::capability::Capabilities {
         super::claims::claims()
     }
+
     fn pid(&self) -> u32 {
         self.shared.run.pid()
     }
+
     fn is_gone(&self) -> bool {
         self.shared.run.is_gone()
     }

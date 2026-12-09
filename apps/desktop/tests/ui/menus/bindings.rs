@@ -1,8 +1,5 @@
 #![cfg(test)]
 
-#[cfg(not(target_os = "macos"))]
-use crate::support::Stack;
-use crate::support::{FakeHub, Ui};
 use client_core::fake_hub::World;
 use gpui_kit::component::input::{
     Copy, Cut, DeleteToPreviousWordStart, MoveToPreviousWord, Paste, Redo, SelectAll, Undo,
@@ -13,6 +10,9 @@ use gpui_kit::{
 use protocol::model::{SessionStatus, WorkspaceId};
 
 use super::expected::{items_with_their_actions_and_keys, menus_and_their_items};
+#[cfg(not(target_os = "macos"))]
+use crate::support::Stack;
+use crate::support::{FakeHub, Ui};
 
 /// The menu and the item for About Roundhouse, which is in the app menu on a Mac and in Help elsewhere.
 pub(crate) const ABOUT: (&str, &str) =

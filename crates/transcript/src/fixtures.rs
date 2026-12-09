@@ -5,8 +5,7 @@ use protocol::event::{EventBody, SessionEvent, TurnOutcome};
 use protocol::fixtures;
 pub(crate) use protocol::fixtures::event;
 use protocol::model::{Place, Rev, Subagent, SubagentStatus};
-use protocol::prompt::Prompt;
-use protocol::prompt::PromptFrom;
+use protocol::prompt::{Prompt, PromptFrom};
 
 pub(crate) fn record(call: &str, status: SubagentStatus) -> Subagent {
     Subagent { in_background: true, status, rev: Rev::new(1), ..protocol::fixtures::subagent(call) }

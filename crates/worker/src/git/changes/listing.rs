@@ -1,8 +1,10 @@
-use super::super::{compared_base, git_error, git_ok_bytes, nul_separated};
+use std::path::Path;
+
 use process::Environment;
 use protocol::client::ApiError;
 use protocol::model::{ChangeStatus, CommitId, LineCounts};
-use std::path::Path;
+
+use super::super::{compared_base, git_error, git_ok_bytes, nul_separated};
 
 pub(in crate::git) struct Listed {
     /// As git wrote it, which is how the worker finds it in the worktree.

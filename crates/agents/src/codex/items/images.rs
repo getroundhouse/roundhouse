@@ -4,10 +4,8 @@
 use std::path::Path;
 
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment, describe_size, file_name};
-use protocol::capability::calls::{
-    Call, CallOutput,
-    call::{GenerateImage, ViewImage},
-};
+use protocol::capability::calls::call::{GenerateImage, ViewImage};
+use protocol::capability::calls::{Call, CallOutput};
 use protocol::model::AttachmentId;
 use serde::Deserialize;
 use serde_json::Value;

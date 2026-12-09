@@ -2,11 +2,12 @@
 //! written though an earlier one is still adding a large file.
 
 #[cfg(test)]
+use protocol::model::Seq;
+
+#[cfg(test)]
 use crate::attachments::FileToSend;
 #[cfg(test)]
 use crate::client::{ClientError, Connection, OpenSession};
-#[cfg(test)]
-use protocol::model::Seq;
 
 #[cfg(test)]
 mod tests;

@@ -1,14 +1,13 @@
 //! Reads go as the default account wherever the workspace runs, as `docs/decisions/github-on-provisioned-machines.md`
 //! says.
 
+use github::{ASK_WITHIN, RateLimit};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{GithubAccountId, GithubRepositoryName, GithubToken, Workspace};
 
 use super::Hub;
 use crate::github_logins::DefaultCredential;
 use crate::jobs::Limits;
-use github::ASK_WITHIN;
-use github::RateLimit;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(in crate::hub) struct ReadsAs(pub(in crate::hub) GithubAccountId);

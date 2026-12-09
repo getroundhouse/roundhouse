@@ -15,7 +15,8 @@ pub enum Step {
     Merge(ToMerge),
     /// Read the file, and give what's read to [`UnsavedEdit::read`](super::UnsavedEdit::read) with this ticket.
     Read(Ticket),
-    /// The file isn't text now, and the lines can go for what the read says in their place, since nothing typed is lost.
+    /// The file isn't text now, and the lines can go for what the read says in their place, since nothing typed is
+    /// lost.
     LetGo,
     /// No save is out or wanted any more, as [`UnsavedEdit::finish`](super::UnsavedEdit::finish) asked to be told.
     Finished,
@@ -27,8 +28,8 @@ pub enum Step {
 pub struct Steps(pub(super) Vec<Step>);
 
 impl IntoIterator for Steps {
-    type Item = Step;
     type IntoIter = std::vec::IntoIter<Step>;
+    type Item = Step;
 
     fn into_iter(self) -> Self::IntoIter {
         self.0.into_iter()
@@ -56,8 +57,8 @@ pub struct Landed {
 /// A read of the file whose text the edit takes in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadIn {
-    /// The version the read gave its text, which is what the edit knows of the file once it's taken in. `None` where the
-    /// read gave none, as through a link.
+    /// The version the read gave its text, which is what the edit knows of the file once it's taken in. `None` where
+    /// the read gave none, as through a link.
     pub version: Option<FileVersion>,
 }
 

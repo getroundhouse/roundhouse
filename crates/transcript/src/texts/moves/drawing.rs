@@ -1,7 +1,8 @@
-use super::super::{Of, Store, TextAt, TextKey, Texts};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::RangeBounds;
+
+use super::super::{Of, Store, TextAt, TextKey, Texts};
 
 /// How many texts the end of the chat drew, and doesn't draw now, it keeps for their records.
 const LEFT_AT_THE_END: usize = 8;

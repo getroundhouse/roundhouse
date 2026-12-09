@@ -7,7 +7,7 @@ use gpui_kit::{
 use look::Typeset as _;
 
 /// The widest a field grows, so a token's field isn't as wide as a wide window.
-pub(super) const FIELDS_WIDTH: Pixels = px(560.);
+pub(super) const FIELDS_WIDTH: Pixels = px(560.0);
 
 /// `entered` is done to the page's state `T` as Enter is pressed in it.
 pub(super) struct Field {

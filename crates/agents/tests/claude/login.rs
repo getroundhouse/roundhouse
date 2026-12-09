@@ -1,3 +1,6 @@
+use std::path::Path;
+use std::time::Duration;
+
 use agents::conformance::capture::Tap;
 use agents::testing::Asking;
 use agents::{AgentOptions, AgentOutput, BinaryLookup};
@@ -6,8 +9,6 @@ use protocol::model::{AgentKind, AgentLogin, LoginToken, RunId, Seq};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
-use std::path::Path;
-use std::time::Duration;
 use tokio::sync::mpsc;
 
 static PROGRAM: process::testing::Example = process::testing::Example::new("login_standin");

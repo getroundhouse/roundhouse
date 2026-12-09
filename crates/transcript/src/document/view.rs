@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+use client_core::Hub;
 use gpui_kit::base::text::editor_host::TableCellAt;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -9,8 +10,6 @@ use gpui_kit::{
     ListAlignment, ListOffset, ListState, ParentElement as _, Pixels, Render, SharedString, StrikethroughStyle,
     StyleRefinement, Styled, Task, Window, div, list, px,
 };
-
-use client_core::Hub;
 use protocol::model::WorkspaceId;
 
 use super::changes::{Change, changed};
@@ -23,7 +22,7 @@ use crate::stops::{Within, stop_beside};
 use crate::texts::{Draws, Marked, Of, TextAt, Texts, TopBlock, Written, top_blocks};
 
 /// How far past the window blocks are drawn, so one scrolled into sight is drawn already.
-const OVERDRAW: f32 = 400.;
+const OVERDRAW: f32 = 400.0;
 
 /// Only the blocks in sight are drawn, each as one text, since a document drawn whole costs every frame what
 /// all its blocks do.
@@ -211,7 +210,7 @@ impl Steps for Document {
         let top = self.list.logical_scroll_top();
         if let Some(heading) = stop_beside(self.headings(), top.item_ix, Within::scrolled(top.offset_in_item), way) {
             self.selection.reveal().done();
-            self.list.scroll_to(ListOffset { item_ix: heading, offset_in_item: px(0.) });
+            self.list.scroll_to(ListOffset { item_ix: heading, offset_in_item: px(0.0) });
             cx.notify();
         }
     }
@@ -275,13 +274,13 @@ fn marked(text: AnyElement, change: &Change, kept_next: bool, cx: &App) -> AnyEl
     let colors = look::colors(cx);
     let block = div()
         .w_full()
-        .my(px(2.))
+        .my(px(2.0))
         .pl(look::Space::Medium)
         .pr(look::Space::Small)
         .py(look::Space::XSmall)
         .border_l(look::QUOTE_RULE)
         .border_color(color(mark, colors))
-        .rounded_r(px(4.))
+        .rounded_r(px(4.0))
         .when(kept_next, |block| block.mb(look::Space::Medium));
     tinted(block, mark, colors).child(text).into_any_element()
 }
@@ -314,7 +313,7 @@ fn table_marked(marks: &Arc<TableMarks>, cx: &App) -> Marked {
         .collect();
     let struck = HighlightStyle {
         color: Some(colors.text_muted),
-        strikethrough: Some(StrikethroughStyle { thickness: px(1.), color: None }),
+        strikethrough: Some(StrikethroughStyle { thickness: px(1.0), color: None }),
         ..HighlightStyle::default()
     };
     let styles = (marks.words.iter().filter(|words| words.mark == Mark::Removed))

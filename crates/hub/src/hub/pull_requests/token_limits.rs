@@ -2,11 +2,11 @@
 
 use std::collections::HashMap;
 
+use github::RateLimit;
 use parking_lot::Mutex;
 
 use super::Asked;
 use super::remote::ReadsAs;
-use github::RateLimit;
 
 #[derive(Default)]
 pub(in crate::hub::pull_requests) struct TokenLimits(Mutex<HashMap<ReadsAs, RateLimit>>);

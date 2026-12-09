@@ -1,8 +1,7 @@
 use gpui_kit::{
     AnyElement, App, Context, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
-use look::Lined as _;
-use look::{InRegion as _, Region, Typeset as _};
+use look::{InRegion as _, Lined as _, Region, Typeset as _};
 use protocol::client::workspaces::{WorkspaceRerunSetup, WorkspaceSetupLog};
 use protocol::model::SetupStatus;
 
@@ -16,7 +15,7 @@ pub(super) fn setup_log_view(text: String, cx: &App) -> impl IntoElement {
         .region(Region::SetupLog)
         .flex_none()
         .w_full()
-        .max_h(px(220.))
+        .max_h(px(220.0))
         .overflow_y_scroll()
         .px(look::Space::Medium)
         .py(look::Space::Small)

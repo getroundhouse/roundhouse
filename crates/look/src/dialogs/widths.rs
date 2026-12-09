@@ -18,9 +18,9 @@ impl DialogWidth {
     /// How wide a dialog is, unless the window is narrower.
     pub fn width(self) -> Pixels {
         match self {
-            DialogWidth::Small => px(360.),
-            DialogWidth::Regular => px(448.),
-            DialogWidth::Wide => px(512.),
+            DialogWidth::Small => px(360.0),
+            DialogWidth::Regular => px(448.0),
+            DialogWidth::Wide => px(512.0),
         }
     }
 

@@ -1,9 +1,10 @@
-use super::NewWorkspaceDialog;
 use client_ui::Picked;
 use gpui_kit::{AnyElement, Context};
 use protocol::capability::settings::Effort;
 use protocol::client::admin::ModelTarget;
 use protocol::model::{AgentDescription, AgentKind, ModelName};
+
+use super::NewWorkspaceDialog;
 
 impl NewWorkspaceDialog {
     /// `None` when the hub refused to describe its agents or its reply couldn't be read, and until the agent has said

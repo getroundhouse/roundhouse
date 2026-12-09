@@ -1,8 +1,5 @@
-use crate::testing::Asking;
-use protocol::capability::{
-    Control,
-    approvals::{Decision, Remember},
-};
+use protocol::capability::Control;
+use protocol::capability::approvals::{Decision, Remember};
 use protocol::event::{AgentRunState, ContentBlock, EventBody};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
@@ -11,6 +8,7 @@ use serde_json::{Value, json};
 use super::super::harness::Harness;
 use super::fixtures::activity;
 use crate::codex::tests::script::{bodies, command, play, turn};
+use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 #[tokio::test]

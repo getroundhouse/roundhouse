@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use client_endpoint::Connection;
 use dialing::{Clients, HubEndpoint, LOOPBACK_PORTS, Ports, Relays};
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
@@ -15,15 +16,14 @@ use providers::WorkerReach;
 use tokio::sync::{OnceCell, mpsc};
 use tracing::warn;
 
-use client_endpoint::Connection;
-
 use super::Dialed;
 use super::arrivals::Arrivals;
 use crate::remote::random_text;
 use crate::store::Store;
 
-/// A connection to serve that isn't a worker's, and the endpoint it came to: a client on [`protocol::dialing::CLIENT_ALPN`],
-/// or a device that's pairing on [`protocol::dialing::PAIR_ALPN`], which only the endpoint with relays accepts.
+/// A connection to serve that isn't a worker's, and the endpoint it came to: a client on
+/// [`protocol::dialing::CLIENT_ALPN`], or a device that's pairing on [`protocol::dialing::PAIR_ALPN`], which only the
+/// endpoint with relays accepts.
 pub(crate) struct Arrived {
     pub(crate) connection: Connection,
     pub(crate) endpoint: Endpoint,
@@ -57,10 +57,9 @@ pub struct EndpointPorts {
 }
 
 impl EndpointPorts {
-    pub const PRODUCT: Self = Self { loopback: LOOPBACK_PORTS, relayed: LOOPBACK_PORTS };
-
     #[cfg(any(test, feature = "testing"))]
     pub const FOR_A_TEST: u16 = 4;
+    pub const PRODUCT: Self = Self { loopback: LOOPBACK_PORTS, relayed: LOOPBACK_PORTS };
 
     /// Ports no other hub of the run is given, since a test's hub could otherwise take the port another's kept while it
     /// restarts, and an adapter's worker, with no address file and no relay in a test, would never find that hub again.
@@ -76,8 +75,8 @@ impl EndpointPorts {
 
 /// The hub's two endpoints, each bound the first time it's wanted, so a hub that has made no ticket for a worker on
 /// another machine, and has no paired device, never reaches a relay. The loopback one is wanted as the hub starts, for
-/// the clients on its machine. Binding one leaves the other's connections as they are. Both admit workers and clients the
-/// same way; only the one with relays also takes a device that's pairing.
+/// the clients on its machine. Binding one leaves the other's connections as they are. Both admit workers and clients
+/// the same way; only the one with relays also takes a device that's pairing.
 pub(crate) struct WorkerDial {
     loopback: OneEndpoint,
     relayed: OneEndpoint,
@@ -162,8 +161,9 @@ impl WorkerDial {
             .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for workers: {e}")))
     }
 
-    /// The clients that either endpoint admits from now on, each with the connection it dialed, which carries the client
-    /// protocol on the first stream it opens, and the devices that are pairing. Given once, to whoever serves them.
+    /// The clients that either endpoint admits from now on, each with the connection it dialed, which carries the
+    /// client protocol on the first stream it opens, and the devices that are pairing. Given once, to whoever serves
+    /// them.
     pub(crate) fn take_clients(&self) -> Option<mpsc::UnboundedReceiver<Arrived>> {
         self.arrived.lock().take()
     }

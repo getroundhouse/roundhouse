@@ -1,16 +1,18 @@
-use super::super::Hub;
-use super::super::ready::ReadyWorkspace;
-use crate::attachment_files::FileFor;
-use crate::store::{Retitle, SessionLogin};
+use std::fmt::Write as _;
+use std::sync::Arc;
+
 use protocol::attachment::{Attachment, AttachmentBytes, NewAttachment};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{AgentKind, PromptLine, Session, SessionId, Title, Workspace, WorkspaceId};
 use protocol::prompt::Prompt;
 use protocol::short_text::start_of;
 use protocol::worker::TitleFor;
-use std::fmt::Write as _;
-use std::sync::Arc;
 use tracing::{Instrument as _, warn};
+
+use super::super::Hub;
+use super::super::ready::ReadyWorkspace;
+use crate::attachment_files::FileFor;
+use crate::store::{Retitle, SessionLogin};
 
 /// Enough of a prompt to say what it's about. Past this it's usually a pasted log, which only costs more to send and
 /// to ask about.

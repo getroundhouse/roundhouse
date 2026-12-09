@@ -1,6 +1,8 @@
 //! On a provider left to its machines, Roundhouse hands agents nothing, so they use the machine's own git and `gh`, and
 //! the page only informs.
 
+use client_core::records::Snapshot;
+use client_ui::StatusBox;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::v_flex;
 use gpui_kit::{
@@ -14,8 +16,6 @@ use super::account_row::{self, COLUMN_WIDTH, Columns, Detail, Picture, Row, Tone
 use super::lists::{heading, list as rows_of, said_in_the_list};
 use super::{Asking, Body, OfHub, Page, PageId};
 use crate::names::{MACHINE, THIS_MACHINE};
-use client_core::records::Snapshot;
-use client_ui::StatusBox;
 
 const ABOUT: &str = if cfg!(target_os = "macos") {
     "Where agents run, and who they are on GitHub there: gh and the SSH key on this Mac."
@@ -24,7 +24,7 @@ const ABOUT: &str = if cfg!(target_os = "macos") {
 };
 
 /// Room for `gh` or `SSH key`, and what else there is to say.
-const COLUMNS: Columns = Columns { how: px(140.), detail: px(200.) };
+const COLUMNS: Columns = Columns { how: px(140.0), detail: px(200.0) };
 
 pub(super) fn page(hub: &OfHub) -> Page {
     let (records, asking) = (hub.records.clone(), hub.asking.clone());

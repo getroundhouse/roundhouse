@@ -8,13 +8,13 @@ use std::sync::Arc;
 
 use client_core::file_text::FileText;
 use client_core::{OpenFile, Opening};
+use code_view::COLOURED_UP_TO;
 use gpui_kit::{AppContext as _, Context, SharedString, Task};
 use protocol::model::{CommitId, PageLine};
 
 use super::FileDiff;
 use super::sides::{Extent, Run, Sides, Versions};
 use crate::patch::{FilePatch, Hunk};
-use code_view::COLOURED_UP_TO;
 
 type Base = (CommitId, SharedString);
 

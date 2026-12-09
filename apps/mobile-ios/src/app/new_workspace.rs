@@ -6,8 +6,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use look::{IconSize, IconSizing as _, RowSize, Type, Typeset as _};
-use protocol::client::new_workspace::NewWorkspaceCreate;
-use protocol::client::new_workspace::NewWorkspaceMade;
+use protocol::client::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade};
 use protocol::model::{HubKey, NewWorkspaceDraftToKeep, Repo, RepoId};
 
 use super::{Creating, Followed, MobileApp};

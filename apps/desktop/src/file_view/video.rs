@@ -1,20 +1,21 @@
 //! A WebM plays in the tab. Another opens in the system's player: where it is when it's on this machine and named for
 //! its kind, since the system picks what opens a file by its name, and otherwise as a copy read from the hub.
 
+use std::io::Write as _;
+use std::path::Path;
+
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, Global, IntoElement, ParentElement as _, Styled as _, div, px,
 };
+use image_view::{PixelSize, Placed, fitted_over};
 use protocol::attachment::{MediaType, describe_size};
-use std::io::Write as _;
-use std::path::Path;
 use tempfile::TempPath;
 use transcript::{VideoPlayer, VideoSource};
 use video::About;
 
 use super::FileView;
 use super::contents::Contents;
-use image_view::{PixelSize, Placed, fitted_over};
 
 pub(crate) struct FileVideo {
     media_type: MediaType,
@@ -222,8 +223,9 @@ fn kind(media_type: MediaType) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::time::Duration;
+
+    use super::*;
 
     #[test]
     fn a_file_opens_where_it_is_only_when_it_s_named_for_its_kind() {

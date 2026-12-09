@@ -3,7 +3,6 @@ use gpui_kit::{
     Anchor, AnchoredPositionMode, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _,
     ParentElement as _, Pixels, Styled as _, TestSupportExt as _, anchored, deferred, div, point, px,
 };
-
 use look::{IconSizing as _, Region, Typeset as _};
 
 use crate::app::{Agents, BuildLine, Updating};
@@ -67,7 +66,7 @@ impl Details {
             .id("update-details")
             .flex_none()
             // Level with the middle of the title beside it, whose line is taller than the mark.
-            .mt(px(3.))
+            .mt(px(3.0))
             .child(hover)
             .test_support()
             .into_any_element()
@@ -85,7 +84,7 @@ impl Details {
             .heading(look::card_heading(format!("{} → {}", self.from, self.to)))
             .under_heading(what_happens);
         // The card's edge is drawn outside its measured width, so the details reach past it by an edge on each side.
-        let details = div().w(shown.card_width + look::EDGE * 2.).child(details);
+        let details = div().w(shown.card_width + look::EDGE * 2.0).child(details);
         let above = anchored()
             .position_mode(AnchoredPositionMode::Local)
             .position(point(-look::EDGE, -(look::EDGE + GAP.size())))

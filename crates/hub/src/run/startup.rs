@@ -1,3 +1,18 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use github::{Github, GithubConfig};
+use process::Environment;
+use protocol::Build;
+use protocol::client::HubStart;
+use protocol::model::{AgentDescription, WorkspaceId};
+use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
+use providers::Provider;
+use providers::local::{LocalConfig, LocalProvider};
+use tokio::task::JoinSet;
+use tracing::{info, warn};
+
 use crate::browser_sessions::BrowserBuilds;
 use crate::error::HubError;
 use crate::hub::{Hub, HubDirs, LeftAtWork, UpdateFeed};
@@ -8,19 +23,6 @@ use crate::store::{Move, RecordedInstance, Store, StoreError};
 use crate::terminate::Terminate;
 use crate::timers::Timers;
 use crate::watchers::Watchers;
-use github::{Github, GithubConfig};
-use process::Environment;
-use protocol::Build;
-use protocol::client::HubStart;
-use protocol::model::{AgentDescription, WorkspaceId};
-use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
-use providers::Provider;
-use providers::local::{LocalConfig, LocalProvider};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-use tokio::task::JoinSet;
-use tracing::{info, warn};
 
 pub struct HubConfig {
     pub build: Build,
@@ -248,8 +250,8 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     Ok(ended)
 }
 
-/// Binds the hub's loopback endpoint, which the clients on its machine dial, and serves every client either endpoint admits
-/// by its key. It's the only way a client reaches the hub, so a hub that can't bind it doesn't start.
+/// Binds the hub's loopback endpoint, which the clients on its machine dial, and serves every client either endpoint
+/// admits by its key. It's the only way a client reaches the hub, so a hub that can't bind it doesn't start.
 async fn serve_clients_that_dial(hub: &Arc<Hub>) -> Result<tokio::task::JoinHandle<()>, HubError> {
     let failed = |why: String| HubError::io("binding the endpoint clients dial", std::io::Error::other(why));
     hub.dial.listen(crate::worker_dial::Endpoint::Loopback).await.map_err(|e| failed(e.message))?;

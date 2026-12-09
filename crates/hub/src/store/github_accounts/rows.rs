@@ -1,14 +1,16 @@
-use super::super::hub_settings::hub_settings;
-use super::super::{
-    ByColumn, Columns, OneValue, Store, StoreError, columns, current_rev, lock, rev_of, text_from, text_of,
-};
-use crate::login_files::LoginFile;
+use std::collections::HashSet;
+
 use protocol::model::{
     GithubAccount, GithubAccountId, GithubAppId, GithubInstallation, GithubInstallationId, GithubLoginKind, GithubUser,
     GithubUserId, GithubUserNumber, HeldGithubLogin, HubSettings, Rev,
 };
 use rusqlite::{Connection, OptionalExtension as _, Row, Transaction, params};
-use std::collections::HashSet;
+
+use super::super::hub_settings::hub_settings;
+use super::super::{
+    ByColumn, Columns, OneValue, Store, StoreError, columns, current_rev, lock, rev_of, text_from, text_of,
+};
+use crate::login_files::LoginFile;
 
 columns! {
     pub(super) struct GithubAccountColumns {

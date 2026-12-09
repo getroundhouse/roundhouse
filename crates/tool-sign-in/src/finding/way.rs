@@ -1,10 +1,8 @@
 use std::fmt;
 
-use protocol::model::ToolScopes;
+use protocol::model::{ToolScopes, ToolServerUrl};
 use serde::{Deserialize, Serialize};
 use url::Url;
-
-use protocol::model::ToolServerUrl;
 
 /// Compared letter for letter, which is how one authorization server is told from another.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

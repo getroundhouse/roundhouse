@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
+use protocol::client::subscriptions::Follow;
 use protocol::model::TerminalId;
 use protocol::terminal::{KeyPress, TerminalSize, TerminalUpdate, Typed};
 
@@ -11,7 +12,6 @@ use super::window::{Ask, Pointer, Replied, SelectBy, Window};
 use crate::client::follow::{Carried, Following, Reach, Source};
 use crate::client::{ClientError, Connection, FollowError, Result, Subscription, SubscriptionItem};
 use crate::drawn::{Frame, Rgb};
-use protocol::client::subscriptions::Follow;
 
 /// Long enough that going between a chat and its terminal costs nothing, and short enough that a terminal left behind
 /// soon stops costing the link what its program writes.

@@ -1,5 +1,9 @@
 #![cfg(test)]
 
+use client_core::fake_hub::events::{
+    changed, edit, failed, finished_turn, first_turn, images, read, read_back, read_lines, replied, text, typed_call,
+    typed_result, user_prompt, write,
+};
 use protocol::attachment::Attachment;
 use protocol::capability::calls::call::{FindFiles, Search, Shows};
 use protocol::capability::calls::output::{Found, FoundLine, Paths};
@@ -7,10 +11,6 @@ use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{EventBody, FileChange, Hunk, HunkLine, LineMark};
 
 use super::tool_chats::ASK;
-use client_core::fake_hub::events::{
-    changed, edit, failed, finished_turn, first_turn, images, read, read_back, read_lines, replied, text, typed_call,
-    typed_result, user_prompt, write,
-};
 const SIGNAL: &str = "/workspaces/aspen/crates/signals/src/signal.rs";
 const SIGNAL_TEST: &str = "/workspaces/aspen/crates/signals/src/signal_test.rs";
 const CHANGELOG: &str = "/workspaces/aspen/CHANGELOG.md";

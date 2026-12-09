@@ -1,9 +1,5 @@
-use super::super::around::{Around, Heard};
-use super::super::{empty, marked_line, muted_line, row, turn_times};
-use super::{cache, card};
-use crate::find::{FindLook, Marks, Part};
-use crate::item_key::ItemKey;
-use crate::read_aloud::{ReadAloud, TurnToRead};
+use std::time::Duration;
+
 use card::TurnCard;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::{
@@ -11,7 +7,13 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, Typeset as _};
 use protocol::event::{EventBody, SessionEvent, TurnOutcome};
-use std::time::Duration;
+
+use super::super::around::{Around, Heard};
+use super::super::{empty, marked_line, muted_line, row, turn_times};
+use super::{cache, card};
+use crate::find::{FindLook, Marks, Part};
+use crate::item_key::ItemKey;
+use crate::read_aloud::{ReadAloud, TurnToRead};
 
 /// A finished one's copy button copies what the agent said last, its `result`, which the button before it reads aloud
 /// where the app can, and resting the pointer on what it says shows the turn's card.

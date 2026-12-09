@@ -1,7 +1,8 @@
-use super::record::AtWork;
-use crate::attachments::Loaded;
-use crate::find::FindLook;
-use crate::folds::Folds;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+
 use client_core::session_log::RecordedApprovals;
 use client_core::tool_servers::ToolServerNames;
 use gpui_kit::SharedString;
@@ -9,10 +10,11 @@ use protocol::model::{
     AttachmentId, MessageId, Proposal, ProposalId, ReplyHeard, RevisionNumber, RunId, Seq, Subagent, SubagentId,
     ToolUseId,
 };
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::rc::Rc;
-use std::sync::Arc;
+
+use super::record::AtWork;
+use crate::attachments::Loaded;
+use crate::find::FindLook;
+use crate::folds::Folds;
 
 pub(crate) struct Model {
     /// `None` until the hub has described it, and for a kind it doesn't describe or this build can't name.

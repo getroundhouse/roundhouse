@@ -4,9 +4,8 @@ use gpui_kit::{AnyElement, App, Context, Entity, SharedString, Window};
 use protocol::model::{GithubAccount, GithubApp, GithubInstallation};
 
 use super::super::account_row;
-use super::Drawing;
-use super::app_words;
 use super::kept::{Asked, Kept};
+use super::{Drawing, app_words};
 
 type Act = Rc<dyn Fn(&mut Kept, &mut Window, &mut Context<Kept>)>;
 

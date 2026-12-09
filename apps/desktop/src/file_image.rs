@@ -2,10 +2,9 @@ use std::sync::Arc;
 
 use gpui_kit::{App, DevicePixels, Div, ParentElement as _, Styled as _, SvgRenderer, SvgSize, div, px, size};
 use image::RgbaImage;
+use image_view::{PixelSize, Tiled, decoded, edged, on_checkerboard, swap_red_and_blue};
 use look::pixels;
 use protocol::attachment::{Bitmap, MediaType, describe_size};
-
-use image_view::{PixelSize, Tiled, decoded, edged, on_checkerboard, swap_red_and_blue};
 
 #[derive(Clone)]
 pub(crate) struct FileImage {
@@ -13,7 +12,8 @@ pub(crate) struct FileImage {
     made_from: MadeFrom,
     pub(crate) size: PixelSize,
     bytes: u64,
-    /// As [`crate::file_view::hash`] makes it, which tells an image read again that hasn't changed before it's decoded.
+    /// As [`crate::file_view::hash`] makes it, which tells an image read again that hasn't changed before it's
+    /// decoded.
     pub(crate) hash: u64,
 }
 
@@ -44,7 +44,7 @@ impl FileImage {
     /// `None` when it isn't one, or has no size.
     pub(crate) fn drawn(svg: &[u8], hash: u64, renderer: SvgRenderer) -> Option<FileImage> {
         let safe = transcript::drawings::safe(svg)?;
-        let picture = Tiled::whole(renderer.render_single_frame(&safe.svg, 1.).ok()?);
+        let picture = Tiled::whole(renderer.render_single_frame(&safe.svg, 1.0).ok()?);
         let made_from = MadeFrom::Svg { svg: safe.svg.into(), renderer };
         Some(FileImage { picture, made_from, size: safe.size, bytes: length(svg), hash })
     }
@@ -111,7 +111,7 @@ impl FileImage {
     /// `covers` is such as what two images cover between them, so each pixel of it is where the same pixel of the other
     /// is.
     pub(crate) fn within(&self, covers: PixelSize, scale: f32, cx: &App) -> Div {
-        let edged = |side: u32| px(pixels(side) * scale + 2. * f32::from(look::EDGE));
+        let edged = |side: u32| px(pixels(side) * scale + 2.0 * f32::from(look::EDGE));
         div().flex_none().w(edged(covers.width)).h(edged(covers.height)).child(self.whole(scale, cx))
     }
 }

@@ -16,8 +16,8 @@ use crate::hub::Hub;
 use crate::remote::{DeviceLink, Revoke};
 use crate::worker_dial::Endpoint;
 
-/// Which endpoint a connection came through, which decides which device it's on. Every one is the hub's user and may ask
-/// anything, since either endpoint admits a client only if its key is listed.
+/// Which endpoint a connection came through, which decides which device it's on. Every one is the hub's user and may
+/// ask anything, since either endpoint admits a client only if its key is listed.
 enum Origin {
     /// The hub's loopback endpoint, from a client on the hub's machine, which says which device it's on in its hello,
     /// such as the app's own machine, and `said` is what it said, if it said one the hub can show. `link` notes the key

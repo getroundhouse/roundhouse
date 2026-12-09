@@ -1,12 +1,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use gpui_kit::base::input::RopeExt as _;
 use gpui_kit::{
     AppContext as _, Bounds, Entity, IntoElement as _, Pixels, Styled as _, TestAppContext, VisualTestContext, canvas,
     point, px, size,
 };
-
-use gpui_kit::base::input::RopeExt as _;
 
 use crate::testing::{editor, numbered, showing, top_line, widened};
 use crate::{CodeView, LongLines, TO_THE_LAST_LINE};
@@ -19,7 +18,7 @@ fn set(view: &Entity<CodeView>, long_lines: LongLines, cx: &mut VisualTestContex
 /// How many rows the first line takes, and how far the lines can be scrolled sideways.
 fn first_line(view: &Entity<CodeView>, cx: &mut VisualTestContext) -> (usize, Pixels) {
     let editor = editor(view, cx);
-    editor.update(cx, |editor, cx| editor.set_scroll_offset(point(px(-300.), px(0.)), cx));
+    editor.update(cx, |editor, cx| editor.set_scroll_offset(point(px(-300.0), px(0.0)), cx));
     cx.run_until_parked();
     let rows = cx.read_entity(&editor, |editor, _| editor.display_map().visible_wrap_row_count_for_buffer_line(0));
     (rows, cx.read_entity(view, CodeView::scrolled).x)
@@ -28,15 +27,15 @@ fn first_line(view: &Entity<CodeView>, cx: &mut VisualTestContext) -> (usize, Pi
 #[gpui_kit::test]
 fn long_lines_run_on_until_they_re_wrapped_and_then_none_is_past_the_edge(cx: &mut TestAppContext) {
     let (view, cx) = showing(cx, &widened(&numbered(3)));
-    assert_eq!(first_line(&view, cx), (1, px(-300.)), "a view runs its long lines on until it's told to wrap them");
+    assert_eq!(first_line(&view, cx), (1, px(-300.0)), "a view runs its long lines on until it's told to wrap them");
 
     set(&view, LongLines::Wrap, cx);
     let (rows, sideways) = first_line(&view, cx);
     assert!(rows > 1, "{rows}");
-    assert_eq!(sideways, px(0.), "nothing to scroll sideways to");
+    assert_eq!(sideways, px(0.0), "nothing to scroll sideways to");
 
     set(&view, LongLines::RunOn, cx);
-    assert_eq!(first_line(&view, cx), (1, px(-300.)));
+    assert_eq!(first_line(&view, cx), (1, px(-300.0)));
 }
 
 /// Lines above the top of the view take more rows as the view narrows, and one each once they run on.
@@ -53,7 +52,7 @@ fn the_line_at_the_top_stays_as_wrapped_lines_take_more_rows_or_fewer(cx: &mut T
     cx.run_until_parked();
     assert_eq!(top_line(&view, cx), 100);
 
-    cx.simulate_resize(size(px(500.), px(400.)));
+    cx.simulate_resize(size(px(500.0), px(400.0)));
     cx.run_until_parked();
     assert_eq!(top_line(&view, cx), 100, "in a narrower view");
 

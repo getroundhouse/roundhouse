@@ -3,10 +3,11 @@
 //! with [`OneValue::read`], and a reply whose columns SQLite fixes, such as a `PRAGMA`'s, is read by number with an
 //! `#[expect]` that says which it is.
 
-use rusqlite::Row;
-use rusqlite::types::{FromSql, Type, ValueRef};
 use std::error::Error;
 use std::fmt;
+
+use rusqlite::Row;
+use rusqlite::types::{FromSql, Type, ValueRef};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Column {
@@ -204,11 +205,12 @@ pub(crate) use columns;
 
 #[cfg(test)]
 mod tests {
-    use super::super::database::text_at;
-    use super::{ByColumn, Columns, OneValue, Unreadable};
     use rusqlite::Connection;
     use rusqlite::types::Type;
     use serde::Deserialize;
+
+    use super::super::database::text_at;
+    use super::{ByColumn, Columns, OneValue, Unreadable};
 
     /// A closed set with no variant for what it doesn't know, so a status it doesn't list can't be read.
     #[derive(Debug, Deserialize, PartialEq)]

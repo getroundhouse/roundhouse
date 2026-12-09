@@ -14,15 +14,16 @@
 //! ```
 
 #[cfg(test)]
+use std::path::Path;
+#[cfg(test)]
+use std::sync::Arc;
+
+#[cfg(test)]
 use protocol::Build;
 #[cfg(test)]
 use protocol::client::{ApiError, ErrorCode};
 #[cfg(test)]
 use providers::Provider;
-#[cfg(test)]
-use std::path::Path;
-#[cfg(test)]
-use std::sync::Arc;
 
 #[cfg(test)]
 mod tests;

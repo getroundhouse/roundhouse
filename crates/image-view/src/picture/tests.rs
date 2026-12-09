@@ -55,12 +55,12 @@ fn a_level_is_drawn_once_it_has_a_pixel_for_each_of_the_screens() {
     let tiled = tiled(1000, 600);
     let drawn = |across: f32| tiled.level_for((across, across * 0.6)).map(|level| level.width);
 
-    assert_eq!(drawn(1000.), Some(1000), "at its own size");
-    assert_eq!(drawn(2000.), Some(1000), "and bigger, since there's nothing bigger to draw from");
-    assert_eq!(drawn(501.), Some(1000), "a little over half");
-    assert_eq!(drawn(500.), Some(500), "at half, which the level at half draws pixel for pixel");
-    assert_eq!(drawn(250.), Some(250));
-    assert_eq!(drawn(10.), Some(250), "the smallest kept");
+    assert_eq!(drawn(1000.0), Some(1000), "at its own size");
+    assert_eq!(drawn(2000.0), Some(1000), "and bigger, since there's nothing bigger to draw from");
+    assert_eq!(drawn(501.0), Some(1000), "a little over half");
+    assert_eq!(drawn(500.0), Some(500), "at half, which the level at half draws pixel for pixel");
+    assert_eq!(drawn(250.0), Some(250));
+    assert_eq!(drawn(10.0), Some(250), "the smallest kept");
 }
 
 /// What comparing two images reads is what was decoded, whatever the tiles it was cut into.
@@ -96,7 +96,7 @@ fn a_picture_gpui_already_holds_is_cut_with_each_colour_where_it_was() {
 #[test]
 fn a_level_at_its_own_size_has_each_tile_on_the_screens_pixels() {
     // At two pixels to a point, 3000 pixels across 1500 points, starting half a point in.
-    let at = |pixel: u32| edge(pixel, 3000, px(10.5), px(1500.), 2.);
+    let at = |pixel: u32| edge(pixel, 3000, px(10.5), px(1500.0), 2.0);
 
     assert_eq!([at(0), at(1024), at(2048), at(3000)], [px(10.5), px(522.5), px(1034.5), px(1510.5)]);
 }

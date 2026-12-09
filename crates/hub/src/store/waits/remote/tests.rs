@@ -1,7 +1,9 @@
-use crate::store::tests::store_with_session;
+use std::collections::HashMap;
+
 use protocol::fixtures::pull_request_wait;
 use protocol::model::{WaitEnd, WaitEnded};
-use std::collections::HashMap;
+
+use crate::store::tests::store_with_session;
 
 /// It's judged with what it's given, and its record and its chat's revision are left. One that ends keeps what it last
 /// read, so a late read changes nothing of it, across reopening too.

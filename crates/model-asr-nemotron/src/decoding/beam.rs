@@ -176,7 +176,7 @@ impl<'a> Decoder<'a> {
         width: usize,
     ) -> Result<Vec<Beam>, EngineError> {
         let states: Vec<&PredState> = expanding.iter().map(|b| &*b.pred).collect();
-        let mut lps = vec![0.0_f32; states.len() * VOCAB_SIZE];
+        let mut lps = vec![0f32; states.len() * VOCAB_SIZE];
         transducer.log_probs(enc_proj, &states, &mut lps)?;
         // Before the cutoff below, which is then measured from the likeliest piece that's left.
         for row in lps.as_chunks_mut::<VOCAB_SIZE>().0 {

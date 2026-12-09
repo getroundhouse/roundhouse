@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
+use github::{GithubProfile, TokenOwner};
 use protocol::model::{GithubToken, GithubUser, GithubUserId};
 use protocol::worker::GithubCredential;
 use tokio::sync::{Semaphore, mpsc};
@@ -16,8 +17,6 @@ use crate::github_logins::{Connect, GithubLogins, RENEWED_WITH_LEFT};
 use crate::store::Store;
 use crate::store::tests::store_with_session;
 use crate::timers::Timers;
-use github::GithubProfile;
-use github::TokenOwner;
 
 const ENDS_AT_MS: i64 = 1_000_000_000;
 

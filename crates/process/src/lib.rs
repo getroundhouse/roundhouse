@@ -26,11 +26,6 @@ mod window;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(unix)]
-use unix as sys;
-#[cfg(windows)]
-use windows as sys;
-
 pub use busy::{check_version, run_once_not_busy};
 pub use copying::{copy_folder, copy_program};
 pub use environment::{Environment, TakesEnvironment};
@@ -49,5 +44,9 @@ pub use running_in::{RunningProgram, running_in};
 pub use session::OnPty;
 pub use signal_mask::unblock_signals;
 pub use stdio::keep_stdio_from_children;
+#[cfg(unix)]
+use unix as sys;
 pub use unused_builds::{ABANDONED_AFTER, Builds};
 pub use window::without_window;
+#[cfg(windows)]
+use windows as sys;

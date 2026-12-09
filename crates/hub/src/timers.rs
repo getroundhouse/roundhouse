@@ -1,9 +1,10 @@
 //! Gathered so a test of the hub from outside can give it shorter ones. The hub's own tests pause tokio's clock
 //! instead.
 
+use std::time::Duration;
+
 #[cfg(any(test, feature = "testing"))]
 use protocol::testing::ENV_TEST_HUB_TIMERS;
-use std::time::Duration;
 
 /// A hub runs with [`Timers::DEFAULT`], and only a test's daemon gives it others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +97,19 @@ impl Timers {
 
 #[cfg(any(test, feature = "testing"))]
 impl Timers {
+    /// The timers that only make a test wait are shortened, and the time limits kept, since a process on a busy runner
+    /// can be slow. GitHub logins are checked as seldom as in the product, since a check the test didn't ask for would
+    /// take one of the stand-in's scripted answers.
+    pub const FOR_TESTS: Self = Self {
+        agent_spacing: Duration::from_millis(100),
+        look_every: Duration::from_millis(100),
+        read_pace: Duration::from_millis(100),
+        fresh_for_clients: Duration::ZERO,
+        read_forgotten_again: Duration::from_millis(100),
+        sign_in_pace: Duration::from_millis(100),
+        ..Self::DEFAULT
+    };
+
     /// What `var` gives for the variable [`Timers::env`] names, as it wrote them, and otherwise [`Timers::DEFAULT`].
     ///
     /// # Panics
@@ -110,19 +124,6 @@ impl Timers {
             .map_or(Self::DEFAULT, |given| serde_json::from_str(&given).expect("timers as `Timers::env` writes them"))
     }
 
-    /// The timers that only make a test wait are shortened, and the time limits kept, since a process on a busy runner
-    /// can be slow. GitHub logins are checked as seldom as in the product, since a check the test didn't ask for would
-    /// take one of the stand-in's scripted answers.
-    pub const FOR_TESTS: Self = Self {
-        agent_spacing: Duration::from_millis(100),
-        look_every: Duration::from_millis(100),
-        read_pace: Duration::from_millis(100),
-        fresh_for_clients: Duration::ZERO,
-        read_forgotten_again: Duration::from_millis(100),
-        sign_in_pace: Duration::from_millis(100),
-        ..Self::DEFAULT
-    };
-
     #[must_use]
     #[expect(clippy::expect_used, reason = "nothing but durations, which always serialize")]
     pub fn env(&self) -> (&'static str, String) {
@@ -132,9 +133,10 @@ impl Timers {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use proptest::prelude::*;
     use proptest::test_runner::{Config, RngSeed};
+
+    use super::*;
 
     fn duration() -> impl Strategy<Value = Duration> {
         (any::<u64>(), 0..1_000_000_000u32).prop_map(|(secs, nanos)| Duration::new(secs, nanos))

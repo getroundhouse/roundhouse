@@ -1,3 +1,24 @@
+use std::collections::HashMap;
+
+use calls::OpenCalls;
+use compaction::Compactions;
+use own_turns::OwnTurns;
+use pending::PendingCalls;
+use prompt::PromptProgress;
+use protocol::attachment::NewAttachment;
+use protocol::capability::approvals::{ApprovalMode, Asks};
+use protocol::capability::output::TodoList;
+use protocol::event::{AgentRunState, EventBody, TurnOutcome};
+use protocol::model::{CacheRequest, MessageId, SubagentId, ToolUseId, UsageLimit};
+use protocol::tail::{DeltaChange, Retrying, StreamDelta};
+use said::FailedRequests;
+use serde_json::Value;
+use subagents::Subagents;
+use surrogates::repair_lone_surrogates;
+use tasks::Tasks;
+use todos::Todos;
+use turn_end::{TurnModels, turn_ended};
+
 use super::super::tool_servers::Servers;
 use super::super::typed;
 use super::{
@@ -5,26 +26,6 @@ use super::{
     surrogates, tasks, todos, turn_end, user,
 };
 use crate::ToolServers;
-use calls::OpenCalls;
-use compaction::Compactions;
-use own_turns::OwnTurns;
-use pending::PendingCalls;
-use prompt::PromptProgress;
-use protocol::attachment::NewAttachment;
-use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::approvals::Asks;
-use protocol::capability::output::TodoList;
-use protocol::event::{AgentRunState, EventBody, TurnOutcome};
-use protocol::model::{CacheRequest, MessageId, SubagentId, ToolUseId, UsageLimit};
-use protocol::tail::{DeltaChange, Retrying, StreamDelta};
-use said::FailedRequests;
-use serde_json::Value;
-use std::collections::HashMap;
-use subagents::Subagents;
-use surrogates::repair_lone_surrogates;
-use tasks::Tasks;
-use todos::Todos;
-use turn_end::{TurnModels, turn_ended};
 
 #[derive(Debug, PartialEq)]
 pub struct Normalized {
@@ -32,8 +33,8 @@ pub struct Normalized {
     /// line.
     pub dropped: Vec<ToolUseId>,
     pub parsed: Parsed,
-    /// Goes in the log after `parsed`, with no raw line. It's the background tasks listed again once a subagent's start
-    /// or end changes them, or why the agent starts a turn by itself.
+    /// Goes in the log after `parsed`, with no raw line. It's the background tasks listed again once a subagent's
+    /// start or end changes them, or why the agent starts a turn by itself.
     pub after: Option<EventBody>,
     pub todos: Option<TodoList>,
 }

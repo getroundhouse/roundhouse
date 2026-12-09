@@ -8,7 +8,7 @@ use look::{IconSizing as _, Region, Typeset as _};
 use super::{Answer, Warning};
 
 /// The body line is that much taller than the sign on each side, so this centres the sign on it.
-const SIGN_DOWN: Pixels = px(2.);
+const SIGN_DOWN: Pixels = px(2.0);
 
 pub(crate) type OpenGit = Rc<dyn Fn(&mut Window, &mut App)>;
 

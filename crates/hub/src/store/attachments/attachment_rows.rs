@@ -1,9 +1,10 @@
-use super::super::new_workspace_draft::read_draft_file;
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, now_ms, text_at, text_of};
-use crate::attachment_files::FileFor;
 use protocol::attachment::{Attachment, MAX_PER_PROMPT};
 use protocol::model::{AttachmentId, SessionId, WorkspaceId};
 use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use super::super::new_workspace_draft::read_draft_file;
+use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, now_ms, text_at, text_of};
+use crate::attachment_files::FileFor;
 
 /// Only a client's can be in a draft, so only those can a client have the hub let go of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,4 +1,12 @@
 #![cfg(test)]
+use std::sync::Arc;
+
+use diff_screens::DIFF_SCREENS;
+use gpui_kit::PlatformTextSystem;
+use spec_screens::{DESKTOP, report};
+use tool_screens::TOOL_SCREENS;
+use update_screens::UPDATE_SCREENS;
+
 use super::screens::SCREENS;
 use super::{
     approval_chats, background_chats, banner_kinds, bar_kinds, baselines, button_states, cache_screens, call_screens,
@@ -9,12 +17,6 @@ use super::{
     sidebar_screens, small_things, spaces, steps, strengths, subagent_chats, switch_kinds, tab_widths,
     terminal_screens, toggle_states, tool_screens, tooltips, turn_screens, update_screens, workspace_screens,
 };
-use diff_screens::DIFF_SCREENS;
-use gpui_kit::PlatformTextSystem;
-use spec_screens::{DESKTOP, report};
-use std::sync::Arc;
-use tool_screens::TOOL_SCREENS;
-use update_screens::UPDATE_SCREENS;
 
 #[test]
 fn every_state_of_a_pull_request_looks_as_approved() {

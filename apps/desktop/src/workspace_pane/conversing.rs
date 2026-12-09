@@ -216,7 +216,7 @@ impl WorkspacePane {
             .min_w_0()
             .gap(look::Space::Small)
             .child(from_the_end(div().flex_initial()).child(heard))
-            .children(field.live_line(cx).map(|live| from_the_end(live.flex_none().max_w(relative(1.)))));
+            .children(field.live_line(cx).map(|live| from_the_end(live.flex_none().max_w(relative(1.0)))));
         let let_go = div().text_color(look::colors(cx).text_faint).child("Let go to send").into_any_element();
         let esc = look::button(CONVERSATION_STOP, look::ButtonKind::Borderless, look::ControlSize::Small, "Esc")
             .accessibility_label("Drop what was said")

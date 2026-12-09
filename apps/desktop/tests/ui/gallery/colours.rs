@@ -17,10 +17,10 @@ use super::places::{self, Places};
 pub(crate) const NAME: &str = "colours";
 const KIND: &str = "look::Colors";
 const COLUMNS: usize = 3;
-const COLUMN: f32 = 300.;
-const ROW: f32 = 28.;
-const SWATCH: f32 = 20.;
-const MARGIN: f32 = 16.;
+const COLUMN: f32 = 300.0;
+const ROW: f32 = 28.0;
+const SWATCH: f32 = 20.0;
+const MARGIN: f32 = 16.0;
 
 fn groups(roles: &[NamedColor]) -> Vec<(&'static str, Vec<NamedColor>)> {
     let mut groups: Vec<(&'static str, Vec<NamedColor>)> = Vec::new();
@@ -59,13 +59,13 @@ impl Render for Sheet {
             let chip = div()
                 .flex_none()
                 .size(px(SWATCH))
-                .rounded(px(4.))
+                .rounded(px(4.0))
                 .border_1()
                 .border_color(edge)
                 .bg(role.color)
                 .id(places::id(KIND, role.name))
                 .test_support();
-            let name = div().w(px(150.)).typeset(look::Type::Detail).child(role.name);
+            let name = div().w(px(150.0)).typeset(look::Type::Detail).child(role.name);
             let value = div().typeset(look::Type::Detail).text_color(faint).child(role.hex());
             h_flex().h(px(ROW)).gap_2().child(chip).child(name).child(value)
         };
@@ -89,8 +89,8 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Place
     #[expect(clippy::cast_precision_loss, reason = "a few dozen rows")]
     let rows = tallest.unwrap_or_default() as f32;
     #[expect(clippy::cast_precision_loss, reason = "three columns")]
-    let width = px(MARGIN * 2. + COLUMNS as f32 * COLUMN);
+    let width = px(MARGIN * 2.0 + COLUMNS as f32 * COLUMN);
     let names: Vec<String> = roles.iter().map(|role| role.name.to_string()).collect();
-    let size = size(width, px(MARGIN * 2. + rows * ROW));
+    let size = size(width, px(MARGIN * 2.0 + rows * ROW));
     headless::draw_and_measure(&mut cx, size, None, |_| Sheet, |window| Places::of(window, &[(KIND, &names)]))
 }

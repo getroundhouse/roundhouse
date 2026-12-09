@@ -8,8 +8,7 @@ use super::asked::{FacetsRead, PullRequestsAsk, PullRequestsRead, RulesRead, Sum
 use super::graphql::NoAnswer;
 use super::query::{self, Asked, Part};
 use super::reading::Reading;
-use super::said::RateLimit;
-use super::said::{failed, incomplete, usage};
+use super::said::{RateLimit, failed, incomplete, usage};
 use crate::Github;
 
 /// Each part asks for up to a hundred checks and a hundred of its stack, and GitHub counts a query's points and time by

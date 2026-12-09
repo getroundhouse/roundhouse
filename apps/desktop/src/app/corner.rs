@@ -1,8 +1,7 @@
 use gpui_kit::component::IconName;
 use gpui_kit::{Context, Div, IntoElement, ParentElement as _, Pixels, Styled as _, Window, div};
 
-use super::TOP_STRIP;
-use super::{AppView, menu_button, title_bar};
+use super::{AppView, TOP_STRIP, menu_button, title_bar};
 use crate::ToggleSidebar;
 use crate::menus::System;
 use crate::sides::{self, Beside, MenusButton, Side, Sidebar};

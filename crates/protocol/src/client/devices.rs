@@ -1,8 +1,9 @@
 //! Pairing a device, listing the clients the hub admits by their keys, and revoking one.
+use serde::{Deserialize, Serialize};
+
 use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::DeviceId;
 use crate::pairing::{Device, Pairing, PairingCode};
-use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Devices {
     pub devices: Vec<Device>,
@@ -11,6 +12,7 @@ pub struct Devices {
 pub struct PairingStart;
 impl Request for PairingStart {
     type Reply = Pairing;
+
     fn into_request(self) -> ClientRequest {
         ClientRequest::PairingStart
     }
@@ -21,6 +23,7 @@ pub struct PairingWait {
 }
 impl Request for PairingWait {
     type Reply = Device;
+
     fn into_request(self) -> ClientRequest {
         ClientRequest::PairingWait(self)
     }
@@ -29,6 +32,7 @@ impl Request for PairingWait {
 pub struct DeviceList;
 impl Request for DeviceList {
     type Reply = Devices;
+
     fn into_request(self) -> ClientRequest {
         ClientRequest::DeviceList
     }
@@ -39,6 +43,7 @@ pub struct DeviceRevoke {
 }
 impl Request for DeviceRevoke {
     type Reply = ();
+
     fn into_request(self) -> ClientRequest {
         ClientRequest::DeviceRevoke(self)
     }

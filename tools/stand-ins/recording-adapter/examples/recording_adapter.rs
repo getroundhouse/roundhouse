@@ -26,8 +26,8 @@ struct Args {
     /// Where the local provider keeps its instances, apart from the hub's own local provider's.
     #[arg(long)]
     instances: PathBuf,
-    /// The folder where workers make worktrees: the hub's folder, or with `--per-workspace` a separate folder that only
-    /// the adapter's workers use.
+    /// The folder where workers make worktrees: the hub's folder, or with `--per-workspace` a separate folder that
+    /// only the adapter's workers use.
     #[arg(long)]
     workspaces_root: PathBuf,
     /// The hub's folder where workers keep their clones.

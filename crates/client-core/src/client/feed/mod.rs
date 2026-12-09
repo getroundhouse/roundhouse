@@ -1,7 +1,8 @@
 #[cfg(test)]
-use crate::Agents;
-#[cfg(test)]
 use protocol::model::Records;
+
+#[cfg(test)]
+use crate::Agents;
 
 #[cfg(test)]
 mod tests;

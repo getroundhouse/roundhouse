@@ -5,7 +5,7 @@ use super::glyphs::{self, GlyphKey, Glyphs};
 use super::metrics::Metrics;
 use crate::color;
 
-const CURSOR_THICKNESS: Pixels = px(2.);
+const CURSOR_THICKNESS: Pixels = px(2.0);
 
 pub(super) struct Painter<'a> {
     pub(super) origin: gpui_kit::Point<Pixels>,
@@ -25,12 +25,12 @@ impl Painter<'_> {
         let ink = if glyph.look.faint { color::faint(ink) } else { color::to_hsla(ink) };
         let Metrics { baseline, font_size, .. } = *self.metrics;
         if glyph.look.underline {
-            let line = Bounds::new(point(cell.left(), cell.top() + baseline + px(1.)), size(cell.size.width, px(1.)));
+            let line = Bounds::new(point(cell.left(), cell.top() + baseline + px(1.0)), size(cell.size.width, px(1.0)));
             window.paint_quad(fill(line, ink));
         }
         if glyph.look.strikethrough {
-            let middle = cell.top() + cell.size.height / 2.;
-            window.paint_quad(fill(Bounds::new(point(cell.left(), middle), size(cell.size.width, px(1.))), ink));
+            let middle = cell.top() + cell.size.height / 2.0;
+            window.paint_quad(fill(Bounds::new(point(cell.left(), middle), size(cell.size.width, px(1.0))), ink));
         }
         let font = Font {
             weight: if glyph.look.bold { FontWeight::BOLD } else { FontWeight::NORMAL },

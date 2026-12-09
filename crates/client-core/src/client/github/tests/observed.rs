@@ -10,8 +10,7 @@ use protocol::model::{
 
 use crate::fake_hub::{Serving, World, serve};
 use crate::records::{HubRecords, Snapshot};
-use crate::stand_in_hub;
-use crate::{Connection, FollowedWorkspace, RecordsFeed};
+use crate::{Connection, FollowedWorkspace, RecordsFeed, stand_in_hub};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 

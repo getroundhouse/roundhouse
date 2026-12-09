@@ -1,9 +1,10 @@
+use local_hub::service::Manager;
+
 use super::entries::{Hub, Managed, Paired, ServiceUpdate, ThisMac, entries};
 use super::keeping::kept;
 use super::{Choice, Entry};
 use crate::app::StoppedHub;
 use crate::names::THIS_MACHINE;
-use local_hub::service::Manager;
 
 fn says(text: &str) -> Entry {
     Entry::Says(text.to_string())

@@ -1,6 +1,3 @@
-use super::super::heading::said;
-use crate::rows::ChangeAsked;
-use crate::scroll_area::holding_wide;
 use client_core::{Approval, Given, ToolUseAnswer, ToolUseAsked};
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::v_flex;
@@ -14,6 +11,10 @@ use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOpt
 use protocol::capability::setup::ServerName;
 use protocol::event::EventBody;
 
+use super::super::heading::said;
+use crate::rows::ChangeAsked;
+use crate::scroll_area::holding_wide;
+
 pub(in super::super) const INSTEAD: &str = "Deny, and say what to do instead…";
 
 const RUN_THIS: &str = "Run this command?";
@@ -23,7 +24,7 @@ const WRITE_THIS: &str = "Write this file?";
 const USE_THIS: &str = "Use this tool?";
 
 /// About seven lines of a command, or of an edit's diff. A longer one scrolls, so the answers stay in sight.
-const GIVEN_MOST_HEIGHT: f32 = 160.;
+const GIVEN_MOST_HEIGHT: f32 = 160.0;
 
 pub(crate) struct ToolUse {
     pub(super) approval: Approval<'static>,

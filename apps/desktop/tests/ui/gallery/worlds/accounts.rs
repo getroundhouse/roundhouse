@@ -1,3 +1,6 @@
+use client_core::fake_hub::events::user_prompt;
+use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
+use protocol::event::{EventBody, ExitReason};
 use protocol::fixtures::{account, claude_default, observed};
 use protocol::model::{
     Account, AccountDefault, AccountIdentity, AccountSource, AgentKind, HeldLogin, LimitWindow, Observation, Reserve,
@@ -5,9 +8,6 @@ use protocol::model::{
 };
 
 use super::{context, conversation};
-use client_core::fake_hub::events::user_prompt;
-use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
-use protocol::event::{EventBody, ExitReason};
 
 const NO_ACCOUNT_TO_SPARE: &str =
     "no account has usage to spare: each is down to what it reserves of its week, or has used all of a limit";

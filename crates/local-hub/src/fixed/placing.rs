@@ -1,7 +1,8 @@
-use protocol::paths::Paths;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use protocol::paths::Paths;
 
 static NEXT_LINKING: AtomicU64 = AtomicU64::new(0);
 

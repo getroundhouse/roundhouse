@@ -52,11 +52,11 @@ fn picture<'a>(ico: &'a [u8], entry: &[u8; ICO_ENTRY]) -> Result<&'a [u8], NotAn
 
 #[cfg(test)]
 mod tests {
+    use std::fmt;
+
     use proptest::collection::vec;
     use proptest::prelude::*;
     use proptest::test_runner::{Config, RngSeed};
-
-    use std::fmt;
 
     use super::*;
     use crate::res::HEADER;
@@ -121,7 +121,7 @@ mod tests {
             let word = |offset: usize| u16::from_le_bytes(res[at + offset..][..2].try_into().unwrap());
             let size = usize::try_from(u32::from_le_bytes(res[at..][..4].try_into().unwrap())).unwrap();
             assert_eq!(res[at + 4..][..4], HEADER.to_le_bytes(), "the header's length, at {at}");
-            assert_eq!((word(8), word(12)), (0xFFFF, 0xFFFF), "a type or a name at {at} isn't a number");
+            assert_eq!((word(8), word(12)), (0xffff, 0xffff), "a type or a name at {at} isn't a number");
             let data = Data(res[at + 32..][..size].to_vec());
             resources.push(Resource { type_id: word(10), id: word(14), language: word(22), data });
             let end = at + 32 + size;

@@ -14,8 +14,7 @@ use look::{InRegion as _, LineText, Region, Typeset as _};
 use protocol::model::{Session, SessionStatus};
 
 use super::setup::setup_log_view;
-use super::workspace_card;
-use super::{Opened, PaneEvent, Showing, WorkspacePane, reserving, tab};
+use super::{Opened, PaneEvent, Showing, WorkspacePane, reserving, tab, workspace_card};
 use crate::sides::{self, AtTheTop, Side, Sidebar};
 use crate::{NewChat, NewTerminal, ToggleDiff, prompt_cache, warnings};
 

@@ -99,7 +99,7 @@ pub(in crate::transcript) fn in_view(open: bool, visible: Bounds<Pixels>) -> Bou
     if !open {
         return visible;
     }
-    let under = look::FindBar::bottom().min(visible.size.height / 2.);
+    let under = look::FindBar::bottom().min(visible.size.height / 2.0);
     Bounds::new(
         point(visible.origin.x, visible.origin.y + under),
         size(visible.size.width, visible.size.height - under),

@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use agents::testing::Asking;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use agents::claude::spawn_at;
+use agents::testing::Asking;
 use agents::{AgentError, AgentOptions, AgentOutput};
 use protocol::capability::Report;
 use protocol::capability::approvals::ApprovalMode;

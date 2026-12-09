@@ -2,6 +2,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Div, ElementId, IntoElement, ParentElement as _, SharedString, Styled as _, div};
 use look::Typeset as _;
+use protocol::event::LinkedImage;
 use protocol::model::{OptionLetter, OptionPlace, ProposalOption, ProposalQuestion, ProposalRevision, RevisionNumber};
 
 use super::answering::Choosing;
@@ -10,7 +11,6 @@ use crate::linked_images::LinkedImages;
 use crate::references::References;
 use crate::selection::{Pieces, Selection};
 use crate::texts::{Draws, Plain, TextAt, Texts, Written};
-use protocol::event::LinkedImage;
 
 pub(super) struct Part {
     pub(super) label: SharedString,

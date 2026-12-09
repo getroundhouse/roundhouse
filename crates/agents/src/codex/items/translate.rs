@@ -1,22 +1,17 @@
 use protocol::attachment::NewAttachment;
-use protocol::capability::calls::{
-    Call, CallOutput,
-    call::{Command, Runs, Sleep},
-    output::{CommandOutput, Ended, McpContent},
-};
+use protocol::capability::calls::call::{Command, Runs, Sleep};
+use protocol::capability::calls::output::{CommandOutput, Ended, McpContent};
+use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{CompactedBy, CompactionOutcome, ContentBlock, Denied, EventBody};
 use protocol::model::{Seq, ToolUseId};
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use serde_json::Value;
 
-use super::{
-    images,
-    native::{Item, Status},
-    patches,
-};
-use crate::browser_summary;
+use super::native::{Item, Status};
+use super::{images, patches};
+use crate::codex::running::Shared;
 use crate::sent_images::{self, Taken};
-use crate::{AgentError, AgentOutput, codex::running::Shared};
+use crate::{AgentError, AgentOutput, browser_summary};
 
 pub(in crate::codex) struct Reader<'a> {
     pub(in crate::codex) shared: &'a Shared,

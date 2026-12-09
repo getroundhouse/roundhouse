@@ -6,8 +6,7 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, ClickEvent, ElementId, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
 };
-use look::Lined as _;
-use look::{IconSizing as _, Typeset as _};
+use look::{IconSizing as _, Lined as _, Typeset as _};
 use protocol::event::{FailureKind, RequestFailure};
 use protocol::model::Seq;
 

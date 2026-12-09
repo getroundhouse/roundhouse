@@ -1,8 +1,10 @@
-use crate::diagrams::Palette;
+use std::sync::Arc;
+
 use protocol::attachment::AttachmentBytes;
 use protocol::event::LinkedImage;
 use protocol::model::{AttachmentId, SessionId, WorkspaceId};
-use std::sync::Arc;
+
+use crate::diagrams::Palette;
 
 /// Where the images a text points to are read from.
 #[derive(Clone)]

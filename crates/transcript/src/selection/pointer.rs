@@ -68,7 +68,7 @@ impl Selection {
             (drag.pointer, drag.unit, drag.chosen.clone())
         };
         let Some(chosen_at) = self.spots(&chosen) else { return false };
-        let inside = point(pointer.x, pointer.y.clamp(bounds.top() + px(1.), bounds.bottom() - px(1.)));
+        let inside = point(pointer.x, pointer.y.clamp(bounds.top() + px(1.0), bounds.bottom() - px(1.0)));
         let under = spot_at(&self.inner.borrow().drawn, inside).map(|(spot, text)| (spot, text.clone()));
         let Some((spot, text)) = under else { return false };
         let (from, to) = self.around(spot, &text, unit);

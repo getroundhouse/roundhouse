@@ -18,7 +18,7 @@ pub fn bar(kind: BarKind, size: BarSize) -> Bar {
     Bar {
         kind,
         size,
-        clear: (px(0.), px(0.)),
+        clear: (px(0.0), px(0.0)),
         work: None,
         id: None,
         group: None,

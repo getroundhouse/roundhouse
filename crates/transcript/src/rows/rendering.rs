@@ -1,15 +1,6 @@
-use super::{
-    alone, around, asked, cache_rule, column, compaction, conversation_rule, failed_request, message, mode, notices,
-    own_turn, plan_card, prompt, tail, tools, turn_end, update_rule,
-};
-use crate::find::{FindLook, Marks};
-use crate::item_key::ItemKey;
-use crate::linked_images::LinkedImages;
-use crate::references::References;
-use crate::selection::Selection;
-use crate::texts::{Of, TextAt, Texts};
-use crate::transcript::{Model, Transcript};
-use crate::{attachments, find};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use around::{Around, Closes, asks_questions, denied, drawn_in_row};
 use client_core::session_log::{Row, SessionLog};
 use gpui_kit::component::{h_flex, v_flex};
@@ -24,9 +15,20 @@ use protocol::capability::turns::OwnTurn;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::Seq;
 use protocol::tail::Tail;
-use std::cell::RefCell;
-use std::rc::Rc;
 use tail::{EndOfChat, Waiting, render_tail};
+
+use super::{
+    alone, around, asked, cache_rule, column, compaction, conversation_rule, failed_request, message, mode, notices,
+    own_turn, plan_card, prompt, tail, tools, turn_end, update_rule,
+};
+use crate::find::{FindLook, Marks};
+use crate::item_key::ItemKey;
+use crate::linked_images::LinkedImages;
+use crate::references::References;
+use crate::selection::Selection;
+use crate::texts::{Of, TextAt, Texts};
+use crate::transcript::{Model, Transcript};
+use crate::{attachments, find};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Item {

@@ -14,7 +14,7 @@ use protocol::model::DiffComment;
 use super::FileDiff;
 
 /// Wide enough to write a sentence or two on one line, and no wider, so a long one still reads easily.
-const WIDTH: f32 = 720.;
+const WIDTH: f32 = 720.0;
 
 /// Less space goes below than above, as the buttons there carry their own space, and the eye measures from their
 /// labels. Named, so a test can find how tall it is.

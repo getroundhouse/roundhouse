@@ -7,8 +7,7 @@ use protocol::model::{Account, AccountId, AgentKind, LoginToken};
 
 use super::super::field::Field;
 use super::super::redraw::{RedrawAt, bring_into_sight};
-use super::Asking;
-use super::words;
+use super::{Asking, words};
 use crate::asking::{self, Question};
 
 /// Kept only while the page shows, so a token half pasted goes with it.

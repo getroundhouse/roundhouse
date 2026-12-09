@@ -25,7 +25,7 @@ fn marks_move_by_the_app_s_clock_from_when_it_started_theirs(cx: &mut TestAppCon
     cx.executor().advance_clock(Duration::from_millis(1_500));
     cx.update(start);
 
-    assert_eq!((before, started), (0., 0.), "no time has passed before the clock starts, or as it does");
+    assert_eq!((before, started), (0.0, 0.0), "no time has passed before the clock starts, or as it does");
     assert!((cx.update(|cx| elapsed(cx)) - 1.5).abs() < 1e-9, "as far as the app's clock went, from the first start");
 }
 

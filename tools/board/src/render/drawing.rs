@@ -39,17 +39,17 @@ impl Rendered {
 }
 
 /// Pixels to a point, as the gallery's pictures are.
-pub(super) const SCALE: f32 = 2.;
+pub(super) const SCALE: f32 = 2.0;
 /// What a board is laid out in before it's drawn, wider than most boards, so nothing in it wraps for want of room. A
 /// board drawn a piece at a time is drawn in windows this wide, so each is laid out as it was measured.
-const MEASURING: Size<Pixels> = Size { width: px(4096.), height: px(1024.) };
+const MEASURING: Size<Pixels> = Size { width: px(4096.0), height: px(1024.0) };
 /// The widest and tallest piece a board is drawn in, well inside the largest picture the GPU draws at two pixels to a
 /// point, 16,384 pixels.
-pub(super) const PIECE: f32 = 4096.;
+pub(super) const PIECE: f32 = 4096.0;
 /// Drawn round each piece and thrown away, so nothing kept is at a window's edge.
-const MARGIN: f32 = 64.;
+const MARGIN: f32 = 64.0;
 /// The widest and tallest board drawn, in points. A picture this big is 32,768 pixels on a side, which is 4 GB.
-const LARGEST: f32 = 16_384.;
+const LARGEST: f32 = 16_384.0;
 /// Laying it out again places each note by where the last layout put what it's pinned to, so it's settled within a
 /// few.
 const LAYOUTS: usize = 4;
@@ -67,7 +67,7 @@ pub fn render_in_pieces(board: &Checked, only: Option<&Id>, piece: f32) -> Resul
     let made = board.board();
     let within: Vec<Address> = only.and_then(|id| find(&made, id)).map(|walked| walked.address).into_iter().collect();
     let placed = placed(&made, &laid, laid.drawn);
-    Ok(Rendered { image, warnings: warnings(&made, &laid, &within), scale: 1., placed })
+    Ok(Rendered { image, warnings: warnings(&made, &laid, &within), scale: 1.0, placed })
 }
 
 /// All of what's laid out, at its true size: in one window where it fits a piece, and a piece at a time where it
@@ -131,14 +131,14 @@ pub(super) fn in_pieces(
     let (across, down) = (f32::from(region.size.width), f32::from(region.size.height));
     let mut image = RgbaImage::new(whole_pixels(across), whole_pixels(down));
     let margin = whole_pixels(MARGIN);
-    let mut top = 0.;
+    let mut top = 0.0;
     while top < down {
         let tall = piece.min(down - top);
-        let mut left = 0.;
+        let mut left = 0.0;
         while left < across {
             let wide = piece.min(across - left);
             let from = region.origin + point(px(left - MARGIN), px(top - MARGIN));
-            let window = size(px(wide + 2. * MARGIN), px(tall + 2. * MARGIN));
+            let window = size(px(wide + 2.0 * MARGIN), px(tall + 2.0 * MARGIN));
             let picture = headless::draw(cx, window, view(board, laid, only, from))?;
             if !picture.settled {
                 return Err(RenderError::Unsettled);

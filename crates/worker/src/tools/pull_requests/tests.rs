@@ -1,6 +1,7 @@
-use super::*;
 use protocol::fixtures::pull_request_wait;
 use protocol::model::{WaitEnd, WaitEnded};
+
+use super::*;
 
 #[test]
 fn invalid_or_ambiguous_wait_arguments_are_refused_before_asking_the_hub() {

@@ -1,7 +1,8 @@
 #[cfg(test)]
-use protocol::model::Branches;
-#[cfg(test)]
 use std::path::PathBuf;
+
+#[cfg(test)]
+use protocol::model::Branches;
 
 #[cfg(test)]
 pub(crate) mod tests;

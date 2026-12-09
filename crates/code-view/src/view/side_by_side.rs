@@ -1,7 +1,5 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-
-use std::cell::Cell;
 
 use gpui_kit::base::input::RopeExt as _;
 use gpui_kit::{
@@ -9,9 +7,8 @@ use gpui_kit::{
     Styled as _, TestAppContext, VisualTestContext, canvas, div, point, px,
 };
 
-use crate::TO_THE_LAST_LINE;
 use crate::testing::{numbered, widened};
-use crate::{At, Between, CodeView, Colours, Feed, Height, Lines, Rows};
+use crate::{At, Between, CodeView, Colours, Feed, Height, Lines, Rows, TO_THE_LAST_LINE};
 
 const OLD: &str = "fn old() {\n\tlet value = 1;\n}\n";
 const NEW: &str = "fn new() {\n\tlet value = 2;\n\tvalue\n}\n";
@@ -81,7 +78,7 @@ pub(super) fn over(pair: &Entity<CodeView>, side: usize, cx: &VisualTestContext)
 fn left_of(pair: &Entity<CodeView>, cx: &VisualTestContext) -> gpui_kit::Point<Pixels> {
     let new = over(pair, 1, cx);
     cx.read_entity(pair, |pair, cx| {
-        point(pair.editors()[1].read(cx).row_bounds(0).map_or(new.x, |row| row.left()) / 2., new.y)
+        point(pair.editors()[1].read(cx).row_bounds(0).map_or(new.x, |row| row.left()) / 2.0, new.y)
     })
 }
 
@@ -135,14 +132,14 @@ fn one_find_steps_through_both_sides_down_the_lines_and_the_old_side_first(cx: &
 fn the_wheel_over_either_side_scrolls_both_down_and_sideways(cx: &mut TestAppContext) {
     let (pair, cx) = showing(cx, &widened(&numbered(300)), &widened(&numbered(300)));
 
-    wheel(over(&pair, 0, cx), point(px(0.), px(-200.)), cx);
+    wheel(over(&pair, 0, cx), point(px(0.0), px(-200.0)), cx);
     let [old, new] = scrolled(&pair, cx);
-    assert!(old.1 < px(0.), "the old side scrolled down: {old:?}");
+    assert!(old.1 < px(0.0), "the old side scrolled down: {old:?}");
     assert_eq!(new, old, "and the new side with it");
 
-    wheel(over(&pair, 1, cx), point(px(-120.), px(0.)), cx);
+    wheel(over(&pair, 1, cx), point(px(-120.0), px(0.0)), cx);
     let [old, new] = scrolled(&pair, cx);
-    assert!(new.0 < px(0.), "the new side scrolled sideways: {new:?}");
+    assert!(new.0 < px(0.0), "the new side scrolled sideways: {new:?}");
     assert_eq!(old, new, "and the old side with it");
 }
 
@@ -151,9 +148,9 @@ fn both_sides_scroll_sideways_over_the_width_of_the_wider(cx: &mut TestAppContex
     let wide = widened(&numbered(100));
     let (pair, cx) = showing(cx, &numbered(100), &wide);
 
-    wheel(over(&pair, 0, cx), point(px(-300.), px(0.)), cx);
+    wheel(over(&pair, 0, cx), point(px(-300.0), px(0.0)), cx);
     let [old, new] = scrolled(&pair, cx);
-    assert_eq!(old.0, px(-300.), "the old side's short lines went past their end, as the new side's long ones");
+    assert_eq!(old.0, px(-300.0), "the old side's short lines went past their end, as the new side's long ones");
     assert_eq!(new, old);
 }
 
@@ -184,7 +181,7 @@ fn a_row_both_sides_keep_room_for_is_drawn_once_across_both(cx: &mut TestAppCont
     let placed = placed.borrow();
     assert_eq!(placed.len(), 1, "{placed:?}");
     assert_eq!(placed[0].left(), sides[0].left());
-    assert!(placed[0].right() >= sides[1].right() - px(1.), "{placed:?} across {sides:?}");
+    assert!(placed[0].right() >= sides[1].right() - px(1.0), "{placed:?} across {sides:?}");
 }
 
 #[gpui_kit::test]
@@ -192,11 +189,11 @@ fn the_wheel_over_the_side_at_its_end_still_scrolls_the_other(cx: &mut TestAppCo
     let wide = widened(&numbered(100));
     let (pair, cx) = showing(cx, "", &wide);
 
-    wheel(over(&pair, 1, cx), point(px(0.), px(-200.)), cx);
-    wheel(left_of(&pair, cx), point(px(-120.), px(0.)), cx);
+    wheel(over(&pair, 1, cx), point(px(0.0), px(-200.0)), cx);
+    wheel(left_of(&pair, cx), point(px(-120.0), px(0.0)), cx);
 
     let [_, new] = scrolled(&pair, cx);
-    assert_eq!(new.0, px(-120.), "the new side scrolled sideways under the wheel over the empty old side");
+    assert_eq!(new.0, px(-120.0), "the new side scrolled sideways under the wheel over the empty old side");
 }
 
 #[gpui_kit::test]
@@ -208,9 +205,9 @@ fn an_empty_side_shown_again_keeps_its_place(cx: &mut TestAppContext) {
     let draft = Between { at: At::Below(150), rows: Rows::Drawn { key: 1, height: Height::Lines(2) } };
     let (pair, cx) = showing(cx, "", "");
     show(&pair, filler(vec![fill.clone()]), Lines::new(numbered(300).trim_end().to_string(), Colours::Plain), cx);
-    wheel(over(&pair, 1, cx), point(px(0.), px(-2000.)), cx);
+    wheel(over(&pair, 1, cx), point(px(0.0), px(-2000.0)), cx);
     let before = scrolled(&pair, cx);
-    assert!(before[0].1 < px(0.), "{before:?}");
+    assert!(before[0].1 < px(0.0), "{before:?}");
 
     let new = numbered(300).trim_end().to_string();
     let new = Lines::new(new, Colours::Plain).with_feed(Feed { between: vec![draft.clone()], ..Feed::default() });
@@ -275,7 +272,7 @@ fn ys(pair: &Entity<CodeView>, cx: &mut VisualTestContext) -> [Pixels; 2] {
 #[gpui_kit::test]
 fn the_sides_stay_level_as_a_row_above_the_view_grows(cx: &mut TestAppContext) {
     let (pair, cx) = showing(cx, "", "");
-    let tall = Rc::new(Cell::new(px(50.)));
+    let tall = Rc::new(Cell::new(px(50.0)));
     let drawing = tall.clone();
     pair.update(cx, |pair, cx| {
         pair.draw_rows_with(Rc::new(move |_, _, _, _| div().w_full().h(drawing.get()).into_any_element()), cx);
@@ -293,17 +290,17 @@ fn the_sides_stay_level_as_a_row_above_the_view_grows(cx: &mut TestAppContext) {
     let old = Lines::new(String::new(), Colours::Plain).with_feed(old);
     show(&pair, old, Lines::new(numbered(100).trim_end().to_string(), Colours::Plain).with_feed(new), cx);
     let at = over(&pair, 1, cx);
-    wheel(at, point(px(0.), px(-600.)), cx);
+    wheel(at, point(px(0.0), px(-600.0)), cx);
     draw(cx);
     let [old_y, new_y] = ys(&pair, cx);
-    assert!(new_y < px(-500.) && old_y == new_y, "{old_y:?} {new_y:?}");
+    assert!(new_y < px(-500.0) && old_y == new_y, "{old_y:?} {new_y:?}");
 
-    tall.set(px(130.));
+    tall.set(px(130.0));
     pair.update(cx, |pair, cx| pair.measure_again(7, cx));
     draw(cx);
 
     let [old_y, moved] = ys(&pair, cx);
-    assert_eq!(moved, new_y - px(80.), "the new side kept its top line");
+    assert_eq!(moved, new_y - px(80.0), "the new side kept its top line");
     assert_eq!(old_y, moved, "the old side with it");
 }
 
@@ -316,20 +313,20 @@ fn the_other_side_follows_the_caret_and_a_match(cx: &mut TestAppContext) {
     cx.simulate_keystrokes(TO_THE_LAST_LINE);
     draw(cx);
     let [old_y, new_y] = ys(&pair, cx);
-    assert!(old_y < px(-1000.) && old_y == new_y, "by the caret: {old_y:?} {new_y:?}");
+    assert!(old_y < px(-1000.0) && old_y == new_y, "by the caret: {old_y:?} {new_y:?}");
 
     pair.update_in(cx, CodeView::find);
     cx.simulate_input("line 3");
     draw(cx);
     let [old_y, new_y] = ys(&pair, cx);
-    assert!(old_y > px(-1000.) && old_y == new_y, "to a match: {old_y:?} {new_y:?}");
+    assert!(old_y > px(-1000.0) && old_y == new_y, "to a match: {old_y:?} {new_y:?}");
 
     // The match is on the side without the keyboard, which leads this time.
     pair.update_in(cx, CodeView::find);
     cx.simulate_input("only on the new");
     draw(cx);
     let [old_y, new_y] = ys(&pair, cx);
-    assert!(old_y < px(-1000.) && old_y == new_y, "to a match on the other side: {old_y:?} {new_y:?}");
+    assert!(old_y < px(-1000.0) && old_y == new_y, "to a match on the other side: {old_y:?} {new_y:?}");
 }
 
 /// Lines a host tells apart keep the line at the top of the view as they go from one side to two and back.
@@ -344,7 +341,7 @@ fn the_line_at_the_top_stays_as_one_side_becomes_two_and_one_again(cx: &mut Test
     view.update_in(cx, |view, window, cx| view.show(keyed(&text, Feed::default()), window, cx));
     draw(cx);
     let at = over(&view, 0, cx);
-    wheel(at, point(px(0.), px(-1000.)), cx);
+    wheel(at, point(px(0.0), px(-1000.0)), cx);
     draw(cx);
     let top = crate::testing::top_line(&view, cx);
     assert!(top > 40, "{top}");

@@ -11,7 +11,7 @@ use gpui_kit::{
 use crate::testing::{editor, numbered, showing};
 use crate::{At, Between, CodeView, Colours, Feed, Height, Lines, Rows};
 
-const LINE: Pixels = px(20.);
+const LINE: Pixels = px(20.0);
 /// The row a host draws as tall as what's in it.
 const MEASURED: u64 = 1;
 /// The row a host draws two lines tall.
@@ -52,7 +52,7 @@ fn place_of(editor: &Entity<EditorState>, key: u64, cx: &VisualTestContext) -> O
 
 fn a_view_with_rows(cx: &mut TestAppContext) -> (Entity<CodeView>, &mut VisualTestContext, Rc<Cell<Pixels>>) {
     let (view, cx) = showing(cx, "");
-    let tall = Rc::new(Cell::new(px(50.)));
+    let tall = Rc::new(Cell::new(px(50.0)));
     let field = cx.update(|window, cx| cx.new(|cx| InputState::new(window, cx)));
     draws(&view, &tall, &field, cx);
     let between = vec![drawn(FIXED, Height::Lines(2), At::Above(0)), drawn(MEASURED, Height::Content, At::Below(5))];
@@ -64,15 +64,15 @@ fn a_view_with_rows(cx: &mut TestAppContext) -> (Entity<CodeView>, &mut VisualTe
 fn a_row_is_as_many_lines_tall_as_it_needs_from_the_frame_it_grows(cx: &mut TestAppContext) {
     let (view, cx, tall) = a_view_with_rows(cx);
     let editor = editor(&view, cx);
-    assert_eq!(place_of(&editor, FIXED, cx).map(|place| place.size.height), Some(LINE * 2.));
-    assert_eq!(place_of(&editor, MEASURED, cx).map(|place| place.size.height), Some(LINE * 3.), "50 px is 3 lines");
+    assert_eq!(place_of(&editor, FIXED, cx).map(|place| place.size.height), Some(LINE * 2.0));
+    assert_eq!(place_of(&editor, MEASURED, cx).map(|place| place.size.height), Some(LINE * 3.0), "50 px is 3 lines");
 
-    tall.set(px(70.));
+    tall.set(px(70.0));
     view.update(cx, |view, cx| view.measure_again(MEASURED, cx));
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     let place = place_of(&editor, MEASURED, cx).unwrap();
-    assert_eq!(place.size.height, LINE * 4., "in the first frame drawn after it grew");
+    assert_eq!(place.size.height, LINE * 4.0, "in the first frame drawn after it grew");
     let below = cx.read_entity(&editor, |editor, _| editor.row_bounds(6)).unwrap();
     assert_eq!(below.top(), place.bottom(), "the line below it starts where it ends");
 }
@@ -89,7 +89,7 @@ fn the_same_lines_shown_again_measure_nothing_and_tell_nothing(cx: &mut TestAppC
                 if key == MEASURED {
                     counting.set(counting.get() + 1);
                 }
-                div().w_full().h(px(50.)).into_any_element()
+                div().w_full().h(px(50.0)).into_any_element()
             }),
             cx,
         );
@@ -138,7 +138,7 @@ fn the_line_at_the_top_stays_put_as_rows_are_added_and_lines_opened_above_it(cx:
         let y = cx.read_entity(&editor, |editor, _| editor.row_bounds(line).unwrap().top());
         (text, y)
     };
-    editor.update(cx, |editor, cx| editor.set_scroll_offset(gpui_kit::point(px(0.), -LINE * 100.), cx));
+    editor.update(cx, |editor, cx| editor.set_scroll_offset(gpui_kit::point(px(0.0), -LINE * 100.0), cx));
     let before = top(cx);
 
     let rows = vec![drawn(FIXED, Height::Lines(2), At::Below(40)), drawn(MEASURED, Height::Lines(3), At::Below(10))];

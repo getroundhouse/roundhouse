@@ -19,10 +19,10 @@ const MARGIN: f32 = 1.25;
 const TURNTABLE: f32 = 0.07;
 
 fn rows_for(width: Pixels) -> usize {
-    match width / px(1.) {
-        w if w <= 32. => 4,
-        w if w <= 76. => 5,
-        w if w <= 120. => 7,
+    match width / px(1.0) {
+        w if w <= 32.0 => 4,
+        w if w <= 76.0 => 5,
+        w if w <= 120.0 => 7,
         _ => 9,
     }
 }
@@ -145,7 +145,7 @@ pub(crate) fn disc(window: &mut Window, center: Point<Pixels>, radius: Pixels, c
         square(center, radius),
         Corners::all(radius),
         color,
-        Edges::all(px(0.)),
+        Edges::all(px(0.0)),
         transparent_black(),
         BorderStyle::default(),
     ));
@@ -179,11 +179,11 @@ mod tests {
     use super::{ASPECT, Dot, Fan, as_f32};
 
     fn fan(width: f32) -> Fan {
-        Fan::within(Bounds::new(point(px(0.), px(0.)), size(px(width), px(width * ASPECT))))
+        Fan::within(Bounds::new(point(px(0.0), px(0.0)), size(px(width), px(width * ASPECT))))
     }
 
     fn with_rows(rows: usize) -> Fan {
-        Fan::with_rows(Bounds::new(point(px(0.), px(0.)), size(px(200.), px(200. * ASPECT))), rows)
+        Fan::with_rows(Bounds::new(point(px(0.0), px(0.0)), size(px(200.0), px(200.0 * ASPECT))), rows)
     }
 
     fn row(dots: &[Dot], row: usize) -> Vec<&Dot> {
@@ -191,12 +191,12 @@ mod tests {
     }
 
     fn radius(fan: &Fan, dot: &Dot) -> f32 {
-        ((dot.at.x - fan.center.x) / px(1.)).hypot((dot.at.y - fan.center.y) / px(1.))
+        ((dot.at.x - fan.center.x) / px(1.0)).hypot((dot.at.y - fan.center.y) / px(1.0))
     }
 
     #[test]
     fn outer_rows_have_more_dots_and_every_row_reaches_both_ends() {
-        let fan = fan(60.);
+        let fan = fan(60.0);
         let dots: Vec<_> = fan.dots().collect();
         let per_row = Vec::from_fn(fan.rows, |r| row(&dots, r).len());
 
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn every_fan_has_a_dot_on_the_middle_line_of_every_row() {
-        for width in [16., 26., 72., 100., 320.] {
+        for width in [16.0, 26.0, 72.0, 100.0, 320.0] {
             let fan = fan(width);
             let dots: Vec<_> = fan.dots().collect();
 
@@ -266,7 +266,7 @@ mod tests {
             assert!(hole >= 0.4 - 1e-5, "{rows} rows: the hole is {hole} of the outer row");
             assert!(fewer < 0.4, "{rows} rows: two fewer would still leave {fewer}");
             assert!(
-                radius(&fan, inner[0]) - fan.dot / px(1.) > (fan.turntable().radius + fan.dot) / px(1.),
+                radius(&fan, inner[0]) - fan.dot / px(1.0) > (fan.turntable().radius + fan.dot) / px(1.0),
                 "{rows} rows"
             );
         }
@@ -274,7 +274,7 @@ mod tests {
 
     #[test]
     fn a_wider_fan_has_more_rows_so_its_dots_stay_fine() {
-        let widths = [16., 26., 72., 100., 320.];
+        let widths = [16.0, 26.0, 72.0, 100.0, 320.0];
         let fans: Vec<Fan> = widths.iter().map(|w| fan(*w)).collect();
 
         assert!(fans.windows(2).all(|pair| pair[0].rows <= pair[1].rows), "rows only grow");
@@ -284,25 +284,25 @@ mod tests {
 
     #[test]
     fn every_fan_fits_its_box_across() {
-        for width in [16., 26., 72., 100., 320.] {
+        for width in [16.0, 26.0, 72.0, 100.0, 320.0] {
             let fan = fan(width);
             let (up, _) = fan.reach();
 
             assert!(up <= px(width) * 0.5, "{width} wide reaches {up:?}");
             for dot in fan.dots() {
-                assert!(dot.at.x - fan.dot >= px(0.) && dot.at.x + fan.dot <= px(width), "{width} wide");
+                assert!(dot.at.x - fan.dot >= px(0.0) && dot.at.x + fan.dot <= px(width), "{width} wide");
             }
         }
     }
 
     #[test]
     fn every_fan_sits_in_the_middle_of_its_box_from_top_to_bottom() {
-        for width in [16., 26., 72., 100., 320.] {
+        for width in [16.0, 26.0, 72.0, 100.0, 320.0] {
             let fan = fan(width);
             let (up, down) = fan.reach();
-            let (above, below) = ((fan.center.y - up) / px(1.), (px(width * ASPECT) - fan.center.y - down) / px(1.));
+            let (above, below) = ((fan.center.y - up) / px(1.0), (px(width * ASPECT) - fan.center.y - down) / px(1.0));
 
-            assert!(above >= 0. && below >= 0., "{width} wide leaves {above} above and {below} below");
+            assert!(above >= 0.0 && below >= 0.0, "{width} wide leaves {above} above and {below} below");
             assert!((above - below).abs() < 1e-3, "{width} wide leaves {above} above and {below} below");
         }
     }
@@ -311,8 +311,8 @@ mod tests {
     fn more_rows_leave_the_turntable_as_big_as_it_was() {
         let share = |width: f32| fan(width).turntable().radius / px(width);
 
-        for width in [72., 100., 320.] {
-            assert!((share(width) - share(30.)).abs() < 1e-5, "{width}: {} against {}", share(width), share(30.));
+        for width in [72.0, 100.0, 320.0] {
+            assert!((share(width) - share(30.0)).abs() < 1e-5, "{width}: {} against {}", share(width), share(30.0));
         }
     }
 }

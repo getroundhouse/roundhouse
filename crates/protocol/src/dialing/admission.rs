@@ -11,9 +11,9 @@ pub const WORKER_ALPN: &[u8] = b"roundhouse/worker";
 /// says nothing before the client protocol's own hello.
 pub const CLIENT_ALPN: &[u8] = b"roundhouse/client";
 
-/// What a device that is pairing says it speaks, as iroh's ALPN, which only the hub's endpoint with relays accepts. The hub
-/// doesn't admit the device's key by it: the device says [`PairRequest`] on its one stream, with the single-use code from
-/// the pairing link, and the hub lists its key so that it dials [`CLIENT_ALPN`] from then on.
+/// What a device that is pairing says it speaks, as iroh's ALPN, which only the hub's endpoint with relays accepts. The
+/// hub doesn't admit the device's key by it: the device says [`PairRequest`] on its one stream, with the single-use
+/// code from the pairing link, and the hub lists its key so that it dials [`CLIENT_ALPN`] from then on.
 pub const PAIR_ALPN: &[u8] = b"roundhouse/pair";
 
 /// The first frame a worker sends on its connection, with the secret from its ticket.
@@ -38,7 +38,8 @@ pub struct PairRequest {
     pub device_name: String,
 }
 
-/// What the hub paired the device as. A refusal is an `ErrorCode::Unauthorized`, after which the hub closes the connection.
+/// What the hub paired the device as. A refusal is an `ErrorCode::Unauthorized`, after which the hub closes the
+/// connection.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DevicePaired {
     pub device_id: crate::model::DeviceId,

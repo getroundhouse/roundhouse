@@ -16,9 +16,9 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "bar-kinds";
 const KIND: &str = "look::BarKind";
-const MARGIN: f32 = 32.;
+const MARGIN: f32 = 32.0;
 /// The sidebar's width, about.
-const WIDTH: f32 = 400.;
+const WIDTH: f32 = 400.0;
 
 fn named(kind: BarKind, bar: look::Bar) -> AnyElement {
     let [name, ..] = kind.written();
@@ -60,6 +60,6 @@ impl Render for Sheet {
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let kinds: Vec<String> = BarKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(px(MARGIN * 2. + WIDTH), px(MARGIN * 2. + 3. * 40.));
+    let size = size(px(MARGIN * 2.0 + WIDTH), px(MARGIN * 2.0 + 3.0 * 40.0));
     headless::draw_and_measure(&mut cx, size, None, |_| Sheet, |window| Places::of(window, &[(KIND, &kinds)]))
 }

@@ -1,13 +1,15 @@
-use super::super::{View, read_range};
-use crate::client::follow::Teller;
-use crate::session_log::Position;
-use crate::{ClientError, Connection, Result};
+use std::ops::Range;
+use std::sync::Arc;
+
 use parking_lot::Mutex;
 use protocol::event::SessionEvent;
 use protocol::find::Needle;
 use protocol::model::SessionId;
-use std::ops::Range;
-use std::sync::Arc;
+
+use super::super::{View, read_range};
+use crate::client::follow::Teller;
+use crate::session_log::Position;
+use crate::{ClientError, Connection, Result};
 
 /// The most events read at once, well within what a log holds.
 pub(super) const LONGEST: usize = 1000;
@@ -31,8 +33,8 @@ pub enum Searched {
 pub struct Stretch {
     /// Oldest first.
     pub events: Vec<SessionEvent>,
-    /// The events the hub named that it was read for. Each is in one stretch's `holding`, though it can be in another's
-    /// `events` too.
+    /// The events the hub named that it was read for. Each is in one stretch's `holding`, though it can be in
+    /// another's `events` too.
     pub holding: Vec<Position>,
 }
 

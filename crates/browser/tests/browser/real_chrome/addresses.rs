@@ -84,8 +84,8 @@ async fn clicked_from(start: Option<&str>) -> (String, Vec<(String, Load)>, Vec<
     (start, clicked, shown)
 }
 
-/// The same, for a person's click on a link to each, in the tab or in a new one. A blank tab's page is given the links by
-/// a script, as a page it opened could.
+/// The same, for a person's click on a link to each, in the tab or in a new one. A blank tab's page is given the links
+/// by a script, as a page it opened could.
 #[tokio::test(flavor = "multi_thread")]
 async fn chrome_refuses_a_click_on_a_link_to_a_file_or_a_chrome_page_from_a_blank_tab() {
     let (start, clicked, shown) = clicked_from(Some("about:blank")).await;

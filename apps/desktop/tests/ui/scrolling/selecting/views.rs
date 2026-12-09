@@ -67,9 +67,9 @@ fn a_key_brings_the_end_back_after_a_rendered_markdown_file_is_scrolled_away(cx:
     let start = on_the_first(&mut ui, "Paragraph");
     click(&mut ui, start, 2);
     let word = copy(&mut ui);
-    let over = start + point(px(100.), px(100.));
+    let over = start + point(px(100.0), px(100.0));
     press(&mut ui, MouseMoveEvent { position: over, ..Default::default() });
-    let away = ScrollDelta::Pixels(point(px(0.), px(-3000.)));
+    let away = ScrollDelta::Pixels(point(px(0.0), px(-3000.0)));
     press(&mut ui, ScrollEvent { position: over, delta: away, ..Default::default() });
     ui.settle(A_FRAME);
     let scrolled_away = painted(&mut ui, "Paragraph 1.").is_none();
@@ -101,7 +101,7 @@ fn a_key_past_the_end_of_a_short_markdown_file_stops(cx: &mut TestAppContext) {
     ui.click("all-file-long.md");
     ui.wait("the file, rendered", |ui| painted(ui, "And its last.").is_some());
     let last = painted(&mut ui, "And its last.").unwrap();
-    click(&mut ui, last.origin + point(px(2.), px(4.)), 1);
+    click(&mut ui, last.origin + point(px(2.0), px(4.0)), 1);
 
     for keys in ["shift-right"; 15].into_iter().chain(["shift-down"; 2]) {
         ui.press(keys);
@@ -223,14 +223,14 @@ pub(in crate::scrolling) fn on_the_first(ui: &mut Ui<'_>, word: &str) -> gpui_ki
 }
 
 fn on_the_first_of(ui: &mut Ui<'_>, said: &str) -> gpui_kit::Point<Pixels> {
-    painted(ui, said).unwrap().origin + point(px(2.), px(4.))
+    painted(ui, said).unwrap().origin + point(px(2.0), px(4.0))
 }
 
 /// Says the last of them that showed before, and what a copy has of what the drag selected.
 fn dragged_past_the_bottom(ui: &mut Ui<'_>, word: &str) -> (usize, String) {
     let (shown, start) = (last_shown(ui, word), on_the_first(ui, word));
     let bottom = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size().height).unwrap();
-    let below = point(start.x, bottom + px(30.));
+    let below = point(start.x, bottom + px(30.0));
     let (button, held) = (MouseButton::Left, Some(MouseButton::Left));
 
     press(ui, MouseDownEvent { button, position: start, click_count: 1, ..Default::default() });

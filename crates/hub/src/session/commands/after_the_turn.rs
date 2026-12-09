@@ -2,8 +2,6 @@
 //! is any recorded after it. Each stays untaken meanwhile, and a turn that's stopped, fails or whose agent goes drops
 //! them.
 
-use super::super::{Command, LiveSession, LiveState, Origin};
-use super::requests::Sent;
 use protocol::attachment::AttachmentFile;
 use protocol::capability::Control;
 use protocol::capability::prompts::Extras;
@@ -12,6 +10,9 @@ use protocol::event::EventBody;
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use tracing::warn;
+
+use super::super::{Command, LiveSession, LiveState, Origin};
+use super::requests::Sent;
 
 #[derive(Debug)]
 pub(in super::super) struct Sendable {

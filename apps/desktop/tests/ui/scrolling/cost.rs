@@ -49,7 +49,7 @@ fn a_frame_at_rest_draws_only_the_rows_that_show(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_chat_saying(cx, 300, |i| format!("message {i}"));
     let transcript = ui.transcript().unwrap();
     let total = ui.cx.read_entity(&transcript, |t, _| t.row_count());
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(2000.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(2000.0))));
     ui.settle(A_FRAME);
     let window = ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap();
     let top = ui.cx.read_entity(&transcript, |t, _| t.list().top());
@@ -61,7 +61,7 @@ fn a_frame_at_rest_draws_only_the_rows_that_show(cx: &mut TestAppContext) {
                 break;
             }
             let height = t.list().row_height(row).unwrap();
-            showing += usize::from(height > px(0.));
+            showing += usize::from(height > px(0.0));
             row_top += height;
         }
         showing

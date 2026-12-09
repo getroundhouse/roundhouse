@@ -1,10 +1,11 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use gpui_kit::{
     App, AppContext as _, Context, Entity, IntoElement, ObjectFit, ParentElement as _, Render, RenderImage,
     Styled as _, StyledImage as _, Task, Window, div, img, px, size,
 };
 use look::{VideoShows, pixels, video_bar_height};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 use video::{Decoded, Player, Shown};
 
 use super::still::render_image;
@@ -121,7 +122,7 @@ impl VideoPlayer {
     pub fn seek(&mut self, along: f32, cx: &mut Context<Self>) {
         let Some(length) = self.length() else { return };
         // Never past its length, however long the file says that is.
-        let to = Duration::try_from_secs_f64(length.as_secs_f64() * f64::from(along.clamp(0., 1.)))
+        let to = Duration::try_from_secs_f64(length.as_secs_f64() * f64::from(along.clamp(0.0, 1.0)))
             .map_or(length, |to| to.min(length));
         self.failed = None;
         if !self.decode_from(to, cx) {

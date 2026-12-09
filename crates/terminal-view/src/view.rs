@@ -37,8 +37,8 @@ pub fn bind_keys(cx: &mut App) {
     if mac {
         let send = |keys, text| KeyBinding::new(keys, SendText(text), Some(KEY_CONTEXT));
         cx.bind_keys([
-            // Ctrl-A and Ctrl-E, to the start of the line and its end, and Ctrl-U, which bash and fish read as deleting
-            // back to its start, and zsh as deleting the line.
+            // Ctrl-A and Ctrl-E, to the start of the line and its end, and Ctrl-U, which bash and fish read as
+            // deleting back to its start, and zsh as deleting the line.
             send("cmd-left", "\x01"),
             send("cmd-right", "\x05"),
             send("cmd-backspace", "\x15"),
@@ -117,7 +117,7 @@ impl TerminalView {
             focus,
             fitting: Rc::new(Cell::new(Fitting::default())),
             room: Box::new(room),
-            wheel: px(0.),
+            wheel: px(0.0),
             _changes: drawing_again,
             dragging,
             os: cx.platform_info().os,
@@ -275,12 +275,12 @@ mod tests {
     /// A trackpad turns it by parts of a line, which add up.
     #[test]
     fn the_wheel_scrolls_whole_lines_and_keeps_the_rest() {
-        let (mut rest, line) = (px(0.), px(10.));
+        let (mut rest, line) = (px(0.0), px(10.0));
 
-        assert_eq!(turned(&mut rest, px(25.), line), -2, "down the page is up through the history");
-        assert_eq!(turned(&mut rest, px(4.), line), 0, "with half a line left, and this, not yet one");
-        assert_eq!(turned(&mut rest, px(1.), line), -1);
-        assert_eq!(turned(&mut rest, px(-10.), line), 1, "and back");
-        assert_eq!(rest, px(0.));
+        assert_eq!(turned(&mut rest, px(25.0), line), -2, "down the page is up through the history");
+        assert_eq!(turned(&mut rest, px(4.0), line), 0, "with half a line left, and this, not yet one");
+        assert_eq!(turned(&mut rest, px(1.0), line), -1);
+        assert_eq!(turned(&mut rest, px(-10.0), line), 1, "and back");
+        assert_eq!(rest, px(0.0));
     }
 }

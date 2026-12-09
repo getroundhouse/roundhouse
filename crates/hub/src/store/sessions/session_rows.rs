@@ -1,10 +1,3 @@
-use super::super::accounts::name_account;
-use super::super::drafts::forget_drafts;
-use super::super::made::{Made, inserted, made_by};
-use super::super::{
-    ByColumn, Columns, OneValue, Store, StoreError, StoredSession, columns, current_rev, json_at, lock, maybe_text_at,
-    required_json_at, rev_of, seq_column, seq_of, text_at, text_of,
-};
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Settings;
 use protocol::model::{
@@ -12,6 +5,14 @@ use protocol::model::{
     QueuedPrompt, Rev, RunId, Session, SessionId, SessionStatus, Title, Wait, WorkspaceId,
 };
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
+
+use super::super::accounts::name_account;
+use super::super::drafts::forget_drafts;
+use super::super::made::{Made, inserted, made_by};
+use super::super::{
+    ByColumn, Columns, OneValue, Store, StoreError, StoredSession, columns, current_rev, json_at, lock, maybe_text_at,
+    required_json_at, rev_of, seq_column, seq_of, text_at, text_of,
+};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Moved {

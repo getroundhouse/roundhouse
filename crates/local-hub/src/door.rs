@@ -1,4 +1,5 @@
-//! A stand-in for a hub, reached as a client on this machine reaches a hub: by the hub's lock and its loopback endpoint.
+//! A stand-in for a hub, reached as a client on this machine reaches a hub: by the hub's lock and its loopback
+//! endpoint.
 
 use std::fs::File;
 use std::io;

@@ -27,8 +27,8 @@ pub(crate) struct Grid {
 }
 
 impl Element for Grid {
-    type RequestLayoutState = ();
     type PrepaintState = Hitbox;
+    type RequestLayoutState = ();
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -46,8 +46,8 @@ impl Element for Grid {
         cx: &mut App,
     ) -> (LayoutId, ()) {
         let mut style = Style::default();
-        style.size.width = relative(1.).into();
-        style.size.height = relative(1.).into();
+        style.size.width = relative(1.0).into();
+        style.size.height = relative(1.0).into();
         (window.request_layout(style, None, cx), ())
     }
 

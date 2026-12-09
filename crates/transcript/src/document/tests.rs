@@ -22,12 +22,12 @@ fn a_text_shown_again_under_its_name_keeps_where_it_s_scrolled_to(cx: &mut TestA
         (top.item_ix, top.offset_in_item)
     };
     show(cx, "notes.md", paragraphs(200));
-    document.update(cx, |document, _| document.list.scroll_to(ListOffset { item_ix: 120, offset_in_item: px(5.) }));
+    document.update(cx, |document, _| document.list.scroll_to(ListOffset { item_ix: 120, offset_in_item: px(5.0) }));
 
     show(cx, "notes.md", paragraphs(201));
-    assert_eq!(scrolled_to(cx), (120, px(5.)), "read again, it stays where it was");
+    assert_eq!(scrolled_to(cx), (120, px(5.0)), "read again, it stays where it was");
     show(cx, "other.md", paragraphs(200));
-    assert_eq!(scrolled_to(cx), (0, px(0.)), "and another starts at its top");
+    assert_eq!(scrolled_to(cx), (0, px(0.0)), "and another starts at its top");
 }
 
 #[gpui_kit::test]

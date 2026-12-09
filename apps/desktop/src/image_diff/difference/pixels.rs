@@ -1,9 +1,11 @@
-use crate::file_image::FileImage;
+use std::cell::RefCell;
+use std::sync::Arc;
+
 use gpui_kit::Hsla;
 use image::{Rgba, RgbaImage};
 use image_view::{PixelSize, Tiled};
-use std::cell::RefCell;
-use std::sync::Arc;
+
+use crate::file_image::FileImage;
 
 /// How near in pixels changes are joined into one place, so a word's letters are one place rather than one for each
 /// letter.
@@ -13,7 +15,7 @@ const SQUARE: u32 = CELL / 2;
 /// The share of its brightness a pixel that didn't change keeps, so a dark screenshot can still be read around the
 /// changes, and what changed is the one colour there.
 const FADED: f32 = 0.6;
-const DARKEST: f32 = 16.;
+const DARKEST: f32 = 16.0;
 /// The rest is the pixel's own brightness, in grey, so what's there still shows through.
 const TINT: f32 = 0.6;
 
@@ -121,7 +123,7 @@ impl Changes {
             };
             let brightness = 0.299 * f32::from(*red) + 0.587 * f32::from(*green) + 0.114 * f32::from(*blue);
             if self.at(x, y) {
-                let tinted = |of: u8| channel(TINT * f32::from(of) + (1. - TINT) * brightness);
+                let tinted = |of: u8| channel(TINT * f32::from(of) + (1.0 - TINT) * brightness);
                 return Rgba([tinted(colour[0]), tinted(colour[1]), tinted(colour[2]), u8::MAX]);
             }
             let grey = channel(DARKEST + FADED * brightness);
@@ -237,10 +239,10 @@ impl Difference {
 
 pub(crate) fn colour(colour: Hsla) -> Rgba<u8> {
     let colour = gpui_kit::Rgba::from(colour);
-    Rgba([channel(colour.r * 255.), channel(colour.g * 255.), channel(colour.b * 255.), channel(colour.a * 255.)])
+    Rgba([channel(colour.r * 255.0), channel(colour.g * 255.0), channel(colour.b * 255.0), channel(colour.a * 255.0)])
 }
 
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped to what a channel holds first")]
 fn channel(value: f32) -> u8 {
-    value.round().clamp(0., 255.) as u8
+    value.round().clamp(0.0, 255.0) as u8
 }

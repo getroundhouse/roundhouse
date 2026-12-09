@@ -179,8 +179,8 @@ mod tests {
 
     /// Rings at each width and scale, with the corner between pixels, as a list scrolled part of a pixel puts it.
     fn rings() -> impl Iterator<Item = (f32, f32, Placed)> {
-        let scales = [1.0_f32, 1.25, 1.5, 1.75, 2.0, 3.0];
-        [16.0_f32, 22.0].into_iter().flat_map(move |width| {
+        let scales = [1f32, 1.25, 1.5, 1.75, 2.0, 3.0];
+        [16f32, 22.0].into_iter().flat_map(move |width| {
             scales.into_iter().map(move |scale| {
                 let bounds = Bounds::new(point(px(40.3), px(17.7)), size(px(width), px(width)));
                 (width, scale, Placed::within(bounds, scale))
@@ -196,12 +196,12 @@ mod tests {
             let whole = |pixels: f32| (pixels - pixels.round()).abs() < 1e-3;
 
             for across in [ring.dot, ring.lit_hub] {
-                assert!(whole(across) && whole(ring.middle.0 - across / 2.) && whole(ring.middle.1 - across / 2.));
+                assert!(whole(across) && whole(ring.middle.0 - across / 2.0) && whole(ring.middle.1 - across / 2.0));
             }
             for index in 0..DOTS {
                 let (right, down) = ring.dot_from_middle(index);
                 let (x, y) = (ring.middle.0 + right - left, ring.middle.1 + down - top);
-                let inside = |at: f32| at - ring.dot / 2. >= 0. && at + ring.dot / 2. <= side;
+                let inside = |at: f32| at - ring.dot / 2.0 >= 0.0 && at + ring.dot / 2.0 <= side;
                 assert!(whole(right) && whole(down) && inside(x) && inside(y), "{width} wide at {scale}: dot {index}");
             }
         }
@@ -215,10 +215,10 @@ mod tests {
             for (i, a) in dots.iter().enumerate() {
                 for b in &dots[i + 1..] {
                     let apart = (a.0 - b.0).hypot(a.1 - b.1);
-                    assert!(apart >= ring.dot + 1., "{width} wide at {scale}: dots at {a:?} and {b:?} touch");
+                    assert!(apart >= ring.dot + 1.0, "{width} wide at {scale}: dots at {a:?} and {b:?} touch");
                 }
-                let from_hub = a.0.abs().max(a.1.abs()) - ring.dot / 2. - ring.lit_hub / 2.;
-                assert!(from_hub >= 1., "{width} wide at {scale}: the dot at {a:?} is {from_hub} from the hub");
+                let from_hub = a.0.abs().max(a.1.abs()) - ring.dot / 2.0 - ring.lit_hub / 2.0;
+                assert!(from_hub >= 1.0, "{width} wide at {scale}: the dot at {a:?} is {from_hub} from the hub");
                 assert!(dots.contains(&(-a.0, a.1)) && dots.contains(&(a.0, -a.1)), "{width} wide at {scale}: {a:?}");
                 // On the whole pixel nearest where the circle puts it.
                 let angle = std::f32::consts::TAU * (as_f32(i) / as_f32(DOTS) - 0.25);
@@ -228,7 +228,7 @@ mod tests {
             // Only the smallest ring, on a display with one pixel to a point, is further out than its share.
             let share = super::RADIUS * (width * scale).round();
             let further = ring.radius - share;
-            let expected = if (width, scale) == (16., 1.) { 0.5..1.0 } else { -0.01..0.01 };
+            let expected = if (width, scale) == (16.0, 1.0) { 0.5..1.0 } else { -0.01..0.01 };
             assert!(expected.contains(&further), "{width} wide at {scale}: {further} past its share");
         }
     }

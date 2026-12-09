@@ -43,8 +43,8 @@ impl Tries {
 }
 
 impl Connect for Tries {
-    type With = usize;
     type Failure = String;
+    type With = usize;
 
     fn connect(&mut self) -> Result<(Connection, usize), Refused<String>> {
         self.made.lock().push((Instant::now(), "try"));

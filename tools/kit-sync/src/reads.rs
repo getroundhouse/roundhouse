@@ -1,6 +1,5 @@
-use std::fmt;
-use std::fs;
 use std::path::Path;
+use std::{fmt, fs};
 
 use crate::error::{At, Error};
 use crate::files::{CopyPath, files_under, lexical};

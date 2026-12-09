@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use super::super::steps::{Step, Target};
-use super::scrollbar;
-use crate::support::{Cells, Served, first_labelled_in, in_window, menu_item, sidebar_loaded};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
 use client_core::fake_hub::WorktreeTexts;
 use desktop::app::{AppView, HubSource};
 use desktop::pull_request::Lookup;
@@ -16,8 +16,10 @@ use gpui_kit::{
 use look::Region;
 use protocol::model::Seq;
 use scrollbar::ChatScroll;
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
+
+use super::super::steps::{Step, Target};
+use super::scrollbar;
+use crate::support::{Cells, Served, first_labelled_in, in_window, menu_item, sidebar_loaded};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 pub(super) const TIMEOUT: Duration = Duration::from_secs(20);
@@ -156,7 +158,7 @@ impl Driver {
     fn wheel_down(&mut self, id: &'static str, down: Pixels) {
         let id = gpui_kit::ElementId::from(gpui_kit::SharedString::from(id));
         self.wait_for(&id);
-        let delta = ScrollDelta::Pixels(point(px(0.), -down));
+        let delta = ScrollDelta::Pixels(point(px(0.0), -down));
         self.cx.update_window(self.handle, |_, window, cx| window.scroll(id, delta, cx)).unwrap();
     }
 
@@ -187,12 +189,12 @@ impl Driver {
         let id = gpui_kit::ElementId::from(gpui_kit::SharedString::from(id));
         self.wait_for(&id);
         let from = self.cx.update_window(self.handle, |_, window, _| window.find(id).bounds().center()).unwrap();
-        let started = from + point(px(0.), px(4.));
+        let started = from + point(px(0.0), px(4.0));
         let press = MouseDownEvent { button: MouseButton::Left, position: from, click_count: 1, ..Default::default() };
         let held =
             |position| MouseMoveEvent { position, pressed_button: Some(MouseButton::Left), ..Default::default() };
         let events = [press.to_platform_input(), held(started).to_platform_input()];
-        for event in events.into_iter().chain([held(from + point(px(0.), down)).to_platform_input()]) {
+        for event in events.into_iter().chain([held(from + point(px(0.0), down)).to_platform_input()]) {
             self.cx.update_window(self.handle, |_, window, cx| window.dispatch_event(event, cx)).unwrap();
             self.frame();
         }

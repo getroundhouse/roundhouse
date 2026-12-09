@@ -1,5 +1,3 @@
-use super::super::{Printer, about};
-use crate::run::short;
 use client_core::calls::first_line;
 use client_core::tool_servers::ToolServerNames;
 use client_core::{Answered, Approval, Given, ToolUseAsked};
@@ -7,6 +5,9 @@ use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::Question;
 use protocol::capability::calls::call::PatchChange;
 use protocol::event::{EventBody, LineMark, SessionEvent};
+
+use super::super::{Printer, about};
+use crate::run::short;
 
 impl Printer {
     pub(in super::super) fn approval_requested(&mut self, event: &SessionEvent) {

@@ -8,7 +8,7 @@ use libghostty_vt::selection::gesture::{Behavior, Behaviors, Gesture, PressEvent
 use super::Mirror;
 
 /// How many of Ghostty's units of position a cell is, each way, which its gesture takes a cell's size in.
-const CELL: f64 = 1000.;
+const CELL: f64 = 1000.0;
 
 impl Mirror {
     /// A double click selects by words, and a triple by lines.

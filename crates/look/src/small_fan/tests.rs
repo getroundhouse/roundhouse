@@ -27,27 +27,27 @@ fn the_fan_is_laid_out_as_the_design_draws_it() {
 #[test]
 fn the_fan_sits_in_its_box_as_the_design_draws_it() {
     for approved in &APPROVED {
-        let fan = SmallFan::within(mark(approved.width, (0., 0.)), approved.scale);
+        let fan = SmallFan::within(mark(approved.width, (0.0, 0.0)), approved.scale);
 
         assert_eq!(fan.middle, approved.middle, "{} points at {}", approved.width, approved.scale);
         let (up, down) = fan.layout.reach();
         let (top, bottom) = (fan.middle.1 - up, fan.middle.1 + down);
-        assert!(top >= 0. && bottom <= f32::from(approved.tall), "{} wide: from {top} to {bottom}", approved.wide);
+        assert!(top >= 0.0 && bottom <= f32::from(approved.tall), "{} wide: from {top} to {bottom}", approved.wide);
     }
 }
 
 #[test]
 fn only_a_mark_up_to_32_wide_is_drawn_small() {
-    for (width, small) in [(16., true), (22., true), (26., true), (32., true), (33., false), (72., false)] {
+    for (width, small) in [(16.0, true), (22.0, true), (26.0, true), (32.0, true), (33.0, false), (72.0, false)] {
         assert_eq!(draws(px(width)), small, "{width} wide");
     }
 }
 
 /// A mark's width, scale and corner, with the corner where a list scrolled part of a pixel puts it, between pixels.
 fn marks() -> impl Strategy<Value = (f32, f32, (f32, f32))> {
-    let scale = prop_oneof![Just(1.0_f32), Just(1.25), Just(1.5), Just(1.75), Just(2.0), Just(3.0)];
+    let scale = prop_oneof![Just(1f32), Just(1.25), Just(1.5), Just(1.75), Just(2.0), Just(3.0)];
     (120_u16..=320, scale, (0_u16..4000, 0_u16..4000)).prop_map(|(tenths, scale, at)| {
-        (f32::from(tenths) / 10., scale, (f32::from(at.0) / 10., f32::from(at.1) / 10.))
+        (f32::from(tenths) / 10.0, scale, (f32::from(at.0) / 10.0, f32::from(at.1) / 10.0))
     })
 }
 

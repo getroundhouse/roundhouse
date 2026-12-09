@@ -1,9 +1,11 @@
-use crate::worktree_file::{self, Last};
-use protocol::model::{FileVersion, Versioning};
 use std::fs::{File, Metadata};
 use std::io::{self, Read as _};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
+
+use protocol::model::{FileVersion, Versioning};
+
+use crate::worktree_file::{self, Last};
 
 /// git's default `core.bigFileThreshold`, past which git takes a file as binary. The worker reads none of such a file
 /// either, so a growing build output git doesn't ignore isn't read whole each time.

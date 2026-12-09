@@ -80,7 +80,7 @@ async fn each_reply_goes_to_the_command_with_its_id_whatever_the_order() {
 async fn messages_are_read_however_the_pipe_splits_them() {
     let (_client, mut events, mut browser) = connected();
     let split = r#"{"method":"Page.frameNavigated","params":{"title":"Grüße"},"sessionId":"S1"}"#.as_bytes();
-    let middle_of_the_u = split.iter().position(|byte| *byte == 0xC3).unwrap() + 1;
+    let middle_of_the_u = split.iter().position(|byte| *byte == 0xc3).unwrap() + 1;
 
     browser.say(&split[..middle_of_the_u]);
     browser.say(&split[middle_of_the_u..]);

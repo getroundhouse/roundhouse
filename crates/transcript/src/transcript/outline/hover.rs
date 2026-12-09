@@ -16,7 +16,8 @@ pub(super) struct Hover {
     over_ticks: bool,
     over_list: bool,
     /// The pointer is over the ticks without having moved to them: a prompt was picked from the list that covered
-    /// them, or the wheel is scrolling the chat, which doesn't move the pointer. They open the list only once it moves.
+    /// them, or the wheel is scrolling the chat, which doesn't move the pointer. They open the list only once it
+    /// moves.
     needs_move: bool,
     waiting: Option<Task<()>>,
 }

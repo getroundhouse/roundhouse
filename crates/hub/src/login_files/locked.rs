@@ -1,9 +1,8 @@
 use std::collections::HashSet;
-use std::fmt;
-use std::fs;
 use std::io::{self, Write as _};
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
+use std::{fmt, fs};
 
 use parking_lot::{Mutex, MutexGuard};
 use protocol::client::ApiError;

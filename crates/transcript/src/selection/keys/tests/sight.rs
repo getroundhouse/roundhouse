@@ -22,7 +22,7 @@ fn into_another_text_a_key_waits_for_it_to_show_and_goes_past_those_not_shown(cx
     texts.drawn_as(&long, at(3), &"Parsed on another thread. ".repeat(200));
     texts.drawn_as(&next, at(4), "Trains wait");
     selection.inner.borrow_mut().set(Some((place(&reply, 0, 8), place(&reply, 0, 13))));
-    let layouts = laid_out(window, &["Signals clear", "Trains wait"], 6.);
+    let layouts = laid_out(window, &["Signals clear", "Trains wait"], 6.0);
     let draw = |shown: &[(&TextKey, u64, usize)]| {
         selection.new_frame();
         for (text, seq, layout) in shown {
@@ -60,7 +60,7 @@ fn at_the_end_of_a_reply(cx: &mut TestAppContext) -> (Selection, &mut VisualTest
     let (reply, next) = (TextKey::named("reply"), TextKey::named("next"));
     texts.drawn_as(&reply, TextAt::only(Seq::new(1), 0), "Signals clear");
     texts.drawn_as(&next, TextAt::only(Seq::new(2), 0), "Trains wait");
-    let layouts = laid_out(window, &["Signals clear"], 6.);
+    let layouts = laid_out(window, &["Signals clear"], 6.0);
     selection.new_frame();
     let pieces = Pieces::whole(layouts[0].clone());
     let bounds = Geometry::Plain(pieces.clone()).bounds();
@@ -101,7 +101,7 @@ fn a_key_goes_back_to_an_end_that_isn_t_drawn_first(cx: &mut TestAppContext) {
     let at = |seq| TextAt::only(Seq::new(seq), 0);
     texts.drawn_as(&reply, at(1), "Signals clear");
     texts.drawn_as(&next, at(2), "Trains wait");
-    let layouts = laid_out(window, &["Signals clear", "Trains wait"], 6.);
+    let layouts = laid_out(window, &["Signals clear", "Trains wait"], 6.0);
     let draw = || {
         selection.new_frame();
         for (text, seq, layout) in [(&reply, 1, 0), (&next, 2, 1)] {
@@ -135,7 +135,7 @@ fn a_key_gives_up_on_an_end_whose_row_shows_without_it(cx: &mut TestAppContext) 
     let at = |seq| TextAt::only(Seq::new(seq), 0);
     texts.drawn_as(&thought, at(1), "Signals clear");
     texts.drawn_as(&next, at(2), "Trains wait");
-    let layouts = laid_out(window, &["Trains wait"], 6.);
+    let layouts = laid_out(window, &["Trains wait"], 6.0);
     let draw = || {
         selection.new_frame();
         let pieces = Pieces::whole(layouts[0].clone());
@@ -164,7 +164,7 @@ fn a_key_gives_up_on_an_end_whose_row_shows_without_it(cx: &mut TestAppContext) 
 fn the_end_a_key_moved_is_brought_into_view_until_something_else_moves_it(cx: &mut TestAppContext) {
     let texts = Texts::without_redraws();
     let (selection, window) = selecting(cx, &texts);
-    let (pieces, layouts) = in_pieces(window, &["one", "two", "three"], 6.);
+    let (pieces, layouts) = in_pieces(window, &["one", "two", "three"], 6.0);
     let (output, at) = (TextKey::named("output"), TextAt::only(Seq::new(1), 0));
     texts.said_as(&output, at, "one\ntwo\nthree");
     let draw = || {
@@ -176,7 +176,7 @@ fn the_end_a_key_moved_is_brought_into_view_until_something_else_moves_it(cx: &m
     selection.inner.borrow_mut().set(Some((place(&output, 0, 0), place(&output, 0, 0))));
     // Showing the first line and a little of the second, so what's below is out of view.
     let first = layouts[0].bounds();
-    let shows = Bounds::new(first.origin, size(px(200.), first.size.height + px(4.)));
+    let shows = Bounds::new(first.origin, size(px(200.0), first.size.height + px(4.0)));
     let scrolling = Scrolling::default();
 
     // A key held down can repeat faster than frames come.
@@ -242,7 +242,7 @@ fn a_step_to_a_place_does_not_bring_back_the_end_it_moves_from(cx: &mut TestAppC
     let (reply, prompt) = (TextKey::named("reply"), TextKey::named("prompt"));
     let at = |seq| TextAt::only(Seq::new(seq), 0);
     texts.drawn_as(&reply, at(1), "Signals clear");
-    let layouts = laid_out(window, &["Signals clear"], 6.);
+    let layouts = laid_out(window, &["Signals clear"], 6.0);
     let draw = || {
         selection.new_frame();
         let pieces = Pieces::whole(layouts[0].clone());
@@ -251,7 +251,7 @@ fn a_step_to_a_place_does_not_bring_back_the_end_it_moves_from(cx: &mut TestAppC
     };
     selection.inner.borrow_mut().set(Some((place(&reply, 0, 13), place(&reply, 0, 13))));
     let scrolling = Scrolling::default();
-    let below = Bounds::new(point(px(0.), px(400.)), size(px(200.), px(200.)));
+    let below = Bounds::new(point(px(0.0), px(400.0)), size(px(200.0), px(200.0)));
 
     // A key moves the end first, which brings it into view.
     draw();

@@ -1,5 +1,5 @@
-//! Calls a worker answers soon, given only so long, since a worker that takes longer is stuck, and a caller left waiting
-//! on it could hold up whatever it holds.
+//! Calls a worker answers soon, given only so long, since a worker that takes longer is stuck, and a caller left
+//! waiting on it could hold up whatever it holds.
 
 use std::time::Duration;
 

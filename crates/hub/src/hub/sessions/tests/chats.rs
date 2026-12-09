@@ -2,14 +2,13 @@ use std::time::Duration;
 
 use protocol::event::{AgentRunState, AgentTask, EventBody, TaskKind, TurnOutcome};
 use protocol::model::{AnswerSoFar, DecisionDraft, RunId, SessionId, SessionStatus, SoFar};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use tokio::sync::broadcast::error::RecvError;
 
 use super::super::*;
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, writing};
 use crate::session::{Item, LiveItem, LiveSession, Origin};
 use crate::store::cancelled_approval;
-use protocol::prompt::PromptFrom;
 
 const FROM_AGENT: Origin = Origin::Run { run: RunId::new(1), current: true, numbered: None };
 

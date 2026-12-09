@@ -1,11 +1,13 @@
-use super::super::{BlockAround, Opening, Reply};
-use super::lately;
-use crate::transcript::Model;
+use std::sync::Arc;
+
 use client_core::session_log::SessionLog;
 use lately::Lately;
 use protocol::event::ContentBlock;
 use protocol::model::{Seq, Subagent as Record, SubagentStatus, ToolUseId};
-use std::sync::Arc;
+
+use super::super::{BlockAround, Opening, Reply};
+use super::lately;
+use crate::transcript::Model;
 
 pub(in crate::rows) struct Subagent {
     pub(in crate::rows) call: ToolUseId,

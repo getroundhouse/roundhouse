@@ -99,8 +99,8 @@ fn refused(state: &State) -> Result<(), BrowserError> {
 
 /// A look that fails, as when Google's listing can't be reached, is logged, and the browser carries on with the build
 /// it has. One that finds no build here and can't download one leaves the first session to try again. *Unconfirmed:*
-/// once a day, and carrying on. A newer build downloaded leaves only it and the one before, to go back to, so a hub that
-/// never starts its browser doesn't keep every build it downloaded.
+/// once a day, and carrying on. A newer build downloaded leaves only it and the one before, to go back to, so a hub
+/// that never starts its browser doesn't keep every build it downloaded.
 async fn look_for_builds(dir: PathBuf, builds: Builds, every: Duration, state: Arc<Mutex<State>>) {
     let mut looks = tokio::time::interval(every);
     // Tokio's timers don't count the time a machine sleeps, so a hub that slept looks a day after it woke.

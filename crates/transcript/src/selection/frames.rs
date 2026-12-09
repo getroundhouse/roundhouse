@@ -41,7 +41,7 @@ pub(crate) trait Scroller: 'static {
 impl Scroller for ScrollHandle {
     fn scroll_down(&self, by: Pixels) {
         let (offset, furthest) = (self.offset(), self.max_offset().y);
-        self.set_offset(point(offset.x, (offset.y - by).clamp(-furthest, px(0.))));
+        self.set_offset(point(offset.x, (offset.y - by).clamp(-furthest, px(0.0))));
     }
 
     fn scrolled(&self) -> Pixels {
@@ -49,7 +49,7 @@ impl Scroller for ScrollHandle {
     }
 
     fn to_start(&self) {
-        self.set_offset(point(self.offset().x, px(0.)));
+        self.set_offset(point(self.offset().x, px(0.0)));
     }
 
     fn to_end(&self, _: Instant) {
@@ -73,8 +73,8 @@ impl<S: Scroller> Scrolled<S> {
 }
 
 impl<S: Scroller> Element for Scrolled<S> {
-    type RequestLayoutState = ();
     type PrepaintState = Hitbox;
+    type RequestLayoutState = ();
 
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())
@@ -93,9 +93,9 @@ impl<S: Scroller> Element for Scrolled<S> {
     ) -> (LayoutId, ()) {
         let held = self.held.request_layout(window, cx);
         let mut style = Style::default();
-        style.size.width = relative(1.).into();
-        style.size.height = relative(1.).into();
-        style.min_size.height = px(0.).into();
+        style.size.width = relative(1.0).into();
+        style.size.height = relative(1.0).into();
+        style.min_size.height = px(0.0).into();
         (window.request_layout(style, [held], cx), ())
     }
 

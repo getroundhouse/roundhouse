@@ -1,13 +1,14 @@
 //! What a kind of call says on its line, where nothing nearer the code that draws it can say.
 
-use super::opening::open_on_a_turn;
-use crate::support::Ui;
 use client_core::fake_hub::events::{typed_call, typed_result};
 use gpui_kit::TestAppContext;
 use protocol::capability::calls::call::{FilePatch, Patch, PatchChange, PatchHunk, Search, Shows};
 use protocol::capability::calls::output::Found;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{HunkLine, LineMark};
+
+use super::opening::open_on_a_turn;
+use crate::support::Ui;
 
 /// How many calls' lines are labelled `line`, rather than anything else in the window with that label.
 fn calls_saying(ui: &mut Ui<'_>, line: &str) -> usize {

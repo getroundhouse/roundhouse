@@ -2,17 +2,17 @@
 
 #![cfg(test)]
 
+use client_core::fake_hub::World;
+use client_core::fake_hub::events::{replied, text, turn_ending_with, user_prompt};
 use look::Region;
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId, SessionStatus};
+use spec_screens::chats::{self, finished};
 
 use super::frame::{CHAT, Frame, Part, TURN_CARD};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::{chat_world, conversation, titled, with_lines};
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{replied, text, turn_ending_with, user_prompt};
-use spec_screens::chats::{self, finished};
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {

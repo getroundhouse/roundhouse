@@ -14,7 +14,7 @@ use super::dialog::{Adding, InPlace};
 use super::rows;
 
 /// Whatever the list shows, so the address field stays where it is as the list is read, and in sight under a long one.
-const LIST: Pixels = px(280.);
+const LIST: Pixels = px(280.0);
 
 const LEAD: &str = "Pick a repository your GitHub accounts can see. Its workspaces clone it.";
 

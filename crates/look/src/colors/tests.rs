@@ -149,7 +149,7 @@ fn the_specs_table_has_every_strength_in_order_as_the_app_has_it() {
 #[test]
 fn every_strength_is_some_of_its_colour_and_more_than_the_one_before_it() {
     for &strength in Strength::ALL {
-        assert!(strength.share() > 0. && strength.share() < 1., "{strength:?}");
+        assert!(strength.share() > 0.0 && strength.share() < 1.0, "{strength:?}");
     }
     for pair in Strength::ALL.windows(2) {
         assert!(pair[0].share() < pair[1].share(), "{:?} is stronger than {:?}", pair[1], pair[0]);
@@ -164,7 +164,7 @@ fn a_role_at_a_strength_is_that_share_of_it() {
         let drawn = strength.of(added);
         assert_eq!((drawn.h, drawn.s, drawn.l), (added.h, added.s, added.l), "{strength:?}");
         assert!((drawn.a - strength.share()).abs() < f32::EPSILON, "{strength:?}");
-        assert!((strength.of_fading(added, 0.5).a - strength.share() / 2.).abs() < f32::EPSILON, "{strength:?}");
-        assert_eq!(strength.of_fading(added, 0.).a, 0., "{strength:?}");
+        assert!((strength.of_fading(added, 0.5).a - strength.share() / 2.0).abs() < f32::EPSILON, "{strength:?}");
+        assert_eq!(strength.of_fading(added, 0.0).a, 0.0, "{strength:?}");
     }
 }

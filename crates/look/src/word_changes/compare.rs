@@ -1,7 +1,9 @@
-use super::split;
+use std::ops::Range;
+
 use similar::{Algorithm, DiffOp, DiffTag, capture_diff_slices};
 use split::Split;
-use std::ops::Range;
+
+use super::split;
 
 /// What's marked in each line, as byte ranges of its text, in order.
 type Marked = Vec<Vec<Range<usize>>>;

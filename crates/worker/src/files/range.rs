@@ -1,10 +1,12 @@
-use super::relative;
-use protocol::attachment::AttachmentBytes;
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ByteRange, FileRange};
 use std::io;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
+
+use protocol::attachment::AttachmentBytes;
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{ByteRange, FileRange};
+
+use super::relative;
 
 pub(crate) fn read_range(worktree: &Path, path: &str, range: ByteRange) -> Result<FileRange, ApiError> {
     relative(path)?;

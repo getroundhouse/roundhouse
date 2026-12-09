@@ -1,12 +1,13 @@
-use super::pixels;
-use crate::fan;
-use crate::fan::{ASPECT, Fan};
-use crate::mark::{LIGHT, light_on, trail};
 use gpui_kit::{
     App, Background, BorderStyle, Bounds, Corners, Edges, Hsla, IntoElement, Pixels, Styled, Window, canvas, fill,
     linear_color_stop, linear_gradient, point, px, quad, size,
 };
 use pixels::{Layout, OnPixels};
+
+use super::pixels;
+use crate::fan;
+use crate::fan::{ASPECT, Fan};
+use crate::mark::{LIGHT, light_on, trail};
 
 /// The app's icon is `Working`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -60,13 +61,13 @@ impl AppIconSize {
     pub(super) fn drawing(self) -> Drawing {
         match self {
             AppIconSize::Px16 => {
-                Drawing::OnPixels(OnPixels { inset: 1., rows: 2, dot: 1., spacing: 2.5, hub: 2., ring: None })
+                Drawing::OnPixels(OnPixels { inset: 1.0, rows: 2, dot: 1.0, spacing: 2.5, hub: 2.0, ring: None })
             }
             AppIconSize::Px32 => {
-                Drawing::OnPixels(OnPixels { inset: 3., rows: 2, dot: 2., spacing: 3.7, hub: 2., ring: None })
+                Drawing::OnPixels(OnPixels { inset: 3.0, rows: 2, dot: 2.0, spacing: 3.7, hub: 2.0, ring: None })
             }
             AppIconSize::Px64 => {
-                Drawing::OnPixels(OnPixels { inset: 6., rows: 3, dot: 2., spacing: 4.2, hub: 2., ring: Some(4.) })
+                Drawing::OnPixels(OnPixels { inset: 6.0, rows: 3, dot: 2.0, spacing: 4.2, hub: 2.0, ring: Some(4.0) })
             }
             AppIconSize::Px128 => Drawing::Scaled { rows: 3, fan: 0.66 },
             AppIconSize::Px256 => Drawing::Scaled { rows: 4, fan: 0.66 },
@@ -89,7 +90,7 @@ const LARGEST_FAN: f32 = 0.62;
 
 /// macOS's grid for an app icon: the tile is inset by this share of the canvas, and rounded by this share of itself.
 /// macOS masks the icon to its own shape anyway, so the tile only has to sit under that mask.
-const INSET: f32 = 100. / 1024.;
+const INSET: f32 = 100.0 / 1024.0;
 const CORNER: f32 = 0.225;
 /// The tile's edge, as a share of the canvas.
 const EDGE: f32 = 0.003;
@@ -111,7 +112,7 @@ pub fn app_icon(style: AppIconStyle, size: AppIconSize, cx: &App) -> impl IntoEl
 /// tile fills the canvas, with no edge.
 pub fn phone_icon(cx: &App) -> impl IntoElement {
     let colors = colors(cx);
-    canvas(|_, _, _| {}, move |bounds, (), window, _| paint_phone(bounds, &colors, window)).flex_none().size(px(512.))
+    canvas(|_, _, _| {}, move |bounds, (), window, _| paint_phone(bounds, &colors, window)).flex_none().size(px(512.0))
 }
 
 fn colors(cx: &App) -> Colors {
@@ -150,12 +151,12 @@ fn paint(bounds: Bounds<Pixels>, style: AppIconStyle, drawing: &Drawing, colors:
 fn paint_phone(bounds: Bounds<Pixels>, colors: &Colors, window: &mut Window) {
     window.paint_quad(fill(bounds, tile_fill(colors)));
     // The same fan as the Mac's, to the tile rather than the canvas, since the phone's tile fills it.
-    let width = bounds.size.width * LARGEST_FAN / (1. - 2. * INSET);
+    let width = bounds.size.width * LARGEST_FAN / (1.0 - 2.0 * INSET);
     scaled(bounds, AppIconStyle::Working, LARGEST_ROWS, width, colors, window);
 }
 
 fn tile_fill(colors: &Colors) -> Background {
-    linear_gradient(180., linear_color_stop(colors.top, 0.), linear_color_stop(colors.bottom, 1.))
+    linear_gradient(180.0, linear_color_stop(colors.top, 0.0), linear_color_stop(colors.bottom, 1.0))
 }
 
 #[expect(clippy::disallowed_methods, reason = "the app icon's own drawing, as the mark's")]
@@ -182,7 +183,7 @@ fn scaled(
 #[expect(clippy::disallowed_methods, reason = "the app icon's own drawing, as the mark's")]
 fn on_pixels(bounds: Bounds<Pixels>, style: AppIconStyle, fan: &OnPixels, colors: &Colors, window: &mut Window) {
     let scale = window.scale_factor();
-    let layout = Layout::of(fan, bounds.size.width * scale / px(1.));
+    let layout = Layout::of(fan, bounds.size.width * scale / px(1.0));
     let at = |(x, y): (f32, f32)| point(bounds.origin.x + px(x / scale), bounds.origin.y + px(y / scale));
     let side = px(fan.dot / scale);
     for dot in &layout.dots {
@@ -196,7 +197,7 @@ fn on_pixels(bounds: Bounds<Pixels>, style: AppIconStyle, fan: &OnPixels, colors
     }
     let turntable = colors.copper.opacity(TURNTABLE);
     if let Some(ring) = fan.ring {
-        fan::ring(window, at(layout.center), px(ring / scale), px(1. / scale), turntable);
+        fan::ring(window, at(layout.center), px(ring / scale), px(1.0 / scale), turntable);
     }
     fan::disc(window, at(layout.center), px(fan.hub / 2.0 / scale), turntable);
 }

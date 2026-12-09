@@ -1,7 +1,8 @@
 #[cfg(test)]
-use super::StoreError;
-#[cfg(test)]
 use rusqlite::Connection;
+
+#[cfg(test)]
+use super::StoreError;
 
 #[cfg(test)]
 mod before;

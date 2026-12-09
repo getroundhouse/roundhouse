@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 /// How many names a partial file is tried under before giving up, each found taken.
 const NAMES_TRIED: usize = 8;
 
-/// Replaces `file` with `bytes`, as every file the worker writes whole is replaced, so a reader sees all of what it held
-/// or all of `bytes`, never part of either. They're written to a partial file beside it, given `permissions` if there
-/// are any, synced, so a crash can't leave the rename done and the bytes not, and renamed over `file`.
+/// Replaces `file` with `bytes`, as every file the worker writes whole is replaced, so a reader sees all of what it
+/// held or all of `bytes`, never part of either. They're written to a partial file beside it, given `permissions` if
+/// there are any, synced, so a crash can't leave the rename done and the bytes not, and renamed over `file`.
 ///
 /// The partial file is `.<name>.<random>.partial`, made new, so it's never a file or a link that was there: a name
 /// that's taken is passed over for another, and what's there is left as it is. It's removed if writing or renaming it

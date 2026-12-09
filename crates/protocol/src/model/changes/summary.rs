@@ -12,8 +12,8 @@ pub struct ChangeSummary {
     pub base_commit: CommitId,
     /// Including the files `files` leaves out.
     pub lines: LineCounts,
-    /// At most [`MOST_FILES_LISTED`], tracked ones first, so an unignored folder of 300,000 files doesn't crowd out the
-    /// agent's ten edits.
+    /// At most [`MOST_FILES_LISTED`], tracked ones first, so an unignored folder of 300,000 files doesn't crowd out
+    /// the agent's ten edits.
     pub files: Vec<ChangedFile>,
     /// A client says how many there are, and reads none of them. 0 from a worker from before the bound.
     #[serde(default, skip_serializing_if = "is_zero")]

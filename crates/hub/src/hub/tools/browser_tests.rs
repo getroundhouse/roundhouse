@@ -250,8 +250,8 @@ async fn answering_a_dialog_when_none_is_open_says_so_with_nothing_sent_to_chrom
 }
 
 /// A tab can come to show a file of the hub's machine only by going back to one, which a stand-in's tab given
-/// [`GOES_TO_A_FILE`] does at once. No tool says anything of it, sends Chrome anything that reads it, or acts on it, but
-/// `navigate`, which leaves it.
+/// [`GOES_TO_A_FILE`] does at once. No tool says anything of it, sends Chrome anything that reads it, or acts on it,
+/// but `navigate`, which leaves it.
 #[tokio::test]
 async fn no_tool_reads_or_acts_on_a_tab_at_an_address_the_browser_doesnt_open_but_navigate_which_leaves_it() {
     let dir = tempfile::tempdir().unwrap();

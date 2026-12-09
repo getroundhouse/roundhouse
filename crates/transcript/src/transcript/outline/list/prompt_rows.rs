@@ -1,5 +1,6 @@
-use super::super::{Jumps, Kind, Line};
-use crate::rows::{RULE_ICON, compaction};
+use std::ops::Range;
+use std::rc::Rc;
+
 use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -9,27 +10,28 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, LineText};
 use protocol::model::{CompactionLine, PromptLine};
-use std::ops::Range;
-use std::rc::Rc;
+
+use super::super::{Jumps, Kind, Line};
+use crate::rows::{RULE_ICON, compaction};
 
 /// Room for two lines of most prompts: a card's regular width, as what opens over the chat is.
-const WIDTH: Pixels = px(380.);
+const WIDTH: Pixels = px(380.0);
 const INSET: look::Space = look::ROWS_INSET;
 /// About eight prompts of two lines.
-const TALLEST: Pixels = px(420.);
+const TALLEST: Pixels = px(420.0);
 const GAP: look::Space = look::Space::XSmall;
 const ROW_SIZE: look::RowSize = look::RowSize::Regular;
 /// Up to four digits.
-const NUMBER_WIDTH: Pixels = px(28.);
+const NUMBER_WIDTH: Pixels = px(28.0);
 /// How far past the list's edges rows are drawn, so one is ready before it scrolls in.
-const OVERDRAW: Pixels = px(200.);
+const OVERDRAW: Pixels = px(200.0);
 /// How many rows above the prompt being read the list opens at, so it's seen among those before it.
 const LEAD: usize = 2;
 
 /// Set rather than left to the list, because the list measures a row before it knows how wide it is, which would count
 /// a long prompt's lines unwrapped.
 fn row_width() -> Pixels {
-    WIDTH - (INSET.size() + look::EDGE) * 2.
+    WIDTH - (INSET.size() + look::EDGE) * 2.0
 }
 
 /// Kept for as long as the chat is, so each is measured once rather than each time the list opens.
@@ -57,7 +59,7 @@ impl Rows {
 
     /// It goes by place rather than by how tall each row is, since none may have been measured yet.
     pub(in super::super) fn open_at(&self, being_read: usize) {
-        self.state.scroll_to(ListOffset { item_ix: being_read.saturating_sub(LEAD), offset_in_item: px(0.) });
+        self.state.scroll_to(ListOffset { item_ix: being_read.saturating_sub(LEAD), offset_in_item: px(0.0) });
     }
 }
 
@@ -104,7 +106,7 @@ pub(in super::super) fn draw(
         .role(Role::ListBox)
         .aria_label("Jump to a prompt or a compaction")
         .w(WIDTH)
-        .max_h(TALLEST + (INSET.size() + look::EDGE) * 2.)
+        .max_h(TALLEST + (INSET.size() + look::EDGE) * 2.0)
         .p(INSET)
         // The wheel scrolls the list and not the chat under it.
         .occlude()

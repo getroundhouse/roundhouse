@@ -15,8 +15,8 @@ use super::WorkspacePane;
 use super::composer::Hub;
 
 /// The width of an account's name, the same in every row so the bars line up.
-const NAME: Pixels = px(104.);
-const BAR: Pixels = px(80.);
+const NAME: Pixels = px(104.0);
+const BAR: Pixels = px(80.0);
 
 enum Standing {
     /// `left` percent of its week, with `reserve` of it reserved.

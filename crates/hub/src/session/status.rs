@@ -41,8 +41,8 @@ pub(crate) struct Open {
 pub(crate) struct Known {
     /// Whether an `idle` would come from before a prompt the agent has yet to take.
     pub(crate) idle_is_stale: bool,
-    /// Whether the event is the hub dropping the prompt, or the compaction asked for, that started the turn the session
-    /// is in, before the agent has said anything of that turn.
+    /// Whether the event is the hub dropping the prompt, or the compaction asked for, that started the turn the
+    /// session is in, before the agent has said anything of that turn.
     pub(crate) opening_dropped: bool,
 }
 

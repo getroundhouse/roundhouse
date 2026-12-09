@@ -103,8 +103,8 @@ mod device {
     /// What the Keychain says when there's no item to read: `errSecItemNotFound`.
     const NOT_FOUND: i32 = -25300;
 
-    /// Where in the Keychain this phone's key is kept. There's one, whichever hub it's paired with. Keychain items outlive
-    /// the app, so a reinstalled app finds the key it had.
+    /// Where in the Keychain this phone's key is kept. There's one, whichever hub it's paired with. Keychain items
+    /// outlive the app, so a reinstalled app finds the key it had.
     const KEY_SERVICE: &str = "client-key";
     const ACCOUNT: &str = "hub";
 

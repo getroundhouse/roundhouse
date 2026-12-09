@@ -34,7 +34,7 @@ pub(super) fn kept(hub: &HubSource) -> Vec<(Kept, usize)> {
 
 fn choose(ui: &mut Ui) {
     open_voice_settings(ui);
-    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     ui.click_label(KEEP);
     ui.press("escape");
 }
@@ -157,7 +157,7 @@ fn turning_it_off_drops_the_one_underway_and_keeps_the_rest_until_theyre_deleted
     assert_eq!(kept(fake.source()).len(), 1);
 
     open_voice_settings(&mut ui);
-    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     ui.wait("how much room they take", |ui| ui.has(RECORDINGS_STATUS));
     ui.click(DELETE_RECORDINGS);
     ui.click(SharedString::from(format!("{DELETE_RECORDINGS}-keep")));

@@ -1,15 +1,17 @@
 //! Without the font a diagram's words will be drawn in, `merman` measures them by its own font, and words drawn in
 //! another come out wider than their box, and are cut off.
 
-use crate::linked_images::system_fonts;
+use std::sync::LazyLock;
+
 use merman::SvgEnvironment;
 use merman::svg::{
     DeterministicTextMeasurer, MeasurementProfileId, TextMeasurementPolicy, TextMeasurementProfile,
     TextMeasurementProfileIdentity, TextStyle,
 };
 use rustybuzz::Face;
-use std::sync::LazyLock;
 use usvg::fontdb::{Family, Query, Weight};
+
+use crate::linked_images::system_fonts;
 
 /// Plain ones each platform has one of.
 const FAMILIES: [&str; 6] = ["Helvetica Neue", "Helvetica", "Arial", "Segoe UI", "Noto Sans", "DejaVu Sans"];
@@ -69,6 +71,6 @@ impl Fonts {
         let advance: i64 = shaped.glyph_positions().iter().map(|glyph| i64::from(glyph.x_advance)).sum();
         #[expect(clippy::cast_precision_loss, reason = "a line's width, in a font's units, is far below 2^52")]
         let advance = advance as f64;
-        advance / f64::from(face.units_per_em()) * style.font_size.max(1.)
+        advance / f64::from(face.units_per_em()) * style.font_size.max(1.0)
     }
 }

@@ -1,9 +1,10 @@
 #[cfg(test)]
+use protocol::Build;
+
+#[cfg(test)]
 use super::{diff_comments, proposals, pull_request, pull_requests};
 #[cfg(test)]
 use crate::asks::Asks;
-#[cfg(test)]
-use protocol::Build;
 
 #[cfg(test)]
 mod tests;

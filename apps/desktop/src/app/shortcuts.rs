@@ -8,13 +8,12 @@ use gpui_kit::{Context, Div, InteractiveElement};
 
 use super::selection::Way;
 use super::{AppView, corner};
-use crate::menus;
 use crate::sides::{Side, Sidebar};
 use crate::workspace_pane::{Showing, WorkspacePane};
 use crate::{
     AddRepository, ArchiveWorkspace, CloseChat, ConversationMode, CreatePullRequest, Find, FindNext, FindPrevious,
     GoBack, GoForward, MarkWorkspace, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace, PreviousChat,
-    PreviousWorkspace, StopAgent, ToggleDiff, ToggleSidebar,
+    PreviousWorkspace, StopAgent, ToggleDiff, ToggleSidebar, menus,
 };
 
 impl AppView {

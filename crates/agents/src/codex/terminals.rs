@@ -1,8 +1,11 @@
 //! A cancelled turn's yielded commands must be gone before its outcome becomes visible.
-use super::{running::Shared, state::ThreadId};
-use crate::AgentError;
-use serde_json::json;
 use std::time::Duration;
+
+use serde_json::json;
+
+use super::running::Shared;
+use super::state::ThreadId;
+use crate::AgentError;
 
 #[expect(
     clippy::disallowed_methods,

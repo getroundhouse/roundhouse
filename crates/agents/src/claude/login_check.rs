@@ -128,8 +128,9 @@ fn check_settings(reply: &Value, login: &AgentLogin) -> Result<(), AgentError> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use protocol::model::LoginToken;
+
+    use super::*;
 
     #[test]
     fn identity_and_settings_must_both_confirm_the_selected_login() {

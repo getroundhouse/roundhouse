@@ -36,12 +36,15 @@ impl JsonRpcAgent for Codex {
     fn name(&self) -> &'static str {
         "Codex"
     }
+
     fn dialect(&self) -> Dialect {
         Dialect::Bare
     }
+
     fn description(&self) -> AgentDescription {
         crate::codex::description()
     }
+
     fn model(&self) -> ModelName {
         ModelName::named("gpt-6-luna")
     }

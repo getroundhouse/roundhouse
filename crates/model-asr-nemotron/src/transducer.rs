@@ -112,8 +112,8 @@ impl Transducer for RustTransducer {
 
 /// The gates are in [`Weights`]' order.
 fn lstm_step(input: &[f32], h_prev: &[f32], c_prev: &[f32], layer: &LstmLayer, h_out: &mut [f32], c_out: &mut [f32]) {
-    let mut gates = [0.0_f32; GATES];
-    let mut hh = [0.0_f32; GATES];
+    let mut gates = [0f32; GATES];
+    let mut hh = [0f32; GATES];
     linear_rows(input, 1, &layer.weight_ih, &layer.bias, &mut gates);
     linear_rows(h_prev, 1, &layer.weight_hh, &ZERO_GATES, &mut hh);
     for (gate, &rec) in gates.iter_mut().zip(hh.iter()) {

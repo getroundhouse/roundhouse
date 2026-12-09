@@ -9,8 +9,7 @@ use gpui_kit::{
     AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement,
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, WeakEntity, div,
 };
-use look::Tooltipped as _;
-use look::{Moving, TaskRing};
+use look::{Moving, TaskRing, Tooltipped as _};
 use protocol::event::AgentTask;
 use protocol::model::{WaitId, WaitUntil};
 
@@ -20,8 +19,7 @@ use crate::rows::Shared;
 use crate::rows::line::{START_CHARS, lead, opening};
 use crate::rows::tools::agent::{Opens, open_tab, tab_title};
 use crate::task_lines::{TaskGroup, TaskLine, task_lines};
-use crate::transcript::OpenWait;
-use crate::transcript::Transcript;
+use crate::transcript::{OpenWait, Transcript};
 
 pub(super) fn lines(
     tasks: &[AgentTask],

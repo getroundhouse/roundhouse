@@ -1,11 +1,12 @@
+use protocol::model::{Proposal, RevisionNumber, SessionId};
+use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
+use serde_json::{Map, Value, json};
+
 use super::super::mcp::Called;
 use super::described::{describe, responded_before};
 use super::input::{proposed, revise_schema, revised, schema};
 use crate::asks::Asks;
 use crate::tools::{Caller, call_of, key_of};
-use protocol::model::{Proposal, RevisionNumber, SessionId};
-use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
-use serde_json::{Map, Value, json};
 
 pub(in crate::tools) const PROPOSE: &str = "propose";
 pub(in crate::tools) const REVISE: &str = "revise_proposal";

@@ -1,7 +1,7 @@
+use gpui_kit::{AnyWindowHandle, AppContext as _, Entity, TestAppContext};
+
 use super::*;
 use crate::app::{AppView, HubSource, PairedHub};
-use gpui_kit::{AnyWindowHandle, TestAppContext};
-use gpui_kit::{AppContext as _, Entity};
 
 /// The one hub the tests pair with. `link` names its relay, which is what tells one pairing of it from another.
 pub(in crate::app) fn remote(link: &str) -> PairedHub {

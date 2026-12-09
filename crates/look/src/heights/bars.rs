@@ -1,7 +1,7 @@
-use crate::traits::Reach;
 use gpui_kit::{Pixels, px};
 
 use crate::named::named;
+use crate::traits::Reach;
 
 named! {
     /// How tall a bar is, with an edge under it, chosen by where it sits. What else is called a bar, such as the find
@@ -23,12 +23,12 @@ impl BarSize {
     pub const fn height_at(self, reach: Reach) -> Pixels {
         match reach {
             Reach::Desk => match self {
-                BarSize::Small => px(32.),
-                BarSize::Regular => px(40.),
+                BarSize::Small => px(32.0),
+                BarSize::Regular => px(40.0),
             },
             Reach::Handheld => match self {
-                BarSize::Small => px(40.),
-                BarSize::Regular => px(44.),
+                BarSize::Small => px(40.0),
+                BarSize::Regular => px(44.0),
             },
         }
     }

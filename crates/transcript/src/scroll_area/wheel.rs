@@ -88,8 +88,8 @@ impl Wheel {
         }
         let first = if delta.x.abs() > delta.y.abs() { Axis::Horizontal } else { Axis::Vertical };
         match *self.axis.get_or_insert(first) {
-            Axis::Vertical => point(px(0.), delta.y),
-            Axis::Horizontal => point(delta.x, px(0.)),
+            Axis::Vertical => point(px(0.0), delta.y),
+            Axis::Horizontal => point(delta.x, px(0.0)),
         }
     }
 }
@@ -135,7 +135,7 @@ mod tests {
             phases
                 .iter()
                 .map(|phase| {
-                    self.heard(*phase, point(px(0.), px(-10.)), true);
+                    self.heard(*phase, point(px(0.0), px(-10.0)), true);
                     self.wheel.flinging
                 })
                 .collect()
@@ -186,7 +186,7 @@ mod tests {
         assert_eq!(heard.wheel.owner, Owner::Transcript);
 
         // Fingers that move as they touch, and lift at once, leave the fling to the transcript too.
-        heard.heard(Started, point(px(0.), px(10.)), true);
+        heard.heard(Started, point(px(0.0), px(10.0)), true);
         heard.still(Ended);
         assert_eq!(heard.wheel.owner, Owner::Transcript, "decided at the lift");
     }
@@ -213,16 +213,16 @@ mod tests {
         let mut heard = Heard::new();
         heard.still(Started);
 
-        assert_eq!(heard.swiped(point(px(-2.), px(-10.))), point(px(0.), px(-10.)), "down, as it mostly went");
-        assert_eq!(heard.swiped(point(px(30.), px(-4.))), point(px(0.), px(-4.)), "and not sideways, however far");
+        assert_eq!(heard.swiped(point(px(-2.0), px(-10.0))), point(px(0.0), px(-10.0)), "down, as it mostly went");
+        assert_eq!(heard.swiped(point(px(30.0), px(-4.0))), point(px(0.0), px(-4.0)), "and not sideways, however far");
 
         heard.still(Ended);
-        assert_eq!(heard.swiped(point(px(20.), px(-3.))), point(px(0.), px(-3.)), "through the fling");
+        assert_eq!(heard.swiped(point(px(20.0), px(-3.0))), point(px(0.0), px(-3.0)), "through the fling");
 
         heard.still(Started);
         assert_eq!(
-            heard.swiped(point(px(-12.), px(-5.))),
-            point(px(-12.), px(0.)),
+            heard.swiped(point(px(-12.0), px(-5.0))),
+            point(px(-12.0), px(0.0)),
             "and a new gesture can go sideways"
         );
         assert!(heard.wheel.moved, "which is moving, as going down is");
@@ -231,11 +231,11 @@ mod tests {
     #[test]
     fn a_mouse_wheel_s_notches_go_as_they_come() {
         let mut heard = Heard::new();
-        heard.heard(Moved, point(px(0.), px(-40.)), false);
+        heard.heard(Moved, point(px(0.0), px(-40.0)), false);
 
-        heard.heard(Moved, point(px(-40.), px(0.)), false);
+        heard.heard(Moved, point(px(-40.0), px(0.0)), false);
 
-        assert_eq!(heard.wheel.delta, point(px(-40.), px(0.)), "a notch sideways, in the same spin as one down");
+        assert_eq!(heard.wheel.delta, point(px(-40.0), px(0.0)), "a notch sideways, in the same spin as one down");
     }
 
     #[test]

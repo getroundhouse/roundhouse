@@ -13,6 +13,7 @@ pub(crate) struct RepositoryReach;
 impl Kind for RepositoryReach {
     type Of = RepoId;
     type Value = Reach;
+
     const FORM: Form = Form { table: "repository_reach", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -36,6 +37,7 @@ pub(crate) struct GithubRepository;
 impl Kind for GithubRepository {
     type Of = GithubRepositoryId;
     type Value = GithubRepositorySaid;
+
     const FORM: Form = Form { table: "github_repository", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -58,6 +60,7 @@ pub(crate) struct RepositoryUnlinked;
 impl Kind for RepositoryUnlinked {
     type Of = RepoId;
     type Value = Unlinked;
+
     const FORM: Form = Form { table: "repository_unlinked", version: 2 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -79,6 +82,7 @@ pub(crate) struct GithubUsername;
 impl Kind for GithubUsername {
     type Of = GithubAccountId;
     type Value = protocol::model::GithubUsername;
+
     const FORM: Form = Form { table: "github_username", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -100,6 +104,7 @@ pub(crate) struct GithubAppSaid;
 impl Kind for GithubAppSaid {
     type Of = GithubAppId;
     type Value = protocol::model::GithubAppSaid;
+
     const FORM: Form = Form { table: "github_app_said", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -122,6 +127,7 @@ pub(crate) struct GithubAppBot;
 impl Kind for GithubAppBot {
     type Of = GithubAppId;
     type Value = GithubUser;
+
     const FORM: Form = Form { table: "github_app_bot", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -143,6 +149,7 @@ pub(crate) struct InstalledOn;
 impl Kind for InstalledOn {
     type Of = GithubAccountId;
     type Value = protocol::model::GithubUsername;
+
     const FORM: Form = Form { table: "installed_on", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -166,6 +173,7 @@ pub(crate) struct GithubProfile;
 impl Kind for GithubProfile {
     type Of = GithubAccountId;
     type Value = github::GithubProfile;
+
     const FORM: Form = Form { table: "github_profile", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 

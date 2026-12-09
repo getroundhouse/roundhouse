@@ -1,6 +1,3 @@
-use super::super::composer::Hub;
-use super::super::dictating::Then;
-use super::super::{PaneEvent, WorkspacePane};
 use client_core::{ClientError, NotTaken, Written};
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
@@ -8,6 +5,10 @@ use protocol::client::ErrorCode;
 use protocol::client::queue::{SessionChangeQueued, SessionSendQueued, SessionUnqueue};
 use protocol::model::{ClientMessageId, QueuedPrompt, SessionId};
 use protocol::prompt::{Prompt, says_or_carries};
+
+use super::super::composer::Hub;
+use super::super::dictating::Then;
+use super::super::{PaneEvent, WorkspacePane};
 
 pub(in super::super) struct Editing {
     pub(super) session_id: SessionId,

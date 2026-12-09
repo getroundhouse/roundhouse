@@ -1,16 +1,18 @@
-use super::{Failure, Sent};
+use std::error::Error;
+use std::net::SocketAddr;
+use std::time::Duration;
+
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::http::uri::Scheme;
 use hyper::{Request, Response, Uri};
 use hyper_util::client::legacy::{self, Client};
 use hyper_util::rt::{TokioExecutor, TokioTimer};
-use std::error::Error;
-use std::net::SocketAddr;
-use std::time::Duration;
 use tokio::sync::OnceCell;
 use tool_server_http::{Connector, Names, Tls, is_private};
 use tracing::warn;
+
+use super::{Failure, Sent};
 
 /// What's kept of a server's connections between calls: enough for an agent's next call to go at once, and few, since
 /// each holds a descriptor.

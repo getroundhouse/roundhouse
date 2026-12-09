@@ -13,7 +13,7 @@ use super::capture::Picture;
 use super::headless;
 use super::places::Places;
 
-const MARGIN: f32 = 16.;
+const MARGIN: f32 = 16.0;
 
 pub(crate) struct Columns {
     pub(crate) name: f32,
@@ -63,8 +63,8 @@ impl Columns {
         let mut cx = headless::app(text_system);
         #[expect(clippy::cast_precision_loss, reason = "a handful of rows")]
         let count = named.iter().map(|(_, names)| names.len()).sum::<usize>() as f32;
-        let width = px(MARGIN * 2. + self.name + self.sample + self.written);
-        let size = size(width, px(MARGIN * 2. + count * self.row));
+        let width = px(MARGIN * 2.0 + self.name + self.sample + self.written);
+        let size = size(width, px(MARGIN * 2.0 + count * self.row));
         headless::draw_and_measure(&mut cx, size, None, move |_| Sheet(rows), |window| Places::of(window, named))
     }
 }

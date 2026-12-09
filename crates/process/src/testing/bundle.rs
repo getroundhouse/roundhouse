@@ -2,9 +2,8 @@
 //! the bundle is damaged. So a test's bundle is sealed, with a signature of no identity, which is enough for a Mac to
 //! run one made on it.
 
-use std::fs;
-use std::io;
 use std::path::Path;
+use std::{fs, io};
 
 use super::install_program;
 

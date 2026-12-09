@@ -1,10 +1,10 @@
+use client_ui::dictation_model::{Dictating, dictating};
 use dictation::{AudioIn, Copied};
 use dictation_ui::{Keeping, Listening, Taken};
 use gpui_kit::App;
 
 use super::keeping;
 use super::readiness::ready;
-use client_ui::dictation_model::{Dictating, dictating};
 
 /// The system has to allow it first. Otherwise it hears audio a test gives it.
 fn hears_the_microphone(cx: &App) -> bool {

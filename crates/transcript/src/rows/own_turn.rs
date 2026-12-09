@@ -90,10 +90,9 @@ fn how_it_ended(outcome: TaskOutcome) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use client_core::tool_servers::ToolServerNames;
     use protocol::event::{AgentTask, EndedTask, TaskKind, TaskOutcome, TaskTool};
     use protocol::model::{EndedWait, WaitEnd, WaitEnded};
-
-    use client_core::tool_servers::ToolServerNames;
 
     use super::words;
 

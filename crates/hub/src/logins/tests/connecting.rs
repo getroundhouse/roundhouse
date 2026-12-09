@@ -1,7 +1,8 @@
-use super::super::*;
-use crate::store::tests::store_with_session;
 use std::path::Path;
 use std::sync::Barrier;
+
+use super::super::*;
+use crate::store::tests::store_with_session;
 
 pub(super) fn logins_in(dir: &Path) -> (Arc<Logins>, Arc<Store>) {
     let store = Arc::new(store_with_session(dir));

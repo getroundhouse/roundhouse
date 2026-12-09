@@ -15,7 +15,7 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "type";
 const KIND: &str = "look::Type";
-const COLUMNS: Columns = Columns { name: 110., sample: 320., written: 220., row: 44. };
+const COLUMNS: Columns = Columns { name: 110.0, sample: 320.0, written: 220.0, row: 44.0 };
 
 fn sample(kind: Type) -> &'static str {
     match kind {

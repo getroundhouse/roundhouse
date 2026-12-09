@@ -1,9 +1,11 @@
 //! GPUI draws an SVG with `usvg`'s default options, which read any file an `<image>` in it names, and read on and on
 //! from one such as `/dev/zero`. So each drawing is read here first, with any image it names by a path or an address
-//! left out, and written out again as the SVG GPUI draws. The file tab and the diff draw the worktree's SVGs with it too.
+//! left out, and written out again as the SVG GPUI draws. The file tab and the diff draw the worktree's SVGs with it
+//! too.
+
+use std::sync::{Arc, LazyLock};
 
 use image_view::PixelSize;
-use std::sync::{Arc, LazyLock};
 use usvg::{ImageHrefResolver, Options, Tree, WriteOptions, fontdb};
 
 /// An SVG as GPUI draws it, with the size it says it is, in pixels, which GPUI keeps to itself.
@@ -42,9 +44,10 @@ pub(crate) fn system_fonts() -> Arc<fontdb::Database> {
 
 #[cfg(test)]
 mod tests {
-    use super::safe;
     use image_view::PixelSize;
     use protocol::attachment::AttachmentBytes;
+
+    use super::safe;
 
     #[test]
     fn a_drawing_shows_no_file_it_names_by_its_path() {

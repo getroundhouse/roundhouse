@@ -1,8 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use super::{
     BranchName, CommentDraft, InstanceId, ProviderName, PullRequestLink, PullRequestLinked, RepoId, Rev, Title,
     TitleSource, WorkspaceId, pull_request,
 };
-use serde::{Deserialize, Serialize};
 
 pub const PORTS_PER_WORKSPACE: u16 = 10;
 
@@ -41,8 +42,8 @@ pub struct Workspace {
     pub instance_id: InstanceId,
     pub created_at_ms: i64,
     pub archived_at_ms: Option<i64>,
-    /// When the person last made it, made a chat in it, or sent one of its agents something, by the hub's clock. `None`
-    /// from a hub that doesn't keep it.
+    /// When the person last made it, made a chat in it, or sent one of its agents something, by the hub's clock.
+    /// `None` from a hub that doesn't keep it.
     #[serde(default)]
     pub user_active_at_ms: Option<i64>,
     pub setup: SetupStatus,

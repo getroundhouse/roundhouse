@@ -1,7 +1,6 @@
 // Against a stand-in hub on a Unix socket.
 #![cfg(unix)]
 
-use crate::Hub;
 use std::path::Path;
 
 use protocol::attachment::{Attachment, MediaType};
@@ -10,8 +9,8 @@ use protocol::model::QueuedPrompt;
 use protocol::prompt::Prompt;
 
 use super::*;
-use crate::View;
 use crate::stand_in_hub::{self, Does};
+use crate::{Hub, View};
 
 #[test]
 fn a_prompt_the_hub_never_takes_comes_back_with_its_files() {

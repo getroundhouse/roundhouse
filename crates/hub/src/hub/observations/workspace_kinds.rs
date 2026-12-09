@@ -12,6 +12,7 @@ pub(crate) struct WorkspaceBranches;
 impl Kind for WorkspaceBranches {
     type Of = WorkspaceId;
     type Value = Branches;
+
     const FORM: Form = Form { table: "workspace_branches", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfThen;
 
@@ -39,6 +40,7 @@ pub(crate) struct WorkspaceWorkerBuild;
 impl Kind for WorkspaceWorkerBuild {
     type Of = WorkspaceId;
     type Value = OtherBuild;
+
     const FORM: Form = Form { table: "workspace_worker_build", version: 1 };
     const IN_MEMORY_ALONE: bool = true;
     const UNKEPT: Unkept = Unkept::Gone;
@@ -62,6 +64,7 @@ pub(crate) struct ChildWorktreeBranches;
 impl Kind for ChildWorktreeBranches {
     type Of = ChildWorktreeKey;
     type Value = Branches;
+
     const FORM: Form = Form { table: "child_worktree_branches", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 

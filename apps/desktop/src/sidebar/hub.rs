@@ -1,9 +1,8 @@
 use client_dial::PairedHub;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
-use gpui_kit::component::h_flex;
 use gpui_kit::component::menu::DropdownMenu as _;
+use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, Context, Entity, Hsla, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
     div, px,
@@ -32,7 +31,7 @@ pub(super) fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoEleme
             .filter(|local| local.entity_id() != cx.entity_id())
             .is_some_and(|local| local.read(cx).is_connected())
     };
-    let menu_width = (Side::Left.width(cx) - LIST_PAD.size() * 2.).max(px(180.));
+    let menu_width = (Side::Left.width(cx) - LIST_PAD.size() * 2.0).max(px(180.0));
     let a11y =
         status_a11y.map_or_else(|| format!("Switch hub: {name}"), |detail| format!("Switch hub: {name}, {detail}"));
     let variant =

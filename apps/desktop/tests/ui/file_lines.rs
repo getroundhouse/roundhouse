@@ -1,5 +1,5 @@
-//! A file's lines in the file tab: what has the keyboard, finding in them and their scrollbar. They open on the fake hub
-//! `all_files` browses.
+//! A file's lines in the file tab: what has the keyboard, finding in them and their scrollbar. They open on the fake
+//! hub `all_files` browses.
 
 #![cfg(test)]
 
@@ -71,7 +71,7 @@ fn a_long_file_s_lines_have_a_scrollbar(cx: &mut TestAppContext) {
     ui.click("all-file-long.md");
     ui.wait("the file, rendered", |ui| rendered(ui).is_some());
     ui.click("file-source");
-    ui.scroll("file-lines", ScrollDelta::Lines(point(0., -3.)));
+    ui.scroll("file-lines", ScrollDelta::Lines(point(0.0, -3.0)));
 
     let viewport = ui.bounds("file-lines");
     let painted = ui.cx.update_window(ui.handle, |_, window, cx| scrollbar_thumb_is_painted(window, viewport, cx));

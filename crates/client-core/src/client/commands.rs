@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-
 use protocol::model::SessionId;
 
 use super::{ClientError, Connection, Lasting, Place, Result};

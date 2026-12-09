@@ -1,15 +1,16 @@
-use crate::saving::saved_before_quitting;
-use crate::sounds::Sound;
-use client_core::this_device::Choice;
-use client_core::this_device::{NotKept, Saver, read_json, write_json};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use client_core::this_device::{Choice, NotKept, Saver, read_json, write_json};
 use client_core::workspace_order::Sort;
 use gpui_kit::{App, BorrowAppContext as _, Context, Global, Subscription};
 use protocol::model::RepoId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sound::Quieting;
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+
+use crate::saving::saved_before_quitting;
+use crate::sounds::Sound;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[expect(
@@ -17,7 +18,8 @@ use std::path::{Path, PathBuf};
     reason = "each is a switch in Settings, independent of the others, and saved as true or false"
 )]
 pub(crate) struct Settings {
-    /// The hubs the app has paired with, leaving out any whose saved form it can't read, such as one saved with a token.
+    /// The hubs the app has paired with, leaving out any whose saved form it can't read, such as one saved with a
+    /// token.
     #[serde(default, deserialize_with = "crate::app::saved_hubs::readable")]
     pub(crate) hubs: Vec<client_dial::PairedHub>,
     #[serde(default)]

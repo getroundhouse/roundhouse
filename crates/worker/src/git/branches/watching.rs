@@ -1,9 +1,11 @@
-use super::super::{commit_of, exists, git, git_error, git_ok};
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+
 use process::Environment;
 use protocol::client::ApiError;
 use protocol::model::{Apart, Branch, BranchName, Branches, CommitId, Head, RemoteName, RepoUrl, Upstream};
-use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+
+use super::super::{commit_of, exists, git, git_error, git_ok};
 
 /// Fields split by NUL, which git can't put in a name.
 const LOCAL_FORMAT: &str = "%(refname)%00%(objectname)%00%(upstream)%00%(upstream:remotename)%00%(upstream:remoteref)\

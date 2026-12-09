@@ -1,3 +1,4 @@
+use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::fixtures::{github_app, github_user, observed};
 use protocol::model::{
@@ -6,7 +7,6 @@ use protocol::model::{
 };
 
 use super::github::{Named, add, blocking, github_accounts, sending};
-use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 
 pub(in crate::gallery) fn github_app_installed() -> World {
     let mut world = github_accounts();

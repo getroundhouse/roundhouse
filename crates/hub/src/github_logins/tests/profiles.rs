@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use github::GithubProfile;
 use process::testing::{git, git_in};
 use protocol::client::ApiError;
 use protocol::worker::{GitCredential, GitIdentity, GithubCredential};
@@ -11,7 +12,6 @@ use super::sign_ins::{ada_signed_in, login_ending, sign_in_kept};
 use super::*;
 use crate::github_logins::NOBODY_ASKS_AN_HOUR;
 use crate::hub::GithubUsername;
-use github::GithubProfile;
 
 fn a_day_ms() -> i64 {
     i64::try_from(PROFILE_READ_EVERY.as_millis()).unwrap()

@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-use crate::machine_environment::MachineEnvironment;
 use protocol::model::SshLogin;
 
 use super::Ssh;
 use super::reading::said;
+use crate::machine_environment::MachineEnvironment;
 
 /// What GitHub greets a key it takes as `ada`'s with, after which `ssh` exits with 1, since GitHub gives no shell.
 const GREETED: &str =

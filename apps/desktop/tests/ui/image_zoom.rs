@@ -79,7 +79,7 @@ fn an_image_opens_fitted_and_goes_to_its_own_pixels_and_back_by_a_key_or_the_bar
     ui.press("secondary-0");
 
     assert_eq!(said(&ui, &viewer).as_deref(), Some("100%"));
-    assert!((pixels_across(&mut ui) - 3000.).abs() < 0.5, "each of its pixels on one of the screen's");
+    assert!((pixels_across(&mut ui) - 3000.0).abs() < 0.5, "each of its pixels on one of the screen's");
     assert!(image(&mut ui).contains(&tab.center()), "about the middle, so the tab is still full of it");
     ui.press("secondary-9");
     assert_eq!((said(&ui, &viewer), image(&mut ui)), (Some(fitted_said.clone()), fitted), "fitted again");
@@ -113,17 +113,17 @@ fn a_zoomed_image_moves_with_the_wheel_and_with_the_pointer_held_on_it(cx: &mut 
     ui.press("secondary-0");
     let was = image(&mut ui).origin;
 
-    ui.scroll(image_view::VIEW_ID, ScrollDelta::Pixels(point(px(-30.), px(-80.))));
+    ui.scroll(image_view::VIEW_ID, ScrollDelta::Pixels(point(px(-30.0), px(-80.0))));
 
-    assert_eq!(image(&mut ui).origin, was + point(px(-30.), px(-80.)), "with the wheel");
+    assert_eq!(image(&mut ui).origin, was + point(px(-30.0), px(-80.0)), "with the wheel");
     let from = ui.bounds(image_view::VIEW_ID).center();
-    let to = from + point(px(40.), px(25.));
+    let to = from + point(px(40.0), px(25.0));
     ui.send(MouseDownEvent { button: MouseButton::Left, position: from, click_count: 1, ..Default::default() });
     ui.send(MouseMoveEvent { position: to, pressed_button: Some(MouseButton::Left), ..Default::default() });
-    assert_eq!(image(&mut ui).origin, was + point(px(10.), px(-55.)), "and with the pointer, as it's held");
+    assert_eq!(image(&mut ui).origin, was + point(px(10.0), px(-55.0)), "and with the pointer, as it's held");
     ui.send(MouseUpEvent { button: MouseButton::Left, position: to, click_count: 1, ..Default::default() });
     ui.send(MouseMoveEvent { position: from, ..Default::default() });
-    assert_eq!(image(&mut ui).origin, was + point(px(10.), px(-55.)), "and not once it's let go");
+    assert_eq!(image(&mut ui).origin, was + point(px(10.0), px(-55.0)), "and not once it's let go");
 }
 
 #[gpui_kit::test]
@@ -131,14 +131,14 @@ fn the_wheel_with_cmd_held_and_a_pinch_zoom_an_image_about_the_pointer(cx: &mut 
     let (_hub, mut ui, viewer) = opening_an_image(cx, BOARD);
     ui.press("secondary-0");
     let tab = ui.bounds(image_view::VIEW_ID);
-    let at = tab.origin + point(tab.size.width / 4., tab.size.height / 3.);
+    let at = tab.origin + point(tab.size.width / 4.0, tab.size.height / 3.0);
     let (was_across, was_under) = (pixels_across(&mut ui), under(&mut ui, at));
     let same_place = |ui: &mut Ui<'_>| {
         let now = under(ui, at);
         (now.0 - was_under.0).abs() < 1e-3 && (now.1 - was_under.1).abs() < 1e-3
     };
 
-    let (up, held) = (ScrollDelta::Pixels(point(px(0.), px(60.))), ui.cx.update(|cx| Modifiers::secondary_key(cx)));
+    let (up, held) = (ScrollDelta::Pixels(point(px(0.0), px(60.0))), ui.cx.update(|cx| Modifiers::secondary_key(cx)));
     ui.send(ScrollEvent { position: at, delta: up, modifiers: held, ..Default::default() });
 
     let zoomed_across = pixels_across(&mut ui);
@@ -147,7 +147,7 @@ fn the_wheel_with_cmd_held_and_a_pinch_zoom_an_image_about_the_pointer(cx: &mut 
     ui.send(PinchEvent { position: at, delta: -0.5, phase: TouchPhase::Moved, ..Default::default() });
     let pinched = pixels_across(&mut ui);
     assert!(
-        (pinched - zoomed_across / 2.).abs() < 1.,
+        (pinched - zoomed_across / 2.0).abs() < 1.0,
         "half as big for a pinch of a half, at {pinched} from {zoomed_across}"
     );
     assert!(same_place(&mut ui));
@@ -162,9 +162,9 @@ fn the_wheel_with_cmd_held_and_a_pinch_zoom_an_image_about_the_pointer(cx: &mut 
 fn a_small_image_opens_at_a_point_to_each_pixel_and_has_nowhere_to_move(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = opening_an_image(cx, (30, 20));
     let was = image(&mut ui);
-    assert_eq!(was.size, gpui_kit::size(px(30.), px(20.)));
+    assert_eq!(was.size, gpui_kit::size(px(30.0), px(20.0)));
 
-    ui.scroll(image_view::VIEW_ID, ScrollDelta::Pixels(point(px(-30.), px(-80.))));
+    ui.scroll(image_view::VIEW_ID, ScrollDelta::Pixels(point(px(-30.0), px(-80.0))));
 
     assert_eq!(image(&mut ui), was);
 }
@@ -174,7 +174,7 @@ fn a_small_image_opens_at_a_point_to_each_pixel_and_has_nowhere_to_move(cx: &mut
 fn an_image_keeps_its_zoom_and_place_as_its_read_again_and_another_file_starts_fitted(cx: &mut TestAppContext) {
     let (_hub, mut ui, viewer) = opening_an_image(cx, BOARD);
     ui.press("secondary-0");
-    ui.scroll(image_view::VIEW_ID, ScrollDelta::Pixels(point(px(-30.), px(-80.))));
+    ui.scroll(image_view::VIEW_ID, ScrollDelta::Pixels(point(px(-30.0), px(-80.0))));
     let was = image(&mut ui);
 
     ui.cx.update(|cx| viewer.update(cx, FileView::refresh));
@@ -182,8 +182,8 @@ fn an_image_keeps_its_zoom_and_place_as_its_read_again_and_another_file_starts_f
 
     assert_eq!(image(&mut ui), was);
     ui.click("all-file-shot.png");
-    ui.wait("the other image", |ui| image(ui).size.width == px(30.));
+    ui.wait("the other image", |ui| image(ui).size.width == px(30.0));
     ui.click("all-file-board.png");
-    ui.wait("the first again", |ui| image(ui).size.width != px(30.));
+    ui.wait("the first again", |ui| image(ui).size.width != px(30.0));
     assert!(ui.bounds(image_view::VIEW_ID).contains(&image(&mut ui).bottom_right()), "whole again");
 }

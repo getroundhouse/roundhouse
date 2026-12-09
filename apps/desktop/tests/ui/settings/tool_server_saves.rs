@@ -81,7 +81,7 @@ fn a_panel_thats_longer_with_the_reason_why_has_its_end_in_sight(cx: &mut TestAp
     open_settings(&mut ui);
     ui.click("settings-page-mcp");
     ui.wait("their rows", |ui| ui.has("mcp-more-server-16"));
-    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     let ends = |ui: &mut Ui<'_>| (ui.bounds("mcp-panel").bottom(), ui.bounds("settings-body").bottom());
     edit(&mut ui, &"server-16".into());
     ui.bring_the_next_frame();

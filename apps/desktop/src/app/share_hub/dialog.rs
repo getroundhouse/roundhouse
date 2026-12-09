@@ -1,5 +1,3 @@
-use protocol::client::devices::PairingStart;
-use protocol::paths::Paths;
 use std::time::Duration;
 
 use client_core::{Hub, PairingWait};
@@ -12,7 +10,9 @@ use gpui_kit::{
     Window, div,
 };
 use look::{Corner, EDGE, IconSize, IconSizing as _, Shaped as _, Space, Type, Typeset as _};
+use protocol::client::devices::PairingStart;
 use protocol::pairing::{Device, Pairing};
+use protocol::paths::Paths;
 
 use super::qr::{self, QrMatrix};
 use crate::app::hubs;

@@ -1,13 +1,15 @@
+use std::path::{Path, PathBuf};
+
+use process::Environment;
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{CommitId, FileDiff, FileDiffBody, FileVersion, MOST_PATCH_PAGE_BYTES};
+use protocol::worker::DiffFile;
+
 use super::super::changes::version_now;
 use super::super::{command, compared_base, off_thread};
 use super::finding::{Entry, Found, NOTHING, Patch, found};
 use super::pages::patch_page;
 use crate::worktree_file::relative;
-use process::Environment;
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{CommitId, FileDiff, FileDiffBody, FileVersion, MOST_PATCH_PAGE_BYTES};
-use protocol::worker::DiffFile;
-use std::path::{Path, PathBuf};
 
 /// Whatever a person's config says, so no program of theirs runs and a path with `*` or `:` names only itself.
 const DIFF: &[&str] = &["--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=3"];

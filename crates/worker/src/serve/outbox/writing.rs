@@ -1,9 +1,10 @@
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+
 use protocol::capability::{Keeper, Report};
 use protocol::model::SessionId;
 use protocol::tail::{StreamDelta, Tail};
 use protocol::worker::WorkerFrame;
-use std::collections::{HashMap, VecDeque};
-use std::sync::Arc;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, mpsc};
 
 #[derive(Default)]

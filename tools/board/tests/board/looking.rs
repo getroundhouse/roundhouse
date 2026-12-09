@@ -37,7 +37,7 @@ fn look_is_the_boards_picture_round_one_element_at_its_true_size() {
     let round_it = imageops::crop_imm(&whole, left, top, right + 64 - left, bottom + 64 - top).to_image();
     assert_eq!(looked.image.dimensions(), round_it.dimensions());
     assert!(looked.image == round_it, "it isn't that part of the board's picture");
-    assert_eq!(looked.scale, 1.);
+    assert_eq!(looked.scale, 1.0);
 }
 
 fn held_by_a_component() -> Board {
@@ -135,10 +135,10 @@ fn compare_sets_the_parts_named_on_one_picture_at_one_scale() {
     let wide = board::compare(&board, &[id("wide"), id("as-wide")]).unwrap();
 
     // Each at its true size, two pixels to a point: 100 by 40 points and 60 by 40.
-    assert_eq!((small.scale, count(&small.image, done), count(&small.image, stopped)), (1., 200 * 80, 120 * 80));
+    assert_eq!((small.scale, count(&small.image, done), count(&small.image, stopped)), (1.0, 200 * 80, 120 * 80));
     assert!(small.image.width() > 200 + 120, "side by side: {} wide", small.image.width());
     // 3,000 pixels wide each, so shrunk alike until the picture is one an agent reads whole.
-    assert!(wide.scale < 1. && wide.image.width().max(wide.image.height()) <= u32::from(READ_WHOLE), "{}", wide.scale);
+    assert!(wide.scale < 1.0 && wide.image.width().max(wide.image.height()) <= u32::from(READ_WHOLE), "{}", wide.scale);
     assert!(wide.image.width() > u32::from(READ_WHOLE) - 8, "as big as is read whole: {} wide", wide.image.width());
     assert!(wide.scale > 0.5, "one under the other, which draws them twice as big as side by side: {}", wide.scale);
 }

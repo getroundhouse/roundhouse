@@ -15,13 +15,13 @@ struct WithButtons {
 impl Render for WithButtons {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let [before, first, second, after] =
-            self.buttons.clone().map(|focus| div().size(px(10.)).track_focus(&focus.tab_stop(true)));
+            self.buttons.clone().map(|focus| div().size(px(10.0)).track_focus(&focus.tab_stop(true)));
         let first = (!self.gone).then_some(first);
         let card = HoverCard::new("card", OPENS, CLOSES)
-            .trigger(div().debug_selector(|| "trigger".into()).size(px(20.)))
+            .trigger(div().debug_selector(|| "trigger".into()).size(px(20.0)))
             .on_focus(Role::Group, "Square", "A card")
-            .content(move |_, _, _| div().debug_selector(|| "card".into()).p(px(10.)).children(first).child(second));
-        div().p(px(200.)).child(before).child(card).child(after)
+            .content(move |_, _, _| div().debug_selector(|| "card".into()).p(px(10.0)).children(first).child(second));
+        div().p(px(200.0)).child(before).child(card).child(after)
     }
 }
 
@@ -86,7 +86,7 @@ fn a_press_on_a_card_leaves_the_focus_where_it_is(cx: &mut TestAppContext) {
     move_to(cx, square.x.as_f32(), square.y.as_f32(), OPENS);
     let card = cx.debug_bounds("card").expect("the card shows");
 
-    cx.simulate_click(card.origin + point(px(2.), px(2.)), Modifiers::default());
+    cx.simulate_click(card.origin + point(px(2.0), px(2.0)), Modifiers::default());
     settle(cx, CLOSES);
 
     assert!(cx.update(|window, _| buttons[0].is_focused(window)));

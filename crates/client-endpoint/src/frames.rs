@@ -1,4 +1,5 @@
-//! One frame the other side says before the client or worker protocol, read a byte at a time so nothing after it is consumed.
+//! One frame the other side says before the client or worker protocol, read a byte at a time so nothing after it is
+//! consumed.
 
 use iroh::endpoint::{RecvStream, SendStream};
 use protocol::frame;

@@ -53,8 +53,8 @@ impl ProposalRequest {
 pub(super) struct Answering {
     pub(super) chosen: Vec<Option<OptionPlace>>,
     pub(super) note: Option<Note>,
-    /// Kept while it's sent and after it failed, so the same sent again, which the hub may have kept after all, is kept
-    /// once. A changed one is a new request, so the hub doesn't take it for the one it kept and leave the change
+    /// Kept while it's sent and after it failed, so the same sent again, which the hub may have kept after all, is
+    /// kept once. A changed one is a new request, so the hub doesn't take it for the one it kept and leave the change
     /// unsaid.
     request: Option<ProposalRequest>,
     pub(super) sending: Sending,

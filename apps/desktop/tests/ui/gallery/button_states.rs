@@ -21,12 +21,12 @@ pub(crate) const NAME: &str = "button-states";
 const KIND: &str = "look::ButtonKind";
 /// A bar's or a card's size, the one most buttons are.
 const SIZE: ControlSize = ControlSize::Regular;
-const NAME_WIDTH: f32 = 90.;
+const NAME_WIDTH: f32 = 90.0;
 /// Wide enough for a button with words and an icon, and a square, apart.
-const STATE_WIDTH: f32 = 128.;
-const HEADING: f32 = 32.;
-const ROW: f32 = 56.;
-const MARGIN: f32 = 16.;
+const STATE_WIDTH: f32 = 128.0;
+const HEADING: f32 = 32.0;
+const ROW: f32 = 56.0;
+const MARGIN: f32 = 16.0;
 
 #[derive(Clone, Copy)]
 enum State {
@@ -84,7 +84,7 @@ fn sample(kind: ButtonKind, state: State, shape: &str) -> impl IntoElement {
         "words" => look::button(id, kind, SIZE, "Add").icon(IconName::Plus),
         _ => look::icon_button(id, kind, SIZE, IconName::Close),
     };
-    div().id(cell(kind, state, shape)).test_support().p(px(2.)).child(state.drawn(button))
+    div().id(cell(kind, state, shape)).test_support().p(px(2.0)).child(state.drawn(button))
 }
 
 struct Sheet;
@@ -134,8 +134,8 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Place
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows and states")]
     let (rows, states) = (ButtonKind::ALL.len() as f32, State::ALL.len() as f32);
-    let width = px(MARGIN * 2. + NAME_WIDTH + states * STATE_WIDTH);
-    let size = size(width, px(MARGIN * 2. + HEADING + rows * ROW));
+    let width = px(MARGIN * 2.0 + NAME_WIDTH + states * STATE_WIDTH);
+    let size = size(width, px(MARGIN * 2.0 + HEADING + rows * ROW));
     let names: Vec<String> = ButtonKind::ALL.iter().map(|kind| kind.written()[0].clone()).collect();
     let pointed: Vec<(ElementId, Pointer)> = ButtonKind::ALL
         .iter()

@@ -28,8 +28,8 @@ const HELD: &[&str] = &[
     "typography",
 ];
 
-/// The groups the app has no values for: the font Brilliant draws the system font with, and the spacing that makes it as
-/// wide, which macOS gives the system font.
+/// The groups the app has no values for: the font Brilliant draws the system font with, and the spacing that makes it
+/// as wide, which macOS gives the system font.
 const THE_FONTS: &[&str] = &["font.family", "font.letterSpacing"];
 
 /// Held by another test rather than their group's.
@@ -197,7 +197,7 @@ fn every_line_in_the_design_is_as_thick_as_the_apps() {
     for reach in Reach::ALL {
         let icons = IconSize::ALL.iter().map(|size| {
             let thick = f64::from(size.size_at(reach)) * of_the_icon("stroke-width") / of_the_icon("width");
-            (format!("icon.{size:?}"), ((thick * 10_000.).round() / 10_000.).to_string())
+            (format!("icon.{size:?}"), ((thick * 10_000.0).round() / 10_000.0).to_string())
         });
         let own = [("Edge", EDGE), ("QuoteRule", QUOTE_RULE), ("TabLine", TAB_LINE)];
         let own = own.into_iter().map(|(name, thick)| (name.to_string(), points(thick)));
@@ -231,7 +231,7 @@ fn every_kind_of_text_in_the_design_is_as_big_as_the_apps() {
 fn lines_of_text_are_as_far_apart_in_the_design_as_in_the_app() {
     for reach in Reach::ALL {
         let size = |kind: Type| kind.size_at(reach, rem(reach));
-        let golden = |kind: Type| px((f32::from(phi().to_pixels(size(kind).into(), rem(reach))) * 2.).round() / 2.);
+        let golden = |kind: Type| px((f32::from(phi().to_pixels(size(kind).into(), rem(reach))) * 2.0).round() / 2.0);
         let kinds =
             Type::ALL.iter().map(|&kind| (format!("{kind:?}"), kind, kind.line_at(reach).unwrap_or(golden(kind))));
         let code = [("CodeFile", CodeLines::File), ("CodeChat", CodeLines::Chat)]
@@ -296,7 +296,7 @@ fn the_weights_in_the_design_are_the_apps() {
 #[test]
 fn the_shadow_in_the_design_is_the_apps() {
     let of_the_app = crate::raised::shadow(&Colors::dark()).into_iter().map(|layer| {
-        let [below, blur] = [layer.offset.y, layer.blur_radius * 2.].map(f32::from);
+        let [below, blur] = [layer.offset.y, layer.blur_radius * 2.0].map(f32::from);
         format!("drop(y: {below}, blur: {blur}, color: rgba(0, 0, 0, {}))", layer.color.a)
     });
 

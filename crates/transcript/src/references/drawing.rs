@@ -1,6 +1,7 @@
-use gpui_kit::component::text::MarkdownParseContext;
 use gpui_kit::component::text::markdown_ast::Node;
-use gpui_kit::component::text::{InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownPlugin};
+use gpui_kit::component::text::{
+    InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, TestSupportExt as _,

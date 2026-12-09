@@ -1,16 +1,17 @@
+use std::sync::Arc;
+
+use protocol::client::{ApiError, ErrorCode, HubNotice};
+use protocol::event::{EventBody, TurnOutcome};
+use protocol::model::{AttachmentId, ClientDevice, ClientMessageId, QueuedPrompt, Seq, Session, SessionStatus};
+use protocol::prompt::{Prompt, PromptFrom, PromptProblem};
+use tokio::sync::oneshot;
+use tracing::{error, warn};
+
 use super::super::commands::{Asked, Unable, read_as_compaction};
 use super::super::conversation::{Sending, has_the_conversation};
 use super::super::{Command, LiveSession, LiveState};
 use crate::hub::Hub;
 use crate::store::{Changed, Queuing, Reading, Store, StoreError, Unqueued};
-use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::{AttachmentId, ClientDevice, ClientMessageId, QueuedPrompt, Seq, Session, SessionStatus};
-use protocol::prompt::PromptFrom;
-use protocol::prompt::{Prompt, PromptProblem};
-use std::sync::Arc;
-use tokio::sync::oneshot;
-use tracing::{error, warn};
 
 type Delivery = Seq;
 

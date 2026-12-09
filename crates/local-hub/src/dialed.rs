@@ -187,8 +187,8 @@ mod tests {
     }
 
     /// One that has gone leaves its address file behind, and something else can be listening where it says. A client
-    /// closes a connection to a hub whose lock isn't held anyway, but not before dialing it, which can take as long as a
-    /// handshake may.
+    /// closes a connection to a hub whose lock isn't held anyway, but not before dialing it, which can take as long as
+    /// a handshake may.
     #[test]
     fn a_hub_whose_lock_nothing_holds_isnt_dialed() {
         crate::tests::use_test_keys();

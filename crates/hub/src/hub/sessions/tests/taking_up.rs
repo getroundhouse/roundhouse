@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
-
 use protocol::capability::approvals::Requests;
 use protocol::capability::asking::TypedAnswer;
 use protocol::capability::{Capabilities, Claimed, Control};
@@ -11,10 +10,9 @@ use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::fixtures::{allow_once, approval_request, asking, question, to_run, turn_ended};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
-
-use super::outbox::{Cut, is_decision, log, told};
 use protocol::worker::{WorkerRequest, WorkerResponse};
 
+use super::outbox::{Cut, is_decision, log, told};
 use crate::hub::carrying_on::Cause;
 use crate::hub::stand_in_workers::{TIMEOUT, answering_first, the_agent_says};
 

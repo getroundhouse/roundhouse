@@ -1,10 +1,11 @@
+use std::time::Duration;
+
+use gpui_kit::{App, Context, Task};
+use protocol::client::{HubStatus, admin};
+use protocol::paths::Paths;
+
 use super::super::{AppView, ConnectionFailure, Linking, Unconnected, hub_source};
 use super::{asking, said};
-use gpui_kit::{App, Context, Task};
-use protocol::client::HubStatus;
-use protocol::client::admin;
-use protocol::paths::Paths;
-use std::time::Duration;
 
 /// More can be typed, or start running, while it asks, so going ahead first checks it loses no more than it said.
 #[derive(Clone, Debug, PartialEq, Eq)]

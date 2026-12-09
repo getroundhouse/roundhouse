@@ -1,10 +1,10 @@
-use super::NotDrawn;
-use super::Palette;
-use super::measuring;
-use merman::svg::SvgPipeline;
-use merman::{OperationControl, RenderOutput, RenderRequest, Renderer, SvgRequest};
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
+
+use merman::svg::SvgPipeline;
+use merman::{OperationControl, RenderOutput, RenderRequest, Renderer, SvgRequest};
+
+use super::{NotDrawn, Palette, measuring};
 
 pub(crate) const LANGUAGE: &str = "mermaid";
 

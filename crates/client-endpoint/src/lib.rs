@@ -1,6 +1,6 @@
 //! What a client dials a hub over iroh with: its endpoint, its key, and the frames a connection says before the client
-//! protocol. It's apart from `dialing` so a phone, which keeps no file of a hub's, links nothing of `private-files`, which
-//! `tools/policy` bars from it, as `docs/principles/parts.md` says.
+//! protocol. It's apart from `dialing` so a phone, which keeps no file of a hub's, links nothing of `private-files`,
+//! which `tools/policy` bars from it, as `docs/principles/parts.md` says.
 
 pub mod address_file;
 mod client_endpoint;

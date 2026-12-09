@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::time::Duration;
 
-use super::hub::{Hub, OPENED_AT_MS, SIZE, WAIT, input, process_records_dir, refused};
 use protocol::client::ErrorCode;
 use protocol::model::GithubToken;
 use protocol::terminal::{Numbering, RowNumber, TerminalExit, TerminalRowsReply, TerminalSize, TerminalUpdate};
@@ -9,6 +8,8 @@ use protocol::worker::{
     GitCredential, GitCredentialSet, GithubCredential, RunningTerminalsReply, TerminalFit, TerminalRows, TerminalStop,
     WorkerOutcome, WorkerRequest, WorkerResponse,
 };
+
+use super::hub::{Hub, OPENED_AT_MS, SIZE, WAIT, input, process_records_dir, refused};
 
 fn fit(size: TerminalSize) -> WorkerRequest {
     WorkerRequest::TerminalFit(TerminalFit { terminal: "t".into(), size, numbering: Numbering::new(0), keep: vec![] })

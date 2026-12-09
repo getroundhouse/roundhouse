@@ -41,5 +41,5 @@ impl RenderOnce for Label {
 /// Gives `color` the lightness a label's words have on the pane whatever the colour, so a pale yellow and a dark red
 /// read alike. Its saturation is held where a very saturated hue would glare.
 pub(super) fn readable(color: Hsla) -> Hsla {
-    hsla(color.h, color.s.min(0.75), color.l.clamp(0.72, 0.82), 1.)
+    hsla(color.h, color.s.min(0.75), color.l.clamp(0.72, 0.82), 1.0)
 }

@@ -1,12 +1,12 @@
 //! For held Space, quieting starts once it dictates rather than once it listens, so a press let go of before then
 //! doesn't cut what's playing.
 
+use desktop::workspace_pane::{SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER};
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 use sound::Quieting;
 
 use super::support::{dictating, hold_option_space, let_go, open_on_a_chat, open_voice_settings, press_space, ready};
 use crate::support::Ui;
-use desktop::workspace_pane::{SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER};
 
 fn quiets(ui: &mut Ui, how: Quieting) -> bool {
     ui.cx.read(|cx| dictation_ui::quiets_while_dictating(how, cx))
@@ -18,7 +18,7 @@ fn quieted(ui: &mut Ui) -> Vec<Quieting> {
 
 fn choose(ui: &mut Ui, how: Quieting) {
     open_voice_settings(ui);
-    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     ui.click_label(match how {
         Quieting::MuteOutput => "Mute sound while dictating",
         Quieting::PauseMedia => "Pause media while dictating",

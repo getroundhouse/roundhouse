@@ -2,13 +2,13 @@
 
 use std::time::Duration;
 
+use github::TokenOwner;
 use protocol::client::ApiError;
 use protocol::model::{GithubAccountId, GithubLoginKind, GithubToken, GithubUser, GithubUserId};
 
 use super::blocks::Unusable;
 use super::{GithubAccountChange, GithubLogin, GithubLogins};
 use crate::store::{GithubConnected, GithubConnecting};
-use github::TokenOwner;
 
 /// The hub reads `gh` once a minute, so this outlasts a few reads that fail, and a token `gh` no longer has isn't used
 /// past it. *Unconfirmed.*

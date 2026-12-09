@@ -1,8 +1,7 @@
-use super::{drag, fold, footer, heading, nav, project, row};
-use crate::app::TOP_STRIP;
-use crate::app::{AppView, Linking};
-use crate::reorder;
-use crate::settings::Settings;
+use std::ops::Range;
+use std::rc::Rc;
+use std::time::Instant;
+
 use client_core::workspace_order::Sort;
 use fold::{Drawn, Fold, Laid};
 use gpui_kit::component::{Icon, IconNamed, v_flex};
@@ -10,12 +9,13 @@ use gpui_kit::{
     AnyElement, App, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels, Styled,
     TestSupportExt as _, Window, div, px,
 };
-use look::Lined as _;
-use look::{IconSizing as _, LineText, RowSize, Typeset as _};
+use look::{IconSizing as _, LineText, Lined as _, RowSize, Typeset as _};
 use protocol::model::{RepoId, Workspace, WorkspaceId, WorkspaceStatus};
-use std::ops::Range;
-use std::rc::Rc;
-use std::time::Instant;
+
+use super::{drag, fold, footer, heading, nav, project, row};
+use crate::app::{AppView, Linking, TOP_STRIP};
+use crate::reorder;
+use crate::settings::Settings;
 
 pub(crate) const SORTS: [Sort; 2] = [Sort::LastActive, Sort::Oldest];
 
@@ -132,7 +132,7 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut App) -> A
     let rests = |at: usize| fold::rests(lines[at], folds[at]);
     let resting: Vec<Line> = (0..lines.len()).filter(|&at| rests(at)).map(|at| lines[at]).collect();
     let places = (ids.into_iter().enumerate()).filter(|&(at, _)| rests(at)).map(|(_, id)| id).chain([LineId::End]);
-    let sizes = sizes(&resting).into_iter().chain([px(0.)]);
+    let sizes = sizes(&resting).into_iter().chain([px(0.0)]);
     let sent = app.sidebar.places.arrange(places.zip(sizes), window, cx);
     app.sidebar.groups = drag::groups(&resting, &sent.places, |repo| app.records().repos()[repo].id.clone());
     let Laid { lines: mut drawn, end, settled } = fold::lay(&lines, &folds, &sent);
@@ -182,12 +182,12 @@ pub(super) fn has_line(workspace: &Workspace) -> bool {
 
 fn sizes(lines: &[Line]) -> Vec<Pixels> {
     let gaps = lines.windows(2).map(|pair| pair[0].gap_before(pair[1]));
-    lines.iter().zip(gaps.chain([px(0.)])).map(|(line, gap)| line.height() + gap).collect()
+    lines.iter().zip(gaps.chain([px(0.0)])).map(|(line, gap)| line.height() + gap).collect()
 }
 
 #[cfg(test)]
 pub(super) fn places(lines: &[Line]) -> Vec<Pixels> {
-    let mut top = px(0.);
+    let mut top = px(0.0);
     let mut places = vec![top];
     places.extend(sizes(lines).into_iter().map(|size| {
         top += size;
@@ -292,8 +292,9 @@ pub(crate) fn render(app: &AppView, arranged: Arranged, cx: &mut Context<AppView
 
 #[cfg(test)]
 mod tests {
-    use super::{Line, sizes};
     use gpui_kit::px;
+
+    use super::{Line, sizes};
 
     #[test]
     fn each_line_takes_its_height_and_the_gap_below_it() {
@@ -308,6 +309,6 @@ mod tests {
             Line::Workspace(3),
         ];
 
-        assert_eq!(sizes(&lines), [px(32.), px(40.), px(40.), px(40.), px(44.), px(44.), px(40.), px(36.)]);
+        assert_eq!(sizes(&lines), [px(32.0), px(40.0), px(40.0), px(40.0), px(44.0), px(44.0), px(40.0), px(36.0)]);
     }
 }

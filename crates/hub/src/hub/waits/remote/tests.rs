@@ -1,8 +1,9 @@
-use super::*;
-use crate::hub::tests::{hub_on_github, hub_reading_github, hub_with_worktree};
 use github::{Answer, PullRequestState, Script, StandIn};
 use protocol::fixtures::pull_request_wait;
 use protocol::model::{CheckState, Standing};
+
+use super::*;
+use crate::hub::tests::{hub_on_github, hub_reading_github, hub_with_worktree};
 
 fn request(call: &str) -> StartPullRequestWait {
     StartPullRequestWait {

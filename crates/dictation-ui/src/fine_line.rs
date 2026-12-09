@@ -22,8 +22,8 @@ pub(crate) struct FineLine {
 impl FineLine {
     pub(crate) fn new(corner: look::Corner, cx: &App) -> Self {
         Self {
-            visibility: Sliding::at(0.),
-            energy: Sliding::at(0.),
+            visibility: Sliding::at(0.0),
+            energy: Sliding::at(0.0),
             since: cx.background_executor().now(),
             corner,
             levels: None,
@@ -32,12 +32,12 @@ impl FineLine {
 
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn still(corner: look::Corner, cx: &App) -> Self {
-        Self { visibility: Sliding::at(1.), ..Self::new(corner, cx) }
+        Self { visibility: Sliding::at(1.0), ..Self::new(corner, cx) }
     }
 
     pub(crate) fn listen(&mut self, levels: flume::Receiver<dictation::Level>, cx: &mut Context<Self>) {
         self.since = cx.background_executor().now();
-        self.visibility.go(1., cx);
+        self.visibility.go(1.0, cx);
         self.levels = Some(cx.spawn(async move |this, cx| {
             while let Ok(level) = levels.recv_async().await {
                 if this
@@ -58,28 +58,28 @@ impl FineLine {
 
     pub(crate) fn settle(&mut self, cx: &mut Context<Self>) {
         self.levels = None;
-        self.energy.go(0., cx);
+        self.energy.go(0.0, cx);
         cx.notify();
     }
 
     pub(crate) fn hide(&mut self, cx: &mut Context<Self>) {
         self.settle(cx);
-        self.visibility.go(0., cx);
+        self.visibility.go(0.0, cx);
     }
 }
 
 impl Render for FineLine {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let opacity = self.visibility.draw(window, cx);
-        let energy = if cx.reduce_motion() { 0. } else { self.energy.draw(window, cx) };
+        let energy = if cx.reduce_motion() { 0.0 } else { self.energy.draw(window, cx) };
         let time = cx.background_executor().now().saturating_duration_since(self.since).as_secs_f32();
         let (color, corner) = (look::colors(cx).brand, self.corner);
         canvas(
             |_, _, _| {},
             move |bounds, (), window, _| {
-                if opacity > 0. {
+                if opacity > 0.0 {
                     paint(bounds, color, corner, opacity, energy, time, window);
-                    if energy > 0. {
+                    if energy > 0.0 {
                         window.request_animation_frame();
                     }
                 }
@@ -107,16 +107,16 @@ fn paint(
         BorderStyle::default(),
     ));
     let margin = look::Space::Medium.size();
-    let width = (bounds.size.width - margin * 2.).max(px(0.));
+    let width = (bounds.size.width - margin * 2.0).max(px(0.0));
     let y = bounds.bottom() - look::EDGE * 1.8;
-    let height = if bounds.size.height < px(140.) { 2.5 } else { 3.5 };
+    let height = if bounds.size.height < px(140.0) { 2.5 } else { 3.5 };
     // Two joined strokes give the hairline transparent ends, without a glow or a highlighted moving point.
     for half in 0..2_u16 {
         let mut path = PathBuilder::stroke(look::EDGE);
         for step in 0..=50_u16 {
-            let u = f32::from(half * 50 + step) / 100.;
+            let u = f32::from(half * 50 + step) / 100.0;
             let envelope = (u * PI).sin().powi(2);
-            let ripple = 0.68 + 0.32 * (u * 7. - time * 2.2).sin();
+            let ripple = 0.68 + 0.32 * (u * 7.0 - time * 2.2).sin();
             let at = point(bounds.left() + margin + width * u, y - px(height * energy * envelope * ripple));
             if step == 0 {
                 path.move_to(at);
@@ -126,9 +126,9 @@ fn paint(
         }
         if let Ok(path) = path.build() {
             let ink = Strength::XXStrong.of_fading(color, opacity);
-            let clear = Strength::XXStrong.of_fading(color, 0.);
+            let clear = Strength::XXStrong.of_fading(color, 0.0);
             let (from, to) = if half == 0 { (clear, ink) } else { (ink, clear) };
-            window.paint_path(path, linear_gradient(90., linear_color_stop(from, 0.), linear_color_stop(to, 1.)));
+            window.paint_path(path, linear_gradient(90.0, linear_color_stop(from, 0.0), linear_color_stop(to, 1.0)));
         }
     }
 }

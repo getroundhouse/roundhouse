@@ -137,12 +137,13 @@ impl Asks {
 
 #[cfg(test)]
 mod tests {
-    use super::Asks;
     use protocol::capability::Capabilities;
     use protocol::capability::approvals::{DecisionPart, Requests};
     use protocol::event::EventBody;
     use protocol::fixtures::{approval_request, to_run};
     use protocol::model::{AnswerSoFar, SoFar, UseChoice};
+
+    use super::Asks;
 
     #[test]
     fn a_call_only_offers_a_written_denial_when_the_run_claims_it_or_nothing_says() {

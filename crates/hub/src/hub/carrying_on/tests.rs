@@ -1,13 +1,12 @@
 use protocol::event::{AgentTask, TaskKind};
 use protocol::fixtures;
 use protocol::model::{SessionStatus, Wait, WaitUntil};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
 use crate::hub::{SessionKey, SessionToolServers};
 use crate::store::tests::store_with_session;
 use crate::store::{SessionChange, StatusChange, TurnEdge};
-use protocol::prompt::PromptFrom;
 
 #[test]
 fn a_session_whose_agent_has_gone_is_interrupted_as_it_is_with_the_hub_there() {
@@ -122,8 +121,9 @@ async fn a_starting_hub_takes_the_claims_and_tool_servers_off_every_chat_whose_a
 /// A run that has gone since says none, and the record keeps what it held.
 #[tokio::test]
 async fn a_starting_hub_holds_a_run_it_carries_on_with_to_what_its_worker_says_it_claims() {
-    use crate::hub::tests::{claimed, hub_in, stand_in_worker};
     use protocol::model::RunCapabilities;
+
+    use crate::hub::tests::{claimed, hub_in, stand_in_worker};
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
@@ -143,8 +143,9 @@ async fn a_starting_hub_holds_a_run_it_carries_on_with_to_what_its_worker_says_i
 
 #[tokio::test]
 async fn a_starting_hub_leaves_the_claims_and_tool_servers_of_a_chat_it_carried_on_with() {
-    use crate::hub::tests::{claimed, hub_in, stand_in_worker};
     use protocol::model::RunCapabilities;
+
+    use crate::hub::tests::{claimed, hub_in, stand_in_worker};
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());

@@ -1,8 +1,9 @@
-use super::super::*;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::event::{ContentBlock, TurnOutcome};
 use protocol::model::SubagentId;
 use serde_json::json;
+
+use super::super::*;
 
 #[test]
 fn output_that_is_not_json_is_kept_rather_than_failing() {

@@ -1,7 +1,6 @@
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::{fs, io};
 
 const LOGGED_OUT_GH: &str = r#"#!/bin/sh
 if [ "$1 $2" = 'auth status' ]; then

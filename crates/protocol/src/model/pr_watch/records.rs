@@ -1,8 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{PullRequest, WaitEnd};
-
 use super::{PullRequestNumber, PullRequestSelection};
+use crate::model::{PullRequest, WaitEnd};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GitHubRepository {

@@ -1,9 +1,11 @@
-use super::{command, git_error, git_failed, git_ok, git_ok_bytes, nul_separated};
-use process::Environment;
-use protocol::client::ApiError;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+
+use process::Environment;
+use protocol::client::ApiError;
 use tokio::io::AsyncWriteExt as _;
+
+use super::{command, git_error, git_failed, git_ok, git_ok_bytes, nul_separated};
 
 /// Each topmost folder git ignores whole, ending in `/`, and each file it ignores in a folder it doesn't, from the top
 /// of the worktree. A folder holding a file git tracks isn't ignored whole, so its ignored files are listed one by one.

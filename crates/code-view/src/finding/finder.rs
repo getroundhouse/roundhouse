@@ -7,7 +7,7 @@ use crate::CodeView;
 use crate::view::Edits;
 
 /// The width of the editor's scrollbar, which the find bar keeps clear of.
-const SCROLLBAR: Pixels = gpui_kit::px(16.);
+const SCROLLBAR: Pixels = gpui_kit::px(16.0);
 
 /// What's typed in the find bar, which is looked for as it's typed, since what's looked through is all here, and the
 /// match shown. What's typed is the field's alone: the editors' search is set from it as the bar opens and as it

@@ -1,5 +1,8 @@
 #![cfg(test)]
 
+use client_core::OlderSide;
+use client_core::fake_hub::events::{next_seq, replied, taken, text, user_prompt};
+use client_core::fake_hub::{BUILD, World};
 use desktop::updates::{Kind, Refusal};
 use look::Region;
 use protocol::event::EventBody;
@@ -9,9 +12,6 @@ use super::frame::{CHAT, Frame, Part, SIDEBAR, SIDEBAR_MENU, WORKSPACE_CARD};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::{chat_world, conversation, diff, finishing_update, hub_update_found, own_hub};
-use client_core::OlderSide;
-use client_core::fake_hub::events::{next_seq, replied, taken, text, user_prompt};
-use client_core::fake_hub::{BUILD, World};
 
 pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     Screen { name: "no-hub", world: None, frame: Frame::Layout, steps: &[] },
@@ -75,8 +75,8 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
         name: "restart-to-update-question",
         world: Some(diff),
         frame: SIDEBAR,
-        // The hub keeps what's typed and attached in a composer, and the gallery's hub leaves a comment being written on
-        // its way, so it's the comment that restarting would lose.
+        // The hub keeps what's typed and attached in a composer, and the gallery's hub leaves a comment being written
+        // on its way, so it's the comment that restarting would lose.
         steps: &[
             Step::Select(FOCUS),
             Step::OpenFile("crates/protocol/src/model.rs"),

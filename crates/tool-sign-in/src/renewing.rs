@@ -1,11 +1,8 @@
-use protocol::model::ToolScopes;
+use protocol::model::{ToolScopes, ToolServerUrl};
 use serde::{Deserialize, Serialize};
 
-use crate::fetch::json;
+use crate::fetch::{json, url_of};
 use crate::token_endpoint::{Refusal, granted};
-use protocol::model::ToolServerUrl;
-
-use crate::fetch::url_of;
 use crate::{ClientId, Failure, Granted, Issuer, OauthError, RefreshToken, ToolSignIn};
 
 const INVALID_GRANT: &str = "invalid_grant";

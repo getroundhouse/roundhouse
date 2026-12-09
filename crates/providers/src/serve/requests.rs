@@ -1,4 +1,7 @@
-use crate::{Provider, ProviderError};
+use std::io;
+use std::sync::Arc;
+use std::time::Duration;
+
 use protocol::client::{ApiError, ErrorCode};
 use protocol::frame;
 use protocol::frame::Call;
@@ -9,12 +12,11 @@ use protocol::provider::{
     WorkerStateReply,
 };
 use protocol::versions::Versions;
-use std::io;
-use std::sync::Arc;
-use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 use tracing::warn;
+
+use crate::{Provider, ProviderError};
 
 /// Called once the hub's hello has said which hub it is, since an adapter works only with that hub's instances.
 pub type MakeProvider = Box<dyn FnOnce(&Hello) -> Result<Arc<dyn Provider>, ProviderError> + Send>;

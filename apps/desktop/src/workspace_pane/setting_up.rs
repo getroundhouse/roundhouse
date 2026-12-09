@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use client_core::conversation::{Needs, Part, Readiness};
+use client_core::this_device::Choice;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::progress::Progress;
@@ -15,7 +16,6 @@ use protocol::model::SessionId;
 
 use super::WorkspacePane;
 use crate::settings::change;
-use client_core::this_device::Choice;
 
 pub const CONVERSATION_TURN_ON: &str = "conversation-turn-on";
 pub const CONVERSATION_NOT_NOW: &str = "conversation-not-now";
@@ -204,7 +204,7 @@ fn row(part: Part, readiness: &Readiness, cx: &App) -> AnyElement {
                 Part::Speech => SPEECH_PROGRESS,
             };
             let bar =
-                Progress::new(format!("{id}-bar")).value(done * 100.).color(colors.text).accessibility_label(says);
+                Progress::new(format!("{id}-bar")).value(done * 100.0).color(colors.text).accessibility_label(says);
             Some(div().id(id).test_support().w_full().child(bar))
         }
         _ => None,

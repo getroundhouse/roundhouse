@@ -1,6 +1,7 @@
 //! The desktop app's own secret key, one identity for every hub, kept in the system's credential store. Where the store
-//! refuses it, such as on a Linux desktop with no secret service, the key goes in a file in the user's config directory,
-//! as the command line's does, which reaches the hub on this machine but no paired hub, since it wouldn't list that key.
+//! refuses it, such as on a Linux desktop with no secret service, the key goes in a file in the user's config
+//! directory, as the command line's does, which reaches the hub on this machine but no paired hub, since it wouldn't
+//! list that key.
 
 use std::path::Path;
 

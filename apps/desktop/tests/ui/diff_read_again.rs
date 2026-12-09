@@ -151,7 +151,7 @@ fn the_line_at_the_top_stays_where_it_is_as_the_diff_is_read_again_with_a_change
         ui.frame();
         ui.cx.read_entity(&diff.file, FileDiff::line_at_the_top)
     };
-    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(0.), px(-1000.))));
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(0.0), px(-1000.0))));
     let before = top(&mut ui);
     assert!(before.as_deref().is_some_and(|line| line != "line 27"), "{before:?}");
 

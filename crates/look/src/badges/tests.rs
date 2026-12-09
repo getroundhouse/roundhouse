@@ -14,8 +14,8 @@ fn the_specs_table_has_every_kind_of_badge_in_order() {
 
 #[test]
 fn a_labels_words_are_as_light_whatever_its_colour() {
-    let pale = readable(hsla(0.15, 0.97, 0.5, 1.));
-    let dark = readable(hsla(0.0, 0.9, 0.36, 1.));
+    let pale = readable(hsla(0.15, 0.97, 0.5, 1.0));
+    let dark = readable(hsla(0.0, 0.9, 0.36, 1.0));
 
     assert!((0.72..=0.82).contains(&pale.l) && (0.72..=0.82).contains(&dark.l), "{pale:?} {dark:?}");
     assert!(pale.s <= 0.75 && dark.s <= 0.75, "{pale:?} {dark:?}");

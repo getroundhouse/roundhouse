@@ -6,9 +6,8 @@ use protocol::client::tool_servers::ToolServerRemove;
 use protocol::model::{ToolServer, ToolServerId};
 
 use super::super::panel::Place;
-use super::Asking;
 use super::form::{Form, Of};
-use super::words;
+use super::{Asking, words};
 use crate::asking::{self, Question};
 use crate::tool_sign_in::{EditedServer, SignInTo, ToolSigningIn, UnderWay};
 

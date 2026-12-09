@@ -1,6 +1,8 @@
-use super::super::problem::{Kind, Problem};
 use std::path::{Path, PathBuf};
+
 use velopack::locator::VelopackLocatorConfig;
+
+use super::super::problem::{Kind, Problem};
 
 /// `None` lets Velopack choose. On Linux its choice is one folder for every user on the machine, where another user
 /// could replace a package, so there it keeps them in this user's data directory. Velopack would find the `AppImage`

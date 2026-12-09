@@ -1,14 +1,16 @@
+use std::path::Path;
+use std::time::Duration;
+
+use process::Environment;
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::BranchName;
+use protocol::worker::WorkspaceReady;
+
 use super::removal::locked_part_made;
 use super::{
     Changing, GitOutput, Place, Worktrees, branches, commit_of, exists, git, git_error, no_branch_in_the_way,
     off_thread, ref_exists, reject_option_like, valid_branch_name,
 };
-use process::Environment;
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::BranchName;
-use protocol::worker::WorkspaceReady;
-use std::path::Path;
-use std::time::Duration;
 
 /// Long enough for a fetch over a slow connection, and short enough that a hung remote doesn't stall making a worktree.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(15);

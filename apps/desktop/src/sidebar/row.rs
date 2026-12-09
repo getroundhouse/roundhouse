@@ -134,10 +134,10 @@ fn right_end(
     let icons = drafted || expiring.is_some();
     let shows = icons || lines.is_some();
     // The kit keeps it for as long as the row is drawn, so it goes on from wherever it has got to.
-    let wanted = if pointing && waiting.is_none() { 1. } else { 0. };
+    let wanted = if pointing && waiting.is_none() { 1.0 } else { 0.0 };
     let came = ElementId::Name(format!("archive-came-{}", workspace.id).into());
     let came = transition(came, wanted, look::motion::fade(), window, cx);
-    let button = waiting.is_none() && (pointing || came > 0.);
+    let button = waiting.is_none() && (pointing || came > 0.0);
     if !shows && !button && waiting.is_none() {
         return None;
     }
@@ -160,7 +160,7 @@ fn right_end(
         end.child(div().when(drafted, |d| d.pl(MARK_GAP)).child(doing))
     } else {
         // The icons rest in the middle of the button's place, and end against its box once it has come.
-        let rests = if icons { (BUTTON.height() - ICON_BOX.size()) / 2. } else { px(0.) };
+        let rests = if icons { (BUTTON.height() - ICON_BOX.size()) / 2.0 } else { px(0.0) };
         let room = div().flex_none().h(BUTTON.height()).w(rests + (BUTTON.height() - rests) * came);
         // The button is whole and in its place from the first frame, over the room that's still opening for it, so a
         // press where it's coming lands on it rather than on the row.

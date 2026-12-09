@@ -18,10 +18,10 @@ pub(crate) const NAME: &str = "key-kinds";
 const KIND: &str = "look::KeyKind";
 /// The keys each kind is drawn with: one with something held, one on its own, and one with Shift held.
 const KEYS: [&str; 3] = ["secondary-f", "enter", "shift-tab"];
-const NAME_WIDTH: f32 = 90.;
-const SAMPLE_WIDTH: f32 = 180.;
-const ROW: f32 = 48.;
-const MARGIN: f32 = 16.;
+const NAME_WIDTH: f32 = 90.0;
+const SAMPLE_WIDTH: f32 = 180.0;
+const ROW: f32 = 48.0;
+const MARGIN: f32 = 16.0;
 
 struct Sheet;
 
@@ -59,8 +59,8 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Place
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows")]
     let rows = KeyKind::ALL.len() as f32;
-    let width = px(MARGIN * 2. + NAME_WIDTH + SAMPLE_WIDTH);
+    let width = px(MARGIN * 2.0 + NAME_WIDTH + SAMPLE_WIDTH);
     let names: Vec<String> = KeyKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(width, px(MARGIN * 2. + rows * ROW));
+    let size = size(width, px(MARGIN * 2.0 + rows * ROW));
     headless::draw_and_measure(&mut cx, size, None, |_| Sheet, |window| Places::of(window, &[(KIND, &names)]))
 }

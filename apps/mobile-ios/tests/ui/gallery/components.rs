@@ -13,7 +13,7 @@ use gpui_kit::{
 use look::{ButtonKind, ControlSize, RowSize, Space, Type, Typeset as _};
 use spec_screens::Picture;
 
-const WIDTH: f32 = 402.;
+const WIDTH: f32 = 402.0;
 
 pub(super) struct Sheet {
     /// The sheet's name, which is also its image's file name in `docs/spec/screens/phone/`.
@@ -26,10 +26,10 @@ pub(super) struct Sheet {
 }
 
 pub(super) const SHEETS: &[Sheet] = &[
-    Sheet { name: "top-bars", tall: 440., draws: top_bars, menus: no_menus },
-    Sheet { name: "sheet", tall: 560., draws: sheet, menus: no_menus },
-    Sheet { name: "menus", tall: 540., draws: menus, menus: menus_shown },
-    Sheet { name: "action-sheet", tall: 560., draws: action_sheet, menus: no_menus },
+    Sheet { name: "top-bars", tall: 440.0, draws: top_bars, menus: no_menus },
+    Sheet { name: "sheet", tall: 560.0, draws: sheet, menus: no_menus },
+    Sheet { name: "menus", tall: 540.0, draws: menus, menus: menus_shown },
+    Sheet { name: "action-sheet", tall: 560.0, draws: action_sheet, menus: no_menus },
 ];
 
 fn no_menus(_: &mut Window, _: &mut App) -> Vec<AnyView> {
@@ -97,7 +97,7 @@ fn sheet(_: &[AnyView], cx: &App) -> AnyElement {
             row("under-2", "roundhouse-ada"),
             row("under-3", "ada-ci"),
         ]));
-    let over = look::sheet().title("Connect a GitHub account").clear(px(34.)).child(
+    let over = look::sheet().title("Connect a GitHub account").clear(px(34.0)).child(
         v_flex()
             .px(look::ROWS_INSET)
             .py(look::ROWS_INSET)
@@ -144,7 +144,7 @@ fn menus(menus: &[AnyView], cx: &App) -> AnyElement {
 }
 
 /// A little over half the screen, as an iPhone's own menus are.
-const MENU: f32 = 250.;
+const MENU: f32 = 250.0;
 
 fn action_sheet(_: &[AnyView], cx: &App) -> AnyElement {
     let colors = look::colors(cx);
@@ -162,7 +162,7 @@ fn action_sheet(_: &[AnyView], cx: &App) -> AnyElement {
         ]));
     let over = look::action_sheet("Archive Show PR state in the sidebar?")
         .removes("archive", "Archive", |_, _, _| {})
-        .clear(px(34.));
+        .clear(px(34.0));
     div().relative().size_full().child(under).child(over).into_any_element()
 }
 
@@ -193,7 +193,7 @@ pub(super) fn take(sheet: &Sheet, text_system: &Arc<dyn PlatformTextSystem>) -> 
         look::apply(cx);
         look::Input::Touch.choose(cx);
     });
-    let bounds = Bounds::new(point(px(0.), px(0.)), size(px(WIDTH), px(sheet.tall)));
+    let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(WIDTH), px(sheet.tall)));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         focus: false,

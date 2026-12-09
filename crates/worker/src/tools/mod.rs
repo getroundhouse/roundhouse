@@ -1,15 +1,17 @@
 #[cfg(test)]
-use crate::asks::Asks;
-#[cfg(test)]
-use protocol::Build;
-#[cfg(test)]
 use std::net::SocketAddr;
 #[cfg(test)]
 use std::sync::Arc;
 #[cfg(test)]
 use std::time::Duration;
+
+#[cfg(test)]
+use protocol::Build;
 #[cfg(test)]
 use tokio::net::TcpSocket;
+
+#[cfg(test)]
+use crate::asks::Asks;
 
 mod browser;
 mod calls;

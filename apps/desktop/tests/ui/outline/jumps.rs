@@ -2,7 +2,6 @@
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, TestAppContext, point, px};
-
 use protocol::model::{CompactionLine, SettledAt};
 
 use super::worlds::{Turns, open_on_a_chat};
@@ -36,7 +35,7 @@ fn prompts_too_far_back_to_be_loaded_are_listed_and_jumped_to(cx: &mut TestAppCo
 
     jump_to(&mut ui, first);
     ui.frame();
-    assert_eq!(scrolled_to_exactly(&ui), (0, px(0.)), "and the first, from there, is at the start");
+    assert_eq!(scrolled_to_exactly(&ui), (0, px(0.0)), "and the first, from there, is at the start");
 }
 
 #[gpui_kit::test]
@@ -65,11 +64,11 @@ fn a_prompt_on_the_first_screen_cant_come_to_the_bottom_so_the_chat_goes_to_its_
 
     jump_to(&mut ui, rows[1]);
 
-    assert_eq!(scrolled_to_exactly(&ui), (0, px(0.)), "the chat is at its start");
+    assert_eq!(scrolled_to_exactly(&ui), (0, px(0.0)), "the chat is at its start");
     assert!(last_prompt_in_sight(&mut ui, &rows) > 1, "where the prompt shows already, with more after it");
     assert!(selected(&mut ui, row_id("outline-tick", rows[1])), "and it's the one being read");
     assert!(!ui.has("outline-list"));
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(-10.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(-10.0))));
     ui.bring_the_next_frame();
     let in_sight = last_prompt_in_sight(&mut ui, &rows);
     assert!(selected(&mut ui, row_id("outline-tick", rows[in_sight])), "until the chat moves, then the last in sight");
@@ -87,7 +86,7 @@ fn a_chat_with_one_long_turn_jumps_back_up_to_its_prompt(cx: &mut TestAppContext
     // The rows before it, where the agent started, draw nothing.
     assert_eq!(
         scrolled_to_exactly(&ui),
-        (0, px(0.)),
+        (0, px(0.0)),
         "the chat is at its start, since the prompt can't reach the bottom"
     );
     assert!(selected(&mut ui, row_id("outline-tick", only)), "and its tick is lit");
@@ -101,7 +100,7 @@ fn after_a_jump_the_list_opens_again_only_once_the_pointer_moves_over_the_ticks(
 
     // Where the row covers the ticks, so once the list has gone the pointer rests on them.
     let (row, ticks) = (ui.bounds(row_id("outline-prompt", first)), ui.bounds("outline"));
-    let on_the_ticks = point(ticks.origin.x + px(2.), ticks.origin.y + px(8.));
+    let on_the_ticks = point(ticks.origin.x + px(2.0), ticks.origin.y + px(8.0));
     assert!(row.contains(&on_the_ticks), "the row covers the ticks there: {row:?} {ticks:?}");
     let offset = on_the_ticks - row.origin;
     let target = row_id("outline-prompt", first);
@@ -151,8 +150,8 @@ fn jump_to_line(ui: &mut Ui<'_>, target: ElementId) {
             if ui.visible(target.clone()) {
                 break;
             }
-            let by = if up { px(60.) } else { px(-60.) };
-            ui.scroll("outline-list", ScrollDelta::Pixels(point(px(0.), by)));
+            let by = if up { px(60.0) } else { px(-60.0) };
+            ui.scroll("outline-list", ScrollDelta::Pixels(point(px(0.0), by)));
         }
     }
     ui.click(target);
@@ -167,12 +166,12 @@ fn jump_to_line(ui: &mut Ui<'_>, target: ElementId) {
 pub(super) fn assert_at_the_bottom(ui: &mut Ui<'_>, row: usize, what: &str) {
     ui.wait("the rows down to it to be laid out", |ui| laid_out_down_to(ui, row));
     let (end, tall) = (place_of(ui, row).1, ui.bounds("transcript").size.height);
-    assert!((end - tall).abs() < px(1.), "{what} ends {end:?} down a chat {tall:?} tall");
+    assert!((end - tall).abs() < px(1.0), "{what} ends {end:?} down a chat {tall:?} tall");
 }
 
 /// Which of `rows` is the last prompt in sight, with the rows' heights as the last frame measured them.
 fn last_prompt_in_sight(ui: &mut Ui<'_>, rows: &[usize]) -> usize {
-    let tall = ui.bounds("transcript").size.height - px(1.);
+    let tall = ui.bounds("transcript").size.height - px(1.0);
     let (mut row, offset) = scrolled_to_exactly(ui);
     let mut down = -offset;
     while down < tall {

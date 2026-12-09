@@ -1,7 +1,9 @@
-use super::keys::Keyed;
-use super::{Paging, geometry, places};
-use crate::reveal::Reveal;
-use crate::texts::{Leaves, TextAt, TextKey, Texts};
+use std::cell::RefCell;
+use std::ops::{Range, RangeInclusive};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use geometry::Geometry;
 use gpui_kit::base::TextSelection;
 use gpui_kit::base::input::{Copy, SelectAll};
@@ -11,11 +13,11 @@ use gpui_kit::{
 };
 use look::motion::ScrollingOn;
 use places::{copied, line_around, selected, word_around};
-use std::cell::RefCell;
-use std::ops::{Range, RangeInclusive};
-use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+
+use super::keys::Keyed;
+use super::{Paging, geometry, places};
+use crate::reveal::Reveal;
+use crate::texts::{Leaves, TextAt, TextKey, Texts};
 
 /// Where the keys that copy, select everything, move an end and scroll as a page are bound, which is the transcript
 /// once a press in it has focused it.

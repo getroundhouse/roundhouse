@@ -1,9 +1,10 @@
+use std::io;
+use std::num::NonZeroU32;
+
 use client_core::Hub;
 use protocol::client::attachments::AttachmentReadRange;
 use protocol::client::files::WorkspaceFileReadRange;
 use protocol::model::{AttachmentId, MAX_RANGE_BYTES, SessionId, WorkspaceId};
-use std::io;
-use std::num::NonZeroU32;
 use video::{About, Fetch, OpenError, Part, Parts, WebmVideo};
 
 /// How much of the file each read asks for, so the first frame comes after a quarter of a second's reading of a

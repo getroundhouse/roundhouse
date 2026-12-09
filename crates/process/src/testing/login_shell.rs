@@ -1,7 +1,6 @@
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::{fs, io};
 
 /// A login shell that reads `.profile` in its `HOME` but not `/etc/profile`, where macOS's `path_helper` puts
 /// `/usr/local/bin` and Homebrew's folder ahead of a test's stand-ins.

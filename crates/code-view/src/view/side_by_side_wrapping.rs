@@ -79,7 +79,7 @@ fn paired_lines_stay_level_as_each_side_wraps_at_any_width(cx: &mut TestAppConte
     assert_level(&pair, (0..60).map(|n| (n, n)), cx, "as first shown");
 
     let at = cx.read_entity(&pair, |pair, cx| editors_of(pair)[1].read(cx).row_bounds(0).unwrap().center());
-    wheel(at, point(px(0.), px(-900.)), cx);
+    wheel(at, point(px(0.0), px(-900.0)), cx);
     settle(cx);
     let top = top_lines(&pair, cx);
     assert!(top[0] > 5 && top[0] == top[1], "{top:?}");
@@ -128,7 +128,7 @@ fn the_sides_are_level_in_the_frame_long_lines_start_to_wrap_and_to_run_on(cx: &
     let (pair, cx) = showing(cx, &lines(60, |n| n % 2 == 0), &lines(60, |n| n % 3 == 0));
     settle(cx);
     let at = cx.read_entity(&pair, |pair, cx| editors_of(pair)[1].read(cx).row_bounds(0).unwrap().center());
-    wheel(at, point(px(0.), px(-400.)), cx);
+    wheel(at, point(px(0.0), px(-400.0)), cx);
     settle(cx);
     let top = top_lines(&pair, cx);
     assert!(top[0] > 5 && top[0] == top[1], "{top:?}");

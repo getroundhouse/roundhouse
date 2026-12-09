@@ -2,12 +2,13 @@
 //! into one static library. On x86 nasm has to be on the PATH, since libvpx's plain C can't keep up with a 60 fps
 //! Retina recording on an older core.
 
-use libvpx_build::{Compiler, Config, flags, sources};
 use std::collections::BTreeMap;
 use std::env;
 use std::error::Error;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::process::Command;
+
+use libvpx_build::{Compiler, Config, flags, sources};
 
 mod fetch;
 

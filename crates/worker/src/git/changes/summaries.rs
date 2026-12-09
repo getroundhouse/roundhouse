@@ -1,15 +1,17 @@
-use super::listing::{Listed, listed};
-use super::seen::Seen;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::SystemTime;
+
 use parking_lot::Mutex;
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, ChangedFilesPage, CommitId, LineCounts, MOST_FILES_LISTED,
 };
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::SystemTime;
+
+use super::listing::{Listed, listed};
+use super::seen::Seen;
 
 /// Shared by every clone, so whatever summarizes a worktree or pages through its files reads only those changed since.
 #[derive(Clone)]

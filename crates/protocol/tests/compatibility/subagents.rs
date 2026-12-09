@@ -1,10 +1,9 @@
 //! How what names a subagent is written, which stays as it was stored, whatever the field is called in Rust.
 
 use protocol::event::EventBody;
-use protocol::fixtures;
-use protocol::frame;
 use protocol::model::{RecordKey, Rev, SessionId, Subagent, SubagentId};
 use protocol::tail::{StreamDelta, Tail};
+use protocol::{fixtures, frame};
 
 use crate::keeps_its_form;
 

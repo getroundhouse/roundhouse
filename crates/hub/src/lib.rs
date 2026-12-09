@@ -40,14 +40,6 @@ mod watchers;
 mod worker_dial;
 mod worker_link;
 
-pub use crate::browser_sessions::BrowserBuilds;
-pub use crate::error::HubError;
-pub use crate::hub::UpdateFeed;
-pub use crate::published_workers::ReleasedHubs;
-pub use crate::run::{Ended, HubConfig, run};
-pub use crate::timers::Timers;
-pub use crate::watchers::Watchers;
-pub use crate::worker_dial::EndpointPorts;
 pub use dialing::Relays;
 pub use github::GithubConfig;
 #[cfg(any(test, feature = "testing"))]
@@ -62,6 +54,15 @@ pub use tool_sign_in::{
     Refreshing as ToolServerRefreshing, Registers as ToolServerRegisters, SaysAllowed as ToolServerSaysAllowed,
     Script as ToolServerScript, StandIn as ToolServerStandIn, Wants as ToolServerWants,
 };
+
+pub use crate::browser_sessions::BrowserBuilds;
+pub use crate::error::HubError;
+pub use crate::hub::UpdateFeed;
+pub use crate::published_workers::ReleasedHubs;
+pub use crate::run::{Ended, HubConfig, run};
+pub use crate::timers::Timers;
+pub use crate::watchers::Watchers;
+pub use crate::worker_dial::EndpointPorts;
 
 #[cfg(any(test, feature = "testing"))]
 #[must_use]

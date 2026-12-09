@@ -9,8 +9,7 @@ use protocol::capability::calls::output::McpContent;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::{AttachmentId, HubSettingsChange, Seq, SessionId};
 
-use crate::support::calls;
-use crate::support::{Stack, is_alive, wait_until};
+use crate::support::{Stack, calls, is_alive, wait_until};
 
 const SCREENSHOT: &str = "mcp:browser/take_screenshot {}";
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";

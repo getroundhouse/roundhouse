@@ -1,9 +1,11 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use protocol::model::SessionId;
+
 use super::super::Taken;
 use super::super::of_session::OfSession;
 use super::copies::{Copies, Group};
-use protocol::model::SessionId;
-use std::collections::HashMap;
-use std::sync::Arc;
 
 #[derive(Debug)]
 pub(in super::super) struct SessionsListed<R: OfSession> {

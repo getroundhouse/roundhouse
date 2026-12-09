@@ -15,7 +15,6 @@ pub use browser::{
 };
 pub use comments::{DiffComments, ReadDiffComments};
 pub use proposals::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
-
 pub use pull_requests::{CancelWait, PullRequestAnswer, ReadPullRequest, ReadWait, WaitAnswer};
 pub use tool_servers::{AskForToolAccess, RenewToolServer, ToolAccess};
 pub use worktrees::{
@@ -25,5 +24,4 @@ pub use worktrees::{
 
 mod messages;
 pub use messages::{Answer, Ask, AskAnswer, AskId, AskOutcome, AskReply, ToWorker, WorkerAsk};
-
 pub use pr_watch::{PullRequestWaitUntil, ReadPullRequests, StartPullRequestWait};

@@ -1,21 +1,20 @@
 //! Which account is the default, how each login stands and how a sign-in goes are never kept here, since each frame
 //! reads them from the hub's records and settings.
 
-use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault};
 use std::collections::HashSet;
 
 use client_core::records::Snapshot;
 use gpui_kit::{Bounds, Context, FocusHandle, Pixels, ScrollHandle, Task, Window};
+use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault};
 use protocol::model::{GithubAccountId, GithubAppId, GithubSignInId};
 
 use super::super::panel::Place;
 use super::super::redraw::RedrawAt;
-use super::Asking;
 use super::app_panel::AppPanel;
 use super::gh_choice::ChoosingPanel;
 use super::sign_in::SignInPanel;
 use super::token::TokenPanel;
-use super::words;
+use super::{Asking, words};
 use crate::asking::{self, Question};
 
 /// Kept only while the page shows, so a token half pasted goes with it.

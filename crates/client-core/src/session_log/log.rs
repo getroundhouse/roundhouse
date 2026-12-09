@@ -1,13 +1,15 @@
-use super::{approvals, outline, pages, position, prompts};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
+use std::sync::Arc;
+
 use pages::before_live;
 use position::Position;
 use prompts::Settled;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ClientMessageId, Place, QueuedPrompt, Seq, SettledAt};
 use protocol::tail::{StreamDelta, Tail};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::ops::Range;
-use std::sync::Arc;
+
+use super::{approvals, outline, pages, position, prompts};
 
 /// A target, not a cap: the viewport and live tail stay loaded even when they need more, since many events have no
 /// height.

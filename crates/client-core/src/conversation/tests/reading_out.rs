@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use protocol::client::subscriptions::{Follow, Subscribed};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, conversation};
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
 use protocol::fixtures::{event, session, turn_ended};
 use protocol::model::{Ending, InteractionMode, ReplyPlace, Seq, SpokenThrough};
 use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
@@ -10,7 +10,6 @@ use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
 use crate::Hub;
 use crate::conversation::{FromVoice, ReadingOut, ToVoice, Voice, VoiceText};
 use crate::stand_in_hub::{self, Does};
-use protocol::event::TurnOutcome;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 

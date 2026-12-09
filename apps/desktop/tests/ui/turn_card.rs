@@ -41,8 +41,8 @@ fn resting_on_a_finished_turn_shows_what_it_asked_of_the_model_just_above_its_li
     }
     assert_eq!(ui.labelled("Cache 59 min left").len(), 1, "what the hub keeps of the turn's request");
     let (card, line) = (ui.bounds("turn-card"), ui.bounds(line));
-    assert!(card.bottom() <= line.top() && line.top() - card.bottom() < px(8.), "just above: {card:?} {line:?}");
-    assert!((card.center().x - line.center().x).abs() < px(1.), "centred on it: {card:?} over {line:?}");
+    assert!(card.bottom() <= line.top() && line.top() - card.bottom() < px(8.0), "just above: {card:?} {line:?}");
+    assert!((card.center().x - line.center().x).abs() < px(1.0), "centred on it: {card:?} over {line:?}");
 }
 
 #[gpui_kit::test]
@@ -50,7 +50,7 @@ fn a_card_with_no_room_above_its_line_moves_down_only_as_far_as_it_has_to(cx: &m
     let (_fake, mut ui, line) = resting_on_a_turn(cx, &["hello"]);
 
     let (card, line) = (ui.bounds("turn-card"), ui.bounds(line));
-    assert!(line.top() - card.size.height < px(0.), "this line is too near the top for the card: {line:?}");
-    assert!(card.top() >= px(0.) && card.top() < px(8.), "in the window, at its top: {card:?}");
-    assert!((card.center().x - line.center().x).abs() < px(1.), "still centred on it: {card:?} over {line:?}");
+    assert!(line.top() - card.size.height < px(0.0), "this line is too near the top for the card: {line:?}");
+    assert!(card.top() >= px(0.0) && card.top() < px(8.0), "in the window, at its top: {card:?}");
+    assert!((card.center().x - line.center().x).abs() < px(1.0), "still centred on it: {card:?} over {line:?}");
 }

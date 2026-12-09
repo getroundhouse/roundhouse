@@ -1,8 +1,9 @@
-use super::super::{StoreError, seq_column, text_of};
 use protocol::capability::settings::Settings;
 use protocol::event::{AgentTask, TurnOutcome};
 use protocol::model::{Interaction, RunId, Seq, SessionId, SessionStatus};
 use rusqlite::{Connection, params};
+
+use super::super::{StoreError, seq_column, text_of};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusChange {

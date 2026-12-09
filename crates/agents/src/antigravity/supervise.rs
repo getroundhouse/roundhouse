@@ -1,15 +1,14 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tokio::process::{Child, ChildStderr, ChildStdout};
 use tokio::sync::{mpsc, watch};
+use tracing::Instrument as _;
 
-use super::{notifications, running::Shared};
+use super::notifications;
+use super::running::Shared;
 use crate::jsonrpc::Rpc;
 use crate::stdio;
-use tracing::Instrument as _;
 
 pub(super) struct ChildPipes {
     pub(super) child: Child,

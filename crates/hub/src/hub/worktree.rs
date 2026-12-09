@@ -75,8 +75,8 @@ impl Hub {
     }
 
     /// A worker older than this refuses it as unsupported, which the client is told. A person waits for it with the
-    /// file in front of them, so a worker that doesn't answer is given up on, and the client is told so, though the save
-    /// may still be made.
+    /// file in front of them, so a worker that doesn't answer is given up on, and the client is told so, though the
+    /// save may still be made.
     pub(crate) async fn workspace_file_patch(
         self: &Arc<Self>,
         asked: files::WorkspaceFilePatch,

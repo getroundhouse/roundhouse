@@ -16,10 +16,10 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "banner-kinds";
 const KIND: &str = "look::BannerKind";
-const MARGIN: f32 = 32.;
-const BETWEEN: f32 = 24.;
+const MARGIN: f32 = 32.0;
+const BETWEEN: f32 = 24.0;
 /// About a pane's width.
-const WIDTH: f32 = 640.;
+const WIDTH: f32 = 640.0;
 
 fn banner(kind: BannerKind) -> AnyElement {
     let [name, ..] = kind.written();
@@ -60,6 +60,6 @@ impl Render for Sheet {
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let kinds: Vec<String> = BannerKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(px(MARGIN * 2. + WIDTH), px(MARGIN * 2. + BETWEEN * 4. + 32. * 3.));
+    let size = size(px(MARGIN * 2.0 + WIDTH), px(MARGIN * 2.0 + BETWEEN * 4.0 + 32.0 * 3.0));
     headless::draw_and_measure(&mut cx, size, None, |_| Sheet, |window| Places::of(window, &[(KIND, &kinds)]))
 }

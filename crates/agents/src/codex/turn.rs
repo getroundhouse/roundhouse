@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{running::Shared, state::TurnId};
+use super::running::Shared;
+use super::state::TurnId;
 use crate::AgentError;
 
 /// Codex sends a turn's end as it finishes, so this only bounds a Codex that broke that. It's as long as any answer

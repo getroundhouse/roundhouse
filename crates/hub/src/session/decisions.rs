@@ -1,8 +1,9 @@
-use super::LiveSession;
 use protocol::capability::Capabilities;
 use protocol::capability::approvals::{Decision, Request};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::ApprovalId;
+
+use super::LiveSession;
 
 impl LiveSession {
     pub(super) async fn approval_request(&self, approval: &ApprovalId) -> Result<Request, ApiError> {

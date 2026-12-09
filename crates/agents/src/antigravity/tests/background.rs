@@ -1,20 +1,16 @@
 #![cfg(test)]
-use crate::testing::Asking;
-use protocol::capability::{
-    Control,
-    approvals::{AfterDenial, Decision, Remember},
-    calls::{
-        CallOutput,
-        output::{CommandOutput, Ended},
-    },
-    conversation::Start,
-};
+use protocol::capability::Control;
+use protocol::capability::approvals::{AfterDenial, Decision, Remember};
+use protocol::capability::calls::CallOutput;
+use protocol::capability::calls::output::{CommandOutput, Ended};
+use protocol::capability::conversation::Start;
 use protocol::event::{ContentBlock, EventBody, TurnOutcome};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
 use super::harness::{Harness, update};
+use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 fn tool_event(

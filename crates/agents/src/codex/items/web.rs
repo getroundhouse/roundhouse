@@ -1,8 +1,6 @@
-use protocol::capability::calls::{
-    Call, CallOutput,
-    call::{Fetch, FindInPage, WebSearch},
-    output::WebResult,
-};
+use protocol::capability::calls::call::{Fetch, FindInPage, WebSearch};
+use protocol::capability::calls::output::WebResult;
+use protocol::capability::calls::{Call, CallOutput};
 use serde::Deserialize;
 use serde_json::json;
 

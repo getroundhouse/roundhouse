@@ -1,13 +1,13 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
+use client_core::fake_hub::events::{first_turn, replied, text_pointing, user_prompt};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::LinkedImage;
 use protocol::model::{AttachmentId, SessionStatus};
 
 use super::pictures;
 use super::worlds::chat_world;
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, replied, text_pointing, user_prompt};
 
 const AFTER: &str = "docs/screens/board-after.png";
 

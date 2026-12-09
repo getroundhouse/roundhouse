@@ -5,8 +5,7 @@ use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement, RenderOnce, Stateful,
     Styled as _, TestSupportExt as _, Window, div,
 };
-use look::{AppIconSize, AppIconStyle};
-use look::{Hand as _, Typeset as _};
+use look::{AppIconSize, AppIconStyle, Hand as _, Typeset as _};
 
 use super::update_details::{Details, Shown};
 use crate::app::{Agents, AppView, BuildLine, UpdateQuestion, Updating};

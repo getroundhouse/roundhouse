@@ -1,9 +1,11 @@
-use super::super::{git_error, git_failed};
-use protocol::client::ApiError;
 use std::io;
 use std::process::Stdio;
+
+use protocol::client::ApiError;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, BufReader};
 use tokio::process::Command;
+
+use super::super::{git_error, git_failed};
 
 /// `next_line` is `None` for the last page.
 #[derive(Debug, PartialEq, Eq)]

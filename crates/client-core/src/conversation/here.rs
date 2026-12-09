@@ -1,3 +1,4 @@
+use protocol::client::conversation::SessionConversationEnd;
 use protocol::model::{DeviceId, Session, SessionId};
 use protocol::tail::Tail;
 
@@ -5,7 +6,6 @@ use super::bar::{Bar, HereNow, Shows};
 use super::reading_out::{ReadingOut, Voice};
 use crate::Hub;
 use crate::client::Reply;
-use protocol::client::conversation::SessionConversationEnd;
 
 pub struct Conversation {
     /// `None` until there's been a connection.

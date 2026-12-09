@@ -1,27 +1,25 @@
 use client_core::session_log::{Position, SessionLog};
+use protocol::capability::Capabilities;
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::QuestionAnswer;
-use protocol::event::{ContentBlock, EventBody, ExitReason, TurnOutcome};
-use serde_json::{Value, json};
-
-use protocol::capability::Capabilities;
 use protocol::capability::calls::call::{Command, Fetch, MessageSubagent, Read};
 use protocol::capability::calls::output::{Ended, Lines};
 use protocol::capability::calls::{Call, CallOutput};
+use protocol::event::{ContentBlock, EventBody, ExitReason, TurnOutcome};
 use protocol::find::Needle;
 use protocol::fixtures::{
     approval_request, asking, command_output, decided, question, typed_call, typed_command, typed_denied, typed_result,
     typed_subagent,
 };
 use protocol::model::{RunCapabilities, RunId, Seq};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
+use serde_json::{Value, json};
 
 use super::{count, of_row, rows_drawing};
 use crate::find::Part;
 use crate::fixtures::{advised, event, from_the_agent, log};
 use crate::folds::Fold;
 use crate::transcript::Model;
-use protocol::prompt::PromptFrom;
 
 fn prompt(text: &str) -> EventBody {
     EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text), from: PromptFrom::Person }

@@ -1,11 +1,13 @@
-use crate::ToolServers;
-use serde_json::{Map, Value, json};
 use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::io::Write as _;
 use std::path::Path;
+
+use serde_json::{Map, Value, json};
 use tracing::warn;
+
+use crate::ToolServers;
 
 /// With it set, a tool that waits, such as on a pull request, can answer with an MCP task, and the turn can end while
 /// it waits. `docs/reference/claude-cli.md` has what it changes for the hub's servers.

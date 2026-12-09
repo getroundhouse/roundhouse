@@ -24,8 +24,8 @@ pub(crate) struct BrowserSessions {
     /// How often the hub looks for a newer Stable build while the browser is on.
     pub(super) look_every: Duration,
     pub(super) state: Arc<Mutex<State>>,
-    /// Held while the browser starts and a session opens, which only those asking for a tab wait on. Closing a session,
-    /// and the hub stopping, never do, since a start can wait on a download.
+    /// Held while the browser starts and a session opens, which only those asking for a tab wait on. Closing a
+    /// session, and the hub stopping, never do, since a start can wait on a download.
     pub(super) one_at_a_time: AsyncMutex<()>,
     /// The keyed calls of each chat, so one asked again isn't done twice.
     pub(super) answered: Answered,
@@ -122,8 +122,8 @@ impl BrowserSessions {
         }
     }
 
-    /// Whether the hub's setting has the browser on, which an agent launched now is told, so it has the browser's tools.
-    /// Never where Chrome for Testing has no build for this machine.
+    /// Whether the hub's setting has the browser on, which an agent launched now is told, so it has the browser's
+    /// tools. Never where Chrome for Testing has no build for this machine.
     pub(crate) fn is_on(&self) -> bool {
         let state = self.state.lock();
         self.source.is_some() && state.on && !state.stopped

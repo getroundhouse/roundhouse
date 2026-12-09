@@ -206,7 +206,8 @@ async fn a_page_whose_network_never_goes_quiet_is_said_by_the_time_its_up() {
     .unwrap();
     let chrome = Chrome::start().await;
     let tab = chrome.tab_at("about:blank").await;
-    // Two seconds for the page to load before what's kept back for reading, since a slow machine takes over half of one.
+    // Two seconds for the page to load before what's kept back for reading, since a slow machine takes over half of
+    // one.
     let (loads_by, clicks_by) = (Duration::from_secs(4), Duration::from_millis(2500));
 
     let started = Instant::now();

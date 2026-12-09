@@ -4,8 +4,7 @@
 use gpui_kit::base::input::{InputEvent, LineEnding, TabSize};
 use gpui_kit::{Context, EventEmitter, SharedString, Window};
 
-use super::CodeView;
-use super::Edits;
+use super::{CodeView, Edits};
 use crate::style::TAB;
 
 /// What a view says about the person's typing, while it's editable.

@@ -1,18 +1,20 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use process::Environment;
+use protocol::model::ChangeSummary;
+use protocol::worker::WorkerFrame;
+use tokio::sync::{Semaphore, watch};
+use tokio::time::Instant;
+use tracing::{debug, info};
+
 use super::heard::{Heard, News};
 use super::ignored::Ignored;
 use super::system::{self, Watching};
 use crate::git::{self, ChangeSummaries, path_for_git, path_from_git};
 use crate::serve::{HubConnection, Outbox};
 use crate::settling::{Settling, Woke};
-use process::Environment;
-use protocol::model::ChangeSummary;
-use protocol::worker::WorkerFrame;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
-use tokio::sync::{Semaphore, watch};
-use tokio::time::Instant;
-use tracing::{debug, info};
 
 /// Quiet for 100 ms, as a save or a checkout writes several files in a row, and at most a second, as a long run of
 /// edits doesn't stop.

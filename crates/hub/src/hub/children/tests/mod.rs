@@ -1,11 +1,13 @@
-use crate::store::Move;
-use crate::worker_link::WorkerLink;
+use std::sync::Arc;
+use std::time::Duration;
+
 use parking_lot::Mutex;
 use protocol::client::ErrorCode;
 use protocol::model::{BranchName, Branches, ChildStatus, Head};
 use protocol::worker::{ChildBranch, WorkerRequest, WorktreeRemoval, WorktreeRemoved};
-use std::sync::Arc;
-use std::time::Duration;
+
+use crate::store::Move;
+use crate::worker_link::WorkerLink;
 
 mod gates;
 mod removing;

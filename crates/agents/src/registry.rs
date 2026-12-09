@@ -1,13 +1,15 @@
-use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, antigravity, claude, codex};
+use std::path::Path;
+use std::sync::Arc;
+
 use protocol::attachment::NewAttachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::model::{AgentAccount, AgentDescription, AgentKind, ModelName, Title};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
-use std::path::Path;
-use std::sync::Arc;
 use tokio::sync::mpsc;
+
+use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, antigravity, claude, codex};
 
 pub fn descriptions() -> Vec<AgentDescription> {
     vec![claude::description(), codex::description(), antigravity::description()]

@@ -4,6 +4,11 @@
 //! With Shift, they go no further than the chat has loaded around what's selected, and pass over a prompt with no
 //! words, since it draws no text to start at.
 
+use std::ops::Range;
+
+use client_core::session_log::Row;
+use gpui_kit::{Context, Window};
+
 use super::super::Transcript;
 use super::super::drawing::row_of;
 use super::Line;
@@ -12,9 +17,6 @@ use crate::selection::Way;
 use crate::step_keys::Steps;
 use crate::stops::stop_beside;
 use crate::texts::{Of, TextAt};
-use client_core::session_log::Row;
-use gpui_kit::{Context, Window};
-use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Step {

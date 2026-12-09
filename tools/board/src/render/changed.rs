@@ -129,7 +129,7 @@ mod tests {
             placed("chip", &[0, 0, 0], (20, 20, 10, 10)),
             placed("rail", &[1], (150, 10, 40, 80)),
         ];
-        Rendered { image, warnings: Vec::new(), scale: 1., placed }
+        Rendered { image, warnings: Vec::new(), scale: 1.0, placed }
     }
 
     fn with(pixels: &[(u32, u32, u32, u32)]) -> RgbaImage {

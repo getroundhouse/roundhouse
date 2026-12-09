@@ -16,7 +16,8 @@ pub(crate) enum About {
 }
 
 /// What's wrong with a board, each with what it's about: two elements with one ID, a note pinned to nothing, a second
-/// rail, a question whose options don't add up, or a screen that's none of `screens`, the gallery's by name, and isn't from a build.
+/// rail, a question whose options don't add up, or a screen that's none of `screens`, the gallery's by name, and isn't
+/// from a build.
 pub(crate) fn check(board: &Board, screens: &[String]) -> Vec<(About, Problem)> {
     let all = elements(board);
     let ids: Vec<&Id> = all.iter().filter_map(|walked| walked.element.id()).collect();

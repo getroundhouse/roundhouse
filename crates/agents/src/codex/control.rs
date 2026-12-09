@@ -6,11 +6,9 @@ use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
-use super::{
-    approvals, notifications,
-    running::{CodexProcess, Shared},
-    state::{AskedCompaction, Ended},
-};
+use super::running::{CodexProcess, Shared};
+use super::state::{AskedCompaction, Ended};
+use super::{approvals, notifications};
 use crate::{AgentError, AgentProcess};
 
 #[async_trait]
@@ -18,9 +16,11 @@ impl AgentProcess for CodexProcess {
     fn capabilities(&self) -> protocol::capability::Capabilities {
         super::claims::claims()
     }
+
     fn pid(&self) -> u32 {
         self.shared.run.pid()
     }
+
     fn is_gone(&self) -> bool {
         self.shared.run.is_gone()
     }
@@ -90,8 +90,8 @@ async fn change(shared: &Shared, settings: &protocol::capability::settings::Sett
     Ok(())
 }
 
-/// Whether Codex said it took nothing of a prompt: it refused it, or it takes it only once the turn ends, so the hub can
-/// send it again.
+/// Whether Codex said it took nothing of a prompt: it refused it, or it takes it only once the turn ends, so the hub
+/// can send it again.
 fn took_nothing(error: &AgentError) -> bool {
     super::rpc::refused(error) || matches!(error, AgentError::AfterTheTurn)
 }

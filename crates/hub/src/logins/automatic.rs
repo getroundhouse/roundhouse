@@ -8,13 +8,13 @@ use protocol::model::{Account, AccountId, AgentKind, HeardLimits, Reserve, Usage
 /// An account with none here is taken to have all of its week, as a new one.
 pub(crate) type Heard = HashMap<AccountId, Vec<UsageLimit>>;
 
-const WEEK_HOURS: f64 = 7. * 24.;
+const WEEK_HOURS: f64 = 7.0 * 24.0;
 
 /// The fewest hours a week is taken to have left, so one about to start again isn't taken to have all but endless
 /// usage to spare for each hour, which would put every chat on it in its last minutes.
-const FEWEST_HOURS: f64 = 1.;
+const FEWEST_HOURS: f64 = 1.0;
 
-const HOUR_MS: f64 = 60. * 60. * 1000.;
+const HOUR_MS: f64 = 60.0 * 60.0 * 1000.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Candidate<'a> {

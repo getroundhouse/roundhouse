@@ -13,9 +13,9 @@ pub(crate) struct Display {
     pub(crate) bounds: Rect,
 }
 
-const GAP: f32 = 8.;
+const GAP: f32 = 8.0;
 /// Where the strip isn't by the field, clear of the Dock.
-const ABOVE_THE_BOTTOM: f32 = 96.;
+const ABOVE_THE_BOTTOM: f32 = 96.0;
 
 impl Rect {
     fn bottom(self) -> f32 {
@@ -48,7 +48,7 @@ pub(crate) fn place(field: Option<Rect>, displays: &[Display], (width, height): 
                 [field.bottom() + GAP, field.y - GAP - height].into_iter().find(|y| fits(*y)).unwrap_or(at_the_bottom);
             (field.x, y)
         }
-        None => (screen.x + (screen.width - width) / 2., at_the_bottom),
+        None => (screen.x + (screen.width - width) / 2.0, at_the_bottom),
     };
     let x = x.min(screen.right() - width).max(screen.x);
     Some((display.id, Rect { x: x - screen.x, y: y - screen.y, width, height }))
@@ -58,7 +58,7 @@ pub(crate) fn place(field: Option<Rect>, displays: &[Display], (width, height): 
 mod tests {
     use super::{Display, Rect, place};
 
-    const SIZE: (f32, f32) = (400., 60.);
+    const SIZE: (f32, f32) = (400.0, 60.0);
 
     fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
         Rect { x, y, width, height }
@@ -66,17 +66,20 @@ mod tests {
 
     fn displays() -> [Display; 2] {
         [
-            Display { id: 1, bounds: rect(0., 0., 1440., 900.) },
-            Display { id: 2, bounds: rect(1440., -200., 1920., 1080.) },
+            Display { id: 1, bounds: rect(0.0, 0.0, 1440.0, 900.0) },
+            Display { id: 2, bounds: rect(1440.0, -200.0, 1920.0, 1080.0) },
         ]
     }
 
     #[test]
     fn it_floats_just_under_the_field_on_the_display_its_on() {
-        assert_eq!(place(Some(rect(100., 200., 300., 30.)), &displays(), SIZE), Some((1, rect(100., 238., 400., 60.))));
         assert_eq!(
-            place(Some(rect(1500., 0., 300., 30.)), &displays(), SIZE),
-            Some((2, rect(60., 238., 400., 60.))),
+            place(Some(rect(100.0, 200.0, 300.0, 30.0)), &displays(), SIZE),
+            Some((1, rect(100.0, 238.0, 400.0, 60.0)))
+        );
+        assert_eq!(
+            place(Some(rect(1500.0, 0.0, 300.0, 30.0)), &displays(), SIZE),
+            Some((2, rect(60.0, 238.0, 400.0, 60.0))),
             "from that display's top left"
         );
     }
@@ -84,18 +87,21 @@ mod tests {
     #[test]
     fn with_no_room_under_the_field_it_floats_over_it_and_kept_on_the_screen() {
         assert_eq!(
-            place(Some(rect(1300., 820., 100., 30.)), &displays(), SIZE),
-            Some((1, rect(1040., 752., 400., 60.)))
+            place(Some(rect(1300.0, 820.0, 100.0, 30.0)), &displays(), SIZE),
+            Some((1, rect(1040.0, 752.0, 400.0, 60.0)))
         );
     }
 
     #[test]
     fn a_field_that_fills_the_screen_or_whose_place_isnt_known_has_it_near_the_bottom() {
-        let bottom = Some((1, rect(520., 744., 400., 60.)));
+        let bottom = Some((1, rect(520.0, 744.0, 400.0, 60.0)));
 
-        assert_eq!(place(Some(rect(0., 0., 1440., 900.)), &displays(), SIZE), Some((1, rect(0., 744., 400., 60.))));
+        assert_eq!(
+            place(Some(rect(0.0, 0.0, 1440.0, 900.0)), &displays(), SIZE),
+            Some((1, rect(0.0, 744.0, 400.0, 60.0)))
+        );
         assert_eq!(place(None, &displays(), SIZE), bottom);
-        assert_eq!(place(Some(rect(-5000., 0., 10., 10.)), &displays(), SIZE), bottom, "off every display");
+        assert_eq!(place(Some(rect(-5000.0, 0.0, 10.0, 10.0)), &displays(), SIZE), bottom, "off every display");
         assert_eq!(place(None, &[], SIZE), None);
     }
 }

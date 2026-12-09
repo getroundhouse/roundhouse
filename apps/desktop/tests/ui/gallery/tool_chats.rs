@@ -1,15 +1,14 @@
 #![cfg(test)]
 
+use client_core::fake_hub::events::{
+    advice_failed, advised, advised_encrypted, command, exited, failed, first_turn, mcp, mcp_said, printed, replied,
+    said, text, typed_call, typed_result, user_prompt,
+};
 use protocol::capability::calls::call::{Fetch, WebSearch};
 use protocol::capability::calls::output::WebResult;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::EventBody;
 use serde_json::json;
-
-use client_core::fake_hub::events::{
-    advice_failed, advised, advised_encrypted, command, exited, failed, first_turn, mcp, mcp_said, printed, replied,
-    said, text, typed_call, typed_result, user_prompt,
-};
 
 pub(crate) const ASK: &str = "Make signals say whether a train may pass, and add a test for it.";
 

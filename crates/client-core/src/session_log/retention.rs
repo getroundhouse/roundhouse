@@ -6,11 +6,10 @@ use proptest::test_runner::{Config, RngSeed};
 use protocol::event::{AgentRunState, EventBody, SessionEvent};
 use protocol::fixtures::event;
 use protocol::model::{Place, Seq};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::tests::page;
 use super::{MAX_LOADED_EVENTS, Position, PromptState, Row, SessionLog};
-use protocol::prompt::PromptFrom;
 
 fn fetch(log: &mut SessionLog, make: impl Fn(Range<u64>) -> Vec<SessionEvent>) -> Vec<Range<Position>> {
     let mut fetched = Vec::new();

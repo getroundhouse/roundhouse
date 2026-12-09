@@ -5,16 +5,16 @@ use gpui_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, TestSupportExt as _, WeakEntity, div, pattern_slash, px,
 };
+use image_view::{PixelSize, Placed, edged, fitted, on_checkerboard};
 use look::{Hand as _, Shaped as _, pixels};
 
 use super::{ImageDiff, Outcome, Shown};
 use crate::file_image::FileImage;
-use image_view::{PixelSize, Placed, edged, fitted, on_checkerboard};
 
 /// How far the outline around a place that changed stands off it on the screen, so it doesn't hide the change.
-const STAND_OFF: f32 = 4.;
+const STAND_OFF: f32 = 4.0;
 /// How near two outlines can come on the screen before their places are drawn as one.
-const NEARLY: f32 = 2.;
+const NEARLY: f32 = 2.0;
 /// How strong the outline is, and the wash inside it, of the colour of what changed.
 const OUTLINE: look::Strength = look::Strength::XStrong;
 const WASH: look::Strength = look::Strength::XSoft;
@@ -59,12 +59,12 @@ pub(super) fn difference(outcome: Outcome<'_>, cx: &App) -> AnyElement {
                 .top(at(place.y))
                 .w(at(place.width))
                 .h(at(place.height))
-                .bg(pattern_slash(apart, 1., 6.))
+                .bg(pattern_slash(apart, 1.0, 6.0))
         });
         let places = difference.places_drawn(outlines_meet_within(scale));
         let outlines = places.iter().map(|place| {
             let off = |side: u32| px(pixels(side) * scale - STAND_OFF);
-            let across = |side: u32| px(pixels(side) * scale + 2. * STAND_OFF);
+            let across = |side: u32| px(pixels(side) * scale + 2.0 * STAND_OFF);
             div()
                 .absolute()
                 .left(off(place.x))
@@ -98,5 +98,5 @@ pub(super) fn difference(outcome: Outcome<'_>, cx: &App) -> AnyElement {
     reason = "it's positive, and anything past what a u32 holds is as far as it can be, which joins every place"
 )]
 fn outlines_meet_within(scale: f32) -> u32 {
-    ((2. * STAND_OFF + NEARLY) / scale).ceil() as u32
+    ((2.0 * STAND_OFF + NEARLY) / scale).ceil() as u32
 }

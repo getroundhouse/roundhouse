@@ -97,8 +97,8 @@ pub(crate) struct LogBlock {
 }
 
 impl Element for LogBlock {
-    type RequestLayoutState = ();
     type PrepaintState = ();
+    type RequestLayoutState = ();
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -116,7 +116,7 @@ impl Element for LogBlock {
         cx: &mut App,
     ) -> (LayoutId, ()) {
         let height = line_top(self.log.lines.len());
-        let style = Style { size: Size { width: relative(1.).into(), height: height.into() }, ..Default::default() };
+        let style = Style { size: Size { width: relative(1.0).into(), height: height.into() }, ..Default::default() };
         (window.request_layout(style, None, cx), ())
     }
 
@@ -143,8 +143,8 @@ impl Element for LogBlock {
     ) {
         self.say_where_the_match_is(bounds);
         let clip = window.content_mask().bounds;
-        let top = (clip.top() - bounds.top()).max(px(0.));
-        let bottom = (clip.bottom() - bounds.top()).max(px(0.));
+        let top = (clip.top() - bounds.top()).max(px(0.0));
+        let bottom = (clip.bottom() - bounds.top()).max(px(0.0));
         let first = line_at(top / line_height());
         let last = line_at((bottom / line_height()).ceil()).min(self.log.lines.len());
         let font = font(self.font.clone());
@@ -163,7 +163,7 @@ impl Element for LogBlock {
                 underline: None,
                 strikethrough: None,
             };
-            let shaped = window.text_system().shape_line(text, px(12.), &[run], None);
+            let shaped = window.text_system().shape_line(text, px(12.0), &[run], None);
             let origin = point(bounds.left(), bounds.top() + line_top(line));
             for (range, color) in self.marks.within(start, end).backgrounds() {
                 let (from, to) =
@@ -181,7 +181,7 @@ impl LogBlock {
     fn say_where_the_match_is(&self, bounds: Bounds<Pixels>) {
         let (Some(here), Some(reveal)) = (self.marks.here(), self.marks.reveal()) else { return };
         let line = self.log.lines.partition_point(|start| *start as usize <= here.start).saturating_sub(1);
-        let at = Bounds::new(point(bounds.left(), bounds.top() + line_top(line)), size(px(1.), line_height()));
+        let at = Bounds::new(point(bounds.left(), bounds.top() + line_top(line)), size(px(1.0), line_height()));
         reveal.drawn_at(Wanted::Match, at, self.area.clone());
     }
 }

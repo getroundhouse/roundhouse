@@ -2,12 +2,11 @@ use std::path::Path;
 
 use client_core::Hub;
 use client_core::conversation::{Needs, Readiness};
+use client_core::this_device::Choice;
+use client_ui::{Action, StatusBox, Tone};
 use conversation::{Conversations, Voices};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{App, AppContext as _, BorrowAppContext as _, Context, Entity, Global, Subscription, Window};
-
-use client_core::this_device::Choice;
-use client_ui::{Action, StatusBox, Tone};
 
 pub const SPEECH_STATUS: &str = "speech-status";
 pub const SPEECH_RETRY: &str = "speech-retry";
@@ -116,7 +115,7 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     Some(match voices(cx)?.ready() {
         Readiness::NotOn => return None,
         Readiness::Downloading(done) => {
-            let detail = done.map_or_else(String::new, |done| format!("{:.0}% of {}.", done * 100., size()));
+            let detail = done.map_or_else(String::new, |done| format!("{:.0}% of {}.", done * 100.0, size()));
             StatusBox { progress: done, ..said(Lucide::Download, Tone::Busy, "Downloading the voice.", detail) }
         }
         Readiness::Preparing => said(Lucide::LoaderCircle, Tone::Busy, "Preparing the voice.", String::new()),

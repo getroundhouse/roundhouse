@@ -3,8 +3,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::Seq;
-use protocol::model::{DiffComment, DiffSide, Rev, Workspace};
+use protocol::model::{DiffComment, DiffSide, Rev, Seq, Workspace};
 use protocol::prompt::Prompt;
 use protocol::worker::{AskReply, DiffComments, ServeTools, ToolsServing, WorkerAsk, WorkerRequest, WorkerResponse};
 

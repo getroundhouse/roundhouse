@@ -3,13 +3,13 @@
 
 pub use design::Status;
 pub use gpui_kit::assets::IconName as Lucide;
+// A board names `look` for its components, such as `look::chip(…)`.
+pub use look;
 pub use look::{
     BadgeKind, BannerKind, ButtonKind, CardKind, CardWidth, ChipKind, ChipSize, Color, ControlSize, Corner, CountKind,
     DialogWidth, IconSize, IssueState, KeyKind, PillKind, PullRequestState, RowSize, Signal, Size, Space, Strength,
     Type, Work,
 };
-// A board names `look` for its components, such as `look::chip(…)`.
-pub use look;
 
 pub use crate::model::{Align, Arrange, Flex, Justify, Length, Sides};
 pub use crate::outline::{

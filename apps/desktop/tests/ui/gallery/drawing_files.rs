@@ -1,10 +1,10 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use protocol::model::{CommitId, FileContents, GitDiff, WorktreeFiles};
 
 use super::patch;
 use super::worlds::{finished_chat, sidebar};
-use client_core::fake_hub::World;
 
 pub(crate) const DRAWING: &str = "flow.svg";
 

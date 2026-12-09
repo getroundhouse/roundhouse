@@ -1,6 +1,5 @@
-use super::super::choice::{Choice, next_unanswered};
-use super::{asks, heading, options, pager, typing};
-use crate::transcript::Transcript;
+use std::time::{Duration, Instant};
+
 use asks::Asks;
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
@@ -12,8 +11,11 @@ use protocol::capability::approvals::Decision;
 use protocol::capability::asking::{Question, QuestionAnswer};
 use protocol::capability::setup::ServerName;
 use protocol::model::{ApprovalId, SubagentId};
-use std::time::{Duration, Instant};
 use typing::Other;
+
+use super::super::choice::{Choice, next_unanswered};
+use super::{asks, heading, options, pager, typing};
+use crate::transcript::Transcript;
 
 /// Longer than the gap between keys while typing, so the end of something typed in the composer as the question came
 /// can't answer it, and shorter than it takes to read a question.

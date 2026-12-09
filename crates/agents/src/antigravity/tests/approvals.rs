@@ -1,20 +1,18 @@
 #![cfg(test)]
-use crate::testing::Asking;
-use protocol::capability::asking::QuestionAnswer;
-use protocol::capability::{
-    Control,
-    approvals::{AfterDenial, Asks, Decision},
-    asking::PlanContext,
-    calls::{CallOutput, output::Ended},
-    conversation::Start,
-    settings::Settings,
-};
+use protocol::capability::Control;
+use protocol::capability::approvals::{AfterDenial, Asks, Decision};
+use protocol::capability::asking::{PlanContext, QuestionAnswer};
+use protocol::capability::calls::CallOutput;
+use protocol::capability::calls::output::Ended;
+use protocol::capability::conversation::Start;
+use protocol::capability::settings::Settings;
 use protocol::event::{ContentBlock, Denied, EventBody, TurnOutcome};
 use protocol::model::{Seq, ToolUseId};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
 use super::harness::Harness;
+use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 fn permission_request(id: &str, call_id: &str) -> Value {

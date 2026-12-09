@@ -1,8 +1,9 @@
+use protocol::model::{Account, AccountId, AgentAccount, Reserve, SessionId};
+use rusqlite::{Connection, OptionalExtension as _, params};
+
 use super::super::logins::{IdFrom, LoginColumns, login_at};
 use super::super::sessions::on_the_hubs;
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, rev_of};
-use protocol::model::{Account, AccountId, AgentAccount, Reserve, SessionId};
-use rusqlite::{Connection, OptionalExtension as _, params};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Launched {

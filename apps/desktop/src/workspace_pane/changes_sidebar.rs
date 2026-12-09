@@ -1,7 +1,6 @@
 use gpui_kit::component::v_flex;
 use gpui_kit::{AnyElement, App, AppContext as _, Context, IntoElement as _, ParentElement as _, Styled as _, div};
-use look::LineText;
-use look::Lined as _;
+use look::{LineText, Lined as _};
 use protocol::model::WorkspaceStatus;
 
 use super::{Diff, Opened, PaneEvent, WorkspacePane};

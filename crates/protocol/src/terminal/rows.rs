@@ -72,8 +72,8 @@ pub struct Span {
     /// How many cells with no text it covers, which only a background or a line under them shows.
     #[serde(rename = "n", default, skip_serializing_if = "is_zero")]
     pub blank: u16,
-    /// Its text, a character to each cell, or two cells to each if it's `wide`, or one cell's if it's a `cluster`. Empty
-    /// for `blank` cells.
+    /// Its text, a character to each cell, or two cells to each if it's `wide`, or one cell's if it's a `cluster`.
+    /// Empty for `blank` cells.
     #[serde(rename = "t", default, skip_serializing_if = "String::is_empty")]
     pub text: String,
     /// Its style, as a place in the row's `styles`, or `None` for the terminal's default style.
@@ -140,14 +140,14 @@ fn color_from(value: &serde_json::Value) -> Option<CellColor> {
 pub struct CellAttributes(u16);
 
 impl CellAttributes {
+    pub const BLINK: Self = Self(1 << 6);
     pub const BOLD: Self = Self(1);
-    pub const ITALIC: Self = Self(1 << 1);
     pub const FAINT: Self = Self(1 << 2);
-    pub const STRIKETHROUGH: Self = Self(1 << 3);
     pub const INVERSE: Self = Self(1 << 4);
     pub const INVISIBLE: Self = Self(1 << 5);
-    pub const BLINK: Self = Self(1 << 6);
+    pub const ITALIC: Self = Self(1 << 1);
     pub const OVERLINE: Self = Self(1 << 7);
+    pub const STRIKETHROUGH: Self = Self(1 << 3);
 
     pub const fn is_empty(&self) -> bool {
         self.0 == 0

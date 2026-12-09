@@ -89,7 +89,7 @@ impl FileDiff {
     /// How far the lines are scrolled sideways, both sides at once side by side.
     #[cfg(any(test, feature = "testing"))]
     pub fn scrolled_across(&self, cx: &App) -> gpui_kit::Pixels {
-        self.viewer.as_ref().map_or(gpui_kit::px(0.), |lines| -lines.read(cx).scrolled(cx).x)
+        self.viewer.as_ref().map_or(gpui_kit::px(0.0), |lines| -lines.read(cx).scrolled(cx).x)
     }
 
     /// The line at the top of the view, of the side with the keyboard, or that had it last, side by side.

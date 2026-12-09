@@ -1,4 +1,3 @@
-use crate::testing::given;
 use std::path::Path;
 
 use protocol::model::{BranchName, Branches, Head};
@@ -7,6 +6,7 @@ use tokio::sync::mpsc;
 use super::*;
 use crate::git::tests::{new_repo, run};
 use crate::serve::Outgoing;
+use crate::testing::given;
 
 /// Long enough for a busy machine, and only waited out when the watcher has failed to send.
 pub(crate) const PATIENCE: Duration = Duration::from_secs(20);

@@ -44,7 +44,7 @@ impl Scroller for Scrolling {
         if self.shows {
             return false;
         }
-        self.scrolled.set(self.scrolled.get() + px(1.));
+        self.scrolled.set(self.scrolled.get() + px(1.0));
         true
     }
 
@@ -65,7 +65,7 @@ pub(super) fn frame(selection: &Selection, scrolling: &Scrolling, bounds: Bounds
 }
 
 pub(super) fn a_window() -> Bounds<Pixels> {
-    Bounds::new(point(px(0.), px(0.)), size(px(200.), px(200.)))
+    Bounds::new(point(px(0.0), px(0.0)), size(px(200.0), px(200.0)))
 }
 
 pub(super) fn step(selection: &Selection, window: &mut VisualTestContext, step: Step) {

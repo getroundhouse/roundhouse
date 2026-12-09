@@ -1,15 +1,10 @@
-use super::holding::Holding;
-use super::{agent, connection, moves, outbox, scripts, worktrees};
-use crate::asks::Asks;
-use crate::branch_watch::Whose;
-use crate::deleting::Deleter;
-use crate::git::{ChangeSummaries, Clones};
-use crate::git_environment::{CredentialHelper, GitEnvironment};
-use crate::terminals::Terminals;
-use crate::tools::Tools;
-use crate::{git, setup};
-use agent::account_for;
-use agent::{control_agent, running_agents, start_agent, stop_agent, title_for};
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use agent::{account_for, control_agent, running_agents, start_agent, stop_agent, title_for};
 use agents::AgentProcess;
 use connection::Closing;
 use moves::Moves;
@@ -26,16 +21,22 @@ use protocol::worker::{
     SetupLogReply, SummarizeChanges, TerminalStop, TitleFor, ToolsServing, WorkerFrame, WorkerRequest, WorkerResponse,
 };
 use scripts::{Setup, run_archive_script, run_setup, stop_setup_script};
-use std::collections::HashMap;
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tracing::info;
 use worktrees::Watches;
+
+use super::holding::Holding;
+use super::{agent, connection, moves, outbox, scripts, worktrees};
+use crate::asks::Asks;
+use crate::branch_watch::Whose;
+use crate::deleting::Deleter;
+use crate::git::{ChangeSummaries, Clones};
+use crate::git_environment::{CredentialHelper, GitEnvironment};
+use crate::terminals::Terminals;
+use crate::tools::Tools;
+use crate::{git, setup};
 
 /// Enough to see what went wrong, without sending a whole install log across.
 const SETUP_LOG_TAIL_BYTES: u64 = 256 * 1024;
@@ -62,8 +63,8 @@ pub struct Config {
     /// says. Windows doesn't run it.
     pub pty_starter: PathBuf,
     /// What every process the worker starts is given beyond the worker's own environment, before the hub's git
-    /// credential: `Environment::NONE` in the product, and a test's whole environment in a test. The worker takes git's
-    /// repository variables out of it, as `git::in_no_repository` says.
+    /// credential: `Environment::NONE` in the product, and a test's whole environment in a test. The worker takes
+    /// git's repository variables out of it, as `git::in_no_repository` says.
     pub machine: process::Environment,
     /// Set when another worker serves the instance already. This one answers every request with it rather than exit,
     /// since the hub ends the instance of a worker that failed to start, which would end the one serving it.

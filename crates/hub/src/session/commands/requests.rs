@@ -1,3 +1,16 @@
+use std::sync::Arc;
+
+use protocol::attachment::Attachment;
+use protocol::capability::Control;
+use protocol::capability::approvals::Decision;
+use protocol::client::{ApiError, ErrorCode};
+use protocol::event::{EventBody, NoticeLevel};
+use protocol::model::{ApprovalId, AttachmentId, ClientDevice, ClientMessageId, Seq, SetupStatus};
+use protocol::prompt::{Prompt, PromptFrom};
+use protocol::worker::{AgentStop, Delivery};
+use tokio::sync::mpsc;
+use tracing::warn;
+
 use super::super::controls::Askable;
 use super::super::conversation::Sending;
 use super::super::decisions::refusal;
@@ -7,17 +20,6 @@ use super::Outgoing;
 use super::after_the_turn::Sendable;
 use super::delivery::Handed;
 use crate::hub::Hub;
-use protocol::attachment::Attachment;
-use protocol::capability::Control;
-use protocol::capability::approvals::Decision;
-use protocol::client::{ApiError, ErrorCode};
-use protocol::event::{EventBody, NoticeLevel};
-use protocol::model::{ApprovalId, AttachmentId, ClientDevice, ClientMessageId, Seq, SetupStatus};
-use protocol::prompt::{Prompt, PromptFrom};
-use protocol::worker::{AgentStop, Delivery};
-use std::sync::Arc;
-use tokio::sync::mpsc;
-use tracing::warn;
 
 pub(super) enum Asking {
     Prompt(Prompt<Attachment>),

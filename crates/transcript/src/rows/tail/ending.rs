@@ -1,3 +1,19 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use client_core::session_log::SessionLog;
+use client_core::tool_servers::ToolServerNames;
+use gpui_kit::component::v_flex;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, div,
+};
+use look::{Moving, Signal};
+use protocol::event::SessionEvent;
+use protocol::model::{MessageId, QueuedPrompt, ReplyHeard};
+use protocol::tail::{BlockKind, Retrying, Tail};
+
 use super::super::around::{Around, Heard};
 use super::super::line::{SIZE, still_icon};
 use super::super::prompt::{Prompt, prompt_bubble};
@@ -10,20 +26,6 @@ use crate::item_key::ItemKey;
 use crate::texts::{Draws, Of, Style, TextAt, Written};
 use crate::transcript::{AtWork, Model};
 use crate::{attachments, find};
-use client_core::session_log::SessionLog;
-use client_core::tool_servers::ToolServerNames;
-use gpui_kit::component::v_flex;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, div,
-};
-use look::{Moving, Signal};
-use protocol::event::SessionEvent;
-use protocol::model::{MessageId, QueuedPrompt, ReplyHeard};
-use protocol::tail::{BlockKind, Retrying, Tail};
-use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::Duration;
 
 pub(in super::super) struct EndOfChat<'a> {
     pub(in super::super) tail: &'a Tail,

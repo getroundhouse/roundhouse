@@ -1,6 +1,7 @@
-use super::super::{LiveSession, Origin};
 use protocol::event::EventBody;
 use protocol::model::{CacheRequest, PromptCache, RunId};
+
+use super::super::{LiveSession, Origin};
 
 /// The most a request's `sent_ms_ago` is taken to be, so a wrong number can't put when it was sent far back, and with
 /// it how long the chat was idle before the next request.

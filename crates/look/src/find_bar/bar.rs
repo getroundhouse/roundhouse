@@ -18,9 +18,9 @@ use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
 /// Wide enough for a few words and "999 of 1,000": a card's regular width, as what opens over the rest is.
-const WIDTH: Pixels = px(380.);
+const WIDTH: Pixels = px(380.0);
 const TOP: Space = Space::Medium;
-const HEIGHT: Pixels = px(36.);
+const HEIGHT: Pixels = px(36.0);
 
 /// Which way a step goes from the match shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +34,7 @@ type Handler<E> = Rc<dyn Fn(&E, &mut Window, &mut App)>;
 /// A bar over the top right of what it finds in, with what's looked for in `field`, which its host makes and keeps,
 /// and what's `found` once something has been looked for.
 pub fn find_bar(field: &Entity<InputState>, found: Option<Found>) -> FindBar {
-    FindBar { field: field.clone(), found, clear_right: px(0.), on_step: None, on_close: None }
+    FindBar { field: field.clone(), found, clear_right: px(0.0), on_step: None, on_close: None }
 }
 
 #[derive(IntoElement)]

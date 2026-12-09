@@ -61,7 +61,7 @@ fn the_keys_move_the_end_through_a_command_and_the_lines_its_block_scrolls_to(cx
     let command = bounds(&mut ui, ElementId::from((command, "text")));
     let output = bounds(&mut ui, output);
 
-    click(&mut ui, command.origin + point(px(4.), px(6.)), 2);
+    click(&mut ui, command.origin + point(px(4.0), px(6.0)), 2);
     let word = selected(&ui);
     keys(&mut ui, "shift-right", 3);
     let characters = selected(&ui);
@@ -72,7 +72,7 @@ fn the_keys_move_the_end_through_a_command_and_the_lines_its_block_scrolls_to(cx
     keys(&mut ui, &word_left, 2);
     let back = selected(&ui);
     // Inside the space the block gives it.
-    click(&mut ui, output.origin + point(px(18.), px(16.)), 2);
+    click(&mut ui, output.origin + point(px(18.0), px(16.0)), 2);
     keys(&mut ui, "shift-down", 18);
 
     assert_eq!(word.as_deref(), Some("echo"));
@@ -129,8 +129,8 @@ fn a_run_of_shift_down_goes_on_past_the_window_s_bottom_a_line_at_a_time_and_up_
             .filter(|two| two[0].0.row == two[1].0.row)
             .map(|two| two[1].0.offset - two[0].0.offset),
     );
-    let from_the_bottom = moves.iter().position(|by| *by > px(0.)).map_or(&[][..], |at| &moves[at..]);
-    let a_line_at_most = from_the_bottom.iter().all(|by| *by > px(0.) && *by < px(40.));
+    let from_the_bottom = moves.iter().position(|by| *by > px(0.0)).map_or(&[][..], |at| &moves[at..]);
+    let a_line_at_most = from_the_bottom.iter().all(|by| *by > px(0.0) && *by < px(40.0));
     assert!(from_the_bottom.len() > 3 && a_line_at_most, "a line at each press from the bottom on: {moves:?}");
     let down_in_sight = Vec::from_iter(down.iter().map(|(_, in_sight, _)| *in_sight));
     assert!(

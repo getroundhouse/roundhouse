@@ -1,9 +1,11 @@
-use super::super::Asked;
-use super::super::own::found_on_another_branch;
-use protocol::model::{Branches, MergeState, OwnPullRequest, PrState, Workspace, WorkspaceId, WorkspaceStatus};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
+
+use protocol::model::{Branches, MergeState, OwnPullRequest, PrState, Workspace, WorkspaceId, WorkspaceStatus};
 use tokio::time::Instant;
+
+use super::super::Asked;
+use super::super::own::found_on_another_branch;
 
 /// Soon enough to see a check finish or the merge queue merge it within a couple of minutes.
 pub(super) const SOONEST: Duration = Duration::from_mins(2);

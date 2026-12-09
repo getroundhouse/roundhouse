@@ -2,13 +2,14 @@
 //! means the same thing however much is loaded.
 
 #[cfg(test)]
+use std::ops::Range;
+
+#[cfg(test)]
 use protocol::event::{EventBody, SessionEvent};
 #[cfg(test)]
 use protocol::model::{QueuedPrompt, Seq};
 #[cfg(test)]
 use protocol::tail::StreamDelta;
-#[cfg(test)]
-use std::ops::Range;
 
 mod approvals;
 mod outline;

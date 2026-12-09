@@ -1,8 +1,9 @@
 //! What git ignores in a watched worktree, so the watch drops what the OS says of those paths without asking git.
 
-use crate::git::path_from_git;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+
+use crate::git::path_from_git;
 
 /// The paths git ignores, from the top of the worktree: the topmost folders it ignores whole, and files it ignores in
 /// folders it doesn't.

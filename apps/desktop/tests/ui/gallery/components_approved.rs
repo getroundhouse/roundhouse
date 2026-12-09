@@ -1,11 +1,13 @@
 #![cfg(test)]
+use std::sync::Arc;
+
+use gpui_kit::PlatformTextSystem;
+use spec_screens::{DESKTOP, report};
+
 use super::{
     banner_kinds, bar_kinds, button_states, cards, dialog_widths, empty_kinds, field_states, key_kinds, lines,
     list_rows, menu_rows, small_things, switch_kinds, tab_widths, toggle_states, tooltips,
 };
-use gpui_kit::PlatformTextSystem;
-use spec_screens::{DESKTOP, report};
-use std::sync::Arc;
 
 #[test]
 fn every_kind_of_button_in_every_state_looks_as_approved() {

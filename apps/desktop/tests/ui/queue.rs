@@ -8,11 +8,10 @@ use gpui_kit::{
 };
 use protocol::event::EventBody;
 use protocol::model::{QueuedPrompt, SessionStatus};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use crate::steering::working;
 use crate::support::{Gate, Stack, Ui, one_chat, open_on_the_chat};
-use protocol::prompt::PromptFrom;
 
 pub(crate) fn queued(ui: &Ui) -> Vec<QueuedPrompt> {
     let pane = ui.pane().unwrap();
@@ -178,7 +177,7 @@ fn a_long_queue_scrolls_rather_than_pushing_the_composer_out_of_the_window(cx: &
     assert!(ui.visible("stop"), "the composer's controls stay in the window");
     let last = queued(&ui)[29].clone();
     assert!(!ui.visible(id("queued", &last)), "the queue keeps to its height");
-    ui.scroll(id("queued", &queued(&ui)[0]), ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll(id("queued", &queued(&ui)[0]), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     assert!(ui.visible(id("queued", &last)), "and scrolls to the rest");
     assert!(ui.visible("stop"));
 }

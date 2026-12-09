@@ -117,5 +117,5 @@ impl Needs {
 }
 
 fn percent(done: f32) -> String {
-    format!("{:.0}%", done * 100.)
+    format!("{:.0}%", done * 100.0)
 }

@@ -1,6 +1,7 @@
+use protocol::model::Reserve;
+
 use super::super::*;
 use super::{connect, logins_in};
-use protocol::model::Reserve;
 
 #[test]
 fn a_reserve_is_on_the_record_through_a_disconnect_and_the_same_again_or_none_again_changes_nothing() {

@@ -17,6 +17,7 @@ pub(crate) struct WorkspaceLines;
 impl Kind for WorkspaceLines {
     type Of = WorkspaceId;
     type Value = LineCounts;
+
     const FORM: Form = Form { table: "workspace_lines", version: 1 };
     // As of when its worker stopped watching, which would have said of any change until then, rather than as of the
     // last summary that differed, which can show an hour-old time for lines right a moment ago.
@@ -44,6 +45,7 @@ pub(crate) struct WorkspaceChanges;
 impl Kind for WorkspaceChanges {
     type Of = WorkspaceId;
     type Value = ChangeSummary;
+
     const FORM: Form = Form { table: "workspace_changes", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfThen;
 
@@ -69,6 +71,7 @@ pub(crate) struct Referenced;
 impl Kind for Referenced {
     type Of = ReferenceAsk;
     type Value = ReferenceSaid;
+
     const FORM: Form = Form { table: "referenced", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -90,6 +93,7 @@ pub(crate) struct WorkspacePullRequest;
 impl Kind for WorkspacePullRequest {
     type Of = WorkspaceId;
     type Value = OwnPullRequestSaid;
+
     const FORM: Form = Form { table: "workspace_pull_request", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -115,6 +119,7 @@ pub(crate) struct WorkspacePullRequestDetail;
 impl Kind for WorkspacePullRequestDetail {
     type Of = WorkspaceId;
     type Value = OwnPullRequestDetail;
+
     const FORM: Form = Form { table: "workspace_pull_request_detail", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -140,6 +145,7 @@ pub(crate) struct WorkspaceRepositoryUnseen;
 impl Kind for WorkspaceRepositoryUnseen {
     type Of = WorkspaceId;
     type Value = Option<RepositoryUnseen>;
+
     const FORM: Form = Form { table: "workspace_repository_unseen", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -165,6 +171,7 @@ pub(crate) struct ModelCatalog;
 impl Kind for ModelCatalog {
     type Of = ModelListKey;
     type Value = protocol::capability::settings::ModelCatalog;
+
     const FORM: Form = Form { table: "model_catalog", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -186,6 +193,7 @@ pub(crate) struct AccountIdentity;
 impl Kind for AccountIdentity {
     type Of = AccountId;
     type Value = protocol::model::AccountIdentity;
+
     const FORM: Form = Form { table: "account_identity", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -208,6 +216,7 @@ pub(crate) struct AccountLimits;
 impl Kind for AccountLimits {
     type Of = AccountId;
     type Value = Vec<UsageLimit>;
+
     const FORM: Form = Form { table: "account_limits", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -238,6 +247,7 @@ pub(crate) struct SessionContext;
 impl Kind for SessionContext {
     type Of = SessionKey;
     type Value = ContextUsage;
+
     const FORM: Form = Form { table: "session_context", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -259,6 +269,7 @@ pub(crate) struct SessionTodos;
 impl Kind for SessionTodos {
     type Of = SessionKey;
     type Value = TodoList;
+
     const FORM: Form = Form { table: "session_todos", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -281,6 +292,7 @@ pub(crate) struct SessionToolServers;
 impl Kind for SessionToolServers {
     type Of = SessionKey;
     type Value = Vec<ToolServerState>;
+
     const FORM: Form = Form { table: "session_tool_servers", version: 1 };
     const UNKEPT: Unkept = Unkept::Gone;
 
@@ -302,6 +314,7 @@ pub(crate) struct SessionCache;
 impl Kind for SessionCache {
     type Of = SessionKey;
     type Value = ConversationCache;
+
     const FORM: Form = Form { table: "session_cache", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
@@ -323,6 +336,7 @@ pub(crate) struct WaitRead;
 impl Kind for WaitRead {
     type Of = WaitKey;
     type Value = protocol::model::WaitRead;
+
     const FORM: Form = Form { table: "wait_read", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 

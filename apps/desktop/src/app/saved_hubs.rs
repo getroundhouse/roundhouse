@@ -1,9 +1,10 @@
 //! The hubs the app has paired with, kept in its settings. Nothing in one is secret: the app dials it with its own key.
 
+use std::fmt::Write as _;
+
 use client_dial::PairedHub;
 use gpui_kit::{App, AsyncApp, Window};
 use serde::{Deserialize, Deserializer};
-use std::fmt::Write as _;
 
 use super::hubs;
 

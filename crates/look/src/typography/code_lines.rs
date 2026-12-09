@@ -22,10 +22,10 @@ impl CodeLines {
     /// read line by line is 3px further apart than that.
     pub(crate) fn height_at(self, reach: Reach) -> Pixels {
         match (reach, self) {
-            (Reach::Desk, CodeLines::File) => px(20.),
-            (Reach::Desk, CodeLines::Chat) => px(17.),
-            (Reach::Handheld, CodeLines::File) => px(22.),
-            (Reach::Handheld, CodeLines::Chat) => px(19.),
+            (Reach::Desk, CodeLines::File) => px(20.0),
+            (Reach::Desk, CodeLines::Chat) => px(17.0),
+            (Reach::Handheld, CodeLines::File) => px(22.0),
+            (Reach::Handheld, CodeLines::Chat) => px(19.0),
         }
     }
 

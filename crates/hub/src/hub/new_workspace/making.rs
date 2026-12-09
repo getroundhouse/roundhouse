@@ -1,6 +1,5 @@
-use super::super::Hub;
-use crate::attachment_files::FileFor;
-use crate::store::AddedBy;
+use std::sync::Arc;
+
 use protocol::attachment::{Attachment, AttachmentBytes};
 use protocol::capability::settings::Settings;
 use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
@@ -10,8 +9,11 @@ use protocol::model::{
     WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptProblem, says_or_carries};
-use std::sync::Arc;
 use tracing::warn;
+
+use super::super::Hub;
+use crate::attachment_files::FileFor;
+use crate::store::AddedBy;
 
 impl Hub {
     /// Empties the dialog only once its first chat has the prompt, in its log or its composer, so a client that stops

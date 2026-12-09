@@ -11,14 +11,13 @@ use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark, SessionEvent};
 use protocol::find::Needle;
 use protocol::model::{Place, Rev, Seq, Subagent, SubagentStatus};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::count::{At, Counts};
 use super::stretch::{Known, counted_in};
 use super::{changed_to_count, count_held, first_match, held_to_count};
 use crate::fixtures::{event, log, record, subagents};
 use crate::transcript::{Model, SubagentRecords};
-use protocol::prompt::PromptFrom;
 
 fn needle(query: &str) -> Needle {
     Needle::new(query).unwrap()

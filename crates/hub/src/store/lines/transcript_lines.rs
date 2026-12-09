@@ -1,10 +1,12 @@
-use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, place_of, seq_of};
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 use protocol::model::{CompactionLine, PromptFrom, PromptLine, Seq, SessionId, SettledAt, Settlement, WorkspaceId};
 use rusqlite::Connection;
 use rusqlite::types::ValueRef;
 use serde_json::Value;
-use std::collections::HashMap;
-use std::sync::LazyLock;
+
+use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, place_of, seq_of};
 
 columns! {
     struct PromptColumns {

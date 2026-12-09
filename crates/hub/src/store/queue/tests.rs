@@ -1,13 +1,11 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
 use protocol::model::{QueuedPrompt, RevisionNumber, Session, SessionId};
-use protocol::prompt::Prompt;
-
-use crate::store::SessionChange;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
+use crate::store::SessionChange;
 use crate::store::tests::store_with_session;
-use protocol::prompt::PromptFrom;
 
 fn queued(id: &str, text: &str) -> QueuedPrompt {
     QueuedPrompt { client_msg_id: id.into(), prompt: Prompt::new(text), from: PromptFrom::Person, compaction: None }

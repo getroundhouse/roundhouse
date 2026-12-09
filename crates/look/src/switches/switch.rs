@@ -69,7 +69,7 @@ impl RenderOnce for Switch {
         match self.kind {
             SwitchKind::Tracked => {
                 // The room that makes the track as tall as a regular button, around and between its small segments.
-                let room = (ControlSize::Regular.height() - ControlSize::Small.height()) / 2.;
+                let room = (ControlSize::Regular.height() - ControlSize::Small.height()) / 2.0;
                 switch.p(room).gap(room).corners(Corner::Control).bg(colors(cx).raised).children(self.segments)
             }
             SwitchKind::Trackless => switch.gap(Space::XSmall).children(self.segments),

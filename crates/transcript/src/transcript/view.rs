@@ -1,14 +1,7 @@
-use super::drawing::row_of;
-use super::{Model, events, find, outline, record};
-use crate::attachments::Loaded;
-use crate::folds::Fold;
-use crate::item_key::ItemKey;
-use crate::linked_images::LinkedImages;
-use crate::list::TranscriptList;
-use crate::questions::QuestionPanel;
-use crate::references::References;
-use crate::selection::{Asked, Selection};
-use crate::texts::{Of, Texts};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
 use client_core::hints::Around;
 use client_core::session_log::{RecordedApprovals, SessionLog};
 use client_core::{Hub, OpenSession, RecordsFeed, Round, View};
@@ -23,11 +16,19 @@ use protocol::attachment::Attachment;
 use protocol::event::SessionEvent;
 use protocol::model::{Seq, Session, SessionId, SubagentId};
 use record::{AtWork, tick};
-use std::cell::RefCell;
-use std::rc::Rc;
-use std::sync::Arc;
 
+use super::drawing::row_of;
+use super::{Model, events, find, outline, record};
 use crate::DictationHints;
+use crate::attachments::Loaded;
+use crate::folds::Fold;
+use crate::item_key::ItemKey;
+use crate::linked_images::LinkedImages;
+use crate::list::TranscriptList;
+use crate::questions::QuestionPanel;
+use crate::references::References;
+use crate::selection::{Asked, Selection};
+use crate::texts::{Of, Texts};
 
 pub struct Transcript {
     pub(super) hub: Hub,
@@ -220,13 +221,13 @@ impl Transcript {
 
     /// Scrolls up a page, for the same key from the composer.
     pub fn page_up(&self, cx: &mut Context<Self>) {
-        self.selection.paging().ask(Asked::Screens(-1.));
+        self.selection.paging().ask(Asked::Screens(-1.0));
         cx.notify();
     }
 
     /// Scrolls down a page, for the same key from the composer.
     pub fn page_down(&self, cx: &mut Context<Self>) {
-        self.selection.paging().ask(Asked::Screens(1.));
+        self.selection.paging().ask(Asked::Screens(1.0));
         cx.notify();
     }
 

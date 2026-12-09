@@ -17,12 +17,12 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "menu-rows";
 const KIND: &str = "look::NoteKind";
-const MENU_WIDTH: f32 = 280.;
-const COLUMN: f32 = 320.;
-const NAME_WIDTH: f32 = 90.;
-const NOTE_ROW: f32 = 64.;
-const MARGIN: f32 = 24.;
-const HEIGHT: f32 = 300.;
+const MENU_WIDTH: f32 = 280.0;
+const COLUMN: f32 = 320.0;
+const NAME_WIDTH: f32 = 90.0;
+const NOTE_ROW: f32 = 64.0;
+const MARGIN: f32 = 24.0;
+const HEIGHT: f32 = 300.0;
 const POINTED: &str = "menu-pointed";
 
 actions!(menu_rows, [MarkRead, Archive]);
@@ -101,7 +101,7 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Place
             gpui_kit::KeyBinding::new("cmd-shift-a", Archive, None),
         ]);
     });
-    let width = px(MARGIN * 2. + COLUMN * 2. + NAME_WIDTH + MENU_WIDTH);
+    let width = px(MARGIN * 2.0 + COLUMN * 2.0 + NAME_WIDTH + MENU_WIDTH);
     let names: Vec<String> = NoteKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
     let pointed = [(ElementId::Name(POINTED.into()), Pointer::Over)];
     headless::draw_pointing(

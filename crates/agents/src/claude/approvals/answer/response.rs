@@ -1,7 +1,8 @@
+use std::collections::BTreeMap;
+
 use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember, Rule, RuleEffect};
 use protocol::capability::asking::{self, PlanContext};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 use super::super::request::destination;
 

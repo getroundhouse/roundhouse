@@ -1,4 +1,3 @@
-use crate::new_workspace::Request;
 use client_core::{ClientError, FileToSend};
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
@@ -6,6 +5,8 @@ use protocol::client::ApiError;
 use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
 use protocol::model::{Session, Workspace};
 use protocol::prompt::Prompt;
+
+use crate::new_workspace::Request;
 
 pub(in super::super) struct Made {
     pub(in super::super) workspace: Option<Workspace>,

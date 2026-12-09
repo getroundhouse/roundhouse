@@ -1,7 +1,8 @@
-use protocol::model::{MessageId, Proposal, ProposalId, ReplyHeard, Rev, SessionId, Subagent, SubagentId};
 use std::cmp::Ordering;
 use std::fmt::Debug;
 use std::hash::Hash;
+
+use protocol::model::{MessageId, Proposal, ProposalId, ReplyHeard, Rev, SessionId, Subagent, SubagentId};
 
 pub(crate) trait OfSession: PartialEq + Debug {
     type Id: Clone + Eq + Hash + Ord + Debug;

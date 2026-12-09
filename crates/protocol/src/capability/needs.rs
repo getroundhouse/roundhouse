@@ -1,5 +1,4 @@
-use super::{Capabilities, Capability};
-use super::{approvals, asking, background, context, conversation, output, setup, turns};
+use super::{Capabilities, Capability, approvals, asking, background, context, conversation, output, setup, turns};
 
 /// Each claim that needs another, with those that meet its need, one of which a run that claims it claims too, as each
 /// one's contract says. A claim in two rows needs one of each.

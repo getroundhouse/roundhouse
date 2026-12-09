@@ -1,8 +1,7 @@
 use super::super::*;
+use super::log::*;
 use crate::event::{EventBody, TurnOutcome};
 use crate::fixtures::{subagent_started, turn_ended};
-
-use super::log::*;
 
 #[test]
 fn a_session_that_keeps_every_law_breaks_none() {

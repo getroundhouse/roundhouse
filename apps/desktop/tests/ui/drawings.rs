@@ -3,16 +3,16 @@
 
 #![cfg(test)]
 
+use desktop::file_diff::DiffView;
+use desktop::file_view::FileView;
+use desktop::image_diff::Shown;
+use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 use protocol::attachment::describe_size;
 use protocol::model::{CommitId, FileContents, GitDiff, WorktreeFiles};
 
 use crate::images::in_a_workspace;
 use crate::support::Ui;
-use desktop::file_diff::DiffView;
-use desktop::file_view::FileView;
-use desktop::image_diff::Shown;
-use desktop::workspace_pane::Showing;
 
 /// 40 by 30, with a square 4 wide whose left is at `x`, on one line, so moving it changes one line.
 fn drawing(x: u32) -> String {

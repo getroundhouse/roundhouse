@@ -13,14 +13,14 @@ use crate::picture::{PixelSize, fit};
 pub(crate) struct Ratio(pub(crate) f32);
 
 impl Ratio {
-    pub(crate) const ACTUAL: Ratio = Ratio(1.);
+    pub(crate) const ACTUAL: Ratio = Ratio(1.0);
     /// Past this, a pixel is a square big enough to count, and nothing more shows.
-    const MOST: Ratio = Ratio(8.);
+    const MOST: Ratio = Ratio(8.0);
 
     /// As `50%`, with a tenth where a whole number would say two zooms a key apart are the same, as `12.5%`.
     pub(crate) fn said(self) -> String {
-        let percent = self.0 * 100.;
-        let said = if percent < 20. { format!("{percent:.1}") } else { format!("{percent:.0}") };
+        let percent = self.0 * 100.0;
+        let said = if percent < 20.0 { format!("{percent:.1}") } else { format!("{percent:.0}") };
         format!("{}%", said.strip_suffix(".0").unwrap_or(&said))
     }
 
@@ -68,8 +68,8 @@ impl Laid {
     }
 
     pub(crate) fn fit(&self) -> Ratio {
-        let around = look::Space::XLarge.size() * 2.;
-        let room = size((self.room.width - around).max(px(0.)), (self.room.height - around).max(px(0.)));
+        let around = look::Space::XLarge.size() * 2.0;
+        let room = size((self.room.width - around).max(px(0.0)), (self.room.height - around).max(px(0.0)));
         Ratio(fit(self.image, room) * self.scale_factor)
     }
 
@@ -94,16 +94,16 @@ impl Laid {
     pub(crate) fn origin(&self, zoom: Zoom) -> Point<Pixels> {
         let scale = self.scale(zoom);
         let middle = match zoom {
-            Zoom::Fit => (pixels(self.image.width) / 2., pixels(self.image.height) / 2.),
+            Zoom::Fit => (pixels(self.image.width) / 2.0, pixels(self.image.height) / 2.0),
             Zoom::At { middle, .. } => middle,
         };
         let along = |side: u32, room: Pixels, middle: f32| {
             let (drawn, margin) = (px(pixels(side) * scale), Self::margin());
             // Half a point's leeway, so a fitted image, which has exactly the room, isn't moved by a rounding error.
-            if drawn + margin * 2. <= room + px(0.5) {
-                (room - drawn) / 2.
+            if drawn + margin * 2.0 <= room + px(0.5) {
+                (room - drawn) / 2.0
             } else {
-                (room / 2. - px(middle * scale)).clamp(room - margin - drawn, margin)
+                (room / 2.0 - px(middle * scale)).clamp(room - margin - drawn, margin)
             }
         };
         point(along(self.image.width, self.room.width, middle.0), along(self.image.height, self.room.height, middle.1))
@@ -119,20 +119,21 @@ impl Laid {
         let (origin, was, scale) = (self.origin(zoom), self.scale(zoom), ratio.0 / self.scale_factor);
         let middle = |at: Pixels, origin: Pixels, room: Pixels| {
             let in_image = f32::from(at - origin) / was;
-            f32::from(room / 2. - at) / scale + in_image
+            f32::from(room / 2.0 - at) / scale + in_image
         };
         let middle = (middle(at.x, origin.x, self.room.width), middle(at.y, origin.y, self.room.height));
         self.kept_in(ratio, middle)
     }
 
-    /// The next of the zooms a key steps through: each doubling and halving of one image pixel to a screen pixel, and fitted.
+    /// The next of the zooms a key steps through: each doubling and halving of one image pixel to a screen pixel, and
+    /// fitted.
     pub(crate) fn stepped(&self, zoom: Zoom, step: Step) -> Zoom {
         let (now, fit, least) = (self.ratio(zoom).0, self.fit(), self.least());
         let stops = (-16..=3).map(|power| Ratio(2_f32.powi(power))).chain([fit]);
-        let stops = stops.filter(|stop| stop.0 >= least.0 * (1. - NEARLY) && stop.0 <= Ratio::MOST.0.max(least.0));
+        let stops = stops.filter(|stop| stop.0 >= least.0 * (1.0 - NEARLY) && stop.0 <= Ratio::MOST.0.max(least.0));
         let next = match step {
-            Step::In => stops.filter(|stop| stop.0 > now * (1. + NEARLY)).min_by(|a, b| a.0.total_cmp(&b.0)),
-            Step::Out => stops.filter(|stop| stop.0 < now * (1. - NEARLY)).max_by(|a, b| a.0.total_cmp(&b.0)),
+            Step::In => stops.filter(|stop| stop.0 > now * (1.0 + NEARLY)).min_by(|a, b| a.0.total_cmp(&b.0)),
+            Step::Out => stops.filter(|stop| stop.0 < now * (1.0 - NEARLY)).max_by(|a, b| a.0.total_cmp(&b.0)),
         };
         match next {
             None => zoom,
@@ -152,7 +153,7 @@ impl Laid {
 
     /// As a pinch zooms: `by` is the share it grew by, so 0.1 is a tenth bigger.
     pub(crate) fn pinched(&self, zoom: Zoom, at: Point<Pixels>, by: f32) -> Zoom {
-        self.about(zoom, at, Ratio(self.ratio(zoom).0 * (1. + by).max(0.)))
+        self.about(zoom, at, Ratio(self.ratio(zoom).0 * (1.0 + by).max(0.0)))
     }
 
     /// The image moved `by` across the room, as far as its edges allow. A fitted image has nowhere to go.
@@ -165,11 +166,11 @@ impl Laid {
     /// With the middle that's really in the middle, so moving back from an edge starts at once.
     fn kept_in(&self, ratio: Ratio, middle: (f32, f32)) -> Zoom {
         let (origin, scale) = (self.origin(Zoom::At { ratio, middle }), ratio.0 / self.scale_factor);
-        let middle = |origin: Pixels, room: Pixels| f32::from(room / 2. - origin) / scale;
+        let middle = |origin: Pixels, room: Pixels| f32::from(room / 2.0 - origin) / scale;
         Zoom::At { ratio, middle: (middle(origin.x, self.room.width), middle(origin.y, self.room.height)) }
     }
 
     fn middle_of_the_room(&self) -> Point<Pixels> {
-        point(self.room.width / 2., self.room.height / 2.)
+        point(self.room.width / 2.0, self.room.height / 2.0)
     }
 }

@@ -1,9 +1,8 @@
-use protocol::StampedBuild;
 use protocol::client::ErrorCode;
-use protocol::frame;
 use protocol::worker::{
     Hello, HelloReply, WORKER_PROTOCOL_VERSION, WorkerCall, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
+use protocol::{StampedBuild, frame};
 use worker::Config;
 
 use super::{config, hello, replies_to};

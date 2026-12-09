@@ -1,8 +1,7 @@
 use protocol::versions::Versions;
 
-use crate::{Floors, Stranded};
-
 use super::*;
+use crate::{Floors, Stranded};
 
 fn feed(json: &str) -> Feed {
     serde_json::from_str(json).unwrap()

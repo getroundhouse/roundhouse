@@ -4,8 +4,8 @@ use proptest::test_runner::{Config, RngSeed};
 
 use super::{PairingCode, PairingLink};
 
-/// Any name and code, including spaces, `+`, `&`, `%` and text that isn't ASCII, a relay of any text, and the addresses a hub
-/// with none names.
+/// Any name and code, including spaces, `+`, `&`, `%` and text that isn't ASCII, a relay of any text, and the addresses
+/// a hub with none names.
 fn link() -> impl Strategy<Value = PairingLink> {
     let addr = (any::<[u8; 4]>(), 1u16..).prop_map(|(ip, port)| std::net::SocketAddr::from((ip, port)));
     (".{1,30}", any::<[u8; 32]>(), ".{1,30}", proptest::option::of(".{1,30}"), vec(addr, 0..3)).prop_map(

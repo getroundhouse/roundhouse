@@ -1,8 +1,9 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use parking_lot::Mutex;
 use protocol::client::{HubNotice, RecordNotice};
 use protocol::model::{RecordKey, Rev};
-use std::collections::HashMap;
-use std::sync::Arc;
 use tokio::sync::broadcast;
 use tracing::trace;
 

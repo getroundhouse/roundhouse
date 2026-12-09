@@ -1,4 +1,3 @@
-use crate::Hub;
 use std::collections::VecDeque;
 use std::path::Path;
 
@@ -11,8 +10,7 @@ use super::super::{FollowError, OpenSession, View};
 use super::{
     answered_simply, follows_session, refused, requests_until_unsubscribed, session, start_hub_answering, until,
 };
-use crate::ClientError;
-use crate::stand_in_hub;
+use crate::{ClientError, Hub, stand_in_hub};
 
 /// Lists the session's prompts, and answers each ask for the list of compactions with the next of `lists`.
 fn start_hub(socket: &Path, lists: Vec<ReplyOutcome>) -> flume::Receiver<ClientRequest> {

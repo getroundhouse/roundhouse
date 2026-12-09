@@ -7,7 +7,8 @@ use gpui_kit::PlatformTextSystem;
 use image::RgbaImage;
 
 use super::{Driver, Picture, TIMEOUT, open};
-use crate::gallery::{frame, steps::Screen};
+use crate::gallery::frame;
+use crate::gallery::steps::Screen;
 
 const SAME_IN_A_ROW: usize = 3;
 /// How long to give work on real threads a chance to change the screen between pictures.

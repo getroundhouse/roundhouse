@@ -1,12 +1,7 @@
-use super::viewer::Shared;
-use super::{draft, layout, opened, shown, sides, view};
-use crate::file_header::file_header;
-use crate::file_view::FilePreview;
-use crate::image_diff::{ImageDiff, has_lines_too, shows_pictures};
-use crate::patch::FilePatch;
-use crate::review::{Diffed, Review, ReviewEvent};
-use crate::shared_choice::{Chosen, OnASwitch as _, choose, chosen, switch_of};
-use crate::{FlipImage, image_diff};
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+
 use code_view::CodeView;
 use draft::Draft;
 use gpui_kit::component::v_flex;
@@ -20,11 +15,18 @@ use opened::Opened;
 use protocol::model::CommentDraft;
 use shown::{Making, Shown};
 use sides::Versions;
-use std::collections::HashMap;
-use std::ops::Range;
-use std::sync::Arc;
 use transcript::Document;
 use view::DiffView;
+
+use super::viewer::Shared;
+use super::{draft, layout, opened, shown, sides, view};
+use crate::file_header::file_header;
+use crate::file_view::FilePreview;
+use crate::image_diff::{ImageDiff, has_lines_too, shows_pictures};
+use crate::patch::FilePatch;
+use crate::review::{Diffed, Review, ReviewEvent};
+use crate::shared_choice::{Chosen, OnASwitch as _, choose, chosen, switch_of};
+use crate::{FlipImage, image_diff};
 
 #[derive(Clone, Debug)]
 pub enum FileDiffEvent {

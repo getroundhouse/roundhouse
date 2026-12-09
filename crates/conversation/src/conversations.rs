@@ -74,14 +74,13 @@ impl Conversations {
 mod tests {
     use std::time::Duration;
 
+    use client_core::conversation::Conversation;
     use client_core::stand_in_hub::{self, Does};
     use client_core::{Hub, Introduction};
     use fetching::serving::serve;
     use protocol::client::{ApiError, ClientRequest, ErrorCode, ReplyOutcome};
     use protocol::fixtures::session;
     use protocol::model::{ClientDevice, Interaction, Session};
-
-    use client_core::conversation::Conversation;
 
     use super::Conversations;
     use crate::Voices;

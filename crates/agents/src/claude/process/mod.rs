@@ -1,11 +1,13 @@
 //! `docs/reference/claude-cli.md` has every behavior of the CLI relied on here, with the version each was read from.
 
 #[cfg(test)]
-use crate::AgentError;
+use std::path::PathBuf;
+
 #[cfg(test)]
 use protocol::worker::AgentSpec;
+
 #[cfg(test)]
-use std::path::PathBuf;
+use crate::AgentError;
 
 mod asking;
 mod capture;
@@ -40,9 +42,9 @@ mod running;
 pub(super) use running::ClaudeProcess;
 #[cfg(test)]
 use running::refused;
+#[cfg(any(test, feature = "testing"))]
+pub use running::spawn_tapped;
 use running::{Shared, ask, control, write_line, write_to};
 pub use running::{spawn, spawn_at};
 
 use crate::tap::{self, Tap};
-#[cfg(any(test, feature = "testing"))]
-pub use running::spawn_tapped;

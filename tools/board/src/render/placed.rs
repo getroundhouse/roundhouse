@@ -66,10 +66,10 @@ mod tests {
 
     #[test]
     fn a_box_on_part_of_a_point_ends_no_later_than_the_picture_does() {
-        let region = Bounds::new(point(px(100.), px(40.)), size(px(10.), px(10.)));
-        let to_the_edge = Bounds::new(point(px(100.25), px(40.)), size(px(9.75), px(10.)));
-        let past_it = Bounds::new(point(px(96.), px(44.5)), size(px(40.), px(2.)));
-        let beside_it = Bounds::new(point(px(120.), px(40.)), size(px(4.), px(4.)));
+        let region = Bounds::new(point(px(100.0), px(40.0)), size(px(10.0), px(10.0)));
+        let to_the_edge = Bounds::new(point(px(100.25), px(40.0)), size(px(9.75), px(10.0)));
+        let past_it = Bounds::new(point(px(96.0), px(44.5)), size(px(40.0), px(2.0)));
+        let beside_it = Bounds::new(point(px(120.0), px(40.0)), size(px(4.0), px(4.0)));
 
         let shown = |bounds| PixelBox::shown(bounds, region);
 

@@ -137,7 +137,7 @@ fn holds(base: &Side, theirs: &Side, mine: &Side) -> Result<(), String> {
 const CASES: usize = 20_000;
 
 /// xorshift's seeds, a test of a generator's cases for each, so each test takes a few seconds on CI.
-const SEEDS: [u64; 4] = [0x9E37_79B9_7F4A_7C15, 0x2545_F491_4F6C_DD1D, 0xD1B5_4A32_D192_ED03, 0xA076_1D64_78BD_642F];
+const SEEDS: [u64; 4] = [0x9e37_79b9_7f4a_7c15, 0x2545_f491_4f6c_dd1d, 0xd1b5_4a32_d192_ed03, 0xa076_1d64_78bd_642f];
 
 /// The model's answer and every law for `make`'s share of `CASES` from `SEEDS[seed]`.
 fn holds_from_the_seed(seed: usize, make: fn(&mut Rng) -> (Side, Side, Side)) {

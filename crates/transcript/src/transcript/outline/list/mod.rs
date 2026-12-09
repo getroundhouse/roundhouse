@@ -1,7 +1,8 @@
 #[cfg(test)]
-use super::{Kind, Line};
-#[cfg(test)]
 use protocol::model::PromptLine;
+
+#[cfg(test)]
+use super::{Kind, Line};
 
 #[cfg(test)]
 mod tests;

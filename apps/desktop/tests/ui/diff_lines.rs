@@ -112,7 +112,7 @@ fn a_fold_s_arrows_reach_past_it_but_not_over_a_line_s_add_button_or_out_of_the_
     let (lines, up) = (ui.bounds("diff-lines"), ui.bounds(up_at_the_top()));
     assert!(up.top() >= lines.top(), "the top fold's arrow is whole: {up:?} in {lines:?}");
 
-    ui.click_at(point(up.center().x, up.top() + px(1.)));
+    ui.click_at(point(up.center().x, up.top() + px(1.0)));
     let shown = |ui: &Ui<'_>, line: u32| ui.cx.read_entity(&diff.file, |f, _| f.shows_line(line));
     assert_eq!(shown(&ui, 7).as_deref(), Some("line 7"), "a click at its top edge opens it");
 
@@ -123,7 +123,7 @@ fn a_fold_s_arrows_reach_past_it_but_not_over_a_line_s_add_button_or_out_of_the_
     let down = ui.bounds(down_at_the_end());
     let both = down.intersect(&add);
     assert!(
-        both.size.height > px(0.) && both.size.width > px(0.),
+        both.size.height > px(0.0) && both.size.width > px(0.0),
         "the arrow below line 33 reaches it: {down:?} {add:?}"
     );
     // At its left, since a click lets go a pixel to the right of where it pressed.
@@ -174,9 +174,9 @@ fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext)
         ui.frame();
         let id = ElementId::Name(format!("add-comment-new-{line}").into());
         let button = ui.cx.update_window(ui.handle, |_, window, _| window.find(id).bounds()).unwrap();
-        point(button.left() - px(4.), button.center().y)
+        point(button.left() - px(4.0), button.center().y)
     };
-    let (from, to) = (start(&mut ui, 28), start(&mut ui, 31) + point(px(400.), px(0.)));
+    let (from, to) = (start(&mut ui, 28), start(&mut ui, 31) + point(px(400.0), px(0.0)));
 
     ui.cx
         .update_window(ui.handle, |_, window, cx| {
@@ -214,24 +214,24 @@ fn a_long_line_wraps_until_wrap_lines_is_unticked_and_then_scrolls_sideways_unde
     };
     let numbers = button(&mut ui);
 
-    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.), px(0.))));
-    assert_eq!(across(&ui), px(0.), "wrapped, no line is past the edge");
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.0), px(0.0))));
+    assert_eq!(across(&ui), px(0.0), "wrapped, no line is past the edge");
 
     ui.switch_wrap_lines();
-    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.), px(0.))));
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.0), px(0.0))));
 
-    assert_eq!(across(&ui), px(120.));
+    assert_eq!(across(&ui), px(120.0));
     assert_eq!(button(&mut ui), numbers, "the line numbers, and what's over them, stay where they are");
-    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(500.), px(0.))));
-    assert_eq!(across(&ui), px(0.), "and it goes back no further than the start");
-    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.), px(0.))));
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(500.0), px(0.0))));
+    assert_eq!(across(&ui), px(0.0), "and it goes back no further than the start");
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.0), px(0.0))));
     ui.open_diff_of(&diff, "also-wide.txt");
-    assert_eq!(across(&ui), px(0.), "another file starts at the start of its lines");
-    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.), px(0.))));
-    assert_eq!(across(&ui), px(120.), "and its long lines run on too, as every file's do");
+    assert_eq!(across(&ui), px(0.0), "another file starts at the start of its lines");
+    ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(-120.0), px(0.0))));
+    assert_eq!(across(&ui), px(120.0), "and its long lines run on too, as every file's do");
 
     ui.switch_wrap_lines();
-    assert_eq!(across(&ui), px(0.), "ticked again, they wrap");
+    assert_eq!(across(&ui), px(0.0), "ticked again, they wrap");
 }
 
 const MARKDOWN: &str = "diff --git a/notes.md b/notes.md

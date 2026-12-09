@@ -1,11 +1,11 @@
 use std::io;
 
+use github::{GithubAppKey, GithubRefreshToken, Granted};
 use protocol::model::{GithubToken, GithubUserId};
 use serde::{Deserialize, Serialize};
 
 use crate::login_files::{LoginSecret, Stored};
 use crate::store::later_ms;
-use github::{GithubAppKey, GithubRefreshToken, Granted};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum GithubLogin {

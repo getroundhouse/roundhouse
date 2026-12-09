@@ -1,14 +1,16 @@
-use super::super::{Worktrees, git, git_error, git_ok, off_thread, status};
-use super::forgotten::{forgotten, remove_forgotten};
-use crate::deleting::Deleter;
-use process::{Environment, RunningProgram};
-use protocol::client::{ApiError, ErrorCode};
-use protocol::worker::RemoveWorkspace;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use process::{Environment, RunningProgram};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::worker::RemoveWorkspace;
 use tracing::{error, info, warn};
+
+use super::super::{Worktrees, git, git_error, git_ok, off_thread, status};
+use super::forgotten::{forgotten, remove_forgotten};
+use crate::deleting::Deleter;
 
 /// Beside the worktrees, so moving one in is a rename on the same disk. No workspace's name starts with a dot.
 pub(crate) const DELETING: &str = ".deleting";

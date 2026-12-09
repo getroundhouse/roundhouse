@@ -1,5 +1,7 @@
-use super::listed;
-use crate::file_tree::{List, Row, chain, file_frame, folder_row, split};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
+use std::sync::Arc;
+
 use client_core::{ClientError, Hub};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -8,14 +10,13 @@ use gpui_kit::{
     Styled as _, Window, div, uniform_list,
 };
 use listed::Listed;
-use look::Typeset as _;
-use look::folder_icon;
+use look::{Typeset as _, folder_icon};
 use protocol::client::ErrorCode;
 use protocol::client::files::{WorkspaceFiles, WorkspaceFolderRead};
 use protocol::model::{WorkspaceId, WorktreeFiles};
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::ops::Range;
-use std::sync::Arc;
+
+use super::listed;
+use crate::file_tree::{List, Row, chain, file_frame, folder_row, split};
 
 #[derive(Clone, Debug)]
 pub enum AllFilesEvent {

@@ -100,7 +100,7 @@ impl Copying {
             Copying::TheEditMenusSelectAll => crate::menus::choose(ui, "Edit", "Select All"),
             Copying::ADragPastTheGridsEdge => {
                 let from = place(ui, 5.9, row_of(ui, "copied"));
-                let above = grid_origin(ui) - point(px(0.), px(30.));
+                let above = grid_origin(ui) - point(px(0.0), px(30.0));
                 drag(ui, from, above);
             }
             Copying::TheSelectAllKey => ui.press(SELECT_ALL),

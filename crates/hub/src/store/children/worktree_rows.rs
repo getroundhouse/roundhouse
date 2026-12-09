@@ -1,7 +1,8 @@
-use super::super::made::Made;
-use super::super::{ByColumn, Columns, Store, StoreError, columns, json_at, lock, now_ms, rev_of};
 use protocol::model::{AskKey, ChildStatus, ChildWorktree, ChildWorktreeId, MadeBy, SessionId, WorkspaceId};
 use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use super::super::made::Made;
+use super::super::{ByColumn, Columns, Store, StoreError, columns, json_at, lock, now_ms, rev_of};
 
 columns! {
     struct ChildColumns {

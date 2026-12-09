@@ -118,7 +118,7 @@ fn the_line_moves_with_audio_and_rests_in_silence_after_cancel_and_under_reduce_
     ui.wait("audio to wake the line", |ui| ui.play(Duration::from_millis(20)) > 0);
     assert!(ui.play(Duration::from_millis(200)) > 0, "a sustained sound keeps its ripple moving");
 
-    hear(&mut ui, &[0.; 480]);
+    hear(&mut ui, &[0.0; 480]);
     ui.settle(Duration::from_millis(20));
     assert_eq!(ui.play(Duration::from_millis(20)), 0);
     ui.cx.update(|cx| cx.set_reduce_motion(true));

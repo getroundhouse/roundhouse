@@ -2,10 +2,9 @@ use std::fmt::Write as _;
 
 use protocol::terminal::{CellAttributes, CellColor, CellStyle, MOST_ROWS, RowNumber, Span, TerminalRow, TerminalSize};
 
+use super::pair::{SIZE, lines};
 use crate::Mirror;
 use crate::mirror::rows::reading::{Place, row};
-
-use super::pair::{SIZE, lines};
 
 fn written(bytes: &str) -> Mirror {
     let mut mirror = Mirror::new(SIZE).unwrap();

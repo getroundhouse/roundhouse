@@ -4,8 +4,7 @@ use protocol::model::{
 };
 
 use super::super::tests::{idle_session, store_with_session, workspace_w};
-use super::super::{Ended, Made, Move, WorkspacePlacement, now_ms};
-use super::super::{Store, StoredSession, older, schema};
+use super::super::{Ended, Made, Move, Store, StoredSession, WorkspacePlacement, now_ms, older, schema};
 
 fn link() -> PullRequestLinked {
     let link = PullRequestLink {

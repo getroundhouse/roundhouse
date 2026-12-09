@@ -73,7 +73,7 @@ impl StatusBox {
     fn bar(&self, said: &str, cx: &App) -> Option<Progress> {
         let color = look::colors(cx).text;
         self.progress.map(|done| {
-            let bar = Progress::new(format!("{}-progress", self.id)).value(done * 100.).color(color);
+            let bar = Progress::new(format!("{}-progress", self.id)).value(done * 100.0).color(color);
             bar.accessibility_label(said.to_string())
         })
     }

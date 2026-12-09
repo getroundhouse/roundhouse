@@ -7,6 +7,5 @@ mod phone;
 mod stack;
 
 pub(crate) use fake::{FakeHub, den, paired};
-
 pub(crate) use phone::{Phone, TIMEOUT, asleep, id, pair_in, paired_vault};
 pub(crate) use stack::Stack;

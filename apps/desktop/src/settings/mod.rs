@@ -1,11 +1,12 @@
 //! The app's settings are kept on this machine rather than by a hub, since the app can show several hubs.
 
 #[cfg(test)]
+use std::collections::BTreeSet;
+
+#[cfg(test)]
 use protocol::model::RepoId;
 #[cfg(test)]
 use serde_json::Value;
-#[cfg(test)]
-use std::collections::BTreeSet;
 
 mod page;
 pub(crate) mod speech_speed;
@@ -13,10 +14,11 @@ pub(crate) mod speech_speed;
 mod tests;
 
 #[cfg(test)]
-use crate::sounds::Sound;
-#[cfg(test)]
 use client_core::workspace_order::Sort;
 pub(crate) use page::{Asking, FIND_KEY, KEY_CONTEXT, OfHub, PageId, page};
+
+#[cfg(test)]
+use crate::sounds::Sound;
 
 mod app_settings;
 #[cfg(test)]

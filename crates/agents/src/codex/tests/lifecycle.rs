@@ -1,8 +1,9 @@
 #![cfg(test)]
-use super::harness::Harness;
-use crate::{AgentOptions, AgentOutput, AgentProcess, HubToolServer, ToolServers};
 use protocol::worker::ToolsToken;
 use serde_json::json;
+
+use super::harness::Harness;
+use crate::{AgentOptions, AgentOutput, AgentProcess, HubToolServer, ToolServers};
 
 #[tokio::test]
 async fn abandoning_initialization_kills_the_process_group_and_removes_its_record() {

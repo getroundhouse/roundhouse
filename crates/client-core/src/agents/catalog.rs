@@ -1,5 +1,6 @@
-use crate::{ClientError, Connection, Result};
 use protocol::model::{AgentDescription, AgentKind};
+
+use crate::{ClientError, Connection, Result};
 
 /// Until the hub has described them, a view offers only what a chat already runs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

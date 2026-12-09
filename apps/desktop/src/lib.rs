@@ -67,14 +67,13 @@ mod window_handle;
 mod window_place;
 pub mod workspace_pane;
 
-pub use assets::Assets;
-pub use dictation_ui::{CancelDictation, HoldToDictate};
-pub use permissions::{Permission, Standing};
-
 use anyhow::Context as _;
+pub use assets::Assets;
 use checkout::Checkout;
+pub use dictation_ui::{CancelDictation, HoldToDictate};
 use gpui_kit::{AnyWindowHandle, App, AppContext, Entity, TitlebarOptions, WindowOptions, actions, point};
 pub use main_window::quit_once_it_closes;
+pub use permissions::{Permission, Standing};
 pub use timers::Timers;
 pub use window_place::Opens;
 
@@ -88,24 +87,20 @@ pub use saving::quitting_waits_for;
 pub const WINDOW_SETTLES_AFTER: std::time::Duration = window_place::SETTLES_AFTER;
 
 #[cfg(any(test, feature = "testing"))]
-pub use sounds::played as sounds_played;
-
-#[cfg(any(test, feature = "testing"))]
 pub use dock::says as dock_badge;
-
-/// It has the app read them again, as it does when its window comes in front, for a picture of the app, whose window
-/// can't be sent to the back.
+#[cfg(any(test, feature = "testing"))]
+pub use loopback::browsing;
+#[cfg(any(test, feature = "testing"))]
+pub use manifest_flow::browsing as github_app_browsing;
+/// It has the app read them again, as it does when its window comes in front, for a picture of the app, whose
+/// window can't be sent to the back.
 #[cfg(any(test, feature = "testing"))]
 pub use permissions::{
     asked_for as permissions_asked_for, opened_for as permissions_opened, read_again as read_permissions,
     set_standing as set_permission,
 };
-
 #[cfg(any(test, feature = "testing"))]
-pub use loopback::browsing;
-
-#[cfg(any(test, feature = "testing"))]
-pub use manifest_flow::browsing as github_app_browsing;
+pub use sounds::played as sounds_played;
 
 actions!(
     roundhouse,

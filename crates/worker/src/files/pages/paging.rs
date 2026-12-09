@@ -1,14 +1,16 @@
-use super::super::{MAX_TEXT_BYTES, SNIFF_BYTES, relative};
-use crate::git::blob;
-use crate::git::blob::Streamed;
+use std::ops::ControlFlow;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
 use process::Environment;
 use protocol::attachment::MediaType;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{CommitId, FileOpened, FilePage, FilePages, OpenedText, PageLine};
-use std::ops::ControlFlow;
-use std::path::Path;
-use std::time::{Duration, Instant};
 use tracing::{debug, info};
+
+use super::super::{MAX_TEXT_BYTES, SNIFF_BYTES, relative};
+use crate::git::blob;
+use crate::git::blob::Streamed;
 
 /// How many lines a page has: a few screens, so the first press on a fold's arrow reads what the next ones show.
 pub(super) const PAGE_LINES: u32 = 256;
@@ -307,12 +309,12 @@ fn page_line(mut kept: Vec<u8>, length: u64) -> PageLine {
 /// Where the last whole character in `bytes` ends, leaving out one that was cut.
 fn whole_characters(bytes: &[u8]) -> usize {
     // A character in UTF-8 is at most four bytes, and only its first isn't `10xxxxxx`.
-    let Some(first) = bytes.iter().rev().take(4).position(|byte| byte & 0xC0 != 0x80) else { return bytes.len() };
+    let Some(first) = bytes.iter().rev().take(4).position(|byte| byte & 0xc0 != 0x80) else { return bytes.len() };
     let (at, lead) = (bytes.len() - 1 - first, bytes[bytes.len() - 1 - first]);
     let needs = match lead {
-        0xF0..=0xF7 => 4,
-        0xE0..=0xEF => 3,
-        0xC0..=0xDF => 2,
+        0xf0..=0xf7 => 4,
+        0xe0..=0xef => 3,
+        0xc0..=0xdf => 2,
         _ => 1,
     };
     if bytes.len() - at < needs { at } else { bytes.len() }

@@ -1,5 +1,6 @@
-use protocol::model::WaitEnded;
 use std::time::Duration;
+
+use protocol::model::WaitEnded;
 
 use super::*;
 use crate::tools::pull_request::tests::{checked, open_pr, with};

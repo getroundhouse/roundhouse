@@ -1,7 +1,8 @@
 #[cfg(test)]
-use super::{Store, StoreError, lock};
-#[cfg(test)]
 use protocol::model::{QueuedPrompt, RunId, SessionStatus};
+
+#[cfg(test)]
+use super::{Store, StoreError, lock};
 
 #[cfg(test)]
 mod tests;

@@ -150,7 +150,7 @@ impl FakeEngine {
             .find(|hint| hint.eq_ignore_ascii_case(word))
             .cloned()
             .unwrap_or_else(|| word.to_lowercase());
-        let loudest = burst.iter().fold(0.0_f32, |loudest, x| loudest.max(x.abs()));
+        let loudest = burst.iter().fold(0f32, |loudest, x| loudest.max(x.abs()));
         let ends_a_sentence = loudest < f32::midpoint(LOUDNESS, FALLING);
         Some(Word { at, text, ends_a_sentence })
     }

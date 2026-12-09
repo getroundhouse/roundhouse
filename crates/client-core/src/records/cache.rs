@@ -1,18 +1,20 @@
+use std::cell::OnceCell;
+use std::sync::Arc;
+
+use protocol::client::listed::{ReferenceObservations, SessionRecords, WorkspaceObservations};
+use protocol::client::{HubNotice, ObservationNotice, RecordNotice};
+use protocol::model::{Level, Observation, Proposal, Record, RecordKey, Records, ReplyHeard, Rev, SessionId, Subagent};
+
 use super::by_revision::ByRevision;
 use super::of_session::BySession;
 use super::snapshot::{Listed, ObservationsListed, Snapshot};
 use crate::Agents;
-use protocol::client::listed::{ReferenceObservations, SessionRecords, WorkspaceObservations};
-use protocol::client::{HubNotice, ObservationNotice, RecordNotice};
-use protocol::model::{Level, Observation, Proposal, Record, RecordKey, Records, ReplyHeard, Rev, SessionId, Subagent};
-use std::cell::OnceCell;
-use std::sync::Arc;
 
 #[derive(Debug, Default)]
 pub struct HubRecords {
     pub(super) records: ByRevision<Record>,
-    /// A workspace whose level was listed since it was last let go of holds what the hub keeps, rather than nothing the
-    /// hub sends.
+    /// A workspace whose level was listed since it was last let go of holds what the hub keeps, rather than nothing
+    /// the hub sends.
     pub(super) observations: ByRevision<Observation>,
     pub(super) subagents: BySession<Subagent>,
     pub(super) proposals: BySession<Proposal>,

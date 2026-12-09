@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use github::{Answer, Script, StandIn};
 use protocol::model::{GithubToken, SentCredential, UnusableLogin};
 use protocol::worker::{GitCredential, GitIdentity, GithubCredential};
 
@@ -11,7 +12,6 @@ use crate::github_logins::tests::{ada_signed_in, login_ending};
 use crate::hub::Hub;
 use crate::hub::tests::hub_calling_github;
 use crate::store::now_ms;
-use github::{Answer, Script, StandIn};
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
 

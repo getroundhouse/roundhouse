@@ -1,9 +1,11 @@
-use super::listed::Summary;
-use super::listing::{ChangedEntry, Listing};
+use std::collections::HashSet;
+
 use client_core::Hub;
 use gpui_kit::{Context, EventEmitter};
 use protocol::model::{CommentDraft, CommentId, DiffComment, WorkspaceId};
-use std::collections::HashSet;
+
+use super::listed::Summary;
+use super::listing::{ChangedEntry, Listing};
 
 #[derive(Clone, Debug)]
 pub enum ReviewEvent {

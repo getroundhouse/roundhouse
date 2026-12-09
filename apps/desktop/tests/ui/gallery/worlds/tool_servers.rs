@@ -1,3 +1,4 @@
+use client_core::fake_hub::{ToolServerSaveWorld, World};
 use protocol::client::tool_server_checks::{NoToolList, ToolServerUnreached};
 use protocol::client::tool_server_saves::ToolServerSaved;
 use protocol::client::tool_sign_ins::{NoToolSignIn, ToolSignInBegun, ToolSignInPage};
@@ -6,7 +7,6 @@ use protocol::fixtures::tool_server;
 use protocol::model::{ToolServer, ToolServerAuth, ToolServerName, ToolServerUrl, ToolSignInStatus};
 
 use super::conversation;
-use client_core::fake_hub::{ToolServerSaveWorld, World};
 
 pub(in crate::gallery) fn tool_servers() -> World {
     let mut world = conversation();

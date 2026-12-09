@@ -13,8 +13,7 @@ use gpui_kit::{
     AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _,
     WeakEntity, div,
 };
-use look::Lined as _;
-use look::Typeset as _;
+use look::{Lined as _, Typeset as _};
 use protocol::event::{AgentTask, TaskKind};
 use protocol::model::{SubagentId, SubagentStatus, ToolUseId};
 

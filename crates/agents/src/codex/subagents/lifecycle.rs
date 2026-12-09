@@ -1,24 +1,16 @@
-use protocol::capability::calls::{
-    Call, CallOutput,
-    call::{Runs, StartSubagent},
-};
+use protocol::capability::calls::call::{Runs, StartSubagent};
+use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{AgentTask, ContentBlock, EventBody, TaskKind, TaskOutcome};
 use protocol::model::{SubagentId, ToolUseId};
 use serde_json::Value;
 
-use super::{
-    native::{Activity, Kind},
-    routing::Scope,
-    tracking::Run,
-};
-use crate::{
-    AgentError,
-    codex::{
-        control,
-        running::Shared,
-        state::{ThreadId, TurnId},
-    },
-};
+use super::native::{Activity, Kind};
+use super::routing::Scope;
+use super::tracking::Run;
+use crate::AgentError;
+use crate::codex::control;
+use crate::codex::running::Shared;
+use crate::codex::state::{ThreadId, TurnId};
 
 pub(in crate::codex) async fn activity(shared: &Shared, scope: &Scope, activity: Activity, raw: String) {
     match activity.kind {

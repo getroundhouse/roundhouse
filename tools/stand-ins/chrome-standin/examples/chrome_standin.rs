@@ -1,17 +1,17 @@
 //! Stands in for Chrome on its debugging pipe. It reads commands from the pipe as Chrome does, on descriptors 3 and 4,
 //! or the handles `--remote-debugging-io-pipes` names, each ended by a NUL. It answers `Browser.getVersion` with a
 //! headless user agent, or the one `--user-agent` gives, and `Browser.close` by exiting. It keeps contexts and tabs as
-//! Chrome does, for the commands the hub's sessions send: a tab made in a context is attached, as `Target.setAutoAttach`
-//! has Chrome do, before the answer that made it, and detached as it or its context closes. A tab answers `Page.enable`,
-//! `Page.setLifecycleEventsEnabled`, `Page.bringToFront`, `Network.enable`, `Network.disable` and
-//! `Input.dispatchKeyEvent` as Chrome does, though a key it's sent does nothing and it says no request, `Page.captureScreenshot` with [`SCREENSHOT`], and `Runtime.evaluate`, whatever it's asked to run,
-//! with what the hub reads of a page, said of the address it shows.
-//! `Page.navigate` goes to its address at once, saying the events of a page that loaded, but for [`GOES_TO_A_FILE`],
-//! which shows [`A_FILE`], as a tab that went back to a file would. `Page.getNavigationHistory` lists each address the
-//! tab showed. `Target.getTargetInfo` says the address it shows, which is its title too, as Chrome's is for a page
-//! without one. It refuses every other command. It writes a line of JSON to
-//! `standin-record.jsonl` beside itself for its arguments, process ID and `BREAKPAD_DUMP_LOCATION`, where Chrome writes
-//! crash reports, as it starts, and for each command, with the target of the tab it was sent to.
+//! Chrome does, for the commands the hub's sessions send: a tab made in a context is attached, as
+//! `Target.setAutoAttach` has Chrome do, before the answer that made it, and detached as it or its context closes. A
+//! tab answers `Page.enable`, `Page.setLifecycleEventsEnabled`, `Page.bringToFront`, `Network.enable`,
+//! `Network.disable` and `Input.dispatchKeyEvent` as Chrome does, though a key it's sent does nothing and it says no
+//! request, `Page.captureScreenshot` with [`SCREENSHOT`], and `Runtime.evaluate`, whatever it's asked to run, with what
+//! the hub reads of a page, said of the address it shows. `Page.navigate` goes to its address at once, saying the
+//! events of a page that loaded, but for [`GOES_TO_A_FILE`], which shows [`A_FILE`], as a tab that went back to a file
+//! would. `Page.getNavigationHistory` lists each address the tab showed. `Target.getTargetInfo` says the address it
+//! shows, which is its title too, as Chrome's is for a page without one. It refuses every other command. It writes a
+//! line of JSON to `standin-record.jsonl` beside itself for its arguments, process ID and `BREAKPAD_DUMP_LOCATION`,
+//! where Chrome writes crash reports, as it starts, and for each command, with the target of the tab it was sent to.
 #![expect(clippy::unwrap_used, reason = "a test program whose failure must fail its caller")]
 
 use std::fs::{File, OpenOptions};

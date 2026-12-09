@@ -1,8 +1,9 @@
-use super::{LiveSession, LiveState};
-use crate::worker_link::WorkerLink;
 use protocol::capability::{Capabilities, Control};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::{AgentControl, Delivery};
+
+use super::{LiveSession, LiveState};
+use crate::worker_link::WorkerLink;
 
 impl LiveState {
     /// Nothing when none is running.

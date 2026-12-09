@@ -14,9 +14,9 @@ named! {
 }
 
 /// With five rows of dots.
-pub(super) const MARK: Pixels = px(72.);
+pub(super) const MARK: Pixels = px(72.0);
 /// How wide what it says may run before it wraps.
-pub(super) const SAYS: Pixels = px(400.);
+pub(super) const SAYS: Pixels = px(400.0);
 
 impl EmptyKind {
     pub(super) fn mark(self, colors: &Colors) -> Hsla {

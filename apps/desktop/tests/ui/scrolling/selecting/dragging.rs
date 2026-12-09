@@ -1,8 +1,3 @@
-use super::super::{A_FRAME, press, settle_at_the_end};
-use super::kinds::settled_at_its_last_row;
-use super::made_up::{Said, open_on_a_chat, open_on_chats, prose, reply};
-use crate::support::{Stack, Ui, scrollbar_thumb_is_painted, under_the_point};
-use crate::tools::COMMAND_LINE;
 use gpui_kit::base::TextSelection;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -11,6 +6,12 @@ use gpui_kit::{
 };
 use protocol::event::EventBody;
 use protocol::model::SessionId;
+
+use super::super::{A_FRAME, press, settle_at_the_end};
+use super::kinds::settled_at_its_last_row;
+use super::made_up::{Said, open_on_a_chat, open_on_chats, prose, reply};
+use crate::support::{Stack, Ui, scrollbar_thumb_is_painted, under_the_point};
+use crate::tools::COMMAND_LINE;
 
 pub(super) const LAST: &str = "Signal boxes keep ledgers, and the lever frame holds each route clear.";
 /// What the command prints, in words nothing else in the chat says but the prompt that runs it.
@@ -27,7 +28,7 @@ fn dragging_a_selection_past_the_windows_edge_scrolls_on_either_way_and_keeps_it
     });
     let (_hub, mut ui, window) = open_on_a_chat(cx, turns);
     for _ in 0..20 {
-        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     }
     ui.settle(A_FRAME);
     let start = a_reply(&ui, window);
@@ -35,15 +36,15 @@ fn dragging_a_selection_past_the_windows_edge_scrolls_on_either_way_and_keeps_it
     press(&mut ui, MouseDownEvent { button: MouseButton::Left, position: start, click_count: 1, ..Default::default() });
     press(
         &mut ui,
-        MouseMoveEvent { position: point(start.x, start.y + px(20.)), pressed_button: held, ..Default::default() },
+        MouseMoveEvent { position: point(start.x, start.y + px(20.0)), pressed_button: held, ..Default::default() },
     );
     let first = copy(&mut ui);
 
-    let below = point(start.x, window.bottom() + px(40.));
+    let below = point(start.x, window.bottom() + px(40.0));
     press(&mut ui, MouseMoveEvent { position: below, pressed_button: held, ..Default::default() });
     let going_down = hold(&mut ui, HELD.into());
     let down = copy(&mut ui);
-    let above = point(start.x, window.top() - px(40.));
+    let above = point(start.x, window.top() - px(40.0));
     press(&mut ui, MouseMoveEvent { position: above, pressed_button: held, ..Default::default() });
     let going_up = hold(&mut ui, (2 * HELD).into());
     let up = copy(&mut ui);
@@ -55,10 +56,10 @@ fn dragging_a_selection_past_the_windows_edge_scrolls_on_either_way_and_keeps_it
     let moved = |steps: &[Pixels]| steps.last().copied().unwrap_or_default() - steps[0];
     let (moved_down, moved_up) = (moved(&going_down), moved(&going_up));
     assert!(!first.is_empty(), "a drag within the window selects");
-    assert!(moved_down > px(f32::from(HELD) * 12.), "held below, it went down {moved_down:?}");
+    assert!(moved_down > px(f32::from(HELD) * 12.0), "held below, it went down {moved_down:?}");
     assert!(down.starts_with(&first), "what's selected still starts where it did: {:?}", head(&down));
     assert!(down.len() > first.len() + 1000, "and goes on past what the window held: {} bytes", down.len());
-    assert!(moved_up < -(moved_down + px(500.)), "held above, it went back up past where it started: {moved_up:?}");
+    assert!(moved_up < -(moved_down + px(500.0)), "held above, it went back up past where it started: {moved_up:?}");
     assert!(!up.contains(&first), "what's selected now ends where it started: {:?}", head(&up));
     assert!(all.contains(&format!("{up}{down}")), "just where the drag down began");
     assert!(up.len() > 1000, "and starts well above it: {} bytes", up.len());
@@ -73,13 +74,13 @@ fn a_drag_is_over_once_its_chat_has_not_shown(cx: &mut TestAppContext) {
     let (_hub, mut ui, chats, window) = open_on_chats(cx, vec![vec![("Keep the ledger.".to_owned(), replies)], other]);
     let (session, other) = (&chats[0], &chats[1]);
     for _ in 0..10 {
-        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     }
     ui.settle(A_FRAME);
     let start = a_reply(&ui, window);
     let held = Some(MouseButton::Left);
     press(&mut ui, MouseDownEvent { button: MouseButton::Left, position: start, click_count: 1, ..Default::default() });
-    let below = point(start.x, window.bottom() + px(40.));
+    let below = point(start.x, window.bottom() + px(40.0));
     press(&mut ui, MouseMoveEvent { position: below, pressed_button: held, ..Default::default() });
     let before = hold(&mut ui, 5);
 
@@ -89,8 +90,8 @@ fn a_drag_is_over_once_its_chat_has_not_shown(cx: &mut TestAppContext) {
     let back = hold(&mut ui, 30);
 
     let moved = |steps: &[Pixels]| steps.last().copied().unwrap_or_default() - steps[0];
-    assert!(moved(&before) > px(10.), "the drag was scrolling the chat before: {:?}", moved(&before));
-    assert!(moved(&back).abs() < px(1.), "and once it was back, it stayed where it was: {:?}", moved(&back));
+    assert!(moved(&before) > px(10.0), "the drag was scrolling the chat before: {:?}", moved(&before));
+    assert!(moved(&back).abs() < px(1.0), "and once it was back, it stayed where it was: {:?}", moved(&back));
 }
 
 /// A copy has each of the call's texts where it's shown, a blank line apart.
@@ -107,12 +108,12 @@ fn a_drag_from_one_reply_into_the_next_selects_the_call_between_too(cx: &mut Tes
     press(&mut ui, MouseDownEvent { button, position: from, click_count: 1, ..Default::default() });
     let mut y = from.y;
     while y < to.y {
-        for x in [window.left() + px(40.), window.center().x, window.right() - px(60.)] {
+        for x in [window.left() + px(40.0), window.center().x, window.right() - px(60.0)] {
             press(&mut ui, MouseMoveEvent { position: point(x, y), pressed_button: held, ..Default::default() });
         }
-        y += px(6.);
+        y += px(6.0);
     }
-    let to = point(to.x + px(100.), to.y);
+    let to = point(to.x + px(100.0), to.y);
     press(&mut ui, MouseMoveEvent { position: to, pressed_button: held, ..Default::default() });
     let kit_s = ui.cx.update_window(ui.handle, |_, window, cx| TextSelection::has_selection(window, cx)).unwrap();
     press(&mut ui, MouseUpEvent { button, position: to, click_count: 1, ..Default::default() });
@@ -133,7 +134,7 @@ fn a_press_on_the_scrollbar_keeps_what_s_selected(cx: &mut TestAppContext) {
     click(&mut ui, on_it, 2);
     let word = copy(&mut ui);
 
-    let at = point(window.right() - px(8.), window.bottom() - px(30.));
+    let at = point(window.right() - px(8.0), window.bottom() - px(30.0));
     let transcript = ui.transcript().unwrap();
     let button = MouseButton::Left;
     let (under, viewport, shown) = ui
@@ -209,7 +210,7 @@ fn a_click_opens_a_link_where_it_or_its_definition_says_but_a_drag_that_ends_on_
     let said = vec![reply(linked), reply(by_reference)];
     let (_hub, mut ui, window) = open_on_a_chat(cx, vec![("Keep the ledger.".to_owned(), said)]);
     let on_the_link = on_the_reply_saying(&ui, window, linked);
-    let along = point(on_the_link.x + px(200.), on_the_link.y);
+    let along = point(on_the_link.x + px(200.0), on_the_link.y);
     let on_the_reference = on_the_reply_saying(&ui, window, by_reference);
 
     let (button, held) = (MouseButton::Left, Some(MouseButton::Left));
@@ -277,7 +278,7 @@ pub(super) fn on_the_end_of_the_chat(ui: &Ui<'_>, window: Bounds<Pixels>) -> gpu
         let list = t.list();
         let top = list.top();
         let above: Pixels = (top.row..list.row_count() - 1).map(|row| list.row_height(row).unwrap_or_default()).sum();
-        point(window.left() + px(40.), window.top() - top.offset + above + px(12.))
+        point(window.left() + px(40.0), window.top() - top.offset + above + px(12.0))
     })
 }
 
@@ -296,7 +297,7 @@ pub(super) fn on_the_reply_saying(ui: &Ui<'_>, window: Bounds<Pixels>, text: &st
                 ),
                 _ => false,
             });
-            let on_it = point(window.left() + px(40.), y + px(12.));
+            let on_it = point(window.left() + px(40.0), y + px(12.0));
             if says && window.contains(&on_it) {
                 return on_it;
             }
@@ -340,8 +341,8 @@ fn a_reply(ui: &Ui<'_>, window: Bounds<Pixels>) -> gpui_kit::Point<Pixels> {
         for row in top.row..list.row_count() {
             let height = list.row_height(row).unwrap_or_default();
             let reply = t.event_at(row).is_some_and(|event| matches!(event.body, EventBody::Assistant { .. }));
-            if reply && height > px(60.) && y > window.top() + px(20.) && y < window.center().y {
-                return point(window.left() + px(40.), y + px(12.));
+            if reply && height > px(60.0) && y > window.top() + px(20.0) && y < window.center().y {
+                return point(window.left() + px(40.0), y + px(12.0));
             }
             y += height;
         }

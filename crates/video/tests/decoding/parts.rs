@@ -1,8 +1,9 @@
-use proptest::prelude::*;
-use proptest::test_runner::{Config, RngSeed};
 use std::cell::Cell;
 use std::io::{self, Cursor, Read as _, Seek as _, SeekFrom};
 use std::num::NonZeroU32;
+
+use proptest::prelude::*;
+use proptest::test_runner::{Config, RngSeed};
 use video::{Part, Parts, WebmVideo};
 
 use super::{THREADS, VP8_KEYFRAMES, hash};

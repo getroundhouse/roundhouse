@@ -1,7 +1,8 @@
-use super::super::{OneValue, Store, StoreError, lock};
 use protocol::model::{SessionId, WorkspaceId};
 use protocol::worker::ToolsToken;
 use rusqlite::{OptionalExtension, params};
+
+use super::super::{OneValue, Store, StoreError, lock};
 
 impl Store {
     /// `None` if it never has.

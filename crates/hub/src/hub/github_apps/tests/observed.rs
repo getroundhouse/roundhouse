@@ -1,3 +1,4 @@
+use github::{Answer, Script, StandIn};
 use protocol::model::{GithubAppSaid, GithubUser, GithubUserId, GithubUsername, Observation};
 use rusqlite::Connection;
 
@@ -5,11 +6,9 @@ use super::making::{APP, MINUTE_MS, made, on_adalabs, token_ending};
 use crate::github_logins::PROFILE_READ_EVERY;
 use crate::hub::tests::{hub_calling_github, hub_calling_github_again};
 use crate::hub::{GithubAppBot, GithubAppSaid as Said, Hub, InstalledOn};
-use crate::store::BEFORE_APPS_OBSERVED;
 use crate::store::columns::OneValue;
-use crate::store::now_ms;
 use crate::store::older::store_from_before;
-use github::{Answer, Script, StandIn};
+use crate::store::{BEFORE_APPS_OBSERVED, now_ms};
 
 async fn github_saying(said: Vec<Answer>) -> StandIn {
     StandIn::with(Script {

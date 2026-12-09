@@ -4,11 +4,10 @@
 
 use std::sync::Arc;
 
+pub(crate) use ::headless::Pointer;
 use gpui_kit::{Context, ElementId, HeadlessAppContext, Pixels, PlatformTextSystem, Render, Size, Window};
 
 use super::capture::Picture;
-
-pub(crate) use ::headless::Pointer;
 
 pub(crate) fn app(text_system: &Arc<dyn PlatformTextSystem>) -> HeadlessAppContext {
     ::headless::app(text_system, desktop::Assets)

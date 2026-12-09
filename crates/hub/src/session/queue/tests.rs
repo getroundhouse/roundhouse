@@ -1,9 +1,8 @@
 use protocol::event::{AgentRunState, EventBody, ExitReason, TurnOutcome};
 use protocol::model::{RevisionNumber, SessionStatus};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
-use protocol::prompt::PromptFrom;
 
 fn prompt() -> EventBody {
     EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x"), from: PromptFrom::Person }

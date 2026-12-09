@@ -53,8 +53,9 @@ fn name(url: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::path::Path;
+
+    use super::*;
 
     #[test]
     fn a_clone_is_named_for_its_repository_and_its_address() {

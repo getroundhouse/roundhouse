@@ -70,8 +70,8 @@ fn text() -> impl Strategy<Value = String> {
         "- ",
         "* ",
         "  - ",
-        // Not `10) `: to this parser, a list starting past 1 cuts a paragraph short only when the paragraph comes right
-        // after a list, which the last image's paragraph no longer does once the images are apart.
+        // Not `10) `: to this parser, a list starting past 1 cuts a paragraph short only when the paragraph comes
+        // right after a list, which the last image's paragraph no longer does once the images are apart.
         "1. ",
         "1) ",
         "- [ ] ",

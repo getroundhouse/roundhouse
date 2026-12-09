@@ -1,13 +1,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use client_core::fake_hub;
 use desktop::app::Linking;
 use gpui_kit::{HeadlessAppContext, PlatformTextSystem, px, size};
 
 use super::Driver;
 use super::scrollbar::ChatScroll;
-use client_core::fake_hub;
-
 use crate::gallery::frame;
 use crate::support::{Served, hub_source};
 

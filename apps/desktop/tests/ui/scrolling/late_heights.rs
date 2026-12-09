@@ -12,7 +12,7 @@ use super::{A_FRAME, just_over_4_kb, open_on_a_chat, turns, wait_for_the_list_to
 use crate::support::Ui;
 
 /// About what a trackpad sends at once.
-const STEP: Pixels = px(40.);
+const STEP: Pixels = px(40.0);
 
 /// Shown open as "Always expand thinking" has it, so its parse lands as it scrolls in at the top of the window.
 #[gpui_kit::test]
@@ -96,7 +96,7 @@ fn a_long_text_parsed_once_it_is_at_the_top_of_the_window_moves_nothing_on_scree
 
     // With nothing else let run, so the thought's parse is still under way when it comes to the top of the window.
     while top(&ui).row > thought {
-        let up = ScrollDelta::Pixels(point(px(0.), px(10.)));
+        let up = ScrollDelta::Pixels(point(px(0.0), px(10.0)));
         ui.cx.update_window(ui.handle, |_, window, cx| window.scroll("transcript", up, cx)).unwrap();
     }
     assert_eq!(top(&ui).row, thought, "the thought is at the top, as a line");
@@ -115,18 +115,18 @@ fn a_long_thought_opened_from_its_line_at_the_top_of_the_window_opens_under_it(c
     let transcript = ui.transcript().unwrap();
     let thought = thought_row(&ui, &transcript);
     while ui.cx.read_entity(&transcript, |t, _| t.list().top().row) > thought {
-        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), STEP)));
+        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), STEP)));
         ui.settle(A_FRAME);
     }
     let above = |ui: &mut Ui<'_>| window_top(ui) - line(ui).bounds().top();
     let turn = above(&mut ui) - CUT;
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), turn)));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), turn)));
     ui.settle(A_FRAME);
     assert!((above(&mut ui) - CUT).abs() < px(0.5), "the line is cut off at the window's top");
     let before = line(&mut ui).bounds().top();
 
     let id = line(&mut ui).path().last().unwrap().clone();
-    let at = point(px(20.), CUT + px(4.));
+    let at = point(px(20.0), CUT + px(4.0));
     ui.cx.update_window(ui.handle, |_, window, cx| window.click_at(id, at, cx)).unwrap();
     ui.settle(A_FRAME);
 
@@ -155,7 +155,7 @@ fn settle_at(ui: &mut Ui<'_>, newest: &SessionEvent) {
     wait_for_the_list_to_settle(ui, last);
 }
 
-const CUT: Pixels = px(8.);
+const CUT: Pixels = px(8.0);
 
 fn line(ui: &mut Ui<'_>) -> ElementSnapshot {
     let mut lines = ui.labelled("Thinking");
@@ -194,7 +194,7 @@ fn steps_up_to_the_start(ui: &mut Ui<'_>, transcript: &Entity<Transcript>) -> Ve
     let top = |ui: &Ui<'_>| ui.cx.read_entity(transcript, |t, _| t.list().top());
     let mut steps = vec![to_the_end(ui, transcript)];
     while top(ui) != Place::default() {
-        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), STEP)));
+        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), STEP)));
         ui.settle(A_FRAME);
         steps.push(to_the_end(ui, transcript));
         assert!(steps.len() < 2000, "the top is never reached");

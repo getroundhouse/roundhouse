@@ -1,14 +1,17 @@
 use std::sync::Arc;
 
 use protocol::capability::Report;
-use protocol::capability::calls::{Call, CallOutput, output::Ended};
+use protocol::capability::calls::output::Ended;
+use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{AgentRunState, ContentBlock, Denied, EventBody, NoticeLevel, TaskOutcome};
 use protocol::model::{ContextUsage, MaxSetBy, ToolUseId};
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use serde_json::Value;
 use tokio::sync::mpsc;
 
-use super::{approvals, calls, running::Shared, state::OpenCall, turn};
+use super::running::Shared;
+use super::state::OpenCall;
+use super::{approvals, calls, turn};
 use crate::acp::{self, SessionUpdate, ToolCallWire, ToolStatusWire};
 use crate::{AgentError, AgentOutput};
 

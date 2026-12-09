@@ -14,7 +14,7 @@ use protocol::model::{Local, OwnPullRequest, SessionStatus};
 
 use crate::support::{FakeHub, Ui, open_on_the_world};
 
-const BUTTONS: Pixels = px(138.);
+const BUTTONS: Pixels = px(138.0);
 
 const BUTTON_IDS: [&str; 3] = ["window-minimize", "window-maximize", "window-close"];
 
@@ -63,7 +63,7 @@ fn on_windows_the_window_buttons_are_over_an_open_dialog(cx: &mut TestAppContext
 fn on_windows_the_pull_requests_bar_at_its_narrowest_ends_before_the_window_buttons(cx: &mut TestAppContext) {
     cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
     let (_fake, mut ui) = in_a_workspace(cx);
-    ui.cx.simulate_window_resize(ui.handle, size(px(900.), px(800.)));
+    ui.cx.simulate_window_resize(ui.handle, size(px(900.0), px(800.0)));
     ui.wait("the bar to offer Fix checks", |ui| ui.shows_label("pull-request-bar", "Fix checks"));
 
     let across = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size().width).unwrap();

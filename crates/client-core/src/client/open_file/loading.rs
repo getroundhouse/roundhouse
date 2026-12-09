@@ -1,11 +1,13 @@
-use super::super::ClientError;
-use crate::Hub;
-use crate::file_text::FileText;
+use std::ops::Range;
+use std::sync::Arc;
+
 use parking_lot::Mutex;
 use protocol::client::files::{WorkspaceFileOpenAt, WorkspaceFilePages};
 use protocol::model::{CommitId, FileOpened, WorkspaceId};
-use std::ops::Range;
-use std::sync::Arc;
+
+use super::super::ClientError;
+use crate::Hub;
+use crate::file_text::FileText;
 
 #[derive(Clone, Debug)]
 pub enum Opening {

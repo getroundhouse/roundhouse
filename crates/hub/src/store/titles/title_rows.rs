@@ -1,8 +1,9 @@
+use protocol::model::{Session, SessionId, Title, TitleSource, Workspace, WorkspaceId};
+use rusqlite::{OptionalExtension, Row, params};
+
 use super::super::sessions::{SessionColumns, session_from_row};
 use super::super::workspaces::{WorkspaceColumns, workspace_from_row};
 use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, text_at, text_of};
-use protocol::model::{Session, SessionId, Title, TitleSource, Workspace, WorkspaceId};
-use rusqlite::{OptionalExtension, Row, params};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retitle<'a> {

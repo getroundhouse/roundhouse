@@ -5,10 +5,9 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 use protocol::terminal::{Numbering, RowNumber, TerminalRow, TerminalSize};
 
+use super::pair::{Pair, SIZE, lines};
 use crate::mirror::HISTORY_LINES;
 use crate::mirror::rows::reading::{Place, row};
-
-use super::pair::{Pair, SIZE, lines};
 
 /// One line at a time, past where the oldest are dropped, and in writes of many lines, with the history compressed
 /// between.

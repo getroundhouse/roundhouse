@@ -1,12 +1,3 @@
-use super::{
-    agents, archived, children, connection, git_credential, one_off, previous, repo_url, terminals, tool_servers,
-    tools, workspaces, worktree,
-};
-use crate::client::Outcome;
-use crate::model;
-use crate::model::{AgentAccount, FileContents, FileOpened, FilePatched, WorktreeFiles};
-use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
-use crate::versions::Versions;
 #[cfg(test)]
 use agents::Delivery;
 use agents::{AgentControl, AgentSpec, AgentStarted, AgentStop};
@@ -38,6 +29,16 @@ use worktree::{
     FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ListFiles, SummarizeChanges, WatchBranches,
     WatchChanges,
 };
+
+use super::{
+    agents, archived, children, connection, git_credential, one_off, previous, repo_url, terminals, tool_servers,
+    tools, workspaces, worktree,
+};
+use crate::client::Outcome;
+use crate::model;
+use crate::model::{AgentAccount, FileContents, FileOpened, FilePatched, WorktreeFiles};
+use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
+use crate::versions::Versions;
 
 /// Apart from the client protocol's, so a break in one doesn't break the other.
 pub const WORKER_PROTOCOL_VERSION: u32 = 6;

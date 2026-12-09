@@ -1,8 +1,9 @@
-use super::super::Item;
-use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
 use logging::testing::Logs;
 use protocol::capability::Report;
 use protocol::model::RunId;
+
+use super::super::Item;
+use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
 
 /// Even for a session started in a request, what its tasks log names the session and its workspace, and nothing of
 /// that request.

@@ -1,7 +1,8 @@
 #[cfg(target_os = "linux")]
-use super::linux;
-#[cfg(target_os = "linux")]
 use std::path::Path;
+
+#[cfg(target_os = "linux")]
+use super::linux;
 
 /// Changes the environment, so it comes first in `main`, while the app has one thread.
 #[cfg(target_os = "linux")]

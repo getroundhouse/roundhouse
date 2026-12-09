@@ -1,7 +1,7 @@
 //! A call of the hub's browser, which a chat shows by what it did, as the hub sums it up, such as "Clicked Next page
-//! on amazon.com", rather than by its tool's name. Until it answers, and for an answer with no summary, as from an older
-//! hub or a CLI that joins a result's texts, it's shown by what its input says it does. Neither ever says an element's
-//! number, which means nothing to a person. *Unconfirmed:* the words.
+//! on amazon.com", rather than by its tool's name. Until it answers, and for an answer with no summary, as from an
+//! older hub or a CLI that joins a result's texts, it's shown by what its input says it does. Neither ever says an
+//! element's number, which means nothing to a person. *Unconfirmed:* the words.
 
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::model::web_site;

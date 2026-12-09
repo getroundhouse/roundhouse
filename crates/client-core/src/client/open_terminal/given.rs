@@ -102,7 +102,7 @@ mod tests {
                 Gave::Wheel(lines) => Given::Wheel(lines),
                 Gave::Fit(cols) => Given::Fit(TerminalSize { cols, rows: 24 }),
                 Gave::Colors(level) => Given::Colors(gray(level), gray(255 - level)),
-                Gave::Drag(col) => Given::Drag(Pointer { col: f32::from(col), row: 0. }),
+                Gave::Drag(col) => Given::Drag(Pointer { col: f32::from(col), row: 0.0 }),
                 Gave::Release => Given::Release,
             }
         }

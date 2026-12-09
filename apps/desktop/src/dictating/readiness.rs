@@ -2,13 +2,13 @@
 
 use std::path::Path;
 
+use client_core::this_device::Choice;
 use client_ui::dictation_model::{self, dictating};
 use dictation::{AudioIn, Model, Readiness, Setup};
 use gpui_kit::{App, Global, Subscription};
 
 use super::keeping;
 use crate::names::HERE;
-use client_core::this_device::Choice;
 
 struct FollowingTheChoice {
     _following: Subscription,

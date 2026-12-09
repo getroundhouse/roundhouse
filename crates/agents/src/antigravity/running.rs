@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use parking_lot::Mutex;
 use protocol::capability::approvals::ApprovalMode;
@@ -8,13 +9,13 @@ use protocol::model::ModelName;
 use protocol::paths::ENV_ANTIGRAVITY_BIN;
 use protocol::worker::AgentSpec;
 use tokio::sync::{mpsc, watch};
+use tracing::Instrument as _;
 
 use super::state::{Conversation, Ending};
 use super::{launch, supervise};
 use crate::jsonrpc::{Dialect, Rpc};
 use crate::run::Run;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, ToolServers, acp};
-use tracing::Instrument as _;
 
 pub(super) struct LaunchContext {
     pub(super) bin: PathBuf,

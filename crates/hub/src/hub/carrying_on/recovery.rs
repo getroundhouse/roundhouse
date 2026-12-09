@@ -1,10 +1,6 @@
-use super::super::Hub;
-use super::disconnected_workspaces::Cause;
-use crate::error::provider_failed;
-use crate::session::{CarriedOver, Item, LiveSession, Progress, Starting};
-use crate::spans;
-use crate::store::{Store, StoreError, cancelled_approval};
-use crate::worker_link::{WorkerLink, WorkerLinkId};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{EventBody, ExitReason};
@@ -13,10 +9,16 @@ use protocol::model::{
 };
 use protocol::worker::RunningAgent;
 use providers::ProviderError;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use tokio::task::JoinSet;
 use tracing::{Instrument as _, debug, info, warn};
+
+use super::super::Hub;
+use super::disconnected_workspaces::Cause;
+use crate::error::provider_failed;
+use crate::session::{CarriedOver, Item, LiveSession, Progress, Starting};
+use crate::spans;
+use crate::store::{Store, StoreError, cancelled_approval};
+use crate::worker_link::{WorkerLink, WorkerLinkId};
 
 pub(crate) struct LeftAtWork {
     pub(super) sessions: HashMap<WorkspaceId, Vec<SessionId>>,

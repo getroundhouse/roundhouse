@@ -1,6 +1,7 @@
-use super::super::{OneValue, Store, StoreError, lock};
 use protocol::model::SessionId;
 use rusqlite::OptionalExtension;
+
+use super::super::{OneValue, Store, StoreError, lock};
 
 pub(in crate::store) const NEWEST_START: &str = "SELECT json_extract(body, '$.build') FROM events WHERE session_id = ? AND kind = 'agent_started' \
      ORDER BY seq DESC LIMIT 1";

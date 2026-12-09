@@ -16,8 +16,8 @@ pub struct QueuedPrompt {
     pub prompt: Prompt<Attachment>,
     #[serde(default, skip_serializing_if = "PromptFrom::is_person")]
     pub from: PromptFrom,
-    /// Set by the hub when it reads the text as a `/compact`, and read again whenever the text changes. An older client
-    /// shows the text.
+    /// Set by the hub when it reads the text as a `/compact`, and read again whenever the text changes. An older
+    /// client shows the text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compaction: Option<QueuedCompaction>,
 }

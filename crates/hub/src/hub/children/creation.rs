@@ -1,3 +1,15 @@
+use std::sync::Arc;
+
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{AskKey, BranchName, ChildStatus, ChildWorktree, GitStatus, MadeBy, Rev, SessionId, WorkspaceId};
+use protocol::worker;
+use protocol::worker::{
+    AddChildWorktree, ChildBranch, ChildWorktreeAdded, ListedChild, NewWorktreeOn, OwnWorktree, RepoSource,
+    WatchChildBranches, WorktreeCreated, Worktrees,
+};
+use tokio::sync::RwLock;
+use tracing::debug;
+
 use self::naming::{Had, NotKnown, Try};
 use super::super::ready::ReadyWorkspace;
 use super::super::{Hub, new_id};
@@ -6,16 +18,6 @@ use crate::error::internal;
 use crate::hub::observations::{ChildWorktreeBranches, ChildWorktreeKey};
 use crate::store::{Made, now_ms};
 use crate::worker_link::WorkerLink;
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AskKey, BranchName, ChildStatus, ChildWorktree, GitStatus, MadeBy, Rev, SessionId, WorkspaceId};
-use protocol::worker;
-use protocol::worker::{
-    AddChildWorktree, ChildBranch, ChildWorktreeAdded, ListedChild, NewWorktreeOn, OwnWorktree, RepoSource,
-    WatchChildBranches, WorktreeCreated, Worktrees,
-};
-use std::sync::Arc;
-use tokio::sync::RwLock;
-use tracing::debug;
 
 pub(super) struct Making<'a> {
     pub(super) link: &'a WorkerLink,

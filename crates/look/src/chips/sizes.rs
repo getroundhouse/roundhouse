@@ -20,7 +20,7 @@ impl ChipSize {
     pub const fn height(self) -> Pixels {
         match self {
             ChipSize::Regular => crate::pills::HEIGHT,
-            ChipSize::Small => px(20.),
+            ChipSize::Small => px(20.0),
         }
     }
 
@@ -43,7 +43,7 @@ impl ChipSize {
         let text = self.text();
         let below = crate::baseline::below_middle(&text.family(cx), text.size(window.rem_size()), window);
         let scale = window.scale_factor();
-        px(crate::baseline::nearest_pixel((self.height() / 2. + below).scale(scale)).0 / scale)
+        px(crate::baseline::nearest_pixel((self.height() / 2.0 + below).scale(scale)).0 / scale)
     }
 
     #[cfg(any(test, feature = "testing"))]

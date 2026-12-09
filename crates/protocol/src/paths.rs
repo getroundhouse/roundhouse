@@ -127,7 +127,8 @@ pub struct Paths {
     pub clones_dir: PathBuf,
     pub worker_logs_dir: PathBuf,
     pub logins_dir: PathBuf,
-    /// The providers this hub runs workspaces on, besides the local one. *Not built:* naming them in the hub's settings.
+    /// The providers this hub runs workspaces on, besides the local one. *Not built:* naming them in the hub's
+    /// settings.
     pub providers: PathBuf,
     /// A copy of the daemon for each stamped build that has started a hub here. See [`Paths::hub_copy`].
     pub daemons_dir: PathBuf,

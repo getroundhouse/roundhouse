@@ -1,11 +1,10 @@
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
 use protocol::model::Place;
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
 use crate::session_log::PromptAt;
 use crate::session_log::tests::page;
-use protocol::prompt::PromptFrom;
 
 fn prompt(seq: Seq, text: &str) -> SessionEvent {
     let body = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text), from: PromptFrom::Person };

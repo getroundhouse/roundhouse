@@ -124,9 +124,9 @@ fn a_long_reply_never_goes_blank_as_it_is_recorded(cx: &mut TestAppContext) {
         t.list().heights_measured(row)
     });
     let last = *heights.last().unwrap();
-    let tall = heights.iter().position(|height| *height > last / 2.).unwrap();
+    let tall = heights.iter().position(|height| *height > last / 2.0).unwrap();
     assert!(tall + 1 < heights.len(), "it was drawn as it streamed, before it was parsed: {heights:?}");
-    assert!(heights[tall..].iter().all(|height| *height > last / 2.), "and never went blank after: {heights:?}");
+    assert!(heights[tall..].iter().all(|height| *height > last / 2.0), "and never went blank after: {heights:?}");
 }
 
 /// The log can take a reply's record while a frame is drawn, which takes the reply from the end of the chat.
@@ -220,10 +220,10 @@ fn a_code_block_s_and_a_prompt_s_copy_buttons_show_while_they_re_hovered_and_cop
         ui.send(MouseMoveEvent { position, pressed_button: None, modifiers: Modifiers::default() });
     };
 
-    moved(&mut ui, point(px(1.), px(1.)));
+    moved(&mut ui, point(px(1.0), px(1.0)));
     assert!(!code_shown(&mut ui), "the code's Copy is hidden while the block isn't hovered");
     // On the code's first line, to the left of the button and under it.
-    moved(&mut ui, button.bottom_left() + point(px(-40.), px(12.)));
+    moved(&mut ui, button.bottom_left() + point(px(-40.0), px(12.0)));
     assert!(code_shown(&mut ui), "and shown while it is");
     ui.click_labelled("Copy code", 0);
     let copied = ui.cx.read_from_clipboard().and_then(|item| item.text());
@@ -254,19 +254,19 @@ fn a_prompt_s_copy_button_overlaps_its_corner_and_copies_it(ui: &mut Ui, prompt:
         (ui.bounds(bubble.clone()), ui.bounds(reply.clone()), ui.bounds(copy.clone()));
     let [prompt_row, _] = &ui.shown("prompt-row/")[..] else { panic!("two prompt rows") };
     let row_bottom = ui.bounds(prompt_row.clone()).bottom();
-    assert_eq!(row_bottom, bubble_bounds.bottom() + px(16.), "only the usual gap");
+    assert_eq!(row_bottom, bubble_bounds.bottom() + px(16.0), "only the usual gap");
     assert!(copy_bounds.bottom() <= row_bottom, "the hit target clears the reply below");
-    assert_eq!(copy_bounds.center().y, bubble_bounds.bottom() - px(4.), "one step above the corner");
+    assert_eq!(copy_bounds.center().y, bubble_bounds.bottom() - px(4.0), "one step above the corner");
     assert_eq!(copy_bounds.center().x, bubble_bounds.right(), "centred on its right edge");
     ui.hover(bubble.clone());
     assert!(shown(ui), "shown while it is");
     assert_eq!(ui.bounds(reply.clone()), reply_bounds, "showing it moves nothing below");
-    let gap = point(copy_bounds.center().x, bubble_bounds.bottom() + px(1.));
+    let gap = point(copy_bounds.center().x, bubble_bounds.bottom() + px(1.0));
     ui.send(MouseMoveEvent { position: gap, pressed_button: None, modifiers: Modifiers::default() });
     assert!(shown(ui), "stays shown across the corner of the bubble");
     ui.hover(copy.clone());
     assert!(shown(ui), "and while the pointer's on it, outside the bubble");
-    let outer_corner = copy_bounds.bottom_right() - point(px(2.), px(2.));
+    let outer_corner = copy_bounds.bottom_right() - point(px(2.0), px(2.0));
     ui.send(MouseMoveEvent { position: outer_corner, pressed_button: None, modifiers: Modifiers::default() });
     assert!(shown(ui), "including the edge of its hit target");
     assert_eq!(ui.bounds(bubble), bubble_bounds);

@@ -2,9 +2,8 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode, ObservationNotice};
-use protocol::model::WorkspaceId;
 use protocol::model::{
-    ChangeStatus, ChangeSummary, ChangedFile, GitFile, GitStatus, LineCounts, Observation, Observed,
+    ChangeStatus, ChangeSummary, ChangedFile, GitFile, GitStatus, LineCounts, Observation, Observed, WorkspaceId,
 };
 use protocol::worker::{WatchChanges, WorkerFrame, WorkerRequest, WorkerResponse};
 use tokio::sync::oneshot;

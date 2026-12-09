@@ -151,8 +151,9 @@ fn same(shown: &Linking, next: &Linking) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use local_hub::service::Manager;
+
+    use super::*;
 
     #[test]
     fn a_hub_tried_again_by_itself_keeps_showing_why_it_failed() {

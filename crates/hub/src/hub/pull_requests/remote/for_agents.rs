@@ -1,10 +1,12 @@
 //! Read by the hub itself, so a read needs no worker, and every agent reads as the default does.
 
-use super::WorkspaceId;
-use super::{ApiError, Arc, Asked, ErrorCode, Hub, Instant, PullRequestSelection, PullRequestsSnapshot, ReadsHeld};
+use github::PullRequestsAsk;
+
+use super::{
+    ApiError, Arc, Asked, ErrorCode, Hub, Instant, PullRequestSelection, PullRequestsSnapshot, ReadsHeld, WorkspaceId,
+};
 use crate::jobs;
 use crate::store::now_ms;
-use github::PullRequestsAsk;
 
 impl Hub {
     /// No sooner than [`crate::Timers::agent_spacing`] after the last. Returns its agents' reads held back, so a wait

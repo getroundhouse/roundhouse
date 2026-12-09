@@ -1,8 +1,9 @@
-use protocol::attachment::{MAX_FILE_BYTES, MediaType, describe_size};
-use protocol::client::{ApiError, ErrorCode};
 use std::io;
 use std::io::Read as _;
 use std::path::Path;
+
+use protocol::attachment::{MAX_FILE_BYTES, MediaType, describe_size};
+use protocol::client::{ApiError, ErrorCode};
 
 /// Far bigger than any screenshot, and small enough that one in a frame is nothing to the hub.
 const MAX_IMAGE_BYTES: u64 = 32 * 1024 * 1024;

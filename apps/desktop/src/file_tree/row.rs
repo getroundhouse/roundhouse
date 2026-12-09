@@ -1,9 +1,7 @@
 use gpui_kit::component::{Icon, IconName};
-use look::{IconSizing as _, Typeset as _};
-
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{App, ElementId, IntoElement, ParentElement as _, Pixels, Styled as _, div, px};
-use look::{FILE_ICON, file_icon};
+use look::{FILE_ICON, IconSizing as _, Typeset as _, file_icon};
 
 /// Where `look::ListRow` starts what it holds.
 const PADDING: look::Space = look::Space::Small;
@@ -11,7 +9,7 @@ const GAP: look::Space = look::Space::Small;
 /// How big a folder's chevron is in Changes, among the folder's names in code.
 const CHEVRON: look::IconSize = look::IconSize::Small;
 /// How much further in from its left a chevron's drawing starts than a folder's icon's does.
-const CHEVRON_ROOM: Pixels = px(2.);
+const CHEVRON_ROOM: Pixels = px(2.0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum List {
@@ -32,8 +30,8 @@ impl List {
     /// Where a folder's guide is, under the middle of what starts the folder's row.
     fn guide(self) -> Pixels {
         match self {
-            List::AllFiles => FILE_ICON.size() / 2.,
-            List::Changes => CHEVRON.size() / 2.,
+            List::AllFiles => FILE_ICON.size() / 2.0,
+            List::Changes => CHEVRON.size() / 2.0,
         }
     }
 

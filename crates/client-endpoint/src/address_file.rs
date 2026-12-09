@@ -1,4 +1,5 @@
-//! The address of the hub's loopback endpoint, which the hub writes each time it binds it, as `dialing::address_file` says.
+//! The address of the hub's loopback endpoint, which the hub writes each time it binds it, as `dialing::address_file`
+//! says.
 
 use std::path::Path;
 

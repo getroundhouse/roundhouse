@@ -3,8 +3,10 @@ use gpui_kit::{App, BoxShadow, Div, Pixels, Styled as _, div, point, px};
 use crate::colors::{Colors, colors};
 use crate::shape::{Corner, EDGE, Shaped as _};
 
-const SHADOW: [Layer; 2] =
-    [Layer { below: px(8.), blur: px(12.), strength: 0.225 }, Layer { below: px(2.), blur: px(3.), strength: 0.15 }];
+const SHADOW: [Layer; 2] = [
+    Layer { below: px(8.0), blur: px(12.0), strength: 0.225 },
+    Layer { below: px(2.0), blur: px(3.0), strength: 0.15 },
+];
 
 /// Its blur is as GPUI measures one.
 struct Layer {
@@ -32,9 +34,9 @@ pub fn raised(cx: &App) -> Div {
 pub(crate) fn shadow(colors: &Colors) -> Vec<BoxShadow> {
     let layer = |layer: &Layer| BoxShadow {
         color: colors.shadow.opacity(layer.strength),
-        offset: point(px(0.), layer.below),
+        offset: point(px(0.0), layer.below),
         blur_radius: layer.blur,
-        spread_radius: px(0.),
+        spread_radius: px(0.0),
         inset: false,
     };
     SHADOW.iter().map(layer).collect()

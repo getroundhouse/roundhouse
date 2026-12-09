@@ -1,13 +1,15 @@
 #![cfg(test)]
 
-use super::worlds::{Turns, chat_world, open_on, open_on_a_chat};
-use crate::support::Ui;
+use std::time::Duration;
+
 use client_core::fake_hub::events::{finished_turn, text, user_prompt};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus, SettledAt};
-use std::time::Duration;
+
+use super::worlds::{Turns, chat_world, open_on, open_on_a_chat};
+use crate::support::Ui;
 
 const LONGER_THAN_THE_LIST_WAITS: Duration = Duration::from_secs(1);
 
@@ -23,7 +25,7 @@ fn the_wheel_over_the_ticks_scrolls_the_chat_and_the_lit_tick_follows(cx: &mut T
     ui.wait("the end of the chat", |ui| ui.transcript().is_some_and(|_| scrolled_to(ui) > first));
     assert!(selected(&mut ui, row_id("outline-tick", second)), "at the end, the last prompt is lit");
 
-    ui.scroll("outline", ScrollDelta::Pixels(point(px(0.), px(100_000.))));
+    ui.scroll("outline", ScrollDelta::Pixels(point(px(0.0), px(100_000.0))));
     // The ticks go by the rows as the last frame laid them out, so they're right in the frame after.
     ui.bring_the_next_frame();
 
@@ -39,7 +41,7 @@ fn the_wheel_over_the_ticks_goes_on_scrolling_the_chat_rather_than_opening_the_l
     let first = loaded_prompt_rows(&mut ui, &log)[0];
     ui.wait("the end of the chat", |ui| scrolled_to(ui) > first);
     let end = scrolled_to_exactly(&ui);
-    let up = ScrollDelta::Pixels(point(px(0.), px(300.)));
+    let up = ScrollDelta::Pixels(point(px(0.0), px(300.0)));
 
     ui.scroll("outline", up);
     wait_out_the_list(&mut ui);
@@ -65,7 +67,7 @@ fn the_wheel_over_the_list_scrolls_the_list_and_not_the_chat(cx: &mut TestAppCon
     let chat = scrolled_to(&ui);
     assert!(!ui.visible(first.clone()), "the list opens at its end");
 
-    ui.scroll("outline-list", ScrollDelta::Pixels(point(px(0.), px(100_000.))));
+    ui.scroll("outline-list", ScrollDelta::Pixels(point(px(0.0), px(100_000.0))));
 
     assert!(ui.visible(first), "the list scrolls to its start");
     assert_eq!(scrolled_to(&ui), chat, "and the chat under it stays where it was");
@@ -138,7 +140,7 @@ fn the_list_opens_scrolled_to_the_prompt_being_read(cx: &mut TestAppContext) {
     assert!(ui.visible(row_id("outline-prompt", last)), "and the list shows it");
     assert!(!ui.visible(row_id("outline-prompt", first)), "rather than its start");
     let card = ui.bounds("outline-list");
-    assert!(card.size.height <= px(440.), "stopping short of all sixteen rows: {card:?}");
+    assert!(card.size.height <= px(440.0), "stopping short of all sixteen rows: {card:?}");
 }
 
 #[gpui_kit::test]
@@ -160,7 +162,7 @@ fn the_list_opens_over_the_ticks_and_stays_while_the_pointer_rests_there_or_on_i
         && list.right() >= ticks.right()
         && list.bottom() >= ticks.bottom();
     assert!(covers, "resting on the ticks: and hides them: {list:?} {ticks:?}");
-    assert!(list.size.height < px(150.), "resting on the ticks: as tall as its two rows: {list:?}");
+    assert!(list.size.height < px(150.0), "resting on the ticks: as tall as its two rows: {list:?}");
     ui.hover("outline-list");
     wait_out_the_list(&mut ui);
     assert!(ui.has("outline-list"), "on the list: the pointer moved onto it");
@@ -195,7 +197,7 @@ fn a_lone_tick_is_as_easy_to_rest_on_as_three(cx: &mut TestAppContext) {
     let (_fake, mut ui, log) = open_on_a_chat(cx, Turns::default().turn(&["only"]));
     let only = row_id("outline-tick", loaded_prompt_rows(&mut ui, &log)[0]);
     let (ticks, tick) = (ui.bounds("outline"), ui.bounds(only));
-    assert!(ticks.size.height >= tick.size.height * 3., "three ticks tall: {ticks:?} {tick:?}");
+    assert!(ticks.size.height >= tick.size.height * 3.0, "three ticks tall: {ticks:?} {tick:?}");
     assert!(!tick.contains(&ticks.center()), "so the middle, where the pointer goes, is past the tick: {ticks:?}");
 
     open_the_list(&mut ui);

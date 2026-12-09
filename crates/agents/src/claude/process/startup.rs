@@ -1,10 +1,12 @@
-use parking_lot::Mutex;
-use protocol::worker::AgentSpec;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+
+use parking_lot::Mutex;
+use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
+use tracing::Instrument as _;
 
 use super::compact::AskedToCompact;
 use super::context::ContextWatch;
@@ -15,7 +17,6 @@ use super::usage::UsageWatch;
 use super::{Tap, launch, plan, supervise};
 use crate::run::Run;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
-use tracing::Instrument as _;
 
 pub(super) async fn begin(
     bin: PathBuf,

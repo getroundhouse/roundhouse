@@ -26,10 +26,10 @@ use crate::item_key::ItemKey;
 use crate::transcript::{Model, Transcript};
 
 /// Big enough to recognise a screenshot, small enough that a prompt with several doesn't push the reply off screen.
-const THUMBNAIL_HEIGHT: f32 = 120.;
-const THUMBNAIL_MAX_WIDTH: f32 = 320.;
+const THUMBNAIL_HEIGHT: f32 = 120.0;
+const THUMBNAIL_MAX_WIDTH: f32 = 320.0;
 /// For an image whose size isn't known yet: a screenshot of a wide window.
-const THUMBNAIL_GUESSED_WIDTH: f32 = 190.;
+const THUMBNAIL_GUESSED_WIDTH: f32 = 190.0;
 
 /// An image a prompt or a tool carries, as far as it's been read.
 #[derive(Clone)]
@@ -163,7 +163,7 @@ fn thumbnail(file: &Carried, cx: &App) -> AnyElement {
     let drawn = img(picture.image.inline()).size_full().object_fit(ObjectFit::Cover);
     images_that_open::opening(frame(file, cx), picture)
         .h(px(THUMBNAIL_HEIGHT))
-        .w(px((THUMBNAIL_HEIGHT * shape).clamp(32., THUMBNAIL_MAX_WIDTH)))
+        .w(px((THUMBNAIL_HEIGHT * shape).clamp(32.0, THUMBNAIL_MAX_WIDTH)))
         .child(drawn)
         .test_support()
         .into_any_element()

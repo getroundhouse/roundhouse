@@ -1,11 +1,13 @@
-use super::super::*;
-use crate::stand_in_hub;
-use crate::stand_in_hub::Does;
+use std::path::Path;
+use std::time::Duration;
+
 use protocol::attachment::{Attachment, MediaType};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, attachments, drafts};
 use protocol::model::{CommentDraft, NewWorkspaceDraft, SoFar, Workspace};
-use std::path::Path;
-use std::time::Duration;
+
+use super::super::*;
+use crate::stand_in_hub;
+use crate::stand_in_hub::Does;
 
 pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
 

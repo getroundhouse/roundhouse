@@ -1,8 +1,9 @@
-use super::super::Item;
-use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{AgentTask, EndedTask, EventBody, TaskKind, TaskOutcome};
 use protocol::model::{EndedWait, RunId, Seq, WaitEnd, WaitEnded, WaitUntil, Watching};
+
+use super::super::Item;
+use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
 
 fn ended(id: &str, kind: TaskKind, call: &str) -> EndedTask {
     let task = AgentTask { call: Some(call.into()), ..AgentTask::new(id, kind) };

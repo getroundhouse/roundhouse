@@ -1,8 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use super::Answer;
-use super::apps::Installed;
-use super::apps::{as_the_app, named, numbered};
+use super::apps::{Installed, as_the_app, named, numbered};
 use super::pull_requests::PullRequests;
 use super::references::References;
 use super::repositories::Repositories;
@@ -37,8 +36,8 @@ pub struct Script {
     /// `POST /app/installations/{id}/access_tokens`, by the installation, in turn, to a JWT as `installations` takes
     /// one. Any other installation is a 404.
     pub minted: Vec<(u64, Vec<Answer>)>,
-    /// `git push`'s first request, by the repository, such as `cli/cli`, in turn, whatever the credential. Any other is
-    /// a 404.
+    /// `git push`'s first request, by the repository, such as `cli/cli`, in turn, whatever the credential. Any other
+    /// is a 404.
     pub pushes: Vec<(&'static str, Vec<Answer>)>,
     /// `POST /graphql`, in turn, whatever it asks.
     pub graphql: Vec<Answer>,

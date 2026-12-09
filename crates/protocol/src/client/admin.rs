@@ -151,6 +151,7 @@ pub struct ModelsFor {
 
 impl Request for ModelsFor {
     type Reply = crate::model::ModelList;
+
     fn into_request(self) -> ClientRequest {
         ClientRequest::ModelsFor(self)
     }

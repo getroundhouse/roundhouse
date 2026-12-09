@@ -16,11 +16,11 @@ use super::places::{self, Places};
 /// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "code-lines";
 const KIND: &str = "look::CodeLines";
-const NAME_WIDTH: f32 = 80.;
-const SAMPLE_WIDTH: f32 = 360.;
-const WRITTEN_WIDTH: f32 = 60.;
-const MARGIN: f32 = 16.;
-const BETWEEN: f32 = 16.;
+const NAME_WIDTH: f32 = 80.0;
+const SAMPLE_WIDTH: f32 = 360.0;
+const WRITTEN_WIDTH: f32 = 60.0;
+const MARGIN: f32 = 16.0;
+const BETWEEN: f32 = 16.0;
 /// The same lines in each, so only how far apart they are differs.
 const CODE: [&str; 4] =
     ["pub struct Workspace {", "    /// As the hub last saw it.", "    pub pull_request: Option<PullRequest>,", "}"];
@@ -62,7 +62,7 @@ impl Render for Sheet {
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let names: Vec<String> = CodeLines::ALL.iter().map(|lines| lines.written()[0].clone()).collect();
-    let tall: f32 = CodeLines::ALL.iter().map(|lines| f32::from(lines.height()) * 4. + 16.).sum();
-    let size = size(px(MARGIN * 2. + NAME_WIDTH + SAMPLE_WIDTH + WRITTEN_WIDTH), px(MARGIN * 2. + tall + BETWEEN));
+    let tall: f32 = CodeLines::ALL.iter().map(|lines| f32::from(lines.height()) * 4.0 + 16.0).sum();
+    let size = size(px(MARGIN * 2.0 + NAME_WIDTH + SAMPLE_WIDTH + WRITTEN_WIDTH), px(MARGIN * 2.0 + tall + BETWEEN));
     headless::draw_and_measure(&mut cx, size, None, |_| Sheet, |window| Places::of(window, &[(KIND, &names)]))
 }

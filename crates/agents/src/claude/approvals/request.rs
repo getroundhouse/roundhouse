@@ -1,8 +1,9 @@
-use super::super::typed;
-use super::super::typed::{PLAN, QUESTIONS};
 use protocol::capability::approvals::{Asks, Covers, Kept, Request, Rule, RuleEffect};
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
 use serde_json::Value;
+
+use super::super::typed;
+use super::super::typed::{PLAN, QUESTIONS};
 
 pub(in super::super) fn request(tool: &str, input: &Value, asked: &Value) -> Request {
     let asks = match tool {

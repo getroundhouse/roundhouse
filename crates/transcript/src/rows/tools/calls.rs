@@ -1,3 +1,9 @@
+use client_core::calls::{Command, Only, ReadFile, Recorded, ToolCall, count};
+use gpui_kit::assets::IconName;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement};
+use protocol::model::Seq;
+
 use super::super::around::{Answer, BlockAround};
 use super::super::line::{Line, Part};
 use super::super::shown::Gather;
@@ -8,11 +14,6 @@ use super::{
 use crate::find::{FindLook, Marks, Part as Text};
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
-use client_core::calls::{Command, Only, ReadFile, Recorded, ToolCall, count};
-use gpui_kit::assets::IconName;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement};
-use protocol::model::Seq;
 
 pub(in super::super) struct Toggle<'a> {
     pub(in super::super) seq: Seq,

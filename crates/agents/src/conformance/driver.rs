@@ -10,13 +10,12 @@ use protocol::capability::prompts::Extras;
 use protocol::capability::{Capabilities, Control};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{RunId, Seq};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use tokio::sync::mpsc;
 
 use super::scenario::Failed;
 use super::trial::Seen;
 use crate::{AgentOutput, AgentProcess};
-use protocol::prompt::PromptFrom;
 
 pub const INTERRUPTED: &str = "interrupted";
 

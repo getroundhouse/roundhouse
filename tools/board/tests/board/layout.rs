@@ -161,7 +161,7 @@ fn a_board_wider_than_a_piece_is_drawn_in_pieces_and_joined() {
 fn a_board_drawn_in_small_pieces_is_the_board_drawn_whole() {
     let whole = drawn(laid_out, None);
 
-    let in_pieces = board::render_in_pieces(&checked(laid_out), None, 150.).unwrap().image;
+    let in_pieces = board::render_in_pieces(&checked(laid_out), None, 150.0).unwrap().image;
 
     assert_eq!(in_pieces.dimensions(), whole.dimensions());
     assert!(in_pieces == whole, "the pieces don't join into the board drawn whole");

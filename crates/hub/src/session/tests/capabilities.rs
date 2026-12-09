@@ -1,7 +1,6 @@
 //! Run initialization is durable, and a replaced run cannot choose the conversation the next launch resumes.
-use super::super::decisions::refusal;
-use super::super::{CarriedOver, Item, LiveSession, Starting};
-use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, taking_worker};
+use std::sync::Arc;
+
 use protocol::capability::approvals::{AfterDenial, Covers, Decision, Kept, Request, Requests, Rule, RuleEffect};
 use protocol::capability::asking::{Question, QuestionAnswer, TypedAnswer};
 use protocol::capability::calls::CallKind;
@@ -10,7 +9,10 @@ use protocol::client::ErrorCode;
 use protocol::event::EventBody;
 use protocol::fixtures::{approval_request, asking, deny, question, started_claiming, to_run};
 use protocol::model::{RunCapabilities, RunId};
-use std::sync::Arc;
+
+use super::super::decisions::refusal;
+use super::super::{CarriedOver, Item, LiveSession, Starting};
+use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, taking_worker};
 
 async fn initialized(live: &Arc<LiveSession>, run: RunId, conversation: &str, claims: Capabilities) {
     let init = EventBody::AgentInit {

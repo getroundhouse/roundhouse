@@ -80,10 +80,12 @@ fn workers_from(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::path::Path;
+
     use protocol::StampedBuild;
     use protocol::paths::Paths;
-    use std::path::Path;
+
+    use super::*;
 
     fn paths_in(dir: &Path) -> Paths {
         let home = dir.join("home");

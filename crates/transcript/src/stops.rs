@@ -16,7 +16,7 @@ pub(crate) enum Within {
 impl Within {
     /// Less than a pixel in is where a scroll to its top leaves it, which is its start.
     pub(crate) fn scrolled(by: Pixels) -> Self {
-        if by >= px(1.) { Self::Into } else { Self::Start }
+        if by >= px(1.0) { Self::Into } else { Self::Start }
     }
 }
 
@@ -44,14 +44,14 @@ mod tests {
     fn a_step_goes_to_the_stop_before_or_after_the_top_and_back_to_the_top_of_one_scrolled_into() {
         let stops = [2, 5, 9];
         let cases = [
-            ("on from one at the top, to the next", 5, px(0.), Way::On, Some(9)),
-            ("on from between two, to the next", 6, px(0.), Way::On, Some(9)),
-            ("on from the last, nowhere", 9, px(40.), Way::On, None),
-            ("back from one at the top, to the one before", 5, px(0.), Way::Back, Some(2)),
-            ("back from one scrolled into, to its top", 5, px(40.), Way::Back, Some(5)),
+            ("on from one at the top, to the next", 5, px(0.0), Way::On, Some(9)),
+            ("on from between two, to the next", 6, px(0.0), Way::On, Some(9)),
+            ("on from the last, nowhere", 9, px(40.0), Way::On, None),
+            ("back from one at the top, to the one before", 5, px(0.0), Way::Back, Some(2)),
+            ("back from one scrolled into, to its top", 5, px(40.0), Way::Back, Some(5)),
             ("back from less than a pixel into one, to the one before", 5, px(0.5), Way::Back, Some(2)),
-            ("back from between two, to the one before", 7, px(0.), Way::Back, Some(5)),
-            ("back from above the first, nowhere", 1, px(10.), Way::Back, None),
+            ("back from between two, to the one before", 7, px(0.0), Way::Back, Some(5)),
+            ("back from above the first, nowhere", 1, px(10.0), Way::Back, None),
         ];
 
         for (name, top, into, way, want) in cases {

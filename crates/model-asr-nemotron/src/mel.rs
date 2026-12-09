@@ -137,11 +137,11 @@ fn filters() -> Vec<Filter> {
         .collect()
 }
 
-/// librosa's Slaney mel filters from 0 to 8 kHz, each normalised by its width, worked out in `f32` as `FluidAudio` does:
-/// a weight for each bin, for each filter.
+/// librosa's Slaney mel filters from 0 to 8 kHz, each normalised by its width, worked out in `f32` as `FluidAudio`
+/// does: a weight for each bin, for each filter.
 fn weights() -> Vec<Vec<f32>> {
-    let hz_per_mel = 200.0_f32 / 3.0;
-    let log_from_hz = 1000.0_f32;
+    let hz_per_mel = 200f32 / 3.0;
+    let log_from_hz = 1000f32;
     let log_from_mel = log_from_hz / hz_per_mel;
     let log_step = 6.4_f32.ln() / 27.0;
     let to_mel = |hz: f32| {
@@ -181,8 +181,7 @@ fn real(n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{BINS, HOP, MELS, Mel};
-    use crate::Samples;
-    use crate::npy;
+    use crate::{Samples, npy};
 
     /// Half a second of a tone sweep with noise, as 16-bit samples, and `NeMo`'s features for it followed by padding,
     /// which the export tool's `sweep` writes.

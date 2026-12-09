@@ -20,12 +20,12 @@ pub(crate) const PILLS: &str = "pill-kinds";
 pub(crate) const CHIPS: &str = "chip-kinds";
 pub(crate) const BADGES: &str = "badge-kinds";
 pub(crate) const COUNTS: &str = "count-kinds";
-const NAME_WIDTH: f32 = 110.;
-const SAMPLE_WIDTH: f32 = 360.;
+const NAME_WIDTH: f32 = 110.0;
+const SAMPLE_WIDTH: f32 = 360.0;
 /// How far the chips' sheet's samples reach past [`SAMPLE_WIDTH`], for a pull request's chip in each state.
-const PULL_REQUESTS_PAST: f32 = 60.;
-const ROW: f32 = 44.;
-const MARGIN: f32 = 16.;
+const PULL_REQUESTS_PAST: f32 = 60.0;
+const ROW: f32 = 44.0;
+const MARGIN: f32 = 16.0;
 
 fn row(name: String, sample: AnyElement, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
@@ -240,17 +240,17 @@ impl Render for Counts {
 
 #[expect(clippy::cast_precision_loss, reason = "a handful of rows")]
 fn tall(rows: usize) -> gpui_kit::Pixels {
-    px(MARGIN * 2. + rows as f32 * ROW)
+    px(MARGIN * 2.0 + rows as f32 * ROW)
 }
 
 fn wide(past: f32) -> gpui_kit::Pixels {
-    px(MARGIN * 2. + NAME_WIDTH + SAMPLE_WIDTH + past)
+    px(MARGIN * 2.0 + NAME_WIDTH + SAMPLE_WIDTH + past)
 }
 
 pub(crate) fn pills(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let names: Vec<String> = PillKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(wide(0.), tall(PillKind::ALL.len()));
+    let size = size(wide(0.0), tall(PillKind::ALL.len()));
     headless::draw_and_measure(
         &mut cx,
         size,
@@ -293,7 +293,7 @@ fn written(names: impl Iterator<Item = String>) -> Vec<String> {
 pub(crate) fn badges(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let names: Vec<String> = BadgeKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(wide(0.), tall(BadgeKind::ALL.len() + 1));
+    let size = size(wide(0.0), tall(BadgeKind::ALL.len() + 1));
     headless::draw_and_measure(
         &mut cx,
         size,
@@ -307,7 +307,7 @@ pub(crate) fn counts(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Pla
     let mut cx = headless::app(text_system);
     let names: Vec<String> = CountKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
     let lines: Vec<String> = LinesKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(wide(0.), tall(CountKind::ALL.len() + LinesKind::ALL.len()));
+    let size = size(wide(0.0), tall(CountKind::ALL.len() + LinesKind::ALL.len()));
     headless::draw_and_measure(
         &mut cx,
         size,

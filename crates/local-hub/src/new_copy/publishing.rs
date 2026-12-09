@@ -1,9 +1,10 @@
-use protocol::StampedBuild;
-use protocol::paths::{DAEMON_NAME, DaemonFiles};
 use std::fs::OpenOptions;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use protocol::StampedBuild;
+use protocol::paths::{DAEMON_NAME, DaemonFiles};
 
 /// Puts the copy in place only once it's whole and checked, so a half-written or wrong copy never runs. It never
 /// replaces a copy another client published first, which a hub may have just started from.

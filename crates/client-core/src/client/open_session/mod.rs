@@ -1,6 +1,7 @@
+pub use search::{Search, Searched, Stretch};
+
 #[cfg(test)]
 use super::follow::FollowError;
-pub use search::{Search, Searched, Stretch};
 
 mod search;
 mod source;

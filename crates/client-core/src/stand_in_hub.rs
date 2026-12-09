@@ -7,10 +7,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::client::CLIENT_PROTOCOL_VERSION;
 use protocol::client::subscriptions::{Follow, Refused, Subscribe, Subscribed};
 use protocol::client::{
-    ApiError, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HelloReply, HubFrame, ReplyOutcome,
+    ApiError, CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HelloReply, HubFrame,
+    ReplyOutcome,
 };
 use protocol::frame;
 

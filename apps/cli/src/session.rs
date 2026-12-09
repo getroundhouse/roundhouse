@@ -2,8 +2,7 @@ use std::io::Write;
 
 use anyhow::bail;
 use client_core::{Agents, Connection, Ended, SubscriptionItem};
-use protocol::capability::settings::Effort;
-use protocol::capability::settings::Settings;
+use protocol::capability::settings::{Effort, Settings};
 use protocol::event::EventBody;
 use protocol::model::{AgentDescription, AgentKind, Seq, Session, SessionId};
 

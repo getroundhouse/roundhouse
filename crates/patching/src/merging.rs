@@ -29,10 +29,10 @@ struct Clash;
 /// The lines merge with every last line ended, and whether the merge ends with a line ending is merged apart, so that
 /// no change of lines meets a change of the last ending:
 ///
-/// - A last line with no ending is given the ending of the line before it in its text, or where it's the only line,
-///   the ending the base's lines have, or a line feed where they have none. Given one, it's the same line as one that
-///   had that ending, unless it ends in a CR, since `a\r` given a line feed isn't the line `a` with a CRLF. Two that
-///   end in a CR are the same where they read the same.
+/// - A last line with no ending is given the ending of the line before it in its text, or where it's the only line, the
+///   ending the base's lines have, or a line feed where they have none. Given one, it's the same line as one that had
+///   that ending, unless it ends in a CR, since `a\r` given a line feed isn't the line `a` with a CRLF. Two that end in
+///   a CR are the same where they read the same.
 /// - Whichever side changed whether its text ends with an ending from the base's says whether the merge does. An empty
 ///   text has no last line, so it changes nothing about that. Both can change it only from an empty base, and where
 ///   they do differently, they overlap, and `overlapping` says whether mine's is kept.

@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use crate::spans;
 use protocol::client::ErrorCode;
 use protocol::model::WorkspaceId;
 use protocol::worker::{WatchChanges, WorkerFrame};
@@ -9,6 +8,7 @@ use tracing::{Instrument as _, debug, warn};
 use super::watches::{Answer, Told, Turn};
 use crate::hub::observations::{Keeper, WorkspaceChanges, WorkspaceLines};
 use crate::hub::{Followed, Hub};
+use crate::spans;
 use crate::store::now_ms;
 use crate::worker_link::{WorkerLink, WorkerLinkId};
 

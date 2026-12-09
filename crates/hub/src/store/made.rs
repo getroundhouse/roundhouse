@@ -23,24 +23,27 @@ pub trait MadeByRequest: Sized {
 }
 
 impl MadeByRequest for Workspace {
-    const TABLE: &'static str = "workspaces";
     const COLUMNS: &'static str = WorkspaceColumns::LIST;
+    const TABLE: &'static str = "workspaces";
+
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         workspace_from_row(row)
     }
 }
 
 impl MadeByRequest for StoredSession {
-    const TABLE: &'static str = "sessions";
     const COLUMNS: &'static str = SessionColumns::LIST;
+    const TABLE: &'static str = "sessions";
+
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         session_from_row(row)
     }
 }
 
 impl MadeByRequest for DiffComment {
-    const TABLE: &'static str = "diff_comments";
     const COLUMNS: &'static str = CommentColumns::LIST;
+    const TABLE: &'static str = "diff_comments";
+
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         comment_from_row(row)
     }

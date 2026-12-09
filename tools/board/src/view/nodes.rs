@@ -12,7 +12,7 @@ use crate::model::{
 };
 
 /// The widest a sentence the board says runs, unless it's given a width.
-pub(super) const SAYS_WIDTH: f32 = 720.;
+pub(super) const SAYS_WIDTH: f32 = 720.0;
 
 /// Each node, with the address it's measured by.
 pub(super) fn nodes(

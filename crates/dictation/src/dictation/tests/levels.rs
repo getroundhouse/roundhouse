@@ -20,8 +20,8 @@ fn audio_levels_arrive_while_the_model_is_blocked() {
 
     recording.feed(vec![0.1; 480]);
     assert!(levels.try_recv().unwrap().strength() > 0.5, "capture doesn't wait for recognition");
-    recording.feed(vec![0.; 480]);
-    assert_eq!(levels.try_recv().unwrap().strength(), 0.);
+    recording.feed(vec![0.0; 480]);
+    assert_eq!(levels.try_recv().unwrap().strength(), 0.0);
 
     recording.cancel();
     open.send(()).unwrap();

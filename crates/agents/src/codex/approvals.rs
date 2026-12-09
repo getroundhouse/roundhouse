@@ -1,16 +1,12 @@
-use protocol::capability::{
-    approvals::{AfterDenial, Asks, Decision, Remember, Request},
-    asking::{Choose, PlanContext, Question, QuestionOption, TypedAnswer},
-};
+use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember, Request};
+use protocol::capability::asking::{Choose, PlanContext, Question, QuestionOption, TypedAnswer};
 use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
 
-use super::{
-    control, notifications,
-    running::Shared,
-    state::{NativeRequest, Waiting},
-};
+use super::running::Shared;
+use super::state::{NativeRequest, Waiting};
+use super::{control, notifications};
 use crate::AgentError;
 
 pub(super) async fn requested(

@@ -1,10 +1,9 @@
-use crate::session::ChatSettings;
-use protocol::capability::settings::Effort;
-use protocol::capability::settings::Settings;
+use protocol::capability::settings::{Effort, Settings};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AgentDescription, AgentKind, ModelName, WorkspaceId};
 
 use crate::hub::tests::{claimed, described, hub_describing, hub_in};
+use crate::session::ChatSettings;
 
 const W: &str = "w";
 

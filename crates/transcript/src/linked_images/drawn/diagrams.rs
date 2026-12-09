@@ -2,13 +2,8 @@
 //! till it's all there. A diagram is a leaf of its text holding its code, so a text has the same leaves either way, and
 //! a selection copies its code.
 
-use super::super::LinkedImages;
-use super::super::loading::Waiter;
-use super::super::sources::Source;
-use super::placement::Reading;
-use crate::diagrams::{self, NotDrawn, Palette};
-use crate::images_that_open;
-use crate::rows::failed_line;
+use std::sync::Arc;
+
 use gpui_kit::base::text::editor_host::{BlockNode, CodeBlock, FlowPosition};
 use gpui_kit::component::text::markdown_ast::Node;
 use gpui_kit::component::text::{MarkdownNode, MarkdownParseContext};
@@ -18,7 +13,14 @@ use gpui_kit::{
 };
 use look::Space;
 use parking_lot::Mutex;
-use std::sync::Arc;
+
+use super::super::LinkedImages;
+use super::super::loading::Waiter;
+use super::super::sources::Source;
+use super::placement::Reading;
+use crate::diagrams::{self, NotDrawn, Palette};
+use crate::images_that_open;
+use crate::rows::failed_line;
 
 pub(super) const DIAGRAM: &str = "mermaid-diagram";
 const NOT_DRAWN: &str = "Not drawn";

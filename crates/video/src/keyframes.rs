@@ -22,10 +22,12 @@ pub(crate) fn starts_keyframe(codec: Codec, packet: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
+    use matroska_demuxer::{Frame, MatroskaFile};
+
     use super::starts_keyframe;
     use crate::libvpx::Codec;
-    use matroska_demuxer::{Frame, MatroskaFile};
-    use std::io::Cursor;
 
     #[test]
     fn a_packet_s_header_says_what_its_block_says_of_it() {

@@ -1,6 +1,7 @@
+use protocol::model::{Account, AccountId, Reserve};
+
 use super::super::{Store, StoreError, lock};
 use super::account_or_missing;
-use protocol::model::{Account, AccountId, Reserve};
 
 impl Store {
     /// Returns its record when that changed it. One that reserves that already is left as it is, so its revision

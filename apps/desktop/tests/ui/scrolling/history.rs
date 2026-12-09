@@ -1,9 +1,7 @@
 #![cfg(test)]
 
-use super::{
-    LONG, just_over_4_kb, open_on_a_chat, open_on_a_chat_saying, open_on_a_long_chat, prose, session_saying, turns,
-};
-use crate::support::{FakeHub, Stack, Ui};
+use std::time::Duration;
+
 use client_core::fake_hub::events::text;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -12,8 +10,12 @@ use gpui_kit::{
 };
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::SessionId;
-use std::time::Duration;
 use transcript::Place;
+
+use super::{
+    LONG, just_over_4_kb, open_on_a_chat, open_on_a_chat_saying, open_on_a_long_chat, prose, session_saying, turns,
+};
+use crate::support::{FakeHub, Stack, Ui};
 
 /// A frame's time, for letting the list measure what it does a few rows to a frame.
 pub(super) const A_FRAME: Duration = Duration::from_millis(16);
@@ -54,7 +56,7 @@ fn the_scrollbar_s_thumb_goes_up_a_long_session_as_steadily_as_the_wheel_does(cx
     });
     let transcript = ui.transcript().unwrap();
     ui.frame();
-    assert!((thumb(&ui) - 1.).abs() < f32::EPSILON, "it starts at the end, not at {}", thumb(&ui));
+    assert!((thumb(&ui) - 1.0).abs() < f32::EPSILON, "it starts at the end, not at {}", thumb(&ui));
 
     let read = |ui: &Ui<'_>| {
         ui.cx.read_entity(&transcript, |t, _| {
@@ -65,9 +67,9 @@ fn the_scrollbar_s_thumb_goes_up_a_long_session_as_steadily_as_the_wheel_does(cx
     let mut steps = vec![read(&ui)];
     let top = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().top());
     // Under half as far as the window is tall, so every row still passes through it.
-    let wheel = px(300.);
+    let wheel = px(300.0);
     while top(&ui) != Place::default() {
-        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), wheel)));
+        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), wheel)));
         let row = top(&ui).row;
         wait_for_the_list_to_settle(&mut ui, row);
         steps.push(read(&ui));
@@ -86,13 +88,13 @@ fn the_scrollbar_s_thumb_goes_up_a_long_session_as_steadily_as_the_wheel_does(cx
     let steady = went_up_steadily(&steps);
     assert!(steady > steps.len() / 2, "only {steady} of {} steps had no page arriving to excuse them", steps.len());
 
-    goes_back_down_steadily(&mut ui, wheel * 3.);
+    goes_back_down_steadily(&mut ui, wheel * 3.0);
 }
 
 fn goes_back_down_steadily(ui: &mut Ui<'_>, turn: Pixels) {
     let mut down = vec![thumb(ui)];
-    while thumb(ui) < 1. {
-        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), -turn)));
+    while thumb(ui) < 1.0 {
+        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), -turn)));
         down.push(thumb(ui));
         assert!(down.len() < 5000, "the end is never reached");
     }
@@ -150,20 +152,20 @@ fn went_up_steadily(steps: &[Step]) -> usize {
 fn dragging_the_scrollbar_s_thumb_stops_part_way_through_a_long_reply(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_few_very_long_rows(cx);
     let transcript = ui.transcript().unwrap();
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(20.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(20.0))));
     let bar = ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap();
-    let thumb_at = point(bar.right() - px(8.), bar.bottom() - px(30.));
+    let thumb_at = point(bar.right() - px(8.0), bar.bottom() - px(30.0));
     let top = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().top());
     let before = top(&ui);
 
     ui.cx
-        .update_window(ui.handle, |_, window, cx| window.drag(thumb_at, point(thumb_at.x, thumb_at.y - px(40.)), cx))
+        .update_window(ui.handle, |_, window, cx| window.drag(thumb_at, point(thumb_at.x, thumb_at.y - px(40.0)), cx))
         .unwrap();
     ui.frame();
 
     let after = top(&ui);
     assert_eq!(after.row, before.row, "a short drag stays in the same reply");
-    assert!(after.offset > px(0.) && after.offset < before.offset, "{before:?} to {after:?}");
+    assert!(after.offset > px(0.0) && after.offset < before.offset, "{before:?} to {after:?}");
 }
 
 #[gpui_kit::test]
@@ -177,12 +179,12 @@ fn the_scrollbar_s_thumb_keeps_its_length_through_a_few_very_long_rows(cx: &mut 
 
     let mut heights = vec![height(&ui)];
     while top(&ui) != Place::default() {
-        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
+        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
         heights.push(height(&ui));
         assert!(heights.len() < 2000, "the top is never reached");
     }
 
-    let lurch = heights.windows(2).map(|pair| ((pair[1] - pair[0]) / pair[0]).abs()).fold(0., f32::max);
+    let lurch = heights.windows(2).map(|pair| ((pair[1] - pair[0]) / pair[0]).abs()).fold(0.0, f32::max);
     assert!(lurch < 0.05, "the session's height changed by {lurch} in a step");
     let (least, most) = heights.iter().fold((heights[0], heights[0]), |(least, most), h| (least.min(*h), most.max(*h)));
     assert!(most < least * 1.25, "the session's height went from {least:?} to {most:?}");
@@ -195,9 +197,9 @@ fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thum
     let transcript = ui.transcript().unwrap();
     let total = ui.cx.read_entity(&transcript, |t, _| t.row_count());
     assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(0).is_none()), "the start isn't loaded yet");
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(20.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(20.0))));
     let bar = ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap();
-    let mut at = point(bar.right() - px(8.), bar.bottom() - px(30.));
+    let mut at = point(bar.right() - px(8.0), bar.bottom() - px(30.0));
     let top = |ui: &Ui<'_>| {
         let top = ui.cx.read_entity(&transcript, |t, _| t.list().top());
         (top.row, top.offset)
@@ -206,8 +208,8 @@ fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thum
 
     let mut tops = vec![top(&ui)];
     let mut half_way = None;
-    while at.y > bar.top() + px(30.) {
-        at.y -= px(4.);
+    while at.y > bar.top() + px(30.0) {
+        at.y -= px(4.0);
         let held = Some(MouseButton::Left);
         press(&mut ui, MouseMoveEvent { position: at, pressed_button: held, ..Default::default() });
         if half_way.is_none() && at.y < bar.center().y {
@@ -266,9 +268,9 @@ pub(super) fn wait_for_the_list_to_settle(ui: &mut Ui<'_>, row: usize) {
 fn a_place_on_the_scrollbars_track_is_the_same_row_however_long_the_thumb_rests_there(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
     let transcript = ui.transcript().unwrap();
-    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(20.))));
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(20.0))));
     let bar = ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap();
-    let from = point(bar.right() - px(8.), bar.bottom() - px(30.));
+    let from = point(bar.right() - px(8.0), bar.bottom() - px(30.0));
     let top = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().top().row);
     let tall = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().thumb().1);
     let held = Some(MouseButton::Left);

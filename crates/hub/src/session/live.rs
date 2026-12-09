@@ -1,13 +1,6 @@
-use super::ChatSettings;
-use super::had_servers::HadServers;
-use super::reloading::Reloading;
-use super::{Starting, commands, ingest, limits, messages, progress};
-use crate::attachment_files::FileFor;
-use crate::error::internal;
-use crate::hub::Hub;
-use crate::store;
-use crate::store::SessionLogin;
-use crate::worker_link::WorkerLinkId;
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
 use commands::{Sendable, run_commands};
 use ingest::run_ingest;
 use messages::{Command, Item};
@@ -18,10 +11,18 @@ use protocol::model::{
     AgentKind, AgentSessionId, RunId, Seq, Session, SessionId, SessionStatus, SubagentId, WorkspaceId,
 };
 use protocol::tail::{StreamDelta, Tail};
-use std::sync::{Arc, Weak};
-use std::time::Duration;
 use tokio::sync::{broadcast, mpsc};
 use tracing::{Instrument as _, warn};
+
+use super::had_servers::HadServers;
+use super::reloading::Reloading;
+use super::{ChatSettings, Starting, commands, ingest, limits, messages, progress};
+use crate::attachment_files::FileFor;
+use crate::error::internal;
+use crate::hub::Hub;
+use crate::store;
+use crate::store::SessionLogin;
+use crate::worker_link::WorkerLinkId;
 
 const LIVE_CAPACITY: usize = 4096;
 
@@ -98,8 +99,8 @@ pub(super) struct LiveState {
     pub(super) prompt_cache: super::cache::CacheHeld,
     /// Learnt as it launches, for filing what it hears.
     pub(super) hearing: Option<(RunId, limits::Hearing)>,
-    /// Events from any other run are leftovers from one that has been replaced: they go in the log, but don't speak for
-    /// the session, and its deltas are dropped.
+    /// Events from any other run are leftovers from one that has been replaced: they go in the log, but don't speak
+    /// for the session, and its deltas are dropped.
     pub(super) agent: Option<AgentRun>,
     pub(super) recorded: Option<(RunId, u64)>,
     /// How many waits for the agent to pick up again have begun, so a timer ends only its wait.
@@ -108,8 +109,8 @@ pub(super) struct LiveState {
     pub(super) agent_session_id: Option<AgentSessionId>,
     pub(super) capabilities: Option<protocol::model::RunCapabilities>,
     pub(super) settings: ChatSettings,
-    /// `NoneYet` until a launch is handed a login, or its worker says whose the ambient login an agent of it runs under
-    /// is.
+    /// `NoneYet` until a launch is handed a login, or its worker says whose the ambient login an agent of it runs
+    /// under is.
     pub(super) login: SessionLogin,
     pub(super) closed_at_ms: Option<i64>,
     /// With the device that has the conversation while conversation mode is on.
@@ -118,7 +119,8 @@ pub(super) struct LiveState {
     pub(super) had_servers: Option<HadServers>,
     pub(super) reloading: Option<Reloading>,
     pub(super) mode_told: Option<(RunId, protocol::model::InteractionMode)>,
-    /// Oldest first. Only this hub has them, so a hub that goes before the turn ends loses them, and they stay untaken.
+    /// Oldest first. Only this hub has them, so a hub that goes before the turn ends loses them, and they stay
+    /// untaken.
     pub(super) after_the_turn: Vec<Sendable>,
     /// The newest prompt handed over, or being handed over, to the agent, as were the untaken ones before it. The
     /// untaken ones past it are still in the line, so they start no turn. It starts as what was recorded before the
@@ -126,8 +128,8 @@ pub(super) struct LiveState {
     pub(super) handed_through: Option<Seq>,
     /// The first thing the agent is told once the worker can be reached. A stop is a cancel and more, so it stays one.
     pub(super) pending_stop: Option<Stopping>,
-    /// Given once the worker can be reached, so a worker that says the agent still waits on one isn't given it a second
-    /// time.
+    /// Given once the worker can be reached, so a worker that says the agent still waits on one isn't given it a
+    /// second time.
     pub(super) kept_answers: std::collections::BTreeSet<protocol::model::ApprovalId>,
     /// Only exists while someone is subscribed. It's a large buffer, and most sessions a long-running
     /// hub has touched have nobody watching.

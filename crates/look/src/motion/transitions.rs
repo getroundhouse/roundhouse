@@ -1,7 +1,8 @@
+use std::time::{Duration, Instant};
+
 use gpui_kit::base::animation::ease_out_cubic;
 use gpui_kit::base::motion::Transition;
 use gpui_kit::{App, Window};
-use std::time::{Duration, Instant};
 
 /// What opens from something, such as a menu from its button, arrives quickly, since it's opened many times a day.
 pub const OPENS: Duration = Duration::from_millis(150);
@@ -21,8 +22,8 @@ pub const SCROLL: Duration = Duration::from_millis(300);
 pub const REST: Duration = Duration::from_millis(500);
 
 /// How long the light of what's at work in the background takes to go round: the mark's, once its turn has ended with
-/// something still running, a task's ring and a subagent's robot, so the three move together. Slower than the sweep of an
-/// agent at work, so the two aren't taken for each other. It's a pace rather than a change.
+/// something still running, a task's ring and a subagent's robot, so the three move together. Slower than the sweep of
+/// an agent at work, so the two aren't taken for each other. It's a pace rather than a change.
 pub const WORKING: Duration = Duration::from_millis(3600);
 
 /// From the shortest.
@@ -59,41 +60,41 @@ pub struct Scrolling {
 impl Scrolling {
     /// Under Reduce Motion, it's there the first time it's moved on.
     pub fn set_off(cx: &App) -> Self {
-        Self { since: cx.background_executor().now(), left: 1. }
+        Self { since: cx.background_executor().now(), left: 1.0 }
     }
 
     pub fn since(since: Instant) -> Self {
-        Self { since, left: 1. }
+        Self { since, left: 1.0 }
     }
 
     /// Says what share of what was left the time before is still to go: 1 if no time has passed, and 0 once it's there,
     /// as it is at once under Reduce Motion. Asks for the next frame while it's on its way.
     pub fn move_on(&mut self, window: &mut Window, cx: &App) -> f32 {
         let share = if cx.reduce_motion() { self.arrive() } else { self.move_on_to(cx.background_executor().now()) };
-        if share > 0. {
+        if share > 0.0 {
             window.request_animation_frame();
         }
         share
     }
 
     pub(super) fn move_on_to(&mut self, now: Instant) -> f32 {
-        if self.left <= 0. {
-            return 0.;
+        if self.left <= 0.0 {
+            return 0.0;
         }
-        let left = 1. - eased(now.saturating_duration_since(self.since), SCROLL);
+        let left = 1.0 - eased(now.saturating_duration_since(self.since), SCROLL);
         let share = left / self.left;
         self.left = left;
         share
     }
 
     pub(super) fn arrive(&mut self) -> f32 {
-        self.left = 0.;
-        0.
+        self.left = 0.0;
+        0.0
     }
 }
 
 fn eased(elapsed: Duration, over: Duration) -> f32 {
-    ease_out_cubic((elapsed.as_secs_f32() / over.as_secs_f32()).min(1.))
+    ease_out_cubic((elapsed.as_secs_f32() / over.as_secs_f32()).min(1.0))
 }
 
 /// Whatever owns the value keeps this, rather than a view, so one drawn for the first time partway finds it where it
@@ -165,17 +166,17 @@ mod tests {
 
     #[test]
     fn a_slide_starts_where_it_was_and_ends_exactly_where_its_going() {
-        let shut = sliding(1., 0.);
+        let shut = sliding(1.0, 0.0);
 
-        assert!((shut.after(PANEL.mul_f32(0.)) - 1.).abs() < f32::EPSILON);
+        assert!((shut.after(PANEL.mul_f32(0.0)) - 1.0).abs() < f32::EPSILON);
         assert!(shut.after(PANEL).abs() < f32::EPSILON);
         assert!(shut.after(PANEL * 3).abs() < f32::EPSILON, "and stays there");
     }
 
     #[test]
     fn a_slide_only_ever_moves_toward_where_its_going_and_slows_as_it_arrives() {
-        let open = sliding(0.25, 1.);
-        let at: Vec<f32> = (0..=10_u8).map(|tenth| open.after(PANEL.mul_f32(f32::from(tenth) / 10.))).collect();
+        let open = sliding(0.25, 1.0);
+        let at: Vec<f32> = (0..=10_u8).map(|tenth| open.after(PANEL.mul_f32(f32::from(tenth) / 10.0))).collect();
 
         assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{at:?}");
         assert!(at[1] - at[0] > at[10] - at[9], "the first tenth covers more than the last: {at:?}");
@@ -185,19 +186,19 @@ mod tests {
     fn a_slide_turned_back_partway_sets_off_from_where_it_had_got_to_and_takes_its_whole_time_back(
         cx: &mut TestAppContext,
     ) {
-        let mut open = Sliding::at(0.);
-        cx.update(|cx| open.go(1., cx));
+        let mut open = Sliding::at(0.0);
+        cx.update(|cx| open.go(1.0, cx));
         cx.executor().advance_clock(PANEL / 2);
         let partway = cx.update(|cx| open.value(cx));
 
-        cx.update(|cx| open.go(0., cx));
+        cx.update(|cx| open.go(0.0, cx));
 
-        assert!(partway > 0.5 && partway < 1., "halfway through its time it's most of the way open: {partway}");
+        assert!(partway > 0.5 && partway < 1.0, "halfway through its time it's most of the way open: {partway}");
         let turned = cx.update(|cx| open.value(cx));
         assert!((turned - partway).abs() < f32::EPSILON, "turned back at {partway}, it doesn't jump, to {turned}");
         cx.executor().advance_clock(PANEL / 2);
         let back = cx.update(|cx| (open.moving(cx), open.value(cx)));
-        assert!(back.0 && back.1 > 0. && back.1 < partway, "it's on its way back, not there: {back:?}");
+        assert!(back.0 && back.1 > 0.0 && back.1 < partway, "it's on its way back, not there: {back:?}");
         cx.executor().advance_clock(PANEL / 2);
         let shut = cx.update(|cx| (open.moving(cx), open.value(cx)));
         assert!(!shut.0 && shut.1.abs() < f32::EPSILON, "it's shut once its whole time is up: {shut:?}");
@@ -208,18 +209,18 @@ mod tests {
         let from = Instant::now();
         let mut scrolling = Scrolling::since(from);
 
-        assert!((scrolling.move_on_to(from) - 1.).abs() < f32::EPSILON, "nothing has gone as it sets off");
+        assert!((scrolling.move_on_to(from) - 1.0).abs() < f32::EPSILON, "nothing has gone as it sets off");
         let shares: Vec<f32> =
             (1..=9_u8).map(|tenth| scrolling.move_on_to(from + SCROLL / 10 * u32::from(tenth))).collect();
         let left: Vec<f32> = shares
             .iter()
-            .scan(1., |left, share| {
+            .scan(1.0, |left, share| {
                 *left *= share;
                 Some(*left)
             })
             .collect();
-        assert!(shares.iter().all(|share| *share > 0. && *share < 1.), "{shares:?}");
-        assert!(1. - left[0] > left[7] - left[8], "the first tenth covers more than the ninth: {left:?}");
+        assert!(shares.iter().all(|share| *share > 0.0 && *share < 1.0), "{shares:?}");
+        assert!(1.0 - left[0] > left[7] - left[8], "the first tenth covers more than the ninth: {left:?}");
         assert!((left[4] - 0.125).abs() < 0.001, "an eighth of the way is left halfway through: {left:?}");
 
         assert!(scrolling.move_on_to(from + SCROLL).abs() < f32::EPSILON, "it's there once its time is up");

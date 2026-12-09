@@ -22,7 +22,7 @@ fn what_is_dictated_is_heard_in_the_language_chosen_in_settings(cx: &mut TestApp
     ui.click("settings-dictation-language");
     let ukrainian_shows = |ui: &mut Ui| ui.labelled("Ukrainian").iter().any(gpui_kit::test::ElementSnapshot::visible);
     assert!(!ukrainian_shows(&mut ui), "the last is below where the menu stops");
-    ui.scroll("popup-menu", ScrollDelta::Pixels(point(px(0.), px(-2000.))));
+    ui.scroll("popup-menu", ScrollDelta::Pixels(point(px(0.0), px(-2000.0))));
     assert!(ukrainian_shows(&mut ui));
     ui.click_menu_item("Ukrainian");
     ui.press("escape");

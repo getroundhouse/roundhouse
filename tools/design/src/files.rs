@@ -1,10 +1,8 @@
 //! Brilliant keeps what it makes for itself in folders that start with a dot, and a workspace's own folder starts with
 //! `@`, so neither is the design's.
 
-use std::fmt;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fmt, fs, io};
 
 use crate::error::Error;
 

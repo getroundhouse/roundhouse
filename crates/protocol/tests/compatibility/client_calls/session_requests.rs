@@ -4,13 +4,12 @@ use protocol::capability::settings::{Effort, Settings};
 use protocol::client::{
     ClientRequest, agent, attachments, conversation, drafts, log, new_workspace, queue, sessions, waits,
 };
-use protocol::fixtures;
-use protocol::frame;
 use protocol::model::{
     AgentKind, AnswerSoFar, DecisionDraft, DraftToKeep, ModelName, NewWorkspaceDraftToKeep, Place, RunId, Seq, SoFar,
     UseChoice,
 };
 use protocol::prompt::Prompt;
+use protocol::{fixtures, frame};
 
 use super::asked;
 

@@ -7,8 +7,7 @@ use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 use protocol::client::HubStart;
 
 use crate::worker_reach::WorkerReach;
-use crate::worker_role;
-use crate::{Config, hub_role, preflight, service_log};
+use crate::{Config, hub_role, preflight, service_log, worker_role};
 
 #[derive(Parser)]
 #[command(name = protocol::paths::DAEMON_NAME, about = "Runs as a hub or a worker")]
@@ -83,15 +82,15 @@ enum Role {
         #[arg(long)]
         log: Option<PathBuf>,
         /// Start the worker apart from whatever ran this, and return once it has started, so it outlives it, such as a
-        /// hub that restarts, or a command run in a VM, whose session ends with it. It logs to `--log`, which takes its
-        /// stderr too.
+        /// hub that restarts, or a command run in a VM, whose session ends with it. It logs to `--log`, which takes
+        /// its stderr too.
         #[arg(long, requires_all = ["ticket", "log"])]
         detach: bool,
         /// Where worktrees go.
         #[arg(long)]
         workspaces_root: PathBuf,
-        /// The worker's state directory, where it records what it runs, so it can be stopped if this process is killed,
-        /// and keeps the setup log and each run's files.
+        /// The worker's state directory, where it records what it runs, so it can be stopped if this process is
+        /// killed, and keeps the setup log and each run's files.
         #[arg(long)]
         state_dir: PathBuf,
         /// Where the worker keeps its clones of the repositories it's told of by their address, which every worker its
@@ -116,8 +115,8 @@ fn forget_a_parent_claude_session() {
 
 fn forget(names: &[&str]) {
     for name in names {
-        // SAFETY: `run`, which is all a `main` does, calls this on the main thread before any other exists, so nothing can be reading the
-        // environment.
+        // SAFETY: `run`, which is all a `main` does, calls this on the main thread before any other exists, so nothing
+        // can be reading the environment.
         unsafe { std::env::remove_var(name) };
     }
 }
@@ -210,8 +209,8 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     let claude_bin = std::env::var_os(worker::ENV_CLAUDE_BIN).filter(|bin| !bin.is_empty()).map(PathBuf::from);
     let antigravity_bin =
         std::env::var_os(worker::ENV_ANTIGRAVITY_BIN).filter(|bin| !bin.is_empty()).map(PathBuf::from);
-    // A worker that detaches runs nothing in a workspace, and passes them on to the worker it starts, which forgets them
-    // itself.
+    // A worker that detaches runs nothing in a workspace, and passes them on to the worker it starts, which forgets
+    // them itself.
     let detaches = matches!(args.role, Role::Worker { detach: true, .. });
     if matches!(args.role, Role::Worker { .. } | Role::Preflight { .. }) && !detaches {
         forget_hub_variables(config.also_forgotten);

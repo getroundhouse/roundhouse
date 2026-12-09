@@ -3,10 +3,11 @@ use std::io::Write as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::Component;
 
-use super::*;
 use client_core::stand_in_hub::{self, Does};
 use process::testing::{Example, Shipped, files_under};
 use protocol::paths::DaemonFiles;
+
+use super::*;
 
 pub(super) const VERSION: &str = "abc123";
 

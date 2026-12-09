@@ -15,7 +15,7 @@ use crate::model::{Address, Board, Element, elements};
 use crate::outline::Checked;
 
 /// How much of what's round a part `look` shows with it, in points, so the part is seen where it is.
-const AROUND: f32 = 32.;
+const AROUND: f32 = 32.0;
 /// The most pixels on a side of a picture an agent reads as it is. A bigger one is shrunk before the agent sees it, so
 /// its words blur.
 pub const READ_WHOLE: u16 = 2000;
@@ -30,7 +30,7 @@ pub fn look(board: &Checked, id: &Id) -> Result<Rendered, RenderError> {
     let region = region(&made, &laid, &at, id, AROUND)?;
     let image = in_pieces(&mut cx, board, &laid, None, region, PIECE)?;
     let placed = placed(&made, &laid, region).into_iter().filter(|placed| at.holds(&placed.address)).collect();
-    Ok(Rendered { image, warnings: warnings(&made, &laid, &[at]), scale: 1., placed })
+    Ok(Rendered { image, warnings: warnings(&made, &laid, &[at]), scale: 1.0, placed })
 }
 
 /// The whole board, shrunk to be read as one picture, with each section and question marked with its ID, or a section
@@ -68,7 +68,7 @@ pub fn compare(board: &Checked, ids: &[Id]) -> Result<Rendered, RenderError> {
     let mut within = Vec::new();
     for id in ids {
         let at = address(&made, id)?;
-        let region = region(&made, &laid, &at, id, 0.)?;
+        let region = region(&made, &laid, &at, id, 0.0)?;
         let image = in_pieces(&mut cx, board, &laid, None, region, PIECE)?;
         parts.push(Part { label: Some(format!("#{id}")), image, marks: Vec::new() });
         within.push(at);
@@ -106,19 +106,19 @@ struct Part {
 fn fitted(cx: &mut HeadlessAppContext, parts: Vec<Part>) -> Result<(RgbaImage, f32), RenderError> {
     let (across, down) = (fitting(cx, &parts, false)?, fitting(cx, &parts, true)?);
     let (scale, down) = if down > across { (down, true) } else { (across, false) };
-    if scale < 1. {
+    if scale < 1.0 {
         return Ok((sheet(&parts, scale, down, true).drawn(cx)?, scale));
     }
     // Nothing is shrunk, so each picture is drawn from its pixels as they are.
-    let shown = sheet(&parts, 1., down, false).shown.into_iter().zip(parts);
+    let shown = sheet(&parts, 1.0, down, false).shown.into_iter().zip(parts);
     let shown = shown.map(|(shown, part)| Shown { picture: Some(picture(part.image)), ..shown }).collect();
-    Ok((Sheet { shown, down }.drawn(cx)?, 1.))
+    Ok((Sheet { shown, down }.drawn(cx)?, 1.0))
 }
 
 /// The scale at which the parts' sheet is no more than an agent reads whole: 1 where it is at their true size.
 fn fitting(cx: &mut HeadlessAppContext, parts: &[Part], down: bool) -> Result<f32, RenderError> {
     let most = f32::from(READ_WHOLE);
-    let mut scale = 1.;
+    let mut scale = 1.0;
     for _ in 0..FITTINGS {
         let measured = sheet(parts, scale, down, false).measured(cx)?;
         let longest = f32::from(measured.width.max(measured.height)) * SCALE;
@@ -155,7 +155,7 @@ fn sheet(parts: &[Part], scale: f32, down: bool, drawn: bool) -> Sheet {
     reason = "a picture's pixels, well under f32's whole numbers, at a scale of at most 1"
 )]
 fn shrunk((width, height): (u32, u32), scale: f32) -> (u32, u32) {
-    let of = |pixels: u32| ((pixels as f32 * scale / SCALE).floor().max(1.) * SCALE) as u32;
+    let of = |pixels: u32| ((pixels as f32 * scale / SCALE).floor().max(1.0) * SCALE) as u32;
     (of(width), of(height))
 }
 

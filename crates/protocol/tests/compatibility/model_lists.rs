@@ -1,5 +1,4 @@
-use protocol::capability::settings::Effort;
-use protocol::capability::settings::{EffortOffer, ModelCatalog, ModelOffer, Models, Stage};
+use protocol::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Models, Stage};
 use protocol::client::{ClientResponse, HubFrame, HubNotice, ReplyOutcome};
 use protocol::model::{
     ModelList, ModelListKey, ModelLookup, ModelName, Observation, ObservationKey, Observed, RecordKey, Records, Rev,

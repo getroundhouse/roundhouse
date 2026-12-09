@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
-use std::process::{Command, Output, Stdio};
-
 use std::path::Path;
+use std::process::{Command, Output, Stdio};
 
 use crate::error::Error;
 

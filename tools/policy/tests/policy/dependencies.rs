@@ -4,9 +4,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use ring::digest::{SHA256, digest};
-
 use kit_sync::{Git, Pin};
+use ring::digest::{SHA256, digest};
 use serde_json::Value;
 
 use super::workspace::{built_by, metadata};

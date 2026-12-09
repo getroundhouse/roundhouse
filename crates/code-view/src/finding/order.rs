@@ -104,7 +104,7 @@ fn row_of(editor: &EditorState, offset: usize) -> usize {
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a row is far below `usize::MAX`")]
 fn top_row(editor: &EditorState) -> usize {
     let Some(line_height) = editor.line_height() else { return 0 };
-    (-editor.scroll_y_f64() / f64::from(f32::from(line_height))).floor().max(0.) as usize
+    (-editor.scroll_y_f64() / f64::from(f32::from(line_height))).floor().max(0.0) as usize
 }
 
 /// Where `offset` is once `edits`, in ascending order, are made: moved by those before it, or at the start of the one

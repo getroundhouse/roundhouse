@@ -1,5 +1,3 @@
-use super::clearance;
-use crate::haptics;
 use clearance::{Clearance, MenusButton, WindowButtons};
 use gpui_kit::base::HandleEdge;
 use gpui_kit::component::resizable::resize_handle;
@@ -10,10 +8,13 @@ use gpui_kit::{
 use look::motion::Sliding;
 use look::{InRegion as _, Region};
 
+use super::clearance;
+use crate::haptics;
+
 /// Close enough that the usual width is easy to get back to.
-const SNAP: Pixels = px(8.);
+const SNAP: Pixels = px(8.0);
 /// The least room left between the sidebars, so a chat can still be read there.
-const BETWEEN: Pixels = px(360.);
+const BETWEEN: Pixels = px(360.0);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Side {
@@ -71,7 +72,7 @@ impl Global for Sides {}
 impl Default for Sides {
     /// Both start open, so the workspaces and a workspace's changes are in view from the start.
     fn default() -> Self {
-        let open = |side: Side| Chosen { sidebar: Sidebar::Open, width: side.usual_width(), open: Sliding::at(1.) };
+        let open = |side: Side| Chosen { sidebar: Sidebar::Open, width: side.usual_width(), open: Sliding::at(1.0) };
         Self { left: open(Side::Left), right: open(Side::Right), placed: Placed::default() }
     }
 }
@@ -99,14 +100,14 @@ impl Sides {
         match side {
             Side::Left if open(self.right) && self.placed.beside.changes => Side::Right.limits().narrowest,
             Side::Right if open(self.left) => self.left.width,
-            Side::Left | Side::Right => px(0.),
+            Side::Left | Side::Right => px(0.0),
         }
     }
 }
 
 pub(crate) fn place(beside: Beside, buttons: WindowButtons, menus: MenusButton, window: &mut Window, cx: &mut App) {
     let mut sides = Sides::of(cx);
-    let right = if beside.changes { sides.right.open.draw(window, cx) } else { 0. };
+    let right = if beside.changes { sides.right.open.draw(window, cx) } else { 0.0 };
     let open = (sides.left.open.draw(window, cx), right);
     // Read after `draw`, which asks for the next frame while a slide is on its way, so a frame that finds one still
     // sliding has asked for the next, which finds it at rest.
@@ -134,15 +135,15 @@ impl Side {
     /// familiar.
     pub(super) const fn usual_width(self) -> Pixels {
         match self {
-            Side::Left => px(290.),
-            Side::Right => px(432.),
+            Side::Left => px(290.0),
+            Side::Right => px(432.0),
         }
     }
 
     pub(super) const fn limits(self) -> Limits {
         match self {
-            Side::Left => Limits { narrowest: px(220.), widest: px(480.) },
-            Side::Right => Limits { narrowest: px(300.), widest: px(800.) },
+            Side::Left => Limits { narrowest: px(220.0), widest: px(480.0) },
+            Side::Right => Limits { narrowest: px(300.0), widest: px(800.0) },
         }
     }
 
@@ -167,8 +168,8 @@ impl Side {
     pub(crate) fn toggle(self, cx: &mut App) {
         let mut chosen = self.chosen(cx);
         let (sidebar, open) = match chosen.sidebar {
-            Sidebar::Open => (Sidebar::Hidden, 0.),
-            Sidebar::Hidden => (Sidebar::Open, 1.),
+            Sidebar::Open => (Sidebar::Hidden, 0.0),
+            Sidebar::Hidden => (Sidebar::Open, 1.0),
         };
         chosen.sidebar = sidebar;
         chosen.open.go(open, cx);
@@ -190,7 +191,7 @@ impl Side {
             Side::Left => left,
             Side::Right => right,
         };
-        (shown > px(0.)).then_some(shown)
+        (shown > px(0.0)).then_some(shown)
     }
 
     /// `across` is the window's width.

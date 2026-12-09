@@ -1,10 +1,11 @@
-use super::{place, remove_leftovers};
-use process::RunningFrom;
-use protocol::paths::Paths;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use process::RunningFrom;
+use protocol::paths::Paths;
+
 use super::super::tests::{build, files_in, paths_in};
+use super::{place, remove_leftovers};
 
 fn copy_of(paths: &Paths, number: u64, contents: &str) -> PathBuf {
     let copy = paths.hub_copy(&build(number));

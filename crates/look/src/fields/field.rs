@@ -1,9 +1,9 @@
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{Icon, IconName, ThemeStyled as _, h_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ElementId, Entity, Focusable as _, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, RenderOnce, SharedString, Styled as _, TestSupportExt as _, Window, div,
-    prelude::FluentBuilder as _,
 };
 
 use super::FieldKind;

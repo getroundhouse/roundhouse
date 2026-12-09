@@ -15,15 +15,14 @@ pub struct Environment {
 }
 
 impl Environment {
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) const INHERITING_NOTHING: Self = Self { set: Vec::new(), taken_out: Vec::new(), inherits_nothing: true };
     pub const NONE: Self = Self {
         set: Vec::new(),
         taken_out: Vec::new(),
         #[cfg(any(test, feature = "testing"))]
         inherits_nothing: false,
     };
-
-    #[cfg(any(test, feature = "testing"))]
-    pub(crate) const INHERITING_NOTHING: Self = Self { set: Vec::new(), taken_out: Vec::new(), inherits_nothing: true };
 
     #[must_use]
     pub fn with(mut self, name: impl Into<OsString>, value: impl Into<OsString>) -> Self {

@@ -1,10 +1,12 @@
-use super::super::{Hub, new_id};
-use crate::session::ChatSettings;
-use crate::store::{Made, StoredSession, now_ms};
+use std::sync::Arc;
+
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{AgentKind, ClientRequestId, Draft, Rev, Seq, Session, SessionStatus, TitleSource, WorkspaceId};
-use std::sync::Arc;
+
+use super::super::{Hub, new_id};
+use crate::session::ChatSettings;
+use crate::store::{Made, StoredSession, now_ms};
 
 impl Hub {
     pub(crate) async fn session_create(

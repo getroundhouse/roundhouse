@@ -32,8 +32,8 @@ pub enum Read {
 
 impl UnsavedEdit {
     /// The reply to the save given `ticket`. One that isn't applied is saved again once the file is read again and the
-    /// edit merged with it, up to [`NOT_APPLIED_AT_MOST`] in a row, and one that failed blocks the edit with why, worded
-    /// for the person.
+    /// edit merged with it, up to [`NOT_APPLIED_AT_MOST`] in a row, and one that failed blocks the edit with why,
+    /// worded for the person.
     pub fn saved(&mut self, ticket: Ticket, reply: Result<FilePatched, ClientError>) -> Steps {
         let Some(Saving { sent, read_meanwhile, .. }) = self.answered(ticket) else { return Steps::default() };
         let read_again = match reply {

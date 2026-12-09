@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
+use github::Github;
 use protocol::Build;
 use protocol::client::{ApiError, HubStart};
 use protocol::dialing::WorkerTicket;
@@ -18,7 +19,6 @@ use crate::store::tests::store_with_session;
 use crate::store::{InstanceStage, Store};
 use crate::timers::Timers;
 use crate::worker_link::WorkerLink;
-use github::Github;
 
 /// Says it made or destroyed what it's asked to, unless told to refuse. One that holds its first start says so on
 /// `started`, and waits for `go_on` before refusing it.

@@ -1,11 +1,10 @@
 #[cfg(test)]
-use crate::calls::Calls;
+use std::sync::atomic::AtomicBool;
 #[cfg(test)]
-use crate::child_process::ChildProcess;
+use std::sync::{Arc, OnceLock};
 #[cfg(test)]
-use crate::hub::Hub;
-#[cfg(test)]
-use crate::versions;
+use std::time::Duration;
+
 #[cfg(test)]
 use acks::Acks;
 #[cfg(test)]
@@ -19,13 +18,16 @@ use protocol::worker::{AskAnswer, HelloReply, WorkerFrame, WorkerResponse};
 #[cfg(test)]
 use providers::Provider;
 #[cfg(test)]
-use std::sync::atomic::AtomicBool;
-#[cfg(test)]
-use std::sync::{Arc, OnceLock};
-#[cfg(test)]
-use std::time::Duration;
-#[cfg(test)]
 use tokio::sync::{Mutex as AsyncMutex, watch};
+
+#[cfg(test)]
+use crate::calls::Calls;
+#[cfg(test)]
+use crate::child_process::ChildProcess;
+#[cfg(test)]
+use crate::hub::Hub;
+#[cfg(test)]
+use crate::versions;
 
 mod acks;
 mod at_once;

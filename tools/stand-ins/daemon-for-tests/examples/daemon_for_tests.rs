@@ -1,5 +1,6 @@
 //! The daemon, with another `main` that gives it what a test says in its environment: timers, where GitHub is, where
-//! the hub's browser reads its builds, the build it is, and the test to stop with. Everything else about it is the product's.
+//! the hub's browser reads its builds, the build it is, and the test to stop with. Everything else about it is the
+//! product's.
 
 use std::process::ExitCode;
 

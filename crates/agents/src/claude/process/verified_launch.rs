@@ -1,17 +1,18 @@
 //! A process with a hub login is checked before anything can submit or replay a prompt.
 
-use protocol::worker::AgentSpec;
 use std::path::Path;
+
+use protocol::worker::AgentSpec;
 use tokio::process::{Child, ChildStdin};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
+use tracing::Instrument as _;
 
 use super::Tap;
 use super::recovery::Recovery;
 use crate::claude::login_check::{self, Output};
 use crate::stdio::GroupGuard;
 use crate::{AgentError, AgentOptions, AgentOutput};
-use tracing::Instrument as _;
 
 pub(super) struct Launched {
     pub(super) child: Child,

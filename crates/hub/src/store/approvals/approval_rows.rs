@@ -1,8 +1,9 @@
-use super::super::{OneValue, Store, StoreError, lock};
 use protocol::capability::approvals::{Decision, Request};
 use protocol::event::{ApprovalChange, EventBody};
 use protocol::model::{ApprovalId, OpenApproval, Seq, SessionId};
 use rusqlite::{Connection, OptionalExtension, params};
+
+use super::super::{OneValue, Store, StoreError, lock};
 
 /// Notes how `body` changes the session's open approvals, in the transaction that records it, and returns them if it
 /// changed them. A request for one that's open already changes nothing, nor does resolving one that isn't.

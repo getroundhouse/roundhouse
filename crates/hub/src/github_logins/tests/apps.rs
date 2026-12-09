@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use github::{GithubAppKey, Installation, MadeApp, Minted};
 use protocol::client::github_apps::GithubManifestCode;
 use protocol::model::{
     GithubAccount, GithubApp, GithubAppId, GithubAppSaid, GithubInstallation, GithubInstallationId, GithubLoginKind,
@@ -10,7 +11,6 @@ use protocol::worker::{GitCredential, GitIdentity, GithubCredential};
 use super::super::*;
 use super::credential::{reason, sent};
 use super::{default_of, logins_in};
-use github::{GithubAppKey, Installation, MadeApp, Minted};
 
 pub(super) const APP: GithubAppId = GithubAppId::new(9);
 

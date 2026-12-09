@@ -1,14 +1,14 @@
 #![cfg(test)]
 
-use agents::claude::spawn_at;
-use agents::{AgentOptions, AgentOutput, HubToolServer, ToolServers};
-use protocol::worker::ToolsToken;
-use serde_json::{Value, json};
 use std::time::Duration;
 
+use agents::claude::spawn_at;
+use agents::{AgentOptions, AgentOutput, HubToolServer, ToolServers};
 use protocol::capability::setup::{ServerState, ToolServerState};
 use protocol::capability::{Control, Report};
 use protocol::event::EventBody;
+use protocol::worker::ToolsToken;
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 

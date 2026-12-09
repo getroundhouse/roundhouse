@@ -1,13 +1,15 @@
 //! What making any worktree decides. Each caller's tests have one example of it, and what that caller adds.
 
+use std::path::{Path, PathBuf};
+
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::BranchName;
+use protocol::worker::WorktreeFolder;
+
 use super::super::{made_there, make_on_branch, make_on_new_branch, names_git_has};
 use super::support::{cloned, new_repo, post_checkout_hook, run};
 use crate::git::worktrees::tests::while_one_is_made;
 use crate::testing::given;
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::BranchName;
-use protocol::worker::WorktreeFolder;
-use std::path::{Path, PathBuf};
 
 struct Made {
     dir: tempfile::TempDir,

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use github::{Answer, PullRequestState, PullRequests, Script, StandIn};
 use protocol::client::ObservationNotice;
 use protocol::fixtures::{pull_request_wait, workspace};
 use protocol::model::{Observation, Observed, OwnPullRequestSaid, WaitEnd, WaitId, WorkspaceId};
@@ -12,7 +13,6 @@ use tokio::time::Instant;
 use crate::hub::tests::{hub_on_github, hub_reading_github, pushed};
 use crate::hub::{Followed, Hub};
 use crate::store::tests::idle_session;
-use github::{Answer, PullRequestState, PullRequests, Script, StandIn};
 
 async fn soon(what: &str, done: impl Fn() -> bool) {
     waiting::task::until(Duration::from_secs(30), format!("{what} never happened"), done).await;

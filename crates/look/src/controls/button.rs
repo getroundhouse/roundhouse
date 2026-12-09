@@ -33,7 +33,7 @@ pub fn glyph_button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSiz
 
 /// Its square is as wide as five twelfths of it.
 pub fn stop_button(id: impl Into<ElementId>, size: ControlSize, cx: &App) -> Button {
-    let square = gpui_kit::div().size(size.height() * (5. / 12.)).corners(Corner::Glyph).bg(colors(cx).on_main);
+    let square = gpui_kit::div().size(size.height() * (5.0 / 12.0)).corners(Corner::Glyph).bg(colors(cx).on_main);
     glyph_button(id, ButtonKind::Main, size, square).accessibility_label("Stop")
 }
 
@@ -236,9 +236,10 @@ impl Button {
         };
         let kit = match self.shown_while_over.filter(|_| Input::of(cx) == Input::Pointer) {
             // Clear rather than not drawn, since what isn't drawn isn't one of Tab's stops.
-            Some(group) => {
-                kit.opacity(0.).group_hover(group, |style| style.opacity(1.)).focus_visible(|style| style.opacity(1.))
-            }
+            Some(group) => kit
+                .opacity(0.0)
+                .group_hover(group, |style| style.opacity(1.0))
+                .focus_visible(|style| style.opacity(1.0)),
             None => kit,
         };
         kit.disabled(self.off)

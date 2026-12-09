@@ -71,7 +71,7 @@ fn what_s_selected_and_the_line_at_the_top_stay_as_the_file_is_read_again(cx: &m
     let (view, cx) = showing(cx, &numbered(200));
     let editor = editor(&view, cx);
     let line_height = cx.read_entity(&editor, |editor, _| f64::from(f32::from(editor.line_height().unwrap())));
-    editor.update(cx, |editor, cx| editor.set_scroll_y_f64(-line_height * 100., cx));
+    editor.update(cx, |editor, cx| editor.set_scroll_y_f64(-line_height * 100.0, cx));
     let selected = "line 120\nline 121\n";
     let start = numbered(120).len();
     editor.update(cx, |editor, cx| editor.set_selected_range(start..start + selected.len(), cx));

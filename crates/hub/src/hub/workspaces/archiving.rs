@@ -10,7 +10,6 @@ use tokio::sync::oneshot;
 use tracing::{error, warn};
 
 use super::ephemeral::uses_ephemeral_clone;
-
 use crate::error::internal;
 use crate::hub::Hub;
 use crate::hub::children::{archive_would_lose, would_lose};

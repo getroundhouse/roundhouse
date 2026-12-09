@@ -129,35 +129,43 @@ mod tests {
         fn focused(&self) -> Option<()> {
             (!matches!(self.field, Focus::Nothing)).then_some(())
         }
+
         fn is_secure(&self, (): &()) -> bool {
             matches!(self.field, Focus::Password)
         }
+
         fn value(&self, (): &()) -> Option<String> {
             let Focus::Typed(typed) = &self.field else { return None };
             Some(self.set.borrow().as_ref().map_or(typed.clone(), |text| format!("{typed}{text}")))
         }
+
         fn set_selected_text(&self, (): &(), text: &str) -> bool {
             if self.does {
                 *self.set.borrow_mut() = Some(text.to_string());
             }
             self.says
         }
+
         fn clipboard(&self) -> Held {
             self.clipboard.borrow().0.clone()
         }
+
         fn put_on_clipboard(&self, text: &str) -> Option<Changes> {
             let mut clipboard = self.clipboard.borrow_mut();
             let put = if self.pasting == Pasting::CantPut { Held::default() } else { text_alone(text) };
             *clipboard = (put, clipboard.1 + 1);
             (self.pasting != Pasting::CantPut).then_some(Changes(clipboard.1))
         }
+
         fn changes(&self) -> Changes {
             Changes(self.clipboard.borrow().1)
         }
+
         fn put_on_clipboard_again(&self, held: &Held) {
             let mut clipboard = self.clipboard.borrow_mut();
             *clipboard = (held.clone(), clipboard.1 + 1);
         }
+
         fn paste(&self) -> bool {
             let pastes = self.pasting == Pasting::Pastes;
             if pastes {

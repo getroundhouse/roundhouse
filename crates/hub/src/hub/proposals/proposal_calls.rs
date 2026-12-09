@@ -1,9 +1,10 @@
-use super::super::{Hub, new_id};
-use crate::store::{Made, NewRevision, Revising, Withdrawing, now_ms};
 use protocol::client::proposals::{ProposalRevisions, ProposalRevisionsRead};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Proposal, ProposalId, ProposalRevision, RevisionNumber, SessionId, Withdrawal, WorkspaceId};
 use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
+
+use super::super::{Hub, new_id};
+use crate::store::{Made, NewRevision, Revising, Withdrawing, now_ms};
 
 impl Hub {
     /// Asked again with the same key, it returns the one it made.

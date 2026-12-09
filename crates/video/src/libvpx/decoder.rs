@@ -1,7 +1,8 @@
-use super::ffi;
-use crate::picture::{Colors, Matrix, Picture, Plane, Subsampling};
 use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use std::num::NonZeroU32;
+
+use super::ffi;
+use crate::picture::{Colors, Matrix, Picture, Plane, Subsampling};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Codec {

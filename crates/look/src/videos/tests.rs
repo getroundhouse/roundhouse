@@ -2,12 +2,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{
     Context, InteractiveElement as _, IntoElement, Modifiers, ParentElement as _, Render, Styled as _, TestAppContext,
     VisualTestContext, Window, div, point, px,
 };
-
-use gpui_kit::test::TestQueryExt as _;
 
 use super::{VideoShows, length, video};
 
@@ -30,7 +29,7 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let seeks = self.seeks.clone();
-        let picture = div().w_full().h(px(200.)).into_any_element();
+        let picture = div().w_full().h(px(200.0)).into_any_element();
         let mut drawn = video("video", picture, self.shows, Some(Duration::from_secs(4)))
             .on_play(|_, _| {})
             .on_pause(|_, _| {})
@@ -42,7 +41,7 @@ impl Render for Harness {
             drawn = drawn.says(says);
         }
         let over = self.covered.then(|| div().id("over").absolute().inset_0().occlude());
-        div().relative().w(px(400.)).child(drawn).children(over)
+        div().relative().w(px(400.0)).child(drawn).children(over)
     }
 }
 
@@ -69,7 +68,7 @@ fn a_press_along_the_track_goes_as_far_along_the_video(cx: &mut TestAppContext) 
     let cx = drawn(cx, made);
     let track = cx.update(|window, _| window.find_all_by_label("Position").remove(0).bounds());
 
-    let quarter = point(track.origin.x + track.size.width / 4., track.center().y);
+    let quarter = point(track.origin.x + track.size.width / 4.0, track.center().y);
     cx.simulate_click(quarter, Modifiers::default());
 
     let seeks = seeks.borrow();

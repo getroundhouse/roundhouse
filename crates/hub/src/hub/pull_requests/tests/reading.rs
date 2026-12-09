@@ -1,5 +1,6 @@
 //! These tests run on the real clock, since a call to the stand-in for GitHub would race tokio's.
 
+use github::PullRequestState;
 use protocol::model::{
     Branches, CheckCounts, GitFile, GitStatus, Head, Local, OwnPullRequest, PrState, PullRequestFound,
     PullRequestLinked,
@@ -9,7 +10,6 @@ use protocol::worker::{WorkerRequest, WorkerResponse};
 use super::super::*;
 use crate::hub::tests::{hub_on_github, hub_on_github_timed, hub_without_account, pushed};
 use crate::timers::Timers;
-use github::PullRequestState;
 
 pub(super) fn queries(github: &github::StandIn) -> Vec<String> {
     github.asked().into_iter().filter(|asked| asked.starts_with("post /graphql ")).collect()

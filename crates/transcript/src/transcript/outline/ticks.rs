@@ -1,7 +1,8 @@
-use super::super::Transcript;
-use super::steps::Step;
-use super::{hover, list};
-use crate::list::Reading;
+use std::collections::HashMap;
+use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
+
 use client_core::session_log::SessionLog;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -12,29 +13,30 @@ use gpui_kit::{
 use hover::{Hover, Part, Showing};
 use look::{InRegion as _, LineText, Region};
 use protocol::model::{CompactionLine, PromptFrom, PromptLine, Proposal, ProposalId, Rev, RevisionNumber};
-use std::collections::HashMap;
-use std::ops::Range;
-use std::rc::Rc;
-use std::sync::Arc;
+
+use super::super::Transcript;
+use super::steps::Step;
+use super::{hover, list};
+use crate::list::Reading;
 
 /// A chat with more shows those around the prompt being read, and fades a tick at an end that has more past it.
 pub(super) const MOST_TICKS: usize = 16;
 /// How far apart the ticks are, which is also how tall each is to the pointer.
-const TICK_PITCH: Pixels = px(12.);
+const TICK_PITCH: Pixels = px(12.0);
 /// How many ticks' room the outline takes at least, so one or two are as easy to rest on as three.
-const FEWEST_TICKS_TALL: f32 = 3.;
+const FEWEST_TICKS_TALL: f32 = 3.0;
 /// Narrow enough to fit between the scrollbar and the rows, which are inset 28px from the pane's edge, so a prompt at
 /// the right of the column has a gap beside its ticks.
-const TICK_WIDTH: Pixels = px(12.);
-const TICK_HEIGHT: Pixels = px(3.);
+const TICK_WIDTH: Pixels = px(12.0);
+const TICK_HEIGHT: Pixels = px(3.0);
 /// A different shape from a tick's, so it reads as neither a prompt nor a gap.
-const DOT: Pixels = px(4.);
+const DOT: Pixels = px(4.0);
 const FADED: f32 = 0.35;
 /// Clear by a pixel of the scrollbar's thumb, which reaches 12px in while it's dragged.
-const RIGHT: Pixels = px(13.);
+const RIGHT: Pixels = px(13.0);
 const TOP: look::Space = look::Space::XLarge;
 /// How far above the ticks the list starts, so its first row starts level with them.
-const LIST_ABOVE: Pixels = px(4.);
+const LIST_ABOVE: Pixels = px(4.0);
 /// Over the rows and the composer, as a menu is.
 const PRIORITY: usize = 1;
 

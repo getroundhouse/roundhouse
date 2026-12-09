@@ -1,12 +1,13 @@
-use super::super::{Hub, off_thread};
-use crate::github_logins::{Connect, Disconnected, GithubAccountChange};
-use crate::store::GithubRemoved;
-use crate::store::now_ms;
+use std::sync::Arc;
+
 use protocol::client::github_accounts::{GithubAccountConnect, GithubAccountSetDefault};
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{GithubAccount, GithubAccountId, HubSettings, RecordKey};
-use std::sync::Arc;
 use tracing::error;
+
+use super::super::{Hub, off_thread};
+use crate::github_logins::{Connect, Disconnected, GithubAccountChange};
+use crate::store::{GithubRemoved, now_ms};
 
 impl Hub {
     /// GitHub is asked between two turns at the logins' lock, never under it, so a GitHub that doesn't answer holds up

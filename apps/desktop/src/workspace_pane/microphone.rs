@@ -1,6 +1,7 @@
-use super::{WorkspacePane, composer::Slot};
 use gpui_kit::Context;
 
+use super::WorkspacePane;
+use super::composer::Slot;
 pub use crate::dictating::{HIDE, MICROPHONE, TURN_ON};
 
 impl WorkspacePane {

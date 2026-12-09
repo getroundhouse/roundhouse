@@ -37,8 +37,8 @@ impl Metrics {
     }
 
     pub(crate) fn fit(&self, bounds: gpui_kit::Size<Pixels>) -> TerminalSize {
-        let cols = (bounds.width / self.cell_width).floor().max(1.);
-        let rows = (bounds.height / self.line_height).floor().max(1.);
+        let cols = (bounds.width / self.cell_width).floor().max(1.0);
+        let rows = (bounds.height / self.line_height).floor().max(1.0);
         TerminalSize { cols: whole_cells(cols), rows: whole_cells(rows) }
     }
 }
@@ -48,7 +48,7 @@ impl Metrics {
 /// two `█`s on a 1x display. It rounds in device pixels rather than the window's, as Ghostty does, so a scale such as
 /// 1.5 keeps the columns on them too.
 fn whole_device_pixels(advance: Pixels, scale: f32) -> Pixels {
-    px((f32::from(advance) * scale).round().max(1.) / scale)
+    px((f32::from(advance) * scale).round().max(1.0) / scale)
 }
 
 #[expect(
@@ -73,15 +73,15 @@ mod tests {
     fn as_many_whole_cells_fit_as_there_is_room_for() {
         let metrics = Metrics {
             font: font("Menlo"),
-            font_size: px(13.),
+            font_size: px(13.0),
             cell_width: px(7.5),
-            line_height: px(16.),
-            baseline: px(12.),
-            scale: 2.,
+            line_height: px(16.0),
+            baseline: px(12.0),
+            scale: 2.0,
         };
 
-        assert_eq!(metrics.fit(size(px(752.), px(330.))), TerminalSize { cols: 100, rows: 20 });
-        assert_eq!(metrics.fit(size(px(0.), px(0.))), TerminalSize { cols: 1, rows: 1 });
+        assert_eq!(metrics.fit(size(px(752.0), px(330.0))), TerminalSize { cols: 100, rows: 20 });
+        assert_eq!(metrics.fit(size(px(0.0), px(0.0))), TerminalSize { cols: 1, rows: 1 });
     }
 
     /// Menlo's `m` at the code font's size is about 7.22 pixels wide, so at 1x and 2x a cell is 7, at 1.5x it's 11
@@ -90,7 +90,7 @@ mod tests {
     fn a_cell_is_a_whole_number_of_device_pixels_wide() {
         let menlo = px(7.224_61);
 
-        for (scale, device_pixels) in [(1., 7.), (2., 14.), (1.5, 11.), (1.25, 9.)] {
+        for (scale, device_pixels) in [(1.0, 7.0), (2.0, 14.0), (1.5, 11.0), (1.25, 9.0)] {
             let cell = whole_device_pixels(menlo, scale);
 
             assert!((f32::from(cell) * scale - device_pixels).abs() < 1e-4, "{cell:?} at {scale}x");
@@ -98,7 +98,7 @@ mod tests {
                 (0..600u16).map(|col| f32::from(cell) * f32::from(col) * scale).find(|x| (x - x.round()).abs() > 1e-2);
             assert_eq!(off, None, "every column on a device pixel at {scale}x");
         }
-        assert_eq!(whole_device_pixels(px(0.2), 1.), px(1.), "at least one");
+        assert_eq!(whole_device_pixels(px(0.2), 1.0), px(1.0), "at least one");
     }
 
     #[gpui_kit::test]
@@ -106,8 +106,8 @@ mod tests {
         let cx = cx.add_empty_window();
 
         cx.update(|window, _| {
-            window.set_scale_factor(1.);
-            let metrics = Metrics::of(font("Menlo"), px(12.), window);
+            window.set_scale_factor(1.0);
+            let metrics = Metrics::of(font("Menlo"), px(12.0), window);
             assert!(metrics.for_window(window).is_none(), "at the same scale");
 
             window.set_scale_factor(1.5);

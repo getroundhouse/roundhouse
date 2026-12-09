@@ -1,6 +1,8 @@
 #![cfg(test)]
 
-use super::daemons;
+use std::path::PathBuf;
+use std::time::Duration;
+
 use client_core::Connection;
 use daemons::{binaries, hub_environment};
 use desktop::app::{AppView, BuildLine, HubSource, Linking};
@@ -17,10 +19,10 @@ pub(crate) use process::testing::git;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Effort;
 use protocol::model::{ModelName, Seq};
-use std::path::PathBuf;
-use std::time::Duration;
 use tempfile::TempDir;
 use transcript::Transcript;
+
+use super::daemons;
 
 /// The model and effort Claude starts with, as its adapter describes them.
 pub(crate) const CLAUDE_STARTS_WITH: (ModelName, Effort) = (ModelName::named("opus"), Effort::Xhigh);
@@ -369,6 +371,7 @@ pub(crate) struct AppViewRef<'a>(pub(super) *const AppView, pub(super) std::mark
 
 impl std::ops::Deref for AppViewRef<'_> {
     type Target = AppView;
+
     fn deref(&self) -> &AppView {
         // SAFETY: the view lives as long as the window, for the whole test, and everything here runs on
         // one thread. These borrows only last for a single read, never across a frame.

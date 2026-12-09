@@ -1,11 +1,32 @@
-use super::HubDirs;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+use awake::Awake;
+use feed::Feed;
+use github::Github;
+use parking_lot::Mutex;
+use protocol::Build;
+use protocol::client::{ApiError, ErrorCode, HubStart, HubStatus};
+use protocol::model::{
+    AgentDescription, AgentKind, ClientRequestId, GithubSignInId, Level, ProviderName, Records, SessionId, Workspace,
+    WorkspaceId,
+};
+use providers::Provider;
+use sessions::Sessions;
+use setup::SetupGate;
+use tokio::sync::{Mutex as AsyncMutex, Notify, watch};
+use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
+use tracing::{Span, warn};
+
 use super::agents::ModelLists;
 use super::followers::Followers;
 use super::observations::{self, Observations};
 use super::terminals::Terminals;
 use super::tool_servers::ToolSignIns;
 use super::updates::Updates;
-use super::{awake, changes_watch, feed, github_observed, github_reads, pull_requests, sessions, setup};
+use super::{HubDirs, awake, changes_watch, feed, github_observed, github_reads, pull_requests, sessions, setup};
 use crate::attachment_files::AttachmentFiles;
 use crate::browser_sessions::BrowserSessions;
 use crate::cache_file::CacheFile;
@@ -25,26 +46,6 @@ use crate::tool_servers::ToolServers;
 use crate::versions;
 use crate::worker_dial::WorkerDial;
 use crate::worker_link::WorkerLink;
-use awake::Awake;
-use feed::Feed;
-use github::Github;
-use parking_lot::Mutex;
-use protocol::Build;
-use protocol::client::{ApiError, ErrorCode, HubStart, HubStatus};
-use protocol::model::{
-    AgentDescription, AgentKind, ClientRequestId, GithubSignInId, Level, ProviderName, Records, SessionId, Workspace,
-    WorkspaceId,
-};
-use providers::Provider;
-use sessions::Sessions;
-use setup::SetupGate;
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use tokio::sync::{Mutex as AsyncMutex, Notify, watch};
-use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
-use tracing::{Span, warn};
 
 pub(crate) struct Hub {
     pub(super) build: Build,
@@ -68,8 +69,8 @@ pub(crate) struct Hub {
     pub(super) workers: Mutex<HashMap<WorkspaceId, Arc<WorkerLink>>>,
     pub(crate) disconnected: super::Disconnected,
     /// Held while a workspace's worker starts or is cleaned up, so an instance never has two. One per workspace, so a
-    /// stuck worker holds up no other. Its `bool` is whether nothing but the workspace's worker in [`Hub::workers`] can
-    /// be on the instance, so a start or stop dropped partway leaves the next start to clear it.
+    /// stuck worker holds up no other. Its `bool` is whether nothing but the workspace's worker in [`Hub::workers`]
+    /// can be on the instance, so a start or stop dropped partway leaves the next start to clear it.
     pub(super) worker_gates: Mutex<HashMap<WorkspaceId, Arc<AsyncMutex<bool>>>>,
     /// Held to read while one of a workspace's other worktrees is made, and to write while one is removed, their
     /// records are settled or the workspace is archived, so nothing is removed or forgotten as it's made, which would

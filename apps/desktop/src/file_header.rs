@@ -19,7 +19,7 @@ pub(crate) fn file_header(
     // The folders give way before the name does, as they do in the sidebar. As tall as a regular button, as the switch
     // of views beside it in a diff is.
     let pill = h_flex()
-        .flex_shrink(1.)
+        .flex_shrink(1.0)
         .min_w_0()
         .h(look::ControlSize::Regular.height())
         .px(look::Space::Small)
@@ -28,13 +28,13 @@ pub(crate) fn file_header(
         .whitespace_nowrap()
         .when(!folders.is_empty(), |pill| {
             pill.child(
-                div().flex_shrink(1.).min_w_0().overflow_hidden().text_ellipsis().text_color(muted).child(folders),
+                div().flex_shrink(1.0).min_w_0().overflow_hidden().text_ellipsis().text_color(muted).child(folders),
             )
         })
         .child(div().flex_shrink_0().child(name));
     let bar = bar().child(pill).child(copy_path(path, cx)).children(note.map(|note| {
         div()
-            .flex_shrink(1.)
+            .flex_shrink(1.0)
             .min_w_0()
             .overflow_hidden()
             .whitespace_nowrap()

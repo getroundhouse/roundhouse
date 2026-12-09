@@ -1,8 +1,10 @@
+use std::path::Path;
+
+use protocol::model::{ChangedFile, ChangedFileAt, ChangedFilesPage};
+
 use super::super::ChangeSummaries;
 use crate::git::tests::{new_repo, run};
 use crate::testing::given;
-use protocol::model::{ChangedFile, ChangedFileAt, ChangedFilesPage};
-use std::path::Path;
 
 const BOUND: usize = 2;
 

@@ -1,13 +1,13 @@
 //! A wait's stack is read in one ask, since a reading of part of it can't tell a lower pull request merging from one
 //! leaving the stack.
 
+use github::{PullRequestsAsk, Unread};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
     GitHubRepository, GithubRepositoryName, PullRequestNumber, PullRequestSelection, PullRequestsSnapshot,
 };
 
 use crate::hub::pull_requests::remote::Waited;
-use github::{PullRequestsAsk, Unread};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::hub::pull_requests) struct Scope {

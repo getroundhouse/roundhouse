@@ -1,9 +1,9 @@
+use std::sync::Arc;
+
 use protocol::capability::output::{CoverLine, CoverWait};
 use protocol::capability::{Capabilities, Claimed, Report};
 use protocol::model::{ClientDevice, SessionId};
 use protocol::prompt::Prompt;
-
-use std::sync::Arc;
 
 use crate::hub::Hub;
 use crate::hub::stand_in_workers::{a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};

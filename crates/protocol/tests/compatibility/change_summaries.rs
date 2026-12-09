@@ -151,8 +151,8 @@ fn the_request_for_a_page_of_changed_files_and_its_reply_keep_their_form() {
     answered(WorkerResponse::ChangedFilesPage(page()), &format!(r#"{{"result":"changed_files_page",{PAGE}}}"#));
 }
 
-/// A request names the tracked file at its path, as a hub from before `untracked` asked for one, unless it says it's the
-/// untracked one.
+/// A request names the tracked file at its path, as a hub from before `untracked` asked for one, unless it says it's
+/// the untracked one.
 #[test]
 fn the_request_for_one_file_s_diff_and_its_reply_keep_their_forms() {
     let asking = worker::DiffFile {

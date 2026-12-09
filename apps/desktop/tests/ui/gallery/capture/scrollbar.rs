@@ -57,7 +57,7 @@ impl Driver {
     /// taken.
     pub(super) fn scroll_to_the_end(&mut self, id: &'static str) {
         self.frame();
-        let down = ScrollDelta::Pixels(point(px(0.), px(-10_000.)));
+        let down = ScrollDelta::Pixels(point(px(0.0), px(-10_000.0)));
         self.cx.update_window(self.handle, |_, window, cx| window.scroll(id, down, cx)).unwrap();
         let scrolled = Instant::now();
         waiting::thread::until(TIMEOUT, "the wall clock stopped", || {
@@ -75,8 +75,8 @@ impl Driver {
             let offset = transcript.read(cx).list().offset().y;
             Some((transcript.entity_id(), offset))
         });
-        let (chat, offset) = showing.map_or((None, px(0.)), |(chat, offset)| (Some(chat), offset));
-        let before = if chat == self.chat.chat { self.chat.offset } else { px(0.) };
+        let (chat, offset) = showing.map_or((None, px(0.0)), |(chat, offset)| (Some(chat), offset));
+        let before = if chat == self.chat.chat { self.chat.offset } else { px(0.0) };
         if offset != before {
             self.chat.changed = Some(Instant::now());
         }

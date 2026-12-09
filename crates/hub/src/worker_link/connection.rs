@@ -1,14 +1,9 @@
-use super::WorkerLinkId;
-use super::carrier::Carrier;
-use super::greeting::Followings;
-use super::{acks, reaching, reading};
-use crate::calls::{Calls, NotSent};
-#[cfg(test)]
-use crate::child_process::ChildProcess;
-use crate::error::internal;
-use crate::hub::Hub;
-use crate::spans;
-use crate::tool_servers::ServersAsSent;
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
 use acks::Acks;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, error_chain};
@@ -18,14 +13,20 @@ use protocol::worker::{
 };
 use providers::Provider;
 use reaching::{Opening, Reached, reach};
-use std::collections::HashMap;
-use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 use tokio::sync::{Mutex as AsyncMutex, watch};
 use tokio::time::Instant;
 use tracing::{Instrument as _, warn};
+
+use super::carrier::Carrier;
+use super::greeting::Followings;
+use super::{WorkerLinkId, acks, reaching, reading};
+use crate::calls::{Calls, NotSent};
+#[cfg(test)]
+use crate::child_process::ChildProcess;
+use crate::error::internal;
+use crate::hub::Hub;
+use crate::spans;
+use crate::tool_servers::ServersAsSent;
 
 /// How long a worker gets to stop its agents after its stdin closes. Agents get 3 s each.
 pub(crate) const STOP_GRACE: Duration = Duration::from_secs(10);

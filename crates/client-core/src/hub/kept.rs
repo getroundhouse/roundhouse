@@ -1,10 +1,9 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use parking_lot::Mutex;
-
-use crate::client::{Carried, Lasting};
 use protocol::model::DeviceId;
 
+use crate::client::{Carried, Lasting};
 use crate::{Connection, Drafts, RecordsFeed};
 
 pub(crate) struct Kept {

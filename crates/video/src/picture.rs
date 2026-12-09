@@ -21,8 +21,8 @@ pub struct Subsampling {
 }
 
 impl Subsampling {
-    pub const FOUR_TWO_ZERO: Subsampling = Subsampling { across: 1, down: 1 };
     pub const FOUR_FOUR_FOUR: Subsampling = Subsampling { across: 0, down: 0 };
+    pub const FOUR_TWO_ZERO: Subsampling = Subsampling { across: 1, down: 1 };
 
     pub fn chroma_size(self, width: usize, height: usize) -> (usize, usize) {
         (width.div_ceil(1 << self.across), height.div_ceil(1 << self.down))

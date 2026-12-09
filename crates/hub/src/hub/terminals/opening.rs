@@ -3,9 +3,8 @@ use std::sync::Arc;
 use protocol::client::terminals::TerminalOpen;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Terminal, TerminalId, WorkspaceId};
-use protocol::paths;
 use protocol::terminal::TerminalSize;
-use protocol::worker;
+use protocol::{paths, worker};
 use tokio::sync::watch;
 use tracing::warn;
 

@@ -50,10 +50,10 @@ fn the_text_a_press_was_on_is_kept_with_nothing_selected(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn a_text_that_shows_only_the_space_between_its_lines_shows_none_of_its_leaves(cx: &mut TestAppContext) {
     let selection = Selection::new(Texts::without_redraws(), cx.update(|cx| cx.focus_handle()));
-    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abc", "de"], 6.);
+    let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abc", "de"], 6.0);
     let (above, top) = (layouts[0].bounds().bottom(), layouts[1].bounds().top());
-    let space = Bounds::from_corners(point(px(0.), above + px(1.)), point(px(200.), top - px(1.)));
-    let into_the_second = Bounds::from_corners(space.origin, point(px(200.), top + px(1.)));
+    let space = Bounds::from_corners(point(px(0.0), above + px(1.0)), point(px(200.0), top - px(1.0)));
+    let into_the_second = Bounds::from_corners(space.origin, point(px(200.0), top + px(1.0)));
     let (output, at) = (TextKey::named("output"), TextAt::only(Seq::new(1), 0));
     // How many of its leaves show, drawn in a new frame where what shows of it is `shows`.
     let draw = |shows| {
@@ -70,11 +70,11 @@ fn a_text_that_shows_only_the_space_between_its_lines_shows_none_of_its_leaves(c
 #[derive(Default)]
 struct Scrolling(Cell<Pixels>);
 
-const END: Pixels = px(1000.);
+const END: Pixels = px(1000.0);
 
 impl Scroller for Scrolling {
     fn scroll_down(&self, by: Pixels) {
-        self.0.set((self.0.get() + by).clamp(px(0.), END));
+        self.0.set((self.0.get() + by).clamp(px(0.0), END));
     }
 
     fn scrolled(&self) -> Pixels {
@@ -86,7 +86,7 @@ impl Scroller for Scrolling {
     }
 
     fn to_start(&self) {
-        self.0.set(px(0.));
+        self.0.set(px(0.0));
     }
 
     fn to_end(&self, _: Instant) {
@@ -98,10 +98,10 @@ impl Scroller for Scrolling {
 #[gpui_kit::test]
 fn a_drag_held_past_the_edge_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
     let selection = Selection::new(Texts::without_redraws(), cx.update(|cx| cx.focus_handle()));
-    let window = Bounds::new(point(px(0.), px(0.)), size(px(200.), px(200.)));
+    let window = Bounds::new(point(px(0.0), px(0.0)), size(px(200.0), px(200.0)));
     let pressed = End { text: TextKey::named("reply"), leaf: 0, byte: 0 };
     selection.inner.borrow_mut().drag = Some(Drag {
-        pointer: point(px(10.), window.bottom() + px(40.)),
+        pointer: point(px(10.0), window.bottom() + px(40.0)),
         unit: Unit::Character,
         chosen: (pressed.clone(), pressed),
         scrolling: ScrollingOn::default(),
@@ -120,7 +120,7 @@ fn a_drag_held_past_the_edge_takes_over_from_what_was_being_brought_into_view(cx
 #[gpui_kit::test]
 fn the_keys_that_scroll_a_page_scroll_once_as_the_next_frame_starts(cx: &mut TestAppContext) {
     let selection = Selection::new(Texts::without_redraws(), cx.update(|cx| cx.focus_handle()));
-    let window = Bounds::new(point(px(0.), px(0.)), size(px(200.), px(200.)));
+    let window = Bounds::new(point(px(0.0), px(0.0)), size(px(200.0), px(200.0)));
     let scrolling = Scrolling::default();
     let frame = |asked: &[Asked]| {
         for asked in asked {
@@ -131,25 +131,25 @@ fn the_keys_that_scroll_a_page_scroll_once_as_the_next_frame_starts(cx: &mut Tes
         scrolling.scrolled()
     };
 
-    let two_screens = frame(&[Asked::Screens(1.), Asked::Screens(1.)]);
-    let a_line_up = frame(&[Asked::By(px(-20.))]);
+    let two_screens = frame(&[Asked::Screens(1.0), Asked::Screens(1.0)]);
+    let a_line_up = frame(&[Asked::By(px(-20.0))]);
     let after = frame(&[]);
     let end = frame(&[Asked::To(Way::On)]);
-    let start = frame(&[Asked::By(px(20.)), Asked::To(Way::Back)]);
+    let start = frame(&[Asked::By(px(20.0)), Asked::To(Way::Back)]);
 
-    assert_eq!(two_screens, px(350.), "two screens, each an eighth short of the window");
-    assert_eq!(a_line_up, px(330.));
-    assert_eq!(after, px(330.), "and once");
+    assert_eq!(two_screens, px(350.0), "two screens, each an eighth short of the window");
+    assert_eq!(a_line_up, px(330.0));
+    assert_eq!(after, px(330.0), "and once");
     assert_eq!(end, END);
-    assert_eq!(start, px(0.));
+    assert_eq!(start, px(0.0));
 }
 
 #[gpui_kit::test]
 fn the_keys_that_scroll_a_page_take_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
     let selection = Selection::new(Texts::without_redraws(), cx.update(|cx| cx.focus_handle()));
-    let window = Bounds::new(point(px(0.), px(0.)), size(px(200.), px(200.)));
+    let window = Bounds::new(point(px(0.0), px(0.0)), size(px(200.0), px(200.0)));
     selection.reveal().want(Wanted::Match, Of::Event(Seq::new(1)));
-    selection.paging().ask(Asked::Screens(-1.));
+    selection.paging().ask(Asked::Screens(-1.0));
 
     selection.frame_started(window, &Scrolling::default(), Instant::now());
 

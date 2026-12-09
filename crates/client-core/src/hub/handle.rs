@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use protocol::attachment::Attachment;
 use protocol::client::Request;
 use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, SessionId, TerminalId, WorkspaceId};
 
@@ -8,7 +9,6 @@ use crate::{
     ClientError, Commands, Connection, Drafts, FilesFor, IdleStop, LiveLog, OpenFile, OpenSession, OpenTerminal,
     ReadBack, RecordsFeed, Reply, Result, View,
 };
-use protocol::attachment::Attachment;
 
 /// The hub a view shows, whichever connection its [`Link`](crate::link::Link) has. Each clone is the same hub. What
 /// it opens is followed on each connection from now on, until every clone of what that returns has gone.

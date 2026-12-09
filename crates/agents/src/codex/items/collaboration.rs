@@ -1,13 +1,12 @@
-use protocol::capability::calls::{
-    Call, CallOutput,
-    call::{MessageSubagent, StopSubagent, WaitForSubagents},
-};
+use protocol::capability::calls::call::{MessageSubagent, StopSubagent, WaitForSubagents};
+use protocol::capability::calls::{Call, CallOutput};
 use protocol::model::ToolUseId;
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::native::Status;
-use crate::codex::{running::Shared, state::ThreadId};
+use crate::codex::running::Shared;
+use crate::codex::state::ThreadId;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

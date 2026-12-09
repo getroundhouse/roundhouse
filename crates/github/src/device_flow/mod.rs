@@ -1,9 +1,10 @@
 #[cfg(test)]
+use protocol::client::ErrorCode;
+
+#[cfg(test)]
 use super::stand_in::{Answer, Script, StandIn};
 #[cfg(test)]
 use super::{ASK_WITHIN, GithubConfig};
-#[cfg(test)]
-use protocol::client::ErrorCode;
 
 #[cfg(test)]
 mod tests;

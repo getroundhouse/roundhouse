@@ -1,3 +1,4 @@
+use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 use protocol::fixtures::{github_account, github_sign_in, github_user, observed};
 use protocol::model::{
     GithubAccount, GithubLoginKind, GithubSettings, GithubSignInStatus, HeldGithubLogin, Observation, Observed, Rev,
@@ -5,7 +6,6 @@ use protocol::model::{
 };
 
 use super::conversation;
-use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 
 const DAY_MS: i64 = 24 * HOUR_MS;
 /// 3 PM in UTC, when a fine-grained token made for 90 days ends.

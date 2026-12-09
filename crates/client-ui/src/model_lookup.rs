@@ -157,9 +157,10 @@ impl FollowedModels {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use client_core::records::HubRecords;
     use protocol::model::{ModelList, Record, Rev};
+
+    use super::*;
 
     fn holding(lists: &[&ModelList]) -> Snapshot {
         let mut held = HubRecords::default();

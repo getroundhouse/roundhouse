@@ -54,8 +54,8 @@ fn in_sight(drawn: &[Drawn], top: Pixels, sight: &Range<Pixels>) -> Vec<usize> {
 }
 
 impl Element for Rows {
-    type RequestLayoutState = ();
     type PrepaintState = Vec<AnyElement>;
+    type RequestLayoutState = ();
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -73,9 +73,9 @@ impl Element for Rows {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut style = Style::default();
-        style.size.width = relative(1.).into();
+        style.size.width = relative(1.0).into();
         style.size.height = self.end.into();
-        style.flex_shrink = 0.;
+        style.flex_shrink = 0.0;
         (window.request_layout(style, [], cx), ())
     }
 
@@ -130,15 +130,15 @@ mod tests {
     #[test]
     fn only_the_rows_drawn_where_they_can_be_seen_are_built_in_whatever_order_theyre_listed() {
         // Scrolled 100px down a window 200px tall, whose top is 50px down the window.
-        let (top, sight) = (px(-50.), px(50.)..px(250.));
+        let (top, sight) = (px(-50.0), px(50.0)..px(250.0));
         let drawn = [
-            drawn(0., 40.),   // Above what's in sight.
-            drawn(60., 40.),  // Ends exactly where it starts.
-            drawn(61., 40.),  // Its last pixel shows.
-            drawn(500., 40.), // Listed here, and drawn far below.
-            drawn(299., 40.), // Its first pixel shows.
-            drawn(300., 40.), // Starts exactly where it ends.
-            drawn(150., 0.),  // In sight, with no room.
+            drawn(0.0, 40.0),   // Above what's in sight.
+            drawn(60.0, 40.0),  // Ends exactly where it starts.
+            drawn(61.0, 40.0),  // Its last pixel shows.
+            drawn(500.0, 40.0), // Listed here, and drawn far below.
+            drawn(299.0, 40.0), // Its first pixel shows.
+            drawn(300.0, 40.0), // Starts exactly where it ends.
+            drawn(150.0, 0.0),  // In sight, with no room.
         ];
 
         assert_eq!(in_sight(&drawn, top, &sight), [2, 4]);
@@ -146,10 +146,10 @@ mod tests {
 
     #[test]
     fn a_row_above_the_others_is_drawn_after_them_wherever_its_listed() {
-        let sight = px(0.)..px(200.);
-        let above = |top: f32| Drawn { above: true, ..drawn(top, 40.) };
-        let drawn = [drawn(0., 40.), above(20.), above(900.), drawn(40., 40.), above(60.), drawn(80., 40.)];
+        let sight = px(0.0)..px(200.0);
+        let above = |top: f32| Drawn { above: true, ..drawn(top, 40.0) };
+        let drawn = [drawn(0.0, 40.0), above(20.0), above(900.0), drawn(40.0, 40.0), above(60.0), drawn(80.0, 40.0)];
 
-        assert_eq!(in_sight(&drawn, px(0.), &sight), [0, 3, 5, 1, 4]);
+        assert_eq!(in_sight(&drawn, px(0.0), &sight), [0, 3, 5, 1, 4]);
     }
 }

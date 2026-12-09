@@ -14,7 +14,7 @@ use gpui_kit::{
 use crate::support::{FakeHub, Ui, with_a_chat};
 
 /// A point on the strip in the header, between the workspace's name and its buttons, where a title bar would be.
-const ON_THE_STRIP: Point<Pixels> = point(px(700.), px(20.));
+const ON_THE_STRIP: Point<Pixels> = point(px(700.0), px(20.0));
 
 #[gpui_kit::test]
 fn a_click_on_the_strip_leaves_the_composer_focused(cx: &mut TestAppContext) {
@@ -34,7 +34,7 @@ fn a_drag_from_a_button_in_the_strip_is_the_buttons(cx: &mut TestAppContext) {
 
     // Let go off the button, so it isn't a click either.
     let from = center(&mut ui, "toggle-diff");
-    let to = point(from.x, from.y + px(200.));
+    let to = point(from.x, from.y + px(200.0));
     ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
     ui.frame();
     assert!(ui.changes_open(), "the sidebar of changes is still open");
@@ -119,7 +119,7 @@ fn on_windows_a_press_on_a_button_let_go_off_the_window_is_let_go(cx: &mut TestA
     ui.frame();
     ui.cx.update(|cx| lost_release::the_left_button_is(Button::Up, cx));
 
-    ui.send(MouseMoveEvent { position: point(on.x, px(300.)), pressed_button: None, ..Default::default() });
+    ui.send(MouseMoveEvent { position: point(on.x, px(300.0)), pressed_button: None, ..Default::default() });
     ui.send(MouseMoveEvent { position: on, pressed_button: None, ..Default::default() });
     ui.send(up(on));
 

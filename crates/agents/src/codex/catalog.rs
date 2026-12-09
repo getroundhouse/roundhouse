@@ -1,8 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use protocol::capability::settings::Effort;
-use protocol::capability::settings::{EffortOffer, Input, ModelCatalog, ModelOffer, Stage};
+use protocol::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Stage};
 use protocol::model::ModelName;
 use serde::Deserialize;
 use serde_json::json;

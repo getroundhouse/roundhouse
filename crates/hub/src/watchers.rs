@@ -65,9 +65,10 @@ impl Watchers {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use proptest::prelude::*;
     use proptest::test_runner::{Config, RngSeed};
+
+    use super::*;
 
     proptest! {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]

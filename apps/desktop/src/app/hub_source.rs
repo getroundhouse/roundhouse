@@ -148,8 +148,8 @@ impl HubSource {
 /// A failure of this machine's hub waits for a person, since only one can start a hub that failed to start. A stopped
 /// service is tried again by itself, so the app connects once it's started, whoever starts it.
 impl Connect for HubSource {
-    type With = Option<HubStatus>;
     type Failure = Unconnected;
+    type With = Option<HubStatus>;
 
     fn connect(&mut self) -> Result<(Connection, Option<HubStatus>), Refused<Unconnected>> {
         let local = self.remote.is_none();
@@ -181,9 +181,10 @@ fn refused_stopped(stopped: StoppedHub) -> Refused<Unconnected> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use local_hub::service::launchd::launch_daemon;
     use local_hub::service::{Definition, Manager, Service};
+
+    use super::*;
 
     /// One this app should replace. Each test changes only what it's about.
     fn older_idle_hub() -> HubStatus {

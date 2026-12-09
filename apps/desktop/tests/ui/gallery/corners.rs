@@ -16,8 +16,8 @@ use super::places::{self, Places};
 pub(crate) const NAME: &str = "corners";
 const KIND: &str = "look::Corner";
 /// Big enough that the roundest corner is plain, and the least still shows.
-const SQUARE: f32 = 40.;
-const COLUMNS: Columns = Columns { name: 130., sample: 90., written: 60., row: 56. };
+const SQUARE: f32 = 40.0;
+const COLUMNS: Columns = Columns { name: 130.0, sample: 90.0, written: 60.0, row: 56.0 };
 
 fn rows(cx: &App) -> Vec<AnyElement> {
     let colors = look::colors(cx);

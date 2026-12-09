@@ -1,10 +1,12 @@
-use crate::keyframes::starts_keyframe;
-use crate::libvpx::{Codec, DecodeError, Decoder, LibvpxError};
-use crate::picture::Picture;
-use matroska_demuxer::{DemuxError, Frame as Packet, MatroskaFile};
 use std::io::{Read, Seek};
 use std::num::NonZeroU32;
 use std::time::Duration;
+
+use matroska_demuxer::{DemuxError, Frame as Packet, MatroskaFile};
+
+use crate::keyframes::starts_keyframe;
+use crate::libvpx::{Codec, DecodeError, Decoder, LibvpxError};
+use crate::picture::Picture;
 
 /// The first video in a WebM file, VP8 or VP9. Its sound is passed over.
 pub struct WebmVideo<R: Read + Seek> {

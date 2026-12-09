@@ -1,10 +1,9 @@
+use TaskKind::{Command, Monitor, Subagent, Wait};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
 use super::*;
-
-use TaskKind::{Command, Monitor, Subagent, Wait};
 
 fn tasks(kinds: &[TaskKind]) -> Vec<AgentTask> {
     let task = |(at, kind): (usize, &TaskKind)| AgentTask::new(at.to_string(), *kind);

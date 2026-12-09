@@ -1,8 +1,9 @@
+use protocol::model::{Account, AccountId, AgentKind, HeldLogin, HubSettings};
+use rusqlite::{OptionalExtension as _, Row, params};
+
 use super::super::accounts::account_or_missing;
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at, text_of};
 use crate::login_files::LoginFile;
-use protocol::model::{Account, AccountId, AgentKind, HeldLogin, HubSettings};
-use rusqlite::{OptionalExtension as _, Row, params};
 
 /// Who chose an account's ID, which says whether a login connected to it can be the account's login.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

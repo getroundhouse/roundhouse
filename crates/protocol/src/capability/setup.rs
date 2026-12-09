@@ -71,8 +71,9 @@ pub struct ToolServerState {
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<u32>,
-    /// When the agent is to have one of the hub's servers as it is, after the person signed in to it or edited it. Only
-    /// the hub says it. `None` where the agent has it, and where nothing says when, such as while it's connecting.
+    /// When the agent is to have one of the hub's servers as it is, after the person signed in to it or edited it.
+    /// Only the hub says it. `None` where the agent has it, and where nothing says when, such as while it's
+    /// connecting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connects_again: Option<ConnectsAgain>,
 }

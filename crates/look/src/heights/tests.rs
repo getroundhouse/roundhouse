@@ -1,12 +1,11 @@
 use gpui_kit::{Pixels, px};
 
 use super::{BarSize, RowSize};
-use crate::ControlSize;
-use crate::spec_table;
 use crate::traits::Reach;
+use crate::{ControlSize, spec_table};
 
 /// The least room a button has above and below it, so it doesn't touch the edges of what it's set in.
-const ROOM: Pixels = px(2.);
+const ROOM: Pixels = px(2.0);
 
 #[test]
 fn the_specs_table_has_every_bar_size_in_order_as_the_app_has_it() {
@@ -27,7 +26,7 @@ fn the_specs_table_has_every_row_size_in_order_as_the_app_has_it() {
 #[test]
 fn every_bar_and_row_holds_its_buttons_with_room_above_and_below() {
     for reach in Reach::ALL {
-        let held = |height: Pixels, button: ControlSize| height - button.height_at(reach) >= ROOM * 2.;
+        let held = |height: Pixels, button: ControlSize| height - button.height_at(reach) >= ROOM * 2.0;
 
         for &size in BarSize::ALL {
             let button = match size {

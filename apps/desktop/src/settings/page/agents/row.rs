@@ -13,11 +13,11 @@ use super::words::{self, Says, Standing};
 use super::{Drawing, account_menu, card, panel, reserving};
 
 /// Room for `Max · Claude account`, and for `Ends in 30 days, on Dec 1, 2026` after its warning sign.
-const COLUMNS: Columns = Columns { how: px(160.), detail: px(240.) };
+const COLUMNS: Columns = Columns { how: px(160.0), detail: px(240.0) };
 /// Beside its window and how much of it is left.
-const BAR_WIDTH: Pixels = px(32.);
+const BAR_WIDTH: Pixels = px(32.0);
 /// As small as the bars beside Send.
-const BAR: Pixels = px(4.);
+const BAR: Pixels = px(4.0);
 
 pub(super) fn row(drawing: &Drawing<'_>, account: &Account, cx: &App) -> AnyElement {
     let colors = look::colors(cx);

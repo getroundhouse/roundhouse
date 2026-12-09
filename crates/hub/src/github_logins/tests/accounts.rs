@@ -1,13 +1,13 @@
 use std::path::Path;
 use std::sync::Barrier;
 
+use github::GithubProfile;
 use protocol::model::{GithubLoginKind, GithubUsername};
 
 use super::sign_ins::{login_ending, sign_in_kept};
 use super::*;
 use crate::login_files::LoginFile;
 use crate::store::tests::store_with_session;
-use github::GithubProfile;
 
 pub(super) fn logins_in(dir: &Path) -> (Arc<GithubLogins>, Arc<Store>) {
     let store = Arc::new(store_with_session(dir));

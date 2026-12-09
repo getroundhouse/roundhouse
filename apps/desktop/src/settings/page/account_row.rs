@@ -4,16 +4,15 @@ use gpui_kit::{
     Anchor, AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled as _, TestSupportExt as _, Window, div, px,
 };
-use look::Lined as _;
-use look::{IconSizing as _, Shaped as _, Typeset as _};
+use look::{IconSizing as _, Lined as _, Shaped as _, Typeset as _};
 
 use super::lists::default_badge;
 
 /// The widest the rows grow, so a row has no more room than what it says needs.
-pub(super) const COLUMN_WIDTH: Pixels = px(720.);
+pub(super) const COLUMN_WIDTH: Pixels = px(720.0);
 
 /// About as tall as the name's line.
-const PICTURE: Pixels = px(24.);
+const PICTURE: Pixels = px(24.0);
 
 #[derive(Clone, Copy)]
 pub(super) struct Columns {

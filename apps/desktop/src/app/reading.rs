@@ -1,9 +1,8 @@
+use client_core::marking::{self, Mark};
 use gpui_kit::{App, Context};
 use protocol::model::{Session, WorkspaceId};
 
 use super::AppView;
-use client_core::marking::{self, Mark};
-
 use crate::workspace_pane::OnScreen;
 
 impl AppView {

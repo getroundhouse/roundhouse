@@ -1,5 +1,5 @@
-//! Pairing devices, listing the clients the hub admits by their keys, and revoking them. The relay is reached only once a
-//! device is paired or pairing.
+//! Pairing devices, listing the clients the hub admits by their keys, and revoking them. The relay is reached only once
+//! a device is paired or pairing.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -125,9 +125,9 @@ impl Hub {
         if unlisted || matches!(noted, Ok(true)) {
             info!(name: "device.revoked", device = %id, "Revoked a device");
         }
-        // Once the key is off the list, whether or not the store says so, so a connection it has can't outlast it. Nothing
-        // between this and the answer but what has to be, since a client that revokes the key it's connected by is closed
-        // with the rest, and hears the answer only if it's sent first.
+        // Once the key is off the list, whether or not the store says so, so a connection it has can't outlast it.
+        // Nothing between this and the answer but what has to be, since a client that revokes the key it's connected by
+        // is closed with the rest, and hears the answer only if it's sent first.
         self.remote.close_all(&id);
         noted?;
         Ok(())
@@ -159,8 +159,8 @@ impl Hub {
         Ok(device)
     }
 
-    /// Notes that `key` paired, and then lists it under `name`, which is what admits it, so a key is listed only once the
-    /// rest is kept. Returns when it paired.
+    /// Notes that `key` paired, and then lists it under `name`, which is what admits it, so a key is listed only once
+    /// the rest is kept. Returns when it paired.
     async fn list_paired(&self, key: &str, name: &str) -> Result<i64, ApiError> {
         let (now, paired) = (now_ms(), key.to_string());
         self.blocking(move |store| store.add_paired_device(&paired, now)).await?;

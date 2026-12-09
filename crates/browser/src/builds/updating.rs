@@ -1,7 +1,6 @@
-use std::fs;
-use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
+use std::{fs, io};
 
 use fetching::{FetchError, Fetcher, FolderLock};
 use tracing::info;

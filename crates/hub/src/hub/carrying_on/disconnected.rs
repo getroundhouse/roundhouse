@@ -1,3 +1,13 @@
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use parking_lot::Mutex;
+use protocol::client::{ApiError, ErrorCode};
+use protocol::event::ExitReason;
+use protocol::model::{InstanceId, Seq, SessionId, WorkspaceId, WorkspaceStatus};
+use tracing::{Instrument as _, warn};
+
 use super::super::Hub;
 use super::super::observations::Keeper;
 use super::LeftAtWork;
@@ -5,14 +15,6 @@ use super::disconnected_workspaces::Cause;
 use super::recovery::{Carried, interrupt};
 use crate::spans;
 use crate::worker_link::WorkerLink;
-use parking_lot::Mutex;
-use protocol::client::{ApiError, ErrorCode};
-use protocol::event::ExitReason;
-use protocol::model::{InstanceId, Seq, SessionId, WorkspaceId, WorkspaceStatus};
-use std::collections::HashSet;
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
-use tracing::{Instrument as _, warn};
 
 pub(in super::super) fn not_connected() -> ApiError {
     ApiError::new(

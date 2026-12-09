@@ -1,4 +1,3 @@
-use crate::testing::given;
 use std::fmt::Write as _;
 
 use proptest::prelude::*;
@@ -9,6 +8,7 @@ use protocol::model::{CommitId, FileOpened, PageLine};
 use super::{LINE_BYTES, Limits, MAX_TEXT_BYTES, PAGE_LINES, Paging, Reads, Wanted, open_at, pages};
 use crate::git::blob::Streamed;
 use crate::git::tests::{new_repo, run};
+use crate::testing::given;
 
 /// Each page's index and lines, as text and whether each was cut.
 type Texts = Vec<(u32, Vec<(String, bool)>)>;
@@ -61,7 +61,7 @@ fn reading_as_far_as_needed_stops_after_the_last_page_and_has_none_past_the_end(
 fn a_line_too_long_to_send_is_cut_where_a_character_ends_and_says_how_long_it_is() {
     // A character of three bytes across the cut, after a byte that isn't UTF-8.
     let long = "\u{fffd}ab€ and more\n".replace('\u{fffd}', "").into_bytes();
-    let long = [&[0xFF][..], &long].concat();
+    let long = [&[0xff][..], &long].concat();
     let mut paging = Paging::new(Wanted::All, Reads::ToTheEnd, 2, Limits { line: 5, reply: u64::MAX });
     for part in long.chunks(2) {
         let _ = paging.feed(part);

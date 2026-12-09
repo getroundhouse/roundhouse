@@ -12,7 +12,7 @@ use super::{Asking, Body, OfHub, Page, PageId, Within, added, words};
 use crate::tool_sign_in::ToolSigningIn;
 
 /// Room for the server's address, and for `Key`.
-pub(super) const COLUMNS: Columns = Columns { how: px(190.), detail: px(190.) };
+pub(super) const COLUMNS: Columns = Columns { how: px(190.0), detail: px(190.0) };
 
 pub(in super::super) fn page(hub: &OfHub) -> Page {
     let (records, asking, signing_in) = (hub.records.clone(), hub.asking.clone(), hub.tool_sign_in.clone());

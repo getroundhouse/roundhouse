@@ -6,9 +6,9 @@ use crate::capability::setup::ServerName;
 use crate::model::{ApprovalId, AttachmentId, ClientMessageId, Seq, Session, SessionId};
 use crate::prompt::Prompt;
 
-/// Sends what the person typed. A `/compact` is recorded as a `CompactionAsked` between turns, queued while the agent is
-/// on a turn or has a prompt it hasn't taken, and refused with `Conflict` before the agent has had a turn. Sending the
-/// same `client_msg_id` twice records or queues it once. Each of the prompt's files has to have been added to this
+/// Sends what the person typed. A `/compact` is recorded as a `CompactionAsked` between turns, queued while the agent
+/// is on a turn or has a prompt it hasn't taken, and refused with `Conflict` before the agent has had a turn. Sending
+/// the same `client_msg_id` twice records or queues it once. Each of the prompt's files has to have been added to this
 /// session first. A hub from before it refuses it with `Unsupported`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionSend {

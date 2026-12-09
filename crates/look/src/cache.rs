@@ -21,21 +21,21 @@ pub enum CacheMark {
 }
 
 /// As small text is tall, so a wedge of a quarter or less can still be seen.
-const ACROSS: Pixels = px(11.);
+const ACROSS: Pixels = px(11.0);
 
 pub fn cache_mark(mark: CacheMark, color: Hsla) -> impl IntoElement {
     let drawn = canvas(
         |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| bounds,
         move |_, bounds, window, _| {
-            let radius = bounds.size.width.min(bounds.size.height) / 2.;
+            let radius = bounds.size.width.min(bounds.size.height) / 2.0;
             let center = bounds.center();
             match mark {
                 CacheMark::Left(left) => {
                     fan::disc(window, center, radius, Strength::Medium.of(color));
-                    let left = left.clamp(0., 1.);
-                    if left > 0. {
-                        let wedge = Arc::new().inner_radius(0.).outer_radius(radius.as_f32());
-                        wedge.paint(&ArcData::new(&(), 0, left, 0., left * TAU), color, &bounds, window);
+                    let left = left.clamp(0.0, 1.0);
+                    if left > 0.0 {
+                        let wedge = Arc::new().inner_radius(0.0).outer_radius(radius.as_f32());
+                        wedge.paint(&ArcData::new(&(), 0, left, 0.0, left * TAU), color, &bounds, window);
                     }
                 }
                 CacheMark::Clock => clock(window, center, radius, color),
@@ -47,20 +47,20 @@ pub fn cache_mark(mark: CacheMark, color: Hsla) -> impl IntoElement {
 }
 
 fn clock(window: &mut Window, center: Point<Pixels>, radius: Pixels, color: Hsla) {
-    let line = (radius / 5.).max(px(1.));
+    let line = (radius / 5.0).max(px(1.0));
     fan::ring(window, center, radius, line, color);
     let hand = |from: Point<Pixels>, to: Point<Pixels>| {
         let reach = size(to.x - from.x, to.y - from.y);
         quad(
             Bounds::new(from, reach),
-            Corners::all(line / 2.),
+            Corners::all(line / 2.0),
             color,
-            Edges::all(px(0.)),
+            Edges::all(px(0.0)),
             transparent_black(),
             BorderStyle::default(),
         )
     };
-    let half = line / 2.;
+    let half = line / 2.0;
     let up = radius * 0.55;
     let across = radius * 0.45;
     window.paint_quad(hand(point(center.x - half, center.y - up), point(center.x + half, center.y + half)));

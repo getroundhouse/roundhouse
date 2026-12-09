@@ -101,13 +101,16 @@ impl Conversation {
             cancelling: false,
         }
     }
+
     /// A subagent's request is on its own thread, so it holds up nothing on the agent's thread.
     pub(super) fn asking(&self) -> bool {
         self.waiting.values().any(|waiting| waiting.parent.is_none())
     }
+
     pub(super) fn work(&mut self, parent: Option<&SubagentId>) -> &mut Work {
         self.work.entry(parent.cloned()).or_default()
     }
+
     pub(super) fn take_plan(&mut self) -> Option<String> {
         let mode = self.turn_mode.take();
         self.plan.take().or_else(|| {
@@ -131,9 +134,10 @@ fn plan_text(reply: String) -> String {
 
 #[cfg(test)]
 mod tests {
+    use protocol::model::AgentKind;
+
     use super::Conversation;
     use crate::codex::claims::{full_access, plan};
-    use protocol::model::AgentKind;
     #[test]
     fn next_turn_settings_do_not_turn_a_reply_into_a_plan_or_release_a_plan() {
         let mut state =

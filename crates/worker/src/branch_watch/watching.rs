@@ -1,17 +1,19 @@
-use crate::git::branches;
-use crate::git::branches::{Places, Read};
-use crate::serve::Outbox;
-use crate::settling::{Settling, Told, Woke};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
 use notify::{Event, PollWatcher, RecursiveMode, Watcher};
 use parking_lot::Mutex;
 use process::Environment;
 use protocol::model::Branches;
 use protocol::worker::WorkerFrame;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::{Notify, oneshot, watch};
 use tracing::{debug, warn};
+
+use crate::git::branches;
+use crate::git::branches::{Places, Read};
+use crate::serve::Outbox;
+use crate::settling::{Settling, Told, Woke};
 
 /// Quiet short enough that the hub hears of a push at once, with no `at_most`, since git writes a ref in a moment.
 const SETTLING: Settling =

@@ -1,5 +1,6 @@
-//! Pairing a device, listing the clients a hub admits by their keys, and revoking one, as the requests and replies carry
-//! them, spelled out. A phone keeps the hub it paired with apart from the hub it updates, so they meet builds of any age.
+//! Pairing a device, listing the clients a hub admits by their keys, and revoking one, as the requests and replies
+//! carry them, spelled out. A phone keeps the hub it paired with apart from the hub it updates, so they meet builds of
+//! any age.
 
 use protocol::client::devices::{DeviceRevoke, Devices, PairingWait};
 use protocol::client::{ClientRequest, ClientResponse};

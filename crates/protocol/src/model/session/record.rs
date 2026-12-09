@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use super::super::{
     AccountId, AccountSource, ApprovalId, DecisionDraft, Draft, ModelName, QueuedPrompt, Rev, Seq, SessionId, Title,
     TitleSource, Wait, WorkspaceId,
@@ -5,7 +7,6 @@ use super::super::{
 use crate::capability::approvals::ApprovalMode;
 use crate::capability::settings::{Effort, Settings};
 use crate::event::{AgentTask, TaskKind, TurnOutcome};
-use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
@@ -168,10 +169,10 @@ pub struct Session {
     #[serde(default)]
     pub waits: Vec<Wait>,
     /// For a chat on a login the hub holds, the account the chat is on, which a moved chat names before its agent
-    /// launches there. Otherwise the account its newest launch ran under, which for an ambient login can differ at each
-    /// launch. `None` until an agent has launched or the chat has been moved, when the login can't be told, while the
-    /// worker is asked about an ambient one, and for a chat that hasn't launched since before the hub kept this. It
-    /// stays once the agent has gone.
+    /// launches there. Otherwise the account its newest launch ran under, which for an ambient login can differ at
+    /// each launch. `None` until an agent has launched or the chat has been moved, when the login can't be told, while
+    /// the worker is asked about an ambient one, and for a chat that hasn't launched since before the hub kept this.
+    /// It stays once the agent has gone.
     #[serde(default)]
     pub account: Option<AccountId>,
     /// Where every launch, resume and title call of the chat's agent takes its login: the hub, for `account`, or the
@@ -210,8 +211,8 @@ pub struct Session {
     /// Oldest first, changed in the same commit as the event that changes them.
     pub open_approvals: Vec<OpenApproval>,
     /// The prompts the agent has yet to take or drop, a compaction asked for included, oldest first, changed in the
-    /// same commit as the event that changes them. Until it's empty the queue doesn't send and a compaction is refused.
-    /// `None` where the hub can't read them, which leaves a compaction to the hub.
+    /// same commit as the event that changes them. Until it's empty the queue doesn't send and a compaction is
+    /// refused. `None` where the hub can't read them, which leaves a compaction to the hub.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untaken: Option<Vec<Seq>>,
     /// Whether there's a conversation to compact. `None` where that's not known, which leaves a compaction to the hub.

@@ -68,7 +68,7 @@ impl ChatView {
                 Textarea::new(&self.composer)
                     .appearance(false)
                     .typeset(Type::Body)
-                    .min_h(ControlSize::Large.height() - EDGE * 2.)
+                    .min_h(ControlSize::Large.height() - EDGE * 2.0)
                     .aria_label("Message"),
             )
             .children(live)
@@ -89,6 +89,7 @@ impl ChatView {
         });
         row.line_over(cx).child(v_flex().gap(Space::XSmall).child(typed).children(under))
     }
+
     /// During a turn Stop stays at the end, and Send shows before it only while something's typed, since a phone's
     /// Return only types a new line. Stop never moves, so a second tap on Send can't land on it.
     fn actions(&self, cx: &mut Context<Self>) -> Vec<look::Button> {

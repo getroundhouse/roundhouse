@@ -94,6 +94,6 @@ fn said_out_loud(text: AnyElement, cx: &App) -> impl IntoElement {
 fn copy_button(key: &ItemKey, text: &str, cx: &App) -> Option<impl IntoElement> {
     let copy =
         look::copy_button_shown_while_over(GROUP, key.element("copy-prompt"), text.to_string(), "Copy prompt", cx)?;
-    let half = look::ControlSize::Small.height() / 2.;
+    let half = look::ControlSize::Small.height() / 2.0;
     Some(div().absolute().right(-half).bottom(look::Space::XSmall).h_0().flex().items_center().child(copy))
 }

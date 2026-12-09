@@ -1,9 +1,10 @@
 //! SQLite storage. Synchronous, and only called through `spawn_blocking`.
 
 #[cfg(test)]
-use protocol::model::{Seq, Session};
-#[cfg(test)]
 use std::path::Path;
+
+#[cfg(test)]
+use protocol::model::{Seq, Session};
 
 mod accounts;
 mod approvals;

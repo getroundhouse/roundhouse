@@ -1,3 +1,9 @@
+use client_core::calls::Recorded;
+use client_core::session_log::{Position, Row, SessionLog};
+use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
+use protocol::find::Needle;
+use protocol::model::Seq;
+
 use super::super::around::{Around, BlockAround, Opening, blocks_of, drawn_in_row, drawn_with_its_call};
 use super::super::tools;
 use crate::find;
@@ -6,11 +12,6 @@ use crate::folds::Fold;
 use crate::images_apart::images_apart;
 use crate::item_key::ItemKey;
 use crate::transcript::Model;
-use client_core::calls::Recorded;
-use client_core::session_log::{Position, Row, SessionLog};
-use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
-use protocol::find::Needle;
-use protocol::model::Seq;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Found {

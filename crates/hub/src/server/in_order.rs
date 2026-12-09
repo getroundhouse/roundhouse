@@ -6,6 +6,7 @@ use std::sync::Arc;
 use protocol::client::subscriptions::Subscribe;
 use protocol::client::{ClientRequest, ClientResponse, HubFrame, ReplyOutcome};
 use tokio::sync::mpsc;
+use tracing::Instrument as _;
 
 use super::Connection;
 use super::counted::Counted;
@@ -13,7 +14,6 @@ use super::subscribe::subscribe;
 use crate::error::internal;
 use crate::hub::{Hub, Queued};
 use crate::spans;
-use tracing::Instrument as _;
 
 pub(super) enum Answering {
     Queued(Queued),

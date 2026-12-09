@@ -1,7 +1,8 @@
-use parking_lot::Mutex;
-use protocol::model::ToolServerId;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+use parking_lot::Mutex;
+use protocol::model::ToolServerId;
 
 /// How many requests each of the hub's servers can have under way at once, from all of this worker's agents together:
 /// room for several to call it at once, and few enough that a server that never answers stays within what

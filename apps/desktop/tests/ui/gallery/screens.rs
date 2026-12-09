@@ -1,7 +1,9 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use look::Region;
 use protocol::model::SessionStatus;
+use spec_screens::{chats, question_chats};
 
 use super::frame::{
     CHAT, COMPOSER, COMPOSER_MENU, Frame, OUTLINE, Part, QUESTION, QUEUE, SIDEBAR, SIDEBAR_MENU, TABS, TABS_MENU,
@@ -14,8 +16,6 @@ use super::worlds::{
     waiting_on_stacks, with_lines, working_background,
 };
 use super::{long_chats, pictures};
-use client_core::fake_hub::World;
-use spec_screens::{chats, question_chats};
 
 /// The workspace a screen selects, in the first repository, below the ones the sidebar always has.
 pub(super) const FOCUS: &str = "aspen";

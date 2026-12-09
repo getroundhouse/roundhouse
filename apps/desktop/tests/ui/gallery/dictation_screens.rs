@@ -2,13 +2,13 @@
 
 use desktop::dictating::STATUS;
 use desktop::workspace_pane::{MICROPHONE, TURN_ON};
+use protocol::model::SessionStatus;
+use spec_screens::{chats, question_chats};
 
 use super::frame::{COMPOSER, DICTATION_CARD, Frame, QUESTION};
 use super::screens::FOCUS;
 use super::steps::{DictateWith, Screen, Step};
 use super::worlds::{chat_world, conversation};
-use protocol::model::SessionStatus;
-use spec_screens::{chats, question_chats};
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {

@@ -1,5 +1,6 @@
 #![cfg(test)]
-use protocol::capability::{Control, settings::Settings};
+use protocol::capability::Control;
+use protocol::capability::settings::Settings;
 use protocol::event::EventBody;
 use protocol::model::ModelName;
 use serde_json::{Value, json};

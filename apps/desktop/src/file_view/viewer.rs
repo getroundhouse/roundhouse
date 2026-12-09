@@ -1,10 +1,5 @@
-use super::contents::Contents;
-use super::following::Following;
-use super::preview::{FilePreview, is_markdown};
-use crate::SaveFile;
-use crate::file_header::file_header;
-use crate::file_image::FileImage;
-use crate::shared_choice::Chosen;
+use std::path::PathBuf;
+
 use client_core::unsaved_edit::State;
 use client_core::{Hub, Round};
 use code_view::CodeView;
@@ -17,9 +12,16 @@ use gpui_kit::{
 };
 use image_view::{ImageView, Placed, fitted};
 use protocol::model::{ChangeSummary, FileVersion, Observed, WorkspaceId};
-use std::path::PathBuf;
 use tempfile::TempPath;
 use transcript::Document;
+
+use super::contents::Contents;
+use super::following::Following;
+use super::preview::{FilePreview, is_markdown};
+use crate::SaveFile;
+use crate::file_header::file_header;
+use crate::file_image::FileImage;
+use crate::shared_choice::Chosen;
 
 pub struct FileView {
     pub(super) hub: Hub,

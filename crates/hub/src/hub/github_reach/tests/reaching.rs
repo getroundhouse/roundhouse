@@ -1,3 +1,4 @@
+use github::{Answer, Github, GithubConfig, Script, StandIn};
 use protocol::model::{GithubRepositoryName, GithubToken, InstalledApp, Reach, UnusableLogin};
 use protocol::worker::{GitCredential, GitIdentity};
 
@@ -5,7 +6,6 @@ use super::super::reaching::{PushesTo, reach};
 use super::support::{CLI, account};
 use crate::github_logins::DefaultCredential;
 use crate::hub::tests::NO_GITHUB;
-use github::{Answer, Github, GithubConfig, Script, StandIn};
 
 #[tokio::test]
 async fn each_answer_github_gives_an_accounts_push_is_what_the_push_would_meet() {

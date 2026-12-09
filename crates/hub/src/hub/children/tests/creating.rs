@@ -1,6 +1,6 @@
-use crate::hub::Hub;
-use crate::hub::tests::hub_in;
-use crate::worker_link::WorkerLink;
+use std::sync::Arc;
+use std::time::Duration;
+
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
@@ -11,8 +11,10 @@ use protocol::worker::{
     WorkerRequest, WorkerResponse, WorktreeCreated, WorktreeRemoval, WorktreeThereReply, Worktrees,
 };
 use protocol::{fixtures, worker};
-use std::sync::Arc;
-use std::time::Duration;
+
+use crate::hub::Hub;
+use crate::hub::tests::hub_in;
+use crate::worker_link::WorkerLink;
 
 pub(super) fn at(work: &str) -> String {
     format!("/ws/.children/alder/{work}")

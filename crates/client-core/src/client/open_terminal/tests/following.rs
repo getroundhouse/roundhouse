@@ -3,6 +3,11 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use protocol::client::ClientRequest;
+use protocol::client::terminals::{TerminalFit, TerminalTyped};
+use protocol::terminal::{Key, KeyPress, Mods, PictureSending, TerminalPicture, TerminalSize, Typed};
+use terminal_state::Mirror;
+
 use super::super::following::*;
 use super::super::given::Given;
 use super::super::window::{Pointer, SelectBy};
@@ -11,10 +16,6 @@ use crate::client::SUBSCRIPTION_CAPACITY;
 use crate::drawn::{Frame, Rgb};
 use crate::stand_in_hub;
 use crate::stand_in_hub::stops;
-use protocol::client::ClientRequest;
-use protocol::client::terminals::{TerminalFit, TerminalTyped};
-use protocol::terminal::{Key, KeyPress, Mods, PictureSending, TerminalPicture, TerminalSize, Typed};
-use terminal_state::Mirror;
 
 pub(super) const SIZE: TerminalSize = TerminalSize { cols: 80, rows: 24 };
 const WAIT: Duration = Duration::from_secs(10);

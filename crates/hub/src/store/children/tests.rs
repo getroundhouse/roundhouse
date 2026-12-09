@@ -1,5 +1,4 @@
 use protocol::fixtures;
-
 use protocol::model::{BranchName, ChildStatus, ChildWorktree};
 
 use crate::store::tests::{idle_session, store_with_session};

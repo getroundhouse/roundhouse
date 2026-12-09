@@ -1,11 +1,10 @@
-use crate::Hub;
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome, log};
 use protocol::model::{OpenApproval, Seq, Session};
 
 use super::super::View;
 use super::{LAST_SEQ, answered_simply, session, start_hub_answering, until};
 use crate::session_log::RecordedApprovals;
-use crate::stand_in_hub;
+use crate::{Hub, stand_in_hub};
 
 /// Pages before the newest two, which a view opened at the end doesn't load.
 const ASKED_AT: Seq = Seq::new(9);

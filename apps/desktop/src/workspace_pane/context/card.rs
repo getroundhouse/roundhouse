@@ -8,9 +8,8 @@ use gpui_kit::{
 use look::{HoldOpen, Region, Typeset as _};
 use protocol::model::{AskingToCompact, ContextPart, ContextPartKind, ContextUsage};
 
-use super::moving;
 use super::usage::Chosen;
-use super::{Usage, words};
+use super::{Usage, moving, words};
 use crate::workspace_pane::WorkspacePane;
 
 pub(super) fn surface(region: Region) -> look::Card {
@@ -175,15 +174,15 @@ fn share(name: impl Into<SharedString>, share: String, cx: &App) -> Div {
 /// The gap is where the agent shrinks the conversation. Both are shares of the whole, from 0 to 1.
 fn bar_with_room_kept_back(used: f32, kept_back: f32, cx: &App) -> Div {
     let color = look::colors(cx).text;
-    let usable = (1. - kept_back).clamp(0.01, 1.);
-    let filled = div().h_full().rounded_full().bg(color).w(relative((used / usable).clamp(0., 1.)));
+    let usable = (1.0 - kept_back).clamp(0.01, 1.0);
+    let filled = div().h_full().rounded_full().bg(color).w(relative((used / usable).clamp(0.0, 1.0)));
     let track = || div().h_full().rounded_full().bg(look::Strength::Soft.of(color));
     h_flex()
         .w_full()
         .h(crate::limits::BAR_IN_A_CARD)
-        .gap(px(3.))
-        .child(track().w(relative(usable)).flex_shrink(1.).child(filled))
-        .children((kept_back > 0.).then(|| track().flex_1()))
+        .gap(px(3.0))
+        .child(track().w(relative(usable)).flex_shrink(1.0).child(filled))
+        .children((kept_back > 0.0).then(|| track().flex_1()))
 }
 
 #[cfg(test)]

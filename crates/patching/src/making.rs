@@ -11,8 +11,8 @@ use crate::placing::Positions;
 /// As git's diff has, so a patch reads as the diff tab shows the same change.
 const CONTEXT_LINES: usize = 3;
 
-/// Long enough to diff any edit a person types, and short enough that a text rewritten whole doesn't hold up a save or a
-/// merge. Past it the diff is coarser: a run it gives starts and ends where the texts differ, but may hold lines both
+/// Long enough to diff any edit a person types, and short enough that a text rewritten whole doesn't hold up a save or
+/// a merge. Past it the diff is coarser: a run it gives starts and ends where the texts differ, but may hold lines both
 /// have. A patch made of it is as exact, and a merge takes it as a clash, as [`Diff::finished`] says.
 pub(crate) const MOST_DIFFING: Duration = Duration::from_millis(500);
 

@@ -1,19 +1,19 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
+use client_core::fake_hub::events::{mcp, mcp_said, replied, start_turn, text, turn_ending_with, user_prompt};
 use protocol::event::EventBody;
 use protocol::model::{
     Choice, OptionLetter, OptionPlace, ProposalOption, ProposalRevision, Recommendation, Response, RevisionNumber,
     Round, SessionStatus, Withdrawal,
 };
 use serde_json::json;
+use spec_screens::proposal_chats::{self, ID, events, first, proposed};
 
 use super::frame::{CHAT, PROPOSAL};
 use super::screens::FOCUS;
 use super::steps::{DictateWith, Screen, Step};
 use super::worlds::chat_world;
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{mcp, mcp_said, replied, start_turn, text, turn_ending_with, user_prompt};
-use spec_screens::proposal_chats::{self, ID, events, first, proposed};
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "proposal-line", world: Some(world), frame: CHAT, steps: &[Step::Select(FOCUS)] },

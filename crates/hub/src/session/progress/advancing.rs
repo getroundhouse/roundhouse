@@ -1,3 +1,6 @@
+use protocol::event::{AgentTask, EventBody};
+use protocol::model::{ApprovalId, Interaction, RunId, Seq, Session, SessionId, SessionStatus};
+
 use super::super::Origin;
 use super::super::queue::QueueWatch;
 use super::super::status::{
@@ -5,8 +8,6 @@ use super::super::status::{
 };
 use super::failing::{self, Failing, FailingAfter};
 use crate::store::{SessionChange, StatusChange, Store, StoreError, TurnEdge};
-use protocol::event::{AgentTask, EventBody};
-use protocol::model::{ApprovalId, Interaction, RunId, Seq, Session, SessionId, SessionStatus};
 
 /// [`Progress::step`] is the only thing that works out a change to any of it, whether the session is live or not, so a
 /// new kind of event, or a new piece of this, goes there. [`Progress::step_answered`] is the one exception.
@@ -25,7 +26,8 @@ pub(crate) struct Progress {
     /// The prompt or compaction that opened the turn, until the agent says anything of that turn, so the hub dropping
     /// it before then is a turn that never started.
     pub(super) opened_by: Option<Seq>,
-    /// The agent's own newest failed request, while nothing since has ended its row, so the next can say it repeats it.
+    /// The agent's own newest failed request, while nothing since has ended its row, so the next can say it repeats
+    /// it.
     pub(super) failing: Option<Failing>,
 }
 

@@ -1,8 +1,5 @@
-use super::super::ready::ReadyWorkspace;
-use super::super::{Hub, new_id};
-use super::naming;
-use crate::error::{internal, provider_failed};
-use crate::store::{Made, Store, WorkspacePlacement, now_ms};
+use std::sync::Arc;
+
 use naming::{Names, name_taken, worktree_folder};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
@@ -11,8 +8,13 @@ use protocol::model::{
 };
 use protocol::worker::{PrepareWorkspace, WorkspaceReady};
 use providers::Provider;
-use std::sync::Arc;
 use tracing::{error, warn};
+
+use super::super::ready::ReadyWorkspace;
+use super::super::{Hub, new_id};
+use super::naming;
+use crate::error::{internal, provider_failed};
+use crate::store::{Made, Store, WorkspacePlacement, now_ms};
 
 impl Hub {
     pub(crate) async fn workspace_create(

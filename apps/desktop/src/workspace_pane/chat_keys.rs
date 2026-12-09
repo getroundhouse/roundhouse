@@ -2,7 +2,6 @@
 //! them, so the chat can be read back while a prompt is written.
 
 use gpui_kit::{Context, Div, InteractiveElement as _, Window};
-
 use transcript::{StepBack, StepOn, Steps as _, Transcript, Way};
 
 use super::WorkspacePane;

@@ -1,9 +1,10 @@
 //! A limit is the account's rather than a session's, so it's kept by account, whichever session's agent heard it.
 
 #[cfg(test)]
-use super::{Store, lock};
-#[cfg(test)]
 use protocol::model::{AccountId, AgentAccount};
+
+#[cfg(test)]
+use super::{Store, lock};
 
 #[cfg(test)]
 mod tests;

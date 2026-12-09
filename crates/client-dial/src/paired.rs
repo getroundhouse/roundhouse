@@ -16,8 +16,8 @@ use crate::wire::{block_on, wire};
 /// How long pairing, or a dial and its hello, gets, through a relay across networks.
 const WITHIN: Duration = Duration::from_secs(20);
 
-/// What a device keeps of a hub it paired with. No secret: the hub knows the device by its own key, and the device knows
-/// the hub by the key here, which a connection has to prove.
+/// What a device keeps of a hub it paired with. No secret: the hub knows the device by its own key, and the device
+/// knows the hub by the key here, which a connection has to prove.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairedHub {
     pub hub_name: String,
@@ -44,8 +44,8 @@ pub fn where_it_is(key: &str, relay: Option<&str>) -> Vec<String> {
     std::iter::once(key).chain(relay).collect()
 }
 
-/// Pairs with the hub `link` is to, as the device `key` called `device_name`, by `route`, and returns what to dial it again
-/// with. A code works once, so a failure after reaching the hub needs a new link.
+/// Pairs with the hub `link` is to, as the device `key` called `device_name`, by `route`, and returns what to dial it
+/// again with. A code works once, so a failure after reaching the hub needs a new link.
 pub fn pair(link: &PairingLink, key: &ClientKey, route: Route, device_name: &str) -> Result<PairedHub> {
     let hub = PairedHub {
         hub_name: link.hub_name.clone(),
@@ -68,8 +68,9 @@ pub fn pair(link: &PairingLink, key: &ClientKey, route: Route, device_name: &str
     Ok(hub)
 }
 
-/// Connects to the hub as the device `key`, by `route`, and says hello as the client `client`, such as `desktop`. The hello names the
-/// device by its key, as the hub's records do. The dial and the hello share [`WITHIN`], so a silent hub can't hold the connection.
+/// Connects to the hub as the device `key`, by `route`, and says hello as the client `client`, such as `desktop`. The
+/// hello names the device by its key, as the hub's records do. The dial and the hello share [`WITHIN`], so a silent hub
+/// can't hold the connection.
 pub fn connect(hub: &PairedHub, key: &ClientKey, route: Route, client: &str) -> Result<Connection> {
     connect_within(hub, key, route, client, WITHIN)
 }
@@ -133,7 +134,8 @@ mod tests {
 
     use super::*;
 
-    /// A hub on loopback that lists `listed` and says nothing to any stream a client opens, and what a device keeps of it.
+    /// A hub on loopback that lists `listed` and says nothing to any stream a client opens, and what a device keeps of
+    /// it.
     async fn silent_hub(dir: &std::path::Path, listed: Option<&ClientKey>) -> (PairedHub, tokio::task::JoinHandle<()>) {
         let list = dir.join("authorized-clients");
         if let Some(key) = listed {
@@ -158,8 +160,8 @@ mod tests {
         (paired, holding)
     }
 
-    /// A hub that finishes the handshake and takes the stream but never answers the hello doesn't hold the connection on
-    /// connecting: the dial's own time covers the hello too.
+    /// A hub that finishes the handshake and takes the stream but never answers the hello doesn't hold the connection
+    /// on connecting: the dial's own time covers the hello too.
     #[test]
     fn a_hub_that_never_answers_the_hello_is_given_up_on_when_the_dial_runs_out() {
         let dir = tempfile::tempdir().unwrap();
@@ -175,8 +177,8 @@ mod tests {
         holding.abort();
     }
 
-    /// A hub that doesn't list the device's key, because it was revoked or never paired, is refused, which is something only
-    /// a person can fix, and not a hub that can't be reached, which would be tried again for ever.
+    /// A hub that doesn't list the device's key, because it was revoked or never paired, is refused, which is something
+    /// only a person can fix, and not a hub that can't be reached, which would be tried again for ever.
     #[test]
     fn a_hub_that_doesnt_list_the_key_refuses_the_device_as_unauthorized_not_as_unreachable() {
         let dir = tempfile::tempdir().unwrap();

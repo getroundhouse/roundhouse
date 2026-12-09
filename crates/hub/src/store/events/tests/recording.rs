@@ -1,5 +1,5 @@
-use super::super::*;
-use crate::store::tests::{notice, store_with_session};
+use std::collections::HashMap;
+
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 use protocol::attachment::{Attachment, MediaType};
@@ -8,9 +8,10 @@ use protocol::event::ContentBlock;
 use protocol::fixtures::{allow_once, deny, to_run};
 use protocol::model::SessionStatus::{Idle, Running, WaitingApproval};
 use protocol::model::{AttachmentId, Session, SessionStatus};
-use protocol::prompt::Prompt;
-use protocol::prompt::PromptFrom;
-use std::collections::HashMap;
+use protocol::prompt::{Prompt, PromptFrom};
+
+use super::super::*;
+use crate::store::tests::{notice, store_with_session};
 
 pub(super) fn change(store: &Store, status: SessionStatus, turn: TurnEdge) -> SessionEvent {
     let change = Some(StatusChange { status, turn, background_tasks: None }.into());

@@ -56,8 +56,8 @@ impl Paging {
     pub(super) fn with_keys(&self, view: Div) -> Div {
         (view.on_action(self.asking::<MoveUp>(|window| Asked::By(-window.line_height()))))
             .on_action(self.asking::<MoveDown>(|window| Asked::By(window.line_height())))
-            .on_action(self.asking::<MovePageUp>(|_| Asked::Screens(-1.)))
-            .on_action(self.asking::<MovePageDown>(|_| Asked::Screens(1.)))
+            .on_action(self.asking::<MovePageUp>(|_| Asked::Screens(-1.0)))
+            .on_action(self.asking::<MovePageDown>(|_| Asked::Screens(1.0)))
             .on_action(self.asking::<MoveToStart>(|_| Asked::To(Way::Back)))
             .on_action(self.asking::<MoveToEnd>(|_| Asked::To(Way::On)))
     }

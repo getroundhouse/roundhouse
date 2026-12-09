@@ -1,5 +1,4 @@
-use protocol::capability::settings::Effort;
-use protocol::capability::settings::{Input, ModelCatalog, ModelOffer, Models, Stage};
+use protocol::capability::settings::{Effort, Input, ModelCatalog, ModelOffer, Models, Stage};
 use protocol::model::ModelName;
 
 /// `starts_on` is the model a chat starts on, and the effort every model thinks at when none is chosen.

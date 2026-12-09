@@ -31,7 +31,7 @@ impl Field {
                         STOP,
                         look::ButtonKind::Borderless,
                         size,
-                        div().size(px(9.)).corners(look::Corner::Glyph).bg(colors.brand),
+                        div().size(px(9.0)).corners(look::Corner::Glyph).bg(colors.brand),
                     )
                     .accessibility_label("Finish dictation")
                     .tooltip("Finish dictation")

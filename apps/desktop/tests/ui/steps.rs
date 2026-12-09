@@ -115,7 +115,7 @@ fn a_long_step_list_scrolls_without_pushing_the_composer_off_screen(cx: &mut Tes
 
     assert!(ui.visible("stop"), "the composer stays in the window");
     assert!(!ui.visible("step-row-19"), "the list caps its height");
-    ui.scroll("step-row-0", ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll("step-row-0", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     assert!(ui.visible("step-row-19"), "and scrolls to the bottom");
     assert!(ui.visible("stop"));
 }

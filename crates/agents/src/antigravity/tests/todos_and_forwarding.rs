@@ -1,19 +1,18 @@
 #![cfg(test)]
-use crate::testing::Asking;
-use protocol::capability::{
-    Control, Report,
-    approvals::{Asks, Decision, Remember},
-    asking::QuestionAnswer,
-    calls::{CallOutput, output::Ended},
-    conversation::Start,
-    output::TodoStatus,
-};
+use protocol::capability::approvals::{Asks, Decision, Remember};
+use protocol::capability::asking::QuestionAnswer;
+use protocol::capability::calls::CallOutput;
+use protocol::capability::calls::output::Ended;
+use protocol::capability::conversation::Start;
+use protocol::capability::output::TodoStatus;
+use protocol::capability::{Control, Report};
 use protocol::event::{AgentRunState, ContentBlock, EventBody};
 use protocol::model::{ApprovalId, Seq, TaskId};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
 use super::harness::Harness;
+use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 fn update(payload: &Value) -> Value {

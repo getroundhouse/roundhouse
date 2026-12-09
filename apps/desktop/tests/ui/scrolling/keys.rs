@@ -9,9 +9,9 @@ use protocol::event::EventBody;
 use transcript::Place;
 
 use super::selecting::{
-    PARAGRAPHS, last_shown, on_the_first, painted, paragraphs, with_a_file, with_a_proposal, with_a_proposal_asking,
+    PARAGRAPHS, click, copy, last_shown, on_the_first, painted, paragraphs, with_a_file, with_a_proposal,
+    with_a_proposal_asking,
 };
-use super::selecting::{click, copy};
 use super::{A_FRAME, open_on_a_chat, prose, thumb, turns};
 use crate::support::Ui;
 
@@ -57,13 +57,13 @@ fn the_keys_scroll_a_chat_that_has_focus_as_a_page(cx: &mut TestAppContext) {
     ui.press("end");
     ui.settle(A_FRAME);
 
-    let near = |by: Pixels, should: Pixels| (by - should).abs() < px(1.);
+    let near = |by: Pixels, should: Pixels| (by - should).abs() < px(1.0);
     assert!(near(a_screen_up, -tall * 0.875), "a screen up, less an eighth of it, not {a_screen_up:?} of {tall:?}");
     assert!(near(a_line_up, -line), "a line up, not {a_line_up:?}");
     assert!(near(a_line_down, line), "a line down, not {a_line_down:?}");
     assert!(near(a_screen_down, tall * 0.875), "a screen down, not {a_screen_down:?}");
-    assert_eq!(start, Place { row: 0, offset: px(0.) }, "Home goes to the first row");
-    assert!((thumb(&ui) - 1.).abs() < f32::EPSILON, "and End to the end, not {}", thumb(&ui));
+    assert_eq!(start, Place { row: 0, offset: px(0.0) }, "Home goes to the first row");
+    assert!((thumb(&ui) - 1.0).abs() < f32::EPSILON, "and End to the end, not {}", thumb(&ui));
 }
 
 /// The caret stays where it was, where the composer would have moved it a screen.
@@ -103,7 +103,7 @@ fn escape_goes_from_the_chat_back_to_the_composer_once_find_s_bar_has_closed(cx:
     let in_the_chat = !composer_focused(&mut ui);
     ui.press("escape");
 
-    assert!(from_the_bar < px(0.), "Page Up scrolls the chat from Find's bar");
+    assert!(from_the_bar < px(0.0), "Page Up scrolls the chat from Find's bar");
     assert!(closed, "the first Escape closes Find's bar");
     assert!(in_the_chat, "and a press gives the chat focus again");
     assert!(composer_focused(&mut ui), "and the next goes back to the composer");
@@ -174,7 +174,7 @@ fn option_up_and_down_step_a_rendered_markdown_file_between_its_headings(cx: &mu
     ui.click("all-file-long.md");
     ui.wait("the file, rendered", |ui| painted(ui, "Section 1").is_some());
     let first = painted(&mut ui, "Paragraph 1.1.").unwrap();
-    ui.click_at(first.origin + point(px(2.), px(4.)));
+    ui.click_at(first.origin + point(px(2.0), px(4.0)));
     let at_the_top = |ui: &mut Ui<'_>| shown_from_the_top(ui, "Section", "Paragraph").into_iter().next();
 
     ui.press("alt-down");
@@ -215,7 +215,7 @@ fn option_shift_up_and_down_move_the_end_to_the_start_of_a_heading(cx: &mut Test
     ui.click("all-file-long.md");
     ui.wait("the file, rendered", |ui| painted(ui, "Section 1").is_some());
     let word = painted(&mut ui, "Paragraph 1.3.").unwrap();
-    click(&mut ui, word.origin + point(px(2.), px(4.)), 2);
+    click(&mut ui, word.origin + point(px(2.0), px(4.0)), 2);
 
     ui.press("alt-shift-down");
     let on = copy(&mut ui);
@@ -231,7 +231,7 @@ fn option_shift_up_moves_the_end_to_the_start_of_a_proposal_s_part(cx: &mut Test
     let (_fake, mut ui) = with_a_proposal_asking(cx, "Context 1.\n\nContext 2.", &paragraphs("Detail"));
     ui.wait("the context", |ui| painted(ui, "Context 1.").is_some());
     let word = painted(&mut ui, "Detail 3.").unwrap();
-    click(&mut ui, word.origin + point(px(2.), px(4.)), 2);
+    click(&mut ui, word.origin + point(px(2.0), px(4.0)), 2);
 
     ui.press("alt-shift-up");
     let to_its_part = copy(&mut ui);

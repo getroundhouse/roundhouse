@@ -1,16 +1,15 @@
+use client_ui::model_picker;
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, Render,
     Styled as _, TestSupportExt as _, Window, div, px, transparent_black,
 };
-
 use look::Shaped as _;
 
 use super::NewWorkspaceDialog;
 use crate::attached;
 use crate::composing::{self, Plan};
-use client_ui::model_picker;
 
 impl Render for NewWorkspaceDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -82,7 +81,7 @@ impl NewWorkspaceDialog {
             .id("new-workspace-writing")
             .test_support()
             // Room for the prompt's usual seven lines.
-            .min_h(px(164.))
+            .min_h(px(164.0))
     }
 
     fn footer(&self, cx: &mut Context<Self>) -> AnyElement {

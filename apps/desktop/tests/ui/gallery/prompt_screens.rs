@@ -1,13 +1,13 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
+use client_core::fake_hub::events::{first_turn, replied, text, turn_ending_with, user_prompt};
 use protocol::model::SessionStatus;
 
 use super::frame::CHAT;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::chat_world;
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, replied, text, turn_ending_with, user_prompt};
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {

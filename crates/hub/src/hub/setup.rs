@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use crate::spans;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{SetupStatus, Workspace, WorkspaceId};
 use protocol::worker::{CancelSetup, SetupDone, SetupLog, SetupWorkspace};
@@ -10,6 +9,7 @@ use tracing::{Instrument as _, warn};
 use super::Hub;
 use super::ready::ReadyWorkspace;
 use super::repo_source::workspace_env_for;
+use crate::spans;
 use crate::worker_link::WorkerLink;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

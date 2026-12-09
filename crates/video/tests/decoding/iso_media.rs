@@ -1,7 +1,8 @@
-use proptest::prelude::*;
-use proptest::test_runner::{Config, RngSeed};
 use std::io::Cursor;
 use std::time::Duration;
+
+use proptest::prelude::*;
+use proptest::test_runner::{Config, RngSeed};
 use video::{About, about};
 
 /// A second and a half of a 64 × 36 picture, with its sound as the first track, and its `moov` at the end, as ffmpeg

@@ -1,7 +1,8 @@
 use std::ops::Range;
 
-use super::*;
 use protocol::model::Seq;
+
+use super::*;
 
 /// A prompt's line, in the row its `seq` puts it in a chat no subagent has worked in, where each event's place is its
 /// `seq`.

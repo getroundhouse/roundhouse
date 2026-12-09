@@ -12,7 +12,7 @@ use super::{groups, merged, ordered, slot, stack};
 
 /// Projects as tall as `heights` say, from 32pt down the list, with the space between each.
 fn reaches(heights: &[f32]) -> Vec<Range<Pixels>> {
-    stack(heights.iter().map(|&height| px(height)), px(32.))
+    stack(heights.iter().map(|&height| px(height)), px(32.0))
 }
 
 #[test]
@@ -36,27 +36,27 @@ fn the_order_a_drag_saves_keeps_the_projects_it_doesnt_list_after_those_it_does(
 #[test]
 fn each_project_reaches_from_its_row_to_its_last_lines_bottom() {
     let resting = [Line::Heading, Line::Repo(1), Line::Workspace(0), Line::Repo(0), Line::Repo(2), Line::Workspace(1)];
-    let tops = [0., 32., 72., 116., 160., 200., 236.].map(px);
+    let tops = [0.0, 32.0, 72.0, 116.0, 160.0, 200.0, 236.0].map(px);
 
     let groups = groups(&resting, &tops, |repo| RepoId::from(format!("r{repo}").as_str()));
 
     let named = |id: &str, reach: Range<f32>| (RepoId::from(id), px(reach.start)..px(reach.end));
-    assert_eq!(groups, [named("r1", 32.0..108.), named("r0", 116.0..152.), named("r2", 160.0..236.)]);
+    assert_eq!(groups, [named("r1", 32.0..108.0), named("r0", 116.0..152.0), named("r2", 160.0..236.0)]);
 }
 
 #[test]
 fn a_dragged_project_changes_places_with_the_one_beside_it_once_it_covers_half_of_it() {
     // A short project between two tall ones: 32 to 232, 240 to 280, and 288 to 488. Without the short one, the tall
     // ones' middles are at 132 and 340.
-    let groups = reaches(&[200., 40., 200.]);
+    let groups = reaches(&[200.0, 40.0, 200.0]);
 
-    assert_eq!(slot(&groups, 1, px(240.)), 1, "where it is");
-    assert_eq!(slot(&groups, 1, px(339.)), 1, "covering not quite half of the one after it");
-    assert_eq!(slot(&groups, 1, px(340.)), 2, "half of it");
-    assert_eq!(slot(&groups, 1, px(133.)), 1, "covering not quite half of the one before it");
-    assert_eq!(slot(&groups, 1, px(131.)), 0, "more than half of it");
-    assert_eq!(slot(&groups, 1, px(0.)), 0, "above them all");
-    assert_eq!(slot(&groups, 1, px(9_000.)), 2, "below them all");
+    assert_eq!(slot(&groups, 1, px(240.0)), 1, "where it is");
+    assert_eq!(slot(&groups, 1, px(339.0)), 1, "covering not quite half of the one after it");
+    assert_eq!(slot(&groups, 1, px(340.0)), 2, "half of it");
+    assert_eq!(slot(&groups, 1, px(133.0)), 1, "covering not quite half of the one before it");
+    assert_eq!(slot(&groups, 1, px(131.0)), 0, "more than half of it");
+    assert_eq!(slot(&groups, 1, px(0.0)), 0, "above them all");
+    assert_eq!(slot(&groups, 1, px(9_000.0)), 2, "below them all");
 }
 
 proptest! {

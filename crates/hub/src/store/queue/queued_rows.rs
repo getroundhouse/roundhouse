@@ -1,8 +1,9 @@
-use super::super::proposals::take_back_answer_on;
-use super::super::{OneValue, Reading, Store, StoreError, lock, required_json_at, seq_of};
 use protocol::model::{Account, ClientMessageId, Proposal, QueuedCompaction, QueuedPrompt, Seq, SessionId};
 use protocol::prompt::PromptFrom;
 use rusqlite::{Connection, OptionalExtension, params};
+
+use super::super::proposals::take_back_answer_on;
+use super::super::{OneValue, Reading, Store, StoreError, lock, required_json_at, seq_of};
 
 pub enum Queued {
     Done(Box<Queuing>),

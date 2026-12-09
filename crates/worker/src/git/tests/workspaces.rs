@@ -1,13 +1,15 @@
 //! What a workspace's worktree adds to what `making` tests: its path, its branch and its base.
 
+use std::path::Path;
+
+use protocol::client::ErrorCode;
+use protocol::model::CommitId;
+use protocol::worker::WorktreeFolder;
+
 use super::super::{Place, command, diff, git_ok, names_git_has, prepare_workspace, restore_workspace, status};
 use super::support::{cloned, named, new_repo, prepare, run};
 use crate::git::worktrees::tests::while_one_is_made;
 use crate::testing::given;
-use protocol::client::ErrorCode;
-use protocol::model::CommitId;
-use protocol::worker::WorktreeFolder;
-use std::path::Path;
 
 #[tokio::test]
 async fn creates_a_worktree_on_a_new_branch_from_the_current_branch_unless_origin_has_one() {

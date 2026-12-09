@@ -11,8 +11,7 @@ use protocol::event::{
 };
 use protocol::fixtures;
 use protocol::model::{MessageId, ModelName, Seq, SubagentId, ToolUseId};
-use protocol::prompt::Prompt;
-use protocol::prompt::PromptFrom;
+use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::Value;
 
 pub fn user_prompt(text: &str) -> EventBody {

@@ -46,7 +46,7 @@ fn renewing_a_login_opens_its_panel_at_its_row_in_sight(cx: &mut TestAppContext)
     let (world, accounts) = more_than_fit();
     let (_hub, mut ui) = in_agents_of(cx, world);
     let last = accounts.last().unwrap();
-    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     assert!(ui.visible(id("account-more", last)), "the last row is at the bottom");
     ui.click(id("account-more", last));
 
@@ -98,10 +98,10 @@ fn a_page_pulled_past_its_top_stretches_as_a_macs_does(cx: &mut TestAppContext) 
     ui.allow_motion();
 
     let on = ui.bounds("settings-body").center();
-    for (phase, by) in [(TouchPhase::Started, 0.), (TouchPhase::Moved, 100.), (TouchPhase::Moved, 100.)] {
+    for (phase, by) in [(TouchPhase::Started, 0.0), (TouchPhase::Moved, 100.0), (TouchPhase::Moved, 100.0)] {
         let pulled = ScrollEvent {
             position: on,
-            delta: ScrollDelta::Pixels(point(px(0.), px(by))),
+            delta: ScrollDelta::Pixels(point(px(0.0), px(by))),
             touch_phase: phase,
             ..Default::default()
         };

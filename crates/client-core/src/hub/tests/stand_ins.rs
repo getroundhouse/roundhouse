@@ -25,8 +25,8 @@ impl Tries {
 }
 
 impl Connect for Tries {
-    type With = ();
     type Failure = String;
+    type With = ();
 
     fn connect(&mut self) -> Result<(Connection, ()), Refused<String>> {
         match self.0.lock().pop().unwrap_or(Err(ClientError::Disconnected)) {

@@ -1,8 +1,9 @@
 #![cfg(test)]
 
-use super::super::screens::FOCUS;
 use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 use protocol::model::{LineCounts, Observation, Observed, Rev};
+
+use super::super::screens::FOCUS;
 
 /// The screen's workspace's counts are kept current while it shows, and nothing draws the archived one's.
 pub(in super::super) fn with_lines(mut world: World) -> World {

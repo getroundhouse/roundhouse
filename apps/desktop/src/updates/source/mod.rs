@@ -4,6 +4,7 @@
 
 #[cfg(test)]
 use std::time::Duration;
+
 #[cfg(test)]
 use velopack::bundle::Manifest;
 #[cfg(test)]

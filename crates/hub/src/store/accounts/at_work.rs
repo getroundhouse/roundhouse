@@ -2,8 +2,9 @@
 
 use std::collections::HashMap;
 
-use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, text_of};
 use protocol::model::{AccountId, SessionStatus};
+
+use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, text_of};
 
 impl Store {
     /// How many chats are at work on each account: only open chats on the hub's login that are on a turn, working or

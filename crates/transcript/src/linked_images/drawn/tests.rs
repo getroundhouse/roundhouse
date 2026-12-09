@@ -177,11 +177,11 @@ fn a_paragraph_of_images_that_isnt_one_alone_is_the_kits() {
 
 #[test]
 fn something_set_in_the_middle_of_a_line_is_as_far_above_the_baseline_whichever_sign_the_descent_has() {
-    let (height, ascent, descent) = (px(18.), px(14.), px(4.));
+    let (height, ascent, descent) = (px(18.0), px(14.0), px(4.0));
 
-    assert_eq!(in_the_middle(height, ascent, descent), px(14.));
-    assert_eq!(in_the_middle(height, ascent, -descent), px(14.), "as the text system headless tests draw with has it");
-    assert_eq!(in_the_middle(px(4.), ascent, descent), px(4.), "never outside what it's the baseline of");
+    assert_eq!(in_the_middle(height, ascent, descent), px(14.0));
+    assert_eq!(in_the_middle(height, ascent, -descent), px(14.0), "as the text system headless tests draw with has it");
+    assert_eq!(in_the_middle(px(4.0), ascent, descent), px(4.0), "never outside what it's the baseline of");
 }
 
 #[test]

@@ -1,6 +1,7 @@
-use gpui_kit::{Bounds, Pixels, Point, TextLayout, point, px};
 use std::ops::Range;
 use std::rc::Rc;
+
+use gpui_kit::{Bounds, Pixels, Point, TextLayout, point, px};
 
 /// Each with the byte of the text it starts at. Cheap to clone.
 #[derive(Clone)]
@@ -117,8 +118,10 @@ fn nearest(layout: &TextLayout, at: Point<Pixels>) -> usize {
         // A line can wrap onto several rows.
         let height = line.size(row).height.max(row);
         if at.y < top + height || ix + 1 == lines.len() {
-            let within =
-                point((at.x - bounds.left()).max(px(0.)), (at.y - top).clamp(px(0.), (height - px(1.)).max(px(0.))));
+            let within = point(
+                (at.x - bounds.left()).max(px(0.0)),
+                (at.y - top).clamp(px(0.0), (height - px(1.0)).max(px(0.0))),
+            );
             let (Ok(index) | Err(index)) = line.closest_index_for_position(within, row);
             return (start + index).min(layout.len());
         }

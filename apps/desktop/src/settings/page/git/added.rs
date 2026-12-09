@@ -1,3 +1,4 @@
+use client_ui::StatusBox;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, v_flex};
 use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement as _, SharedString, Styled as _, div};
@@ -9,7 +10,6 @@ use super::git_page::COLUMNS;
 use super::kept::{Asked, Kept, Panel, Shows};
 use super::words::{self, Standing};
 use super::{Drawing, account_menu, app_panel_drawn, app_rows, connect_panels, sign_in_panel};
-use client_ui::StatusBox;
 
 pub(super) fn list(drawing: &Drawing<'_>, cx: &App) -> Div {
     let kept = drawing.kept.read(cx);

@@ -2,8 +2,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, Div, IntoElement, ParentElement as _, Pixels, SharedString, Styled as _, Window, div, px,
 };
-use look::Lined as _;
-use look::Typeset as _;
+use look::{Lined as _, Typeset as _};
 use protocol::model::{Account, AccountDefault, AgentDescription};
 
 use super::super::lists::{heading, list};
@@ -14,7 +13,7 @@ const AUTOMATIC_SAYS: &str = "Each new chat goes to the account with the most of
                               reserved. Chats already on an account stay there.";
 
 /// Room for an account's name and how much of its week is left beside it.
-const MENU_WIDTH: Pixels = px(240.);
+const MENU_WIDTH: Pixels = px(240.0);
 
 const INTRO: &str =
     "Choose which account new chats use across this hub. A chat stays on its account until you move it.";
@@ -100,7 +99,7 @@ fn picker(
         look::ControlSize::Regular,
         label,
     )
-    .width(px(200.))
+    .width(px(200.0))
     .off(disabled)
     .menu(Anchor::TopRight, move |menu: look::Menu, _, _| {
         let choose = |choice: Choice| {

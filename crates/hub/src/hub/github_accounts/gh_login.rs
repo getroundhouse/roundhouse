@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use github::TokenOwner;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{GhLogin, GhLoginWorks, GithubAccount, GithubToken, GithubUser, GithubUsername, MachineLogins};
 use tracing::warn;
@@ -8,7 +9,6 @@ use super::super::{Hub, off_thread};
 use crate::gh::{GhRead, GhTokens};
 use crate::github_logins::{GhSaid, NoGhLogin};
 use crate::store::now_ms;
-use github::TokenOwner;
 
 struct GhAsked {
     username: Option<GithubUsername>,

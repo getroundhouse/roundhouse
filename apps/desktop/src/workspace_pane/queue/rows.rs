@@ -6,8 +6,7 @@ use gpui_kit::{
     AnyElement, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, px,
 };
-use look::Lined as _;
-use look::{IconSizing as _, InRegion as _, Region, Shaped as _, Typeset as _};
+use look::{IconSizing as _, InRegion as _, Lined as _, Region, Shaped as _, Typeset as _};
 use protocol::model::{Proposal, QueuedCompaction, QueuedPrompt, RevisionNumber};
 use protocol::prompt::PromptFrom;
 use protocol::short_text::one_line;
@@ -16,7 +15,7 @@ use super::Editing;
 use crate::workspace_pane::WorkspacePane;
 
 /// Room for a file's usual name, so a long one doesn't crowd out the prompt's text.
-const CARRIED_MOST_WIDTH: f32 = 180.;
+const CARRIED_MOST_WIDTH: f32 = 180.0;
 
 #[derive(Clone, Copy)]
 enum Row {

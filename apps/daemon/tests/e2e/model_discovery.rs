@@ -1,8 +1,9 @@
-use crate::support::{Stack, git, known, wait_until};
 use protocol::capability::settings::{Effort, Settings};
 use protocol::client::admin::{ModelTarget, ModelsFor};
 use protocol::model::{AgentKind, ModelListKey, ModelLookup, ModelName, NewWorkspaceDraftToKeep, Observation};
 use serde_json::{Value, json};
+
+use crate::support::{Stack, git, known, wait_until};
 
 #[test]
 fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
@@ -64,7 +65,8 @@ fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
     answered(&stack, &first.key, 2);
 }
 
-/// The default effort of `model`, which the catalog offers first, at its efforts, and the model after it, which has none.
+/// The default effort of `model`, which the catalog offers first, at its efforts, and the model after it, which has
+/// none.
 fn as_offered(catalog: &protocol::capability::settings::ModelCatalog, model: &ModelName) -> (Effort, ModelName) {
     let [offer, no_effort] = catalog.offered.as_slice() else { panic!("unexpected catalog: {catalog:?}") };
     assert_eq!(catalog.default_model.as_ref(), Some(model));

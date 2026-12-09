@@ -1,13 +1,15 @@
-use super::{ToKeep, only_taking_over};
-use fetching::Fetcher;
 use std::io;
 use std::path::Path;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
+
+use fetching::Fetcher;
 use update_feed::{Feed, Unsigned, UpdateFeedKey};
 use velopack::bundle::Manifest;
 use velopack::sources::UpdateSource;
 use velopack::{VelopackAsset, VelopackAssetFeed};
+
+use super::{ToKeep, only_taking_over};
 
 /// Long enough for a slow connection, short enough that a stalled one doesn't hold up the next check.
 const FEED_TIMEOUT: Duration = Duration::from_secs(30);

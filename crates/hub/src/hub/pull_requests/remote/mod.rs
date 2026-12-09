@@ -1,10 +1,12 @@
 //! The pull requests agents ask for and waits watch, read by the hub itself as whoever the default says.
 
-use super::{Asked, Hub, ReadsHeld};
+use std::sync::Arc;
+
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{PullRequestSelection, PullRequestsSnapshot, WorkspaceId};
-use std::sync::Arc;
 use tokio::time::Instant;
+
+use super::{Asked, Hub, ReadsHeld};
 mod groups;
 pub(super) use groups::{Waited, waited};
 #[cfg(test)]

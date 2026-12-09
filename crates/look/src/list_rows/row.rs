@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::base::A11yDisabledExt as _;
+use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
@@ -11,16 +13,13 @@ use gpui_kit::{
 use crate::colors::colors;
 use crate::hand::Hand as _;
 use crate::heights::RowSize;
+use crate::icon_sizes::{IconSize, IconSizing as _};
 use crate::menus::{Menu, RightClickMenu as _};
 use crate::shape::{Corner, Shaped as _};
 use crate::space::Space;
 use crate::theme::{CHOSEN, PRESSED, UNDER_POINTER};
 use crate::tooltips::Tooltipped as _;
 use crate::typography::{Type, Typeset as _};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{Icon, h_flex};
-
-use crate::icon_sizes::{IconSize, IconSizing as _};
 
 /// On every side of the list, so its rounded corners don't meet the edge.
 pub const ROWS_INSET: Space = Space::XSmall;
@@ -32,7 +31,7 @@ pub fn list_row(id: impl Into<ElementId>, size: RowSize) -> ListRow {
         chosen: false,
         off: false,
         wraps: false,
-        indent: px(0.),
+        indent: px(0.0),
         end: End::Nothing,
         role: None,
         tooltip: None,

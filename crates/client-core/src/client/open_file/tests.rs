@@ -11,9 +11,8 @@ use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
 use protocol::model::{CommitId, FileOpened, FilePage, FilePages, OpenedText, PageLine, WorkspaceId};
 
 use super::{OpenFile, Opening};
-use crate::Hub;
 use crate::client::open_session::tests::{refused, start_hub_answering};
-use crate::stand_in_hub;
+use crate::{Hub, stand_in_hub};
 
 const LINES: u32 = 600;
 const PAGE_LINES: u32 = 256;

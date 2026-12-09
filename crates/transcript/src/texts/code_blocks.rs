@@ -10,17 +10,17 @@ use gpui_kit::{
 use look::{RightClickMenu as _, Typeset as _};
 
 /// The kit gives this room to a block whose language it draws, so the language and the button sit above the code.
-const ROOM: Pixels = px(28.);
+const ROOM: Pixels = px(28.0);
 
 /// Over the size of the language, a detail: 14px at a desk.
 const LINE: f32 = 1.17;
 
 /// Where the kit draws a block's actions, so with [`LINE`] the line's middle is where the kit's own line for a language
 /// has it.
-const LINE_TOP: Pixels = px(8.);
+const LINE_TOP: Pixels = px(8.0);
 
 /// The kit's padding for the code, so the language starts where the code does.
-const CODE_LEFT: Pixels = px(16.);
+const CODE_LEFT: Pixels = px(16.0);
 
 pub(super) fn with_actions(context: RenderContext) -> RenderContext {
     let style = context.style();

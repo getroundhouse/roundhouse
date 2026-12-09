@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+use client_core::fake_hub::World;
+
 use super::frame::Frame;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
@@ -8,7 +10,6 @@ use super::worlds::{
     tool_server_asked, tool_server_key_refused, tool_server_refused, tool_server_unreached, tool_servers,
     tool_servers_to_edit, tool_sign_in_refused, tool_sign_in_waiting,
 };
-use client_core::fake_hub::World;
 
 const SERVERS: Step = Step::Click("settings-page-mcp");
 const ADD: Step = Step::Click("mcp-add");

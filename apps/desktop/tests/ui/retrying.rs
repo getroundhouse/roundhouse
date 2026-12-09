@@ -36,7 +36,8 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     let transcript = ui.transcript().unwrap();
     assert_eq!(ui.cx.read_entity(&transcript, |t, _| t.retry_offered_at()), Some(card));
 
-    // Read as the click is handled, before anything from the hub can arrive, so it's the prompt on its way that does it.
+    // Read as the click is handled, before anything from the hub can arrive, so it's the prompt on its way that does
+    // it.
     let (offered, under) = ui
         .cx
         .update_window(ui.handle, |_, window, cx| {
@@ -85,7 +86,7 @@ fn failures_in_a_row_are_one_card_as_each_arrives(cx: &mut TestAppContext) {
         std::fs::rename(&script, file(task)).unwrap();
         ui.wait("the line of the turn it picked up in", |ui| ui.shown("ended-task").len() == 1);
         let line = newest(&ui, picked_up);
-        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(2_000.))));
+        ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(2_000.0))));
         ui.wait("it out of sight", |ui| ui.shown("ended-task").is_empty() && ui.shown("failed-request").is_empty());
 
         answered.open();
@@ -98,7 +99,7 @@ fn failures_in_a_row_are_one_card_as_each_arrives(cx: &mut TestAppContext) {
         };
         ui.wait("the failure, and every height", |ui| failures(ui) == times && taken(ui) && measured(ui));
         let heights = ui.cx.read_entity(&transcript, |t, _| [card_before, line].map(|row| t.list().row_height(row)));
-        assert_eq!(heights, [Some(px(0.)); 2], "what the card says takes no room where it was, out of sight");
+        assert_eq!(heights, [Some(px(0.0)); 2], "what the card says takes no room where it was, out of sight");
         ui.keep_to_the_end();
         ui.wait("one card for them all", |ui| {
             ui.shown("failed-request").len() == 1 && ui.shown("failed-try").len() == times
@@ -106,7 +107,8 @@ fn failures_in_a_row_are_one_card_as_each_arrives(cx: &mut TestAppContext) {
     }
 
     let newest_failure = ui.events().into_iter().rfind(|e| failed(&e.body)).unwrap();
-    // Retry is offered once the chat's record says its turn failed, which comes on the hub's feed apart from the events.
+    // Retry is offered once the chat's record says its turn failed, which comes on the hub's feed apart from the
+    // events.
     ui.wait("Retry on the card, which is the newest's", |ui| ui.visible(retry(newest_failure.seq)));
     assert!(ui.shown("ended-task").is_empty(), "each turn's line is in the card");
 }

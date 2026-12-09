@@ -1,6 +1,5 @@
 //! Archive asks first, since the phone can't bring a workspace back.
 
-use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle};
 use std::rc::Rc;
 
 use client_core::ClientError;
@@ -12,7 +11,7 @@ use gpui_kit::{
     Window,
 };
 use look::{ButtonKind, ControlSize, FieldKind, Space};
-use protocol::client::workspaces::WorkspaceRename;
+use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename};
 use protocol::model::{Session, Title, TitleError, Workspace, WorkspaceId};
 
 use super::MobileApp;

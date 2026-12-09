@@ -24,8 +24,8 @@ pub struct UnsavedEdit {
     pub(super) unanswered: Option<Arc<str>>,
     /// A merge being made off the thread that draws. Only the newest lands.
     pub(super) job: Option<ToMerge>,
-    /// A read the edit asked for, as a save's reply said the file holds what it doesn't know, which the next save waits
-    /// for, since it would be made from the text before.
+    /// A read the edit asked for, as a save's reply said the file holds what it doesn't know, which the next save
+    /// waits for, since it would be made from the text before.
     pub(super) awaiting: Option<Ticket>,
     pub(super) block: Option<Block>,
     pub(super) wants: Wants,

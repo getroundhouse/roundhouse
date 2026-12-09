@@ -1,12 +1,3 @@
-use super::super::{ProxiedServer, WorkerRequest};
-use super::{
-    AskForToolAccess, BrowserAnswer, DiffComments, ProposalRecord, Propose, ReadProposal, ReadPullRequests,
-    RenewToolServer, Revise, StartPullRequestWait, ToolAccess, UseBrowser, Withdraw,
-};
-use super::{pull_requests, worktrees};
-use crate::client::Outcome;
-use crate::frame;
-use crate::frame::Call;
 #[cfg(test)]
 use pull_requests::ReadPullRequest;
 use pull_requests::{CancelWait, PullRequestAnswer, ReadWait, WaitAnswer};
@@ -15,6 +6,15 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use worktrees::WorktreeRemoval;
 use worktrees::{CreateWorktree, RemoveWorktree, WorktreeCreated, WorktreeRemoved, Worktrees, WouldLose};
+
+use super::super::{ProxiedServer, WorkerRequest};
+use super::{
+    AskForToolAccess, BrowserAnswer, DiffComments, ProposalRecord, Propose, ReadProposal, ReadPullRequests,
+    RenewToolServer, Revise, StartPullRequestWait, ToolAccess, UseBrowser, Withdraw, pull_requests, worktrees,
+};
+use crate::client::Outcome;
+use crate::frame;
+use crate::frame::Call;
 
 /// Numbered by the worker, apart from the hub's calls.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]

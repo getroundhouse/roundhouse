@@ -11,8 +11,7 @@ use super::metadata::{AuthorizationServerMetadata, ServerMetadata};
 use super::reading::{Read, authorization_server_metadata, server_metadata};
 use super::{Found, Issuer, Takes, Way};
 use crate::failure::host_of;
-use crate::fetch::Caller;
-use crate::fetch::url_of;
+use crate::fetch::{Caller, url_of};
 use crate::offline_access::lists_offline;
 use crate::{Failure, ToolSignIn};
 

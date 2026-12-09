@@ -51,7 +51,7 @@ fn the_first_match_shown_is_the_first_at_or_below_the_top_of_the_view(cx: &mut T
     let (view, cx) = showing(cx, &three_values());
     let editor = editor(&view, cx);
     let line_height = cx.read_entity(&editor, |editor, _| f64::from(f32::from(editor.line_height().unwrap())));
-    editor.update(cx, |editor, cx| editor.set_scroll_y_f64(-line_height * 50., cx));
+    editor.update(cx, |editor, cx| editor.set_scroll_y_f64(-line_height * 50.0, cx));
     cx.run_until_parked();
     find(&view, cx);
 
@@ -152,7 +152,7 @@ fn the_lines_stay_where_they_are_as_the_bar_opens_and_closes(cx: &mut TestAppCon
     let (view, cx) = showing(cx, &three_values());
     let editor = editor(&view, cx);
     let line_height = cx.read_entity(&editor, |editor, _| f64::from(f32::from(editor.line_height().unwrap())));
-    editor.update(cx, |editor, cx| editor.set_scroll_y_f64(-line_height * 50., cx));
+    editor.update(cx, |editor, cx| editor.set_scroll_y_f64(-line_height * 50.0, cx));
     cx.run_until_parked();
     let at = |cx: &mut VisualTestContext| cx.read_entity(&editor, |editor, _| editor.row_bounds(60).unwrap().top());
     let before = at(cx);

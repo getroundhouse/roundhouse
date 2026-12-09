@@ -1,6 +1,13 @@
 //! Every request is safe to repeat, so one whose adapter exits before answering is asked again once, of a new one.
 
 #[cfg(test)]
+use std::io;
+#[cfg(test)]
+use std::sync::Arc;
+#[cfg(test)]
+use std::time::Duration;
+
+#[cfg(test)]
 use parking_lot::Mutex;
 #[cfg(test)]
 use protocol::model::InstanceId;
@@ -10,12 +17,6 @@ use protocol::provider::{HelloReply, ProviderFrame, ProviderOutcome, ProviderRes
 use protocol::{Build, frame};
 #[cfg(test)]
 use providers::{Capabilities, Provider, ProviderError};
-#[cfg(test)]
-use std::io;
-#[cfg(test)]
-use std::sync::Arc;
-#[cfg(test)]
-use std::time::Duration;
 
 #[cfg(test)]
 mod published_tests;

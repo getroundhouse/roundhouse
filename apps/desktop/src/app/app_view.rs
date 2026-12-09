@@ -1,11 +1,5 @@
-use super::failure::{ConnectionFailure, StoppedHub};
-use super::selection::Selection;
-use super::{home, hub_source, keeping_workers, menu_button, notifying, quitting, restarts, settings};
-use crate::busy::Busy;
-use crate::checkout::Checkout;
-use crate::new_workspace::NewWorkspaceDialog;
-use crate::tool_sign_in::ToolSigningIn;
-use crate::workspace_pane::WorkspacePane;
+use std::collections::{HashMap, HashSet};
+
 use client_core::link::Link;
 use client_core::records::Snapshot;
 use client_core::{Hub, RecordsFeed};
@@ -17,7 +11,15 @@ use protocol::client::HubStatus;
 use protocol::model::{SessionId, Workspace, WorkspaceId};
 use quitting::Quitting;
 use restarts::UpdateQuestion;
-use std::collections::{HashMap, HashSet};
+
+use super::failure::{ConnectionFailure, StoppedHub};
+use super::selection::Selection;
+use super::{home, hub_source, keeping_workers, menu_button, notifying, quitting, restarts, settings};
+use crate::busy::Busy;
+use crate::checkout::Checkout;
+use crate::new_workspace::NewWorkspaceDialog;
+use crate::tool_sign_in::ToolSigningIn;
+use crate::workspace_pane::WorkspacePane;
 
 #[cfg(any(test, feature = "testing"))]
 pub const LOOK_AGAIN: std::time::Duration = restarts::LOOK_AGAIN;

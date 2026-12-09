@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::{calls::Call, settings, turns::OwnTurn};
+use protocol::capability::calls::Call;
+use protocol::capability::settings;
+use protocol::capability::turns::OwnTurn;
 use protocol::event::{AgentTask, EndedTask, TaskKind, TaskOutcome, TokenUsage};
 use protocol::model::{AgentSessionId, ApprovalId, ModelName, Seq, TaskId, ToolUseId};
 use serde_json::Value;
@@ -46,8 +48,9 @@ pub(super) struct Conversation {
     pub(super) effort: settings::Effort,
     pub(super) hold_plans: bool,
     pub(super) config_options: Vec<ConfigOption>,
-    /// Ordered `session/prompt` RPCs still awaiting their JSON-RPC completion. A mid-turn steer appends a second entry;
-    /// `agy` resolves the superseded RPC first with `stopReason: "end_turn"` and keeps the turn open under the newer ID.
+    /// Ordered `session/prompt` RPCs still awaiting their JSON-RPC completion. A mid-turn steer appends a second
+    /// entry; `agy` resolves the superseded RPC first with `stopReason: "end_turn"` and keeps the turn open under the
+    /// newer ID.
     pub(super) prompts: VecDeque<InFlightPrompt>,
     pub(super) idle_own_turn: IdleOwnTurn,
     pub(super) ending: Ending,

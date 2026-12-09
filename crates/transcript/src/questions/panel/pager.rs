@@ -39,12 +39,12 @@ pub(super) fn pager(
         .enumerate()
         .map(|(q, answer)| {
             let inner = div()
-                .size(px(8.))
+                .size(px(8.0))
                 .rounded_full()
                 .map(|d| if answer.is_some() { d.bg(foreground) } else { d.border(look::EDGE).border_color(muted) });
             div()
                 .id(ElementId::Name(format!("question-dot-{q}").into()))
-                .size(px(12.))
+                .size(px(12.0))
                 .flex()
                 .items_center()
                 .justify_center()

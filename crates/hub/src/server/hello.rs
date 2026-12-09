@@ -1,9 +1,10 @@
-use crate::versions;
 use protocol::Build;
 use protocol::client::{
     ApiError, ClientRequest, ClientResponse, ErrorCode, Hello, HelloReply, HubRefusing, ReplyOutcome,
 };
 use protocol::versions::Versions;
+
+use crate::versions;
 pub(super) fn hello(build: Build, request: Option<&ClientRequest>) -> (ReplyOutcome, bool) {
     let Some(ClientRequest::Hello(Hello { protocol_version, oldest_protocol_version, .. })) = request else {
         let message = "the first request on a connection must be hello";

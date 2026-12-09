@@ -6,7 +6,7 @@ use super::laid::{Laid, Ratio, Step, Zoom};
 
 /// A room 600 by 400 points, on a screen with two pixels to a point.
 fn laid((width, height): (u32, u32)) -> Laid {
-    Laid { image: crate::PixelSize::new(width, height), room: size(px(600.), px(400.)), scale_factor: 2. }
+    Laid { image: crate::PixelSize::new(width, height), room: size(px(600.0), px(400.0)), scale_factor: 2.0 }
 }
 
 /// The margin kept around an image: the room around a fitted one, and its edge.
@@ -36,21 +36,21 @@ fn under(laid: &Laid, zoom: Zoom, at: Point<Pixels>) -> (f32, f32) {
 #[test]
 fn an_image_bigger_than_the_room_opens_whole_in_its_middle() {
     let laid = laid((4000, 1000));
-    let across = px(600.) - margin() * 2.;
+    let across = px(600.0) - margin() * 2.0;
 
     let (scale, origin) = (laid.scale(Zoom::Fit), laid.origin(Zoom::Fit));
 
-    assert!((px(4000. * scale) - across).abs() < px(0.01), "as wide as the room less its margins");
+    assert!((px(4000.0 * scale) - across).abs() < px(0.01), "as wide as the room less its margins");
     assert_eq!(origin.x, margin());
-    assert_eq!(origin.y, (px(400.) - px(1000. * scale)) / 2., "and in the middle down");
+    assert_eq!(origin.y, (px(400.0) - px(1000.0 * scale)) / 2.0, "and in the middle down");
 }
 
 #[test]
 fn an_image_smaller_than_the_room_opens_at_a_point_to_each_pixel() {
     let laid = laid((200, 100));
 
-    assert_eq!(laid.ratio(Zoom::Fit), Ratio(2.), "two of this screen's pixels to each of the image's");
-    assert_eq!(laid.origin(Zoom::Fit), point(px(200.), px(150.)));
+    assert_eq!(laid.ratio(Zoom::Fit), Ratio(2.0), "two of this screen's pixels to each of the image's");
+    assert_eq!(laid.origin(Zoom::Fit), point(px(200.0), px(150.0)));
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn the_keys_step_through_each_doubling_of_the_images_own_pixels_from_fitted() {
     let zoomed_in = ratios(&laid, Zoom::Fit, Step::In);
 
     assert_eq!(zoomed_in, ["2.7%", "3.1%", "6.2%", "12.5%", "25%", "50%", "100%", "200%", "400%", "800%"]);
-    let at_most = laid.about(Zoom::Fit, point(px(0.), px(0.)), Ratio(8.));
+    let at_most = laid.about(Zoom::Fit, point(px(0.0), px(0.0)), Ratio(8.0));
     let mut back = zoomed_in;
     back.reverse();
     assert_eq!(ratios(&laid, at_most, Step::Out), back, "and back the same way, to fitted");
@@ -85,13 +85,13 @@ fn actual_size_is_a_pixel_of_the_image_to_one_of_the_screen_about_the_middle_of_
 
     assert_eq!(laid.ratio(actual), Ratio::ACTUAL);
     assert!((laid.scale(actual) - 0.5).abs() < 1e-6, "half a point to a pixel, at two pixels to a point");
-    let middle = under(&laid, actual, point(px(300.), px(200.)));
-    assert!((middle.0 - 3000.).abs() < 1. && (middle.1 - 13_000.).abs() < 1., "the image's middle, at {middle:?}");
+    let middle = under(&laid, actual, point(px(300.0), px(200.0)));
+    assert!((middle.0 - 3000.0).abs() < 1.0 && (middle.1 - 13_000.0).abs() < 1.0, "the image's middle, at {middle:?}");
 }
 
 #[test]
 fn a_zoom_is_said_in_whole_percents_and_in_tenths_where_its_small() {
-    let said = [0.027, 0.0625, 0.125, 0.2, 0.5, 1., 1.526, 8.].map(|ratio| Ratio(ratio).said());
+    let said = [0.027, 0.0625, 0.125, 0.2, 0.5, 1.0, 1.526, 8.0].map(|ratio| Ratio(ratio).said());
 
     assert_eq!(said, ["2.7%", "6.2%", "12.5%", "20%", "50%", "100%", "153%", "800%"]);
 }
@@ -100,7 +100,7 @@ fn a_zoom_is_said_in_whole_percents_and_in_tenths_where_its_small() {
 fn a_fitted_image_has_nowhere_to_move_to() {
     let laid = laid((6000, 26_000));
 
-    assert_eq!(laid.moved(Zoom::Fit, point(px(40.), px(-90.))), Zoom::Fit);
+    assert_eq!(laid.moved(Zoom::Fit, point(px(40.0), px(-90.0))), Zoom::Fit);
 }
 
 #[test]
@@ -109,15 +109,15 @@ fn an_image_moves_with_the_pointer_until_its_edge_is_a_margin_inside_the_rooms()
     let actual = laid.actual(Zoom::Fit);
     let was = laid.origin(actual);
 
-    let moved = laid.moved(actual, point(px(-40.), px(90.)));
+    let moved = laid.moved(actual, point(px(-40.0), px(90.0)));
 
-    assert_eq!(laid.origin(moved), was + point(px(-40.), px(90.)));
+    assert_eq!(laid.origin(moved), was + point(px(-40.0), px(90.0)));
     let far = laid.moved(actual, point(px(1e6), px(1e6)));
     assert_eq!(laid.origin(far), point(margin(), margin()), "its top left corner, with the margin showing");
-    let back = laid.moved(far, point(px(-10.), px(-10.)));
-    assert_eq!(laid.origin(back), point(margin() - px(10.), margin() - px(10.)), "and back from there at once");
+    let back = laid.moved(far, point(px(-10.0), px(-10.0)));
+    assert_eq!(laid.origin(back), point(margin() - px(10.0), margin() - px(10.0)), "and back from there at once");
     let end = laid.origin(laid.moved(actual, point(px(-1e6), px(-1e6))));
-    assert_eq!(end, point(px(600.) - margin() - px(3000.), px(400.) - margin() - px(13_000.)), "its other corner");
+    assert_eq!(end, point(px(600.0) - margin() - px(3000.0), px(400.0) - margin() - px(13_000.0)), "its other corner");
 }
 
 /// Wider than the room and less tall, it moves only across.
@@ -126,9 +126,9 @@ fn an_image_stays_in_the_middle_along_a_side_it_has_room_to_spare_on() {
     let laid = laid((4000, 300));
     let actual = laid.actual(Zoom::Fit);
 
-    let moved = laid.moved(actual, point(px(-50.), px(-50.)));
+    let moved = laid.moved(actual, point(px(-50.0), px(-50.0)));
 
-    assert_eq!(laid.origin(moved), point(laid.origin(actual).x - px(50.), px(125.)));
+    assert_eq!(laid.origin(moved), point(laid.origin(actual).x - px(50.0), px(125.0)));
 }
 
 proptest! {

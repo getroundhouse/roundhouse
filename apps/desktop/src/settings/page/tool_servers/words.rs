@@ -21,8 +21,8 @@ pub(super) const NO_HUB: &str = "There's no hub to ask.";
 
 pub(super) const ADD: &str = "Every agent has its tools once it's added.";
 
-/// What running agents have of an edit, under its panel's title, whatever is changed. The chat's plug says what each has
-/// once it's saved. *Unconfirmed.*
+/// What running agents have of an edit, under its panel's title, whatever is changed. The chat's plug says what each
+/// has once it's saved. *Unconfirmed.*
 pub(super) const EDIT: &str = "Running agents have the change by their next start.";
 
 const SIGN_IN: &str = "Your browser opens on its own page. Every agent has its tools once you've signed in.";

@@ -1,9 +1,8 @@
-use super::{Reading, element, state};
-use crate::around_column;
-use crate::scroll_area::hears_the_wheel;
-use crate::selection::{Scrolled, Scroller, Selection};
-use crate::texts::Of;
-use crate::transcript::Transcript;
+use std::cell::RefCell;
+use std::ops::Range;
+use std::rc::Rc;
+use std::time::Instant;
+
 use element::ListElement;
 use gpui_kit::base::motion::transition;
 use gpui_kit::base::{ScrollBounce, ScrollbarHandle};
@@ -18,10 +17,13 @@ use gpui_kit::{
 use look::motion::Scrolling;
 use look::{InRegion as _, Off as _, Region, Sizing as _};
 use state::{Place, State};
-use std::cell::RefCell;
-use std::ops::Range;
-use std::rc::Rc;
-use std::time::Instant;
+
+use super::{Reading, element, state};
+use crate::around_column;
+use crate::scroll_area::hears_the_wheel;
+use crate::selection::{Scrolled, Scroller, Selection};
+use crate::texts::Of;
+use crate::transcript::Transcript;
 
 /// The space above the first row and below the last.
 const EDGE: look::Space = look::Space::Small;
@@ -29,7 +31,7 @@ const EDGE: look::Space = look::Space::Small;
 /// How far the button back to the latest row rests above what's under the chat, such as the composer.
 const LATEST_BUTTON_ROOM: look::Space = look::Space::Small;
 /// How far the button back to the latest row rises to where it rests as it fades in.
-const LATEST_BUTTON_RISE: Pixels = px(4.);
+const LATEST_BUTTON_RISE: Pixels = px(4.0);
 
 pub(crate) struct Rows<D, W, O> {
     /// `None` for a row that hasn't been fetched.
@@ -134,7 +136,7 @@ impl TranscriptList {
     pub fn thumb(&self) -> (f32, Pixels) {
         let state = self.state.borrow();
         let furthest = state.furthest();
-        let fraction = if furthest > px(0.) { state.scrolled() / furthest } else { 1. };
+        let fraction = if furthest > px(0.0) { state.scrolled() / furthest } else { 1.0 };
         (fraction, furthest + state.tall())
     }
 
@@ -239,12 +241,12 @@ impl TranscriptList {
         let wanted = self.is_scrolled_up() && !self.state.borrow().is_heading_to_latest();
         let shown = transition(
             (id.clone(), "jump-button-visibility"),
-            if wanted { 1. } else { 0. },
+            if wanted { 1.0 } else { 0.0 },
             look::motion::fade(),
             window,
             cx,
         );
-        if shown <= 0. {
+        if shown <= 0.0 {
             return None;
         }
         let colors = look::colors(cx);
@@ -278,7 +280,7 @@ impl TranscriptList {
         // chat. The box is also the button's region, which a picture of it is cut to.
         let button = div().block_mouse_except_scroll().region(Region::LatestButton).child(button);
         // Rising to where it rests, with what the list leaves under it counted in.
-        let bottom = LATEST_BUTTON_ROOM.size() - room_under - LATEST_BUTTON_RISE * (1. - shown);
+        let bottom = LATEST_BUTTON_ROOM.size() - room_under - LATEST_BUTTON_RISE * (1.0 - shown);
         Some(
             div()
                 .absolute()
@@ -297,7 +299,7 @@ impl ScrollbarHandle for TranscriptList {
     }
 
     fn offset(&self) -> Point<Pixels> {
-        point(px(0.), -self.state.borrow().bar_scrolled())
+        point(px(0.0), -self.state.borrow().bar_scrolled())
     }
 
     fn set_offset(&self, offset: Point<Pixels>) {

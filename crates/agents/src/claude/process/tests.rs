@@ -1,8 +1,7 @@
 use std::os::unix::fs::PermissionsExt as _;
 
 use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::settings::Effort;
-use protocol::capability::settings::Settings;
+use protocol::capability::settings::{Effort, Settings};
 use protocol::model::{AgentKind, ModelName, RunId};
 
 use super::recovery::{LaunchFailure, classify_launch_failure};

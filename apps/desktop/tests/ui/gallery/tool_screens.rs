@@ -2,6 +2,7 @@
 
 use look::Region;
 use protocol::model::SessionStatus;
+use spec_screens::{chats, question_chats};
 
 use super::browser_chats::{SCREENSHOT, browser_calls};
 use super::frame::{CHAT, Frame, Part};
@@ -11,10 +12,8 @@ use super::image_chats::{
 };
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
-use super::typed_chats;
 use super::worlds::{chat_with_a_server, chat_world, made_image, read_image, steered_thinking, thinking_streaming};
-use super::{file_chats, tool_chats};
-use spec_screens::{chats, question_chats};
+use super::{file_chats, tool_chats, typed_chats};
 
 pub(crate) const TOOL_SCREENS: &[Screen] = &[
     Screen {

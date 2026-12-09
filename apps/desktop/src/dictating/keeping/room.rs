@@ -1,11 +1,11 @@
 use std::io;
 
+use client_ui::{Action, StatusBox, Tone};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{App, AppContext as _};
 
 use super::kept::Recordings;
 use crate::asking::Question;
-use client_ui::{Action, StatusBox, Tone};
 
 /// IDs for tests and a screen reader to find them by.
 pub const STATUS: &str = "recordings-status";

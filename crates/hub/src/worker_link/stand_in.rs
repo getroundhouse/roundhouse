@@ -1,11 +1,10 @@
 use std::sync::Weak;
 
-use tokio::sync::oneshot;
-use tokio::time::Instant;
-
 use protocol::frame;
 use protocol::model::WorkspaceId;
 use protocol::worker::WorkerRequest;
+use tokio::sync::oneshot;
+use tokio::time::Instant;
 
 use super::following::{Following, SET_WITHIN, Servers};
 use super::*;
