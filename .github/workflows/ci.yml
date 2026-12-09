@@ -527,11 +527,7 @@ jobs:
       # the drive itself, and with many tests' hubs at once that made a test of GitHub accounts take 2 s, not 0.4 s.
       - if: ${{ !cancelled() }}
         run: |
-          disk=$(hdiutil attach -nomount ram://$((8 * 1024 * 1024 * 2)) | awk '{print $1}')
-          diskutil erasevolume APFS Tests "$disk"
-          volume=$(diskutil info /Volumes/Tests | awk '/Device Identifier/ {print $3}')
-          sudo diskutil unmount "$volume"
-          sudo mount_apfs "/dev/$volume" /private/tmp
+          sudo mount_tmpfs -s 8g /private/tmp
           sudo chmod 1777 /private/tmp
           echo TMPDIR=/tmp/ >> "$GITHUB_ENV"
       # The gallery's images match the Mac that approved them, pixel for pixel, and a VM draws one line of text
