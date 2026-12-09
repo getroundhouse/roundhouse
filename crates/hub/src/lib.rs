@@ -6,6 +6,15 @@
 #![recursion_limit = "256"]
 
 mod attachment_files;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        unused_imports,
+        reason = "the worker's requests for the browser's tools call into it, from #3456 on"
+    )
+)]
+mod browser_sessions;
 mod cache_file;
 mod calls;
 mod child_process;

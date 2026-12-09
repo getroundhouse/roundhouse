@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -23,7 +23,7 @@ fn told(numbers: PipeNumbers) -> Vec<OsString> {
 fn a_program_reads_what_is_written_to_its_pipe_and_writes_to_the_other() {
     let dir = tempfile::tempdir().unwrap();
 
-    let (program, pipes) = start_piped(&stand_in(dir.path()), told, None).unwrap();
+    let (program, pipes) = start_piped(&stand_in(dir.path()), told, &[], None).unwrap();
     let Pipes { mut to_program, from_program } = pipes;
     to_program.write_all(b"{\"id\":7,\"method\":\"Browser.getVersion\"}\0").unwrap();
     let mut reply = Vec::new();
@@ -36,10 +36,26 @@ fn a_program_reads_what_is_written_to_its_pipe_and_writes_to_the_other() {
     assert!(program.wait().unwrap().success(), "it ends once its pipe does");
 }
 
+/// A later value replaces an earlier one, as one does a value this process has for the same name.
+#[test]
+fn a_program_sees_what_is_added_to_its_environment_with_the_last_value_for_a_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let name = OsStr::new("BREAKPAD_DUMP_LOCATION");
+    let added = [(name, OsStr::new("first")), (name, OsStr::new("last"))];
+
+    let (program, pipes) = start_piped(&stand_in(dir.path()), told, &added, None).unwrap();
+    drop(pipes);
+    program.wait().unwrap();
+
+    let record = std::fs::read_to_string(dir.path().join("standin-record.jsonl")).unwrap();
+    let started: serde_json::Value = serde_json::from_str(record.lines().next().unwrap()).unwrap();
+    assert_eq!(started["dumps"], "last");
+}
+
 #[test]
 fn a_program_with_pipes_leads_its_group_so_stopping_the_group_ends_it() {
     let dir = tempfile::tempdir().unwrap();
-    let (program, _pipes) = start_piped(&stand_in(dir.path()), told, None).unwrap();
+    let (program, _pipes) = start_piped(&stand_in(dir.path()), told, &[], None).unwrap();
 
     signal_group(program.id(), Signal::Kill);
 
@@ -52,7 +68,7 @@ fn a_file_that_isnt_a_program_fails_to_start() {
     let path = dir.path().join(format!("chrome{}", std::env::consts::EXE_SUFFIX));
     crate::testing::write_program(&path, "not a program").unwrap();
 
-    let started = start_piped(&path, told, None);
+    let started = start_piped(&path, told, &[], None);
 
     assert!(started.is_err());
 }

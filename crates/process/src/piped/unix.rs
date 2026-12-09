@@ -48,6 +48,7 @@ impl Started {
 pub(super) fn start(
     program: &Path,
     args: impl FnOnce(PipeNumbers) -> Vec<OsString>,
+    added: &[(&OsStr, &OsStr)],
     stderr: Option<File>,
 ) -> io::Result<(Started, Pipes)> {
     let (program_reads, to_program) = io::pipe()?;
@@ -61,7 +62,8 @@ pub(super) fn start(
     for arg in args(PipeNumbers { reads: READS.cast_unsigned(), writes: WRITES.cast_unsigned() }) {
         command_line.push(c_string(&arg)?);
     }
-    let environment = std::env::vars_os().map(|(name, value)| c_string(&[name, value].join(OsStr::new("="))));
+    let environment =
+        environment(added).into_iter().map(|(name, value)| c_string(&[name, value].join(OsStr::new("="))));
     let environment = environment.collect::<io::Result<Vec<_>>>()?;
 
     let mut actions = FileActions::new()?;
@@ -103,6 +105,17 @@ fn spawn(
         )
     };
     if failed == 0 { Ok(pid) } else { Err(io::Error::from_raw_os_error(failed)) }
+}
+
+/// This process's environment with each of `added` in place of any of the same name, since a program reads the first of
+/// two that share one.
+fn environment(added: &[(&OsStr, &OsStr)]) -> Vec<(OsString, OsString)> {
+    let mut environment: Vec<_> = std::env::vars_os().collect();
+    for &(name, value) in added {
+        environment.retain(|(had, _)| had != name);
+        environment.push((name.to_os_string(), value.to_os_string()));
+    }
+    environment
 }
 
 fn above_its_pipes(fd: BorrowedFd<'_>) -> io::Result<OwnedFd> {

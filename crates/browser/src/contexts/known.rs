@@ -1,0 +1,144 @@
+use std::collections::{HashMap, HashSet};
+
+use serde::Deserialize;
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+
+use super::ids::{ContextId, TargetId};
+use crate::client::{Event, SessionId};
+
+/// At most this many tabs in a context, since a page can open them, and each runs in a separate process. Every tab
+/// counts, but only one a page opens is closed for it, before it loads, so each chat still gets its tab. *Unconfirmed:*
+/// ten.
+pub const TABS_AT_ONCE: usize = 10;
+
+/// What the browser has said of the contexts opened here, and of the tabs in them.
+#[derive(Default)]
+pub(super) struct Known {
+    contexts: HashSet<ContextId>,
+    tabs: HashMap<TargetId, Followed>,
+    /// Which tab each session the browser attached is.
+    sessions: HashMap<SessionId, TargetId>,
+    /// Tabs attached so far, so they're listed in the order they opened.
+    attached: u64,
+}
+
+struct Followed {
+    seen: Seen,
+    /// Resumed, so its page runs, and only then listed.
+    ready: bool,
+    order: u64,
+    listeners: Vec<UnboundedSender<Event>>,
+}
+
+/// A tab as the browser said it attached it.
+#[derive(Clone, Debug)]
+pub(super) struct Seen {
+    pub(super) target: TargetId,
+    pub(super) context: ContextId,
+    pub(super) session: SessionId,
+    pub(super) by_page: bool,
+}
+
+/// What's done with a target the browser attached to and holds until it's resumed.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Arrived {
+    /// A tab in a context opened here, resumed once it's followed.
+    Tab,
+    /// A tab a page opened past [`TABS_AT_ONCE`], closed without running.
+    PastTheLimit,
+    /// Anything else, such as a service worker or one of Chrome's pages, which only needs resuming.
+    Other,
+}
+
+/// What a target says of itself in `Target.attachedToTarget`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct TargetInfo {
+    pub(super) target_id: TargetId,
+    #[serde(rename = "type")]
+    pub(super) kind: String,
+    pub(super) browser_context_id: Option<ContextId>,
+    /// Set for a tab a page opened, `noopener` or not.
+    pub(super) opener_id: Option<TargetId>,
+}
+
+impl Known {
+    pub(super) fn opened(&mut self, context: ContextId) {
+        self.contexts.insert(context);
+    }
+
+    /// Its tabs are forgotten with it, and their listeners end.
+    pub(super) fn closed(&mut self, context: &ContextId) {
+        self.contexts.remove(context);
+        self.tabs.retain(|_, followed| followed.seen.context != *context);
+        self.sessions.retain(|_, target| self.tabs.contains_key(target));
+    }
+
+    pub(super) fn is_open(&self, context: &ContextId) -> bool {
+        self.contexts.contains(context)
+    }
+
+    pub(super) fn arrived(&mut self, session: SessionId, info: TargetInfo) -> Arrived {
+        let Some(context) = info.browser_context_id.filter(|context| self.contexts.contains(context)) else {
+            return Arrived::Other;
+        };
+        if info.kind != "page" {
+            return Arrived::Other;
+        }
+        let by_page = info.opener_id.is_some();
+        if by_page && self.tabs.values().filter(|followed| followed.seen.context == context).count() >= TABS_AT_ONCE {
+            return Arrived::PastTheLimit;
+        }
+        self.attached += 1;
+        self.sessions.insert(session.clone(), info.target_id.clone());
+        let seen = Seen { target: info.target_id.clone(), context, session, by_page };
+        self.tabs.insert(info.target_id, Followed { seen, ready: false, order: self.attached, listeners: Vec::new() });
+        Arrived::Tab
+    }
+
+    pub(super) fn resumed(&mut self, target: &TargetId) {
+        if let Some(followed) = self.tabs.get_mut(target) {
+            followed.ready = true;
+        }
+    }
+
+    pub(super) fn detached(&mut self, session: &SessionId) {
+        if let Some(target) = self.sessions.remove(session) {
+            self.tabs.remove(&target);
+        }
+    }
+
+    /// Sends a tab's event to each of its listeners still listening.
+    pub(super) fn route(&mut self, event: &Event) {
+        let Some(target) = event.session.as_ref().and_then(|session| self.sessions.get(session)) else { return };
+        if let Some(followed) = self.tabs.get_mut(target) {
+            followed.listeners.retain(|listener| listener.send(event.clone()).is_ok());
+        }
+    }
+
+    /// Ends at once for a tab that isn't here.
+    pub(super) fn listen(&mut self, target: &TargetId) -> UnboundedReceiver<Event> {
+        let (listener, events) = mpsc::unbounded_channel();
+        if let Some(followed) = self.tabs.get_mut(target) {
+            followed.listeners.push(listener);
+        }
+        events
+    }
+
+    pub(super) fn tab(&self, target: &TargetId) -> Option<Seen> {
+        self.tabs.get(target).filter(|followed| followed.ready).map(|followed| followed.seen.clone())
+    }
+
+    /// In the order they opened.
+    pub(super) fn tabs_in(&self, context: &ContextId) -> Vec<Seen> {
+        let mut tabs: Vec<_> =
+            self.tabs.values().filter(|followed| followed.ready && followed.seen.context == *context).collect();
+        tabs.sort_by_key(|followed| followed.order);
+        tabs.into_iter().map(|followed| followed.seen.clone()).collect()
+    }
+
+    /// Once the browser has gone.
+    pub(super) fn forget_all(&mut self) {
+        *self = Self::default();
+    }
+}

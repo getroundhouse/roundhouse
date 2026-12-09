@@ -2,6 +2,7 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::task::spawn_blocking;
@@ -89,7 +90,9 @@ impl Browser {
         Err(StartError::NoneStarted(failed.into_iter().map(|(build, e)| (build.version(), e)).collect()))
     }
 
-    pub fn client(&self) -> &Client {
+    /// Shared, so [`crate::Contexts`] can follow the browser's tabs. The browser ends as this is dropped, whoever
+    /// holds the client.
+    pub fn client(&self) -> &Arc<Client> {
         self.running.client()
     }
 

@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, PipeReader, PipeWriter};
 use std::path::Path;
@@ -41,14 +41,16 @@ impl Piped {
 }
 
 /// Starts `program` with `args(numbers)` as its arguments, its stdin and stdout on nothing, and its stderr on `stderr`,
-/// or nothing. It gets this process's environment, leads a new process group, and starts with no signal blocked or
-/// ignored. On Unix nothing is forked, so it's safe from a process with other threads, as
-/// `docs/reference/starting-processes.md` says.
+/// or nothing. It gets this process's environment with each name and value in `added`, which replaces one of the same
+/// name, as a later one in `added` does. It leads a new process group, and starts with no signal blocked or ignored. On
+/// Unix nothing is forked, so it's safe from a process with other threads, as `docs/reference/starting-processes.md`
+/// says.
 pub fn start_piped(
     program: &Path,
     args: impl FnOnce(PipeNumbers) -> Vec<OsString>,
+    added: &[(&OsStr, &OsStr)],
     stderr: Option<File>,
 ) -> io::Result<(Piped, Pipes)> {
-    let (started, pipes) = sys::start(program, args, stderr)?;
+    let (started, pipes) = sys::start(program, args, added, stderr)?;
     Ok((Piped { id: started.id(), started }, pipes))
 }

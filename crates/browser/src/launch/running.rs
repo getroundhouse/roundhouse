@@ -1,5 +1,7 @@
+use std::ffi::OsStr;
 use std::fs::File;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use process::{Signal, signal_group, start_piped};
@@ -7,7 +9,7 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 use tracing::debug;
 
-use super::switches::switches;
+use super::switches::{CRASH_REPORTS_AT, crash_reports, switches};
 use crate::client::{Client, CommandError, Events};
 
 /// Long enough for a first start on a busy machine, which a Mac checks a new program before.
@@ -19,7 +21,7 @@ pub(super) const ENDED_LIMIT: Duration = Duration::from_secs(5);
 
 /// One Chrome process started, and its pipe. Dropping it ends the process and everything it started.
 pub(super) struct Running {
-    client: Client,
+    client: Arc<Client>,
     pid: u32,
     exited: watch::Receiver<bool>,
 }
@@ -45,7 +47,9 @@ impl Running {
         user_agent: Option<&str>,
         stderr: Option<File>,
     ) -> Result<(Self, Events, Value), LaunchError> {
-        let spawned = start_piped(program, |pipes| switches(profile, user_agent, pipes), stderr);
+        let reports = crash_reports(profile);
+        let added = [(OsStr::new(CRASH_REPORTS_AT), reports.as_os_str())];
+        let spawned = start_piped(program, |pipes| switches(profile, user_agent, pipes), &added, stderr);
         let (child, pipes) =
             spawned.map_err(|source| LaunchError::Spawn { program: program.display().to_string(), source })?;
         let (client, events) = Client::over(pipes.from_program, pipes.to_program);
@@ -56,12 +60,12 @@ impl Running {
             debug!(name: "browser.exited", pid, ?status, "The browser exited");
             exits.send_replace(true);
         });
-        let running = Self { client, pid, exited };
+        let running = Self { client: Arc::new(client), pid, exited };
         let version = running.client.send("Browser.getVersion", json!({}), None, START_LIMIT).await?;
         Ok((running, events, version))
     }
 
-    pub(super) fn client(&self) -> &Client {
+    pub(super) fn client(&self) -> &Arc<Client> {
         &self.client
     }
 

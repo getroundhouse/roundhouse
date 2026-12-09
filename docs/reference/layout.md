@@ -96,7 +96,7 @@ crates/
   dictation-ui/    Dictation in a text field, in GPUI
   now-playing/     Pausing what's playing while dictating, on a Mac from inside perl
   fetching/        Downloading files over HTTP
-  browser/         The hub's headless Chrome: downloading Chrome for Testing as Google's Stable channel moves, starting it, and its debugging protocol over a pipe
+  browser/         The hub's headless Chrome: downloading Chrome for Testing as Google's Stable channel moves, starting it, its debugging protocol over a pipe, and its private contexts and their tabs
   update-feed/     What a release adds to the update feed
   windows-resources/  The name and icon each Windows program carries, for their build scripts
   video/           Decoding the WebM videos agents make, with libvpx
@@ -124,7 +124,7 @@ third_party/       Copies of other projects' code, as `third_party/README.md` sa
 
 | Owner | What it owns |
 |---|---|
-| The hub | Sessions and their logs, workspaces, comments, proposals, waits, drafts, what's read, its settings, and which instances it asked for |
+| The hub | Sessions and their logs, workspaces, comments, proposals, waits, drafts, what's read, its settings, which instances it asked for, and each workspace's browser session, in memory only |
 | A workspace's worker, and its machine | Running agents and terminals, and the worktree's files |
 | A provider | Whether an instance exists, and whether it's running |
 | A client | What's open and scrolled where, the app's settings and preferences, the window's place, dictation, and, of a sign-in to a tool server, what it's to, how it stands and what listens for where the browser is sent back, until it ends, and whether the hub knows the request to reload a chat's MCP server, once it has said it doesn't |

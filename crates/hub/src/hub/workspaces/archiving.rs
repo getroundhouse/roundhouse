@@ -48,6 +48,7 @@ impl Hub {
         id: &WorkspaceId,
         branch: Option<BranchName>,
     ) -> Result<Workspace, ApiError> {
+        self.browser.close(id).await;
         if let Some(branch) = branch {
             let archived = id.clone();
             self.blocking(move |store| store.set_workspace_branch(&archived, &branch)).await?;

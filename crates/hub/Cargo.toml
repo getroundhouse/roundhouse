@@ -12,6 +12,7 @@ testing = ["github/testing", "process/testing", "protocol/testing", "tool-sign-i
 
 [dependencies]
 base64.workspace = true
+browser.workspace = true
 ring.workspace = true
 async-trait.workspace = true
 fastrand.workspace = true
