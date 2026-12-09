@@ -14,6 +14,8 @@ runs:
         zip="$RUNNER_TEMP/nasm.zip"
         curl -sSfL -o "$zip" "https://www.nasm.us/pub/nasm/releasebuilds/$NASM_VERSION/win64/nasm-$NASM_VERSION-win64.zip"
         echo "$NASM_SHA256  $zip" | sha256sum -c -
-        unzip -q "$zip" -d "$RUNNER_TEMP"
+        # PowerShell is on every Windows runner, where Git Bash may lack unzip.
+        NASM_ZIP="$(cygpath -w "$zip")" NASM_OUT="$(cygpath -w "$RUNNER_TEMP")" \
+          powershell -NoProfile -Command 'Expand-Archive -LiteralPath $env:NASM_ZIP -DestinationPath $env:NASM_OUT -Force'
         cygpath -w "$RUNNER_TEMP/nasm-$NASM_VERSION" >> "$GITHUB_PATH"
         "$RUNNER_TEMP/nasm-$NASM_VERSION/nasm.exe" -v
