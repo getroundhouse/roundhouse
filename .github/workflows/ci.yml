@@ -523,13 +523,6 @@ jobs:
       # it once, so the test, whose time is limited, only starts it.
       - if: ${{ !cancelled() }}
         run: cargo run -p browser --example chrome_for_tests --locked
-      # The tests' files on a RAM disk, in /tmp and TMPDIR. A hub forces some writes to disk, which on a Mac waits for
-      # the drive itself, and with many tests' hubs at once that made a test of GitHub accounts take 2 s, not 0.4 s.
-      - if: ${{ !cancelled() }}
-        run: |
-          sudo mount_tmpfs -s 8g /private/tmp
-          sudo chmod 1777 /private/tmp
-          echo TMPDIR=/tmp/ >> "$GITHUB_ENV"
       # The gallery's images match the Mac that approved them, pixel for pixel, and a VM draws one line of text
       # differently. The previous run's report on the sticky disk goes first, so the next step reads only this run's.
       - if: ${{ !cancelled() }}
