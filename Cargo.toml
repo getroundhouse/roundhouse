@@ -210,15 +210,15 @@ base64 = "0.23.1"
 block2 = "0.6.2"
 cargo-platform = "0.3.3"
 cargo_metadata = "0.23.1"
-cc = { version = "1.12.0", features = ["parallel"] }
+cc = { version = "1.13.0", features = ["parallel"] }
 clap = { version = "4.6.10", features = ["derive"] }
 claxon = "0.4.3"
 # Builds against libasound2-dev on Linux.
 cpal = "0.18.2"
 fastrand = "2.5.0"
-iroh = { version = "1.5.0", default-features = false, features = ["tls-aws-lc-rs", "fast-apple-datapath"] }
+iroh = { version = "1.6.0", default-features = false, features = ["tls-aws-lc-rs", "fast-apple-datapath"] }
 # Moves with iroh.
-iroh-relay = { version = "1.5.0", default-features = false }
+iroh-relay = { version = "1.6.0", default-features = false }
 flume = "0.12.0"
 flate2 = "1.1.11"
 # Our copy, as `third_party/README.md` says. It pins exact GPUI snapshots, so `tools/kit-sync` moves this version
@@ -287,7 +287,7 @@ markdown = "1.0.0"
 matroska-demuxer = "0.8.1"
 # Only the kinds of diagram the transcript draws, since each adds to the build.
 merman = { version = "0.10.0", default-features = false }
-memchr = "2.8.3"
+memchr = "2.8.4"
 # Not 9, which tells of a Windows watch that overflowed, since the worker's watches are built around 8, which
 # doesn't, as docs/reference/file-watching.md says.
 notify = "8.2.2"
@@ -364,7 +364,7 @@ tree-sitter-r = "1.3.0"
 tree-sitter-starlark = "1.3.0"
 tree-sitter-xml = "0.7.0"
 unicode-segmentation = "1.13.3"
-ureq = "3.5.2"
+ureq = "3.6.0"
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
 # Exact, since tools/package/dotnet-tools.json pins vpk, which makes the packages this reads, to the same version.
@@ -374,8 +374,8 @@ windows = "0.62.2"
 # Only what Chrome for Testing's archives need, as the version velopack is on.
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 
-rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs", "crypto"] }
-rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std"] }
+rcgen = { version = "0.14.11", default-features = false, features = ["aws_lc_rs", "crypto"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 qrcode = { version = "0.14.1", default-features = false }
 unicode-properties = { version = "0.1.5", default-features = false, features = ["general-category"] }
