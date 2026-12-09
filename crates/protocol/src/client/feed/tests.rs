@@ -33,6 +33,7 @@ fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
                 account_defaults: None,
                 keep_awake: true,
                 allow_asked_in_full_access: Some(true),
+                browser_on: Some(false),
                 github: None,
                 rev: Rev::new(4),
             }),

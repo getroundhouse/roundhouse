@@ -39,3 +39,5 @@ pub(crate) const BEFORE_TITLES_TIDIED: usize = 105;
 pub(crate) const BEFORE_TASK_KINDS_GIVEN: usize = 107;
 
 pub(crate) const BEFORE_REPO_LINKS: usize = 110;
+
+pub(crate) const BEFORE_BROWSER_ON: usize = 114;

@@ -9,4 +9,5 @@ mod table;
 pub(crate) mod tests;
 
 pub(crate) use sessions::{BrowserError, BrowserSessions, ChatTab};
+pub(crate) use starting::runs_here;
 pub(crate) use table::Closed;

@@ -17,8 +17,20 @@ The app's own settings. A repository's are in [Repository settings](repository-s
 | Keep running in the menu bar | On a Mac, closing the window or quitting leaves Roundhouse in the menu bar, where its item shows this Mac's hub, and the item's Quit Roundhouse quits. On Windows it's Keep running in the system tray, and does the same there. Off, closing the window and quitting quit. See [The hub](../concepts/the-hub.md) | On, but off in a build run from a checkout |
 | Keep computer awake while agents are working | Stops the Mac going to sleep by itself while there's work | On |
 | Skip Claude's safety checks | Lets the few commands Claude still asks about with full access run without asking, such as a removal of a path it can't see. Plan mode and questions still ask | Off |
+| Let agents use a browser | Lets agents open the pages a fetch can't read, and click and type in them, in a Chrome the hub downloads from Google and runs on its computer. See [The browser](#the-browser) | Off |
 
 Work is a turn, something an agent left running in the background, or a workspace being set up. An agent that's only waiting on you isn't, since it could wait all night. The display still sleeps, and closing the lid or a low battery still puts the Mac to sleep.
+
+### The browser
+
+**Let agents use a browser** gives the agents of every workspace on the hub a Chrome that runs on the hub's computer. Turn it on only if that's what you want them to reach:
+
+- **An agent can open whatever the hub's computer can,** including its `localhost` and the local network it's on. That holds for a workspace in a sandbox too, which reaches the hub computer's `localhost` this way, though not from its shell.
+- **A page an agent opens reaches less than the agent does.** Chrome stops a page on the internet from fetching from the hub's computer or a private address. A page can still send its tab to one, by a link, a redirect, a form or `window.open`, and can reach one over WebRTC.
+- **Turning it on downloads Chrome from Google,** about 200 MB, in the background, so an agent's first page doesn't wait for it. While it's on, the hub looks for a newer Stable build once a day.
+- **Turning it off closes the pages every agent has open,** stops Chrome, and asks Google nothing more.
+
+The switch doesn't show for a hub on a computer Chrome for Testing has no build for, such as one on Windows on ARM.
 
 ## Voice
 

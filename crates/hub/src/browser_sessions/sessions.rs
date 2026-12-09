@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
-use browser::{CommandError, Contexts, StartError, Tab, TabError, TargetId, UpdateError};
+use browser::{CommandError, Contexts, Source, StartError, Tab, TabError, TargetId, UpdateError};
 use parking_lot::Mutex;
 use protocol::model::{SessionId, WorkspaceId};
 use tokio::sync::{Mutex as AsyncMutex, Notify, oneshot};
@@ -13,10 +14,15 @@ use super::table::{Closed, Table};
 
 /// Each workspace's private session in the hub's browser, with a tab for each of its chats, as
 /// `docs/decisions/hub-runs-its-own-browser.md` says. The browser runs while a session is open: it starts as the first
-/// opens, and stops as the last closes, and nothing of either is stored.
+/// opens, and stops as the last closes, and nothing of either is stored. No session opens while the hub's setting has
+/// the browser off, which it is until a person turns it on.
 pub(crate) struct BrowserSessions {
     /// The builds of Chrome, its profile and its log.
     pub(super) dir: PathBuf,
+    /// Where builds come from. `None` where Chrome for Testing has no build for this machine.
+    pub(super) source: Option<Source>,
+    /// How often the hub looks for a newer Stable build while the browser is on.
+    pub(super) look_every: Duration,
     pub(super) state: Arc<Mutex<State>>,
     /// Held while the browser starts and a session opens, which only those asking for a tab wait on. Closing a session,
     /// and the hub stopping, never do, since a start can wait on a download.
@@ -33,6 +39,10 @@ pub(super) struct State {
     /// The workspaces whose session is opening, each with whether it was closed meanwhile, as by archiving.
     pub(super) opening: HashMap<WorkspaceId, bool>,
     pub(super) stopped: bool,
+    /// Whether the hub's setting has the browser on.
+    pub(super) on: bool,
+    /// The task that looks for a newer build while the browser is on.
+    pub(super) looking: Option<JoinHandle<()>>,
     /// Browsers started so far, so a keeper can tell the browser it keeps from one started after it.
     pub(super) started: u64,
 }
@@ -56,6 +66,8 @@ pub(crate) struct ChatTab {
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum BrowserError {
+    #[error("the hub's browser is off, until a person turns it on in Roundhouse's Settings")]
+    Off,
     #[error("Chrome for Testing has no build for this machine")]
     NoBuild,
     #[error("couldn't download Chrome: {0}")]
@@ -75,8 +87,32 @@ pub(crate) enum BrowserError {
 }
 
 impl BrowserSessions {
-    pub(crate) fn new(dir: PathBuf) -> Self {
-        Self { dir, state: Arc::default(), one_at_a_time: AsyncMutex::new(()) }
+    pub(crate) fn new(dir: PathBuf, source: Option<Source>, look_every: Duration) -> Self {
+        Self { dir, source, look_every, state: Arc::default(), one_at_a_time: AsyncMutex::new(()) }
+    }
+
+    /// Turns the browser on or off, as the hub's setting says. Turned on, it looks for a build at once, so the first
+    /// session doesn't wait for a download, and then every [`BrowserSessions::look_every`]. Turned off, every session
+    /// closes, the browser stops, and nothing more is asked of Google. Called again with what it is, it does nothing.
+    pub(crate) fn turn(&self, on: bool) {
+        let mut state = self.state.lock();
+        if state.on == on || state.stopped {
+            return;
+        }
+        state.on = on;
+        if on {
+            state.looking = self.looks().map(tokio::spawn);
+        } else {
+            if let Some(looking) = state.looking.take() {
+                looking.abort();
+            }
+            // Its keeper stops the browser once this is dropped, and the next start waits for that.
+            state.running = None;
+            state.table.close_all(Closed::TurnedOff);
+            for closed_meanwhile in state.opening.values_mut() {
+                *closed_meanwhile = true;
+            }
+        }
     }
 
     /// The tab the chat acts on in its workspace's session, opening the session, and starting the browser, if need be.
@@ -134,6 +170,9 @@ impl BrowserSessions {
             let mut state = self.state.lock();
             state.stopped = true;
             state.running = None;
+            if let Some(looking) = state.looking.take() {
+                looking.abort();
+            }
             state.keeper.take()
         };
         if let Some(keeper) = keeper {
@@ -154,7 +193,8 @@ impl BrowserSessions {
         Some((contexts, context))
     }
 
-    /// The one place a session opens, and the browser starts.
+    /// The one place a session opens, and the browser starts, which is refused while the browser is off, so nothing a
+    /// worker asks gets past the setting.
     async fn open_session(&self, workspace: &WorkspaceId) -> Result<(Contexts, browser::ContextId), BrowserError> {
         let _one_at_a_time = self.one_at_a_time.lock().await;
         if let Some(open) = self.open_already(workspace) {
@@ -169,7 +209,8 @@ impl BrowserSessions {
         let context = contexts.open().await?;
         if !opening.opened(context.clone()) {
             let _ = contexts.close(&context).await;
-            return Err(BrowserError::ClosedAsItOpened);
+            let on = self.state.lock().on;
+            return Err(if on { BrowserError::ClosedAsItOpened } else { BrowserError::Off });
         }
         Ok((contexts, context))
     }

@@ -2,6 +2,7 @@
 
 mod account_defaults;
 mod accounts;
+mod browser;
 mod conversations;
 mod devices;
 mod drafts;

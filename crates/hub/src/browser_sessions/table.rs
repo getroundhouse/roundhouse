@@ -20,6 +20,8 @@ pub(crate) enum Closed {
     Unused,
     /// The browser exited, and was started again.
     BrowserExited,
+    /// A person turned the browser off, and on again.
+    TurnedOff,
 }
 
 /// What the hub decides by itself of the workspaces' sessions: which is open, each chat's tab, which closes, and what
@@ -120,11 +122,11 @@ impl Table {
         self.open.values().map(|open| open.last_used + UNUSED_FOR).min()
     }
 
-    /// Every session closed with the browser.
-    pub(super) fn browser_exited(&mut self) {
+    /// Every session closed with the browser, for `why`.
+    pub(super) fn close_all(&mut self, why: Closed) {
         let workspaces: Vec<_> = self.open.keys().cloned().collect();
         for workspace in workspaces {
-            self.close(&workspace, Closed::BrowserExited);
+            self.close(&workspace, why);
         }
     }
 

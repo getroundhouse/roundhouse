@@ -11,6 +11,10 @@ fn allow_asked(on: bool) -> HubSettingsChange {
     HubSettingsChange { allow_asked_in_full_access: Some(on), ..HubSettingsChange::default() }
 }
 
+fn browser(on: bool) -> HubSettingsChange {
+    HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }
+}
+
 #[test]
 fn a_hub_keeps_its_machine_awake_until_someone_chooses_otherwise_and_then_remembers() {
     let dir = tempfile::tempdir().unwrap();
@@ -52,6 +56,27 @@ fn a_hub_asks_the_person_about_a_tool_until_someone_chooses_otherwise_and_then_r
 
     assert_eq!(on.allow_asked_in_full_access, Some(true));
     assert!(on.keep_awake, "the other setting is left as it was");
+    assert!(on.rev > at_first.rev, "{} isn't past {}", on.rev, at_first.rev);
+    drop(store);
+    let (path, backups) = (dir.path().join("hub.db"), dir.path().join("backups"));
+    assert_eq!(crate::store::Store::open(&path, &backups).unwrap().hub_settings().unwrap(), on);
+}
+
+/// It reaches whatever the hub's machine does, so it's off on every hub, new or updated, until someone turns it on. A
+/// hub on a machine Chrome for Testing has no build for says nothing of it.
+#[test]
+fn a_hubs_browser_is_off_new_or_updated_until_someone_turns_it_on_and_then_remembers() {
+    let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let store = store_with_session(dir.path());
+    let at_first = store.hub_settings().unwrap();
+    let updated = older::store_from_before(updated_dir.path(), schema::BEFORE_BROWSER_ON, "").hub_settings().unwrap();
+    let off = crate::browser_sessions::runs_here().then_some(false);
+
+    let on = store.change_hub_settings(&browser(true)).unwrap();
+
+    assert_eq!((at_first.browser_on, updated.browser_on), (off, off));
+    assert_eq!(on.browser_on, off.map(|_| true));
+    assert!(on.keep_awake && on.allow_asked_in_full_access == Some(false), "the other settings are left as they were");
     assert!(on.rev > at_first.rev, "{} isn't past {}", on.rev, at_first.rev);
     drop(store);
     let (path, backups) = (dir.path().join("hub.db"), dir.path().join("backups"));
