@@ -372,7 +372,7 @@ velopack = { version = "=1.2.161", features = ["public-utils"] }
 windows-sys = "0.61.2"
 windows = "0.62.2"
 # Only what Chrome for Testing's archives need, as the version velopack is on.
-zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.0", default-features = false, features = ["deflate"] }
 
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
