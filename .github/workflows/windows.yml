@@ -51,6 +51,15 @@ jobs:
       run:
         shell: bash
     steps:
+      # Windows' storage service stalls the runner's disk for up to a minute, a few minutes into most jobs, and a test
+      # that is waiting on a Chrome then times out. This uses cmd because cmd carries on after an error, and stopping a
+      # service that has already stopped is an error.
+      - name: Stop the storage service
+        shell: cmd
+        run: |
+          sc.exe config StorSvc start= disabled
+          sc.exe stop StorSvc
+          sc.exe query StorSvc
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: zig
         uses: ./.github/actions/zig
