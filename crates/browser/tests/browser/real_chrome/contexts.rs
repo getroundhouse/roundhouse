@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use browser::{TABS_AT_ONCE, Tab};
@@ -8,6 +8,7 @@ use serde_json::json;
 use super::chrome::{Chrome, LIMIT, files_holding, run, visit};
 
 const PAGE: &str = "<!doctype html><title>A page</title>";
+const LOG_LINES_SAID: usize = 20;
 
 fn site() -> Server {
     serve(vec![("set".to_string(), vec![Reply::page(PAGE)]), ("read".to_string(), vec![Reply::page(PAGE)])]).unwrap()
@@ -17,6 +18,28 @@ fn site() -> Server {
 fn cookie_sent_for(site: &Server, target: &str) -> Option<String> {
     let request = site.requests().into_iter().find(|request| request.starts_with(&format!("GET {target} "))).unwrap();
     request.lines().find_map(|line| line.strip_prefix("Cookie: ")).map(str::to_string)
+}
+
+/// What tells a download that was slow from one that never began: how often the site was asked for it, what its folder
+/// holds, and the end of what Chrome logged.
+fn left_of_a_download(site: &Server, folder: &Path, log: &Path) -> String {
+    let asked = site.asked().iter().filter(|asked| *asked == "download").count();
+    let held = match std::fs::read_dir(folder) {
+        Ok(entries) => format!("{:?}", entries.flatten().map(|entry| size_of(&entry.path())).collect::<Vec<_>>()),
+        Err(error) => error.to_string(),
+    };
+    let logged = String::from_utf8_lossy(&std::fs::read(log).unwrap_or_default()).into_owned();
+    let lines: Vec<&str> = logged.lines().collect();
+    let ended = lines[lines.len().saturating_sub(LOG_LINES_SAID)..].join("\n");
+    format!("the site was asked for it {asked} times, its folder held {held}, and Chrome's log ended:\n{ended}")
+}
+
+fn size_of(file: &Path) -> String {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    match file.metadata() {
+        Ok(found) => format!("{name} of {} bytes", found.len()),
+        Err(error) => format!("{name}: {error}"),
+    }
 }
 
 /// Two chats' tabs in one workspace's context, as the hub opens them, and one in another workspace's.
@@ -122,7 +145,8 @@ async fn a_download_a_page_starts_writes_no_file() {
     let written = allowed.join("roundhouse-download.bin");
     // The file is there before its bytes are, which are still in a `.crdownload` beside it until the download ends.
     let done = || std::fs::read_to_string(&written).is_ok_and(|read| read == body);
-    waiting::task::until(LIMIT, "the allowed download wasn't written", done).await;
+    let was_written = waiting::task::up_to(LIMIT, done).await;
+    assert!(was_written, "the allowed download wasn't written: {}", left_of_a_download(&site, &allowed, &chrome.log()));
     let holding = files_holding(chrome.dir.path(), body);
     chrome.stop().await;
 

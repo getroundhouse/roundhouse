@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 pub(super) const LIMIT: Duration = Duration::from_secs(10);
 /// As the hub reads a page.
 pub(super) const READ: Reading = Reading { longest_address: 100 };
+const LOG: &str = "browser.log";
 
 /// Chrome, its contexts followed, with its profile in a folder of the test's.
 pub(super) struct Chrome {
@@ -26,13 +27,18 @@ impl Chrome {
         tokio::task::spawn_blocking(move || ensuring.ensure()).await.unwrap().unwrap();
         let dir = tempfile::tempdir().unwrap();
         let profile = dir.path().join("profile");
-        let (browser, events) = Browser::start(&builds, &profile, &dir.path().join("browser.log")).await.unwrap();
+        let (browser, events) = Browser::start(&builds, &profile, &dir.path().join(LOG)).await.unwrap();
         let contexts = Contexts::follow(browser.client(), events).await.unwrap();
         Self { browser, contexts, dir }
     }
 
     pub(super) fn profile(&self) -> PathBuf {
         self.dir.path().join("profile")
+    }
+
+    /// What Chrome wrote to its standard error.
+    pub(super) fn log(&self) -> PathBuf {
+        self.dir.path().join(LOG)
     }
 
     /// A tab in a new context, at `url`.
