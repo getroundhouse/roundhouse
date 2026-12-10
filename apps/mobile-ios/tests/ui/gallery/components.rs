@@ -189,12 +189,11 @@ pub(super) fn take(sheet: &Sheet, text_system: &Arc<dyn PlatformTextSystem>) -> 
     cx.update(gpui_kit::init);
     cx.update(|cx| {
         look::hold_still(client_core::fake_hub::NOW_MS, cx);
-        look::apply(look::Reach::Handheld, cx);
-        look::Input::Touch.choose(cx);
+        look::apply(look::Combination::PHONE, cx);
     });
     let (draws, make) = (sheet.draws, sheet.menus);
     let build = |window: &mut Window, cx: &mut App| {
-        look::Reach::Handheld.give_to(window);
+        look::Combination::give_the_apps_to(window, cx);
         cx.new(|_| Drawn { draws, make, menus: None })
     };
     let handle = cx.open_window(size(px(WIDTH), px(sheet.tall)), build).unwrap();

@@ -1,26 +1,35 @@
-use gpui_kit::{App, Global};
+use gpui_kit::Window;
 
-/// A component responds as its input asks, so no screen does. The app sets it. It's a pointer until the app says
-/// otherwise, since it can change while the app runs, as a trackpad is attached to a tablet. *Unconfirmed.* *Not
-/// built:* a tap over at least 44 points, as iOS asks, whatever size a button is drawn, so what's tapped is drawn that
-/// large instead.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+use super::DrawnFor;
+
+/// A component responds as its input asks, so no screen does. A component asks the window for it, with [`Input::of`],
+/// and the window has the one in the [`crate::Combination`] it was given, so part of a window can be drawn for another,
+/// with [`DrawnFor::around`]. It can change while the app runs, as a trackpad is attached to a tablet. *Unconfirmed.*
+/// *Not built:* a tap over at least 44 points, as iOS asks, whatever size a button is drawn, so what's tapped is drawn
+/// that large instead.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Input {
-    #[default]
     Pointer,
     Touch,
 }
 
-impl Global for Input {}
-
 impl Input {
-    pub fn of(cx: &App) -> Input {
-        cx.try_global::<Input>().copied().unwrap_or_default()
+    /// The input what's being drawn in `window` is for: the nearest [`DrawnFor::around`]'s, or else the window's. A
+    /// handler finds the window's, since it runs after the drawing, so what's built as a handler runs, such as a menu,
+    /// is told the input where it was drawn.
+    ///
+    /// # Panics
+    ///
+    /// When the window was given no combination. A default would show a pointer's tooltips on a phone without saying
+    /// so.
+    #[expect(clippy::expect_used, reason = "whatever opens a window gives it its combination, and this says how")]
+    pub fn of(window: &Window) -> Input {
+        *window.context::<Input>().expect("the window has no input: whatever opens it calls `Combination::give_to`")
     }
+}
 
-    /// The app's windows are drawn again with it.
-    pub fn choose(self, cx: &mut App) {
-        cx.set_global(self);
-        cx.refresh_windows();
+impl DrawnFor for Input {
+    fn drawing<R>(self, window: &mut Window, step: impl FnOnce(&mut Window) -> R) -> R {
+        window.with_context(self, step)
     }
 }

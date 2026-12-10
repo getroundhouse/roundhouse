@@ -117,7 +117,7 @@ fn command(made_with: &str, window: &Window, cx: &App) -> Div {
         .typeset_code(window, cx)
         .child(div().text_color(colors.text_faint).child("$"))
         .child(div().flex_1().min_w_0().truncate().child(made_with.to_string()))
-        .child(look::copy_button("accounts-copy-command", made_with.to_string(), "Copy command", cx))
+        .child(look::copy_button("accounts-copy-command", made_with.to_string(), "Copy command", window, cx))
 }
 
 fn buttons(drawing: &Drawing<'_>, act: &'static str, closes: &Closes, cx: &App) -> Div {

@@ -6,15 +6,16 @@ use gpui_kit::{
 
 use super::row::Does;
 use super::{MenuRow, menu_row};
-use crate::Input;
+use crate::{Combination, Input};
 
-/// Built each time it opens.
+/// Built each time it opens, for the combination where what opens it is drawn, since a right-click menu is built as a
+/// handler runs, which finds only the window's combination.
 #[must_use]
 pub struct Menu {
     kit: PopupMenu,
     open: WeakEntity<PopupMenu>,
     keys: Keys,
-    input: Input,
+    pub(super) opened_from: Combination,
     pub(super) entries: Vec<Entry>,
 }
 
@@ -37,7 +38,8 @@ impl Menu {
     }
 
     pub fn row(mut self, row: MenuRow) -> Self {
-        let row = if self.keys == Keys::Hidden || self.input == Input::Touch { row.without_key() } else { row };
+        let row =
+            if self.keys == Keys::Hidden || self.opened_from.input == Input::Touch { row.without_key() } else { row };
         self.entries.push(Entry::Row(Box::new(row)));
         self
     }
@@ -73,30 +75,33 @@ impl Menu {
 }
 
 /// Builds a menu with `build`, for something that opens it but isn't one of `look`'s, such as the kit's own button.
+/// `window` is the one what opens it is being drawn in.
 pub fn menu(
     build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static,
+    window: &Window,
 ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
-    built(build, Keys::Shown)
+    built(build, Keys::Shown, window)
 }
 
 fn built(
     build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static,
     keys: Keys,
+    window: &Window,
 ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+    let opened_from = Combination::of(window);
     move |kit, window, cx| {
         let open = cx.entity().downgrade();
-        let input = Input::of(cx);
-        build(Menu { kit, open, keys, input, entries: Vec::new() }, window, cx).kit(window)
+        build(Menu { kit, open, keys, opened_from, entries: Vec::new() }, window, cx).kit()
     }
 }
 
 impl Menu {
     /// Under touch, the rows that copy come first, since a long press opens Copy first on anything, as a message's does
     /// in Messages.
-    fn kit(self, window: &Window) -> PopupMenu {
-        let Menu { kit, input, entries, .. } = self;
-        in_order(entries, input).into_iter().fold(kit, |kit, entry| match entry {
-            Entry::Row(row) => kit.item(row.kit(window)),
+    fn kit(self) -> PopupMenu {
+        let Menu { kit, opened_from, entries, .. } = self;
+        in_order(entries, opened_from.input).into_iter().fold(kit, |kit, entry| match entry {
+            Entry::Row(row) => kit.item(row.kit(opened_from.reach)),
             Entry::Separator => kit.separator(),
             Entry::Label(words) => kit.label(words),
         })
@@ -142,23 +147,27 @@ impl OpenMenu {
 }
 
 pub trait RightClickMenu: ContextMenuExt + Sized {
-    /// Its rows show no keys, since the menu is itself a shortcut.
+    /// Its rows show no keys, since the menu is itself a shortcut. `window` is the one it's being drawn in.
     #[track_caller]
-    fn right_click_menu(self, build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static) -> ContextMenu<Self> {
-        self.context_menu(built(build, Keys::Hidden))
+    fn right_click_menu(
+        self,
+        build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static,
+        window: &Window,
+    ) -> ContextMenu<Self> {
+        self.context_menu(built(build, Keys::Hidden, window))
     }
 
     /// Under touch, a long press on it opens a menu that copies `text`, as a copy button shown under the pointer would,
     /// since nothing rests on it there. A menu takes its trigger's element ID, so this needs one.
-    fn copied_by_a_long_press(self, text: impl Into<SharedString>, cx: &App) -> AnyElement
+    fn copied_by_a_long_press(self, text: impl Into<SharedString>, window: &Window) -> AnyElement
     where
         Self: ParentElement + Styled + IntoElement + 'static,
     {
-        if Input::of(cx) == Input::Pointer {
+        if Input::of(window) == Input::Pointer {
             return self.into_any_element();
         }
         let text = text.into();
-        self.right_click_menu(move |menu, _, _| menu.row(copy_row(text.clone()))).into_any_element()
+        self.right_click_menu(move |menu, _, _| menu.row(copy_row(text.clone())), window).into_any_element()
     }
 }
 
@@ -179,5 +188,6 @@ pub fn shown_menu(
     cx: &mut App,
     build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static,
 ) -> gpui_kit::AnyView {
-    PopupMenu::build(window, cx, menu(build)).into()
+    let build = menu(build, window);
+    PopupMenu::build(window, cx, build).into()
 }

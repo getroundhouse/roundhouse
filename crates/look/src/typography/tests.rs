@@ -7,8 +7,8 @@ use gpui_kit::{
 
 use super::styles::EMPHASIS;
 use super::{CodeLines, Type, Typeset as _, typeset_at};
-use crate::spec_table;
 use crate::traits::Reach;
+use crate::{Combination, DrawnFor as _, Input, spec_table};
 
 #[test]
 fn the_specs_table_has_every_kind_of_text_in_order_as_the_app_sets_it() {
@@ -30,7 +30,7 @@ fn set_as(kind: Type, window: &Window, cx: &App) -> Div {
 /// A window given `reach`, for text, which is sized as it's set.
 fn a_window_at(reach: Reach, cx: &mut TestAppContext) -> &mut VisualTestContext {
     let cx = cx.add_empty_window();
-    cx.update(|window, _| reach.give_to(window));
+    cx.update(|window, _| Combination { reach, input: Input::Pointer }.give_to(window));
     cx
 }
 
@@ -71,9 +71,9 @@ impl Render for APartForEachReach {
 /// How tall each of [`APartForEachReach`]'s lines is in a window of an app at `reach`, in the order it draws them. The
 /// window's rem is the theme's, as the kit's root sets it each frame.
 fn lines_in_a_window_at(reach: Reach, cx: &mut TestAppContext) -> [Pixels; 4] {
-    cx.update(|cx| crate::apply(reach, cx));
+    cx.update(|cx| crate::apply(Combination { reach, input: Input::Pointer }, cx));
     let (_, cx) = cx.add_window_view(|window, cx| {
-        reach.give_to(window);
+        Combination::give_the_apps_to(window, cx);
         window.set_rem_size(cx.theme().font_size);
         APartForEachReach
     });
@@ -139,7 +139,7 @@ fn emphasis_is_medium_over_any_kind(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn only_code_names_a_font_the_one_the_kits_theme_names(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(|cx| crate::apply(crate::Reach::Desk, cx));
+    cx.update(|cx| crate::apply(Combination::COMPUTER, cx));
 
     a_window_at(Reach::Desk, cx).update(|window, cx| {
         for &kind in Type::ALL {

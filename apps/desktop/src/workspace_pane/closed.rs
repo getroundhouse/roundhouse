@@ -5,7 +5,8 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::{
-    Anchor, Context, InteractiveElement as _, IntoElement, ParentElement, Pixels, SharedString, Styled, Window, div, px,
+    Anchor, App, Context, InteractiveElement as _, IntoElement, ParentElement, Pixels, SharedString, Styled, Window,
+    div, px,
 };
 use look::{Hand as _, IconSizing as _, Sizing as _};
 use protocol::model::SessionId;
@@ -56,6 +57,18 @@ impl WorkspacePane {
             .group_hover(BUTTON_GROUP, move |s| s.text_color(lit))
             .child(Icon::new(IconName::RotateCcwClock).sized(look::ControlSize::Regular.icon(), window));
         let (this, on_open) = (cx.weak_entity(), cx.weak_entity());
+        let menu = move |mut menu: look::Menu, _: &mut Window, cx: &mut App| {
+            let now_ms = look::now_ms(cx);
+            menu = menu.width(MENU_WIDTH);
+            for chat in &closed {
+                let (this, id) = (this.clone(), chat.id.clone());
+                let row = row(chat.title.clone(), look::ago(chat.closed_at_ms, now_ms));
+                menu = menu.row(row.on_choose(move |_, cx| {
+                    let _ = this.update(cx, |t, cx| t.reopen_chat(id.clone(), cx));
+                }));
+            }
+            menu
+        };
         let button = Button::new("closed-chats")
             .hand()
             .custom(ButtonCustomVariant::new(cx))
@@ -63,21 +76,7 @@ impl WorkspacePane {
             .child(icon)
             .accessibility_label("Closed chats")
             .tooltip("Closed chats")
-            .dropdown_menu_with_anchor(
-                Anchor::TopRight,
-                look::menu(move |mut menu, _, cx| {
-                    let now_ms = look::now_ms(cx);
-                    menu = menu.width(MENU_WIDTH);
-                    for chat in &closed {
-                        let (this, id) = (this.clone(), chat.id.clone());
-                        let row = row(chat.title.clone(), look::ago(chat.closed_at_ms, now_ms));
-                        menu = menu.row(row.on_choose(move |_, cx| {
-                            let _ = this.update(cx, |t, cx| t.reopen_chat(id.clone(), cx));
-                        }));
-                    }
-                    menu
-                }),
-            )
+            .dropdown_menu_with_anchor(Anchor::TopRight, look::menu(menu, window))
             .on_open_change(move |open, _, cx| {
                 let menu = if *open { Menu::Open } else { Menu::Shut };
                 let _ = on_open.update(cx, |t, cx| {

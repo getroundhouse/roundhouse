@@ -1,15 +1,14 @@
-use gpui_kit::{
-    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels,
-    Style, Window,
-};
+use gpui_kit::Window;
 
+use super::DrawnFor;
 use crate::typography::rem;
 
-/// Which device what's drawn is for. A window is given one as it opens, with [`Reach::give_to`], and a size asks the
-/// window for it, with [`Reach::of`], so part of a window can be drawn for another, with [`Reach::around`].
+/// Which device what's drawn is for. A size asks the window for it, with [`Reach::of`], and the window has the one in
+/// the [`crate::Combination`] it was given, so part of a window can be drawn for another, with [`DrawnFor::around`].
 ///
-/// An app gives every window it opens the same one, and gives it to [`crate::apply`] for what the kit holds once for
-/// the whole app: the desktop app and its tests `Desk`, and the iOS app and its tests `Handheld`. *Unconfirmed.*
+/// An app gives every window it opens the same one, in the combination it gives [`crate::apply`], which the kit holds
+/// once for the whole app: the desktop app and its tests `Desk`, and the iOS app and its tests `Handheld`.
+/// *Unconfirmed.*
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reach {
     Desk,
@@ -20,103 +19,21 @@ impl Reach {
     #[cfg(test)]
     pub(crate) const ALL: [Reach; 2] = [Reach::Desk, Reach::Handheld];
 
-    /// The reach what's being drawn in `window` is for: the nearest [`Reach::around`]'s, or else the window's. A
+    /// The reach what's being drawn in `window` is for: the nearest [`DrawnFor::around`]'s, or else the window's. A
     /// handler finds the window's, since it runs after the drawing.
     ///
     /// # Panics
     ///
-    /// When the window was given none. A default would draw a desk's sizes on a handheld without saying so.
-    #[expect(clippy::expect_used, reason = "whatever opens a window gives it its reach, and this says how")]
+    /// When the window was given no combination. A default would draw a desk's sizes on a handheld without saying so.
+    #[expect(clippy::expect_used, reason = "whatever opens a window gives it its combination, and this says how")]
     pub fn of(window: &Window) -> Reach {
-        *window.context::<Reach>().expect("the window has no reach: whatever opens it calls `Reach::give_to`")
-    }
-
-    /// Whatever opens a window calls it before the window's first frame.
-    pub fn give_to(self, window: &mut Window) {
-        window.set_context(self);
-    }
-
-    /// What `build` makes, drawn for this reach whatever the window's is, as a board draws a handheld's button beside
-    /// a desk's. `build` runs as it's laid out, so a size it asks for is this reach's too. So is the rem, which sizes
-    /// what's in rems: a desk's text, and the kit's.
-    pub fn around<E: IntoElement>(self, build: impl FnOnce(&mut Window, &mut App) -> E + 'static) -> Around {
-        Around { reach: self, build: Some(Box::new(|window, cx| build(window, cx).into_any_element())), built: None }
+        *window.context::<Reach>().expect("the window has no reach: whatever opens it calls `Combination::give_to`")
     }
 }
 
-impl Reach {
-    /// A step of drawing a part for this reach: what asks the window finds this reach, and this reach's rem.
+/// So is the rem, which sizes what's in rems: a desk's text, and the kit's.
+impl DrawnFor for Reach {
     fn drawing<R>(self, window: &mut Window, step: impl FnOnce(&mut Window) -> R) -> R {
         window.with_rem_size(Some(rem(self)), |window| window.with_context(self, step))
-    }
-}
-
-type Build = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
-
-/// What [`Reach::around`] makes.
-pub struct Around {
-    reach: Reach,
-    build: Option<Build>,
-    built: Option<AnyElement>,
-}
-
-impl Element for Around {
-    type PrepaintState = ();
-    type RequestLayoutState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        let layout = self.reach.drawing(window, |window| {
-            if let Some(build) = self.build.take() {
-                self.built = Some(build(window, cx));
-            }
-            match &mut self.built {
-                Some(built) => built.request_layout(window, cx),
-                None => window.request_layout(Style::default(), [], cx),
-            }
-        });
-        (layout, ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        (): &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        if let Some(built) = &mut self.built {
-            self.reach.drawing(window, |window| built.prepaint(window, cx));
-        }
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        (): &mut (),
-        (): &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        if let Some(built) = &mut self.built {
-            self.reach.drawing(window, |window| built.paint(window, cx));
-        }
     }
 }

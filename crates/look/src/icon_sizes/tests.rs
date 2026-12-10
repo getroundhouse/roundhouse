@@ -7,7 +7,7 @@ use gpui_kit::{
 use super::{IconSize, IconSizing as _};
 use crate::traits::Reach;
 use crate::typography::{Type, rem};
-use crate::{ControlSize, spec_table};
+use crate::{Combination, ControlSize, spec_table};
 
 #[test]
 fn the_specs_table_has_every_icon_size_in_order_as_the_app_sizes_it() {
@@ -38,7 +38,7 @@ impl Render for Drawn {
 /// In a window at a desk's reach.
 fn drawn(cx: &mut TestAppContext, icon: impl FnOnce(&Window) -> Icon + 'static) -> [Pixels; 2] {
     let (_, cx) = cx.add_window_view(move |window, _| {
-        Reach::Desk.give_to(window);
+        Combination::COMPUTER.give_to(window);
         Drawn(icon(window))
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));

@@ -85,7 +85,7 @@ pub(super) fn draft_card(
                 let _ = save.update(cx, |t, cx| t.save_draft(window, cx));
             }),
         );
-    let actions = match dictation_ui::Field::controls(dictation, look::ControlSize::Regular, cx) {
+    let actions = match dictation_ui::Field::controls(dictation, look::ControlSize::Regular, window, cx) {
         Some(controls) => controls.into_any_element(),
         None => actions.into_any_element(),
     };

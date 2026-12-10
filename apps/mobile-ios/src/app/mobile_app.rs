@@ -60,16 +60,11 @@ fn open(
     options: WindowOptions,
     cx: &mut App,
 ) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>> {
-    init(cx);
+    look::apply(look::Combination::PHONE, cx);
     gpui_kit::open_window(options, cx, move |window, cx| {
-        look::Reach::Handheld.give_to(window);
+        look::Combination::give_the_apps_to(window, cx);
         cx.new(|cx| MobileApp::new(vault, preferences, links, connect, window, cx))
     })
-}
-
-fn init(cx: &mut App) {
-    look::apply(look::Reach::Handheld, cx);
-    look::Input::Touch.choose(cx);
 }
 
 pub(super) enum Pairing {

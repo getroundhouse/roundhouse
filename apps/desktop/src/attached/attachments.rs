@@ -136,7 +136,7 @@ impl Attachments {
                     .axis(Axis::Vertical)
                     .media(AttachmentMedia::new().src(preview.clone()))
                     .on_remove(remove),
-                None => transcript::file_card(element, attachment, window, cx).on_remove(remove),
+                None => transcript::file_card(element, attachment, window).on_remove(remove),
             }
         });
         Some(AttachmentGroup::new(group).children(tiles))

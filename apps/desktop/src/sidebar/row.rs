@@ -148,7 +148,7 @@ fn right_end(
         .aria_label("Draft")
         .test_support();
     let clock = expiring.map(|left_ms| {
-        icon_box(prompt_cache::clock(format!("row-cache-{}", workspace.id), left_ms, muted, cx), window)
+        icon_box(prompt_cache::clock(format!("row-cache-{}", workspace.id), left_ms, muted, window), window)
     });
     let lines = lines.map(|drawn| self::lines(format!("lines-{}", workspace.id), drawn, &line_text.code));
     let icons_drawn =

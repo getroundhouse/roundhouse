@@ -89,7 +89,7 @@ fn open<V: Render>(
     view: impl FnOnce(&mut Context<V>) -> V + 'static,
 ) -> Result<AnyWindowHandle, Error> {
     let build = |window: &mut Window, cx: &mut App| {
-        cx.global::<crate::app::DrawnFor>().0.give_to(window);
+        look::Combination::give_the_apps_to(window, cx);
         cx.new(view)
     };
     let handle: AnyWindowHandle = cx.open_window(size, build).map_err(Error::gpui("open the window"))?.into();

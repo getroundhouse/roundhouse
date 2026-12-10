@@ -9,7 +9,7 @@ use gpui_kit::{
     Window, canvas, deferred, div, px, rems, uniform_list,
 };
 
-use super::Reach;
+use super::{Combination, DrawnFor as _, Reach};
 use crate::bars::{BarKind, bar};
 use crate::heights::BarSize;
 use crate::typography::rem;
@@ -95,12 +95,12 @@ impl Render for BothReaches {
 
 fn open(cx: &mut TestAppContext) -> (&mut VisualTestContext, Found) {
     cx.update(gpui_kit::init);
-    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
+    cx.update(|cx| crate::theme::apply(crate::Combination::COMPUTER, cx));
     let found = Found::default();
     let (_, cx) = cx.add_window_view({
         let found = found.clone();
-        |window, _| {
-            Reach::Desk.give_to(window);
+        |window, cx| {
+            Combination::give_the_apps_to(window, cx);
             BothReaches(found)
         }
     });
@@ -183,10 +183,10 @@ impl Render for NoReach {
 }
 
 #[gpui_kit::test]
-#[should_panic(expected = "the window has no reach: whatever opens it calls `Reach::give_to`")]
+#[should_panic(expected = "the window has no reach: whatever opens it calls `Combination::give_to`")]
 fn a_size_asked_of_a_window_given_no_reach_says_what_gives_it_one(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
+    cx.update(|cx| crate::theme::apply(crate::Combination::COMPUTER, cx));
     let (_, cx) = cx.add_window_view(|_, _| NoReach);
 
     cx.update(|window, cx| window.draw(cx).clear(cx));

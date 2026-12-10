@@ -47,7 +47,7 @@ impl Key {
 
 impl RenderOnce for Key {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if Input::of(cx) == Input::Touch {
+        if Input::of(window) == Input::Touch {
             // Out of the layout, so whatever it's beside leaves no gap for it either.
             return div().hidden().into_any_element();
         }

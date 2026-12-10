@@ -210,7 +210,7 @@ impl RenderOnce for ListRow {
                 let row = row.role(role).aria_label(label);
                 if role == Role::ListBoxOption { row.aria_selected(self.chosen) } else { row }
             })
-            .when_some(self.tooltip, |row, words| row.says(words, cx))
+            .when_some(self.tooltip, |row, words| row.says(words, window))
             .when_some(self.on_click.filter(|_| on), |row, on_click| {
                 row.on_click(move |event, window, cx| on_click(event, window, cx))
             })
@@ -232,7 +232,7 @@ impl RenderOnce for ListRow {
                 .flex_none()
                 .w_full()
                 .child(drawn)
-                .right_click_menu(move |menu, window, cx| build(menu, window, cx))
+                .right_click_menu(move |menu, window, cx| build(menu, window, cx), window)
                 .into_any_element(),
             None => drawn.into_any_element(),
         }

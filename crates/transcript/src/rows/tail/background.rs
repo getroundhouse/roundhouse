@@ -73,7 +73,7 @@ fn several(
     };
     opening(group.key().element("several"), count.clone().into(), open, set_open, window, cx)
         .text_color(colors.text_muted)
-        .says(pointed_at, cx)
+        .says(pointed_at, window)
         .child(lead(mark, look::Size::Inline.width(window), open, window, cx))
         .child(div().flex_none().child(count))
         .when(!open, |line| line.child(clipped(what_for(tasks, names)).min_w_0().text_color(colors.text_faint)))
@@ -191,7 +191,7 @@ fn in_the_background(
         .child(
             words.id(ElementId::Name(format!("{kind}-text/{key}").into())).aria_label(says.into_words()).test_support(),
         )
-        .says(pointed_at, cx)
+        .says(pointed_at, window)
         .test_support();
     tail_line(window, cx).child(described).when_some(button, |line, button| line.child(div().flex_none().child(button)))
 }

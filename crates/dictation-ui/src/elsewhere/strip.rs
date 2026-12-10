@@ -57,7 +57,7 @@ pub(crate) fn open(
     };
     let opened = gpui_kit::open_window(options, cx, move |window, cx| {
         (apps.float_apart)(window, cx);
-        AT.give_to(window);
+        look::Combination::give_the_apps_to(window, cx);
         cx.new(|cx| {
             let line = cx.new(|cx| FineLine::new(look::Corner::Card, cx));
             line.update(cx, |line, cx| line.listen(levels, cx));

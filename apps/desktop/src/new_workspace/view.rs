@@ -34,7 +34,7 @@ impl Render for NewWorkspaceDialog {
                             && !self.selection_available())
                         .then_some("The saved model or effort is unavailable. Choose again to create this workspace."),
                     )
-                    .child(self.footer(cx))
+                    .child(self.footer(window, cx))
                     .child(self.dictation.read(cx).edge()),
             );
         // The composer's surface, corners and edge, since it's where a prompt is written.
@@ -84,14 +84,14 @@ impl NewWorkspaceDialog {
             .min_h(px(164.0))
     }
 
-    fn footer(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn footer(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let bar = h_flex()
             .w_full()
             .px(look::Space::Medium)
             .pb(look::Space::Medium)
             .pt(look::Space::XSmall)
             .gap(look::Space::Small);
-        if let Some(controls) = dictation_ui::Field::controls(&self.dictation, look::ControlSize::Regular, cx) {
+        if let Some(controls) = dictation_ui::Field::controls(&self.dictation, look::ControlSize::Regular, window, cx) {
             return bar.child(controls).into_any_element();
         }
         let this = cx.weak_entity();

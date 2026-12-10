@@ -1,5 +1,5 @@
 use gpui_kit::component::h_flex;
-use gpui_kit::{App, Entity, Focusable as _, IntoElement, ParentElement as _, Styled as _, div, px};
+use gpui_kit::{App, Entity, Focusable as _, IntoElement, ParentElement as _, Styled as _, Window, div, px};
 use look::Shaped as _;
 
 use crate::Field;
@@ -10,7 +10,12 @@ pub const CANCEL: &str = "dictation-cancel";
 impl Field {
     /// The caller keeps its usual toolbar's padding and height. Stop only finishes dictation; it never submits. Cancel
     /// says its key where there's a keyboard, and its word on a touch screen, where there may be none.
-    pub fn controls(field: &Entity<Self>, size: look::ControlSize, cx: &App) -> Option<impl IntoElement + use<>> {
+    pub fn controls(
+        field: &Entity<Self>,
+        size: look::ControlSize,
+        window: &Window,
+        cx: &App,
+    ) -> Option<impl IntoElement + use<>> {
         let underway = field.read(cx).underway.as_ref()?;
         let stopping = underway.dictating.stopping;
         let (cancel, stop) = (field.downgrade(), field.downgrade());
@@ -20,7 +25,7 @@ impl Field {
                 .w_full()
                 .justify_end()
                 .gap(look::Space::Small)
-                .child(cancel_button(size, cx).on_click(move |_, window, cx| {
+                .child(cancel_button(size, window).on_click(move |_, window, cx| {
                     let _ = cancel.update(cx, |field, cx| {
                         window.focus(&field.input.focus_handle(cx), cx);
                         field.cancel(window, cx);
@@ -52,9 +57,9 @@ impl Field {
     }
 }
 
-fn cancel_button(size: look::ControlSize, cx: &App) -> look::Button {
+fn cancel_button(size: look::ControlSize, window: &Window) -> look::Button {
     let button = |words| look::button(CANCEL, look::ButtonKind::Borderless, size, words);
-    match look::Input::of(cx) {
+    match look::Input::of(window) {
         look::Input::Pointer => button("Esc").accessibility_label("Cancel dictation").tooltip("Cancel dictation (Esc)"),
         look::Input::Touch => button("Cancel").accessibility_label("Cancel dictation"),
     }

@@ -10,7 +10,7 @@ use gpui_kit::{Context, ElementId, HeadlessAppContext, Pixels, PlatformTextSyste
 use super::capture::Picture;
 
 pub(crate) fn app(text_system: &Arc<dyn PlatformTextSystem>) -> HeadlessAppContext {
-    ::headless::app(look::Reach::Desk, text_system, desktop::Assets)
+    ::headless::app(look::Combination::COMPUTER, text_system, desktop::Assets)
 }
 
 pub(crate) fn draw<V: Render>(

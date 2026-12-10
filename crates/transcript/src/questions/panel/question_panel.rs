@@ -285,8 +285,9 @@ impl Render for QuestionPanel {
                 .tooltip(if self.asked.len() > 1 { "Send answers" } else { "Send answer" })
                 .off(!ready)
                 .on_click(cx.listener(|this, _, _, cx| this.send(cx)));
-        let controls =
-            self.dictation().and_then(|field| dictation_ui::Field::controls(field, look::ControlSize::Small, cx));
+        let controls = self
+            .dictation()
+            .and_then(|field| dictation_ui::Field::controls(field, look::ControlSize::Small, window, cx));
         let footer = match controls {
             Some(controls) => controls.into_any_element(),
             None => h_flex()

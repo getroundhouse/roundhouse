@@ -44,10 +44,10 @@ pub(crate) fn showing_lines(cx: &mut TestAppContext, lines: Lines) -> (Entity<Co
 pub(crate) fn showing_nothing(cx: &mut TestAppContext) -> (Entity<CodeView>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        look::apply(look::Reach::Desk, cx);
+        look::apply(look::Combination::COMPUTER, cx);
     });
     cx.add_window_view(|window, cx| {
-        look::Reach::Desk.give_to(window);
+        look::Combination::give_the_apps_to(window, cx);
         CodeView::new(window, cx)
     })
 }

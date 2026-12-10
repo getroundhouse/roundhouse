@@ -12,7 +12,7 @@ use crate::texts::{Of, TopBlock};
 fn at_a_desk(cx: &mut TestAppContext) -> (Entity<Document>, &mut gpui_kit::VisualTestContext) {
     cx.update(gpui_kit::init);
     cx.add_window_view(|window, cx| {
-        look::Reach::Desk.give_to(window);
+        look::Combination::COMPUTER.give_to(window);
         Document::new(cx)
     })
 }

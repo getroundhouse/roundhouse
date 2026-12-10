@@ -31,7 +31,6 @@ fn in_the_versions_place(
     pointed: Pointed,
     color: Hsla,
     window: &Window,
-    cx: &App,
 ) -> AnyElement {
     let words = words.into();
     let line = h_flex()
@@ -42,7 +41,7 @@ fn in_the_versions_place(
         .child(h_flex().flex_none().w(look::Size::Inline.width(window)).justify_center().child(icon))
         .child(div().min_w_0().truncate().child(words.clone()));
     match pointed {
-        Pointed::Words => line.says(words, cx).test_support().into_any_element(),
+        Pointed::Words => line.says(words, window).test_support().into_any_element(),
         Pointed::Card { heading, says } => over_the_line(line.test_support(), Some(heading), says),
     }
 }
@@ -63,7 +62,7 @@ fn about_updating(said: Said<'_>, window: &Window, cx: &App) -> AnyElement {
         Said::Checking => {
             let words = "Checking for updates…";
             let ring = look::task_ring(TaskRing::Running, cx);
-            in_the_versions_place("checking-for-updates", ring, words, Pointed::Words, colors.text_faint, window, cx)
+            in_the_versions_place("checking-for-updates", ring, words, Pointed::Words, colors.text_faint, window)
         }
         Said::Answer(answer) => {
             let icon = match answer {
@@ -78,7 +77,6 @@ fn about_updating(said: Said<'_>, window: &Window, cx: &App) -> AnyElement {
                 Pointed::Words,
                 colors.text_muted,
                 window,
-                cx,
             )
         }
         Said::Problem(problem) => {
@@ -86,7 +84,7 @@ fn about_updating(said: Said<'_>, window: &Window, cx: &App) -> AnyElement {
             let (words, icon) =
                 (problem.summary(), Icon::new(IconName::TriangleAlert).sized(look::IconSize::Small, window));
             let pointed = Pointed::Card { heading: words.clone(), says: vec![problem.detail.clone()] };
-            in_the_versions_place("update-problem", icon, words, pointed, color, window, cx)
+            in_the_versions_place("update-problem", icon, words, pointed, color, window)
         }
     }
 }

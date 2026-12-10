@@ -29,7 +29,10 @@ fn with_buttons(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<With
     cx.update(crate::bind_hover_card_keys);
     let buttons = cx.update(|cx| std::array::from_fn(|_| cx.focus_handle()));
     let made = WithButtons { buttons: buttons.clone(), gone: false };
-    let (made, cx) = cx.add_window_view(move |_, _| made);
+    let (made, cx) = cx.add_window_view(move |window, _| {
+        crate::Combination::COMPUTER.give_to(window);
+        made
+    });
     cx.update(|window, cx| {
         window.activate_window();
         window.focus(&buttons[0], cx);

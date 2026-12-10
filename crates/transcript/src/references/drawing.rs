@@ -50,7 +50,7 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
     ) -> Option<InlineElement> {
         let named = node.data::<Named>()?.clone();
         let said = self.references.read(&named.ask, self.drawer, cx)?;
-        let chip = chip(&named, said, self.references.clone())?;
+        let chip = chip(&named, said, self.references.clone(), window)?;
         // It's drawn as the link, among the words around it, whose underline, and any bold, italics or line through
         // them, the chip, its card and its menu would take.
         let chip = div().apart_from_its_text().child(chip);
@@ -59,7 +59,12 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
 }
 
 /// `None` for what this version can't draw.
-fn chip<W: Waiter>(named: &Named, reference: ReferenceSaid, references: References<W>) -> Option<gpui_kit::AnyElement> {
+fn chip<W: Waiter>(
+    named: &Named,
+    reference: ReferenceSaid,
+    references: References<W>,
+    window: &Window,
+) -> Option<gpui_kit::AnyElement> {
     let (kind, state) = kind_and_state(&reference)?;
     let title = reference.about()?.title.clone();
     let label = references.label(&named.ask);
@@ -72,10 +77,11 @@ fn chip<W: Waiter>(named: &Named, reference: ReferenceSaid, references: Referenc
     };
     let (for_menu, for_card, menu_references) = (reference.clone(), reference, references.clone());
     // A click opens the link it's the words of, as the kit opens any link, to where the link goes, such as a comment.
-    let chip = div().id(id("reference")).flex_none().child(chip).test_support().right_click_menu(move |list, _, cx| {
+    let menu = move |list, _: &mut Window, cx: &mut App| {
         let tie = menu_references.tie(&for_menu);
         menu(&for_menu, &tie, &menu_references, list, cx)
-    });
+    };
+    let chip = div().id(id("reference")).flex_none().child(chip).test_support().right_click_menu(menu, window);
     Some(
         look::hover_card_with_a_button(id("reference-card"))
             .anchor(Anchor::TopLeft)

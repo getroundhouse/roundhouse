@@ -189,8 +189,8 @@ pub fn open_main_window(
         ..Default::default()
     };
     let opening = gpui_kit::open_window(options, cx, move |window, cx| {
-        look::apply(look::Reach::Desk, cx);
-        look::Reach::Desk.give_to(window);
+        look::apply(look::Combination::COMPUTER, cx);
+        look::Combination::give_the_apps_to(window, cx);
         window.activate_window();
         cx.new(|cx| {
             window_place::follow(window, cx);

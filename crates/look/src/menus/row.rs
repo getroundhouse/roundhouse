@@ -108,8 +108,9 @@ impl MenuRow {
         MenuRow { key: None, ..self }
     }
 
-    /// The kit's item for it, which the kit draws all of, or one drawn here where it has a note or a tooltip.
-    pub(super) fn kit(self, window: &Window) -> PopupMenuItem {
+    /// The kit's item for it, which the kit draws all of, or one drawn here where it has a note or a tooltip. `reach`
+    /// is the one where what opened the menu is drawn.
+    pub(super) fn kit(self, reach: Reach) -> PopupMenuItem {
         let MenuRow { words, icon, key, note, chosen, off, does, tooltip, choose } = self;
         let item = if note.is_some() || tooltip.is_some() {
             PopupMenuItem::element(move |window, cx| drawn(&words, note.as_ref(), tooltip.as_ref(), window, cx))
@@ -119,7 +120,7 @@ impl MenuRow {
         item.when_some(icon, PopupMenuItem::icon)
             .when_some(key, PopupMenuItem::action)
             .checked(chosen)
-            .when(does == Does::Removes && Reach::of(window) == Reach::Handheld, PopupMenuItem::danger)
+            .when(does == Does::Removes && reach == Reach::Handheld, PopupMenuItem::danger)
             .disabled(off)
             .when_some(choose, |item, choose| item.on_click(move |_, window, cx| choose(window, cx)))
     }
@@ -145,7 +146,7 @@ fn drawn(
         .aria_label(label)
         .when_some(tooltip.cloned(), |row, tooltip| {
             let described = tooltip.clone();
-            row.aria_description(described).says(tooltip, cx)
+            row.aria_description(described).says(tooltip, window)
         })
         .child(div().flex_1().min_w_0().truncate().child(words.clone()))
         .when_some(note.cloned(), |row, (note, kind)| {

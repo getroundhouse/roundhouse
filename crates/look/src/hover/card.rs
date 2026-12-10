@@ -133,7 +133,7 @@ impl RenderOnce for HoverCard {
         });
         let in_card = focus.as_ref().map(|focus| focus.card.clone());
         let anchor = if self.flips { fitting(self.anchor, trigger_at.get(), window) } else { self.anchor };
-        let touch = Input::of(cx) == Input::Touch;
+        let touch = Input::of(window) == Input::Touch;
         // As big as the box `trigger_style` lays out, so what it's for can fill that, as a tab fills its bar's height.
         let trigger = div().id("trigger").size_full().children(self.trigger);
         let trigger = if touch {

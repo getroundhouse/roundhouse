@@ -8,6 +8,7 @@ use gpui_kit::{
 };
 
 use super::{HoldOpen, HoverCard};
+use crate::{Combination, Input, Reach};
 
 pub(super) const OPENS: Duration = Duration::from_millis(100);
 pub(super) const CLOSES: Duration = Duration::from_millis(50);
@@ -43,16 +44,20 @@ impl EventEmitter<DismissEvent> for Menu {}
 type Kept<T> = Rc<RefCell<T>>;
 
 fn harness(cx: &mut TestAppContext) -> (&mut VisualTestContext, Kept<Option<HoldOpen>>, Kept<Vec<bool>>) {
-    harness_that(cx, false)
+    harness_that(cx, false, Input::Pointer)
 }
 
 fn harness_that(
     cx: &mut TestAppContext,
     focuses: bool,
+    input: Input,
 ) -> (&mut VisualTestContext, Kept<Option<HoldOpen>>, Kept<Vec<bool>>) {
     let (hold, changes) = (Rc::default(), Rc::default());
     let made = Harness { hold: Rc::clone(&hold), changes: Rc::clone(&changes), focuses };
-    let (_, cx) = cx.add_window_view(move |_, _| made);
+    let (_, cx) = cx.add_window_view(move |window, _| {
+        Combination { reach: Reach::Desk, input }.give_to(window);
+        made
+    });
     cx.update(|window, cx| {
         // In front, since the focus is only said to come or go in the window in front.
         if focuses {
@@ -222,7 +227,7 @@ fn a_hold_kept_after_its_card_closed_doesnt_hold_it_once_it_opens_again(cx: &mut
 fn a_card_that_shows_on_focus_shows_at_once_as_the_keyboard_moves_the_focus_there_and_goes_as_it_moves_off(
     cx: &mut TestAppContext,
 ) {
-    let (cx, _, changes) = harness_that(cx, true);
+    let (cx, _, changes) = harness_that(cx, true, Input::Pointer);
 
     tab(cx);
     let shown = showing(cx);
@@ -239,7 +244,7 @@ fn a_card_that_shows_on_focus_shows_at_once_as_the_keyboard_moves_the_focus_ther
 
 #[gpui_kit::test]
 fn a_card_whose_trigger_a_click_focused_shows_and_goes_by_the_pointer(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness_that(cx, true);
+    let (cx, _, _) = harness_that(cx, true, Input::Pointer);
 
     cx.simulate_click(point(px(210.0), px(210.0)), Modifiers::default());
     settle(cx, OPENS / 2);
@@ -270,7 +275,10 @@ impl Render for Placed {
 }
 
 fn opens_under(cx: &mut TestAppContext, low: bool) -> bool {
-    let (_, cx) = cx.add_window_view(move |_, _| Placed { low });
+    let (_, cx) = cx.add_window_view(move |window, _| {
+        Combination::COMPUTER.give_to(window);
+        Placed { low }
+    });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let square = cx.debug_bounds("trigger").unwrap();
     move_to(cx, square.center().x.as_f32(), square.center().y.as_f32(), OPENS);
@@ -299,8 +307,7 @@ fn a_card_shows_on_focus_only_when_asked_to(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn under_touch_a_tap_shows_a_card_and_a_tap_anywhere_but_the_card_puts_it_away(cx: &mut TestAppContext) {
-    cx.update(|cx| crate::Input::Touch.choose(cx));
-    let (cx, _, changes) = harness(cx);
+    let (cx, _, changes) = harness_that(cx, false, Input::Touch);
 
     move_to(cx, 210.0, 210.0, OPENS * 4);
     assert!(!showing(cx), "resting doesn't show it under touch");
