@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use look::Region;
 use protocol::model::{GithubLoginKind, GithubRepositoryName, RepositoryUnseen};
+use test_hub::World;
 
 use super::frame::{Frame, Part, WORKSPACE_CARD};
 use super::screens::FOCUS;

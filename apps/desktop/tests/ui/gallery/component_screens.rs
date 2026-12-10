@@ -1,7 +1,7 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use look::Region;
+use test_hub::World;
 
 use super::frame::{Frame, Part};
 use super::screens::FOCUS;

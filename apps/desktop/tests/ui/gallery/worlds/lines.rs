@@ -1,7 +1,7 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 use protocol::model::{LineCounts, Observation, Observed, Rev};
+use test_hub::{HOUR_MS, NOW_MS, World};
 
 use super::super::screens::FOCUS;
 

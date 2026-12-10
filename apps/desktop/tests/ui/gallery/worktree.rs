@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::model::{FileContents, WorktreeFiles};
+use test_hub::World;
 use video::fixtures::RECORDING_WEBM;
 
 use super::pictures;

@@ -40,7 +40,7 @@ impl FakeHub {
 }
 
 /// A fake hub the app reaches as it reaches a hub on this machine, through a door in front of the fake hub's socket.
-pub(crate) struct Served {
+struct Served {
     /// Closed first, so the app finds the hub gone before the fake hub stops answering.
     _door: Door,
     _serving: Serving,
@@ -48,7 +48,7 @@ pub(crate) struct Served {
 
 impl Served {
     /// The fake hub's socket goes in `dir`, which has to be short, as a socket's path is limited.
-    pub(crate) fn at(paths: &Paths, dir: &Path, world: World) -> Self {
+    fn at(paths: &Paths, dir: &Path, world: World) -> Self {
         std::fs::create_dir_all(&paths.data_dir).unwrap();
         let socket = dir.join("fake-hub.sock");
         let serving = fake_hub::serve(&socket, world);

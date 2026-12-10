@@ -185,3 +185,123 @@ fn pairing_wait_resolves_natively_through_real_hub() {
     let device = client.call(PairingWait { code: pairing.code }).unwrap();
     assert_eq!(device.name, "Ada’s MacBook Air");
 }
+
+fn revised_proposal(
+    workspace_id: protocol::model::WorkspaceId,
+    session_id: protocol::model::SessionId,
+) -> protocol::model::Proposal {
+    use protocol::model::{
+        Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, ResponseSummary, Rev, RevisionNumber,
+        RevisionSummary,
+    };
+
+    let proposed = Proposed {
+        title: "Holding a train".into(),
+        context: String::new(),
+        questions: vec![ProposalQuestion {
+            header: "Where".into(),
+            text: "Where should it wait?".into(),
+            details: String::new(),
+            options: vec![ProposalOption {
+                label: "In memory".into(),
+                description: String::new(),
+                body: String::new(),
+                letter: None,
+            }],
+            recommended: None,
+        }],
+    };
+    let first = RevisionSummary {
+        number: RevisionNumber::FIRST,
+        call: Some("toolu-1".into()),
+        made_at_ms: 10,
+        response: Some(ResponseSummary::AnotherRound { note: "Drop option B".into(), at_ms: 20 }),
+    };
+    let current = ProposalRevision {
+        number: RevisionNumber(2),
+        changed: "Dropped B".into(),
+        call: Some("toolu-2".into()),
+        proposed,
+        made_at_ms: 30,
+        response: None,
+        images: Vec::new(),
+    };
+    Proposal {
+        id: "prop-1".into(),
+        workspace_id,
+        session_id,
+        revisions: vec![first, current.summary()],
+        current,
+        withdrawn: None,
+        created_at_ms: 10,
+        rev: Rev::default(),
+    }
+}
+
+#[test]
+fn seeded_waits_revised_proposals_and_github_sent_survive_real_hub_reads() {
+    use protocol::client::listed::Listed;
+    use protocol::fixtures::observed;
+    use protocol::model::{GithubSettings, Observation, ResponseSummary, SentCredential, UnusableLogin, WaitRead};
+
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let ws = world.workspace(&repo, "ledger");
+    let chat = world.chat(&ws, SessionStatus::Background, Vec::new());
+
+    let mut wait = protocol::fixtures::pull_request_wait("w1");
+    (wait.session_id, wait.workspace_id) = (chat.clone(), ws.clone());
+    let read = WaitRead {
+        pull_requests: vec![protocol::fixtures::pull_request(7)],
+        observed_at_ms: 1,
+        read_error: None,
+        last_attempt_at_ms: 1,
+        affected: Vec::new(),
+    };
+    world.observe(observed::wait_read(chat.clone(), wait.id.clone(), read));
+    world.sessions.last_mut().unwrap().waits = vec![wait.clone()];
+    world.proposals.insert(chat.clone(), vec![revised_proposal(ws.clone(), chat.clone())]);
+
+    let blocked = SentCredential::Blocked {
+        account: "github-0001".into(),
+        why: UnusableLogin::Renewing,
+        reason: "Renewing token".into(),
+    };
+    world.github_accounts.push(protocol::fixtures::github_account("github-0001"));
+    world.github = Some(GithubSettings {
+        account: Some("github-0001".into()),
+        sent: Some(blocked.clone()),
+        left_to_machine: Vec::new(),
+        set_up: Vec::new(),
+    });
+
+    let hub = TestHub::start(world);
+    let client = hub.connect("test").unwrap();
+    let feed = RecordsFeed::start(&client);
+    waiting::thread::until(WAIT, "hub records", || feed.connected());
+    let _ws_follow = feed.follow_workspace(&ws);
+
+    let snap = feed.snapshot();
+    assert_eq!(snap.hub_settings().and_then(|s| s.github.as_ref()).and_then(|g| g.sent.clone()), Some(blocked));
+    assert_eq!(snap.session(&chat).expect("seeded session").waits.len(), 1);
+
+    let session_sub = client.follow_session(&chat, Seq::default()).unwrap();
+    let SubscriptionItem::Listed(listed) = session_sub.items.recv_timeout(WAIT).unwrap() else {
+        panic!("expected Listed");
+    };
+    let Listed::Session(listed) = *listed else { panic!("expected Listed::Session") };
+    assert_eq!(listed.proposals[0].revisions.len(), 2);
+    assert_eq!(listed.proposals[0].revisions[0].call.as_ref().map(protocol::model::ToolUseId::as_str), Some("toolu-1"));
+    assert!(matches!(listed.proposals[0].revisions[0].response, Some(ResponseSummary::AnotherRound { .. })));
+    let has_wait_read = listed.observations.iter().any(|obs| {
+        matches!(
+            obs,
+            Observation::WaitRead {
+                wait: id,
+                read: Observed::Current { value } | Observed::AsOf { value, .. },
+                ..
+            } if id == &wait.id && value.read_error.is_none() && value.pull_requests.len() == 1
+        )
+    });
+    assert!(has_wait_read, "expected seeded WaitRead observation");
+}

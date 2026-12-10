@@ -48,19 +48,17 @@ pub(super) fn build_wire_rules(hub: &Arc<Hub>, world: &World) -> WireRules {
 
 fn add_github_repo_rules(rules: &WireRules, world: &World) {
     let pull_requests = world.github_says.pull_requests.clone();
-    if !pull_requests.is_empty() {
-        rules.respond(
-            |req| matches!(req, ClientRequest::WorkspacePullRequest(_)),
-            move |req| {
-                let ClientRequest::WorkspacePullRequest(workspaces::WorkspacePullRequest { id }) = req else {
-                    return Err(ApiError::new(ErrorCode::Internal, "expected WorkspacePullRequest"));
-                };
-                Ok(ClientResponse::PullRequest(workspaces::PullRequestReply {
-                    pull_request: pull_requests.get(id).cloned(),
-                }))
-            },
-        );
-    }
+    rules.respond(
+        |req| matches!(req, ClientRequest::WorkspacePullRequest(_)),
+        move |req| {
+            let ClientRequest::WorkspacePullRequest(workspaces::WorkspacePullRequest { id }) = req else {
+                return Err(ApiError::new(ErrorCode::Internal, "expected WorkspacePullRequest"));
+            };
+            Ok(ClientResponse::PullRequest(workspaces::PullRequestReply {
+                pull_request: pull_requests.get(id).cloned(),
+            }))
+        },
+    );
 
     match &world.github_says.repositories {
         RepositoriesSaid::Listed(listed) => {
@@ -194,6 +192,10 @@ fn add_submission_rules(rules: &WireRules, world: &World) {
                     | ClientRequest::WorkspaceCommentDraft(_)
             )
         });
+        rules.refuse(
+            |req| matches!(req, ClientRequest::TerminalFit(_)),
+            ApiError::new(ErrorCode::Unsupported, "this test world keeps each terminal's seeded size"),
+        );
     }
 }
 

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use client_core::fake_hub::World;
+use test_hub::World;
 
 use super::Driver;
 

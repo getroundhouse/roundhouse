@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{HOUR_MS, HubBuild, NOW_MS, World};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::model::{
     AttachmentId, CommentId, CommitId, ContextPart, ContextPartKind, ContextUsage, DiffComment, DiffSide, FileContents,
@@ -8,6 +7,7 @@ use protocol::model::{
     WorkspaceId, WorkspaceStatus,
 };
 use spec_screens::chats;
+use test_hub::{HOUR_MS, HubBuild, NOW_MS, World};
 
 use super::super::screens::FOCUS;
 use super::super::{file_chats, patch, pictures, pull_requests, typed_chats, worktree};
@@ -23,7 +23,7 @@ pub(in super::super) fn own_hub() -> World {
 
 pub(in super::super) fn hub_update_found() -> World {
     let mut world = older_hub(false);
-    world.observe(protocol::fixtures::observed::release_offered(Some(client_core::fake_hub::BUILD)));
+    world.observe(protocol::fixtures::observed::release_offered(Some(test_hub::BUILD)));
     world.hub_update = Some(protocol::model::HubUpdate {
         looked_at_ms: NOW_MS - HOUR_MS / 2,
         problem: None,

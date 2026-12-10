@@ -2,11 +2,11 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use protocol::model::{
     CheckState, Local, OwnPullRequest, PrState, SessionStatus, Summary, Title, WorkspaceId, WorkspaceStatus,
 };
 use spec_screens::{chats, proposal_chats, question_chats, subagent_chats};
+use test_hub::World;
 
 /// The fourth workspace made, which each screen about a chat opens.
 pub(super) const FOCUS_ROW: &str = "workspace-ws-4";

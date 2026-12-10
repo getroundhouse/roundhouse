@@ -1,13 +1,13 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, printed, replied, text, typed_call, user_prompt};
 use look::Region;
 use protocol::capability::calls::Call;
 use protocol::event::EventBody;
 use protocol::fixtures::{ApprovalRequest, approval_request, plan};
 use protocol::model::{SessionStatus, ToolUseId};
 use spec_screens::chats;
+use test_hub::World;
+use test_hub::events::{first_turn, printed, replied, text, typed_call, user_prompt};
 
 use super::frame::{CHAT, CONTEXT};
 use super::screens::FOCUS;

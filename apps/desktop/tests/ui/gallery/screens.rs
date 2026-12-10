@@ -1,9 +1,9 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use look::Region;
 use protocol::model::SessionStatus;
 use spec_screens::{chats, question_chats};
+use test_hub::World;
 
 use super::frame::{
     CHAT, COMPOSER, COMPOSER_MENU, Frame, OUTLINE, Part, QUESTION, QUEUE, SIDEBAR, SIDEBAR_MENU, TABS, TABS_MENU,

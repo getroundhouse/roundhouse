@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{NOW_MS, World};
 use look::Region;
 use protocol::model::{
     About, AddressForm, ChecksRollup, GithubRepositoryId, GithubRepositoryName, Issue, IssueNumber, IssueState,
@@ -8,6 +7,7 @@ use protocol::model::{
     Reference, ReferenceLabel, RepoLink, RepoOrigin, Rev, Review, SessionStatus, Summary,
 };
 use spec_screens::chats;
+use test_hub::{NOW_MS, World};
 
 use super::frame::{Frame, PROPOSAL, Part};
 use super::screens::FOCUS;

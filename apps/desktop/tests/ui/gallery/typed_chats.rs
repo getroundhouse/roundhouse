@@ -2,7 +2,6 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::events::{first_turn, replied, text, typed_call, typed_result, user_prompt};
 use protocol::attachment::Attachment;
 use protocol::capability::calls::call::{
     CellEdit, Command, CommandPart, Fetch, FilePatch, FindFiles, GenerateImage, NotebookEdit, Patch, PatchChange,
@@ -13,6 +12,7 @@ use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{EventBody, FileChange, Hunk, HunkLine, LineMark};
 use protocol::fixtures::{command_output, typed_command};
 use serde_json::json;
+use test_hub::events::{first_turn, replied, text, typed_call, typed_result, user_prompt};
 
 use super::tool_chats::ASK;
 

@@ -2,11 +2,12 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, text, user_prompt};
 use gpui_kit::TestAppContext;
 use mobile::MobileApp;
+use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::model::SessionStatus;
+use test_hub::World;
+use test_hub::events::{first_turn, text, user_prompt};
 
 use crate::support::{Phone, TIMEOUT};
 
@@ -18,7 +19,11 @@ fn a_prompt_sent_while_a_new_connection_catches_up_comes_back_to_the_composer(cx
     world.chat(&workspace, SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
     let workspace = world.workspaces.iter().find(|w| w.id == workspace).unwrap().clone();
     let (held, asked) = (world.held_list.clone(), world.asked.clone());
-    let (_hub, mut phone) = Phone::on_a_fake_hub(cx, world);
+    let (hub, mut phone) = Phone::on_a_fake_hub(cx, world);
+    hub.wire().refuse(
+        |req| matches!(req, ClientRequest::SessionEnsure(_)),
+        ApiError::new(ErrorCode::Unavailable, "couldn't open chat"),
+    );
     phone.open_chat(&workspace);
     held.hold();
     phone.cx.update(|cx| phone.app.update(cx, MobileApp::connect_again));
@@ -41,7 +46,11 @@ fn a_chat_that_couldn_t_be_found_is_asked_for_again_once_a_new_connection_has_ca
     let id = world.workspace(&repo, "ledger");
     let workspace = world.workspaces.iter().find(|w| w.id == id).unwrap().clone();
     let (held, asked) = (world.held_list.clone(), world.asked.clone());
-    let (_hub, mut phone) = Phone::on_a_fake_hub(cx, world);
+    let (hub, mut phone) = Phone::on_a_fake_hub(cx, world);
+    hub.wire().refuse(
+        |req| matches!(req, ClientRequest::SessionEnsure(_)),
+        ApiError::new(ErrorCode::Unavailable, "couldn't open chat"),
+    );
     let row = gpui_kit::ElementId::Name(format!("workspace-{}", workspace.id).into());
     phone.wait("the workspace", |phone| phone.has(row.clone()) && phone.is_connected());
     phone.tap(row);

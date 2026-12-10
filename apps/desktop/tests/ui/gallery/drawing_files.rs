@@ -1,7 +1,7 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use protocol::model::{CommitId, FileContents, GitDiff, WorktreeFiles};
+use test_hub::World;
 
 use super::patch;
 use super::worlds::{finished_chat, sidebar};

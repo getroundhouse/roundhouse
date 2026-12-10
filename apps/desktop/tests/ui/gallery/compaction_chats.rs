@@ -1,13 +1,13 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    command, edit, printed, replied, start_turn, text, thought, turn_ending_with, updated, user_prompt,
-};
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, TurnOutcome};
 use protocol::model::{Seq, SessionStatus};
 use protocol::tail::{Compacting, Tail};
 use spec_screens::chats::{finished, looked_around};
+use test_hub::World;
+use test_hub::events::{
+    command, edit, printed, replied, start_turn, text, thought, turn_ending_with, updated, user_prompt,
+};
 
 use super::frame::{CHAT, OUTLINE};
 use super::screens::FOCUS;

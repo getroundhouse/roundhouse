@@ -99,6 +99,7 @@ impl Hub {
             Arc::new(GithubLogins::in_memory(Arc::clone(&store), Arc::clone(&observations), started_at_ms));
         let unused = PathBuf::new();
         let provider = config.provider.unwrap_or_else(|| Arc::new(MemoryProvider::default()));
+        let github_offline = config.github.is_none();
         let github = Github::new(config.github.unwrap_or_else(|| GithubConfig::at(NO_GITHUB.to_string())));
         let tool_sign_in = config.tool_sign_in.unwrap_or_else(|| ToolSignIn::offline(CLIENT_DOCUMENT));
         let dial = WorkerDial::new(&unused, dialing::Relays::None, EndpointPorts::PRODUCT, Arc::clone(&store));
@@ -110,6 +111,7 @@ impl Hub {
             tool_sign_in,
             browser: BrowserSessions::new(unused.clone(), None, config.timers.look_for_browser_builds_every),
             github,
+            github_offline,
             gh: Gh::stand_in(config.gh),
             ssh: Ssh::stand_in(config.ssh),
             machine: MachineEnvironment::only(&[]),

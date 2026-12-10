@@ -6,11 +6,11 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
-use client_core::fake_hub::World;
 use gpui_kit::{PlatformTextSystem, px};
 use image::{GenericImageView as _, Rgba, RgbaImage};
 use protocol::attachment::MediaType;
 use protocol::model::WorktreeFiles;
+use test_hub::World;
 
 use super::frame::{CHAT, FILE, Frame};
 use super::image_chats::pointing;

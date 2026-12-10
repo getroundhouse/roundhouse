@@ -182,6 +182,39 @@ pub(super) fn publish(state: &mut LiveState, item: LiveItem) {
 impl LiveSession {
     /// `carried` is what it carries on with from an earlier hub, if its agent is still running.
     pub(crate) fn start(hub: &Arc<Hub>, starting: Starting, carried: Option<CarriedOver>) -> Arc<Self> {
+        let (session, agent, has_queue) = Self::build(hub, starting, carried);
+        if let Some(agent) = agent {
+            session.carried_on(agent.run);
+        }
+        // A queue the last hub left ready to send.
+        if has_queue && session.ready_for_queue() {
+            session.wake_queue();
+        }
+        session
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_started(
+        hub: &Arc<Hub>,
+        starting: Starting,
+        carried: Option<CarriedOver>,
+        tail: Option<Tail>,
+    ) -> Arc<Self> {
+        let account = starting.stored.session.account.clone();
+        let (session, agent, _) = Self::build(hub, starting, carried);
+        let mut state = session.state.lock();
+        if let Some(agent) = agent {
+            state.hearing = Some((agent.run, super::limits::Hearing::Known(account)));
+        }
+        if let Some(mut tail) = tail {
+            state.reading_out.seed_speaking(tail.speaking.take());
+            state.tail = tail;
+        }
+        drop(state);
+        session
+    }
+
+    fn build(hub: &Arc<Hub>, starting: Starting, carried: Option<CarriedOver>) -> (Arc<Self>, Option<AgentRun>, bool) {
         let Starting { stored, open_approvals, failing } = starting;
         let has_queue = !stored.session.queued.is_empty();
         let (agent, recorded, untaken) = CarriedOver::parts(carried);
@@ -238,14 +271,7 @@ impl LiveSession {
             settling: tokio::sync::Mutex::new(()),
         });
         session.spawn_tasks(commands_rx, outgoing_rx, ingest_rx);
-        if let Some(agent) = agent {
-            session.carried_on(agent.run);
-        }
-        // A queue the last hub left ready to send.
-        if has_queue && session.ready_for_queue() {
-            session.wake_queue();
-        }
-        session
+        (session, agent, has_queue)
     }
 
     fn spawn_tasks(
@@ -296,14 +322,6 @@ impl LiveSession {
         // What's read out comes from the device rather than the agent, so it's kept apart from what the agent writes.
         let tail = Tail { speaking: state.reading_out.speaking(), ..state.tail.clone() };
         Snapshot { last_seq: state.last_seq, tail, version: state.version }
-    }
-
-    #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn seed_tail(&self, mut tail: Tail) {
-        let mut state = self.state.lock();
-        state.reading_out.seed_speaking(tail.speaking.take());
-        state.tail = tail;
-        publish(&mut state, LiveItem::Rewritten);
     }
 
     #[cfg(any(test, feature = "testing"))]

@@ -1,7 +1,7 @@
-use client_core::fake_hub::{RepositoriesSaid, World};
 use protocol::client::github_repositories::GithubRepositorySeen;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::GithubRepositoryName;
+use test_hub::{RepositoriesSaid, World};
 
 use super::conversation;
 use super::github::{FEB_3_MS, ada, hold, northwind, sending};

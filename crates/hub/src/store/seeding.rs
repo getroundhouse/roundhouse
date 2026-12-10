@@ -2,8 +2,9 @@
 //! and tool servers without driving interactive OAuth or CLI flows.
 
 use protocol::model::{
-    Account, AccountDefault, GithubAccount, GithubApp, GithubSettings, GithubSignIn, NewWorkspaceDraft, Proposal, Repo,
-    RepoId, RepoOrigin, ToolServer, ToolUseId,
+    Account, AccountDefault, Choice, GithubAccount, GithubApp, GithubSettings, GithubSignIn, NewWorkspaceDraft,
+    OptionPlace, Proposal, ProposalOption, ProposalQuestion, Proposed, Repo, RepoId, RepoOrigin, Response,
+    ResponseSummary, Round, ToolServer, ToolUseId, Wait,
 };
 use rusqlite::params;
 
@@ -36,7 +37,7 @@ impl Store {
         Ok(())
     }
 
-    /// Inserts a proposal and its current revision (including any seeded response, withdrawal, or change note).
+    /// Inserts a proposal, its earlier revision summaries, and its current revision.
     pub fn seed_proposal(&self, proposal: &Proposal) -> Result<(), StoreError> {
         let withdrawn = proposal.withdrawn.as_ref().map(serde_json::to_string).transpose()?;
         let current = &proposal.current;
@@ -58,6 +59,24 @@ impl Store {
                 withdrawn,
             ],
         )?;
+        for earlier in proposal.revisions.iter().filter(|rev| rev.number != current.number) {
+            let (earlier_proposed, earlier_response) = reconstruct_earlier(earlier, &current.proposed);
+            let earlier_proposed = serde_json::to_string(&earlier_proposed)?;
+            let earlier_response = earlier_response.as_ref().map(serde_json::to_string).transpose()?;
+            tx.execute(
+                "INSERT INTO proposal_revisions
+                     (proposal_id, number, call, proposed, made_at_ms, images, changed, response)
+                 VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, ?6)",
+                params![
+                    proposal.id.as_str(),
+                    earlier.number.0,
+                    earlier.call.as_ref().map(ToolUseId::as_str),
+                    earlier_proposed,
+                    earlier.made_at_ms,
+                    earlier_response,
+                ],
+            )?;
+        }
         tx.execute(
             "INSERT INTO proposal_revisions
                  (proposal_id, number, call, proposed, made_at_ms, images, changed, response)
@@ -74,6 +93,29 @@ impl Store {
             ],
         )?;
         tx.commit()?;
+        Ok(())
+    }
+
+    /// Inserts a wait directly into the `waits` table with its exact watch and end fields.
+    pub fn seed_wait(&self, wait: &Wait) -> Result<(), StoreError> {
+        let watch = wait.watch.as_ref().map(serde_json::to_string).transpose()?;
+        lock(&self.writer).execute(
+            "INSERT INTO waits
+                 (id, session_id, workspace_id, number, call, until, started_at_ms, ended_at_ms, ended, watch)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                wait.id.as_str(),
+                wait.session_id.as_str(),
+                wait.workspace_id.as_str(),
+                wait.number,
+                wait.call.as_ref().map(ToolUseId::as_str),
+                text_of(&wait.until),
+                wait.started_at_ms,
+                wait.ended.map(|ended| ended.at_ms),
+                wait.ended.map(|ended| text_of(&ended.how)),
+                watch,
+            ],
+        )?;
         Ok(())
     }
 
@@ -239,5 +281,42 @@ impl Store {
         }
         tx.commit()?;
         Ok(())
+    }
+}
+
+fn reconstruct_earlier(
+    earlier: &protocol::model::RevisionSummary,
+    fallback: &Proposed,
+) -> (Proposed, Option<Response>) {
+    match &earlier.response {
+        Some(ResponseSummary::AnotherRound { note, at_ms }) => {
+            (fallback.clone(), Some(Response::AnotherRound(Round { note: note.clone(), at_ms: *at_ms })))
+        }
+        Some(ResponseSummary::Chose { chosen, note, at_ms }) => {
+            let questions = chosen
+                .iter()
+                .map(|c| ProposalQuestion {
+                    header: c.header.clone(),
+                    text: c.header.clone(),
+                    details: String::new(),
+                    options: vec![ProposalOption {
+                        label: c.label.clone(),
+                        description: String::new(),
+                        body: String::new(),
+                        letter: Some(c.letter),
+                    }],
+                    recommended: None,
+                })
+                .collect();
+            let proposed = Proposed { title: fallback.title.clone(), context: String::new(), questions };
+            let response = Response::Chose(Choice {
+                chosen: vec![OptionPlace(0); chosen.len()],
+                note: note.clone(),
+                at_ms: *at_ms,
+            });
+            (proposed, Some(response))
+        }
+        Some(ResponseSummary::Unknown) => (fallback.clone(), Some(Response::Unknown)),
+        None => (fallback.clone(), None),
     }
 }

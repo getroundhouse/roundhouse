@@ -42,7 +42,7 @@ pub(crate) fn record(
     text_system: &Arc<dyn PlatformTextSystem>,
     film: &mut dyn FnMut(&RgbaImage, Option<Pointer>),
 ) -> Vec<Done> {
-    let (_dir, mut app) = open(Some(clip.world), false, text_system);
+    let (_dir, mut app) = open(Some(clip.world), &[], false, text_system);
     for step in clip.steps {
         app.step(step);
     }

@@ -1,11 +1,11 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{finished_turn, text};
-use client_core::fake_hub::{NOW_MS, World};
 use protocol::event::{Again, EventBody, FailureKind, NoticeLevel, RequestFailure, TurnOutcome};
 use protocol::model::SessionStatus;
 use protocol::tail::{Retrying, Tail};
 use spec_screens::chats::looked_around;
+use test_hub::events::{finished_turn, text};
+use test_hub::{NOW_MS, World};
 
 use super::frame::CHAT;
 use super::screens::FOCUS;

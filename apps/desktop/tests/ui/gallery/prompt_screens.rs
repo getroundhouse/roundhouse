@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, replied, text, turn_ending_with, user_prompt};
 use protocol::model::SessionStatus;
+use test_hub::World;
+use test_hub::events::{first_turn, replied, text, turn_ending_with, user_prompt};
 
 use super::frame::CHAT;
 use super::screens::FOCUS;

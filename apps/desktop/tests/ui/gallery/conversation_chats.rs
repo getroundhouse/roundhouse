@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{replied, start_turn, text, turn_ending_with, user_prompt};
 use desktop::workspace_pane::{CONVERSATION_MODE, CONVERSATION_TURN_ON, DICTATION_PROGRESS};
 use protocol::capability::output::{CoverLine, CoverWait};
 use protocol::event::EventBody;
@@ -10,6 +8,8 @@ use protocol::model::{
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::tail::{Covering, Tail};
+use test_hub::World;
+use test_hub::events::{replied, start_turn, text, turn_ending_with, user_prompt};
 
 use super::capture::THIS_MAC;
 use super::frame::{CHAT, CONVERSATION_BAR, CONVERSATION_CARD};

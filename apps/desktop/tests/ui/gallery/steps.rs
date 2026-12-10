@@ -1,9 +1,9 @@
 #![cfg(test)]
 
 use client_core::OlderSide;
-use client_core::fake_hub::World;
 use desktop::updates::Kind;
 use gpui_kit::Pixels;
+use test_hub::World;
 
 use super::frame::Frame;
 use crate::support::Cells;
@@ -130,6 +130,8 @@ pub(crate) enum Step {
         from: Cells,
         to: Cells,
     },
+    /// Names of paired remote hubs written to `settings.json` before the window opens.
+    SavedHubs(&'static [&'static str]),
 }
 
 pub(crate) enum DictateWith {

@@ -1,36 +1,38 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use client_core::fake_hub;
 use desktop::app::Linking;
 use gpui_kit::{HeadlessAppContext, PlatformTextSystem, px, size};
+use test_hub::TestHub;
 
 use super::Driver;
 use super::scrollbar::ChatScroll;
 use crate::gallery::frame;
-use crate::support::{Served, hub_source};
+use crate::support::hub_source;
 
 /// A world puts a chat's conversation on it to have it here.
 pub(crate) const THIS_MAC: &str = "this-mac";
 
 pub(super) fn open(
-    world: Option<fn() -> fake_hub::World>,
+    world: Option<fn() -> test_hub::World>,
+    saved_hubs: &[&str],
     wide: bool,
     text_system: &Arc<dyn PlatformTextSystem>,
 ) -> (tempfile::TempDir, Driver) {
-    // Under /tmp because of the socket path limit.
-    let dir = tempfile::Builder::new().prefix("gallery-").tempdir_in("/tmp").unwrap();
-    let hub = hub_source(dir.path());
+    let dir = tempfile::Builder::new().prefix("gallery-").tempdir().unwrap();
+    let mut hub = hub_source(dir.path());
     let mut worktree_texts = None;
-    let serving = world.map(|world| {
+    let live_hub = world.map(|world| {
         std::fs::create_dir_all(&hub.paths.data_dir).unwrap();
         this_mac(&hub.paths.data_dir);
         let built = world();
         worktree_texts = Some(built.worktree_texts.clone());
-        if !built.saved_hubs.is_empty() {
-            write_saved_hubs(&hub.paths.data_dir, &built.saved_hubs);
+        if !saved_hubs.is_empty() {
+            write_saved_hubs(&hub.paths.data_dir, saved_hubs);
         }
-        Served::at(&hub.paths, dir.path(), built)
+        let started = TestHub::start(built);
+        hub = hub.clone().with_direct(started.connector());
+        started
     });
     let mut cx = HeadlessAppContext::with_platform(
         text_system.clone(),
@@ -43,7 +45,7 @@ pub(super) fn open(
     // Nothing moves, so a mark holds still and anything else, such as a dialog's entrance, shows as it ends. The time
     // holds still too, so how long something took or how long ago it was is the same on every run.
     cx.update(|cx| {
-        look::hold_still(fake_hub::NOW_MS, cx);
+        look::hold_still(test_hub::NOW_MS, cx);
         desktop::app::the_device_name_is("Ada’s MacBook Air", cx);
     });
     // The app loads the highlighter on a separate thread, and draws code plain until it has, so load it first for
@@ -55,7 +57,7 @@ pub(super) fn open(
         cx.update(|cx| desktop::open_main_window(hub, None, desktop::Opens::InItsUsualPlace, cx)).unwrap();
     let chat = ChatScroll::default();
     let mut app =
-        Driver { cx, handle, view, dir: dir.path().to_path_buf(), chat, hub: told, _serving: serving, worktree_texts };
+        Driver { cx, handle, view, dir: dir.path().to_path_buf(), chat, hub: told, _hub: live_hub, worktree_texts };
     if wide {
         app.widen();
     }

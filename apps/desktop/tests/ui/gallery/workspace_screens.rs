@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use look::Region;
 use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, SetupStatus, Title, WorkspaceStatus};
+use test_hub::World;
 
 use super::frame::{Frame, Part, SIDEBAR, SIDEBAR_MENU};
 use super::screens::FOCUS;

@@ -6,6 +6,7 @@ mod chats;
 mod seed;
 mod types;
 mod wire_setup;
+mod workers;
 
 pub use seed::TestHub;
 pub use types::{

@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::patch::FileStatus;
 use protocol::model::{ChangeStatus, ChangeSummary, ChangedFile, CommitId, LineCounts, Observation, Observed, Rev};
+use test_hub::World;
 
 use super::super::patch;
 use super::scenarios::diff;

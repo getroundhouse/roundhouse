@@ -189,7 +189,7 @@ pub(super) fn take(sheet: &Sheet, text_system: &Arc<dyn PlatformTextSystem>) -> 
     );
     cx.update(gpui_kit::init);
     cx.update(|cx| {
-        look::hold_still(client_core::fake_hub::NOW_MS, cx);
+        look::hold_still(test_hub::NOW_MS, cx);
         look::apply(cx);
         look::Input::Touch.choose(cx);
     });

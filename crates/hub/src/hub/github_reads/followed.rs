@@ -27,6 +27,9 @@ impl Hub {
     }
 
     pub(crate) fn read_newly_followed(self: &Arc<Self>, references: Vec<ReferenceAsk>, workspaces: Vec<WorkspaceId>) {
+        if self.github_offline {
+            return;
+        }
         if !references.is_empty() {
             let hub = self.clone();
             tokio::spawn(async move {

@@ -1,12 +1,12 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
 use protocol::model::{
     AgentKind, ModelName, RunCapabilities, RunId, SessionStatus, ToolServer, ToolServerName, ToolServerUrl,
 };
+use test_hub::World;
 
 use super::super::codex_screens::models;
 use super::scenarios::{chat_world, context};

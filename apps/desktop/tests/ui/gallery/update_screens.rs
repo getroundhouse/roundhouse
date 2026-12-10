@@ -1,12 +1,12 @@
 #![cfg(test)]
 
 use client_core::OlderSide;
-use client_core::fake_hub::events::{next_seq, replied, taken, text, user_prompt};
-use client_core::fake_hub::{BUILD, World};
 use desktop::updates::{Kind, Refusal};
 use look::Region;
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionStatus};
+use test_hub::events::{next_seq, replied, taken, text, user_prompt};
+use test_hub::{BUILD, World};
 
 use super::frame::{CHAT, Frame, Part, SIDEBAR, SIDEBAR_MENU, WORKSPACE_CARD};
 use super::screens::FOCUS;

@@ -1,11 +1,11 @@
-use client_core::fake_hub::events::user_prompt;
-use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 use protocol::event::{EventBody, ExitReason};
 use protocol::fixtures::{account, claude_default, observed};
 use protocol::model::{
     Account, AccountDefault, AccountIdentity, AccountSource, AgentKind, HeldLogin, LimitWindow, Observation, Reserve,
     Seq, SessionStatus, UsageLimit,
 };
+use test_hub::events::user_prompt;
+use test_hub::{HOUR_MS, NOW_MS, World};
 
 use super::{context, conversation};
 

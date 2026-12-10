@@ -12,10 +12,9 @@ use gpui_kit::{
 use look::{Corner, EDGE, IconSize, IconSizing as _, Shaped as _, Space, Type, Typeset as _};
 use protocol::client::devices::PairingStart;
 use protocol::pairing::{Device, Pairing};
-use protocol::paths::Paths;
 
 use super::qr::{self, QrMatrix};
-use crate::app::hubs;
+use crate::app::{HubSource, hubs};
 use crate::names::MACHINE;
 use crate::waiting_line::waiting_line;
 
@@ -46,12 +45,12 @@ pub(crate) fn open(window: &mut Window, cx: &mut App) {
     look::open_dialog(window, cx, move |_, cx| ShareHub::dialog(&sharing, cx));
 }
 
-fn local_hub(cx: &App) -> Option<(Hub, Paths)> {
+fn local_hub(cx: &App) -> Option<(Hub, HubSource)> {
     let view = hubs::local_view(cx)?;
     let app = view.read(cx);
     // Pairing is local administration. Never send this request on a saved remote connection.
     let hub = app.hub().clone();
-    (app.is_connected() && app.hub.remote.is_none()).then(|| (hub, app.hub.paths.clone()))
+    (app.is_connected() && app.hub.remote.is_none()).then(|| (hub, app.hub.clone()))
 }
 
 impl ShareHub {
@@ -63,7 +62,7 @@ impl ShareHub {
 
     fn generate(&mut self, cx: &mut Context<Self>) {
         self.closed(cx);
-        let Some((hub, paths)) = local_hub(cx) else {
+        let Some((hub, source)) = local_hub(cx) else {
             self.state = State::Failed("This hub is disconnected. Try again once it reconnects.".into());
             cx.notify();
             return;
@@ -72,12 +71,12 @@ impl ShareHub {
         let creating = hub.ask(PairingStart);
         self.work = Some(cx.spawn(async move |this, cx| {
             let result = creating.recv().await;
-            let _ = this.update(cx, |this, cx| this.started(result, paths, cx));
+            let _ = this.update(cx, |this, cx| this.started(result, source, cx));
         }));
         cx.notify();
     }
 
-    fn started(&mut self, result: client_core::Result<Pairing>, paths: Paths, cx: &mut Context<Self>) {
+    fn started(&mut self, result: client_core::Result<Pairing>, source: HubSource, cx: &mut Context<Self>) {
         let pairing = match result {
             Ok(pairing) => pairing,
             Err(error) => {
@@ -88,7 +87,7 @@ impl ShareHub {
         };
         let wait_ms = pairing.expires_at_ms.saturating_sub(look::now_ms(cx)).max(0).unsigned_abs();
         let qr = QrMatrix::of(&pairing.link.to_string());
-        let wait = PairingWait::start(move || local_hub::connect_local(&paths, "pairing-wait"), pairing.code.clone());
+        let wait = PairingWait::start(move || source.connect_local("pairing-wait"), pairing.code.clone());
         let paired_rx = wait.recv().clone();
         self.waiting = Some(wait);
         self.state = State::Ready { pairing, qr, copied: false };

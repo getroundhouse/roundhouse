@@ -1,13 +1,13 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    command, first_turn, in_background, launched, monitor, printed, replied, said, subagent, subagent_started, task,
-    text, undescribed, user_prompt,
-};
 use protocol::capability::calls::call::Runs;
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::model::SessionStatus;
+use test_hub::World;
+use test_hub::events::{
+    command, first_turn, in_background, launched, monitor, printed, replied, said, subagent, subagent_started, task,
+    text, undescribed, user_prompt,
+};
 
 use super::frame::{CHAT, Frame, Part};
 use super::screens::FOCUS;

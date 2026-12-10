@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use client_core::fake_hub::World;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::PlatformTextSystem;
 use gpui_kit::test::TestWindowExt as _;
+use test_hub::World;
 
 use super::{Driver, open, selected_pane};
 use crate::gallery::screens::FOCUS;
@@ -44,7 +44,7 @@ pub(crate) fn found_both_ways(
     text_system: &Arc<dyn PlatformTextSystem>,
 ) -> Vec<FoundBothWays> {
     // What a text has of a query is the same however wide the window is.
-    let (_dir, mut app) = open(Some(world), false, text_system);
+    let (_dir, mut app) = open(Some(world), &[], false, text_system);
     app.step(&Step::Select(FOCUS));
     let transcript = app.cx.update(|cx| selected_pane(app.view.read(cx)).and_then(|pane| pane.read(cx).transcript()));
     let transcript = transcript.expect("the chat");
@@ -69,7 +69,7 @@ pub(crate) fn copied_whole(
     calls: &[&'static str],
     text_system: &Arc<dyn PlatformTextSystem>,
 ) -> String {
-    let (_dir, mut app) = open(Some(world), false, text_system);
+    let (_dir, mut app) = open(Some(world), &[], false, text_system);
     app.step(&Step::Select(FOCUS));
     for label in calls {
         app.step(&Step::Open(label));

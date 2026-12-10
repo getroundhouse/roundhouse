@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use client_core::fake_hub::WorktreeTexts;
 use desktop::app::{AppView, HubSource};
 use desktop::pull_request::Lookup;
 use desktop::updates::{Kind, Problem};
@@ -16,10 +15,11 @@ use gpui_kit::{
 use look::Region;
 use protocol::model::Seq;
 use scrollbar::ChatScroll;
+use test_hub::{TestHub, WorktreeTexts};
 
 use super::super::steps::{Step, Target};
 use super::scrollbar;
-use crate::support::{Cells, Served, first_labelled_in, in_window, menu_item, sidebar_loaded};
+use crate::support::{Cells, first_labelled_in, in_window, menu_item, sidebar_loaded};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 pub(super) const TIMEOUT: Duration = Duration::from_secs(20);
@@ -38,8 +38,8 @@ pub(super) struct Driver {
     pub(super) chat: ChatScroll,
     /// It shares with the app's own copy whether someone stopped it.
     pub(super) hub: HubSource,
-    /// Keeps the fake hub listening until the app's window has closed.
-    pub(super) _serving: Option<Served>,
+    /// Keeps the in-memory hub alive until the app's window has closed.
+    pub(super) _hub: Option<TestHub>,
     /// The texts of the fake hub's worktree that a save changes, and a step changes as the agent would.
     pub(super) worktree_texts: Option<WorktreeTexts>,
 }
@@ -135,6 +135,7 @@ impl Driver {
             Step::FileReadOnly(path) => self.worktree_texts.as_ref().expect("a screen on a hub").make_read_only(path),
             Step::SelectInTerminal { from, to } => self.select_in_terminal(*from, *to),
             Step::OpenSetupLog => self.open_setup_log(),
+            Step::SavedHubs(_) => {}
         }
     }
 

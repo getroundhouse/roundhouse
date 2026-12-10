@@ -26,6 +26,7 @@ pub(crate) struct WorkerConfig {
     pub seeded_terminals: Vec<(TerminalId, i64, TerminalShows)>,
     pub initial_agents: HashMap<SessionId, RunId>,
     pub branches: Option<Branches>,
+    pub watched_changes: Option<ChangeSummary>,
 }
 
 /// Handle to a running in-memory stand-in worker, allowing tests to mutate files, push terminal output, emit
@@ -41,6 +42,7 @@ struct WorkerState {
     terminals: TerminalsState,
     agents: HashMap<SessionId, RunId>,
     branches: Option<Branches>,
+    watched_changes: Option<ChangeSummary>,
 }
 
 impl WorkerHandle {
@@ -106,6 +108,7 @@ pub(crate) fn spawn_worker(end: WorkerEnd, config: WorkerConfig) -> WorkerHandle
         terminals,
         agents: config.initial_agents,
         branches: config.branches,
+        watched_changes: config.watched_changes,
     }));
     let handle = WorkerHandle { sender, state: Arc::clone(&state) };
     tokio::spawn(run_worker(end, state));
@@ -182,8 +185,9 @@ fn handle_request(
             Ok(W::Ok)
         }
         R::WatchChanges(watch) => {
-            if watch.watching && worker.files.diff.is_some() {
-                let summary = worker.files.summarize_changes();
+            if watch.watching
+                && let Some(summary) = worker.watched_changes.clone()
+            {
                 let _ = sender.send(WorkerFrame::Changes { path: watch.path, summary });
             }
             Ok(W::Ok)

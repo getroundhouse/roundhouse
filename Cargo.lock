@@ -8094,6 +8094,7 @@ dependencies = [
  "serde_json",
  "spec-screens",
  "tempfile",
+ "test-hub",
  "thiserror 2.0.21",
  "transcript",
  "waiting",

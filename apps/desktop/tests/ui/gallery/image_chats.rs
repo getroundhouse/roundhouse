@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, replied, text_pointing, user_prompt};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::LinkedImage;
 use protocol::model::{AttachmentId, SessionStatus};
+use test_hub::World;
+use test_hub::events::{first_turn, replied, text_pointing, user_prompt};
 
 use super::pictures;
 use super::worlds::chat_world;
@@ -87,7 +87,7 @@ pub(super) fn diagrammed() -> World {
 
 pub(super) fn pointing(prompt: &str, reply: &str, kept: Vec<(&str, MediaType, Vec<u8>)>) -> World {
     let attachment = |(address, media_type, bytes): &(&str, MediaType, Vec<u8>)| Attachment {
-        id: AttachmentId::from(format!("kept-{address}")),
+        id: AttachmentId::from(format!("kept-{}", address.replace(['/', '.'], "-"))),
         name: address.rsplit('/').next().unwrap_or(address).into(),
         media_type: *media_type,
         size_bytes: u64::try_from(bytes.len()).unwrap(),

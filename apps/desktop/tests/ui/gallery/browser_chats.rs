@@ -3,14 +3,14 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, replied, text, typed_call, typed_result, user_prompt};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::calls::output::McpContent;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::EventBody;
 use protocol::model::{AttachmentId, SessionStatus};
 use serde_json::{Value, json};
+use test_hub::World;
+use test_hub::events::{first_turn, replied, text, typed_call, typed_result, user_prompt};
 
 use super::pictures;
 use super::worlds::sidebar;

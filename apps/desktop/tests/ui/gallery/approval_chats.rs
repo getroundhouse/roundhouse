@@ -1,10 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    command, denied as denied_with, first_turn, launched, replied, subagent, subagent_started, subagents_listed, text,
-    typed_call, user_prompt, within,
-};
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{Command, Edit, Replace, Replaces, Runs};
@@ -12,6 +7,11 @@ use protocol::event::EventBody;
 use protocol::fixtures::{ApprovalRequest, approval_request, decided, deny, typed_command, typed_request};
 use protocol::model::{AgentKind, SessionStatus};
 use spec_screens::chats::{self, looked_around};
+use test_hub::World;
+use test_hub::events::{
+    command, denied as denied_with, first_turn, launched, replied, subagent, subagent_started, subagents_listed, text,
+    typed_call, user_prompt, within,
+};
 
 use super::frame::{CHAT, QUESTION};
 use super::screens::FOCUS;

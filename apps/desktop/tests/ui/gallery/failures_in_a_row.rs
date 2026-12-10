@@ -1,15 +1,15 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{
-    command, first_turn, in_background, launched, mcp, mcp_said, printed, replied, start_turn, subagent,
-    subagent_ended, subagent_started, task, text, user_prompt,
-};
-use client_core::fake_hub::{NOW_MS, World};
 use protocol::capability::calls::call::Runs;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{Again, EndedTask, EventBody, TaskKind, TaskOutcome};
 use protocol::model::{EndedWait, Seq, SessionStatus, WaitEnd, WaitEnded};
 use serde_json::json;
+use test_hub::events::{
+    command, first_turn, in_background, launched, mcp, mcp_said, printed, replied, start_turn, subagent,
+    subagent_ended, subagent_started, task, text, user_prompt,
+};
+use test_hub::{NOW_MS, World};
 
 use super::failure_chats::{refused, stopped_short};
 use super::frame::CHAT;

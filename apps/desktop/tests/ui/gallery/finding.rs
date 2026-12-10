@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use client_core::fake_hub::World;
 use gpui_kit::PlatformTextSystem;
 use protocol::event::{EventBody, ExitReason, FailureKind, NoticeLevel, RequestFailure, TurnOutcome};
 use protocol::model::SessionStatus;
 use spec_screens::subagent_chats;
+use test_hub::World;
 
 use super::worlds::{codex_images, sidebar};
 use super::{capture, file_chats, tool_chats, typed_chats};

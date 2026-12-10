@@ -52,7 +52,9 @@ impl Hub {
 
     pub fn seed_github_settings(&self, settings: &GithubSettings) -> Result<(), ApiError> {
         self.store.seed_github_settings(settings)?;
-        self.github_logins.republish(self.now_ms());
+        if settings.sent.is_none() {
+            self.github_logins.republish(self.now_ms());
+        }
         Ok(())
     }
 
@@ -158,10 +160,7 @@ impl Hub {
         let starting = self.blocking(move |store| Starting::read(store, &owned)).await?;
         let carried =
             link.zip(run).map(|(link, run)| CarriedOver { link: link.id, run, recorded: None, untaken: Vec::new() });
-        let live = self.sessions.lock().keep(session_id, || LiveSession::start(self, starting, carried))?;
-        if let Some(tail) = tail {
-            live.seed_tail(tail);
-        }
+        self.sessions.lock().keep(session_id, || LiveSession::seed_started(self, starting, carried, tail))?;
         Ok(())
     }
 

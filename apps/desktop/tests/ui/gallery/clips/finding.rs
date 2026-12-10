@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{text, turn, user_prompt};
 use protocol::model::SessionStatus;
+use test_hub::World;
+use test_hub::events::{text, turn, user_prompt};
 
 use super::folder::record_into_its_folder;
 use crate::gallery::screens::FOCUS;

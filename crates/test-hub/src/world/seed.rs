@@ -17,6 +17,7 @@ use protocol::{Build, StampedBuild};
 use super::attachments::seed_attachments;
 use super::types::{BUILD, BUILD_NUMBER, NOW_MS, World, default_claude};
 use super::wire_setup::{build_wire_rules, pairing_stand_in, pull_request_observations};
+use super::workers::{attach_workers_and_terminals, base_files_state, build_worker_configs, dynamic_worker_opener};
 use crate::pipe::byte_pipe;
 use crate::runtime;
 use crate::wire::{Asked, Following, WireRules};
@@ -28,6 +29,8 @@ pub struct TestHub {
     clock: Clock,
     wire: WireRules,
     workers: Arc<Mutex<HashMap<WorkspaceId, WorkerHandle>>>,
+    worker_configs: Arc<Mutex<HashMap<WorkspaceId, WorkerConfig>>>,
+    default_files: WorktreeFilesState,
 }
 
 impl TestHub {
@@ -38,12 +41,13 @@ impl TestHub {
         let clock = Clock::fixed(NOW_MS);
         let workers: Arc<Mutex<HashMap<WorkspaceId, WorkerHandle>>> = Arc::new(Mutex::new(HashMap::new()));
         let default_files = base_files_state(&world);
-        let opener = dynamic_worker_opener(Arc::clone(&workers), default_files.clone());
+        let worker_configs = Arc::new(Mutex::new(build_worker_configs(&world, &default_files)));
+        let opener = dynamic_worker_opener(Arc::clone(&workers), Arc::clone(&worker_configs), default_files.clone());
         let hub = Hub::in_memory(in_memory_config(&world, clock.clone(), opener)).unwrap();
         let wire = build_wire_rules(&hub, &world);
 
-        runtime::block_on(seed_hub(&hub, &world, &default_files, &workers));
-        Self { hub, clock, wire, workers }
+        runtime::block_on(seed_hub(&hub, &world, &worker_configs, &workers));
+        Self { hub, clock, wire, workers, worker_configs, default_files }
     }
 
     /// Opens a greeted in-memory [`Connection`] to this hub over a cross-platform `BytePipe`.
@@ -104,7 +108,23 @@ impl TestHub {
     }
 
     pub fn worker(&self, workspace_id: &WorkspaceId) -> Option<WorkerHandle> {
-        self.workers.lock().get(workspace_id).cloned()
+        if let Some(handle) = self.workers.lock().get(workspace_id).cloned() {
+            return Some(handle);
+        }
+        let workspace = self.hub.store().get_workspace(workspace_id).ok()?;
+        let config = self
+            .worker_configs
+            .lock()
+            .get(workspace_id)
+            .cloned()
+            .unwrap_or_else(|| WorkerConfig { files: self.default_files.clone(), ..WorkerConfig::default() });
+        let (_, end) = runtime::block_on(
+            self.hub.attach_in_memory_worker(workspace_id.clone(), InstanceId::from(workspace.instance_id.as_str())),
+        )
+        .ok()?;
+        let handle = spawn_worker(end, config);
+        self.workers.lock().insert(workspace_id.clone(), handle.clone());
+        Some(handle)
     }
 }
 
@@ -132,42 +152,16 @@ fn in_memory_config(world: &World, clock: Clock, opener: WorkerOpener) -> InMemo
     }
 }
 
-fn base_files_state(world: &World) -> WorktreeFilesState {
-    WorktreeFilesState {
-        worktree: world.worktree.clone(),
-        worktree_folders: world.worktree_folders.clone(),
-        worktree_files: world.worktree_files.clone(),
-        worktree_texts: world.worktree_texts.clone(),
-        worktree_videos: world.worktree_videos.clone(),
-        base_files: world.base_files.clone(),
-        diff: None,
-        setup_log: String::new(),
-        worker_reads: None,
-    }
-}
-
-fn dynamic_worker_opener(
-    workers: Arc<Mutex<HashMap<WorkspaceId, WorkerHandle>>>,
-    default_files: WorktreeFilesState,
-) -> WorkerOpener {
-    Arc::new(move |hub, workspace_id, instance_id| {
-        let (link, end) = hub.open_in_memory_worker(workspace_id.clone(), instance_id)?;
-        let handle = spawn_worker(end, WorkerConfig { files: default_files.clone(), ..WorkerConfig::default() });
-        workers.lock().insert(workspace_id, handle);
-        Ok(link)
-    })
-}
-
 async fn seed_hub(
     hub: &Arc<Hub>,
     world: &World,
-    default_files: &WorktreeFilesState,
+    worker_configs: &Mutex<HashMap<WorkspaceId, WorkerConfig>>,
     workers: &Mutex<HashMap<WorkspaceId, WorkerHandle>>,
 ) {
     seed_core_records(hub, world);
     seed_accounts_and_integrations(hub, world).await;
     seed_observations_and_github_cache(hub, world).await;
-    let links = attach_workers_and_terminals(hub, world, default_files, workers).await;
+    let links = attach_workers_and_terminals(hub, world, worker_configs, workers).await;
     seed_live_sessions(hub, world, &links).await;
 }
 
@@ -184,8 +178,15 @@ fn seed_core_records(hub: &Hub, world: &World) {
     }
     for session in &world.sessions {
         let initial = protocol::model::Session { last_seq: protocol::model::Seq::default(), ..session.clone() };
-        let stored = StoredSession { session: initial, agent_session_id: None, agent_opened: false };
+        let stored = StoredSession {
+            session: initial,
+            agent_session_id: None,
+            agent_opened: session.agent_opened.unwrap_or(true),
+        };
         store.insert_session(&stored, None).unwrap();
+        for wait in &session.waits {
+            store.seed_wait(wait).unwrap();
+        }
         if let Some(events) = world.logs.get(&session.id)
             && !events.is_empty()
         {
@@ -322,48 +323,6 @@ async fn seed_observations_and_github_cache(hub: &Hub, world: &World) {
     for observation in &world.observations {
         hub.seed_observation(observation.clone(), false).await.unwrap();
     }
-}
-
-#[expect(clippy::unwrap_used, reason = "attaching in-memory workers and seeding terminals panics loudly on failure")]
-async fn attach_workers_and_terminals(
-    hub: &Arc<Hub>,
-    world: &World,
-    default_files: &WorktreeFilesState,
-    workers: &Mutex<HashMap<WorkspaceId, WorkerHandle>>,
-) -> HashMap<WorkspaceId, Arc<WorkerLink>> {
-    let mut links = HashMap::new();
-    for workspace in &world.workspaces {
-        let (link, end) = hub
-            .attach_in_memory_worker(workspace.id.clone(), InstanceId::from(workspace.instance_id.as_str()))
-            .await
-            .unwrap();
-        let mut files = default_files.clone();
-        files.diff = world.diffs.get(&workspace.id).cloned();
-        files.setup_log = world.setup_logs.get(&workspace.id).cloned().unwrap_or_default();
-        files.worker_reads = world.worker_reads.get(&workspace.id).cloned();
-
-        let seeded_terminals: Vec<_> = world
-            .terminals
-            .iter()
-            .filter(|(t, _)| t.workspace_id == workspace.id)
-            .map(|(t, shows)| (t.id.clone(), t.opened_at_ms, shows.clone()))
-            .collect();
-        let initial_agents = world
-            .sessions
-            .iter()
-            .filter(|s| s.workspace_id == workspace.id)
-            .filter_map(|s| s.agent_capabilities.as_ref().map(|caps| (s.id.clone(), caps.run)))
-            .collect();
-        let handle = spawn_worker(end, WorkerConfig { files, seeded_terminals, initial_agents, branches: None });
-        workers.lock().insert(workspace.id.clone(), handle);
-        links.insert(workspace.id.clone(), link);
-    }
-    for (terminal, _) in &world.terminals {
-        if let Some(link) = links.get(&terminal.workspace_id) {
-            hub.seed_terminal(terminal.clone(), link, false).await.unwrap();
-        }
-    }
-    links
 }
 
 #[expect(clippy::unwrap_used, reason = "seeding live sessions panics loudly on failure")]

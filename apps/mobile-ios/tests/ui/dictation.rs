@@ -4,12 +4,12 @@
 
 use std::sync::Arc;
 
-use client_core::fake_hub::World;
 use dictation::empty_model::{self, HALF, MODEL};
 use dictation::fake::FakeEngine;
 use dictation::{DoesntRunHere, Readiness, RunsHere, Setup};
 use gpui_kit::{BackGesturePhase, TestAppContext};
 use models::ModelFile;
+use test_hub::World;
 
 use crate::support::{FakeHub, Phone, id};
 

@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::dictating::{DELETE, DELETE_RECORDINGS, RETRY, STATUS};
 use look::Region;
+use test_hub::World;
 
 use super::frame::Frame;
 use super::screens::FOCUS;

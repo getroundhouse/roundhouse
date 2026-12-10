@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use protocol::event::{AgentTask, TaskKind};
 use protocol::model::{AgentKind, SessionId, SessionStatus};
+use test_hub::World;
 
 use super::chat_servers::running;
 use super::scenarios::unread;

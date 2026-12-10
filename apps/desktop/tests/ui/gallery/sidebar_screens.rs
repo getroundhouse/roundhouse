@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{PairingWorld, World};
 use gpui_kit::px;
 use protocol::model::Seq;
+use test_hub::{PairingWorld, World};
 
 use super::frame::{Frame, SIDEBAR, SIDEBAR_MENU};
 use super::screens::FOCUS;
@@ -56,9 +56,9 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "hub-switcher-menu",
-        world: Some(with_saved_hub),
+        world: Some(conversation),
         frame: SIDEBAR_MENU,
-        steps: &[Step::Select(FOCUS), Step::Click("hub-switcher"), Step::MoveAway],
+        steps: &[Step::SavedHubs(&["Mac Studio"]), Step::Select(FOCUS), Step::Click("hub-switcher"), Step::MoveAway],
     },
     Screen {
         name: "connect-hub",
@@ -99,12 +99,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     },
 ];
-
-fn with_saved_hub() -> World {
-    let mut world = conversation();
-    world.saved_hubs = vec!["Mac Studio"];
-    world
-}
 
 fn pairing_waiting() -> World {
     let mut world = conversation();

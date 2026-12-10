@@ -1,6 +1,6 @@
-use client_core::fake_hub::World;
 use protocol::capability::settings::Effort;
 use protocol::model::{AgentKind, ModelName, Observation};
+use test_hub::World;
 
 use super::frame::{Frame, TABS_MENU};
 use super::screens::FOCUS;

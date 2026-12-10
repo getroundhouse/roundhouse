@@ -4,12 +4,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, text, user_prompt};
 use client_core::this_device::Preferences;
 use gpui_kit::{ElementId, TestAppContext};
 use mobile::{MemoryVault, Vault as _};
 use protocol::model::{HubKey, SessionStatus, Workspace, WorkspaceId};
+use test_hub::World;
+use test_hub::events::{first_turn, text, user_prompt};
 
 use crate::support::{Phone, Stack, TIMEOUT, den, paired, paired_vault};
 

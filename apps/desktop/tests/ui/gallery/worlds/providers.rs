@@ -1,5 +1,5 @@
-use client_core::fake_hub::World;
 use protocol::model::{GhLogin, GhLoginWorks, MachineLogins, SshLogin};
+use test_hub::World;
 
 use super::{github_app_installed, github_gh_default};
 

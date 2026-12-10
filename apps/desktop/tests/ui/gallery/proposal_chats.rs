@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{mcp, mcp_said, replied, start_turn, text, turn_ending_with, user_prompt};
 use protocol::event::EventBody;
 use protocol::model::{
     Choice, OptionLetter, OptionPlace, ProposalOption, ProposalRevision, Recommendation, Response, RevisionNumber,
@@ -9,6 +7,8 @@ use protocol::model::{
 };
 use serde_json::json;
 use spec_screens::proposal_chats::{self, ID, events, first, proposed};
+use test_hub::World;
+use test_hub::events::{mcp, mcp_said, replied, start_turn, text, turn_ending_with, user_prompt};
 
 use super::frame::{CHAT, PROPOSAL};
 use super::screens::FOCUS;

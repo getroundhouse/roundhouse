@@ -161,6 +161,17 @@ impl World {
     pub fn events_from(&self, id: &SessionId, from_seq: Seq) -> impl Iterator<Item = &SessionEvent> {
         self.logs.get(id).into_iter().flatten().filter(move |event| event.seq >= from_seq)
     }
+
+    /// `None` reads the agent's own events.
+    pub fn placed_from<'a>(
+        &'a self,
+        id: &SessionId,
+        subagent: Option<&'a SubagentId>,
+        from: Place,
+    ) -> impl Iterator<Item = &'a SessionEvent> {
+        let theirs = move |event: &&SessionEvent| event.subagent.as_ref() == subagent && event.place >= from;
+        self.logs.get(id).into_iter().flatten().filter(theirs)
+    }
 }
 
 #[expect(clippy::unwrap_used, reason = "test event counts always fit in i64")]

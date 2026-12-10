@@ -1,4 +1,3 @@
-use client_core::fake_hub::World;
 use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::observed;
 use protocol::model::{
@@ -7,6 +6,7 @@ use protocol::model::{
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use spec_screens::chats;
+use test_hub::World;
 
 use super::{chat_world, sidebar};
 use crate::gallery::pull_requests;
@@ -81,6 +81,7 @@ pub(in crate::gallery) fn waiting_on_stacks() -> World {
     world.observe(observed::wait_read(chat.clone(), "stack", read(vec![protocol::fixtures::pull_request(6), seventh])));
     let mut second = Wait { id: "merge".into(), until: WaitUntil::Merged, ..wait.clone() };
     second.number = 9;
+    second.started_at_ms = wait.started_at_ms + 1;
     let watch = second.watch.as_mut().unwrap();
     watch.requested =
         protocol::model::PullRequestSelection::try_from(vec![protocol::model::PullRequestNumber::try_from(9).unwrap()])

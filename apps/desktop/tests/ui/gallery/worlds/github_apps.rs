@@ -1,10 +1,10 @@
-use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::fixtures::{github_app, github_user, observed};
 use protocol::model::{
     GithubAccount, GithubAppId, GithubAppSaid, GithubInstallation, GithubInstallationId, GithubLoginKind, GithubUser,
     GithubUserId, HeldGithubLogin, UnusableLogin,
 };
+use test_hub::{HOUR_MS, NOW_MS, World};
 
 use super::github::{Named, add, blocking, github_accounts, sending};
 

@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, text, user_prompt};
 use gpui_kit::TestAppContext;
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::model::SessionStatus;
+use test_hub::World;
+use test_hub::events::{first_turn, text, user_prompt};
 
 use crate::support::Phone;
 

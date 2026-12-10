@@ -2,12 +2,12 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{replied, text, turn_ending_with, user_prompt};
 use look::Region;
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId, SessionStatus};
 use spec_screens::chats::{self, finished};
+use test_hub::World;
+use test_hub::events::{replied, text, turn_ending_with, user_prompt};
 
 use super::frame::{CHAT, Frame, Part, TURN_CARD};
 use super::screens::FOCUS;

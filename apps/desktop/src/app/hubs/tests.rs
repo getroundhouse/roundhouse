@@ -160,4 +160,6 @@ fn hub_source_with_direct_connects_to_in_process_test_hub() {
     };
     assert_eq!(status.expect("local direct hub returns HubStatus").hub_version, test_hub::BUILD);
     assert_eq!(client.call(protocol::client::records::RepoList).unwrap().repos.len(), 1);
+    let local = source.connect_local("pairing-wait").expect("connect_local uses direct connector");
+    assert_eq!(local.call(protocol::client::records::RepoList).unwrap().repos.len(), 1);
 }

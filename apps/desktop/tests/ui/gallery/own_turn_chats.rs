@@ -2,14 +2,14 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::events::{
-    first_turn, launched, mcp, mcp_said, replied, subagent, subagent_ended, subagent_started, task, text, user_prompt,
-};
 use protocol::capability::calls::call::Runs;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{AgentTask, EndedTask, EventBody, TaskKind, TaskOutcome};
 use protocol::model::{EndedWait, SessionStatus, WaitEnd, WaitEnded};
 use serde_json::json;
+use test_hub::events::{
+    first_turn, launched, mcp, mcp_said, replied, subagent, subagent_ended, subagent_started, task, text, user_prompt,
+};
 
 use super::frame::CHAT;
 use super::screens::FOCUS;

@@ -1,7 +1,7 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use protocol::terminal::TerminalSize;
+use test_hub::World;
 
 use super::frame::{TABS_MENU, TERMINAL};
 use super::screens::FOCUS;

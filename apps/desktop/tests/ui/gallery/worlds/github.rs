@@ -1,9 +1,9 @@
-use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 use protocol::fixtures::{github_account, github_sign_in, github_user, observed};
 use protocol::model::{
     GithubAccount, GithubLoginKind, GithubSettings, GithubSignInStatus, HeldGithubLogin, Observation, Observed, Rev,
     SentCredential, UnusableLogin,
 };
+use test_hub::{HOUR_MS, NOW_MS, World};
 
 use super::conversation;
 
