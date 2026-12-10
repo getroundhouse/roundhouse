@@ -3,7 +3,8 @@ use std::collections::{HashMap, HashSet};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, div,
+    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _,
+    Window, div,
 };
 use look::{IconSizing as _, LineText};
 use protocol::model::DiffComment;
@@ -26,7 +27,7 @@ pub(super) fn in_folder(commented: &HashMap<String, usize>, folder: &str) -> usi
     commented.iter().filter(|(path, _)| path.starts_with(&inside)).map(|(_, count)| count).sum()
 }
 
-pub(super) fn mark(path: &str, count: usize, line_text: &LineText, cx: &App) -> Option<AnyElement> {
+pub(super) fn mark(path: &str, count: usize, line_text: &LineText, window: &Window, cx: &App) -> Option<AnyElement> {
     let muted = look::colors(cx).text_muted;
     (count > 0).then(|| {
         h_flex()
@@ -34,7 +35,7 @@ pub(super) fn mark(path: &str, count: usize, line_text: &LineText, cx: &App) -> 
             .flex_none()
             .gap(look::Space::XSmall)
             .text_color(muted)
-            .child(Icon::new(Lucide::MessageSquare).sized(look::IconSize::Small).text_color(muted))
+            .child(Icon::new(Lucide::MessageSquare).sized(look::IconSize::Small, window).text_color(muted))
             .child(line_text.code.set(div()).child(count.to_string()))
             .test_support()
             .into_any_element()

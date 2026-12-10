@@ -77,7 +77,7 @@ fn voice(window: &Window, cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
     }
     let rows = rows.into_iter().enumerate().map(|(at, row)| div().when(at > 0, |d| d.line_over(cx)).child(row));
     let rows = v_flex().w_full().corners(look::Corner::Card).bg(colors.inset).children(rows);
-    let status = dictating::status_box(cx).map(|status| status.draw(cx));
+    let status = dictating::status_box(cx).map(|status| status.draw(window, cx));
     let not_deleted = dictating::not_deleted(cx).map(|said| chrome::error(said).into_any_element());
     let footnote = div().typeset(Type::Detail).text_color(colors.text_faint).child(HEARS_YOU_HERE);
     [Some(heading.into_any_element()), Some(rows.into_any_element()), status, not_deleted]

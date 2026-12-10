@@ -101,7 +101,10 @@ mod tests {
         let presses = Rc::new(Cell::new(0));
         let window = cx.add_window({
             let presses = presses.clone();
-            move |_, _| Two(presses)
+            move |window, _| {
+                look::Reach::Desk.give_to(window);
+                Two(presses)
+            }
         });
         (window.into(), presses)
     }

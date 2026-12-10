@@ -1,4 +1,4 @@
-use gpui_kit::{App, Pixels, px};
+use gpui_kit::{App, Pixels, Window, px};
 
 use super::Sides;
 
@@ -69,9 +69,11 @@ impl Clearance {
 
     /// What's beside a sidebar clears only what the sidebar doesn't cover, which at the left is nothing while it's
     /// open. The right sidebar's top clears the buttons whenever it shows, even partway through its slide.
-    pub(super) fn of(self, at: AtTheTop) -> Insets {
+    ///
+    /// `button` is how wide a button in the corner is, in the window this is for.
+    pub(super) fn of(self, at: AtTheTop, button: Pixels) -> Insets {
         let beside = |room: Pixels, shown: Pixels| (room - shown).max(px(0.0));
-        let (start, end) = (self.start_room(), self.end_room());
+        let (start, end) = (self.start_room(button), self.end_room());
         match at {
             AtTheTop::Header | AtTheTop::RightSidebar if self.above_the_header => Insets::default(),
             AtTheTop::Header => Insets { start: beside(start, self.shown.0), end: beside(end, self.shown.1) },
@@ -87,15 +89,15 @@ impl Clearance {
         }
     }
 
-    fn toggle_starts(self) -> Pixels {
+    fn toggle_starts(self, button: Pixels) -> Pixels {
         match self.menus {
             MenusButton::Absent => self.corner_starts(),
-            MenusButton::InTheCorner => self.corner_starts() + CORNER_BUTTON.height() + BETWEEN_THE_BUTTONS.size(),
+            MenusButton::InTheCorner => self.corner_starts() + button + BETWEEN_THE_BUTTONS.size(),
         }
     }
 
-    fn start_room(self) -> Pixels {
-        self.toggle_starts() + CORNER_BUTTON.height()
+    fn start_room(self, button: Pixels) -> Pixels {
+        self.toggle_starts(button) + button
     }
 
     fn end_room(self) -> Pixels {
@@ -106,8 +108,8 @@ impl Clearance {
     }
 }
 
-pub(crate) fn clearance(at: AtTheTop, cx: &App) -> Insets {
-    Sides::of(cx).placed.clearance.of(at)
+pub(crate) fn clearance(at: AtTheTop, window: &Window, cx: &App) -> Insets {
+    Sides::of(cx).placed.clearance.of(at, CORNER_BUTTON.height(window))
 }
 
 pub(crate) fn placed_buttons(cx: &App) -> WindowButtons {
@@ -118,6 +120,6 @@ pub(crate) fn corner_starts(cx: &App) -> Pixels {
     Sides::of(cx).placed.clearance.corner_starts()
 }
 
-pub(crate) fn toggle_starts(cx: &App) -> Pixels {
-    Sides::of(cx).placed.clearance.toggle_starts()
+pub(crate) fn toggle_starts(window: &Window, cx: &App) -> Pixels {
+    Sides::of(cx).placed.clearance.toggle_starts(CORNER_BUTTON.height(window))
 }

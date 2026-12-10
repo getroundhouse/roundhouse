@@ -13,10 +13,13 @@ use super::style::{AROUND, CORNER, ROW, ROW_CORNER};
 use super::{Menu, RightClickMenu as _, menu, menu_row};
 use crate::Input;
 use crate::control_sizes::ControlSize;
+use crate::traits::Reach;
 
 #[test]
 fn a_menus_rows_are_as_tall_as_a_dialogs_buttons() {
-    assert_eq!(ROW.height(), ControlSize::Large.height());
+    for reach in Reach::ALL {
+        assert_eq!(ROW.height_at(reach), ControlSize::Large.height_at(reach), "{reach:?}");
+    }
 }
 
 #[test]

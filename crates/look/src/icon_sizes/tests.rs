@@ -35,8 +35,12 @@ impl Render for Drawn {
     }
 }
 
-fn drawn(cx: &mut TestAppContext, icon: Icon) -> [Pixels; 2] {
-    let (_, cx) = cx.add_window_view(move |_, _| Drawn(icon));
+/// In a window at a desk's reach.
+fn drawn(cx: &mut TestAppContext, icon: impl FnOnce(&Window) -> Icon + 'static) -> [Pixels; 2] {
+    let (_, cx) = cx.add_window_view(move |window, _| {
+        Reach::Desk.give_to(window);
+        Drawn(icon(window))
+    });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let bounds = cx.debug_bounds("icon").unwrap();
     [bounds.size.width, bounds.size.height]
@@ -45,9 +49,9 @@ fn drawn(cx: &mut TestAppContext, icon: Icon) -> [Pixels; 2] {
 #[gpui_kit::test]
 fn an_icon_is_drawn_as_big_as_its_size(cx: &mut TestAppContext) {
     for &size in IconSize::ALL {
-        let icon = Icon::new(IconName::Check).sized(size);
+        let drawn = drawn(cx, move |window| Icon::new(IconName::Check).sized(size, window));
 
-        assert_eq!(drawn(cx, icon), [size.size(); 2], "{size:?}");
+        assert_eq!(drawn, [size.size_at(Reach::Desk); 2], "{size:?}");
     }
 }
 
@@ -56,5 +60,5 @@ fn an_icon_is_drawn_as_big_as_its_size(cx: &mut TestAppContext) {
 fn a_copy_buttons_icon_is_a_small_squares(cx: &mut TestAppContext) {
     let icon = Icon::new(IconName::Copy).with_size(crate::copy::KIT_SIZE);
 
-    assert_eq!(drawn(cx, icon), [ControlSize::Small.icon().size(); 2]);
+    assert_eq!(drawn(cx, |_| icon), [ControlSize::Small.icon().size_at(Reach::Desk); 2]);
 }

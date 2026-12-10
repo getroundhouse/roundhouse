@@ -28,7 +28,7 @@ pub(crate) fn open(window: &mut Window, cx: &mut App) {
     let input = cx.new(|cx| InputState::new(window, cx).placeholder("roundhouse://pair?…"));
     let field = input.clone();
     let dialog = cx.new(|cx| ConnectHub::new(field, cx));
-    look::open_dialog(window, cx, move |_, cx| ConnectHub::dialog(&dialog, cx));
+    look::open_dialog(window, cx, move |window, cx| ConnectHub::dialog(&dialog, window, cx));
     input.update(cx, |input, cx| input.focus(window, cx));
 }
 
@@ -127,12 +127,12 @@ impl ConnectHub {
 
 impl ConnectHub {
     /// Built each time it's drawn, so it shows what's typed and how connecting goes.
-    fn dialog(this: &Entity<Self>, cx: &App) -> look::Dialog {
+    fn dialog(this: &Entity<Self>, window: &Window, cx: &App) -> look::Dialog {
         let connect = this.read(cx);
         let parsed = parse_input(&connect.input.read(cx).value());
         let connecting = connect.connecting_to.is_some();
         let preview = match &parsed {
-            ParsedInput::Valid(link) => Some(preview_card(link, connect.device_name.as_deref(), cx)),
+            ParsedInput::Valid(link) => Some(preview_card(link, connect.device_name.as_deref(), window, cx)),
             ParsedInput::Empty | ParsedInput::Invalid(_) => None,
         };
         let can_submit = matches!(parsed, ParsedInput::Valid(_)) && !connecting;
@@ -191,14 +191,14 @@ fn feedback_alert(msg: String, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn preview_card(link: &PairingLink, device_name: Option<&str>, cx: &App) -> AnyElement {
+fn preview_card(link: &PairingLink, device_name: Option<&str>, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let pairs_as = match device_name {
         Some(name) => format!("Pairs this computer as {name}"),
         None => "Pairs this computer".to_string(),
     };
     let a11y = format!("{}, {}, {pairs_as}", link.hub_name, where_it_is(link));
-    let detail_indent = IconSize::Large.size() + Space::Small.size();
+    let detail_indent = IconSize::Large.size(window) + Space::Small.size();
     let device_line =
         div().pl(detail_indent).truncate().typeset(Type::Detail).text_color(colors.text_faint).child(pairs_as);
     let device_line = match device_name {
@@ -220,7 +220,7 @@ fn preview_card(link: &PairingLink, device_name: Option<&str>, cx: &App) -> AnyE
             h_flex()
                 .gap(Space::Small)
                 .items_center()
-                .child(Icon::new(Lucide::Server).sized(IconSize::Large).text_color(colors.text_muted))
+                .child(Icon::new(Lucide::Server).sized(IconSize::Large, window).text_color(colors.text_muted))
                 .child(div().flex_1().min_w_0().truncate().typeset(Type::Body).emphasis().child(link.hub_name.clone())),
         )
         .child(

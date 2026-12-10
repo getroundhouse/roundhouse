@@ -40,7 +40,7 @@ impl RenderOnce for UpdateCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let shown = window.use_keyed_state("update-details-shown", cx, |_, _| Shown::default());
         let details = self.details.shown(shown.read(cx), cx);
-        let mark = Details::mark(&shown, cx);
+        let mark = Details::mark(&shown, window, cx);
         let card = look::card(look::CardKind::InPlace, look::CardWidth::Fills)
             .id("update-card")
             .child(

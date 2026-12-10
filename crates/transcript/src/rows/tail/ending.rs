@@ -141,7 +141,7 @@ fn waiting_prompt(prompt: &Waiting, at: TextAt, shared: &Shared, window: &Window
         Waiting::Sending(sent, carried) => {
             let key = ItemKey::Prompt(sent.client_msg_id.clone());
             let text = Prompt { text: &sent.prompt.text, spoken: sent.prompt.spoken, find: &find, at };
-            prompt_bubble(&key, text, carried, None, shared, cx)
+            prompt_bubble(&key, text, carried, None, shared, window, cx)
         }
     }
 }
@@ -153,7 +153,7 @@ pub(super) fn tail_line(window: &Window, cx: &App) -> Div {
 
 /// The working line under it has the mark that says the agent is at work.
 fn thought(text: String, window: &Window, cx: &App) -> Div {
-    tail_line(window, cx).child(still_icon(thinking::ICON, cx)).child(clipped(text))
+    tail_line(window, cx).child(still_icon(thinking::ICON, window, cx)).child(clipped(text))
 }
 
 pub(super) fn clipped(text: String) -> Div {

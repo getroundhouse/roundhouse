@@ -37,7 +37,7 @@ impl ProposalView {
                 (inside, Some(dictation))
             }
             RevisionStanding::Chose(choice) => (self.chose_bar(choice, cx), None),
-            RevisionStanding::AnotherRound(round) => (round_bar(round, cx), None),
+            RevisionStanding::AnotherRound(round) => (round_bar(round, window, cx), None),
             RevisionStanding::Responded => {
                 let inside =
                     div().child("Responded, in a way this version of Roundhouse can't show").into_any_element();
@@ -168,12 +168,14 @@ impl ProposalView {
     }
 }
 
-fn round_bar(round: &Round, cx: &App) -> AnyElement {
+fn round_bar(round: &Round, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let asked = h_flex()
         .gap(look::Space::Small)
         .items_center()
-        .child(gpui_kit::component::Icon::new(gpui_kit::assets::IconName::RotateCw).sized(look::IconSize::Regular))
+        .child(
+            gpui_kit::component::Icon::new(gpui_kit::assets::IconName::RotateCw).sized(look::IconSize::Regular, window),
+        )
         .child("Another round");
     v_flex()
         .w_full()

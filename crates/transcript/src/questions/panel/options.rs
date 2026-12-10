@@ -3,7 +3,7 @@ use gpui_kit::component::{Icon, IconName, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, px,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{Hand as _, IconSizing as _, Shaped as _, Typeset as _};
 use protocol::capability::asking::{Question, QuestionOption};
@@ -25,6 +25,7 @@ pub(super) fn list(
     panel: &QuestionPanel,
     question: &Question,
     other: &super::typing::Field,
+    window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> AnyElement {
     let app = look::colors(cx);
@@ -34,7 +35,7 @@ pub(super) fn list(
         .options
         .iter()
         .enumerate()
-        .map(|(o, option)| option_row(o, option, choice.has(o), question.several(), colors, cx))
+        .map(|(o, option)| option_row(o, option, choice.has(o), question.several(), colors, window, cx))
         .collect();
     v_flex()
         .id("question-options")
@@ -44,7 +45,7 @@ pub(super) fn list(
         .gap(look::Space::XSmall)
         .children(rows)
         .when(panel.asks.can_type(panel.showing), |d| {
-            d.child(other_row(other, choice.other(), question.several(), colors, panel.dictation(), cx))
+            d.child(other_row(other, choice.other(), question.several(), colors, panel.dictation(), window, cx))
         })
         .into_any_element()
 }
@@ -86,8 +87,8 @@ fn line() -> Pixels {
     look::Type::Body.lines(LINES)
 }
 
-fn check(muted: Hsla) -> impl IntoElement {
-    let check = Icon::new(IconName::Check).sized(look::IconSize::Regular).text_color(muted);
+fn check(muted: Hsla, window: &Window) -> impl IntoElement {
+    let check = Icon::new(IconName::Check).sized(look::IconSize::Regular, window).text_color(muted);
     div().flex_none().w(px(CHECKBOX)).h(line()).flex().items_center().justify_center().child(check)
 }
 
@@ -97,6 +98,7 @@ fn option_row(
     chosen: bool,
     multiple: bool,
     colors: Colors,
+    window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> AnyElement {
     let description = option.description.clone().map(|description| {
@@ -111,7 +113,7 @@ fn option_row(
         .on_click(cx.listener(move |this, _, window, cx| this.pick(o, window, cx)))
         .child(number(o + 1, colors.muted))
         .child(words().child(option.label.clone()).children(description))
-        .when(multiple && chosen, |d| d.child(check(colors.muted)))
+        .when(multiple && chosen, |d| d.child(check(colors.muted, window)))
         .into_any_element()
 }
 
@@ -123,6 +125,7 @@ fn other_row(
     multiple: bool,
     colors: Colors,
     dictation: Option<&gpui_kit::Entity<dictation_ui::Field>>,
+    window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> AnyElement {
     // Its own target, so it can take back what's typed without going to the text, which would choose it again.
@@ -142,7 +145,7 @@ fn other_row(
             cx.stop_propagation();
             this.toggle_typed(window, cx);
         }))
-        .when(chosen, |d| d.child(Icon::new(IconName::Check).sized(look::IconSize::Small)))
+        .when(chosen, |d| d.child(Icon::new(IconName::Check).sized(look::IconSize::Small, window)))
         .test_support();
     let row = row("question-other", chosen)
         .on_click(cx.listener(|this, _, window, cx| this.type_other(window, cx)))

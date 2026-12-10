@@ -12,11 +12,11 @@ pub enum Size {
 }
 
 impl Size {
-    pub fn width(self) -> Pixels {
-        self.width_at(Reach::now())
+    pub fn width(self, window: &Window) -> Pixels {
+        self.width_at(Reach::of(window))
     }
 
-    pub const fn width_at(self, reach: Reach) -> Pixels {
+    pub(crate) const fn width_at(self, reach: Reach) -> Pixels {
         match self {
             Size::Row => px(26.0),
             Size::Inline => IconSize::Large.size_at(reach),
@@ -69,7 +69,7 @@ pub fn template_mark() -> impl IntoElement {
 
 /// A whole number of points tall, a fraction less than a mark's own box, since the menu bar is given an image.
 pub fn template_mark_size() -> gpui_kit::Size<Pixels> {
-    size(Size::Row.width(), px(16.0))
+    size(Size::Row.width_at(Reach::Desk), px(16.0))
 }
 
 /// Returns whether it moves, so the caller asks for the next frame.
@@ -151,8 +151,8 @@ impl<E: Styled + IntoElement + 'static> MarkBox<E> {
 }
 
 impl<E: Styled + IntoElement + 'static> RenderOnce for MarkBox<E> {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let width = self.of.width();
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let width = self.of.width(window);
         match self.tall {
             Tall::AsTheFan => sized(self.room, width),
             Tall::AsWide => self.room.flex_none().size(width),
@@ -224,11 +224,46 @@ pub(crate) fn phase(t: f64, period_s: f64) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{Bounds, point, px, size};
+    use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::{
+        Bounds, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext,
+        TestSupportExt as _, Window, div, point, px, size,
+    };
 
-    use super::{Fan, LIGHT, STILL_S, Signal, SmallFan, brightness, trail};
+    use super::{Fan, LIGHT, STILL_S, Signal, Size, SmallFan, brightness, mark, trail};
     use crate::fan::ASPECT;
     use crate::small_fan::{ONE_ROW, TWO_ROWS};
+    use crate::traits::Reach;
+    use crate::work::Work;
+
+    /// A desk's window with a part of it drawn for a handheld. Both parts' marks are made before either is drawn.
+    struct AtBothReaches;
+
+    impl Render for AtBothReaches {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let held =
+                |id: &'static str| div().id(id).test_support().child(mark(Signal::Idle, Work::NoPr, Size::Inline, cx));
+            let (desk, handheld) = (held("a desk's"), held("a handheld's"));
+            div().flex().flex_col().items_start().child(desk).child(Reach::Handheld.around(move |_, _| handheld))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_mark_made_before_its_drawn_is_as_wide_as_the_reach_its_drawn_for_has_it(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        cx.update(crate::theme::apply);
+        let (_, cx) = cx.add_window_view(|window, _| {
+            Reach::Desk.give_to(window);
+            AtBothReaches
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let wide = [Reach::Desk, Reach::Handheld].map(|reach| Size::Inline.width_at(reach));
+        assert_ne!(wide[0], wide[1]);
+
+        let drawn = cx.update(|window, _| ["a desk's", "a handheld's"].map(|id| window.find(id).bounds().size.width));
+
+        assert_eq!(drawn, wide);
+    }
 
     #[test]
     fn only_an_agent_with_something_running_moves_the_mark() {

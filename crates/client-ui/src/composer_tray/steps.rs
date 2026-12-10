@@ -125,33 +125,35 @@ fn steps_header(
     let header = if open {
         header.child(div().flex_1().min_w_0().typeset(look::Type::Detail).text_color(colors.text_muted).child("Steps"))
     } else {
-        let icon = collapsed_icon(summary.tone, ring, cx);
+        let icon = collapsed_icon(summary.tone, ring, window, cx);
         let text = if summary.tone == StepTone::Finished {
             div().flex_1().min_w_0().truncate().typeset(look::Type::Detail).text_color(colors.text_muted)
         } else {
             div().flex_1().min_w_0().truncate().typeset(look::Type::Body).text_color(colors.text)
         };
-        header.child(status_slot(icon)).child(text.child(summary.headline.clone()))
+        header.child(status_slot(icon, window)).child(text.child(summary.headline.clone()))
     };
     header
         .when_some(summary.count.clone(), |row, count| {
             row.child(div().flex_none().typeset_code(cx).text_color(colors.text_faint).child(count))
         })
-        .child(Icon::new(chevron).sized(look::IconSize::Small).flex_none().text_color(colors.text_faint))
+        .child(Icon::new(chevron).sized(look::IconSize::Small, window).flex_none().text_color(colors.text_faint))
         .test_support()
         .into_any_element()
 }
 
-fn collapsed_icon(tone: StepTone, ring: TaskRing, cx: &App) -> AnyElement {
+fn collapsed_icon(tone: StepTone, ring: TaskRing, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     match tone {
-        StepTone::Finished => {
-            Icon::new(IconName::CircleCheck).sized(look::IconSize::Regular).text_color(colors.done).into_any_element()
-        }
+        StepTone::Finished => Icon::new(IconName::CircleCheck)
+            .sized(look::IconSize::Regular, window)
+            .text_color(colors.done)
+            .into_any_element(),
         StepTone::InProgress => look::task_ring(ring, cx).into_any_element(),
-        StepTone::Pending => {
-            Icon::new(IconName::Circle).sized(look::IconSize::Regular).text_color(colors.text_faint).into_any_element()
-        }
+        StepTone::Pending => Icon::new(IconName::Circle)
+            .sized(look::IconSize::Regular, window)
+            .text_color(colors.text_faint)
+            .into_any_element(),
     }
 }
 
@@ -185,7 +187,10 @@ fn step_row(index: usize, todo: &Todo, handheld: bool, ring: TaskRing, window: &
     let label = step_label(todo);
     let (icon, text, skipped) = match todo.status {
         TodoStatus::Done => (
-            Icon::new(IconName::CircleCheck).sized(look::IconSize::Regular).text_color(colors.done).into_any_element(),
+            Icon::new(IconName::CircleCheck)
+                .sized(look::IconSize::Regular, window)
+                .text_color(colors.done)
+                .into_any_element(),
             div().flex_1().min_w_0().truncate().typeset(look::Type::Body).text_color(colors.text_faint).child(label),
             false,
         ),
@@ -202,13 +207,16 @@ fn step_row(index: usize, todo: &Todo, handheld: bool, ring: TaskRing, window: &
             false,
         ),
         TodoStatus::Pending | TodoStatus::Unknown => (
-            Icon::new(IconName::Circle).sized(look::IconSize::Regular).text_color(colors.text_faint).into_any_element(),
+            Icon::new(IconName::Circle)
+                .sized(look::IconSize::Regular, window)
+                .text_color(colors.text_faint)
+                .into_any_element(),
             div().flex_1().min_w_0().truncate().typeset(look::Type::Body).text_color(colors.text_muted).child(label),
             false,
         ),
         TodoStatus::Cancelled => (
             Icon::new(IconName::CircleMinus)
-                .sized(look::IconSize::Regular)
+                .sized(look::IconSize::Regular, window)
                 .text_color(colors.text_faint)
                 .into_any_element(),
             div().flex_1().min_w_0().truncate().typeset(look::Type::Body).text_color(colors.text_faint).child(label),
@@ -223,7 +231,7 @@ fn step_row(index: usize, todo: &Todo, handheld: bool, ring: TaskRing, window: &
         .gap(look::Space::Small)
         .when(handheld, |row| row.px(look::Space::Large))
         .when(!handheld, |row| row.px(look::Space::Small))
-        .child(status_slot(icon))
+        .child(status_slot(icon, window))
         .child(text)
         .when(skipped, |row| {
             row.child(div().flex_none().typeset(look::Type::Detail).text_color(colors.text_faint).child("skipped"))
@@ -233,8 +241,8 @@ fn step_row(index: usize, todo: &Todo, handheld: bool, ring: TaskRing, window: &
 }
 
 /// Keeps every row's status mark at the same width as an inline task ring, so the text beside them lines up.
-fn status_slot(icon: AnyElement) -> impl IntoElement {
-    h_flex().flex_none().size(look::Size::Inline.width()).items_center().justify_center().child(icon)
+fn status_slot(icon: AnyElement, window: &Window) -> impl IntoElement {
+    h_flex().flex_none().size(look::Size::Inline.width(window)).items_center().justify_center().child(icon)
 }
 
 fn step_label(todo: &Todo) -> String {

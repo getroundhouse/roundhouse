@@ -50,13 +50,13 @@ pub(super) fn node(node: &Node, address: &Address, pins: &Pins, window: &mut Win
             holding(drawn, vec![(Some(address.then(Step::Words)), words)]).into_any_element()
         }
         Node::Icon(icon) => {
-            let drawn = KitIcon::new(icon.name).sized(icon.size);
+            let drawn = KitIcon::new(icon.name).sized(icon.size, window);
             match icon.ink {
                 Some(ink) => drawn.text_color(ink.of(&colors)).into_any_element(),
                 None => drawn.into_any_element(),
             }
         }
-        Node::Shape(shape) => self::shape(shape, &colors),
+        Node::Shape(shape) => self::shape(shape, &colors, window),
         Node::Mark(mark) => look::mark(mark.signal, mark.work, mark.size, cx).into_any_element(),
         Node::Words(words) => SharedString::from(words.clone()).into_any_element(),
         Node::Component(component) if component.handheld && Reach::now() == Reach::Desk => {
@@ -173,11 +173,11 @@ fn styled<S: Styled>(drawn: S, style: TextStyle, cx: &App) -> S {
     if style.emphasis { drawn.emphasis() } else { drawn }
 }
 
-fn shape(shape: &Shape, colors: &Colors) -> AnyElement {
+fn shape(shape: &Shape, colors: &Colors, window: &Window) -> AnyElement {
     let ink = shape.ink.of(colors);
     match shape.kind {
-        ShapeKind::Circle(size) => div().flex_none().size(size.size()).rounded_full().bg(ink),
-        ShapeKind::Square(size) => div().flex_none().size(size.size()).bg(ink),
+        ShapeKind::Circle(size) => div().flex_none().size(size.size(window)).rounded_full().bg(ink),
+        ShapeKind::Square(size) => div().flex_none().size(size.size(window)).bg(ink),
         ShapeKind::Rule => div().flex_none().w_full().h(look::EDGE).bg(ink),
     }
     .into_any_element()

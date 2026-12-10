@@ -1,5 +1,5 @@
 use gpui_kit::component::Icon;
-use gpui_kit::{AnyElement, App, IntoElement as _, Styled as _, img};
+use gpui_kit::{AnyElement, App, IntoElement as _, Styled as _, Window, img};
 
 use crate::colors::colors;
 use crate::icon_sizes::{IconSize, IconSizing as _};
@@ -13,24 +13,24 @@ pub fn file_icon_asset(path: &str) -> Option<&'static [u8]> {
     find(ICONS, path.strip_prefix("file-icons/")?.strip_suffix(".svg")?)
 }
 
-pub fn file_icon(path: &str, cx: &App) -> AnyElement {
-    file_icon_at(path, FILE_ICON, cx)
+pub fn file_icon(path: &str, window: &Window, cx: &App) -> AnyElement {
+    file_icon_at(path, FILE_ICON, window, cx)
 }
 
-pub(crate) fn file_icon_at(path: &str, size: IconSize, cx: &App) -> AnyElement {
+pub(crate) fn file_icon_at(path: &str, size: IconSize, window: &Window, cx: &App) -> AnyElement {
     match file_kind(path) {
-        FILE => plain(FILE, cx).sized(size).into_any_element(),
-        kind => img(asset(kind)).size(size.size()).flex_none().into_any_element(),
+        FILE => plain(FILE, window, cx).sized(size, window).into_any_element(),
+        kind => img(asset(kind)).size(size.size(window)).flex_none().into_any_element(),
     }
 }
 
-pub fn folder_icon(open: bool, cx: &App) -> Icon {
-    plain(if open { OPEN_FOLDER } else { FOLDER }, cx)
+pub fn folder_icon(open: bool, window: &Window, cx: &App) -> Icon {
+    plain(if open { OPEN_FOLDER } else { FOLDER }, window, cx)
 }
 
 /// An icon in the muted text colour, so it gives way to those that say what a file is.
-fn plain(name: &str, cx: &App) -> Icon {
-    Icon::empty().path(asset(name)).sized(FILE_ICON).flex_none().text_color(colors(cx).text_muted)
+fn plain(name: &str, window: &Window, cx: &App) -> Icon {
+    Icon::empty().path(asset(name)).sized(FILE_ICON, window).flex_none().text_color(colors(cx).text_muted)
 }
 
 pub(super) fn asset(name: &str) -> String {

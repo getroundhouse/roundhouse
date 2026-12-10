@@ -222,26 +222,26 @@ pub(super) fn render_event(
         EventBody::RequestFailed { failure, .. } => {
             failed_request::card(seq, failure, around, shared, find, window, cx)
         }
-        EventBody::AgentCompacted { .. } => compaction::of(seq, body, around, shared, cx),
+        EventBody::AgentCompacted { .. } => compaction::of(seq, body, around, shared, window, cx),
         EventBody::CacheExpired { idle_ms, read_tokens, written_tokens } => {
             cache_rule::line(seq, *idle_ms, *read_tokens, *written_tokens, cx)
         }
         EventBody::AgentStarted { build: Some(build), previous_build: Some(from), .. } => {
-            update_rule::line(seq, from, build, cx)
+            update_rule::line(seq, from, build, window, cx)
         }
-        EventBody::ConversationStarted { .. } => conversation_rule::line(seq, event.ts_ms, cx),
+        EventBody::ConversationStarted { .. } => conversation_rule::line(seq, event.ts_ms, window, cx),
         EventBody::UserPrompt { .. } if let Some(answers) = &around.answers => {
             tools::proposal::answered(seq, answers, around.prompt, shared, window, cx)
         }
         EventBody::UserPrompt { client_msg_id, prompt, .. } => {
             let key = ItemKey::prompt(seq, client_msg_id.as_ref());
             let text = Prompt { text: &prompt.text, spoken: prompt.spoken, find, at: prompt_at };
-            prompt_bubble(&key, text, &around.carried, Some(around.prompt), shared, cx)
+            prompt_bubble(&key, text, &around.carried, Some(around.prompt), shared, window, cx)
         }
         EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } => {
             message::draw(seq, blocks, around, shared, find, window, cx)
         }
-        EventBody::TurnEnded { .. } => turn_end::line(event, around, find, cx),
+        EventBody::TurnEnded { .. } => turn_end::line(event, around, find, window, cx),
         // A plan's card. A tool's use is asked in the composer's place too, and its call's own line is what the
         // transcript keeps of it, with what became of it after.
         EventBody::ApprovalRequested { .. } => plan_card(seq, body, around.approval_open, shared),

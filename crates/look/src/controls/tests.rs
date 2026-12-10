@@ -1,35 +1,53 @@
 use gpui_kit::component::IconName;
 use gpui_kit::component::button::Button as KitButton;
-use gpui_kit::{CursorStyle, DefiniteLength, Length, Styled as _, TestAppContext, px};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{
+    App, Context, CursorStyle, DefiniteLength, InteractiveElement as _, IntoElement, Length, ParentElement as _,
+    Pixels, Render, Styled as _, TestAppContext, TestSupportExt as _, VisualTestContext, Window, div, px, size,
+};
 
-use super::{Button, ButtonKind, Side, Sizing as _, button, icon_button};
+use super::{Button, ButtonKind, Side, Sizing as _, button, icon_button, stop_button};
+use crate::traits::Reach;
 use crate::{ControlSize, spec_table};
 
-#[test]
-fn a_button_with_words_is_as_tall_as_its_size_with_its_room_at_each_end() {
-    for &size in ControlSize::ALL {
-        let mut sized = KitButton::new("words").sized(size);
-        let style = sized.style();
-
-        assert_eq!(style.size.height, Some(Length::from(size.height())), "{size:?}");
-        assert_eq!(style.size.width, None, "{size:?}: as wide as its words");
-        let room = Some(DefiniteLength::from(size.padding()));
-        assert_eq!([style.padding.left, style.padding.right], [room; 2], "{size:?}");
-    }
+/// A window at a desk's reach, for what's sized as it's drawn.
+fn at_a_desk(cx: &mut TestAppContext) -> &mut VisualTestContext {
+    cx.update(gpui_kit::init);
+    cx.update(crate::theme::apply);
+    let cx = cx.add_empty_window();
+    cx.update(|window, _| Reach::Desk.give_to(window));
+    cx
 }
 
-#[test]
-fn a_button_thats_only_an_icon_is_a_square_of_its_size_with_no_room_taken() {
-    for &size in ControlSize::ALL {
-        let mut sized = KitButton::new("icon").sized_square(size);
-        let style = sized.style();
+#[gpui_kit::test]
+fn a_button_with_words_is_as_tall_as_its_size_with_its_room_at_each_end(cx: &mut TestAppContext) {
+    at_a_desk(cx).update(|window, _| {
+        for &size in ControlSize::ALL {
+            let mut sized = KitButton::new("words").sized(size, window);
+            let style = sized.style();
 
-        let side = Some(Length::from(size.height()));
-        assert_eq!([style.size.width, style.size.height], [side; 2], "{size:?}");
-        let none = Some(DefiniteLength::from(px(0.0)));
-        let padding = &style.padding;
-        assert_eq!([padding.top, padding.right, padding.bottom, padding.left], [none; 4], "{size:?}");
-    }
+            assert_eq!(style.size.height, Some(Length::from(size.height(window))), "{size:?}");
+            assert_eq!(style.size.width, None, "{size:?}: as wide as its words");
+            let room = Some(DefiniteLength::from(size.padding()));
+            assert_eq!([style.padding.left, style.padding.right], [room; 2], "{size:?}");
+        }
+    });
+}
+
+#[gpui_kit::test]
+fn a_button_thats_only_an_icon_is_a_square_of_its_size_with_no_room_taken(cx: &mut TestAppContext) {
+    at_a_desk(cx).update(|window, _| {
+        for &size in ControlSize::ALL {
+            let mut sized = KitButton::new("icon").sized_square(size, window);
+            let style = sized.style();
+
+            let side = Some(Length::from(size.height(window)));
+            assert_eq!([style.size.width, style.size.height], [side; 2], "{size:?}");
+            let none = Some(DefiniteLength::from(px(0.0)));
+            let padding = &style.padding;
+            assert_eq!([padding.top, padding.right, padding.bottom, padding.left], [none; 4], "{size:?}");
+        }
+    });
 }
 
 #[test]
@@ -45,11 +63,8 @@ fn the_specs_table_has_every_kind_of_button_in_order() {
 
 #[gpui_kit::test]
 fn a_button_has_the_hand_only_while_a_press_does_something(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
-
-    cx.update(|cx| {
-        let cursor = |button: Button| button.drawn(cx).style().mouse_cursor;
+    at_a_desk(cx).update(|window, cx| {
+        let cursor = |button: Button| button.drawn(window, cx).style().mouse_cursor;
         let made = || button("words", ButtonKind::Borderless, ControlSize::Small, "Add");
 
         assert_eq!(cursor(made()), Some(CursorStyle::PointingHand));
@@ -64,12 +79,10 @@ fn a_button_has_the_hand_only_while_a_press_does_something(cx: &mut TestAppConte
 
 #[gpui_kit::test]
 fn a_quiet_buttons_words_are_muted_but_while_its_off(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
-
-    cx.update(|cx| {
+    at_a_desk(cx).update(|window, cx| {
         let colors = crate::colors::colors(cx).clone();
-        let words = |kind, off| button("words", kind, ControlSize::Small, "Add").off(off).drawn(cx).style().text.color;
+        let words =
+            |kind, off| button("words", kind, ControlSize::Small, "Add").off(off).drawn(window, cx).style().text.color;
 
         assert_eq!(words(ButtonKind::Quiet, false), Some(colors.text_muted));
         assert_eq!(words(ButtonKind::Faint, false), Some(colors.text_faint));
@@ -81,14 +94,11 @@ fn a_quiet_buttons_words_are_muted_but_while_its_off(cx: &mut TestAppContext) {
 /// A button takes its size as it's drawn, which is after whoever made it asked for a width.
 #[gpui_kit::test]
 fn a_width_asked_of_a_button_is_kept_over_its_sizes_own(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
-
-    cx.update(|cx| {
+    at_a_desk(cx).update(|window, cx| {
         let size = ControlSize::Regular;
-        let tall = Some(Length::from(size.height()));
+        let tall = Some(Length::from(size.height(window)));
         let made = || icon_button("icon", ButtonKind::Borderless, size, IconName::Plus);
-        let drawn = |button: Button| button.drawn(cx).style().size.clone();
+        let drawn = |button: Button| button.drawn(window, cx).style().size.clone();
 
         let own = drawn(made());
         assert_eq!([own.width, own.height], [tall; 2]);
@@ -101,13 +111,10 @@ fn a_width_asked_of_a_button_is_kept_over_its_sizes_own(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn a_button_stands_out_by_its_room_on_the_sides_asked(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
-
-    cx.update(|cx| {
+    at_a_desk(cx).update(|window, cx| {
         let size = ControlSize::Small;
         let margins = |button: Button| {
-            let margin = button.drawn(cx).style().margin.clone();
+            let margin = button.drawn(window, cx).style().margin.clone();
             [margin.top, margin.right, margin.bottom, margin.left]
         };
         let out = |by: gpui_kit::Pixels| Some(Length::from(-by));
@@ -115,8 +122,63 @@ fn a_button_stands_out_by_its_room_on_the_sides_asked(cx: &mut TestAppContext) {
         let words = button("words", ButtonKind::Borderless, size, "Add").stands_out(&[Side::Left, Side::Right]);
         assert_eq!(margins(words), [None, out(size.padding()), None, out(size.padding())]);
         let icon = icon_button("icon", ButtonKind::Borderless, size, IconName::Plus).stands_out(&[Side::Top]);
-        assert_eq!(margins(icon), [out(size.inset()), None, None, None]);
+        assert_eq!(margins(icon), [out(size.inset(window)), None, None, None]);
     });
+}
+
+/// One with words, one that's only an icon and one that stops.
+fn three(cx: &App) -> Vec<Button> {
+    let size = ControlSize::Regular;
+    vec![
+        button("words", ButtonKind::Borderless, size, "Add"),
+        icon_button("icon", ButtonKind::Borderless, size, IconName::Plus),
+        stop_button("stop", size, cx),
+    ]
+}
+
+fn part(id: &'static str, buttons: Vec<Button>) -> impl IntoElement {
+    div().id(id).test_support().flex().flex_col().items_start().children(buttons)
+}
+
+/// A desk's window with a part of it drawn for a handheld. Both parts' buttons are made before either is drawn.
+struct AtBothReaches;
+
+impl Render for AtBothReaches {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (desk, handheld) = (three(cx), three(cx));
+        div().child(part("a desk", desk)).child(Reach::Handheld.around(move |_, _| part("a handheld", handheld)))
+    }
+}
+
+#[gpui_kit::test]
+fn a_button_made_before_its_drawn_takes_the_size_of_the_reach_its_drawn_for(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::theme::apply);
+    let (_, cx) = cx.add_window_view(|window, _| {
+        Reach::Desk.give_to(window);
+        AtBothReaches
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let reaches = [("a desk", Reach::Desk), ("a handheld", Reach::Handheld)];
+    let tall = reaches.map(|(_, reach)| ControlSize::Regular.height_at(reach));
+    assert_ne!(tall[0], tall[1]);
+
+    for ((part, _), tall) in reaches.into_iter().zip(tall) {
+        let drawn =
+            cx.update(|window, _| ["words", "icon", "stop"].map(|id| window.within(part).find(id).bounds().size));
+        assert_eq!(drawn[0].height, tall, "{part}: with words");
+        assert_eq!(drawn[1..], [size(tall, tall); 2], "{part}: only an icon, and the one that stops");
+    }
+    // A square is painted in several pieces, each to a whole pixel of the screen.
+    let mut squares: Vec<Pixels> = cx.update(|window, cx| {
+        let fill: gpui_kit::Background = crate::colors::colors(cx).on_main.into();
+        let quads = window.painted_quads();
+        let squares = quads.iter().filter(|quad| quad.background == fill);
+        squares.map(|quad| px(quad.bounds.size.width.0 / window.scale_factor())).collect()
+    });
+    squares.dedup();
+    let near = squares.iter().zip(tall).all(|(square, tall)| (*square - tall * (5.0 / 12.0)).abs() < px(0.5));
+    assert!(squares.len() == 2 && near, "the square in each one that stops: {squares:?}");
 }
 
 /// Alone in a window, so the only raised fill painted is its tooltip's.
@@ -141,6 +203,7 @@ fn a_button_says_what_it_does_while_the_pointer_rests_on_it_and_not_under_touch(
         cx.update(|cx| input.choose(cx));
         let window = cx.update(|cx| {
             cx.open_window(gpui_kit::WindowOptions::default(), |window, cx| {
+                Reach::Desk.give_to(window);
                 let view = cx.new(|_| Resting);
                 cx.new(|cx| gpui_kit::component::Root::new(view, window, cx))
             })

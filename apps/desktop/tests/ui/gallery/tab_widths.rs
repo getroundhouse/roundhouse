@@ -57,7 +57,7 @@ fn even(window: &Window, cx: &App) -> AnyElement {
             .needs_a_look(true)
             .closes(close("close-needs-a-look")),
         look::tab("even-terminal", "Terminal", TabWidth::Even)
-            .mark(Icon::new(gpui_kit::assets::IconName::Terminal).sized(look::IconSize::Large))
+            .mark(Icon::new(gpui_kit::assets::IconName::Terminal).sized(look::IconSize::Large, window))
             .closes(close("close-terminal")),
     ];
     bar(EVEN_BAR, tabs.map(IntoElement::into_any_element), window, cx)

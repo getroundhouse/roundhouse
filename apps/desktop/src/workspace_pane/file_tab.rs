@@ -4,7 +4,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 use gpui_kit::component::{Icon, IconName};
-use gpui_kit::{AnyElement, Context, IntoElement as _, SharedString};
+use gpui_kit::{AnyElement, Context, IntoElement as _, SharedString, Window};
 use look::IconSizing as _;
 
 use super::{PaneEvent, Showing, WorkspacePane, tab};
@@ -200,7 +200,7 @@ impl WorkspacePane {
     }
 
     /// Its name is in italics, because it's replaced rather than added to.
-    pub(super) fn file_tab_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn file_tab_element(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (path, opened) = (self.file_tab()?, self.file_tab_opened()?);
         let name = path.rsplit('/').next().unwrap_or_default().to_string();
         let selected = self.showing() == Showing::File;
@@ -211,7 +211,7 @@ impl WorkspacePane {
         let close = tab::close_button("close-file-tab", "Close file tab", cx, |t, _, cx| t.close_file_tab(cx));
         let tab = look::tab("show-file-tab", name, look::TabWidth::Even)
             .label(label)
-            .mark(Icon::new(IconName::File).sized(look::IconSize::Large))
+            .mark(Icon::new(IconName::File).sized(look::IconSize::Large, window))
             .replaced()
             .showing(selected)
             .closes(close)

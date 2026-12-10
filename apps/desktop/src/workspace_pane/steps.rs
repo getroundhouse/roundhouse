@@ -11,7 +11,7 @@ impl WorkspacePane {
         if let Some(steps) = self.steps_section(window, cx) {
             sections.push(steps);
         }
-        if let Some(queue) = self.queue_card(cx) {
+        if let Some(queue) = self.queue_card(window, cx) {
             sections.push(queue);
         }
         client_ui::composer_tray(sections, cx)

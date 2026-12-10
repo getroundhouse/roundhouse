@@ -1,6 +1,6 @@
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Sizable as _, Size};
-use gpui_kit::{Pixels, StyleRefinement, Styled as _};
+use gpui_kit::{Pixels, StyleRefinement, Styled as _, Window};
 
 use crate::ControlSize;
 use crate::typography::Typeset as _;
@@ -22,17 +22,17 @@ pub(super) enum Shape {
 }
 
 impl Shape {
-    pub(super) fn room(self) -> Pixels {
+    pub(super) fn room(self, window: &Window) -> Pixels {
         match self {
             Shape::Words(size) => size.padding(),
-            Shape::Square(size) => size.inset(),
+            Shape::Square(size) => size.inset(window),
         }
     }
 
-    pub(super) fn sized(self, kit: Button) -> Button {
+    pub(super) fn sized(self, kit: Button, window: &Window) -> Button {
         match self {
-            Shape::Words(size) => kit.sized(size),
-            Shape::Square(size) => kit.sized_square(size),
+            Shape::Words(size) => kit.sized(size, window),
+            Shape::Square(size) => kit.sized_square(size, window),
         }
     }
 }
@@ -46,22 +46,22 @@ pub(super) enum Width {
 
 pub trait Sizing {
     #[must_use]
-    fn sized(self, size: ControlSize) -> Self;
+    fn sized(self, size: ControlSize, window: &Window) -> Self;
 
     /// An icon that's the button's child keeps its own size, and is in the middle too.
     #[must_use]
-    fn sized_square(self, size: ControlSize) -> Self;
+    fn sized_square(self, size: ControlSize, window: &Window) -> Self;
 }
 
 impl Sizing for Button {
-    fn sized(self, size: ControlSize) -> Self {
+    fn sized(self, size: ControlSize, window: &Window) -> Self {
         let words = StyleRefinement::default().typeset(size.text());
-        let icon = Size::Size(size.icon_with_words().size());
-        self.with_size(kit(size)).content_style(words, icon).h(size.height()).px(size.padding())
+        let icon = Size::Size(size.icon_with_words().size(window));
+        self.with_size(kit(size)).content_style(words, icon).h(size.height(window)).px(size.padding())
     }
 
-    fn sized_square(self, size: ControlSize) -> Self {
-        let icon = Size::Size(size.icon().size());
-        self.with_size(kit(size)).content_style(StyleRefinement::default(), icon).size(size.height()).p_0()
+    fn sized_square(self, size: ControlSize, window: &Window) -> Self {
+        let icon = Size::Size(size.icon().size(window));
+        self.with_size(kit(size)).content_style(StyleRefinement::default(), icon).size(size.height(window)).p_0()
     }
 }

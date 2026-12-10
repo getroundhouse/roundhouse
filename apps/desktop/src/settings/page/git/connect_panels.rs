@@ -1,7 +1,7 @@
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
 };
 use look::{Hand as _, IconSizing as _};
@@ -19,50 +19,25 @@ const MAKE_A_TOKEN: &str = "https://github.com/settings/personal-access-tokens/n
 
 const AS_YOU: &str = "Agents act as you";
 
-pub(super) fn choosing(drawing: &Drawing<'_>, panel: &Panel, choosing: &ChoosingPanel, cx: &App) -> AnyElement {
+pub(super) fn choosing(
+    drawing: &Drawing<'_>,
+    panel: &Panel,
+    choosing: &ChoosingPanel,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let off = !drawing.can_ask(cx);
-    let (signing_in, pasting, making) = (drawing.kept.clone(), drawing.kept.clone(), drawing.kept.clone());
-    let sign_in = button("git-sign-in", "Sign in", false, off, move |_, cx| {
-        signing_in.update(cx, |kept, cx| kept.sign_in(None, cx));
-    });
-    let token = button("git-use-token", "Paste a token", false, off, move |window, cx| {
-        pasting.update(cx, |kept, cx| kept.open_token(None, window, cx));
-    });
-    let name = app_words::default_name(drawing.records, drawing.github.and_then(|github| github.account.as_ref()));
-    let app = button("git-make-app", "Create an app", false, off, move |window, cx| {
-        making.update(cx, |kept, cx| kept.open_app(&name, window, cx));
-    });
     let gh = choosing.offered(drawing.records).map(|username| {
         let using = drawing.kept.clone();
         let act =
             button("git-use-gh", words::use_gh(username), false, off || choosing.connecting(), move |window, cx| {
                 using.update(cx, |kept, cx| kept.use_gh(window, cx));
             });
-        choice(Lucide::SquareTerminal, "Use gh's login", Some(AS_YOU), words::gh_choice_says(username), act, cx)
+        choice(Lucide::SquareTerminal, "Use gh's login", Some(AS_YOU), words::gh_choice_says(username), act, window, cx)
     });
-    let ways = [
-        choice(
-            Lucide::Github,
-            "Sign in with GitHub",
-            Some(AS_YOU),
-            "Enter a code on GitHub, and the hub renews the login by itself. An organization that limits which apps \
-             can reach it has to approve Roundhouse first.",
-            sign_in,
-            cx,
-        ),
-        choice(
-            Lucide::KeyRound,
-            "Use a token",
-            Some(AS_YOU),
-            "A fine-grained one reaches only the repositories you choose, of one owner, and ends when you say. A \
-             classic one reaches everything you can.",
-            token,
-            cx,
-        ),
-        choice(Lucide::Bot, "Create a GitHub App", Some("Agents act as its bot"), app_words::CHOICE_SAYS, app, cx),
-    ];
+    let ways = ways(drawing, off, window, cx);
     let offered = choices(gh.into_iter().chain(ways), cx);
-    let body = v_flex().gap(look::Space::Small).child(h_flex().child(which(cx))).child(offered);
+    let body = v_flex().gap(look::Space::Small).child(h_flex().child(which(window, cx))).child(offered);
     let closes = cancels(drawing.kept);
     let framed_as = Framed {
         title: "Connect a GitHub account".into(),
@@ -75,14 +50,60 @@ pub(super) fn choosing(drawing: &Drawing<'_>, panel: &Panel, choosing: &Choosing
     framed(drawing, panel, framed_as, cx)
 }
 
-fn which(cx: &App) -> impl IntoElement {
+/// The ways that are always offered.
+fn ways(drawing: &Drawing<'_>, off: bool, window: &Window, cx: &App) -> [Div; 3] {
+    let (signing_in, pasting, making) = (drawing.kept.clone(), drawing.kept.clone(), drawing.kept.clone());
+    let sign_in = button("git-sign-in", "Sign in", false, off, move |_, cx| {
+        signing_in.update(cx, |kept, cx| kept.sign_in(None, cx));
+    });
+    let token = button("git-use-token", "Paste a token", false, off, move |window, cx| {
+        pasting.update(cx, |kept, cx| kept.open_token(None, window, cx));
+    });
+    let name = app_words::default_name(drawing.records, drawing.github.and_then(|github| github.account.as_ref()));
+    let app = button("git-make-app", "Create an app", false, off, move |window, cx| {
+        making.update(cx, |kept, cx| kept.open_app(&name, window, cx));
+    });
+    [
+        choice(
+            Lucide::Github,
+            "Sign in with GitHub",
+            Some(AS_YOU),
+            "Enter a code on GitHub, and the hub renews the login by itself. An organization that limits which apps \
+             can reach it has to approve Roundhouse first.",
+            sign_in,
+            window,
+            cx,
+        ),
+        choice(
+            Lucide::KeyRound,
+            "Use a token",
+            Some(AS_YOU),
+            "A fine-grained one reaches only the repositories you choose, of one owner, and ends when you say. A \
+             classic one reaches everything you can.",
+            token,
+            window,
+            cx,
+        ),
+        choice(
+            Lucide::Bot,
+            "Create a GitHub App",
+            Some("Agents act as its bot"),
+            app_words::CHOICE_SAYS,
+            app,
+            window,
+            cx,
+        ),
+    ]
+}
+
+fn which(window: &Window, cx: &App) -> impl IntoElement {
     h_flex()
         .id("git-which")
         .hand()
         .gap(look::Space::XSmall)
         .text_color(look::colors(cx).link)
         .child("Which should I choose?")
-        .child(Icon::new(Lucide::ArrowUpRight).sized(look::IconSize::Regular))
+        .child(Icon::new(Lucide::ArrowUpRight).sized(look::IconSize::Regular, window))
         .on_click(|_, _, cx| cx.open_url(WHICH))
         .test_support()
 }

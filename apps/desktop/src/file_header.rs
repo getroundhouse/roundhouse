@@ -1,6 +1,6 @@
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Styled, div};
+use gpui_kit::{AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Styled, Window, div};
 use look::{Region, Shaped as _};
 
 use crate::file_tree::split;
@@ -10,6 +10,7 @@ pub(crate) fn file_header(
     path: &str,
     note: Option<String>,
     end: impl IntoIterator<Item = AnyElement>,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
@@ -21,7 +22,7 @@ pub(crate) fn file_header(
     let pill = h_flex()
         .flex_shrink(1.0)
         .min_w_0()
-        .h(look::ControlSize::Regular.height())
+        .h(look::ControlSize::Regular.height(window))
         .px(look::Space::Small)
         .corners(look::Corner::Control)
         .bg(colors.raised)

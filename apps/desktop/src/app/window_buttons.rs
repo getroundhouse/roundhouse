@@ -83,7 +83,7 @@ pub(super) fn of_windows(window: &Window, cx: &mut App) -> Option<impl IntoEleme
     // Dimmed while another window is active, as Windows dims its windows' buttons.
     let colour = if window.is_window_active() { colors.text } else { colors.text_muted };
     let (faint, red) = shades(colors, colour);
-    let drawn = |button: Button, shade: Shade| drawn(button, glyphs.as_ref(), colour, shade);
+    let drawn = |button: Button, shade: Shade| drawn(button, glyphs.as_ref(), colour, shade, window);
     let maximize = if window.is_maximized() { Button::Restore } else { Button::Maximize };
     // A third of the room `sides` leaves them each.
     let buttons = h_flex()
@@ -110,7 +110,7 @@ struct Shade {
 }
 
 /// A screen reader presses it by its accessible action, since it has no click handler.
-fn drawn(button: Button, glyphs: Option<&Font>, colour: Hsla, shade: Shade) -> impl IntoElement {
+fn drawn(button: Button, glyphs: Option<&Font>, colour: Hsla, shade: Shade, window: &Window) -> impl IntoElement {
     let drawn = div()
         .id(button.id())
         .role(Role::Button)
@@ -128,7 +128,7 @@ fn drawn(button: Button, glyphs: Option<&Font>, colour: Hsla, shade: Shade) -> i
         .active(move |style| style.bg(shade.pressed).text_color(shade.text));
     let drawn = match glyphs {
         Some(glyphs) => drawn.font(glyphs.clone()).text_size(GLYPH_SIZE).child(button.glyph()),
-        None => drawn.child(Icon::new(button.icon()).sized(look::IconSize::Regular)),
+        None => drawn.child(Icon::new(button.icon()).sized(look::IconSize::Regular, window)),
     };
     drawn.test_support()
 }

@@ -114,12 +114,12 @@ impl WorkspacePane {
         true
     }
 
-    pub(super) fn conversation_button(&self, cx: &mut Context<Self>) -> Slot {
+    pub(super) fn conversation_button(&self, window: &Window, cx: &mut Context<Self>) -> Slot {
         let button = look::icon_button(CONVERSATION_MODE, look::ButtonKind::Borderless, Slot::SIZE, Lucide::AudioLines)
             .accessibility_label("Conversation mode")
             .tooltip_with_action("Conversation mode", &ConversationMode, None)
             .on_click(cx.listener(|t, _, window, cx| t.start_conversation(window, cx)));
-        Slot::holding(self.with_setup_card(button, cx))
+        Slot::holding(self.with_setup_card(button, cx), window)
     }
 
     pub(super) fn conversation_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

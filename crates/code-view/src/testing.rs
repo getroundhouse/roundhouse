@@ -40,13 +40,16 @@ pub(crate) fn showing_lines(cx: &mut TestAppContext, lines: Lines) -> (Entity<Co
     (view, cx)
 }
 
-/// A viewer in a window, with nothing shown yet.
+/// A viewer in a window at a desk, with nothing shown yet.
 pub(crate) fn showing_nothing(cx: &mut TestAppContext) -> (Entity<CodeView>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         look::apply(cx);
     });
-    cx.add_window_view(CodeView::new)
+    cx.add_window_view(|window, cx| {
+        look::Reach::Desk.give_to(window);
+        CodeView::new(window, cx)
+    })
 }
 
 /// Whether any of the first `len` bytes it shows are in a colour, as its highlighter gives them to the editor.

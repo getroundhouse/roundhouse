@@ -64,12 +64,12 @@ impl Switch {
 }
 
 impl RenderOnce for Switch {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let switch = h_flex().flex_none();
         match self.kind {
             SwitchKind::Tracked => {
                 // The room that makes the track as tall as a regular button, around and between its small segments.
-                let room = (ControlSize::Regular.height() - ControlSize::Small.height()) / 2.0;
+                let room = (ControlSize::Regular.height(window) - ControlSize::Small.height(window)) / 2.0;
                 switch.p(room).gap(room).corners(Corner::Control).bg(colors(cx).raised).children(self.segments)
             }
             SwitchKind::Trackless => switch.gap(Space::XSmall).children(self.segments),

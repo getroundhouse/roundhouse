@@ -43,7 +43,7 @@ pub(crate) fn open(window: &mut Window, cx: &mut App) {
         sharing.generate(cx);
         sharing
     });
-    look::open_dialog(window, cx, move |_, cx| ShareHub::dialog(&sharing, cx));
+    look::open_dialog(window, cx, move |window, cx| ShareHub::dialog(&sharing, window, cx));
 }
 
 fn local_hub(cx: &App) -> Option<(Hub, Paths)> {
@@ -146,7 +146,7 @@ impl ShareHub {
 
 impl ShareHub {
     /// Built each time it's drawn, so it shows each step as `sharing` comes to it.
-    fn dialog(sharing: &Entity<Self>, cx: &App) -> look::Dialog {
+    fn dialog(sharing: &Entity<Self>, window: &Window, cx: &App) -> look::Dialog {
         let default_title = format!("Pair a device with this {MACHINE}");
         let closing = sharing.clone();
         let dialog = match &sharing.read(cx).state {
@@ -180,7 +180,7 @@ impl ShareHub {
             }
             State::Paired { device } => look::dialog(format!("Paired with {}", device.name))
                 .lead(format!("It can open and work in this {MACHINE}’s workspaces whenever this {MACHINE} is awake."))
-                .child(body(paired_body(&device.name, cx)))
+                .child(body(paired_body(&device.name, window, cx)))
                 .closes(answer("done-share-hub", look::ButtonKind::Main, "Done")),
             State::Expired => retrying(
                 look::dialog(default_title).lead("This pairing link expired before a device connected."),
@@ -265,7 +265,7 @@ fn ready_row(link: &str, qr: Option<&QrMatrix>, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn paired_body(device_name: &str, cx: &App) -> AnyElement {
+fn paired_body(device_name: &str, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     v_flex()
         .gap(Space::Medium)
@@ -282,7 +282,7 @@ fn paired_body(device_name: &str, cx: &App) -> AnyElement {
                 .border(EDGE)
                 .border_color(colors.edge)
                 .corners(Corner::Control)
-                .child(Icon::new(Lucide::CircleCheck).sized(IconSize::Large).text_color(colors.done))
+                .child(Icon::new(Lucide::CircleCheck).sized(IconSize::Large, window).text_color(colors.done))
                 .child(
                     div().flex_1().min_w_0().truncate().typeset(Type::Body).emphasis().child(device_name.to_string()),
                 )

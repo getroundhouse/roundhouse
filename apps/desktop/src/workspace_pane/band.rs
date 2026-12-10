@@ -2,7 +2,7 @@ use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Role, SharedString,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, px,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{Hand as _, IconSizing as _, Typeset as _};
 use protocol::model::SessionId;
@@ -21,7 +21,7 @@ pub(super) struct Band {
 }
 
 impl Band {
-    pub(super) fn element(self, cx: &Context<WorkspacePane>) -> AnyElement {
+    pub(super) fn element(self, window: &Window, cx: &Context<WorkspacePane>) -> AnyElement {
         let colors = look::colors(cx);
         let from = self.from.map(|(chat, name)| {
             let link = div()
@@ -53,7 +53,7 @@ impl Band {
             .emphasis()
             .child(self.title);
         look::bar(look::BarKind::Words, look::BarSize::Regular)
-            .child(self.icon.sized(look::IconSize::Large).text_color(colors.text_faint))
+            .child(self.icon.sized(look::IconSize::Large, window).text_color(colors.text_faint))
             .children(from)
             .child(title)
             .children(self.after)

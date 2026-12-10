@@ -6,8 +6,8 @@ use super::{ArchiveFilter, SORTS};
 use crate::app::AppView;
 use crate::sides::{self, AtTheTop};
 
-pub(super) fn bar(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
-    let clear = sides::clearance(AtTheTop::Header, cx);
+pub(super) fn bar(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
+    let clear = sides::clearance(AtTheTop::Header, window, cx);
     // The choices of what the list shows and Create are one group, closer together than the bar sets what's in it.
     let choices = h_flex()
         .flex_none()

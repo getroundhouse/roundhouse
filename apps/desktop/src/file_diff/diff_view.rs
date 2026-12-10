@@ -242,7 +242,7 @@ impl Render for FileDiff {
                 let options = (!rendered).then(crate::long_lines::menu);
                 v_flex()
                     .size_full()
-                    .child(file_header(file.path(), renamed, [choices].into_iter().chain(options), cx))
+                    .child(file_header(file.path(), renamed, [choices].into_iter().chain(options), window, cx))
                     .child(div().flex_1().min_h_0().child(body))
                     .into_any_element()
             }

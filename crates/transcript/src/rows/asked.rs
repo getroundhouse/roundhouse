@@ -45,7 +45,7 @@ pub(super) fn draw(seq: Seq, asked: &Asked, shared: &Shared, window: &Window, cx
     // Opened, the block says what was answered, so the line doesn't say it twice.
     let said = summary(questions, &asked.settled).filter(|_| !asked.open);
     let line = line.part(said.map(|said| Part::Summary(said.into())));
-    let opened = || (!questions.is_empty()).then(|| answers(questions, asked, &toggle, cx));
+    let opened = || (!questions.is_empty()).then(|| answers(questions, asked, &toggle, window, cx));
     // On its own row, spaced as a row of calls is, so it reads as one of them.
     row().pb(look::Space::Small).child(line::drawn(line, None, opened, &toggle, window, cx)).into_any_element()
 }
@@ -64,7 +64,7 @@ fn summary(questions: &[Question], settled: &Settled) -> Option<String> {
     Some(if answered.is_empty() { NOT_ANSWERED.to_string() } else { answered.join(BETWEEN) })
 }
 
-fn answers(questions: &[Question], asked: &Asked, toggle: &Toggle, cx: &App) -> AnyElement {
+fn answers(questions: &[Question], asked: &Asked, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let (key, colors) = (toggle.key, look::colors(cx));
     let id = key.element("asked");
     let area = block::scroll_id(&id);
@@ -92,14 +92,21 @@ fn answers(questions: &[Question], asked: &Asked, toggle: &Toggle, cx: &App) -> 
                     colors.text_muted,
                     &area,
                 ))
-                .children(answered(toggle, &area, i, answer, cx)),
+                .children(answered(toggle, &area, i, answer, window, cx)),
         );
     }
     let scrolling = block::scrolling(&toggle.shared.selection, &id, list.test_support());
     block::frame(cx).child(scrolling).into_any_element()
 }
 
-fn answered(toggle: &Toggle, area: &ElementId, i: usize, answer: AnswerTo, cx: &App) -> Option<AnyElement> {
+fn answered(
+    toggle: &Toggle,
+    area: &ElementId,
+    i: usize,
+    answer: AnswerTo,
+    window: &Window,
+    cx: &App,
+) -> Option<AnyElement> {
     let (key, colors) = (toggle.key, look::colors(cx));
     let answer = match answer {
         AnswerTo::Said(answer) => answer,
@@ -113,7 +120,7 @@ fn answered(toggle: &Toggle, area: &ElementId, i: usize, answer: AnswerTo, cx: &
     let arrow = Icon::new(IconName::CornerDownRight)
         .flex_none()
         .mt(px(ARROW_DROP))
-        .sized(look::IconSize::Regular)
+        .sized(look::IconSize::Regular, window)
         .text_color(colors.text_faint);
     let row = h_flex()
         .id(key.element(&format!("answer-{i}")))

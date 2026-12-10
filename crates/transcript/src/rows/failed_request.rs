@@ -151,7 +151,7 @@ fn fold(seq: Seq, tries: &Tries, earlier: usize, shared: &Shared, window: &Windo
     };
     line::opening(id, text.clone().into(), open, toggle, window, cx)
         .text_color(look::colors(cx).text_muted)
-        .child(Icon::new(chevron).flex_none().sized(line::ICON))
+        .child(Icon::new(chevron).flex_none().sized(line::ICON, window))
         .child(div().typeset(look::Type::Body).child(text))
         .test_support()
         .into_any_element()

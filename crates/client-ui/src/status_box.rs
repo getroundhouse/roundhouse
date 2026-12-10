@@ -5,7 +5,7 @@ use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledText, TestSupportExt as _, div,
+    StatefulInteractiveElement as _, Styled as _, StyledText, TestSupportExt as _, Window, div,
 };
 use look::{IconSizing as _, Shaped as _, Typeset as _};
 
@@ -51,14 +51,14 @@ impl StatusBox {
         }
     }
 
-    pub fn draw(self, cx: &App) -> AnyElement {
+    pub fn draw(self, window: &Window, cx: &App) -> AnyElement {
         match look::Reach::now() {
-            look::Reach::Desk => self.on_a_desk(cx),
-            look::Reach::Handheld => self.in_the_hand(cx),
+            look::Reach::Desk => self.on_a_desk(window, cx),
+            look::Reach::Handheld => self.in_the_hand(window, cx),
         }
     }
 
-    fn icon(&self, cx: &App) -> Icon {
+    fn icon(&self, window: &Window, cx: &App) -> Icon {
         let colors = look::colors(cx);
         let color = match self.tone {
             Tone::Done => colors.done,
@@ -67,7 +67,7 @@ impl StatusBox {
             Tone::Failed => colors.error,
             Tone::Quiet => colors.text_muted,
         };
-        Icon::new(self.icon).sized(look::IconSize::Regular).text_color(color).flex_none()
+        Icon::new(self.icon).sized(look::IconSize::Regular, window).text_color(color).flex_none()
     }
 
     fn bar(&self, said: &str, cx: &App) -> Option<Progress> {
@@ -78,7 +78,7 @@ impl StatusBox {
         })
     }
 
-    fn in_the_hand(self, cx: &App) -> AnyElement {
+    fn in_the_hand(self, window: &Window, cx: &App) -> AnyElement {
         let colors = look::colors(cx);
         let said = self.said();
         let lead = self.lead.clone().map(|lead| div().text_color(colors.text).child(lead));
@@ -96,7 +96,7 @@ impl StatusBox {
             .p(look::Space::Medium)
             .corners(look::Corner::Control)
             .bg(colors.inset)
-            .child(self.icon(cx))
+            .child(self.icon(window, cx))
             .child(says);
         let action = self.action.map(|action| {
             let act = action.act;
@@ -114,9 +114,9 @@ impl StatusBox {
             .into_any_element()
     }
 
-    fn on_a_desk(self, cx: &App) -> AnyElement {
+    fn on_a_desk(self, window: &Window, cx: &App) -> AnyElement {
         let colors = look::colors(cx);
-        let icon = self.icon(cx);
+        let icon = self.icon(window, cx);
         let said = self.said();
         // One paragraph, so the detail wraps on from the lead, which only its colour sets apart.
         let lead = self.lead.as_ref().map_or(0, |lead| lead.len());

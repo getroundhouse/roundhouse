@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use client_core::{FileToSend, FilesFor};
-use gpui_kit::{AnyElement, ClipboardItem, Context, IntoElement as _, Styled as _};
+use gpui_kit::{AnyElement, ClipboardItem, Context, IntoElement as _, Styled as _, Window};
 use protocol::model::{AttachmentId, SessionId};
 use protocol::prompt::{Prompt, says_or_carries};
 
@@ -153,8 +153,8 @@ impl WorkspacePane {
         }
     }
 
-    pub(crate) fn attached_tiles(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let tiles = self.attached.tiles("composer-attachments", cx, Self::remove_attached)?;
+    pub(crate) fn attached_tiles(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let tiles = self.attached.tiles("composer-attachments", window, cx, Self::remove_attached)?;
         Some(tiles.px(look::Space::Medium).pt(look::Space::Medium).into_any_element())
     }
 }

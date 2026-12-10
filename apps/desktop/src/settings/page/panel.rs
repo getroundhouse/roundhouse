@@ -172,10 +172,11 @@ pub(super) fn choice(
     beside: Option<&'static str>,
     says: impl Into<SharedString>,
     act: look::Button,
+    window: &Window,
     cx: &App,
 ) -> Div {
     let colors = look::colors(cx);
-    let icon = Icon::new(icon).sized(look::IconSize::Large).text_color(colors.text_muted);
+    let icon = Icon::new(icon).sized(look::IconSize::Large, window).text_color(colors.text_muted);
     let beside = beside.map(|beside| div().typeset(look::Type::Detail).text_color(colors.text_faint).child(beside));
     let name = h_flex().items_baseline().gap(look::Space::Small).child(div().emphasis().child(name)).children(beside);
     h_flex()

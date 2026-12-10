@@ -38,8 +38,9 @@ pub(crate) fn paint_robot(bounds: Bounds<Pixels>, window: &mut Window, cx: &App)
 /// `t` is `None` while it holds still. Returns whether it moves.
 fn paint_at(t: Option<f64>, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
     let colors = colors(cx);
-    let inset = (bounds.size.width - ROBOT.size()) * 0.5;
-    let robot = Bounds::new(bounds.origin + point(inset, inset), size(ROBOT.size(), ROBOT.size()));
+    let side = ROBOT.size(window);
+    let inset = (bounds.size.width - side) * 0.5;
+    let robot = Bounds::new(bounds.origin + point(inset, inset), size(side, side));
     // It only fails if the icon can't be read, which leaves the line without its robot, as an icon would be.
     let _ = window.paint_svg(robot, IconName::Bot.path(), None, TransformationMatrix::unit(), colors.text_faint, cx);
     lit(window, robot, colors.text, sweep(t.unwrap_or(STILL_S)), cx);

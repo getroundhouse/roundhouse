@@ -55,14 +55,19 @@ impl WorkspacePane {
 
     /// It's in muted text's colour however full it is, since amber and red already mean something. It says whose
     /// account it is only when no limits are drawn, since their card says it otherwise.
-    pub(in super::super) fn context_ring(&self, usage: Option<&Usage>, cx: &mut Context<Self>) -> Option<Slot> {
+    pub(in super::super) fn context_ring(
+        &self,
+        usage: Option<&Usage>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Slot> {
         let session = self.session()?;
         let context = self.shown.all().context(session)?.clone();
         let usage = usage.filter(|usage| usage.limits.is_empty()).cloned();
         let used = context.used_fraction();
         // The whole slot is the ring's to point at, and what the card lines up with, so the ring's own square is as
         // big as the slot.
-        let ring = middle().size(Slot::SIZE.height()).child(div().size(RING).child(ring(used, cx)));
+        let ring = middle().size(Slot::SIZE.height(window)).child(div().size(RING).child(ring(used, cx)));
         // Nor an agent that doesn't compact when asked.
         let asking = (self.hub != Hub::Away).then(|| session.asking_to_compact());
         let (pane, compacts) = (cx.weak_entity(), self.compacts());
@@ -72,12 +77,17 @@ impl WorkspacePane {
         });
         // Said in words too, since the ring alone says nothing to someone who can't see it.
         let said = format!("Context {} used", words::percent(used));
-        Some(Slot::holding(div().id("context").role(Role::Status).aria_label(said).child(hover).test_support()))
+        Some(Slot::holding(div().id("context").role(Role::Status).aria_label(said).child(hover).test_support(), window))
     }
 
     /// They're bars and not a second ring, so the two can't be taken for each other, and in the ring's colour for the
     /// same reason.
-    pub(in super::super) fn usage_bars(&self, usage: Option<&Usage>, cx: &mut Context<Self>) -> Option<Slot> {
+    pub(in super::super) fn usage_bars(
+        &self,
+        usage: Option<&Usage>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Slot> {
         // Only beside a chat, as its agent's limits.
         self.session()?;
         let called = SharedString::from(words::usage_heading(self.agent().as_ref()).to_string());
@@ -91,14 +101,14 @@ impl WorkspacePane {
             })
             .collect();
         let least = each.iter().map(|bar| bar.left).reduce(f32::min)?;
-        let bars = middle().size(Slot::SIZE.height()).child(bars(&drawn(&each), cx));
+        let bars = middle().size(Slot::SIZE.height(window)).child(bars(&drawn(&each), cx));
         // Said in words too, as the ring is. The least of them is the one that runs out first.
         let said = format!("{called} {} left", words::whole_percent(least));
         // It holds a button when the chat can be moved to another account, so it waits for the pointer to cross to it.
         let card = if usage.moves.is_some() { look::hover_card_with_a_button } else { look::hover_card };
         let hover = card_over(card("usage-hover"), bars)
             .content(move |hold, _, cx| card::usage_card(&usage, called.clone(), hold, cx));
-        Some(Slot::holding(div().id("usage").role(Role::Status).aria_label(said).child(hover).test_support()))
+        Some(Slot::holding(div().id("usage").role(Role::Status).aria_label(said).child(hover).test_support(), window))
     }
 }
 
@@ -176,12 +186,18 @@ fn between_limits(bars: usize) -> Pixels {
 mod tests {
     use super::*;
 
-    #[test]
-    fn however_many_limits_there_are_the_bars_fit_in_the_slot_on_whole_pixels_and_show_those_with_least_left() {
+    #[gpui_kit::test]
+    fn however_many_limits_there_are_the_bars_fit_in_the_slot_on_whole_pixels_and_show_those_with_least_left(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let slot = cx.add_empty_window().update(|window, _| {
+            look::Reach::Desk.give_to(window);
+            Slot::SIZE.height(window).as_f32()
+        });
         for bars in 1..=u8::try_from(MOST_BARS).unwrap() {
             let between = between_limits(usize::from(bars)).as_f32();
             let tall = f32::from(bars) * LIMIT.as_f32() + f32::from(bars - 1) * between;
-            let either_side = (Slot::SIZE.height().as_f32() - tall) / 2.0;
+            let either_side = (slot - tall) / 2.0;
             assert!(either_side >= 0.0 && either_side.fract() == 0.0, "{bars} bars are {tall} px tall");
         }
 

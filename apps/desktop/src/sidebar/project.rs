@@ -30,7 +30,7 @@ pub(super) fn row(
         let colors = look::colors(cx);
         (colors.text, colors.text_muted, colors.text_faint)
     };
-    let chevron = (!empty).then(|| chevron(collapsed, out, group.clone(), faint));
+    let chevron = (!empty).then(|| chevron(collapsed, out, group.clone(), faint, window));
     let its = app.records().workspaces().iter().filter(|w| w.repo_id == repo.id && lists(w));
     let to_look_at = if collapsed { its.filter(|w| needs_a_look(app, w, cx)).count() } else { 0 };
     let name_color = if to_look_at > 0 { text } else { muted };
@@ -60,7 +60,7 @@ pub(super) fn row(
         .h(ROW_SIZE.height(window))
         .px(ROW_PAD)
         .gap(look::Space::Small)
-        .child(row_icon(IconName::Folder, faint))
+        .child(row_icon(IconName::Folder, faint, window))
         .child(
             h_flex().flex_1().min_w_0().gap(look::Space::XSmall).child(name.child(repo.name.clone())).children(chevron),
         )
@@ -95,8 +95,8 @@ fn needing_a_look(repo: &RepoId, count: usize) -> look::Count {
 
 /// Shows under the pointer, so it's plain a press collapses the project, and while it's collapsed, so it isn't taken
 /// for a project with no workspaces. It turns with the fold, by how far `out` the workspaces are.
-fn chevron(collapsed: bool, out: f32, group: SharedString, color: Hsla) -> Div {
-    let chevron = Icon::new(IconName::ChevronRight).sized(look::IconSize::Regular).text_color(color);
+fn chevron(collapsed: bool, out: f32, group: SharedString, color: Hsla, window: &Window) -> Div {
+    let chevron = Icon::new(IconName::ChevronRight).sized(look::IconSize::Regular, window).text_color(color);
     let chevron = chevron.rotate(radians(FRAC_PI_2 * out));
     let chevron = div().flex_none().child(chevron);
     if collapsed { chevron } else { chevron.invisible().group_hover(group, Styled::visible) }

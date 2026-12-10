@@ -1,10 +1,10 @@
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex};
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, Styled as _, div};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, Styled as _, Window, div};
 use look::{IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _};
 use protocol::client::github_repositories::GithubRepositorySeen;
 
-pub(super) fn row(seen: &GithubRepositorySeen, who: &str, chosen: bool, cx: &App) -> look::ListRow {
+pub(super) fn row(seen: &GithubRepositorySeen, who: &str, chosen: bool, window: &Window, cx: &App) -> look::ListRow {
     let colors = look::colors(cx);
     let detail = if seen.private { format!("Private · {who}") } else { who.to_owned() };
     look::list_row(format!("github-repository-{}", seen.id), RowSize::Regular)
@@ -15,7 +15,7 @@ pub(super) fn row(seen: &GithubRepositorySeen, who: &str, chosen: bool, cx: &App
                 .w_full()
                 .gap(Space::Small)
                 .items_center()
-                .child(Icon::new(Lucide::Github).sized(IconSize::Small).text_color(colors.text_muted))
+                .child(Icon::new(Lucide::Github).sized(IconSize::Small, window).text_color(colors.text_muted))
                 .child(div().flex_1().min_w_0().truncate().typeset(Type::Body).child(seen.repository.to_string()))
                 .child(div().flex_none().typeset(Type::Detail).text_color(colors.text_faint).child(detail))
                 .into_any_element(),

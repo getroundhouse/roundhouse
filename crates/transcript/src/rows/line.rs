@@ -123,7 +123,7 @@ impl Line {
         let frame = opening(toggle.key.element("call"), self.title.clone(), open, set_open, window, cx)
             .when_some(preview, |d, preview| d.previews(move |window, cx| preview(window, cx), cx));
         let title = find::marked(self.title.clone(), &self.title_marks, &[], None);
-        let lead = lead(glyph(self.icon, cx), look::Size::Inline.width(), open, cx);
+        let lead = lead(glyph(self.icon, window, cx), look::Size::Inline.width(window), open, window, cx);
         let copies = self.copies.take().unwrap_or_else(|| self.title.clone());
         self.fill(frame, lead, title, &toggle.shared.line_text, cx).test_support().copied_by_a_long_press(copies, cx)
     }
@@ -139,7 +139,7 @@ impl Line {
     ) -> AnyElement {
         let frame = frame(window).id(id).role(Role::Label).aria_label(label);
         let title = find::marked(self.title.clone(), &self.title_marks, &[], None);
-        let lead = still_icon(self.icon, cx);
+        let lead = still_icon(self.icon, window, cx);
         let copies = self.copies.take().unwrap_or_else(|| self.title.clone());
         self.fill(frame, lead, title, line_text, cx).test_support().copied_by_a_long_press(copies, cx)
     }
@@ -242,7 +242,7 @@ pub(super) fn opening(
 }
 
 /// It turns into the way to open or close the line while it's hovered.
-pub(super) fn lead(mark: impl IntoElement, width: Pixels, open: bool, cx: &App) -> Div {
+pub(super) fn lead(mark: impl IntoElement, width: Pixels, open: bool, window: &Window, cx: &App) -> Div {
     let chevron = if open { IconName::ChevronDown } else { IconName::ChevronRight };
     let layer = || div().absolute().top_0().left_0();
     div().relative().flex_none().size(width).child(layer().group_hover(GROUP, Styled::invisible).child(mark)).child(
@@ -253,17 +253,17 @@ pub(super) fn lead(mark: impl IntoElement, width: Pixels, open: bool, cx: &App) 
             .justify_center()
             .invisible()
             .group_hover(GROUP, Styled::visible)
-            .child(Icon::new(chevron).sized(ICON).text_color(look::colors(cx).text)),
+            .child(Icon::new(chevron).sized(ICON, window).text_color(look::colors(cx).text)),
     )
 }
 
 /// Its place is as wide as a mark beside text, as the working line's and a task's are, so their words line up.
-pub(super) fn still_icon(kind: IconName, cx: &App) -> Div {
-    div().flex_none().size(look::Size::Inline.width()).child(glyph(kind, cx))
+pub(super) fn still_icon(kind: IconName, window: &Window, cx: &App) -> Div {
+    div().flex_none().size(look::Size::Inline.width(window)).child(glyph(kind, window, cx))
 }
 
-fn glyph(kind: IconName, cx: &App) -> Icon {
-    Icon::new(kind).sized(ICON).text_color(look::colors(cx).text_faint)
+fn glyph(kind: IconName, window: &Window, cx: &App) -> Icon {
+    Icon::new(kind).sized(ICON, window).text_color(look::colors(cx).text_faint)
 }
 
 /// `opened` is asked only while the call's open, after what went wrong is made, since a call nested in another's row
@@ -316,7 +316,7 @@ fn failure(failure: &Failure, window: &Window, cx: &App) -> AnyElement {
 pub(crate) fn failed_line(label: impl Into<SharedString>, message: &str, window: &Window, cx: &App) -> Div {
     let error_colour = look::colors(cx).error;
     frame(window)
-        .child(Icon::new(IconName::CircleX).flex_none().sized(ICON).text_color(error_colour))
+        .child(Icon::new(IconName::CircleX).flex_none().sized(ICON, window).text_color(error_colour))
         .child(div().flex_none().text_color(error_colour).child(label.into()))
         .when(!message.is_empty(), |d| d.child(look::pill(look::PillKind::Failure, message.to_string())))
 }
@@ -344,7 +344,7 @@ fn denial(denied: &Denied, toggle: &Toggle, window: &Window, cx: &App) -> AnyEle
         .id("call-denied")
         .role(Role::Label)
         .aria_label(said.map_or_else(|| "Denied".to_string(), |said| format!("Denied: {said}")))
-        .child(Icon::new(IconName::CircleX).flex_none().sized(ICON).text_color(colors.text_faint))
+        .child(Icon::new(IconName::CircleX).flex_none().sized(ICON, window).text_color(colors.text_faint))
         .child(div().flex_none().text_color(muted).child("Denied"))
         .when_some(said, |d, said| {
             let words = find::marked(said.to_string().into(), &toggle.marks(Text::Said, said), &[], None);

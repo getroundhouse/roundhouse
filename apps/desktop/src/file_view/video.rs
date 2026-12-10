@@ -6,7 +6,8 @@ use std::path::Path;
 
 use gpui_kit::component::v_flex;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, Global, IntoElement, ParentElement as _, Styled as _, div, px,
+    AnyElement, App, AppContext as _, Context, Entity, Global, IntoElement, ParentElement as _, Styled as _, Window,
+    div, px,
 };
 use image_view::{PixelSize, Placed, fitted_over};
 use protocol::attachment::{MediaType, describe_size};
@@ -76,13 +77,13 @@ impl FileVideo {
         Some(player.clone())
     }
 
-    pub(super) fn drawn(&self, cx: &mut Context<FileView>) -> AnyElement {
+    pub(super) fn drawn(&self, window: &Window, cx: &mut Context<FileView>) -> AnyElement {
         let body = match &self.plays {
             Plays::Here(player) => {
                 let (width, height) = self.about.size.unwrap_or((1, 1));
                 let size = PixelSize::new(width, height);
                 let player = player.clone();
-                let room = fitted_over(size, look::video_bar_height(), Placed::Middle, move |scale, _| {
+                let room = fitted_over(size, look::video_bar_height(window), Placed::Middle, move |scale, _| {
                     div().w(px(look::pixels(width) * scale).max(look::VIDEO_LEAST_WIDTH)).child(player)
                 });
                 room.size_full().into_any_element()

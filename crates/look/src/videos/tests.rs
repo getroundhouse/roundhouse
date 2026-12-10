@@ -48,7 +48,10 @@ impl Render for Harness {
 fn drawn(cx: &mut TestAppContext, made: Harness) -> &mut VisualTestContext {
     cx.update(gpui_kit::init);
     cx.update(crate::theme::apply);
-    let (_, cx) = cx.add_window_view(move |_, _| made);
+    let (_, cx) = cx.add_window_view(move |window, _| {
+        crate::Reach::Desk.give_to(window);
+        made
+    });
     cx.run_until_parked();
     cx
 }

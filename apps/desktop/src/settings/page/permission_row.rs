@@ -4,24 +4,24 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
 };
 use look::IconSizing as _;
 
 use crate::permissions::{self, Permission, Standing};
 
-pub(super) fn control(permission: Permission, cx: &App) -> AnyElement {
+pub(super) fn control(permission: Permission, window: &Window, cx: &App) -> AnyElement {
     let Some(standing) = permissions::standing(permission, cx) else { return gpui_kit::Empty.into_any_element() };
     h_flex()
         .items_center()
         .gap(look::Space::Large)
-        .child(said(permission, standing, cx))
+        .child(said(permission, standing, window, cx))
         .children(fix(permission, standing))
         .into_any_element()
 }
 
 /// Said as one label, since a screen reader can't see the colour.
-fn said(permission: Permission, standing: Standing, cx: &App) -> impl IntoElement + use<> {
+fn said(permission: Permission, standing: Standing, window: &Window, cx: &App) -> impl IntoElement + use<> {
     let colors = look::colors(cx);
     let (icon, words, color) = match standing {
         Standing::Allowed => (Some(Lucide::Check), "Allowed", colors.text_muted),
@@ -36,7 +36,7 @@ fn said(permission: Permission, standing: Standing, cx: &App) -> impl IntoElemen
         .flex_none()
         .gap(look::Space::Small)
         .text_color(color)
-        .children(icon.map(|icon| Icon::new(icon).sized(look::IconSize::Regular)))
+        .children(icon.map(|icon| Icon::new(icon).sized(look::IconSize::Regular, window)))
         .child(words)
         .test_support()
 }

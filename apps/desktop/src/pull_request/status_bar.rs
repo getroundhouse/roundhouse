@@ -84,6 +84,7 @@ pub fn bar(
     busy: &Busy,
     doing: Option<&'static str>,
     on_action: impl Fn(&Action, &mut Window, &mut App) + 'static,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let work = lookup.work();
@@ -91,11 +92,11 @@ pub fn bar(
     let on_action: OnAction = Rc::new(on_action);
     let row = look::bar(look::BarKind::Words, look::BarSize::Regular)
         .id("pull-request-bar")
-        .clear(gpui_kit::px(0.0), sides::clearance(AtTheTop::RightSidebar, cx).end)
+        .clear(gpui_kit::px(0.0), sides::clearance(AtTheTop::RightSidebar, window, cx).end)
         .of_work(work);
     if let Lookup::Unseen(unseen) = lookup {
         let open_git = on_action.clone();
-        let words = unseen_words(unseen, Rc::new(move |window, cx| open_git(&Action::OpenGit, window, cx)), cx);
+        let words = unseen_words(unseen, Rc::new(move |window, cx| open_git(&Action::OpenGit, window, cx)), window, cx);
         return row
             .child(div().flex_1().min_w_0().child(words))
             .child(action_button(Action::OpenGit, work, (busy, doing), on_action))
@@ -118,16 +119,16 @@ pub fn bar(
         .typeset(look::Type::Body)
         .emphasis()
         .text_color(text)
-        .children(sign.map(|sign| signed(sign, work, cx)))
+        .children(sign.map(|sign| signed(sign, work, window, cx)))
         .child(words);
-    row.child(giving_way(pr.map(|pr| number(pr, work)), title))
+    row.child(giving_way(pr.map(|pr| number(pr, work, window)), title))
         .children(words::action(standing).map(|action| action_button(action, work, (busy, doing), on_action)))
         .into_any_element()
 }
 
 type OnAction = Rc<dyn Fn(&Action, &mut Window, &mut App)>;
 
-fn unseen_words(unseen: &RepositoryUnseen, open_git: OpenGit, cx: &App) -> AnyElement {
+fn unseen_words(unseen: &RepositoryUnseen, open_git: OpenGit, window: &Window, cx: &App) -> AnyElement {
     let warnings = vec![Warning::unseen(unseen)];
     let words = h_flex()
         .id("pull-request-unseen")
@@ -135,7 +136,7 @@ fn unseen_words(unseen: &RepositoryUnseen, open_git: OpenGit, cx: &App) -> AnyEl
         .typeset(look::Type::Body)
         .emphasis()
         .text_color(look::colors(cx).warning)
-        .child(warnings::sign(cx))
+        .child(warnings::sign(window, cx))
         .child(
             div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child("Can't see its pull request"),
         )
@@ -144,7 +145,7 @@ fn unseen_words(unseen: &RepositoryUnseen, open_git: OpenGit, cx: &App) -> AnyEl
         .anchor(Anchor::TopLeft)
         .trigger_style(StyleRefinement::default().min_w_0().overflow_hidden())
         .trigger(words)
-        .content(move |_, _, cx| warnings::card(&warnings, &open_git, cx))
+        .content(move |_, window, cx| warnings::card(&warnings, &open_git, window, cx))
         .into_any_element()
 }
 
@@ -172,6 +173,7 @@ pub fn controls(
     busy: &Busy,
     doing: Option<&'static str>,
     on_action: impl Fn(&Action, &mut Window, &mut App) + 'static,
+    window: &Window,
     cx: &App,
 ) -> Option<AnyElement> {
     let standing = lookup.standing()?;
@@ -181,25 +183,28 @@ pub fn controls(
     let controls = h_flex()
         .id("pull-request-controls")
         .gap(look::Space::Small)
-        .children(sign.map(|sign| signed(sign, work, cx)))
-        .children(pr.map(|pr| number(pr, work)))
+        .children(sign.map(|sign| signed(sign, work, window, cx)))
+        .children(pr.map(|pr| number(pr, work, window)))
         .children(words::action(standing).map(|action| action_button(action, work, (busy, doing), Rc::new(on_action))));
     Some(controls.into_any_element())
 }
 
-fn signed(sign: Sign, work: Work, cx: &App) -> Icon {
+fn signed(sign: Sign, work: Work, window: &Window, cx: &App) -> Icon {
     let size = look::ControlSize::Regular;
-    Icon::new(sign.icon()).text_color(sign.color(work, look::colors(cx))).sized(size.icon_with_words()).flex_none()
+    Icon::new(sign.icon())
+        .text_color(sign.color(work, look::colors(cx)))
+        .sized(size.icon_with_words(), window)
+        .flex_none()
 }
 
-fn number(pr: &PullRequestSaid, work: Work) -> AnyElement {
+fn number(pr: &PullRequestSaid, work: Work, window: &Window) -> AnyElement {
     let about = &pr.summary.about;
     let url = about.url.clone();
     let size = look::ControlSize::Regular;
     look::button("pull-request", look::ButtonKind::Outlined, size, format!("#{}", pr.number.get()))
         .of_work(work)
         .tooltip(about.title.clone())
-        .after(Icon::new(Lucide::ArrowUpRight).sized(size.icon_with_words()))
+        .after(Icon::new(Lucide::ArrowUpRight).sized(size.icon_with_words(), window))
         .on_click(move |_, _, cx| cx.open_url(&url))
         .into_any_element()
 }

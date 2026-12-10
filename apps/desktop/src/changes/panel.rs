@@ -13,7 +13,7 @@ use look::{IconSizing as _, LineText, Placed, Typeset as _};
 use rows::Layout;
 
 use super::{comments_mark, rows};
-use crate::file_tree::{List, Row, chain, folder_row, row_frame, split};
+use crate::file_tree::{Folder, List, Row, chain, folder_row, row_frame, split};
 use crate::patch::FileStatus;
 use crate::review::{ChangedEntry, ChangedRow, Review};
 use crate::shared_choice::{choose, chosen};
@@ -116,12 +116,10 @@ impl Changes {
             .filter_map(|(row, file)| match row {
                 Row::Folder { path, names, depth, open } => Some(
                     folder_row(
-                        format!("folder-{path}"),
+                        Folder { id: format!("folder-{path}"), names: &names, depth, open },
                         List::Changes,
-                        &names,
-                        depth,
-                        open,
-                        plain_folder(open, cx),
+                        plain_folder(open, window, cx),
+                        window,
                         cx,
                     )
                     // An open folder's files show their own marks.
@@ -129,6 +127,7 @@ impl Changes {
                         &path,
                         if open { 0 } else { comments_mark::in_folder(&commented, &path) },
                         &line_text,
+                        window,
                         cx,
                     ))
                     .on_click(cx.listener(move |t, _, _, cx| t.toggle_folder(&path, &names, cx)))
@@ -138,8 +137,8 @@ impl Changes {
                     let (file, twins) = file?;
                     let showing = open.as_ref().is_some_and(|open| open.is(&file.path, file.untracked, twins.shared));
                     let comments = commented.get(file.path.as_ref()).copied().unwrap_or_default();
-                    let id = row_id(&file.path, twins.second);
-                    Some(file_row(&file, id, (depth, layout), showing, comments, &line_text, cx))
+                    let listed = Listed { id: row_id(&file.path, twins.second), depth, showing, comments };
+                    Some(file_row(&file, listed, layout, &line_text, window, cx))
                 }
             })
             .collect()
@@ -195,7 +194,7 @@ fn left_out(count: u64, cx: &App) -> AnyElement {
     div().flex_none().px(look::ROWS_INSET).pb(look::ROWS_INSET).child(row).into_any_element()
 }
 
-pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, cx: &App) -> AnyElement {
+pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, window: &Window, cx: &App) -> AnyElement {
     let (added, removed) = changes.read(cx).review.read(cx).totals();
     let tree = layout(cx) == Layout::Tree;
     let changes = changes.downgrade();
@@ -203,7 +202,7 @@ pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, cx: &App) -> An
         .flex_none()
         .gap(look::Space::Small)
         // Out past the bar's room by the room around the button's icon, so the icon lines up with the rows' marks.
-        .mr(-look::ControlSize::Regular.inset())
+        .mr(-look::ControlSize::Regular.inset(window))
         // On the baseline of the tabs' names beside it.
         .child(look::lines_changed(look::LinesKind::Plain, added, removed).placed(code))
         .child(
@@ -224,7 +223,7 @@ pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, cx: &App) -> An
 }
 
 /// A modified file's is yellow, as review tools show it.
-fn status_icon(status: FileStatus, cx: &App) -> Icon {
+fn status_icon(status: FileStatus, window: &Window, cx: &App) -> Icon {
     let colors = look::colors(cx);
     let (icon, color) = match status {
         FileStatus::Added => (Lucide::SquarePlus, colors.text_muted),
@@ -232,7 +231,7 @@ fn status_icon(status: FileStatus, cx: &App) -> Icon {
         FileStatus::Renamed | FileStatus::Copied => (Lucide::SquareArrowRight, colors.text_muted),
         FileStatus::Modified => (Lucide::SquareDot, colors.modified),
     };
-    Icon::new(icon).sized(look::IconSize::Small).text_color(color)
+    Icon::new(icon).sized(look::IconSize::Small, window).text_color(color)
 }
 
 /// Whether a changed file's row shares its path with another's, and is the second of them, as the untracked one is.
@@ -248,15 +247,23 @@ fn row_id(path: &str, twinned: bool) -> String {
     if twinned { format!("file-{path}:untracked") } else { format!("file-{path}") }
 }
 
-fn file_row(
-    file: &ChangedRow,
+/// Where a file's row is in the list, and what it shows that the file doesn't say.
+struct Listed {
     id: String,
-    (depth, layout): (usize, Layout),
+    depth: usize,
     showing: bool,
     comments: usize,
+}
+
+fn file_row(
+    file: &ChangedRow,
+    listed: Listed,
+    layout: Layout,
     line_text: &LineText,
+    window: &Window,
     cx: &mut Context<Changes>,
 ) -> AnyElement {
+    let Listed { id, depth, showing, comments } = listed;
     let muted = look::colors(cx).text_muted;
     let path = file.path.clone();
     let (folders, name) = split(&path);
@@ -273,10 +280,10 @@ fn file_row(
             d.child(div().flex_shrink(1.0).min_w_0().overflow_hidden().text_ellipsis().text_color(muted).child(folders))
         })
         .child(div().flex_shrink_0().child(name));
-    let status = status_icon(file.status, cx);
-    let comments = comments_mark::mark(&path, comments, line_text, cx);
+    let status = status_icon(file.status, window, cx);
+    let comments = comments_mark::mark(&path, comments, line_text, window, cx);
     let entry = file.entry();
-    row_frame(id, List::Changes, depth, showing)
+    row_frame(id, List::Changes, depth, showing, window)
         .child(label)
         .child(
             h_flex()
@@ -291,7 +298,7 @@ fn file_row(
 }
 
 /// A folder icon as big as All files' folders, since it stands for its row too.
-fn plain_folder(open: bool, cx: &App) -> Icon {
+fn plain_folder(open: bool, window: &Window, cx: &App) -> Icon {
     let folder = if open { IconName::FolderOpen } else { IconName::FolderClosed };
-    Icon::new(folder).sized(look::IconSize::Large).text_color(look::colors(cx).text_muted)
+    Icon::new(folder).sized(look::IconSize::Large, window).text_color(look::colors(cx).text_muted)
 }
