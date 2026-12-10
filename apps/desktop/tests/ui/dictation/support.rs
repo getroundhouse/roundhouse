@@ -8,9 +8,9 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, TestAppContext};
 use models::ModelFiles;
 use protocol::event::EventBody;
-use protocol::model::{SessionId, SessionStatus};
+use protocol::model::SessionStatus;
 
-use crate::support::{FakeHub, Stack, Ui, one_chat, open_on_the_chat};
+use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
 
 pub(super) fn open_on_a_chat(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
@@ -128,10 +128,6 @@ pub(super) fn ended(ui: &mut Ui) {
 
 pub(super) fn sent(ui: &Ui) -> bool {
     ui.events().iter().any(|e| matches!(e.body, EventBody::UserPrompt { .. }))
-}
-
-pub(super) fn kept(stack: &Stack, chat: &SessionId) -> String {
-    stack.client().session_get(chat).unwrap().draft.text
 }
 
 pub(super) fn open_voice_settings(ui: &mut Ui<'_>) {

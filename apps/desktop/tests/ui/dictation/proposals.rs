@@ -1,30 +1,53 @@
+use client_core::fake_hub::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 use desktop::workspace_pane::Showing;
-use gpui_kit::{AppContext as _, Entity, TestAppContext};
+use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
+use protocol::model::{Rev, SessionId, SessionStatus};
+use serde_json::json;
 use transcript::ProposalView;
 
 use super::support::{hearing, hold_option_space, let_go, live, ready, say};
-use crate::proposals::a_proposal;
 use crate::subagents::showing;
-use crate::support::{Stack, Ui};
-use crate::tools::in_a_new_workspace;
+use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
 
-/// Returns the proposal's view.
-pub(super) fn in_the_note(ui: &mut Ui<'_>) -> Entity<ProposalView> {
-    let open = a_proposal(ui);
+/// Opens a fake hub holding one proposal on a chat, opens its tab, chooses the first option, and puts focus in the
+/// note field.
+pub(super) fn open_in_the_note(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Entity<ProposalView>, SessionId) {
+    let call = "toolu-p1";
+    let id = "prop-1";
+    let title = "Holding a train";
+    let did = vec![
+        mcp("m0", call, "roundhouse", "propose", json!({ "title": title })),
+        mcp_said(call, &format!("Proposed \"{title}\" as {id}."), false),
+        text("done", "done"),
+        replied("done", 2, 0.01),
+    ];
+    let (mut world, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("propose"), did));
+    world.accept_submissions = true;
+    let session = world.sessions.iter().find(|s| s.id == chat).unwrap();
+    let mut first = spec_screens::proposal_chats::first(None);
+    first.call = Some(call.into());
+    first.proposed.title = title.into();
+    first.proposed.context = "Trains wait a minute.".into();
+    first.proposed.questions[0].options.truncate(2);
+    let mut proposal = spec_screens::proposal_chats::proposal(session, vec![first]);
+    proposal.id = id.into();
+    proposal.rev = Rev::new(2);
+    world.proposals.insert(chat.clone(), vec![proposal]);
+    let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let open = SharedString::from(format!("open-proposal/{id}"));
+    ui.wait("the line's Open", |ui| ui.has(open.clone()));
     ui.click(open);
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
     ui.click("choose-0-0");
     ui.click("input-state");
-    ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.proposal_tab_view()).unwrap()
+    let view = ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.proposal_tab_view()).unwrap();
+    (fake, ui, view, chat)
 }
 
 #[gpui_kit::test]
 fn a_dictated_note_goes_with_the_answer_once_its_last_words_are_in(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
+    let (_fake, mut ui, _view, chat) = open_in_the_note(cx);
     let engine = ready(&mut ui);
-    in_the_note(&mut ui);
-    let chat = ui.active_chat();
     ui.input("Please");
 
     hold_option_space(&mut ui);
@@ -44,10 +67,8 @@ fn a_dictated_note_goes_with_the_answer_once_its_last_words_are_in(cx: &mut Test
 
 #[gpui_kit::test]
 fn leaving_the_tab_ends_the_notes_recording_and_keeps_only_what_went_in(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
+    let (_fake, mut ui, view, _) = open_in_the_note(cx);
     let engine = ready(&mut ui);
-    let view = in_the_note(&mut ui);
 
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test. / in hub");

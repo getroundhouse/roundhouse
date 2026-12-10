@@ -16,7 +16,7 @@ use protocol::client::{
 use protocol::event::SessionEvent;
 use protocol::find::{Found, Needle};
 use protocol::frame;
-use protocol::model::{CompactionLine, GitStatus, GithubSignIn, Place, Seq, Session};
+use protocol::model::{ClientDevice, CompactionLine, GitStatus, GithubSignIn, Place, Seq, Session};
 
 use super::base_pages::{opened, paged};
 use super::following::not_found;
@@ -39,10 +39,14 @@ static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(0);
 fn serve_requests(world: &World, connection: u64, stream: &Arc<UnixStream>) {
     let writer = Arc::new(Mutex::new(stream.clone()));
     world.following.connected(connection, writer.clone());
+    let mut device: Option<ClientDevice> = None;
     for line in BufReader::new(stream.as_ref()).split(b'\n') {
         let Ok(line) = line else { return };
         let Ok(ClientFrame { id, request }) = frame::decode::<ClientFrame>(&line) else { return };
         world.asked.heard(&request);
+        if let ClientRequest::Hello(hello) = &request {
+            device.clone_from(&hello.device);
+        }
         let lists_the_hub = follows_the_hub(&request);
         let reads_a_file = matches!(
             request,
@@ -54,7 +58,7 @@ fn serve_requests(world: &World, connection: u64, stream: &Arc<UnixStream>) {
             world.held_list.hold();
             return;
         }
-        let (first, outcome, then) = match answer(world, connection, request) {
+        let (first, outcome, then) = match answer(world, connection, device.as_ref(), request) {
             Ok(Outcome::Reply { first, response, then }) => (first, ReplyOutcome::Response(response), then),
             Ok(Outcome::Never) => continue,
             Err(error) => (Vec::new(), ReplyOutcome::Error(error), Vec::new()),
@@ -92,7 +96,9 @@ pub(super) fn write(writer: &Mutex<Arc<UnixStream>>, frames: impl IntoIterator<I
 pub(super) type Answer = Result<Outcome, ApiError>;
 
 fn reads_of(world: &World, id: &protocol::model::WorkspaceId) -> Result<WorkerReads, ApiError> {
-    world.workspaces.iter().find(|workspace| workspace.id == *id).ok_or_else(|| not_found("workspace"))?;
+    if !world.has_workspace(id) {
+        return Err(not_found("workspace"));
+    }
     Ok(world.worker_reads.get(id).cloned().unwrap_or_default())
 }
 
@@ -111,9 +117,11 @@ pub(super) enum Outcome {
 }
 
 #[expect(clippy::too_many_lines, reason = "a flat dispatch, with one short arm per request")]
-fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
+fn answer(world: &World, connection: u64, device: Option<&ClientDevice>, request: ClientRequest) -> Answer {
     use ClientRequest as R;
     use ClientResponse as C;
+
+    use super::submissions as sub;
     let reply = |response| Ok(Outcome::reply(response));
     match request {
         R::Hello(_) => reply(C::Hello(HelloReply {
@@ -153,12 +161,10 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         R::SessionList(sessions::SessionList { workspace_id }) => {
             reply(C::Sessions(sessions::Sessions { sessions: world.sessions_listed(&workspace_id) }))
         }
-        // A draft is taken but not kept, since the world's records don't change.
-        R::SessionGet(sessions::SessionGet { id })
-        | R::SessionDraft(drafts::SessionDraft { id, .. })
-        | R::SessionDecisionDraft(drafts::SessionDecisionDraft { id, .. }) => {
-            reply(C::Session(world.session(&id)?.clone()))
-        }
+        // A draft is kept only when submissions are accepted; otherwise it is taken without changing records.
+        R::SessionGet(sessions::SessionGet { id }) => reply(C::Session(world.session(&id)?)),
+        R::SessionDraft(asked) => sub::session_draft(world, asked),
+        R::SessionDecisionDraft(asked) => sub::session_decision_draft(world, asked),
         // Answers as a hub that started it would, though it keeps no record of it.
         R::GithubSignInStart(github_accounts::GithubSignInStart { id }) => {
             let status = world.sign_in_answer.clone().ok_or_else(|| read_only("change anything"))?;
@@ -266,12 +272,16 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         R::WorkspaceFileReadRange(files::WorkspaceFileReadRange { path, start, length, .. }) => {
             reply(C::FileRange(part(worktree_video(world, &path), start, length)?))
         }
-        R::SessionPrompt(_) if world.accept_prompts => {
-            reply(C::PromptRecorded(protocol::client::agent::PromptRecorded { seq: Seq::new(1), duplicate: false }))
-        }
-        R::SessionSend(_) if world.accept_prompts => {
-            reply(C::PromptSent(protocol::client::agent::PromptSent::Recorded { seq: Seq::new(1), duplicate: false }))
-        }
+        R::CommentAdd(asked) => sub::comment_add(world, asked),
+        R::SessionCreate(asked) => sub::session_create(world, asked),
+        R::SessionPrompt(_) => sub::prompt_recorded(world),
+        R::SessionSend(_) => sub::prompt_sent(world),
+        R::ProposalAnswer(asked) => sub::proposal_answer(world, asked),
+        R::SessionQueue(asked) => sub::session_queue(world, asked),
+        R::SessionConversationStart(asked) => sub::conversation_start(world, device, &asked),
+        R::SessionConversationEnd(asked) => sub::conversation_end(world, &asked),
+        R::NewWorkspaceDraftKeep(asked) => sub::new_workspace_draft_keep(world, asked),
+        R::SessionDecide(_) | R::SessionReplyHeard(_) | R::SessionSpeaking(_) => sub::ok(world),
         R::HubShutdown
         | R::HubRestart
         | R::HubUpdateTo(_)
@@ -282,21 +292,14 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         | R::WorkspaceRestore(_)
         | R::WorkspaceRename(_)
         | R::WorkspaceRerunSetup(_)
-        | R::CommentAdd(_)
         | R::CommentEdit(_)
         | R::CommentDelete(_)
-        | R::SessionCreate(_)
-        | R::SessionPrompt(_)
-        | R::SessionSend(_)
-        | R::ProposalAnswer(_)
         | R::ProposalAnotherRound(_)
         | R::AttachmentAdd(_)
         | R::AttachmentRemove(_)
-        | R::SessionQueue(_)
         | R::SessionChangeQueued(_)
         | R::SessionUnqueue(_)
         | R::SessionSendQueued(_)
-        | R::SessionDecide(_)
         | R::SessionCancel(_)
         | R::SessionCompact(_)
         | R::SessionConfigure(_)
@@ -305,10 +308,6 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         | R::SessionCallOffWait(_)
         | R::SessionMarkRead(_)
         | R::SessionMarkUnread(_)
-        | R::SessionConversationStart(_)
-        | R::SessionConversationEnd(_)
-        | R::SessionReplyHeard(_)
-        | R::SessionSpeaking(_)
         | R::SessionRename(_)
         | R::AccountConnect(_)
         | R::AccountSetDefault(_)
@@ -327,7 +326,6 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         | R::ToolServerRemove(_)
         | R::ToolSignInFinish(_)
         | R::ToolSignInCancel(_)
-        | R::NewWorkspaceDraftKeep(_)
         | R::NewWorkspaceDraftFileAdd(_)
         | R::NewWorkspaceDraftFileRemove(_) => Err(read_only("change anything")),
         R::SessionRestartAgent(restart) => super::restarts::restart_agent(world, &restart),
@@ -348,12 +346,11 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         R::HubMachineLogins => github::machine_logins(world),
         R::GithubAppInstallationsConnect(_) => github::look_for_installations(world),
         R::GithubAppManifestWrite(write) => reply(github::manifest(write)),
+        R::NewWorkspaceCreate(asked) => sub::new_workspace_create(world, asked),
+        R::WorkspaceCommentDraft(asked) => sub::workspace_comment_draft(world, asked),
         // Left unanswered, so a screen can show the app waiting on them. A record saying a workspace is being made is
         // the world's to give.
-        R::WorkspaceCreate(_)
-        | R::NewWorkspaceCreate(_)
-        | R::WorkspaceRegenerateTitle(_)
-        | R::WorkspaceCommentDraft(_) => Ok(Outcome::Never),
+        R::WorkspaceCreate(_) | R::WorkspaceRegenerateTitle(_) => Ok(Outcome::Never),
         R::PairingStart if world.pairing.is_some() => reply(C::Pairing(fixed_pairing())),
         R::PairingWait(_) if world.pairing.is_some() => match world.pairing.and_then(|p| p.paired_device) {
             Some(name) => reply(C::Device(protocol::pairing::Device {

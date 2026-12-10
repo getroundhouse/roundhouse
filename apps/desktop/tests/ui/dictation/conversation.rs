@@ -1,4 +1,5 @@
-use client_core::fake_hub::World;
+use client_core::fake_hub::events::{first_turn, replied, text, user_prompt};
+use client_core::fake_hub::{Asked, World};
 use desktop::workspace_pane::{
     CONVERSATION_BAR, CONVERSATION_CARD, CONVERSATION_MODE, CONVERSATION_NOT_NOW, CONVERSATION_STOP,
     CONVERSATION_TURN_ON, CONVERSATION_TYPE, LIVE_LINE, SPACE_TALKS_AFTER,
@@ -13,22 +14,21 @@ use super::support::{
     SCRIPT, dictating, ended, hearing, let_go, on_the_keyboard, press_space, ready, say, type_keys, use_model,
 };
 use crate::support::made_up_model::{made_up, put};
-use crate::support::{FakeHub, Stack, Ui};
+use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
 
-pub(super) fn in_conversation_mode<'a>(
-    cx: &'a mut TestAppContext,
-    stack: &Stack,
-) -> (Ui<'a>, dictation::fake::FakeEngine) {
-    in_conversation_mode_with(cx, stack, &[])
+pub(super) fn in_conversation_mode(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, FakeEngine, Asked) {
+    in_conversation_mode_with(cx, &[], Vec::new())
 }
 
 fn in_conversation_mode_with<'a>(
     cx: &'a mut TestAppContext,
-    stack: &Stack,
     typed: &[&'static str],
-) -> (Ui<'a>, dictation::fake::FakeEngine) {
-    let mut ui = Ui::open_with_a_repository(cx, stack);
-    ui.new_workspace();
+    events: Vec<EventBody>,
+) -> (FakeHub, Ui<'a>, FakeEngine, Asked) {
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    world.accept_submissions = true;
+    let asked = world.asked.clone();
+    let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let engine = ready(&mut ui);
     for key in typed {
         type_keys(&mut ui, key, key);
@@ -39,7 +39,7 @@ fn in_conversation_mode_with<'a>(
     });
     ui.click(CONVERSATION_MODE);
     ui.wait("the bar to take the composer's place", |ui| ui.has(CONVERSATION_BAR));
-    (ui, engine)
+    (fake, ui, engine, asked)
 }
 
 fn on(ui: &mut Ui) -> bool {
@@ -50,8 +50,7 @@ fn on(ui: &mut Ui) -> bool {
 
 #[gpui_kit::test]
 fn the_button_turns_conversation_mode_on_and_typing_turns_it_off_with_what_was_typed(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, _) = in_conversation_mode(cx, &stack);
+    let (_fake, mut ui, _, _) = in_conversation_mode(cx);
     assert!(on(&mut ui), "the hub's record says so");
 
     type_keys(&mut ui, "a", "a");
@@ -64,8 +63,7 @@ fn the_button_turns_conversation_mode_on_and_typing_turns_it_off_with_what_was_t
 /// Space types nothing in the bar, so holding it talks sooner than where it types.
 #[gpui_kit::test]
 fn space_held_briefly_talks_and_a_brush_of_it_does_not(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, _engine) = in_conversation_mode(cx, &stack);
+    let (_fake, mut ui, _engine, _) = in_conversation_mode(cx);
 
     on_the_keyboard(&mut ui, true);
     press_space(&mut ui);
@@ -83,17 +81,14 @@ fn space_held_briefly_talks_and_a_brush_of_it_does_not(cx: &mut TestAppContext) 
     let_go(&mut ui);
 }
 
-pub(super) fn spoken(ui: &Ui) -> Option<String> {
-    ui.events().iter().find_map(|e| match &e.body {
-        EventBody::UserPrompt { prompt, .. } if prompt.spoken => Some(prompt.text.clone()),
-        _ => None,
-    })
+pub(super) fn spoken(asked: &Asked) -> Option<String> {
+    let prompt = asked.last("session_send")?;
+    prompt.get("spoken")?.as_bool()?.then(|| prompt.get("text")?.as_str().map(str::to_string))?
 }
 
 #[gpui_kit::test]
 fn letting_go_of_space_sends_what_was_said_out_loud(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, engine) = in_conversation_mode(cx, &stack);
+    let (_fake, mut ui, engine, asked) = in_conversation_mode(cx);
 
     on_the_keyboard(&mut ui, true);
     press_space(&mut ui);
@@ -103,15 +98,14 @@ fn letting_go_of_space_sends_what_was_said_out_loud(cx: &mut TestAppContext) {
     let_go(&mut ui);
     ended(&mut ui);
 
-    ui.wait("what was said to be sent out loud", |ui| spoken(ui).is_some());
+    ui.wait("what was said to be sent out loud", |_| spoken(&asked).is_some());
     assert!(ui.has(CONVERSATION_BAR), "the mode stays on");
     assert_eq!(ui.composer_text(), "", "nothing is left typed");
 }
 
 #[gpui_kit::test]
 fn something_long_said_stays_in_the_bar(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, engine) = in_conversation_mode(cx, &stack);
+    let (_fake, mut ui, engine, _) = in_conversation_mode(cx);
 
     on_the_keyboard(&mut ui, true);
     press_space(&mut ui);
@@ -138,8 +132,7 @@ fn something_long_said_stays_in_the_bar(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn what_was_typed_before_is_not_said(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, engine) = in_conversation_mode_with(cx, &stack, &["n", "o", "t", "e"]);
+    let (_fake, mut ui, engine, asked) = in_conversation_mode_with(cx, &["n", "o", "t", "e"], Vec::new());
 
     on_the_keyboard(&mut ui, true);
     press_space(&mut ui);
@@ -149,29 +142,29 @@ fn what_was_typed_before_is_not_said(cx: &mut TestAppContext) {
     let_go(&mut ui);
     ended(&mut ui);
 
-    ui.wait("what was said to be sent out loud", |ui| spoken(ui).is_some());
-    assert_eq!(spoken(&ui).as_deref(), Some("Fix the flaky test."), "only what was said");
+    ui.wait("what was said to be sent out loud", |_| spoken(&asked).is_some());
+    assert_eq!(spoken(&asked).as_deref(), Some("Fix the flaky test."), "only what was said");
     assert_eq!(ui.composer_text(), "note", "what was typed is kept");
 }
 
 /// Dictation's model is all here, so turning it on has it ready at once, and speech's voice reads nothing.
-fn neither_on<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, FakeEngine) {
-    let mut ui = Ui::open_with_a_repository(cx, stack);
-    ui.new_workspace();
+fn neither_on(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, FakeEngine) {
+    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    world.accept_submissions = true;
+    let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let (files, bodies) = made_up(&["coreml/vocab.json"], 100);
-    let models = stack.dir.path().join("models");
+    let models = fake.source().paths.data_dir.join("models");
     put(&models, &files, &files.files[0], &bodies[0]);
     let engine = FakeEngine::new(SCRIPT);
     let loads = engine.clone();
     use_model(&mut ui, &models, files, "", move |_| Ok(loads.clone()));
     ui.cx.update(desktop::conversing::use_a_silent_voice);
-    (ui, engine)
+    (fake, ui, engine)
 }
 
 #[gpui_kit::test]
 fn the_mode_starts_once_the_card_has_dictation_and_speech_turned_on(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, _) = neither_on(cx, &stack);
+    let (_fake, mut ui, _) = neither_on(cx);
 
     ui.click(CONVERSATION_MODE);
     ui.wait("the card to open", |ui| ui.has(CONVERSATION_CARD));
@@ -185,8 +178,7 @@ fn the_mode_starts_once_the_card_has_dictation_and_speech_turned_on(cx: &mut Tes
 
 #[gpui_kit::test]
 fn not_now_closes_the_card_and_nothing_starts(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, _) = neither_on(cx, &stack);
+    let (_fake, mut ui, _) = neither_on(cx);
 
     ui.click(CONVERSATION_MODE);
     ui.wait("the card to open", |ui| ui.has(CONVERSATION_CARD));
@@ -205,8 +197,7 @@ fn not_now_closes_the_card_and_nothing_starts(cx: &mut TestAppContext) {
 /// The mode is on before dictation is ready here, as when the conversation came from another device first.
 #[gpui_kit::test]
 fn holding_space_does_nothing_until_dictation_is_ready(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, engine) = in_conversation_mode(cx, &stack);
+    let (_fake, mut ui, engine, asked) = in_conversation_mode(cx);
     ui.cx.update(|cx| desktop::dictating::set_on(false, cx));
     ui.wait("the bar to say what's missing", |ui| ui.has(CONVERSATION_TURN_ON));
 
@@ -219,15 +210,14 @@ fn holding_space_does_nothing_until_dictation_is_ready(cx: &mut TestAppContext) 
     let_go(&mut ui);
     ui.frame();
 
-    assert!(spoken(&ui).is_none(), "nothing is said");
+    assert!(spoken(&asked).is_none(), "nothing is said");
     assert_eq!(ui.composer_text(), "", "no space is typed");
     assert!(ui.has(CONVERSATION_BAR), "the mode stays on");
 }
 
 #[gpui_kit::test]
 fn holding_space_sends_nothing_until_speech_is_ready_too(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, engine) = in_conversation_mode(cx, &stack);
+    let (_fake, mut ui, engine, asked) = in_conversation_mode(cx);
     ui.cx.update(|cx| desktop::conversing::set_speech_on(false, cx));
     ui.wait("the bar to say what's missing", |ui| ui.has(CONVERSATION_TURN_ON));
 
@@ -240,14 +230,13 @@ fn holding_space_sends_nothing_until_speech_is_ready_too(cx: &mut TestAppContext
     let_go(&mut ui);
     ui.frame();
 
-    assert!(spoken(&ui).is_none(), "nothing is said");
+    assert!(spoken(&asked).is_none(), "nothing is said");
     assert!(ui.has(CONVERSATION_BAR), "the mode stays on");
 }
 
 #[gpui_kit::test]
 fn the_key_does_nothing_where_the_card_cant_show(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, _) = neither_on(cx, &stack);
+    let (_fake, mut ui, _) = neither_on(cx);
     ui.cx.update(|cx| desktop::dictating::set_on(false, cx));
     ui.wait("the mode's button to go", |ui| !ui.has(CONVERSATION_MODE));
 
@@ -302,16 +291,9 @@ fn here(ui: &mut Ui) -> bool {
 /// Its replies are read out already, so a chat whose conversation is here has no Read aloud until the mode ends.
 #[gpui_kit::test]
 fn a_chat_in_conversation_mode_here_has_no_read_aloud_until_it_ends(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, engine) = in_conversation_mode(cx, &stack);
-    on_the_keyboard(&mut ui, true);
-    press_space(&mut ui);
-    hold_for(&mut ui, SPACE_TALKS_AFTER);
-    say(&mut ui, &engine, "fix the flaky test");
-    on_the_keyboard(&mut ui, false);
-    let_go(&mut ui);
-    ended(&mut ui);
-    ui.wait("the turn to end with its Copy", |ui| !ui.shown("copy-reply/").is_empty());
+    let events = first_turn(user_prompt("Fix the flaky test."), [text("m1", "Done."), replied("m1", 2, 0.01)]);
+    let (_fake, mut ui, _, _) = in_conversation_mode_with(cx, &[], events);
+    ui.wait("the reply with its Copy", |ui| !ui.shown("copy-reply/").is_empty());
     assert!(ui.shown("read-aloud/").is_empty(), "none while the conversation is here");
 
     type_keys(&mut ui, "a", "a");

@@ -28,6 +28,9 @@ impl World {
     }
 
     fn workspace_of(&self, id: &protocol::model::WorkspaceId) -> Result<protocol::model::RepoId, ApiError> {
+        if let Some(workspace) = self.submissions.workspace(id) {
+            return Ok(workspace.repo_id);
+        }
         let workspace = self.workspaces.iter().find(|workspace| workspace.id == *id);
         workspace
             .map(|workspace| workspace.repo_id.clone())

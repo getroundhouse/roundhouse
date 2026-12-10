@@ -45,8 +45,9 @@ pub struct World {
     pub asked: super::Asked,
     pub held_list: super::HeldList,
     pub held_replies: super::HeldList,
-    /// `SessionSend` and `SessionPrompt` are refused unless this is set.
-    pub accept_prompts: bool,
+    /// Client submissions (prompts, queued prompts, comments, approval decisions, proposal answers, conversation mode,
+    /// and new workspaces) are refused or held unless this is set.
+    pub accept_submissions: bool,
     pub new_workspace_draft: Option<protocol::model::NewWorkspaceDraft>,
     pub hangs_up_reading: super::HangsUp,
     pub attachments: HashMap<AttachmentId, Vec<u8>>,
@@ -95,6 +96,7 @@ pub struct World {
     pub feed: Vec<protocol::client::ObservationNotice>,
     /// Set by [`World::rev`] once the world is served.
     pub(super) listed_at: Rev,
+    pub(super) submissions: super::submissions::Submissions,
     records: i64,
 }
 

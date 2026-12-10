@@ -111,7 +111,9 @@ fn stands(world: &World, subscription_id: u64, follow: &Follow) -> Result<Vec<Hu
     match follow {
         Follow::Hub => Ok(hub(world, subscription_id)),
         Follow::Workspace { id } => {
-            world.workspaces.iter().find(|workspace| workspace.id == *id).ok_or_else(|| not_found("workspace"))?;
+            if !world.has_workspace(id) {
+                return Err(not_found("workspace"));
+            }
             Ok(workspace(world, id, subscription_id))
         }
         Follow::Session { id, from } => {

@@ -1,10 +1,46 @@
+use client_core::fake_hub::events::{first_turn, user_prompt};
+use client_core::fake_hub::{Asked, World};
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
-use protocol::event::EventBody;
-use protocol::model::{AnswerSoFar, DecisionDraft, SoFar};
+use protocol::capability::approvals::{Asks, Decision};
+use protocol::capability::asking::QuestionAnswer;
+use protocol::fixtures::{approval_request, asking, question, to_run};
+use protocol::model::{AnswerSoFar, DecisionDraft, SessionId, SessionStatus, SoFar};
 
-use super::support::{SCRIPT, ended, hearing, hold_option_space, let_go, live, press_space, ready, ready_with, say};
-use crate::support::{Stack, Ui};
+use super::support::{
+    SCRIPT, ended, hearing, hold_option_space, let_go, live, open_on_a_chat, press_space, ready, ready_with, say,
+};
+use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
+
+fn open_with_a_repo(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Asked) {
+    let mut world = World::default();
+    world.accept_submissions = true;
+    world.repo("signals");
+    let asked = world.asked.clone();
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.wait("the repository", |ui| !ui.view().records().repos().is_empty());
+    (fake, ui, asked)
+}
+
+fn open_asking(cx: &mut TestAppContext, asks: Asks) -> (FakeHub, Ui<'_>, SessionId, Asked) {
+    let events = first_turn(user_prompt("go"), [approval_request("approval-1", asks).into()]);
+    let (mut world, chat) = one_chat(SessionStatus::WaitingApproval, events);
+    world.accept_submissions = true;
+    let asked = world.asked.clone();
+    let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("what it asks to show", |ui| ui.has("question"));
+    (fake, ui, chat, asked)
+}
+
+fn last_decision(asked: &Asked) -> Option<Decision> {
+    let call = asked.last("session_decide")?;
+    serde_json::from_value(call.get("decision")?.clone()).ok()
+}
+
+fn created_prompt(asked: &Asked) -> Option<String> {
+    asked.last("new_workspace_create")?.get("made_of")?.get("text")?.as_str().map(str::to_string)
+}
 
 /// `None` with nothing.
 fn answer(ui: &Ui) -> Option<Vec<AnswerSoFar>> {
@@ -19,39 +55,37 @@ fn answers_of(draft: &DecisionDraft) -> Option<Vec<AnswerSoFar>> {
 
 #[gpui_kit::test]
 fn a_dictated_answer_is_selected_kept_and_sent_with_its_last_words(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui, chat, asked) = open_asking(cx, asking(vec![question("What next?", &["One", "Two"], false)]));
     let engine = ready(&mut ui);
-    ui.ask("ask:What next?=One/Two");
-    let chat = ui.active_chat();
     assert!(!ui.has("dictate"), "question answers have no microphone button");
     ui.click("question-other");
 
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test. / in hub");
 
-    ui.wait("the dictated answer to be selected and kept", |_| {
-        stack
-            .client()
-            .session_get(&chat)
-            .unwrap()
-            .decision_draft
-            .and_then(|draft| answers_of(&draft))
+    ui.wait("the dictated answer to be selected and kept", |ui| {
+        ui.view()
+            .records()
+            .session(&chat)
+            .and_then(|session| session.decision_draft.as_ref())
+            .and_then(answers_of)
             .is_some_and(|answers| answers[0].typed == "Fix the test." && answers[0].other)
     });
     hearing(&mut ui, "in");
     ui.press("enter");
-    ui.wait("the complete answer", |ui| ui.told_to_agent().contains("Fix the test. In hub."));
+    ui.wait("the complete answer", |_| {
+        matches!(
+            last_decision(&asked),
+            Some(Decision::Answer { answers })
+                if answers == [QuestionAnswer { picked: Vec::new(), typed: Some("Fix the test. In hub.".into()) }]
+        )
+    });
 }
 
 #[gpui_kit::test]
 fn cancelling_an_answer_restores_its_text_without_leaving_the_input(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui, _, _) = open_asking(cx, asking(vec![question("What next?", &["One", "Two"], false)]));
     let engine = ready(&mut ui);
-    ui.ask("ask:What next?=One/Two");
     ui.click("question-other");
     ui.input("Keep this");
     hold_option_space(&mut ui);
@@ -69,11 +103,11 @@ fn cancelling_an_answer_restores_its_text_without_leaving_the_input(cx: &mut Tes
 
 #[gpui_kit::test]
 fn a_question_change_drops_tentative_words_and_the_next_answer_has_its_own_recording(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui, _, _) = open_asking(
+        cx,
+        asking(vec![question("First?", &["One", "Two"], false), question("Second?", &["One", "Two"], false)]),
+    );
     let engine = ready(&mut ui);
-    ui.ask("ask:First?=One/Two|Second?=One/Two");
     ui.click("question-other");
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test");
@@ -99,8 +133,7 @@ fn a_question_change_drops_tentative_words_and_the_next_answer_has_its_own_recor
 
 #[gpui_kit::test]
 fn creating_waits_for_the_final_dictated_prompt(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui, asked) = open_with_a_repo(cx);
     let engine = ready(&mut ui);
     let before = ui.view().records().workspaces().len();
     ui.open_new_workspace();
@@ -116,18 +149,13 @@ fn creating_waits_for_the_final_dictated_prompt(cx: &mut TestAppContext) {
     ui.press("enter");
 
     ui.wait_for_a_new_workspace(before);
-    ui.wait("the complete prompt to be sent", |ui| {
-        ui.events().iter().any(
-            |e| matches!(&e.body, EventBody::UserPrompt { prompt, .. } if prompt.text == "say: Fix the test. In hub."),
-        )
-    });
+    assert_eq!(created_prompt(&asked).as_deref(), Some("say: Fix the test. In hub."));
     assert!(!ui.has_dialog());
 }
 
 #[gpui_kit::test]
 fn escape_cancels_first_then_closes_and_reopening_has_no_old_recording(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui, _) = open_with_a_repo(cx);
     let engine = ready(&mut ui);
     ui.open_new_workspace();
     ui.input("Keep this");
@@ -151,8 +179,7 @@ fn escape_cancels_first_then_closes_and_reopening_has_no_old_recording(cx: &mut 
 
 #[gpui_kit::test]
 fn a_transcription_failure_keeps_the_dialog_and_its_text_without_creating(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui, _) = open_with_a_repo(cx);
     let engine = ready_with(&mut ui, FakeEngine::new(SCRIPT).failing());
     let before = ui.view().records().workspaces().len();
     ui.open_new_workspace();
@@ -174,11 +201,8 @@ fn a_transcription_failure_keeps_the_dialog_and_its_text_without_creating(cx: &m
 
 #[gpui_kit::test]
 fn holding_space_in_a_multiple_answer_keeps_its_choices_and_enter_finishes_live_words(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui, _, asked) = open_asking(cx, asking(vec![question("What next?", &["One", "Two"], true)]));
     let engine = ready(&mut ui);
-    ui.ask("ask:*What next?=One/Two");
     ui.click("question-answer-0");
     ui.click("question-other");
     press_space(&mut ui);
@@ -189,19 +213,19 @@ fn holding_space_in_a_multiple_answer_keeps_its_choices_and_enter_finishes_live_
     assert!(!ui.has("question-send"));
     ui.press("enter");
 
-    ui.wait("both the choice and the complete dictated answer", |ui| {
-        let told = ui.told_to_agent();
-        told.contains("One") && told.contains("Fix the test.")
+    ui.wait("both the choice and the complete dictated answer", |_| {
+        matches!(
+            last_decision(&asked),
+            Some(Decision::Answer { answers })
+                if answers == [QuestionAnswer { picked: vec![0], typed: Some("Fix the test.".into()) }]
+        )
     });
 }
 
 #[gpui_kit::test]
 fn enter_can_finish_the_first_sentence_before_any_answer_is_final(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui, _, asked) = open_asking(cx, asking(vec![question("What next?", &["One", "Two"], false)]));
     let engine = ready(&mut ui);
-    ui.ask("ask:What next?=One/Two");
     ui.click("question-other");
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test");
@@ -209,14 +233,18 @@ fn enter_can_finish_the_first_sentence_before_any_answer_is_final(cx: &mut TestA
     assert!(answer(&ui).is_none(), "no final text has selected an answer yet");
     assert!(!ui.has("question-send"));
     ui.press("enter");
-    ui.wait("the first sentence to be sent", |ui| ui.told_to_agent().contains("Fix the test."));
+    ui.wait("the first sentence to be sent", |_| {
+        matches!(
+            last_decision(&asked),
+            Some(Decision::Answer { answers })
+                if answers == [QuestionAnswer { picked: Vec::new(), typed: Some("Fix the test.".into()) }]
+        )
+    });
 }
 
 #[gpui_kit::test]
 fn starting_in_the_dialog_releases_the_composers_recording(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     ui.input("Keep this");
     ui.click("dictate");
@@ -235,22 +263,15 @@ fn starting_in_the_dialog_releases_the_composers_recording(cx: &mut TestAppConte
 
 #[gpui_kit::test]
 fn dictating_feedback_never_turns_an_empty_denial_into_allow(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
-    let chat = ui.active_chat();
+    let (_fake, mut ui, _, asked) = open_asking(cx, to_run(r#"rm -rf "$(cat gone-path)""#));
     let engine = ready(&mut ui);
-    ui.ask(r#"tool:rm -rf "$(cat gone-path)""#);
     ui.click("question-answer-0");
     ui.click("question-other");
     hold_option_space(&mut ui);
     ui.press("enter");
     ended(&mut ui);
-    // The hub records an answer before it replies, so once every call has ended its record says whether one was sent.
-    // The window's copy of the record comes on the feed, and can be later.
     ui.wait_for_every_call();
-    let status = stack.client().session_get(&chat).unwrap().status;
-    assert_eq!(status, protocol::model::SessionStatus::WaitingApproval, "the empty denial sent nothing");
+    assert_eq!(asked.count("session_decide"), 0, "the empty denial sent nothing");
 
     ui.click("question-other");
     let_go(&mut ui);
@@ -258,19 +279,14 @@ fn dictating_feedback_never_turns_an_empty_denial_into_allow(cx: &mut TestAppCon
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
     ui.press("enter");
-    ui.wait("the dictated denial", |ui| {
-        ui.events().iter().any(|event| {
-            matches!(&event.body, EventBody::ApprovalResolved { decision: Some(decision), .. }
-                if matches!(**decision, protocol::capability::approvals::Decision::Deny { .. }))
-        })
+    ui.wait("the dictated denial", |_| {
+        matches!(last_decision(&asked), Some(Decision::Deny { words, .. }) if words.as_deref() == Some("Fix the test."))
     });
-    ui.wait("the agent to receive the dictated denial", |ui| ui.told_to_agent().contains("Fix the test."));
 }
 
 #[gpui_kit::test]
 fn the_dialog_keeps_its_keys_when_the_microphone_offer_is_hidden(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui, _) = open_with_a_repo(cx);
     ui.open_new_workspace();
     ui.click("dictate");
     ui.click("dictation-hide");
@@ -282,8 +298,7 @@ fn the_dialog_keeps_its_keys_when_the_microphone_offer_is_hidden(cx: &mut TestAp
 
 #[gpui_kit::test]
 fn the_dialog_keeps_its_keys_when_the_model_is_ready_and_the_button_can_dictate(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui, _) = open_with_a_repo(cx);
     ui.open_new_workspace();
     ui.click("dictate");
     let engine = ready(&mut ui);
@@ -300,8 +315,7 @@ fn the_dialog_keeps_its_keys_when_the_model_is_ready_and_the_button_can_dictate(
 
 #[gpui_kit::test]
 fn an_empty_recording_still_allows_a_workspace_without_a_first_prompt(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui, asked) = open_with_a_repo(cx);
     ready(&mut ui);
     let before = ui.view().records().workspaces().len();
     ui.open_new_workspace();
@@ -310,5 +324,5 @@ fn an_empty_recording_still_allows_a_workspace_without_a_first_prompt(cx: &mut T
     ui.press("enter");
     ui.wait_for_a_new_workspace(before);
     assert!(!ui.has_dialog());
-    assert!(!ui.events().iter().any(|event| matches!(event.body, EventBody::UserPrompt { .. })));
+    assert_eq!(created_prompt(&asked).as_deref(), Some(""));
 }

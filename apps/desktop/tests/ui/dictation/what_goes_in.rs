@@ -6,11 +6,11 @@ use protocol::model::SessionStatus;
 
 use super::support::{SCRIPT, dictating, ended, hearing, live, open_on_a_chat, ready, ready_with, say};
 use crate::queue::queued;
-use crate::support::{FakeHub, Stack, Ui, one_chat, open_on_the_chat};
+use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
 
 fn open_accepting(cx: &mut TestAppContext, status: SessionStatus) -> (FakeHub, Ui<'_>, Asked) {
     let (mut world, chat) = one_chat(status, Vec::new());
-    world.accept_prompts = true;
+    world.accept_submissions = true;
     let asked = world.asked.clone();
     let (fake, ui) = open_on_the_chat(cx, world, &chat);
     (fake, ui, asked)
@@ -121,11 +121,7 @@ fn sending_ends_dictating_and_leaves_nothing_for_escape_to_put_back(cx: &mut Tes
 
 #[gpui_kit::test]
 fn queueing_ends_dictating_and_leaves_nothing_for_escape_to_put_back(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    // Busy until the test ends, so Enter queues.
-    let _working = crate::steering::working(&mut ui, &stack);
+    let (_fake, mut ui, _asked) = open_accepting(cx, SessionStatus::Running);
     let engine = ready(&mut ui);
     ui.input("say:queued");
     ui.click("dictate");

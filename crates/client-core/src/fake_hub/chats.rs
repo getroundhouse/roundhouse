@@ -182,8 +182,15 @@ impl World {
         session.closed_at_ms = Some(NOW_MS - minutes_before_now * MINUTE_MS);
     }
 
-    pub fn session(&self, id: &SessionId) -> Result<&Session, ApiError> {
-        self.sessions.iter().find(|s| &s.id == id).ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such chat"))
+    pub fn session(&self, id: &SessionId) -> Result<Session, ApiError> {
+        if let Some(session) = self.submissions.session(id) {
+            return Ok(session);
+        }
+        self.sessions
+            .iter()
+            .find(|s| &s.id == id)
+            .cloned()
+            .ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such chat"))
     }
 
     pub fn replies_heard_of(&self, id: &SessionId) -> Result<Vec<ReplyHeard>, ApiError> {
