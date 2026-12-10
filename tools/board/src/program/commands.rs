@@ -78,11 +78,10 @@ impl Repo<'_> {
         Ok((listed, checked.handheld_drawn_by(by_this_program(listed.name))))
     }
 
-    /// The element alone at a handheld's sizes, as a PNG on stdout. The reach is chosen before the board is made,
-    /// since a component takes its size as it's built.
+    /// The element alone at a handheld's sizes, as a PNG on stdout.
     pub(super) fn at_a_handheld(&self, name: &str, id: &Id) -> Result<(), Failed> {
-        look::Reach::Handheld.choose();
         let (listed, board) = self.checked(name)?;
+        let board = board.at_a_handheld();
         let rendered = render(&board, Some(id)).map_err(|error| not_drawn(listed, error))?;
         let mut png = Cursor::new(Vec::new());
         let piped = |source| Failed::Piped { source };

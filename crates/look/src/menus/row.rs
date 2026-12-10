@@ -109,7 +109,7 @@ impl MenuRow {
     }
 
     /// The kit's item for it, which the kit draws all of, or one drawn here where it has a note or a tooltip.
-    pub(super) fn kit(self) -> PopupMenuItem {
+    pub(super) fn kit(self, window: &Window) -> PopupMenuItem {
         let MenuRow { words, icon, key, note, chosen, off, does, tooltip, choose } = self;
         let item = if note.is_some() || tooltip.is_some() {
             PopupMenuItem::element(move |window, cx| drawn(&words, note.as_ref(), tooltip.as_ref(), window, cx))
@@ -119,7 +119,7 @@ impl MenuRow {
         item.when_some(icon, PopupMenuItem::icon)
             .when_some(key, PopupMenuItem::action)
             .checked(chosen)
-            .when(does == Does::Removes && Reach::now() == Reach::Handheld, PopupMenuItem::danger)
+            .when(does == Does::Removes && Reach::of(window) == Reach::Handheld, PopupMenuItem::danger)
             .disabled(off)
             .when_some(choose, |item, choose| item.on_click(move |_, window, cx| choose(window, cx)))
     }

@@ -181,7 +181,6 @@ impl Render for Drawn {
 }
 
 pub(super) fn take(sheet: &Sheet, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
-    look::Reach::Handheld.choose();
     let mut cx = HeadlessAppContext::with_platform(
         text_system.clone(),
         Arc::new(mobile::Assets),
@@ -190,7 +189,7 @@ pub(super) fn take(sheet: &Sheet, text_system: &Arc<dyn PlatformTextSystem>) -> 
     cx.update(gpui_kit::init);
     cx.update(|cx| {
         look::hold_still(client_core::fake_hub::NOW_MS, cx);
-        look::apply(cx);
+        look::apply(look::Reach::Handheld, cx);
         look::Input::Touch.choose(cx);
     });
     let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(WIDTH), px(sheet.tall)));

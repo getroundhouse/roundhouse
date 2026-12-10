@@ -59,7 +59,7 @@ pub(super) fn node(node: &Node, address: &Address, pins: &Pins, window: &mut Win
         Node::Shape(shape) => self::shape(shape, &colors, window),
         Node::Mark(mark) => look::mark(mark.signal, mark.work, mark.size, cx).into_any_element(),
         Node::Words(words) => SharedString::from(words.clone()).into_any_element(),
-        Node::Component(component) if component.handheld && Reach::now() == Reach::Desk => {
+        Node::Component(component) if component.handheld && Reach::of(window) == Reach::Desk => {
             picture(&component.id, window, cx)
         }
         Node::Component(component) => {

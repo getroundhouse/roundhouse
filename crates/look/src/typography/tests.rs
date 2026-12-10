@@ -67,7 +67,7 @@ impl Render for AtBothReaches {
 #[gpui_kit::test]
 fn text_set_in_a_part_drawn_for_another_reach_is_set_as_that_reach_has_it(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(crate::apply);
+    cx.update(|cx| crate::apply(crate::Reach::Desk, cx));
     let (_, cx) = cx.add_window_view(|window, _| {
         Reach::Desk.give_to(window);
         AtBothReaches
@@ -120,7 +120,7 @@ fn emphasis_is_medium_over_any_kind(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn only_code_names_a_font_the_one_the_kits_theme_names(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(crate::apply);
+    cx.update(|cx| crate::apply(crate::Reach::Desk, cx));
 
     a_window_at(Reach::Desk, cx).update(|window, cx| {
         for &kind in Type::ALL {

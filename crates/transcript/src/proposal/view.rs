@@ -242,7 +242,7 @@ impl Render for ProposalView {
         self.starts = parts.iter().map(|part| part.first).collect();
         // Beside the page on a desk, and not on a handheld, which has no room for it. *Not built:* the layout's width
         // deciding, as "Each client" in `docs/spec/look.md` says.
-        let outline = (look::Reach::now() == look::Reach::Desk).then(|| self.outline(&parts, cx));
+        let outline = (look::Reach::of(window) == look::Reach::Desk).then(|| self.outline(&parts, cx));
         let page = self.page(parts, area, cx);
         let foot = self.foot(window, cx);
         let banner = self.banner(cx);

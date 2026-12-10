@@ -71,7 +71,7 @@ impl Render for BothReaches {
 
 fn open(cx: &mut TestAppContext) -> (&mut VisualTestContext, Found) {
     cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
+    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
     let found = Found::default();
     let (_, cx) = cx.add_window_view({
         let found = found.clone();
@@ -149,7 +149,7 @@ impl Render for NoReach {
 #[should_panic(expected = "the window has no reach: whatever opens it calls `Reach::give_to`")]
 fn a_size_asked_of_a_window_given_no_reach_says_what_gives_it_one(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
+    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
     let (_, cx) = cx.add_window_view(|_, _| NoReach);
 
     cx.update(|window, cx| window.draw(cx).clear(cx));

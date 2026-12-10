@@ -41,7 +41,7 @@ pub(super) fn drawn(window: &Window, cx: &App) -> Div {
             .text_color(colors.text_muted)
             .child(Icon::new(beside_it).sized(icon, window))
             .child(words);
-        COLUMNS.row(name, h_flex().child(alone).child(beside), here(desk, handheld), window, cx)
+        COLUMNS.row(name, h_flex().child(alone).child(beside), here(desk, handheld, window), window, cx)
     };
     COLUMNS.of(IconSize::ALL.iter().map(row), cx)
 }

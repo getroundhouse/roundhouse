@@ -31,7 +31,7 @@ impl Field {
         }
         self.space_down = None;
         source::claim(cx);
-        match dictating::may_start(self.place, cx) {
+        match dictating::may_start(self.place, look::Reach::of(window), cx) {
             Ok(()) => {}
             Err(Refused::Asking) => return,
             Err(Refused::Denied(what_to_do)) => return cx.emit(Event::Error(what_to_do)),
@@ -106,7 +106,7 @@ impl Field {
 
     fn heard(&mut self, update: Update, window: &mut Window, cx: &mut Context<Self>) {
         let Some(underway) = self.underway.as_mut() else { return };
-        match underway.dictating.heard(update) {
+        match underway.dictating.heard(update, look::Reach::of(window)) {
             None => {}
             Some(Heard::Final(text)) => self.put_in(&text, window, cx),
             Some(Heard::Nothing) => cx.emit(Event::Error(NOTHING_HEARD.to_string())),

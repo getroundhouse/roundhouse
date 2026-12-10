@@ -38,7 +38,7 @@ impl Render for Bar {
 #[gpui_kit::test]
 fn a_title_too_long_for_its_room_gives_way_to_the_bars_buttons_whether_or_not_it_opens_a_menu(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
+    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
     let found = |window: &Window, id: &'static str| window.find(id).bounds();
 
     for menu in [false, true] {

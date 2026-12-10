@@ -1,17 +1,17 @@
 use gpui_kit::component::v_flex;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, div};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window, div};
 use look::{Lined as _, Reach, Shaped as _};
 
 /// The most the tray's rows take, in pixels, so a long queue or checklist never pushes the composer out of view.
 pub const TRAY_ROWS_MOST_HEIGHT: f32 = 200.0;
 
-pub fn composer_tray(sections: Vec<AnyElement>, cx: &App) -> Option<AnyElement> {
+pub fn composer_tray(sections: Vec<AnyElement>, window: &Window, cx: &App) -> Option<AnyElement> {
     if sections.is_empty() {
         return None;
     }
     let colors = look::colors(cx);
     let children = separated(sections, cx);
-    let tray = match Reach::now() {
+    let tray = match Reach::of(window) {
         Reach::Desk => v_flex()
             .mx(look::Space::Medium)
             .corners_top(look::Corner::Card)

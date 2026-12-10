@@ -17,8 +17,7 @@ pub(super) const CORNER: Corner = Corner::Card;
 pub(super) const ROW_CORNER: Corner = Corner::Control;
 
 /// The kit holds one for the whole app, so it's sized for the reach the app was given, not a window's.
-pub(crate) fn style(colors: &Colors) -> PopupMenuStyle {
-    let reach = Reach::now();
+pub(crate) fn style(colors: &Colors, reach: Reach) -> PopupMenuStyle {
     PopupMenuStyle {
         item_height: Some(ROW.height_at(reach)),
         item_padding: Some(Space::Medium.size()),

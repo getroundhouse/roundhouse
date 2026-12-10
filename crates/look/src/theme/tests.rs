@@ -14,7 +14,7 @@ fn the_kit_reads_every_colour_its_given_as_its_given() {
     let given: BTreeMap<String, String> =
         kit_colors(&colors).into_iter().map(|(key, value)| (key.to_string(), value)).collect();
 
-    let read = serde_json::to_value(config(&colors).colors).unwrap();
+    let read = serde_json::to_value(config(&colors, crate::Reach::Desk).colors).unwrap();
 
     let read: BTreeMap<String, String> = read
         .as_object()
@@ -32,7 +32,7 @@ fn the_kit_reads_every_colour_its_given_as_its_given() {
 fn the_kits_theme_draws_with_the_apps_colours(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
 
-    cx.update(super::apply);
+    cx.update(|cx| super::apply(crate::Reach::Desk, cx));
 
     cx.update(|cx| {
         let (theme, colors) = (cx.theme(), colors(cx));
@@ -54,8 +54,24 @@ fn the_kits_theme_draws_with_the_apps_colours(cx: &mut TestAppContext) {
     });
 }
 
+/// The kit holds its theme once for the whole app, with no window to ask.
+#[gpui_kit::test]
+fn the_kits_theme_has_the_rem_and_codes_size_of_the_reach_the_app_gives(cx: &mut TestAppContext) {
+    use crate::typography::{mono_size, rem};
+
+    cx.update(gpui_kit::init);
+    for reach in crate::Reach::ALL {
+        cx.update(|cx| super::apply(reach, cx));
+
+        cx.update(|cx| {
+            assert_eq!(cx.theme().font_size, rem(reach), "the rem at {reach:?}");
+            assert_eq!(cx.theme().mono_font_size, mono_size(reach), "code at {reach:?}");
+        });
+    }
+}
+
 /// One named here would be missing on some platforms, where code would be set in a font that isn't monospaced.
 #[test]
 fn the_theme_leaves_codes_font_to_the_kit() {
-    assert_eq!(config(&Colors::dark()).mono_font_family, None);
+    assert_eq!(config(&Colors::dark(), crate::Reach::Desk).mono_font_family, None);
 }

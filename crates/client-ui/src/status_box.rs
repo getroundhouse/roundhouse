@@ -52,7 +52,7 @@ impl StatusBox {
     }
 
     pub fn draw(self, window: &Window, cx: &App) -> AnyElement {
-        match look::Reach::now() {
+        match look::Reach::of(window) {
             look::Reach::Desk => self.on_a_desk(window, cx),
             look::Reach::Handheld => self.in_the_hand(window, cx),
         }

@@ -11,6 +11,9 @@ use super::other_apps::OtherApps;
 use super::placing::{self, Rect};
 use crate::fine_line::FineLine;
 
+/// Dictating into another app is a computer's: the strip floats over a Mac's other apps.
+pub(super) const AT: look::Reach = look::Reach::Desk;
+
 /// How much of what's heard shows, from its end, so the newest words are always in sight.
 const SHOWS_CHARACTERS: usize = 52;
 /// The window's room around the card, for its shadow, which the window would otherwise cut off.
@@ -48,8 +51,7 @@ pub(crate) fn open(field: Option<Rect>, levels: flume::Receiver<dictation::Level
     };
     let opened = gpui_kit::open_window(options, cx, |window, cx| {
         (apps.float_apart)(window, cx);
-        // It floats over a Mac's other apps.
-        look::Reach::Desk.give_to(window);
+        AT.give_to(window);
         cx.new(|cx| {
             let line = cx.new(|cx| FineLine::new(look::Corner::Card, cx));
             line.update(cx, |line, cx| line.listen(levels, cx));

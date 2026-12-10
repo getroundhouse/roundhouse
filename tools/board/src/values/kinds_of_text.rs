@@ -4,8 +4,8 @@ use look::{Type, Typeset as _};
 use super::table::{Columns, here};
 
 /// What's written wide enough for a handheld's sizes on one line.
-fn columns() -> Columns {
-    Columns { name: 110.0, sample: here(320.0, 340.0), written: 220.0, row: here(44.0, 52.0) }
+fn columns(window: &Window) -> Columns {
+    Columns { name: 110.0, sample: here(320.0, 340.0, window), written: 220.0, row: here(44.0, 52.0, window) }
 }
 
 fn sample(kind: Type) -> &'static str {
@@ -21,10 +21,10 @@ fn sample(kind: Type) -> &'static str {
 }
 
 pub(super) fn drawn(window: &Window, cx: &App) -> Div {
-    let columns = columns();
+    let columns = columns(window);
     let row = |&kind: &Type| {
         let [name, font, desk, weight, handheld] = kind.written();
-        let size = here(desk, handheld);
+        let size = here(desk, handheld, window);
         let column = div().w(px(columns.sample)).flex_none();
         let set = match kind {
             Type::Code => column.typeset_code(window, cx),

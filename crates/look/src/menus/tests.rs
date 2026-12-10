@@ -22,6 +22,20 @@ fn a_menus_rows_are_as_tall_as_a_dialogs_buttons() {
     }
 }
 
+/// The kit holds a menu's style once for the whole app, with no window to ask.
+#[test]
+fn a_menus_rows_and_icons_are_sized_for_the_reach_the_app_gives() {
+    let colors = crate::colors::Colors::dark();
+    for reach in Reach::ALL {
+        let style = super::style(&colors, reach);
+
+        assert_eq!(style.item_height, Some(ROW.height_at(reach)), "{reach:?}");
+        let icon = gpui_kit::component::Size::Size(ROW.icon_with_words().size_at(reach));
+        assert_eq!(style.icon_size, Some(icon), "{reach:?}");
+    }
+    assert_ne!(ROW.height_at(Reach::Desk), ROW.height_at(Reach::Handheld));
+}
+
 #[test]
 fn a_rows_corners_sit_evenly_inside_the_menus() {
     assert_eq!(CORNER.radius() - AROUND.size(), ROW_CORNER.radius());
@@ -30,7 +44,7 @@ fn a_rows_corners_sit_evenly_inside_the_menus() {
 #[test]
 fn the_row_under_the_pointer_is_washed_as_a_borderless_button_is() {
     let colors = crate::colors::Colors::dark();
-    let style = super::style(&colors);
+    let style = super::style(&colors, Reach::Desk);
     let button = crate::theme::kit_colors(&colors)
         .into_iter()
         .find(|(key, _)| *key == "button.ghost.hover.background")
@@ -68,7 +82,7 @@ fn under_touch_the_rows_that_copy_come_first_and_with_a_pointer_stay_where_theyr
 #[gpui_kit::test]
 fn a_copy_button_shown_under_the_pointer_isnt_drawn_under_touch(cx: &mut gpui_kit::TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
+    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
 
     let shown = |cx: &mut gpui_kit::App| crate::copy_button_shown_while_over("row", "copy", "it", "Copy", cx).is_some();
     assert!(cx.update(shown), "With a pointer, the button shows under it");
@@ -104,7 +118,7 @@ impl Render for Archivable {
 #[gpui_kit::test]
 fn a_right_click_menus_rows_show_no_keys_and_a_buttons_show_them_with_a_pointer(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
+    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
     let shown = Shown::default();
     let (_, cx) = cx.add_window_view(|_, _| Archivable(shown.clone()));
     cx.update(|window, cx| window.draw(cx).clear(cx));

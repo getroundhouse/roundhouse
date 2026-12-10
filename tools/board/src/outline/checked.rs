@@ -10,6 +10,7 @@ pub struct Checked {
     made: fn() -> Board,
     screens: Screens,
     handheld: Option<Handheld>,
+    reach: look::Reach,
 }
 
 impl Checked {
@@ -17,7 +18,7 @@ impl Checked {
     /// is one of `screens`, by its name.
     pub fn new(made: fn() -> Board, screens: &Screens) -> Result<Self, Vec<Refusal>> {
         made().built(screens)?;
-        Ok(Checked { made, screens: screens.clone(), handheld: None })
+        Ok(Checked { made, screens: screens.clone(), handheld: None, reach: look::Reach::Desk })
     }
 
     /// The board, made again, as it is for each frame it's drawn in, since a component's builder is used up as it's
@@ -35,6 +36,18 @@ impl Checked {
 
     pub(crate) fn handheld(&self) -> Option<&Handheld> {
         self.handheld.as_ref()
+    }
+
+    /// Drawn at a handheld's sizes, all of it, where it's otherwise drawn at a desk's. The run that draws a part that's
+    /// `.handheld()` for another draws its board this way.
+    #[must_use]
+    pub fn at_a_handheld(mut self) -> Self {
+        self.reach = look::Reach::Handheld;
+        self
+    }
+
+    pub(crate) fn reach(&self) -> look::Reach {
+        self.reach
     }
 
     pub(crate) fn screens(&self) -> &Screens {

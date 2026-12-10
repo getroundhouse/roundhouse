@@ -8,8 +8,8 @@ use super::table::{Columns, here};
 const BAND_WIDTH: f32 = 260.0;
 
 /// Its samples a band and the room after it, and its rows taller than the tallest, with room.
-fn columns() -> Columns {
-    Columns { name: 110.0, sample: BAND_WIDTH + 12.0, written: 48.0, row: here(56.0, 72.0) }
+fn columns(window: &Window) -> Columns {
+    Columns { name: 110.0, sample: BAND_WIDTH + 12.0, written: 48.0, row: here(56.0, 72.0, window) }
 }
 
 struct Sample {
@@ -28,12 +28,12 @@ fn samples(window: &Window) -> Vec<Sample> {
             BarSize::Small => (Type::Detail, ControlSize::Small),
             BarSize::Regular => (Type::Body, ControlSize::Regular),
         };
-        let tall = here(desk, handheld);
+        let tall = here(desk, handheld, window);
         Sample { name: format!("{name} bar"), tall, height: bar.height(window), edge: true, kind, button }
     });
     let rows = RowSize::ALL.iter().map(|&row| {
         let [name, desk, handheld] = row.written();
-        let (tall, kind, button) = (here(desk, handheld), Type::Body, ControlSize::Small);
+        let (tall, kind, button) = (here(desk, handheld, window), Type::Body, ControlSize::Small);
         Sample { name: format!("{name} row"), tall, height: row.height(window), edge: false, kind, button }
     });
     bars.chain(rows).collect()
@@ -41,7 +41,7 @@ fn samples(window: &Window) -> Vec<Sample> {
 
 pub(super) fn drawn(window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
-    let columns = columns();
+    let columns = columns(window);
     let row = |Sample { name, tall, height, edge, kind, button }: Sample| {
         let button = match button {
             ControlSize::Small => look::icon_button(name.clone(), ButtonKind::Outlined, button, IconName::Plus),

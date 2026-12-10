@@ -1,5 +1,6 @@
 use dictation::{DictationError, Ending, Recording, Update};
 use gpui_kit::App;
+use look::Reach;
 use sound::{MicrophoneError, Permission, Quieting};
 
 use crate::logged::{self, Logged};
@@ -8,10 +9,11 @@ use crate::{InsertedBy, Keeping, Place};
 
 pub const NOTHING_HEARD: &str = "No speech was heard.";
 
-pub fn allow_the_microphone() -> &'static str {
-    match look::Reach::now() {
-        look::Reach::Desk => ALLOW_ON_A_COMPUTER,
-        look::Reach::Handheld => "Allow Roundhouse to use the microphone in Settings, then try again.",
+/// What to do about a microphone the system doesn't let the app use, on the device `reach` is.
+pub fn allow_the_microphone(reach: Reach) -> &'static str {
+    match reach {
+        Reach::Desk => ALLOW_ON_A_COMPUTER,
+        Reach::Handheld => "Allow Roundhouse to use the microphone in Settings, then try again.",
     }
 }
 
@@ -46,7 +48,7 @@ pub(crate) enum Refused {
 }
 
 /// The microphone is allowed, or isn't what it hears. The first time, has the system ask the person.
-pub(crate) fn may_start(place: Place, cx: &App) -> Result<(), Refused> {
+pub(crate) fn may_start(place: Place, reach: Reach, cx: &App) -> Result<(), Refused> {
     if !source::uses_microphone(cx) {
         return Ok(());
     }
@@ -58,7 +60,7 @@ pub(crate) fn may_start(place: Place, cx: &App) -> Result<(), Refused> {
         }
         Permission::Denied => {
             logged::microphone_denied(place);
-            Err(Refused::Denied(allow_the_microphone().to_string()))
+            Err(Refused::Denied(allow_the_microphone(reach).to_string()))
         }
     }
 }
@@ -79,7 +81,7 @@ impl Dictating {
         (Self { recording, live: String::new(), stopping: false, logged }, updates)
     }
 
-    pub(crate) fn heard(&mut self, update: Update) -> Option<Heard> {
+    pub(crate) fn heard(&mut self, update: Update, reach: Reach) -> Option<Heard> {
         match update {
             Update::Opened(device) => self.logged.opened(&device),
             Update::Hearing(text) => {
@@ -96,7 +98,7 @@ impl Dictating {
             }
             Update::Failed(error) => {
                 self.logged.failed(&error);
-                return Some(Heard::Failed(failure(&error)));
+                return Some(Heard::Failed(failure(&error, reach)));
             }
         }
         None
@@ -122,9 +124,9 @@ impl Dictating {
     }
 }
 
-fn failure(error: &DictationError) -> String {
+fn failure(error: &DictationError, reach: Reach) -> String {
     match error {
-        DictationError::Microphone(MicrophoneError::Denied) => allow_the_microphone().to_string(),
+        DictationError::Microphone(MicrophoneError::Denied) => allow_the_microphone(reach).to_string(),
         DictationError::Microphone(MicrophoneError::NotAsked) => {
             "Dictate again, and allow Roundhouse to use the microphone when asked.".to_string()
         }

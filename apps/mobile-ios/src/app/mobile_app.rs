@@ -67,8 +67,7 @@ fn open(
 }
 
 fn init(cx: &mut App) {
-    look::Reach::Handheld.choose();
-    look::apply(cx);
+    look::apply(look::Reach::Handheld, cx);
     look::Input::Touch.choose(cx);
 }
 
