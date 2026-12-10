@@ -67,7 +67,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
             window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
         })
         .unwrap();
-    ui.input(&wrong_code.to_string());
+    ui.paste_text(&wrong_code.to_string());
     ui.wait("the previewed computer name", |ui| ui.has("pair-link-device-name"));
     assert_eq!(
         ui.labelled(&format!(
@@ -87,7 +87,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     assert!(ui.view().error.is_none(), "connection failures stay inside the dialog");
 
     // Because the rejected code selected the input, pasting the live link replaces it straight away.
-    ui.input(&pairing.link.to_string());
+    ui.paste_text(&pairing.link.to_string());
     ui.press("enter");
     ui.wait("the app to switch to the remote hub", |ui| !ui.has_dialog() && ui.has("first-add-project"));
     adds_a_project_there_by_its_address(&mut ui, &remote, &local);
@@ -131,7 +131,7 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
     let mut ui = Ui::open(cx, &local);
     ui.click("hub-switcher");
     ui.click_menu_item(CONNECT);
-    ui.input(&pairing.link.to_string());
+    ui.paste_text(&pairing.link.to_string());
     ui.press("enter");
     ui.wait("the remote workspace row", |ui| !ui.has_dialog() && ui.has(sidebar_row(&ws.id)));
 
@@ -151,7 +151,7 @@ fn adds_a_project_there_by_its_address(ui: &mut Ui<'_>, remote: &Stack, local: &
     assert!(!ui.has("add-project-folder"), "no folder to choose on the other machine");
 
     ui.click("add-project-address");
-    ui.input("https://gitlab.com/ada/elsewhere.git");
+    ui.paste_text("https://gitlab.com/ada/elsewhere.git");
     ui.click("add-project-confirm");
     ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
 

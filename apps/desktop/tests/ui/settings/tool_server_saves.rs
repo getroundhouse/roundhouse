@@ -23,7 +23,7 @@ pub(super) fn filled_in_on(cx: &mut TestAppContext, world: World) -> (FakeHub, U
     ui.wait("Add server to be on", |ui| ui.on("mcp-add"));
     fill_in(&mut ui, "Runbooks", "https://mcp.example.com/mcp");
     choose(&mut ui, KEY_WAY);
-    ui.input(KEY);
+    ui.paste_text(KEY);
     (fake, ui)
 }
 

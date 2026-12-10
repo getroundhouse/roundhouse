@@ -165,7 +165,7 @@ fn a_server_stays_signed_in_to_as_its_query_changes_and_until_another_way_is_sav
     assert_eq!(label_of(&mut ui, "mcp-key-says"), "What the server gave you.");
     assert!(ui.off("mcp-panel-go"), "until there's a key");
     assert_eq!(auth_of(&ui, "Linear"), Some(WORKS), "nothing is forgotten until it's saved");
-    ui.input(KEY);
+    ui.paste_text(KEY);
     serving.stand_in.change(|script| script.asks = ToolServerAsks::Nothing);
     save(&mut ui);
 

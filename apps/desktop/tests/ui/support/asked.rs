@@ -12,7 +12,7 @@ pub(crate) fn id(name: &str) -> SharedString {
 
 impl Ui<'_> {
     pub(crate) fn ask(&mut self, prompt: &str) {
-        self.input(prompt);
+        self.paste_text(prompt);
         self.press("enter");
         self.wait("the agent to ask", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
         let asked = self.next_open_approval();

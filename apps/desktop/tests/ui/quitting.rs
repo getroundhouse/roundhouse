@@ -40,7 +40,7 @@ fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
     let asked = world.asked.clone();
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let hub = ui.view().hub().clone();
-    ui.input("say:hi");
+    ui.paste_text("say:hi");
 
     // Straight after, with nothing let run in between.
     ui.cx.update_window(ui.handle, |_, window, cx| window.press("enter", cx)).unwrap();
@@ -169,7 +169,7 @@ fn quitting_waits_for_a_prompt_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     ui.wait_for_the_sidebar_of_changes();
     held.hold();
-    ui.input("say:look");
+    ui.paste_text("say:look");
     ui.press("enter");
     // Well within the wait.
     let released = release_after(&held, Duration::from_millis(500));
@@ -243,7 +243,7 @@ fn quitting_asks_about_a_prompt_the_hub_hasnt_taken_in_time(cx: &mut TestAppCont
     ui.give_up_on_a_frozen_hub_soon();
     ui.wait_for_the_sidebar_of_changes();
     held.hold();
-    ui.input("say:look");
+    ui.paste_text("say:look");
     ui.press("enter");
 
     quit_from_the_menu(&mut ui);

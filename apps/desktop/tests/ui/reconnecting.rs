@@ -16,14 +16,14 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
     let id = ui.new_workspace();
     let first = ui.active_chat();
-    ui.input("say:before");
+    ui.paste_text("say:before");
     ui.press("enter");
     ui.wait_idle_with("the first turn", |text| text.contains("before"));
     let second = ui.new_chat();
-    ui.input("say:from the second chat");
+    ui.paste_text("say:from the second chat");
     ui.show_chat(&first);
     ui.frame();
-    ui.input("say:after");
+    ui.paste_text("say:after");
     std::fs::write(ui.worktree(&id).join("a.txt"), "one\ntwo\n").unwrap();
     let diff = ui.open_changes();
     ui.open_diff_of(&diff, "a.txt");
@@ -63,7 +63,7 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
     let archived = ui.new_workspace();
     let hidden = ui.new_workspace();
-    ui.input("say:still here");
+    ui.paste_text("say:still here");
     let hidden_diff = open_empty_diff(&mut ui);
     let shown = ui.new_workspace();
     let shown_diff = open_empty_diff(&mut ui);

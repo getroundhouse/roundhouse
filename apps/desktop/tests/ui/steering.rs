@@ -130,7 +130,7 @@ fn a_prompt_sent_while_the_agent_thinks_is_drawn_under_the_thought(cx: &mut Test
     let thinking = |ui: &Ui, so_far: &str| ui.cx.read_entity(&transcript, |t, _| t.streaming_text().contains(so_far));
     ui.wait("the thought to stream", |ui| thinking(ui, "idea3"));
 
-    ui.input("say:steered");
+    ui.paste_text("say:steered");
     ui.press("enter");
 
     assert!(under_the_thought(&mut ui), "as soon as it's sent, under the thought as it streams");

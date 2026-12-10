@@ -72,6 +72,7 @@ impl Ui<'_> {
             "a new hub",
             |ui| {
                 matches!(ui.view().linking(), Linking::Ready)
+                    && ui.view().hub().caught_up()
                     && local_hub::connect_local(&stack.hub.paths, "test")
                         .is_ok_and(|c| c.hub_status().is_ok_and(|s| s.pid != pid))
             },

@@ -83,13 +83,13 @@ fn an_image_pointed_to_again_after_it_changed_shows_as_it_is_then(cx: &mut TestA
     let workspace = ui.new_workspace();
     let shot = ui.worktree(&workspace).join("shot.png");
     write_png(&shot, 100);
-    ui.input("say:![The shot](shot.png)");
+    ui.paste_text("say:![The shot](shot.png)");
     ui.press("enter");
     ui.wait("the first picture", |ui| replies(ui).first().is_some_and(|height| *height >= px(100.0)));
     let first = replies(&mut ui)[0];
     write_png(&shot, 300);
 
-    ui.input("say:![The shot](shot.png)");
+    ui.paste_text("say:![The shot](shot.png)");
     ui.press("enter");
 
     ui.wait("a second picture", |ui| replies(ui).get(1).is_some_and(|height| *height >= px(100.0)));

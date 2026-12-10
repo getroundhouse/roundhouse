@@ -69,13 +69,13 @@ pub(super) fn the_hubs(stack: &Stack) -> Vec<String> {
 pub(super) fn type_in(ui: &mut Ui<'_>, id: &'static str, typed: &str) {
     ui.click(id);
     ui.press("secondary-a");
-    ui.input(typed);
+    ui.paste_text(typed);
 }
 
 pub(super) fn fill_in(ui: &mut Ui<'_>, name: &str, url: &str) {
     ui.click("mcp-add");
     assert_eq!(label_of(ui, "mcp-way"), SIGN_IN_CHOSEN);
-    ui.input(name);
+    ui.paste_text(name);
     assert!(ui.off("mcp-panel-go"), "until there's a URL");
     type_in(ui, "mcp-url", url);
 }
@@ -99,7 +99,7 @@ fn a_server_is_added_with_a_key_only_the_hub_keeps_or_with_neither_and_a_name_th
     assert!(ui.off("mcp-add"), "while a panel is open");
     choose(&mut ui, KEY_WAY);
     assert!(ui.off("mcp-panel-go"), "until there's a key");
-    ui.input(KEY);
+    ui.paste_text(KEY);
     ui.click("mcp-panel-go");
     ui.wait("the hub's refusal", |ui| ui.has("mcp-refused"));
     let refused = "Couldn't add it: agents would call linear and the MCP server Linear the same, Linear";
@@ -134,7 +134,7 @@ fn changing_how_a_server_knows_you_keeps_its_name_and_url_and_drops_the_key_and_
     ui.wait("the server another client added", |ui| ui.has(row(&linear)));
     fill_in(&mut ui, "linear", &serving.url());
     choose(&mut ui, KEY_WAY);
-    ui.input(KEY);
+    ui.paste_text(KEY);
     assert!(ui.on("mcp-panel-go"));
 
     choose(&mut ui, SIGN_IN_WAY);
@@ -143,7 +143,7 @@ fn changing_how_a_server_knows_you_keeps_its_name_and_url_and_drops_the_key_and_
     assert!(ui.on("mcp-panel-go"), "with the name and the URL");
     choose(&mut ui, KEY_WAY);
     assert!(ui.off("mcp-panel-go"), "the key went");
-    ui.input(KEY);
+    ui.paste_text(KEY);
     ui.press("enter");
     ui.wait("the hub's refusal", |ui| ui.has("mcp-refused"));
     choose(&mut ui, NONE_WAY);
@@ -168,7 +168,7 @@ fn a_panel_keeps_whats_typed_while_theres_no_hub_and_adds_it_once_theres_one_aga
     let mut ui = in_servers(cx, &stack);
     fill_in(&mut ui, "Runbooks", &serving.url());
     choose(&mut ui, KEY_WAY);
-    ui.input(KEY);
+    ui.paste_text(KEY);
     assert!(ui.on("mcp-panel-go"));
 
     ui.lose_the_hub(&stack);

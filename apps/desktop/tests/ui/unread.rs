@@ -173,7 +173,7 @@ fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: 
 fn a_chat_marked_unread_stays_so_until_its_shown_again_even_across_a_hub_restart(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let (mut ui, workspace, chat) = open_with_a_workspace(cx, &stack);
-    ui.input("say:read this later");
+    ui.paste_text("say:read this later");
     ui.press("enter");
     ui.wait("the hub to have it read", |_| read_at_the_hub(&stack, &chat));
 
@@ -208,7 +208,7 @@ fn a_chat_marked_unread_stays_so_when_the_hub_is_lost_and_found_again(cx: &mut T
     stack.client();
     let daemon = stack.without_a_daemon();
     let (mut ui, workspace, chat) = open_with_a_workspace(cx, &stack);
-    ui.input("say:read this later");
+    ui.paste_text("say:read this later");
     ui.press("enter");
     ui.wait("the hub to have it read", |_| read_at_the_hub(&stack, &chat));
     mark_unread_from_its_tab(&mut ui, &workspace, &chat);
@@ -240,7 +240,7 @@ fn a_chat_marked_unread_and_shown_again_while_the_hub_restarts_is_read_once_its_
     let stack = Stack::new();
     let (mut ui, _, first) = open_with_a_workspace(cx, &stack);
     let later = ui.new_chat();
-    ui.input("say:read this later");
+    ui.paste_text("say:read this later");
     ui.press("enter");
     ui.wait("the hub to have it read", |_| read_at_the_hub(&stack, &later));
 

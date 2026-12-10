@@ -67,7 +67,7 @@ fn a_token_connected_here_becomes_the_default_only_the_hub_keeps_it_and_one_gith
     ui.click("git-connect");
     ui.click("git-use-token");
     assert!(ui.off("git-panel-connect"), "until there's a token");
-    ui.input("github_pat_github_never_made");
+    ui.paste_text("github_pat_github_never_made");
     ui.press("enter");
     ui.wait("GitHub's refusal", |ui| ui.has("git-refused"));
     assert!(ui.has("git-panel"), "a token GitHub refuses: it stays open, to paste another");
@@ -75,7 +75,7 @@ fn a_token_connected_here_becomes_the_default_only_the_hub_keeps_it_and_one_gith
     assert!(ui.view().records().github_accounts().is_empty(), "a token GitHub refuses: nothing was connected");
     assert!(the_hubs(&stack).is_empty(), "a token GitHub refuses: the hub has nothing either");
 
-    ui.input(TOKEN);
+    ui.paste_text(TOKEN);
     ui.click("git-panel-connect");
 
     ui.wait("the account", |ui| !ui.view().records().github_accounts().is_empty() && !ui.has("git-panel"));
@@ -145,7 +145,7 @@ fn renew_from_an_accounts_menu_puts_the_token_in_place_of_the_accounts_old_one(c
 
     ui.click(more(&account));
     ui.click_menu_item("Renew");
-    ui.input(ADAS_NEXT);
+    ui.paste_text(ADAS_NEXT);
     ui.press("enter");
     ui.wait("the new login", |ui| !ui.has("git-panel"));
     let ids = |accounts: Vec<GithubAccount>| accounts.into_iter().map(|account| account.id).collect::<Vec<_>>();

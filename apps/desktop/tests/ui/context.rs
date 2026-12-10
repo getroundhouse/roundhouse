@@ -21,7 +21,7 @@ fn ring_says(ui: &mut Ui<'_>, said: &str) -> bool {
 fn after_a_turn<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = Ui::open_with_a_repository(cx, stack);
     ui.new_workspace();
-    ui.input("say:hello");
+    ui.paste_text("say:hello");
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("hello"));
     ui.wait("the ring", |ui| ui.has("context"));

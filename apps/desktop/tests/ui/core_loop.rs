@@ -69,7 +69,7 @@ fn the_core_loop(cx: &mut TestAppContext) {
     let branch = git(&worktree, &["branch", "--show-current"]);
 
     // The agent has full access, so its call runs without asking.
-    ui.input("say:starting; tool:echo changed >> a.txt; say:finished");
+    ui.paste_text("say:starting; tool:echo changed >> a.txt; say:finished");
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("finished"));
     assert!(!ui.events().iter().any(|e| matches!(e.body, EventBody::ApprovalRequested { .. })));
@@ -115,7 +115,7 @@ fn the_core_loop(cx: &mut TestAppContext) {
     ui.wait("the workspace to come back", |ui| ui.transcript().is_some() && ui.view().busy == Busy::Free);
     ui.wait("the history to load", |ui| !ui.events().is_empty());
     assert!(worktree.join("a.txt").exists());
-    ui.input("recall");
+    ui.paste_text("recall");
     ui.press("enter");
     ui.wait_idle_with("the resumed agent to answer", |text| text.contains("I have seen:"));
     assert!(ui.assistant_text().contains("say:starting"), "{}", ui.assistant_text());

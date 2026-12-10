@@ -31,7 +31,7 @@ fn with_something_to_remove<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (U
     let mut ui = Ui::open_with_a_repository(cx, stack);
     let workspace = ui.new_workspace();
     let gone = ui.worktree(&workspace).join("gone");
-    ui.input(r#"tool:mkdir gone && echo "$PWD/gone" > gone-path"#);
+    ui.paste_text(r#"tool:mkdir gone && echo "$PWD/gone" > gone-path"#);
     ui.press("enter");
     ui.wait("the directory", |ui| ui.session_status() == Some(SessionStatus::Idle) && gone.exists());
     (ui, gone)

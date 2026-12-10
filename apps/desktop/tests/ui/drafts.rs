@@ -87,7 +87,7 @@ fn a_file_taken_out_or_whose_chat_closes_is_let_go_of_even_one_still_on_its_way(
     let mut ui = Ui::open_with_a_repository(cx, &stack);
     ui.new_workspace();
     let closing = ui.new_chat();
-    ui.input("say:hi");
+    ui.paste_text("say:hi");
     ui.press("enter");
     ui.wait_idle_with("the answer", |text| text.contains("hi"));
     ui.attach_a_file("taken-out.log", "error at line 42\n");

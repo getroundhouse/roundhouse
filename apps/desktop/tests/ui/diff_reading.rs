@@ -173,7 +173,8 @@ fn a_comment_box_grows_as_it_s_typed_in_side_by_side_and_keeps_its_keys_from_the
     let (field, line) = (bounds_of(&mut ui, "comment-draft"), below(&mut ui));
     assert!(field.bottom() <= line, "{field:?} over the line below it at {line:?}");
 
-    ui.input(&"a long comment that wraps across the box ".repeat(12));
+    ui.paste_text(&"a long comment that wraps across the box ".repeat(12));
+    ui.input("!");
     ui.press("secondary-a");
 
     let (grown, line_now) = (bounds_of(&mut ui, "comment-draft"), below(&mut ui));

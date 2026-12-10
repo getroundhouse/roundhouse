@@ -18,7 +18,7 @@ fn under_work<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Account
     let personal = connected(stack, "Personal", "personal-token");
     let mut ui = Ui::open_with_a_repository(cx, stack);
     ui.new_workspace();
-    ui.input("say:hello");
+    ui.paste_text("say:hello");
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("hello"));
     // The context observation can arrive after the bars.
@@ -90,7 +90,7 @@ fn the_menu_beside_whose_account_it_is_moves_the_chat_and_back_and_a_lost_login_
     ui.wait("the bars to go", |ui| !ui.has("usage"));
     stack.client().account_disconnect(&personal).unwrap();
 
-    ui.input("say:blocked");
+    ui.paste_text("say:blocked");
     ui.press("enter");
     ui.wait("the agent not to start", |ui| ui.events().iter().any(|e| failed_to_start(&e.body)));
     let said = ui.events().into_iter().find(|e| failed_to_start(&e.body)).map(|e| e.body);
@@ -102,7 +102,7 @@ fn the_menu_beside_whose_account_it_is_moves_the_chat_and_back_and_a_lost_login_
     ui.wait("the chat to move back", |ui| on(ui).as_ref() == Some(&work));
     let hubs = stack.client().records().unwrap().sessions.into_iter().next().unwrap();
     let hubs = (hubs.hub_account().cloned(), hubs.account);
-    ui.input("say:unblocked");
+    ui.paste_text("say:unblocked");
     ui.press("enter");
     ui.wait_idle_with("a turn under Work", |text| text.contains("unblocked"));
     ui.wait("Work's bars", |ui| ui.has("usage"));
@@ -136,7 +136,7 @@ fn a_chat_with_no_account_to_spare_says_so_until_its_started_on_one(cx: &mut Tes
     stack.client().account_set_automatic(AgentKind::Claude).unwrap();
     let mut ui = Ui::open_with_a_repository(cx, &stack);
     ui.new_workspace();
-    ui.input("say:hello");
+    ui.paste_text("say:hello");
     ui.press("enter");
     let start_on_work = format!("start-on-{work}");
 
@@ -145,7 +145,7 @@ fn a_chat_with_no_account_to_spare_says_so_until_its_started_on_one(cx: &mut Tes
     ui.click(start_on_work.clone());
     ui.wait("the chat to be on Work", |ui| on(ui).as_ref() == Some(&work));
     ui.wait("the card to go", |ui| !ui.has(start_on_work.clone()));
-    ui.input("say:again");
+    ui.paste_text("say:again");
     ui.press("enter");
     ui.wait_idle_with("a turn under Work", |text| text.contains("again"));
 }

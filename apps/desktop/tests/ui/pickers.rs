@@ -28,7 +28,7 @@ fn shift_tab_turns_plan_mode_on_and_off_and_the_model_picker_changes_a_running_c
     let path = ui.worktree(&workspace);
 
     // Full access, so a call runs without asking.
-    ui.input("tool:echo one > one.txt");
+    ui.paste_text("tool:echo one > one.txt");
     ui.press("enter");
     ui.wait("the first tool", |ui| ui.session_status() == Some(SessionStatus::Idle) && path.join("one.txt").exists());
     assert!(!planning(&mut ui));
@@ -37,7 +37,7 @@ fn shift_tab_turns_plan_mode_on_and_off_and_the_model_picker_changes_a_running_c
     ui.wait("plan mode", |ui| ui.chat_mode() == Some(plan_mode()));
     assert!(planning(&mut ui), "the composer shows it's planning");
     assert_eq!(ui.composer_text(), "", "Shift-Tab types nothing");
-    ui.input("tool:echo two > two.txt");
+    ui.paste_text("tool:echo two > two.txt");
     ui.press("enter");
     ui.wait("the question", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
     ui.allow_tool_use();
@@ -50,7 +50,7 @@ fn shift_tab_turns_plan_mode_on_and_off_and_the_model_picker_changes_a_running_c
     ui.wait("the model", |_| client.session_get(&chat).unwrap().model == ModelName::named("sonnet"));
     // Once the picker's call has ended, any agent it started again is in the log ahead of the next turn.
     ui.wait_for_every_call();
-    ui.input("say:on sonnet");
+    ui.paste_text("say:on sonnet");
     ui.press("enter");
     ui.wait_idle_with("a turn on the new model", |text| text.ends_with("on sonnet"));
     let started = ui.events().iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
@@ -81,7 +81,7 @@ fn shift_tab_twice_at_once_leaves_plan_mode_off_and_the_add_menu_turns_it_on_and
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
     ui.new_workspace();
     let chat = ui.active_chat();
-    ui.input("say:ready");
+    ui.paste_text("say:ready");
     ui.press("enter");
     ui.wait_idle_with("the reply", |text| text == "ready");
 
@@ -138,13 +138,13 @@ fn an_effort_picked_reaches_the_running_agent_and_the_next_chat(cx: &mut TestApp
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
     ui.new_workspace();
     let chat = ui.active_chat();
-    ui.input("effort");
+    ui.paste_text("effort");
     ui.press("enter");
     ui.wait_idle_with("the hub's default effort", |text| text.contains("effort=xhigh"));
 
     ui.pick_item("model-picker", "Medium");
     ui.wait("the effort", |_| client.session_get(&chat).unwrap().effort == Effort::Medium);
-    ui.input("effort");
+    ui.paste_text("effort");
     ui.press("enter");
     ui.wait_idle_with("the running agent's new effort", |text| text.contains("effort=medium"));
     let started = ui.events().iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
@@ -179,14 +179,14 @@ fn a_plan_can_be_approved_or_sent_back(cx: &mut TestAppContext) {
     ui.press("shift-tab");
     ui.wait("plan mode", |ui| ui.chat_mode() == Some(plan_mode()));
 
-    ui.input("plan:First attempt");
+    ui.paste_text("plan:First attempt");
     ui.press("enter");
     ui.wait("the plan", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
     ui.keep_planning();
     ui.wait_for_the_turn();
     assert_eq!(ui.chat_mode(), Some(plan_mode()), "still planning");
 
-    ui.input("plan:Second attempt");
+    ui.paste_text("plan:Second attempt");
     ui.press("enter");
     ui.wait("the next plan", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
     ui.approve_plan();

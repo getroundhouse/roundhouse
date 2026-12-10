@@ -70,7 +70,7 @@ fn the_keys_scroll_a_chat_that_has_focus_as_a_page(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn page_up_and_page_down_scroll_the_chat_from_the_composer(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = open_on_a_chat(cx, a_chat_screens_long());
-    ui.input("Signals clear\nahead of the train\nat the box");
+    ui.paste_text("Signals clear\nahead of the train\nat the box");
     let pane = ui.pane().unwrap();
     let caret = |ui: &Ui<'_>| ui.cx.read_entity(&pane, |p, cx| p.composer.read(cx).cursor());
     let (typed, at) = (ui.composer_text(), caret(&ui));
