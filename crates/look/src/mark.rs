@@ -1,4 +1,4 @@
-use gpui_kit::{App, Bounds, Hsla, IntoElement, Pixels, Styled, Window, black, canvas, px, size};
+use gpui_kit::{App, Bounds, Hsla, IntoElement, Pixels, RenderOnce, Styled, Window, black, canvas, px, size};
 
 use crate::IconSize;
 use crate::traits::Reach;
@@ -50,7 +50,7 @@ pub(crate) const TRAIL: f32 = 0.18;
 pub(crate) const LIGHT: f32 = 0.92;
 
 pub fn mark(signal: Signal, work: Work, size: Size, cx: &App) -> impl IntoElement {
-    sized(drawn(Painted::now(signal, work, cx)), size.width())
+    MarkBox::new(drawn(Painted::now(signal, work, cx)), size, Tall::AsTheFan)
 }
 
 /// Grey, since a pull request is the workspace's, not one chat's.
@@ -125,6 +125,39 @@ impl Painted {
 
 pub(crate) fn sized<E: Styled>(room: E, width: Pixels) -> E {
     room.flex_none().w(width).h(width * ASPECT)
+}
+
+/// The box a mark of a size is drawn in. It finds how wide that is as it's drawn, which is when it's known which device
+/// it's drawn for.
+#[derive(IntoElement)]
+pub(crate) struct MarkBox<E: Styled + IntoElement + 'static> {
+    room: E,
+    of: Size,
+    tall: Tall,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Tall {
+    /// As tall as the fan is for its width.
+    AsTheFan,
+    /// A square.
+    AsWide,
+}
+
+impl<E: Styled + IntoElement + 'static> MarkBox<E> {
+    pub(crate) fn new(room: E, of: Size, tall: Tall) -> Self {
+        Self { room, of, tall }
+    }
+}
+
+impl<E: Styled + IntoElement + 'static> RenderOnce for MarkBox<E> {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let width = self.of.width();
+        match self.tall {
+            Tall::AsTheFan => sized(self.room, width),
+            Tall::AsWide => self.room.flex_none().size(width),
+        }
+    }
 }
 
 fn drawn(painted: Painted) -> impl IntoElement + Styled {

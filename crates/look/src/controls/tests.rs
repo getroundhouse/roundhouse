@@ -2,7 +2,7 @@ use gpui_kit::component::IconName;
 use gpui_kit::component::button::Button as KitButton;
 use gpui_kit::{CursorStyle, DefiniteLength, Length, Styled as _, TestAppContext, px};
 
-use super::{Button, ButtonKind, Sizing as _, button, icon_button};
+use super::{Button, ButtonKind, Side, Sizing as _, button, icon_button};
 use crate::{ControlSize, spec_table};
 
 #[test]
@@ -75,6 +75,47 @@ fn a_quiet_buttons_words_are_muted_but_while_its_off(cx: &mut TestAppContext) {
         assert_eq!(words(ButtonKind::Faint, false), Some(colors.text_faint));
         assert_eq!(words(ButtonKind::Borderless, false), None, "the kit's colour");
         assert_eq!(words(ButtonKind::Quiet, true), None, "off");
+    });
+}
+
+/// A button takes its size as it's drawn, which is after whoever made it asked for a width.
+#[gpui_kit::test]
+fn a_width_asked_of_a_button_is_kept_over_its_sizes_own(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::theme::apply);
+
+    cx.update(|cx| {
+        let size = ControlSize::Regular;
+        let tall = Some(Length::from(size.height()));
+        let made = || icon_button("icon", ButtonKind::Borderless, size, IconName::Plus);
+        let drawn = |button: Button| button.drawn(cx).style().size.clone();
+
+        let own = drawn(made());
+        assert_eq!([own.width, own.height], [tall; 2]);
+        let asked = drawn(made().width(px(200.0)));
+        assert_eq!([asked.width, asked.height], [Some(Length::from(px(200.0))), tall]);
+        let full = drawn(made().full_width());
+        assert_eq!([full.width, full.height], [Some(gpui_kit::relative(1.0).into()), tall]);
+    });
+}
+
+#[gpui_kit::test]
+fn a_button_stands_out_by_its_room_on_the_sides_asked(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::theme::apply);
+
+    cx.update(|cx| {
+        let size = ControlSize::Small;
+        let margins = |button: Button| {
+            let margin = button.drawn(cx).style().margin.clone();
+            [margin.top, margin.right, margin.bottom, margin.left]
+        };
+        let out = |by: gpui_kit::Pixels| Some(Length::from(-by));
+
+        let words = button("words", ButtonKind::Borderless, size, "Add").stands_out(&[Side::Left, Side::Right]);
+        assert_eq!(margins(words), [None, out(size.padding()), None, out(size.padding())]);
+        let icon = icon_button("icon", ButtonKind::Borderless, size, IconName::Plus).stands_out(&[Side::Top]);
+        assert_eq!(margins(icon), [out(size.inset()), None, None, None]);
     });
 }
 
