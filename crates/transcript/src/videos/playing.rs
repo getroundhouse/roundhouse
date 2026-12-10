@@ -360,7 +360,7 @@ pub(crate) fn expand(player: Entity<VideoPlayer>, window: &mut Window, cx: &mut 
     look::open_plain_dialog(window, cx, move |window, _| {
         // Fitted again as the window is resized.
         let room = room(window);
-        let width = fitted(still, size(room.width, room.height - video_bar_height())).width;
+        let width = fitted(still, size(room.width, room.height - video_bar_height(window))).width;
         look::plain_dialog(div().w(width).child(expanded.clone()), width).centered()
     });
 }

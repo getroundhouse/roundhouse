@@ -296,7 +296,7 @@ fn settings_page(page: &Page, within: &Within, window: &Window, cx: &App) -> imp
     let on_it = v_flex().flex_none().w_full().px(look::Space::XXLarge).py(look::Space::Large);
     let on_it = match &page.body {
         Body::Settings(settings) => {
-            on_it.gap(look::Space::Large).children(settings.iter().map(|setting| rows::row(setting, cx)))
+            on_it.gap(look::Space::Large).children(settings.iter().map(|setting| rows::row(setting, window, cx)))
         }
         Body::Own { draw, .. } => on_it.child(draw(within)),
     };

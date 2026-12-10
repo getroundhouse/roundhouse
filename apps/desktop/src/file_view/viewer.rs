@@ -265,7 +265,7 @@ impl FileView {
         }
     }
 
-    pub(super) fn header(&self, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn header(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         let path = self.path.as_ref()?;
         let about = |said: String| div().flex_none().text_color(look::colors(cx).text_muted).child(said);
         let typed = self.says_of_typing().map(|says| about(says.to_string()).id("file-saving").test_support());
@@ -296,7 +296,7 @@ impl FileView {
             (typed, end) => typed.map(IntoElement::into_any_element).or(end),
         };
         let options = self.lines_shown(cx).map(|_| crate::long_lines::menu());
-        Some(file_header(path, None, end.into_iter().chain(options), cx))
+        Some(file_header(path, None, end.into_iter().chain(options), window, cx))
     }
 }
 
@@ -350,12 +350,12 @@ impl FileView {
 }
 
 impl Render for FileView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match &self.contents {
             Contents::Loading => look::nothing_to_show("Loading…").into_any_element(),
             Contents::Image(_) => div().flex_1().w_full().min_h_0().child(self.zoomed.clone()).into_any_element(),
             Contents::Drawing(image, _) if self.previewed(cx) => drawing(image),
-            Contents::Video(video) => video.drawn(cx),
+            Contents::Video(video) => video.drawn(window, cx),
             Contents::Instead(why) => look::nothing_to_show(why.said()).into_any_element(),
             Contents::Lines(_) if self.shows_rendered(cx) => self.document.clone().into_any_element(),
             Contents::Lines(editing) | Contents::Drawing(_, editing) => v_flex()
@@ -375,7 +375,7 @@ impl Render for FileView {
             })
             .when(self.contents.zoomed().is_some(), |root| ImageView::hearing_keys(&self.zoomed, root))
             .size_full()
-            .children(self.header(cx))
+            .children(self.header(window, cx))
             .child(body)
     }
 }

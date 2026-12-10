@@ -102,7 +102,7 @@ impl RenderOnce for Banner {
         let (start, end) = self.clear;
         // What it says can wrap, so its icon and its buttons sit at its first line, each part at least a small
         // button's height, which a line is centred in.
-        let line = ControlSize::Small.height();
+        let line = ControlSize::Small.height(window);
         let drawn = h_flex()
             .items_start()
             .flex_none()
@@ -115,7 +115,7 @@ impl RenderOnce for Banner {
             .bg(WASH.of(tone))
             .typeset(Type::Body)
             .text_color(colors.text)
-            .child(h_flex().flex_none().h(line).child(Icon::new(self.kind.icon()).sized(ICON).text_color(tone)))
+            .child(h_flex().flex_none().h(line).child(Icon::new(self.kind.icon()).sized(ICON, window).text_color(tone)))
             .child(v_flex().flex_1().min_w_0().min_h(line).justify_center().children(self.words))
             .children(stood_out(self.answers));
         match self.id {

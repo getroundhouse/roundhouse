@@ -2,7 +2,7 @@
 //! with a strip that says so, with Start.
 
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, div,
+    AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Window, div,
 };
 use local_hub::service::Manager;
 
@@ -34,13 +34,18 @@ impl AppView {
 
     /// The strip that says the hub stopped, shown while what's on screen stays, rather than in place of the pane. Clear
     /// of the window's buttons when it's `at_the_top`.
-    pub(super) fn stopped_strip(&self, at_the_top: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn stopped_strip(
+        &self,
+        at_the_top: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let Linking::Stopped(stopped) = self.linking() else { return None };
         let stopped = *stopped;
         self.pane_to_draw()?;
         let strip = look::banner(look::BannerKind::Note).id("stopped-strip");
         let strip = if at_the_top {
-            let clear = sides::clearance(AtTheTop::AboveTheHeader, cx);
+            let clear = sides::clearance(AtTheTop::AboveTheHeader, window, cx);
             strip.clear(clear.start, clear.end)
         } else {
             strip

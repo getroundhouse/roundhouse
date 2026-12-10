@@ -5,7 +5,7 @@ use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Role, StatefulInteractiveElement as _,
-    Styled, TestSupportExt as _, div, px, relative,
+    Styled, TestSupportExt as _, Window, div, px, relative,
 };
 use look::{Hand as _, IconSizing as _, Shaped as _, Typeset as _};
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
@@ -58,7 +58,7 @@ pub(crate) fn freed(before_tokens: Option<u64>, after_tokens: Option<u64>, to: &
     Some(format!("{} {to} {} tokens", written_counts::shortened(before), written_counts::shortened(after)))
 }
 
-fn line(compacted: &Compacted, shared: &Shared, cx: &App) -> AnyElement {
+fn line(compacted: &Compacted, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let key = ItemKey::Event(compacted.seq, 0);
     let (open, seq) = (compacted.open, compacted.seq);
@@ -70,13 +70,13 @@ fn line(compacted: &Compacted, shared: &Shared, cx: &App) -> AnyElement {
         // In words, since a screen reader would read the arrow out as one.
         .aria_label(compacted.said("to", ", "))
         .corners(look::Corner::Control)
-        .child(Icon::new(ICON).sized(RULE_ICON))
+        .child(Icon::new(ICON).sized(RULE_ICON, window))
         .child(compacted.said("→", " · "))
         .when(opens, |d| {
             let (this, key) = (shared.this.clone(), key.clone());
             let hover = colors.line_hover;
             let d = d.aria_expanded(open).hand().hover(move |d| d.bg(hover));
-            d.child(Icon::new(chevron).sized(RULE_ICON)).on_click(move |_, _, cx| {
+            d.child(Icon::new(chevron).sized(RULE_ICON, window)).on_click(move |_, _, cx| {
                 let _ = this.update(cx, |t, cx| t.set_open(seq, key.clone(), Fold::Output, !open, cx));
             })
         })
@@ -105,7 +105,14 @@ fn opened(seq: Seq, summary: &str, shared: &Shared, cx: &App) -> look::Card {
         .under_heading(ScrollArea::new(area, px(SUMMARY_HEIGHT), text, &shared.selection))
 }
 
-pub(super) fn of(seq: Seq, body: &EventBody, around: &Around, shared: &Shared, cx: &App) -> AnyElement {
+pub(super) fn of(
+    seq: Seq,
+    body: &EventBody,
+    around: &Around,
+    shared: &Shared,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let EventBody::AgentCompacted { keeping, outcome, .. } = body else {
         return super::empty();
     };
@@ -129,5 +136,5 @@ pub(super) fn of(seq: Seq, body: &EventBody, around: &Around, shared: &Shared, c
         open: around.open,
         keeping: keeping.as_deref(),
     };
-    line(&compacted, shared, cx)
+    line(&compacted, shared, window, cx)
 }

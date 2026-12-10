@@ -78,7 +78,8 @@ impl FileDiff {
         let highest = highest(&shown.file, shown.sides.extent.lines());
         let written = self.draft.as_ref().filter(|draft| self.path.as_ref() == Some(&draft.position.path));
         let marked = written.map(|draft| (draft.position.side, draft.position.line));
-        let fed = cx.background_spawn(async move { feed(&rows, &sides, split, marked, (highest, gutter())) });
+        let gutter = gutter(window);
+        let fed = cx.background_spawn(async move { feed(&rows, &sides, split, marked, (highest, gutter)) });
         self.feeding = Some(cx.spawn_in(window, async move |this, cx| {
             let fed = fed.await;
             let _ = this.update_in(cx, |t, window, cx| {

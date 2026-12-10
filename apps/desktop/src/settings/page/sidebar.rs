@@ -32,7 +32,7 @@ pub(super) fn sidebar(
             .typeset(look::Type::Detail)
             .text_color(colors.text_muted)
             .child(section.heading);
-        let rows = section.pages.iter().map(|page| page_row(page, shown == Some(page.id), chosen, cx));
+        let rows = section.pages.iter().map(|page| page_row(page, shown == Some(page.id), chosen, window, cx));
         v_flex().mt(look::Space::Medium).child(heading).child(v_flex().gap(look::Space::XSmall).children(rows))
     });
     // The rows' fills and the search line up on both sides.
@@ -55,7 +55,13 @@ fn search_field(search: &Entity<InputState>) -> impl IntoElement {
         .accessibility_label(SEARCH_SAYS)
 }
 
-fn page_row(page: &Page, showing: bool, chosen: &Entity<Option<PageId>>, cx: &App) -> impl IntoElement {
+fn page_row(
+    page: &Page,
+    showing: bool,
+    chosen: &Entity<Option<PageId>>,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement {
     let (id, chosen) = (page.id, chosen.clone());
     look::list_row(id.row_id(), look::RowSize::Regular)
         .listed(page.name)
@@ -66,6 +72,6 @@ fn page_row(page: &Page, showing: bool, chosen: &Entity<Option<PageId>>, cx: &Ap
                 cx.notify();
             });
         })
-        .child(Icon::new(page.icon).sized(look::IconSize::Large))
+        .child(Icon::new(page.icon).sized(look::IconSize::Large, window))
         .child(div().text_color(look::colors(cx).text).child(page.name))
 }

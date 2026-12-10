@@ -18,14 +18,14 @@ fn beside(size: IconSize) -> (IconName, &'static str, Type) {
     }
 }
 
-pub(super) fn drawn(_: &Window, cx: &App) -> Div {
+pub(super) fn drawn(window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let row = |&icon: &IconSize| {
         let [name, desk, handheld] = icon.written();
         // Each in a place as wide as the largest, so the icons are in columns down the rows.
         let boxed = |name: IconName| {
-            let drawn = div().bg(colors.raised).child(Icon::new(name).sized(icon));
-            div().w(IconSize::Large.size()).flex().justify_center().child(drawn)
+            let drawn = div().bg(colors.raised).child(Icon::new(name).sized(icon, window));
+            div().w(IconSize::Large.size(window)).flex().justify_center().child(drawn)
         };
         let alone = h_flex()
             .w(px(ALONE_WIDTH))
@@ -39,7 +39,7 @@ pub(super) fn drawn(_: &Window, cx: &App) -> Div {
             .gap(Space::Small)
             .typeset(kind)
             .text_color(colors.text_muted)
-            .child(Icon::new(beside_it).sized(icon))
+            .child(Icon::new(beside_it).sized(icon, window))
             .child(words);
         COLUMNS.row(name, h_flex().child(alone).child(beside), here(desk, handheld), cx)
     };

@@ -4,7 +4,7 @@ use gpui_kit::component::{Icon, Sizable as _, Size, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, px,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, InRegion as _, Lined as _, Region, Shaped as _, Typeset as _};
 use protocol::model::{Proposal, QueuedCompaction, QueuedPrompt, RevisionNumber};
@@ -28,7 +28,7 @@ enum Row {
 impl WorkspacePane {
     /// The chat's queue: what's on its record, then what's been queued from here that the hub hasn't answered for yet.
     /// A held queue says so.
-    pub(in crate::workspace_pane) fn queue_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(in crate::workspace_pane) fn queue_card(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?;
         let pending = self.linked.queueing(session);
         if session.queued.is_empty() && pending.is_empty() {
@@ -37,7 +37,7 @@ impl WorkspacePane {
         let queued = Row::Queued { working: session.status.in_turn() };
         let rows: Vec<AnyElement> = (session.queued.iter().map(|prompt| (prompt, queued)))
             .chain(pending.iter().map(|prompt| (prompt, Row::Pending)))
-            .map(|(prompt, row)| self.queued_row(prompt, row, cx))
+            .map(|(prompt, row)| self.queued_row(prompt, row, window, cx))
             .collect();
         let muted = look::colors(cx).text_muted;
         let heading = if session.queue_held { "Queued, waiting since the agent stopped" } else { "Queued" };
@@ -69,7 +69,7 @@ impl WorkspacePane {
 
     /// A pending prompt is faint, and keeps the same row, so it doesn't move once the hub has it. Only a prompt the
     /// person wrote can be changed.
-    fn queued_row(&self, prompt: &QueuedPrompt, row: Row, cx: &mut Context<Self>) -> AnyElement {
+    fn queued_row(&self, prompt: &QueuedPrompt, row: Row, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let id = &prompt.client_msg_id;
         let answered = |answers| {
             let session = self.session()?;
@@ -81,7 +81,7 @@ impl WorkspacePane {
         };
         let editing = self.queue_edit.as_ref().filter(|editing| editing.was.client_msg_id == *id);
         if let Some(editing) = editing {
-            return editing_row(editing, cx);
+            return editing_row(editing, window, cx);
         }
         let group = SharedString::from(format!("queued-{id}"));
         let colors = look::colors(cx);
@@ -101,11 +101,11 @@ impl WorkspacePane {
             .hover(move |style| style.bg(lit))
             .child(match &answers {
                 Some((proposal, revision)) => {
-                    answer_line(proposal.as_deref(), *revision, text, muted).into_any_element()
+                    answer_line(proposal.as_deref(), *revision, text, muted, window).into_any_element()
                 }
                 None => match &prompt.compaction {
-                    Some(compaction) => compaction_line(compaction, text, muted).into_any_element(),
-                    None => queued_line(prompt, text, muted).into_any_element(),
+                    Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
+                    None => queued_line(prompt, text, muted, window).into_any_element(),
                 },
             })
             .child(queued_buttons(prompt, row, prompt.from.is_person(), group, cx))
@@ -151,7 +151,13 @@ fn queued_buttons(
 
 /// Says a queued answer to a proposal as its line in the chat will once it's sent, or says only that it answers a
 /// proposal until the proposal's record has come.
-fn answer_line(proposal: Option<&Proposal>, revision: RevisionNumber, text: Hsla, muted: Hsla) -> impl IntoElement {
+fn answer_line(
+    proposal: Option<&Proposal>,
+    revision: RevisionNumber,
+    text: Hsla,
+    muted: Hsla,
+    window: &Window,
+) -> impl IntoElement {
     let transcript::ProposalResponseLine { verb, title, said } = transcript::proposal_response_line(proposal, revision);
     let title = title.map(|title| look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, title));
     h_flex()
@@ -160,14 +166,16 @@ fn answer_line(proposal: Option<&Proposal>, revision: RevisionNumber, text: Hsla
         .gap(look::Space::Small)
         .items_center()
         .typeset(look::Type::Body)
-        .child(Icon::new(transcript::PROPOSAL_ICON).sized(look::IconSize::Regular).flex_none().text_color(muted))
+        .child(
+            Icon::new(transcript::PROPOSAL_ICON).sized(look::IconSize::Regular, window).flex_none().text_color(muted),
+        )
         .child(div().flex_none().text_color(text).child(verb))
         .children(title)
         .child(div().min_w_0().truncate().text_color(muted).child(said))
 }
 
 /// Drawn as a queued answer to a proposal is, with the mark the chat's compaction rule has.
-fn compaction_line(compaction: &QueuedCompaction, text: Hsla, muted: Hsla) -> impl IntoElement {
+fn compaction_line(compaction: &QueuedCompaction, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
     let keeping = compaction.keeping.as_ref().map(|keeping| format!("\u{201C}{keeping}\u{201D}"));
     h_flex()
         .flex_1()
@@ -175,16 +183,18 @@ fn compaction_line(compaction: &QueuedCompaction, text: Hsla, muted: Hsla) -> im
         .gap(look::Space::Small)
         .items_center()
         .typeset(look::Type::Body)
-        .child(Icon::new(transcript::COMPACTION_ICON).sized(look::IconSize::Regular).flex_none().text_color(muted))
+        .child(
+            Icon::new(transcript::COMPACTION_ICON).sized(look::IconSize::Regular, window).flex_none().text_color(muted),
+        )
         .child(div().flex_none().text_color(text).child("Compact"))
         .children(keeping.map(|keeping| div().min_w_0().truncate().text_color(muted).child(keeping)))
 }
 
 /// What it carries still shows beside it, since a change keeps that.
-fn editing_row(editing: &Editing, cx: &mut Context<WorkspacePane>) -> AnyElement {
+fn editing_row(editing: &Editing, window: &Window, cx: &mut Context<WorkspacePane>) -> AnyElement {
     let muted = look::colors(cx).text_muted;
     // Down by as much as the editor's text is, so the two share a line.
-    let beside = div().pt(Size::Medium.input_py()).children(carried(&editing.was, muted));
+    let beside = div().pt(Size::Medium.input_py()).children(carried(&editing.was, muted, window));
     h_flex()
         .id(ElementId::Name(format!("queued-editing-{}", editing.was.client_msg_id).into()))
         .items_start()
@@ -198,7 +208,7 @@ fn editing_row(editing: &Editing, cx: &mut Context<WorkspacePane>) -> AnyElement
 }
 
 /// Edit shows all of it. A prompt of only files has no line.
-fn queued_line(prompt: &QueuedPrompt, text: Hsla, muted: Hsla) -> impl IntoElement {
+fn queued_line(prompt: &QueuedPrompt, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
     let line = one_line(&prompt.prompt.text, usize::MAX);
     h_flex()
         .flex_1()
@@ -208,11 +218,11 @@ fn queued_line(prompt: &QueuedPrompt, text: Hsla, muted: Hsla) -> impl IntoEleme
         .when(!line.is_empty(), |row| {
             row.child(div().min_w_0().typeset(look::Type::Body).text_color(text).truncate().child(line))
         })
-        .children(carried(prompt, muted))
+        .children(carried(prompt, muted, window))
 }
 
 /// The text gives way first, so this shows even after a long line.
-fn carried(prompt: &QueuedPrompt, muted: Hsla) -> Option<AnyElement> {
+fn carried(prompt: &QueuedPrompt, muted: Hsla, window: &Window) -> Option<AnyElement> {
     let label = match prompt.prompt.files.as_slice() {
         [] => return None,
         [only] => only.name.clone(),
@@ -227,7 +237,7 @@ fn carried(prompt: &QueuedPrompt, muted: Hsla) -> Option<AnyElement> {
             .items_center()
             .typeset(look::Type::Body)
             .text_color(muted)
-            .child(Icon::new(IconName::File).sized(look::IconSize::Regular).flex_none())
+            .child(Icon::new(IconName::File).sized(look::IconSize::Regular, window).flex_none())
             .child(div().min_w_0().truncate().child(label))
             .test_support()
             .into_any_element(),

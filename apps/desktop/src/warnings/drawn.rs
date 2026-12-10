@@ -12,17 +12,20 @@ const SIGN_DOWN: Pixels = px(2.0);
 
 pub(crate) type OpenGit = Rc<dyn Fn(&mut Window, &mut App)>;
 
-pub(crate) fn sign(cx: &App) -> Icon {
-    Icon::new(Lucide::TriangleAlert).flex_none().sized(look::IconSize::Regular).text_color(look::colors(cx).warning)
+pub(crate) fn sign(window: &Window, cx: &App) -> Icon {
+    Icon::new(Lucide::TriangleAlert)
+        .flex_none()
+        .sized(look::IconSize::Regular, window)
+        .text_color(look::colors(cx).warning)
 }
 
-pub(crate) fn drawn(warning: &Warning, open_git: &OpenGit, cx: &App) -> AnyElement {
+pub(crate) fn drawn(warning: &Warning, open_git: &OpenGit, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     // Beside what's wrong, at its first line, so a second line starts where the first does.
     let wrong = h_flex()
         .items_start()
         .gap(look::Space::Small)
-        .child(div().flex_none().pt(SIGN_DOWN).child(sign(cx)))
+        .child(div().flex_none().pt(SIGN_DOWN).child(sign(window, cx)))
         .child(div().flex_1().min_w_0().emphasis().text_color(colors.warning).child(warning.wrong.clone()));
     let then = div().typeset(look::Type::Detail).text_color(colors.text_muted).child(warning.then.clone());
     // Borderless, as a banner's buttons are. The first sits out past its own room, so its words start where the
@@ -41,9 +44,9 @@ pub(crate) fn drawn(warning: &Warning, open_git: &OpenGit, cx: &App) -> AnyEleme
         .into_any_element()
 }
 
-pub(crate) fn card(warnings: &[Warning], open_git: &OpenGit, cx: &App) -> AnyElement {
+pub(crate) fn card(warnings: &[Warning], open_git: &OpenGit, window: &Window, cx: &App) -> AnyElement {
     let card = look::card(look::CardKind::Over, look::CardWidth::Regular).region(Region::WarningsCard);
-    card.children(warnings.iter().map(|warning| drawn(warning, open_git, cx))).into_any_element()
+    card.children(warnings.iter().map(|warning| drawn(warning, open_git, window, cx))).into_any_element()
 }
 
 fn button(answer: &Answer, open_git: &OpenGit) -> look::Button {

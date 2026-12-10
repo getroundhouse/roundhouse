@@ -5,7 +5,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::{
-    Anchor, Context, InteractiveElement as _, IntoElement, ParentElement, Pixels, SharedString, Styled, div, px,
+    Anchor, Context, InteractiveElement as _, IntoElement, ParentElement, Pixels, SharedString, Styled, Window, div, px,
 };
 use look::{Hand as _, IconSizing as _, Sizing as _};
 use protocol::model::SessionId;
@@ -32,7 +32,7 @@ struct ClosedChat {
 
 impl WorkspacePane {
     /// The menu is made each time it opens, so how long ago is as of then.
-    pub(super) fn closed_chats(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    pub(super) fn closed_chats(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let mut closed: Vec<ClosedChat> = self
             .sessions()
             .iter()
@@ -54,12 +54,12 @@ impl WorkspacePane {
         let icon = div()
             .text_color(resting)
             .group_hover(BUTTON_GROUP, move |s| s.text_color(lit))
-            .child(Icon::new(IconName::RotateCcwClock).sized(look::ControlSize::Regular.icon()));
+            .child(Icon::new(IconName::RotateCcwClock).sized(look::ControlSize::Regular.icon(), window));
         let (this, on_open) = (cx.weak_entity(), cx.weak_entity());
         let button = Button::new("closed-chats")
             .hand()
             .custom(ButtonCustomVariant::new(cx))
-            .sized_square(look::ControlSize::Regular)
+            .sized_square(look::ControlSize::Regular, window)
             .child(icon)
             .accessibility_label("Closed chats")
             .tooltip("Closed chats")

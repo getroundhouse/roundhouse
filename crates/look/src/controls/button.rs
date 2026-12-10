@@ -45,8 +45,8 @@ struct StopSquare {
 }
 
 impl RenderOnce for StopSquare {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        gpui_kit::div().size(self.of.height() * (5.0 / 12.0)).corners(Corner::Glyph).bg(self.fill)
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        gpui_kit::div().size(self.of.height(window) * (5.0 / 12.0)).corners(Corner::Glyph).bg(self.fill)
     }
 }
 
@@ -205,7 +205,7 @@ impl Button {
         MenuButton { trigger, anchor, build: Rc::new(build), on_open_change: None }
     }
 
-    pub(super) fn drawn(self, cx: &App) -> KitButton {
+    pub(super) fn drawn(self, window: &Window, cx: &App) -> KitButton {
         let pressable = !self.off && !self.waiting;
         let colors = colors(cx);
         let words = self.kind.words(colors);
@@ -216,11 +216,11 @@ impl Button {
             _ => None,
         };
         let kit = match self.width {
-            Some(Width::Of(width)) => self.shape.sized(self.kit).w(width),
-            Some(Width::Full) => self.shape.sized(self.kit).w_full(),
-            None => self.shape.sized(self.kit),
+            Some(Width::Of(width)) => self.shape.sized(self.kit, window).w(width),
+            Some(Width::Full) => self.shape.sized(self.kit, window).w_full(),
+            None => self.shape.sized(self.kit, window),
         };
-        let out = -self.shape.room();
+        let out = -self.shape.room(window);
         let kit = self.stands_out.iter().fold(kit, |kit, side| match side {
             Side::Top => kit.mt(out),
             Side::Right => kit.mr(out),
@@ -269,8 +269,8 @@ impl Button {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        self.drawn(cx)
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.drawn(window, cx)
     }
 }
 
@@ -338,8 +338,8 @@ impl RenderOnce for MenuButton {
 struct Trigger(Button);
 
 impl RenderOnce for Trigger {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        self.0.drawn(cx)
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.0.drawn(window, cx)
     }
 }
 

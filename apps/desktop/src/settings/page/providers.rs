@@ -187,8 +187,8 @@ impl Section {
                             Some(GhLogin::LoggedIn { username, .. }) => Some(username.to_string()),
                             _ => None,
                         };
-                        let warning =
-                            gh_warning(gh.as_ref()).map(|said| div().py(look::Space::Large).child(said.draw(cx)));
+                        let warning = gh_warning(gh.as_ref())
+                            .map(|said| div().py(look::Space::Large).child(said.draw(window, cx)));
                         list.children(warning)
                             .child(account_row::row(gh_row(id("gh"), gh.as_ref()), COLUMNS, window, cx))
                             .child(account_row::row(ssh_row(id("ssh"), &ssh, gh_name.as_deref()), COLUMNS, window, cx))

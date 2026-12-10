@@ -1,7 +1,7 @@
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{
     Anchor, AnchoredPositionMode, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Pixels, Styled as _, TestSupportExt as _, anchored, deferred, div, point, px,
+    ParentElement as _, Pixels, Styled as _, TestSupportExt as _, Window, anchored, deferred, div, point, px,
 };
 use look::{IconSizing as _, Region, Typeset as _};
 
@@ -51,8 +51,9 @@ impl Details {
         Some(Self { from: from.clone(), to: to.clone(), what_happens })
     }
 
-    pub(super) fn mark(shown: &Entity<Shown>, cx: &App) -> AnyElement {
-        let icon = Icon::new(IconName::Info).sized(look::IconSize::Regular).text_color(look::colors(cx).text_muted);
+    pub(super) fn mark(shown: &Entity<Shown>, window: &Window, cx: &App) -> AnyElement {
+        let icon =
+            Icon::new(IconName::Info).sized(look::IconSize::Regular, window).text_color(look::colors(cx).text_muted);
         let shown = shown.clone();
         // Only for when to show them, so it draws nothing, not even its own box. The kit keeps what a hover card shows
         // clear of the window's edge by more than the card is, so it couldn't line them up with the card.

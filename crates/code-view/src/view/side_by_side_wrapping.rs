@@ -3,6 +3,7 @@ use std::fmt::Write as _;
 use gpui_kit::{AppContext as _, Entity, Pixels, TestAppContext, VisualTestContext, point, px, size};
 
 use super::side_by_side::{draw, editors_of, show, showing, wheel};
+use crate::testing::showing_nothing;
 use crate::{At, Between, CodeView, Colours, Feed, Lines, LongLines, Rows, Tint};
 
 /// `count` lines, each `long` of them one that wraps to several rows in half a window.
@@ -163,11 +164,7 @@ fn a_line_that_comes_to_wrap_on_one_side_has_rows_made_for_it_on_the_other(cx: &
 /// it, so the two are level a frame later.
 #[gpui_kit::test]
 fn a_side_just_made_is_level_with_the_other_a_frame_after_its_first(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        look::apply(cx);
-    });
-    let (view, cx) = cx.add_window_view(CodeView::new);
+    let (view, cx) = showing_nothing(cx);
     wrap(&view, LongLines::Wrap, cx);
     view.update_in(cx, |view, window, cx| view.show(plain(&lines(30, |n| n % 2 == 0)), window, cx));
     settle(cx);

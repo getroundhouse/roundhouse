@@ -4,7 +4,7 @@ use client_core::records::{Snapshot, WorkerBuild};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role, SharedString,
-    Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _, div, px,
+    Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _, Window, div, px,
 };
 use look::{HoverCard, Region, Typeset as _};
 use protocol::model::{PORTS_PER_WORKSPACE, Workspace};
@@ -22,7 +22,7 @@ pub(super) fn card(name: impl IntoElement + 'static, said: Said, open_git: OpenG
         // So the name can still give way to the button beside it, and end in an ellipsis.
         .trigger_style(StyleRefinement::default().min_w_0().overflow_hidden())
         .trigger(name)
-        .content(move |_, _, cx| said.card(&open_git, cx))
+        .content(move |_, window, cx| said.card(&open_git, window, cx))
 }
 
 /// The path, the version and the ports are each left out while they aren't known.
@@ -64,7 +64,7 @@ impl Said {
         }
     }
 
-    fn card(&self, open_git: &OpenGit, cx: &App) -> AnyElement {
+    fn card(&self, open_git: &OpenGit, window: &Window, cx: &App) -> AnyElement {
         let colors = look::colors(cx);
         let path = self.path.clone().map(|path| {
             // Cut at its start, if it's too long, since its end is the workspace's own folder.
@@ -93,7 +93,7 @@ impl Said {
             .children(ports);
         let mut card = look::card(look::CardKind::Over, look::CardWidth::Regular).region(Region::WorkspaceCard);
         for warning in &self.warnings {
-            card = card.child(warnings::drawn(warning, open_git, cx)).rule();
+            card = card.child(warnings::drawn(warning, open_git, window, cx)).rule();
         }
         match path {
             Some(path) => card.child(path).rule(),

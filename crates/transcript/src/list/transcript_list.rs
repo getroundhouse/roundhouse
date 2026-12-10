@@ -262,7 +262,7 @@ impl TranscriptList {
         // the same as it fades out, off so it isn't pressed again.
         let button = Button::new((id, "jump-to-latest"))
             .custom(style)
-            .sized_square(look::ControlSize::Regular)
+            .sized_square(look::ControlSize::Regular, window)
             .icon(IconName::ChevronDown)
             .accessibility_label("Jump to latest")
             .tooltip("Jump to latest")

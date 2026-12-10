@@ -158,6 +158,9 @@ fn an_edge_dragged_in_and_back_out_gets_back_the_width_it_had(cx: &mut TestAppCo
     assert_eq!(both.fitted(px(1000.0), OPEN), (px(290.0), px(350.0)));
 }
 
+/// A corner button's width at a desk.
+const BUTTON: Pixels = px(24.0);
+
 fn on_windows(shown: (f32, f32), above_the_header: bool) -> Clearance {
     Clearance::new(WindowButtons::AtTheEnd, MenusButton::InTheCorner, (px(shown.0), px(shown.1)), above_the_header)
 }
@@ -170,7 +173,7 @@ fn insets(start: f32, end: f32) -> Insets {
 fn the_header_ends_before_as_much_of_windows_buttons_as_the_sidebar_of_changes_leaves_uncovered() {
     // None of it, part of it, and then more than the three buttons.
     let ends: Vec<f32> = [0.0, 50.0, 137.0, 138.0, 300.0]
-        .map(|shown| f32::from(on_windows((290.0, shown), false).of(AtTheTop::Header).end))
+        .map(|shown| f32::from(on_windows((290.0, shown), false).of(AtTheTop::Header, BUTTON).end))
         .into();
 
     assert_eq!(ends, [138.0, 88.0, 1.0, 0.0, 0.0]);
@@ -178,31 +181,43 @@ fn the_header_ends_before_as_much_of_windows_buttons_as_the_sidebar_of_changes_l
 
 #[test]
 fn with_the_sidebar_hidden_the_header_starts_after_the_button_that_shows_it() {
-    let hidden = on_windows((0.0, 300.0), false).of(AtTheTop::Header);
+    let hidden = on_windows((0.0, 300.0), false).of(AtTheTop::Header, BUTTON);
     assert_eq!(hidden, insets(64.0, 0.0), "12px in, the 24px menus button, 4px, then the 24px button");
-    assert_eq!(on_windows((20.0, 300.0), false).of(AtTheTop::Header), insets(44.0, 0.0), "what it doesn't cover yet");
-    assert_eq!(on_windows((220.0, 300.0), false).of(AtTheTop::Header), insets(0.0, 0.0), "none at its narrowest");
+    assert_eq!(
+        on_windows((20.0, 300.0), false).of(AtTheTop::Header, BUTTON),
+        insets(44.0, 0.0),
+        "what it doesn't cover yet"
+    );
+    assert_eq!(
+        on_windows((220.0, 300.0), false).of(AtTheTop::Header, BUTTON),
+        insets(0.0, 0.0),
+        "none at its narrowest"
+    );
 
     let on_a_mac = Clearance::new(WindowButtons::InTheCorner, MenusButton::Absent, (px(0.0), px(300.0)), false);
-    assert_eq!(on_a_mac.of(AtTheTop::Header), insets(102.0, 0.0), "after macOS's buttons, 6px, and the button");
+    assert_eq!(on_a_mac.of(AtTheTop::Header, BUTTON), insets(102.0, 0.0), "after macOS's buttons, 6px, and the button");
     let on_linux = Clearance::new(WindowButtons::Absent, MenusButton::InTheCorner, (px(0.0), px(300.0)), false);
-    assert_eq!(on_linux.of(AtTheTop::Header), insets(64.0, 0.0), "as on Windows, with no window buttons there");
+    assert_eq!(on_linux.of(AtTheTop::Header, BUTTON), insets(64.0, 0.0), "as on Windows, with no window buttons there");
 }
 
 #[test]
 fn under_an_error_the_header_and_the_sidebars_top_are_below_the_buttons_and_the_error_clears_them() {
     let under = on_windows((0.0, 50.0), true);
 
-    assert_eq!(under.of(AtTheTop::Header), Insets::default());
-    assert_eq!(under.of(AtTheTop::RightSidebar), Insets::default());
-    assert_eq!(under.of(AtTheTop::AboveTheHeader), insets(64.0, 138.0));
+    assert_eq!(under.of(AtTheTop::Header, BUTTON), Insets::default());
+    assert_eq!(under.of(AtTheTop::RightSidebar, BUTTON), Insets::default());
+    assert_eq!(under.of(AtTheTop::AboveTheHeader, BUTTON), insets(64.0, 138.0));
 }
 
 /// Its bar is laid out at the sidebar's whole width, so it isn't laid out again on every frame of a slide.
 #[test]
 fn the_top_of_the_sidebar_of_changes_ends_before_all_of_windows_buttons_however_much_of_it_shows() {
     for shown in [50.0, 300.0, 432.0] {
-        assert_eq!(on_windows((290.0, shown), false).of(AtTheTop::RightSidebar), insets(0.0, 138.0), "{shown} showing");
+        assert_eq!(
+            on_windows((290.0, shown), false).of(AtTheTop::RightSidebar, BUTTON),
+            insets(0.0, 138.0),
+            "{shown} showing"
+        );
     }
 }
 
@@ -211,7 +226,7 @@ fn without_windows_buttons_nothing_ends_early() {
     for buttons in [WindowButtons::InTheCorner, WindowButtons::Absent] {
         let clearance = Clearance::new(buttons, MenusButton::Absent, (px(0.0), px(0.0)), false);
         for at in [AtTheTop::Header, AtTheTop::RightSidebar, AtTheTop::AboveTheHeader] {
-            assert_eq!(clearance.of(at).end, px(0.0), "{buttons:?} at {at:?}");
+            assert_eq!(clearance.of(at, BUTTON).end, px(0.0), "{buttons:?} at {at:?}");
         }
     }
 }

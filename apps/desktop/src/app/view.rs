@@ -43,7 +43,7 @@ impl Render for AppView {
                 .children(corner::menus(self, window, cx))
                 .children(window_buttons::of_windows(window, cx));
         }
-        let main = self.beside_the_sidebar(home, cx);
+        let main = self.beside_the_sidebar(home, window, cx);
         // Built only while some of it shows.
         let sidebar = Side::Left.shown(cx).map(|shown| {
             let sidebar = crate::sidebar::render(self, arranged, window, cx).into_any_element();
@@ -57,8 +57,8 @@ impl Render for AppView {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .when_some(self.error.clone(), |d, error| d.child(error_bar(error, cx)))
-                    .children(self.stopped_strip(self.error.is_none(), cx))
+                    .when_some(self.error.clone(), |d, error| d.child(error_bar(error, window, cx)))
+                    .children(self.stopped_strip(self.error.is_none(), window, cx))
                     .child(div().flex_1().min_h_0().child(main)),
             )
             .children(corner::menus(self, window, cx))
@@ -69,9 +69,14 @@ impl Render for AppView {
 
 impl AppView {
     /// `home` is Home's rows while it's drawn.
-    fn beside_the_sidebar(&self, home: Option<crate::home::Rows>, cx: &mut Context<Self>) -> AnyElement {
+    fn beside_the_sidebar(
+        &self,
+        home: Option<crate::home::Rows>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         if let Some(rows) = home {
-            return crate::home::page(self, rows, cx).into_any_element();
+            return crate::home::page(self, rows, window, cx).into_any_element();
         }
         match self.linking() {
             Linking::Connecting if self.pane_to_draw().is_none() => {
@@ -164,8 +169,8 @@ impl AppView {
     }
 }
 
-fn error_bar(error: String, cx: &mut Context<AppView>) -> impl IntoElement {
-    let clear = sides::clearance(AtTheTop::AboveTheHeader, cx);
+fn error_bar(error: String, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
+    let clear = sides::clearance(AtTheTop::AboveTheHeader, window, cx);
     look::banner(look::BannerKind::Error)
         .id("error-bar")
         .clear(clear.start, clear.end)

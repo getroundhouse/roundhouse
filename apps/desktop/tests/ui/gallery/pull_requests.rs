@@ -165,14 +165,14 @@ struct Sheet {
 }
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let (pane, sidebar) = (colors.pane, colors.sidebar);
         let rows = self.states.iter().enumerate().map(|(index, (said, busy, status))| {
             let doing = client_core::moving::doing(*status);
             let lookup = &said.lookup();
-            let bar = pull_request::bar(lookup, busy, doing, |_, _, _| {}, cx);
-            let controls = pull_request::controls(lookup, busy, doing, |_, _, _| {}, cx);
+            let bar = pull_request::bar(lookup, busy, doing, |_, _, _| {}, window, cx);
+            let controls = pull_request::controls(lookup, busy, doing, |_, _, _| {}, window, cx);
             h_flex()
                 .id(ElementId::NamedInteger("state".into(), index as u64))
                 .gap(px(MARGIN))

@@ -1,6 +1,6 @@
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{App, ElementId, IntoElement, ParentElement as _, Pixels, Styled as _, div, px};
+use gpui_kit::{App, ElementId, IntoElement, ParentElement as _, Pixels, Styled as _, Window, div, px};
 use look::{FILE_ICON, IconSizing as _, Typeset as _, file_icon};
 
 /// Where `look::ListRow` starts what it holds.
@@ -18,58 +18,79 @@ pub(crate) enum List {
 }
 
 impl List {
-    fn indent(self) -> Pixels {
+    fn indent(self, window: &Window) -> Pixels {
         match self {
-            List::AllFiles => FILE_ICON.size() + GAP.size(),
+            List::AllFiles => FILE_ICON.size(window) + GAP.size(),
             // Under the folder's icon, as All files' are under its name, with each chevron's drawing level with the
             // icon's.
-            List::Changes => CHEVRON.size() + GAP.size() - CHEVRON_ROOM,
+            List::Changes => CHEVRON.size(window) + GAP.size() - CHEVRON_ROOM,
         }
     }
 
     /// Where a folder's guide is, under the middle of what starts the folder's row.
-    fn guide(self) -> Pixels {
+    fn guide(self, window: &Window) -> Pixels {
         match self {
-            List::AllFiles => FILE_ICON.size() / 2.0,
-            List::Changes => CHEVRON.size() / 2.0,
+            List::AllFiles => FILE_ICON.size(window) / 2.0,
+            List::Changes => CHEVRON.size(window) / 2.0,
         }
     }
 
     #[expect(clippy::cast_precision_loss, reason = "folders are never nested deep enough to lose precision")]
-    fn inset(self, depth: usize) -> Pixels {
-        PADDING.size() + self.indent() * depth as f32
+    fn inset(self, depth: usize, window: &Window) -> Pixels {
+        PADDING.size() + self.indent(window) * depth as f32
     }
 }
 
-pub(crate) fn row_frame(id: String, list: List, depth: usize, showing: bool) -> look::ListRow {
+pub(crate) fn row_frame(id: String, list: List, depth: usize, showing: bool, window: &Window) -> look::ListRow {
     let guides = (0..depth).map(move |level| {
-        div().absolute().top_0().bottom_0().left(list.inset(level) + list.guide()).child(look::line().down())
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(list.inset(level, window) + list.guide(window))
+            .child(look::line().down())
     });
     look::list_row(ElementId::Name(id.into()), look::RowSize::Small)
-        .indent(list.inset(depth) - PADDING.size())
+        .indent(list.inset(depth, window) - PADDING.size())
         .chosen(showing)
         .children(guides)
 }
 
 /// All files is the only list that shows a file's kind.
-pub(crate) fn file_frame(id: String, path: &str, depth: usize, showing: bool, cx: &App) -> look::ListRow {
-    row_frame(id, List::AllFiles, depth, showing).child(file_icon(path, cx))
+pub(crate) fn file_frame(
+    id: String,
+    path: &str,
+    depth: usize,
+    showing: bool,
+    window: &Window,
+    cx: &App,
+) -> look::ListRow {
+    row_frame(id, List::AllFiles, depth, showing, window).child(file_icon(path, window, cx))
+}
+
+/// The folder a row is for. Its names are each folder's on the way down, where a row stands for several.
+pub(crate) struct Folder<'a> {
+    pub(crate) id: String,
+    pub(crate) names: &'a [String],
+    pub(crate) depth: usize,
+    pub(crate) open: bool,
 }
 
 pub(crate) fn folder_row(
-    id: String,
+    folder: Folder,
     list: List,
-    names: &[String],
-    depth: usize,
-    open: bool,
     icon: impl IntoElement,
+    window: &Window,
     cx: &App,
 ) -> look::ListRow {
+    let Folder { id, names, depth, open } = folder;
     let colors = look::colors(cx);
     let muted = colors.text_muted;
     let chevron = if open { IconName::ChevronDown } else { IconName::ChevronRight };
-    row_frame(id, list, depth, false)
-        .when(list == List::Changes, |d| d.child(Icon::new(chevron).sized(CHEVRON).text_color(colors.text_faint)))
+    row_frame(id, list, depth, false, window)
+        .when(list == List::Changes, |d| {
+            d.child(Icon::new(chevron).sized(CHEVRON, window).text_color(colors.text_faint))
+        })
         .child(icon)
         .child(
             div()

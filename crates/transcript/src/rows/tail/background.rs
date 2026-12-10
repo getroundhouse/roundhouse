@@ -34,7 +34,7 @@ pub(super) fn lines(
         TaskLine::Several { group, tasks, open } => several(group, &tasks, open, names, shared, window, cx),
         // Set in by a mark's width and the line's own gap, so its mark starts where the group's words do.
         TaskLine::Under(group, task) => tail_line(window, cx)
-            .child(div().flex_none().w(look::Size::Inline.width()))
+            .child(div().flex_none().w(look::Size::Inline.width(window)))
             .child(going(group, task, names, shared, window, cx).flex_1().min_w_0())
             .into_any_element(),
     };
@@ -74,7 +74,7 @@ fn several(
     opening(group.key().element("several"), count.clone().into(), open, set_open, window, cx)
         .text_color(colors.text_muted)
         .says(pointed_at, cx)
-        .child(lead(mark, look::Size::Inline.width(), open, cx))
+        .child(lead(mark, look::Size::Inline.width(window), open, window, cx))
         .child(div().flex_none().child(count))
         .when(!open, |line| line.child(clipped(what_for(tasks, names)).min_w_0().text_color(colors.text_faint)))
         .test_support()

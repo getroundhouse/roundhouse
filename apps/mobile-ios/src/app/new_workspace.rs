@@ -27,7 +27,7 @@ impl MobileApp {
             chrome::empty("No repositories", "Add one on the hub's computer, with roundhouse repo add.")
         } else {
             let bottom = safe_area::insets(window, cx).safe_area.bottom;
-            let rows = repos.iter().map(|repo| Self::repo_row(repo, creating, cx));
+            let rows = repos.iter().map(|repo| Self::repo_row(repo, creating, window, cx));
             let list = v_flex().px(look::ROWS_INSET).pb(bottom).children(rows);
             div().id("repos").flex_1().min_h_0().overflow_y_scroll().child(list).into_any_element()
         };
@@ -39,7 +39,7 @@ impl MobileApp {
             .into_any_element()
     }
 
-    fn repo_row(repo: &Repo, creating: Option<&RepoId>, cx: &mut Context<Self>) -> AnyElement {
+    fn repo_row(repo: &Repo, creating: Option<&RepoId>, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let muted = look::colors(cx).text_muted;
         let this_one = creating == Some(&repo.id);
         let icon = if this_one { IconName::LoaderCircle } else { IconName::Folder };
@@ -57,7 +57,7 @@ impl MobileApp {
         let id = repo.id.clone();
         look::list_row(ElementId::Name(format!("repo-{}", repo.id).into()), RowSize::Large)
             .off(creating.is_some())
-            .child(Icon::new(icon).sized(IconSize::Large).text_color(muted))
+            .child(Icon::new(icon).sized(IconSize::Large, window).text_color(muted))
             .child(names)
             .on_click(cx.listener(move |app, _, window, cx| app.create_workspace(id.clone(), window, cx)))
             .into_any_element()

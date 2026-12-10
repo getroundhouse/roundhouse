@@ -137,27 +137,28 @@ impl Chip {
         debug_assert!(fault.is_none(), "{}", fault.unwrap_or_default());
     }
 
-    fn state_mark(&self, unknown: IconName, cx: &App) -> AnyElement {
+    fn state_mark(&self, unknown: IconName, window: &Window, cx: &App) -> AnyElement {
         let (name, color) = match self.state {
             Some(state) => (state.icon(), state.color(cx)),
             None => (unknown, colors(cx).text_muted),
         };
-        Icon::new(name).flex_none().sized(self.size.mark()).text_color(color).into_any_element()
+        Icon::new(name).flex_none().sized(self.size.mark(), window).text_color(color).into_any_element()
     }
 
-    fn mark(&self, cx: &App) -> AnyElement {
+    fn mark(&self, window: &Window, cx: &App) -> AnyElement {
         let muted = colors(cx).text_muted;
         let mark = self.size.mark();
-        let icon = |name: IconName| Icon::new(name).flex_none().sized(mark).text_color(muted).into_any_element();
+        let icon =
+            |name: IconName| Icon::new(name).flex_none().sized(mark, window).text_color(muted).into_any_element();
         match self.kind {
-            ChipKind::File => file_icon_at(&self.names, mark, cx),
-            ChipKind::Folder => folder_icon(false, cx).sized(mark).into_any_element(),
+            ChipKind::File => file_icon_at(&self.names, mark, window, cx),
+            ChipKind::Folder => folder_icon(false, window, cx).sized(mark, window).into_any_element(),
             ChipKind::Subagent => icon(IconName::Bot),
             ChipKind::Server => icon(IconName::Plug),
             ChipKind::Site => icon(IconName::Globe),
             ChipKind::Proposal => icon(IconName::Split),
-            ChipKind::Issue => self.state_mark(IssueState::Open.icon(), cx),
-            ChipKind::PullRequest => self.state_mark(PullRequestState::Open.icon(), cx),
+            ChipKind::Issue => self.state_mark(IssueState::Open.icon(), window, cx),
+            ChipKind::PullRequest => self.state_mark(PullRequestState::Open.icon(), window, cx),
         }
     }
 }
@@ -166,7 +167,7 @@ impl RenderOnce for Chip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
         self.check();
-        let (name, lines, mark) = (self.name(), self.lines_written(), self.mark(cx));
+        let (name, lines, mark) = (self.name(), self.lines_written(), self.mark(window, cx));
         // What's after the name is in code's type, which would ride higher than the name if each were centred, so both
         // go on body text's baseline.
         let regular = self.size == ChipSize::Regular;

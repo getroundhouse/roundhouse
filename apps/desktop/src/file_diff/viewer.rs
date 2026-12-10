@@ -35,9 +35,9 @@ fn new_viewer(drawn: &Shared, window: &mut Window, cx: &mut Context<FileDiff>) -
     };
     let control: LineControl = {
         let drawn = drawn.clone();
-        Rc::new(move |side, line, shown, _, cx| {
+        Rc::new(move |side, line, shown, window, cx| {
             let at = drawn.borrow().at.get(side)?.get(line).copied().flatten()?;
-            Some(add_button(at, shown, view.clone(), cx))
+            Some(add_button(at, shown, view.clone(), window, cx))
         })
     };
     let lines = crate::long_lines::viewer(window, cx);

@@ -3,7 +3,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, div, relative,
+    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
+    relative,
 };
 use look::{IconSizing as _, RightClickMenu as _, Shaped as _, Typeset as _};
 
@@ -37,6 +38,7 @@ pub(super) fn prompt_bubble(
     carried: &[Carried],
     state: Option<PromptState>,
     shared: &Shared,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
@@ -44,7 +46,7 @@ pub(super) fn prompt_bubble(
     let typed = !text.trim().is_empty();
     let faint = state != Some(PromptState::Taken);
     let dropped = state == Some(PromptState::Dropped);
-    let copy = typed.then(|| copy_button(key, text, cx)).flatten();
+    let copy = typed.then(|| copy_button(key, text, window, cx)).flatten();
     let bubble = v_flex()
         .id(key.element("bubble"))
         .gap(look::Space::Medium)
@@ -53,12 +55,12 @@ pub(super) fn prompt_bubble(
         .corners(look::Corner::Control)
         .bg(colors.prompt)
         .when(faint, |d| d.opacity(0.6))
-        .children(attachments::view(carried, cx))
+        .children(attachments::view(carried, window, cx))
         .when(typed, |d| {
             // Drawn from the kit's blocks, and selected by the transcript, from when it's sent.
             let id = (key.clone(), Part::Prompt);
             let text = from_blocks(&Written::found(at, &id, find, text), crate::texts::Draws::default(), shared);
-            if spoken { d.child(said_out_loud(text, cx)) } else { d.child(text) }
+            if spoken { d.child(said_out_loud(text, window, cx)) } else { d.child(text) }
         })
         .test_support();
     let bubble = if typed { bubble.copied_by_a_long_press(text.to_string(), cx) } else { bubble.into_any_element() };
@@ -81,8 +83,9 @@ pub(super) fn prompt_bubble(
         .into_any_element()
 }
 
-fn said_out_loud(text: AnyElement, cx: &App) -> impl IntoElement {
-    let microphone = Icon::new(IconName::Mic).sized(look::IconSize::Regular).text_color(look::colors(cx).text_muted);
+fn said_out_loud(text: AnyElement, window: &Window, cx: &App) -> impl IntoElement {
+    let microphone =
+        Icon::new(IconName::Mic).sized(look::IconSize::Regular, window).text_color(look::colors(cx).text_muted);
     // A line's height, so the microphone is centred on the first line.
     let first_line = div().flex().items_center().child(div().w_0().child("\u{a0}")).child(microphone);
     h_flex().items_start().gap(look::Space::Small).child(first_line).child(div().flex_1().min_w_0().child(text))
@@ -91,9 +94,9 @@ fn said_out_loud(text: AnyElement, cx: &App) -> impl IntoElement {
 /// One small step above the bubble's corner, so the whole hit target clears the following row. Anchored to the bubble,
 /// so a note below a prompt the agent dropped doesn't move it, and showing while the row or the button is under the
 /// pointer, so the half past the row's edge is usable too.
-fn copy_button(key: &ItemKey, text: &str, cx: &App) -> Option<impl IntoElement> {
+fn copy_button(key: &ItemKey, text: &str, window: &Window, cx: &App) -> Option<impl IntoElement> {
     let copy =
         look::copy_button_shown_while_over(GROUP, key.element("copy-prompt"), text.to_string(), "Copy prompt", cx)?;
-    let half = look::ControlSize::Small.height() / 2.0;
+    let half = look::ControlSize::Small.height(window) / 2.0;
     Some(div().absolute().right(-half).bottom(look::Space::XSmall).h_0().flex().items_center().child(copy))
 }

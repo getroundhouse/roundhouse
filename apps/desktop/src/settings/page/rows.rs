@@ -1,10 +1,10 @@
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{Anchor, AnyElement, App, IntoElement, ParentElement as _, Styled as _, div};
+use gpui_kit::{Anchor, AnyElement, App, IntoElement, ParentElement as _, Styled as _, Window, div};
 use look::{Lined as _, Typeset as _};
 
 use super::{Control, Setting};
 
-pub(super) fn row(setting: &Setting, cx: &App) -> AnyElement {
+pub(super) fn row(setting: &Setting, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     // Narrower than what it says, if need be, so a long line wraps rather than pushing the control off the page.
     let said = v_flex()
@@ -33,7 +33,7 @@ pub(super) fn row(setting: &Setting, cx: &App) -> AnyElement {
                 .menu(Anchor::TopRight, move |popup, window, cx| menu(popup, window, cx))
                 .into_any_element()
         }
-        Control::Permission(permission) => super::permission_row::control(*permission, cx),
+        Control::Permission(permission) => super::permission_row::control(*permission, window, cx),
     };
     let row = h_flex()
         .w_full()
@@ -43,7 +43,7 @@ pub(super) fn row(setting: &Setting, cx: &App) -> AnyElement {
         .child(said)
         // As wide as it needs, however much there is to say beside it.
         .child(div().flex_none().child(control));
-    let status_box = setting.status_box.as_ref().and_then(|of| of(cx)).map(|status_box| status_box.draw(cx));
+    let status_box = setting.status_box.as_ref().and_then(|of| of(cx)).map(|status_box| status_box.draw(window, cx));
     v_flex()
         .w_full()
         .gap(look::Space::Medium)

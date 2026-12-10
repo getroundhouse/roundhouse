@@ -1,4 +1,4 @@
-use gpui_kit::{Pixels, px};
+use gpui_kit::{Pixels, Window, px};
 
 use crate::icon_sizes::IconSize;
 use crate::named::named;
@@ -20,11 +20,11 @@ named! {
 
 impl ControlSize {
     /// How tall a control of this size is, and how wide too, for one that's only an icon.
-    pub fn height(self) -> Pixels {
-        self.height_at(Reach::now())
+    pub fn height(self, window: &Window) -> Pixels {
+        self.height_at(Reach::of(window))
     }
 
-    pub const fn height_at(self, reach: Reach) -> Pixels {
+    pub(crate) const fn height_at(self, reach: Reach) -> Pixels {
         match reach {
             Reach::Desk => match self {
                 ControlSize::Small => px(24.0),
@@ -50,8 +50,8 @@ impl ControlSize {
     }
 
     /// Something that lines the icon up with an edge past the square takes the square out by this.
-    pub fn inset(self) -> Pixels {
-        (self.height() - self.icon().size()) / 2.0
+    pub fn inset(self, window: &Window) -> Pixels {
+        (self.height(window) - self.icon().size(window)) / 2.0
     }
 
     /// A detail for a small one, since it's set among text.

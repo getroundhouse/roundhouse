@@ -24,7 +24,7 @@ impl Render for NewWorkspaceDialog {
                     .relative()
                     .children(
                         self.attached
-                            .tiles("new-workspace-attachments", cx, Self::remove_attached)
+                            .tiles("new-workspace-attachments", window, cx, Self::remove_attached)
                             .map(|t| t.px(look::Space::Small).pt(look::Space::Small)),
                     )
                     .child(self.prompt_field(cx))

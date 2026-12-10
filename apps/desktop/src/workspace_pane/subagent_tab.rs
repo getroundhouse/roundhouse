@@ -7,7 +7,7 @@ use client_core::records::{Snapshot, subagent_named};
 use gpui_kit::component::{Icon, IconName, v_flex};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Styled, Subscription, div,
+    ParentElement as _, Styled, Subscription, Window, div,
 };
 use look::{IconSizing as _, Typeset as _};
 use protocol::model::{SessionId, Subagent, SubagentId};
@@ -157,7 +157,7 @@ impl WorkspacePane {
     }
 
     /// The subagent tab, its title in italics, since it's replaced rather than added to.
-    pub(super) fn subagent_tab_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn subagent_tab_element(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let title = self.subagents.title(self.shown.all())?;
         let selected = self.showing() == Showing::Subagent;
         let close =
@@ -165,7 +165,7 @@ impl WorkspacePane {
         let tab = look::tab("show-subagent-tab", title.clone(), look::TabWidth::Even)
             .label(format!("Subagent: {title}"))
             .tooltip(title)
-            .mark(Icon::new(IconName::Bot).sized(look::IconSize::Large))
+            .mark(Icon::new(IconName::Bot).sized(look::IconSize::Large, window))
             .replaced()
             .showing(selected)
             .closes(close)
@@ -173,7 +173,7 @@ impl WorkspacePane {
         Some(tab.into_any_element())
     }
 
-    pub(super) fn subagent_view(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn subagent_view(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(tab) = &self.subagents.tab else { return div().into_any_element() };
         v_flex()
             .track_focus(&tab.focus)
@@ -183,7 +183,7 @@ impl WorkspacePane {
             .children(self.subagents.title(self.shown.all()).map(|title| {
                 let chat = self.shown.session(&tab.session);
                 let from = chat.map(|chat| (chat.id.clone(), chat.label().to_string()));
-                band(from, title, self.subagents.shown(self.shown.all()), cx)
+                band(from, title, self.subagents.shown(self.shown.all()), window, cx)
             }))
             .child(div().flex_1().min_h_0().w_full().child(Transcript::drawn(&tab.transcript, cx)))
             .into_any_element()
@@ -194,6 +194,7 @@ fn band(
     from: Option<(SessionId, String)>,
     title: String,
     subagent: Option<&Subagent>,
+    window: &Window,
     cx: &Context<WorkspacePane>,
 ) -> AnyElement {
     let colors = look::colors(cx);
@@ -203,5 +204,5 @@ fn band(
     let end = subagent.map(subagent_standing).map(|standing| {
         div().flex_none().typeset(look::Type::Detail).text_color(colors.text_faint).child(standing).into_any_element()
     });
-    Band { id: "subagent", icon: Icon::new(IconName::Bot), from, title, after, end }.element(cx)
+    Band { id: "subagent", icon: Icon::new(IconName::Bot), from, title, after, end }.element(window, cx)
 }

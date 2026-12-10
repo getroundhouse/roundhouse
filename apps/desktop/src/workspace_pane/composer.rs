@@ -207,8 +207,8 @@ impl WorkspacePane {
             return around(bar).flex_none().pb(look::Space::Large).pt(transcript::ABOVE_THE_COMPOSER);
         }
         let planning = self.planning();
-        let attached = self.attached_tiles(cx);
-        let bar = self.bar(cx).into_any_element();
+        let attached = self.attached_tiles(window, cx);
+        let bar = self.bar(window, cx).into_any_element();
         let (surface, border) = plan_mode::colors(planning, look::colors(cx).control_edge, cx);
         let this = cx.weak_entity();
         let textarea = Textarea::new(&self.composer)
@@ -225,7 +225,7 @@ impl WorkspacePane {
     }
 
     /// The main action is twice as far from the rest as they are from each other, so it stands apart.
-    fn bar(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn bar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let bar = h_flex()
             .w_full()
             .px(look::Space::Medium)
@@ -239,7 +239,7 @@ impl WorkspacePane {
         let add =
             composing::plus_menu("add", self.plan(), field, cx, |t: &mut Self, paths, cx| t.attach_paths(paths, cx));
         let picker = self.picker(cx).into_any_element();
-        let beside = self.beside_the_main_action(cx);
+        let beside = self.beside_the_main_action(window, cx);
         // Left out when there's nothing in it, so it doesn't push the main action in by a gap.
         let beside = (!beside.is_empty()).then(|| h_flex().flex_none().gap(look::Space::Small).children(beside));
         let agents = h_flex().flex_none().gap(look::Space::Large).children(beside).child(self.main_action(cx));
@@ -247,12 +247,12 @@ impl WorkspacePane {
     }
 
     /// Something new for the bar's right end goes here, and being a [`Slot`] is what lines it up and spaces it.
-    fn beside_the_main_action(&self, cx: &mut Context<Self>) -> Vec<Slot> {
+    fn beside_the_main_action(&self, window: &Window, cx: &mut Context<Self>) -> Vec<Slot> {
         let usage = self.usage(cx);
-        let agents = self.plug(cx).into_iter().chain(self.usage_bars(usage.as_ref(), cx));
-        let agents = agents.chain(self.context_ring(usage.as_ref(), cx));
-        let conversation = crate::conversing::offered(cx).then(|| self.conversation_button(cx));
-        let microphone = self.microphone(cx);
+        let agents = self.plug(window, cx).into_iter().chain(self.usage_bars(usage.as_ref(), window, cx));
+        let agents = agents.chain(self.context_ring(usage.as_ref(), window, cx));
+        let conversation = crate::conversing::offered(cx).then(|| self.conversation_button(window, cx));
+        let microphone = self.microphone(window, cx);
         agents.chain(conversation).chain(microphone).collect()
     }
 
@@ -287,8 +287,8 @@ pub(super) struct Slot(Div);
 impl Slot {
     pub(super) const SIZE: look::ControlSize = look::ControlSize::Small;
 
-    pub(super) fn holding(holds: impl IntoElement) -> Self {
-        Self(middle().flex_none().size(Self::SIZE.height()).child(holds))
+    pub(super) fn holding(holds: impl IntoElement, window: &Window) -> Self {
+        Self(middle().flex_none().size(Self::SIZE.height(window)).child(holds))
     }
 }
 

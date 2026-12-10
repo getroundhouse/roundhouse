@@ -80,7 +80,7 @@ pub(in super::super) fn draw(
     cx: &App,
 ) -> AnyElement {
     let count = lines.len();
-    let rows = list(rows.state.clone(), move |ix, _, cx| {
+    let rows = list(rows.state.clone(), move |ix, window, cx| {
         div()
             .w(row_width())
             .when(ix + 1 < count, |d| d.pb(GAP))
@@ -88,8 +88,10 @@ pub(in super::super) fn draw(
                 Kind::Prompt { line, number } => {
                     row(lines[ix].row, line, *number, ix == being_read, &jumps, &line_text, cx)
                 }
-                Kind::Compaction(compaction) => compaction_row(lines[ix].row, compaction, &jumps, &line_text, cx),
-                Kind::Answer { said, .. } => answer_row(lines[ix].row, said, &jumps, &line_text, cx),
+                Kind::Compaction(compaction) => {
+                    compaction_row(lines[ix].row, compaction, &jumps, &line_text, window, cx)
+                }
+                Kind::Answer { said, .. } => answer_row(lines[ix].row, said, &jumps, &line_text, window, cx),
             })
             .into_any_element()
     })
@@ -148,6 +150,7 @@ fn compaction_row(
     compaction: &CompactionLine,
     jumps: &Jumps,
     line_text: &LineText,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
@@ -159,7 +162,7 @@ fn compaction_row(
     // In words, since a screen reader would read the arrow out as one.
     let (label, said) = (said("to", ", "), said("→", " · "));
     // The compaction's icon, as its rule in the chat has it.
-    let icon = Icon::new(crate::rows::compaction::ICON).sized(RULE_ICON).text_color(colors.text_faint);
+    let icon = Icon::new(crate::rows::compaction::ICON).sized(RULE_ICON, window).text_color(colors.text_faint);
     let icon = div().w(NUMBER_WIDTH).flex_none().flex().justify_end().items_center().child(icon);
     let text = div().flex_1().min_w_0().truncate().text_color(colors.text_faint).child(said);
     let text = line_text.detail.set(text);
@@ -172,10 +175,10 @@ fn compaction_row(
 }
 
 /// Faint and on one line, as a compaction is, so the row is as tall whether or not the proposal's title has come.
-fn answer_row(row: usize, said: &str, jumps: &Jumps, line_text: &LineText, cx: &App) -> AnyElement {
+fn answer_row(row: usize, said: &str, jumps: &Jumps, line_text: &LineText, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let said = SharedString::from(said.to_string());
-    let icon = Icon::new(crate::PROPOSAL_ICON).sized(RULE_ICON).text_color(colors.text_faint);
+    let icon = Icon::new(crate::PROPOSAL_ICON).sized(RULE_ICON, window).text_color(colors.text_faint);
     let icon = div().w(NUMBER_WIDTH).flex_none().flex().justify_end().items_center().child(icon);
     let text = div().flex_1().min_w_0().truncate().text_color(colors.text_faint).child(said.clone());
     let text = line_text.detail.set(text);

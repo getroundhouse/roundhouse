@@ -1,5 +1,5 @@
 use gpui_kit::component::{Icon, Sizable as _};
-use gpui_kit::{Pixels, px};
+use gpui_kit::{Pixels, Window, px};
 
 use crate::named::named;
 use crate::traits::Reach;
@@ -18,11 +18,11 @@ named! {
 }
 
 impl IconSize {
-    pub fn size(self) -> Pixels {
-        self.size_at(Reach::now())
+    pub fn size(self, window: &Window) -> Pixels {
+        self.size_at(Reach::of(window))
     }
 
-    pub const fn size_at(self, reach: Reach) -> Pixels {
+    pub(crate) const fn size_at(self, reach: Reach) -> Pixels {
         match reach {
             Reach::Desk => match self {
                 IconSize::Small => px(12.0),
@@ -48,11 +48,11 @@ impl IconSize {
 pub trait IconSizing {
     /// A button that's given it as its icon sizes it again, by its own size.
     #[must_use]
-    fn sized(self, size: IconSize) -> Self;
+    fn sized(self, size: IconSize, window: &Window) -> Self;
 }
 
 impl IconSizing for Icon {
-    fn sized(self, size: IconSize) -> Self {
-        self.with_size(size.size())
+    fn sized(self, size: IconSize, window: &Window) -> Self {
+        self.with_size(size.size(window))
     }
 }

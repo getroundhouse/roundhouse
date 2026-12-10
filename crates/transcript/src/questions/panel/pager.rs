@@ -2,7 +2,7 @@ use gpui_kit::component::{IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, px,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{Hand as _, Typeset as _};
 use protocol::capability::asking::QuestionAnswer;
@@ -25,6 +25,7 @@ pub(super) fn more_waiting(more: usize, cx: &mut Context<QuestionPanel>) -> Opti
 pub(super) fn pager(
     panel: &QuestionPanel,
     answered: &[Option<QuestionAnswer>],
+    window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> Option<AnyElement> {
     let count = panel.asked.len();
@@ -71,7 +72,7 @@ pub(super) fn pager(
         h_flex()
             .items_center()
             // The arrows' squares stand out past the panel's edge inside, so their icons line up with it.
-            .ml(-look::ControlSize::Small.inset())
+            .ml(-look::ControlSize::Small.inset(window))
             .child(back)
             .child(h_flex().gap(look::Space::XSmall).children(dots))
             .child(next)

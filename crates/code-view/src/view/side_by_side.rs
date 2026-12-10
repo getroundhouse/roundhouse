@@ -7,7 +7,7 @@ use gpui_kit::{
     Styled as _, TestAppContext, VisualTestContext, canvas, div, point, px,
 };
 
-use crate::testing::{numbered, widened};
+use crate::testing::{numbered, showing_nothing, widened};
 use crate::{At, Between, CodeView, Colours, Feed, Height, Lines, Rows, TO_THE_LAST_LINE};
 
 const OLD: &str = "fn old() {\n\tlet value = 1;\n}\n";
@@ -18,11 +18,7 @@ pub(super) fn showing<'a>(
     old: &str,
     new: &str,
 ) -> (Entity<CodeView>, &'a mut VisualTestContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        look::apply(cx);
-    });
-    let (pair, cx) = cx.add_window_view(CodeView::new);
+    let (pair, cx) = showing_nothing(cx);
     // Where the keyboard goes is told only in a window that's in front.
     cx.update(|window, _| window.activate_window());
     show(&pair, Lines::new(old.to_string(), Colours::Plain), Lines::new(new.to_string(), Colours::Plain), cx);
@@ -332,11 +328,7 @@ fn the_other_side_follows_the_caret_and_a_match(cx: &mut TestAppContext) {
 /// Lines a host tells apart keep the line at the top of the view as they go from one side to two and back.
 #[gpui_kit::test]
 fn the_line_at_the_top_stays_as_one_side_becomes_two_and_one_again(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        look::apply(cx);
-    });
-    let (view, cx) = cx.add_window_view(CodeView::new);
+    let (view, cx) = showing_nothing(cx);
     let text = numbered(200);
     view.update_in(cx, |view, window, cx| view.show(keyed(&text, Feed::default()), window, cx));
     draw(cx);

@@ -85,7 +85,7 @@ pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyE
         .child(named.child(row.name))
         .children(row.default.then(|| default_badge_of(&row.id)));
     let detail = row.detail.map(|detail| match detail {
-        Detail::Said(said, tone) => said_as(&row.id, said, tone, cx).into_any_element(),
+        Detail::Said(said, tone) => said_as(&row.id, said, tone, window, cx).into_any_element(),
         Detail::Drawn(drawn) => drawn,
     });
     // As tall as a table's row with the line under it, which is under all of the row, panel and all, so the pointer
@@ -96,7 +96,7 @@ pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyE
         .h(look::RowSize::Large.height(window) - look::EDGE)
         .items_center()
         .gap(look::Space::Medium)
-        .child(picture(row.picture, cx))
+        .child(picture(row.picture, window, cx))
         .child(name)
         .child(column(columns.how, cx).children(row.how))
         .child(column(columns.detail, cx).children(detail));
@@ -108,7 +108,7 @@ pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyE
         .items_center()
         .gap(look::Space::Large)
         .child(said)
-        .child(h_flex().flex_none().w(look::ControlSize::Small.height()).justify_end().children(row.menu));
+        .child(h_flex().flex_none().w(look::ControlSize::Small.height(window)).justify_end().children(row.menu));
     v_flex().id(row.id).line_under(cx).child(line).children(row.under).test_support().into_any_element()
 }
 
@@ -132,7 +132,7 @@ fn column(width: Pixels, cx: &App) -> Div {
 }
 
 /// Said in words too, as one label, for assistive apps, which can't see the colour.
-fn said_as(id: &SharedString, said: String, tone: Tone, cx: &App) -> impl IntoElement + use<> {
+fn said_as(id: &SharedString, said: String, tone: Tone, window: &Window, cx: &App) -> impl IntoElement + use<> {
     let colors = look::colors(cx);
     let color = match tone {
         Tone::Plain => colors.text_muted,
@@ -141,7 +141,7 @@ fn said_as(id: &SharedString, said: String, tone: Tone, cx: &App) -> impl IntoEl
         Tone::Problem => colors.error,
     };
     let warns = matches!(tone, Tone::Warning | Tone::Problem);
-    let sign = warns.then(|| Icon::new(Lucide::TriangleAlert).sized(look::IconSize::Regular).flex_none());
+    let sign = warns.then(|| Icon::new(Lucide::TriangleAlert).sized(look::IconSize::Regular, window).flex_none());
     h_flex()
         .id(SharedString::from(format!("{id}-says")))
         .role(Role::Label)
@@ -153,7 +153,7 @@ fn said_as(id: &SharedString, said: String, tone: Tone, cx: &App) -> impl IntoEl
         .test_support()
 }
 
-fn picture(picture: Picture, cx: &App) -> Div {
+fn picture(picture: Picture, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let tile = div().flex_none().size(PICTURE).flex().items_center().justify_center();
     match picture {
@@ -164,7 +164,7 @@ fn picture(picture: Picture, cx: &App) -> Div {
         Picture::Mark(icon) => tile
             .corners(look::Corner::Control)
             .bg(colors.control_edge)
-            .child(Icon::new(icon).sized(look::IconSize::Large).text_color(colors.text_muted)),
+            .child(Icon::new(icon).sized(look::IconSize::Large, window).text_color(colors.text_muted)),
     }
 }
 

@@ -220,7 +220,8 @@ impl RenderOnce for ListRow {
             .when_some(self.on_let_go_outside, |row, on_let_go| row.on_mouse_up_out(MouseButton::Left, on_let_go))
             .children(self.children)
             .when(self.end == End::Chevron, |row| {
-                let chevron = Icon::new(IconName::ChevronRight).sized(IconSize::Regular).text_color(colors.text_faint);
+                let chevron =
+                    Icon::new(IconName::ChevronRight).sized(IconSize::Regular, window).text_color(colors.text_faint);
                 row.child(div().flex_none().ml_auto().child(chevron))
             })
             .a11y_disabled(self.off);

@@ -88,11 +88,11 @@ impl ParentElement for Card {
 }
 
 impl RenderOnce for Card {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
         let kind = self.kind;
         let (around, between) = if self.roomy { (Space::XLarge, Space::Large) } else { (Space::Medium, Space::Medium) };
-        let heading = self.heading.map(|heading| heading.drawn(kind, cx));
+        let heading = self.heading.map(|heading| heading.drawn(kind, window, cx));
         let top = (heading.is_some() || !self.under.is_empty())
             .then(|| v_flex().gap(Space::XSmall).children(heading).children(self.under).into_any_element());
         let drawn = v_flex()
@@ -150,11 +150,11 @@ impl CardHeading {
         self
     }
 
-    fn drawn(self, kind: CardKind, cx: &App) -> AnyElement {
+    fn drawn(self, kind: CardKind, window: &Window, cx: &App) -> AnyElement {
         let colors = colors(cx);
         let tint = kind.tint(colors);
         let mark = self.mark.map(|mark| {
-            Icon::new(mark).flex_none().sized(IconSize::Large).text_color(tint.unwrap_or(colors.text_muted))
+            Icon::new(mark).flex_none().sized(IconSize::Large, window).text_color(tint.unwrap_or(colors.text_muted))
         });
         let ends = self.end.is_some();
         let end = self

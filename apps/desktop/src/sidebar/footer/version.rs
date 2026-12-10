@@ -30,6 +30,7 @@ fn in_the_versions_place(
     words: impl Into<SharedString>,
     pointed: Pointed,
     color: Hsla,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let words = words.into();
@@ -38,7 +39,7 @@ fn in_the_versions_place(
         .min_w_0()
         .gap(look::Space::Small)
         .text_color(color)
-        .child(h_flex().flex_none().w(look::Size::Inline.width()).justify_center().child(icon))
+        .child(h_flex().flex_none().w(look::Size::Inline.width(window)).justify_center().child(icon))
         .child(div().min_w_0().truncate().child(words.clone()));
     match pointed {
         Pointed::Words => line.says(words, cx).test_support().into_any_element(),
@@ -55,13 +56,13 @@ fn over_the_line(line: impl IntoElement, heading: Option<String>, says: Vec<Stri
 }
 
 /// A download that isn't what the release workflow signed is red, since it may be someone tampering with the update.
-fn about_updating(said: Said<'_>, cx: &App) -> AnyElement {
+fn about_updating(said: Said<'_>, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     match said {
         Said::Checking => {
             let words = "Checking for updates…";
             let ring = look::task_ring(TaskRing::Running, cx);
-            in_the_versions_place("checking-for-updates", ring, words, Pointed::Words, colors.text_faint, cx)
+            in_the_versions_place("checking-for-updates", ring, words, Pointed::Words, colors.text_faint, window, cx)
         }
         Said::Answer(answer) => {
             let icon = match answer {
@@ -71,18 +72,20 @@ fn about_updating(said: Said<'_>, cx: &App) -> AnyElement {
             let words = answer.text();
             in_the_versions_place(
                 "update-answer",
-                Icon::new(icon).sized(look::IconSize::Small),
+                Icon::new(icon).sized(look::IconSize::Small, window),
                 words,
                 Pointed::Words,
                 colors.text_muted,
+                window,
                 cx,
             )
         }
         Said::Problem(problem) => {
             let color = if matches!(problem.kind, Kind::Refused(_)) { colors.error } else { colors.text_muted };
-            let (words, icon) = (problem.summary(), Icon::new(IconName::TriangleAlert).sized(look::IconSize::Small));
+            let (words, icon) =
+                (problem.summary(), Icon::new(IconName::TriangleAlert).sized(look::IconSize::Small, window));
             let pointed = Pointed::Card { heading: words.clone(), says: vec![problem.detail.clone()] };
-            in_the_versions_place("update-problem", icon, words, pointed, color, cx)
+            in_the_versions_place("update-problem", icon, words, pointed, color, window, cx)
         }
     }
 }
@@ -121,7 +124,7 @@ fn checkout_card(checkout: &Checkout, data_dir: &Path, cx: &App) -> AnyElement {
 
 /// The two buttons are kept apart by their own room, so they read as a pair.
 fn build_line(line: &BuildLine, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
-    let said = crate::updates::said(cx).map_or_else(|| version(line, cx), |said| about_updating(said, cx));
+    let said = crate::updates::said(cx).map_or_else(|| version(line, cx), |said| about_updating(said, window, cx));
     h_flex()
         .id("build-line")
         .w_full()

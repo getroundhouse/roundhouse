@@ -106,7 +106,11 @@ impl Adding {
             // A row more, saying the next page is being read, while the hub has more.
             Listed::Read { repositories, after, .. } => repositories.len() + usize::from(after.is_some()),
         };
-        let rows = uniform_list("add-project-rows", count, cx.processor(|this, range, _, cx| this.rows(range, cx)));
+        let rows = uniform_list(
+            "add-project-rows",
+            count,
+            cx.processor(|this, range, window, cx| this.rows(range, window, cx)),
+        );
         div()
             .id("add-project-list")
             .size_full()
@@ -116,7 +120,7 @@ impl Adding {
     }
 
     /// Asks for the next page once its row is reached.
-    fn rows(&mut self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn rows(&mut self, range: Range<usize>, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let listed = self.state.listed().repositories().len();
         if range.end > listed {
             self.more(cx);
@@ -127,7 +131,7 @@ impl Adding {
                 Some(seen) => {
                     let who = client_core::add_project::who_can_see(&self.records, seen);
                     let id = seen.id.clone();
-                    rows::row(seen, &who, chosen.as_ref() == Some(&seen.id), cx)
+                    rows::row(seen, &who, chosen.as_ref() == Some(&seen.id), window, cx)
                         .on_click(cx.listener(move |this, _, window, cx| this.choose(id.clone(), window, cx)))
                         .into_any_element()
                 }

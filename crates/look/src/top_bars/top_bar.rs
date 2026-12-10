@@ -128,7 +128,9 @@ impl RenderOnce for TopBar {
         let title = match self.menu {
             Some((id, build)) => {
                 let drawn = title
-                    .child(Icon::new(IconName::ChevronDown).sized(IconSize::Small).text_color(colors.text_muted))
+                    .child(
+                        Icon::new(IconName::ChevronDown).sized(IconSize::Small, window).text_color(colors.text_muted),
+                    )
                     .id(id)
                     .test_support()
                     .role(Role::Button)

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use client_core::{FileToSend, FilesFor};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::attachment::{Attachment as Card, AttachmentGroup, AttachmentMedia};
-use gpui_kit::{Axis, Context, ElementId, ExternalPaths, Image, InteractiveElement, ParentElement, Styled};
+use gpui_kit::{Axis, Context, ElementId, ExternalPaths, Image, InteractiveElement, ParentElement, Styled, Window};
 use look::Shaped as _;
 use protocol::attachment::MAX_PER_PROMPT;
 use protocol::model::AttachmentId;
@@ -115,6 +115,7 @@ impl Attachments {
     pub(crate) fn tiles<T: 'static>(
         &self,
         group: &'static str,
+        window: &Window,
         cx: &mut Context<T>,
         remove: impl Fn(&mut T, &AttachmentId, &mut Context<T>) + Clone + 'static,
     ) -> Option<AttachmentGroup> {
@@ -135,7 +136,7 @@ impl Attachments {
                     .axis(Axis::Vertical)
                     .media(AttachmentMedia::new().src(preview.clone()))
                     .on_remove(remove),
-                None => transcript::file_card(element, attachment, cx).on_remove(remove),
+                None => transcript::file_card(element, attachment, window, cx).on_remove(remove),
             }
         });
         Some(AttachmentGroup::new(group).children(tiles))

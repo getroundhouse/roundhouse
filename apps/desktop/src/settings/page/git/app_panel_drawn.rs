@@ -23,7 +23,7 @@ enum Reached {
     Later,
 }
 
-pub(super) fn app(drawing: &Drawing<'_>, panel: &Panel, app: &AppPanel, cx: &App) -> AnyElement {
+pub(super) fn app(drawing: &Drawing<'_>, panel: &Panel, app: &AppPanel, window: &Window, cx: &App) -> AnyElement {
     let made = match &app.step {
         AppStep::Installing { app, .. } => drawing.records.github_app(*app),
         AppStep::Choosing(_) | AppStep::OnGithub { .. } => None,
@@ -47,22 +47,22 @@ pub(super) fn app(drawing: &Drawing<'_>, panel: &Panel, app: &AppPanel, cx: &App
     let kept = drawing.kept;
     let steps = match &app.step {
         AppStep::Choosing(choosing) => [
-            step(1, Reached::At, first, Some(choose(drawing, choosing, cx)), cx),
-            step(2, Reached::Later, second, None, cx),
-            step(3, Reached::Later, third, None, cx),
+            step(1, Reached::At, first, Some(choose(drawing, choosing, cx)), window, cx),
+            step(2, Reached::Later, second, None, window, cx),
+            step(3, Reached::Later, third, None, window, cx),
         ],
         AppStep::OnGithub { stands, .. } => [
-            step(1, Reached::Done, first, None, cx),
-            step(2, Reached::At, second, Some(on_github(drawing, stands, cx)), cx),
-            step(3, Reached::Later, third, None, cx),
+            step(1, Reached::Done, first, None, window, cx),
+            step(2, Reached::At, second, Some(on_github(drawing, stands, cx)), window, cx),
+            step(3, Reached::Later, third, None, window, cx),
         ],
         AppStep::Installing { looking, failed, .. } => {
             let installing = (installed.is_none()).then(|| install(drawing, made, *looking, failed.clone(), cx));
             let third_reached = if installed.is_some() { Reached::Done } else { Reached::At };
             [
-                step(1, Reached::Done, first, None, cx),
-                step(2, Reached::Done, second, None, cx),
-                step(3, third_reached, third, installing, cx),
+                step(1, Reached::Done, first, None, window, cx),
+                step(2, Reached::Done, second, None, window, cx),
+                step(3, third_reached, third, installing, window, cx),
             ]
         }
     };
@@ -88,11 +88,13 @@ fn put_away(kept: &Entity<Kept>) -> Closes {
     Closes::new(move |window, cx| kept.update(cx, |kept, cx| kept.put_away_panel(window, cx)))
 }
 
-fn step(number: u8, reached: Reached, said: String, body: Option<AnyElement>, cx: &App) -> Div {
+fn step(number: u8, reached: Reached, said: String, body: Option<AnyElement>, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
-    let tile = div().flex_none().size(look::IconSize::Large.size()).flex().items_center().justify_center();
+    let tile = div().flex_none().size(look::IconSize::Large.size(window)).flex().items_center().justify_center();
     let mark = match reached {
-        Reached::Done => tile.child(Icon::new(IconName::Check).sized(look::IconSize::Large).text_color(colors.done)),
+        Reached::Done => {
+            tile.child(Icon::new(IconName::Check).sized(look::IconSize::Large, window).text_color(colors.done))
+        }
         Reached::At | Reached::Later => tile
             .rounded_full()
             .border(look::EDGE)

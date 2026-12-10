@@ -3,7 +3,8 @@ use std::time::Duration;
 use card::TurnCard;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::{
-    Anchor, AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, div,
+    Anchor, AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window,
+    div,
 };
 use look::{IconSizing as _, Typeset as _};
 use protocol::event::{EventBody, SessionEvent, TurnOutcome};
@@ -17,7 +18,13 @@ use crate::read_aloud::{ReadAloud, TurnToRead};
 
 /// A finished one's copy button copies what the agent said last, its `result`, which the button before it reads aloud
 /// where the app can, and resting the pointer on what it says shows the turn's card.
-pub(in super::super) fn line(ended: &SessionEvent, around: &Around, find: &FindLook, cx: &App) -> AnyElement {
+pub(in super::super) fn line(
+    ended: &SessionEvent,
+    around: &Around,
+    find: &FindLook,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let colors = look::colors(cx);
     let (agent, cache, heard) = (around.agent.clone(), around.cache.as_ref(), around.heard);
     let EventBody::TurnEnded { outcome, result, errors, duration_ms, started_at_ms, models, tokens, .. } = &ended.body
@@ -46,7 +53,7 @@ pub(in super::super) fn line(ended: &SessionEvent, around: &Around, find: &FindL
             };
             let mark = cache.and_then(|cache| cache::on_the_line(cache, cx));
             let ending = Ending { result: result.as_deref(), card, mark, heard };
-            finished(ended, ending, cx)
+            finished(ended, ending, window, cx)
         }
     }
 }
@@ -67,7 +74,7 @@ struct Ending<'a, M> {
 }
 
 /// Resting the pointer on how long it took, when it ended or the mark shows the turn's card.
-fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, cx: &App) -> AnyElement {
+fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, window: &Window, cx: &App) -> AnyElement {
     let Ending { result, card, mark, heard } = ending;
     let when = look::day_and_time(ended.ts_ms, cx);
     let said = card.took.clone().into_iter().chain(when).collect::<Vec<_>>().join(" · ");
@@ -95,7 +102,7 @@ fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, cx: &App
         on_the_line(look::copy_button(id, text.to_string(), "Copy final message", cx).into_any_element())
     });
     let heard = heard.map(|heard| {
-        let icon = Icon::new(heard.icon()).sized(look::IconSize::Small);
+        let icon = Icon::new(heard.icon()).sized(look::IconSize::Small, window);
         h_flex().gap(look::Space::XSmall).child(icon).child(format!("{} ·", heard.words()))
     });
     let line = h_flex()

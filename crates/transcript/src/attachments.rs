@@ -12,7 +12,7 @@ use gpui_kit::component::{Icon, IconName, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Div, ElementId, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    Stateful, Styled, StyledImage as _, TestSupportExt as _, WeakEntity, div, img, px,
+    Stateful, Styled, StyledImage as _, TestSupportExt as _, WeakEntity, Window, div, img, px,
 };
 use image::ImageDecoder as _;
 use image::metadata::Orientation;
@@ -131,15 +131,16 @@ pub(crate) fn fetch_missing<'a>(
 }
 
 /// A drawing is a chip, as the agent is given it as text.
-pub(crate) fn view(carried: &[Carried], cx: &App) -> Option<AnyElement> {
+pub(crate) fn view(carried: &[Carried], window: &Window, cx: &App) -> Option<AnyElement> {
     if carried.is_empty() {
         return None;
     }
     let (images, files): (Vec<&Carried>, Vec<&Carried>) =
         carried.iter().partition(|file| file.attachment.media_type.is_bitmap());
     let images = images.into_iter().map(|file| thumbnail(file, cx));
-    let files =
-        files.into_iter().map(|file| file_card(file.key.element("file"), &file.attachment, cx).into_any_element());
+    let files = files
+        .into_iter()
+        .map(|file| file_card(file.key.element("file"), &file.attachment, window, cx).into_any_element());
     Some(
         h_flex()
             .w_full()
@@ -202,14 +203,14 @@ fn not_ready(file: &Carried, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-pub fn file_card(id: impl Into<ElementId>, attachment: &Attachment, cx: &App) -> Card {
+pub fn file_card(id: impl Into<ElementId>, attachment: &Attachment, window: &Window, cx: &App) -> Card {
     let name = attachment.name.clone();
     Card::new()
         .id(id)
         .small()
         .corners(look::Corner::Control)
         .when_some(look::tooltip_words(name.clone(), cx), Card::tooltip)
-        .media(AttachmentMedia::new().child(Icon::new(IconName::FileText).sized(look::IconSize::Large)))
+        .media(AttachmentMedia::new().child(Icon::new(IconName::FileText).sized(look::IconSize::Large, window)))
         .content(
             AttachmentContent::new()
                 .title(AttachmentTitle::new(name))

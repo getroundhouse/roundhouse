@@ -157,12 +157,12 @@ impl WorkspacePane {
     }
 
     /// After the first tab, each is numbered by its place among them.
-    pub(super) fn terminal_tabs(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn terminal_tabs(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let ids: Vec<TerminalId> = self.open_terminals().iter().map(|terminal| terminal.id.clone()).collect();
-        (1..).zip(ids).map(|(number, id)| self.terminal_tab(&id, number, cx)).collect()
+        (1..).zip(ids).map(|(number, id)| self.terminal_tab(&id, number, window, cx)).collect()
     }
 
-    fn terminal_tab(&self, id: &TerminalId, number: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn terminal_tab(&self, id: &TerminalId, number: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let name = if number == 1 { "Terminal".to_owned() } else { format!("Terminal {number}") };
         let selected = self.showing() == Showing::Terminal && self.terminal_in_front() == Some(id);
         let (to_show, to_close) = (id.clone(), id.clone());
@@ -171,7 +171,7 @@ impl WorkspacePane {
             t.close_terminal(to_close.clone(), cx);
         });
         look::tab(format!("terminal-{id}"), name, look::TabWidth::Even)
-            .mark(Icon::new(Lucide::Terminal).sized(look::IconSize::Large))
+            .mark(Icon::new(Lucide::Terminal).sized(look::IconSize::Large, window))
             .showing(selected)
             .closes(close)
             .on_click(cx.listener(move |t, _, _, cx| t.show_terminal(to_show.clone(), cx)))

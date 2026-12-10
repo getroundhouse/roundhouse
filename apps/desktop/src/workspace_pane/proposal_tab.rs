@@ -10,7 +10,7 @@ use client_core::records::Changes;
 use gpui_kit::component::{Icon, v_flex};
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, Focusable as _, IntoElement as _, ParentElement as _, Styled,
-    Subscription, div,
+    Subscription, Window, div,
 };
 use look::{IconSizing as _, InRegion as _, Region};
 use protocol::model::{Proposal, ProposalId, SessionId};
@@ -152,7 +152,7 @@ impl WorkspacePane {
         }
     }
 
-    pub(super) fn proposal_tab_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn proposal_tab_element(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let title = self.proposals.view()?.read(cx).proposal().current.proposed.title.trim().to_string();
         let selected = self.showing() == Showing::Proposal;
         let close =
@@ -160,7 +160,7 @@ impl WorkspacePane {
         let tab = look::tab("show-proposal-tab", title.clone(), look::TabWidth::Even)
             .label(format!("Proposal: {title}"))
             .tooltip(title)
-            .mark(Icon::new(PROPOSAL_ICON).sized(look::IconSize::Large))
+            .mark(Icon::new(PROPOSAL_ICON).sized(look::IconSize::Large, window))
             .replaced()
             .showing(selected)
             .closes(close)
@@ -168,7 +168,7 @@ impl WorkspacePane {
         Some(tab.into_any_element())
     }
 
-    pub(super) fn proposal_view(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn proposal_view(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(tab) = &self.proposals.tab else { return div().into_any_element() };
         let proposal = tab.view.read(cx).proposal().clone();
         let from = self.shown.session(&tab.session).map(|chat| (chat.id.clone(), chat.label().to_string()));
@@ -186,7 +186,7 @@ impl WorkspacePane {
                     after: None,
                     end: None,
                 }
-                .element(cx),
+                .element(window, cx),
             )
             .child(div().flex_1().min_h_0().w_full().child(tab.view.clone()))
             .into_any_element()

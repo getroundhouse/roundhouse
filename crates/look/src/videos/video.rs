@@ -20,8 +20,8 @@ const TRACK: Pixels = px(4.0);
 pub const VIDEO_LEAST_WIDTH: Pixels = px(240.0);
 
 /// Its bar, and its edge at the top and the bottom, which fitting a video in some room leaves room for.
-pub fn video_bar_height() -> Pixels {
-    ControlSize::Small.height() + Space::XSmall.size() * 2.0 + EDGE * 2.0
+pub fn video_bar_height(window: &Window) -> Pixels {
+    ControlSize::Small.height(window) + Space::XSmall.size() * 2.0 + EDGE * 2.0
 }
 
 type Handler<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
@@ -87,7 +87,7 @@ impl Video {
         self
     }
 
-    fn bar(&self, cx: &App) -> AnyElement {
+    fn bar(&self, window: &Window, cx: &App) -> AnyElement {
         let colors = colors(cx);
         let (playing, at) = match self.shows {
             VideoShows::Still => (false, Duration::ZERO),
@@ -113,7 +113,7 @@ impl Video {
             .gap(Space::Small)
             .px(Space::Small)
             .py(Space::XSmall)
-            .h(video_bar_height() - EDGE * 2.0)
+            .h(video_bar_height(window) - EDGE * 2.0)
             .bg(colors.raised)
             .child(toggle)
             .child(
@@ -165,9 +165,9 @@ fn track(shown: f32, empty: Hsla, filled: Hsla, seek: Option<Handler<f32>>) -> A
 }
 
 impl RenderOnce for Video {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
-        let bar = self.bar(cx);
+        let bar = self.bar(window, cx);
         let mut picture = div().relative().w_full().child(self.picture);
         let over = |shown: AnyElement| div().absolute().inset_0().flex().items_center().justify_center().child(shown);
         if let Some(says) = self.says {

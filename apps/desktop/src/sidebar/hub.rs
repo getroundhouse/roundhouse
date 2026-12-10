@@ -15,7 +15,7 @@ use crate::app::{AppView, Linking, hubs, pairing, saved_hubs, share_hub};
 use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::Side;
 
-pub(super) fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
+pub(super) fn render(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
     let selected = app.hub.remote.as_ref().map(|hub| hub.hub_key.clone());
     let name = app.hub.remote.as_ref().map_or(THIS_MACHINE, |hub| hub.hub_name.as_str());
     let icon = if selected.is_none() { Lucide::Laptop } else { Lucide::Server };
@@ -42,12 +42,12 @@ pub(super) fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoEleme
             .hand()
             .custom(variant)
             .w_full()
-            .h(look::ControlSize::Large.height())
+            .h(look::ControlSize::Large.height(window))
             .px(ROW_PAD)
             .border(look::EDGE)
             .border_color(colors.control_edge)
             .corners(look::Corner::Control)
-            .child(switcher_face(icon, name, trailing, cx))
+            .child(switcher_face(icon, name, trailing, window, cx))
             .dropdown_menu_with_anchor(
                 Anchor::TopLeft,
                 look::menu(move |menu: look::Menu, _: &mut Window, cx| {
@@ -57,13 +57,19 @@ pub(super) fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoEleme
     )
 }
 
-fn switcher_face(icon: Lucide, name: &str, trailing: Option<AnyElement>, cx: &App) -> impl IntoElement {
+fn switcher_face(
+    icon: Lucide,
+    name: &str,
+    trailing: Option<AnyElement>,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement {
     let colors = look::colors(cx);
     h_flex()
         .w_full()
         .gap(look::Space::Small)
         .items_center()
-        .child(row_icon(icon, colors.text_muted))
+        .child(row_icon(icon, colors.text_muted, window))
         .child(
             div()
                 .flex_1()
@@ -75,7 +81,7 @@ fn switcher_face(icon: Lucide, name: &str, trailing: Option<AnyElement>, cx: &Ap
                 .child(name.to_string()),
         )
         .children(trailing)
-        .child(Icon::new(Lucide::ChevronsUpDown).sized(look::IconSize::Regular).text_color(colors.text_faint))
+        .child(Icon::new(Lucide::ChevronsUpDown).sized(look::IconSize::Regular, window).text_color(colors.text_faint))
 }
 
 fn switcher_trailing(

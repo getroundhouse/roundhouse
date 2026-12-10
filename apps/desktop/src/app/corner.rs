@@ -21,7 +21,7 @@ impl AppView {
 /// The sidebar's toggle in the window's corner, over the sidebar while that shows and over the header while it doesn't,
 /// so it never moves.
 pub(super) fn corner(window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
-    in_the_corner(sides::toggle_starts(cx), window).child(sidebar_toggle(cx))
+    in_the_corner(sides::toggle_starts(window, cx), window).child(sidebar_toggle(cx))
 }
 
 /// It's there over Settings too, which has no sidebar to hide.

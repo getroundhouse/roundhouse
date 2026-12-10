@@ -20,12 +20,12 @@ pub(super) fn list(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Div {
             .icon(IconName::Plus)
             .off(!drawing.can_ask(cx) || at_top.is_some())
             .on_click(move |_, _, cx| opening.update(cx, Kept::open_choosing));
-    let panel = at_top.map(|panel| div().py(look::Space::Large).child(draw_panel(drawing, panel, cx)));
+    let panel = at_top.map(|panel| div().py(look::Space::Large).child(draw_panel(drawing, panel, window, cx)));
     let accounts = listed(drawing.records.github_accounts(), drawing.github.and_then(|github| github.account.as_ref()));
     let said = (accounts.is_empty() && panel.is_none())
         .then(|| said_in_the_list("git-none-added", words::none_added().into(), cx));
     let rows = accounts.iter().map(|account| account_row(drawing, account, window, cx));
-    let blocked = blocked(drawing, !accounts.is_empty(), cx);
+    let blocked = blocked(drawing, !accounts.is_empty(), window, cx);
     let list = rows_of(cx).children(panel).children(blocked).children(said).children(rows);
     let list = list.children(app_rows::not_installed(drawing, window, cx));
     v_flex().child(heading("Added", None, words::added_says(), Some(connect.into_any_element()), cx)).child(list)
@@ -40,18 +40,18 @@ pub(super) fn listed<'a>(
     listed
 }
 
-pub(super) fn draw_panel(drawing: &Drawing<'_>, panel: &Panel, cx: &App) -> AnyElement {
+pub(super) fn draw_panel(drawing: &Drawing<'_>, panel: &Panel, window: &Window, cx: &App) -> AnyElement {
     match &panel.shows {
-        Shows::Choosing(choosing) => connect_panels::choosing(drawing, panel, choosing, cx),
+        Shows::Choosing(choosing) => connect_panels::choosing(drawing, panel, choosing, window, cx),
         Shows::Token(token) => connect_panels::token(drawing, panel, token, cx),
         Shows::SignIn(sign_in) => sign_in_panel::sign_in(drawing, panel, sign_in, cx),
-        Shows::App(app) => app_panel_drawn::app(drawing, panel, app, cx),
+        Shows::App(app) => app_panel_drawn::app(drawing, panel, app, window, cx),
     }
 }
 
 /// Agents can't push until it's put right, rather than push as the machine's login. Said in the hub's words, as the
 /// block gives them to git.
-fn blocked(drawing: &Drawing<'_>, has_accounts: bool, cx: &App) -> Option<AnyElement> {
+fn blocked(drawing: &Drawing<'_>, has_accounts: bool, window: &Window, cx: &App) -> Option<AnyElement> {
     let (lead, reason) = match drawing.sent()? {
         SentCredential::Blocked { reason, .. } => ("Roundhouse can't use its GitHub account.", reason),
         SentCredential::NoAccount { reason } if has_accounts => ("No account is the default.", reason),
@@ -66,7 +66,7 @@ fn blocked(drawing: &Drawing<'_>, has_accounts: bool, cx: &App) -> Option<AnyEle
         progress: None,
         action: None,
     };
-    Some(div().py(look::Space::Large).child(said.draw(cx)).into_any_element())
+    Some(div().py(look::Space::Large).child(said.draw(window, cx)).into_any_element())
 }
 
 fn account_row(drawing: &Drawing<'_>, account: &GithubAccount, window: &Window, cx: &App) -> AnyElement {
@@ -85,8 +85,8 @@ fn account_row(drawing: &Drawing<'_>, account: &GithubAccount, window: &Window, 
     let failed = kept.failed(&Asked::Account(account.id.clone()));
     let failed = failed.map(|said| account_row::failed_line(&id, said, cx));
     let panel = kept.panel.as_ref().filter(|panel| panel.under() == Some(&account.id));
-    let panel =
-        panel.map(|panel| div().pb(look::Space::Large).child(draw_panel(drawing, panel, cx)).into_any_element());
+    let panel = panel
+        .map(|panel| div().pb(look::Space::Large).child(draw_panel(drawing, panel, window, cx)).into_any_element());
     let (picture, detail, menu) = match &account.installation {
         Some(installed) => app_rows::installation_parts(drawing, account, installed, &standing, tone, cx),
         None => (

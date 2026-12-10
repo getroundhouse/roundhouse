@@ -68,7 +68,7 @@ impl ChatView {
                 Textarea::new(&self.composer)
                     .appearance(false)
                     .typeset(Type::Body)
-                    .min_h(ControlSize::Large.height() - EDGE * 2.0)
+                    .min_h(ControlSize::Large.height(window) - EDGE * 2.0)
                     .aria_label("Message"),
             )
             .children(live)

@@ -141,14 +141,15 @@ fn right_end(
     if !shows && !button && waiting.is_none() {
         return None;
     }
-    let pencil = Icon::new(Lucide::Pencil).sized(look::IconSize::Regular).text_color(muted);
-    let pencil = icon_box(pencil)
+    let pencil = Icon::new(Lucide::Pencil).sized(look::IconSize::Regular, window).text_color(muted);
+    let pencil = icon_box(pencil, window)
         .id(ElementId::Name(format!("draft-{}", workspace.id).into()))
         .role(Role::Image)
         .aria_label("Draft")
         .test_support();
-    let clock = expiring
-        .map(|left_ms| icon_box(prompt_cache::clock(format!("row-cache-{}", workspace.id), left_ms, muted, cx)));
+    let clock = expiring.map(|left_ms| {
+        icon_box(prompt_cache::clock(format!("row-cache-{}", workspace.id), left_ms, muted, cx), window)
+    });
     let lines = lines.map(|drawn| self::lines(format!("lines-{}", workspace.id), drawn, &line_text.code));
     let icons_drawn =
         h_flex().gap(look::Space::XSmall).children(lines).when(drafted, |d| d.child(pencil)).children(clock);
@@ -160,8 +161,8 @@ fn right_end(
         end.child(div().when(drafted, |d| d.pl(MARK_GAP)).child(doing))
     } else {
         // The icons rest in the middle of the button's place, and end against its box once it has come.
-        let rests = if icons { (BUTTON.height() - ICON_BOX.size()) / 2.0 } else { px(0.0) };
-        let room = div().flex_none().h(BUTTON.height()).w(rests + (BUTTON.height() - rests) * came);
+        let rests = if icons { (BUTTON.height(window) - ICON_BOX.size(window)) / 2.0 } else { px(0.0) };
+        let room = div().flex_none().h(BUTTON.height(window)).w(rests + (BUTTON.height(window) - rests) * came);
         // The button is whole and in its place from the first frame, over the room that's still opening for it, so a
         // press where it's coming lands on it rather than on the row.
         let button =
@@ -171,8 +172,8 @@ fn right_end(
     Some(end.into_any_element())
 }
 
-fn icon_box(icon: impl IntoElement) -> gpui_kit::Div {
-    div().flex_none().size(ICON_BOX.size()).flex().items_center().justify_center().child(icon)
+fn icon_box(icon: impl IntoElement, window: &Window) -> gpui_kit::Div {
+    div().flex_none().size(ICON_BOX.size(window)).flex().items_center().justify_center().child(icon)
 }
 
 /// They're code, smaller than the name, so they're set on its baseline.

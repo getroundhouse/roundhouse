@@ -88,14 +88,14 @@ impl RenderOnce for Field {
             .h_full()
             .typeset(size.text());
         let text = div().flex_1().min_w_0().h_full().flex().items_center().child(input);
-        let icon = self.icon.map(|icon| Icon::new(icon).sized(size.icon()).text_color(colors.text_muted));
+        let icon = self.icon.map(|icon| Icon::new(icon).sized(size.icon(), window).text_color(colors.text_muted));
         // A press on the icon or what's at the end puts the cursor in it too, as a press on the text does.
         let to_focus = self.input;
         h_flex()
             .id(self.id)
             .test_support()
             .map(|field| if self.grows { field.flex_1().min_w_0() } else { field.w_full() })
-            .h(size.height())
+            .h(size.height(window))
             .px(size.padding())
             .gap(gap)
             .when(self.kind == FieldKind::Boxed, |field| {

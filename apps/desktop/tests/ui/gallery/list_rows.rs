@@ -44,13 +44,19 @@ fn page_icon(name: &str) -> Lucide {
     }
 }
 
-fn row(size: RowSize, at: usize, (first, second): (&'static str, &'static str), cx: &App) -> AnyElement {
+fn row(
+    size: RowSize,
+    at: usize,
+    (first, second): (&'static str, &'static str),
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let colors = look::colors(cx);
     let id = format!("{}-{at}", format!("{size:?}").to_lowercase());
     let row = look::list_row(ElementId::Name(id.into()), size).chosen(at == 0);
     match size {
-        RowSize::Small => row.child(look::file_icon(first, cx)).child(div().typeset_code(cx).child(first)),
-        RowSize::Regular => row.child(Icon::new(page_icon(first)).sized(look::IconSize::Large)).child(first),
+        RowSize::Small => row.child(look::file_icon(first, window, cx)).child(div().typeset_code(cx).child(first)),
+        RowSize::Regular => row.child(Icon::new(page_icon(first)).sized(look::IconSize::Large, window)).child(first),
         RowSize::Large => row
             .child(look::chat_mark(look::Signal::Idle, look::Size::Inline, cx))
             .child(div().flex_1().text_color(colors.text_muted).child(first))
@@ -59,7 +65,7 @@ fn row(size: RowSize, at: usize, (first, second): (&'static str, &'static str), 
     .into_any_element()
 }
 
-fn list(size: RowSize, cx: &App) -> AnyElement {
+fn list(size: RowSize, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let ground = if size == RowSize::Large { colors.pane } else { colors.sidebar };
     v_flex()
@@ -70,7 +76,7 @@ fn list(size: RowSize, cx: &App) -> AnyElement {
                 .w(px(LIST))
                 .p(look::ROWS_INSET)
                 .bg(ground)
-                .children(rows(size).into_iter().enumerate().map(|(at, words)| row(size, at, words, cx))),
+                .children(rows(size).into_iter().enumerate().map(|(at, words)| row(size, at, words, window, cx))),
         )
         .into_any_element()
 }
@@ -78,7 +84,7 @@ fn list(size: RowSize, cx: &App) -> AnyElement {
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         gpui_kit::component::h_flex()
             .size_full()
@@ -87,7 +93,7 @@ impl Render for Sheet {
             .p(px(MARGIN))
             .bg(colors.pane)
             .text_color(colors.text)
-            .children([RowSize::Small, RowSize::Regular, RowSize::Large].map(|size| list(size, cx)))
+            .children([RowSize::Small, RowSize::Regular, RowSize::Large].map(|size| list(size, window, cx)))
     }
 }
 

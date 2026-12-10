@@ -16,7 +16,7 @@ use protocol::client::files::{WorkspaceFiles, WorkspaceFolderRead};
 use protocol::model::{WorkspaceId, WorktreeFiles};
 
 use super::listed;
-use crate::file_tree::{List, Row, chain, file_frame, folder_row, split};
+use crate::file_tree::{Folder, List, Row, chain, file_frame, folder_row, split};
 
 #[derive(Clone, Debug)]
 pub enum AllFilesEvent {
@@ -236,7 +236,12 @@ impl AllFiles {
         self.rows = rows;
     }
 
-    pub(super) fn draw_rows(&mut self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn draw_rows(
+        &mut self,
+        range: Range<usize>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let Listing::Listed(listed) = &self.listing else { return Vec::new() };
         let rows = self.rows.get(range).unwrap_or_default();
         // Every name is in the mono font, a file's as a folder's is, since the list is a tree of paths to browse.
@@ -245,12 +250,10 @@ impl AllFiles {
                 Row::Folder { path, names, depth, open } => {
                     let (path, names) = (path.clone(), names.clone());
                     let row = folder_row(
-                        format!("all-folder-{path}"),
+                        Folder { id: format!("all-folder-{path}"), names: &names, depth: *depth, open: *open },
                         List::AllFiles,
-                        &names,
-                        *depth,
-                        *open,
-                        folder_icon(*open, cx),
+                        folder_icon(*open, window, cx),
+                        window,
                         cx,
                     )
                     .on_click(cx.listener(move |t, _, _, cx| t.toggle_folder(&path, &names, cx)));
@@ -260,7 +263,7 @@ impl AllFiles {
                     let path = listed.paths.get(*index)?.clone();
                     let showing = self.showing.as_ref() == Some(&path);
                     let name = split(&path).1.to_string();
-                    let row = file_frame(format!("all-file-{path}"), &path, *depth, showing, cx)
+                    let row = file_frame(format!("all-file-{path}"), &path, *depth, showing, window, cx)
                         .child(
                             div()
                                 .flex_1()
@@ -288,13 +291,15 @@ impl Render for AllFiles {
                 look::nothing_to_show(format!("Couldn't list the files: {message}")).into_any_element()
             }
             Listing::Listed(_) if self.rows.is_empty() => look::nothing_to_show("No files").into_any_element(),
-            Listing::Listed(_) => {
-                uniform_list("all-files", self.rows.len(), cx.processor(|t, range, _, cx| t.draw_rows(range, cx)))
-                    .flex_1()
-                    .w_full()
-                    .p(look::ROWS_INSET)
-                    .into_any_element()
-            }
+            Listing::Listed(_) => uniform_list(
+                "all-files",
+                self.rows.len(),
+                cx.processor(|t, range, window, cx| t.draw_rows(range, window, cx)),
+            )
+            .flex_1()
+            .w_full()
+            .p(look::ROWS_INSET)
+            .into_any_element(),
         };
         v_flex()
             .size_full()

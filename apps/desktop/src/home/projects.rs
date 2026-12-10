@@ -162,7 +162,7 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &App) -> Rows 
     Rows { listed: listed.into(), drawn, end }
 }
 
-pub(crate) fn page(app: &AppView, rows: Rows, cx: &mut Context<AppView>) -> impl IntoElement {
+pub(crate) fn page(app: &AppView, rows: Rows, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
     let Rows { listed, drawn, end } = rows;
     let empty = listed.is_empty();
     // A moving mark builds this view again on every frame, so only the rows on screen are built.
@@ -181,7 +181,7 @@ pub(crate) fn page(app: &AppView, rows: Rows, cx: &mut Context<AppView>) -> impl
     v_flex()
         .region(Region::Home)
         .size_full()
-        .child(bar::bar(app, cx))
+        .child(bar::bar(app, window, cx))
         .when(empty, |d| d.child(nothing_listed()))
         .when(!empty, |d| d.child(list))
 }

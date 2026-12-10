@@ -1,5 +1,5 @@
 use gpui_kit::component::{IconName, h_flex};
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, Pixels, Styled as _, WeakEntity, div};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, Pixels, Styled as _, WeakEntity, Window, div};
 use look::Typeset as _;
 use written_counts::whole;
 
@@ -82,6 +82,6 @@ fn fold_row(fold: &Fold, gutter: Pixels, view: &WeakEntity<FileDiff>, cx: &App) 
 
 /// A fold's two arrows sit in the numbers' column, which side by side is a side's one column of numbers, so it's at
 /// least as wide as both of them, apart.
-pub(in super::super) fn gutter() -> Pixels {
-    look::ControlSize::Small.height() * 2.0 + BETWEEN_ARROWS.size()
+pub(in super::super) fn gutter(window: &Window) -> Pixels {
+    look::ControlSize::Small.height(window) * 2.0 + BETWEEN_ARROWS.size()
 }

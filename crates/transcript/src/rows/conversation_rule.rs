@@ -3,19 +3,19 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
-use gpui_kit::{AnyElement, App, ParentElement, Role, StatefulInteractiveElement as _, TestSupportExt as _};
+use gpui_kit::{AnyElement, App, ParentElement, Role, StatefulInteractiveElement as _, TestSupportExt as _, Window};
 use look::IconSizing as _;
 use protocol::model::Seq;
 
 use super::{RULE_ICON, rule_middle, rule_row};
 use crate::item_key::ItemKey;
 
-pub(super) fn line(seq: Seq, at_ms: i64, cx: &App) -> AnyElement {
+pub(super) fn line(seq: Seq, at_ms: i64, window: &Window, cx: &App) -> AnyElement {
     let said = |between: &str| said(look::day_and_time(at_ms, cx), between);
     let middle = rule_middle(ItemKey::Event(seq, 0).element("conversation-started"), cx)
         .role(Role::Label)
         .aria_label(said(", "))
-        .child(Icon::new(IconName::AudioLines).sized(RULE_ICON))
+        .child(Icon::new(IconName::AudioLines).sized(RULE_ICON, window))
         .child(said(" · "))
         .test_support();
     rule_row(middle)

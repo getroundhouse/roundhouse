@@ -37,7 +37,7 @@ pub(super) fn draw(
     let line =
         Line::new(ICON, command.title()).part(summary).shows_output(true).copies(command.command.trim().to_string());
     let line = if command.described().is_some() { line.found(toggle) } else { line };
-    let opened = || Some(opened(command, answer, toggle, cx).into_any_element());
+    let opened = || Some(opened(command, answer, toggle, window, cx).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
@@ -62,10 +62,10 @@ fn output(answer: Option<&Answer>) -> Option<&str> {
     }
 }
 
-fn opened(command: &Command, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> Div {
+fn opened(command: &Command, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> Div {
     // In the order they're shown, since a command nested in another call's row has its texts placed in the order
     // they're made.
-    let command = command_part(command, toggle, cx);
+    let command = command_part(command, toggle, window, cx);
     let printed = output(answer);
     let lines = printed.filter(|text| !text.trim().is_empty()).map(|text| block::lines(toggle, Text::Output, text, cx));
     let aside =
@@ -122,7 +122,7 @@ impl Aside {
 }
 
 /// Wrapping under itself rather than under the `$`.
-fn command_part(command: &Command, toggle: &Toggle, cx: &App) -> AnyElement {
+fn command_part(command: &Command, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let full: SharedString = command.command.trim().to_string().into();
     let marks = toggle.marks(Text::Command, &full);
@@ -148,7 +148,7 @@ fn command_part(command: &Command, toggle: &Toggle, cx: &App) -> AnyElement {
         // Room for the button, which is pinned over it, so the text never runs under the button. As wide as the
         // copy button, a small button's square, and kept under touch too, where there's no button, so the command
         // wraps in the same place whatever the input.
-        .child(div().flex_none().ml(look::Space::Small).w(look::ControlSize::Small.height()))
+        .child(div().flex_none().ml(look::Space::Small).w(look::ControlSize::Small.height(window)))
         .test_support()
         .into_any_element();
     // All of it, the `$` and the space around the command too, so a press there is on the command.

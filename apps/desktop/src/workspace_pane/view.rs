@@ -86,15 +86,15 @@ impl WorkspacePane {
     }
 
     /// The tabs that are replaced rather than added to go at the far left, as such tabs usually are.
-    fn tab_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut tabs: Vec<AnyElement> = self.file_tab_element(cx).into_iter().collect();
-        tabs.extend(self.subagent_tab_element(cx));
-        tabs.extend(self.proposal_tab_element(cx));
+    fn tab_row(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut tabs: Vec<AnyElement> = self.file_tab_element(window, cx).into_iter().collect();
+        tabs.extend(self.subagent_tab_element(window, cx));
+        tabs.extend(self.proposal_tab_element(window, cx));
         for session in self.open_sessions() {
             tabs.push(self.chat_tab(session, cx));
         }
-        tabs.extend(self.terminal_tabs(cx));
-        let closed = self.closed_chats(cx);
+        tabs.extend(self.terminal_tabs(window, cx));
+        let closed = self.closed_chats(window, cx);
         look::bar(look::BarKind::Tabs, look::BarSize::Regular)
             .region(Region::TabBar)
             .child(Tabs::new("chat-tabs").flex().h_full().min_w_0().overflow_x_scroll().children(tabs))
@@ -126,20 +126,26 @@ impl WorkspacePane {
     }
 
     /// While the sidebar is hidden, it shows the pull request's number and its bar's action instead.
-    fn header(&self, sidebar: Sidebar, line_text: &LineText, cx: &mut Context<Self>) -> impl IntoElement {
-        let clear = sides::clearance(AtTheTop::Header, cx);
+    fn header(
+        &self,
+        sidebar: Sidebar,
+        line_text: &LineText,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let clear = sides::clearance(AtTheTop::Header, window, cx);
         let controls = match sidebar {
             Sidebar::Open => None,
             Sidebar::Hidden => {
                 let on_action = cx.listener(|t, action, _, cx| t.act(*action, cx));
                 let doing = client_core::moving::doing(self.workspace().status);
-                crate::pull_request::controls(&self.pull_request(), &self.busy, doing, on_action, cx)
+                crate::pull_request::controls(&self.pull_request(), &self.busy, doing, on_action, window, cx)
             }
         };
         look::bar(look::BarKind::Words, look::BarSize::Regular)
             .region(Region::Header)
             .clear(clear.start, clear.end)
-            .child(self.heading(line_text, cx))
+            .child(self.heading(line_text, window, cx))
             .children(controls)
             .child(
                 look::icon_button(
@@ -162,7 +168,7 @@ impl WorkspacePane {
 
     /// The branch and where it started are set on the title's baseline, rather than centred, which would leave them
     /// sitting higher, since they're smaller and the branch is in the code font.
-    fn heading(&self, line_text: &LineText, cx: &mut Context<Self>) -> impl IntoElement {
+    fn heading(&self, line_text: &LineText, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let (muted, faint) = (colors.text_muted, colors.text_faint);
         let LineText { body, detail, code } = line_text;
@@ -174,7 +180,7 @@ impl WorkspacePane {
         let title = if warnings.is_empty() {
             title.into_any_element()
         } else {
-            h_flex().min_w_0().gap(look::Space::Small).child(title).child(warnings::sign(cx)).into_any_element()
+            h_flex().min_w_0().gap(look::Space::Small).child(title).child(warnings::sign(window, cx)).into_any_element()
         };
         let this = cx.weak_entity();
         let open_git: warnings::OpenGit = Rc::new(move |_, cx| {
@@ -219,12 +225,12 @@ impl Render for WorkspacePane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.keep_focus_drawn(window, cx);
         let line_text = LineText::new(window, cx);
-        let changes = self.changes_sidebar(&line_text, cx);
+        let changes = self.changes_sidebar(&line_text, window, cx);
         // By what's chosen, from the moment it is, rather than by how far the sidebar has slid. Hidden while there's no
         // diff yet, so the header shows the pull request meanwhile.
         let sidebar = if self.diff.is_some() { Side::Right.chosen(cx).sidebar } else { Sidebar::Hidden };
-        let header = self.header(sidebar, &line_text, cx).into_any_element();
-        let tabs = self.tab_row(cx).into_any_element();
+        let header = self.header(sidebar, &line_text, window, cx).into_any_element();
+        let tabs = self.tab_row(window, cx).into_any_element();
         let tab =
             self.diff.as_ref().filter(|_| self.showing() == Showing::File).map(|diff| match self.file_tab_opened() {
                 Some(Opened::File) => diff.viewer.clone().into_any_element(),
@@ -232,8 +238,8 @@ impl Render for WorkspacePane {
             });
         let showing = match tab {
             Some(tab) => div().region(Region::OpenFile).flex_1().min_h_0().w_full().child(tab).into_any_element(),
-            None if self.showing() == Showing::Subagent => self.subagent_view(cx),
-            None if self.showing() == Showing::Proposal => self.proposal_view(cx),
+            None if self.showing() == Showing::Subagent => self.subagent_view(window, cx),
+            None if self.showing() == Showing::Proposal => self.proposal_view(window, cx),
             None => match self.terminal_view() {
                 Some(terminal) => terminal,
                 None => self.chat(window, cx),

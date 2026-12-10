@@ -242,8 +242,8 @@ fn line(
     }
 }
 
-pub(in super::super) fn row_icon(icon: impl IconNamed, color: Hsla) -> Icon {
-    Icon::new(icon).sized(look::IconSize::Large).text_color(color)
+pub(in super::super) fn row_icon(icon: impl IconNamed, color: Hsla, window: &Window) -> Icon {
+    Icon::new(icon).sized(look::IconSize::Large, window).text_color(color)
 }
 
 fn row_inset() -> Pixels {
@@ -253,7 +253,7 @@ fn row_inset() -> Pixels {
 fn creating(workspace: &Workspace, window: &Window, cx: &mut Context<AppView>) -> AnyElement {
     div()
         .id(ElementId::Name(format!("creating-{}", workspace.id).into()))
-        .pl(row_inset() + look::Size::Row.width() + MARK_GAP.size())
+        .pl(row_inset() + look::Size::Row.width(window) + MARK_GAP.size())
         .h(ROW_SIZE.height(window))
         .flex()
         .items_center()
@@ -299,7 +299,7 @@ pub(crate) fn render(
         .line_right(cx)
         // It stays put, so the list scrolls under its bottom edge rather than under the window's buttons.
         .child(div().flex_none().h(TOP_STRIP.height(window)))
-        .child(nav::nav(app, cx))
+        .child(nav::nav(app, window, cx))
         .child(
             reorder::hears_the_pointer(
                 div().id("workspaces-list").flex_1().min_h_0().flex().flex_col(),
