@@ -1,0 +1,272 @@
+//! Verifies that an in-memory hub exercises real storage, observation, feed, and pairing logic with zero disk IO,
+//! subprocesses, or external network calls.
+
+use std::collections::{BTreeSet, HashSet};
+use std::time::{Duration, SystemTime};
+
+use protocol::capability::settings::{Effort, ModelCatalog};
+use protocol::client::ErrorCode;
+use protocol::model::{
+    Account, AccountDefault, AccountId, AgentKind, AttachmentId, ByteRange, DeviceId, GhLogin, GhLoginWorks,
+    GithubAccount, GithubAccountId, GithubApp, GithubAppId, GithubLoginKind, GithubRepositoryName, GithubSettings,
+    GithubSignIn, GithubSignInId, GithubSignInStatus, GithubUserId, GithubUserNumber, HeldGithubLogin, HeldLogin,
+    HubUpdate, Issue, IssueNumber, IssueState, IssueSummary, Level, LineCounts, ModelList, ModelListKey, ModelLookup,
+    Observation, ObservationKey, Observed, ProviderName, Read, Reference, RepoId, Reserve, Rev, SessionId, SshLogin,
+    ToolServer, ToolServerAuth, ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl, WorkspaceId,
+};
+use protocol::pairing::PairingCode;
+use protocol::worker::{ArchivedBranch, ArchivedBundle, ArchivedGit};
+use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
+
+use super::{Hub, InMemoryHub};
+use crate::attachment_files::FileFor;
+use crate::clock::Clock;
+use crate::gh::{GhRead, GhStandIn};
+use crate::remote::PairingStandIn;
+use crate::store::WorkspacePlacement;
+use crate::store::tests::{idle_session, workspace_w};
+
+#[tokio::test]
+async fn in_memory_attachments_and_bundles_work_without_disk() {
+    let hub = Hub::in_memory(InMemoryHub::with_clock(Clock::fixed(10_000))).unwrap();
+    let session = FileFor::Session(SessionId::from("s-1"));
+    let id = AttachmentId::from("a-1");
+
+    hub.seed_attachment(session.clone(), id.clone(), b"abcdef".to_vec()).unwrap();
+    assert_eq!(hub.attachment_files.read(&session, &id).await.unwrap().as_deref(), Some(&b"abcdef"[..]));
+    let range = hub.attachment_files.read_range(&session, &id, ByteRange::new(2, 3).unwrap()).await.unwrap().unwrap();
+    assert_eq!((range.start, range.file_bytes, range.data.as_slice()), (2, 6, &b"cde"[..]));
+
+    hub.attachment_files.write(&FileFor::NewWorkspace, &AttachmentId::from("keep"), b"1".to_vec()).await.unwrap();
+    hub.attachment_files.write(&FileFor::NewWorkspace, &AttachmentId::from("drop"), b"2".to_vec()).await.unwrap();
+    hub.attachment_files.remove_draft_files_except(HashSet::from([AttachmentId::from("keep")])).await.unwrap();
+    assert!(hub.attachment_files.read(&FileFor::NewWorkspace, &AttachmentId::from("keep")).await.unwrap().is_some());
+    assert!(hub.attachment_files.read(&FileFor::NewWorkspace, &AttachmentId::from("drop")).await.unwrap().is_none());
+
+    let bad = hub.seed_attachment(session.clone(), AttachmentId::from("../escape"), b"x".to_vec()).unwrap_err();
+    assert_eq!(bad.code, ErrorCode::InvalidRequest);
+    hub.attachment_files.remove_session(&SessionId::from("s-1")).await.unwrap();
+    assert_eq!(hub.attachment_files.read(&session, &id).await.unwrap(), None);
+
+    let ws = WorkspaceId::from("w-1");
+    let archived = ArchivedGit {
+        branches: vec![ArchivedBranch { name: "feat".into(), commit: "abc".into() }],
+        bundle: Some(ArchivedBundle::new(b"bundle".to_vec())),
+        bundle_omitted: false,
+    };
+    hub.save_archived_git(&ws, &archived).await.unwrap();
+    assert!(hub.has_archived_git(&ws).await);
+    assert_eq!(hub.load_archived_git(&ws).await.unwrap(), Some(archived));
+    hub.tidy_bundles_at(SystemTime::now() + Duration::from_secs(60)).await;
+    assert!(!hub.has_archived_git(&ws).await, "unreferenced older bundle is tidied in memory");
+}
+
+fn seeded_account(now: i64) -> Account {
+    Account {
+        id: AccountId::from("claude-login-1"),
+        name: Some("Work".into()),
+        login_agent: Some(AgentKind::Claude),
+        held_login: Some(HeldLogin { connected_at_ms: now, ends_at_ms: Some(now + 40_000) }),
+        used_at_ms: Some(now),
+        reserve: Reserve::new(20),
+        rev: Rev::default(),
+    }
+}
+
+fn seeded_github_account(now: i64) -> GithubAccount {
+    GithubAccount {
+        id: GithubAccountId::from("gh-1"),
+        user: GithubUserNumber { id: GithubUserId::new(42) },
+        held_login: Some(HeldGithubLogin {
+            how: GithubLoginKind::Token,
+            connected_at_ms: now,
+            ends_at_ms: None,
+            needs_sign_in: false,
+        }),
+        installation: None,
+        rev: Rev::default(),
+    }
+}
+
+fn seeded_issue(repo: GithubRepositoryName, number: IssueNumber, at_ms: i64) -> Reference {
+    Reference::Issue(Issue {
+        repository: repo,
+        number,
+        summary: Read {
+            said: IssueSummary {
+                about: protocol::model::About {
+                    url: "https://github.com/getroundhouse/roundhouse/issues/9".into(),
+                    title: "Seeded".into(),
+                    author: None,
+                    opened_at_ms: at_ms,
+                    comments: 0,
+                    labels: Vec::new(),
+                    body: String::new(),
+                },
+                state: IssueState::Open,
+            },
+            read_at_ms: at_ms,
+        },
+    })
+}
+
+#[tokio::test]
+async fn in_memory_accounts_github_and_tool_servers_survive_tidying_without_disk() {
+    let hub = Hub::in_memory(InMemoryHub::with_clock(Clock::fixed(50_000))).unwrap();
+    let repo = RepoId::from("r-1");
+    hub.store().add_repo(&repo, "repo", "/repo", 50_000).unwrap();
+
+    let account = seeded_account(50_000);
+    hub.seed_account(&account, None).unwrap();
+    hub.seed_account_default(&AccountDefault {
+        agent: AgentKind::Claude,
+        account: account.id.clone(),
+        automatic: true,
+    })
+    .unwrap();
+
+    let gh_account = seeded_github_account(50_000);
+    hub.seed_github_account(&gh_account, None).unwrap();
+    hub.seed_github_settings(&GithubSettings {
+        account: Some(gh_account.id.clone()),
+        sent: None,
+        left_to_machine: Vec::new(),
+        set_up: Vec::new(),
+    })
+    .unwrap();
+    hub.seed_github_app(&GithubApp { id: GithubAppId::new(7), rev: Rev::default() }).unwrap();
+    hub.seed_github_sign_in(&GithubSignIn {
+        id: GithubSignInId::from("sign-1"),
+        status: GithubSignInStatus::Waiting {
+            code: "ABCD-1234".into(),
+            address: "https://github.com/login/device".into(),
+            code_ends_at_ms: 90_000,
+        },
+        rev: Rev::default(),
+    })
+    .unwrap();
+    hub.seed_tool_server(
+        &ToolServer {
+            id: ToolServerId::from("srv-1"),
+            name: ToolServerName::typed("linear").unwrap(),
+            url: ToolServerUrl::typed("https://mcp.linear.app/mcp").unwrap(),
+            auth: ToolServerAuth::Key { header: ToolServerHeader::authorization() },
+            rev: Rev::default(),
+        },
+        Some(&[repo]),
+    )
+    .unwrap();
+
+    // Tidying reconciles SQL rows against LoginFiles; in-memory secrets must remain intact.
+    hub.tidy_logins().await;
+    let records = hub.records_list().await.unwrap();
+    assert_eq!(records.accounts.len(), 1);
+    assert!(records.accounts[0].held_login.is_some());
+    assert_eq!(records.accounts[0].reserve, Reserve::new(20));
+    assert_eq!(records.github_accounts.len(), 1);
+    assert!(records.github_accounts[0].held_login.is_some());
+    assert_eq!(records.github_apps.len(), 1);
+    assert_eq!(records.github_sign_ins.len(), 1);
+    assert_eq!(records.tool_servers.len(), 1);
+    assert_eq!(records.repos[0].tool_servers, Some(BTreeSet::from([ToolServerId::from("srv-1")])));
+}
+
+#[tokio::test]
+async fn in_memory_host_seams_gh_ssh_pairing_and_offline_tool_sign_in() {
+    let clock = Clock::fixed(100_000);
+    let hub = Hub::in_memory(InMemoryHub {
+        clock,
+        gh: GhStandIn {
+            taken_out: Ok(GhRead::LoggedIn { username: "ada".into(), token: None, renews: false }),
+            as_agents: Ok(GhRead::LoggedOut),
+            renewed: None,
+        },
+        ssh: SshLogin::Key { username: "ada".into() },
+        pairing: PairingStandIn {
+            hub_name: "Studio Mac".into(),
+            hub_key: "studio-key".into(),
+            code: Some(PairingCode::from("fixed-code")),
+            ..PairingStandIn::default()
+        },
+        ..InMemoryHub::default()
+    })
+    .unwrap();
+
+    assert_eq!(
+        hub.hub_gh_login().await.unwrap(),
+        GhLogin::LoggedIn { username: "ada".into(), works: GhLoginWorks::CouldntTell }
+    );
+    let logins = hub.hub_machine_logins().await;
+    assert_eq!(logins.gh, Some(GhLogin::LoggedOut));
+    assert_eq!(logins.ssh, SshLogin::Key { username: "ada".into() });
+
+    let pairing = hub.pairing_start().await.unwrap();
+    assert_eq!(pairing.link.hub_name, "Studio Mac");
+    assert_eq!(pairing.link.hub_key, "studio-key");
+    assert_eq!(pairing.code, PairingCode::from("fixed-code"));
+
+    let paired = hub.pair_by_key(&pairing.code, "Ada's iPhone", "phone-key").await.unwrap();
+    assert_eq!(paired.id, DeviceId::from("phone-key"));
+    assert_eq!(hub.device_list().await.unwrap().len(), 1);
+    let (link, _) = hub.admit_listed("phone-key").await.unwrap();
+    assert_eq!(link.device_name, "Ada's iPhone");
+    hub.device_revoke(paired.id).await.unwrap();
+    assert!(hub.device_list().await.unwrap().is_empty());
+
+    let unreachable = ToolServerUrl::typed("https://unreachable.example/mcp").unwrap();
+    assert!(ToolSignIn::offline(CLIENT_DOCUMENT).find(&unreachable).await.is_err());
+}
+
+#[tokio::test]
+async fn in_memory_seeding_observations_model_lists_updates_and_github_cache() {
+    let pinned = 1_700_000_000_000;
+    let hub = Hub::in_memory(InMemoryHub::with_clock(Clock::fixed(pinned))).unwrap();
+    hub.store().add_repo(&RepoId::from("r"), "repo", "/repo", pinned).unwrap();
+    hub.store().insert_workspace(&workspace_w(pinned), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
+    hub.store().insert_session(&idle_session(pinned), None).unwrap();
+
+    let lines = Observation::WorkspaceLines {
+        workspace_id: WorkspaceId::from("w"),
+        lines: Observed::Current { value: LineCounts { added: 12, removed: 3 } },
+        rev: Rev::default(),
+    };
+    hub.seed_observation(lines, false).await.unwrap();
+    let list_key = ModelListKey {
+        provider: ProviderName::from("local"),
+        repo: RepoId::from("r"),
+        agent: AgentKind::Claude,
+        account: None,
+        cli_version: None,
+    };
+    let catalog = ModelCatalog {
+        offered: vec![protocol::fixtures::offer("sonnet", "Sonnet", &[Effort::High], Effort::High)],
+        default_model: None,
+    };
+    hub.seed_model_list(
+        ModelList { key: list_key.clone(), lookup: ModelLookup::Answered, rev: Rev::default() },
+        Some(catalog),
+        false,
+    )
+    .await
+    .unwrap();
+    hub.seed_hub_update(HubUpdate { looked_at_ms: pinned, problem: None, attempt: None, rev: Rev::default() }, false)
+        .await
+        .unwrap();
+
+    let repo = GithubRepositoryName::named("getroundhouse/roundhouse");
+    let number = IssueNumber::try_from(9).unwrap();
+    hub.seed_github_cache_summary(&repo, number, Some(seeded_issue(repo.clone(), number, pinned)), pinned);
+
+    let records = hub.records_list().await.unwrap();
+    assert_eq!(records.model_lists.len(), 1);
+    assert!(records.hub_update.is_some());
+    assert!(records.observations.iter().any(|o| matches!(o, Observation::WorkspaceLines { .. })));
+    assert!(records.observations.iter().any(|o| matches!(o, Observation::ModelCatalog { .. })));
+
+    hub.seed_observation_removed(ObservationKey::WorkspaceLines { workspace_id: WorkspaceId::from("w") }, false)
+        .await
+        .unwrap();
+    let (listed, _) = hub.observations_at(&Level::Hub).await.unwrap();
+    assert!(!listed.iter().any(|o| matches!(o, Observation::WorkspaceLines { .. })));
+    assert!(hub.github_cache.summary_kept(&crate::github_cache::Item::new(&repo, number)).is_some());
+}

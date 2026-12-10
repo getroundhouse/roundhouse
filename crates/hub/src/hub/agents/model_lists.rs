@@ -60,6 +60,13 @@ impl ModelLists {
         self.lookups.stop();
     }
 
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) async fn seed(&self, list: ModelList, answered: bool) -> ModelList {
+        let _changing = self.changing.lock().await;
+        self.set(list.clone(), answered);
+        list
+    }
+
     /// `known` says the hub knows a catalog there, as the cache file can keep one that no list held now has.
     fn due(&self, key: &ModelListKey, again: bool, known: bool) -> Due {
         let held = self.held.lock();

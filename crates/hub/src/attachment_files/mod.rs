@@ -9,6 +9,11 @@ mod tests;
 
 mod storage;
 
+pub(crate) use storage::AttachmentFiles;
+#[cfg_attr(
+    not(any(test, feature = "testing")),
+    expect(unreachable_pub, reason = "re-exported under the testing feature")
+)]
+pub use storage::FileFor;
 #[cfg(test)]
 use storage::NEW_WORKSPACE_DRAFT_DIR;
-pub(crate) use storage::{AttachmentFiles, FileFor};

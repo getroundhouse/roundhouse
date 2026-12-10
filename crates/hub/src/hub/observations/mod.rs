@@ -12,6 +12,8 @@ mod kept;
 mod kind;
 mod kinds;
 mod levels;
+#[cfg(any(test, feature = "testing"))]
+mod seeding;
 mod subjects;
 mod tables;
 #[cfg(test)]

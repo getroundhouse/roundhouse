@@ -64,10 +64,38 @@ pub(super) struct Adding {
 impl ToolServers {
     /// Opens the tool servers with what workers are to be sent worked out, before any link can follow it.
     pub(crate) fn new(store: Arc<Store>, data_dir: &Path) -> Self {
-        let servers =
-            Self { store, files: LoginFiles::new(data_dir), sent: watch::Sender::new(SentToolServers::default()) };
+        Self::with_files(store, LoginFiles::new(data_dir))
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn in_memory(store: Arc<Store>) -> Self {
+        Self::with_files(store, LoginFiles::in_memory())
+    }
+
+    fn with_files(store: Arc<Store>, files: LoginFiles<ToolServerSecret>) -> Self {
+        let servers = Self { store, files, sent: watch::Sender::new(SentToolServers::default()) };
         servers.publish(&servers.files.lock(), None);
         servers
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_server(&self, server: &ToolServer, projects: Option<&[RepoId]>) -> Result<(), ApiError> {
+        let files = self.files.lock();
+        let outcome = match &server.auth {
+            ToolServerAuth::Key { .. } => {
+                let secret = ToolServerSecret::Key(protocol::model::ToolServerKey::new("seeded-key"));
+                files.connect(&secret, |file| {
+                    self.store.seed_tool_server(server, Some(file), projects)?;
+                    Ok(((), None))
+                })
+            }
+            ToolServerAuth::Neither | ToolServerAuth::SignIn { .. } | ToolServerAuth::Unknown => {
+                self.store.seed_tool_server(server, None, projects)?;
+                Ok(())
+            }
+        };
+        self.publish(&files, None);
+        outcome
     }
 
     /// One of its ID is that server again, whatever else is asked, so it's looked for before anything is checked. The

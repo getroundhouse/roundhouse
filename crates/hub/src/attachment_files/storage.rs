@@ -1,9 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use parking_lot::Mutex;
 use protocol::attachment::AttachmentBytes;
 use protocol::client::ApiError;
 use protocol::model::{AttachmentId, ByteRange, FileRange, SessionId};
@@ -14,55 +15,87 @@ use crate::error::internal;
 /// Has a `.`, so no session's directory can be it. Kept as it was first named, since a hub may have files there.
 pub(super) const NEW_WORKSPACE_DRAFT_DIR: &str = "workspace-draft.files";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum FileFor {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    not(any(test, feature = "testing")),
+    expect(unreachable_pub, reason = "re-exported under the testing feature")
+)]
+pub enum FileFor {
     Session(SessionId),
     NewWorkspace,
 }
 
+enum Backing {
+    Disk {
+        dir: PathBuf,
+        /// Numbers each write's partial file, so two writes of the same attachment can't mix.
+        writes: AtomicU64,
+    },
+    #[cfg_attr(not(any(test, feature = "testing")), expect(dead_code, reason = "constructed only in tests"))]
+    Memory(Mutex<HashMap<(FileFor, AttachmentId), Vec<u8>>>),
+}
+
 pub(crate) struct AttachmentFiles {
-    pub(super) dir: PathBuf,
-    /// Numbers each write's partial file, so two writes of the same attachment can't mix.
-    pub(super) writes: AtomicU64,
+    backing: Backing,
 }
 
 impl AttachmentFiles {
     pub(crate) fn new(dir: PathBuf) -> Self {
-        Self { dir, writes: AtomicU64::new(0) }
+        Self { backing: Backing::Disk { dir, writes: AtomicU64::new(0) } }
     }
 
-    pub(super) fn path(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<PathBuf, ApiError> {
-        let dir = match kept_for {
-            FileFor::Session(session_id) => self.session_dir(session_id)?,
-            FileFor::NewWorkspace => self.dir.join(NEW_WORKSPACE_DRAFT_DIR),
-        };
-        Ok(dir.join(paths::file_name_id("an attachment's", id.as_str())?))
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn in_memory() -> Self {
+        Self { backing: Backing::Memory(Mutex::new(HashMap::new())) }
     }
 
-    pub(super) fn session_dir(&self, session_id: &SessionId) -> Result<PathBuf, ApiError> {
-        Ok(self.dir.join(paths::file_name_id("a session's", session_id.as_str())?))
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed(&self, kept_for: FileFor, id: AttachmentId, data: Vec<u8>) -> Result<(), ApiError> {
+        Self::check(&kept_for, &id)?;
+        match &self.backing {
+            Backing::Memory(files) => {
+                files.lock().insert((kept_for, id), data);
+                Ok(())
+            }
+            Backing::Disk { .. } => Err(internal("seed is only supported on an in-memory attachment store")),
+        }
     }
 
-    pub(crate) fn check(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<(), ApiError> {
-        self.path(kept_for, id).map(drop)
+    pub(crate) fn check(kept_for: &FileFor, id: &AttachmentId) -> Result<(), ApiError> {
+        check_ids(kept_for, id)
     }
 
     /// Written under a temporary name and then moved into place, so a reader never finds half of it.
     pub(crate) async fn write(&self, kept_for: &FileFor, id: &AttachmentId, data: Vec<u8>) -> Result<(), ApiError> {
-        let path = self.path(kept_for, id)?;
-        let partial = path.with_extension(format!("{}.partial", self.writes.fetch_add(1, Ordering::Relaxed)));
-        on_disk(move || write_whole(&path, &partial, &data))
-            .await
-            .map_err(|e| internal(format!("couldn't keep an attachment: {e}")))
+        check_ids(kept_for, id)?;
+        match &self.backing {
+            Backing::Disk { dir, writes } => {
+                let path = path_in(dir, kept_for, id)?;
+                let partial = path.with_extension(format!("{}.partial", writes.fetch_add(1, Ordering::Relaxed)));
+                on_disk(move || write_whole(&path, &partial, &data))
+                    .await
+                    .map_err(|e| internal(format!("couldn't keep an attachment: {e}")))
+            }
+            Backing::Memory(files) => {
+                files.lock().insert((kept_for.clone(), id.clone()), data);
+                Ok(())
+            }
+        }
     }
 
     /// `None` if the hub doesn't have its bytes, either because it never did or because it let them go.
     pub(crate) async fn read(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<Option<Vec<u8>>, ApiError> {
-        let path = self.path(kept_for, id)?;
-        match on_disk(move || std::fs::read(path)).await {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(internal(format!("couldn't read an attachment: {e}"))),
+        check_ids(kept_for, id)?;
+        match &self.backing {
+            Backing::Disk { dir, .. } => {
+                let path = path_in(dir, kept_for, id)?;
+                match on_disk(move || std::fs::read(path)).await {
+                    Ok(bytes) => Ok(Some(bytes)),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(internal(format!("couldn't read an attachment: {e}"))),
+                }
+            }
+            Backing::Memory(files) => Ok(files.lock().get(&(kept_for.clone(), id.clone())).cloned()),
         }
     }
 
@@ -73,53 +106,111 @@ impl AttachmentFiles {
         id: &AttachmentId,
         range: ByteRange,
     ) -> Result<Option<FileRange>, ApiError> {
-        let path = self.path(kept_for, id)?;
-        match on_disk(move || read_part(&path, range)).await {
-            Ok(part) => Ok(Some(part)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(internal(format!("couldn't read an attachment: {e}"))),
+        check_ids(kept_for, id)?;
+        match &self.backing {
+            Backing::Disk { dir, .. } => {
+                let path = path_in(dir, kept_for, id)?;
+                match on_disk(move || read_part(&path, range)).await {
+                    Ok(part) => Ok(Some(part)),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(internal(format!("couldn't read an attachment: {e}"))),
+                }
+            }
+            Backing::Memory(files) => Ok(files.lock().get(&(kept_for.clone(), id.clone())).map(|bytes| {
+                let file_bytes = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                let within = range.within(file_bytes);
+                let start = usize::try_from(within.start).unwrap_or(bytes.len());
+                let end = usize::try_from(within.end).unwrap_or(bytes.len());
+                FileRange { start: range.start(), data: AttachmentBytes::new(bytes[start..end].to_vec()), file_bytes }
+            })),
         }
     }
 
     pub(crate) async fn remove(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<(), ApiError> {
-        let path = self.path(kept_for, id)?;
-        match on_disk(move || std::fs::remove_file(path)).await {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                Err(internal(format!("couldn't remove an attachment: {e}")))
+        check_ids(kept_for, id)?;
+        match &self.backing {
+            Backing::Disk { dir, .. } => {
+                let path = path_in(dir, kept_for, id)?;
+                match on_disk(move || std::fs::remove_file(path)).await {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                        Err(internal(format!("couldn't remove an attachment: {e}")))
+                    }
+                    _ => Ok(()),
+                }
             }
-            _ => Ok(()),
+            Backing::Memory(files) => {
+                files.lock().remove(&(kept_for.clone(), id.clone()));
+                Ok(())
+            }
         }
     }
 
     pub(crate) async fn remove_draft_files_except(&self, kept: HashSet<AttachmentId>) -> Result<(), ApiError> {
-        let dir = self.dir.join(NEW_WORKSPACE_DRAFT_DIR);
-        on_disk(move || {
-            let entries = match std::fs::read_dir(&dir) {
-                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-                entries => entries?,
-            };
-            for entry in entries {
-                let entry = entry?;
-                let name = entry.file_name();
-                if !name.to_str().is_some_and(|name| kept.contains(&AttachmentId::from(name))) {
-                    std::fs::remove_file(entry.path())?;
-                }
+        match &self.backing {
+            Backing::Disk { dir, .. } => {
+                let dir = dir.join(NEW_WORKSPACE_DRAFT_DIR);
+                on_disk(move || {
+                    let entries = match std::fs::read_dir(&dir) {
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+                        entries => entries?,
+                    };
+                    for entry in entries {
+                        let entry = entry?;
+                        let name = entry.file_name();
+                        if !name.to_str().is_some_and(|name| kept.contains(&AttachmentId::from(name))) {
+                            std::fs::remove_file(entry.path())?;
+                        }
+                    }
+                    Ok(())
+                })
+                .await
+                .map_err(|e| internal(format!("couldn't let go of the new-workspace dialog's files: {e}")))
             }
-            Ok(())
-        })
-        .await
-        .map_err(|e| internal(format!("couldn't let go of the new-workspace dialog's files: {e}")))
+            Backing::Memory(files) => {
+                files.lock().retain(|(for_what, id), _| *for_what != FileFor::NewWorkspace || kept.contains(id));
+                Ok(())
+            }
+        }
     }
 
     pub(crate) async fn remove_session(&self, session_id: &SessionId) -> Result<(), ApiError> {
-        let dir = self.session_dir(session_id)?;
-        match on_disk(move || std::fs::remove_dir_all(dir)).await {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                Err(internal(format!("couldn't remove a deleted session's attachments: {e}")))
+        paths::file_name_id("a session's", session_id.as_str())?;
+        match &self.backing {
+            Backing::Disk { dir, .. } => {
+                let dir = session_dir_in(dir, session_id)?;
+                match on_disk(move || std::fs::remove_dir_all(dir)).await {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                        Err(internal(format!("couldn't remove a deleted session's attachments: {e}")))
+                    }
+                    _ => Ok(()),
+                }
             }
-            _ => Ok(()),
+            Backing::Memory(files) => {
+                files.lock().retain(|(for_what, _), _| !matches!(for_what, FileFor::Session(s) if s == session_id));
+                Ok(())
+            }
         }
     }
+}
+
+fn check_ids(kept_for: &FileFor, id: &AttachmentId) -> Result<(), ApiError> {
+    if let FileFor::Session(session_id) = kept_for {
+        paths::file_name_id("a session's", session_id.as_str())?;
+    }
+    paths::file_name_id("an attachment's", id.as_str())?;
+    Ok(())
+}
+
+fn path_in(dir: &Path, kept_for: &FileFor, id: &AttachmentId) -> Result<PathBuf, ApiError> {
+    let parent = match kept_for {
+        FileFor::Session(session_id) => session_dir_in(dir, session_id)?,
+        FileFor::NewWorkspace => dir.join(NEW_WORKSPACE_DRAFT_DIR),
+    };
+    Ok(parent.join(paths::file_name_id("an attachment's", id.as_str())?))
+}
+
+fn session_dir_in(dir: &Path, session_id: &SessionId) -> Result<PathBuf, ApiError> {
+    Ok(dir.join(paths::file_name_id("a session's", session_id.as_str())?))
 }
 
 /// Off the async threads, since a file can be large.

@@ -7,4 +7,11 @@ mod running;
 mod tests;
 mod token;
 
-pub(crate) use reading::{Gh, GhRead, GhTokens};
+#[cfg_attr(
+    not(any(test, feature = "testing")),
+    expect(unreachable_pub, reason = "re-exported under the testing feature")
+)]
+pub use reading::GhRead;
+#[cfg(any(test, feature = "testing"))]
+pub use reading::GhStandIn;
+pub(crate) use reading::{Gh, GhTokens};

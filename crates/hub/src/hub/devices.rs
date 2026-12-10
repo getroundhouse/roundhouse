@@ -1,7 +1,6 @@
 //! Pairing devices, listing the clients the hub admits by their keys, and revoking them. The relay is reached only once
 //! a device is paired or pairing.
 
-use std::path::Path;
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
@@ -12,10 +11,8 @@ use tokio::time::Instant;
 use tracing::{info, warn};
 
 use super::Hub;
-use crate::error::internal;
 use crate::remote::codes::Waiting;
-use crate::remote::machine::this_machine_name;
-use crate::remote::{DeviceLink, Revoke, random_text};
+use crate::remote::{DeviceLink, Revoke};
 use crate::store::Store;
 use crate::worker_dial::Endpoint;
 
@@ -27,6 +24,9 @@ impl Hub {
     /// At startup, a hub with a paired device reaches its relay, so the device finds it. One that can't says why in its
     /// log, and the clients on its machine are served all the same.
     pub(crate) async fn listen_if_paired(self: &Arc<Self>) {
+        if !self.pairing_host.is_system() {
+            return;
+        }
         let _changing = self.remote.changing.lock().await;
         match self.blocking(Store::has_paired_devices).await {
             Ok(false) => {}
@@ -50,23 +50,21 @@ impl Hub {
     }
 
     pub(crate) async fn pairing_start(self: &Arc<Self>) -> Result<Pairing, ApiError> {
-        let name = tokio::task::spawn_blocking(this_machine_name).await.map_err(|e| internal(e.to_string()))?;
-        let code = PairingCode::from(random_text::<16>()?);
         // Bound now if it isn't, so a device that pairs finds it, and before `changing` is taken, since reaching the
         // relay can take seconds, and every client that's admitted waits for that lock.
-        let hub = self.dial.listen(Endpoint::Relayed).await?.address().await;
+        let prepared = self.pairing_host.prepare(&self.dial).await?;
         let _changing = self.remote.changing.lock().await;
         let life = self.remote.pairing_life;
-        self.remote.codes.lock().add(code.clone(), Instant::now(), life);
+        self.remote.codes.lock().add(prepared.code.clone(), Instant::now(), life);
         let link = PairingLink {
-            hub_name: name,
-            hub_key: hub.key,
-            direct: if hub.relay.is_none() { hub.direct } else { Vec::new() },
-            relay: hub.relay,
-            code: code.clone(),
+            hub_name: prepared.hub_name,
+            hub_key: prepared.hub_key,
+            direct: prepared.direct,
+            relay: prepared.relay,
+            code: prepared.code.clone(),
         };
         let expires_at_ms = self.now_ms().saturating_add(i64::try_from(life.as_millis()).unwrap_or(i64::MAX));
-        Ok(Pairing { link, code, expires_at_ms })
+        Ok(Pairing { link, code: prepared.code, expires_at_ms })
     }
 
     pub(crate) async fn pairing_wait(&self, code: PairingCode) -> Result<Device, ApiError> {
@@ -90,7 +88,7 @@ impl Hub {
     /// hub's machine that listed itself isn't here: it lists itself again as it connects, so revoking it would last no
     /// longer than that. The hub admits it all the same.
     pub(crate) async fn device_list(&self) -> Result<Vec<Device>, ApiError> {
-        let listed = self.on_the_list(dialing::client_list::read).await?;
+        let listed = self.authorized_clients.read().await?;
         let times = self.blocking(Store::paired_times).await?;
         let now = self.now_ms();
         let mut devices: Vec<Device> = listed
@@ -119,7 +117,7 @@ impl Hub {
     pub(crate) async fn device_revoke(&self, id: DeviceId) -> Result<(), ApiError> {
         let _changing = self.remote.changing.lock().await;
         let key = id.as_str().to_string();
-        let unlisted = self.on_the_list(move |list| dialing::client_list::remove(list, &key)).await?;
+        let unlisted = self.authorized_clients.remove(key).await?;
         let forgetting = id.as_str().to_string();
         let noted = self.blocking(move |store| store.remove_paired_device(&forgetting)).await;
         if unlisted || matches!(noted, Ok(true)) {
@@ -165,20 +163,8 @@ impl Hub {
         let (now, paired) = (self.now_ms(), key.to_string());
         self.blocking(move |store| store.add_paired_device(&paired, now)).await?;
         let (listed, as_name) = (key.to_string(), name.to_string());
-        self.on_the_list(move |list| dialing::client_list::set_name(list, &listed, &as_name)).await?;
+        self.authorized_clients.set_name(listed, as_name).await?;
         Ok(now)
-    }
-
-    /// Runs `work` on the file that lists the clients the hub admits, aside from the runtime.
-    async fn on_the_list<T: Send + 'static>(
-        &self,
-        work: impl FnOnce(&Path) -> Result<T, dialing::DialError> + Send + 'static,
-    ) -> Result<T, ApiError> {
-        let list = self.dial.client_list().to_path_buf();
-        tokio::task::spawn_blocking(move || work(&list))
-            .await
-            .map_err(|e| internal(e.to_string()))?
-            .map_err(|e| internal(e.to_string()))
     }
 
     /// Takes the pairing code for one device, if it's live, holding `changing` for as long as the guard is.
@@ -203,10 +189,10 @@ impl Hub {
     pub(crate) async fn admit_listed(&self, key: &str) -> Result<(DeviceLink, Revoke), ApiError> {
         let _changing = self.remote.changing.lock().await;
         let listed = key.to_string();
-        let name = self
-            .on_the_list(move |list| dialing::client_list::name_of(list, &listed))
-            .await?
-            .ok_or_else(|| unauthorized("this client's key isn't on the hub's list, or was revoked. Pair it again"))?;
+        let name =
+            self.authorized_clients.name_of(listed).await?.ok_or_else(|| {
+                unauthorized("this client's key isn't on the hub's list, or was revoked. Pair it again")
+            })?;
         let device = Device { id: key.into(), name, paired_at_ms: 0, last_seen_ms: 0, connections: 0 };
         let revoke: Revoke = Arc::new(watch::Sender::new(false));
         Ok((self.remote.connected(&device, &revoke), revoke))

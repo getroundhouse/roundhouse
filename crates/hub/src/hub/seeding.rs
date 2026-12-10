@@ -1,0 +1,116 @@
+//! Narrow seeding primitives on [`Hub`] for in-memory tests, keeping rich fixture builders outside `hub`.
+
+use std::sync::Arc;
+
+use protocol::capability::settings::ModelCatalog;
+use protocol::client::{ApiError, HubNotice};
+use protocol::model::{
+    Account, AccountDefault, AttachmentId, BranchName, DeviceId, GithubAccount, GithubApp, GithubRepositoryName,
+    GithubSettings, GithubSignIn, GithubToken, IssueNumber, LoginToken, ModelList, ModelLookup, Observation, Observed,
+    Reference, RepoId, ToolServer,
+};
+
+use super::Hub;
+use crate::attachment_files::FileFor;
+use crate::github_cache::Item;
+use crate::store::Store;
+
+impl Hub {
+    pub fn store(&self) -> &Arc<Store> {
+        &self.store
+    }
+
+    pub fn seed_attachment(&self, kept_for: FileFor, id: AttachmentId, data: Vec<u8>) -> Result<(), ApiError> {
+        self.attachment_files.seed(kept_for, id, data)
+    }
+
+    pub fn seed_device(
+        &self,
+        id: &DeviceId,
+        name: String,
+        paired_at_ms: i64,
+        last_seen_ms: i64,
+    ) -> Result<(), ApiError> {
+        self.store.add_paired_device(id.as_str(), paired_at_ms)?;
+        self.store.paired_device_seen(id.as_str(), last_seen_ms)?;
+        self.authorized_clients.seed(id.as_str().to_string(), name)
+    }
+
+    pub fn seed_account(&self, account: &Account, token: Option<LoginToken>) -> Result<(), ApiError> {
+        self.logins.seed_account(account, token)
+    }
+
+    pub fn seed_account_default(&self, default: &AccountDefault) -> Result<(), ApiError> {
+        self.store.seed_account_default(default)?;
+        Ok(())
+    }
+
+    pub fn seed_github_settings(&self, settings: &GithubSettings) -> Result<(), ApiError> {
+        self.store.seed_github_settings(settings)?;
+        self.github_logins.republish(self.now_ms());
+        Ok(())
+    }
+
+    pub fn seed_github_account(&self, account: &GithubAccount, token: Option<GithubToken>) -> Result<(), ApiError> {
+        self.github_logins.seed_account(account, token, self.now_ms())
+    }
+
+    pub fn seed_github_app(&self, app: &GithubApp) -> Result<(), ApiError> {
+        self.github_logins.seed_app(app, self.now_ms())
+    }
+
+    pub fn seed_github_sign_in(&self, sign_in: &GithubSignIn) -> Result<(), ApiError> {
+        self.store.seed_github_sign_in(sign_in)?;
+        Ok(())
+    }
+
+    pub fn seed_tool_server(&self, server: &ToolServer, projects: Option<&[RepoId]>) -> Result<(), ApiError> {
+        self.tool_servers.seed_server(server, projects)
+    }
+
+    pub async fn seed_model_list(
+        &self,
+        list: ModelList,
+        catalog: Option<ModelCatalog>,
+        notify: bool,
+    ) -> Result<(), ApiError> {
+        let rev = self.blocking(Store::next_rev).await?;
+        let answered = matches!(list.lookup, ModelLookup::Answered);
+        let key = list.key.clone();
+        let seeded = self.model_lists.seed(ModelList { rev, ..list }, answered).await;
+        if let Some(catalog) = catalog {
+            let observation = Observation::ModelCatalog {
+                list: key,
+                catalog: Observed::AsOf { value: catalog, as_of_ms: self.now_ms() },
+                rev,
+            };
+            self.seed_observation(observation, notify).await?;
+        }
+        if notify {
+            self.notify(HubNotice::ModelList(seeded));
+        }
+        Ok(())
+    }
+
+    pub fn seed_github_cache_summary(
+        &self,
+        repository: &GithubRepositoryName,
+        number: IssueNumber,
+        found: Option<Reference>,
+        read_at_ms: i64,
+    ) {
+        self.github_cache.keep(vec![(Item::new(repository, number), Ok(found))], read_at_ms);
+    }
+
+    pub fn seed_github_cache_pulls(&self, pulls: Vec<github::FacetsRead>) {
+        self.github_cache.keep_pulls(pulls);
+    }
+
+    pub fn seed_github_cache_rules(
+        &self,
+        rules: Vec<(GithubRepositoryName, BranchName, github::Rules)>,
+        read_at_ms: i64,
+    ) {
+        self.github_cache.keep_rules(rules, read_at_ms);
+    }
+}

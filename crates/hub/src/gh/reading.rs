@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
+use std::sync::Arc;
 use std::time::Duration;
 
+use parking_lot::Mutex;
 use process::Environment;
 use protocol::model::{GithubToken, GithubUsername};
 use serde::Deserialize;
@@ -36,7 +38,11 @@ pub(crate) enum GhTokens {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum GhRead {
+#[cfg_attr(
+    not(any(test, feature = "testing")),
+    expect(unreachable_pub, reason = "re-exported under the testing feature")
+)]
+pub enum GhRead {
     /// `token` is `None` where it printed none, and `renews` is whether `gh` renews it by itself.
     LoggedIn { username: GithubUsername, token: Option<GithubToken>, renews: bool },
     /// `gh` is there, and logged in to nothing for github.com.
@@ -49,45 +55,98 @@ pub(crate) enum GhRead {
 #[error("couldn't tell who gh is logged in to github.com as: {0}")]
 pub(crate) struct GhUnread(String);
 
+#[derive(Clone, Debug)]
+#[cfg_attr(
+    not(any(test, feature = "testing")),
+    expect(unreachable_pub, reason = "re-exported under the testing feature")
+)]
+pub struct GhStandIn {
+    pub taken_out: Result<GhRead, String>,
+    pub as_agents: Result<GhRead, String>,
+    pub renewed: Option<GithubToken>,
+}
+
+impl Default for GhStandIn {
+    fn default() -> Self {
+        Self { taken_out: Ok(GhRead::NotInstalled), as_agents: Ok(GhRead::NotInstalled), renewed: None }
+    }
+}
+
+enum Backing {
+    System {
+        machine: MachineEnvironment,
+        dir: PathBuf,
+    },
+    #[cfg_attr(not(any(test, feature = "testing")), expect(dead_code, reason = "constructed only in tests"))]
+    StandIn(Arc<Mutex<GhStandIn>>),
+}
+
 /// Given what everything the hub starts there is, so it's found on that `PATH`.
 pub(crate) struct Gh {
-    machine: MachineEnvironment,
-    dir: PathBuf,
+    backing: Backing,
 }
 
 impl Gh {
     /// Run in `dir`, the hub's data directory, so it's in no repository.
     pub(crate) fn new(machine: MachineEnvironment, dir: PathBuf) -> Self {
-        Self { machine, dir }
+        Self { backing: Backing::System { machine, dir } }
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn stand_in(stand_in: GhStandIn) -> Self {
+        Self { backing: Backing::StandIn(Arc::new(Mutex::new(stand_in))) }
     }
 
     /// Refused when `gh` took too long, failed, as one older than 2.81 does, printed what the hub can't read, or named
     /// nobody, as for a token in the environment whose owner GitHub didn't say.
     pub(crate) async fn read(&self, tokens: GhTokens) -> Result<GhRead, GhUnread> {
-        let until = Instant::now() + READ_WITHIN;
-        let given = self.given(tokens);
-        let Some(printed) = status(&given, &self.dir, until).await? else { return Ok(GhRead::NotInstalled) };
-        let Read::LoggedIn { username, refreshable } =
-            parse(&printed.stdout).ok_or_else(|| GhUnread("gh printed something else, or named nobody".into()))?
-        else {
-            return Ok(GhRead::LoggedOut);
-        };
-        let token = token(until.saturating_duration_since(Instant::now()), &given, &self.dir, false).await;
-        Ok(GhRead::LoggedIn { username: username.into(), token, renews: refreshable })
+        match &self.backing {
+            Backing::System { machine, dir } => {
+                let until = Instant::now() + READ_WITHIN;
+                let given = given_from(machine, tokens);
+                let Some(printed) = status(&given, dir, until).await? else { return Ok(GhRead::NotInstalled) };
+                let Read::LoggedIn { username, refreshable } = parse(&printed.stdout)
+                    .ok_or_else(|| GhUnread("gh printed something else, or named nobody".into()))?
+                else {
+                    return Ok(GhRead::LoggedOut);
+                };
+                let token = token(until.saturating_duration_since(Instant::now()), &given, dir, false).await;
+                Ok(GhRead::LoggedIn { username: username.into(), token, renews: refreshable })
+            }
+            Backing::StandIn(stand_in) => {
+                let state = stand_in.lock();
+                let answer = match tokens {
+                    GhTokens::TakenOut => &state.taken_out,
+                    GhTokens::AsAgentsHaveThem => &state.as_agents,
+                };
+                answer.clone().map_err(GhUnread)
+            }
+        }
     }
 
     /// The token `gh` prints once it has renewed one it renews by itself whose time is up, as any run of `gh` the
     /// person makes would. `None` when it printed none.
     pub(crate) async fn renewed(&self, tokens: GhTokens) -> Option<GithubToken> {
-        token(READ_WITHIN, &self.given(tokens), &self.dir, true).await
+        match &self.backing {
+            Backing::System { machine, dir } => token(READ_WITHIN, &given_from(machine, tokens), dir, true).await,
+            Backing::StandIn(stand_in) => stand_in.lock().renewed.clone(),
+        }
     }
 
     /// The machine's environment, so a `gh` installed with Homebrew is found by a hub an app started.
+    #[cfg(test)]
     pub(super) fn given(&self, tokens: GhTokens) -> Environment {
-        match tokens {
-            GhTokens::AsAgentsHaveThem => self.machine.given(),
-            GhTokens::TakenOut => TOKENS.into_iter().fold(self.machine.given(), Environment::without),
+        match &self.backing {
+            Backing::System { machine, .. } => given_from(machine, tokens),
+            Backing::StandIn(_) => Environment::NONE,
         }
+    }
+}
+
+fn given_from(machine: &MachineEnvironment, tokens: GhTokens) -> Environment {
+    match tokens {
+        GhTokens::AsAgentsHaveThem => machine.given(),
+        GhTokens::TakenOut => TOKENS.into_iter().fold(machine.given(), Environment::without),
     }
 }
 

@@ -42,53 +42,21 @@ impl Clock {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::sync::Arc;
     use std::time::Duration;
 
-    use github::{Github, GithubConfig};
-    use protocol::Build;
-    use protocol::client::HubStart;
     use protocol::model::{About, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, Read, Reference};
-    use providers::local::{LocalConfig, LocalProvider};
 
     use super::*;
     use crate::cache_file::CacheFile;
     use crate::github_cache::{GithubCache, Item};
-    use crate::hub::{Hub, HubDirs};
-    use crate::machine_environment::MachineEnvironment;
-    use crate::provider_set::ProviderSet;
-    use crate::store::Store;
-    use crate::timers::Timers;
+    use crate::hub::{Hub, InMemoryHub};
 
     #[test]
     fn hub_starts_in_memory_with_pinned_clock() {
         let pinned = 1_700_000_000_000;
         let clock = Clock::fixed(pinned);
-        let store = Arc::new(Store::in_memory(clock.clone()).unwrap());
-        let nowhere = PathBuf::from("/nonexistent/in-memory-hub");
-        let local = Arc::new(LocalProvider::new(LocalConfig {
-            worker_exe: nowhere.join("no-worker"),
-            instances_dir: nowhere.join("instances"),
-            workspaces_root: nowhere.join("workspaces"),
-            clones_dir: nowhere.join("clones"),
-            worker_logs_dir: nowhere.join("worker-logs"),
-            environment: process::Environment::NONE,
-            dials: false,
-            hub_address_file: None,
-        }));
-        let github = Github::new(GithubConfig::at(format!("{}/", fetching::serving::NOWHERE)));
-        let hub = Hub::new(
-            Build::UNSTAMPED,
-            store,
-            HubDirs::in_memory(),
-            ProviderSet::only(local),
-            github,
-            MachineEnvironment::only(&[]),
-            Vec::new(),
-            HubStart::ByHand,
-            Timers::DEFAULT,
-        );
+        let hub = Hub::in_memory(InMemoryHub::with_clock(clock.clone())).unwrap();
 
         assert_eq!(hub.status().started_at_ms, pinned);
         assert_eq!(hub.now_ms(), pinned);

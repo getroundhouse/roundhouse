@@ -7,7 +7,7 @@ license.workspace = true
 
 [features]
 # What tests of the hub from outside it need: a stand-in for an MCP server and its authorization server.
-testing = ["dep:parking_lot", "dep:waiting"]
+testing = ["dep:parking_lot", "dep:waiting", "tool-server-http/testing"]
 
 [dependencies]
 base64.workspace = true

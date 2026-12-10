@@ -180,6 +180,23 @@ impl Hub {
         }
         Ok(outcome)
     }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub async fn seed_hub_update(&self, update: HubUpdate, notify: bool) -> Result<(), ApiError> {
+        let _changing = self.updates.changing.lock().await;
+        let rev = self.blocking(Store::next_rev).await?;
+        let record = {
+            let mut found = self.updates.found.lock();
+            found.look = Some(Look { archive: None, looked_at_ms: update.looked_at_ms, problem: update.problem });
+            found.attempt = update.attempt;
+            found.rev = rev;
+            found.record()
+        };
+        if notify && let Some(record) = record {
+            self.notify(HubNotice::HubUpdate(record));
+        }
+        Ok(())
+    }
 }
 
 pub(super) struct FoundNow<'a> {

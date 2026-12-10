@@ -60,9 +60,22 @@ mod workspaces;
 mod worktree;
 
 mod coordinator;
-pub(crate) use coordinator::Hub;
+#[cfg(any(test, feature = "testing"))]
+mod in_memory;
+#[cfg(test)]
+mod in_memory_tests;
+mod parts;
+#[cfg(any(test, feature = "testing"))]
+mod seeding;
+#[cfg_attr(
+    not(any(test, feature = "testing")),
+    expect(unreachable_pub, reason = "re-exported under the testing feature")
+)]
+pub use coordinator::Hub;
 use coordinator::{new_id, off_thread};
 pub(crate) use dirs::HubDirs;
+#[cfg(any(test, feature = "testing"))]
+pub use in_memory::InMemoryHub;
 #[cfg(test)]
 pub(crate) use observations::{
     AccountIdentity, Referenced, ReleaseOffered, WaitKey, WaitRead, WorkspaceBranches, WorkspaceChanges,

@@ -51,6 +51,8 @@ pub(crate) use schema::{
     BEFORE_GITHUB_SET_UP, BEFORE_GITHUB_USERS_OBSERVED, BEFORE_REACH_OBSERVED, BEFORE_SESSION_CACHE_OBSERVED,
     BEFORE_SESSION_CONTEXT_OBSERVED, BEFORE_WAIT_READ_OBSERVED, BEFORE_WORKER_BUILD_OBSERVED,
 };
+#[cfg(any(test, feature = "testing"))]
+mod seeding;
 mod sent;
 mod sessions;
 mod still_there;

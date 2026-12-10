@@ -21,8 +21,10 @@ use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
 use tracing::{Span, warn};
 
 use super::agents::ModelLists;
+use super::bundles::ArchiveBundles;
 use super::followers::Followers;
 use super::observations::{self, Observations};
+use super::parts::HubParts;
 use super::terminals::Terminals;
 use super::tool_servers::ToolSignIns;
 use super::updates::Updates;
@@ -39,6 +41,7 @@ use crate::jobs::Jobs;
 use crate::logins::Logins;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_set::ProviderSet;
+use crate::remote::{AuthorizedClients, PairingHost};
 use crate::session::{Item, LiveSession, Starting};
 use crate::ssh::Ssh;
 use crate::store::{MadeByRequest, Store, StoreError};
@@ -48,11 +51,15 @@ use crate::versions;
 use crate::worker_dial::WorkerDial;
 use crate::worker_link::WorkerLink;
 
-pub(crate) struct Hub {
+#[cfg_attr(
+    not(any(test, feature = "testing")),
+    expect(unreachable_pub, reason = "re-exported under the testing feature")
+)]
+pub struct Hub {
     pub(super) build: Build,
     pub(super) store: Arc<Store>,
     pub(super) attachment_files: AttachmentFiles,
-    pub(super) bundles_dir: PathBuf,
+    pub(super) bundles: ArchiveBundles,
     pub(super) worker_logs_dir: PathBuf,
     pub(super) logins: Arc<Logins>,
     pub(super) github_logins: Arc<GithubLogins>,
@@ -115,21 +122,10 @@ pub(crate) struct Hub {
     pub(super) stopping: AtomicBool,
     pub(crate) remote: crate::remote::Remote,
     pub(crate) dial: WorkerDial,
+    pub(super) authorized_clients: AuthorizedClients,
+    pub(super) pairing_host: PairingHost,
     pub(crate) clients: AtomicU32,
     pub(crate) requests: AtomicU32,
-}
-
-fn open_caches(dirs: &HubDirs, store: &Arc<Store>) -> (Arc<Observations>, Arc<GithubCache>, Arc<GithubLogins>, i64) {
-    let file = Arc::new(match dirs.cache_file.as_deref() {
-        Some(path) => CacheFile::open(path, &[&github_cache::PART, &observations::PART]),
-        None => CacheFile::in_memory_alone(),
-    });
-    let started_at_ms = store.clock().now_ms();
-    let observations = Arc::new(Observations::open(Arc::clone(&file), store));
-    let github_cache = Arc::new(GithubCache::open(file, store.clock().clone()));
-    let github_logins =
-        Arc::new(GithubLogins::new(Arc::clone(store), Arc::clone(&observations), &dirs.data, started_at_ms));
-    (observations, github_cache, github_logins, started_at_ms)
 }
 
 impl Hub {
@@ -148,72 +144,55 @@ impl Hub {
         start: HubStart,
         timers: Timers,
     ) -> Self {
-        let (observations, github_cache, github_logins, started_at_ms) = open_caches(&dirs, &store);
-        Self {
-            remote: crate::remote::Remote::new(),
-            dial: WorkerDial::new(&dirs.data, dirs.relays.clone(), dirs.endpoint_ports.clone(), store.clone()),
+        let file = Arc::new(match dirs.cache_file.as_deref() {
+            Some(path) => CacheFile::open(path, &[&github_cache::PART, &observations::PART]),
+            None => CacheFile::in_memory_alone(),
+        });
+        let started_at_ms = store.clock().now_ms();
+        let observations = Arc::new(Observations::open(Arc::clone(&file), &store));
+        let github_cache = Arc::new(GithubCache::open(file, store.clock().clone()));
+        let github_logins =
+            Arc::new(GithubLogins::new(Arc::clone(&store), Arc::clone(&observations), &dirs.data, started_at_ms));
+        let dial = WorkerDial::new(&dirs.data, dirs.relays, dirs.endpoint_ports, Arc::clone(&store));
+        let authorized_clients = AuthorizedClients::on_disk(dial.client_list().to_path_buf());
+        Self::from_parts(HubParts {
             build,
-            logins: Arc::new(Logins::new(store.clone(), &dirs.data)),
+            logins: Arc::new(Logins::new(Arc::clone(&store), &dirs.data)),
             github_logins,
-            started_at_ms,
-            tool_servers: Arc::new(ToolServers::new(store.clone(), &dirs.data)),
-            tool_sign_ins: ToolSignIns::new(ToolSignIn::new(CLIENT_DOCUMENT)),
+            tool_servers: Arc::new(ToolServers::new(Arc::clone(&store), &dirs.data)),
+            tool_sign_in: ToolSignIn::new(CLIENT_DOCUMENT),
             browser: BrowserSessions::new(dirs.browser, dirs.browser_builds, timers.look_for_browser_builds_every),
             github,
+            gh: Gh::new(machine.clone(), dirs.data),
             ssh: Ssh::new(machine.clone()),
-            gh: Gh::new(machine.clone(), dirs.data.clone()),
             machine,
-            links: super::repo_links::Passes::default(),
-            repositories_seen: super::repo_links::SeenLately::default(),
-            observations,
+            providers,
+            agents,
+            updates: Updates::new(dirs.service_builds),
             github_cache,
-            line_reads: Jobs::new(),
-            changes_watches: changes_watch::Watches::default(),
-            store,
+            observations,
             attachment_files: AttachmentFiles::new(dirs.attachments),
-            bundles_dir: dirs.bundles,
+            bundles: ArchiveBundles::new(dirs.bundles),
             worker_logs_dir: dirs.worker_logs,
             start,
             timers,
-            providers,
-            agents,
-            workers: Mutex::new(HashMap::new()),
-            disconnected: super::Disconnected::default(),
-            worker_gates: Mutex::new(HashMap::new()),
-            child_gates: Mutex::new(HashMap::new()),
-            ensuring_session: AsyncMutex::new(()),
-            first_chats: Mutex::new(HashMap::new()),
-            sessions: Mutex::new(Sessions::default()),
-            setup_gates: Mutex::new(HashMap::new()),
-            terminals: Terminals::default(),
-            model_lists: ModelLists::default(),
-            updates: Updates::new(dirs.service_builds),
-            pull_requests: pull_requests::Reading::new(),
-            waits_judged: AsyncMutex::new(()),
-            followers: Followers::default(),
-            github_reads_ended: github_observed::ReadsEnded::default(),
-            github_forgotten: github_reads::Forgotten::default(),
-            own_reads: Jobs::new(),
-            sign_ins: Jobs::new(),
-            github_checks_stopped: watch::Sender::new(false),
-            awake: Arc::default(),
-            allows_asked_in_full_access: AtomicBool::new(false),
-            configuring: AsyncMutex::new(()),
-            feed: Feed::new(),
-            shutdown: Notify::new(),
-            shutting_down: AtomicBool::new(false),
-            restarting: AtomicBool::new(false),
-            stopping: AtomicBool::new(false),
-            clients: AtomicU32::new(0),
-            requests: AtomicU32::new(0),
-        }
+            started_at_ms,
+            dial,
+            authorized_clients,
+            pairing_host: PairingHost::System,
+            store,
+        })
     }
 
     pub(crate) fn build(&self) -> Build {
         self.build
     }
 
-    pub(crate) fn clock(&self) -> &Clock {
+    #[cfg_attr(
+        not(any(test, feature = "testing")),
+        expect(unreachable_pub, reason = "re-exported under the testing feature")
+    )]
+    pub fn clock(&self) -> &Clock {
         self.store.clock()
     }
 

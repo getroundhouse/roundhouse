@@ -55,21 +55,4 @@ impl HubDirs {
             endpoint_ports: crate::EndpointPorts::PRODUCT,
         }
     }
-
-    #[cfg(test)]
-    pub(crate) fn in_memory() -> Self {
-        let nowhere = PathBuf::from("/nonexistent/in-memory-hub");
-        Self {
-            attachments: nowhere.join("attachments"),
-            bundles: nowhere.join("bundles"),
-            worker_logs: nowhere.join("worker-logs"),
-            cache_file: None,
-            data: nowhere.clone(),
-            service_builds: nowhere.join("service"),
-            browser: nowhere.join("browser"),
-            browser_builds: None,
-            relays: dialing::Relays::None,
-            endpoint_ports: crate::EndpointPorts::PRODUCT,
-        }
-    }
 }

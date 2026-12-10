@@ -56,11 +56,19 @@ pub use tool_sign_in::{
     Script as ToolServerScript, StandIn as ToolServerStandIn, Wants as ToolServerWants,
 };
 
+#[cfg(any(test, feature = "testing"))]
+pub use crate::attachment_files::FileFor;
 pub use crate::browser_sessions::BrowserBuilds;
 pub use crate::clock::Clock;
 pub use crate::error::HubError;
+#[cfg(any(test, feature = "testing"))]
+pub use crate::gh::{GhRead, GhStandIn};
 pub use crate::hub::UpdateFeed;
+#[cfg(any(test, feature = "testing"))]
+pub use crate::hub::{Hub, InMemoryHub};
 pub use crate::published_workers::ReleasedHubs;
+#[cfg(any(test, feature = "testing"))]
+pub use crate::remote::PairingStandIn;
 pub use crate::run::{Ended, HubConfig, run};
 pub use crate::timers::Timers;
 pub use crate::watchers::Watchers;

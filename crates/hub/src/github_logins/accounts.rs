@@ -121,6 +121,20 @@ enum Plan {
 impl GithubLogins {
     /// Recorded on the hub's settings before any client can read them.
     pub(crate) fn new(store: Arc<Store>, observations: Arc<Observations>, data_dir: &Path, now_ms: i64) -> Self {
+        Self::with_files(store, observations, LoginFiles::new(data_dir), now_ms)
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn in_memory(store: Arc<Store>, observations: Arc<Observations>, now_ms: i64) -> Self {
+        Self::with_files(store, observations, LoginFiles::in_memory(), now_ms)
+    }
+
+    fn with_files(
+        store: Arc<Store>,
+        observations: Arc<Observations>,
+        files: LoginFiles<GithubLogin>,
+        now_ms: i64,
+    ) -> Self {
         // Replaced before this returns, so before anything can follow it. A block, so even a mistake there fails
         // closed.
         let reason = "Roundhouse hasn't read its GitHub accounts".to_string();
@@ -128,7 +142,7 @@ impl GithubLogins {
         let logins = Self {
             store,
             observations,
-            files: LoginFiles::new(data_dir),
+            files,
             credential: watch::Sender::new(unread),
             recorded: watch::Sender::new(None),
             gh: Mutex::new(None),

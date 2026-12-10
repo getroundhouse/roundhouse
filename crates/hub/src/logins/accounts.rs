@@ -83,7 +83,31 @@ pub(crate) struct AccountChange {
 
 impl Logins {
     pub(crate) fn new(store: Arc<Store>, data_dir: &Path) -> Self {
-        Self { store, files: LoginFiles::new(data_dir) }
+        Self::with_files(store, LoginFiles::new(data_dir))
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn in_memory(store: Arc<Store>) -> Self {
+        Self::with_files(store, LoginFiles::in_memory())
+    }
+
+    fn with_files(store: Arc<Store>, files: LoginFiles<LoginToken>) -> Self {
+        Self { store, files }
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_account(&self, account: &Account, token: Option<LoginToken>) -> Result<(), ApiError> {
+        let files = self.files.lock();
+        if account.held_login.is_some() {
+            let secret = token.unwrap_or_else(|| LoginToken::new("seeded-token"));
+            files.connect(&secret, |file| {
+                self.store.seed_account(account, Some(file))?;
+                Ok(((), None))
+            })
+        } else {
+            self.store.seed_account(account, None)?;
+            Ok(())
+        }
     }
 
     /// A token it already holds changes only the name of the account that holds it, when that's the account named, and
