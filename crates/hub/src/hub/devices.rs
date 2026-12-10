@@ -3,12 +3,12 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::DeviceId;
 use protocol::pairing::{Device, Pairing, PairingCode, PairingLink, device_name_from};
 use tokio::sync::{MutexGuard, watch};
+use tokio::time::Instant;
 use tracing::{info, warn};
 
 use super::Hub;
@@ -16,7 +16,7 @@ use crate::error::internal;
 use crate::remote::codes::Waiting;
 use crate::remote::machine::this_machine_name;
 use crate::remote::{DeviceLink, Revoke, random_text};
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 use crate::worker_dial::Endpoint;
 
 fn unauthorized(message: &str) -> ApiError {
@@ -65,7 +65,7 @@ impl Hub {
             relay: hub.relay,
             code: code.clone(),
         };
-        let expires_at_ms = now_ms().saturating_add(i64::try_from(life.as_millis()).unwrap_or(i64::MAX));
+        let expires_at_ms = self.now_ms().saturating_add(i64::try_from(life.as_millis()).unwrap_or(i64::MAX));
         Ok(Pairing { link, code, expires_at_ms })
     }
 
@@ -80,7 +80,7 @@ impl Hub {
                 Waiting::Paired(device) => return Ok(device),
                 Waiting::Gone => return Err(ApiError::new(ErrorCode::NotFound, "that pairing code has expired")),
                 Waiting::Until(expires_at) => {
-                    let _ = tokio::time::timeout_at(expires_at.into(), paired).await;
+                    let _ = tokio::time::timeout_at(expires_at, paired).await;
                 }
             }
         }
@@ -92,7 +92,7 @@ impl Hub {
     pub(crate) async fn device_list(&self) -> Result<Vec<Device>, ApiError> {
         let listed = self.on_the_list(dialing::client_list::read).await?;
         let times = self.blocking(Store::paired_times).await?;
-        let now = now_ms();
+        let now = self.now_ms();
         let mut devices: Vec<Device> = listed
             .into_iter()
             .filter_map(|listed| {
@@ -162,7 +162,7 @@ impl Hub {
     /// Notes that `key` paired, and then lists it under `name`, which is what admits it, so a key is listed only once
     /// the rest is kept. Returns when it paired.
     async fn list_paired(&self, key: &str, name: &str) -> Result<i64, ApiError> {
-        let (now, paired) = (now_ms(), key.to_string());
+        let (now, paired) = (self.now_ms(), key.to_string());
         self.blocking(move |store| store.add_paired_device(&paired, now)).await?;
         let (listed, as_name) = (key.to_string(), name.to_string());
         self.on_the_list(move |list| dialing::client_list::set_name(list, &listed, &as_name)).await?;
@@ -214,7 +214,7 @@ impl Hub {
 
     pub(crate) async fn device_disconnected(&self, link: &DeviceLink) {
         self.remote.disconnected(link);
-        let (id, now) = (link.device_id.clone(), now_ms());
+        let (id, now) = (link.device_id.clone(), self.now_ms());
         let seen = self.blocking(move |store| store.paired_device_seen(id.as_str(), now)).await;
         if let Err(e) = seen {
             warn!(

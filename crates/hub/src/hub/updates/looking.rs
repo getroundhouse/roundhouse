@@ -15,7 +15,7 @@ use update_feed::HubArchive;
 use super::reading::{UpdateFeed, read};
 use crate::hub::Hub;
 use crate::hub::observations::{Keeper, ReleaseOffered};
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 
 /// How long the hub waits to read a feed again whose signature didn't match, as one being published can be, as the
 /// app waits.
@@ -136,7 +136,7 @@ impl Hub {
         self.release_offered(&read).await;
         let recorded = self
             .change_update(|found| {
-                found.read(read);
+                found.read(read, self.now_ms());
                 Ok(())
             })
             .await;
@@ -152,11 +152,11 @@ impl Hub {
             Ok(newer) => {
                 let offered = ReleaseOffer { version: newer.as_ref().map(|(version, _)| version.clone()) };
                 if self.observation_kept_by::<ReleaseOffered>((), Keeper::Hub).await.result().is_ok() {
-                    self.observation_read::<ReleaseOffered>((), offered, now_ms()).await;
+                    self.observation_read::<ReleaseOffered>((), offered, self.now_ms()).await;
                 }
             }
             Err(_) => {
-                self.observation_no_longer_kept_by::<ReleaseOffered>((), Keeper::Hub, now_ms()).await;
+                self.observation_no_longer_kept_by::<ReleaseOffered>((), Keeper::Hub, self.now_ms()).await;
             }
         }
     }
@@ -193,7 +193,7 @@ pub(super) enum Starting {
 }
 
 impl FoundNow<'_> {
-    fn read(&mut self, read: Result<Option<(String, HubArchive)>, String>) {
+    fn read(&mut self, read: Result<Option<(String, HubArchive)>, String>, looked_at_ms: i64) {
         let before = self.found.look.take().and_then(|look| look.archive);
         let (archive, problem) = match read {
             Ok(newer) => (newer, None),
@@ -202,7 +202,7 @@ impl FoundNow<'_> {
                 (before, Some(problem))
             }
         };
-        self.found.look = Some(Look { archive, looked_at_ms: now_ms(), problem });
+        self.found.look = Some(Look { archive, looked_at_ms, problem });
     }
 
     pub(super) fn start_updating(

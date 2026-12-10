@@ -7,9 +7,7 @@ use serde::Serialize;
 
 use super::super::instances::{InstanceStage, record_instance};
 use super::super::made::{Made, inserted, made_by};
-use super::super::{
-    ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, now_ms, rev_of, text_at, text_of,
-};
+use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
 
 const FIRST_PORT_BASE: u16 = 55_000;
 
@@ -229,7 +227,7 @@ impl Store {
         let conn = lock(&self.writer);
         match ended {
             Ended::Done => {
-                let archived_at = (moving == Move::Archive).then(now_ms);
+                let archived_at = (moving == Move::Archive).then(|| self.clock.now_ms());
                 conn.execute(
                     "UPDATE workspaces SET status = ?, archived_at_ms = ? WHERE id = ?",
                     params![text_of(&moving.after()), archived_at, id.as_str()],

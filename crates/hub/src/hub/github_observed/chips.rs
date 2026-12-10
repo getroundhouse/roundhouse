@@ -5,7 +5,6 @@ use protocol::model::{ReferenceAsk, ReferenceSaid};
 use crate::github_cache::{Item, KeptSummary, Told};
 use crate::hub::Hub;
 use crate::hub::observations::{Keeper, Referenced};
-use crate::store::now_ms;
 
 #[derive(Default)]
 pub(super) struct Chips {
@@ -34,7 +33,7 @@ impl Hub {
         if current && !failed_since {
             self.observation_kept_by::<Referenced>(ask.clone(), Keeper::Hub).await;
         } else {
-            self.observation_no_longer_kept_by::<Referenced>(ask.clone(), Keeper::Hub, now_ms()).await;
+            self.observation_no_longer_kept_by::<Referenced>(ask.clone(), Keeper::Hub, self.now_ms()).await;
         }
         self.observation_worked_out::<Referenced>(ask.clone(), said, read_at_ms).await;
     }
@@ -48,7 +47,7 @@ impl Chips {
         }
         for ask in self.followed.difference(&now) {
             self.read.remove(ask);
-            hub.observation_no_longer_kept_by::<Referenced>(ask.clone(), Keeper::Hub, now_ms()).await;
+            hub.observation_no_longer_kept_by::<Referenced>(ask.clone(), Keeper::Hub, hub.now_ms()).await;
         }
         self.followed = now;
     }

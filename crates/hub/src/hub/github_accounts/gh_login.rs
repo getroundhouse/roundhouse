@@ -8,7 +8,6 @@ use tracing::warn;
 use super::super::{Hub, off_thread};
 use crate::gh::{GhRead, GhTokens};
 use crate::github_logins::{GhSaid, NoGhLogin};
-use crate::store::now_ms;
 
 struct GhAsked {
     username: Option<GithubUsername>,
@@ -81,7 +80,7 @@ impl Hub {
             Said::NoLogin(why) => return Err(ApiError::new(ErrorCode::Conflict, refused(why))),
             Said::Unread(why) => return Err(ApiError::new(ErrorCode::Unavailable, why)),
         };
-        let (logins, told, connected_at_ms) = (Arc::clone(&self.github_logins), owner.clone(), now_ms());
+        let (logins, told, connected_at_ms) = (Arc::clone(&self.github_logins), owner.clone(), self.now_ms());
         let change = off_thread(move || logins.connect_gh(&told, token, connected_at_ms)).await?;
         let change = self.github_user_connected(change, owner.user, Some(owner.profile), connected_at_ms).await;
         Ok(self.announce_github_account(change))
@@ -100,8 +99,8 @@ impl Hub {
                 "Couldn't read gh's login on this machine, which an account uses"
             );
         }
-        let logins = Arc::clone(&self.github_logins);
-        if let Err(e) = off_thread(move || logins.gh_read(said, now_ms())).await {
+        let (logins, clock) = (Arc::clone(&self.github_logins), self.clock().clone());
+        if let Err(e) = off_thread(move || logins.gh_read(said, clock.now_ms())).await {
             warn!(name: "github.gh_unkept", error = e.message, "Couldn't keep what reading gh's login came to");
         }
     }
@@ -122,7 +121,7 @@ impl Hub {
                 return Ok(GhAsked { username: None, said: Said::NoLogin(NoGhLogin::NotInstalled) });
             }
         };
-        let known = self.github_logins.gh_known(now_ms());
+        let known = self.github_logins.gh_known(self.now_ms());
         if !fresh && let Some((user, known)) = known.filter(|(_, known)| *known == token) {
             return Ok(GhAsked { username: Some(username), said: Said::Works { user, token: known, owner: None } });
         }

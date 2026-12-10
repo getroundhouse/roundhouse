@@ -5,13 +5,13 @@ use super::keepers::Keeper;
 use super::kept::Change;
 use super::kinds::Kind;
 use crate::hub::Hub;
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 
 impl Hub {
     /// What was read before isn't current until the next read. Another that kept it stops, so it's as its kind says
     /// once unkept.
     pub(crate) async fn observation_kept_by<K: Kind>(&self, of: K::Of, keeper: Keeper) -> Keeping {
-        self.change_observation::<K>(of, |_| Change::KeptBy { keeper, at_ms: now_ms() }).await
+        self.change_observation::<K>(of, |_| Change::KeptBy { keeper, at_ms: self.now_ms() }).await
     }
 
     /// Has `keeper` stop keeping the observation, which is then as of `at_ms` for a kind that's as of then, so what one
@@ -39,7 +39,8 @@ impl Hub {
         if !wanted() {
             return Ok(()).into();
         }
-        let kept = self.changed_observation_held::<K>(of.clone(), |_| Change::KeptBy { keeper, at_ms: now_ms() }).await;
+        let kept =
+            self.changed_observation_held::<K>(of.clone(), |_| Change::KeptBy { keeper, at_ms: self.now_ms() }).await;
         match kept {
             Ok(()) => self.changed_observation_held::<K>(of, |_| Change::Read { value, read_at_ms }).await.into(),
             Err(e) => Err(e).into(),
@@ -54,7 +55,7 @@ impl Hub {
     /// nothing keeps it.
     pub(crate) async fn keeper_went(&self, keeper: Keeper) {
         let _changing = self.observations.changing.lock().await;
-        let (observations, at_ms) = (&self.observations, now_ms());
+        let (observations, at_ms) = (&self.observations, self.now_ms());
         let changes = observations.tables.lock().change_as_it_goes(keeper, at_ms);
         let rev = if changes { self.blocking(Store::next_rev).await.map(Some) } else { Ok(None) };
         let rev = rev.unwrap_or_else(|e| {

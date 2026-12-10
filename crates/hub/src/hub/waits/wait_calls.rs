@@ -6,7 +6,7 @@ use protocol::model::{Session, SessionId, ToolUseId, Wait, WaitEnd, WaitEnded, W
 use protocol::worker::WaitAnswer;
 use tracing::{error, info, warn};
 
-use super::super::{Hub, now_ms};
+use super::super::Hub;
 
 /// Well within the minute a worker waits for its hub to answer an ask, so a wait is never recorded after the agent that
 /// asked for it has stopped waiting to hear of it, which would leave it for nobody.
@@ -31,7 +31,7 @@ impl Hub {
     pub(crate) async fn cancel_wait(&self, session_id: &SessionId, id: WaitId) -> Result<WaitAnswer, ApiError> {
         let mut wait = self.own_wait(session_id, id).await?;
         if wait.ended.is_none() {
-            let (id, ended) = (wait.id.clone(), WaitEnded { at_ms: now_ms(), how: WaitEnd::Cancelled });
+            let (id, ended) = (wait.id.clone(), WaitEnded { at_ms: self.now_ms(), how: WaitEnd::Cancelled });
             match self.blocking(move |store| store.end_wait(&id, ended)).await? {
                 Some(cancelled) => {
                     info!(name: "wait.cancelled", wait = %cancelled.id, "An agent cancelled its wait");
@@ -57,7 +57,7 @@ impl Hub {
     /// Calls off every wait of the workspace, so none ending meanwhile starts an agent in a worktree that's about to
     /// go.
     pub(crate) async fn call_off_waits_of(&self, workspace_id: &WorkspaceId) -> Result<(), ApiError> {
-        let (id, at_ms) = (workspace_id.clone(), now_ms());
+        let (id, at_ms) = (workspace_id.clone(), self.now_ms());
         let called_off = self.blocking(move |store| store.call_off_workspace_waits(&id, at_ms)).await?;
         self.wait_reads_settled().await;
         for wait in called_off {

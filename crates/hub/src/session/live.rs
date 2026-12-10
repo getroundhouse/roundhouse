@@ -20,7 +20,6 @@ use super::{ChatSettings, Starting, commands, ingest, limits, messages, progress
 use crate::attachment_files::FileFor;
 use crate::error::internal;
 use crate::hub::Hub;
-use crate::store;
 use crate::store::SessionLogin;
 use crate::worker_link::WorkerLinkId;
 
@@ -313,7 +312,7 @@ impl LiveSession {
 
     pub(crate) async fn close(&self) -> Result<Session, ApiError> {
         let hub = self.hub()?;
-        let closed_at = store::now_ms();
+        let closed_at = hub.now_ms();
         let id = self.id.clone();
         {
             // An agent being started right now either finishes first, and is stopped below, or sees this.

@@ -30,6 +30,7 @@ use super::{HubDirs, awake, changes_watch, feed, github_observed, github_reads, 
 use crate::attachment_files::AttachmentFiles;
 use crate::browser_sessions::BrowserSessions;
 use crate::cache_file::CacheFile;
+use crate::clock::Clock;
 use crate::error::internal;
 use crate::gh::Gh;
 use crate::github_cache::{self, GithubCache};
@@ -40,7 +41,7 @@ use crate::machine_environment::MachineEnvironment;
 use crate::provider_set::ProviderSet;
 use crate::session::{Item, LiveSession, Starting};
 use crate::ssh::Ssh;
-use crate::store::{MadeByRequest, Store, StoreError, now_ms};
+use crate::store::{MadeByRequest, Store, StoreError};
 use crate::timers::Timers;
 use crate::tool_servers::ToolServers;
 use crate::versions;
@@ -118,6 +119,19 @@ pub(crate) struct Hub {
     pub(crate) requests: AtomicU32,
 }
 
+fn open_caches(dirs: &HubDirs, store: &Arc<Store>) -> (Arc<Observations>, Arc<GithubCache>, Arc<GithubLogins>, i64) {
+    let file = Arc::new(match dirs.cache_file.as_deref() {
+        Some(path) => CacheFile::open(path, &[&github_cache::PART, &observations::PART]),
+        None => CacheFile::in_memory_alone(),
+    });
+    let started_at_ms = store.clock().now_ms();
+    let observations = Arc::new(Observations::open(Arc::clone(&file), store));
+    let github_cache = Arc::new(GithubCache::open(file, store.clock().clone()));
+    let github_logins =
+        Arc::new(GithubLogins::new(Arc::clone(store), Arc::clone(&observations), &dirs.data, started_at_ms));
+    (observations, github_cache, github_logins, started_at_ms)
+}
+
 impl Hub {
     #[expect(
         clippy::too_many_arguments,
@@ -134,14 +148,14 @@ impl Hub {
         start: HubStart,
         timers: Timers,
     ) -> Self {
-        let cache_file = Arc::new(CacheFile::open(&dirs.cache_file, &[&github_cache::PART, &observations::PART]));
-        let observations = Arc::new(Observations::open(cache_file.clone(), &store));
+        let (observations, github_cache, github_logins, started_at_ms) = open_caches(&dirs, &store);
         Self {
             remote: crate::remote::Remote::new(),
             dial: WorkerDial::new(&dirs.data, dirs.relays.clone(), dirs.endpoint_ports.clone(), store.clone()),
             build,
             logins: Arc::new(Logins::new(store.clone(), &dirs.data)),
-            github_logins: Arc::new(GithubLogins::new(store.clone(), Arc::clone(&observations), &dirs.data, now_ms())),
+            github_logins,
+            started_at_ms,
             tool_servers: Arc::new(ToolServers::new(store.clone(), &dirs.data)),
             tool_sign_ins: ToolSignIns::new(ToolSignIn::new(CLIENT_DOCUMENT)),
             browser: BrowserSessions::new(dirs.browser, dirs.browser_builds, timers.look_for_browser_builds_every),
@@ -152,7 +166,7 @@ impl Hub {
             links: super::repo_links::Passes::default(),
             repositories_seen: super::repo_links::SeenLately::default(),
             observations,
-            github_cache: Arc::new(GithubCache::open(cache_file)),
+            github_cache,
             line_reads: Jobs::new(),
             changes_watches: changes_watch::Watches::default(),
             store,
@@ -186,7 +200,6 @@ impl Hub {
             allows_asked_in_full_access: AtomicBool::new(false),
             configuring: AsyncMutex::new(()),
             feed: Feed::new(),
-            started_at_ms: now_ms(),
             shutdown: Notify::new(),
             shutting_down: AtomicBool::new(false),
             restarting: AtomicBool::new(false),
@@ -198,6 +211,14 @@ impl Hub {
 
     pub(crate) fn build(&self) -> Build {
         self.build
+    }
+
+    pub(crate) fn clock(&self) -> &Clock {
+        self.store.clock()
+    }
+
+    pub(crate) fn now_ms(&self) -> i64 {
+        self.store.clock().now_ms()
     }
 
     pub(crate) fn unsupported(&self, unreadable: Option<&serde_json::Error>) -> ApiError {

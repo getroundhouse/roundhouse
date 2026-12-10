@@ -28,6 +28,8 @@ mod lines;
 mod logins;
 mod made;
 #[cfg(any(test, feature = "testing"))]
+mod memory;
+#[cfg(any(test, feature = "testing"))]
 mod migrated;
 mod new_workspace_draft;
 #[cfg(test)]

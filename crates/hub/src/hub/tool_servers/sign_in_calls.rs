@@ -9,7 +9,6 @@ use tracing::{info, warn};
 use super::super::{Hub, off_thread};
 use super::ToolSignIns;
 use super::waiting::{Stage, WaitingSignIn};
-use crate::store::now_ms;
 use crate::tool_servers::SigningIn;
 
 impl Hub {
@@ -18,7 +17,7 @@ impl Hub {
         let ToolSignInStart { id, to, redirect } = asked;
         let servers = Arc::clone(&self.tool_servers);
         let to = off_thread(move || servers.signing_in(to)).await?;
-        let sign_in = self.tool_sign_ins.waiting.begin(&id, to, now_ms())?;
+        let sign_in = self.tool_sign_ins.waiting.begin(&id, to, self.now_ms())?;
         let found = self.find_sign_in(&id, &sign_in, &redirect).await;
         self.waits_still(&id, &sign_in)?;
         match found {
@@ -42,7 +41,7 @@ impl Hub {
 
     pub(crate) async fn tool_sign_in_finish(&self, asked: ToolSignInFinish) -> Result<ToolServer, ApiError> {
         let ToolSignInFinish { id, returned } = asked;
-        let Some(sign_in) = self.tool_sign_ins.waiting.get(&id, now_ms()) else {
+        let Some(sign_in) = self.tool_sign_ins.waiting.get(&id, self.now_ms()) else {
             return self.finished_before(id).await;
         };
         // Held until it has ended, so one sent again meanwhile is answered with what this comes to.
@@ -73,7 +72,7 @@ impl Hub {
         if !self.tool_sign_ins.waiting.holds(&id, &sign_in) {
             return Err(no_sign_in());
         }
-        let given_at_ms = now_ms();
+        let given_at_ms = self.now_ms();
         let (servers, made_by, to) = (Arc::clone(&self.tool_servers), id.clone(), Arc::clone(&sign_in));
         let kept = off_thread(move || servers.keep_sign_in(made_by, &to.to, signed_in, given_at_ms)).await;
         self.tool_sign_ins.waiting.end(&id, &sign_in);

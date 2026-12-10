@@ -8,7 +8,6 @@ use tracing::warn;
 use super::super::{Hub, off_thread};
 use crate::github_logins::{AppChange, AppRemoved, GithubAccountChange};
 use crate::hub::GithubAppSaid as Said;
-use crate::store::now_ms;
 
 impl Hub {
     /// The same code again finds the app it made, without asking GitHub. Returns the app's record as the look for its
@@ -20,7 +19,7 @@ impl Hub {
         }
         let made = self.github.make_app(&code).await?;
         let said = GithubAppSaid { slug: made.slug.clone(), name: made.name.clone(), owner: made.owner.clone() };
-        let (logins, made_at_ms) = (Arc::clone(&self.github_logins), now_ms());
+        let (logins, made_at_ms) = (Arc::clone(&self.github_logins), self.now_ms());
         let AppChange { app, changed } = off_thread(move || logins.keep_app(&made, &code)).await?;
         if changed {
             // What GitHub said of it as it made it, as it would say asked as the app.
@@ -46,8 +45,8 @@ impl Hub {
     }
 
     pub(crate) async fn github_app_remove(&self, id: GithubAppId) -> Result<GithubApp, ApiError> {
-        let logins = Arc::clone(&self.github_logins);
-        let AppRemoved { app, rev, accounts } = off_thread(move || logins.remove_app(id, now_ms())).await?;
+        let (logins, clock) = (Arc::clone(&self.github_logins), self.clock().clone());
+        let AppRemoved { app, rev, accounts } = off_thread(move || logins.remove_app(id, clock.now_ms())).await?;
         for account in accounts {
             self.announce_github_account(GithubAccountChange { account, changed: true, settings: None });
         }

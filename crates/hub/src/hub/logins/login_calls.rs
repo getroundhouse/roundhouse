@@ -9,13 +9,13 @@ use tracing::error;
 use super::super::{Hub, off_thread};
 use crate::hub::observations::AccountLimits;
 use crate::logins::{AccountChange, Connect, Handed, Launching, Logins};
-use crate::store::{SessionLogin, now_ms};
+use crate::store::SessionLogin;
 
 impl Hub {
     /// The kind's lists of models are let go of, since the login can be another plan's.
     pub(crate) async fn account_connect(&self, asked: AccountConnect) -> Result<Account, ApiError> {
         let (login, agent) = (self.login_of(asked.agent)?, asked.agent);
-        let connect = Connect::new(asked, &login, now_ms())?;
+        let connect = Connect::new(asked, &login, self.now_ms())?;
         let change = self.on_logins(move |logins| logins.connect(&connect)).await?;
         self.forget_model_lists(|key| key.agent == agent).await;
         Ok(self.announce_account(change))
@@ -56,13 +56,15 @@ impl Hub {
 
     pub(crate) async fn launching(&self, agent: AgentKind, on: SessionLogin) -> Result<Launching, ApiError> {
         let heard = self.observations.values_of::<AccountLimits>();
-        self.on_logins(move |logins| logins.to_launch(agent, &on, &heard, now_ms())).await
+        let clock = self.clock().clone();
+        self.on_logins(move |logins| logins.to_launch(agent, &on, &heard, clock.now_ms())).await
     }
 
     /// `None` for a chat on the ambient login. The hub's login wins over ambient credentials on every provider.
     pub(crate) async fn login_for(&self, agent: AgentKind, on: SessionLogin) -> Result<Option<Handed>, ApiError> {
         let heard = self.observations.values_of::<AccountLimits>();
-        self.on_logins(move |logins| logins.to_hand(agent, &on, &heard, now_ms())).await
+        let clock = self.clock().clone();
+        self.on_logins(move |logins| logins.to_hand(agent, &on, &heard, clock.now_ms())).await
     }
 
     /// Puts the chat on an account, not through the session's queue, which a prompt waiting on setup holds.
@@ -76,13 +78,16 @@ impl Hub {
 
     pub(crate) async fn can_move_to(&self, agent: AgentKind, account: AccountId) -> Result<(), ApiError> {
         self.login_of(agent)?;
-        self.on_logins(move |logins| logins.can_move_to(agent, &account, now_ms())).await
+        let clock = self.clock().clone();
+        self.on_logins(move |logins| logins.can_move_to(agent, &account, clock.now_ms())).await
     }
 
     pub(crate) async fn account_set_default(&self, asked: AccountSetDefault) -> Result<HubSettings, ApiError> {
         self.login_of(asked.agent)?;
         let agent = asked.agent;
-        let settings = self.on_logins(move |logins| logins.set_default(asked.agent, &asked.account, now_ms())).await?;
+        let clock = self.clock().clone();
+        let settings =
+            self.on_logins(move |logins| logins.set_default(asked.agent, &asked.account, clock.now_ms())).await?;
         // A launch that names no account is handed another login now, so its lists of models no longer apply.
         self.forget_model_lists(|key| key.agent == agent).await;
         self.notify(HubNotice::HubSettings(settings.clone()));

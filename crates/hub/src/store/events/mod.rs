@@ -13,5 +13,7 @@ pub(crate) mod tests;
 
 mod change;
 mod recording;
+#[cfg(any(test, feature = "testing"))]
+mod seeding;
 pub use change::{Initialized, SessionChange, StatusChange, TurnEdge};
 pub use recording::{Places, cancelled_approval};

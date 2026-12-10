@@ -11,7 +11,6 @@ use crate::hub::observations::{
     Keeper, Kind, WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
 };
 use crate::hub::pull_requests::read_in_turn;
-use crate::store::now_ms;
 
 #[derive(Default)]
 pub(super) struct Workspaces {
@@ -28,7 +27,7 @@ impl Hub {
         self.keep_current_or_not::<WorkspacePullRequestDetail>(id, current).await;
         self.keep_current_or_not::<WorkspaceRepositoryUnseen>(id, current).await;
         if let Some(found) = self.known_of(workspace) {
-            let ((said, said_at), (detail, detail_at)) = split(found);
+            let ((said, said_at), (detail, detail_at)) = split(found, self.now_ms());
             self.observation_worked_out::<WorkspacePullRequest>(id.clone(), said, said_at).await;
             self.observation_worked_out::<WorkspacePullRequestDetail>(id.clone(), detail, detail_at).await;
         } else {
@@ -54,7 +53,7 @@ impl Hub {
         if current {
             self.observation_kept_by::<K>(id.clone(), Keeper::Hub).await;
         } else {
-            self.observation_no_longer_kept_by::<K>(id.clone(), Keeper::Hub, now_ms()).await;
+            self.observation_no_longer_kept_by::<K>(id.clone(), Keeper::Hub, self.now_ms()).await;
         }
     }
 }
@@ -147,10 +146,12 @@ fn linked(workspace: &Workspace) -> Option<Item> {
 
 /// Each with when what it's worked out from was read, which for a branch with none is now, since what's kept says
 /// none, and not when.
-fn split(found: PullRequestFound) -> ((OwnPullRequestSaid, i64), (OwnPullRequestDetail, i64)) {
+fn split(found: PullRequestFound, now_ms: i64) -> ((OwnPullRequestSaid, i64), (OwnPullRequestDetail, i64)) {
     let Some(own) = found.pull_request else {
-        let now = now_ms();
-        return ((OwnPullRequestSaid { pull_request: None }, now), (OwnPullRequestDetail { pull_request: None }, now));
+        return (
+            (OwnPullRequestSaid { pull_request: None }, now_ms),
+            (OwnPullRequestDetail { pull_request: None }, now_ms),
+        );
     };
     let pull_request = &own.pull_request;
     let summary_read_at = pull_request.summary.read_at_ms;

@@ -4,7 +4,7 @@ use protocol::model::{
 };
 
 use super::super::{Hub, new_id};
-use crate::store::{Commented, Made, now_ms};
+use crate::store::{Commented, Made};
 
 const UNKNOWN_SIDE: &str = "this hub doesn't know that side of a diff";
 
@@ -51,7 +51,7 @@ impl Hub {
             side,
             line,
             text,
-            created_at_ms: now_ms(),
+            created_at_ms: self.now_ms(),
             rev: Rev::default(),
         };
         let Commented { made, workspace } =

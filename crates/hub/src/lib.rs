@@ -10,6 +10,7 @@ mod browser_sessions;
 mod cache_file;
 mod calls;
 mod child_process;
+mod clock;
 mod error;
 mod frames;
 mod gh;
@@ -56,6 +57,7 @@ pub use tool_sign_in::{
 };
 
 pub use crate::browser_sessions::BrowserBuilds;
+pub use crate::clock::Clock;
 pub use crate::error::HubError;
 pub use crate::hub::UpdateFeed;
 pub use crate::published_workers::ReleasedHubs;

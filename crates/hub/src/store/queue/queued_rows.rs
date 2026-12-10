@@ -62,7 +62,7 @@ impl Store {
     pub fn queue_prompt(&self, id: &SessionId, prompt: &QueuedPrompt) -> Result<Queued, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        let queued = queue_on(&tx, id, prompt)?;
+        let queued = queue_on(&tx, id, prompt, self.clock.now_ms())?;
         tx.commit()?;
         Ok(queued)
     }
@@ -75,7 +75,7 @@ impl Store {
             let session = super::super::reading::session_on(&tx, id)?;
             Queued::Done(Box::new(Queuing { reading: Reading { session, changed: false }, account: None }))
         } else {
-            queue_on(&tx, id, prompt)?
+            queue_on(&tx, id, prompt, self.clock.now_ms())?
         };
         tx.commit()?;
         Ok(queued)
@@ -170,6 +170,7 @@ pub(in super::super) fn queue_on(
     conn: &Connection,
     id: &SessionId,
     prompt: &QueuedPrompt,
+    at_ms: i64,
 ) -> Result<Queued, StoreError> {
     if was_sent(conn, id, &prompt.client_msg_id)? {
         return Ok(Queued::AlreadySent);
@@ -180,7 +181,7 @@ pub(in super::super) fn queue_on(
     }
     let changed = write_queue(conn, id, &queue)?;
     // Queuing it is when the person sent it, rather than when the hub does.
-    let account = if changed { super::super::sent::note_active(conn, id, super::super::now_ms())? } else { None };
+    let account = if changed { super::super::sent::note_active(conn, id, at_ms)? } else { None };
     let session = super::super::reading::session_on(conn, id)?;
     Ok(Queued::Done(Box::new(Queuing { reading: Reading { session, changed }, account })))
 }

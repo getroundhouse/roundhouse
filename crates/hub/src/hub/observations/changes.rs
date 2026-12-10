@@ -10,7 +10,7 @@ use super::kept::{Change, Changed, Said, Step, Table};
 use super::kinds::{GoesWith, Kind, SessionKey};
 use super::tables::Gone;
 use crate::hub::Hub;
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 
 impl Hub {
     /// A read that finds what's kept tells clients nothing and moves no revision. One that began before the read kept,
@@ -80,7 +80,7 @@ impl Hub {
             K::table(&mut self.observations.tables.lock()).all_kept_current = false;
         }
         for of in self.observations.kept_of::<K>() {
-            let at_ms = now_ms();
+            let at_ms = self.now_ms();
             self.change_observation::<K>(of, |_| Change::NoLongerKeptWithItsKind { at_ms }).await;
         }
     }

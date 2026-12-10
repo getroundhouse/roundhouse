@@ -1,7 +1,7 @@
 use super::{
     ApiError, Arc, Duration, ErrorCode, GitHubRepository, HashSet, Hub, PullRequestNumber, PullRequestWaitUntil,
     PullRequestWatch, PullRequestsSnapshot, ReadPullRequests, START_WITHIN, SessionId, StartPullRequestWait, Wait,
-    WaitAnswer, WaitEnd, WaitEnded, WaitUntil, WorkspaceId, new_id, now_ms, remote_rules,
+    WaitAnswer, WaitEnd, WaitEnded, WaitUntil, WorkspaceId, new_id, remote_rules,
 };
 
 impl Hub {
@@ -29,7 +29,7 @@ impl Hub {
         let read = self.read_remote_for_agent(id, asked.pull_requests.clone());
         let (snapshot, _held) = tokio::time::timeout(START_WITHIN, read).await.map_err(|_| too_long())??;
         self.observe_remote_waits(id, &snapshot).await;
-        let at_ms = now_ms();
+        let at_ms = self.now_ms();
         let deadline_at_ms = timeout_ms
             .map(|ms| {
                 at_ms
@@ -78,7 +78,7 @@ impl Hub {
         id: &WorkspaceId,
         snapshot: &PullRequestsSnapshot,
     ) {
-        let (kept, at_ms) = (self.as_kept(snapshot), now_ms());
+        let (kept, at_ms) = (self.as_kept(snapshot), self.now_ms());
         let changed = self
             .judge_waits(id, move |wait| {
                 remote_rules::expire(wait, at_ms);
@@ -98,7 +98,7 @@ impl Hub {
         affected: &[PullRequestNumber],
     ) {
         let affected = affected.to_vec();
-        let (repository, error, at_ms) = (repository.cloned(), error.clone(), now_ms());
+        let (repository, error, at_ms) = (repository.cloned(), error.clone(), self.now_ms());
         let changed = self
             .judge_waits(id, move |wait| {
                 remote_rules::expire(wait, at_ms);
@@ -144,7 +144,7 @@ impl Hub {
     #[expect(clippy::disallowed_methods, reason = "how often waits are looked at for any past its deadline")]
     pub(crate) async fn watch_wait_deadlines(self: Arc<Self>) {
         loop {
-            let at_ms = now_ms();
+            let at_ms = self.now_ms();
             let changed = self.blocking(move |store| store.expire_remote_waits(at_ms)).await;
             if let Ok(waits) = changed
                 && !waits.is_empty()

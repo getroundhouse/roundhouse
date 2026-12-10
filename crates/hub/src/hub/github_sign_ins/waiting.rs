@@ -8,7 +8,6 @@ use tracing::error;
 use super::super::{Hub, off_thread};
 use crate::github_logins::{Approved, SignInEnd, SignedIn};
 use crate::jobs::{Ended, JobKind, Limits, NotStarted, step, uncut};
-use crate::store::now_ms;
 
 /// How much longer than its code lasts a sign-in's job may run: an ask after its token, whose answer can come just as
 /// the code ends, and then asking GitHub whose the token is, each within [`ASK_WITHIN`], and keeping it, which waits
@@ -27,7 +26,7 @@ impl Hub {
         let work = async move {
             step("asking GitHub after the sign-in, until the person approves or refuses it or its code ends");
             let approval = hub.github.wait_for_approval(&code, hub.timers.sign_in_pace).await;
-            let answered_at_ms = now_ms();
+            let answered_at_ms = hub.now_ms();
             drop(code);
             match approval {
                 Approval::Granted(granted) => hub.keep_sign_in(id, granted, answered_at_ms).await,

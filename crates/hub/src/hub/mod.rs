@@ -59,8 +59,6 @@ mod workspace_lines;
 mod workspaces;
 mod worktree;
 
-use crate::store::now_ms;
-
 mod coordinator;
 pub(crate) use coordinator::Hub;
 use coordinator::{new_id, off_thread};

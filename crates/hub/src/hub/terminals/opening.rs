@@ -11,7 +11,7 @@ use tracing::warn;
 use super::terminal_calls::end_shell;
 use super::{Open, Outcome, Stage};
 use crate::hub::Hub;
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 use crate::worker_link::WorkerLink;
 
 impl Hub {
@@ -48,7 +48,7 @@ impl Hub {
                 return outcome.ok().flatten().unwrap_or_else(|| Err(stopped_as_it_opened()));
             }
         };
-        let opened_at_ms = now_ms();
+        let opened_at_ms = self.now_ms();
         let opened = match self.terminal_start(&id, &workspace_id, size, opened_at_ms, &noted).await {
             Ok((link, started)) => self.terminal_started(&id, &link, opened_at_ms, started, &noted).await,
             Err(e) => Err(e),

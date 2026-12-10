@@ -6,7 +6,7 @@ use protocol::model::{AgentKind, ClientRequestId, Draft, Rev, Seq, Session, Sess
 
 use super::super::{Hub, new_id};
 use crate::session::ChatSettings;
-use crate::store::{Made, StoredSession, now_ms};
+use crate::store::{Made, StoredSession};
 
 impl Hub {
     pub(crate) async fn session_create(
@@ -32,7 +32,7 @@ impl Hub {
     ) -> Result<Session, ApiError> {
         self.ready_workspace(&workspace_id).await?;
         let id = new_id();
-        let now = now_ms();
+        let now = self.now_ms();
         let ChatSettings { model, mode, effort } = settings;
         let stored = StoredSession {
             session: Session {

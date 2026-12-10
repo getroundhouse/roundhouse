@@ -5,7 +5,7 @@ use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Repo, RepoId};
 
 use super::{Hub, new_id};
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 
 fn find_repo_root(path: &Path) -> Result<PathBuf, ApiError> {
     let canonical = path
@@ -25,7 +25,7 @@ impl Hub {
             .map(|name| name.to_string_lossy().into_owned())
             .ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, format!("{path} has no directory name")))?;
         let (id, checkout) = (RepoId::from(new_id()), root.to_string_lossy().into_owned());
-        let repo = self.blocking(move |store| store.add_repo(&id, &name, &checkout, now_ms())).await?;
+        let repo = self.blocking(move |store| store.add_repo(&id, &name, &checkout, store.clock().now_ms())).await?;
         self.notify(HubNotice::Repo(repo.clone()));
         self.read_repo_urls_here().await;
         Ok(repo)

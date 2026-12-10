@@ -6,7 +6,6 @@ use super::{
     ApiError, Arc, Asked, ErrorCode, Hub, Instant, PullRequestSelection, PullRequestsSnapshot, ReadsHeld, WorkspaceId,
 };
 use crate::jobs;
-use crate::store::now_ms;
 
 impl Hub {
     /// No sooner than [`crate::Timers::agent_spacing`] after the last. Returns its agents' reads held back, so a wait
@@ -24,7 +23,7 @@ impl Hub {
         let workspace = self.workspace(id).await?;
         let repository = self.on_github(&workspace).await?;
         let (reads_as, token) = self.reading_as()?;
-        self.pull_requests.limits.allows(&reads_as, Asked::Agent, now_ms()).map_err(|_| {
+        self.pull_requests.limits.allows(&reads_as, Asked::Agent, self.now_ms()).map_err(|_| {
             ApiError::new(
                 ErrorCode::Worker,
                 "GitHub's limit for reading pull requests is nearly used up until it resets",

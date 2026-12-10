@@ -8,7 +8,7 @@ use protocol::client::{ApiError, ErrorCode, HubNotice};
 #[cfg(test)]
 use protocol::model::{Wait, WaitEnd, WaitEnded, WaitId};
 
-use super::{Hub, new_id, now_ms};
+use super::{Hub, new_id};
 #[cfg(test)]
 use crate::worker_link::WorkerLink;
 
