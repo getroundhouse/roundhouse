@@ -1,9 +1,9 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::app::UpdateQuestion;
 use desktop::updates::{Kind, Problem};
 use gpui_kit::{App, Bounds, Pixels, TestAppContext};
+use test_hub::World;
 
 use crate::menus::{CHECK_FOR_UPDATES, choose};
 use crate::support::{FakeHub, Frozen, Stack, Ui, open_on_the_world};
@@ -128,7 +128,7 @@ fn restart_question(ui: &Ui<'_>) -> Option<(&'static str, String)> {
 fn typing_with_an_update_ready_on_a_fake_hub<'a>(
     cx: &'a mut TestAppContext,
     typed: &str,
-) -> (crate::support::FakeHub, Ui<'a>, client_core::fake_hub::Asked) {
+) -> (crate::support::FakeHub, Ui<'a>, test_hub::Asked) {
     let (mut world, chat) = crate::support::one_chat(protocol::model::SessionStatus::Idle, Vec::new());
     let workspace = world.workspaces[0].id.clone();
     let patch = "diff --git a/a.txt b/a.txt\nindex 5626abf..814f4a4 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";

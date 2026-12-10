@@ -7,11 +7,11 @@
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use client_core::fake_hub::World;
 use desktop::image_diff::{Comparison, Shown, comparison};
 use gpui_kit::{AppContext as _, Pixels, TestAppContext, px};
 use protocol::attachment::{AttachmentBytes, MediaType, describe_size};
 use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorktreeFiles};
+use test_hub::World;
 
 use crate::all_files::{browsing_on_a_fake_hub_with, rendered, show_all_files};
 use crate::support::{Diff, FakeHub, Gate, Stack, Ui, git};

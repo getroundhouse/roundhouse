@@ -1,9 +1,9 @@
 //! What each shortcut does is tested by pressing it, beside what it's about, so here choosing one is only the example
 //! that shows the wiring.
 
-use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{CommitId, FileContents, GitDiff};
+use test_hub::World;
 
 use super::{can_find, choose, enabled, in_a_workspace, items, key, keyed, on};
 

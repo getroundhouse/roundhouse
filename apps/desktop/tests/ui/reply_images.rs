@@ -3,14 +3,14 @@
 use std::io::Cursor;
 use std::path::Path;
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text_pointing, typed_call, user_prompt};
 use gpui_kit::{AppContext as _, ClipboardItem, Pixels, TestAppContext, px};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::calls::Call;
 use protocol::event::{ContentBlock, EventBody, LinkedImage};
 use protocol::fixtures::{ApprovalRequest, approval_request, plan};
 use protocol::model::{AttachmentId, SessionStatus, ToolUseId};
+use test_hub::World;
+use test_hub::events::{finished_turn, first_turn, text_pointing, typed_call, user_prompt};
 
 use crate::support::{FakeHub, Gate, Stack, Ui};
 
@@ -53,7 +53,11 @@ fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, kept: &[(&str, Medi
     let mut images = Vec::new();
     for (address, media_type, data) in kept {
         let data = data.clone();
-        let id = AttachmentId::from(format!("kept-{address}"));
+        let sanitized: String = address
+            .chars()
+            .map(|c| if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_' { c } else { '-' })
+            .collect();
+        let id = AttachmentId::from(format!("kept-{sanitized}"));
         let attachment = Attachment {
             id: id.clone(),
             name: (*address).to_string(),

@@ -1,9 +1,9 @@
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text, user_prompt};
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::fixtures::{approval_request, asking, question};
 use protocol::model::{DecisionDraft, Record, SessionStatus, SoFar};
+use test_hub::World;
+use test_hub::events::{finished_turn, first_turn, text, user_prompt};
 
 use super::support::{hearing, hold_option_space, let_go, ready_with, say};
 use crate::support::open_on_the_world;

@@ -49,6 +49,11 @@ impl RecordsFeed {
     }
 
     #[cfg(any(test, feature = "testing"))]
+    pub fn next_rev(&self) -> protocol::model::Rev {
+        self.follow.read(HubRecords::next_rev)
+    }
+
+    #[cfg(any(test, feature = "testing"))]
     pub fn take_record(&self, record: protocol::model::Record) {
         self.follow.update(|records| records.apply_record(record));
     }

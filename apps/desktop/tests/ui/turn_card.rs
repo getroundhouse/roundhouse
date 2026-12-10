@@ -1,9 +1,9 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text, user_prompt};
 use gpui_kit::{SharedString, TestAppContext, px};
 use protocol::model::SessionStatus;
+use test_hub::World;
+use test_hub::events::{finished_turn, first_turn, text, user_prompt};
 
 use crate::support::{FakeHub, Ui, open_on_the_world};
 

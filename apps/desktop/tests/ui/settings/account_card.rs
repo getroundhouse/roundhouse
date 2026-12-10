@@ -2,12 +2,12 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::NOW_MS;
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _};
 use gpui_kit::{AppContext as _, ElementId, Role, TestAppContext};
 use look::Region;
 use protocol::fixtures::observed;
 use protocol::model::{Account, AccountId, LimitWindow, Observation, UsageLimit};
+use test_hub::NOW_MS;
 
 use super::agents::{id, to_agents};
 use super::made_up::{DAY_MS, added, holding_logins};

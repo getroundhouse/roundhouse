@@ -5,9 +5,9 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::WorkspaceId;
+use test_hub::World;
 
 use crate::support::{
     FakeHub, Ui, home_row, open_on_the_world, order, sidebar_row, three_workspaces_on_a_fake_hub, top, with_a_chat,

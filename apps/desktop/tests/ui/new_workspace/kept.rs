@@ -1,4 +1,3 @@
-use client_core::fake_hub::World;
 use client_core::{FileToSend, FilesFor};
 use gpui_kit::{AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, TestAppContext};
 use protocol::attachment::MediaType;
@@ -7,6 +6,7 @@ use protocol::event::EventBody;
 use protocol::fixtures::plan_mode;
 use protocol::model::{ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Record, Rev};
 use protocol::prompt::Prompt;
+use test_hub::World;
 
 use super::open_with_a_repo;
 use crate::support::{CLAUDE_STARTS_WITH, Frozen, Held, Stack, Ui, open_on_the_world, wait_until};

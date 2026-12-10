@@ -3,11 +3,6 @@
 use std::io::Cursor;
 use std::time::Duration;
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    self, advice_failed, advised, advised_encrypted, failed, finished_turn, first_turn, text, typed_call, typed_result,
-    user_prompt,
-};
 use gpui_kit::test::ElementSnapshot;
 use gpui_kit::{AppContext as _, ElementId, Pixels, TestAppContext, px};
 use image::ImageFormat;
@@ -16,6 +11,11 @@ use protocol::capability::calls::output::WebResult;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::EventBody;
 use protocol::model::SessionStatus;
+use test_hub::World;
+use test_hub::events::{
+    self, advice_failed, advised, advised_encrypted, failed, finished_turn, first_turn, text, typed_call, typed_result,
+    user_prompt,
+};
 
 use crate::support::{FakeHub, Stack, Ui};
 

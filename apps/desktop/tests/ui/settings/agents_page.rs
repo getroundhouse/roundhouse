@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::model::AccountId;
+use test_hub::World;
 
 use super::agents::{id, record, says, to_agents};
 use super::made_up::{DAY_MS, added, holding_logins, in_agents_of};

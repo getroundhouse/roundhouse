@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, World};
 use desktop::pull_request::Lookup;
 use gpui_kit::{AppContext as _, TestAppContext};
 use look::Work;
@@ -10,6 +9,7 @@ use protocol::model::{
     OwnPullRequestSaid, OwnSummary, PrState, PullRequestDetail, Record, RepositoryUnseen, Rev, SessionStatus,
     WorkspaceId, WorkspaceStatus,
 };
+use test_hub::{Asked, World};
 
 use crate::support::{FakeHub, Ui, open_on_the_world};
 

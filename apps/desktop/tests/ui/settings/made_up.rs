@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{finished_turn, first_turn, text, thought, user_prompt};
-use client_core::fake_hub::{NOW_MS, World};
 use gpui_kit::TestAppContext;
 use protocol::fixtures::{account, claude_default, github_account, observed};
 use protocol::model::{Account, AgentKind, GithubAccount, GithubSettings, HeldLogin, SentCredential, SessionStatus};
+use test_hub::events::{finished_turn, first_turn, text, thought, user_prompt};
+use test_hub::{NOW_MS, World};
 
 use super::agents::to_agents;
 use crate::support::{FakeHub, Ui};

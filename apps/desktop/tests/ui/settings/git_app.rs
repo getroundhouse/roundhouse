@@ -212,7 +212,7 @@ fn a_code_github_no_longer_takes_says_why_and_starting_again_makes_the_app(cx: &
 
 #[gpui_kit::test]
 fn cancelling_while_github_has_the_form_stops_the_listener(cx: &mut TestAppContext) {
-    let mut world = client_core::fake_hub::World::default();
+    let mut world = test_hub::World::default();
     world.github = Some(protocol::model::GithubSettings {
         account: None,
         sent: None,

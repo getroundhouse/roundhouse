@@ -1,6 +1,5 @@
 //! How the keys move the end and keep it in view is tested in `crates/transcript/src/selection/keys`, and here only
 //! that each view takes them.
-use client_core::fake_hub::World;
 use desktop::workspace_pane::Showing;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::{
@@ -11,6 +10,7 @@ use protocol::model::{
     FileContents, Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, RevisionNumber,
     SessionStatus, WorktreeFiles,
 };
+use test_hub::World;
 
 use super::super::{A_FRAME, press};
 use super::{click, copy, head};

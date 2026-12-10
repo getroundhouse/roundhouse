@@ -11,7 +11,7 @@ use terminal_state::Mirror;
 use super::super::following::*;
 use super::super::given::Given;
 use super::super::window::{Pointer, SelectBy};
-use super::hub::{Watched, showing, showing_at, start_hub, watches};
+use super::hub::{Watched, serve_mirror, showing, showing_at, start_hub, watches};
 use crate::client::SUBSCRIPTION_CAPACITY;
 use crate::drawn::{Frame, Rgb};
 use crate::stand_in_hub;
@@ -215,17 +215,13 @@ fn a_terminal_whose_record_has_gone_has_ended() {
 fn rows_scrolled_back_to_are_fetched_and_what_is_selected_is_copied() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub");
-    let mut world = crate::fake_hub::World::default();
-    let repo = world.repo("aspen");
-    let workspace = world.workspace(&repo, "elm");
     let lines = (0..100).fold(String::new(), |mut text, line| {
         let _ = write!(text, "line {line}\r\n");
         text
     });
-    let id = world.terminal(&workspace, SIZE, lines.as_bytes());
-    let _serving = crate::fake_hub::serve(&socket, world);
+    serve_mirror(&socket, lines.into_bytes());
     let client = stand_in_hub::connect_at(&socket, "test").unwrap();
-    let open = OpenTerminal::start(Some(&client), &id);
+    let open = OpenTerminal::start(Some(&client), &"t".into());
     frame_when(&open, "the screen", |frame| text(frame)[0] == "line 77");
 
     open.wheel(-60);

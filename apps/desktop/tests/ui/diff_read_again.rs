@@ -5,13 +5,13 @@
 
 use std::fmt::Write as _;
 
-use client_core::fake_hub::WorkerReads;
 use desktop::file_diff::FileDiff;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileContents, FileDiff as ProtocolFileDiff,
     FileDiffBody, FileVersion, LineCounts, Observation, Observed, Rev, WorkspaceId,
 };
+use test_hub::WorkerReads;
 
 use crate::diff_lines::down_at_the_end;
 use crate::support::{BASE_COMMIT, Diff, FakeHub, Ui, open_on_changes};
@@ -96,7 +96,8 @@ fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut Test
     assert!(ui.has(further) && !ui.has(below), "the fold starts after them");
 
     // A change near the top makes the sides again, which keep what was read.
-    ui.view().feed().unwrap().take_observation(summary_of(&workspace, "big.txt", "v2", 2));
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(summary_of(&workspace, "big.txt", "v2", feed.next_rev().get()));
     ui.wait("the sides made again with the change near the top", |ui| {
         ui.cx.read_entity(&diff.file, |f, cx| f.is_ready() && f.file(cx).is_some_and(|f| f.hunks().len() == 2))
     });
@@ -119,7 +120,8 @@ fn a_long_file_read_again(cx: &mut TestAppContext, lines: u32) -> (FakeHub, Ui<'
 }
 
 fn read_again(ui: &mut Ui<'_>, diff: &Diff, workspace: &WorkspaceId) {
-    ui.view().feed().unwrap().take_observation(summary_of(workspace, "long.txt", "v2", 2));
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(summary_of(workspace, "long.txt", "v2", feed.next_rev().get()));
     ui.wait("the change near the top", |ui| {
         ui.cx.read_entity(&diff.file, |f, cx| f.file(cx).is_some_and(|f| f.hunks().len() == 2))
     });

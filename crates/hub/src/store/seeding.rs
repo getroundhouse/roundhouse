@@ -4,7 +4,7 @@
 use protocol::model::{
     Account, AccountDefault, Choice, GithubAccount, GithubApp, GithubSettings, GithubSignIn, NewWorkspaceDraft,
     OptionPlace, Proposal, ProposalOption, ProposalQuestion, Proposed, Repo, RepoId, RepoOrigin, Response,
-    ResponseSummary, Round, ToolServer, ToolUseId, Wait,
+    ResponseSummary, Round, SessionId, ToolServer, ToolUseId, Wait, WorkspaceId,
 };
 use rusqlite::params;
 
@@ -116,6 +116,24 @@ impl Store {
                 watch,
             ],
         )?;
+        Ok(())
+    }
+
+    /// Restores exact `user_active_at_ms` timestamps after seeding sessions and events.
+    pub fn seed_activity(
+        &self,
+        workspaces: &[(&WorkspaceId, Option<i64>)],
+        sessions: &[(&SessionId, Option<i64>)],
+    ) -> Result<(), StoreError> {
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        for (id, at_ms) in workspaces {
+            tx.execute("UPDATE workspaces SET user_active_at_ms = ?1 WHERE id = ?2", params![at_ms, id.as_str()])?;
+        }
+        for (id, at_ms) in sessions {
+            tx.execute("UPDATE sessions SET user_active_at_ms = ?1 WHERE id = ?2", params![at_ms, id.as_str()])?;
+        }
+        tx.commit()?;
         Ok(())
     }
 

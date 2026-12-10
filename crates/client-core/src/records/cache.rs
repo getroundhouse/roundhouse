@@ -144,6 +144,20 @@ impl HubRecords {
         }
     }
 
+    #[cfg(any(test, feature = "testing"))]
+    pub fn next_rev(&self) -> Rev {
+        let max = [
+            self.records.max_rev(),
+            self.observations.max_rev(),
+            self.subagents.max_rev(),
+            self.proposals.max_rev(),
+            self.replies_heard.max_rev(),
+        ]
+        .into_iter()
+        .fold(Rev::default(), Rev::max);
+        Rev::new(max.get() + 1)
+    }
+
     /// It's made once for each change, however many views ask for it.
     pub fn snapshot(&self) -> Snapshot {
         let records = self

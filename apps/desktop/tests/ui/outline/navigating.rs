@@ -2,11 +2,11 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::events::{finished_turn, text, user_prompt};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus, SettledAt};
+use test_hub::events::{finished_turn, text, user_prompt};
 
 use super::worlds::{Turns, chat_world, open_on, open_on_a_chat};
 use crate::support::Ui;

@@ -163,7 +163,7 @@ fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut 
         (ToolSignInBegun::NoSignIn, "This server has no sign-in. Anyone who can reach it can use it."),
     ];
     for (answer, why) in cases {
-        let mut world = client_core::fake_hub::World::default();
+        let mut world = test_hub::World::default();
         let linear = protocol::fixtures::tool_server_needing_sign_in("t-1");
         let id = linear.id.clone();
         world.tool_servers.push(linear);
@@ -186,7 +186,7 @@ fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut 
 #[gpui_kit::test]
 fn cancelling_a_sign_in_that_waits_puts_its_panel_away_and_nothing_listens(cx: &mut TestAppContext) {
     use protocol::client::tool_sign_ins::{ToolSignInBegun, ToolSignInPage};
-    let mut world = client_core::fake_hub::World::default();
+    let mut world = test_hub::World::default();
     let asked = world.asked.clone();
     let page = ToolSignInPage::new("https://auth.example.com/authorize?state=made-up");
     world.tool_sign_in_answer = Some(Ok(ToolSignInBegun::Page { page }));

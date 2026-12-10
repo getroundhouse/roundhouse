@@ -1,10 +1,10 @@
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text, turn_ending_with, user_prompt};
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionStatus};
+use test_hub::World;
+use test_hub::events::{finished_turn, first_turn, text, turn_ending_with, user_prompt};
 
 use super::{A_FRAME, long_reply, open_on_a_chat_saying, wait_for_the_list_to_settle};
 use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};

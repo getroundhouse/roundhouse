@@ -3,6 +3,7 @@ use std::path::Path;
 use protocol::client::subscriptions::{Follow, Subscribed};
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome};
 use protocol::terminal::{TerminalExit, TerminalPicture, TerminalSize, TerminalUpdate};
+use terminal_state::Mirror;
 
 use super::following::{SIZE, pictures_at};
 use crate::stand_in_hub::{Does, listen, refusing_every_start, subscribed};
@@ -70,4 +71,35 @@ pub(super) fn showing(writes: &[&[u8]]) -> Watched {
 
 pub(super) fn showing_at(size: TerminalSize, writes: &[&[u8]]) -> Watched {
     Watched { pictures: pictures_at(size, writes), exited: false }
+}
+
+/// Serves a static terminal mirror over a stand-in hub, answering `Subscribe(Follow::Terminal)`, `TerminalRows`,
+/// `TerminalBounds`, and `TerminalText`.
+pub(super) fn serve_mirror(socket: &Path, bytes: Vec<u8>) {
+    let initial = pictures_at(SIZE, &[&bytes]);
+    let mirror = move || {
+        let mut m = Mirror::new(SIZE).unwrap();
+        m.write(&bytes);
+        m
+    };
+    listen(socket, move |request| {
+        if let ClientRequest::Subscribe(sub) = &request {
+            return subscribed(sub, |subscription_id, follow| {
+                if !matches!(follow, Follow::Terminal { .. }) {
+                    return Vec::new();
+                }
+                initial.iter().cloned().map(|picture| HubFrame::TerminalPicture { subscription_id, picture }).collect()
+            });
+        }
+        let response = if let ClientRequest::TerminalRows(req) = &request {
+            ClientResponse::TerminalRows(mirror().history_rows(req.numbering, req.from, req.count).unwrap())
+        } else if let ClientRequest::TerminalBounds(req) = &request {
+            ClientResponse::TerminalBounds(mirror().bounds(req.numbering, req.at, req.of).unwrap())
+        } else if let ClientRequest::TerminalText(req) = &request {
+            ClientResponse::TerminalText(mirror().text(req.numbering, req.range, req.rectangle).unwrap())
+        } else {
+            ClientResponse::Ok
+        };
+        Does::Answers(Box::new(ReplyOutcome::Response(response)))
+    });
 }

@@ -1,6 +1,6 @@
-use client_core::fake_hub::World;
 use gpui_kit::{ElementId, SharedString, TestAppContext};
 use protocol::model::{RepoId, SessionStatus, WorkspaceId};
+use test_hub::World;
 
 use super::{FakeHub, Ui};
 

@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use gpui_kit::component::input::{
     Copy, Cut, DeleteToPreviousWordStart, MoveToPreviousWord, Paste, Redo, SelectAll, Undo,
 };
@@ -8,6 +7,7 @@ use gpui_kit::{
     Action, AppContext as _, KeyContext, Keystroke, OperatingSystem, OwnedMenu, OwnedMenuItem, TestAppContext,
 };
 use protocol::model::{SessionStatus, WorkspaceId};
+use test_hub::World;
 
 use super::expected::{items_with_their_actions_and_keys, menus_and_their_items};
 #[cfg(not(target_os = "macos"))]
@@ -182,7 +182,7 @@ fn about_says_which_build_this_is(ui: &mut Ui<'_>) {
     ui.wait("About's alert", |ui| ui.asked().is_some());
     let (message, detail) = ui.asked().unwrap();
     assert_eq!(message, "Roundhouse", "About's alert");
-    assert_eq!(detail, format!("Version {}", client_core::fake_hub::BUILD), "About says which build this is");
+    assert_eq!(detail, format!("Version {}", test_hub::BUILD), "About says which build this is");
 }
 
 /// Off the Mac, the Edit menu's keys are the kit's, which the next test checks where focus is.

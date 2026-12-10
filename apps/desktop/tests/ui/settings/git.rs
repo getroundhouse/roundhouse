@@ -158,7 +158,7 @@ fn renew_from_an_accounts_menu_puts_the_token_in_place_of_the_accounts_old_one(c
 
 #[gpui_kit::test]
 fn the_default_is_chosen_from_an_accounts_menu(cx: &mut TestAppContext) {
-    let mut world = client_core::fake_hub::World::default();
+    let mut world = test_hub::World::default();
     let asked = world.asked.clone();
     let ada = protocol::fixtures::github_account("gh-ada");
     let mut grace = protocol::fixtures::github_account("gh-grace");

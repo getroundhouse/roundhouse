@@ -2,10 +2,10 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::{self, HubBuild, World};
 use desktop::app::{Agents, BuildLine, Linking, Quitting, StoppedHub, Updating};
 use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::TestAppContext;
+use test_hub::{HubBuild, World};
 
 use crate::support::{Stack, StandInHub, Ui, install_a_service, open_on_the_world};
 
@@ -175,7 +175,7 @@ pub(crate) fn wait_for_the_apps_own_hub(ui: &mut Ui<'_>, older: &mut StandInHub)
 #[gpui_kit::test]
 fn an_older_hub_started_by_hand_is_not_offered_to_finish(cx: &mut TestAppContext) {
     let mut world = World::default();
-    world.hub = Some(HubBuild { version: "0.9.0", number: fake_hub::BUILD_NUMBER - 1, on_demand: false });
+    world.hub = Some(HubBuild { version: "0.9.0", number: test_hub::BUILD_NUMBER - 1, on_demand: false });
 
     let (_fake, mut ui) = open_on_the_world(cx, world);
 
@@ -280,8 +280,8 @@ fn restarting_a_hub_that_has_already_gone_still_connects(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn a_hub_that_found_an_update_offers_it_and_says_why_it_refused(cx: &mut TestAppContext) {
     let mut world = World::default();
-    world.hub = Some(HubBuild { version: "0.9.0", number: fake_hub::BUILD_NUMBER - 1, on_demand: false });
-    world.observe(protocol::fixtures::observed::release_offered(Some(fake_hub::BUILD)));
+    world.hub = Some(HubBuild { version: "0.9.0", number: test_hub::BUILD_NUMBER - 1, on_demand: false });
+    world.observe(protocol::fixtures::observed::release_offered(Some(test_hub::BUILD)));
     world.hub_update = Some(protocol::model::HubUpdate {
         looked_at_ms: 1,
         problem: None,

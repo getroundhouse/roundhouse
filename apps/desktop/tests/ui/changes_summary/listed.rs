@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::model::{ChangeSummary, CommitId, Observation, Observed, Rev};
+use protocol::model::{ChangeSummary, CommitId, Observation, Observed};
 
 use super::world::{BASE, VERSION, counted, current, every_file, listing, reading_a_txt, summarized, versioned};
 use crate::support::Ui;
@@ -21,11 +21,8 @@ fn changes_lists_the_summary_and_says_how_many_files_it_leaves_out(cx: &mut Test
     assert!(ui.has("changed-files-left-out") && !ui.has("file-vendor/x.js"));
     let workspace_id = ui.view().selected().cloned().unwrap();
     let changes = current(ChangeSummary::listing_at_most(CommitId::from(BASE), every_file(), 3));
-    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
-        workspace_id,
-        changes,
-        rev: Rev::new(3),
-    });
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(Observation::WorkspaceChanges { workspace_id, changes, rev: feed.next_rev() });
     ui.wait("the next summary's files", |ui| ui.has("file-vendor/x.js"));
     assert!(ui.texts_shown().contains("1 more file not shown"));
     assert!(ui.has("file-a.txt") && !ui.has("file-vendor/y.js"));
@@ -59,11 +56,8 @@ fn a_summary_that_isnt_known_lists_nothing_until_one_comes(cx: &mut TestAppConte
     assert_eq!((asked.count("workspace_diff"), asked.count("workspace_file_diff")), (0, 0), "nothing read");
     let workspace_id = ui.view().selected().cloned().unwrap();
     let changes = current(ChangeSummary::new(CommitId::from(BASE), every_file()));
-    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
-        workspace_id,
-        changes,
-        rev: Rev::new(3),
-    });
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(Observation::WorkspaceChanges { workspace_id, changes, rev: feed.next_rev() });
     ui.wait("the summary's files", |ui| ui.has("file-vendor/y.js"));
     assert_eq!(counted(&ui), (4, 16));
     assert!(ui.cx.read_entity(&diff.review, |r, _| r.listing().is_some()));

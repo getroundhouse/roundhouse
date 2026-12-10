@@ -1,13 +1,13 @@
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    self, advised, finished_turn, launched, printed, start_turn, subagent_ended, subagent_started, subagents_listed,
-    text, typed_call, user_prompt,
-};
 use gpui_kit::{Bounds, Pixels, TestAppContext};
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Runs;
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 use protocol::model::{Seq, SessionId, SessionStatus};
+use test_hub::World;
+use test_hub::events::{
+    self, advised, finished_turn, launched, printed, start_turn, subagent_ended, subagent_started, subagents_listed,
+    text, typed_call, user_prompt,
+};
 
 use super::super::wait_for_the_list_to_settle;
 use super::bounds;

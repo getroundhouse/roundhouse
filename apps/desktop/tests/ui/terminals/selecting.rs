@@ -1,13 +1,13 @@
 //! The app selects and copies itself, from client-core's copy of what the terminal shows, so these open on a
 //! fake hub's terminal, whose screen never changes.
 
-use client_core::fake_hub::World;
 use desktop::workspace_pane::Showing;
 use gpui_kit::component::input::SelectAll;
 use gpui_kit::test::{ClickOptions, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ClipboardItem, Pixels, Point, SharedString, TestAppContext, point, px};
 use protocol::model::{SessionStatus, WorkspaceStatus};
 use protocol::terminal::TerminalSize;
+use test_hub::World;
 
 use super::{rows, showing};
 use crate::support::{Cells, FakeHub, Ui, in_window};

@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{first_turn, replied, text, user_prompt};
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::event::EventBody;
 use protocol::fixtures::{account, observed};
 use protocol::model::{AccountIdentity, ContextUsage, LimitWindow, MaxSetBy, Seq, SessionStatus, UsageLimit};
+use test_hub::events::{first_turn, replied, text, user_prompt};
 
 use crate::support::{Gate, Stack, Ui, one_chat, open_on_the_chat};
 

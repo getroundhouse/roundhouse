@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::WorktreeTexts;
 use desktop::file_diff::FileDiff;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::WorkspaceId;
+use test_hub::WorktreeTexts;
 
 use super::editing::{Editing, PATH, blocked_says, editing, numbered, says};
 use crate::all_files::{browsing_on_a_fake_hub_with, rendered, show_all_files, shown_text, viewer};

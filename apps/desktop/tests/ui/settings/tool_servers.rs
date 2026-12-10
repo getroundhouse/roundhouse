@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 
-use client_core::fake_hub::World;
 use desktop::app::AppView;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use hub::{ToolServerAsks, ToolServerScript};
 use protocol::model::{ToolServer, ToolServerAuth, ToolServerAuthGiven, ToolServerId, ToolServerKey};
+use test_hub::World;
 
 use super::git_app::label_of;
 use super::tool_server_saves::filled_in_on;

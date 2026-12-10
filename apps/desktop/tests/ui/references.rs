@@ -1,9 +1,9 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{first_turn, replied, text, user_prompt};
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{Level, Reference, SessionStatus};
 use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
+use test_hub::events::{first_turn, replied, text, user_prompt};
 
 use crate::support::{one_chat, open_on_the_chat};
 

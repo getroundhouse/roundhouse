@@ -3,7 +3,6 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::app::{TitleBar, the_title_bar_is};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -11,6 +10,7 @@ use gpui_kit::{
     Pixels, Point, TestAppContext, px, size,
 };
 use protocol::model::{Local, OwnPullRequest, SessionStatus};
+use test_hub::World;
 
 use crate::support::{FakeHub, Ui, open_on_the_world};
 

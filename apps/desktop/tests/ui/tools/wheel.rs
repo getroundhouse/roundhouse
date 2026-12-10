@@ -3,12 +3,12 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::events::{edit, updated};
 use gpui_kit::{
     AppContext as _, ElementId, InputEvent as _, Modifiers, MouseMoveEvent, Pixels, Point, ScrollDelta, ScrollEvent,
     TestAppContext, TouchPhase, point, px,
 };
 use protocol::event::EventBody;
+use test_hub::events::{edit, updated};
 use transcript::Place;
 
 use super::COMMAND_LINE;

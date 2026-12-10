@@ -1,10 +1,10 @@
 #![cfg(test)]
 
 use client_core::RecordsFeed;
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, text, thought, user_prompt};
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::model::{HubSettings, Record, Rev, SessionStatus, WorkspaceStatus};
+use test_hub::World;
+use test_hub::events::{finished_turn, text, thought, user_prompt};
 
 use super::made_up::{in_a_workspace, thought_then_answered};
 use crate::menus::{SETTINGS, choose};
@@ -216,7 +216,7 @@ fn hub_says(feed: &RecordsFeed, settings: &mut HubSettings, change: impl FnOnce(
 fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_whoever_chose_it(
     cx: &mut TestAppContext,
 ) {
-    let mut world = World::default();
+    let world = World::default();
     let asked = world.asked.clone();
     let before = world.after();
     let (fake, mut ui) = open_on_the_world(cx, world);

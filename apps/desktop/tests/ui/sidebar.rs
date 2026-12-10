@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::busy::Busy;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ElementId, MouseButton, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::model::{LineCounts, Observation, Observed, Rev, WorkspaceId, WorkspaceStatus};
+use test_hub::World;
 
 use crate::support::{
     FakeHub, Held, MORE_THAN_FIT, Stack, Ui, home_row, open_on_the_world, pencil, sidebar_row as row, with_a_chat,

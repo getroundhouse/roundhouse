@@ -2,13 +2,13 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::events::{first_turn, user_prompt};
 use gpui_kit::{
     AppContext as _, ClipboardItem, ElementId, Image, ImageFormat, ScrollDelta, SharedString, TestAppContext, point, px,
 };
 use protocol::event::EventBody;
 use protocol::model::{QueuedPrompt, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::events::{first_turn, user_prompt};
 
 use crate::steering::working;
 use crate::support::{Gate, Stack, Ui, one_chat, open_on_the_chat};

@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use client_core::fake_hub::World;
 use gpui_kit::{App, AppContext as _, Pixels, Size, TestAppContext, Window, px, size};
+use test_hub::World;
 
 use crate::support::{FakeHub, Ui};
 

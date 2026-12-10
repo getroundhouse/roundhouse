@@ -1,11 +1,9 @@
-use client_core::fake_hub::events::{
-    self, launched, printed, subagent_ended, subagent_started, subagents_listed, text, within,
-};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, px};
 use look::Region;
 use look::motion::SCROLL;
 use protocol::capability::calls::call::Runs;
+use test_hub::events::{self, launched, printed, subagent_ended, subagent_started, subagents_listed, text, within};
 
 use super::{A_FRAME, open_on_a_chat, open_on_a_long_chat, thumb, turns};
 use crate::support::{FakeHub, Ui};

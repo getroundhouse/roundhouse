@@ -1,11 +1,11 @@
-use client_core::fake_hub::Asked;
-use client_core::fake_hub::events::{first_turn, user_prompt};
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
 use protocol::fixtures::{approval_request, asking, question, to_run};
 use protocol::model::{AnswerSoFar, DecisionDraft, SessionId, SessionStatus, SoFar};
+use test_hub::Asked;
+use test_hub::events::{first_turn, user_prompt};
 
 use super::support::{
     SCRIPT, ended, hearing, hold_option_space, let_go, live, open_on_a_chat, open_with_a_repo, press_space, ready,

@@ -93,15 +93,11 @@ fn return_restarts_now(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
-    let mut world = client_core::fake_hub::World::default();
+    let mut world = test_hub::World::default();
     let repo = world.repo("signals");
     let workspace = world.workspace(&repo, "ledger");
     world.chat(&workspace, protocol::model::SessionStatus::Running, Vec::new());
-    world.hub = Some(client_core::fake_hub::HubBuild {
-        version: "0.9.0",
-        number: client_core::fake_hub::BUILD_NUMBER - 1,
-        on_demand: true,
-    });
+    world.hub = Some(test_hub::HubBuild { version: "0.9.0", number: test_hub::BUILD_NUMBER - 1, on_demand: true });
     let asked = world.asked.clone();
     let fake = crate::support::FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);

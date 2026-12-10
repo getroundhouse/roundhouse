@@ -1,8 +1,8 @@
-use client_core::fake_hub::events::{text, within};
 use desktop::workspace_pane::Showing;
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext, point, px};
 use protocol::event::EventBody;
+use test_hub::events::{text, within};
 
 use super::super::{A_FRAME, turns};
 use super::areas::{drawn, held_past, long};

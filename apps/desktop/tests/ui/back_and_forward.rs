@@ -3,9 +3,9 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::{NOW_MS, World};
 use gpui_kit::{Action, TestAppContext};
 use protocol::model::{WorkspaceId, WorkspaceStatus};
+use test_hub::{NOW_MS, World};
 
 use crate::support::{Ui, archive_elsewhere, open_on_the_world, sidebar_row, with_a_chat};
 

@@ -263,10 +263,10 @@ fn a_server_with_a_key_is_signed_in_to_from_its_edit_and_then_its_key_is_forgott
 
 #[gpui_kit::test]
 fn a_url_that_looks_like_it_has_a_key_in_it_says_so_and_stops_nothing(cx: &mut TestAppContext) {
-    use client_core::fake_hub::{ToolServerSaveWorld, World};
     use protocol::client::tool_server_saves::ToolServerSaved;
     use protocol::fixtures::tool_server;
     use protocol::model::{Record, Rev, ToolServer, ToolServerName, ToolServerUrl};
+    use test_hub::{ToolServerSaveWorld, World};
 
     let base = "https://mcp.example.com/mcp";
     let keyed = format!("{base}?searchApiKey=made-up-0123456789");
@@ -274,7 +274,7 @@ fn a_url_that_looks_like_it_has_a_key_in_it_says_so_and_stops_nothing(cx: &mut T
                    in a header, use Key.";
     let mut world = World::default();
     let asked = world.asked.clone();
-    let saved_server = ToolServer {
+    let mut saved_server = ToolServer {
         name: ToolServerName::stored("Search".into()),
         url: ToolServerUrl::stored(keyed.clone()),
         rev: Rev::new(2),
@@ -294,7 +294,9 @@ fn a_url_that_looks_like_it_has_a_key_in_it_says_so_and_stops_nothing(cx: &mut T
     choose(&mut ui, NONE_WAY);
     ui.click("mcp-panel-go");
     ui.wait("the hub to be asked to save", |_| asked.count("tool_server_save") == 1);
-    ui.view().feed().unwrap().take_record(Record::ToolServer(saved_server));
+    let feed = ui.view().feed().unwrap();
+    saved_server.rev = feed.next_rev();
+    feed.take_record(Record::ToolServer(saved_server));
     ui.wait("it to be added", |ui| named(ui, "Search").is_some() && !ui.has("mcp-panel"));
     let search = named(&ui, "Search").unwrap();
     edit(&mut ui, &search.id);

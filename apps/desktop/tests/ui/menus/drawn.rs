@@ -1,9 +1,9 @@
 //! Opening the menus, and what an item does to the window, ask nothing of a hub, so each window opens on a fake hub,
 //! but for the one whose item has the hub make a chat.
 
-use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, point, px};
+use test_hub::World;
 
 use super::{in_a_workspace, on, with_a_repository};
 use crate::sidebars::show_an_error;

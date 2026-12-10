@@ -2,15 +2,15 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::events::{
-    command, first_turn, launched, printed, replied, subagent, subagent_ended, subagent_started, subagents_listed,
-    text, user_prompt, within,
-};
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::capability::calls::call::Runs;
 use protocol::event::EventBody;
 use protocol::model::SessionStatus;
+use test_hub::events::{
+    command, first_turn, launched, printed, replied, subagent, subagent_ended, subagent_started, subagents_listed,
+    text, user_prompt, within,
+};
 
 use crate::subagents::showing;
 use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};

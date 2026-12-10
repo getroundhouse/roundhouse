@@ -6,12 +6,12 @@
 
 use std::fmt::Write as _;
 
-use client_core::fake_hub::World;
 use desktop::app::Linking;
 use desktop::file_view::FileView;
 use desktop::workspace_pane::{Opened, Showing};
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
 use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorkspaceId, WorktreeFiles};
+use test_hub::World;
 
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
 use crate::support::{FakeHub, Stack, Ui};

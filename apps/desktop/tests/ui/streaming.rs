@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::events::{replied, text, turn_ending_with, user_prompt};
 use gpui_kit::{AppContext as _, Modifiers, MouseMoveEvent, TestAppContext, point, px};
 use protocol::event::EventBody;
 use protocol::model::{SessionId, SessionStatus};
+use test_hub::events::{replied, text, turn_ending_with, user_prompt};
 
 use crate::support::{Gate, Stack, Ui, one_chat, open_on_the_chat, wait_until};
 use crate::tools::in_a_new_workspace;

@@ -1,10 +1,10 @@
 //! A finished turn's Read aloud, with a voice that says nothing.
 
 use client_core::conversation::Readiness;
-use client_core::fake_hub::events::{first_turn, replied, text, user_prompt};
 use desktop::reading_aloud::{READ_ALOUD_CARD, READ_ALOUD_NOT_NOW, READ_ALOUD_TURN_ON};
 use gpui_kit::{SharedString, TestAppContext};
 use protocol::model::SessionStatus;
+use test_hub::events::{first_turn, replied, text, user_prompt};
 
 use super::support::ready;
 use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};

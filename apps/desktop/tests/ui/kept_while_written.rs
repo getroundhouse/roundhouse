@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::Asked;
-use client_core::fake_hub::events::{command, first_turn, typed_call, user_prompt};
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::approvals::Asks;
 use protocol::capability::asking::Question;
@@ -9,9 +7,11 @@ use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Command;
 use protocol::fixtures::{ApprovalRequest, approval_request, asking, question, typed_command};
 use protocol::model::{
-    AnswerSoFar, ApprovalId, CommentDraft, DecisionDraft, DiffSide, Record, Rev, Session, SessionId, SessionStatus,
-    SoFar, UseChoice, WorkspaceId,
+    AnswerSoFar, ApprovalId, CommentDraft, DecisionDraft, DiffSide, Record, Session, SessionId, SessionStatus, SoFar,
+    UseChoice, WorkspaceId,
 };
+use test_hub::Asked;
+use test_hub::events::{command, first_turn, typed_call, user_prompt};
 
 use crate::support::{Diff, Stack, Ui, id, one_chat, open_on_the_chat};
 
@@ -192,9 +192,10 @@ fn a_diff_opened_after_a_comment_was_written_elsewhere_opens_its_box(ui: &mut Ui
 }
 
 fn decision_draft_elsewhere(ui: &mut Ui<'_>, chat: &SessionId, draft: Option<DecisionDraft>) {
+    let feed = ui.view().feed().unwrap();
     let current = ui.view().records().session(chat).unwrap().clone();
-    let updated = Session { decision_draft: draft, rev: Rev::new(current.rev.get() + 1), ..current };
-    ui.view().feed().unwrap().take_record(Record::Session(updated));
+    let updated = Session { decision_draft: draft, rev: feed.next_rev(), ..current };
+    feed.take_record(Record::Session(updated));
 }
 
 fn last_decision_draft(asked: &Asked) -> Option<DecisionDraft> {

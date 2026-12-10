@@ -2,13 +2,13 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::events::{
-    first_turn, launched, part_of, replied, subagent, subagent_started, task, text, undescribed, user_prompt,
-};
 use gpui_kit::{SharedString, TestAppContext};
 use protocol::capability::calls::call::Runs;
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::model::{Record, Session, SessionStatus};
+use test_hub::events::{
+    first_turn, launched, part_of, replied, subagent, subagent_started, task, text, undescribed, user_prompt,
+};
 
 use crate::support::{one_chat, open_on_the_chat};
 
@@ -43,7 +43,7 @@ fn words(call: &str) -> SharedString {
 fn what_a_subagent_has_in_the_background_shows_in_its_tab_until_it_ends_and_then_in_the_chat(cx: &mut TestAppContext) {
     let theirs = part_of(AGENT, undescribed("theirs", SCRIPT));
     let own = task(TaskKind::Command, "own", "Run the tests");
-    let (mut world, chat) = one_chat(SessionStatus::Background, left_going(vec![theirs.clone(), own]));
+    let (world, chat) = one_chat(SessionStatus::Background, left_going(vec![theirs.clone(), own]));
     let before = world.session(&chat).unwrap().clone();
     let later = world.after();
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);

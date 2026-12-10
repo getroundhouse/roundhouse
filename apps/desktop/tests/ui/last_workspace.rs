@@ -2,10 +2,10 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use client_core::this_device::Preferences;
 use gpui_kit::TestAppContext;
 use protocol::model::{WorkspaceId, WorkspaceStatus};
+use test_hub::World;
 
 use crate::support::{FakeHub, TIMEOUT, Ui, project_row, sidebar_row, two_projects_world, with_a_chat};
 

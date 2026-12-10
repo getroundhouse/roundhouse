@@ -2,14 +2,13 @@
 
 use std::fmt::Write as _;
 
-use client_core::fake_hub::{Asked, HangsUp, HeldList, WorktreeTexts};
 use code_view::TO_THE_FIRST_LINE;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::model::{
-    ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileVersion, LineCounts, Observation, Observed, Rev,
-    WorkspaceId,
+    ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileVersion, LineCounts, Observation, Observed, WorkspaceId,
 };
+use test_hub::{Asked, HangsUp, HeldList, WorktreeTexts};
 
 use crate::all_files::{browsing_on_a_fake_hub_with, shown_text, viewer};
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
@@ -36,8 +35,6 @@ pub(super) struct Editing<'a> {
     pub(super) showing: WorkspaceId,
     /// The workspace the window doesn't show.
     pub(super) other: WorkspaceId,
-    /// How many summaries of the workspace's changes the test has sent.
-    summaries: u64,
     pub(super) texts: WorktreeTexts,
     pub(super) asked: Asked,
     pub(super) held: HeldList,
@@ -60,7 +57,7 @@ pub(super) fn editing<'a>(cx: &'a mut TestAppContext, text: &str) -> Editing<'a>
     });
     let showing = ui.view().selected().cloned().unwrap();
     open(&mut ui, PATH, text);
-    Editing { _fake: fake, ui, showing, other, summaries: 0, texts, asked, held, hangs_up, list }
+    Editing { _fake: fake, ui, showing, other, texts, asked, held, hangs_up, list }
 }
 
 pub(super) fn open(ui: &mut Ui<'_>, path: &str, text: &str) {
@@ -152,12 +149,11 @@ impl Editing<'_> {
     }
 
     fn observed(&mut self, workspace: &WorkspaceId, changes: &Observed<ChangeSummary>) {
-        self.summaries += 1;
-        // After the revision the hub listed the workspace's level at.
-        let rev = Rev::new(self.summaries + 1);
+        let feed = self.ui.view().feed().unwrap();
         let workspace_id = workspace.clone();
-        let observation = Observation::WorkspaceChanges { workspace_id, changes: changes.clone(), rev };
-        self.ui.view().feed().unwrap().take_observation(observation);
+        let observation =
+            Observation::WorkspaceChanges { workspace_id, changes: changes.clone(), rev: feed.next_rev() };
+        feed.take_observation(observation);
         self.ui.wait("the summary taken in", |ui| {
             ui.view().records().workspace_changes(workspace).is_none_or(|held| held == changes)
         });

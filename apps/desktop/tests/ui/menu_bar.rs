@@ -3,10 +3,10 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::{BUILD, BUILD_NUMBER, HubBuild, World};
 use desktop::app::{AppView, HubSource, Linking, Quitting, StoppedHub};
 use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::VisualTestContext;
+use test_hub::{BUILD, BUILD_NUMBER, HubBuild, World};
 
 use crate::menus::{QUIT, choose};
 use crate::support::{FakeHub, Stack, Ui, wait_out_setup};
@@ -80,7 +80,7 @@ fn quitting_and_closing_leave_the_app_in_the_menu_bar_until_its_item_quits(cx: &
     assert!(!in_the_menu_bar(&mut ui), "it asks over the window");
     ui.click("quit-act");
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
-    assert!(hub_runs(fake.source()), "the hub was left running");
+    assert!(fake.test_hub().connect("test").is_ok(), "the hub was left running");
 }
 
 /// A run to try a change goes once its window is closed.
@@ -119,7 +119,7 @@ fn the_item_s_quit_waits_on_nothing_the_menu_didn_t_read(cx: &mut gpui_kit::Test
 
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
     assert!(ui.asked().is_none());
-    assert!(hub_runs(fake.source()));
+    assert!(fake.test_hub().connect("test").is_ok());
 }
 
 /// Such as one the command line started.

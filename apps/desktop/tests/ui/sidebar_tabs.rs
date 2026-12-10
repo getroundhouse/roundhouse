@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::review::Listing;
 use desktop::sidebar_tabs::SidebarTab;
 use gpui_kit::{AppContext as _, TestAppContext};
@@ -8,6 +7,7 @@ use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, CommitId, LineCounts, Observation, Observed, Rev, WorkspaceId,
     WorktreeFiles,
 };
+use test_hub::World;
 
 use crate::support::{Stack, Ui, open_on_the_world, with_a_chat};
 
@@ -59,19 +59,20 @@ fn a_tab_clicked_gives_way_to_the_first_change_and_one_clicked_after_it_stays(cx
     ui.click("sidebar-tab-all-files");
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles));
 
-    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
         changes: summary(vec![changed_file("new.txt")]),
-        rev: Rev::new(2),
+        rev: feed.next_rev(),
     });
 
     ui.wait("the first change", |ui| changed(ui) == Some(1));
     assert_eq!(tab(&ui), Some(SidebarTab::Changes), "the first change shows Changes");
     ui.click("sidebar-tab-all-files");
-    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
+    feed.take_observation(Observation::WorkspaceChanges {
         workspace_id: workspace,
         changes: summary(vec![changed_file("new.txt"), changed_file("newer.txt")]),
-        rev: Rev::new(3),
+        rev: feed.next_rev(),
     });
     ui.wait("the later change", |ui| changed(ui) == Some(2));
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles), "a later change leaves the tab clicked");

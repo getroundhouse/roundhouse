@@ -2,9 +2,9 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::checkout::Checkout;
 use gpui_kit::TestAppContext;
+use test_hub::World;
 
 use crate::support::{FakeHub, Ui};
 

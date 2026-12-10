@@ -1,6 +1,5 @@
 //! Only what the hub recorded matters, so each chat is made up for a fake hub.
 
-use client_core::fake_hub::events;
 use gpui_kit::test::{ClickOptions, TestWindowExt as _};
 use gpui_kit::{
     AppContext as _, Bounds, ClipboardItem, ElementId, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -8,6 +7,7 @@ use gpui_kit::{
 };
 use protocol::capability::calls::output::Ended;
 use protocol::fixtures::command_output;
+use test_hub::events;
 
 use super::COMMAND_LINE;
 use super::opening::{open_on_a_turn, ran, to_the_end};

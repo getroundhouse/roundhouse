@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::workspace_pane::{INSTALL_APP, OPEN_GIT};
 use gpui_kit::TestAppContext;
 use protocol::fixtures::observed;
 use protocol::model::{GithubRepositoryName, GithubSettings, InstalledApp, ProviderName, Reach, SessionStatus};
+use test_hub::World;
 
 use crate::support::open_on_the_world;
 

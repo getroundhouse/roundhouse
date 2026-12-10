@@ -3,9 +3,9 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::model::{LineCounts, Observation, Observed, RepoId, Rev, WorkspaceId, WorkspaceStatus};
+use test_hub::World;
 
 use crate::support::{
     FakeHub, Held, Stack, Ui, archive_elsewhere, home_row, open_on_the_world, order, sidebar_row, with_a_chat,

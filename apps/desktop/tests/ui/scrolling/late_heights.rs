@@ -1,11 +1,11 @@
 //! A text over 4 KB is parsed on another thread and has no height until that's done.
 
-use client_core::fake_hub::events::{said, text, thought, typed_call};
 use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
 use gpui_kit::{AppContext as _, Entity, Pixels, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::calls::Call;
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::fixtures::{ApprovalRequest, approval_request, approve_plan, decided, plan as asking_for};
+use test_hub::events::{said, text, thought, typed_call};
 use transcript::{Place, Transcript};
 
 use super::{A_FRAME, just_over_4_kb, open_on_a_chat, turns, wait_for_the_list_to_settle};

@@ -1,9 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{
-    command, finished_turn, first_turn, launched, printed, replied, subagent, subagent_ended, subagent_started,
-    subagents_listed, text, turn_ending_with, user_prompt, within,
-};
 use desktop::workspace_pane::Showing;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
@@ -11,6 +7,10 @@ use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Runs;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::{Record, SessionId, SessionStatus, SettledAt, Subagent, SubagentId};
+use test_hub::events::{
+    command, finished_turn, first_turn, launched, printed, replied, subagent, subagent_ended, subagent_started,
+    subagents_listed, text, turn_ending_with, user_prompt, within,
+};
 
 use crate::menus::items;
 use crate::support::{Gate, Stack, Ui, one_chat, open_on_the_chat};
@@ -182,7 +182,7 @@ fn a_long_title_gives_way_to_the_button_a_prompt_after_is_in_the_outline_at_its_
         ],
     );
     turn_ending_with(&mut events, user_prompt("say:after it"), [text("m3", "after it")], replied("after it", 1, 0.01));
-    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    let (world, chat) = one_chat(SessionStatus::Idle, events);
     let later = world.after();
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let open = SharedString::from(format!("open-subagent/{call}"));
@@ -324,7 +324,7 @@ fn a_subagent_tab_opened_before_its_record_comes_is_named_as_the_record_names_it
             finished_turn(4, 0.01),
         ],
     );
-    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    let (world, chat) = one_chat(SessionStatus::Idle, events);
     let later = world.after();
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let pane = ui.pane().unwrap();

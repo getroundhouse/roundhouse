@@ -5,13 +5,13 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, taken, text_pointing, user_prompt};
 use desktop::file_view::opened_with_system;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::LinkedImage;
 use protocol::model::{AttachmentId, FileContents, Seq, SessionStatus, WorktreeFiles};
+use test_hub::World;
+use test_hub::events::{finished_turn, taken, text_pointing, user_prompt};
 use video::fixtures::{AV1, MP4, TEN_BIT, TWO_SECONDS, UNKNOWN_LENGTH};
 
 use crate::support::{FakeHub, Ui};

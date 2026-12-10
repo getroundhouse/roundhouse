@@ -1,4 +1,3 @@
-use client_core::fake_hub::NOW_MS;
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::approvals::Decision;
@@ -8,6 +7,7 @@ use protocol::fixtures::{approval_request, asking, decided, event, question};
 use protocol::model::{
     Level, OpenApproval, Place, Record, Rev, Seq, Session, SessionStatus, Workspace, WorkspaceStatus,
 };
+use test_hub::NOW_MS;
 
 use super::support::{
     ended, hearing, hold_option_space, live, on_the_keyboard, open_accepting, open_on_a_chat, press_space, ready, say,
@@ -117,10 +117,11 @@ fn archiving_the_workspace_ends_dictation_and_another_can_be_dictated_to(cx: &mu
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
 
-    ui.view().feed().unwrap().take_record(Record::Workspace(Workspace {
+    let feed = ui.view().feed().unwrap();
+    feed.take_record(Record::Workspace(Workspace {
         status: WorkspaceStatus::Archived,
         archived_at_ms: Some(NOW_MS + 1),
-        rev: Rev::new(10),
+        rev: feed.next_rev(),
         ..first.clone()
     }));
     ui.wait("its pane to go", |ui| !ui.view().panes.contains_key(&first.id));

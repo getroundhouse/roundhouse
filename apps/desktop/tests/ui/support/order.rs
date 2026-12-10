@@ -1,7 +1,7 @@
-use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, TestAppContext};
-use protocol::model::{Record, Rev, SessionId, SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::model::{Record, SessionId, SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
+use test_hub::World;
 
 use super::{FakeHub, Stack, Ui, open_on_the_world, wait_until, with_a_chat};
 
@@ -60,8 +60,9 @@ pub(crate) fn worked_in(ui: &mut Ui, workspace: &WorkspaceId) {
     let latest = ui.view().records().workspaces().iter().map(Workspace::last_active_at_ms).max().unwrap_or(0);
     let at = latest + 1;
     let current = ui.view().records().workspace(workspace).unwrap().clone();
-    let updated = Workspace { user_active_at_ms: Some(at), rev: Rev::new(current.rev.get() + 1), ..current };
-    ui.view().feed().unwrap().take_record(Record::Workspace(updated));
+    let feed = ui.view().feed().unwrap();
+    let updated = Workspace { user_active_at_ms: Some(at), rev: feed.next_rev(), ..current };
+    feed.take_record(Record::Workspace(updated));
     ui.wait("the workspace activity", |ui| {
         ui.view().records().workspace(workspace).and_then(|w| w.user_active_at_ms) == Some(at)
     });
@@ -69,8 +70,9 @@ pub(crate) fn worked_in(ui: &mut Ui, workspace: &WorkspaceId) {
 
 pub(crate) fn archive_elsewhere(ui: &mut Ui, workspace: &WorkspaceId) {
     let current = ui.view().records().workspace(workspace).unwrap().clone();
-    let archived = Workspace { status: WorkspaceStatus::Archived, rev: Rev::new(current.rev.get() + 1), ..current };
-    ui.view().feed().unwrap().take_record(Record::Workspace(archived));
+    let feed = ui.view().feed().unwrap();
+    let archived = Workspace { status: WorkspaceStatus::Archived, rev: feed.next_rev(), ..current };
+    feed.take_record(Record::Workspace(archived));
 }
 
 pub(crate) fn top(ui: &mut Ui, row: ElementId) -> Pixels {

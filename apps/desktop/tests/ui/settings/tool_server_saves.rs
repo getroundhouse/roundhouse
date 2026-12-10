@@ -1,11 +1,11 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{ToolServerSaveWorld, World};
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 use protocol::client::tool_server_checks::NoToolList;
 use protocol::client::tool_server_saves::ToolServerSaved;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::fixtures::tool_server;
+use test_hub::{ToolServerSaveWorld, World};
 
 use super::open_settings;
 use super::tool_server_check::buttons;

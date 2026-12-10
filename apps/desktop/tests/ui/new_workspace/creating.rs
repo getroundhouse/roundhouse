@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, SharedString, TestAppContext};
 use protocol::event::EventBody;
 use protocol::model::SessionStatus;
 use protocol::prompt::Prompt;
+use test_hub::World;
 
 use crate::support::{FakeHub, Held, Stack, Ui, git, sidebar_row};
 

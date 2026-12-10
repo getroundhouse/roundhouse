@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{first_turn, replied, task, text, user_prompt};
-use client_core::fake_hub::{Asked, World};
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, px};
 use hub::{ToolServerPerson, ToolServerRefreshing};
@@ -10,6 +8,8 @@ use protocol::client::tool_sign_ins::{ToolSignInBegun, ToolSignInPage};
 use protocol::event::{EventBody, TaskKind, TaskTool};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
 use protocol::model::{SessionId, SessionStatus, ToolServer, ToolServerName};
+use test_hub::events::{first_turn, replied, task, text, user_prompt};
+use test_hub::{Asked, World};
 
 use crate::settings::open_settings;
 use crate::support::{Serving, Stack, Ui, one_chat, open_on_the_chat, renewing_often};
@@ -25,14 +25,20 @@ fn called(ui: &Ui<'_>, server: &str) -> String {
 
 #[gpui_kit::test]
 fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut TestAppContext) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let later = world.after();
+    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     assert!(!ui.has("mcp"), "a chat with no servers has no plug");
     let feed = ui.view().feed().unwrap();
+    let mut repo = ui.view().records().repos()[0].clone();
+    let add_to_repo = |repo: &mut protocol::model::Repo, id: &protocol::model::ToolServerId| {
+        repo.tool_servers.get_or_insert_default().insert(id.clone());
+        repo.rev = feed.next_rev();
+        feed.take_record(protocol::model::Record::Repo(repo.clone()));
+    };
 
-    let t1 = ToolServer { rev: later, ..named("Linear (Northwind)", tool_server("t-1")) };
+    let t1 = ToolServer { rev: feed.next_rev(), ..named("Linear (Northwind)", tool_server("t-1")) };
     feed.take_record(protocol::model::Record::ToolServer(t1.clone()));
+    add_to_repo(&mut repo, &t1.id);
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers"));
     ui.hover("mcp");
     ui.wait_out_a_tooltip();
@@ -41,7 +47,7 @@ fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut Te
     let failed = said("Linear_Northwind", Some("t-1"), ServerState::Failed);
     let mut obs = observed::tool_servers(chat, vec![failed]);
     if let protocol::model::Observation::SessionToolServers { rev, .. } = &mut obs {
-        *rev = protocol::model::Rev::new(later.get() + 1);
+        *rev = feed.next_rev();
     }
     feed.take_observation(obs);
     ui.hover("mcp");
@@ -49,9 +55,10 @@ fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut Te
     ui.wait("what the agent says", |ui| ui.shows_label("mcp-card", "Linear (Northwind), Can't be reached"));
     assert_eq!(called(&ui, "Linear_Northwind"), "Linear (Northwind)");
 
-    let t2 = ToolServer { rev: protocol::model::Rev::new(later.get() + 2), ..named("Docs", tool_server("t-2")) };
-    let t1_renamed = ToolServer { rev: protocol::model::Rev::new(later.get() + 3), ..named("Linear", t1) };
-    feed.take_record(protocol::model::Record::ToolServer(t2));
+    let t2 = ToolServer { rev: feed.next_rev(), ..named("Docs", tool_server("t-2")) };
+    let t1_renamed = ToolServer { rev: feed.next_rev(), ..named("Linear", t1) };
+    feed.take_record(protocol::model::Record::ToolServer(t2.clone()));
+    add_to_repo(&mut repo, &t2.id);
     feed.take_record(protocol::model::Record::ToolServer(t1_renamed));
 
     ui.wait("the server added", |ui| {

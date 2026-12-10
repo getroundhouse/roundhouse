@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{command, first_turn, user_prompt};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ClipboardItem, TestAppContext, point, px};
 use protocol::capability::approvals::{Asks, Decision};
@@ -13,6 +11,8 @@ use protocol::fixtures::{
 };
 use protocol::model::{Record, RecordKey, Rev, SessionStatus, ToolServer, ToolServerName};
 use serde_json::json;
+use test_hub::World;
+use test_hub::events::{command, first_turn, user_prompt};
 
 use crate::support::{FakeHub, Stack, Ui, id, one_chat, open_on_the_chat};
 
@@ -144,13 +144,18 @@ fn a_request_to_use_a_servers_tool_names_it_as_the_person_does_and_follows_the_h
     // The fake hub's servers never change, so client-core is told of each change as the hub's feed would tell it, and
     // the window hands the transcript the servers as it does in the app.
     let feed = ui.view().feed().unwrap();
+    let mut repo = ui.view().records().repos()[0].clone();
     let gone = |id: &str, rev| feed.take_removal(RecordKey::ToolServer { id: id.into() }, rev);
     let mut follow = |shown: &str| {
         let found = |ui: &mut Ui<'_>| format!("the header says {:?}", ui.labels_in("question-header"));
         ui.wait_saying(shown, |ui| ui.shows_label("question-header", shown), found);
     };
     gone("github", added);
-    feed.take_record(Record::ToolServer(ToolServer { rev: added, ..named("github-2", "GitHub, Northwind") }));
+    let replacement = ToolServer { rev: added, ..named("github-2", "GitHub, Northwind") };
+    repo.tool_servers.get_or_insert_default().insert(replacement.id.clone());
+    repo.rev = added;
+    feed.take_record(Record::Repo(repo));
+    feed.take_record(Record::ToolServer(replacement));
     follow("Create issue · GitHub, Northwind");
     gone("github-2", removed);
     follow("Create issue · GitHub_Northwind");

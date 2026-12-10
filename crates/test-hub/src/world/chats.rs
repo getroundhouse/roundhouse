@@ -5,7 +5,7 @@ use protocol::event::{EventBody, SessionEvent};
 use protocol::fixtures::observed;
 use protocol::model::{
     CacheTtl, ContextUsage, ConversationCache, ModelName, Observation, ObservationKey, Observed, Place, PromptCache,
-    Seq, Session, SessionId, SessionStatus, SubagentId, Title, WorkspaceId,
+    Rev, Seq, Session, SessionId, SessionStatus, SubagentId, Title, WorkspaceId,
 };
 use protocol::prompt::Prompt;
 
@@ -156,6 +156,26 @@ impl World {
     pub fn close(&mut self, id: &SessionId, minutes_before_now: i64) {
         let session = self.sessions.iter_mut().find(|s| &s.id == id).unwrap();
         session.closed_at_ms = Some(NOW_MS - minutes_before_now * MINUTE_MS);
+    }
+
+    pub fn session(&self, id: &SessionId) -> Option<&Session> {
+        self.sessions.iter().find(|s| &s.id == id)
+    }
+
+    /// A revision strictly higher than any revision the hub assigns while seeding `self`, for synthetic test notices.
+    pub fn after(&self) -> Rev {
+        let mut max_rev = 1_000_000_u64;
+        for rev in self
+            .repos
+            .iter()
+            .map(|r| r.rev)
+            .chain(self.workspaces.iter().map(|w| w.rev))
+            .chain(self.sessions.iter().map(|s| s.rev))
+            .chain(self.observations.iter().map(Observation::rev))
+        {
+            max_rev = max_rev.max(rev.get());
+        }
+        Rev::new(max_rev + 1)
     }
 
     pub fn events_from(&self, id: &SessionId, from_seq: Seq) -> impl Iterator<Item = &SessionEvent> {

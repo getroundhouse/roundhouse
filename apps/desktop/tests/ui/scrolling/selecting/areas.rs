@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use client_core::fake_hub::events::text;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -8,6 +7,7 @@ use gpui_kit::{
     Point, ScrollDelta, ScrollEvent, SharedString, TestAppContext, point, px,
 };
 use protocol::event::EventBody;
+use test_hub::events::text;
 use transcript::Transcript;
 
 use super::super::{A_FRAME, press, turns};

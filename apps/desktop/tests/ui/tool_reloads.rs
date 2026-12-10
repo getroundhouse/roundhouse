@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, World};
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
@@ -8,6 +7,7 @@ use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::fixtures::{observed, tool_server};
 use protocol::model::{AgentKind, RunCapabilities, RunId};
+use test_hub::{Asked, World};
 
 use crate::support::{FakeHub, Ui, open_on_the_chat};
 use crate::tool_servers::{chat, named, open_card, plug_says, said};

@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use client_core::fake_hub::World;
 use desktop::dictating::ELSEWHERE_STATUS;
 use desktop::{Permission, Standing};
 use dictation::fake::FakeEngine;
@@ -8,6 +7,7 @@ use dictation_ui::RIGHT_COMMAND_DICTATES_AFTER;
 use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
 use kept_recordings::{Field, How, InsertedBy};
 use sound::Quieting;
+use test_hub::World;
 
 use super::keeping::kept;
 use super::support::{dictating, hearing, hold_option_space, open_on_a_chat, open_voice_settings, ready, say};

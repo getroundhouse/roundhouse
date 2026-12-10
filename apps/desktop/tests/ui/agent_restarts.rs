@@ -1,11 +1,11 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, World};
 use gpui_kit::{SharedString, TestAppContext};
 use protocol::capability::setup::{ServerState, ToolServerState};
 use protocol::fixtures::{observed, tool_server};
 use protocol::model::{AgentKind, RunCapabilities, RunId, SessionId, SessionStatus};
 use serde_json::Value;
+use test_hub::{Asked, World};
 
 use crate::support::{Ui, one_chat, open_on_the_chat};
 use crate::tool_servers::{named, open_card, plug_says, said};

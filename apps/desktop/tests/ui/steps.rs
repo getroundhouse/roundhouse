@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{command, first_turn, printed, text, user_prompt};
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
@@ -8,6 +7,7 @@ use protocol::event::EventBody;
 use protocol::fixtures::{typed_call, typed_result};
 use protocol::model::{QueuedPrompt, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::events::{command, first_turn, printed, text, user_prompt};
 
 use crate::support::{one_chat, open_on_the_chat};
 

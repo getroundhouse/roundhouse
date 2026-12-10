@@ -86,6 +86,11 @@ impl<R: OfSession> BySession<R> {
         listed.clone()
     }
 
+    #[cfg(any(test, feature = "testing"))]
+    pub(in super::super) fn max_rev(&self) -> Rev {
+        self.held.max_rev()
+    }
+
     fn changed(&mut self, change: impl FnOnce(&mut ByRevision<R>, &mut Taken) -> bool) -> bool {
         let changed = change(&mut self.held, &mut self.taken);
         if changed {

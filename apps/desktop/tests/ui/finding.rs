@@ -4,15 +4,15 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    command, launched, printed, subagent, subagent_ended, subagent_started, text, turn, user_prompt, within,
-};
 use gpui_kit::test::ElementSnapshot;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::calls::call::Runs;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus, SettledAt};
+use test_hub::World;
+use test_hub::events::{
+    command, launched, printed, subagent, subagent_ended, subagent_started, text, turn, user_prompt, within,
+};
 
 use crate::support::{FakeHub, Ui, open_on_the_chat};
 

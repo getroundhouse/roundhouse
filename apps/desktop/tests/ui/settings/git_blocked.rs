@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::fixtures::{github_account, github_app, github_user, observed};
@@ -8,6 +7,7 @@ use protocol::model::{
     GithubAccount, GithubAppId, GithubInstallation, GithubInstallationId, GithubLoginKind, GithubSettings,
     HeldGithubLogin, SentCredential, UnusableLogin,
 };
+use test_hub::World;
 
 use super::open_settings;
 use crate::support::{FakeHub, Ui, open_on_the_world};

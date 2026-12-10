@@ -2,12 +2,12 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
 use protocol::event::EventBody;
 use protocol::model::{OptionPlace, Proposal, ProposalId, Record, Rev, SessionStatus};
 use serde_json::json;
+use test_hub::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 
 use crate::menus::items;
 use crate::queue::queued;
@@ -51,7 +51,7 @@ fn fake_proposal(
     first.proposed.questions[0].options.truncate(2);
     let mut proposal = spec_screens::proposal_chats::proposal(session, vec![first]);
     proposal.id = id.into();
-    proposal.rev = Rev::new(rev);
+    proposal.rev = view.feed().unwrap().next_rev().max(Rev::new(rev));
     proposal
 }
 

@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, World};
 use gpui_kit::{SharedString, SystemNotification, SystemNotificationResponse, TestAppContext};
-use protocol::model::{Record, Rev, Seq, Session, SessionId, SessionStatus, Title, WorkspaceId};
+use protocol::model::{Record, Seq, Session, SessionId, SessionStatus, Title, WorkspaceId};
+use test_hub::{Asked, World};
 
 use crate::settings::open_settings;
 use crate::support::{FakeHub, Ui, open_on_the_world};
@@ -87,9 +87,10 @@ fn reading_a_chat_takes_its_notification_back(cx: &mut TestAppContext) {
         asked.last("session_mark_read").and_then(|v| v.get("id")?.as_str().map(str::to_string))
             == Some(chat.to_string())
     });
+    let feed = ui.view().feed().unwrap();
     let current = ui.view().records().session(&chat).unwrap().clone();
-    let read = Session { read_seq: current.reply_seq, rev: Rev::new(current.rev.get() + 1), ..current };
-    ui.view().feed().unwrap().take_record(Record::Session(read));
+    let read = Session { read_seq: current.reply_seq, rev: feed.next_rev(), ..current };
+    feed.take_record(Record::Session(read));
     ui.wait("the notification to go", |ui| taken_back(ui, &finished));
     ui.wait("its workspace to go off the Dock's badge", |ui| dock_badge(ui) == 0);
 }
@@ -142,14 +143,15 @@ fn open_with_two_chats_elsewhere(
 }
 
 fn finished_reply(ui: &mut Ui<'_>, chat: &SessionId, title: &str) {
+    let feed = ui.view().feed().unwrap();
     let current = ui.view().records().session(chat).unwrap().clone();
     let updated = Session {
         reply_seq: Seq::new(current.reply_seq.get() + 1),
         title: Title::tidied(title),
-        rev: Rev::new(current.rev.get() + 1),
+        rev: feed.next_rev(),
         ..current
     };
-    ui.view().feed().unwrap().take_record(Record::Session(updated));
+    feed.take_record(Record::Session(updated));
 }
 
 /// The app's clock stands still in a test until it's moved.

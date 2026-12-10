@@ -1,12 +1,12 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, WorkerReads, World};
 use desktop::review::Listing;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileDiff, FileDiffBody, FileVersion, GitDiff,
     LineCounts, Observation, Observed, Rev,
 };
+use test_hub::{Asked, WorkerReads, World};
 
 use crate::support::{Diff, FakeHub, Ui};
 

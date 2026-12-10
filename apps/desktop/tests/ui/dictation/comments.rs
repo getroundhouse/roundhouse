@@ -1,10 +1,10 @@
-use client_core::fake_hub::WorkerReads;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileContents, FileDiff, FileDiffBody, GitDiff,
     LineCounts, Observation, Observed, Rev, WorkspaceId,
 };
+use test_hub::WorkerReads;
 
 use super::support::{hear, hearing, hold_option_space, let_go, live, ready};
 use crate::support::{BASE_COMMIT, Diff, FakeHub, Ui, open_on_changes};
@@ -166,7 +166,8 @@ fn a_refresh_that_removes_the_diff_ends_dictation_in_its_retained_comment(cx: &m
     hear(&mut ui, &audio);
     hearing(&mut ui, "in");
 
-    ui.view().feed().unwrap().take_observation(changes_of(&workspace, Vec::new(), 10));
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(changes_of(&workspace, Vec::new(), feed.next_rev().get()));
     ui.wait("the comment to leave the refreshed diff", |ui| {
         ui.cx.read_entity(&diff.file, |f, cx| f.file(cx).is_none()) && !ui.has(dictation_ui::STOP)
     });
@@ -174,7 +175,7 @@ fn a_refresh_that_removes_the_diff_ends_dictation_in_its_retained_comment(cx: &m
     assert!(!ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().unwrap().dictation.read(cx).is_dictating()));
     let_go(&mut ui);
     assert_eq!(ui.cx.read_entity(&diff.file, |f, cx| f.writing(cx).unwrap().text), "Fix the test.");
-    ui.view().feed().unwrap().take_observation(changes_of(&workspace, vec![a_file], 11));
+    feed.take_observation(changes_of(&workspace, vec![a_file], feed.next_rev().get()));
     ui.wait("the retained comment to return", |ui| {
         ui.has("save-comment") && ui.cx.read_entity(&diff.file, |f, _| f.is_ready())
     });

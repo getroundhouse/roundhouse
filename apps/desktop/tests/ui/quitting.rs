@@ -4,11 +4,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use client_core::fake_hub::{Asked, HeldList, World};
 use desktop::app::Quitting;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, VisualTestContext};
 use protocol::model::SessionStatus;
+use test_hub::{Asked, HeldList, World};
 
 use crate::menus::{QUIT, choose};
 use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat, open_on_the_world};

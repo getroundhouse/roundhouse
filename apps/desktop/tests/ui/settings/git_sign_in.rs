@@ -1,12 +1,12 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, World};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::fixtures::{github_account, github_sign_in, observed};
 use protocol::model::{
     GithubLoginKind, GithubSignIn, GithubSignInId, GithubSignInStatus, HeldGithubLogin, Observation, Record, Rev,
 };
+use test_hub::{Asked, World};
 
 use super::git::default;
 use super::{open_settings, settings_showing};

@@ -4,8 +4,6 @@
 
 use std::time::{Duration, Instant};
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text, turn, user_prompt};
 use desktop::app::AppView;
 use desktop::file_view::FileView;
 use gpui_kit::{AppContext as _, TestAppContext};
@@ -14,6 +12,8 @@ use protocol::capability::settings::ModelCatalog;
 use protocol::event::EventBody;
 use protocol::model::{AgentKind, AttachmentId, FileContents, NewWorkspaceDraft, SessionStatus, WorktreeFiles};
 use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::World;
+use test_hub::events::{finished_turn, first_turn, text, turn, user_prompt};
 
 use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
 

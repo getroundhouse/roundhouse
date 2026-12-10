@@ -1,11 +1,11 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{text, user_prompt};
 use gpui_kit::base::test_support::texts;
 use gpui_kit::{
     AppContext as _, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, TestAppContext, point, px,
 };
 use protocol::model::{FileContents, SessionStatus};
+use test_hub::events::{text, user_prompt};
 
 use crate::all_files::{rendered, shown_text, viewer};
 use crate::file_lines::lines;

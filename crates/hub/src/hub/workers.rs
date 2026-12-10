@@ -63,13 +63,31 @@ impl Hub {
         if self.disconnected.contains(workspace_id) {
             return Err(super::carrying_on::not_connected());
         }
-        let provider = self.provider(&workspace.provider)?;
-        // One whose connection has ended, but whose cleanup is waiting for this gate, may still hold the instance.
-        let ended = self.workers.lock().get(workspace_id).cloned();
+        let link = self.open_worker_link(&workspace, &mut cleared).await?;
+        link.keep();
+        self.workers.lock().insert(workspace.id.clone(), link.clone());
+        // One being made has no worktree to watch yet, so it's watched once it has.
+        if let Ok(ready) = ReadyWorkspace::new(workspace) {
+            jobs::step(format!("asking {link} to watch the worktree's branches"));
+            self.watch_branches(&ready, &link).await;
+        }
+        Ok(link)
+    }
+
+    async fn open_worker_link(
+        self: &Arc<Self>,
+        workspace: &Workspace,
+        cleared: &mut bool,
+    ) -> Result<Arc<WorkerLink>, ApiError> {
+        let ended = self.workers.lock().get(&workspace.id).cloned();
         if let Some(ended) = &ended {
             jobs::step(format!("stopping {ended}, whose connection ended, before starting another"));
             ended.stop(STOP_GRACE).await;
         }
+        if let Some(opener) = &self.in_memory_workers {
+            return opener(Arc::clone(self), workspace.id.clone(), workspace.instance_id.clone());
+        }
+        let provider = self.provider(&workspace.provider)?;
         // Or what an earlier hub left that this one didn't carry on with, such as a worker that was stopping, or the
         // agents of one that was killed. Or a stop that failed.
         if ended.is_some() || !*cleared {
@@ -85,24 +103,12 @@ impl Hub {
         // dropped between leaves the next one to clear the instance first, and so does one that failed, which may not
         // have ended what it started. One refused because another worker serves the instance leaves it as it was,
         // since clearing it would end that worker.
-        let was_cleared = std::mem::replace(&mut *cleared, false);
-        let opened = match &self.in_memory_workers {
-            Some(opener) => opener(Arc::clone(self), id, instance_id),
-            None => WorkerLink::open(self.clone(), provider, id, project, instance_id, &log, Opening::Started).await,
-        };
-        let refused = opened.as_ref().is_err_and(|e| e.code == ErrorCode::Conflict);
-        if opened.is_ok() || refused {
+        let was_cleared = std::mem::replace(cleared, false);
+        let opened = WorkerLink::open(self.clone(), provider, id, project, instance_id, &log, Opening::Started).await;
+        if opened.is_ok() || opened.as_ref().is_err_and(|e| e.code == ErrorCode::Conflict) {
             *cleared = was_cleared;
         }
-        let link = opened?;
-        link.keep();
-        self.workers.lock().insert(workspace.id.clone(), link.clone());
-        // One being made has no worktree to watch yet, so it's watched once it has.
-        if let Ok(ready) = ReadyWorkspace::new(workspace) {
-            jobs::step(format!("asking {link} to watch the worktree's branches"));
-            self.watch_branches(&ready, &link).await;
-        }
-        Ok(link)
+        opened
     }
 
     /// What it sends is held until [`WorkerLink::release`], so the hub can say first which agent each of its sessions

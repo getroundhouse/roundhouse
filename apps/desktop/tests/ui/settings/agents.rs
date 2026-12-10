@@ -64,7 +64,7 @@ fn typed_where_the_cursor_is(ui: &mut Ui<'_>) -> Option<String> {
 fn choosing_a_default_updates_the_hub_and_other_clients_and_the_badge_moves_with_it(cx: &mut TestAppContext) {
     let (work, personal) = (added("acc-1", "Work", 30 * DAY_MS), added("acc-2", "Personal", 30 * DAY_MS));
     let (work_id, personal_id) = (work.id.clone(), personal.id.clone());
-    let mut world = holding_logins(vec![work, personal]);
+    let world = holding_logins(vec![work, personal]);
     let asked = world.asked.clone();
     let later = world.after();
     let (_fake, mut ui) = in_agents_of(cx, world);
@@ -95,7 +95,7 @@ fn choosing_a_default_updates_the_hub_and_other_clients_and_the_badge_moves_with
 fn choosing_automatic_takes_the_badge_away_until_an_account_is_chosen_again(cx: &mut TestAppContext) {
     let work = added("acc-1", "Work", 30 * DAY_MS);
     let work_id = work.id.clone();
-    let mut world = holding_logins(vec![work]);
+    let world = holding_logins(vec![work]);
     let asked = world.asked.clone();
     let mut rev = world.after().get();
     let (_fake, mut ui) = in_agents_of(cx, world);

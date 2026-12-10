@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::user_prompt;
-use client_core::fake_hub::{Asked, World};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::model::{Record, Rev, SessionStatus, Title, TitleSource};
+use test_hub::events::user_prompt;
+use test_hub::{Asked, World};
 
 use crate::support::{Stack, Ui, one_chat, open_on_the_chat, open_on_the_world};
 
@@ -27,10 +27,11 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     let row = format!("workspace-{workspace}");
     assert!(ui.shows_label(&row, &name), "the name, until there's a prompt");
 
+    let feed = ui.view().feed().unwrap();
     let mut titled = ui.view().records().workspace(&workspace).unwrap().clone();
     titled.title = Title::tidied("say:fix the login");
-    titled.rev = Rev::new(titled.rev.get() + 1);
-    ui.view().feed().unwrap().take_record(Record::Workspace(titled.clone()));
+    titled.rev = feed.next_rev();
+    feed.take_record(Record::Workspace(titled.clone()));
     ui.wait("the title", |ui| ui.shows_label(&row, "say:fix the login"));
 
     rename(&mut ui, &row);
@@ -43,8 +44,8 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     });
     titled.title = Title::tidied("Login bug");
     titled.title_source = TitleSource::ByHand;
-    titled.rev = Rev::new(titled.rev.get() + 1);
-    ui.view().feed().unwrap().take_record(Record::Workspace(titled));
+    titled.rev = feed.next_rev();
+    feed.take_record(Record::Workspace(titled));
     ui.wait("the new title", |ui| ui.shows_label(&row, "Login bug"));
     assert!(ui.shows_label("workspace-title", "Login bug"), "the header too");
 

@@ -2,32 +2,32 @@
 
 use std::path::{Path, PathBuf};
 
-use client_core::fake_hub::{self, Serving, World};
 use desktop::app::HubSource;
 use desktop::checkout::Checkout;
 use gpui_kit::{AppContext as _, TestAppContext};
+use local_hub::Daemon;
 use local_hub::service::{Definition, Manager};
-use local_hub::{Daemon, Door};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionId, SessionStatus};
-use protocol::paths::Paths;
 use tempfile::TempDir;
+use test_hub::{TestHub, WireRules, World};
 
 use super::Ui;
 
 pub(crate) struct FakeHub {
-    _served: Served,
+    test_hub: TestHub,
     _dir: TempDir,
     hub: HubSource,
 }
 
 impl FakeHub {
     pub(crate) fn holding(world: World) -> Self {
-        // Under /tmp because of the socket path limit.
-        let dir = tempfile::Builder::new().prefix("fake-").tempdir_in("/tmp").unwrap();
+        let dir = tempfile::Builder::new().prefix("test-hub-").tempdir().unwrap();
         let hub = hub_source(dir.path());
-        let served = Served::at(&hub.paths, dir.path(), world);
-        Self { _served: served, _dir: dir, hub }
+        std::fs::create_dir_all(&hub.paths.data_dir).unwrap();
+        let test_hub = TestHub::start(world);
+        let hub = hub.with_direct(test_hub.connector());
+        Self { test_hub, _dir: dir, hub }
     }
 
     pub(crate) fn settings_file(&self) -> PathBuf {
@@ -37,22 +37,13 @@ impl FakeHub {
     pub(crate) fn source(&self) -> &HubSource {
         &self.hub
     }
-}
 
-/// A fake hub the app reaches as it reaches a hub on this machine, through a door in front of the fake hub's socket.
-struct Served {
-    /// Closed first, so the app finds the hub gone before the fake hub stops answering.
-    _door: Door,
-    _serving: Serving,
-}
+    pub(crate) fn wire(&self) -> &WireRules {
+        self.test_hub.wire()
+    }
 
-impl Served {
-    /// The fake hub's socket goes in `dir`, which has to be short, as a socket's path is limited.
-    fn at(paths: &Paths, dir: &Path, world: World) -> Self {
-        std::fs::create_dir_all(&paths.data_dir).unwrap();
-        let socket = dir.join("fake-hub.sock");
-        let serving = fake_hub::serve(&socket, world);
-        Self { _door: Door::holding_the_lock(paths, &socket).unwrap(), _serving: serving }
+    pub(crate) fn test_hub(&self) -> &TestHub {
+        &self.test_hub
     }
 }
 
@@ -69,8 +60,8 @@ pub(crate) fn hub_source(dir: &Path) -> HubSource {
     let service = Definition { manager: Manager::Launchd, path: dir.join(super::SERVICE) };
     let daemon = Daemon::in_place("/nonexistent/roundhoused").with_service_defined_at(service);
     let mut source = HubSource::local(paths, daemon, protocol::Build::UNSTAMPED);
-    source.build_number = Some(fake_hub::BUILD_NUMBER);
-    source.build_version = fake_hub::BUILD;
+    source.build_number = Some(test_hub::BUILD_NUMBER);
+    source.build_version = test_hub::BUILD;
     source
 }
 
@@ -83,7 +74,7 @@ impl<'a> Ui<'a> {
     pub(crate) fn open_on_from(cx: &'a mut TestAppContext, fake: &FakeHub, checkout: Option<Checkout>) -> Self {
         let mut ui = Self::open_window(cx, fake.hub.clone(), checkout);
         // So a login that ends a month on, or a chat used today, is so whatever day the test runs.
-        ui.cx.update(|cx| look::hold_still(fake_hub::NOW_MS, cx));
+        ui.cx.update(|cx| look::hold_still(test_hub::NOW_MS, cx));
         ui.wait_to_connect();
         ui
     }

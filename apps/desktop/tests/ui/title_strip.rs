@@ -2,7 +2,6 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::app::{TitleBar, the_title_bar_is};
 use desktop::lost_release::{self, Button};
 use gpui_kit::test::TestWindowExt as _;
@@ -10,6 +9,7 @@ use gpui_kit::{
     AppContext as _, DispatchEventResult, ElementId, InputEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, TestAppContext, point, px,
 };
+use test_hub::World;
 
 use crate::support::{FakeHub, Ui, with_a_chat};
 

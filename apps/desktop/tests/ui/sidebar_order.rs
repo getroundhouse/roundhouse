@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::{NOW_MS, World};
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::model::{WorkspaceId, WorkspaceStatus};
+use test_hub::{NOW_MS, World};
 
 use crate::support::{
     FakeHub, Held, MORE_THAN_FIT, Stack, Ui, after_every_workspace, open_on_the_world, order, sidebar_row,

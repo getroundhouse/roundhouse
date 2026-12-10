@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use client_core::fake_hub::WorkerReads;
 use desktop::patch::FilePatch;
 use desktop::review::Diffed;
 use gpui_kit::{AppContext as _, TestAppContext};
@@ -11,6 +10,7 @@ use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileDiff, FileDiffBody, FileVersion,
     Observation, Observed, Record, Rev, Workspace, WorkspaceStatus,
 };
+use test_hub::WorkerReads;
 
 use super::world::{
     BASE, VERSION, current, drawn_line, every_file, file, listing, page_with, pages_of, patch_of, reading_a_txt,
@@ -42,7 +42,8 @@ fn the_file_shown_is_read_on_its_own_and_again_only_when_the_summary_moves_it(cx
     assert_eq!(pages_read(&read), [0, 4], "choosing Changes reads nothing");
     let mut another_file_moved = versioned(every_file(), VERSION);
     another_file_moved[1].version = Some(FileVersion::from("ed1f00d".to_string()));
-    ui.view().feed().unwrap().take_observation(summary(another_file_moved, 3));
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(summary(another_file_moved, feed.next_rev().get()));
     ui.wait("the summary that moved src/new.rs", |ui| listed(ui, "src/new.rs"));
     assert_eq!(read.lock().len(), 2, "not read again for another file's version");
     let moved = ChangeSummary::listing_at_most(CommitId::from(BASE), versioned(every_file(), "814f4a4"), 2);
@@ -53,10 +54,11 @@ fn the_file_shown_is_read_on_its_own_and_again_only_when_the_summary_moves_it(cx
     ui.wait("a.txt read again", |ui| drawn_line(ui, &diff, 3).as_deref() == Some("and read again"));
     assert_eq!(pages_read(&read), [0, 4, 0, 4]);
 
-    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
         changes: Observed::AsOf { value: moved, as_of_ms: 1 },
-        rev: Rev::new(5),
+        rev: feed.next_rev(),
     });
     ui.wait("the summary as of a read", |ui| {
         matches!(ui.view().records().workspace_changes(&workspace), Some(Observed::AsOf { .. }))
@@ -78,18 +80,19 @@ fn nothing_is_read_of_a_workspace_being_archived(cx: &mut TestAppContext) {
     let workspace = ui.view().selected().cloned().unwrap();
     ui.open_diff_of(&diff, "a.txt");
     let before = read.lock().len();
+    let feed = ui.view().feed().unwrap();
     let archiving = Workspace {
         status: WorkspaceStatus::Archiving,
-        rev: Rev::new(10),
+        rev: feed.next_rev(),
         ..ui.view().records().workspace(&workspace).unwrap().clone()
     };
     let as_of = ChangeSummary::listing_at_most(CommitId::from(BASE), versioned(every_file(), VERSION), 2);
 
-    ui.view().feed().unwrap().take_record(Record::Workspace(archiving));
-    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
+    feed.take_record(Record::Workspace(archiving));
+    feed.take_observation(Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
         changes: Observed::AsOf { value: as_of, as_of_ms: 1 },
-        rev: Rev::new(11),
+        rev: feed.next_rev(),
     });
     ui.wait("the summary as of a read", |ui| {
         matches!(ui.view().records().workspace_changes(&workspace), Some(Observed::AsOf { .. }))
@@ -251,11 +254,8 @@ fn the_file_tab_draws_what_one_file_s_diff_says_of_the_file(cx: &mut TestAppCont
 
     let workspace_id = ui.view().selected().cloned().unwrap();
     let changes = current(ChangeSummary::new(CommitId::from(BASE), files));
-    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
-        workspace_id,
-        changes,
-        rev: Rev::new(3),
-    });
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(Observation::WorkspaceChanges { workspace_id, changes, rev: feed.next_rev() });
     ui.wait("unreadable.txt read again with the next summary", |_| reads_of("unreadable.txt") == 2);
     see(&mut ui, &diff, "unreadable.txt", Shows::Says(COULDNT));
     crate::catching_up::connect_again(&mut ui);

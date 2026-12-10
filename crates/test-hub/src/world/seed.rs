@@ -194,6 +194,9 @@ fn seed_core_records(hub: &Hub, world: &World) {
             store.seed_events(&session.id, &pairs).unwrap();
         }
     }
+    let workspace_activity: Vec<_> = world.workspaces.iter().map(|w| (&w.id, w.user_active_at_ms)).collect();
+    let session_activity: Vec<_> = world.sessions.iter().map(|s| (&s.id, s.user_active_at_ms)).collect();
+    store.seed_activity(&workspace_activity, &session_activity).unwrap();
     for proposals in world.proposals.values() {
         for proposal in proposals {
             store.seed_proposal(proposal).unwrap();

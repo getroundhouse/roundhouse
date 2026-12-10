@@ -3,7 +3,6 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use client_core::fake_hub::World;
 use desktop::file_diff::{FileDiff, LineAt};
 use desktop::review::{Review, ReviewEvent};
 use desktop::sidebar_tabs::SidebarTab;
@@ -11,6 +10,7 @@ use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
 use gpui_kit::{App, AppContext as _, Bounds, ElementId, Entity, Pixels, SharedString, TestAppContext, Window};
 use protocol::model::{DiffSide, SessionStatus, WorkspaceId};
+use test_hub::World;
 
 use super::{FakeHub, Ui, one_chat};
 

@@ -3,8 +3,6 @@
 use std::io::Cursor;
 
 use client_core::FileToSend;
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text};
 use gpui_kit::component::TITLE_BAR_HEIGHT;
 use gpui_kit::{
     AppContext as _, Bounds, ClipboardEntry, ClipboardItem, ElementId, ExternalPaths, Image, ImageFormat, MouseButton,
@@ -14,6 +12,8 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
 use protocol::model::{AttachmentId, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::World;
+use test_hub::events::{finished_turn, first_turn, text};
 use transcript::TranscriptEvent;
 
 use crate::support::{FakeHub, Stack, Ui};

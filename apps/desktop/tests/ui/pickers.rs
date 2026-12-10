@@ -159,7 +159,11 @@ fn an_effort_picked_reaches_the_running_agent_and_the_next_chat(cx: &mut TestApp
 fn a_change_the_agent_refuses_is_shown_and_changes_nothing(cx: &mut TestAppContext) {
     let (mut world, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
     world.sessions[0].model = CLAUDE_STARTS_WITH.0;
-    let (_fake, mut ui) = crate::support::open_on_the_chat(cx, world, &chat);
+    let (fake, mut ui) = crate::support::open_on_the_chat(cx, world, &chat);
+    fake.wire().refuse(
+        |req| matches!(req, protocol::client::ClientRequest::SessionConfigure(_)),
+        protocol::client::ApiError::new(protocol::client::ErrorCode::InvalidRequest, "not a model"),
+    );
     let pane = ui.pane().unwrap();
     ui.cx.update_entity(&pane, |p, cx| {
         p.configure(Settings { model: Some(ModelName::named("not-a-model")), ..Settings::default() }, cx);

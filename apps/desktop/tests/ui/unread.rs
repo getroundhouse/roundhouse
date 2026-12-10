@@ -1,9 +1,9 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, World};
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
-use protocol::model::{CommitId, GitDiff, Record, Rev, Seq, Session, SessionId, SessionStatus, WorkspaceId};
+use protocol::model::{CommitId, GitDiff, Record, Seq, Session, SessionId, SessionStatus, WorkspaceId};
+use test_hub::{Asked, World};
 
 use crate::support::{Stack, Ui, one_chat, open_on_the_chat, open_on_the_world};
 
@@ -17,10 +17,11 @@ fn tab_unread(ui: &Ui, chat: &SessionId) -> bool {
 }
 
 fn update_session(ui: &mut Ui<'_>, chat: &SessionId, edit: impl FnOnce(&mut Session)) {
+    let feed = ui.view().feed().unwrap();
     let mut session = ui.view().records().session(chat).unwrap().clone();
     edit(&mut session);
-    session.rev = Rev::new(session.rev.get() + 1);
-    ui.view().feed().unwrap().take_record(Record::Session(session));
+    session.rev = feed.next_rev();
+    feed.take_record(Record::Session(session));
 }
 
 fn last_mark_read(asked: &Asked) -> Option<(String, u64)> {

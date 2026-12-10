@@ -1,11 +1,11 @@
 //! `pairing.rs` has the dialog on a remote hub.
 
 use client_core::add_project::SEARCH_PAUSE;
-use client_core::fake_hub::{RepositoriesSaid, World};
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 use protocol::client::github_repositories::GithubRepositorySeen;
 use protocol::fixtures::{github_account, observed};
 use protocol::model::{GithubRepositoryName, Observation, Observed, Rev};
+use test_hub::{RepositoriesSaid, World};
 
 use crate::support::{FakeHub, Stack, Ui};
 

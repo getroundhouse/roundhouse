@@ -45,6 +45,7 @@ fn seeded_world_serves_records_github_observations_and_live_events_through_real_
         SessionStatus::Idle,
         first_turn(user_prompt("Hello"), [text("m1", "Hi"), replied("Hi", 2, 0.01)]),
     );
+    world.workspace_mut(&ws).user_active_at_ms = Some(test_hub::NOW_MS);
     let mut last_event = world.events_from(&chat, Seq::new(1)).last().unwrap().clone();
     world.github_says.pull_requests.insert(
         ws.clone(),
@@ -65,6 +66,7 @@ fn seeded_world_serves_records_github_observations_and_live_events_through_real_
     assert_eq!(snap.repos().len(), 1);
     assert_eq!(snap.workspaces().len(), 1);
     assert_eq!(snap.sessions(&ws).len(), 1);
+    assert_eq!(snap.workspace(&ws).unwrap().user_active_at_ms, Some(test_hub::NOW_MS));
 
     let _ws_follow = records.follow_workspace(&ws);
     waiting::thread::until(WAIT, "workspace pull request observation", || {
@@ -94,6 +96,7 @@ fn wire_holds_hub_list_records_asked_and_hangs_up_on_file_read() {
     let mut world = World::default();
     let repo = world.repo("signals");
     let ws = world.workspace(&repo, "ledger");
+    world.workspace_mut(&ws).provider = "remote".into();
     world.worktree_texts.write("src/lib.rs", "fn main() {}\n");
     let (held, asked, hangs) = (world.held_list.clone(), world.asked.clone(), world.hangs_up_reading.clone());
     held.hold();

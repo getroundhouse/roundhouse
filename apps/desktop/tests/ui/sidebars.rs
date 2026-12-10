@@ -1,9 +1,9 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Pixels, SharedString, TestAppContext, point, px, size};
 use protocol::model::{SessionStatus, WorkspaceId};
+use test_hub::World;
 
 use crate::support::{FakeHub, Ui};
 

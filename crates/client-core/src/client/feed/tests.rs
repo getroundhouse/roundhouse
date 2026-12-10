@@ -144,4 +144,9 @@ fn a_copy_carried_on_on_a_new_connection_takes_in_what_its_replies_carry() {
     next.workspace_rename(&"w".into(), "Renamed").unwrap();
 
     assert_eq!(feed.snapshot().workspace(&"w".into()), Some(&renamed()));
+    let next_rev = feed.next_rev();
+    assert!(next_rev > renamed().rev);
+    let updated = Workspace { title: Title::tidied("Again"), rev: next_rev, ..renamed() };
+    feed.take_record(protocol::model::Record::Workspace(updated.clone()));
+    assert_eq!(feed.snapshot().workspace(&"w".into()), Some(&updated));
 }

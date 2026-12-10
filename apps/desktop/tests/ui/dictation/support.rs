@@ -1,6 +1,5 @@
 use std::path::Path;
 
-use client_core::fake_hub::{Asked, World};
 use desktop::dictating::STATUS;
 use desktop::workspace_pane::LIVE_LINE;
 use dictation::EngineError;
@@ -10,6 +9,7 @@ use gpui_kit::{AppContext as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInp
 use models::ModelFiles;
 use protocol::event::EventBody;
 use protocol::model::SessionStatus;
+use test_hub::{Asked, World};
 
 use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
 

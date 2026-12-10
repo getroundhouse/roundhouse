@@ -2,10 +2,10 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::events::{first_turn, text, user_prompt};
 use gpui_kit::{AppContext as _, Context, Entity, TestAppContext};
 use protocol::capability::Capabilities;
 use protocol::model::{RunCapabilities, RunId, SessionStatus};
+use test_hub::events::{first_turn, text, user_prompt};
 use transcript::Transcript;
 
 use crate::support::{Ui, one_chat, open_on_the_chat};

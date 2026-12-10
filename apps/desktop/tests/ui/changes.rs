@@ -3,11 +3,11 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::workspace_pane::Showing;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::model::{CommitId, DiffComment, DiffSide, FileContents, GitDiff, SessionStatus, WorkspaceId};
+use test_hub::World;
 
 use crate::support::{Diff, FakeHub, Stack, Ui};
 
@@ -206,10 +206,11 @@ fn a_folder_closed_stays_closed_when_a_new_file_splits_its_row(cx: &mut TestAppC
     ui.click("folder-docs/spec");
     assert!(!ui.has("file-docs/spec/files.md"));
 
-    ui.view().feed().unwrap().take_observation(summary(
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(summary(
         &workspace,
         &["a.txt", "docs/spec/files.md", "docs/README.md"],
-        2,
+        feed.next_rev().get(),
     ));
 
     ui.wait("the row to be two", |ui| ui.has("folder-docs") && !ui.has("folder-docs/spec"));

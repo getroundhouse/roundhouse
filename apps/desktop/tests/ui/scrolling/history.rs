@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::events::text;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollDelta,
@@ -10,6 +9,7 @@ use gpui_kit::{
 };
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::SessionId;
+use test_hub::events::text;
 use transcript::Place;
 
 use super::{

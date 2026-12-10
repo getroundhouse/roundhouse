@@ -1,12 +1,12 @@
 use std::time::Duration;
 
-use client_core::fake_hub::events::{finished_turn, user_prompt};
 use desktop::workspace_pane::{SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER};
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::QuestionAnswer;
 use protocol::fixtures::{approval_request, asking, decided, question};
 use protocol::model::{Record, Rev, SessionStatus};
+use test_hub::events::{finished_turn, user_prompt};
 
 use super::support::{
     dictating, hearing, hold_option_space, let_go, live, open_on_a_chat, press_space, ready, repeat_space, say,
@@ -195,7 +195,7 @@ fn space_held_on_the_composers_menu_rather_than_where_the_prompt_is_typed_doesnt
 
 #[gpui_kit::test]
 fn a_question_taking_the_composers_place_forgets_space_held_there(cx: &mut TestAppContext) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, vec![user_prompt("start"), finished_turn(1, 0.01)]);
+    let (world, chat) = one_chat(SessionStatus::Idle, vec![user_prompt("start"), finished_turn(1, 0.01)]);
     let asked = world.asked.clone();
     let following = world.following.clone();
     let rev = world.after().get();

@@ -1,9 +1,9 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use gpui_kit::{ElementId, SharedString, TestAppContext};
 use protocol::model::{QueuedPrompt, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::World;
 
 use crate::catching_up::{connect_again, throughout};
 use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
@@ -14,18 +14,13 @@ fn start_renaming(ui: &mut Ui<'_>, id: &str, title: &str) {
     ui.input(title);
 }
 
-fn catching_up(ui: &mut Ui<'_>, held: &client_core::fake_hub::HeldList) {
+fn catching_up(ui: &mut Ui<'_>, held: &test_hub::HeldList) {
     held.hold();
     connect_again(ui);
     crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
 }
 
-fn a_rename_waits(
-    ui: &mut Ui<'_>,
-    world_asked: &client_core::fake_hub::Asked,
-    held: &client_core::fake_hub::HeldList,
-    method: &str,
-) {
+fn a_rename_waits(ui: &mut Ui<'_>, world_asked: &test_hub::Asked, held: &test_hub::HeldList, method: &str) {
     throughout(ui, "Rename stays off while the connection catches up", |ui| {
         let off = ui.off("rename-confirm");
         if !off {
@@ -113,6 +108,7 @@ fn a_queued_prompt_s_edit_keeps_what_s_typed_while_a_new_connection_catches_up(c
         compaction: None,
     };
     world.sessions[0].queued = vec![prompt.clone()];
+    world.sessions[0].queue_held = true;
     let (held, asked) = (world.held_list.clone(), world.asked.clone());
     let (_hub, mut ui) = open_on_the_chat(cx, world, &chat);
     let id = |name: &str| ElementId::Name(SharedString::from(format!("{name}-{}", prompt.client_msg_id)));

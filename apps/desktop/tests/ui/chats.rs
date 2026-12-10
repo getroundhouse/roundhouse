@@ -2,13 +2,13 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    finished_turn, first_turn, in_background, monitor, printed, replied, said, task, text, user_prompt,
-};
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::event::{EventBody, TaskKind};
 use protocol::model::{Record, Rev, SessionId, SessionStatus, Title};
+use test_hub::World;
+use test_hub::events::{
+    finished_turn, first_turn, in_background, monitor, printed, replied, said, task, text, user_prompt,
+};
 
 use crate::support::{FakeHub, Stack, Ui, one_chat, open_on_the_chat, open_on_the_world};
 
@@ -182,7 +182,6 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     let workspace = world.workspace(&repo, "ledger");
     let working = world.chat(&workspace, SessionStatus::Running, Vec::new());
     let showing = world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let later = world.after();
     let (_fake, mut ui) = open_on_the_world(cx, world);
     ui.wait("the workspace", |ui| ui.pane().is_some() && ui.active_chat() == showing);
     let close = |chat: &SessionId| SharedString::from(format!("close-chat-{chat}"));
@@ -213,10 +212,6 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     ui.wait("the hub to be asked to close it", |_| {
         asked.last("session_close").and_then(|v| v.get("id")?.as_str().map(str::to_string)) == Some(working.to_string())
     });
-    let mut closed = ui.view().records().session(&working).unwrap().clone();
-    closed.closed_at_ms = Some(1);
-    closed.rev = later;
-    ui.view().feed().unwrap().take_record(Record::Session(closed));
     ui.wait("it to close", |ui| ui.open_chats() == [showing.clone()]);
     assert_eq!(ui.active_chat(), showing);
 }

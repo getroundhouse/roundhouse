@@ -4,12 +4,12 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::lost_release::{self, Button};
 use gpui_kit::{
     ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString, TestAppContext, point, px,
 };
 use protocol::model::WorkspaceId;
+use test_hub::World;
 
 use crate::support::{FakeHub, Ui, open_on_the_world, sidebar_row, with_a_chat};
 

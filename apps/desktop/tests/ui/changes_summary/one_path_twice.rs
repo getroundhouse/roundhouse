@@ -3,9 +3,9 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::WorkerReads;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{ChangeStatus, ChangedFile, ChangedFileAt, FileDiffBody, LineCounts};
+use test_hub::WorkerReads;
 
 use super::world::{current, page_with, summarized};
 

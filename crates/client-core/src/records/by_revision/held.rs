@@ -146,6 +146,16 @@ impl<T: Revised> ByRevision<T> {
         self.connected = taken.next();
     }
 
+    #[cfg(any(test, feature = "testing"))]
+    pub(in super::super) fn max_rev(&self) -> Rev {
+        self.listed
+            .values()
+            .map(|k| k.copy)
+            .chain(self.removed.values().map(|k| k.copy))
+            .chain(self.held.values().map(|k| k.copy.rev()))
+            .fold(Rev::default(), Rev::max)
+    }
+
     fn listed_already(&self, key: &T::Key, rev: Rev) -> bool {
         let listed = T::level(key).and_then(|level| self.listed.get(&level).map(|listed| listed.copy));
         listed.is_some_and(|listed| rev <= listed)

@@ -1,4 +1,3 @@
-use client_core::fake_hub::events::{first_turn, user_prompt};
 use desktop::app::HubSource;
 use desktop::dictating::{DELETE_RECORDINGS, RECORDINGS_STATUS};
 use desktop::workspace_pane::{CONVERSATION_BAR, SPACE_TALKS_AFTER};
@@ -9,6 +8,7 @@ use protocol::capability::approvals::Decision;
 use protocol::capability::asking::QuestionAnswer;
 use protocol::fixtures::{approval_request, asking, decided, question};
 use protocol::model::{OpenApproval, Record, Rev, Seq, Session, SessionStatus};
+use test_hub::events::{first_turn, user_prompt};
 
 use super::comments::{SIGNALS_PATCH, open_diff};
 use super::conversation::{in_conversation_mode, spoken};

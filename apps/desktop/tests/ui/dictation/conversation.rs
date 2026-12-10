@@ -1,5 +1,3 @@
-use client_core::fake_hub::events::{first_turn, replied, text, user_prompt};
-use client_core::fake_hub::{Asked, World};
 use desktop::workspace_pane::{
     CONVERSATION_BAR, CONVERSATION_CARD, CONVERSATION_MODE, CONVERSATION_NOT_NOW, CONVERSATION_STOP,
     CONVERSATION_TURN_ON, CONVERSATION_TYPE, LIVE_LINE, SPACE_TALKS_AFTER,
@@ -8,6 +6,8 @@ use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::event::EventBody;
 use protocol::model::{ClientDevice, Interaction, SessionStatus};
+use test_hub::events::{first_turn, replied, text, user_prompt};
+use test_hub::{Asked, World};
 
 use super::holding_space::hold_for;
 use super::support::{
@@ -265,6 +265,10 @@ fn the_hub_refusing_to_turn_the_mode_off_says_why_and_it_can_be_asked_again(cx: 
     let session = world.sessions.iter_mut().find(|session| session.id == chat).unwrap();
     session.interaction = Interaction::Conversation { device: Box::new(this_mac.clone()) };
     let fake = FakeHub::holding(world);
+    fake.wire().refuse(
+        |req| matches!(req, protocol::client::ClientRequest::SessionConversationEnd(_)),
+        protocol::client::ApiError::new(protocol::client::ErrorCode::Unsupported, "not supported"),
+    );
     std::fs::write(fake.source().paths.data_dir.join("device-id"), this_mac.id.to_string()).unwrap();
     let mut ui = Ui::open_on(cx, &fake);
     ui.wait("the bar, since the conversation is on this Mac", |ui| ui.has(CONVERSATION_BAR));

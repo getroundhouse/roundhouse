@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, text, turn_ending_with, user_prompt};
 use gpui_kit::TestAppContext;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
+use test_hub::World;
+use test_hub::events::{finished_turn, text, turn_ending_with, user_prompt};
 
 use super::wait_for_the_list_to_settle;
 use crate::support::{FakeHub, Stack, Ui};
