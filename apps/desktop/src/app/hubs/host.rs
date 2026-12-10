@@ -75,7 +75,8 @@ impl Hubs {
             }
             view.read_on_screen(false, cx);
         });
-        let source = HubSource { remote, ..self.local.clone() };
+        let mut source = self.local.clone();
+        source.remote = remote;
         let view = self
             .views
             .entry(key.clone())

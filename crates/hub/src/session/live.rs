@@ -298,6 +298,21 @@ impl LiveSession {
         Snapshot { last_seq: state.last_seq, tail, version: state.version }
     }
 
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_tail(&self, mut tail: Tail) {
+        let mut state = self.state.lock();
+        state.reading_out.seed_speaking(tail.speaking.take());
+        state.tail = tail;
+        publish(&mut state, LiveItem::Rewritten);
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn note_seeded_event(&self, seq: Seq, subagent: Option<SubagentId>) {
+        let mut state = self.state.lock();
+        state.last_seq = state.last_seq.max(seq);
+        publish(&mut state, LiveItem::Appended { seq, subagent, ended_others: false });
+    }
+
     pub(crate) fn status(&self) -> SessionStatus {
         self.state.lock().progress.status
     }

@@ -38,6 +38,11 @@ impl ReadingOut {
     pub(super) fn speaking(&self) -> Option<SpokenThrough> {
         self.speaking.as_ref().map(|speaking| speaking.through.clone())
     }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) fn seed_speaking(&mut self, through: Option<SpokenThrough>) {
+        self.speaking = through.map(|through| Speaking { through, connection: 0 });
+    }
 }
 
 /// If `which` says this one is, and gives back where it had got to.

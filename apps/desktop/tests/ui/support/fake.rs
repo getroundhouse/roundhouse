@@ -68,14 +68,10 @@ pub(crate) fn hub_source(dir: &Path) -> HubSource {
     // A service in its own directory, which a test writes there, rather than where launchd keeps one.
     let service = Definition { manager: Manager::Launchd, path: dir.join(super::SERVICE) };
     let daemon = Daemon::in_place("/nonexistent/roundhoused").with_service_defined_at(service);
-    HubSource {
-        remote: None,
-        paths,
-        daemon,
-        build_number: Some(fake_hub::BUILD_NUMBER),
-        build_version: fake_hub::BUILD,
-        stopped: desktop::app::Stopped::default(),
-    }
+    let mut source = HubSource::local(paths, daemon, protocol::Build::UNSTAMPED);
+    source.build_number = Some(fake_hub::BUILD_NUMBER);
+    source.build_version = fake_hub::BUILD;
+    source
 }
 
 impl<'a> Ui<'a> {

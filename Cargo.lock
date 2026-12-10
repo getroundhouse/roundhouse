@@ -3053,6 +3053,7 @@ dependencies = [
  "spec-screens",
  "tempfile",
  "terminal-view",
+ "test-hub",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -12671,7 +12672,6 @@ dependencies = [
 name = "spec-screens"
 version = "0.1.0"
 dependencies = [
- "client-core",
  "headless",
  "image",
  "protocol",
@@ -13399,6 +13399,21 @@ dependencies = [
  "look",
  "protocol",
  "terminal-state",
+]
+
+[[package]]
+name = "test-hub"
+version = "0.1.0"
+dependencies = [
+ "client-core",
+ "hub",
+ "parking_lot",
+ "patching",
+ "protocol",
+ "serde_json",
+ "terminal-state",
+ "tokio",
+ "waiting",
 ]
 
 [[package]]

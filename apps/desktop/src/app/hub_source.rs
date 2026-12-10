@@ -23,6 +23,52 @@ pub struct HubSource {
     /// A picture of the app sets a fixed one, so it doesn't change with the version.
     pub build_version: &'static str,
     pub stopped: Stopped,
+    direct: Direct,
+}
+
+#[cfg(any(test, feature = "testing"))]
+type DirectFn = Arc<dyn Fn(&Introduction) -> Result<Connection, ClientError> + Send + Sync>;
+
+#[cfg(any(test, feature = "testing"))]
+#[derive(Clone, Default)]
+struct Direct(Option<DirectFn>);
+
+#[cfg(any(test, feature = "testing"))]
+impl std::fmt::Debug for Direct {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Direct").field(&self.0.as_ref().map(|_| "..")).finish()
+    }
+}
+
+#[cfg(any(test, feature = "testing"))]
+impl Direct {
+    fn none() -> Self {
+        Self(None)
+    }
+
+    fn to(connect: impl Fn(&Introduction) -> Result<Connection, ClientError> + Send + Sync + 'static) -> Self {
+        Self(Some(Arc::new(connect)))
+    }
+
+    fn connect(&self, introduction: &Introduction) -> Option<Result<Connection, ClientError>> {
+        self.0.as_ref().map(|connect| connect(introduction))
+    }
+}
+
+#[cfg(not(any(test, feature = "testing")))]
+#[derive(Clone, Debug, Default)]
+struct Direct;
+
+#[cfg(not(any(test, feature = "testing")))]
+impl Direct {
+    fn none() -> Self {
+        Self
+    }
+
+    #[expect(clippy::unused_self, reason = "matches the testing build's Direct::connect signature")]
+    fn connect(&self, _introduction: &Introduction) -> Option<Result<Connection, ClientError>> {
+        None
+    }
 }
 
 /// The app starts no hub until someone starts it again, though it connects to one that's running. Every copy of a
@@ -106,7 +152,26 @@ impl HubSource {
     /// This machine's hub, started from `daemon` where none runs.
     pub fn local(paths: Paths, daemon: Daemon, build: Build) -> Self {
         let (build_number, build_version) = (build.number(), build.version());
-        Self { paths, remote: None, daemon, build_number, build_version, stopped: Stopped::default() }
+        Self {
+            paths,
+            remote: None,
+            daemon,
+            build_number,
+            build_version,
+            stopped: Stopped::default(),
+            direct: Direct::none(),
+        }
+    }
+
+    /// Connects directly through `connect` instead of dialing a local daemon via `local-hub`.
+    #[cfg(any(test, feature = "testing"))]
+    #[must_use]
+    pub fn with_direct(
+        mut self,
+        connect: impl Fn(&Introduction) -> Result<Connection, ClientError> + Send + Sync + 'static,
+    ) -> Self {
+        self.direct = Direct::to(connect);
+        self
     }
 
     /// The hub has the last word on whether it's idle, and one that's busy after all is kept. One restarting that's
@@ -140,6 +205,9 @@ impl HubSource {
             Some(device) => Introduction::on("desktop", device),
             None => Introduction::from("desktop"),
         };
+        if let Some(connected) = self.direct.connect(&introduction) {
+            return connected.map_err(ConnectError::Client);
+        }
         let starting = if self.stopped.is_held() { Starting::Never } else { Starting::IfNoneRuns };
         local_hub::connect(&self.paths, &self.daemon, introduction, starting)
     }
@@ -309,7 +377,8 @@ mod tests {
         std::fs::write(&definition.path, launch_daemon(&service)).unwrap();
         let daemon = Daemon::in_place("/nonexistent/roundhoused").with_service_defined_at(definition);
         let (build_number, build_version, stopped) = (None, "1.0.0", Stopped::default());
-        let mut source = HubSource { paths, remote: None, daemon, build_number, build_version, stopped };
+        let mut source =
+            HubSource { paths, remote: None, daemon, build_number, build_version, stopped, direct: Direct::default() };
 
         let Err(refused) = source.connect() else { panic!("connected with no hub running") };
 

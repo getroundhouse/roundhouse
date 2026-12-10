@@ -23,14 +23,9 @@ pub(in crate::app) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWi
         _ => None,
     })
     .unwrap();
-    let source = HubSource {
-        remote: None,
-        daemon: local_hub::Daemon::in_place(dir.path().join("unused")),
-        paths,
-        build_number: None,
-        build_version: "test",
-        stopped: crate::app::Stopped::default(),
-    };
+    let mut source =
+        HubSource::local(paths, local_hub::Daemon::in_place(dir.path().join("unused")), protocol::Build::UNSTAMPED);
+    source.build_version = "test";
     let (window, host) = cx.update(|cx| {
         gpui_kit::init(cx);
         look::apply(cx);
@@ -141,4 +136,28 @@ fn background_hub_changes_notify_the_selected_hubs_view(cx: &mut TestAppContext)
     cx.run_until_parked();
 
     assert_eq!(notified.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
+fn hub_source_with_direct_connects_to_in_process_test_hub() {
+    use client_core::link::Connect as _;
+
+    let mut world = test_hub::World::default();
+    world.repo("signals");
+    let test_hub = test_hub::TestHub::start(world);
+    let dir = tempfile::tempdir().unwrap();
+    let paths = protocol::paths::resolve(|name| match name {
+        protocol::paths::ENV_HOME => Some(dir.path().join("home").display().to_string()),
+        protocol::paths::ENV_WORKSPACES => Some(dir.path().join("workspaces").display().to_string()),
+        _ => None,
+    })
+    .unwrap();
+    let daemon = local_hub::Daemon::in_place(dir.path().join("unused"));
+    let mut source = HubSource::local(paths, daemon, protocol::Build::UNSTAMPED).with_direct(test_hub.connector());
+
+    let Ok((client, status)) = source.connect() else {
+        panic!("direct connector reaches in-process test hub");
+    };
+    assert_eq!(status.expect("local direct hub returns HubStatus").hub_version, test_hub::BUILD);
+    assert_eq!(client.call(protocol::client::records::RepoList).unwrap().repos.len(), 1);
 }

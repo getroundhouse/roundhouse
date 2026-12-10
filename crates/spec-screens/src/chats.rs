@@ -1,13 +1,13 @@
-use client_core::fake_hub::events::{
-    command, first_turn, in_background, mcp, mcp_said, monitor, printed, read, read_back, replied, said, text, thought,
-    user_prompt,
-};
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Command;
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::event::{AgentRunState, AgentTask, EventBody, TaskKind, TurnOutcome};
+use protocol::fixtures::events::{
+    command, first_turn, in_background, mcp, mcp_said, monitor, printed, read, read_back, replied, said, text, thought,
+    user_prompt,
+};
 use protocol::fixtures::{self, ApprovalRequest, approval_request};
 use protocol::model::{MessageId, ToolUseId};
 use protocol::prompt::{Prompt, PromptFrom};

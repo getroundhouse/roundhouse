@@ -4,15 +4,19 @@ use std::sync::Arc;
 
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, HubNotice};
+use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{
     Account, AccountDefault, AttachmentId, BranchName, DeviceId, GithubAccount, GithubApp, GithubRepositoryName,
     GithubSettings, GithubSignIn, GithubToken, InstanceId, IssueNumber, LoginToken, ModelList, ModelLookup,
-    Observation, Observed, Reference, RepoId, ToolServer, WorkspaceId,
+    Observation, Observed, Reference, RepoId, RunId, SessionId, ToolServer, WorkspaceId,
 };
+use protocol::pairing::{Device, PairingCode};
+use protocol::tail::Tail;
 
 use super::Hub;
 use crate::attachment_files::FileFor;
 use crate::github_cache::Item;
+use crate::session::{CarriedOver, LiveSession, Starting};
 use crate::store::Store;
 use crate::worker_link::{WorkerEnd, WorkerLink};
 
@@ -139,5 +143,52 @@ impl Hub {
         *self.worker_gate(&workspace_id).lock().await = true;
         self.workers.lock().insert(workspace_id, Arc::clone(&link));
         Ok((link, end))
+    }
+
+    /// Loads `session_id` into the hub's live session table, optionally carrying over an active agent run on `link`
+    /// and seeding an in-progress [`Tail`].
+    pub async fn seed_session_live(
+        self: &Arc<Self>,
+        session_id: &SessionId,
+        link: Option<&WorkerLink>,
+        run: Option<RunId>,
+        tail: Option<Tail>,
+    ) -> Result<(), ApiError> {
+        let owned = session_id.clone();
+        let starting = self.blocking(move |store| Starting::read(store, &owned)).await?;
+        let carried =
+            link.zip(run).map(|(link, run)| CarriedOver { link: link.id, run, recorded: None, untaken: Vec::new() });
+        let live = self.sessions.lock().keep(session_id, || LiveSession::start(self, starting, carried))?;
+        if let Some(tail) = tail {
+            live.seed_tail(tail);
+        }
+        Ok(())
+    }
+
+    /// Appends a single event into `Store` and notifies live session subscribers so the pump sends it out.
+    pub async fn seed_live_event(
+        self: &Arc<Self>,
+        session_id: &SessionId,
+        ts_ms: i64,
+        body: EventBody,
+    ) -> Result<SessionEvent, ApiError> {
+        let owned = session_id.clone();
+        let event = self
+            .blocking(move |store| {
+                let mut recorded = store.seed_events(&owned, &[(ts_ms, body)])?;
+                recorded
+                    .pop()
+                    .ok_or_else(|| crate::store::StoreError::NotFound { kind: "event", id: owned.to_string() })
+            })
+            .await?;
+        if let Some(live) = self.sessions.lock().live.get(session_id).cloned() {
+            live.note_seeded_event(event.seq, event.subagent.clone());
+        }
+        Ok(event)
+    }
+
+    /// Completes pairing for `code` in-process, resolving any pending `PairingWait` natively on this hub.
+    pub async fn seed_pair_device(&self, code: &PairingCode, device_name: &str, key: &str) -> Result<Device, ApiError> {
+        self.pair_by_key(code, device_name, key).await
     }
 }

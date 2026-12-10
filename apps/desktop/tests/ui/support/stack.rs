@@ -58,15 +58,10 @@ impl Stack {
         hub::store::give_a_migrated_database(&paths);
         let started = StartedHubs::default();
         let daemon = Daemon::in_place(binaries().join("daemon_for_tests")).in_environment(environment.vars());
-        let hub = HubSource {
-            remote: None,
-            paths,
-            daemon: daemon.recording(&started),
-            build_number: None,
-            // The daemon's, which was compiled with the same stamp as this test.
-            build_version: protocol::this_build!().version(),
-            stopped: desktop::app::Stopped::default(),
-        };
+        let mut hub = HubSource::local(paths, daemon.recording(&started), protocol::Build::UNSTAMPED);
+        hub.build_number = None;
+        // The daemon's, which was compiled with the same stamp as this test.
+        hub.build_version = protocol::this_build!().version();
         Self { dir, hub, started }
     }
 

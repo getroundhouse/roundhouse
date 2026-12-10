@@ -1,8 +1,8 @@
-use client_core::fake_hub::events::{replied, said as said_to, text, typed_call};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use protocol::capability::calls::Call;
 use protocol::event::EventBody;
+use protocol::fixtures::events::{replied, said as said_to, text, typed_call};
 use protocol::fixtures::{ApprovalRequest, approval_request, decided};
 use protocol::model::ToolUseId;
 
