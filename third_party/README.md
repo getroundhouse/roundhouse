@@ -1,6 +1,6 @@
 # Code from other projects
 
-Other projects' code that the apps build from a copy kept here, on one of the project's releases, with our changes on top: gpui-kit, in `gpui-kit/`, and three crates of GPUI's and Zed's, in `gpui-pre-apple/`, `gpui-pre-ios/` and `zed-font-kit/`. And what the build needs beside libvpx's source, which it fetches, in `libvpx/`.
+Other projects' code that the apps build from a copy kept here, on one of the project's releases, with our changes on top: gpui-kit, in `gpui-kit/`, and four crates of GPUI's and Zed's, in `gpui-pre/`, `gpui-pre-apple/`, `gpui-pre-ios/` and `zed-font-kit/`. And what the build needs beside libvpx's source, which it fetches, in `libvpx/`.
 
 Renovate reads nothing in this folder, as `ignorePaths` in `.github/renovate.json5` has it. Each copy keeps upstream's manifests and workflows, so the versions in them are upstream's, and change only when the copy is brought to a new release. `Cargo.lock` still takes the newest crate each of those versions allows, in Renovate's pull request for the whole lockfile.
 
@@ -20,7 +20,7 @@ The kit often has nearly what the app needs: a hook it keeps private, an option 
 - `LICENSE-APACHE` and upstream's `README.md`.
 - The files elsewhere in upstream's repository that these crates' tests read, so they build here: `examples/fixtures/test.md` and `themes/aurora.json`. The tool refuses a release whose kept code reads a file the copy doesn't keep.
 
-Upstream's other crates, its examples outside these crates, its website and its lockfile aren't kept. Nor is GPUI: the kit pins an exact snapshot of it, which Longbridge publishes unchanged from Zed's as `gpui-pre`, and which comes from crates.io like any other crate.
+Upstream's other crates, its examples outside these crates, its website and its lockfile aren't kept. Nor is GPUI: the kit pins an exact snapshot of it, which Longbridge publishes unchanged from Zed's as `gpui-pre`. Our copy of that is in `gpui-pre/`, as "GPUI's and Zed's crates" says.
 
 Beside `vendor/` in `gpui-kit/`:
 
@@ -124,13 +124,14 @@ Renovate opens a pull request for each new release, on its weekly schedule. It c
 
 ## GPUI's and Zed's crates
 
-Three crates the apps build from crates.io are kept here as copies, each at the release the app's `Cargo.toml` asks for, which it puts in place of the published one under `[patch.crates-io]`:
+Four crates the apps build from crates.io are kept here as copies, each at the release the build asks for, which `Cargo.toml` puts in place of the published one under `[patch.crates-io]`:
 
+- `gpui-pre/`, GPUI's core, which the kit and both apps build: its window, its elements and how a frame is drawn. The copy keeps what the build reads, which is `src/`, `resources/`, `build.rs` and the `README.md` its docs include. Its examples, benches, tests and docs aren't kept, since Cargo builds none of them for a dependency, and the examples' pictures are over 4 MB.
 - `gpui-pre-ios/`, the backend Zed publishes that runs GPUI on iOS. Only the iPhone app builds it.
 - `gpui-pre-apple/`, GPUI's Metal renderer and its text system for Apple's systems, which both apps build.
 - `zed-font-kit/`, Zed's fork of Servo's font-kit, which that text system finds and loads fonts with.
 
-They're copied whole and changed in place, rather than patched as the kit is, since their changes are few and each goes once a release has it. Each is marked `Changed for Roundhouse` where it's made, with why, and each we'd offer upstream has an issue labelled `needs/upstream`, as the kit's do. Taking a new release, as `tools/kit-sync` moves GPUI with the kit, means replacing each GPUI copy with the release's crate, making again each change it doesn't have yet, and moving `gpui_ios` in `Cargo.toml` to the release, which the tool doesn't. The policy test fails while the app builds a release rather than a copy, which is what Cargo does, with only a warning, when the two versions differ.
+They're copied whole, but for what `gpui-pre/` leaves out, and changed in place, rather than patched as the kit is, since their changes are few and each goes once a release has it. Each is marked `Changed for Roundhouse` where it's made, with why, and each we'd offer upstream has an issue labelled `needs/upstream`, as the kit's do. Taking a new release, as `tools/kit-sync` moves GPUI with the kit, means replacing each GPUI copy with the release's crate, making again each change it doesn't have yet, and moving `gpui_ios` in `Cargo.toml` to the release, which the tool doesn't. The policy test fails while the app builds a release rather than a copy, which is what Cargo does, with only a warning, when the two versions differ.
 
 ### Our changes
 

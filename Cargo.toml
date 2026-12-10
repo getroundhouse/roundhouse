@@ -136,6 +136,7 @@ default-members = [
 # The copies in `third_party/` keep upstream's manifests and lints.
 exclude = [
     "third_party/gpui-kit/vendor",
+    "third_party/gpui-pre",
     "third_party/gpui-pre-apple",
     "third_party/gpui-pre-ios",
     "third_party/zed-font-kit",
@@ -419,6 +420,7 @@ opt-level = 3
 
 # Our copies, with the changes `third_party/README.md` lists.
 [patch.crates-io]
+gpui-pre = { path = "third_party/gpui-pre" }
 gpui-pre-apple = { path = "third_party/gpui-pre-apple" }
 gpui-pre-ios = { path = "third_party/gpui-pre-ios" }
 zed-font-kit = { path = "third_party/zed-font-kit" }
