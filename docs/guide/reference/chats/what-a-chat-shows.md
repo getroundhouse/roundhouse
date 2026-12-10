@@ -208,6 +208,8 @@ On desktop, a link to a worktree file in a reply shows as a file chip. Rest the 
 
 Roundhouse asks agents to link to files by their paths from the top of the worktree. A link ending in a line number, such as `src/main.rs:42`, shows the source with the caret on that line. A filename written as plain text stays text.
 
+A link to a folder opens it in All files, at the top of the list, and leaves the file tab as it was. Roundhouse asks agents to end a folder's link with a slash, such as `.context/screenshots/`, so its chip shows a folder's icon. A file opened from a link shows in All files too, with the folders it's in opened.
+
 ![A reply with a file chip labelled file guide](../../../spec/screens/reply-file-chip.png)
 
 ## Issues and pull requests in a reply

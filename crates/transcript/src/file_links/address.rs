@@ -86,7 +86,8 @@ fn drive_path(path: &str) -> bool {
 
 impl FileLink {
     /// A reply's absolute path must belong to the worker's worktree. In a document, a leading slash names the
-    /// worktree's top. The worker checks the resulting path again on disk as it follows symlinks.
+    /// worktree's top. The worktree's top is an empty path. The worker checks the resulting path again on disk as it
+    /// follows symlinks.
     pub fn in_worktree(&self, root: Option<&str>, folder: Option<&str>) -> Option<String> {
         let windows = root.is_some_and(|root| drive_path(root) || root.starts_with(r"\\"));
         let path = slashes(&self.path, windows);
@@ -100,7 +101,7 @@ impl FileLink {
             }
         };
         if !absolute {
-            return markdown_path::from_folder(folder.unwrap_or_default(), path);
+            return markdown_path::joined(folder.unwrap_or_default(), path);
         }
         let root = slashes(root.filter(|root| !root.is_empty())?, windows);
         let root = root.trim_end_matches('/');
@@ -108,7 +109,8 @@ impl FileLink {
         if prefix != root && !(windows && prefix.eq_ignore_ascii_case(root)) {
             return None;
         }
-        markdown_path::from_folder("", suffix.strip_prefix('/')?)
+        let suffix = if suffix.is_empty() { suffix } else { suffix.strip_prefix('/')? };
+        markdown_path::joined("", suffix)
     }
 }
 

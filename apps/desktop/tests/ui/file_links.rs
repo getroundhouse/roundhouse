@@ -1,13 +1,15 @@
 #![cfg(test)]
 
 use client_core::fake_hub::events::{text, user_prompt};
+use desktop::sidebar_tabs::SidebarTab;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::{
-    AppContext as _, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, TestAppContext, point, px,
+    AppContext as _, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString,
+    TestAppContext, point, px,
 };
-use protocol::model::{FileContents, SessionStatus};
+use protocol::model::{FileContents, SessionStatus, WorktreeFiles};
 
-use crate::all_files::{rendered, shown_text, viewer};
+use crate::all_files::{rendered, show_all_files, shown_text, viewer};
 use crate::file_lines::lines;
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
@@ -97,10 +99,173 @@ fn a_link_outside_the_workers_worktree_reports_the_path_in_the_app(cx: &mut Test
     ui.wait("the file link", |ui| ui.has(chip("../other/notes.md")));
     ui.click(chip("../other/notes.md"));
     ui.wait("the path that can't be opened", |ui| {
-        ui.view().error.as_deref() == Some("../other/notes.md isn't a file in this worktree")
+        ui.view().error.as_deref() == Some("../other/notes.md isn't in this worktree")
     });
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
     assert_eq!(ui.cx.opened_url(), None);
+}
+
+#[gpui_kit::test]
+fn a_folder_link_opens_the_folder_in_all_files_and_leaves_the_file_tab(cx: &mut TestAppContext) {
+    let reply = "[the output](build/out/)";
+    let events = vec![user_prompt("Where did it build?"), text("msg-1", reply)];
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    world.worktree = listed(&["a.txt"], &["build"]);
+    world.worktree_folders.insert("build".into(), listed(&[], &["build/out"]));
+    world.worktree_folders.insert("build/out".into(), listed(&["build/out/app.txt"], &[]));
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the folder link", |ui| ui.has(chip("build/out/")));
+    ui.click(chip("build/out/"));
+
+    ui.wait("the folder open in All files", |ui| ui.has("all-file-build/out/app.txt"));
+    let pane = ui.pane().unwrap();
+    let (tab, file_tab) = ui.cx.read_entity(&pane, |pane, _| (pane.sidebar_tab(), pane.file_tab()));
+    assert_eq!(tab, Some(SidebarTab::AllFiles));
+    assert_eq!(file_tab, None, "a folder isn't opened as a file");
+    assert_eq!(marked(&ui).as_deref(), Some("build/out"));
+    assert_eq!(ui.view().error, None);
+}
+
+#[gpui_kit::test]
+fn a_folder_link_scrolls_to_the_folder_and_opens_those_that_share_its_row(cx: &mut TestAppContext) {
+    let events = vec![user_prompt("Where's the core?"), text("msg-1", "[the code](src/zz/)")];
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    // Far more folders before it than the window shows, and one that holds only a folder, so the two share a row.
+    let mut paths: Vec<String> = (0..200).map(|ix| format!("src/f{ix:03}/x.txt")).collect();
+    paths.extend(["a.txt".to_string(), "src/zz/core/lib.rs".to_string()]);
+    world.worktree = WorktreeFiles { paths, folders: Vec::new(), truncated: false };
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the folder link", |ui| ui.has(chip("src/zz/")));
+    ui.click(chip("src/zz/"));
+
+    ui.wait("the folder's file in view", |ui| ui.has("all-file-src/zz/core/lib.rs"));
+    assert_eq!(marked(&ui).as_deref(), Some("src/zz"));
+    assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
+}
+
+#[gpui_kit::test]
+fn a_file_link_opens_the_folders_it_is_in(cx: &mut TestAppContext) {
+    let events = vec![user_prompt("Where's the view?"), text("msg-1", "[the view](src/app/view.rs)")];
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    world.worktree = listed(&["a.txt", "src/app/view.rs"], &[]);
+    let view = FileContents::Text { text: "fn view() {}".into(), version: None };
+    world.worktree_files.insert("src/app/view.rs".into(), view);
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the file link", |ui| ui.has(chip("src/app/view.rs")));
+    ui.click(chip("src/app/view.rs"));
+    ui.wait("the file in the file tab", |ui| shown_text(ui).as_deref() == Some("fn view() {}"));
+
+    show_all_files(&mut ui);
+    ui.wait("its row", |ui| ui.has("all-file-src/app/view.rs"));
+}
+
+#[gpui_kit::test]
+fn the_file_tab_in_front_marks_its_file_again_in_place_of_the_folder_a_link_opened(cx: &mut TestAppContext) {
+    let events = vec![
+        user_prompt("Where are they?"),
+        text("msg-1", "[the view](src/app/view.rs)"),
+        text("msg-2", "[the output](build/)"),
+    ];
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    world.worktree = listed(&["a.txt", "src/app/view.rs"], &["build"]);
+    world.worktree_folders.insert("build".into(), listed(&["build/app.txt"], &[]));
+    let view = FileContents::Text { text: "fn view() {}".into(), version: None };
+    world.worktree_files.insert("src/app/view.rs".into(), view);
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the links", |ui| ui.has(chip("src/app/view.rs")) && ui.has(chip("build/")));
+    ui.click(chip("src/app/view.rs"));
+    ui.wait("the file in the file tab", |ui| shown_text(ui).as_deref() == Some("fn view() {}"));
+
+    for back in ["show-file-tab", "all-file-src/app/view.rs"] {
+        ui.show_chat(&chat);
+        ui.click(chip("build/"));
+        ui.wait("the folder marked", |ui| marked(ui).as_deref() == Some("build"));
+        ui.click(back);
+        ui.wait("the file marked again", |ui| marked(ui).as_deref() == Some("src/app/view.rs"));
+    }
+}
+
+#[gpui_kit::test]
+fn a_link_to_the_top_of_the_worktree_shows_all_files(cx: &mut TestAppContext) {
+    let events = vec![user_prompt("Where is it?"), text("msg-1", "[the repository](./)")];
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    world.worktree = listed(&["a.txt"], &[]);
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the link", |ui| ui.has(chip("./")));
+    ui.click(chip("./"));
+
+    ui.wait("All files", |ui| ui.has("all-file-a.txt"));
+    assert_eq!(ui.view().error, None);
+    assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
+}
+
+#[gpui_kit::test]
+fn a_link_to_an_empty_folder_opens_it(cx: &mut TestAppContext) {
+    let events = vec![user_prompt("Where is it?"), text("msg-1", "[the logs](logs/)")];
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    world.worktree = listed(&["a.txt"], &["logs"]);
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the link", |ui| ui.has(chip("logs/")));
+    ui.click(chip("logs/"));
+
+    ui.wait("the folder marked", |ui| marked(ui).as_deref() == Some("logs"));
+    assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
+}
+
+#[gpui_kit::test]
+fn a_link_ending_in_a_slash_to_a_file_says_it_isn_t_a_folder(cx: &mut TestAppContext) {
+    let events = vec![user_prompt("Where is it?"), text("msg-1", "[the notes](a.txt/)")];
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    world.worktree = listed(&["a.txt"], &[]);
+    world.worktree_files.insert("a.txt".into(), FileContents::Text { text: "a".into(), version: None });
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the link", |ui| ui.has(chip("a.txt/")));
+    ui.click(chip("a.txt/"));
+
+    ui.wait("why", |ui| ui.view().error.as_deref() == Some("a.txt/ isn't a folder in this worktree"));
+    assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
+}
+
+#[gpui_kit::test]
+fn a_link_whose_folder_read_fails_says_so_rather_than_opening_it_as_a_file(cx: &mut TestAppContext) {
+    let events = vec![user_prompt("Where did it build?"), text("msg-1", "[the output](build)")];
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    world.worktree = listed(&["a.txt"], &["build"]);
+    world.worktree_folders.insert("build".into(), listed(&["build/app.txt"], &[]));
+    let hangs_up = world.hangs_up_reading.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the link", |ui| ui.has(chip("build")));
+    hangs_up.arm();
+    ui.click(chip("build"));
+
+    ui.wait("why", |ui| ui.view().error.as_deref().is_some_and(|error| error.contains("open build")));
+    assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
+}
+
+#[gpui_kit::test]
+fn a_file_the_list_doesn_t_hold_isn_t_scrolled_to_later(cx: &mut TestAppContext) {
+    let events = vec![user_prompt("Where's the view?"), text("msg-1", "[the view](src/view.rs)")];
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    world.worktree = listed(&["a.txt"], &[]);
+    let view = FileContents::Text { text: "fn view() {}".into(), version: None };
+    world.worktree_files.insert("src/view.rs".into(), view);
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the file link", |ui| ui.has(chip("src/view.rs")));
+    ui.click(chip("src/view.rs"));
+    ui.wait("the file in the file tab", |ui| shown_text(ui).as_deref() == Some("fn view() {}"));
+
+    show_all_files(&mut ui);
+    let all_files = ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.diff.as_ref().unwrap().all_files.clone());
+    ui.wait("the reveal dropped", |ui| !ui.cx.read_entity(&all_files, |all, _| all.is_revealing()));
+}
+
+fn marked(ui: &Ui<'_>) -> Option<SharedString> {
+    ui.cx.read_entity(&ui.pane().unwrap(), |pane, cx| pane.diff.as_ref()?.all_files.read(cx).marked())
+}
+
+fn listed(paths: &[&str], folders: &[&str]) -> WorktreeFiles {
+    let strings = |names: &[&str]| names.iter().map(ToString::to_string).collect();
+    WorktreeFiles { paths: strings(paths), folders: strings(folders), truncated: false }
 }
 
 /// Each link is a paragraph, so its first word is at the painted line's start.

@@ -6,8 +6,8 @@ use client_core::{ClientError, Hub};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, EventEmitter, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Window, div, uniform_list,
+    AnyElement, AppContext as _, Context, EventEmitter, IntoElement, ParentElement as _, Render, ScrollStrategy,
+    SharedString, Styled as _, UniformListScrollHandle, Window, div, uniform_list,
 };
 use listed::Listed;
 use look::{Typeset as _, folder_icon};
@@ -40,7 +40,13 @@ pub struct AllFiles {
     /// They start closed, since a whole repository open at once is too much to look through.
     pub(super) open: HashSet<String>,
     pub(super) showing: Option<SharedString>,
+    /// A folder a link opened, marked in place of the file the tab shows until the file tab comes in front or moves.
+    pub(super) folder_marked: Option<String>,
     pub(super) rows: Vec<Row>,
+    pub(super) scroll: UniformListScrollHandle,
+    /// A file or folder to scroll to once its row is laid out, which can wait for the folders on the way to be read.
+    /// It's dropped once a list read after them doesn't hold it.
+    pub(super) revealing: Option<String>,
     /// Counts of the lists asked for and the layouts built, so only the newest list and layout are shown.
     pub(super) asks: u64,
     pub(super) builds: u64,
@@ -62,7 +68,10 @@ impl AllFiles {
             listing: Listing::Loading,
             open: HashSet::new(),
             showing: None,
+            folder_marked: None,
             rows: Vec::new(),
+            scroll: UniformListScrollHandle::new(),
+            revealing: None,
             asks: 0,
             builds: 0,
             reading: HashMap::new(),
@@ -78,6 +87,11 @@ impl AllFiles {
     #[cfg(any(test, feature = "testing"))]
     pub fn is_listed(&self) -> bool {
         matches!(self.listing, Listing::Listed(_))
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn is_revealing(&self) -> bool {
+        self.revealing.is_some()
     }
 
     /// Keeps the files shown and the folders open until the new list is ready. A list or a folder asked for on an older
@@ -173,67 +187,120 @@ impl AllFiles {
             let _ = this.update(cx, |t, cx| {
                 if build == t.builds {
                     t.listing = Listing::Listed(listed);
-                    t.lay_out();
-                    cx.notify();
+                    t.lay_out(cx);
+                    if t.reading.is_empty() {
+                        t.revealing = None;
+                    }
                 }
             });
         })
         .detach();
     }
 
+    /// The file the tab shows is revealed, since it can be opened from a link to a folder that's closed.
     pub fn set_showing(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
+        self.folder_marked = None;
+        match &path {
+            Some(path) => self.reveal(path, folders_above(path), cx),
+            None => self.revealing = None,
+        }
         self.showing = path;
         cx.notify();
     }
 
-    /// The file whose row is marked as the one the file tab shows.
+    /// Opens the folder, and those it's in, and marks it and scrolls it to the top.
+    /// The worktree's top, an empty path, has no row, so the list scrolls to its start.
+    pub fn reveal_folder(&mut self, path: &str, cx: &mut Context<Self>) {
+        if path.is_empty() {
+            (self.folder_marked, self.revealing) = (None, None);
+            self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            return cx.notify();
+        }
+        self.folder_marked = Some(path.to_string());
+        let mut folders = folders_above(path);
+        folders.push(path.to_string());
+        self.reveal(path, folders, cx);
+    }
+
+    fn reveal(&mut self, path: &str, mut folders: Vec<String>, cx: &mut Context<Self>) {
+        self.revealing = Some(path.to_string());
+        folders.retain(|folder| !self.open.contains(folder));
+        self.open_folders(&folders, cx);
+    }
+
+    pub fn unmark_folder(&mut self, cx: &mut Context<Self>) {
+        if self.folder_marked.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// The folder a link opened, or else the file the tab shows.
     #[cfg(any(test, feature = "testing"))]
     pub fn marked(&self) -> Option<SharedString> {
-        self.showing.clone()
+        self.folder_marked.clone().map(SharedString::from).or_else(|| self.showing.clone())
     }
 
     /// One whose files weren't listed is read each time it opens, so it shows what's in it now.
     pub(super) fn toggle_folder(&mut self, path: &str, names: &[String], cx: &mut Context<Self>) {
+        self.revealing = None;
         let folders = chain(path, names);
         if self.open.contains(path) {
             for folder in &folders {
                 self.open.remove(folder);
             }
+            self.lay_out(cx);
         } else {
-            self.open.extend(folders.iter().cloned());
-            // The folders it stands for, and any inside them left open, which come into view with it.
-            let inside = format!("{path}/");
-            let lazy: Vec<String> = match &self.listing {
-                Listing::Listed(listed) => listed
-                    .folders
-                    .iter()
-                    .filter(|folder| folders.contains(*folder) || folder.starts_with(&inside))
-                    .cloned()
-                    .collect(),
-                Listing::Loading | Listing::Failed(_) => Vec::new(),
-            };
-            // Reading one goes on to read each open folder in it, so one inside another isn't read again here.
-            let outermost: Vec<String> = lazy
-                .iter()
-                .filter(|folder| {
-                    !lazy
-                        .iter()
-                        .any(|other| folder.starts_with(other.as_str()) && folder[other.len()..].starts_with('/'))
-                })
-                .cloned()
-                .collect();
-            self.read_open(&outermost, cx);
+            self.open_folders(&folders, cx);
         }
-        self.lay_out();
-        cx.notify();
     }
 
-    pub(super) fn lay_out(&mut self) {
-        let rows = match &self.listing {
-            Listing::Listed(listed) => listed.tree.rows(|path| self.open.contains(path)),
+    /// One inside another that isn't listed yet is read once the other is, since reading a folder reads each open
+    /// folder in it.
+    fn open_folders(&mut self, folders: &[String], cx: &mut Context<Self>) {
+        self.open.extend(folders.iter().cloned());
+        // The folders opened, and any inside them left open, which come into view with them.
+        let lazy: Vec<String> = match &self.listing {
+            Listing::Listed(listed) => listed
+                .folders
+                .iter()
+                .filter(|folder| folders.iter().any(|open| *folder == open || is_inside(folder, open)))
+                .cloned()
+                .collect(),
             Listing::Loading | Listing::Failed(_) => Vec::new(),
         };
-        self.rows = rows;
+        let outermost: Vec<String> =
+            lazy.iter().filter(|folder| !lazy.iter().any(|other| is_inside(folder, other))).cloned().collect();
+        self.read_open(&outermost, cx);
+        self.lay_out(cx);
+    }
+
+    /// A folder revealed shares its row with the folders it holds only one of, so those open with it.
+    pub(super) fn lay_out(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        let Listing::Listed(listed) = &self.listing else {
+            self.rows = Vec::new();
+            return;
+        };
+        self.rows = listed.tree.rows(|path| self.open.contains(path));
+        let Some(revealing) = &self.revealing else { return };
+        let found = self.rows.iter().enumerate().find(|(_, row)| match row {
+            Row::Folder { path, names, .. } => chain(path, names).contains(revealing),
+            Row::File { index, .. } => listed.paths.get(*index).is_some_and(|path| path == revealing),
+        });
+        match found {
+            Some((_, Row::Folder { path, names, open: false, .. })) => {
+                let folders = chain(path, names);
+                self.open_folders(&folders, cx);
+            }
+            Some((ix, row)) => {
+                // A folder goes to the top, so what's in it shows below it.
+                let strategy =
+                    if matches!(row, Row::Folder { .. }) { ScrollStrategy::Top } else { ScrollStrategy::Nearest };
+                self.scroll.scroll_to_item(ix, strategy);
+                self.revealing = None;
+            }
+            None => {}
+        }
     }
 
     pub(super) fn draw_rows(
@@ -249,8 +316,11 @@ impl AllFiles {
             .filter_map(|row| match row {
                 Row::Folder { path, names, depth, open } => {
                     let (path, names) = (path.clone(), names.clone());
+                    let chosen =
+                        self.folder_marked.as_ref().is_some_and(|marked| chain(&path, &names).contains(marked));
+                    let id = format!("all-folder-{path}");
                     let row = folder_row(
-                        Folder { id: format!("all-folder-{path}"), names: &names, depth: *depth, open: *open },
+                        Folder { id, names: &names, depth: *depth, open: *open, chosen },
                         List::AllFiles,
                         folder_icon(*open, window, cx),
                         window,
@@ -261,7 +331,7 @@ impl AllFiles {
                 }
                 Row::File { index, depth } => {
                     let path = listed.paths.get(*index)?.clone();
-                    let showing = self.showing.as_ref() == Some(&path);
+                    let showing = self.folder_marked.is_none() && self.showing.as_ref() == Some(&path);
                     let name = split(&path).1.to_string();
                     let row = file_frame(format!("all-file-{path}"), &path, *depth, showing, window, cx)
                         .child(
@@ -296,6 +366,7 @@ impl Render for AllFiles {
                 self.rows.len(),
                 cx.processor(|t, range, window, cx| t.draw_rows(range, window, cx)),
             )
+            .track_scroll(&self.scroll)
             .flex_1()
             .w_full()
             .p(look::ROWS_INSET)
@@ -308,4 +379,13 @@ impl Render for AllFiles {
             })
             .child(body)
     }
+}
+
+/// Each folder `path` is in, outermost first.
+fn folders_above(path: &str) -> Vec<String> {
+    path.match_indices('/').map(|(at, _)| path[..at].to_string()).collect()
+}
+
+fn is_inside(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
 }

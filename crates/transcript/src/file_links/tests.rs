@@ -28,6 +28,10 @@ fn paths_are_relative_to_the_markdown_file_or_to_the_chat_s_worktree() {
     assert_eq!(target("./Makefile:2", None), Some(("Makefile".into(), Some(2))));
     assert_eq!(target("src/notes.md:12:8", None), Some(("src/notes.md".into(), Some(12))));
     assert_eq!(target("notes.md:0", None), Some(("notes.md:0".into(), None)));
+    for top in ["./", "/workspaces/ledger", "/workspaces/ledger/"] {
+        assert_eq!(target(top, None), Some((String::new(), None)), "{top}");
+    }
+    assert_eq!(target("../..", from), Some((String::new(), None)));
 }
 
 #[test]
