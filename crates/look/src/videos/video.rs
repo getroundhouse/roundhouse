@@ -122,7 +122,7 @@ impl Video {
                     .role(Role::Label)
                     .aria_label(said.clone())
                     .test_support()
-                    .typeset(Type::Detail)
+                    .typeset(Type::Detail, window)
                     .text_color(colors.text_muted)
                     .child(said),
             )
@@ -176,7 +176,7 @@ impl RenderOnce for Video {
                 .py(Space::XSmall)
                 .bg(colors.raised)
                 .corners(Corner::Control)
-                .typeset(Type::Detail)
+                .typeset(Type::Detail, window)
                 .text_color(colors.text_muted)
                 .child(says);
             picture = picture.child(over(line.into_any_element()));

@@ -59,14 +59,15 @@ fn ring_name(ring: TaskRing) -> &'static str {
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let muted = colors.text_muted;
-        let label = |text: &'static str| div().w(px(LABEL)).typeset(look::Type::Body).text_color(muted).child(text);
+        let label =
+            |text: &'static str| div().w(px(LABEL)).typeset(look::Type::Body, window).text_color(muted).child(text);
         let cell = || h_flex().w(px(CELL)).h(px(ROW)).gap_3();
         let heads: Vec<Div> = WORKS
             .iter()
-            .map(|work| cell().typeset(look::Type::Body).text_color(muted).child(work_name(*work)))
+            .map(|work| cell().typeset(look::Type::Body, window).text_color(muted).child(work_name(*work)))
             .collect();
         let marks = SIGNALS.iter().map(|signal| {
             let across = WORKS.iter().map(|work| {

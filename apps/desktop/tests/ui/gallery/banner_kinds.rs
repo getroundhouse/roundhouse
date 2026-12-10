@@ -41,7 +41,7 @@ fn banner(kind: BannerKind) -> AnyElement {
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         div().size_full().p(px(MARGIN)).bg(colors.inset).child(
             v_flex()
@@ -49,7 +49,7 @@ impl Render for Sheet {
                 .gap(px(BETWEEN))
                 .py(px(BETWEEN))
                 .bg(colors.pane)
-                .typeset(Type::Body)
+                .typeset(Type::Body, window)
                 .text_color(colors.text)
                 .children(BannerKind::ALL.iter().map(|kind| banner(*kind))),
         )

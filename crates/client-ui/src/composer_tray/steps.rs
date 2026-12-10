@@ -95,7 +95,13 @@ pub fn steps_tray(
     let ring = if working { TaskRing::Running } else { TaskRing::Watching };
     let header = steps_header(&summary, open, handheld, ring, on_toggle, window, cx);
     let tray = v_flex().region(Region::Steps).w_full().child(header).when(open, |tray| {
-        tray.children(steps_note(todos, handheld, cx)).child(steps_rows(&todos.items, handheld, ring, window, cx))
+        tray.children(steps_note(todos, handheld, window, cx)).child(steps_rows(
+            &todos.items,
+            handheld,
+            ring,
+            window,
+            cx,
+        ))
     });
     Some(tray.into_any_element())
 }
@@ -123,19 +129,21 @@ fn steps_header(
         .when(open, |row| row.line_under(cx))
         .on_click(move |_, window, cx| on_toggle(window, cx));
     let header = if open {
-        header.child(div().flex_1().min_w_0().typeset(look::Type::Detail).text_color(colors.text_muted).child("Steps"))
+        header.child(
+            div().flex_1().min_w_0().typeset(look::Type::Detail, window).text_color(colors.text_muted).child("Steps"),
+        )
     } else {
         let icon = collapsed_icon(summary.tone, ring, window, cx);
         let text = if summary.tone == StepTone::Finished {
-            div().flex_1().min_w_0().truncate().typeset(look::Type::Detail).text_color(colors.text_muted)
+            div().flex_1().min_w_0().truncate().typeset(look::Type::Detail, window).text_color(colors.text_muted)
         } else {
-            div().flex_1().min_w_0().truncate().typeset(look::Type::Body).text_color(colors.text)
+            div().flex_1().min_w_0().truncate().typeset(look::Type::Body, window).text_color(colors.text)
         };
         header.child(status_slot(icon, window)).child(text.child(summary.headline.clone()))
     };
     header
         .when_some(summary.count.clone(), |row, count| {
-            row.child(div().flex_none().typeset_code(cx).text_color(colors.text_faint).child(count))
+            row.child(div().flex_none().typeset_code(window, cx).text_color(colors.text_faint).child(count))
         })
         .child(Icon::new(chevron).sized(look::IconSize::Small, window).flex_none().text_color(colors.text_faint))
         .test_support()
@@ -157,14 +165,14 @@ fn collapsed_icon(tone: StepTone, ring: TaskRing, window: &Window, cx: &App) -> 
     }
 }
 
-fn steps_note(todos: &TodoList, handheld: bool, cx: &App) -> Option<AnyElement> {
+fn steps_note(todos: &TodoList, handheld: bool, window: &Window, cx: &App) -> Option<AnyElement> {
     let note = todos.note.as_deref().map(str::trim).filter(|note| !note.is_empty())?;
     let note = div()
         .when(handheld, |d| d.px(look::Space::Large))
         .when(!handheld, |d| d.px(look::Space::Medium))
         .pt(look::Space::Small)
         .pb(look::Space::XSmall)
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .text_color(look::colors(cx).text_faint)
         .child(note.to_string());
     Some(note.into_any_element())
@@ -184,44 +192,21 @@ fn steps_rows(items: &[Todo], handheld: bool, ring: TaskRing, window: &Window, c
 
 fn step_row(index: usize, todo: &Todo, handheld: bool, ring: TaskRing, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
-    let label = step_label(todo);
+    let glyph = |name: IconName, color| {
+        Icon::new(name).sized(look::IconSize::Regular, window).text_color(color).into_any_element()
+    };
+    let words = div().flex_1().min_w_0().truncate().typeset(look::Type::Body, window).child(step_label(todo));
     let (icon, text, skipped) = match todo.status {
-        TodoStatus::Done => (
-            Icon::new(IconName::CircleCheck)
-                .sized(look::IconSize::Regular, window)
-                .text_color(colors.done)
-                .into_any_element(),
-            div().flex_1().min_w_0().truncate().typeset(look::Type::Body).text_color(colors.text_faint).child(label),
-            false,
-        ),
-        TodoStatus::InProgress => (
-            look::task_ring(ring, cx).into_any_element(),
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .typeset(look::Type::Body)
-                .emphasis()
-                .text_color(colors.text)
-                .child(label),
-            false,
-        ),
-        TodoStatus::Pending | TodoStatus::Unknown => (
-            Icon::new(IconName::Circle)
-                .sized(look::IconSize::Regular, window)
-                .text_color(colors.text_faint)
-                .into_any_element(),
-            div().flex_1().min_w_0().truncate().typeset(look::Type::Body).text_color(colors.text_muted).child(label),
-            false,
-        ),
-        TodoStatus::Cancelled => (
-            Icon::new(IconName::CircleMinus)
-                .sized(look::IconSize::Regular, window)
-                .text_color(colors.text_faint)
-                .into_any_element(),
-            div().flex_1().min_w_0().truncate().typeset(look::Type::Body).text_color(colors.text_faint).child(label),
-            true,
-        ),
+        TodoStatus::Done => (glyph(IconName::CircleCheck, colors.done), words.text_color(colors.text_faint), false),
+        TodoStatus::InProgress => {
+            (look::task_ring(ring, cx).into_any_element(), words.emphasis().text_color(colors.text), false)
+        }
+        TodoStatus::Pending | TodoStatus::Unknown => {
+            (glyph(IconName::Circle, colors.text_faint), words.text_color(colors.text_muted), false)
+        }
+        TodoStatus::Cancelled => {
+            (glyph(IconName::CircleMinus, colors.text_faint), words.text_color(colors.text_faint), true)
+        }
     };
     h_flex()
         .id(ElementId::Name(SharedString::from(format!("step-row-{index}"))))
@@ -234,7 +219,9 @@ fn step_row(index: usize, todo: &Todo, handheld: bool, ring: TaskRing, window: &
         .child(status_slot(icon, window))
         .child(text)
         .when(skipped, |row| {
-            row.child(div().flex_none().typeset(look::Type::Detail).text_color(colors.text_faint).child("skipped"))
+            row.child(
+                div().flex_none().typeset(look::Type::Detail, window).text_color(colors.text_faint).child("skipped"),
+            )
         })
         .test_support()
         .into_any_element()

@@ -2,7 +2,7 @@
 //! way.
 
 use client_core::{Approval, ToolUseAnswer};
-use gpui_kit::{AnyElement, App};
+use gpui_kit::{AnyElement, App, Window};
 use protocol::capability::Capabilities;
 use protocol::capability::approvals::{Decision, DecisionPart};
 use protocol::capability::asking::{Question, QuestionAnswer};
@@ -127,10 +127,10 @@ impl Asks {
         matches!(self, Asks::ToolUse(_))
     }
 
-    pub(super) fn detail(&self, cx: &App) -> Option<AnyElement> {
+    pub(super) fn detail(&self, window: &Window, cx: &App) -> Option<AnyElement> {
         match self {
             Asks::Questions(_) => None,
-            Asks::ToolUse(tool_use) => tool_use.detail(cx),
+            Asks::ToolUse(tool_use) => tool_use.detail(window, cx),
         }
     }
 }

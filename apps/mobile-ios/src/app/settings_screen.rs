@@ -57,7 +57,7 @@ fn voice(window: &Window, cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
     }
     let colors = look::colors(cx);
     let chosen = settings::get(cx).clone();
-    let heading = div().typeset(Type::Detail).text_color(colors.text_faint).child("Voice");
+    let heading = div().typeset(Type::Detail, window).text_color(colors.text_faint).child("Voice");
     let mut rows = vec![row("Dictation", DICTATION, chosen.dictation.label().into(), window, cx, move |menu, _, _| {
         Choice::ALL.into_iter().fold(menu, |menu, choice| {
             let item = look::menu_row(choice.label()).chosen(choice == chosen.dictation);
@@ -79,7 +79,7 @@ fn voice(window: &Window, cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
     let rows = v_flex().w_full().corners(look::Corner::Card).bg(colors.inset).children(rows);
     let status = dictating::status_box(cx).map(|status| status.draw(window, cx));
     let not_deleted = dictating::not_deleted(cx).map(|said| chrome::error(said).into_any_element());
-    let footnote = div().typeset(Type::Detail).text_color(colors.text_faint).child(HEARS_YOU_HERE);
+    let footnote = div().typeset(Type::Detail, window).text_color(colors.text_faint).child(HEARS_YOU_HERE);
     [Some(heading.into_any_element()), Some(rows.into_any_element()), status, not_deleted]
         .into_iter()
         .flatten()
@@ -104,7 +104,7 @@ fn row(
         .pl(Space::Large)
         .pr(Space::Small)
         .justify_between()
-        .typeset(Type::Body)
+        .typeset(Type::Body, window)
         .text_color(look::colors(cx).text)
         .child(name)
         .child(button)

@@ -39,17 +39,18 @@ fn columns(groups: Vec<Group>) -> Vec<Vec<Group>> {
     columns
 }
 
-pub(super) fn drawn(_: &Window, cx: &App) -> Div {
+pub(super) fn drawn(window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let (edge, muted, faint) = (colors.edge, colors.text_muted, colors.text_faint);
     let swatch = |role: &NamedColor| {
         let chip = div().flex_none().size(px(SWATCH)).rounded(px(4.0)).border_1().border_color(edge).bg(role.color);
-        let name = div().w(px(150.0)).typeset(Type::Detail).child(role.name);
-        let value = div().typeset(Type::Detail).text_color(faint).child(role.hex());
+        let name = div().w(px(150.0)).typeset(Type::Detail, window).child(role.name);
+        let value = div().typeset(Type::Detail, window).text_color(faint).child(role.hex());
         h_flex().h(px(ROW)).gap_2().child(chip).child(name).child(value)
     };
     let group = |(title, members): &Group| {
-        let title = div().h(px(ROW)).flex().items_end().pb_1().typeset(Type::Body).text_color(muted).child(*title);
+        let title =
+            div().h(px(ROW)).flex().items_end().pb_1().typeset(Type::Body, window).text_color(muted).child(*title);
         v_flex().child(title).children(members.iter().map(swatch))
     };
     let columns = columns(groups(&colors.roles()));

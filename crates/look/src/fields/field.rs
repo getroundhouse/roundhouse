@@ -86,7 +86,7 @@ impl RenderOnce for Field {
             .px_0()
             .py_0()
             .h_full()
-            .typeset(size.text());
+            .typeset(size.text(), window);
         let text = div().flex_1().min_w_0().h_full().flex().items_center().child(input);
         let icon = self.icon.map(|icon| Icon::new(icon).sized(size.icon(), window).text_color(colors.text_muted));
         // A press on the icon or what's at the end puts the cursor in it too, as a press on the text does.

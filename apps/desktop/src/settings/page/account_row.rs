@@ -38,8 +38,11 @@ pub(super) struct Row {
 pub(super) struct Card {
     /// Assistive apps are told it as what the line is, whether or not it shows.
     pub(super) said: String,
-    pub(super) shown: Box<dyn FnOnce(&App) -> AnyElement>,
+    pub(super) shown: Shown,
 }
+
+/// Draws the card in the window it opens in.
+pub(super) type Shown = Box<dyn FnOnce(&Window, &App) -> AnyElement>;
 
 #[derive(Clone, Copy)]
 pub(super) enum Picture {
@@ -98,8 +101,8 @@ pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyE
         .gap(look::Space::Medium)
         .child(picture(row.picture, window, cx))
         .child(name)
-        .child(column(columns.how, cx).children(row.how))
-        .child(column(columns.detail, cx).children(detail));
+        .child(column(columns.how, window, cx).children(row.how))
+        .child(column(columns.detail, window, cx).children(detail));
     let said = match row.card {
         Some(card) => with_card(&row.id, said, label, card),
         None => said.into_any_element(),
@@ -119,7 +122,7 @@ fn with_card(id: &SharedString, said: Div, label: String, card: Card) -> AnyElem
         .trigger_style(StyleRefinement::default().flex_1().min_w_0())
         .on_focus(Role::Group, label, card.said)
         .trigger(said)
-        .content(move |_, _, cx| (card.shown)(cx))
+        .content(move |_, window, cx| (card.shown)(window, cx))
         .into_any_element()
 }
 
@@ -127,8 +130,14 @@ fn default_badge_of(id: &SharedString) -> look::Badge {
     default_badge().id(SharedString::from(format!("{id}-default")))
 }
 
-fn column(width: Pixels, cx: &App) -> Div {
-    div().flex_none().w(width).min_w_0().truncate().typeset(look::Type::Body).text_color(look::colors(cx).text_muted)
+fn column(width: Pixels, window: &Window, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .w(width)
+        .min_w_0()
+        .truncate()
+        .typeset(look::Type::Body, window)
+        .text_color(look::colors(cx).text_muted)
 }
 
 /// Said in words too, as one label, for assistive apps, which can't see the colour.
@@ -168,10 +177,10 @@ fn picture(picture: Picture, window: &Window, cx: &App) -> Div {
     }
 }
 
-pub(super) fn failed_line(id: &SharedString, said: &str, cx: &App) -> AnyElement {
+pub(super) fn failed_line(id: &SharedString, said: &str, window: &Window, cx: &App) -> AnyElement {
     let line = div().id(SharedString::from(format!("{id}-failed"))).role(Role::Alert).aria_label(said.to_string());
     line.pb(look::Space::Medium)
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .text_color(look::colors(cx).error)
         .child(said.to_string())
         .test_support()

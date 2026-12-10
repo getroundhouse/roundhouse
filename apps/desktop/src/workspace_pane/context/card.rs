@@ -3,7 +3,7 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, SharedString, Styled,
-    TestSupportExt as _, WeakEntity, div, px, relative,
+    TestSupportExt as _, WeakEntity, Window, div, px, relative,
 };
 use look::{HoldOpen, Region, Typeset as _};
 use protocol::model::{AskingToCompact, ContextPart, ContextPartKind, ContextUsage};
@@ -29,19 +29,24 @@ pub(super) fn context_card(
     context: &ContextUsage,
     usage: Option<&Usage>,
     hold: &HoldOpen,
-    pane: &WeakEntity<WorkspacePane>,
-    compacts: bool,
-    asking: Option<AskingToCompact>,
+    compacts: Option<&Compacts>,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let whose = usage.and_then(|usage| whose(usage, Plan::WithWhose, hold, cx));
-    let compact = compacts.then(|| compact(pane, asking, cx));
-    let card = under_a_rule(surface(Region::ContextCard).child(room(context, cx)), compact);
+    let whose = usage.and_then(|usage| whose(usage, Plan::WithWhose, hold, window, cx));
+    let compact = compacts.map(|compacts| compact(compacts, window, cx));
+    let card = under_a_rule(surface(Region::ContextCard).child(room(context, window, cx)), compact);
     under_a_rule(card, whose).into_any_element()
 }
 
-/// `asking` is `None` with no hub to ask.
-fn compact(pane: &WeakEntity<WorkspacePane>, asking: Option<AskingToCompact>, cx: &App) -> Div {
+/// A chat whose agent compacts when asked.
+pub(super) struct Compacts {
+    pub(super) pane: WeakEntity<WorkspacePane>,
+    /// `None` with no hub to ask.
+    pub(super) asking: Option<AskingToCompact>,
+}
+
+fn compact(Compacts { pane, asking }: &Compacts, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let pane = pane.clone();
     // Mid-turn the hub queues it, so it says the same then.
@@ -54,26 +59,32 @@ fn compact(pane: &WeakEntity<WorkspacePane>, asking: Option<AskingToCompact>, cx
     let said = div()
         .min_w_0()
         .truncate()
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .text_color(colors.text_faint)
         .child("Summarize to make room");
     h_flex().justify_between().items_center().gap(look::Space::Medium).child(said).child(button)
 }
 
 /// `hold` keeps the card open for the menu that moves the chat to another account.
-pub(super) fn usage_card(usage: &Usage, called: SharedString, hold: &HoldOpen, cx: &App) -> AnyElement {
+pub(super) fn usage_card(
+    usage: &Usage,
+    called: SharedString,
+    hold: &HoldOpen,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let limits = usage.limits.iter().enumerate().map(|(at, (name, limit))| {
         let reserve = crate::limits::reserve_for(&usage.account, limit);
-        crate::limits::in_a_card(at, name, limit, reserve, cx)
+        crate::limits::in_a_card(at, name, limit, reserve, window, cx)
     });
     let plan = usage.records.account_identity(&usage.account).plan.map(SharedString::from);
     let limits = v_flex().gap(look::Space::Medium).child(heading(called, plan, cx)).children(limits);
-    let whose = whose(usage, Plan::BesideHeading, hold, cx);
+    let whose = whose(usage, Plan::BesideHeading, hold, window, cx);
     under_a_rule(surface(Region::UsageCard).child(limits), whose).into_any_element()
 }
 
 /// The room the agent keeps back is split off the bar's end.
-fn room(context: &ContextUsage, cx: &App) -> Div {
+fn room(context: &ContextUsage, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let kept_back = context.tokens_of(ContextPartKind::Buffer);
     let left = words::room_left(room_left(context), kept_back > 0);
@@ -83,7 +94,7 @@ fn room(context: &ContextUsage, cx: &App) -> Div {
     let under = h_flex()
         .justify_between()
         .gap(look::Space::Medium)
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .child(div().min_w_0().truncate().text_color(colors.text_muted).child(left))
         .child(div().flex_none().text_color(colors.text_faint).child(of));
     let parts: Vec<Div> = in_it(context)
@@ -98,7 +109,7 @@ fn room(context: &ContextUsage, cx: &App) -> Div {
         .children(words::capped(context).map(|said| {
             div()
                 .id("context-capped")
-                .typeset(look::Type::Detail)
+                .typeset(look::Type::Detail, window)
                 .text_color(colors.text_faint)
                 .child(said)
                 .test_support()
@@ -131,7 +142,7 @@ enum Plan {
 }
 
 /// `None` when nothing says any of them.
-fn whose(usage: &Usage, plan: Plan, hold: &HoldOpen, cx: &App) -> Option<AnyElement> {
+fn whose(usage: &Usage, plan: Plan, hold: &HoldOpen, window: &Window, cx: &App) -> Option<AnyElement> {
     let colors = look::colors(cx);
     let who = crate::names::account(&usage.records, &usage.account);
     let identity = usage.records.account_identity(&usage.account);
@@ -143,8 +154,9 @@ fn whose(usage: &Usage, plan: Plan, hold: &HoldOpen, cx: &App) -> Option<AnyElem
     }
     // Either can be long, such as an email, so each is cut off rather than wrapped.
     let who = who.map(|who| div().truncate().text_color(colors.text_muted).child(who));
-    let how = (!how.is_empty())
-        .then(|| div().truncate().typeset(look::Type::Detail).text_color(colors.text_faint).child(how.join(" · ")));
+    let how = (!how.is_empty()).then(|| {
+        div().truncate().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(how.join(" · "))
+    });
     let said =
         v_flex().id("account").flex_1().min_w_0().gap(look::Space::XSmall).children(who).children(how).test_support();
     let move_button = usage.moves.as_ref().map(|moves| moving::button(moves, hold));

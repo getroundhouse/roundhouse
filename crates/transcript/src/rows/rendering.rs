@@ -65,8 +65,8 @@ pub(crate) fn render_row(
     }
     // The subagent tab starts with what it was asked and ends with its report.
     let here = |of| list_row_of(of, tail) == Some(ix);
-    let head = here(Of::Head).then(|| shared.texts.drawing(Of::Head, || alone::head(&m, shared, cx))).flatten();
-    let foot = here(Of::Foot).then(|| shared.texts.drawing(Of::Foot, || alone::foot(&m, shared, cx))).flatten();
+    let head = here(Of::Head).then(|| shared.texts.drawing(Of::Head, || alone::head(&m, shared, window, cx))).flatten();
+    let foot = here(Of::Foot).then(|| shared.texts.drawing(Of::Foot, || alone::foot(&m, shared, window, cx))).flatten();
     Some(column(v_flex().w_full().children(head).child(drawn).children(foot)).into_any_element())
 }
 
@@ -171,27 +171,27 @@ pub(super) fn rule_across(middle: impl IntoElement) -> look::Line {
     look::line().middle(middle)
 }
 
-pub(super) fn rule_middle(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
+pub(super) fn rule_middle(id: impl Into<ElementId>, window: &Window, cx: &App) -> Stateful<Div> {
     h_flex()
         .id(id)
         .flex_none()
         .gap(look::Space::Small)
         .px(look::Space::Small)
         .py(look::Space::XSmall)
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .text_color(look::colors(cx).text_faint)
 }
 
-pub(super) fn muted_line(text: impl Into<SharedString>, cx: &App) -> AnyElement {
+pub(super) fn muted_line(text: impl Into<SharedString>, window: &Window, cx: &App) -> AnyElement {
     row()
-        .child(div().typeset(look::Type::Detail).text_color(look::colors(cx).text_faint).child(text.into()))
+        .child(div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_faint).child(text.into()))
         .into_any_element()
 }
 
-fn denied_line(closes: &Closes, cx: &App) -> AnyElement {
+fn denied_line(closes: &Closes, window: &Window, cx: &App) -> AnyElement {
     match closes {
-        Closes::ForASubagent { tool, subagent } => muted_line(format!("Denied {tool} for {subagent}"), cx),
-        Closes::Unsaid | Closes::SaidElsewhere => muted_line("Denied", cx),
+        Closes::ForASubagent { tool, subagent } => muted_line(format!("Denied {tool} for {subagent}"), window, cx),
+        Closes::Unsaid | Closes::SaidElsewhere => muted_line("Denied", window, cx),
     }
 }
 
@@ -224,7 +224,7 @@ pub(super) fn render_event(
         }
         EventBody::AgentCompacted { .. } => compaction::of(seq, body, around, shared, window, cx),
         EventBody::CacheExpired { idle_ms, read_tokens, written_tokens } => {
-            cache_rule::line(seq, *idle_ms, *read_tokens, *written_tokens, cx)
+            cache_rule::line(seq, *idle_ms, *read_tokens, *written_tokens, window, cx)
         }
         EventBody::AgentStarted { build: Some(build), previous_build: Some(from), .. } => {
             update_rule::line(seq, from, build, window, cx)
@@ -247,11 +247,11 @@ pub(super) fn render_event(
         EventBody::ApprovalRequested { .. } => plan_card(seq, body, around.approval_open, shared),
         // A question's line says what became of it, and so does a denied call's, as `Closes` says.
         EventBody::ApprovalResolved { .. } if matches!(around.closes, Closes::SaidElsewhere) => empty(),
-        EventBody::ApprovalResolved { decision: None, .. } => muted_line("Approval cancelled", cx),
-        EventBody::ApprovalResolved { .. } if denied(body) => denied_line(&around.closes, cx),
-        EventBody::AgentMode { mode } => muted_line(mode::mode_change(around.mode_before, *mode), cx),
-        EventBody::AgentExited { reason, stderr_tail, .. } => agent_exited(seq, *reason, stderr_tail, find, cx),
-        EventBody::Notice { level, message, .. } => notice(seq, *level, message, shared, find, cx),
+        EventBody::ApprovalResolved { decision: None, .. } => muted_line("Approval cancelled", window, cx),
+        EventBody::ApprovalResolved { .. } if denied(body) => denied_line(&around.closes, window, cx),
+        EventBody::AgentMode { mode } => muted_line(mode::mode_change(around.mode_before, *mode), window, cx),
+        EventBody::AgentExited { reason, stderr_tail, .. } => agent_exited(seq, *reason, stderr_tail, find, window, cx),
+        EventBody::Notice { level, message, .. } => notice(seq, *level, message, shared, find, window, cx),
         EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(event, ended, around, shared, window, cx),
         // These tell the hub things, and there's nothing here for a person. An agent's start says something only when
         // it's on another build than the chat's agent last was, above.
@@ -275,12 +275,17 @@ pub(super) fn render_event(
     }
 }
 
-pub(super) fn colored_line(text: String, color: Hsla) -> AnyElement {
-    row().child(div().typeset(look::Type::Body).text_color(color).child(text)).into_any_element()
+pub(super) fn colored_line(text: String, color: Hsla, window: &Window) -> AnyElement {
+    row().child(div().typeset(look::Type::Body, window).text_color(color).child(text)).into_any_element()
 }
 
-pub(super) fn marked_line(text: String, marks: &Marks, color: Hsla) -> AnyElement {
+pub(super) fn marked_line(text: String, marks: &Marks, color: Hsla, window: &Window) -> AnyElement {
     row()
-        .child(div().typeset(look::Type::Body).text_color(color).child(find::marked(text.into(), marks, &[], None)))
+        .child(div().typeset(look::Type::Body, window).text_color(color).child(find::marked(
+            text.into(),
+            marks,
+            &[],
+            None,
+        )))
         .into_any_element()
 }

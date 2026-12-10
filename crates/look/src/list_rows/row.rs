@@ -201,7 +201,7 @@ impl RenderOnce for ListRow {
             .pr(room)
             .gap(room)
             .corners(Corner::Control)
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .hand_while(clickable)
             .when(self.chosen, |row| row.bg(CHOSEN.of(colors.text)))
             .when(!self.chosen && on, |row| row.hover(|row| row.bg(UNDER_POINTER.of(colors.text))))

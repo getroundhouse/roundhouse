@@ -12,7 +12,7 @@ use crate::item_key::ItemKey;
 
 pub(super) fn line(seq: Seq, at_ms: i64, window: &Window, cx: &App) -> AnyElement {
     let said = |between: &str| said(look::day_and_time(at_ms, cx), between);
-    let middle = rule_middle(ItemKey::Event(seq, 0).element("conversation-started"), cx)
+    let middle = rule_middle(ItemKey::Event(seq, 0).element("conversation-started"), window, cx)
         .role(Role::Label)
         .aria_label(said(", "))
         .child(Icon::new(IconName::AudioLines).sized(RULE_ICON, window))

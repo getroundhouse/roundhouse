@@ -113,19 +113,19 @@ impl MobileApp {
             .py(Space::Small)
             .corners(Corner::Control)
             .bg(colors.inset)
-            .typeset_code(cx)
+            .typeset_code(window, cx)
             .text_center()
             .child("roundhouse device pair");
         v_flex()
             .gap(Space::Large)
-            .child(div().typeset(Type::Body).text_center().text_color(colors.text_muted).child(
+            .child(div().typeset(Type::Body, window).text_center().text_color(colors.text_muted).child(
                 "On the computer running your hub, run this, then scan the QR code it shows with the Camera app.",
             ))
             .child(command)
             .child(
                 div()
                     .pt(Space::Large)
-                    .typeset(Type::Body)
+                    .typeset(Type::Body, window)
                     .text_color(colors.text_muted)
                     .child("Or paste the link it prints:"),
             )
@@ -147,7 +147,7 @@ impl MobileApp {
         div()
             .id(id)
             .min_h(look::RowSize::Regular.height(window))
-            .typeset(Type::Detail)
+            .typeset(Type::Detail, window)
             .text_center()
             .text_color(color)
             .when_some(text, ParentElement::child)

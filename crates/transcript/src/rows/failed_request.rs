@@ -47,7 +47,7 @@ pub(super) fn card(
         crate::texts::Draws::default(),
         shared,
     );
-    let words = div().typeset(look::Type::Body).text_color(colors.text_muted).child(words);
+    let words = div().typeset(look::Type::Body, window).text_color(colors.text_muted).child(words);
     let retry = around.retry.then(|| div().flex_none().child(retry_button(seq, shared)));
     // Retry sits at the bottom right, beside the CLI's words or, when there are any, the lines under them, whose rule
     // runs the card's width over it.
@@ -152,7 +152,7 @@ fn fold(seq: Seq, tries: &Tries, earlier: usize, shared: &Shared, window: &Windo
     line::opening(id, text.clone().into(), open, toggle, window, cx)
         .text_color(look::colors(cx).text_muted)
         .child(Icon::new(chevron).flex_none().sized(line::ICON, window))
-        .child(div().typeset(look::Type::Body).child(text))
+        .child(div().typeset(look::Type::Body, window).child(text))
         .test_support()
         .into_any_element()
 }

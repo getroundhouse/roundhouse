@@ -74,7 +74,7 @@ pub(super) fn prompt_bubble(
         .when(dropped, |d| {
             d.child(
                 div()
-                    .typeset(look::Type::Detail)
+                    .typeset(look::Type::Detail, window)
                     .text_color(colors.text_faint)
                     .child("The agent stopped before it read this, so it never got it."),
             )

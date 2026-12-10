@@ -47,17 +47,18 @@ pub(super) fn app(drawing: &Drawing<'_>, panel: &Panel, app: &AppPanel, window: 
     let kept = drawing.kept;
     let steps = match &app.step {
         AppStep::Choosing(choosing) => [
-            step(1, Reached::At, first, Some(choose(drawing, choosing, cx)), window, cx),
+            step(1, Reached::At, first, Some(choose(drawing, choosing, window, cx)), window, cx),
             step(2, Reached::Later, second, None, window, cx),
             step(3, Reached::Later, third, None, window, cx),
         ],
         AppStep::OnGithub { stands, .. } => [
             step(1, Reached::Done, first, None, window, cx),
-            step(2, Reached::At, second, Some(on_github(drawing, stands, cx)), window, cx),
+            step(2, Reached::At, second, Some(on_github(drawing, stands, window, cx)), window, cx),
             step(3, Reached::Later, third, None, window, cx),
         ],
         AppStep::Installing { looking, failed, .. } => {
-            let installing = (installed.is_none()).then(|| install(drawing, made, *looking, failed.clone(), cx));
+            let installing =
+                (installed.is_none()).then(|| install(drawing, made, *looking, failed.clone(), window, cx));
             let third_reached = if installed.is_some() { Reached::Done } else { Reached::At };
             [
                 step(1, Reached::Done, first, None, window, cx),
@@ -80,7 +81,7 @@ pub(super) fn app(drawing: &Drawing<'_>, panel: &Panel, app: &AppPanel, window: 
         buttons: buttons().child(end),
         closes,
     };
-    framed(drawing, panel, framed_as, cx)
+    framed(drawing, panel, framed_as, window, cx)
 }
 
 fn put_away(kept: &Entity<Kept>) -> Closes {
@@ -99,7 +100,7 @@ fn step(number: u8, reached: Reached, said: String, body: Option<AnyElement>, wi
             .rounded_full()
             .border(look::EDGE)
             .border_color(if reached == Reached::At { colors.text_muted } else { colors.edge })
-            .typeset(look::Type::Detail)
+            .typeset(look::Type::Detail, window)
             .text_color(if reached == Reached::At { colors.text } else { colors.text_faint })
             .child(number.to_string()),
     };
@@ -115,7 +116,7 @@ fn step(number: u8, reached: Reached, said: String, body: Option<AnyElement>, wi
     )
 }
 
-fn choose(drawing: &Drawing<'_>, choosing: &Choosing, cx: &App) -> AnyElement {
+fn choose(drawing: &Drawing<'_>, choosing: &Choosing, window: &Window, cx: &App) -> AnyElement {
     let under = |organization: bool| {
         let kept = drawing.kept.clone();
         move |window: &mut Window, cx: &mut App| {
@@ -127,9 +128,16 @@ fn choose(drawing: &Drawing<'_>, choosing: &Choosing, cx: &App) -> AnyElement {
         .words("git-app-under-account", "Your account", !organization, under(false))
         .words("git-app-under-organization", "An organization", organization, under(true));
     let organization = choosing.under_organization.then(|| {
-        labelled("Organization", "git-app-organization", &choosing.organization.input, app_words::ORGANIZATION_SAYS, cx)
+        labelled(
+            "Organization",
+            "git-app-organization",
+            &choosing.organization.input,
+            app_words::ORGANIZATION_SAYS,
+            window,
+            cx,
+        )
     });
-    let name = labelled("Name", "git-app-name", &choosing.name.input, app_words::NAME_SAYS, cx);
+    let name = labelled("Name", "git-app-name", &choosing.name.input, app_words::NAME_SAYS, window, cx);
     let making = drawing.kept.clone();
     let make = button("git-make-on-github", "Make on GitHub", true, !drawing.kept.read(cx).can_make_on_github(cx), {
         move |window, cx| making.update(cx, |kept, cx| kept.make_on_github(window, cx))
@@ -139,12 +147,12 @@ fn choose(drawing: &Drawing<'_>, choosing: &Choosing, cx: &App) -> AnyElement {
         .child(unders)
         .children(organization)
         .child(name)
-        .children(choosing.refused.clone().map(|refused| refusal(refused, cx)))
+        .children(choosing.refused.clone().map(|refused| refusal(refused, window, cx)))
         .child(h_flex().child(make))
         .into_any_element()
 }
 
-fn on_github(drawing: &Drawing<'_>, stands: &OnGithub, cx: &App) -> AnyElement {
+fn on_github(drawing: &Drawing<'_>, stands: &OnGithub, window: &Window, cx: &App) -> AnyElement {
     let kept = drawing.kept.clone();
     let off = !drawing.can_ask(cx);
     match stands {
@@ -164,7 +172,7 @@ fn on_github(drawing: &Drawing<'_>, stands: &OnGithub, cx: &App) -> AnyElement {
             let minutes = Timers::of(cx).github_sends_back.as_secs() / 60;
             v_flex()
                 .gap(look::Space::Large)
-                .child(refusal(app_words::stopped_waiting(minutes), cx))
+                .child(refusal(app_words::stopped_waiting(minutes), window, cx))
                 .child(h_flex().child(again))
                 .into_any_element()
         }
@@ -179,7 +187,7 @@ fn on_github(drawing: &Drawing<'_>, stands: &OnGithub, cx: &App) -> AnyElement {
                     kept.update(cx, |kept, cx| kept.start_again(window, cx));
                 })
             };
-            let refused = refusal(failed.why.clone(), cx);
+            let refused = refusal(failed.why.clone(), window, cx);
             v_flex().gap(look::Space::Large).child(refused).child(h_flex().child(again)).into_any_element()
         }
     }
@@ -190,10 +198,11 @@ fn install(
     made: Option<&protocol::model::GithubApp>,
     looking: bool,
     failed: Option<String>,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let Some(made) = made else {
-        return refusal(app_words::gone(), cx).into_any_element();
+        return refusal(app_words::gone(), window, cx).into_any_element();
     };
     let (installing, checking) = (drawing.kept.clone(), drawing.kept.clone());
     let (id, slug) = (made.id, drawing.records.github_app_said(made).map(|said| said.slug.clone()));
@@ -206,7 +215,7 @@ fn install(
     });
     column(app_words::INSTALL_SAYS.to_string(), cx)
         .children(looking.then(|| waiting_line(app_words::LOOKING, cx)))
-        .children(failed.map(|failed| refusal(failed, cx)))
+        .children(failed.map(|failed| refusal(failed, window, cx)))
         .child(h_flex().gap(look::Space::Small).child(install).child(check))
         .into_any_element()
 }

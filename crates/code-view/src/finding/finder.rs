@@ -39,7 +39,7 @@ pub(crate) fn find(this: &mut CodeView, window: &mut Window, cx: &mut Context<Co
                 InputEvent::Focus => {}
             });
         this.finding = Some(Finder { field, looked_for: SharedString::default(), shown: None, _typing: typing });
-        this.make_room(super::under_the_bar(), window, cx);
+        this.make_room(super::under_the_bar(window), window, cx);
         set_query(this, &SharedString::default(), cx);
     }
     if let Some(finder) = &mut this.finding {

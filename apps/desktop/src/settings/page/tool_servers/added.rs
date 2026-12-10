@@ -20,15 +20,15 @@ pub(super) fn list(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Div {
     // One whose server has gone meanwhile is here too, with what's typed in it.
     let under = kept.panel_under(cx).filter(|id| servers.iter().any(|server| server.id == **id));
     let panel = kept.panel.as_ref().filter(|_| under.is_none());
-    let panel = panel.map(|panel| div().py(look::Space::Large).child(panels::draw(drawing, panel, cx)));
+    let panel = panel.map(|panel| div().py(look::Space::Large).child(panels::draw(drawing, panel, window, cx)));
     let none = (drawing.arrived() && servers.is_empty() && panel.is_none())
-        .then(|| said_in_the_list("mcp-none-added", words::NONE_ADDED.into(), cx));
+        .then(|| said_in_the_list("mcp-none-added", words::NONE_ADDED.into(), window, cx));
     let rows = servers.iter().map(|server| {
         let panel = kept.panel.as_ref().filter(|_| under == Some(&server.id));
         server_row(drawing, server, panel, window, cx)
     });
     let list = rows_of(cx).children(panel).children(none).children(rows);
-    v_flex().child(heading("Added", None, words::ADDED_SAYS, Some(add.into_any_element()), cx)).child(list)
+    v_flex().child(heading("Added", None, words::ADDED_SAYS, Some(add.into_any_element()), window, cx)).child(list)
 }
 
 fn server_row(
@@ -39,9 +39,13 @@ fn server_row(
     cx: &App,
 ) -> AnyElement {
     let id = SharedString::from(format!("mcp-server-{}", server.id));
-    let failed = drawing.kept.read(cx).failed(&server.id).map(|said| account_row::failed_line(&id, said, cx));
+    let failed = drawing.kept.read(cx).failed(&server.id).map(|said| account_row::failed_line(&id, said, window, cx));
     let panel = panel.map(|panel| {
-        div().pt(look::Space::Small).pb(look::Space::Large).child(panels::draw(drawing, panel, cx)).into_any_element()
+        div()
+            .pt(look::Space::Small)
+            .pb(look::Space::Large)
+            .child(panels::draw(drawing, panel, window, cx))
+            .into_any_element()
     });
     let shown = Row {
         id,

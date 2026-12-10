@@ -45,10 +45,11 @@ pub(super) fn draw(
         // made.
         let asked = message.map(|message| {
             let text = |area| written(toggle, Text::Asked, message, Some(area), crate::texts::Draws::default());
-            agent::prompt_block(toggle.key, text, &toggle.shared.selection, cx)
+            agent::prompt_block(toggle.key, text, &toggle.shared.selection, window, cx)
         });
-        let output = output
-            .map(|text| block::frame(cx).child(block::output(toggle, Text::Output, text, look::colors(cx).text, cx)));
+        let output = output.map(|text| {
+            block::frame(cx).child(block::output(toggle, Text::Output, text, look::colors(cx).text, window, cx))
+        });
         (asked.is_some() || output.is_some()).then(|| {
             v_flex().mb(look::Space::Small).gap(look::Space::Small).children(asked).children(output).into_any_element()
         })

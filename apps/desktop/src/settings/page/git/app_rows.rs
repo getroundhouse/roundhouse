@@ -43,7 +43,7 @@ pub(super) fn not_installed(drawing: &Drawing<'_>, window: &Window, cx: &App) ->
 
 fn app_row(drawing: &Drawing<'_>, app: &GithubApp, window: &Window, cx: &App) -> AnyElement {
     let id = SharedString::from(format!("git-app-{}", app.id));
-    let failed = drawing.kept.read(cx).failed(&Asked::App(app.id)).map(|said| failed_line(&id, said, cx));
+    let failed = drawing.kept.read(cx).failed(&Asked::App(app.id)).map(|said| failed_line(&id, said, window, cx));
     let shown = Row {
         id,
         picture: Picture::Mark(Lucide::Bot),

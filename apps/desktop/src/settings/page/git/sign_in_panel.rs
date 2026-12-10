@@ -1,7 +1,8 @@
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, TestSupportExt as _, div,
+    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, TestSupportExt as _,
+    Window, div,
 };
 use look::{Shaped as _, Typeset as _};
 use protocol::model::GithubUserCode;
@@ -13,10 +14,16 @@ use super::sign_in::SignInPanel;
 use super::sign_in_words::{self, Stands};
 use crate::waiting_line::waiting_line;
 
-pub(super) fn sign_in(drawing: &Drawing<'_>, panel: &Panel, sign_in: &SignInPanel, cx: &App) -> AnyElement {
+pub(super) fn sign_in(
+    drawing: &Drawing<'_>,
+    panel: &Panel,
+    sign_in: &SignInPanel,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let stands = Stands::of(sign_in, drawing.records, drawing.github, cx);
     let body = if let Stands::Waiting { code, address, until } = &stands {
-        Some(waiting(code, address, until.as_deref(), cx))
+        Some(waiting(code, address, until.as_deref(), window, cx))
     } else {
         None
     };
@@ -29,7 +36,7 @@ pub(super) fn sign_in(drawing: &Drawing<'_>, panel: &Panel, sign_in: &SignInPane
         buttons,
         closes,
     };
-    framed(drawing, panel, framed_as, cx)
+    framed(drawing, panel, framed_as, window, cx)
 }
 
 fn buttons_for(drawing: &Drawing<'_>, stands: &Stands<'_>, again: Option<String>, cx: &App) -> (gpui_kit::Div, Closes) {
@@ -50,7 +57,7 @@ fn buttons_for(drawing: &Drawing<'_>, stands: &Stands<'_>, again: Option<String>
     (buttons().child(close).children(try_again), closes)
 }
 
-fn waiting(code: &GithubUserCode, address: &str, until: Option<&str>, cx: &App) -> AnyElement {
+fn waiting(code: &GithubUserCode, address: &str, until: Option<&str>, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let code = h_flex()
         .pl(look::Space::Medium)
@@ -64,7 +71,7 @@ fn waiting(code: &GithubUserCode, address: &str, until: Option<&str>, cx: &App) 
         .child(
             div()
                 .id("git-code")
-                .typeset_code(cx)
+                .typeset_code(window, cx)
                 .emphasis()
                 .text_color(colors.text)
                 .child(code.to_string())

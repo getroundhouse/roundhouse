@@ -1,5 +1,6 @@
 use gpui_kit::{
-    AnyElement, App, Context, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
+    AnyElement, App, Context, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, px,
 };
 use look::{InRegion as _, Lined as _, Region, Typeset as _};
 use protocol::client::workspaces::{WorkspaceRerunSetup, WorkspaceSetupLog};
@@ -9,7 +10,7 @@ use super::{PaneEvent, WorkspacePane};
 
 const SETUP_LOG_REFRESH: std::time::Duration = std::time::Duration::from_secs(1);
 
-pub(super) fn setup_log_view(text: String, cx: &App) -> impl IntoElement {
+pub(super) fn setup_log_view(text: String, window: &Window, cx: &App) -> impl IntoElement {
     let colors = look::colors(cx);
     div()
         .region(Region::SetupLog)
@@ -20,7 +21,7 @@ pub(super) fn setup_log_view(text: String, cx: &App) -> impl IntoElement {
         .px(look::Space::Medium)
         .py(look::Space::Small)
         .line_over(cx)
-        .typeset_code(cx)
+        .typeset_code(window, cx)
         .text_color(colors.text_muted)
         .child(SharedString::from(if text.is_empty() { "Nothing yet.".to_string() } else { text }))
 }

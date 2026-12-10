@@ -29,7 +29,7 @@ pub(in super::super) fn add_button(
     let button = div()
         .id(ElementId::Name(format!("add-comment-{name}-{line}").into()))
         .test_support()
-        .size(look::CodeLines::File.height())
+        .size(look::CodeLines::File.height(window))
         .flex()
         .items_center()
         .justify_center()

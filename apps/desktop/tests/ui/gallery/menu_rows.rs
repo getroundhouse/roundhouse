@@ -77,7 +77,7 @@ impl Render for Sheet {
             let place = places::id(KIND, &name);
             h_flex()
                 .h(px(NOTE_ROW))
-                .child(div().w(px(NAME_WIDTH)).typeset(Type::Detail).text_color(colors.text_muted).child(name))
+                .child(div().w(px(NAME_WIDTH)).typeset(Type::Detail, window).text_color(colors.text_muted).child(name))
                 .child(div().id(place).test_support().w(px(MENU_WIDTH)).child(view))
         };
         h_flex()

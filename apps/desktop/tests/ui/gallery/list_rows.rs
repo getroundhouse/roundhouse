@@ -55,12 +55,14 @@ fn row(
     let id = format!("{}-{at}", format!("{size:?}").to_lowercase());
     let row = look::list_row(ElementId::Name(id.into()), size).chosen(at == 0);
     match size {
-        RowSize::Small => row.child(look::file_icon(first, window, cx)).child(div().typeset_code(cx).child(first)),
+        RowSize::Small => {
+            row.child(look::file_icon(first, window, cx)).child(div().typeset_code(window, cx).child(first))
+        }
         RowSize::Regular => row.child(Icon::new(page_icon(first)).sized(look::IconSize::Large, window)).child(first),
         RowSize::Large => row
             .child(look::chat_mark(look::Signal::Idle, look::Size::Inline, cx))
             .child(div().flex_1().text_color(colors.text_muted).child(first))
-            .child(div().typeset(Type::Detail).text_color(colors.text_muted).child(second)),
+            .child(div().typeset(Type::Detail, window).text_color(colors.text_muted).child(second)),
     }
     .into_any_element()
 }
@@ -70,7 +72,7 @@ fn list(size: RowSize, window: &Window, cx: &App) -> AnyElement {
     let ground = if size == RowSize::Large { colors.pane } else { colors.sidebar };
     v_flex()
         .gap(look::Space::Small)
-        .child(div().typeset(Type::Detail).text_color(colors.text_muted).child(format!("{size:?}")))
+        .child(div().typeset(Type::Detail, window).text_color(colors.text_muted).child(format!("{size:?}")))
         .child(
             v_flex()
                 .w(px(LIST))

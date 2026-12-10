@@ -26,15 +26,15 @@ const MARGIN: f32 = 16.0;
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let row = |&kind: &KeyKind| {
             let [name] = kind.written();
             let place = places::id(KIND, &name);
-            let name = div().w(px(NAME_WIDTH)).typeset(Type::Detail).text_color(colors.text_muted).child(name);
+            let name = div().w(px(NAME_WIDTH)).typeset(Type::Detail, window).text_color(colors.text_muted).child(name);
             let keys = h_flex()
                 .gap_4()
-                .typeset(Type::Body)
+                .typeset(Type::Body, window)
                 .children(KEYS.map(|key| look::key(kind, key)))
                 .id(place)
                 .test_support();

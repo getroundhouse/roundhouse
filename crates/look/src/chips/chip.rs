@@ -179,7 +179,7 @@ impl RenderOnce for Chip {
             .child(name);
         let name = match &text {
             Some(text) => text.body.set(name.relative()),
-            None => name.typeset(self.size.text()),
+            None => name.typeset(self.size.text(), window),
         };
         let lines = lines.zip(text.as_ref()).map(|(lines, text)| {
             text.code.set(div().relative().flex_none().text_color(colors.text_muted).child(lines))
@@ -193,7 +193,7 @@ impl RenderOnce for Chip {
                 .min_w_0()
                 .max_w(TITLE_WIDTH)
                 .truncate()
-                .typeset(self.size.text())
+                .typeset(self.size.text(), window)
                 .text_color(colors.text_muted)
                 .child(title)
         });

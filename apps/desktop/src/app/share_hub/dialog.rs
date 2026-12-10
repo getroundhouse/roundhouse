@@ -163,7 +163,7 @@ impl ShareHub {
                 };
                 let shown = v_flex()
                     .gap(Space::Large)
-                    .child(ready_row(&pairing.link.to_string(), qr.as_ref(), cx))
+                    .child(ready_row(&pairing.link.to_string(), qr.as_ref(), window, cx))
                     .child(waiting_line(status, cx));
                 let copying = sharing.clone();
                 let copy =
@@ -222,7 +222,7 @@ fn retrying(dialog: look::Dialog, sharing: &Entity<ShareHub>) -> look::Dialog {
     )
 }
 
-fn ready_row(link: &str, qr: Option<&QrMatrix>, cx: &App) -> AnyElement {
+fn ready_row(link: &str, qr: Option<&QrMatrix>, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let link_box = h_flex()
         .w_full()
@@ -239,7 +239,7 @@ fn ready_row(link: &str, qr: Option<&QrMatrix>, cx: &App) -> AnyElement {
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .typeset_code(cx)
+                .typeset_code(window, cx)
                 .text_color(colors.text)
                 .child(link.to_string())
                 .test_support(),
@@ -253,11 +253,13 @@ fn ready_row(link: &str, qr: Option<&QrMatrix>, cx: &App) -> AnyElement {
                 .flex_1()
                 .min_w_0()
                 .gap(Space::Small)
-                .child(div().typeset(Type::Detail).emphasis().text_color(colors.text_muted).child("Pairing link"))
+                .child(
+                    div().typeset(Type::Detail, window).emphasis().text_color(colors.text_muted).child("Pairing link"),
+                )
                 .child(link_box)
                 .child(
                     div()
-                        .typeset(Type::Detail)
+                        .typeset(Type::Detail, window)
                         .text_color(colors.text_faint)
                         .child(format!("Works once · Grants control of this {MACHINE}’s workspaces.")),
                 ),
@@ -284,14 +286,20 @@ fn paired_body(device_name: &str, window: &Window, cx: &App) -> AnyElement {
                 .corners(Corner::Control)
                 .child(Icon::new(Lucide::CircleCheck).sized(IconSize::Large, window).text_color(colors.done))
                 .child(
-                    div().flex_1().min_w_0().truncate().typeset(Type::Body).emphasis().child(device_name.to_string()),
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .typeset(Type::Body, window)
+                        .emphasis()
+                        .child(device_name.to_string()),
                 )
-                .child(div().typeset(Type::Detail).text_color(colors.done).child("Connected"))
+                .child(div().typeset(Type::Detail, window).text_color(colors.done).child("Connected"))
                 .test_support(),
         )
         .child(
             div()
-                .typeset(Type::Detail)
+                .typeset(Type::Detail, window)
                 .text_color(colors.text_faint)
                 .child("To remove access later, run roundhouse device revoke in a terminal."),
         )

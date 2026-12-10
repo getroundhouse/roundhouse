@@ -110,10 +110,11 @@ pub(super) fn framed(
     framed: Framed,
     laid_out: impl Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static,
     open: &OpenPanel,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     open.drawn(&framed.closes);
-    let refused = framed.refused.map(|refused| refusal(page, refused, cx));
+    let refused = framed.refused.map(|refused| refusal(page, refused, window, cx));
     let card = look::card(look::CardKind::InPlace, look::CardWidth::Fills)
         .roomy()
         .heading(look::card_heading(framed.title))
@@ -131,11 +132,11 @@ pub(super) fn framed(
         .into_any_element()
 }
 
-pub(super) fn refusal(page: &'static str, refused: String, cx: &App) -> impl IntoElement + use<> {
+pub(super) fn refusal(page: &'static str, refused: String, window: &Window, cx: &App) -> impl IntoElement + use<> {
     let refused = SharedString::from(refused);
     let id = SharedString::from(format!("{page}-refused"));
     let said = div().id(id).role(Role::Alert).aria_label(refused.clone());
-    said.typeset(look::Type::Body).text_color(look::colors(cx).error).child(refused).test_support()
+    said.typeset(look::Type::Body, window).text_color(look::colors(cx).error).child(refused).test_support()
 }
 
 fn said_under_the_title(page: &'static str, said: SharedString, cx: &App) -> impl IntoElement + use<> {
@@ -177,7 +178,8 @@ pub(super) fn choice(
 ) -> Div {
     let colors = look::colors(cx);
     let icon = Icon::new(icon).sized(look::IconSize::Large, window).text_color(colors.text_muted);
-    let beside = beside.map(|beside| div().typeset(look::Type::Detail).text_color(colors.text_faint).child(beside));
+    let beside =
+        beside.map(|beside| div().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(beside));
     let name = h_flex().items_baseline().gap(look::Space::Small).child(div().emphasis().child(name)).children(beside);
     h_flex()
         .items_start()

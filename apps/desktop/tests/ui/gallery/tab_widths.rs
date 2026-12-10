@@ -71,12 +71,12 @@ fn fits(window: &Window, cx: &App) -> AnyElement {
     bar(FITS_BAR, tabs.map(IntoElement::into_any_element), window, cx)
 }
 
-fn named(width: TabWidth, sample: AnyElement, cx: &App) -> AnyElement {
+fn named(width: TabWidth, sample: AnyElement, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let [name, _] = width.written();
     v_flex()
         .gap(look::Space::Small)
-        .child(div().typeset(Type::Detail).text_color(colors.text_muted).child(name.clone()))
+        .child(div().typeset(Type::Detail, window).text_color(colors.text_muted).child(name.clone()))
         .child(div().id(places::id(WIDTH, &name)).test_support().child(sample))
         .into_any_element()
 }
@@ -92,8 +92,8 @@ impl Render for Sheet {
             .p(px(MARGIN))
             .bg(colors.pane)
             .text_color(colors.text)
-            .child(named(TabWidth::Even, even(window, cx), cx))
-            .child(named(TabWidth::Fits, fits(window, cx), cx))
+            .child(named(TabWidth::Even, even(window, cx), window, cx))
+            .child(named(TabWidth::Fits, fits(window, cx), window, cx))
     }
 }
 

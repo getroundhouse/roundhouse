@@ -17,9 +17,10 @@ impl MobileApp {
             LinkState::Connecting | LinkState::Ready => None,
         };
         let muted = look::colors(cx).text_muted;
-        let heading =
-            |text: &'static str| div().pt(Space::Large).typeset(Type::Detail).emphasis().text_color(muted).child(text);
-        let detail = |text: String| div().typeset(Type::Detail).text_color(muted).child(text);
+        let heading = |text: &'static str| {
+            div().pt(Space::Large).typeset(Type::Detail, window).emphasis().text_color(muted).child(text)
+        };
+        let detail = |text: String| div().typeset(Type::Detail, window).text_color(muted).child(text);
         let forget = look::button("forget", ButtonKind::Removes, chrome::TAPPED, "Forget this hub")
             .full_width()
             .on_click(cx.listener(|app, _, window, cx| app.forget(window, cx)));
@@ -30,12 +31,12 @@ impl MobileApp {
             .px(Space::Large)
             .pb(crate::safe_area::insets(window, cx).safe_area.bottom + Space::Large.size())
             .child(heading("Connection"))
-            .child(div().typeset(Type::Body).child(chrome::connection(link.state())))
+            .child(div().typeset(Type::Body, window).child(chrome::connection(link.state())))
             .when_some(why, |d, why| d.child(detail(why)))
             .child(heading("Looks for it by its key"))
             .child(
                 div()
-                    .typeset_code(cx)
+                    .typeset_code(window, cx)
                     .child(client_dial::where_it_is(hub.hub_key.as_str(), hub.relay.as_deref()).join("\n")),
             )
             .child(detail(

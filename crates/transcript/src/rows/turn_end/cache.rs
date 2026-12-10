@@ -3,7 +3,7 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     App, Div, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
-    div,
+    Window, div,
 };
 use look::{CacheMark, Typeset as _};
 use protocol::model::{CacheState, CacheTtl, PromptCache};
@@ -28,7 +28,7 @@ pub(super) fn on_the_line(cache: &IdleCache, cx: &App) -> Option<impl IntoElemen
 }
 
 /// `None` for a TTL this build doesn't know.
-pub(super) fn in_the_card(cache: &PromptCache, cx: &App) -> Option<Div> {
+pub(super) fn in_the_card(cache: &PromptCache, window: &Window, cx: &App) -> Option<Div> {
     let now_ms = look::now_ms(cx);
     let (state, expires_at_ms) = (cache.state(now_ms)?, cache.expires_at_ms()?);
     let (mark, left, when) = match state {
@@ -43,7 +43,7 @@ pub(super) fn in_the_card(cache: &PromptCache, cx: &App) -> Option<Div> {
     let lasts = h_flex()
         .justify_between()
         .gap(look::Space::XLarge)
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .text_color(muted)
         .children(when)
         .child(div().whitespace_nowrap().child(format!("{} cache", ttl_words(cache.ttl)?)));

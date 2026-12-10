@@ -80,7 +80,7 @@ pub(super) fn picture(mut image: RgbaImage) -> Arc<RenderImage> {
 }
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx).clone();
         // Pictures with names are set apart on the board's ground. One alone is the whole of the sheet.
         let named = self.shown.iter().any(|shown| shown.label.is_some());
@@ -89,7 +89,7 @@ impl Render for Sheet {
                 let (left, top) = (mark.bounds.left(), mark.bounds.top());
                 let edge = div().absolute().left(left).top(top).w(mark.bounds.size.width).h(mark.bounds.size.height);
                 let name = div().absolute().left(left).top(top).px(Space::XSmall).bg(colors.main);
-                let name = name.typeset(Type::Detail).text_color(colors.on_main).child(words(&mark.label));
+                let name = name.typeset(Type::Detail, window).text_color(colors.on_main).child(words(&mark.label));
                 [edge.border_1().border_color(colors.brand).into_any_element(), name.into_any_element()]
             });
             let room = div().relative().flex_none().w(shown.size.width).h(shown.size.height);
@@ -101,7 +101,7 @@ impl Render for Sheet {
                 .flex_none()
                 .gap(Space::Small)
                 .when_some(shown.label.as_ref(), |column, label| {
-                    column.child(div().typeset(Type::Body).text_color(colors.text).child(words(label)))
+                    column.child(div().typeset(Type::Body, window).text_color(colors.text).child(words(label)))
                 })
                 .child(room.children(drawn).children(over))
         });

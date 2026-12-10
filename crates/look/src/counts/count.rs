@@ -44,11 +44,11 @@ impl Count {
 }
 
 impl RenderOnce for Count {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (color, stronger) = self.kind.drawn(colors(cx));
         let drawn = div()
             .flex_none()
-            .typeset(Type::Detail)
+            .typeset(Type::Detail, window)
             .when(stronger, Typeset::emphasis)
             .text_color(color)
             .child(self.written());

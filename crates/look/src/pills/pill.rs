@@ -22,7 +22,7 @@ pub struct Pill {
 }
 
 impl RenderOnce for Pill {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (words, fill) = self.kind.colors(colors(cx));
         div()
             .flex()
@@ -32,7 +32,7 @@ impl RenderOnce for Pill {
             .px(Space::Small)
             .corners(Corner::Control)
             .bg(fill)
-            .typeset_code(cx)
+            .typeset_code(window, cx)
             .text_color(words)
             .child(div().min_w_0().truncate().child(self.value))
     }

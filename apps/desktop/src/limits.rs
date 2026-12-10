@@ -2,7 +2,7 @@ use client_core::records::Snapshot;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Pixels, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, div, px, relative,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px, relative,
 };
 use look::Typeset as _;
 use protocol::model::{Account, LimitWindow, Reserve, UsageLimit};
@@ -19,11 +19,11 @@ pub(crate) fn shown(limits: &[UsageLimit], now_ms: i64) -> Vec<(SharedString, Us
 /// Where there's room for little more than how much is left of each, as on an account's row in Agents.
 pub(crate) fn shown_by_window(limits: &[UsageLimit], now_ms: i64) -> Vec<(SharedString, UsageLimit)> {
     let current = limits.iter().filter(|limit| limit.resets_at_ms.is_none_or(|at_ms| at_ms > now_ms));
-    current.filter_map(|limit| Some((window(limit)?.into(), limit.clone()))).collect()
+    current.filter_map(|limit| Some((window_name(limit)?.into(), limit.clone()))).collect()
 }
 
 /// `None` for a window this build has no name for, or a model's week that doesn't say whose.
-fn window(limit: &UsageLimit) -> Option<String> {
+fn window_name(limit: &UsageLimit) -> Option<String> {
     match limit.window {
         LimitWindow::FiveHours => Some("5h".to_string()),
         LimitWindow::SevenDays => Some("7d".to_string()),
@@ -83,6 +83,7 @@ pub(crate) fn in_a_card(
     name: &SharedString,
     limit: &UsageLimit,
     reserve: Option<Reserve>,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
@@ -98,7 +99,7 @@ pub(crate) fn in_a_card(
         .child(div().min_w_0().truncate().text_color(colors.text_muted).child(name.clone()))
         .child(if in_reserve { how_much.text_color(colors.warning) } else { how_much });
     let under = (!under.is_empty())
-        .then(|| div().typeset(look::Type::Detail).text_color(colors.text_faint).child(under.join(" · ")));
+        .then(|| div().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(under.join(" · ")));
     v_flex()
         .id(("limit", at))
         .role(Role::Label)

@@ -42,7 +42,7 @@ fn asked(width: DialogWidth) -> look::Dialog {
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let row = |&width: &DialogWidth| {
             let [name, _] = width.written();
@@ -50,8 +50,8 @@ impl Render for Sheet {
             h_flex()
                 .h(px(ROW))
                 .items_center()
-                .child(div().w(px(NAME_WIDTH)).typeset(Type::Detail).text_color(colors.text_muted).child(name))
-                .child(div().id(place).test_support().child(look::shown_dialog(asked(width), cx)))
+                .child(div().w(px(NAME_WIDTH)).typeset(Type::Detail, window).text_color(colors.text_muted).child(name))
+                .child(div().id(place).test_support().child(look::shown_dialog(asked(width), window, cx)))
         };
         v_flex()
             .size_full()

@@ -134,8 +134,8 @@ pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, window: &Window
     let opened = || {
         let color = look::colors(cx).text_muted;
         let shown = block::frame(cx)
-            .when_some(text, |d, text| d.child(block::output(toggle, Text::Output, text, color, cx)))
-            .when(!images.is_empty(), |d| d.child(block::images(images, cx)));
+            .when_some(text, |d, text| d.child(block::output(toggle, Text::Output, text, color, window, cx)))
+            .when(!images.is_empty(), |d| d.child(block::images(images, window, cx)));
         Some(shown.into_any_element())
     };
     line::drawn(line, Some(answer), opened, toggle, window, cx)

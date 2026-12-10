@@ -155,7 +155,7 @@ impl RenderOnce for Tab {
             .gap(Space::Small)
             .pl(TAB_START)
             .pr(if self.closes.is_some() { Space::Small } else { Space::Medium })
-            .when(text.is_none(), |tab| tab.typeset(Type::Body).line_height(relative(1.25)))
+            .when(text.is_none(), |tab| tab.typeset(Type::Body, window).line_height(relative(1.25)))
             .map(|tab| {
                 if self.needs_a_look {
                     tab.text_color(colors.text).emphasis()

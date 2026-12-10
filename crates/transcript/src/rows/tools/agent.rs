@@ -57,7 +57,7 @@ pub(super) fn draw(
     let opened = || {
         Some(match subagent {
             Some(subagent) if subagent.apart => page(call, answer, subagent, toggle, window, cx),
-            Some(_) | None => unrecorded(call, answer, toggle, cx),
+            Some(_) | None => unrecorded(call, answer, toggle, window, cx),
         })
     };
     line::drawn(line, answer, opened, toggle, window, cx)
@@ -147,34 +147,38 @@ pub(in crate::rows) fn prompt_block(
     key: &ItemKey,
     text: impl FnOnce(ElementId) -> AnyElement,
     drags: &Selection,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
     let id = Text::Asked.element(key);
-    let text =
-        div().id(id.clone()).typeset(look::Type::Body).text_color(colors.text_muted).child(text(block::scroll_id(&id)));
+    let text = div()
+        .id(id.clone())
+        .typeset(look::Type::Body, window)
+        .text_color(colors.text_muted)
+        .child(text(block::scroll_id(&id)));
     v_flex()
         .mt(look::Space::XSmall)
         .gap(look::Space::XSmall)
         .pl(look::Space::Medium)
         .border_l(look::QUOTE_RULE)
         .border_color(colors.edge)
-        .child(div().typeset(look::Type::Detail).text_color(colors.text_faint).child("Asked"))
+        .child(div().typeset(look::Type::Detail, window).text_color(colors.text_faint).child("Asked"))
         .child(block::scrolling(drags, &id, text.test_support()))
         .into_any_element()
 }
 
 /// First of what the call draws.
-fn asked(call: &Agent, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
+fn asked(call: &Agent, toggle: &Toggle, window: &Window, cx: &App) -> Option<AnyElement> {
     let prompt = call.prompt?;
     let text = |area| written(toggle, Text::Asked, prompt, Some(area), crate::texts::Draws::default());
-    Some(prompt_block(toggle.key, text, &toggle.shared.selection, cx))
+    Some(prompt_block(toggle.key, text, &toggle.shared.selection, window, cx))
 }
 
 /// Draws a subagent's report under a rule and a heading, so it carries more weight than what it was asked.
-pub(in crate::rows) fn report_block(key: &ItemKey, text: impl IntoElement, cx: &App) -> Div {
+pub(in crate::rows) fn report_block(key: &ItemKey, text: impl IntoElement, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
-    let heading = div().typeset(look::Type::Body).emphasis().text_color(colors.text).child("Report");
+    let heading = div().typeset(look::Type::Body, window).emphasis().text_color(colors.text).child("Report");
     v_flex()
         .mt(look::Space::XSmall)
         .gap(look::Space::Small)
@@ -211,7 +215,7 @@ fn page(
     cx: &App,
 ) -> AnyElement {
     // Made in the order they're shown, which is the order a call nested in another's row has its texts placed in.
-    let asked = asked(call, toggle, cx);
+    let asked = asked(call, toggle, window, cx);
     // It changes as the subagent works, so nothing's found in it.
     let unfound = FindLook::default();
     let drawn: Vec<AnyElement> = (subagent.lately.iter())
@@ -223,7 +227,9 @@ fn page(
     let lately = (!drawn.is_empty()).then(|| {
         v_flex()
             .gap(look::Space::XSmall)
-            .child(div().typeset(look::Type::Detail).text_color(look::colors(cx).text_faint).child("Working on"))
+            .child(
+                div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_faint).child("Working on"),
+            )
             .children(drawn)
     });
     v_flex()
@@ -234,7 +240,7 @@ fn page(
         .children(lately)
         // A report names no images the hub kept, so only one written into it is drawn, and it loads in the call's row.
         .when_some(apart_report(answer, subagent), |d, report| {
-            d.child(report_block(toggle.key, report_text(report, toggle), cx))
+            d.child(report_block(toggle.key, report_text(report, toggle), window, cx))
         })
         .into_any_element()
 }
@@ -247,9 +253,9 @@ fn report_text(report: &str, toggle: &Toggle) -> AnyElement {
     written(toggle, Text::Report, report, None, draws)
 }
 
-fn unrecorded(call: &Agent, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+fn unrecorded(call: &Agent, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     // Made in the order they're shown, which is the order a call nested in another's row has its texts placed in.
-    let asked = asked(call, toggle, cx);
+    let asked = asked(call, toggle, window, cx);
     // The rule is on the column's left edge, like everything else, and what's drawn sits in from it to show it's
     // nested.
     v_flex()

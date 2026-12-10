@@ -24,7 +24,8 @@ pub(super) fn draw(
     let line =
         Line::new(IconName::NotebookPen, typed::notebook_title(edit)).part(chip(&edit.path)).copies(edit.path.clone());
     let sections = Rc::new(source(edit));
-    let opened = || (!sections.is_empty()).then(|| shown_file(toggle, &edit.path, &marks::marked(&sections), cx));
+    let opened =
+        || (!sections.is_empty()).then(|| shown_file(toggle, &edit.path, &marks::marked(&sections), window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 

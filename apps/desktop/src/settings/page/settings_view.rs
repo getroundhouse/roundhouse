@@ -290,7 +290,7 @@ fn settings_page(page: &Page, within: &Within, window: &Window, cx: &App) -> imp
         .px(look::Space::XXLarge)
         .pt(TOP_STRIP.height(window) + look::Space::XLarge.size())
         .pb(look::Space::Small)
-        .typeset(look::Type::PageTitle)
+        .typeset(look::Type::PageTitle, window)
         .text_color(look::colors(cx).text)
         .child(page.name);
     let on_it = v_flex().flex_none().w_full().px(look::Space::XXLarge).py(look::Space::Large);

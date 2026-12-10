@@ -52,9 +52,10 @@ impl Element for ProseElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        let mut context = self
-            .style
-            .apply(code_blocks::with_actions(RenderContext::from_app(cx).on_link_click(self.selection.on_link())));
+        let mut context = self.style.apply(code_blocks::with_actions(
+            RenderContext::from_app(cx).on_link_click(self.selection.on_link()),
+            window,
+        ));
         if let Some(Draws { plugins, resolver, images, chips }) = self.draws.take() {
             if let Some(resolver) = resolver {
                 context = context.with_image_source(resolver);

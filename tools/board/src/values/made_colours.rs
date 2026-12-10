@@ -42,14 +42,14 @@ fn swatch(color: Hsla, cx: &App) -> Div {
     div().flex_none().rounded(px(4.0)).border_1().border_color(look::colors(cx).edge).bg(color)
 }
 
-fn title(says: impl Into<SharedString>, cx: &App) -> Div {
+fn title(says: impl Into<SharedString>, window: &Window, cx: &App) -> Div {
     let muted = look::colors(cx).text_muted;
-    div().h(px(ROW)).flex().items_end().pb_1().typeset(Type::Body).text_color(muted).child(says.into())
+    div().h(px(ROW)).flex().items_end().pb_1().typeset(Type::Body, window).text_color(muted).child(says.into())
 }
 
-fn stop((at, grey): (usize, &Grey), cx: &App) -> Div {
+fn stop((at, grey): (usize, &Grey), window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
-    let line = |says: String| div().h(px(LINE)).typeset(Type::Detail).child(says);
+    let line = |says: String| div().h(px(LINE)).typeset(Type::Detail, window).child(says);
     v_flex()
         .w(px(STOP))
         .child(swatch(grey.color, cx).w(px(STOP - 8.0)).h(px(STOP_SWATCH)).mb_1())
@@ -58,33 +58,33 @@ fn stop((at, grey): (usize, &Grey), cx: &App) -> Div {
         .children(grey.roles.iter().map(|role| line((*role).to_string())))
 }
 
-fn made_a_way(way: &Way, cx: &App) -> Div {
+fn made_a_way(way: &Way, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let row = |(role, _, written): &(NamedColor, f64, String)| {
         h_flex()
             .h(px(ROW))
             .gap_2()
             .child(swatch(role.color, cx).size(px(SWATCH)))
-            .child(div().w(px(110.0)).typeset(Type::Detail).child(role.name))
-            .child(div().w(px(90.0)).typeset(Type::Detail).text_color(colors.text_muted).child(written.clone()))
-            .child(div().typeset(Type::Detail).text_color(colors.text_faint).child(role.hex()))
+            .child(div().w(px(110.0)).typeset(Type::Detail, window).child(role.name))
+            .child(div().w(px(90.0)).typeset(Type::Detail, window).text_color(colors.text_muted).child(written.clone()))
+            .child(div().typeset(Type::Detail, window).text_color(colors.text_faint).child(role.hex()))
     };
-    v_flex().w(px(WAY)).flex_none().child(title(way.title, cx)).children(way.made.iter().map(row))
+    v_flex().w(px(WAY)).flex_none().child(title(way.title, window, cx)).children(way.made.iter().map(row))
 }
 
-pub(super) fn greys(_: &Window, cx: &App) -> Div {
+pub(super) fn greys(window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     h_flex()
         .items_start()
         .text_color(colors.text)
-        .children(colors.greys().iter().enumerate().map(|grey| stop(grey, cx)))
+        .children(colors.greys().iter().enumerate().map(|grey| stop(grey, window, cx)))
 }
 
-pub(super) fn made(_: &Window, cx: &App) -> Div {
+pub(super) fn made(window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     h_flex()
         .gap(Space::Large)
         .items_start()
         .text_color(colors.text)
-        .children(ways(colors).iter().map(|way| made_a_way(way, cx)))
+        .children(ways(colors).iter().map(|way| made_a_way(way, window, cx)))
 }

@@ -237,7 +237,7 @@ impl Render for ProposalView {
                 Choosing { this: cx.weak_entity(), chosen: &self.answering.chosen, standing: self.proposal.standing() };
             let revision = &self.proposal.current;
             // The page is drawn as one block, so its texts are the first of a page that isn't a chat.
-            self.texts.drawing(Of::Document(0), || document::parts(revision, &mut writing, &choosing, cx))
+            self.texts.drawing(Of::Document(0), || document::parts(revision, &mut writing, &choosing, window, cx))
         };
         self.starts = parts.iter().map(|part| part.first).collect();
         // Beside the page on a desk, and not on a handheld, which has no room for it. *Not built:* the layout's width

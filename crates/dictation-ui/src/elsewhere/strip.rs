@@ -90,7 +90,7 @@ impl Strip {
 }
 
 impl Render for Strip {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let skip = self.words.chars().count().saturating_sub(SHOWS_CHARACTERS);
         let words = match skip {
@@ -99,8 +99,9 @@ impl Render for Strip {
         };
         // A space that doesn't collapse keeps the line's height until a word is heard.
         let words = if words.is_empty() { "\u{a0}".to_string() } else { words };
-        let card = look::card(CardKind::Over, CardWidth::Regular)
-            .child(div().typeset(look::Type::Body).text_color(colors.text_muted).whitespace_nowrap().child(words));
+        let card = look::card(CardKind::Over, CardWidth::Regular).child(
+            div().typeset(look::Type::Body, window).text_color(colors.text_muted).whitespace_nowrap().child(words),
+        );
         div().size_full().flex().items_center().justify_center().child(
             div().relative().child(card).child(div().absolute().size_full().top_0().left_0().child(self.line.clone())),
         )

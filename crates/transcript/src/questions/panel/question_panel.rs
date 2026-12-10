@@ -271,10 +271,10 @@ impl Render for QuestionPanel {
         let ready = !self.answered && (live || answered.iter().any(Option::is_some));
         let q = self.showing;
         let question = self.asked.get(q).map(|asked| asked.question.clone());
-        let heading = heading::heading(self, question.as_ref(), cx);
-        let detail = self.asks.detail(cx);
-        let pager =
-            pager::pager(self, &answered, window, cx).or_else(|| pager::more_waiting(self.around.more_waiting, cx));
+        let heading = heading::heading(self, question.as_ref(), window, cx);
+        let detail = self.asks.detail(window, cx);
+        let pager = pager::pager(self, &answered, window, cx)
+            .or_else(|| pager::more_waiting(self.around.more_waiting, window, cx));
         let options = question.map(|question| {
             let other = self.other(q, window, cx);
             options::list(self, &question, &other, window, cx)

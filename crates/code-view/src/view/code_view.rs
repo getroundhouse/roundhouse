@@ -150,11 +150,14 @@ impl Focusable for CodeView {
 }
 
 impl Render for CodeView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The lines are in code's type, and the find bar and the rows the host draws over them in the app's.
-        let drawn =
-            self.sides.iter().enumerate().map(|(ix, side)| side.drawn(ix > 0, &self.heights, self.control.clone(), cx));
-        let height = look::CodeLines::File.height();
+        let drawn = self
+            .sides
+            .iter()
+            .enumerate()
+            .map(|(ix, side)| side.drawn(ix > 0, &self.heights, self.control.clone(), window, cx));
+        let height = look::CodeLines::File.height(window);
         let lines =
             Layered::new(drawn.collect(), self.rows.clone(), self.layer.clone(), cx.entity_id(), height, self.focused);
         div()

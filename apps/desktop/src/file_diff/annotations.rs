@@ -6,7 +6,7 @@ use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement, Styled,
-    TestSupportExt as _, WeakEntity, div, px,
+    TestSupportExt as _, WeakEntity, Window, div, px,
 };
 use look::{Shaped as _, Typeset as _};
 use protocol::model::DiffComment;
@@ -18,7 +18,7 @@ const WIDTH: f32 = 720.0;
 
 /// Less space goes below than above, as the buttons there carry their own space, and the eye measures from their
 /// labels. Named, so a test can find how tall it is.
-fn band(id: impl Into<ElementId>, column: Div, cx: &App) -> AnyElement {
+fn band(id: impl Into<ElementId>, column: Div, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     div()
         .id(id)
@@ -28,7 +28,7 @@ fn band(id: impl Into<ElementId>, column: Div, cx: &App) -> AnyElement {
         .pt(look::Space::XLarge)
         .pb(look::Space::Large)
         .bg(colors.raised)
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .child(column.w_full().max_w(px(WIDTH)).gap(look::Space::Medium))
         .into_any_element()
 }
@@ -40,6 +40,7 @@ pub(super) fn draft_card(
     dictation: &Entity<dictation_ui::Field>,
     editing: bool,
     view: WeakEntity<FileDiff>,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
@@ -57,7 +58,9 @@ pub(super) fn draft_card(
         .bg(colors.pane)
         .relative()
         .child(Textarea::new(input).appearance(false))
-        .children(dictation.read(cx).live_line(cx).map(|line| line.px(look::Space::Small).pb(look::Space::Small)))
+        .children(
+            dictation.read(cx).live_line(window, cx).map(|line| line.px(look::Space::Small).pb(look::Space::Small)),
+        )
         .child(dictation.read(cx).edge());
     let actions = h_flex()
         .w_full()
@@ -86,10 +89,10 @@ pub(super) fn draft_card(
         Some(controls) => controls.into_any_element(),
         None => actions.into_any_element(),
     };
-    band("comment-draft-band", dictation_ui::Field::keys(v_flex().child(field).child(actions), dictation), cx)
+    band("comment-draft-band", dictation_ui::Field::keys(v_flex().child(field).child(actions), dictation), window, cx)
 }
 
-pub(super) fn comment_card(comment: DiffComment, view: WeakEntity<FileDiff>, cx: &App) -> AnyElement {
+pub(super) fn comment_card(comment: DiffComment, view: WeakEntity<FileDiff>, window: &Window, cx: &App) -> AnyElement {
     let id = comment.id.clone();
     let named = |action: &str| ElementId::Name(format!("{action}-{id}").into());
     let (edit, delete, add) = (view.clone(), view.clone(), view);
@@ -120,5 +123,10 @@ pub(super) fn comment_card(comment: DiffComment, view: WeakEntity<FileDiff>, cx:
                     let _ = add.update(cx, |t, cx| t.add_to_chat(&to_add, cx));
                 }),
         );
-    band(named("comment-band"), v_flex().child(div().px(look::Space::XSmall).child(comment.text)).child(actions), cx)
+    band(
+        named("comment-band"),
+        v_flex().child(div().px(look::Space::XSmall).child(comment.text)).child(actions),
+        window,
+        cx,
+    )
 }

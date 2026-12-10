@@ -37,16 +37,16 @@ pub(super) fn nodes(
 pub(super) fn node(node: &Node, address: &Address, pins: &Pins, window: &mut Window, cx: &mut App) -> AnyElement {
     let colors = look::colors(cx).clone();
     match node {
-        Node::Says(says) => said(says, SAYS_WIDTH, address, &colors).into_any_element(),
+        Node::Says(says) => said(says, SAYS_WIDTH, address, &colors, window).into_any_element(),
         Node::Group(group) => super::parts::group(group, address, pins, window, cx),
         Node::Screen(each) => screen(each, window, cx),
         Node::Box(boxed) => {
             let children = nodes(&boxed.children, address, pins, window, cx);
-            holding(frame(boxed, cx), children).into_any_element()
+            holding(frame(boxed, window, cx), children).into_any_element()
         }
         Node::Text(text) => {
             let words = SharedString::from(text.words.clone()).into_any_element();
-            let drawn = placed(styled(sized(div(), text.sizing), text.style, cx), text.sizing);
+            let drawn = placed(styled(sized(div(), text.sizing), text.style, window, cx), text.sizing);
             holding(drawn, vec![(Some(address.then(Step::Words)), words)]).into_any_element()
         }
         Node::Icon(icon) => {
@@ -67,14 +67,14 @@ pub(super) fn node(node: &Node, address: &Address, pins: &Pins, window: &mut Win
                 nodes(&component.children, address, pins, window, cx).into_iter().map(|(_, drawn)| drawn).collect();
             component.draw.drawn(children)
         }
-        Node::Note(written) => note_box(written, address, &colors),
+        Node::Note(written) => note_box(written, address, &colors, window),
     }
 }
 
 /// A sentence the board says, in `Body` and `text_muted`, wrapped at its width or `widest`.
-pub(super) fn said(says: &Said, widest: f32, address: &Address, colors: &Colors) -> Div {
+pub(super) fn said(says: &Said, widest: f32, address: &Address, colors: &Colors, window: &Window) -> Div {
     let words = SharedString::from(says.words.clone()).into_any_element();
-    let drawn = wrapped(div(), says, widest).typeset(Type::Body).text_color(colors.text_muted);
+    let drawn = wrapped(div(), says, widest).typeset(Type::Body, window).text_color(colors.text_muted);
     holding(drawn, vec![(Some(address.then(Step::Words)), words)])
 }
 
@@ -88,7 +88,7 @@ pub(super) fn wrapped(drawn: Div, says: &Said, widest: f32) -> Div {
 }
 
 /// A draft's box, laid out and drawn as it says, holding nothing yet.
-pub(super) fn frame(boxed: &Boxed, cx: &App) -> Div {
+pub(super) fn frame(boxed: &Boxed, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx).clone();
     let layout = boxed.layout;
     let drawn = match boxed.kind {
@@ -130,7 +130,7 @@ pub(super) fn frame(boxed: &Boxed, cx: &App) -> Div {
             };
             drawn.border_color(edge.color.of(&colors))
         });
-    placed(styled(sized(drawn, boxed.sizing), boxed.text, cx), boxed.sizing)
+    placed(styled(sized(drawn, boxed.sizing), boxed.text, window, cx), boxed.sizing)
 }
 
 pub(super) fn sized<S: Styled + gpui_kit::prelude::FluentBuilder>(drawn: S, sizing: Sizing) -> S {
@@ -160,10 +160,10 @@ pub(super) fn placed<S: Styled>(drawn: S, sizing: Sizing) -> S {
 }
 
 /// Code is set in the theme's font, which `look` sets apart from the other kinds of text.
-fn styled<S: Styled>(drawn: S, style: TextStyle, cx: &App) -> S {
+fn styled<S: Styled>(drawn: S, style: TextStyle, window: &Window, cx: &App) -> S {
     let drawn = match style.kind {
-        Some(Type::Code) => drawn.typeset_code(cx),
-        Some(kind) => drawn.typeset(kind),
+        Some(Type::Code) => drawn.typeset_code(window, cx),
+        Some(kind) => drawn.typeset(kind, window),
         None => drawn,
     };
     let drawn = match style.ink {

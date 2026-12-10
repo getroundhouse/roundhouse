@@ -9,7 +9,7 @@ use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ElementId, HighlightStyle, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels,
-    SharedString, Styled, TestSupportExt as _, div, px,
+    SharedString, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{Strength, Typeset as _};
 
@@ -23,8 +23,8 @@ use crate::scroll_area::ScrollArea;
 
 /// More than a block is for. Past this, the rest of a file is left to the diff and the editor.
 const SHOWN_LINES: usize = 300;
-fn line_height() -> Pixels {
-    look::CodeLines::File.height()
+fn line_height(window: &Window) -> Pixels {
+    look::CodeLines::File.height(window)
 }
 
 const AROUND_LINES: look::Space = look::Space::XSmall;
@@ -34,11 +34,18 @@ type Styles = Vec<(Range<usize>, HighlightStyle)>;
 
 /// A dozen lines and half of the next, and the room above the lines, so a dozen fit whole and anything longer shows
 /// that it scrolls.
-fn max_height() -> Pixels {
-    line_height() * 12.5 + AROUND_LINES.size()
+fn max_height(window: &Window) -> Pixels {
+    line_height(window) * 12.5 + AROUND_LINES.size()
 }
 
-pub(super) fn lines(toggle: &Toggle, part: Part, language: &str, sections: &[Section], cx: &App) -> AnyElement {
+pub(super) fn lines(
+    toggle: &Toggle,
+    part: Part,
+    language: &str,
+    sections: &[Section],
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let id = part.element(toggle.key);
     let area = block::scroll_id(&id);
     let marks = toggle.find.marks_of(&(toggle.key.clone(), part), || shown_text(sections).into());
@@ -46,22 +53,22 @@ pub(super) fn lines(toggle: &Toggle, part: Part, language: &str, sections: &[Sec
     let (mut drawn, mut at) = (Vec::new(), 0);
     for (i, (section, shown)) in sections.iter().zip(shown).filter(|(_, shown)| *shown > 0).enumerate() {
         if i > 0 {
-            drawn.push(gap(cx));
+            drawn.push(gap(window, cx));
         }
         let lines = &section[..shown];
         let len = joined_len(lines);
-        drawn.extend(rows(language, lines, &marks.within(at, at + len), Some(&area), cx));
+        drawn.extend(rows(language, lines, &marks.within(at, at + len), Some(&area), window, cx));
         at += len + 1;
     }
     let more = (more > 0).then(|| format!("and {}", count(more, "more line", "more lines")));
     let part = div()
         .id(id.clone())
         .py(AROUND_LINES)
-        .typeset_code(cx)
+        .typeset_code(window, cx)
         .children(drawn)
-        .when_some(more, |d, more| d.child(block::label(more, cx).pb(look::Space::Small)))
+        .when_some(more, |d, more| d.child(block::label(more, window, cx).pb(look::Space::Small)))
         .test_support();
-    scrolling(toggle, &id, part).into_any_element()
+    scrolling(toggle, &id, part, window).into_any_element()
 }
 
 pub(super) fn shown_text(sections: &[Section]) -> String {
@@ -92,8 +99,8 @@ fn fitted(sections: &[Section], room: usize) -> (Vec<usize>, usize) {
     (shown, total - (room - left))
 }
 
-pub(super) fn scrolling(toggle: &Toggle, id: &ElementId, part: impl IntoElement) -> ScrollArea {
-    block::scrolling(&toggle.shared.selection, id, part).max_height(max_height()).both_ways()
+pub(super) fn scrolling(toggle: &Toggle, id: &ElementId, part: impl IntoElement, window: &Window) -> ScrollArea {
+    block::scrolling(&toggle.shared.selection, id, part).max_height(max_height(window)).both_ways()
 }
 
 /// `marks` are where the matches are in [`rows_text`]. A line's text is never cut short, so the rows go in an area that
@@ -103,6 +110,7 @@ pub(super) fn rows(
     lines: &[NumberedLine],
     marks: &Marks,
     area: Option<&ElementId>,
+    window: &Window,
     cx: &App,
 ) -> Vec<AnyElement> {
     let text: SharedString = rows_text(lines).into();
@@ -114,7 +122,7 @@ pub(super) fn rows(
             let range = start..start + line.text.len();
             start = range.end + 1;
             let marks = marks.within(range.start, range.end);
-            row(line, &styles_within(&spans, &range), &marks, area.cloned(), cx)
+            row(line, &styles_within(&spans, &range), &marks, area.cloned(), window, cx)
         })
         .collect()
 }
@@ -124,6 +132,7 @@ fn row(
     syntax: &[(Range<usize>, HighlightStyle)],
     marks: &Marks,
     area: Option<ElementId>,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
@@ -139,7 +148,7 @@ fn row(
     let (text, styles) = expand_tabs(&line.text, &styles);
     let text: SharedString = text.into();
     h_flex()
-        .h(line_height())
+        .h(line_height(window))
         .flex_none()
         .border_l(px(BAR_WIDTH))
         .border_color(tint.unwrap_or(gpui_kit::transparent_black()))
@@ -175,9 +184,9 @@ fn expand_tabs(text: &str, styles: &[(Range<usize>, HighlightStyle)]) -> (String
     (text.replace('\t', TAB), styles)
 }
 
-fn gap(cx: &App) -> AnyElement {
+fn gap(window: &Window, cx: &App) -> AnyElement {
     h_flex()
-        .h(line_height())
+        .h(line_height(window))
         .border_l(px(BAR_WIDTH))
         .border_color(gpui_kit::transparent_black())
         .child(

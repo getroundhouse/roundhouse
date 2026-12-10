@@ -28,7 +28,7 @@ impl NothingToShow {
 }
 
 impl RenderOnce for NothingToShow {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // It grows to fill a column it's in, and fills anything else, so its line is in the middle of the room.
         let drawn = div()
             .flex_1()
@@ -38,7 +38,7 @@ impl RenderOnce for NothingToShow {
             .justify_center()
             .px(ROOM)
             .text_center()
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .text_color(colors(cx).text_muted)
             .child(self.words);
         match self.id {

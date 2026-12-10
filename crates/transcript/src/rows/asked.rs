@@ -82,7 +82,7 @@ fn answers(questions: &[Question], asked: &Asked, toggle: &Toggle, window: &Wind
                 .pb(look::Space::Medium)
                 .gap(look::Space::Small)
                 .when_some(question.header.clone(), |d, header| {
-                    d.child(div().typeset(look::Type::Detail).text_color(colors.text_faint).child(header))
+                    d.child(div().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(header))
                 })
                 .child(text(
                     toggle,
@@ -91,6 +91,7 @@ fn answers(questions: &[Question], asked: &Asked, toggle: &Toggle, window: &Wind
                     &question.text,
                     colors.text_muted,
                     &area,
+                    window,
                 ))
                 .children(answered(toggle, &area, i, answer, window, cx)),
         );
@@ -113,7 +114,7 @@ fn answered(
         AnswerTo::Unknown => return None,
         AnswerTo::NotAnswered => {
             let id = key.element(&format!("not-answered-{i}"));
-            let said = div().id(id).typeset(look::Type::Body).text_color(colors.text_faint).child(NOT_ANSWERED);
+            let said = div().id(id).typeset(look::Type::Body, window).text_color(colors.text_faint).child(NOT_ANSWERED);
             return Some(said.test_support().into_any_element());
         }
     };
@@ -128,21 +129,22 @@ fn answered(
         .gap(look::Space::Small)
         .child(arrow)
         .child(
-            text(toggle, Text::Answered, key.element(&format!("answer-{i}-text")), &answer, colors.text, area).flex_1(),
+            text(toggle, Text::Answered, key.element(&format!("answer-{i}-text")), &answer, colors.text, area, window)
+                .flex_1(),
         )
         .test_support()
         .into_any_element();
     Some(row)
 }
 
-fn text(toggle: &Toggle, part: Text, id: ElementId, text: &str, color: Hsla, area: &ElementId) -> Div {
+fn text(toggle: &Toggle, part: Text, id: ElementId, text: &str, color: Hsla, area: &ElementId, window: &Window) -> Div {
     let said: SharedString = text.to_string().into();
     let (drawn, layout) = find::marked_with_layout(said.clone(), &toggle.marks(part, &said), &[], Some(area.clone()));
     let (at, area) = (place(toggle, part), area.clone());
     let plain = Plain { at, element: id, area, drawn, said, pieces: Pieces::whole(layout) };
     div()
         .min_w_0()
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .text_color(color)
         .child(toggle.shared.texts.draw_plain(&toggle.shared.selection, plain))
 }

@@ -14,12 +14,11 @@ pub struct LineText {
 
 impl LineText {
     pub fn new(window: &Window, cx: &App) -> Self {
-        let rem = window.rem_size();
-        let body_size = Type::Body.size(rem);
+        let body_size = Type::Body.size(window);
         // Rounded to whole device pixels, as GPUI rounds a line's height before it lays the line out and draws it.
-        let line_height = window.pixel_snap(Type::Body.default_lines());
+        let line_height = window.pixel_snap(Type::Body.default_lines(window));
         let body = Placing { line_height, below_middle: below_middle(&Type::Body.family(cx), body_size, window) };
-        let place = |kind: Type| body.place(kind.family(cx), kind.size(rem), window);
+        let place = |kind: Type| body.place(kind.family(cx), kind.size(window), window);
         Self { body: place(Type::Body), detail: place(Type::Detail), code: place(Type::Code) }
     }
 }

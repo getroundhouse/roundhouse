@@ -21,7 +21,7 @@ pub(super) fn draw(
     cx: &App,
 ) -> AnyElement {
     let line = Line::new(IconName::Globe, said(browser, answer)).found(toggle).shows_output(true);
-    let opened = || Some(other::opened(input, answer, toggle, cx).into_any_element());
+    let opened = || Some(other::opened(input, answer, toggle, window, cx).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 

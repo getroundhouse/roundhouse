@@ -50,7 +50,7 @@ pub(super) fn row(setting: &Setting, window: &Window, cx: &App) -> AnyElement {
         .pt(look::Space::XSmall)
         .pb(look::Space::XLarge)
         .line_under(cx)
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .child(row)
         .children(status_box)
         .into_any_element()

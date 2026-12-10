@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use client_core::session_log::{Row, SessionLog};
-use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _};
+use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Window};
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::model::{Subagent, SubagentStatus};
 
@@ -46,7 +46,7 @@ fn shown(m: &Model) -> Option<&Subagent> {
     m.subagents.get(m.alone.as_ref()?).map(Arc::as_ref)
 }
 
-pub(super) fn head(m: &Model, shared: &Shared, cx: &App) -> Option<AnyElement> {
+pub(super) fn head(m: &Model, shared: &Shared, window: &Window, cx: &App) -> Option<AnyElement> {
     let subagent = shown(m)?;
     let prompt = subagent.prompt.as_deref()?;
     let key = ItemKey::Call(subagent.call.clone());
@@ -58,19 +58,19 @@ pub(super) fn head(m: &Model, shared: &Shared, cx: &App) -> Option<AnyElement> {
             shared,
         )
     };
-    let asked = agent::prompt_block(&key, text, &shared.selection, cx);
+    let asked = agent::prompt_block(&key, text, &shared.selection, window, cx);
     Some(row().child(asked).into_any_element())
 }
 
 /// Drawn in the tail's row, which no event is in, so an image it points to doesn't load, as one in what the agent is
 /// still writing doesn't.
-pub(super) fn foot(m: &Model, shared: &Shared, cx: &App) -> Option<AnyElement> {
+pub(super) fn foot(m: &Model, shared: &Shared, window: &Window, cx: &App) -> Option<AnyElement> {
     let report = report(m)?;
     let key = ItemKey::Call(shown(m)?.call.clone());
     let element = find::view_id(&(key.clone(), Part::Report));
     let draws = Draws::default().chips(&shared.references, Of::Foot);
     let report = from_blocks(&Written::unfound(TextAt::first_of(Of::Foot), element, report), draws, shared);
-    Some(row().child(agent::report_block(&key, report, cx)).into_any_element())
+    Some(row().child(agent::report_block(&key, report, window, cx)).into_any_element())
 }
 
 fn report(m: &Model) -> Option<&str> {

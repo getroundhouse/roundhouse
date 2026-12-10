@@ -1,4 +1,4 @@
-use gpui_kit::{Pixels, px};
+use gpui_kit::{Pixels, Window, px};
 
 use crate::named::named;
 use crate::traits::Reach;
@@ -14,8 +14,8 @@ named! {
 }
 
 impl CodeLines {
-    pub fn height(self) -> Pixels {
-        self.height_at(Reach::now())
+    pub fn height(self, window: &Window) -> Pixels {
+        self.height_at(Reach::of(window))
     }
 
     /// On a handheld, code among the chat's prose is on the lines iOS sets its own text on at code's size, and code

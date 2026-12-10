@@ -25,7 +25,7 @@ fn named(kind: BarKind, bar: look::Bar) -> AnyElement {
     div().id(places::id(KIND, &name)).test_support().child(bar).into_any_element()
 }
 
-fn bars(cx: &App) -> AnyElement {
+fn bars(window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let words = look::bar(BarKind::Words, BarSize::Regular)
         .of_work(look::Work::NoPr)
@@ -40,7 +40,7 @@ fn bars(cx: &App) -> AnyElement {
     v_flex()
         .w(px(WIDTH))
         .bg(colors.sidebar)
-        .typeset(Type::Body)
+        .typeset(Type::Body, window)
         .text_color(colors.text)
         .child(named(BarKind::Words, words))
         .child(named(BarKind::Tabs, tabs))
@@ -51,8 +51,8 @@ fn bars(cx: &App) -> AnyElement {
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().p(px(MARGIN)).bg(look::colors(cx).pane).child(bars(cx))
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().p(px(MARGIN)).bg(look::colors(cx).pane).child(bars(window, cx))
     }
 }
 

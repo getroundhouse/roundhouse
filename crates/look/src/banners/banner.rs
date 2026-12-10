@@ -113,7 +113,7 @@ impl RenderOnce for Banner {
             .py(Space::XSmall)
             .gap(Space::Small)
             .bg(WASH.of(tone))
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .text_color(colors.text)
             .child(h_flex().flex_none().h(line).child(Icon::new(self.kind.icon()).sized(ICON, window).text_color(tone)))
             .child(v_flex().flex_1().min_w_0().min_h(line).justify_center().children(self.words))

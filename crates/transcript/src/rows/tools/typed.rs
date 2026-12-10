@@ -22,8 +22,8 @@ pub(super) fn draw(call: &Call, answer: Option<&Answer>, toggle: &Toggle, window
     let opened = || {
         // In the order they're shown, since a call nested in another's row has its texts placed in the order they're
         // made.
-        let input = block::code(toggle, Text::Input, "", "", &typed::input(call), cx);
-        let output = output.map(|text| block::output(toggle, Text::Output, text, look::colors(cx).text, cx));
+        let input = block::code(toggle, Text::Input, "", "", &typed::input(call), window, cx);
+        let output = output.map(|text| block::output(toggle, Text::Output, text, look::colors(cx).text, window, cx));
         let shown =
             block::frame(cx).child(input).when_some(output, |d, output| d.child(block::separator()).child(output));
         Some(shown.into_any_element())

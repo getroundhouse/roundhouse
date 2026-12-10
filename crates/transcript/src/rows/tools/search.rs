@@ -36,7 +36,7 @@ pub(super) fn draw(search: &Search, answer: Option<&Answer>, toggle: &Toggle, wi
         )
         .part(found.as_ref().map(|found| Part::Note(found.summary().into())))
         .opens(can_open);
-    let opened = || found.and_then(|found| opened(&found, toggle, cx));
+    let opened = || found.and_then(|found| opened(&found, toggle, window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
@@ -65,29 +65,31 @@ fn found(answer: Option<&Answer>) -> Option<Found<'_>> {
     Some(Found::of(answer.success()?, &answer.output))
 }
 
-fn opened(found: &Found, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
+fn opened(found: &Found, toggle: &Toggle, window: &Window, cx: &App) -> Option<AnyElement> {
     let id = Text::Found.element(toggle.key);
     let shown = match found {
         Found::Lines(files) => {
             let area = block::scroll_id(&id);
             let mut rows = Vec::new();
             for (i, file) in files.iter().enumerate() {
-                rows.push(block::found_label(toggle, Text::nth(Text::FoundPath, i), file.path, cx).into_any_element());
+                rows.push(
+                    block::found_label(toggle, Text::nth(Text::FoundPath, i), file.path, window, cx).into_any_element(),
+                );
                 let lines = lines(file);
                 let marks = toggle.find.marks_of(&(toggle.key.clone(), Text::nth(Text::FoundLines, i)), || {
                     numbered::rows_text(&lines).into()
                 });
-                rows.extend(numbered::rows(language(file.path), &lines, &marks, Some(&area), cx));
+                rows.extend(numbered::rows(language(file.path), &lines, &marks, Some(&area), window, cx));
             }
-            numbered::scrolling(toggle, &id, div().id(id.clone()).pb(look::Space::Small).children(rows))
+            numbered::scrolling(toggle, &id, div().id(id.clone()).pb(look::Space::Small).children(rows), window)
                 .into_any_element()
         }
         Found::Files(_) | Found::Raw(_) => {
-            block::output(toggle, Text::Found, &listed(found)?, look::colors(cx).text, cx)
+            block::output(toggle, Text::Found, &listed(found)?, look::colors(cx).text, window, cx)
         }
         Found::Count { .. } | Found::Nothing => return None,
     };
-    Some(block::frame(cx).typeset_code(cx).child(shown).into_any_element())
+    Some(block::frame(cx).typeset_code(window, cx).child(shown).into_any_element())
 }
 
 fn lines(file: &FileLines) -> Vec<NumberedLine> {

@@ -16,16 +16,22 @@ pub(super) fn row(seen: &GithubRepositorySeen, who: &str, chosen: bool, window: 
                 .gap(Space::Small)
                 .items_center()
                 .child(Icon::new(Lucide::Github).sized(IconSize::Small, window).text_color(colors.text_muted))
-                .child(div().flex_1().min_w_0().truncate().typeset(Type::Body).child(seen.repository.to_string()))
-                .child(div().flex_none().typeset(Type::Detail).text_color(colors.text_faint).child(detail))
+                .child(
+                    div().flex_1().min_w_0().truncate().typeset(Type::Body, window).child(seen.repository.to_string()),
+                )
+                .child(div().flex_none().typeset(Type::Detail, window).text_color(colors.text_faint).child(detail))
                 .into_any_element(),
         )
 }
 
-pub(super) fn reading_more(cx: &App) -> AnyElement {
+pub(super) fn reading_more(window: &Window, cx: &App) -> AnyElement {
     look::list_row("github-repositories-more", RowSize::Regular)
         .child(
-            div().typeset(Type::Body).text_color(look::colors(cx).text_muted).child("Reading more…").into_any_element(),
+            div()
+                .typeset(Type::Body, window)
+                .text_color(look::colors(cx).text_muted)
+                .child("Reading more…")
+                .into_any_element(),
         )
         .into_any_element()
 }

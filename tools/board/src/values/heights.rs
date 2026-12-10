@@ -56,10 +56,10 @@ pub(super) fn drawn(window: &Window, cx: &App) -> Div {
             .pr(Space::XSmall)
             .bg(colors.raised)
             .when(edge, |band| band.line_under(cx))
-            .typeset(kind)
+            .typeset(kind, window)
             .child(div().flex_1().child("What it says"))
             .child(button);
-        columns.row(name, div().w(px(columns.sample)).flex_none().child(band), tall, cx)
+        columns.row(name, div().w(px(columns.sample)).flex_none().child(band), tall, window, cx)
     };
     columns.of(samples(window).into_iter().map(row), cx)
 }

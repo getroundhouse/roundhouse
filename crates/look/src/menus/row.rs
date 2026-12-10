@@ -112,7 +112,7 @@ impl MenuRow {
     pub(super) fn kit(self) -> PopupMenuItem {
         let MenuRow { words, icon, key, note, chosen, off, does, tooltip, choose } = self;
         let item = if note.is_some() || tooltip.is_some() {
-            PopupMenuItem::element(move |_, cx| drawn(&words, note.as_ref(), tooltip.as_ref(), cx))
+            PopupMenuItem::element(move |window, cx| drawn(&words, note.as_ref(), tooltip.as_ref(), window, cx))
         } else {
             PopupMenuItem::new(words)
         };
@@ -129,6 +129,7 @@ fn drawn(
     words: &SharedString,
     note: Option<&(SharedString, NoteKind)>,
     tooltip: Option<&SharedString>,
+    window: &Window,
     cx: &App,
 ) -> gpui_kit::AnyElement {
     let colors = colors(cx);
@@ -151,7 +152,7 @@ fn drawn(
             row.child(
                 div()
                     .flex_none()
-                    .typeset(Type::Detail)
+                    .typeset(Type::Detail, window)
                     .when(kind == NoteKind::Count, Typeset::emphasis)
                     .text_color(kind.color(colors))
                     .child(note),

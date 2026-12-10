@@ -90,7 +90,7 @@ impl TerminalView {
         let foreground = color::to_rgb(colors.text);
         let (background, selection) = (color::to_rgb(colors.pane), colors.selection());
         let code = look::Type::Code;
-        let metrics = Metrics::of(font(code.family(cx)), code.size(window.rem_size()), window);
+        let metrics = Metrics::of(font(code.family(cx)), code.size(window), window);
         open.set_colors(foreground, background);
         // Draws again once there's a terminal's frame to take, or the shell ends.
         let changed = open.changed().clone();

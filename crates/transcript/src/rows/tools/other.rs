@@ -33,7 +33,7 @@ pub(super) fn draw(
         .shows_output(true);
     // With no description, the title is the tool's name, made readable by the app.
     let line = if other.tool.is_some() { line.found(toggle) } else { line };
-    let opened = || Some(opened(input, answer, toggle, cx).into_any_element());
+    let opened = || Some(opened(input, answer, toggle, window, cx).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
@@ -64,19 +64,19 @@ fn json(input: &Value) -> String {
 }
 
 /// The call's input, then what came back.
-pub(super) fn opened(input: &Value, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> Div {
+pub(super) fn opened(input: &Value, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     block::frame(cx)
-        .child(block::label("Input", cx))
-        .child(block::code(toggle, Text::Input, "json", "", &json(input), cx))
+        .child(block::label("Input", window, cx))
+        .child(block::code(toggle, Text::Input, "json", "", &json(input), window, cx))
         .when_some(came_back(answer), |d, answer| {
             let color = if answer.failure().is_some() { colors.error } else { colors.text };
             let images = answer.images();
             d.child(block::separator())
-                .child(block::label("Output", cx))
+                .child(block::label("Output", window, cx))
                 .when_some(answer.text_beside_images(), |d, text| {
-                    d.child(block::output(toggle, Text::Output, text, color, cx))
+                    d.child(block::output(toggle, Text::Output, text, color, window, cx))
                 })
-                .when(!images.is_empty(), |d| d.child(block::images(images, cx)))
+                .when(!images.is_empty(), |d| d.child(block::images(images, window, cx)))
         })
 }

@@ -88,9 +88,10 @@ pub(super) fn labelled(
     id: &'static str,
     input: &Entity<InputState>,
     says: impl Into<Says>,
+    window: &Window,
     cx: &App,
 ) -> Div {
-    captioned(called, id, setting_field(called, id, input), says, cx)
+    captioned(called, id, setting_field(called, id, input), says, window, cx)
 }
 
 /// A setting's field, so it's regular size, as tall as the panel's buttons.
@@ -104,6 +105,7 @@ pub(super) fn captioned(
     id: &'static str,
     control: impl IntoElement,
     says: impl Into<Says>,
+    window: &Window,
     cx: &App,
 ) -> Div {
     let colors = look::colors(cx);
@@ -118,5 +120,5 @@ pub(super) fn captioned(
         .gap(look::Space::Small)
         .child(div().emphasis().child(called))
         .child(control)
-        .child(says.typeset(look::Type::Detail).text_color(color).child(said).test_support())
+        .child(says.typeset(look::Type::Detail, window).text_color(color).child(said).test_support())
 }

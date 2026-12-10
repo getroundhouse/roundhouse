@@ -73,13 +73,13 @@ impl Details {
             .into_any_element()
     }
 
-    pub(super) fn shown(&self, shown: &Shown, cx: &App) -> Option<AnyElement> {
+    pub(super) fn shown(&self, shown: &Shown, window: &Window, cx: &App) -> Option<AnyElement> {
         if !shown.open {
             return None;
         }
         let colors = look::colors(cx);
         let what_happens =
-            div().typeset(look::Type::Detail).text_color(colors.text_muted).child(self.what_happens.clone());
+            div().typeset(look::Type::Detail, window).text_color(colors.text_muted).child(self.what_happens.clone());
         let details = look::card(look::CardKind::Over, look::CardWidth::Fills)
             .region(Region::UpdateDetails)
             .heading(look::card_heading(format!("{} → {}", self.from, self.to)))

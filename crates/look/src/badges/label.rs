@@ -19,7 +19,7 @@ pub struct Label {
 }
 
 impl RenderOnce for Label {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let words = readable(self.color);
         div()
             .flex()
@@ -32,7 +32,7 @@ impl RenderOnce for Label {
             .border(EDGE)
             .border_color(Strength::Strong.of(words))
             .bg(Strength::Soft.of(words))
-            .typeset(Type::Detail)
+            .typeset(Type::Detail, window)
             .text_color(words)
             .child(self.words)
     }

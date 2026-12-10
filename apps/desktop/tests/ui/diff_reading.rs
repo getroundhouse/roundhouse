@@ -180,7 +180,8 @@ fn a_comment_box_grows_as_it_s_typed_in_side_by_side_and_keeps_its_keys_from_the
     let (grown, line_now) = (bounds_of(&mut ui, "comment-draft"), below(&mut ui));
     assert!(grown.size.height > field.size.height, "it grew as its words wrapped: {field:?} to {grown:?}");
     assert!(grown.bottom() <= line_now, "{grown:?} over the line below it at {line_now:?}");
-    assert_eq!(((line_now - line) / look::CodeLines::File.height()).fract(), 0.0, "by whole lines");
+    let a_line = ui.cx.update_window(ui.handle, |_, window, _| look::CodeLines::File.height(window)).unwrap();
+    assert_eq!(((line_now - line) / a_line).fract(), 0.0, "by whole lines");
     assert!(grown.size.width > bounds_of(&mut ui, "diff-lines").size.width / 2.0, "across both sides");
     let lines_selected = ui.cx.read_entity(&diff.file, FileDiff::selected_text);
     assert_eq!(lines_selected, None, "⌘A selected what's typed, and nothing of the lines");

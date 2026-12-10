@@ -27,7 +27,7 @@ impl Render for NewWorkspaceDialog {
                             .tiles("new-workspace-attachments", window, cx, Self::remove_attached)
                             .map(|t| t.px(look::Space::Small).pt(look::Space::Small)),
                     )
-                    .child(self.prompt_field(cx))
+                    .child(self.prompt_field(window, cx))
                     .children(
                         (self.base_agent().is_some_and(protocol::model::AgentDescription::discovers_models)
                             && self.agent().is_some()
@@ -73,11 +73,11 @@ impl NewWorkspaceDialog {
             )
     }
 
-    fn prompt_field(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn prompt_field(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.weak_entity();
         let field = Textarea::new(&self.prompt)
             .on_paste(move |item, _, cx| this.update(cx, |_, cx| Self::paste(item, cx)).unwrap_or(false));
-        composing::writing_area(&self.prompt, field, &self.dictation, cx)
+        composing::writing_area(&self.prompt, field, &self.dictation, window, cx)
             .id("new-workspace-writing")
             .test_support()
             // Room for the prompt's usual seven lines.

@@ -47,7 +47,7 @@ pub(super) fn choosing(
         buttons: buttons().child(closes.button("git-cancel", "Cancel", false)),
         closes,
     };
-    framed(drawing, panel, framed_as, cx)
+    framed(drawing, panel, framed_as, window, cx)
 }
 
 /// The ways that are always offered.
@@ -108,7 +108,7 @@ fn which(window: &Window, cx: &App) -> impl IntoElement {
         .test_support()
 }
 
-pub(super) fn token(drawing: &Drawing<'_>, panel: &Panel, token: &TokenPanel, cx: &App) -> AnyElement {
+pub(super) fn token(drawing: &Drawing<'_>, panel: &Panel, token: &TokenPanel, window: &Window, cx: &App) -> AnyElement {
     let (title, lead, act): (SharedString, SharedString, _) = match &token.renewing {
         None => (
             "Use a token".into(),
@@ -130,7 +130,7 @@ pub(super) fn token(drawing: &Drawing<'_>, panel: &Panel, token: &TokenPanel, cx
         look::button("git-make-token", look::ButtonKind::Outlined, look::ControlSize::Regular, "Make one on GitHub")
             .icon(Lucide::ExternalLink)
             .on_click(|_, _, cx| cx.open_url(MAKE_A_TOKEN));
-    let field = labelled("Token", "git-token", &token.token.input, "Only the hub keeps it.", cx);
+    let field = labelled("Token", "git-token", &token.token.input, "Only the hub keeps it.", window, cx);
     let connecting = drawing.kept.clone();
     let connect = button("git-panel-connect", act, true, !drawing.kept.read(cx).can_connect(cx), move |window, cx| {
         connecting.update(cx, |kept, cx| kept.connect(window, cx));
@@ -144,7 +144,7 @@ pub(super) fn token(drawing: &Drawing<'_>, panel: &Panel, token: &TokenPanel, cx
         buttons: buttons().child(closes.button("git-cancel", "Cancel", false)).child(connect),
         closes,
     };
-    framed(drawing, panel, framed_as, cx)
+    framed(drawing, panel, framed_as, window, cx)
 }
 
 fn cancels(kept: &gpui_kit::Entity<Kept>) -> Closes {

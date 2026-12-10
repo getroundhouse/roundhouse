@@ -22,7 +22,7 @@ pub(super) fn render(app: &AppView, window: &Window, cx: &mut Context<AppView>) 
     let colors = look::colors(cx);
     let background_attention: usize =
         hubs::other_views(cx.entity_id(), cx).iter().map(|other| needing_a_look(other.read(cx), cx)).sum();
-    let (status_a11y, trailing) = switcher_trailing(app, selected.is_some(), background_attention, cx);
+    let (status_a11y, trailing) = switcher_trailing(app, selected.is_some(), background_attention, window, cx);
     let saved = crate::settings::get(cx).hubs;
     let local_connected = if app.hub.remote.is_none() {
         app.is_connected()
@@ -76,7 +76,7 @@ fn switcher_face(
                 .min_w_0()
                 .text_left()
                 .truncate()
-                .typeset(look::Type::Body)
+                .typeset(look::Type::Body, window)
                 .text_color(colors.text_muted)
                 .child(name.to_string()),
         )
@@ -88,22 +88,23 @@ fn switcher_trailing(
     app: &AppView,
     remote: bool,
     background_attention: usize,
+    window: &Window,
     cx: &App,
 ) -> (Option<String>, Option<AnyElement>) {
     let colors = look::colors(cx);
     match app.linking() {
         Linking::Connecting if remote => {
-            (Some("Connecting".to_string()), Some(inline_detail("Connecting…", colors.text_muted)))
+            (Some("Connecting".to_string()), Some(inline_detail("Connecting…", colors.text_muted, window)))
         }
         Linking::Failed(failure) => {
             let label = failure.switcher_label();
             let color = if failure.needs_attention() { colors.error } else { colors.text_muted };
-            (Some(label.to_string()), Some(inline_detail(label, color)))
+            (Some(label.to_string()), Some(inline_detail(label, color, window)))
         }
         Linking::AcrossABreak(_) => {
-            (Some("Update required".to_string()), Some(inline_detail("Update required", colors.warning)))
+            (Some("Update required".to_string()), Some(inline_detail("Update required", colors.warning, window)))
         }
-        Linking::Stopped(_) => (Some(STOPPED.to_string()), Some(inline_detail(STOPPED, colors.text_muted))),
+        Linking::Stopped(_) => (Some(STOPPED.to_string()), Some(inline_detail(STOPPED, colors.text_muted, window))),
         Linking::Ready | Linking::Connecting if background_attention > 0 => {
             let says = attention_words(background_attention);
             let badge = look::count(look::CountKind::NeedsALook, background_attention)
@@ -123,8 +124,8 @@ fn stopped_local(cx: &App) -> Option<Entity<AppView>> {
         .filter(|local| matches!(local.read(cx).linking(), Linking::Stopped(stopped) if stopped.can_start()))
 }
 
-fn inline_detail(text: &'static str, color: Hsla) -> AnyElement {
-    div().flex_none().typeset(look::Type::Detail).text_color(color).child(text).into_any_element()
+fn inline_detail(text: &'static str, color: Hsla, window: &Window) -> AnyElement {
+    div().flex_none().typeset(look::Type::Detail, window).text_color(color).child(text).into_any_element()
 }
 
 fn hub_menu(

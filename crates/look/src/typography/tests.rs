@@ -1,8 +1,12 @@
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::{AbsoluteLength, App, Div, Styled as _, TestAppContext, div, px};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{
+    AbsoluteLength, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _,
+    TestAppContext, TestSupportExt as _, VisualTestContext, Window, div, px,
+};
 
 use super::styles::EMPHASIS;
-use super::{CodeLines, Type, Typeset as _};
+use super::{CodeLines, Type, Typeset as _, typeset_at};
 use crate::spec_table;
 use crate::traits::Reach;
 
@@ -14,29 +18,67 @@ fn the_specs_table_has_every_kind_of_text_in_order_as_the_app_sets_it() {
     assert_eq!(table, set, "docs/spec/look.md's table of the kinds of text, against crates/look/src/typography/mod.rs");
 }
 
-fn set_as(kind: Type, cx: &App) -> Div {
+fn set_as(kind: Type, window: &Window, cx: &App) -> Div {
     match kind {
-        Type::Code => div().typeset_code(cx),
+        Type::Code => div().typeset_code(window, cx),
         kind @ (Type::PageTitle | Type::Heading | Type::Body | Type::Detail | Type::Key | Type::KeyHeld) => {
-            div().typeset(kind)
+            div().typeset(kind, window)
         }
     }
 }
 
+/// A window given `reach`, for text, which is sized as it's set.
+fn a_window_at(reach: Reach, cx: &mut TestAppContext) -> &mut VisualTestContext {
+    let cx = cx.add_empty_window();
+    cx.update(|window, _| reach.give_to(window));
+    cx
+}
+
 #[gpui_kit::test]
-fn each_kind_sets_its_size_its_weight_and_its_lines(cx: &mut TestAppContext) {
+fn each_kind_sets_its_size_its_weight_and_its_lines_as_its_windows_reach_has_them(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
 
-    cx.update(|cx| {
-        for &kind in Type::ALL {
-            let mut set = set_as(kind, cx);
-            let text = &set.style().text;
+    for reach in Reach::ALL {
+        a_window_at(reach, cx).update(|window, cx| {
+            for &kind in Type::ALL {
+                let mut set = set_as(kind, window, cx);
+                let (text, own) = (&set.style().text, kind.set_at(reach));
 
-            assert_eq!(text.font_size, Some(kind.set().size), "{kind:?}");
-            assert_eq!(text.font_weight, kind.set().weight, "{kind:?}");
-            assert_eq!(text.line_height, kind.set().line, "{kind:?}");
-        }
+                assert_eq!(text.font_size, Some(own.size), "{kind:?} at {reach:?}");
+                assert_eq!(text.font_weight, own.weight, "{kind:?} at {reach:?}");
+                assert_eq!(text.line_height, own.line, "{kind:?} at {reach:?}");
+            }
+        });
+    }
+}
+
+/// A desk's window with a part of it drawn for a handheld, each a line of body text.
+struct AtBothReaches;
+
+impl Render for AtBothReaches {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let line =
+            |id: &'static str, window: &Window| div().id(id).test_support().typeset(Type::Body, window).child("Words");
+        let handheld = Reach::Handheld.around(move |window, _| line("a handheld's", window));
+        div().child(line("a desk's", window)).child(handheld)
+    }
+}
+
+#[gpui_kit::test]
+fn text_set_in_a_part_drawn_for_another_reach_is_set_as_that_reach_has_it(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::apply);
+    let (_, cx) = cx.add_window_view(|window, _| {
+        Reach::Desk.give_to(window);
+        AtBothReaches
     });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    let [desk, handheld] =
+        cx.update(|window, _| ["a desk's", "a handheld's"].map(|id| window.find(id).bounds().size.height));
+
+    assert_eq!(Some(handheld.into()), Type::Body.set_at(Reach::Handheld).line, "the lines a handheld's body text has");
+    assert!(desk < handheld, "a desk's are closer: {desk:?}");
 }
 
 #[test]
@@ -66,9 +108,9 @@ fn every_kind_is_in_rems_at_a_desk() {
 fn emphasis_is_medium_over_any_kind(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
 
-    cx.update(|cx| {
+    a_window_at(Reach::Desk, cx).update(|window, cx| {
         for &kind in Type::ALL {
-            let mut set = set_as(kind, cx).emphasis();
+            let mut set = set_as(kind, window, cx).emphasis();
 
             assert_eq!(set.style().text.font_weight, Some(EMPHASIS), "{kind:?}");
         }
@@ -80,9 +122,9 @@ fn only_code_names_a_font_the_one_the_kits_theme_names(cx: &mut TestAppContext) 
     cx.update(gpui_kit::init);
     cx.update(crate::apply);
 
-    cx.update(|cx| {
+    a_window_at(Reach::Desk, cx).update(|window, cx| {
         for &kind in Type::ALL {
-            let mut set = set_as(kind, cx);
+            let mut set = set_as(kind, window, cx);
             let named = set.style().text.font_family.clone();
 
             let code = (kind == Type::Code).then(|| cx.theme().mono_font_family.clone());
@@ -96,7 +138,7 @@ fn only_code_names_a_font_the_one_the_kits_theme_names(cx: &mut TestAppContext) 
 #[test]
 #[should_panic(expected = "typeset_code")]
 fn code_is_only_set_with_typeset_code() {
-    let _ = div().typeset(Type::Code);
+    let _ = typeset_at(div(), Type::Code, Reach::Desk);
 }
 
 #[test]

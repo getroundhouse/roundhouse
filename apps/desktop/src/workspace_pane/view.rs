@@ -279,7 +279,7 @@ impl WorkspacePane {
                     .w_full()
                     .when_some(transcript, |d, t| d.child(transcript::Transcript::drawn(&t, cx))),
             )
-            .when_some(log, |d, text| d.child(setup_log_view(text, cx)))
+            .when_some(log, |d, text| d.child(setup_log_view(text, window, cx)))
             .children(setup_line)
             .children(account_wait)
             .children(push_line)
@@ -291,7 +291,7 @@ impl WorkspacePane {
                     )
                     .flex_none()
                     .py(look::Space::XSmall)
-                    .typeset(look::Type::Detail)
+                    .typeset(look::Type::Detail, window)
                     .text_color(muted),
                 )
             })
@@ -302,7 +302,7 @@ impl WorkspacePane {
                     transcript::in_column(line)
                         .flex_none()
                         .py(look::Space::XSmall)
-                        .typeset(look::Type::Detail)
+                        .typeset(look::Type::Detail, window)
                         .text_color(muted),
                 )
             })

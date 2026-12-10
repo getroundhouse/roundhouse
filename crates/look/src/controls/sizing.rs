@@ -55,7 +55,7 @@ pub trait Sizing {
 
 impl Sizing for Button {
     fn sized(self, size: ControlSize, window: &Window) -> Self {
-        let words = StyleRefinement::default().typeset(size.text());
+        let words = StyleRefinement::default().typeset(size.text(), window);
         let icon = Size::Size(size.icon_with_words().size(window));
         self.with_size(kit(size)).content_style(words, icon).h(size.height(window)).px(size.padding())
     }

@@ -41,14 +41,14 @@ pub(super) fn draw(
             div()
                 .px(look::Space::Medium)
                 .py(look::Space::Small)
-                .typeset(look::Type::Body)
+                .typeset(look::Type::Body, window)
                 .text_color(look::colors(cx).text_muted)
                 .child(marked)
         });
         let shown = block::frame(cx)
             .children(said)
             .when(asked.is_some() && !images.is_empty(), |d| d.child(block::separator()))
-            .when(!images.is_empty(), |d| d.child(block::images(images, cx)));
+            .when(!images.is_empty(), |d| d.child(block::images(images, window, cx)));
         Some(shown.into_any_element())
     };
     line::drawn(line, answer, opened, toggle, window, cx)

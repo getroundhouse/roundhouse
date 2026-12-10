@@ -11,12 +11,12 @@ use super::QuestionPanel;
 use super::heading::said;
 
 /// It starts where the rows' numbers do.
-pub(super) fn more_waiting(more: usize, cx: &mut Context<QuestionPanel>) -> Option<AnyElement> {
+pub(super) fn more_waiting(more: usize, window: &Window, cx: &mut Context<QuestionPanel>) -> Option<AnyElement> {
     let muted = look::colors(cx).text_muted;
     let waiting = |more| {
         said("question-more-waiting", format!("{more} more waiting"))
             .pl(look::Space::Small)
-            .typeset(look::Type::Detail)
+            .typeset(look::Type::Detail, window)
             .text_color(muted)
     };
     (more > 0).then(|| waiting(more).test_support().into_any_element())

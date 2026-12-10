@@ -67,9 +67,10 @@ fn opened(command: &Command, answer: Option<&Answer>, toggle: &Toggle, window: &
     // they're made.
     let command = command_part(command, toggle, window, cx);
     let printed = output(answer);
-    let lines = printed.filter(|text| !text.trim().is_empty()).map(|text| block::lines(toggle, Text::Output, text, cx));
-    let aside =
-        Aside::after(printed, answer.is_some_and(Answer::in_the_background)).map(|aside| aside.draw(toggle, cx));
+    let lines =
+        printed.filter(|text| !text.trim().is_empty()).map(|text| block::lines(toggle, Text::Output, text, window, cx));
+    let aside = Aside::after(printed, answer.is_some_and(Answer::in_the_background))
+        .map(|aside| aside.draw(toggle, window, cx));
     block::frame(cx)
         .child(command)
         .children(lines.into_iter().chain(aside).flat_map(|part| [block::separator().into_any_element(), part]))
@@ -108,12 +109,12 @@ impl Aside {
     }
 
     /// It isn't selectable, so a copy never takes it for output.
-    fn draw(self, toggle: &Toggle, cx: &App) -> AnyElement {
+    fn draw(self, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
         div()
             .id(toggle.key.element(self.name()))
             .px(look::Space::Medium)
             .py(look::Space::Small)
-            .typeset_code(cx)
+            .typeset_code(window, cx)
             .text_color(look::colors(cx).text_faint)
             .child(self.says())
             .test_support()
@@ -159,7 +160,7 @@ fn command_part(command: &Command, toggle: &Toggle, window: &Window, cx: &App) -
         .id(ElementId::from((id.clone(), "area")))
         .relative()
         .group(GROUP)
-        .typeset_code(cx)
+        .typeset_code(window, cx)
         .child(scrolling)
         .children(copy_button(&id, full.clone(), cx))
         .test_support();

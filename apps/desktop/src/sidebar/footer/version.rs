@@ -50,7 +50,8 @@ fn in_the_versions_place(
 /// The card is from the line's left edge, so it stays over the sidebar's foot rather than the build line's buttons.
 fn over_the_line(line: impl IntoElement, heading: Option<String>, says: Vec<String>) -> AnyElement {
     let style = StyleRefinement::default().min_w_0().overflow_hidden();
-    let card = move |cx: &mut App| crate::says_more::card(Region::BuildLineCard, heading, says, cx);
+    let card =
+        move |window: &Window, cx: &mut App| crate::says_more::card(Region::BuildLineCard, heading, says, window, cx);
     crate::says_more::on_hover(look::hover_card("build-line-hover"), line, Anchor::BottomLeft, style, card)
         .into_any_element()
 }
@@ -102,21 +103,24 @@ fn version(line: &BuildLine, cx: &App) -> AnyElement {
     over_the_line(text.child(format!("{app} · hub {hub}")).test_support(), Some(heading), says)
 }
 
-fn checkout_card(checkout: &Checkout, data_dir: &Path, cx: &App) -> AnyElement {
+fn checkout_card(checkout: &Checkout, data_dir: &Path, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let mut says = checkout.note().map(str::to_string).into_iter().collect::<Vec<_>>();
     says.push(format!("Built from {}", checkout.root().display()));
     says.push(format!("Its hub keeps its data in {}", data_dir.display()));
     let heading = checkout.name();
     let note = checkout.note().map(|note| {
-        let text = div().id("checkout-note").typeset(look::Type::Detail).text_color(colors.text_muted).line_clamp(4);
+        let text =
+            div().id("checkout-note").typeset(look::Type::Detail, window).text_color(colors.text_muted).line_clamp(4);
         text.child(note.to_string()).test_support()
     });
     let card = look::card(look::CardKind::InPlace, look::CardWidth::Fills)
         .id("checkout-card")
         .heading(look::card_heading(checkout.name()))
         .when_some(note, look::Card::under_heading);
-    let details = move |cx: &mut App| crate::says_more::card(Region::CheckoutDetails, Some(heading), says, cx);
+    let details = move |window: &Window, cx: &mut App| {
+        crate::says_more::card(Region::CheckoutDetails, Some(heading), says, window, cx)
+    };
     let style = StyleRefinement::default().w_full();
     crate::says_more::on_hover(look::hover_card("checkout-hover"), card, Anchor::BottomLeft, style, details)
         .into_any_element()
@@ -131,7 +135,7 @@ fn build_line(line: &BuildLine, window: &Window, cx: &mut Context<AppView>) -> i
         .h(SIZE.height(window))
         .pl(look::Space::Small)
         .gap(look::Space::XSmall)
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .child(div().flex_1().min_w_0().child(said))
         .child(h_flex().flex_none().child(controls::help()).child(controls::settings(cx)))
         .test_support()
@@ -139,8 +143,8 @@ fn build_line(line: &BuildLine, window: &Window, cx: &mut Context<AppView>) -> i
 
 pub(in super::super) fn footer(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
     let build = app.build_line(cx);
-    let checkout = app.checkout.as_ref().map(|checkout| checkout_card(checkout, &app.hub.paths.data_dir, cx));
-    let card = update_card(&build, app.update_question.as_ref(), cx);
+    let checkout = app.checkout.as_ref().map(|checkout| checkout_card(checkout, &app.hub.paths.data_dir, window, cx));
+    let card = update_card(&build, app.update_question.as_ref(), window, cx);
     v_flex()
         .flex_none()
         .p(look::Space::Small)

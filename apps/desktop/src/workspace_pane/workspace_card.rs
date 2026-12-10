@@ -69,7 +69,7 @@ impl Said {
         let path = self.path.clone().map(|path| {
             // Cut at its start, if it's too long, since its end is the workspace's own folder.
             let text = div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis_start();
-            let text = text.typeset_code(cx).child(path.clone());
+            let text = text.typeset_code(window, cx).child(path.clone());
             let copy = look::copy_button("copy-workspace-path", path, "Copy path", cx);
             h_flex().gap(look::Space::Small).text_color(colors.text_muted).child(text).child(copy)
         });
@@ -86,7 +86,7 @@ impl Said {
         let ports = self.ports.clone().map(|ports| row("Ports", format!("Ports {ports}"), div().child(ports), cx));
         let rows = v_flex()
             .gap(look::Space::XSmall)
-            .typeset(look::Type::Detail)
+            .typeset(look::Type::Detail, window)
             .text_color(colors.text_muted)
             .children(version)
             .child(row("Runs on", format!("Runs on {}", self.runs_on), div().child(self.runs_on.clone()), cx))

@@ -91,6 +91,7 @@ impl Side {
         second: bool,
         heights: &Rc<RefCell<Heights>>,
         control: Option<LineControl>,
+        window: &Window,
         cx: &App,
     ) -> Drawn {
         let renderer = Labels(self.feed.clone());
@@ -98,8 +99,8 @@ impl Side {
             .flex_1()
             .min_w_0()
             .h_full()
-            .typeset_code(cx)
-            .line_height(look::CodeLines::File.height())
+            .typeset_code(window, cx)
+            .line_height(look::CodeLines::File.height(window))
             .when(second, |side| side.line_left(cx))
             .child(Editor::new(&self.editor).with_line_number_renderer(renderer))
             .into_any_element();

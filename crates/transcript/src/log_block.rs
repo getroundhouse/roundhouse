@@ -12,8 +12,8 @@ use gpui_kit::{
 use crate::find::Marks;
 use crate::reveal::Wanted;
 
-fn line_height() -> Pixels {
-    look::CodeLines::Chat.height()
+fn line_height(window: &Window) -> Pixels {
+    look::CodeLines::Chat.height(window)
 }
 
 /// Keeps one very long line from costing more than the screen can show.
@@ -28,8 +28,8 @@ pub(crate) struct LogText {
 }
 
 #[expect(clippy::cast_precision_loss, reason = "a position on screen, which only drifts past 16 million lines")]
-fn line_top(line: usize) -> Pixels {
-    line_height() * line as f32
+fn line_top(line: usize, window: &Window) -> Pixels {
+    line_height(window) * line as f32
 }
 
 #[expect(
@@ -115,7 +115,7 @@ impl Element for LogBlock {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let height = line_top(self.log.lines.len());
+        let height = line_top(self.log.lines.len(), window);
         let style = Style { size: Size { width: relative(1.0).into(), height: height.into() }, ..Default::default() };
         (window.request_layout(style, None, cx), ())
     }
@@ -141,12 +141,12 @@ impl Element for LogBlock {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.say_where_the_match_is(bounds);
+        self.say_where_the_match_is(bounds, window);
         let clip = window.content_mask().bounds;
         let top = (clip.top() - bounds.top()).max(px(0.0));
         let bottom = (clip.bottom() - bounds.top()).max(px(0.0));
-        let first = line_at(top / line_height());
-        let last = line_at((bottom / line_height()).ceil()).min(self.log.lines.len());
+        let first = line_at(top / line_height(window));
+        let last = line_at((bottom / line_height(window)).ceil()).min(self.log.lines.len());
         let font = font(self.font.clone());
         for line in first..last {
             let (start, end) = self.log.span(line);
@@ -164,24 +164,27 @@ impl Element for LogBlock {
                 strikethrough: None,
             };
             let shaped = window.text_system().shape_line(text, px(12.0), &[run], None);
-            let origin = point(bounds.left(), bounds.top() + line_top(line));
+            let origin = point(bounds.left(), bounds.top() + line_top(line, window));
             for (range, color) in self.marks.within(start, end).backgrounds() {
                 let (from, to) =
                     (shaped.x_for_index(tabbed(raw, range.start)), shaped.x_for_index(tabbed(raw, range.end)));
-                let quad = Bounds::new(point(origin.x + from, origin.y), size(to - from, line_height()));
+                let quad = Bounds::new(point(origin.x + from, origin.y), size(to - from, line_height(window)));
                 window.paint_quad(gpui_kit::fill(quad, color));
             }
-            let _ = shaped.paint(origin, line_height(), TextAlign::Left, None, window, cx);
+            let _ = shaped.paint(origin, line_height(window), TextAlign::Left, None, window, cx);
         }
     }
 }
 
 impl LogBlock {
     /// Its line may be far from what's on screen, and isn't shaped, so it says where the line starts.
-    fn say_where_the_match_is(&self, bounds: Bounds<Pixels>) {
+    fn say_where_the_match_is(&self, bounds: Bounds<Pixels>, window: &Window) {
         let (Some(here), Some(reveal)) = (self.marks.here(), self.marks.reveal()) else { return };
         let line = self.log.lines.partition_point(|start| *start as usize <= here.start).saturating_sub(1);
-        let at = Bounds::new(point(bounds.left(), bounds.top() + line_top(line)), size(px(1.0), line_height()));
+        let at = Bounds::new(
+            point(bounds.left(), bounds.top() + line_top(line, window)),
+            size(px(1.0), line_height(window)),
+        );
         reveal.drawn_at(Wanted::Match, at, self.area.clone());
     }
 }

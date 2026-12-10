@@ -47,7 +47,7 @@ impl BoardView {
     fn whole(&self, board: &Board, window: &mut Window, cx: &mut App) -> AnyElement {
         let colors = look::colors(cx).clone();
         let head_at = Address(vec![Step::Head]);
-        let mut column = vec![(Some(head_at.clone()), head(board, &head_at, &colors))];
+        let mut column = vec![(Some(head_at.clone()), head(board, &head_at, &colors, window))];
         let mut over = Vec::new();
         for (index, each) in board.parts.iter().enumerate() {
             let address = Address(vec![Step::Part(index)]);
@@ -61,7 +61,7 @@ impl BoardView {
         let column = holding(v_flex().gap(Space::XXLarge), column).into_any_element();
         let mut row = vec![(None, column)];
         if !has_rail(&board.parts) {
-            row.push((Some(Address(vec![Step::Rail])), rail(board, None, &colors)));
+            row.push((Some(Address(vec![Step::Rail])), rail(board, None, &colors, window)));
         }
         let row = holding(h_flex().items_start().gap(Space::XXLarge), row).into_any_element();
         let mut drawn = vec![(None, row)];
@@ -106,8 +106,8 @@ impl BoardView {
         Some(match each {
             Part::Section(each) => section(each, at, &self.pins, window, cx),
             Part::Question(each) => question(each, at, &self.pins, window, cx),
-            Part::Note(note) => note_box(note, at, &colors),
-            Part::Rail(each) => rail(board, Some(each), &colors),
+            Part::Note(note) => note_box(note, at, &colors, window),
+            Part::Rail(each) => rail(board, Some(each), &colors, window),
             Part::Arranged(arranged) => {
                 let parts = arranged
                     .parts
@@ -119,7 +119,7 @@ impl BoardView {
                         Some((Some(address), drawn))
                     })
                     .collect();
-                holding(frame(&arranged.frame, cx), parts).into_any_element()
+                holding(frame(&arranged.frame, window, cx), parts).into_any_element()
             }
             Part::Decided(_) => return None,
         })
@@ -141,8 +141,8 @@ impl BoardView {
             Element::Section(each) => section(each, &address, &self.pins, window, cx),
             Element::Question(each) => question(each, &address, &self.pins, window, cx),
             Element::Choice(each) => option_alone(board, each, &address, &self.pins, window, cx),
-            Element::Note(note) => note_box(note, &address, &colors),
-            Element::Rail(each) => rail(board, Some(each), &colors),
+            Element::Note(note) => note_box(note, &address, &colors, window),
+            Element::Rail(each) => rail(board, Some(each), &colors, window),
             Element::Arranged(arranged) => {
                 let part = Part::Arranged(arranged.clone());
                 self.part(board, &part, &address, window, cx).unwrap_or_else(|| div().into_any_element())

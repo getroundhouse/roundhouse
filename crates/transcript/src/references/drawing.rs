@@ -80,9 +80,9 @@ fn chip<W: Waiter>(named: &Named, reference: ReferenceSaid, references: Referenc
         look::hover_card_with_a_button(id("reference-card"))
             .anchor(Anchor::TopLeft)
             .trigger(chip)
-            .content(move |_, _, cx| {
+            .content(move |_, window, cx| {
                 let tie = references.tie(&for_card);
-                card(&for_card, state, &tie, &references, cx)
+                card(&for_card, state, &tie, &references, window, cx)
             })
             .into_any_element(),
     )

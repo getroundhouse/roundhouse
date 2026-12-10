@@ -17,7 +17,7 @@ impl ProposalView {
         let (inside, dictation) = match self.proposal.standing() {
             RevisionStanding::Waiting => {
                 let (input, dictation) = self.note(window, cx);
-                let live = dictation.read(cx).live_line(cx).map(|line| {
+                let live = dictation.read(cx).live_line(window, cx).map(|line| {
                     div()
                         .w_full()
                         .pt(look::Space::XSmall)
@@ -56,7 +56,7 @@ impl ProposalView {
             .border(look::EDGE)
             .border_color(colors.edge)
             .bg(colors.raised)
-            .typeset(look::Type::Body)
+            .typeset(look::Type::Body, window)
             .child(inside)
             .children(dictation.as_ref().map(|field| field.read(cx).edge()))
             .test_support();

@@ -2,7 +2,7 @@ use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::h_flex;
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, div,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use look::{Shaped as _, Typeset as _};
 
@@ -11,20 +11,27 @@ use super::super::panel::{Closes, button, buttons as buttons_row};
 use super::kept::{Panel, To};
 use super::{Drawing, words};
 
-pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, cx: &App) -> AnyElement {
+pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let agent = drawing.agents.of(panel.agent);
     let login = agent.and_then(|agent| agent.login.as_ref());
     let lasting = login.and_then(|login| login.lasts_ms).and_then(words::lasting);
     let said = Said::of(&panel.to, agent.map(|agent| agent.name.as_str()), lasting.as_deref());
-    let token =
-        field("Token", "accounts-token", &panel.token.input, "Paste what it prints. Only the hub keeps it.", cx);
+    let token = field(
+        "Token",
+        "accounts-token",
+        &panel.token.input,
+        "Paste what it prints. Only the hub keeps it.",
+        window,
+        cx,
+    );
     let name = match &panel.to {
         To::New { name } => Some(field(
             "Name",
             "accounts-name",
             &name.input,
             "So you can tell it from the others. A chat under it shows this name.",
+            window,
             cx,
         )),
         To::Account { .. } => None,
@@ -32,7 +39,7 @@ pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, cx: &App) -> AnyElemen
     let refused = panel.refused.clone().map(|refused| {
         let refused = SharedString::from(refused);
         let said = div().id("accounts-refused").role(Role::Alert).aria_label(refused.clone());
-        said.typeset(look::Type::Body).text_color(colors.error).child(refused).test_support()
+        said.typeset(look::Type::Body, window).text_color(colors.error).child(refused).test_support()
     });
     let (kept, scroll) = (drawing.kept.clone(), drawing.scroll.clone());
     let cancel = drawing.kept.clone();
@@ -42,7 +49,7 @@ pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, cx: &App) -> AnyElemen
         .roomy()
         .heading(look::card_heading(said.title))
         .under_heading(div().text_color(colors.text_muted).child(said.lead))
-        .children(login.map(|login| command(&login.made_with, cx)))
+        .children(login.map(|login| command(&login.made_with, window, cx)))
         .child(token)
         .children(name)
         .children(refused)
@@ -94,7 +101,7 @@ impl Said {
     }
 }
 
-fn command(made_with: &str, cx: &App) -> Div {
+fn command(made_with: &str, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     h_flex()
         .w_full()
@@ -107,7 +114,7 @@ fn command(made_with: &str, cx: &App) -> Div {
         .border(look::EDGE)
         .border_color(colors.edge)
         .bg(colors.inset)
-        .typeset_code(cx)
+        .typeset_code(window, cx)
         .child(div().text_color(colors.text_faint).child("$"))
         .child(div().flex_1().min_w_0().truncate().child(made_with.to_string()))
         .child(look::copy_button("accounts-copy-command", made_with.to_string(), "Copy command", cx))
