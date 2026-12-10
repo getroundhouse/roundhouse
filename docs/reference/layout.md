@@ -102,6 +102,7 @@ crates/
   video/           Decoding the WebM videos agents make, with libvpx
   libvpx-build/    What video's build script compiles of libvpx, for a target
   waiting/         How tests wait
+  test-hub/        Dev-only in-process real hub harness for client, gallery and UI tests: in-memory SQLite, stand-in worker with Ghostty, and in-memory client pipe
   written-counts/  A count as a person reads it, whole or shortened, for every client and for look
   spec-screens/    Gallery screens for both apps: comparing a drawn picture against its approved image, and what the screens' chats say
   headless/        Drawing a view into a picture with no screen, as the app draws it, for the gallery's sheets and a design's boards

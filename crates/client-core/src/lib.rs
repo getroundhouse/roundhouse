@@ -34,8 +34,6 @@ mod approval;
 mod attachments;
 mod client;
 mod drafts;
-#[cfg(any(test, feature = "testing"))]
-pub mod fake_hub;
 mod hub;
 mod new_chat;
 mod sending;

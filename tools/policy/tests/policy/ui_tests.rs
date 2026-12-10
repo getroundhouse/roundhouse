@@ -10,12 +10,13 @@ use super::rust_standards::add_rust_files;
 use super::workspace::workspace;
 
 /// The desktop UI test files allowed a real `Stack`, as `(path relative to apps/desktop/tests/ui/, why)`. A file goes
-/// here only when it needs a real hub, worker or agent that `FakeHub` can't stand in for, and comes off once it can.
+/// here only when it needs real processes, git worktrees, or an agent that `test-hub` doesn't run, and comes off once
+/// it can.
 const REAL_HUB_UI_TESTS: &[(&str, &str)] = &[
     ("account_moves.rs", "switches accounts across real hub sessions"),
     (
         "add_project.rs",
-        "adds projects by link, by address and from a folder, which FakeHub refuses, and pages a hub's list",
+        "adds projects by link, by address and from a folder against real checkouts, and pages a hub's list",
     ),
     ("agent_selection.rs", "starts real hubs with agent configuration"),
     ("all_files.rs", "lists worktree files after agent writes"),
@@ -220,9 +221,9 @@ fn every_desktop_ui_test_file_using_a_real_hub_is_justified() {
     let unexplained: Vec<_> = real_hub.iter().filter(|path| !allowed.contains(path.as_str())).collect();
     assert!(
         unexplained.is_empty(),
-        "desktop UI tests open on `FakeHub` (`Ui::open_on`) unless they exercise real hub, worker, or agent behavior \
-         (see docs/standards/test-levels.md); move these onto `FakeHub` or document why they need `Stack` in \
-         `REAL_HUB_UI_TESTS`: {unexplained:#?}"
+        "desktop UI tests open on `test-hub` (`Ui::open_on`) unless they need real processes, git worktrees, or an \
+         agent (see docs/standards/test-levels.md); move these onto `Ui::open_on` or document why they need `Stack` \
+         in `REAL_HUB_UI_TESTS`: {unexplained:#?}"
     );
     let stale: Vec<_> = allowed.iter().filter(|path| !real_hub.contains(**path)).collect();
     assert!(stale.is_empty(), "these files no longer use `Stack`; remove them from `REAL_HUB_UI_TESTS`: {stale:#?}");

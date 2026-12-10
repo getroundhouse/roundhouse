@@ -81,9 +81,28 @@ fn clients_only_reach_the_hub_through_the_protocol() {
     }
 }
 
-/// The worker keeps the only copy of each terminal. Tests still build Ghostty, through `client-core`'s `testing`
-/// feature, and `cargo metadata` resolves features for the whole workspace at once, so this asks `cargo tree`, which
-/// resolves them as a build of each client does.
+/// `test-hub` is dev-only: no workspace crate takes it as a runtime dependency, so neither clients nor `roundhoused`
+/// pull in its in-memory hub harness or Ghostty.
+#[test]
+fn no_production_crate_depends_on_test_hub() {
+    let metadata = metadata();
+    let ours: Vec<&str> = metadata["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["source"].is_null())
+        .filter_map(|p| p["name"].as_str())
+        .collect();
+    assert!(ours.contains(&"test-hub"), "workspace contains test-hub");
+    for package in ours {
+        let closure = runtime_closure(metadata, package);
+        assert!(!closure.contains("test-hub"), "{package} has a runtime dependency on test-hub");
+    }
+}
+
+/// The worker keeps the only copy of each terminal. Dev-only test harnesses (`test-hub` and `client-core`'s unit
+/// tests) still build Ghostty, and `cargo metadata` resolves features for the whole workspace at once, so this asks
+/// `cargo tree`, which resolves them as a build of each client does.
 #[test]
 fn no_client_builds_ghostty() {
     let clients =
@@ -160,7 +179,6 @@ fn conversation_needs_none_of_our_other_crates_but_client_core_and_speaking_no_a
         &[
             "client-core",
             "protocol",
-            "terminal-state",
             "hint-words",
             "written-counts",
             "patching",

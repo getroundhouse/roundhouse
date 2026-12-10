@@ -1,5 +1,4 @@
-//! The hub keeps subagent records by this, in the transaction that records each event, and a fake hub makes a whole
-//! log's by it, so the two agree.
+//! The hub keeps subagent records by this, in the transaction that records each event.
 
 use super::record::{Subagent, SubagentStatus};
 use crate::event::{ContentBlock, EventBody, SessionEvent, TaskOutcome};
@@ -17,20 +16,6 @@ pub enum TouchedSubagents {
 }
 
 impl Subagent {
-    /// Oldest first, by when each started or last started again, then by which was recorded first. Each has the `seq`
-    /// of the event that last changed it as its revision.
-    #[cfg(any(test, feature = "testing"))]
-    pub fn recorded_from(log: &[SessionEvent]) -> Vec<Subagent> {
-        let mut held = Vec::new();
-        for event in log {
-            for subagent in Subagent::note(&mut held, event) {
-                subagent.rev = Rev::new(event.seq.get());
-            }
-        }
-        held.sort_by_key(|subagent| subagent.started_at_ms);
-        held
-    }
-
     /// Every record [`Subagent::note`] reads for `event`, or `None` for one that says nothing of a subagent.
     pub fn touched_by(event: &SessionEvent) -> Option<TouchedSubagents> {
         Some(match saying(event)? {

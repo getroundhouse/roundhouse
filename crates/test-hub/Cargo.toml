@@ -17,6 +17,7 @@ terminal-state.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+client-core = { workspace = true, features = ["testing"] }
 waiting.workspace = true
 
 [lints]

@@ -71,6 +71,7 @@ A decision record holds one consequential choice among real alternatives—costl
 | [tests-name-their-spec-rule.md](tests-name-their-spec-rule.md) | A test names the spec rule it holds with an attribute the build checks, by the rule's words in bold. Replaced |
 | [spec-detail-is-in-tests.md](spec-detail-is-in-tests.md) | The spec says what a person experiences, its detail is in tests, and who decided only sets the mark. Replaced |
 | [guide-is-the-product-doc.md](guide-is-the-product-doc.md) | The guide is the owner's high-level product doc, tests hold the detail, and `docs/spec/` feature prose and spec-link tooling are retired |
+| [real-hub-in-tests.md](real-hub-in-tests.md) | Client, gallery and UI tests run the real hub in memory through the dev-only `test-hub` crate instead of a separate fake hub |
 
 ## Chosen, with no reason recorded
 
