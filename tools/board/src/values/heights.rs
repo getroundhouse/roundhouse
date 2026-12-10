@@ -1,6 +1,6 @@
 use gpui_kit::component::{IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{App, Div, ParentElement as _, Pixels, Styled as _, div, px};
+use gpui_kit::{App, Div, ParentElement as _, Pixels, Styled as _, Window, div, px};
 use look::{BarSize, ButtonKind, ControlSize, Lined as _, RowSize, Space, Type, Typeset as _};
 
 use super::table::{Columns, here};
@@ -21,7 +21,7 @@ struct Sample {
     button: ControlSize,
 }
 
-fn samples() -> Vec<Sample> {
+fn samples(window: &Window) -> Vec<Sample> {
     let bars = BarSize::ALL.iter().map(|&bar| {
         let [name, desk, handheld] = bar.written();
         let (kind, button) = match bar {
@@ -29,7 +29,7 @@ fn samples() -> Vec<Sample> {
             BarSize::Regular => (Type::Body, ControlSize::Regular),
         };
         let tall = here(desk, handheld);
-        Sample { name: format!("{name} bar"), tall, height: bar.height(), edge: true, kind, button }
+        Sample { name: format!("{name} bar"), tall, height: bar.height(window), edge: true, kind, button }
     });
     let rows = RowSize::ALL.iter().map(|&row| {
         let [name, desk, handheld] = row.written();
@@ -39,7 +39,7 @@ fn samples() -> Vec<Sample> {
     bars.chain(rows).collect()
 }
 
-pub(super) fn drawn(cx: &App) -> Div {
+pub(super) fn drawn(window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let columns = columns();
     let row = |Sample { name, tall, height, edge, kind, button }: Sample| {
@@ -61,5 +61,5 @@ pub(super) fn drawn(cx: &App) -> Div {
             .child(button);
         columns.row(name, div().w(px(columns.sample)).flex_none().child(band), tall, cx)
     };
-    columns.of(samples().into_iter().map(row), cx)
+    columns.of(samples(window).into_iter().map(row), cx)
 }

@@ -31,18 +31,18 @@ fn close(id: &'static str) -> look::Button {
     look::icon_button(id, ButtonKind::Borderless, ControlSize::Small, IconName::Close).tooltip("Close chat")
 }
 
-fn bar(width: f32, tabs: impl IntoIterator<Item = AnyElement>, cx: &App) -> AnyElement {
+fn bar(width: f32, tabs: impl IntoIterator<Item = AnyElement>, window: &Window, cx: &App) -> AnyElement {
     h_flex()
         .relative()
         .w(px(width))
-        .h(look::BarSize::Regular.height())
+        .h(look::BarSize::Regular.height(window))
         .pl(look::Space::XSmall)
         .child(div().absolute().left_0().right_0().bottom_0().h(look::EDGE).bg(look::colors(cx).edge))
         .children(tabs)
         .into_any_element()
 }
 
-fn even(cx: &App) -> AnyElement {
+fn even(window: &Window, cx: &App) -> AnyElement {
     let mark = || look::chat_mark(look::Signal::Idle, look::Size::Inline, cx);
     let tabs = [
         look::tab("even-showing", "Which colours does the app use", TabWidth::Even)
@@ -60,15 +60,15 @@ fn even(cx: &App) -> AnyElement {
             .mark(Icon::new(gpui_kit::assets::IconName::Terminal).sized(look::IconSize::Large))
             .closes(close("close-terminal")),
     ];
-    bar(EVEN_BAR, tabs.map(IntoElement::into_any_element), cx)
+    bar(EVEN_BAR, tabs.map(IntoElement::into_any_element), window, cx)
 }
 
-fn fits(cx: &App) -> AnyElement {
+fn fits(window: &Window, cx: &App) -> AnyElement {
     let tabs = [
         look::tab("fits-pointed", "All files", TabWidth::Fits),
         look::tab("fits-showing", "Changes", TabWidth::Fits).count(8).showing(true),
     ];
-    bar(FITS_BAR, tabs.map(IntoElement::into_any_element), cx)
+    bar(FITS_BAR, tabs.map(IntoElement::into_any_element), window, cx)
 }
 
 fn named(width: TabWidth, sample: AnyElement, cx: &App) -> AnyElement {
@@ -84,7 +84,7 @@ fn named(width: TabWidth, sample: AnyElement, cx: &App) -> AnyElement {
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         v_flex()
             .size_full()
@@ -92,8 +92,8 @@ impl Render for Sheet {
             .p(px(MARGIN))
             .bg(colors.pane)
             .text_color(colors.text)
-            .child(named(TabWidth::Even, even(cx), cx))
-            .child(named(TabWidth::Fits, fits(cx), cx))
+            .child(named(TabWidth::Even, even(window, cx), cx))
+            .child(named(TabWidth::Fits, fits(window, cx), cx))
     }
 }
 

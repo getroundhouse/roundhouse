@@ -38,19 +38,19 @@ impl Render for AppView {
             let back = cx.listener(|t, _, window, cx| t.close_settings(window, cx));
             let (hub, width, chosen) = (self.settings_of_hub(), Side::Left.width(cx), shown.chosen.clone());
             return self
-                .root(div(), cx)
+                .root(div(), window, cx)
                 .child(crate::settings::page(&self.settings_focus, width, back, hub, chosen))
-                .children(corner::menus(self, cx))
+                .children(corner::menus(self, window, cx))
                 .children(window_buttons::of_windows(window, cx));
         }
         let main = self.beside_the_sidebar(home, cx);
         // Built only while some of it shows.
         let sidebar = Side::Left.shown(cx).map(|shown| {
-            let sidebar = crate::sidebar::render(self, arranged, cx).into_any_element();
+            let sidebar = crate::sidebar::render(self, arranged, window, cx).into_any_element();
             sides::frame(Side::Left, shown, sidebar, cx)
         });
         let root = self.with_shortcuts(h_flex(), cx);
-        self.root(root, cx)
+        self.root(root, window, cx)
             .children(sidebar)
             .child(
                 v_flex()
@@ -61,8 +61,8 @@ impl Render for AppView {
                     .children(self.stopped_strip(self.error.is_none(), cx))
                     .child(div().flex_1().min_h_0().child(main)),
             )
-            .children(corner::menus(self, cx))
-            .child(corner::corner(cx))
+            .children(corner::menus(self, window, cx))
+            .child(corner::corner(window, cx))
             .children(window_buttons::of_windows(window, cx))
     }
 }
@@ -141,7 +141,7 @@ impl AppView {
         self.selected().filter(|_| drawn).and_then(|id| self.panes.get(id).cloned())
     }
 
-    fn root(&self, root: Div, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn root(&self, root: Div, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = look::colors(cx);
         let (background, foreground) = (colors.pane, colors.text);
         // Body text is the kit's small size, 14px, a step under the 16px its sizes are measured from, so its other
@@ -160,7 +160,7 @@ impl AppView {
                 root.on_action(cx.listener(|t, _: &ToggleMenus, window, cx| t.toggle_menus(window, cx)))
             })
             .child(self.unreleased.hears());
-        title_bar::stands_in(root, cx)
+        title_bar::stands_in(root, window, cx)
     }
 }
 

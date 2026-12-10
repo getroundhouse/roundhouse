@@ -42,7 +42,10 @@ fn a_title_too_long_for_its_room_gives_way_to_the_bars_buttons_whether_or_not_it
     let found = |window: &Window, id: &'static str| window.find(id).bounds();
 
     for menu in [false, true] {
-        let (_, cx) = cx.add_window_view(|_, _| Bar { menu });
+        let (_, cx) = cx.add_window_view(|window, _| {
+            Reach::Desk.give_to(window);
+            Bar { menu }
+        });
         cx.update(|window, cx| window.draw(cx).clear(cx));
 
         let (bar, more) = cx.update(|window, _| (found(window, "bar"), found(window, "more")));

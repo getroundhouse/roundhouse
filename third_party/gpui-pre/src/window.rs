@@ -985,7 +985,20 @@ pub(crate) struct TooltipBounds {
 pub(crate) struct TooltipRequest {
     id: TooltipId,
     tooltip: AnyTooltip,
+    // Changed for Roundhouse: the values in force where the tooltip was set, as `ContextStack` says.
+    context_stack: ContextStack,
 }
+
+// Changed for Roundhouse: a window holds values of any type for the elements it draws, as it holds the rem and the
+// text style, since the app's sizes depend on a value of its own, which device what's drawn is for, and part of a
+// window can be drawn for another. `Window::context` reads one, `Window::set_context` sets one for the whole window
+// and `Window::with_context` for what's drawn within. Every other change in this file keeps them for what's drawn
+// later than it's asked for.
+/// The values set with [`Window::with_context`] for the elements being drawn,
+/// innermost last. A draw that happens later, as a deferred draw's and a
+/// tooltip's do, takes a copy, so it finds the values that were set where it
+/// was asked for.
+pub(crate) type ContextStack = Vec<(TypeId, Rc<dyn Any>)>;
 
 /// The ids of the elements being drawn, root first, with the hash of every
 /// prefix alongside: a [`GlobalElementId`] for the current element is then
@@ -1040,6 +1053,8 @@ pub(crate) struct DeferredDraw {
     text_style_stack: Vec<TextStyleRefinement>,
     content_mask: Option<ContentMask<Pixels>>,
     rem_size: Pixels,
+    // Changed for Roundhouse: the values in force where the draw was deferred, as `ContextStack` says.
+    context_stack: ContextStack,
     element: Option<AnyElement>,
     absolute_offset: Point<Pixels>,
     prepaint_range: Range<PrepaintStateIndex>,
@@ -1247,6 +1262,10 @@ pub struct Window {
     /// This is used by `with_rem_size` to allow rendering an element tree with
     /// a given rem size.
     rem_size_override_stack: SmallVec<[Pixels; 8]>,
+    // Changed for Roundhouse: the window's values, as `ContextStack` says.
+    /// The values set for the whole window with `set_context`, by their type.
+    context: FxHashMap<TypeId, Rc<dyn Any>>,
+    pub(crate) context_stack: ContextStack,
     pub(crate) viewport_size: Size<Pixels>,
     layout_engine: Option<TaffyLayoutEngine>,
     pub(crate) root: Option<AnyView>,
@@ -2450,6 +2469,9 @@ impl Window {
             text_rendering_mode: cx.text_rendering_mode.clone(),
             rem_size: px(16.),
             rem_size_override_stack: SmallVec::new(),
+            // Changed for Roundhouse: the window's values, as `ContextStack` says.
+            context: FxHashMap::default(),
+            context_stack: Vec::new(),
             viewport_size: content_size,
             layout_engine: Some(TaffyLayoutEngine::new()),
             root: None,
@@ -3584,6 +3606,51 @@ impl Window {
         }
     }
 
+    // Changed for Roundhouse: this method and the three after it, as `ContextStack` says.
+    /// The value of type `T` set for the element being drawn: the nearest one
+    /// an ancestor set with [`Window::with_context`], or else the one set for
+    /// the whole window with [`Window::set_context`].
+    ///
+    /// A deferred draw and a tooltip find the values that were set where they
+    /// were asked for. Outside of drawing, only the window's own are found.
+    pub fn context<T: 'static>(&self) -> Option<&T> {
+        let type_id = TypeId::of::<T>();
+        self.context_stack
+            .iter()
+            .rev()
+            .find(|(set, _)| *set == type_id)
+            .map(|(_, value)| value)
+            .or_else(|| self.context.get(&type_id))
+            .and_then(|value| value.downcast_ref())
+    }
+
+    /// Sets the value of type `T` for the whole window, in place of the last.
+    pub fn set_context<T: 'static>(&mut self, value: T) {
+        self.context.insert(TypeId::of::<T>(), Rc::new(value));
+    }
+
+    /// Executes the provided function with `value` as the window's value of
+    /// type `T`, so the elements drawn within find it with [`Window::context`].
+    ///
+    /// This method must only be called as part of element drawing.
+    pub fn with_context<T: 'static, R>(&mut self, value: T, f: impl FnOnce(&mut Self) -> R) -> R {
+        self.invalidator.debug_assert_paint_or_prepaint();
+
+        self.context_stack.push((TypeId::of::<T>(), Rc::new(value)));
+        let result = f(self);
+        self.context_stack.pop();
+        result
+    }
+
+    /// Executes the provided function with the given values in place of those
+    /// being drawn with, for a draw that takes place later than it was asked for.
+    fn with_context_stack<R>(&mut self, stack: ContextStack, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = mem::replace(&mut self.context_stack, stack);
+        let result = f(self);
+        self.context_stack = outer;
+        result
+    }
+
     /// The line height associated with the current text style.
     pub fn line_height(&self) -> Pixels {
         self.text_style().line_height_in_pixels(self.rem_size())
@@ -4192,8 +4259,9 @@ impl Window {
             prompt_element.paint(self, cx);
         } else if let Some(mut drag_element) = active_drag_element {
             drag_element.paint(self, cx);
-        } else if let Some(mut tooltip_element) = tooltip_element {
-            tooltip_element.paint(self, cx);
+        // Changed for Roundhouse: with the values in force where the tooltip was set, as `ContextStack` says.
+        } else if let Some((mut tooltip_element, context_stack)) = tooltip_element {
+            self.with_context_stack(context_stack, |window| tooltip_element.paint(window, cx));
         }
 
         #[cfg(any(feature = "inspector", debug_assertions))]
@@ -4235,7 +4303,7 @@ impl Window {
         }
     }
 
-    fn prepaint_tooltip(&mut self, cx: &mut App) -> Option<AnyElement> {
+    fn prepaint_tooltip(&mut self, cx: &mut App) -> Option<(AnyElement, ContextStack)> {
         // Use indexing instead of iteration to avoid borrowing self for the duration of the loop.
         for tooltip_request_index in (0..self.next_frame.tooltip_requests.len()).rev() {
             let Some(Some(tooltip_request)) = self
@@ -4249,7 +4317,12 @@ impl Window {
             };
             let mut element = tooltip_request.tooltip.view.clone().into_any_element();
             let mouse_position = tooltip_request.tooltip.mouse_position;
-            let tooltip_size = element.layout_as_root(AvailableSpace::min_size(), self, cx);
+            // Changed for Roundhouse: the tooltip is laid out, placed and painted with the values in force where it was
+            // set, as `ContextStack` says.
+            let context_stack = tooltip_request.context_stack.clone();
+            let tooltip_size = self.with_context_stack(context_stack.clone(), |window| {
+                element.layout_as_root(AvailableSpace::min_size(), window, cx)
+            });
 
             let mut tooltip_bounds =
                 Bounds::new(mouse_position + point(px(1.), px(1.)), tooltip_size);
@@ -4291,15 +4364,17 @@ impl Window {
                 continue;
             }
 
-            self.with_absolute_element_offset(tooltip_bounds.origin, |window| {
-                element.prepaint(window, cx)
+            self.with_context_stack(context_stack.clone(), |window| {
+                window.with_absolute_element_offset(tooltip_bounds.origin, |window| {
+                    element.prepaint(window, cx)
+                })
             });
 
             self.tooltip_bounds = Some(TooltipBounds {
                 id: tooltip_request.id,
                 bounds: tooltip_bounds,
             });
-            return Some(element);
+            return Some((element, context_stack));
         }
         None
     }
@@ -4339,6 +4414,9 @@ impl Window {
                         .clone_from(&deferred_draw.element_id_stack);
                     self.text_style_stack
                         .clone_from(&deferred_draw.text_style_stack);
+                    // Changed for Roundhouse: with the values in force where it was deferred, as `ContextStack` says.
+                    self.context_stack
+                        .clone_from(&deferred_draw.context_stack);
                     (
                         deferred_draw.element.take(),
                         deferred_draw.parent_node,
@@ -4384,6 +4462,8 @@ impl Window {
 
             self.element_id_stack.clear();
             self.text_style_stack.clear();
+            // Changed for Roundhouse: as `ContextStack` says.
+            self.context_stack.clear();
             round_start = round_end;
         }
     }
@@ -4403,6 +4483,9 @@ impl Window {
             let deferred_draw = &mut deferred_draws[deferred_draw_ix];
             self.element_id_stack
                 .clone_from(&deferred_draw.element_id_stack);
+            // Changed for Roundhouse: with the values in force where it was deferred, as `ContextStack` says.
+            self.context_stack
+                .clone_from(&deferred_draw.context_stack);
             self.next_frame
                 .dispatch_tree
                 .set_active_node(deferred_draw.parent_node);
@@ -4428,6 +4511,8 @@ impl Window {
         }
         self.next_frame.deferred_draws = deferred_draws;
         self.element_id_stack.clear();
+        // Changed for Roundhouse: as `ContextStack` says.
+        self.context_stack.clear();
     }
 
     fn deferred_draw_traversal_order(&mut self) -> SmallVec<[usize; 8]> {
@@ -4490,6 +4575,8 @@ impl Window {
                     text_style_stack: deferred_draw.text_style_stack.clone(),
                     content_mask: deferred_draw.content_mask,
                     rem_size: deferred_draw.rem_size,
+                    // Changed for Roundhouse: as `ContextStack` says.
+                    context_stack: deferred_draw.context_stack.clone(),
                     priority: deferred_draw.priority,
                     element: None,
                     absolute_offset: deferred_draw.absolute_offset,
@@ -4607,7 +4694,12 @@ impl Window {
         let id = TooltipId(post_inc(&mut self.next_tooltip_id.0));
         self.next_frame
             .tooltip_requests
-            .push(Some(TooltipRequest { id, tooltip }));
+            .push(Some(TooltipRequest {
+                id,
+                tooltip,
+                // Changed for Roundhouse: as `ContextStack` says.
+                context_stack: self.context_stack.clone(),
+            }));
         id
     }
 
@@ -4973,6 +5065,8 @@ impl Window {
             text_style_stack: self.text_style_stack.clone(),
             content_mask,
             rem_size: self.rem_size(),
+            // Changed for Roundhouse: as `ContextStack` says.
+            context_stack: self.context_stack.clone(),
             priority,
             element: Some(element),
             absolute_offset,

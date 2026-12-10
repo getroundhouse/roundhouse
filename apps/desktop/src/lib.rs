@@ -187,6 +187,7 @@ pub fn open_main_window(
     };
     let (handle, hubs) = gpui_kit::open_window(options, cx, |window, cx| {
         look::apply(cx);
+        look::Reach::Desk.give_to(window);
         window.activate_window();
         cx.new(|cx| {
             window_place::follow(window, cx);

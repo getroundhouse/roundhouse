@@ -61,6 +61,7 @@ fn open(
 ) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
     init(cx);
     gpui_kit::open_window(options, cx, move |window, cx| {
+        look::Reach::Handheld.give_to(window);
         cx.new(|cx| MobileApp::new(vault, preferences, links, connect, window, cx))
     })
 }

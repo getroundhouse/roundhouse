@@ -88,7 +88,7 @@ pub(super) fn of_windows(window: &Window, cx: &mut App) -> Option<impl IntoEleme
     // A third of the room `sides` leaves them each.
     let buttons = h_flex()
         .w(sides::WINDOWS_BUTTONS_WIDTH)
-        .h(TOP_STRIP.height())
+        .h(TOP_STRIP.height(window))
         .child(drawn(Button::Minimize, faint))
         .child(drawn(maximize, faint))
         .child(drawn(Button::Close, red));

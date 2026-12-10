@@ -2,7 +2,7 @@
 //! that are it, and each role made to a contrast or as a wash, with the number it's made to.
 
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{App, Div, Hsla, ParentElement as _, SharedString, Styled as _, div, px};
+use gpui_kit::{App, Div, Hsla, ParentElement as _, SharedString, Styled as _, Window, div, px};
 use look::{Colors, Grey, NamedColor, Space, Type, Typeset as _};
 
 /// Wide enough for the longest role's name on one line.
@@ -72,7 +72,7 @@ fn made_a_way(way: &Way, cx: &App) -> Div {
     v_flex().w(px(WAY)).flex_none().child(title(way.title, cx)).children(way.made.iter().map(row))
 }
 
-pub(super) fn greys(cx: &App) -> Div {
+pub(super) fn greys(_: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     h_flex()
         .items_start()
@@ -80,7 +80,7 @@ pub(super) fn greys(cx: &App) -> Div {
         .children(colors.greys().iter().enumerate().map(|grey| stop(grey, cx)))
 }
 
-pub(super) fn made(cx: &App) -> Div {
+pub(super) fn made(_: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     h_flex()
         .gap(Space::Large)

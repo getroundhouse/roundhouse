@@ -81,7 +81,7 @@ impl ParentElement for Bar {
 }
 
 impl RenderOnce for Bar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
         let kind = self.kind;
         let (start, end) = self.clear;
@@ -96,7 +96,7 @@ impl RenderOnce for Bar {
             .relative()
             .flex_none()
             .w_full()
-            .h(self.size.height())
+            .h(self.size.height(window))
             .typeset(Type::Body)
             .when_some(self.work, |bar, work| bar.bg(work.tint(colors)))
             .when_some(self.group, gpui_kit::InteractiveElement::group)

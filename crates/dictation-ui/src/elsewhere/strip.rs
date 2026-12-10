@@ -48,6 +48,8 @@ pub(crate) fn open(field: Option<Rect>, levels: flume::Receiver<dictation::Level
     };
     let opened = gpui_kit::open_window(options, cx, |window, cx| {
         (apps.float_apart)(window, cx);
+        // It floats over a Mac's other apps.
+        look::Reach::Desk.give_to(window);
         cx.new(|cx| {
             let line = cx.new(|cx| FineLine::new(look::Corner::Card, cx));
             line.update(cx, |line, cx| line.listen(levels, cx));

@@ -16,8 +16,8 @@ macro_rules! value {
         }
 
         impl RenderOnce for $kind {
-            fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-                $drawn(cx)
+            fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+                $drawn(window, cx)
             }
         }
     };

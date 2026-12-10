@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use gpui_kit::component::h_flex;
-use gpui_kit::{App, Div, ParentElement as _, Styled as _, div, px};
+use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
 use look::{Corner, Shaped as _, Space, Type, Typeset as _};
 
 use super::table::Columns;
@@ -48,7 +48,7 @@ fn curve(cx: &App) -> Div {
         .children((0..=DOTS).map(dot))
 }
 
-pub(super) fn drawn(cx: &App) -> Div {
+pub(super) fn drawn(_: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let sample = || h_flex().w(px(COLUMNS.sample)).flex_none().gap(Space::Large);
     let said = |says: &'static str| div().typeset(Type::Detail).text_color(colors.text_faint).child(says);

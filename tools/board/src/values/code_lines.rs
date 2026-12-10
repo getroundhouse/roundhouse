@@ -1,5 +1,5 @@
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{App, Div, ParentElement as _, Styled as _, div, px};
+use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
 use look::{CodeLines, Space, Type, Typeset as _};
 
 use super::table::here;
@@ -33,7 +33,7 @@ fn sample(lines: CodeLines, cx: &App) -> Div {
     h_flex().items_start().child(label).child(block).child(written.child(here(desk, handheld)))
 }
 
-pub(super) fn drawn(cx: &App) -> Div {
+pub(super) fn drawn(_: &Window, cx: &App) -> Div {
     v_flex()
         .w(px(NAME_WIDTH + sample_width() + WRITTEN_WIDTH))
         .gap(Space::Large)

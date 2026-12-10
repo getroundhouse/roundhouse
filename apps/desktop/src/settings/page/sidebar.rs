@@ -19,7 +19,7 @@ pub(super) fn sidebar(
     shown: Option<PageId>,
     chosen: &Entity<Option<PageId>>,
     width: Pixels,
-    _window: &Window,
+    window: &Window,
     cx: &App,
 ) -> impl IntoElement {
     let colors = look::colors(cx);
@@ -40,7 +40,7 @@ pub(super) fn sidebar(
         .flex_none()
         .w(width)
         .h_full()
-        .pt(TOP_STRIP.height())
+        .pt(TOP_STRIP.height(window))
         .px(look::Space::Small)
         .bg(colors.sidebar)
         .line_right(cx)
