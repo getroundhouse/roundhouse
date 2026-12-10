@@ -170,10 +170,9 @@ jobs:
         uses: ./.github/actions/zig
         with:
           cache-name: lint-linux-arm64-runs-on-arm64-16
-      # Main builds from the dependencies' cache (never over an earlier warm tree, which would grow target/ on every
-      # landing). PRs and the queue restore main's newest warm tree, falling back to the dependencies' cache.
-      - id: deps
-        if: github.ref == 'refs/heads/main'
+      # Main builds over the previous warm tree and prunes unused build units before saving, so target/ stays bounded
+      # across landings and dependency or toolchain bumps. PRs and the queue restore main's newest warm tree.
+      - id: tree
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -184,30 +183,19 @@ jobs:
           # Named for the runner, since a target/ fits only the image it was built on. Every Cargo.toml and
           # .cargo/config.toml too, since a profile, a feature or a flag changes what's built without changing
           # Cargo.lock.
-          key: lint-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
-      - id: tree
-        if: github.ref != 'refs/heads/main'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
           key: lint-tree-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
           restore-keys: |
             lint-tree-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-
-            lint-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
             lint-tree-linux-arm64-runs-on-arm64-16-
-            lint-linux-arm64-runs-on-arm64-16-
       - if: github.event_name != 'push'
         run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # As shipped, since the tests' `testing` features can hide what only tests use.
       - run: cargo clippy --workspace --locked -- -D warnings
       - run: tools/check-stamp.sh
-      # Save the warm tree before cleaning our crates for the dependencies' cache.
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
+        uses: zlangbert/homelab-ci-action/prune@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
+      - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -215,19 +203,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: lint-tree-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
-      # Keeps only the dependencies for future main builds when the lockfile, manifest or Cargo config changes.
-      - if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
-        run: cargo clean --workspace
-      - if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ steps.deps.outputs.cache-primary-key }}
+          key: ${{ steps.tree.outputs.cache-primary-key }}
       # Only once Zig has built something, which it lists in h/, and hasn't when target/ held Ghostty's build.
       - if: >-
           github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
@@ -264,20 +240,9 @@ jobs:
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-nextest@${{ env.NEXTEST_VERSION }}
-      # Main builds from the dependencies' cache so target/ doesn't grow across landings; PRs and the queue restore
-      # main's newest warm tree.
-      - id: deps
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: test-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
+      # Main builds over the previous warm tree and prunes unused build units before saving, so target/ stays bounded
+      # across landings and dependency or toolchain bumps. PRs and the queue restore main's newest warm tree.
       - id: tree
-        if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -288,9 +253,7 @@ jobs:
           key: test-tree-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
           restore-keys: |
             test-tree-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-
-            test-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
             test-tree-linux-arm64-runs-on-arm64-16-
-            test-linux-arm64-runs-on-arm64-16-
       # The build of Chrome the real browser's test starts, cached by Stable's version.
       # With Google's listing out of reach, an earlier build is restored, and the tests start that.
       - id: chrome-stable
@@ -343,10 +306,11 @@ jobs:
           path: target/tmp/chrome-for-testing
           key: ${{ steps.chrome.outputs.cache-primary-key }}
       # Chrome's build goes before saving the warm tree, since it has a separate cache.
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         run: rm -rf target/tmp/chrome-for-testing
-      # Save the warm tree before cleaning our crates for the dependencies' cache.
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
+        uses: zlangbert/homelab-ci-action/prune@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
+      - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -354,18 +318,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: test-tree-linux-arm64-runs-on-arm64-16-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
-      - if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
-        run: cargo clean --workspace
-      - if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ steps.deps.outputs.cache-primary-key }}
+          key: ${{ steps.tree.outputs.cache-primary-key }}
       - if: >-
           github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
           hashFiles('.zig-cache/h/**') != ''
@@ -418,7 +371,7 @@ jobs:
             ~/.cargo/git/db/
             target/gpui-kit/
           key: kit-linux-arm64-ubuntu-26.04-arm-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', 'third_party/gpui-kit/vendor/**/Cargo.toml') }}
-          restore-keys: ${{ github.ref != 'refs/heads/main' && 'kit-linux-arm64-ubuntu-26.04-arm-' || '' }}
+          restore-keys: kit-linux-arm64-ubuntu-26.04-arm-
       # Our lockfile, so the kit is checked on the versions the app ships.
       - run: cp Cargo.lock third_party/gpui-kit/vendor/Cargo.lock
       - run: >-
@@ -430,6 +383,10 @@ jobs:
           -p gpui-kit -p gpui-base -p gpui-component --features test-support
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit --workspace
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: zlangbert/homelab-ci-action/prune@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
+        with:
+          target_dirs: target/gpui-kit
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -471,10 +428,12 @@ jobs:
             ~/.cargo/git/db/
             target/
           key: x86-linux-amd64-ubuntu-latest-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', 'crates/video/Cargo.toml', 'crates/libvpx-build/Cargo.toml') }}
-          restore-keys: ${{ github.ref != 'refs/heads/main' && 'x86-linux-amd64-ubuntu-latest-' || '' }}
+          restore-keys: x86-linux-amd64-ubuntu-latest-
       - run: cargo test --locked -p video -p libvpx-build
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean -p video -p libvpx-build
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: zlangbert/homelab-ci-action/prune@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
