@@ -201,13 +201,10 @@ fn a_button_says_what_it_does_while_the_pointer_rests_on_it_and_not_under_touch(
     cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
     for (input, shown) in [(crate::Input::Pointer, true), (crate::Input::Touch, false)] {
         cx.update(|cx| input.choose(cx));
-        let window = cx.update(|cx| {
-            cx.open_window(gpui_kit::WindowOptions::default(), |window, cx| {
-                Reach::Desk.give_to(window);
-                let view = cx.new(|_| Resting);
-                cx.new(|cx| gpui_kit::component::Root::new(view, window, cx))
-            })
-            .unwrap()
+        let window = cx.add_window(|window, cx| {
+            Reach::Desk.give_to(window);
+            let view = cx.new(|_| Resting);
+            gpui_kit::component::Root::new(view, window, cx)
         });
         let cx = &mut VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| window.draw(cx).clear(cx));

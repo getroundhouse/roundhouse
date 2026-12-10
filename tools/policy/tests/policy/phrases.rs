@@ -50,9 +50,9 @@ const NOT_A_NOUN: &[&str] = &[
 /// Upstream's code, which keeps upstream's words.
 const NOT_OURS: &[&str] = &[
     "third_party/gpui-kit/vendor/",
-    "third_party/gpui-pre/",
-    "third_party/gpui-pre-apple/",
-    "third_party/gpui-pre-ios/",
+    "third_party/gpui/",
+    "third_party/gpui_platform_apple/",
+    "third_party/gpui_platform_ios/",
     "third_party/zed-font-kit/",
 ];
 

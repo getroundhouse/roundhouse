@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 798ec36..0e2541b 100644
+index 82b3e57..1136346 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -1294,7 +1294,9 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1326,7 +1326,9 @@ impl<M: InputModeKind> InputBaseState<M> {
      }
  
      /// Set presentation padding for multi-line text and its scrollbar layout.
@@ -14,7 +14,7 @@ index 798ec36..0e2541b 100644
          self.editor_paddings = paddings;
      }
 diff --git a/crates/base/src/input/editor/mod.rs b/crates/base/src/input/editor/mod.rs
-index 15a98aa..7062c7c 100644
+index 8feafac..0e4428c 100644
 --- a/crates/base/src/input/editor/mod.rs
 +++ b/crates/base/src/input/editor/mod.rs
 @@ -5,12 +5,12 @@ use gpui::{
@@ -32,7 +32,7 @@ index 15a98aa..7062c7c 100644
  pub trait EditorLineNumberRenderer: 'static {
      /// Returns the number lane width (excluding the gap) and resolved gap.
      /// A zero digit count requests only the gap when line numbers are hidden.
-@@ -338,7 +338,6 @@ impl Editor {
+@@ -353,7 +353,6 @@ impl Editor {
  
  impl<R: EditorLineNumberRenderer> Editor<R> {
      /// Supplies presentation for this element's frame without changing editor state.

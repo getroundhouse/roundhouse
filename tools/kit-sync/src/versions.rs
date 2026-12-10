@@ -10,7 +10,7 @@ use crate::error::{At, Error};
 pub struct Versions {
     /// Such as `=0.9.0`.
     pub kit: String,
-    /// gpui-pre-apple's, such as `=0.3.11`.
+    /// `gpui_platform_apple`'s, such as `=0.3.0`.
     pub gpui: String,
 }
 
@@ -30,7 +30,7 @@ pub(crate) fn pin_versions(root: &Path) -> Result<Option<Versions>, Error> {
 
     let manifest = root.join("Cargo.toml");
     let text = fs::read_to_string(&manifest).at(&manifest)?;
-    let moved = moved(&moved(&text, "gpui-kit", &versions.kit)?, "gpui-pre-apple", &versions.gpui)?;
+    let moved = moved(&moved(&text, "gpui-kit", &versions.kit)?, "gpui_platform_apple", &versions.gpui)?;
     if moved == text {
         return Ok(None);
     }

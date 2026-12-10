@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index 09c6716..b026a89 100644
+index 111fdcc..d14608e 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -1739,7 +1739,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
+@@ -1786,7 +1786,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
              return vec![];
          }
          let ranges = state.search_session.matcher.matched_ranges();
@@ -11,7 +11,7 @@ index 09c6716..b026a89 100644
  
          // Matches are sorted and do not overlap, so only the ones that reach
          // into the visible range need a layout.
-@@ -1753,7 +1753,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
+@@ -1800,7 +1800,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
              .take_while(|(_, range)| range.start < visible_range.end)
          {
              if let Some(path) = Self::layout_match_range(range.clone(), last_layout, bounds) {
@@ -21,10 +21,10 @@ index 09c6716..b026a89 100644
          }
  
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index be0393f..058df58 100644
+index 925b37a..2123517 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -8654,6 +8654,64 @@ mod tests {
+@@ -8830,6 +8830,64 @@ mod tests {
          });
      }
  

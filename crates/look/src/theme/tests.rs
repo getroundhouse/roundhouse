@@ -45,10 +45,10 @@ fn the_kits_theme_draws_with_the_apps_colours(cx: &mut TestAppContext) {
         assert_eq!(theme.border, colors.edge);
         assert_eq!(theme.warning, colors.warning);
         assert_eq!(theme.popover, colors.raised);
-        // The kit's list takes the wash as a hex, which holds its strength to the nearest byte.
+        // The kit takes the list's wash and the selection as hexes, which hold their strength to the nearest byte.
         assert_eq!(hex(theme.list_hover), hex(UNDER_POINTER.of(colors.text)));
+        assert_eq!(hex(theme.selection), hex(colors.selection()));
         assert_eq!(theme.ring, colors.brand);
-        assert_eq!(theme.selection, colors.selection());
         assert_eq!(theme.radius, Corner::Control.radius());
         assert_eq!(theme.radius_lg, Corner::Card.radius());
     });

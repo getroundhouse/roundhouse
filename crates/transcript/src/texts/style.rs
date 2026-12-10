@@ -27,7 +27,10 @@ impl Style {
             .with_inline_code_scale(look::INLINE_CODE)
             .with_paragraph_gap(look::PARAGRAPH_GAP)
             .with_list_item_gap(look::LIST_ITEM_GAP)
-            .with_heading_scales(look::MARKDOWN_HEADINGS);
+            .with_heading_scales(look::MARKDOWN_HEADINGS)
+            // A cell's text starts at the top of its row, where the kit centres it, so the first lines of a row's cells
+            // read straight across, as a comparison's do.
+            .with_table_cell(StyleRefinement::default().justify_start());
         match self {
             Self::Markdown => {
                 let strong = HighlightStyle { font_weight: Some(look::STRONG), ..HighlightStyle::default() };

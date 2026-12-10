@@ -19,7 +19,7 @@ use super::{
 
 #[test]
 fn every_state_of_a_pull_request_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let missing = pull_requests::missing().into_iter().map(|kind| format!("no state of the kind {kind} is drawn"));
     let mut problems: Vec<String> = missing.collect();
 
@@ -31,14 +31,14 @@ fn every_state_of_a_pull_request_looks_as_approved() {
 
 #[test]
 fn the_strip_over_another_app_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let picture = elsewhere_strip::draw(&text_system);
     report(&DESKTOP.look_at(elsewhere_strip::NAME, &picture));
 }
 
 #[test]
 fn every_state_of_the_mark_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let picture = mark_states::draw(&text_system);
     let at_one_pixel = mark_states::draw_at_one_pixel(&text_system);
@@ -50,7 +50,7 @@ fn every_state_of_the_mark_looks_as_approved() {
 
 #[test]
 fn text_of_every_kind_sits_on_body_texts_baseline_at_every_scale() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let mut problems = Vec::new();
 
     for scale in baselines::SCALES {
@@ -68,7 +68,7 @@ fn text_of_every_kind_sits_on_body_texts_baseline_at_every_scale() {
 fn every_screen_looks_as_approved() {
     // Made once, since it's the slow part of starting, and every screen shapes text the same way. On its own,
     // because the platform it otherwise comes with has to be made on the main thread, and a test isn't on it.
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let mut problems = Vec::new();
     for screen in screens() {
         let _checking = CheckingScreen(screen.name);

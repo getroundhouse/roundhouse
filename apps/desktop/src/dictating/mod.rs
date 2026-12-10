@@ -16,6 +16,8 @@ pub use keeping::{DELETE as DELETE_RECORDINGS, STATUS as RECORDINGS_STATUS};
 pub use keeping::{keep_recordings, recordings_take};
 pub(crate) use microphone::microphone;
 pub use microphone::{HIDE, MICROPHONE, TURN_ON};
+#[cfg(test)]
+pub(crate) use readiness::start_known;
 pub(crate) use readiness::{for_conversation, ready, runs_here, start};
 #[cfg(any(test, feature = "testing"))]
 pub use readiness::{is_ready, set_on, use_engine, use_model};

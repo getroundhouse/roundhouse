@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/switch.rs b/crates/component/src/switch.rs
-index 61759d3..a20bd0c 100644
+index dcac9f8..01a7675 100644
 --- a/crates/component/src/switch.rs
 +++ b/crates/component/src/switch.rs
 @@ -200,7 +200,11 @@ impl RenderOnce for Switch {
@@ -16,7 +16,7 @@ index 61759d3..a20bd0c 100644
  
          let (bg_width, bg_height) = match self.size {
 diff --git a/crates/component/src/theme/schema.rs b/crates/component/src/theme/schema.rs
-index 0d45e7e..9058930 100644
+index aecd2a6..22cc318 100644
 --- a/crates/component/src/theme/schema.rs
 +++ b/crates/component/src/theme/schema.rs
 @@ -595,6 +595,9 @@ pub struct ThemeConfigColors {
@@ -37,7 +37,7 @@ index 0d45e7e..9058930 100644
          apply_background_color!(tab, fallback = tokens.background);
          apply_background_color!(tab_active, fallback = tokens.background);
          apply_color!(tab_active_foreground, fallback = self.foreground);
-@@ -1268,6 +1272,43 @@ mod tests {
+@@ -1273,6 +1277,43 @@ mod tests {
          assert_eq!(theme.window_radius, px(10.));
      }
  

@@ -15,7 +15,7 @@ index 6c69d35..96ba6f5 100644
          self.appearance = appearance;
          self
 diff --git a/crates/component/src/tooltip.rs b/crates/component/src/tooltip.rs
-index 84653b4..39cade1 100644
+index 16c7b4d..aa1513a 100644
 --- a/crates/component/src/tooltip.rs
 +++ b/crates/component/src/tooltip.rs
 @@ -7,9 +7,9 @@ use std::{

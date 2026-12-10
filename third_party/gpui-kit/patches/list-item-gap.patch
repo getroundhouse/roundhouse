@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index bc46faf..9ab2c4c 100644
+index 8b925a1..ba08a43 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -4109,7 +4109,7 @@ impl BlockNode {
+@@ -4215,7 +4215,7 @@ impl BlockNode {
                      .w_full()
                      .min_w_0()
                      // Items breathe a little apart, less than paragraphs do.
@@ -96,10 +96,10 @@ index dbfdeaa..f1bc750 100644
      fn list_and_blockquote_refinements_remain_explicit_on_an_inverted_surface() {
          let colors = ColorTokens::light();
 diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
-index e2e59e8..a1a94ca 100644
+index c6baa74..77dfe9a 100644
 --- a/crates/base/src/text/text_view.rs
 +++ b/crates/base/src/text/text_view.rs
-@@ -2667,6 +2667,21 @@ mod tests {
+@@ -2765,6 +2765,21 @@ mod tests {
          }
      }
  

@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index 7dc2cb9..ef6d02a 100644
+index 3a9ed1c..4f0be19 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
 @@ -26,9 +26,9 @@
@@ -14,7 +14,7 @@ index 7dc2cb9..ef6d02a 100644
  };
  use unicode_segmentation::UnicodeSegmentation as _;
  
-@@ -105,6 +105,21 @@ impl RenderContext {
+@@ -106,6 +106,21 @@ impl RenderContext {
          self
      }
  
@@ -37,22 +37,19 @@ index 7dc2cb9..ef6d02a 100644
      pub fn with_image_source<F>(mut self, resolver: F) -> Self
      where
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 3c9488f..b304d91 100644
+index cff926b..58de597 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -10,8 +10,9 @@ use gpui::{
+@@ -10,7 +10,7 @@ use gpui::{
      GlobalElementId, HighlightStyle, Hsla, Image, ImageFormat, ImageSource, InspectorElementId,
      InteractiveElement as _, IntoElement, IsZero as _, LayoutId, ObjectFit, Overflow,
      ParentElement, Pixels, Point, Refineable as _, Rems, ScrollHandle, SharedString, SharedUri,
--    StatefulInteractiveElement, StyleRefinement, Styled, StyledImage as _, TextStyleRefinement,
--    WhiteSpace, Window, div, img, prelude::FluentBuilder as _, px, relative, rems,
-+    Stateful, StatefulInteractiveElement, StyleRefinement, Styled, StyledImage as _,
-+    TextStyleRefinement, WhiteSpace, Window, div, img, prelude::FluentBuilder as _, px, relative,
-+    rems,
+-    StatefulInteractiveElement, StyleRefinement, Styled, StyledImage as _, TextAlign,
++    Stateful, StatefulInteractiveElement, StyleRefinement, Styled, StyledImage as _, TextAlign,
+     TextStyleRefinement, WhiteSpace, Window, div, img, prelude::FluentBuilder as _, px, relative,
+     rems,
  };
- use markdown::mdast;
- 
-@@ -19,8 +20,9 @@ use crate::{
+@@ -20,8 +20,9 @@ use crate::{
      GlobalState, ScrollableMask, Scrollbar, StyledExt, h_flex,
      scrollable_mask::horizontal_scroll_area,
      text::{
@@ -62,9 +59,9 @@ index 3c9488f..b304d91 100644
 +        LinkFn, MarkdownExtensions, MarkdownNode, TableActionsFn, TaskToggleEvent,
 +        TaskToggleHandlerFn,
          document::{NodeRenderOptions, PrevBlock, flow_position},
+         hit_test::PaintedImage,
          inline::{
-             Inline, InlineHighlight, InlineState, code_insets, combine_highlights, fade_highlights,
-@@ -2801,7 +2803,7 @@ impl CodeBlock {
+@@ -2874,7 +2875,7 @@ impl CodeBlock {
              // `gpui::list` doesn't scroll on the same event. Mask, scrollbar
              // and actions are siblings of the scrolled block, so they stay
              // pinned to the viewport instead of moving with the code.
@@ -73,7 +70,7 @@ index 3c9488f..b304d91 100644
                  .id(id.clone())
                  .when(actions.is_some(), |this| this.group(CODE_BLOCK_GROUP))
                  .w_full()
-@@ -2816,17 +2818,21 @@ impl CodeBlock {
+@@ -2889,17 +2890,21 @@ impl CodeBlock {
                          .child(Scrollbar::vertical(&scroll_handle)),
                  )
                  .children(actions)
@@ -105,7 +102,7 @@ index 3c9488f..b304d91 100644
              }
          };
  
-@@ -2841,6 +2847,21 @@ impl CodeBlock {
+@@ -2914,6 +2919,21 @@ impl CodeBlock {
      }
  }
  
@@ -127,8 +124,8 @@ index 3c9488f..b304d91 100644
  /// A context for rendering nodes, contains link references.
  #[derive(Default, Clone)]
  pub(crate) struct NodeContext {
-@@ -2850,6 +2871,7 @@ pub(crate) struct NodeContext {
-     pub(crate) link_refs: HashMap<SharedString, LinkMark>,
+@@ -2925,6 +2945,7 @@ pub(crate) struct NodeContext {
+     pub(crate) footnotes: super::format::markdown::Footnotes,
      pub(crate) style: Arc<TextViewStyle>,
      pub(crate) code_block_actions: Option<Arc<CodeBlockActionsFn>>,
 +    pub(crate) code_block_wrap: Option<Arc<CodeBlockWrapFn>>,
@@ -136,11 +133,11 @@ index 3c9488f..b304d91 100644
      pub(crate) table_actions: Option<Arc<TableActionsFn>>,
      pub(crate) image_source: Option<Arc<super::text_view::ImageSourceFn>>,
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index dd06cdf..71c0f8d 100644
+index 38d4587..60d14d5 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -1212,6 +1212,8 @@ impl Render for TextViewState {
-             link_refs: self.parsed_content.node_cx.link_refs.clone(),
+@@ -1325,6 +1325,8 @@ impl Render for TextViewState {
+             footnotes: Default::default(),
              style: self.text_view_style.clone(),
              code_block_actions: self.code_block_actions.clone(),
 +            // Only a host drawing through `RenderContext` wraps its blocks.
@@ -149,7 +146,7 @@ index dd06cdf..71c0f8d 100644
              table_actions: self.table_actions.clone(),
              link_click_handler: self.link_click_handler.clone(),
 diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
-index f7b61fe..e2e59e8 100644
+index b045cc7..c6baa74 100644
 --- a/crates/base/src/text/text_view.rs
 +++ b/crates/base/src/text/text_view.rs
 @@ -2,8 +2,8 @@ use std::{ops::Range, rc::Rc, sync::Arc};
@@ -163,7 +160,7 @@ index f7b61fe..e2e59e8 100644
      IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Refineable as _, SharedString,
      Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, point, px,
  };
-@@ -22,6 +22,10 @@ use crate::{GlobalState, TextSelection, text::TextViewStyle};
+@@ -24,6 +24,10 @@ use crate::{GlobalState, TextSelection, text::TextViewStyle};
  pub(crate) type CodeBlockActionsFn =
      dyn Fn(&CodeBlock, &mut Window, &mut App) -> AnyElement + Send + Sync;
  

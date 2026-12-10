@@ -136,8 +136,8 @@ fn controls(c: &Colors) -> Vec<(&'static str, String)> {
         ("input.placeholder", hex(c.text_faint)),
         ("ring", hex(c.brand)),
         ("caret", hex(c.brand)),
-        // The kit holds a selection to at most 30%, so it takes the brand's copper at that, as `selection` is.
-        ("selection.background", hex(c.brand)),
+        // The kit draws a theme's selection as it's given, so it's given the app's.
+        ("selection.background", hex(c.selection())),
         ("link", hex(c.link)),
         ("link.hover", hex(c.link_hover)),
         ("link.active", hex(c.link_hover)),

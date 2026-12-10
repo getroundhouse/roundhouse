@@ -1,3 +1,4 @@
+# Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 [package]
 description = "Behavior, interaction, and infrastructure foundations for GPUI applications."
 keywords = ["desktop", "gpui", "ui", "foundation"]
@@ -9,7 +10,7 @@ exclude = ["examples/"]
 repository = "https://github.com/longbridge/gpui-kit"
 homepage = "https://gpui-kit.com"
 documentation = "https://docs.rs/gpui-base"
-version = "0.12.0"
+version = "0.13.0"
 publish = true
 edition.workspace = true
 
@@ -102,7 +103,6 @@ gpui-fast-platform = { workspace = true, features = ["bench-support", "multithre
 # compiled twice: the test-support image helpers build `Frame`s.
 image = "0.25"
 indoc = "2"
-reqwest_client.workspace = true
 
 [lints]
 workspace = true

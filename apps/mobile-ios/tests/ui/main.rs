@@ -1,3 +1,6 @@
+// GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
+extern crate gpui_kit as gpui;
+
 mod catching_up;
 mod chat;
 // Only on a Mac, where they were written. Windows and Linux hear too, but these haven't been run there.

@@ -1,0 +1,134 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index b240061..371a1c8 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -24,27 +24,21 @@ gpui-shell = { path = "crates/shell", version = "0.13.0", default-features = fal
+ gpui-webview = { path = "crates/webview", version = "0.13.0", default-features = false }
+ story = { path = "crates/story" }
+ 
+-# GPUI comes from the `gpui-pre-*` snapshots of Zed's crates, and any snapshot
+-# may change GPUI's API. These requirements are what the published gpui-kit
+-# crates carry to crates.io, so they pin the exact snapshot the release was
+-# built against: a caret requirement let the weekly release move applications
+-# onto a newer snapshot that gpui-component did not compile with (#3156). Bump
+-# every snapshot crate together with its Cargo.lock entry; `script/check-gpui-pin.ts`
+-# fails CI when a pin is not exact.
+-gpui = { package = "gpui-pre", version = "=0.3.16" }
+-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "wayland", "runtime_shaders"] }
+-gpui_apple = { package = "gpui-pre-apple", version = "=0.3.16" }
+-gpui_web = { package = "gpui-pre-web", version = "=0.3.16", default-features = false }
++# Pin the official family together so Kit and direct GPUI users share one
++# runtime.
++gpui = { version = "=0.3.0" }
++gpui_platform = { package = "gpui_platform", version = "=0.3.0", default-features = false, features = ["font-kit", "wayland", "runtime_shaders"] }
++gpui_apple = { package = "gpui_platform_apple", version = "=0.3.0" }
++gpui_web = { package = "gpui_platform_web", version = "=0.3.0", default-features = false }
+ # Fast is optional; existing crates select it through their gpui-fast feature.
+ # Explicit package fields make Cargo use these dependency keys as Rust crate names;
+ # the packages declare the same library names as the pre backend.
+ gpui-fast = { package = "gpui-fast", version = "0.1.22", features = ["windows-manifest-provided-by-host"] }
+ gpui-fast-platform = { package = "gpui-fast-platform", version = "0.1.22", default-features = false, features = ["font-kit", "wayland", "runtime_shaders"] }
+ gpui-fast-web = { package = "gpui-fast-web", version = "0.1.22", default-features = false }
+-gpui_macros = { package = "gpui-pre-macros", version = "=0.3.16" }
+-reqwest_client = { package = "gpui-pre-reqwest-client", version = "=0.3.16" }
+-sum-tree = { package = "gpui-pre-sum-tree", version = "=0.3.16" }
+-reqwest = { package = "gpui-pre-reqwest", version = "=0.12.15", default-features = false, features = [
++gpui_macros = { package = "gpui-macros", version = "0.3.0" }
++sum-tree = { package = "gpui_sum_tree", version = "=0.3.0" }
++reqwest = { version = "0.12.15", default-features = false, features = [
+     "charset",
+     "http2",
+     "macos-system-configuration",
+@@ -126,15 +120,14 @@ rustybuzz = { opt-level = 3 }
+ taffy = { opt-level = 3 }
+ ttf-parser = { opt-level = 3 }
+ smol = { opt-level = 3 }
+-gpui-pre = { opt-level = 3 }
++gpui = { opt-level = 3 }
+ gpui-fast = { opt-level = 3 }
+ gpui-fast-platform = { opt-level = 3 }
+-gpui-pre-platform = { opt-level = 3 }
++gpui_platform = { opt-level = 3 }
+ tree-sitter = { opt-level = 3 }
+-gpui-pre-sum-tree = { opt-level = 3 }
++gpui_sum_tree = { opt-level = 3 }
+ ropey = { opt-level = 3 }
+ lsp-types = { opt-level = 3 }
+-gpui-pre-reqwest-client = { opt-level = 3 }
+ markdown = { opt-level = 3 }
+ xml5ever = { opt-level = 3 }
+ # `quickjs-jit` is a facade that re-exports `quickjs-jit-core`, so naming it alone
+diff --git a/crates/base/Cargo.toml b/crates/base/Cargo.toml
+index b3dd5f2..a88fbb5 100644
+--- a/crates/base/Cargo.toml
++++ b/crates/base/Cargo.toml
+@@ -102,7 +102,6 @@ gpui-fast-platform = { workspace = true, features = ["bench-support", "multithre
+ # compiled twice: the test-support image helpers build `Frame`s.
+ image = "0.25"
+ indoc = "2"
+-reqwest_client.workspace = true
+ 
+ [lints]
+ workspace = true
+diff --git a/crates/component-macros/src/crate_path.rs b/crates/component-macros/src/crate_path.rs
+index 778dbdb..c6bf05d 100644
+--- a/crates/component-macros/src/crate_path.rs
++++ b/crates/component-macros/src/crate_path.rs
+@@ -4,14 +4,14 @@ use quote::quote;
+ 
+ /// Resolve the consumer's GPUI API, preferring the Kit facade over a direct engine.
+ pub(crate) fn gpui() -> syn::Result<TokenStream> {
+-    for package in ["gpui-kit", "gpui-pre", "gpui-fast"] {
++    for package in ["gpui-kit", "gpui-pre", "gpui", "gpui-fast"] {
+         if let Ok(found) = crate_name(package) {
+             return Ok(found_crate_path(found));
+         }
+     }
+     Err(syn::Error::new(
+         Span::call_site(),
+-        "IntoPlot requires a direct dependency on gpui-kit, gpui-pre, or gpui-fast",
++        "IntoPlot requires a direct dependency on gpui-kit, gpui-pre, gpui, or gpui-fast",
+     ))
+ }
+ 
+diff --git a/crates/kit/README.md b/crates/kit/README.md
+index 4d418ef..2c793b0 100644
+--- a/crates/kit/README.md
++++ b/crates/kit/README.md
+@@ -17,7 +17,7 @@ gpui-kit = { version = "0.12", features = ["gpui-fast"] }
+ This selects GPUI Fast 0.1.x for the core, platforms, and every enabled Kit layer.
+ `gpui_kit::*`, selective macro imports, and `#[gpui_kit::test]` keep working;
+ no `[patch]` or `extern crate` alias is needed. The default `gpui-pre` feature
+-selects upstream GPUI. To build with Fast alone, turn default features off and
++selects the official standalone GPUI release and keeps its existing name for compatibility. To build with Fast alone, turn default features off and
+ explicitly enable the backend and layers you use:
+ 
+ ```toml
+diff --git a/crates/kit/examples/data_table_workflows.rs b/crates/kit/examples/data_table_workflows.rs
+index 1b0022a..98456cf 100644
+--- a/crates/kit/examples/data_table_workflows.rs
++++ b/crates/kit/examples/data_table_workflows.rs
+@@ -1,5 +1,6 @@
+ //! Column filters, collapsible groups, and inline editing for application-owned data.
+ 
++extern crate gpui_kit as gpui;
+ use gpui_kit::component::{
+     ActiveTheme as _, Sizable as _,
+     button::{Button, ButtonVariants as _},
+diff --git a/crates/kit/src/lib.rs b/crates/kit/src/lib.rs
+index 4f915c2..d332b24 100644
+--- a/crates/kit/src/lib.rs
++++ b/crates/kit/src/lib.rs
+@@ -105,10 +105,9 @@ pub use ::gpui::*;
+ #[cfg(feature = "gpui-fast")]
+ pub use ::gpui_fast::*;
+ 
+-// Preserve Kit-aware macro paths when the engine is Fast.
+-#[cfg(all(feature = "gpui-fast", any(feature = "inspector", debug_assertions)))]
++// Kit-only consumers must keep facade-aware macro paths on either backend.
++#[cfg(any(feature = "inspector", debug_assertions))]
+ pub use gpui_macros::derive_inspector_reflection;
+-#[cfg(feature = "gpui-fast")]
+ pub use gpui_macros::{
+     Action, AppContext, IntoElement, Render, VisualContext, bench, border_style_methods,
+     box_shadow_style_methods, cursor_style_methods, margin_style_methods, overflow_style_methods,

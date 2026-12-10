@@ -23,6 +23,8 @@ struct Elsewhere {
     watching: Option<Task<()>>,
     underway: Option<Underway>,
     putting_back: Option<(PutBack, Task<()>)>,
+    /// How many times it has begun dictating, which says which time a strip opened for.
+    begun: u64,
 }
 
 impl Global for Elsewhere {}
@@ -42,6 +44,8 @@ struct Said {
     dictating: Dictating,
     finals: Vec<String>,
     let_go: bool,
+    /// Which of [`Elsewhere::begun`] this is.
+    begun: u64,
     strip: Option<Floating>,
     _hearing: Task<()>,
 }
@@ -124,15 +128,39 @@ fn begin(cx: &mut App) {
     let Some(Underway::Listening { recorded, field, .. }) = take(cx) else { return };
     source::end_fields(cx);
     let (dictating, updates) = Dictating::begin(*recorded, Place::OtherApp, cx);
-    let strip = strip::open(field, dictating.recording.levels(), cx);
+    let begun = cx.global::<Elsewhere>().begun + 1;
+    if let Some(opening) = strip::open(field, dictating.recording.levels(), cx) {
+        cx.spawn(async move |cx| {
+            if let Some(strip) = opening.await {
+                cx.update(|cx| strip_opened(begun, strip, cx));
+            }
+        })
+        .detach();
+    }
     let hearing = cx.spawn(async move |cx| {
         while let Ok(update) = updates.recv_async().await {
             cx.update(|cx| heard(update, cx));
         }
         cx.update(ended);
     });
-    let said = Said { dictating, finals: Vec::new(), let_go: false, strip, _hearing: hearing };
-    cx.global_mut::<Elsewhere>().underway = Some(Underway::Dictating(Box::new(said)));
+    let said = Said { dictating, finals: Vec::new(), let_go: false, begun, strip: None, _hearing: hearing };
+    let elsewhere = cx.global_mut::<Elsewhere>();
+    elsewhere.begun = begun;
+    elsewhere.underway = Some(Underway::Dictating(Box::new(said)));
+}
+
+/// Shows what's been said so far on a strip whose window opened after it began, or closes it if it's said already.
+fn strip_opened(begun: u64, strip: Floating, cx: &mut App) {
+    let said = match cx.global_mut::<Elsewhere>().underway.as_mut() {
+        Some(Underway::Dictating(said)) if said.begun == begun => said,
+        Some(_) | None => return strip.close(cx),
+    };
+    let (words, let_go, view) = (said.words(), said.let_go, strip.strip());
+    said.strip = Some(strip);
+    view.update(cx, |view, cx| view.show(words, cx));
+    if let_go {
+        view.update(cx, Strip::settle);
+    }
 }
 
 fn heard(update: dictation::Update, cx: &mut App) {

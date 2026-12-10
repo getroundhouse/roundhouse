@@ -3,7 +3,7 @@
 **Status:** Decided.
 **First recorded:** 2026-11-20, in #237.
 
-The iPhone app, in `apps/mobile-ios`, draws every screen with GPUI, on `gpui-pre-ios`, the iOS backend that Zed publishes. It shares the transcript with the desktop app.
+The iPhone app, in `apps/mobile-ios`, draws every screen with GPUI, on `gpui_platform_ios`, the iOS backend that Zed publishes. It shares the transcript with the desktop app.
 
 - **It behaves like an iPhone app where it counts.** It scrolls at 120 Hz. Selecting, copying, pasting and editing with the on-screen keyboard work as in other iOS apps, including moving the cursor from the space bar.
 - **It's released with GPUI,** at the version gpui-kit pins, so an upgrade needs no porting.

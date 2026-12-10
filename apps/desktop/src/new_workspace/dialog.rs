@@ -147,6 +147,15 @@ impl NewWorkspaceDialog {
         let (dictation, [dictated, live]) =
             dictation_ui::Field::attach(&prompt, place, true, Self::dictation_about, on_event, window, cx);
         let readiness = crate::dictating::observe(cx, |_, cx| cx.notify());
+        // The kit gives a dialog the focus when what had it stops being drawn, as the microphone does once dictation
+        // starts or its card goes, and the prompt takes it from there, so typing and Escape still reach it. This runs
+        // after the kit's listener, since the dialog is made after the window's root. Where the kit leaves focus on
+        // nothing, as while a dialog closes, so is it left here.
+        let refocus = cx.on_focus_lost(window, |this, window, cx| {
+            if this.shown && window.focused(cx).is_some() {
+                this.prompt.update(cx, |prompt, cx| prompt.focus(window, cx));
+            }
+        });
         let (model, effort, mode, attached) = (None, None, None, Attachments::default());
         Self {
             repo,
@@ -161,7 +170,7 @@ impl NewWorkspaceDialog {
             mode,
             attached,
             keeping,
-            _subscriptions: vec![typed, dictated, live, readiness],
+            _subscriptions: vec![typed, dictated, live, readiness, refocus],
         }
     }
 

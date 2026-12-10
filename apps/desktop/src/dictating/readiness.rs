@@ -1,6 +1,6 @@
 //! Each recording belongs to its field attachment, which ends it when the field goes, so the model keeps none.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use client_core::this_device::Choice;
 use client_ui::dictation_model::{self, dictating};
@@ -17,13 +17,28 @@ struct FollowingTheChoice {
 impl Global for FollowingTheChoice {}
 
 pub(crate) fn start(data_dir: &Path, build: &'static str, cx: &mut App) {
+    start_with(Setup::nemotron(model_dir(data_dir)), data_dir, build, cx);
+}
+
+/// As the app starts it, but knowing at once that the model runs here, as a Mac does, so no thread finds it out and
+/// wakes a test's scheduler from there.
+#[cfg(test)]
+pub(crate) fn start_known(data_dir: &Path, build: &'static str, cx: &mut App) {
+    let setup = Setup { runs_here: dictation::RunsHere::Known(Ok(())), ..Setup::nemotron(model_dir(data_dir)) };
+    start_with(setup, data_dir, build, cx);
+}
+
+fn model_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("dictation").join("model-asr-nemotron")
+}
+
+fn start_with(setup: Setup, data_dir: &Path, build: &'static str, cx: &mut App) {
     if cx.has_global::<FollowingTheChoice>() {
         return;
     }
     keeping::start(data_dir, build, cx);
     super::elsewhere::start(cx);
-    let model = Model::new(Setup::nemotron(data_dir.join("dictation").join("model-asr-nemotron")));
-    begin(model, AudioIn::Microphone, cx);
+    begin(Model::new(setup), AudioIn::Microphone, cx);
 }
 
 fn begin(model: Model, audio: AudioIn, cx: &mut App) {

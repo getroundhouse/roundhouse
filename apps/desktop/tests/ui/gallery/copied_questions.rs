@@ -12,7 +12,7 @@ use super::worlds::chat_world;
 /// Their headers, and what says nobody answered, aren't the agent's words or the person's, so a copy leaves them out.
 #[test]
 fn an_opened_call_s_questions_and_answers_are_copied_with_the_rest() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let world = || chat_world(SessionStatus::Idle, answered());
 
     let copied = capture::copied_whole(world, &[TWO_ASKED], &text_system);

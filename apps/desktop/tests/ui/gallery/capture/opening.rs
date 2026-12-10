@@ -51,8 +51,8 @@ pub(super) fn open(
     look::preload_highlighting();
     // As people see it, so no checkout.
     let told = hub.clone();
-    let (handle, view) =
-        cx.update(|cx| desktop::open_main_window(hub, None, desktop::Opens::InItsUsualPlace, cx)).unwrap();
+    let opening = cx.update(|cx| desktop::open_main_window(hub, None, desktop::Opens::InItsUsualPlace, cx));
+    let (handle, view) = cx.foreground_executor().block_test(opening).unwrap();
     let chat = ChatScroll::default();
     let mut app =
         Driver { cx, handle, view, dir: dir.path().to_path_buf(), chat, hub: told, _serving: serving, worktree_texts };

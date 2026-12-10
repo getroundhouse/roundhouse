@@ -218,7 +218,9 @@ pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {
         children.into_iter().map(|child| keyed(child, leaves)).collect()
     };
     match block {
-        BlockNode::Root { children, span } => BlockNode::Root { children: all(children, leaves), span },
+        BlockNode::Root { children, align, indent, span } => {
+            BlockNode::Root { children: all(children, leaves), align, indent, span }
+        }
         BlockNode::Paragraph(paragraph) => BlockNode::Paragraph(leaf(paragraph, leaves)),
         BlockNode::Heading { level, children, span } => {
             BlockNode::Heading { level, children: leaf(children, leaves), span }

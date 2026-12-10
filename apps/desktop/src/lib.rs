@@ -1,5 +1,8 @@
 //! The desktop app. It only talks to a hub, through `client-core`, as the CLI does.
 
+// GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
+extern crate gpui_kit as gpui;
+
 mod accessibility_focus;
 pub mod all_files;
 pub mod app;
@@ -71,7 +74,7 @@ use anyhow::Context as _;
 pub use assets::Assets;
 use checkout::Checkout;
 pub use dictation_ui::{CancelDictation, HoldToDictate};
-use gpui_kit::{AnyWindowHandle, App, AppContext, Entity, TitlebarOptions, WindowOptions, actions, point};
+use gpui_kit::{AnyWindowHandle, App, AppContext, Entity, Task, TitlebarOptions, WindowOptions, actions, point};
 pub use main_window::quit_once_it_closes;
 pub use permissions::{Permission, Standing};
 pub use timers::Timers;
@@ -148,13 +151,13 @@ actions!(
     ]
 );
 
-/// `checkout` is `None` for a stamped build, or a picture of the app.
+/// `checkout` is `None` for a stamped build, or a picture of the app. The task ends once the window is open.
 pub fn open_main_window(
     hub: app::HubSource,
     checkout: Option<Checkout>,
     opens: Opens,
     cx: &mut App,
-) -> anyhow::Result<(AnyWindowHandle, Entity<app::AppView>)> {
+) -> Task<anyhow::Result<(AnyWindowHandle, Entity<app::AppView>)>> {
     // Before any notification, which Windows shows only for an app that has said what it's called.
     cx.set_app_identity(notifications::APP_ID, "Roundhouse");
     settings::load(&hub.paths.data_dir, cx);
@@ -185,7 +188,7 @@ pub fn open_main_window(
         show: true,
         ..Default::default()
     };
-    let (handle, hubs) = gpui_kit::open_window(options, cx, |window, cx| {
+    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
         look::apply(look::Reach::Desk, cx);
         look::Reach::Desk.give_to(window);
         window.activate_window();
@@ -193,9 +196,14 @@ pub fn open_main_window(
             window_place::follow(window, cx);
             app::hubs::Hubs::new(hub, checkout, window, cx)
         })
-    })?;
-    main_window::keep(handle, cx);
-    Ok((handle, hubs.read(cx).active()))
+    });
+    cx.spawn(async move |cx| {
+        let (handle, hubs) = opening.await?;
+        Ok(cx.update(|cx| {
+            main_window::keep(handle, cx);
+            (handle, hubs.read(cx).active())
+        }))
+    })
 }
 
 pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
@@ -237,20 +245,29 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
             let daemon = local_hub::Daemon::find(build).context("finding the daemon next to this binary")?;
             Ok(app::HubSource::local(paths, daemon, build))
         });
-        let opened = hub.and_then(|hub| {
+        let opening = hub.map(|hub| {
             let data_dir = hub.paths.data_dir.clone();
-            open_main_window(hub, checkout, Opens::WhereItWasLeft, cx).map(|_| data_dir)
+            let window = open_main_window(hub, checkout, Opens::WhereItWasLeft, cx);
+            async move { window.await.map(|_| data_dir) }
         });
-        match opened {
-            Ok(data_dir) => {
-                updates::start(&data_dir, cx);
-                menu_bar::start(build, &data_dir, cx);
+        cx.spawn(async move |cx| {
+            let opened = match opening {
+                Ok(opening) => opening.await,
+                Err(e) => Err(e),
+            };
+            match opened {
+                Ok(data_dir) => cx.update(|cx| {
+                    updates::start(&data_dir, cx);
+                    menu_bar::start(build, &data_dir, cx);
+                }),
+                Err(e) => {
+                    tracing::error!(name: "app.unopened", error = format!("{e:#}"), "Couldn't open a window");
+                    // Not by quitting, which exits with 0, as an app that someone quit does. Nothing is open to wait
+                    // for.
+                    std::process::exit(1);
+                }
             }
-            Err(e) => {
-                tracing::error!(name: "app.unopened", error = format!("{e:#}"), "Couldn't open a window");
-                // Not by quitting, which exits with 0, as an app that someone quit does. Nothing is open to wait for.
-                std::process::exit(1);
-            }
-        }
+        })
+        .detach();
     });
 }

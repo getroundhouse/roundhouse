@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index e4db33b..8266903 100644
+index 106167d..8132ec2 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -4992,8 +4992,18 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5110,8 +5110,18 @@ impl<M: InputModeKind> InputBaseState<M> {
              if *range == (0..old_text.len()) {
                  self.adopt_gutter_wrap_width(&old_text, window);
              }
@@ -23,7 +23,7 @@ index e4db33b..8266903 100644
  
              let edit = super::mode::replacement_input_edit(&old_text, &self.text, range, new_text);
              if self.emit_events || self.replaying_history {
-@@ -5023,6 +5033,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5141,6 +5151,7 @@ impl<M: InputModeKind> InputBaseState<M> {
          }
  
          if group {
@@ -31,7 +31,7 @@ index e4db33b..8266903 100644
              self.mode
                  .update_highlighter_batch::<M>(&highlighter_edits, window, cx);
  
-@@ -10219,6 +10230,28 @@ mod tests {
+@@ -10518,6 +10529,28 @@ mod tests {
          });
      }
  
@@ -61,7 +61,7 @@ index e4db33b..8266903 100644
      /// above it, and an edit below it doesn't scroll.
      #[gpui::test]
 diff --git a/crates/base/src/input/editor/display_map/display_map.rs b/crates/base/src/input/editor/display_map/display_map.rs
-index 32feb7b..5d30bb9 100644
+index 37c401f..54888a0 100644
 --- a/crates/base/src/input/editor/display_map/display_map.rs
 +++ b/crates/base/src/input/editor/display_map/display_map.rs
 @@ -414,9 +414,28 @@ impl DisplayMap {

@@ -7,8 +7,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyElement, AnyView, App, AppContext as _, Bounds, Context, HeadlessAppContext, IntoElement, ParentElement as _,
-    PlatformTextSystem, Render, Styled as _, Window, WindowBounds, WindowOptions, div, point, px, size,
+    AnyElement, AnyView, App, AppContext as _, Context, HeadlessAppContext, IntoElement, ParentElement as _,
+    PlatformTextSystem, Render, Styled as _, Window, div, px, size,
 };
 use look::{ButtonKind, ControlSize, RowSize, Space, Type, Typeset as _};
 use spec_screens::Picture;
@@ -192,19 +192,12 @@ pub(super) fn take(sheet: &Sheet, text_system: &Arc<dyn PlatformTextSystem>) -> 
         look::apply(look::Reach::Handheld, cx);
         look::Input::Touch.choose(cx);
     });
-    let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(WIDTH), px(sheet.tall)));
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
-        focus: false,
-        show: false,
-        ..Default::default()
-    };
     let (draws, make) = (sheet.draws, sheet.menus);
     let build = |window: &mut Window, cx: &mut App| {
         look::Reach::Handheld.give_to(window);
         cx.new(|_| Drawn { draws, make, menus: None })
     };
-    let handle = cx.update(|cx| cx.open_window(options, build)).unwrap();
+    let handle = cx.open_window(size(px(WIDTH), px(sheet.tall)), build).unwrap();
     let mut picture = || {
         cx.run_until_parked();
         cx.update_window(handle.into(), |_, window, cx| window.render_frame(cx)).unwrap();

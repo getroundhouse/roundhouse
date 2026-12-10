@@ -268,6 +268,7 @@ pub struct MarkdownExtensions {
     enable_mdx: bool,
     enable_frontmatter: bool,
     disable_raw_html: bool,
+    footnotes_in_place: bool,
     block_parsers: Vec<Arc<MarkdownBlockParserFn>>,
     block_renderers: HashMap<SharedString, Arc<MarkdownBlockRenderFn>>,
     inline_parsers: Vec<Arc<MarkdownInlineParserFn>>,
@@ -317,6 +318,19 @@ impl MarkdownExtensions {
     /// `<https://example.com>` are not HTML and still render as links.
     pub fn raw_html(mut self, enabled: bool) -> Self {
         self.disable_raw_html = !enabled;
+        self.bump_revision();
+        self
+    }
+
+    /// Keep each footnote where it is written, rather than numbering the
+    /// footnotes and listing them at the end of the document.
+    ///
+    /// A reference shows as its label in brackets, `[label]`, and a
+    /// definition as a paragraph that starts with `[label]: `, each label in
+    /// italics. Nothing is linked, and each block reads alone, so a host can
+    /// draw a document's blocks apart from one another.
+    pub fn footnotes_in_place(mut self) -> Self {
+        self.footnotes_in_place = true;
         self.bump_revision();
         self
     }
@@ -445,6 +459,7 @@ impl MarkdownExtensions {
             && self.enable_mdx == other.enable_mdx
             && self.enable_frontmatter == other.enable_frontmatter
             && self.disable_raw_html == other.disable_raw_html
+            && self.footnotes_in_place == other.footnotes_in_place
             && self.block_parsers.len() == other.block_parsers.len()
             && self.block_renderers.len() == other.block_renderers.len()
             && self.inline_parsers.len() == other.inline_parsers.len()
@@ -508,6 +523,10 @@ impl MarkdownExtensions {
             options.constructs.mdx_jsx_text = true;
         }
         options
+    }
+
+    pub(crate) fn keeps_footnotes_in_place(&self) -> bool {
+        self.footnotes_in_place
     }
 
     pub(crate) fn has_block_surfaces(&self) -> bool {

@@ -72,7 +72,7 @@ fn frames_asked_for(signals: &[Signal], motion: Motion) -> usize {
 }
 
 fn frames_for(drawn: Vec<Drawn>, motion: Motion) -> usize {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let mut cx =
         HeadlessAppContext::with_platform(text_system, Arc::new(Assets), gpui_kit::platform::current_headless_renderer);
     cx.update(gpui_kit::init);
@@ -89,14 +89,13 @@ fn frames_for(drawn: Vec<Drawn>, motion: Motion) -> usize {
         ..Default::default()
     };
     let marks = |_: &mut Context<Marks>| Marks { drawn, moving: MovingMarks::default() };
-    let (handle, _) = cx
-        .update(|cx| {
-            gpui_kit::open_window(options(cx), cx, |window, cx| {
-                look::Reach::Desk.give_to(window);
-                cx.new(marks)
-            })
+    let opening = cx.update(|cx| {
+        gpui_kit::open_window(options(cx), cx, |window, cx| {
+            look::Reach::Desk.give_to(window);
+            cx.new(marks)
         })
-        .unwrap();
+    });
+    let (handle, _) = cx.foreground_executor().block_test(opening).unwrap();
     cx.run_until_parked();
     cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);

@@ -40,7 +40,8 @@ fn saved(fake: &FakeHub) -> Option<serde_json::Value> {
 /// window whose display is gone opens in its usual place. It's closed again as it's measured.
 fn opened_again(ui: &mut Ui<'_>, fake: &FakeHub, opens: desktop::Opens) -> Size<Pixels> {
     let hub = fake.source().clone();
-    let (again, _) = ui.cx.update(|cx| desktop::open_main_window(hub, None, opens, cx)).unwrap();
+    let opening = ui.cx.update(|cx| desktop::open_main_window(hub, None, opens, cx));
+    let (again, _) = ui.cx.foreground_executor().block_test(opening).unwrap();
     let measure = |_, window: &mut Window, _: &mut App| {
         window.remove_window();
         window.bounds().size

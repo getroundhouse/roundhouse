@@ -123,7 +123,7 @@ spec-screens.workspace = true
 waiting.workspace = true
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-gpui-pre-apple.workspace = true
+gpui_platform_apple.workspace = true
 # The gallery's clips, which it writes as videos.
 block2.workspace = true
 objc2.workspace = true

@@ -1,4 +1,3 @@
-// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! The Windows recognizer: continuous dictation with
 //! `Windows.Media.SpeechRecognition`.
 //!

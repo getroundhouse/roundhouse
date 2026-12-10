@@ -41,7 +41,7 @@ fn every_size_of_the_icon_looks_as_approved() {
     let update = std::env::var_os(UPDATE).is_some();
     let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.context/gallery");
     std::fs::create_dir_all(&out).unwrap();
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let mut cx = headless::app(&text_system);
     let mut problems = Vec::new();
     for style in AppIconStyle::ALL {
@@ -84,7 +84,7 @@ fn the_menu_bar_icon_looks_as_approved() {
     let update = std::env::var_os(UPDATE).is_some();
     let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.context/gallery");
     std::fs::create_dir_all(&out).unwrap();
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let mut cx = headless::app(&text_system);
     let mut problems = Vec::new();
     for (file, scale) in MENU_BAR_FILES {
@@ -115,7 +115,7 @@ fn the_menu_bar_icon_looks_as_approved() {
 /// Kept without an alpha channel, since App Store Connect refuses an icon with one.
 #[test]
 fn the_phone_icon_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let mut cx = headless::app(&text_system);
     let picture = headless::draw(&mut cx, size(px(512.0), px(512.0)), |_| PhoneIcon);
     assert!(picture.settled, "the phone's icon keeps changing");

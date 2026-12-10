@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 184f2a8..3f785de 100644
+index 8f40eff..2970748 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -10692,7 +10692,7 @@ mod tests {
+@@ -11078,7 +11078,7 @@ mod tests {
                  state.set_value("fn main() {}", window, cx);
                  let no_highlighter: InputHighlighterFactory = Rc::new(|_: &str| None);
                  state.set_highlighter_factory(no_highlighter, cx);
@@ -11,7 +11,7 @@ index 184f2a8..3f785de 100644
  
                  state.replace_text_in_ranges(&[(12..12, "\n".to_string())], window, cx);
                  assert_eq!(state.value(), "fn main() {}\n");
-@@ -10721,10 +10721,10 @@ mod tests {
+@@ -11107,10 +11107,10 @@ mod tests {
          cx.update(|window, cx| {
              input.update(cx, |state, cx| {
                  state.replace_text_in_ranges(&[(5..5, "!".to_string())], window, cx);
@@ -25,10 +25,10 @@ index 184f2a8..3f785de 100644
                  state.replace_text_in_ranges(&[(8..8, "?".to_string())], window, cx);
                  let edits = state.last_input_edits.as_slice();
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index 888cdf0..0b2079b 100644
+index ab7cece..59eb602 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -2314,7 +2314,7 @@ mod tests {
+@@ -2562,7 +2562,7 @@ mod tests {
              .unwrap();
          }
  

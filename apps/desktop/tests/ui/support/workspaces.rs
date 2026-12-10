@@ -30,7 +30,8 @@ impl<'a> Ui<'a> {
     pub(crate) fn open_again(&mut self, stack: &Stack) {
         self.cx.update_window(self.handle, |_, window, _| window.remove_window()).unwrap();
         let (hub, opens) = (stack.hub.clone(), desktop::Opens::WhereItWasLeft);
-        (self.handle, self.view) = self.cx.update(|cx| desktop::open_main_window(hub, None, opens, cx)).unwrap();
+        let opening = self.cx.update(|cx| desktop::open_main_window(hub, None, opens, cx));
+        (self.handle, self.view) = self.cx.foreground_executor().block_test(opening).unwrap();
         self.seen_approval = Seq::default();
         self.wait("the app to connect", |ui| ui.view().is_connected());
     }

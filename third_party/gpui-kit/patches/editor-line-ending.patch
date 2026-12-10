@@ -76,10 +76,10 @@ index 0000000..e932335
 +    }
 +}
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 23aa721..988fb34 100644
+index 34b70ca..73cda5c 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -33,6 +33,7 @@ use super::{
+@@ -34,6 +34,7 @@ use super::{
          clamp_horizontal_scroll_offset, line_number_digits_width, line_number_len,
      },
      kind::InputModeKind,
@@ -87,7 +87,7 @@ index 23aa721..988fb34 100644
      mask_pattern::normalize_number_input,
      mode::LayoutMode,
      undo_manager::{EditIntent, UndoManager},
-@@ -687,6 +688,9 @@ pub struct InputBaseState<M: InputModeKind> {
+@@ -698,6 +699,9 @@ pub struct InputBaseState<M: InputModeKind> {
      _pending_update: bool,
      /// A flag to indicate if we should ignore the next completion event.
      pub(super) silent_replace_text: bool,
@@ -97,7 +97,7 @@ index 23aa721..988fb34 100644
      /// A flag to indicate if we should emit InputEvents.
      pub(super) emit_events: bool,
  
-@@ -1185,6 +1189,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1208,6 +1212,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              completion_inserting: false,
              overlay_action_handler: None,
              silent_replace_text: false,
@@ -105,7 +105,7 @@ index 23aa721..988fb34 100644
              emit_events: true,
              _subscriptions,
              _pending_update: false,
-@@ -1596,6 +1601,19 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1628,6 +1633,19 @@ impl<M: InputModeKind> InputBaseState<M> {
          self
      }
  
@@ -125,7 +125,7 @@ index 23aa721..988fb34 100644
      pub fn set_readonly(&mut self, readonly: bool, cx: &mut Context<Self>) {
          if self.readonly == readonly {
              return;
-@@ -2615,7 +2633,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -2647,7 +2665,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                      } else {
                          String::new()
                      };
@@ -134,7 +134,7 @@ index 23aa721..988fb34 100644
                  }
                  edits.sort_by_key(|(range, _)| range.start);
                  self.replace_text_in_ranges(&edits, window, cx);
-@@ -2664,9 +2682,10 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -2696,9 +2714,10 @@ impl<M: InputModeKind> InputBaseState<M> {
                                          }
                                      }
                                  }
@@ -147,7 +147,7 @@ index 23aa721..988fb34 100644
                                  self.update_preferred_column();
                                  let cursors = self.selections.iter().copied().collect::<Vec<_>>();
                                  self.undo_manager
-@@ -2686,7 +2705,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -2718,7 +2737,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                      };
  
                      // Add newline and indent
@@ -156,7 +156,7 @@ index 23aa721..988fb34 100644
                      self.replace_text_in_range_silent(None, &new_line_text, window, cx);
                      self.pause_blink_cursor(cx);
                  }
-@@ -3565,6 +3584,9 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -3617,6 +3636,9 @@ impl<M: InputModeKind> InputBaseState<M> {
          };
          // A paste is one atomic edit, never part of a typing run.
          self.undo_manager.set_pending_intent(EditIntent::Atomic);
@@ -166,7 +166,7 @@ index 23aa721..988fb34 100644
  
          if !self.is_multi_line() {
              new_text = new_text.replace('\n', "");
-@@ -3577,7 +3599,10 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -3629,7 +3651,10 @@ impl<M: InputModeKind> InputBaseState<M> {
          if !self.selections.is_single() {
              self.selections.merge_overlapping();
          }
@@ -178,7 +178,7 @@ index 23aa721..988fb34 100644
          let count = self.selections.len();
          if count > 1 && lines.len() == count {
              let mut selections: Vec<CursorSelection> = self.selections.iter().copied().collect();
-@@ -10351,6 +10376,44 @@ mod tests {
+@@ -10650,6 +10675,44 @@ mod tests {
          });
      }
  
@@ -224,7 +224,7 @@ index 23aa721..988fb34 100644
      /// above it, and an edit below it doesn't scroll.
      #[gpui::test]
 diff --git a/crates/base/src/input/mod.rs b/crates/base/src/input/mod.rs
-index d39d984..949f481 100644
+index 6b8b057..680c58b 100644
 --- a/crates/base/src/input/mod.rs
 +++ b/crates/base/src/input/mod.rs
 @@ -55,6 +55,8 @@ pub mod language_config;

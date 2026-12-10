@@ -1,17 +1,21 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index b304d91..bc46faf 100644
+index 58de597..8b925a1 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -3046,7 +3046,7 @@ fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -> InlineHig
-     InlineHighlight {
-         style: highlight,
-         font_family,
--        font_size_scale: mark.code.then_some(0.875),
-+        font_size_scale: mark.code.then_some(node_cx.style.inline_code_scale()),
-         code_style: mark.code.then(|| node_cx.style.inline_code_style().clone()),
+@@ -3120,9 +3120,10 @@ pub(crate) fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -
+             highlight.color = Some(mark_text_color(color, cx.theme().tokens.colors.background));
+         }
      }
- }
-@@ -4898,6 +4898,14 @@ mod tests {
++    let code_scale = node_cx.style.inline_code_scale();
+     let font_size_scale = match (mark.code, mark.script) {
+-        (true, Some(_)) => Some(0.875 * 0.75),
+-        (true, None) => Some(0.875),
++        (true, Some(_)) => Some(code_scale * 0.75),
++        (true, None) => Some(code_scale),
+         (false, Some(_)) => Some(0.75),
+         (false, None) => None,
+     };
+@@ -5013,6 +5014,14 @@ mod tests {
                  ..Default::default()
              };
              let measured = paragraph.inline_highlights(&context, cx);

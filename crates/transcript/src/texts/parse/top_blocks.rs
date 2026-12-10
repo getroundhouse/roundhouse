@@ -67,6 +67,7 @@ fn cut(source: &str, items: bool) -> Vec<TopBlock> {
         }]
     };
     let Some(blocks) = read(source, 0, Taken::NONE, HashSet::new()) else { return whole() };
+    let blocks: Vec<BlockNode> = blocks.into_iter().map(unaligned).collect();
     // A code block from its line's start, since a fence indented by a few spaces takes as many off each of its lines.
     // Anything else from its first word, since an indented line can be words in a block that it would be code at the
     // start of.
@@ -116,6 +117,17 @@ fn cut(source: &str, items: bool) -> Vec<TopBlock> {
             }
         })
         .collect()
+}
+
+/// The block itself, for one in an aligned HTML `<div>`, which the kit's parser wraps in a root that aligns it. Each
+/// block is drawn from its own source, without the `<div>`, so it's read as it's drawn.
+fn unaligned(block: BlockNode) -> BlockNode {
+    if let BlockNode::Root { children, align: Some(_), .. } = &block
+        && let [only] = children.as_slice()
+    {
+        return only.clone();
+    }
+    block
 }
 
 /// `None` unless every item says where it is.
@@ -191,4 +203,43 @@ fn referred_to(own: &str, definitions: &[Definition<'_>]) -> String {
 /// differ from lower case for a few letters, such as `ß`, whose references this misses.
 fn matched(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Leaf, Taken, parse_shown};
+    use super::top_blocks;
+
+    #[test]
+    fn a_text_is_cut_into_its_blocks_with_footnotes_defined_at_its_top() {
+        let defined = |at: &str| format!("A note[^1].\n\nMore.\n\n{at}[^1]: The note.\n");
+        let blocks = top_blocks(&defined(""));
+        let drawn: Vec<_> =
+            blocks.iter().map(|block| parse_shown(block.source.clone(), Taken::NONE, Some(block.shown))).collect();
+        assert_eq!(
+            drawn.iter().map(|parsed| parsed.leaves.iter().map(Leaf::shows).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            [["A note[1]."], ["More."], ["[1]: The note."]]
+        );
+        assert_eq!(top_blocks(&defined("> ")).len(), 1, "one in a quote is drawn whole");
+        assert_eq!(top_blocks(&defined("- ")).len(), 1, "as is one in a list");
+        let shown = "How to write one:\n\n```md\nA note[^1].\n\n[^1]: The note.\n```\n\nThat's all.\n";
+        assert_eq!(top_blocks(shown).len(), 3, "but one in code is only words");
+    }
+
+    #[test]
+    fn a_block_in_an_aligned_div_is_read_as_itself() {
+        let source = "<div align=\"center\">\n\n# Title\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n</div>\n\nText.\n";
+        let blocks = top_blocks(source);
+        let read: Vec<_> =
+            blocks.iter().map(|block| (&block.source[..block.shown], block.heading, block.table.is_some())).collect();
+        assert_eq!(read[1], ("# Title", true, false), "a heading");
+        assert_eq!(read[2], ("| a | b |\n|---|---|\n| 1 | 2 |", false, true), "a table");
+    }
+
+    #[test]
+    fn a_block_is_parsed_with_only_the_definitions_it_refers_to() {
+        let text = "See [the docs][Docs].\n\n[docs]: https://example.com/docs\n\n[other]: https://example.com/other\n";
+        let sources: Vec<_> = top_blocks(text).into_iter().map(|block| block.source).collect();
+        assert_eq!(sources, ["See [the docs][Docs].\n\n[docs]: https://example.com/docs"]);
+    }
 }

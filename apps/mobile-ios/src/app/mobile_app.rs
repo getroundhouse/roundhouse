@@ -24,7 +24,8 @@ use crate::vault::Vault;
 /// one.
 const AWAY_BEFORE_RECONNECT: Duration = Duration::from_secs(20);
 
-/// Call after `gpui_kit::init`. On a phone the window fills the screen whatever `options` asks.
+/// Call after `gpui_kit::init`. On a phone the window fills the screen whatever `options` asks. The task ends once
+/// it's open.
 pub fn open_window(
     vault: Arc<dyn Vault>,
     preferences: Preferences,
@@ -32,7 +33,7 @@ pub fn open_window(
     links: flume::Receiver<String>,
     options: WindowOptions,
     cx: &mut App,
-) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
+) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>> {
     settings::hold(settings, cx);
     let connect = hub_link::over_the_network(vault.clone());
     open(vault, preferences, links, connect, options, cx)
@@ -46,7 +47,7 @@ pub fn open_window_connecting(
     connect: impl Fn(&PairedHub) -> Result<client_core::Connection, client_core::ClientError> + Send + Sync + 'static,
     options: WindowOptions,
     cx: &mut App,
-) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
+) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>> {
     settings::hold(Settings::in_memory(), cx);
     open(vault, preferences, links, Arc::new(connect), options, cx)
 }
@@ -58,7 +59,7 @@ fn open(
     connect: ConnectTo,
     options: WindowOptions,
     cx: &mut App,
-) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
+) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>> {
     init(cx);
     gpui_kit::open_window(options, cx, move |window, cx| {
         look::Reach::Handheld.give_to(window);

@@ -35,7 +35,7 @@ fn the_screens_asked_for_are_drawn_in_their_windows() {
     });
     let windows = built.as_ref().unwrap_or(&drawn).join("windows");
     std::fs::create_dir_all(&windows).unwrap();
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let mut problems = Vec::new();
     for screen in screens().filter(|screen| asked.contains(&screen.name)) {
         let (picture, window, capture_problems) = take_with_its_window(screen, &text_system);
