@@ -6,6 +6,8 @@ mod tests;
 
 mod contrast;
 mod made;
+#[cfg(any(test, feature = "testing"))]
+mod named;
 mod oklab;
 mod palette;
 mod ramp;
@@ -13,7 +15,7 @@ mod srgb;
 mod strength;
 
 #[cfg(any(test, feature = "testing"))]
-pub use palette::NamedColor;
+pub use named::{Grey, NamedColor};
 #[cfg(test)]
 use palette::hsla;
 pub use palette::{Color, Colors, colors};

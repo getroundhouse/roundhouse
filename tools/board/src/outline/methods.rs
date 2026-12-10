@@ -186,6 +186,20 @@ impl Part {
         self
     }
 
+    /// The component at a handheld's sizes, on a board that's otherwise at a desk's, so a size is seen at both. Its
+    /// picture is drawn by another process, since a process draws at one reach.
+    #[track_caller]
+    #[must_use]
+    pub fn handheld(mut self) -> Self {
+        let What::Frame { component, .. } = &mut self.what else {
+            return self.not_for("handheld", &["frame", "holder"]);
+        };
+        if let Some(component) = component {
+            component.handheld = true;
+        }
+        self
+    }
+
     /// The screen as a build with a change draws it, which is how an option that's built in the app is shown. `name`
     /// is what the gallery was told to draw it under, such as `red`.
     #[track_caller]

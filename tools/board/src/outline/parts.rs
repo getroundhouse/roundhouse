@@ -1,10 +1,8 @@
 //! The board's own parts, each a function named for what it is.
 
-use design::Status;
-
 use super::part::{Part, What, here, id_of};
 use crate::id::Id;
-use crate::model::{Arrange, Decided, Drawn, Said, Sizing};
+use crate::model::{Arrange, Decided, Drawn, Said, Sizing, Status};
 use crate::refusal::{Place, Problem, Refusal};
 
 /// A board, which its file's function returns: `board("Workspace row").of([…])`. It holds a `says` first, then

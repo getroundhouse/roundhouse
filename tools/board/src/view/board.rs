@@ -132,6 +132,11 @@ impl BoardView {
         let address = walked.address.clone();
         let drawn = match walked.element {
             Element::Node(Node::Group(each)) => group(each, &address, &self.pins, window, cx),
+            // Its picture is set into a board drawn at a desk's sizes, so it's on the board's colour.
+            Element::Node(each @ Node::Component(component)) if component.handheld => {
+                let drawn = node(each, &address, &self.pins, window, cx);
+                return div().flex_none().bg(colors.pane).text_color(colors.text).child(drawn).into_any_element();
+            }
             Element::Node(each) => return node(each, &address, &self.pins, window, cx),
             Element::Section(each) => section(each, &address, &self.pins, window, cx),
             Element::Question(each) => question(each, &address, &self.pins, window, cx),

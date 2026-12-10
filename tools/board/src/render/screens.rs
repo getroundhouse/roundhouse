@@ -9,17 +9,19 @@ use gpui_kit::px;
 use super::error::RenderError;
 use super::laid::points;
 use crate::id::Id;
-use crate::model::{Board, Element, Node, Screen, elements};
+use crate::model::{Address, Board, Element, Node, Screen, elements};
 use crate::refusal::{Problem, Refusal};
 use crate::screens::{Screens, Unread};
 use crate::view::{ScreenImage, ScreenImages, shown as shown_of};
 
 /// Each picture the board shows, with its image's size, which only a checkout that has fetched the image, or had the
-/// gallery draw it, can give. Every picture the gallery hasn't drawn is said at once, with what draws it.
-pub(super) fn images(board: &Board, screens: &Screens) -> Result<ScreenImages, RenderError> {
+/// gallery draw it, can give. Every picture the gallery hasn't drawn is said at once, with what draws it. When only
+/// the element at `alone` is drawn, only its pictures are read, so a part with none is drawn where the gallery has
+/// drawn nothing.
+pub(super) fn images(board: &Board, screens: &Screens, alone: Option<&Address>) -> Result<ScreenImages, RenderError> {
     let mut images = HashMap::new();
     let mut not_drawn: BTreeMap<Option<&Id>, BTreeSet<&str>> = BTreeMap::new();
-    for screen in shown(board) {
+    for screen in shown_in(board, alone) {
         let key = (screen.name.clone(), screen.drawn.clone());
         if images.contains_key(&key) {
             continue;
@@ -97,7 +99,14 @@ pub(super) fn cuts_fit(board: &Board, images: &ScreenImages, scale: f32) -> Resu
 }
 
 fn shown(board: &Board) -> impl Iterator<Item = &Screen> {
-    elements(board).into_iter().filter_map(|walked| match walked.element {
+    shown_in(board, None)
+}
+
+/// The screens the element at `within` holds, or the whole board's.
+fn shown_in<'a>(board: &'a Board, within: Option<&Address>) -> impl Iterator<Item = &'a Screen> {
+    let inside =
+        elements(board).into_iter().filter(move |walked| within.is_none_or(|held| held.holds(&walked.address)));
+    inside.filter_map(|walked| match walked.element {
         Element::Node(Node::Screen(screen)) => Some(screen),
         Element::Section(_)
         | Element::Question(_)

@@ -3,6 +3,7 @@
 mod changed;
 mod drawing;
 mod error;
+mod handheld;
 mod icons;
 mod laid;
 mod looking;

@@ -19,6 +19,11 @@ pub(super) enum Failed {
         #[source]
         source: image::ImageError,
     },
+    #[error("couldn't write the picture to stdout")]
+    Piped {
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 /// The names it could be, or every board where none is near.

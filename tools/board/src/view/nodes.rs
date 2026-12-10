@@ -1,8 +1,9 @@
 use gpui_kit::component::Icon as KitIcon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Div, IntoElement as _, SharedString, Styled, Window, div, px};
-use look::{Colors, IconSizing as _, Shaped, Type, Typeset as _};
+use look::{Colors, IconSizing as _, Reach, Shaped, Type, Typeset as _};
 
+use super::handheld::picture;
 use super::measured::holding;
 use super::parts::note_box;
 use super::pins::Pins;
@@ -58,6 +59,9 @@ pub(super) fn node(node: &Node, address: &Address, pins: &Pins, window: &mut Win
         Node::Shape(shape) => self::shape(shape, &colors),
         Node::Mark(mark) => look::mark(mark.signal, mark.work, mark.size, cx).into_any_element(),
         Node::Words(words) => SharedString::from(words.clone()).into_any_element(),
+        Node::Component(component) if component.handheld && Reach::now() == Reach::Desk => {
+            picture(&component.id, window, cx)
+        }
         Node::Component(component) => {
             let children =
                 nodes(&component.children, address, pins, window, cx).into_iter().map(|(_, drawn)| drawn).collect();

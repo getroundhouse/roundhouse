@@ -1,4 +1,6 @@
+use std::io::{Cursor, Write as _};
 use std::path::Path;
+use std::process::Command;
 use std::time::Duration;
 
 use image::{ImageReader, RgbaImage};
@@ -7,8 +9,8 @@ use super::failed::Failed;
 use crate::id::Id;
 use crate::listed::Listed;
 use crate::nearest::nearest;
-use crate::outline::Checked;
 use crate::outline::source::check;
+use crate::outline::{Checked, Handheld};
 use crate::render::{READ_WHOLE, RenderError, Rendered, changed, compare, drawn_ago, look, outlined, overview, render};
 use crate::screens::Screens;
 
@@ -72,8 +74,35 @@ impl Repo<'_> {
         };
         let refused = |refusals| Failed::Refused { file: listed.file(), refusals };
         check(listed.source).map_err(refused)?;
-        Ok((listed, Checked::new(listed.made, self.screens).map_err(refused)?))
+        let checked = Checked::new(listed.made, self.screens).map_err(refused)?;
+        Ok((listed, checked.handheld_drawn_by(by_this_program(listed.name))))
     }
+
+    /// The element alone at a handheld's sizes, as a PNG on stdout. The reach is chosen before the board is made,
+    /// since a component takes its size as it's built.
+    pub(super) fn at_a_handheld(&self, name: &str, id: &Id) -> Result<(), Failed> {
+        look::Reach::Handheld.choose();
+        let (listed, board) = self.checked(name)?;
+        let rendered = render(&board, Some(id)).map_err(|error| not_drawn(listed, error))?;
+        let mut png = Cursor::new(Vec::new());
+        let piped = |source| Failed::Piped { source };
+        rendered
+            .image
+            .write_to(&mut png, image::ImageFormat::Png)
+            .map_err(|error| piped(std::io::Error::other(error)))?;
+        std::io::stdout().write_all(png.get_ref()).map_err(piped)
+    }
+}
+
+/// Draws a part of the board named `board` at a handheld's sizes by running this program again, since this process
+/// has drawn, or will draw, at a desk's.
+fn by_this_program(board: &'static str) -> Handheld {
+    Handheld::new(move |id| {
+        let program = std::env::current_exe().map_err(|error| error.to_string())?;
+        let ran = Command::new(program).args(["handheld", board, id.as_str()]).output();
+        let ran = ran.map_err(|error| error.to_string())?;
+        if ran.status.success() { Ok(ran.stdout) } else { Err(String::from_utf8_lossy(&ran.stderr).trim().to_string()) }
+    })
 }
 
 /// The picture at `out`, read before it's written over, or `None` where there's none, as for a file that's no picture.
@@ -188,6 +217,8 @@ fn not_drawn(listed: &Listed, error: RenderError) -> Failed {
         | RenderError::NotFetched { .. }
         | RenderError::NotDrawn { .. }
         | RenderError::Unreadable { .. }
+        | RenderError::NoHandheld { .. }
+        | RenderError::Handheld { .. }
         | RenderError::Unsettled => Failed::Render(error),
     }
 }

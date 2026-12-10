@@ -40,6 +40,10 @@ pub(super) enum Command {
         ids: Vec<Id>,
         out: PathBuf,
     },
+    /// Writes one element's picture at a handheld's sizes to stdout, for a board that shows it beside a desk's. The
+    /// program runs itself with this, since a process draws at one reach.
+    #[command(hide = true)]
+    Handheld { board: String, id: Id },
     /// Draws the whole board at two pixels to a point. Written over a picture, it says which elements' pixels
     /// changed, and writes the part that changed beside it, as `OUT.changed.png`.
     Render {

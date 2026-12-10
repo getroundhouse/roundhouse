@@ -20,6 +20,7 @@ pub fn run(boards: &[Listed], screens: &Screens, args: impl IntoIterator<Item = 
         Command::Look { board, id, out } => repo.looked(&board, &id, &out),
         Command::Overview { board, out } => repo.overviewed(&board, &out),
         Command::Compare { board, ids, out } => repo.compared(&board, &ids, &out),
+        Command::Handheld { board, id } => repo.at_a_handheld(&board, &id),
         Command::Render { board, out, only } => repo.rendered(&board, &out, only.as_ref()),
     };
     match done {

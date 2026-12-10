@@ -1,7 +1,6 @@
-use design::Status;
-
 use super::layout::{At, Length, Sizing};
 use super::node::{BoxKind, Boxed, Node};
+use super::status::Status;
 use crate::id::Id;
 use crate::refusal::Place;
 

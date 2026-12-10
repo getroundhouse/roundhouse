@@ -202,3 +202,18 @@ fn a_screen_is_one_the_gallery_has_by_name_whether_or_not_its_image_is_fetched()
         ]
     );
 }
+
+#[test]
+fn only_a_real_component_is_drawn_at_a_handhelds_sizes() {
+    let line = line!() + 2;
+    let board = board("Sizes").of([section("Now").of([
+        frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "model.rs")).handheld(),
+        text("Hi").handheld(),
+    ])]);
+
+    let found = board.built(&Screens::in_folder("no screens")).unwrap_err();
+
+    let said: Vec<(u32, Problem)> =
+        found.into_iter().map(|refusal| (refusal.at.line - line, refusal.problem)).collect();
+    assert_eq!(said, [(1, Problem::NotFor { method: "handheld", part: "text", goes_on: &["frame", "holder"] })]);
+}

@@ -3,6 +3,8 @@ use gpui_kit::{App, Global, Hsla, rgba};
 use super::contrast::Contrast;
 use super::made::Made::{Grey, Text, Tint, Wash};
 use super::made::{Recipe, color};
+#[cfg(any(test, feature = "testing"))]
+use super::named::NamedColor;
 use super::ramp::{Chroma, Lightness, Ramp, Stop};
 use super::srgb::Srgb;
 use super::strength::Strength;
@@ -24,7 +26,12 @@ macro_rules! colors {
 
             #[cfg(any(test, feature = "testing"))]
             pub fn roles(&self) -> Vec<NamedColor> {
-                vec![$($(NamedColor { group: $group, name: stringify!($role), color: self.$role },)+)+]
+                vec![$($(NamedColor {
+                    group: $group,
+                    name: stringify!($role),
+                    color: self.$role,
+                    made: super::made::Made::from($made),
+                },)+)+]
             }
         }
 
@@ -45,22 +52,6 @@ impl Color {
     /// The role's colour in the theme `colors` is.
     pub fn of(self, colors: &Colors) -> Hsla {
         (self.0)(colors)
-    }
-}
-
-#[cfg(any(test, feature = "testing"))]
-#[derive(Clone, Copy, Debug)]
-pub struct NamedColor {
-    pub group: &'static str,
-    pub name: &'static str,
-    pub color: Hsla,
-}
-
-#[cfg(any(test, feature = "testing"))]
-impl NamedColor {
-    /// `#rrggbbaa` if it isn't opaque.
-    pub fn hex(&self) -> String {
-        crate::theme::hex(self.color)
     }
 }
 

@@ -6,6 +6,7 @@ mod check;
 mod component;
 mod layout;
 mod node;
+mod status;
 mod walk;
 
 pub use board::Arrange;
@@ -18,4 +19,5 @@ pub(crate) use node::{
     BoxKind, Boxed, Cut, Drawn, Group, Icon, Layout, Mark, Node, Screen, Shape, ShapeKind, Surface, Text, TextStyle,
     purpose,
 };
+pub use status::Status;
 pub(crate) use walk::{Address, Element, Step, Walked, elements, find};

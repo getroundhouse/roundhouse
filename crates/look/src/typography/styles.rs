@@ -140,12 +140,6 @@ impl Type {
         self.set_at(reach).size.to_pixels(rem)
     }
 
-    #[cfg(test)]
-    pub(crate) fn line_at(self, reach: Reach) -> Option<Pixels> {
-        let set = self.set_at(reach);
-        set.line.map(|line| line.to_pixels(set.size, rem(reach)))
-    }
-
     #[cfg(any(test, feature = "testing"))]
     pub fn written(self) -> [String; 5] {
         let font = match self.set().font {

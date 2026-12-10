@@ -1,0 +1,38 @@
+use gpui_kit::{App, Div, ParentElement as _, Styled as _, div, px};
+use look::{Type, Typeset as _};
+
+use super::table::{Columns, here};
+
+/// What's written wide enough for a handheld's sizes on one line.
+fn columns() -> Columns {
+    Columns { name: 110.0, sample: here(320.0, 340.0), written: 220.0, row: here(44.0, 52.0) }
+}
+
+fn sample(kind: Type) -> &'static str {
+    match kind {
+        Type::PageTitle => "Notifications",
+        Type::Heading => "Start a workspace",
+        Type::Body => "Run the tests and fix what fails",
+        Type::Detail => "2 minutes ago · 3 files",
+        Type::Code => "cargo test --workspace",
+        Type::Key => "F",
+        Type::KeyHeld => "⌘",
+    }
+}
+
+pub(super) fn drawn(cx: &App) -> Div {
+    let columns = columns();
+    let row = |&kind: &Type| {
+        let [name, font, desk, weight, handheld] = kind.written();
+        let size = here(desk, handheld);
+        let column = div().w(px(columns.sample)).flex_none();
+        let set = match kind {
+            Type::Code => column.typeset_code(cx),
+            kind @ (Type::PageTitle | Type::Heading | Type::Body | Type::Detail | Type::Key | Type::KeyHeld) => {
+                column.typeset(kind)
+            }
+        };
+        columns.row(name, set.child(sample(kind)), format!("{font} · {size} · {weight}"), cx)
+    };
+    columns.of(Type::ALL.iter().map(row), cx)
+}

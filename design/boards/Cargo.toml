@@ -11,6 +11,12 @@ build = "build.rs"
 name = "boards"
 path = "main.rs"
 
+# Runs the program, which a test inside it can't, since the program draws a part at a handheld's sizes by running
+# itself.
+[[test]]
+name = "handheld"
+path = "handheld.rs"
+
 [dependencies]
 board.workspace = true
 
@@ -18,9 +24,12 @@ board.workspace = true
 anyhow.workspace = true
 board-files.workspace = true
 
-# Compares the gallery's sheet drawn as a board with its approved picture, which is exact to a Mac.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
+# Reads how big the pictures the program wrote are.
+image = { workspace = true, features = ["png"] }
+# Compares the gallery's sheet drawn as a board with its approved picture, which is exact to a Mac.
 spec-screens.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

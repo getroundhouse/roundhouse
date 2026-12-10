@@ -97,6 +97,12 @@ fn eased(elapsed: Duration, over: Duration) -> f32 {
     ease_out_cubic((elapsed.as_secs_f32() / over.as_secs_f32()).min(1.0))
 }
 
+/// How far along a change is once `share` of its time has passed, both from 0 to 1, for the board that draws the curve.
+#[cfg(any(test, feature = "testing"))]
+pub fn along(share: f32) -> f32 {
+    eased(Duration::from_secs_f32(share), Duration::from_secs(1))
+}
+
 /// Whatever owns the value keeps this, rather than a view, so one drawn for the first time partway finds it where it
 /// is. It reads the clock each time it's asked, so its owner asks once as a frame starts.
 #[derive(Clone, Copy, Debug)]

@@ -1,7 +1,0 @@
-.brilliant/
-Styles/.gen/
-**/.thumbs/
-Exports/
-.brilliant/trash/
-# The folder named after the workspace, as .conductor/settings.toml makes it.
-/@*/

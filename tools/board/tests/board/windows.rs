@@ -86,6 +86,22 @@ fn a_picture_the_gallery_hasnt_drawn_passes_the_check_and_says_what_draws_it() {
     );
 }
 
+fn beside_a_window_not_drawn() -> Board {
+    board("T").of([section("Now").of([screen("sample").id("approved"), screen("sample").id("window").window()])])
+}
+
+#[test]
+fn a_part_drawn_alone_needs_only_the_pictures_it_shows() {
+    let (_approved, _asked, screens) = gallery(&[]);
+    let board = Checked::new(beside_a_window_not_drawn, &screens).unwrap();
+
+    let alone = board::render(&board, Some(&Id::new("approved").unwrap())).map(|drawn| drawn.image.width());
+    let whole = board::render(&board, None).err();
+
+    assert!(matches!(alone, Ok(96)), "the approved picture, with the window beside it not drawn: {alone:?}");
+    assert!(matches!(whole, Some(RenderError::NotDrawn { .. })), "{whole:?}");
+}
+
 fn ringed_past_it() -> Board {
     board("T")
         .of([section("Now")

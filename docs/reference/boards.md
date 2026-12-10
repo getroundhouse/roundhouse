@@ -40,12 +40,14 @@ The rail is drawn from the board's questions and decisions, so it can't disagree
 
 ## What a part shows
 
-**How a part is now is never drawn.** It's one of two things:
+**How a part is now is never drawn.** It's one of these:
 
 - **`screen("request-failed")` is the gallery's approved picture of that screen,** from `docs/spec/screens`, at its true size. `screen("phone/chat")` is the iPhone's. A caption under it says "Gallery".
 - **`.window()` shows the whole window the gallery drew the screen in,** before it cropped it, with an edge round it. Use it where a part is only judged with what's round it, such as where in the app a failure shows. The owner couldn't decide from the first board, whose every picture was a strip with no window.
 - **`.cut(x, y, width, height)` shows only that box of a screen,** in points from its top left. A crop is enough where the choice is simple and the part is plain without its surroundings, and it keeps a question near the top of the board.
 - **`.ring(x, y, width, height)` draws a ring round a box of what's shown,** to say where to look in a whole window. A screen takes several.
+- **`frame("id", values::greys())` is a foundation's values,** drawn from what `look` holds as the board is drawn. `tools/board/src/values` has each one: the colours, the greys, what each made colour is set to, the strengths, the spaces, the corners, the kinds of text, code's line spacings, the controls, the heights, the icons and the motions. A value that isn't there yet is added there, not drawn as a gallery sheet for the board to show.
+- **`.handheld()` draws a `frame` or a `holder` at a handheld's sizes,** on a board that's otherwise at a desk's, so `frame("id", values::controls()).handheld()` beside the same frame without it shows a size at both. A process draws at one reach, so the program runs itself again for each such part, and only the program draws a board that has one.
 - **`frame("id", look::button(…))` is a real component in a real state,** drawn by `look`'s builder. `holder("id", look::list_row(…)).of([…])` is one that holds parts.
 
 **An option that isn't built is shown one of two ways,** as the case needs:
@@ -118,6 +120,6 @@ cargo run -p boards -- render AREA/NAME OUT.png          # The whole board at it
 - **`overview` is for the layout and the reading order,** such as how far down the first question is. Its words are too small to read.
 - **`compare` is how a question's options are judged.** The parts are side by side, or one under another where that draws them bigger, and shrunk alike only when they're more than is read whole.
 - **`render` over a picture that's there says what changed:** the IDs of the elements whose pixels differ, and `OUT.changed.png`, the part of the new picture that holds them. Where most of the board moved, it names only the outermost. Where nothing changed it says so, and removes the `OUT.changed.png` of the time before.
-- **`render --only ID` draws one element alone,** laid out by itself at its own size, as the chips board's sheet is compared with the gallery's.
+- **`render --only ID` draws one element alone,** laid out by itself at its own size, as the chips board's sheet is compared with the gallery's. It reads only the pictures that element shows, so a part with no window in it is drawn in a checkout where the gallery hasn't drawn the board's windows.
 
 A picture's true size is two pixels to a point, as the gallery's pictures are, so a screen on a board is its approved image pixel for pixel.

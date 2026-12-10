@@ -50,7 +50,8 @@ A decision record holds one consequential choice among real alternatives—costl
 | [onnxruntime-with-eigen.md](onnxruntime-with-eigen.md) | The Windows and Linux app ships Microsoft's ONNX Runtime, with the MPL-2.0 Eigen inside it |
 | [windows-installs-visual-cpp-runtime.md](windows-installs-visual-cpp-runtime.md) | The Windows installer installs Microsoft's Visual C++ runtime where it's missing |
 | [webm-through-libvpx.md](webm-through-libvpx.md) | The videos agents make are WebM, decoded by libvpx built from its source at a pinned commit |
-| [designed-in-brilliant.md](designed-in-brilliant.md) | The product is designed in Brilliant, in files in the repo, before it's built. Not built |
+| [designed-in-brilliant.md](designed-in-brilliant.md) | The product is designed in Brilliant, in files in the repo, before it's built. Replaced |
+| [designed-on-boards.md](designed-on-boards.md) | The product is designed on boards, Rust files the app's own engine draws, before it's built |
 | [gpui-not-web-view.md](gpui-not-web-view.md) | The desktop app is native Rust on GPUI, not a web view |
 | [gpui-kit.md](gpui-kit.md) | The apps are built on gpui-kit, Longbridge's component kit for GPUI |
 | [gpui-kit-copy.md](gpui-kit-copy.md) | gpui-kit and three parts of GPUI are built from copies in the repo |

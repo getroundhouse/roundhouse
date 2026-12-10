@@ -1419,7 +1419,6 @@ name = "board"
 version = "0.1.0"
 dependencies = [
  "clap",
- "design",
  "gpui-kit",
  "gpui-pre-apple",
  "headless",
@@ -1447,7 +1446,9 @@ dependencies = [
  "anyhow",
  "board",
  "board-files",
+ "image",
  "spec-screens",
+ "tempfile",
 ]
 
 [[package]]
@@ -2994,15 +2995,6 @@ dependencies = [
  "rustc_version",
  "syn 2.0.119",
  "unicode-xid",
-]
-
-[[package]]
-name = "design"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "tempfile",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -10332,7 +10324,6 @@ dependencies = [
 name = "policy"
 version = "0.1.0"
 dependencies = [
- "design",
  "kit-sync",
  "proc-macro2",
  "process",

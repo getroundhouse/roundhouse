@@ -16,9 +16,7 @@ mod call_screens;
 mod capture;
 mod cards;
 mod clips;
-mod code_lines;
 mod codex_screens;
-mod colours;
 mod compaction_chats;
 mod component_screens;
 mod components_approved;
@@ -35,7 +33,6 @@ mod failure_chats;
 mod failures_in_a_row;
 mod file_chats;
 mod finding;
-mod foundation_sheet;
 mod frame;
 mod git_app_screens;
 mod git_screens;
@@ -44,7 +41,6 @@ mod home_screens;
 mod icon;
 mod image_chats;
 mod image_files;
-mod kinds_of_text;
 mod lines;
 mod long_chats;
 mod mark_states;
@@ -84,8 +80,6 @@ mod screens_approved;
 
 mod button_states;
 
-mod controls;
-
 mod key_kinds;
 mod list_rows;
 
@@ -98,15 +92,3 @@ mod tab_widths;
 mod menu_rows;
 
 mod field_states;
-
-mod heights;
-
-mod icon_sizes;
-
-mod spaces;
-
-mod strengths;
-
-mod corners;
-
-mod motions;

@@ -8,13 +8,12 @@ license.workspace = true
 
 [dependencies]
 clap.workspace = true
-# The status a board has, as a canvas of the design has one.
-design.workspace = true
 # Finds what's laid out in a window with no screen, which GPUI has only for its tests.
 gpui-kit = { workspace = true, features = ["test-support"] }
 headless.workspace = true
 image = { workspace = true, features = ["png"] }
-look.workspace = true
+# `testing` is how `look` says what each colour is made from, which a board's values are drawn from.
+look = { workspace = true, features = ["testing"] }
 # Where in a board's file each thing the source check refuses is.
 proc-macro2 = { workspace = true, features = ["span-locations"] }
 strsim.workspace = true
