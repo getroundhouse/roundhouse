@@ -54,7 +54,7 @@ fn with_items(
 /// Whether `action` can be taken, as macOS asks before it shows an item.
 fn can_act(action: &dyn Action, focus: Option<&FocusHandle>, window: &Window, cx: &mut App) -> bool {
     let in_the_window = match focus {
-        Some(focus) => window.is_action_available_in(action, focus),
+        Some(focus) => window.is_action_available_in(action, focus, cx),
         None => window.is_action_available(action, cx),
     };
     // GPUI asks the window in front too, which it can't reach while it's being updated, as it is while it opens the

@@ -1,8 +1,7 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, ElementId, HeadlessAppContext, InputEvent as _,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Render, Size, Window,
-    WindowBounds, WindowOptions, point, px,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Render, Size, Window, point, px,
 };
 use image::{RgbaImage, imageops};
 
@@ -89,18 +88,11 @@ fn open<V: Render>(
     scale: Option<f32>,
     view: impl FnOnce(&mut Context<V>) -> V + 'static,
 ) -> Result<AnyWindowHandle, Error> {
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(0.0), px(0.0)), size))),
-        focus: false,
-        show: false,
-        ..Default::default()
-    };
     let build = |window: &mut Window, cx: &mut App| {
         cx.global::<crate::app::DrawnFor>().0.give_to(window);
         cx.new(view)
     };
-    let handle: AnyWindowHandle =
-        cx.update(|cx| cx.open_window(options, build)).map_err(Error::gpui("open the window"))?.into();
+    let handle: AnyWindowHandle = cx.open_window(size, build).map_err(Error::gpui("open the window"))?.into();
     if let Some(scale) = scale {
         cx.update_window(handle, |_, window, _| window.set_scale_factor(scale))
             .map_err(Error::gpui("set its scale"))?;

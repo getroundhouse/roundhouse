@@ -13,8 +13,8 @@ pub(in crate::app) fn remote(link: &str) -> PairedHub {
     }
 }
 
-/// Each view stops listening to its link before the scheduler runs, so what the link does on its own thread changes
-/// nothing here.
+/// Each view stops listening to its link before the scheduler runs, and the model's answer to whether it runs here is
+/// known at once, so nothing done on another thread wakes the scheduler from there or changes anything here.
 pub(in crate::app) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWindowHandle, Entity<Hubs>) {
     let dir = tempfile::tempdir().unwrap();
     let paths = protocol::paths::resolve(|name| match name {
@@ -31,19 +31,19 @@ pub(in crate::app) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWi
         build_version: "test",
         stopped: crate::app::Stopped::default(),
     };
-    let (window, host) = cx.update(|cx| {
+    let opening = cx.update(|cx| {
         gpui_kit::init(cx);
         look::apply(look::Reach::Desk, cx);
         dictation_ui::install(crate::dictating::source(), cx);
-        crate::dictating::start(&source.paths.data_dir, source.build_version, cx);
-        let (window, host) = gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
+        crate::dictating::start_known(&source.paths.data_dir, source.build_version, cx);
+        gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
             look::Reach::Desk.give_to(window);
-            cx.new(|cx| Hubs::new(source, None, window, cx))
+            let host = cx.new(|cx| Hubs::new(source, None, window, cx));
+            host.read(cx).active().update(cx, |view, _| view.following = None);
+            host
         })
-        .unwrap();
-        host.read(cx).active().update(cx, |view, _| view.following = None);
-        (window, host)
     });
+    let (window, host) = cx.foreground_executor().block_test(opening).unwrap();
     (dir, window, host)
 }
 

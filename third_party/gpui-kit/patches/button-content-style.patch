@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/button/button.rs b/crates/component/src/button/button.rs
-index 58c3793..b7da08e 100644
+index 16f5650..f4792ee 100644
 --- a/crates/component/src/button/button.rs
 +++ b/crates/component/src/button/button.rs
 @@ -319,9 +319,11 @@ impl Button {

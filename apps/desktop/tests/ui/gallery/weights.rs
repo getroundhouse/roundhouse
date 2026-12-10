@@ -7,7 +7,7 @@ use gpui_kit::{FontId, FontWeight, PlatformTextSystem as _, Styled as _, div, fo
 use look::Typeset as _;
 
 fn face(weight: FontWeight) -> FontId {
-    let text_system = gpui_apple::AppleTextSystem::new();
+    let text_system = gpui_platform_apple::AppleTextSystem::new();
     let mut system = font(".SystemUIFont");
     system.weight = weight;
     text_system.font_id(&system).unwrap_or_else(|error| panic!("the system font at {weight:?}: {error}"))

@@ -169,7 +169,7 @@ fn an_image_taller_than_a_texture_opens_from_a_reply_and_is_drawn_to_its_foot_pi
 /// In the reply it's drawn from a smaller copy, so its mark is there, and not pixel for pixel.
 #[test]
 fn an_image_taller_than_a_texture_is_drawn_in_a_reply() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, problems) = capture::take(&IN_A_REPLY, &text_system);
 
@@ -179,7 +179,7 @@ fn an_image_taller_than_a_texture_is_drawn_in_a_reply() {
 }
 
 fn drawn_to_its_foot(screen: &Screen) {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let board = board();
 
     let (picture, problems) = capture::take(screen, &text_system);

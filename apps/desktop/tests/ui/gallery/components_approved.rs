@@ -11,7 +11,7 @@ use super::{
 
 #[test]
 fn every_kind_of_button_in_every_state_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = button_states::draw(&text_system);
 
@@ -22,7 +22,7 @@ fn every_kind_of_button_in_every_state_looks_as_approved() {
 
 #[test]
 fn every_kind_of_field_in_every_state_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = field_states::draw(&text_system);
 
@@ -33,7 +33,7 @@ fn every_kind_of_field_in_every_state_looks_as_approved() {
 
 #[test]
 fn every_state_of_a_toggle_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let picture = toggle_states::draw(&text_system);
 
@@ -42,7 +42,7 @@ fn every_state_of_a_toggle_looks_as_approved() {
 
 #[test]
 fn every_kind_of_menu_row_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = menu_rows::draw(&text_system);
 
@@ -53,7 +53,7 @@ fn every_kind_of_menu_row_looks_as_approved() {
 
 #[test]
 fn every_kind_of_switch_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = switch_kinds::draw(&text_system);
 
@@ -64,7 +64,7 @@ fn every_kind_of_switch_looks_as_approved() {
 
 #[test]
 fn every_width_of_dialog_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = dialog_widths::draw(&text_system);
 
@@ -75,7 +75,7 @@ fn every_width_of_dialog_looks_as_approved() {
 
 #[test]
 fn every_kind_and_width_of_card_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = cards::draw(&text_system);
 
@@ -86,7 +86,7 @@ fn every_kind_and_width_of_card_looks_as_approved() {
 
 #[test]
 fn every_kind_of_bar_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = bar_kinds::draw(&text_system);
 
@@ -97,7 +97,7 @@ fn every_kind_of_bar_looks_as_approved() {
 
 #[test]
 fn every_width_of_tab_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = tab_widths::draw(&text_system);
 
@@ -108,7 +108,7 @@ fn every_width_of_tab_looks_as_approved() {
 
 #[test]
 fn every_size_of_list_row_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let picture = list_rows::draw(&text_system);
 
@@ -117,7 +117,7 @@ fn every_size_of_list_row_looks_as_approved() {
 
 #[test]
 fn every_kind_of_banner_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = banner_kinds::draw(&text_system);
 
@@ -128,7 +128,7 @@ fn every_kind_of_banner_looks_as_approved() {
 
 #[test]
 fn every_kind_of_empty_pane_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = empty_kinds::draw(&text_system);
 
@@ -139,7 +139,7 @@ fn every_kind_of_empty_pane_looks_as_approved() {
 
 #[test]
 fn every_way_a_line_is_drawn_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let picture = lines::draw(&text_system);
 
@@ -148,7 +148,7 @@ fn every_way_a_line_is_drawn_looks_as_approved() {
 
 #[test]
 fn every_tooltip_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let picture = tooltips::draw(&text_system);
 
@@ -157,7 +157,7 @@ fn every_tooltip_looks_as_approved() {
 
 #[test]
 fn every_kind_of_key_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
 
     let (picture, places) = key_kinds::draw(&text_system);
 
@@ -168,7 +168,7 @@ fn every_kind_of_key_looks_as_approved() {
 
 #[test]
 fn every_pill_chip_badge_and_count_looks_as_approved() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let mut problems = Vec::new();
 
     for (name, (picture, places)) in [

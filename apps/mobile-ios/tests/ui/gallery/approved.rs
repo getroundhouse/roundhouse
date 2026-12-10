@@ -18,7 +18,7 @@ fn names() -> impl Iterator<Item = &'static str> {
 #[test]
 fn every_phone_screen_looks_as_approved() {
     // Made once, since it's the slow part of starting, and every screen shapes text the same way.
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let mut problems = Vec::new();
     let screens = SCREENS.iter().chain(VOICE).map(|screen| (screen, Device::Phone));
     for (screen, device) in screens.chain(ON_AN_IPAD.iter().map(|screen| (screen, Device::IpadOnItsSide))) {

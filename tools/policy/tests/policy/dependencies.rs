@@ -263,23 +263,24 @@ fn locked(name: &str) -> Vec<String> {
 
 /// Two GPUIs' types wouldn't mix.
 #[test]
-fn gpui_pre_apple_is_the_kit_s_gpui() {
-    let gpui = locked("gpui-pre");
+fn gpui_platform_apple_is_the_kit_s_gpui() {
+    let gpui = locked("gpui");
     assert_eq!(gpui.len(), 1, "the app builds one GPUI: {gpui:?}");
-    assert_eq!(locked("gpui-pre-apple"), gpui, "run `cargo run -p kit-sync`, which moves gpui-pre-apple");
+    assert_eq!(locked("gpui_platform_apple"), gpui, "run `cargo run -p kit-sync`, which moves gpui_platform_apple");
 }
 
 /// A copy whose version no longer matches what's asked for only has Cargo warn that the patch went unused, and the
-/// build takes the release on crates.io, without our changes.
+/// build takes the release on crates.io, without our changes. Zed's font-kit can be locked at another version too, for
+/// the GPUI Fast engine gpui-kit offers, which the app doesn't build.
 #[test]
 fn every_copied_crate_is_the_one_the_app_builds() {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let lock: toml::Table = std::fs::read_to_string(root.join("Cargo.lock")).unwrap().parse().unwrap();
-    let gpui = locked("gpui-pre");
+    let gpui = locked("gpui");
     for (name, folder, on_gpui) in [
-        ("gpui-pre", "gpui-pre", true),
-        ("gpui-pre-apple", "gpui-pre-apple", true),
-        ("gpui-pre-ios", "gpui-pre-ios", true),
+        ("gpui", "gpui", true),
+        ("gpui_platform_apple", "gpui_platform_apple", true),
+        ("gpui_platform_ios", "gpui_platform_ios", true),
         ("zed-font-kit", "zed-font-kit", false),
     ] {
         let manifest: toml::Table =
@@ -289,8 +290,16 @@ fn every_copied_crate_is_the_one_the_app_builds() {
             .filter(|package| package["name"].as_str() == Some(name))
             .map(|package| (package["version"].as_str().unwrap(), package.get("source").is_none()))
             .collect();
-        assert_eq!(built, [(copy, true)], "the app builds {name} from crates.io, not the copy in third_party/{folder}");
+        assert!(
+            built.contains(&(copy, true)),
+            "the app builds {name} from crates.io, not the copy in third_party/{folder}"
+        );
         if on_gpui {
+            assert_eq!(
+                built,
+                [(copy, true)],
+                "the app builds {name} from crates.io too, besides the copy in third_party/{folder}"
+            );
             assert_eq!(gpui, [copy], "third_party/{folder} isn't on the GPUI the app builds: take its release again");
         }
     }

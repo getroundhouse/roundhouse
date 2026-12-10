@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index 6c9ef27..798244f 100644
+index 44bc356..c8afded 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
-@@ -224,6 +224,22 @@ impl RenderContext {
+@@ -225,6 +225,22 @@ impl RenderContext {
          self
      }
  
@@ -26,10 +26,10 @@ index 6c9ef27..798244f 100644
      pub fn with_markdown_extensions(mut self, extensions: Arc<MarkdownExtensions>) -> Self {
          self.node.markdown_extensions = extensions;
 diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
-index eef31dc..d8ea849 100644
+index 7f242f3..644b7ce 100644
 --- a/crates/base/src/text/inline.rs
 +++ b/crates/base/src/text/inline.rs
-@@ -179,28 +179,30 @@ pub(super) fn combine_highlights(
+@@ -187,28 +187,30 @@ pub(super) fn combine_highlights(
      combined
  }
  
@@ -67,7 +67,7 @@ index eef31dc..d8ea849 100644
          })
          .collect();
      if ranges.is_empty() {
-@@ -208,20 +210,20 @@ where
+@@ -216,20 +218,20 @@ where
      }
      let mut highlights = combine_highlights(
          highlights.as_ref().iter().cloned(),
@@ -101,10 +101,10 @@ index eef31dc..d8ea849 100644
      }
      highlights.into()
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 9c360db..bf17538 100644
+index 27d86f2..c226797 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -1818,7 +1818,7 @@ impl Paragraph {
+@@ -1885,7 +1885,7 @@ impl Paragraph {
                      cached.highlights.clone(),
                      &cached.text,
                      0,
@@ -113,7 +113,7 @@ index 9c360db..bf17538 100644
                  ),
                  cached.drawn_links(),
              );
-@@ -1863,7 +1863,7 @@ impl Paragraph {
+@@ -1930,7 +1930,7 @@ impl Paragraph {
              *cache = Some(render);
          }
          let highlights =
@@ -122,7 +122,7 @@ index 9c360db..bf17538 100644
          (text, highlights, links)
      }
  
-@@ -2981,6 +2981,9 @@ pub(crate) struct NodeContext {
+@@ -3055,6 +3055,9 @@ pub(crate) struct NodeContext {
      pub(crate) range_highlights: Option<Arc<RangeHighlightFrame>>,
      /// Render-local glyph colors supplied by an external editor, keyed by leaf.
      pub(crate) foregrounds: Option<Arc<HashMap<u64, Vec<(Range<usize>, Hsla)>>>>,
@@ -132,7 +132,7 @@ index 9c360db..bf17538 100644
      /// The line being scrolled into view, when there is one.
      pub(crate) reveal: Option<RevealRequest>,
      /// The font size the text view inherits this frame, or zero when not
-@@ -3015,9 +3018,33 @@ impl NodeContext {
+@@ -3092,9 +3095,33 @@ impl NodeContext {
          })
      }
  
@@ -169,7 +169,7 @@ index 9c360db..bf17538 100644
      }
  
      fn image_source(&self, image: &ImageNode) -> ImageSource {
-@@ -3484,7 +3511,7 @@ impl Paragraph {
+@@ -3586,7 +3613,7 @@ impl Paragraph {
              }
          }
  
@@ -178,7 +178,7 @@ index 9c360db..bf17538 100644
          if !foregrounds.is_empty() {
              let mut offset = 0;
              for item in &mut items {
-@@ -3493,17 +3520,18 @@ impl Paragraph {
+@@ -3595,17 +3622,18 @@ impl Paragraph {
                          text, highlights, ..
                      } => {
                          *highlights =
@@ -201,7 +201,7 @@ index 9c360db..bf17538 100644
                          }
                          offset = end;
                      }
-@@ -5137,6 +5165,45 @@ mod tests {
+@@ -5253,6 +5281,45 @@ mod tests {
          });
      }
  
@@ -248,14 +248,14 @@ index 9c360db..bf17538 100644
      fn host_foregrounds_follow_the_render_context_without_entering_the_paragraph_cache() {
          let mut app = gpui::TestApp::new();
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index fcfd4f7..888cdf0 100644
+index af04635..ab7cece 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -1228,6 +1228,7 @@ impl Render for TextViewState {
+@@ -1341,6 +1341,7 @@ impl Render for TextViewState {
              stream_fade,
              range_highlights: self.range_highlights.clone(),
              foregrounds: Default::default(),
 +            range_styles: Default::default(),
              reveal,
              body_font_size,
-         };
+             hit_testable: self.hit_testable,

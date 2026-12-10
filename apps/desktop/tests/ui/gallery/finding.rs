@@ -12,7 +12,7 @@ use super::{capture, file_chats, tool_chats, typed_chats};
 
 #[test]
 fn what_each_kind_of_call_draws_is_what_finding_counts() {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     // Letters most texts have, a number, what's in a path, and a space, which JSON and code have plenty of.
     let queries = ["e", "a", "1", "/", " "];
     let mut problems = Vec::new();

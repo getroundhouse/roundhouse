@@ -123,9 +123,9 @@ impl Phone {
         let (_, opened) = flume::unbounded();
         let connect = connecting_to(socket, reachable.clone(), fails);
         let options = window_on(device);
-        let (handle, app) = cx
-            .update(|cx| mobile::open_window_connecting(vault, Preferences::in_memory(), opened, connect, options, cx))
-            .unwrap();
+        let opening = cx
+            .update(|cx| mobile::open_window_connecting(vault, Preferences::in_memory(), opened, connect, options, cx));
+        let (handle, app) = cx.foreground_executor().block_test(opening).unwrap();
         let network = mobile::Told::on_wifi();
         let mut phone = Phone { cx, handle, app, reachable, network, _serving: serving, dir };
         if let Hub::Holds(_) = hub {

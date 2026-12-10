@@ -119,8 +119,8 @@ impl<'a> Ui<'a> {
         // something that moves plays it.
         cx.update(|cx| cx.set_reduce_motion(true));
         cx.update(super::quitting::as_the_app_does);
-        let (handle, view) =
-            cx.update(|cx| desktop::open_main_window(hub, checkout, desktop::Opens::WhereItWasLeft, cx)).unwrap();
+        let opening = cx.update(|cx| desktop::open_main_window(hub, checkout, desktop::Opens::WhereItWasLeft, cx));
+        let (handle, view) = cx.foreground_executor().block_test(opening).unwrap();
         Self { cx, handle, view, seen_approval: Seq::default() }
     }
 

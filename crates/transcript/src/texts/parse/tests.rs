@@ -195,28 +195,6 @@ const BLOCKS: &[&str] = &[
     "```sh\nleft open\n",
 ];
 
-#[test]
-fn a_text_is_cut_into_its_blocks_with_footnotes_defined_at_its_top() {
-    let defined = |at: &str| format!("A note[^1].\n\nMore.\n\n{at}[^1]: The note.\n");
-    let blocks = top_blocks(&defined(""));
-    let drawn: Vec<_> = blocks.iter().map(|block| parse_shown(block.source.clone(), NONE, Some(block.shown))).collect();
-    assert_eq!(
-        drawn.iter().map(|parsed| shows(&parsed.leaves)).collect::<Vec<_>>(),
-        [["A note[1]."], ["More."], ["[1]: The note."]]
-    );
-    assert_eq!(top_blocks(&defined("> ")).len(), 1, "one in a quote is drawn whole");
-    assert_eq!(top_blocks(&defined("- ")).len(), 1, "as is one in a list");
-    let shown = "How to write one:\n\n```md\nA note[^1].\n\n[^1]: The note.\n```\n\nThat's all.\n";
-    assert_eq!(top_blocks(shown).len(), 3, "but one in code is only words");
-}
-
-#[test]
-fn a_block_is_parsed_with_only_the_definitions_it_refers_to() {
-    let text = "See [the docs][Docs].\n\n[docs]: https://example.com/docs\n\n[other]: https://example.com/other\n";
-    let sources: Vec<_> = top_blocks(text).into_iter().map(|block| block.source).collect();
-    assert_eq!(sources, ["See [the docs][Docs].\n\n[docs]: https://example.com/docs"]);
-}
-
 fn shown_in_top_blocks_as_whole(text: &str) -> Result<(), TestCaseError> {
     let blocks = top_blocks(text);
     for block in &blocks {

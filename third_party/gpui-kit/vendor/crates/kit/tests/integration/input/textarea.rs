@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! Application-facing multiline editing and viewport regressions.
 use gpui_kit::{
     App, AppContext, ClipboardItem, Context, ElementId, Entity, FontStyle, FontWeight,
@@ -1862,7 +1863,7 @@ impl gpui_kit::PlatformTextSystem for WideStyles {
             }
             shaped.push(gpui_kit::ShapedRun {
                 font_id: run.font_id,
-                glyphs,
+                glyphs: glyphs.into_iter().collect(),
             });
             start = end;
         }

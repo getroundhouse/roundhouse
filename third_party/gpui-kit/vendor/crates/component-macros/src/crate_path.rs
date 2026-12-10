@@ -1,17 +1,18 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use proc_macro_crate::{FoundCrate, crate_name};
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
 
 /// Resolve the consumer's GPUI API, preferring the Kit facade over a direct engine.
 pub(crate) fn gpui() -> syn::Result<TokenStream> {
-    for package in ["gpui-kit", "gpui-pre", "gpui-fast"] {
+    for package in ["gpui-kit", "gpui-pre", "gpui", "gpui-fast"] {
         if let Ok(found) = crate_name(package) {
             return Ok(found_crate_path(found));
         }
     }
     Err(syn::Error::new(
         Span::call_site(),
-        "IntoPlot requires a direct dependency on gpui-kit, gpui-pre, or gpui-fast",
+        "IntoPlot requires a direct dependency on gpui-kit, gpui-pre, gpui, or gpui-fast",
     ))
 }
 

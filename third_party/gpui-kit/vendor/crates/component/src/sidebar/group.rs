@@ -1,4 +1,3 @@
-// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::rc::Rc;
 
 use crate::{ActiveTheme, Collapsible, h_flex, sidebar::SidebarItem, v_flex};

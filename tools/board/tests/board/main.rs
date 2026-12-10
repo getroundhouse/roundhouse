@@ -1,5 +1,8 @@
 #![cfg(test)]
 
+// GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
+extern crate gpui_kit as gpui;
+
 // A board is drawn only on a Mac, so only there is there a layout or a picture to test.
 #[cfg(target_os = "macos")]
 mod handheld;

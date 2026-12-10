@@ -13,7 +13,8 @@ fn main() {
     let settings = Settings::in_dir(&data_dir, |e| eprintln!("couldn't keep the app's settings: {e}"));
     let network = Arc::new(mobile::this_phones());
     let (links, opened) = flume::unbounded();
-    let application = gpui_kit::Application::with_platform(gpui_ios::current_platform(false)).with_assets(Assets);
+    let application =
+        gpui_kit::Application::with_platform(gpui_platform_ios::current_platform(false)).with_assets(Assets);
     application.on_open_urls(move |urls| {
         for url in urls {
             let _ = links.send(url);
@@ -21,11 +22,15 @@ fn main() {
     });
     application.run(move |cx| {
         gpui_kit::init(cx);
-        gpui_ios::ios::set_status_bar_style(gpui_ios::StatusBarContentStyle::Light);
+        gpui_platform_ios::ios::set_status_bar_style(gpui_platform_ios::StatusBarContentStyle::Light);
         let options = gpui_kit::WindowOptions::default();
-        if let Err(e) = mobile::open_window(vault, preferences, settings, opened, options, cx) {
-            eprintln!("couldn't open the window: {e:#}");
-        }
+        let opening = mobile::open_window(vault, preferences, settings, opened, options, cx);
+        cx.spawn(async move |_| {
+            if let Err(e) = opening.await {
+                eprintln!("couldn't open the window: {e:#}");
+            }
+        })
+        .detach();
         mobile::start_dictation(&data_dir, network, cx);
     });
 }

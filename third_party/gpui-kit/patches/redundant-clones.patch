@@ -11,10 +11,10 @@ index e02c58f..e14a713 100644
              let right_panel_focus = right_panel_focus.clone();
              let overlay_focus = overlay_focus.clone();
 diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
-index d8ea849..6b12967 100644
+index 644b7ce..d3b2952 100644
 --- a/crates/base/src/text/inline.rs
 +++ b/crates/base/src/text/inline.rs
-@@ -2250,7 +2250,7 @@ mod row_selection_tests {
+@@ -2391,7 +2391,7 @@ mod row_selection_tests {
                          let y = origin.y + line_height * (row as f32 + 0.5);
                          let before = point(origin.x - px(4.), y);
                          let after = point(origin.x + px(wrap_width + 40.), y);

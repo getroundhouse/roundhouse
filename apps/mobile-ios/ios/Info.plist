@@ -51,7 +51,7 @@
 				<dict>
 					<key>UISceneConfigurationName</key>
 					<string>Default Configuration</string>
-					<!-- gpui_ios registers this class. UIKit can restore it by name without asking the app. -->
+					<!-- gpui_platform_ios registers this class. UIKit can restore it by name without asking the app. -->
 					<key>UISceneDelegateClassName</key>
 					<string>GPUIIosSceneDelegate</string>
 				</dict>

@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
-index 32e1084..1a8cd31 100644
+index 619861b..d1a1f99 100644
 --- a/crates/base/src/text/format/markdown.rs
 +++ b/crates/base/src/text/format/markdown.rs
-@@ -1785,6 +1785,46 @@ mod tests {
+@@ -2173,6 +2173,46 @@ mod tests {
          }
      }
  
@@ -50,10 +50,10 @@ index 32e1084..1a8cd31 100644
      /// space around it, and an empty cell has none.
      #[test]
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 177a374..9c360db 100644
+index 023d5a5..27d86f2 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -1041,6 +1041,28 @@ fn source_range_for_segments(
+@@ -1090,6 +1090,28 @@ fn source_range_for_segments(
      (rendered_end >= selection.end).then_some(source_start..source_end)
  }
  
@@ -82,7 +82,7 @@ index 177a374..9c360db 100644
  /// One run of inline content in a [`Paragraph`]: marked text, an image or a
  /// custom inline node.
  #[derive(Default, Clone, Debug)]
-@@ -2473,6 +2495,58 @@ impl Paragraph {
+@@ -2540,6 +2562,58 @@ impl Paragraph {
          &self.children
      }
  
@@ -142,19 +142,19 @@ index 177a374..9c360db 100644
      /// it. A table cell's is what the cell says, from its first run to its
      /// last, without the pipes and the space around them.
 diff --git a/crates/base/src/text/range_highlight.rs b/crates/base/src/text/range_highlight.rs
-index d0a54e2..545e873 100644
+index 8aee3f2..176c9a1 100644
 --- a/crates/base/src/text/range_highlight.rs
 +++ b/crates/base/src/text/range_highlight.rs
-@@ -32,7 +32,7 @@ use gpui::{Bounds, EntityId, Hsla, Pixels, SharedString};
- 
+@@ -33,7 +33,7 @@ use gpui::{Bounds, EntityId, Hsla, Pixels, SharedString};
  use super::{
      document::ParsedDocument,
+     inline::state_key,
 -    node::{BlockNode, Paragraph, SourceSegment},
 +    node::{BlockNode, Paragraph, SourceSegment, rendered_range_for_segments},
      stream_fade::{TextLeaf, TextLeafKey, text_leaves},
  };
  
-@@ -391,22 +391,7 @@ impl RenderedIndex {
+@@ -431,22 +431,7 @@ impl RenderedIndex {
      /// The smallest range of the text holding every character whose source
      /// overlaps `source`, a valid, non-empty range of the source.
      fn range_for_source(&self, source: &Range<usize>) -> Option<Range<usize>> {

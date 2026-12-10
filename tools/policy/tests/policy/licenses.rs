@@ -41,9 +41,9 @@ const VENDORED: &[(&str, &str, &str, &[&str])] = &[
     ("third_party/gpui-kit/vendor", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/gpui-kit/vendor/crates/base", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/gpui-kit/vendor/crates/component", "LICENSE-APACHE", "Apache-2.0", APACHE),
-    ("third_party/gpui-pre", "LICENSE-APACHE", "Apache-2.0", APACHE),
-    ("third_party/gpui-pre-apple", "LICENSE-APACHE", "Apache-2.0", APACHE),
-    ("third_party/gpui-pre-ios", "LICENSE-APACHE", "Apache-2.0", APACHE),
+    ("third_party/gpui", "LICENSE-APACHE", "Apache-2.0", APACHE),
+    ("third_party/gpui_platform_apple", "LICENSE-APACHE", "Apache-2.0", APACHE),
+    ("third_party/gpui_platform_ios", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/zed-font-kit", "LICENSE-APACHE", "MIT OR Apache-2.0", APACHE),
     ("third_party/zed-font-kit", "LICENSE-MIT", "MIT OR Apache-2.0", &["Permission is hereby granted, free of charge"]),
     (

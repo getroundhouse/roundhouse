@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 0e2541b..9d8000d 100644
+index 1136346..c6554c6 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -8586,6 +8586,55 @@ mod tests {
+@@ -8762,6 +8762,55 @@ mod tests {
          });
      }
  

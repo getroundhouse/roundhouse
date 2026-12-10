@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index ef6d02a..6c9ef27 100644
+index 4f0be19..44bc356 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
 @@ -28,7 +28,7 @@ use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc, sync::Arc};
@@ -11,16 +11,16 @@ index ef6d02a..6c9ef27 100644
  };
  use unicode_segmentation::UnicodeSegmentation as _;
  
-@@ -43,7 +43,7 @@ use super::{
+@@ -44,7 +44,7 @@ use super::{
  
  pub use super::node::{
      BlockNode, BlockState, CODE_BLOCK_GROUP, CodeBlock, ColumnumnAlign as ColumnAlign, ImageNode,
--    InlineNode, LinkMark, Paragraph, Span, Table, TextMark,
-+    InlineNode, LinkMark, Paragraph, Span, Table, TableCellAt, TableData, TextMark,
+-    InlineNode, LinkMark, Paragraph, Span, Table, TextMark, TextScript,
++    InlineNode, LinkMark, Paragraph, Span, Table, TableCellAt, TableData, TextMark, TextScript,
  };
  
  /// Parses Markdown with the parser [`TextView`](super::TextView) uses,
-@@ -120,6 +120,38 @@ impl RenderContext {
+@@ -121,6 +121,38 @@ impl RenderContext {
          self
      }
  
@@ -60,11 +60,11 @@ index ef6d02a..6c9ef27 100644
      pub fn with_image_source<F>(mut self, resolver: F) -> Self
      where
 diff --git a/crates/base/src/text/mod.rs b/crates/base/src/text/mod.rs
-index e1f996d..c12ebdb 100644
+index 40771bf..84f5b40 100644
 --- a/crates/base/src/text/mod.rs
 +++ b/crates/base/src/text/mod.rs
-@@ -24,7 +24,7 @@ mod utils;
- use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
+@@ -28,7 +28,7 @@ use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
+ pub use hit_test::SourceHit;
  pub use inline_element::*;
  pub use markdown_ext::*;
 -pub use node::{CODE_BLOCK_GROUP, CodeBlock, TableData};
@@ -73,7 +73,7 @@ index e1f996d..c12ebdb 100644
  pub use state::*;
  pub use stream_fade::TextViewMotion;
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index bb69e24..f37fbaf 100644
+index f6402da..8bd01c5 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
 @@ -21,8 +21,8 @@ use crate::{
@@ -85,9 +85,9 @@ index bb69e24..f37fbaf 100644
 +        LinkFn, MarkdownExtensions, MarkdownNode, TableActionsFn, TableCellStyleFn,
 +        TableRowStyleFn, TaskToggleEvent, TaskToggleHandlerFn,
          document::{NodeRenderOptions, PrevBlock, flow_position},
+         hit_test::PaintedImage,
          inline::{
-             Inline, InlineHighlight, InlineState, code_insets, combine_highlights, fade_highlights,
-@@ -2274,6 +2274,15 @@ pub struct TableData {
+@@ -2341,6 +2341,15 @@ pub struct TableData {
      pub span: Option<Range<usize>>,
  }
  
@@ -103,7 +103,7 @@ index bb69e24..f37fbaf 100644
  impl Table {
      /// A table of `rows` (one paragraph per cell) with the column alignments.
      pub fn new(rows: Vec<Vec<Paragraph>>, column_aligns: Vec<ColumnumnAlign>) -> Self {
-@@ -2874,6 +2883,10 @@ pub(crate) struct NodeContext {
+@@ -2948,6 +2957,10 @@ pub(crate) struct NodeContext {
      pub(crate) code_block_wrap: Option<Arc<CodeBlockWrapFn>>,
      pub(crate) code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
      pub(crate) table_actions: Option<Arc<TableActionsFn>>,
@@ -114,7 +114,7 @@ index bb69e24..f37fbaf 100644
      pub(crate) image_source: Option<Arc<super::text_view::ImageSourceFn>>,
      pub(crate) link_click_handler: Option<Arc<LinkClickHandlerFn>>,
      /// Replaces each link before it is drawn; links are kept as written when
-@@ -4490,11 +4503,41 @@ impl BlockNode {
+@@ -4596,11 +4609,41 @@ impl BlockNode {
              Self::table_row_corner_radii(style, window);
          let mut rows = Vec::with_capacity(row_count);
          let mut cell_ordinal = 0;
@@ -156,7 +156,7 @@ index bb69e24..f37fbaf 100644
                  let content = row.children.get(ix).map(|cell| {
                      let fade_key = table
                          .span
-@@ -4534,6 +4577,7 @@ impl BlockNode {
+@@ -4641,6 +4684,7 @@ impl BlockNode {
                              .px_3()
                              .py(px(7.))
                              .refine_style(&style.table_cell())
@@ -164,7 +164,7 @@ index bb69e24..f37fbaf 100644
                              .children(content)
                              .into_any_element(),
                      )
-@@ -4547,8 +4591,23 @@ impl BlockNode {
+@@ -4654,8 +4698,23 @@ impl BlockNode {
                      );
                  }
              }
@@ -189,7 +189,7 @@ index bb69e24..f37fbaf 100644
                      // GPUI keys hover state by element id, so each row needs
                      // its own for its hover highlight to follow the pointer.
                      .id(("row", row_ix))
-@@ -4563,14 +4622,8 @@ impl BlockNode {
+@@ -4670,14 +4729,8 @@ impl BlockNode {
                      .when(row_ix == 0, |this| {
                          this.bg(style.code_background())
                              .text_color(style.foreground())
@@ -205,10 +205,10 @@ index bb69e24..f37fbaf 100644
                      .when_some(
                          style.table_row_hover().filter(|_| row_ix > 0),
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index 71c0f8d..fcfd4f7 100644
+index 60d14d5..af04635 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -1216,6 +1216,10 @@ impl Render for TextViewState {
+@@ -1329,6 +1329,10 @@ impl Render for TextViewState {
              code_block_wrap: None,
              code_block_highlighter: self.code_block_highlighter.clone(),
              table_actions: self.table_actions.clone(),
@@ -220,19 +220,19 @@ index 71c0f8d..fcfd4f7 100644
              link_hook: self.link_hook.clone(),
              task_toggle_handler: self.task_toggle_handler.clone(),
 diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
-index a1a94ca..de81a2f 100644
+index 77dfe9a..e039041 100644
 --- a/crates/base/src/text/text_view.rs
 +++ b/crates/base/src/text/text_view.rs
-@@ -12,7 +12,7 @@ use crate::StyledExt;
- use crate::input::a11y_text::A11yTextRuns;
+@@ -13,7 +13,7 @@ use crate::input::a11y_text::A11yTextRuns;
  use crate::text::TextViewFormat;
+ use crate::text::hit_test::PaintedMarker;
  use crate::text::markdown_ext::{MarkdownExtensions, MarkdownNode, MarkdownPlugin};
 -use crate::text::node::{CodeBlock, TableData};
 +use crate::text::node::{CodeBlock, TableCellAt, TableData};
  use crate::text::range_highlight::{PendingReveal, RevealProgress};
+ use crate::text::selection_adapter::PaintedHitTest;
  use crate::text::state::{LineSpan, SelectionFormat, TextViewState};
- use crate::text::stream_fade::TextViewMotion;
-@@ -26,6 +26,16 @@ pub(crate) type CodeBlockActionsFn =
+@@ -28,6 +28,16 @@ pub(crate) type CodeBlockActionsFn =
  pub(crate) type CodeBlockWrapFn =
      dyn Fn(&CodeBlock, Stateful<Div>, &mut Window, &mut App) -> AnyElement + Send + Sync;
  

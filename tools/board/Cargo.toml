@@ -22,7 +22,7 @@ thiserror.workspace = true
 
 # Sets text as a Mac does, so a board's picture is the app's.
 [target.'cfg(target_os = "macos")'.dependencies]
-gpui-pre-apple.workspace = true
+gpui_platform_apple.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

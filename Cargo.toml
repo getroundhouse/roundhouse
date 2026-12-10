@@ -136,9 +136,9 @@ default-members = [
 # The copies in `third_party/` keep upstream's manifests and lints.
 exclude = [
     "third_party/gpui-kit/vendor",
-    "third_party/gpui-pre",
-    "third_party/gpui-pre-apple",
-    "third_party/gpui-pre-ios",
+    "third_party/gpui",
+    "third_party/gpui_platform_apple",
+    "third_party/gpui_platform_ios",
     "third_party/zed-font-kit",
 ]
 
@@ -221,7 +221,7 @@ flume = "0.12.0"
 flate2 = "1.1.11"
 # Our copy, as `third_party/README.md` says. It pins exact GPUI snapshots, so `tools/kit-sync` moves this version
 # with the copy.
-gpui-kit = { path = "third_party/gpui-kit/vendor/crates/kit", version = "=0.12.0", features = [
+gpui-kit = { path = "third_party/gpui-kit/vendor/crates/kit", version = "=0.13.0", features = [
     "tree-sitter",
     "tree-sitter-astro",
     "tree-sitter-bash",
@@ -259,9 +259,9 @@ gpui-kit = { path = "third_party/gpui-kit/vendor/crates/kit", version = "=0.12.0
     "tree-sitter-zig",
 ] }
 # The version gpui-kit's GPUI is on, which `tools/kit-sync` moves with it.
-gpui-pre-apple = { version = "=0.3.15", features = ["font-kit"] }
-# On the version gpui-pre-apple is. `[patch.crates-io]` puts our copy in its place.
-gpui_ios = { package = "gpui-pre-ios", version = "=0.3.15", features = ["runtime_shaders"] }
+gpui_platform_apple = { version = "=0.3.0", features = ["font-kit"] }
+# On the version gpui_platform_apple is. `[patch.crates-io]` puts our copy in its place.
+gpui_platform_ios = { version = "=0.3.0", features = ["runtime_shaders"] }
 # The version GPUI is on, since it hands back screenshots as this crate's images.
 image = { version = "0.25.10", default-features = false }
 http = "1.6.0"
@@ -342,7 +342,7 @@ tokio = { version = "1.54.1", features = ["io-std", "io-util", "macros", "net", 
 tower-service = "0.3.3"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-tree-sitter = "0.26.13"
+tree-sitter = "0.27.2"
 tree-sitter-bicep = "1.1.0"
 tree-sitter-containerfile = "0.9.2"
 tree-sitter-dart = "0.3.0"
@@ -376,7 +376,8 @@ rcgen = { version = "0.14.11", default-features = false, features = ["aws_lc_rs"
 rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 qrcode = { version = "0.14.1", default-features = false }
-unicode-properties = { version = "0.1.5", default-features = false, features = ["general-category"] }
+# On the version gpui_platform_web pins exactly, since a lockfile holds one, until #3563.
+unicode-properties = { version = "0.1.3", default-features = false, features = ["general-category"] }
 
 [workspace.lints.rust]
 unreachable_pub = "warn"
@@ -424,7 +425,7 @@ opt-level = 3
 
 # Our copies, with the changes `third_party/README.md` lists.
 [patch.crates-io]
-gpui-pre = { path = "third_party/gpui-pre" }
-gpui-pre-apple = { path = "third_party/gpui-pre-apple" }
-gpui-pre-ios = { path = "third_party/gpui-pre-ios" }
+gpui = { path = "third_party/gpui" }
+gpui_platform_apple = { path = "third_party/gpui_platform_apple" }
+gpui_platform_ios = { path = "third_party/gpui_platform_ios" }
 zed-font-kit = { path = "third_party/zed-font-kit" }

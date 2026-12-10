@@ -12,7 +12,7 @@ use crate::versions::Versions;
 const USAGE: &str = "usage: kit-sync [patch <name> | drop <name>]
 
     kit-sync              Brings the copy and our patches to the release it pins, and moves gpui-kit and
-                          gpui-pre-apple in Cargo.toml to the versions the copy has.
+                          gpui_platform_apple in Cargo.toml to the versions the copy has.
     kit-sync patch <name> Records our changes to the copy in third_party/gpui-kit/patches/<name>.patch,
                           putting the change's notice in each file it changes.
     kit-sync drop <name>  Takes third_party/gpui-kit/patches/<name>.patch out of the copy and deletes it.";
@@ -43,7 +43,7 @@ pub fn run(git: &Git, root: &Path, pin: &Pin, args: &[String]) -> Result<bool, E
 fn say_synced(pin: &Pin, synced: Synced) -> bool {
     let say_moved = |moved: Option<Versions>| {
         if let Some(Versions { kit, gpui }) = moved {
-            println!("gpui-kit and gpui-pre-apple are on {kit} and {gpui} now.");
+            println!("gpui-kit and gpui_platform_apple are on {kit} and {gpui} now.");
         }
     };
     match synced {

@@ -7,7 +7,7 @@ use client_dial::PairedHub;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, BackGestureEvent, BackGesturePhase, Bounds, ElementId, Entity,
-    GestureTuning, InputEvent as _, Pixels, Point, SharedString, TestAppContext, TouchEvent, TouchId, TouchPhase,
+    GestureTuning, InputEvent as _, Pixels, Point, SharedString, Task, TestAppContext, TouchEvent, TouchId, TouchPhase,
     WindowBounds, WindowOptions, point, px, size,
 };
 use mobile::{MemoryVault, MobileApp, Vault};
@@ -25,7 +25,7 @@ pub(crate) fn id(name: &str) -> SharedString {
     SharedString::from(name.to_string())
 }
 
-pub(super) type Opened = anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>;
+pub(super) type Opened = Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>>;
 
 pub(crate) struct Phone<'a> {
     pub(crate) cx: &'a mut TestAppContext,
@@ -87,7 +87,8 @@ impl<'a> Phone<'a> {
         let screen = Bounds::new(point(px(0.0), px(0.0)), size(px(402.0), px(874.0)));
         let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(screen)), ..Default::default() };
         let shared: Arc<dyn Vault> = vault.clone();
-        let (handle, app) = cx.update(|cx| open(shared, opened, options, cx)).unwrap();
+        let opening = cx.update(|cx| open(shared, opened, options, cx));
+        let (handle, app) = cx.foreground_executor().block_test(opening).unwrap();
         // In front, as an app the person just opened is.
         cx.update_window(handle, |_, window, _| window.activate_window()).unwrap();
         Phone { cx, handle, app, vault, links, seen_approval: Seq::default() }

@@ -1,7 +1,7 @@
 # Its targets are only those whose files the copy keeps.
 [package]
 name = "gpui-kit"
-version = "0.12.0"
+version = "0.13.0"
 description = "GPUI Kit: one dependency for building desktop applications with GPUI, GPUI Base, GPUI Component and default assets."
 keywords = ["desktop", "gpui", "shadcn", "ui", "uikit"]
 categories = ["gui"]
@@ -106,6 +106,10 @@ gpui-fast = { workspace = true, features = ["test-support"] }
 jiff = "1.0"
 lsp-types.workspace = true
 serde_json.workspace = true
+
+[[example]]
+name = "data_table_workflows"
+required-features = ["component", "assets"]
 
 [[test]]
 name = "ui"

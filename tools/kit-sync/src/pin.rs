@@ -9,9 +9,9 @@ use crate::files::CopyPath;
 pub const UPSTREAM: &str = "https://github.com/longbridge/gpui-kit.git";
 
 // renovate: datasource=github-tags depName=longbridge/gpui-kit
-const RELEASE: &str = "v0.12.0";
+const RELEASE: &str = "v0.13.0";
 /// The commit [`RELEASE`] tags. A tag can be moved, so a copy is made only from the commit it was checked to be.
-const COMMIT: &str = "7fa360ad951364126c9d76b4842e2765b054c19f";
+const COMMIT: &str = "24bbe05a8345e463355792e6d070f2269aec2e7a";
 
 /// What the kept crates' code reads from elsewhere in the repository is kept too, since [`sync`] refuses to leave it
 /// out. What's left out of them each reads a font from upstream's other crates, under the SIL Open Font License.

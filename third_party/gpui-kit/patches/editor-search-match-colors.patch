@@ -1,17 +1,17 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index dbe9624..b13d4e9 100644
+index 46ce7df..b4f0610 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -1,6 +1,6 @@
+@@ -1,6 +1,7 @@
  use crate::input::{
--    DisplayMap, EditorLineNumberRenderer, FoldRange, InputExtras as _, InputModeKind,
--    OverviewRulerLane,
-+    DisplayMap, EditorLineNumberRenderer, FoldRange, InputEditorStyle, InputExtras as _,
-+    InputModeKind, OverviewRulerLane,
+     DiagnosticColors, DiagnosticEntry, DiagnosticSeverity, DiagnosticTag, DisplayMap,
+-    EditorLineNumberRenderer, FoldRange, InputExtras as _, InputModeKind, OverviewRulerLane,
++    EditorLineNumberRenderer, FoldRange, InputEditorStyle, InputExtras as _, InputModeKind,
++    OverviewRulerLane,
  };
  use gpui::Corners;
  use gpui::Half;
-@@ -1025,6 +1025,23 @@ pub(super) fn cursor_surrounding_padding(
+@@ -1071,6 +1072,23 @@ pub(super) fn cursor_surrounding_padding(
  /// Reveal the whole visual row without changing the usual edge clearance.
  /// Reserve the row's height below its insertion position before allocating
  /// top padding. A viewport shorter than a row can only align its start.
@@ -35,7 +35,7 @@ index dbe9624..b13d4e9 100644
  pub(super) fn reveal_row_f64(
      offset: f64,
      row_top: f64,
-@@ -4689,10 +4706,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+@@ -4827,10 +4845,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                      ..editor_style.selection
                  };
                  for (path, is_active) in prepaint.search_match_paths.iter() {
@@ -48,9 +48,9 @@ index dbe9624..b13d4e9 100644
                      }
                  }
  
-@@ -5193,6 +5208,33 @@ mod tests {
-         Render, TestAppContext, VisualTestContext, div, list,
-     };
+@@ -5389,6 +5405,33 @@ mod tests {
+         );
+     }
  
 +    #[test]
 +    fn search_matches_take_the_style_s_colours_or_the_selection_s() {
@@ -108,7 +108,7 @@ index b143022..9df0548 100644
      }
  }
 diff --git a/crates/component/src/input/input.rs b/crates/component/src/input/input.rs
-index 7f1a025..19c517a 100644
+index 623812d..47f93d0 100644
 --- a/crates/component/src/input/input.rs
 +++ b/crates/component/src/input/input.rs
 @@ -735,6 +735,8 @@ impl RenderOnce for Input {

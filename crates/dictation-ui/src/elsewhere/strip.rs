@@ -3,7 +3,8 @@
 
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, DisplayId, Entity, IntoElement, ParentElement as _, Render,
-    Styled as _, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div, point, px, size,
+    Styled as _, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div, point, px,
+    size,
 };
 use look::{CardKind, CardWidth, Typeset as _};
 
@@ -30,8 +31,13 @@ pub(crate) struct Floating {
     strip: Entity<Strip>,
 }
 
-/// Opens the strip by the field, or by the bottom of the main display where the field's place isn't known.
-pub(crate) fn open(field: Option<Rect>, levels: flume::Receiver<dictation::Level>, cx: &mut App) -> Option<Floating> {
+/// Opens the strip by the field, or by the bottom of the main display where the field's place isn't known. The task
+/// ends with it once its window is open.
+pub(crate) fn open(
+    field: Option<Rect>,
+    levels: flume::Receiver<dictation::Level>,
+    cx: &mut App,
+) -> Option<Task<Option<Floating>>> {
     let apps = OtherApps::of(cx);
     let displays = (apps.displays)(cx);
     let (display, at) = placing::place(field, &displays, SIZE)?;
@@ -49,7 +55,7 @@ pub(crate) fn open(field: Option<Rect>, levels: flume::Receiver<dictation::Level
         window_background: WindowBackgroundAppearance::Transparent,
         ..WindowOptions::default()
     };
-    let opened = gpui_kit::open_window(options, cx, |window, cx| {
+    let opened = gpui_kit::open_window(options, cx, move |window, cx| {
         (apps.float_apart)(window, cx);
         AT.give_to(window);
         cx.new(|cx| {
@@ -58,10 +64,13 @@ pub(crate) fn open(field: Option<Rect>, levels: flume::Receiver<dictation::Level
             Strip { line, words: String::new() }
         })
     });
-    let (window, strip) = opened
-        .inspect_err(|error| tracing::warn!(name: "dictation.strip_unopened", %error, "Couldn't open the strip"))
-        .ok()?;
-    Some(Floating { window, strip })
+    Some(cx.spawn(async move |_| {
+        let (window, strip) = opened
+            .await
+            .inspect_err(|error| tracing::warn!(name: "dictation.strip_unopened", %error, "Couldn't open the strip"))
+            .ok()?;
+        Some(Floating { window, strip })
+    }))
 }
 
 impl Floating {

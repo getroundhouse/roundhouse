@@ -1,8 +1,8 @@
 diff --git a/crates/component/src/menu/popup_menu.rs b/crates/component/src/menu/popup_menu.rs
-index cb12873..08e1f79 100644
+index b12538c..2772324 100644
 --- a/crates/component/src/menu/popup_menu.rs
 +++ b/crates/component/src/menu/popup_menu.rs
-@@ -1681,6 +1681,9 @@ impl PopupMenu {
+@@ -1648,6 +1648,9 @@ impl PopupMenu {
                              this.child(
                                  h_flex()
                                      .flex_row_dir(cx)

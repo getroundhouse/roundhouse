@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index 9b254d2..09c6716 100644
+index 020cc9e..111fdcc 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -2501,8 +2501,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
+@@ -2548,8 +2548,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
          let spacers = provider
              .map(|provider| provider.spacers(lines, cx))
              .unwrap_or_default();
@@ -13,7 +13,7 @@ index 9b254d2..09c6716 100644
              state.spacers_asked = Some(version);
          });
      }
-@@ -3876,7 +3876,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+@@ -4015,7 +4015,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
  
          if wrap_width_changed || wrapping_indent_changed {
              self.state.update(cx, |state, cx| {
@@ -22,7 +22,7 @@ index 9b254d2..09c6716 100644
                  state.display_map.set_wrapping_indent(wrapping_indent, cx);
              });
          }
-@@ -8199,6 +8199,184 @@ mod tests {
+@@ -8396,6 +8396,184 @@ mod tests {
          });
      }
  
@@ -208,10 +208,10 @@ index 9b254d2..09c6716 100644
      fn the_caret_and_a_click_never_stand_on_a_spacer_row(cx: &mut TestAppContext) {
          use crate::input::{MoveDown, MoveUp, Spacer};
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 9d8000d..be0393f 100644
+index c6554c6..925b37a 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -448,6 +448,10 @@ struct ViewportTop {
+@@ -457,6 +457,10 @@ struct ViewportTop {
      rows_above: usize,
      into_row: f64,
      line_height: f64,
@@ -222,7 +222,7 @@ index 9d8000d..be0393f 100644
  }
  
  /// Where `offset` is after `made`, edits in ascending order, each with the
-@@ -493,6 +497,9 @@ pub struct InputBaseState<M: InputModeKind> {
+@@ -502,6 +506,9 @@ pub struct InputBaseState<M: InputModeKind> {
      /// The display rows version the spacer provider was last asked at, `None`
      /// when it must be asked again.
      pub(super) spacers_asked: Option<usize>,
@@ -232,7 +232,7 @@ index 9d8000d..be0393f 100644
      pub(super) undo_manager: UndoManager,
      pub(super) inline_tokens: Option<Box<super::inline_tokens::InlineTokenStore>>,
      pub(super) pending_token: Option<super::InlineToken>,
-@@ -1070,6 +1077,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1092,6 +1099,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              text: "".into(),
              display_map: DisplayMap::new(text_style.font(), window.rem_size(), None),
              spacers_asked: None,
@@ -240,7 +240,7 @@ index 9d8000d..be0393f 100644
              search_session: super::SearchSession::default(),
              search_activation_revision: 0,
              searchable: false,
-@@ -4758,7 +4766,8 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4876,7 +4884,8 @@ impl<M: InputModeKind> InputBaseState<M> {
  
      /// The buffer line at the top of the viewport, how many display rows of
      /// it are above the viewport, and how far into the next row the viewport
@@ -250,7 +250,7 @@ index 9d8000d..be0393f 100644
      fn viewport_top(&self) -> Option<ViewportTop> {
          let line_height = f64::from(f32::from(self.last_layout.as_ref()?.line_height));
          // Where it's to be scrolled to, if that's waiting for the next layout.
-@@ -4767,11 +4776,17 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4885,11 +4894,17 @@ impl<M: InputModeKind> InputBaseState<M> {
              .unwrap_or_else(|| self.effective_scroll_y_f64());
          let row = (scrolled / line_height).floor().max(0.0) as usize;
          let line = self.display_map.display_row_to_buffer_line(row);
@@ -268,7 +268,7 @@ index 9d8000d..be0393f 100644
          })
      }
  
-@@ -4783,12 +4798,65 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4901,12 +4916,65 @@ impl<M: InputModeKind> InputBaseState<M> {
          made: &[(Range<usize>, usize)],
          cx: &mut Context<Self>,
      ) {
@@ -335,7 +335,7 @@ index 9d8000d..be0393f 100644
      /// The first display row of a buffer line, its spacers above it included.
      fn first_display_row(&self, line: usize) -> usize {
          let (above, _) = self.display_map.spacer_rows_beside(line);
-@@ -14453,14 +14521,14 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
+@@ -14982,14 +15050,14 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
                  .and_then(|b| b.wrap_width)
                  .unwrap_or(self.input_bounds.size.width);
  
@@ -353,7 +353,7 @@ index 9d8000d..be0393f 100644
          cx.notify();
      }
 diff --git a/crates/base/src/input/editor/display_map/display_map.rs b/crates/base/src/input/editor/display_map/display_map.rs
-index b98534e..32feb7b 100644
+index 1068a5a..37c401f 100644
 --- a/crates/base/src/input/editor/display_map/display_map.rs
 +++ b/crates/base/src/input/editor/display_map/display_map.rs
 @@ -198,15 +198,17 @@ impl DisplayMap {

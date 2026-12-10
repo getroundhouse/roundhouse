@@ -25,10 +25,10 @@ impl Taken {
     }
 
     pub(super) fn read_with(self, from: usize, seen: HashSet<references::Seen>) -> Arc<MarkdownExtensions> {
-        if self == Self::NONE {
-            return Arc::default();
-        }
-        let mut extensions = if self.images { linked_images::to_read(from) } else { MarkdownExtensions::default() };
+        let extensions = if self.images { linked_images::to_read(from) } else { MarkdownExtensions::default() };
+        // Each block of a text is drawn from its own parse, so a footnote is drawn where it's written, rather than
+        // gathered at the end of a parse.
+        let mut extensions = extensions.footnotes_in_place();
         if self.references {
             extensions = references::reading(extensions, from, seen);
         }

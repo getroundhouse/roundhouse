@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index 275d2e1..d32a924 100644
+index 372b8b3..23d5a99 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -3796,7 +3796,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+@@ -3935,7 +3935,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
              } else if state.overscroll.step(cx.background_executor().now()) {
                  window.request_animation_frame();
              }
@@ -14,10 +14,10 @@ index 275d2e1..d32a924 100644
  
          let state = self.state.read(cx);
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 184f2a8..596c07f 100644
+index 52302e5..8f40eff 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -603,6 +603,9 @@ pub struct InputBaseState<M: InputModeKind> {
+@@ -614,6 +614,9 @@ pub struct InputBaseState<M: InputModeKind> {
      scroll_bounce: bool,
      /// The text's stretch past an end, while it lasts.
      pub(super) overscroll: Overscroll,
@@ -27,7 +27,7 @@ index 184f2a8..596c07f 100644
      /// The deferred scroll offset to apply on next layout.
      pub(crate) deferred_scroll_offset: Option<Point<Pixels>>,
      /// Authoritative `f64` vertical scroll offset (`<= 0.0`) to preserve precision past `2^24` px.
-@@ -1155,6 +1158,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1178,6 +1181,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              scroll_handle: ScrollHandle::new(),
              scroll_bounce: crate::ScrollBounce::enabled_by_default(),
              overscroll: Overscroll::default(),
@@ -35,7 +35,7 @@ index 184f2a8..596c07f 100644
              scroll_size: gpui::size(px(0.), px(0.)),
              scroll_y_f64: 0.0,
              deferred_scroll_y_f64: None,
-@@ -3885,6 +3889,27 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -3940,6 +3944,27 @@ impl<M: InputModeKind> InputBaseState<M> {
          self.text_width.get()
      }
  
@@ -63,7 +63,7 @@ index 184f2a8..596c07f 100644
      /// Scrolls sideways as if its longest unwrapped line were at least
      /// `width` wide, from the next layout, so two editors side by side can
      /// scroll over the width of the wider one.
-@@ -7530,6 +7555,68 @@ mod tests {
+@@ -7700,6 +7725,68 @@ mod tests {
          })
      }
  

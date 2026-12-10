@@ -16,7 +16,7 @@ use crate::gallery::capture::{Done, Pointer, record};
 use crate::gallery::steps::{Clip, FPS};
 
 pub(super) fn record_into_its_folder(clip: &Clip) {
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let clips = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.context/clips");
     let (dir, recording) = (clips.join(clip.name), clips.join(format!("{}.recording", clip.name)));
     remove(&recording);

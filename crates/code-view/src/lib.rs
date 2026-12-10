@@ -3,6 +3,9 @@
 //! scrolls and finds, on gpui-kit's editor. A host that saves what's typed lets the person type in it.
 #![warn(clippy::wildcard_enum_match_arm)]
 
+// GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
+extern crate gpui_kit as gpui;
+
 mod colouring;
 mod feed;
 mod finding;

@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index 6f3e630..275d2e1 100644
+index e0e931b..372b8b3 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -8381,6 +8381,106 @@ mod tests {
+@@ -8578,6 +8578,106 @@ mod tests {
          });
      }
  
@@ -110,10 +110,10 @@ index 6f3e630..275d2e1 100644
      /// a host draws there, keeps them at its top as lines are put in at that
      /// line's start, which come below them.
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 988fb34..184f2a8 100644
+index 73cda5c..52302e5 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -4897,6 +4897,25 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5015,6 +5015,25 @@ impl<M: InputModeKind> InputBaseState<M> {
          }
      }
  
@@ -139,7 +139,7 @@ index 988fb34..184f2a8 100644
      /// Replace the spacers, keeping the line at the top of the viewport there
      /// if [`Self::set_keeps_its_view_as_rows_change`] says to.
      pub(super) fn put_spacers(
-@@ -14788,10 +14807,15 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
+@@ -15317,10 +15336,15 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
      pub fn set_soft_wrap(&mut self, wrap: bool, _: &mut Window, cx: &mut Context<Self>) {
          self.soft_wrap = wrap;
          if wrap {
@@ -157,7 +157,7 @@ index 988fb34..184f2a8 100644
  
              self.rewrap(Some(wrap_width), cx);
 diff --git a/crates/base/src/input/editor/display_map/display_map.rs b/crates/base/src/input/editor/display_map/display_map.rs
-index 5d30bb9..5d0f2dd 100644
+index 54888a0..951a825 100644
 --- a/crates/base/src/input/editor/display_map/display_map.rs
 +++ b/crates/base/src/input/editor/display_map/display_map.rs
 @@ -110,8 +110,12 @@ impl DisplayMap {

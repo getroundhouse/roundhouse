@@ -36,10 +36,10 @@ fn main() {
         // In its usual place, so one picture is the same size as the next.
         desktop::why_quit::say(checkout.as_ref(), cx);
         let hub = HubSource::paths().map(|paths| HubSource::local(paths, daemon(), BUILD)).expect("find the hub");
-        let (handle, view) =
-            desktop::open_main_window(hub, checkout, desktop::Opens::InItsUsualPlace, cx).expect("open a window");
+        let opening = desktop::open_main_window(hub, checkout, desktop::Opens::InItsUsualPlace, cx);
         let args = args.clone();
         cx.spawn(async move |cx| {
+            let (handle, view) = opening.await.expect("open a window");
             let wanted = args.first().cloned();
             loop {
                 cx.background_executor().timer(Duration::from_millis(100)).await;

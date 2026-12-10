@@ -42,7 +42,7 @@ pub(crate) fn workspace(gpui: &str, after_members: &str) -> String {
     format!(
         "[workspace]\ndefault-members = [\"crates/story\"]\nmembers = [\n{listed}]{after_members}\nresolver = \"2\"\n\n\
          [workspace.package]\nedition = \"2024\"\n\n\
-         [workspace.dependencies]\ngpui = {{ package = \"gpui-pre\", version = \"{gpui}\" }}\n"
+         [workspace.dependencies]\ngpui = {{ version = \"{gpui}\" }}\n"
     )
 }
 
@@ -157,7 +157,7 @@ impl Stand {
                 (
                     "Cargo.toml",
                     "[workspace.dependencies]\ngpui-kit = { path = \"third_party/gpui-kit/vendor/crates/kit\", \
-                 version = \"=0.0.1\", features = [\"syntect\"] }\ngpui-pre-apple = { version = \"=0.3.10\" }\n",
+                 version = \"=0.0.1\", features = [\"syntect\"] }\ngpui_platform_apple = { version = \"=0.3.10\" }\n",
                 ),
             ],
         );
@@ -244,6 +244,6 @@ impl Stand {
         let manifest: toml::Table = fs::read_to_string(self.root.join("Cargo.toml")).unwrap().parse().unwrap();
         let pinned = &manifest["workspace"]["dependencies"];
         let version = |name: &str| pinned[name]["version"].as_str().unwrap().to_string();
-        (version("gpui-kit"), version("gpui-pre-apple"))
+        (version("gpui-kit"), version("gpui_platform_apple"))
     }
 }
