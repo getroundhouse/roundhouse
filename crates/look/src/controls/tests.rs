@@ -8,14 +8,14 @@ use gpui_kit::{
 
 use super::{Button, ButtonKind, Side, Sizing as _, button, icon_button, stop_button};
 use crate::traits::Reach;
-use crate::{ControlSize, spec_table};
+use crate::{Combination, ControlSize, DrawnFor as _, Input, spec_table};
 
 /// A window at a desk's reach, for what's sized as it's drawn.
 fn at_a_desk(cx: &mut TestAppContext) -> &mut VisualTestContext {
     cx.update(gpui_kit::init);
-    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
+    cx.update(|cx| crate::theme::apply(crate::Combination::COMPUTER, cx));
     let cx = cx.add_empty_window();
-    cx.update(|window, _| Reach::Desk.give_to(window));
+    cx.update(|window, cx| Combination::give_the_apps_to(window, cx));
     cx
 }
 
@@ -153,9 +153,9 @@ impl Render for AtBothReaches {
 #[gpui_kit::test]
 fn a_button_made_before_its_drawn_takes_the_size_of_the_reach_its_drawn_for(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
-    let (_, cx) = cx.add_window_view(|window, _| {
-        Reach::Desk.give_to(window);
+    cx.update(|cx| crate::theme::apply(crate::Combination::COMPUTER, cx));
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        Combination::give_the_apps_to(window, cx);
         AtBothReaches
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -198,11 +198,10 @@ fn a_button_says_what_it_does_while_the_pointer_rests_on_it_and_not_under_touch(
     use gpui_kit::{AppContext as _, VisualTestContext};
 
     cx.update(gpui_kit::init);
-    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
-    for (input, shown) in [(crate::Input::Pointer, true), (crate::Input::Touch, false)] {
-        cx.update(|cx| input.choose(cx));
+    cx.update(|cx| crate::theme::apply(crate::Combination::COMPUTER, cx));
+    for (input, shown) in [(Input::Pointer, true), (Input::Touch, false)] {
         let window = cx.add_window(|window, cx| {
-            Reach::Desk.give_to(window);
+            Combination { reach: Reach::Desk, input }.give_to(window);
             let view = cx.new(|_| Resting);
             gpui_kit::component::Root::new(view, window, cx)
         });

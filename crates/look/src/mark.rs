@@ -235,6 +235,7 @@ mod tests {
     use crate::small_fan::{ONE_ROW, TWO_ROWS};
     use crate::traits::Reach;
     use crate::work::Work;
+    use crate::{Combination, DrawnFor as _};
 
     /// A desk's window with a part of it drawn for a handheld. Both parts' marks are made before either is drawn.
     struct AtBothReaches;
@@ -251,9 +252,9 @@ mod tests {
     #[gpui_kit::test]
     fn a_mark_made_before_its_drawn_is_as_wide_as_the_reach_its_drawn_for_has_it(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
-        cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
-        let (_, cx) = cx.add_window_view(|window, _| {
-            Reach::Desk.give_to(window);
+        cx.update(|cx| crate::theme::apply(crate::Combination::COMPUTER, cx));
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            Combination::give_the_apps_to(window, cx);
             AtBothReaches
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));

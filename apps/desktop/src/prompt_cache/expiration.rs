@@ -1,8 +1,8 @@
 use client_core::prompt_cache::cache_worth_telling;
 use client_core::records::Snapshot;
 use gpui_kit::{
-    App, Div, ElementId, Hsla, InteractiveElement as _, ParentElement as _, Stateful, StatefulInteractiveElement as _,
-    Styled as _, div,
+    Div, ElementId, Hsla, InteractiveElement as _, ParentElement as _, Stateful, StatefulInteractiveElement as _,
+    Styled as _, Window, div,
 };
 use look::{CacheMark, Tooltipped as _};
 use protocol::model::{CacheState, PromptCache, Session, Workspace, WorkspaceStatus};
@@ -31,9 +31,14 @@ pub(crate) fn told_of(workspace: &Workspace) -> bool {
     }
 }
 
-pub(crate) fn clock(id: impl Into<ElementId>, left_ms: i64, color: Hsla, cx: &App) -> Stateful<Div> {
+pub(crate) fn clock(id: impl Into<ElementId>, left_ms: i64, color: Hsla, window: &Window) -> Stateful<Div> {
     let said = look::expires_in(left_ms);
-    div().id(id).flex_none().aria_label(said.clone()).says(said, cx).child(look::cache_mark(CacheMark::Clock, color))
+    div()
+        .id(id)
+        .flex_none()
+        .aria_label(said.clone())
+        .says(said, window)
+        .child(look::cache_mark(CacheMark::Clock, color))
 }
 
 pub(crate) fn soonest_expiring<'a>(

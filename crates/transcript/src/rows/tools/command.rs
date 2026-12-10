@@ -162,14 +162,14 @@ fn command_part(command: &Command, toggle: &Toggle, window: &Window, cx: &App) -
         .group(GROUP)
         .typeset_code(window, cx)
         .child(scrolling)
-        .children(copy_button(&id, full.clone(), cx))
+        .children(copy_button(&id, full.clone(), window, cx))
         .test_support();
-    area.copied_by_a_long_press(full, cx)
+    area.copied_by_a_long_press(full, window)
 }
 
 /// Pinned over what scrolls, so it stays beside the first line's place however far a long command is scrolled.
-fn copy_button(id: &ElementId, full: SharedString, cx: &App) -> Option<impl IntoElement> {
-    let copy = look::copy_button_shown_while_over(GROUP, (id.clone(), "copy"), full, "Copy command", cx)?;
+fn copy_button(id: &ElementId, full: SharedString, window: &Window, cx: &App) -> Option<impl IntoElement> {
+    let copy = look::copy_button_shown_while_over(GROUP, (id.clone(), "copy"), full, "Copy command", window, cx)?;
     let pinned = div()
         .absolute()
         .top_0()

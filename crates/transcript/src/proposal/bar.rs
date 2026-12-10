@@ -29,7 +29,7 @@ impl ProposalView {
                     .child(Textarea::new(&input).appearance(false))
                     .children(live)
                     .test_support();
-                let row = match dictation_ui::Field::controls(&dictation, look::ControlSize::Regular, cx) {
+                let row = match dictation_ui::Field::controls(&dictation, look::ControlSize::Regular, window, cx) {
                     Some(controls) => controls.into_any_element(),
                     None => self.chosen_row(cx),
                 };

@@ -32,7 +32,7 @@ fn the_kit_reads_every_colour_its_given_as_its_given() {
 fn the_kits_theme_draws_with_the_apps_colours(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
 
-    cx.update(|cx| super::apply(crate::Reach::Desk, cx));
+    cx.update(|cx| super::apply(crate::Combination::COMPUTER, cx));
 
     cx.update(|cx| {
         let (theme, colors) = (cx.theme(), colors(cx));
@@ -61,7 +61,7 @@ fn the_kits_theme_has_the_rem_and_codes_size_of_the_reach_the_app_gives(cx: &mut
 
     cx.update(gpui_kit::init);
     for reach in crate::Reach::ALL {
-        cx.update(|cx| super::apply(reach, cx));
+        cx.update(|cx| super::apply(crate::Combination { reach, input: crate::Input::Pointer }, cx));
 
         cx.update(|cx| {
             assert_eq!(cx.theme().font_size, rem(reach), "the rem at {reach:?}");

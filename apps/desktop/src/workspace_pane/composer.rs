@@ -232,7 +232,7 @@ impl WorkspacePane {
             .pt(look::Space::Small)
             .pb(look::Space::Medium)
             .gap(look::Space::Small);
-        if let Some(controls) = dictation_ui::Field::controls(&self.dictation, look::ControlSize::Small, cx) {
+        if let Some(controls) = dictation_ui::Field::controls(&self.dictation, look::ControlSize::Small, window, cx) {
             return bar.child(controls).into_any_element();
         }
         let field = self.composer.focus_handle(cx);

@@ -32,7 +32,7 @@ impl Render for ImageDiff {
         let strip = self.told(&drawn).map(|told| strip(told, window, cx));
         let lines_too = self.review.read(cx).file().is_some_and(has_lines_too);
         let choices = choices(self.images().is_some(), lines_too, self.shown, &cx.weak_entity(), cx);
-        v_flex().size_full().child(header(self.path.clone(), choices, cx)).children(strip).child(body)
+        v_flex().size_full().child(header(self.path.clone(), choices, window, cx)).children(strip).child(body)
     }
 }
 
@@ -155,7 +155,7 @@ const FOLDERS_SHRINK: f32 = 1000.0;
 /// Room for `…/`, the least of the folders that's shown.
 const FOLDERS_LEAST: Pixels = px(16.0);
 
-fn header(path: Option<SharedString>, choices: Option<look::Switch>, cx: &App) -> impl IntoElement {
+fn header(path: Option<SharedString>, choices: Option<look::Switch>, window: &Window, cx: &App) -> impl IntoElement {
     let muted = look::colors(cx).text_muted;
     let path = path.unwrap_or_default();
     let (within, name) = path.rsplit_once('/').map_or(("", path.as_ref()), |(within, name)| (within, name));
@@ -167,7 +167,7 @@ fn header(path: Option<SharedString>, choices: Option<look::Switch>, cx: &App) -
         folders = folders.min_w(FOLDERS_LEAST).child(format!("{within}/"));
     }
     folders.style().flex_shrink = Some(FOLDERS_SHRINK);
-    let copy = (!path.is_empty()).then(|| copy_path(&path, cx));
+    let copy = (!path.is_empty()).then(|| copy_path(&path, window, cx));
     let path = h_flex()
         .min_w_0()
         .child(folders)

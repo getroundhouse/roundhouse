@@ -173,16 +173,12 @@ pub(super) fn whole_pixels(points: f32) -> u32 {
 pub(super) fn lay_out(board: &Checked, only: Option<&Id>) -> Result<(HeadlessAppContext, Laid), RenderError> {
     let made = board.board();
     let alone = only.map(|id| address(&made, id)).transpose()?;
-    let reach = board.reach();
-    let mut cx = headless::app(reach, &text_system()?, Icons);
+    let drawn_for = board.drawn_for();
+    let mut cx = headless::app(drawn_for, &text_system()?, Icons);
     let shown = images(&made, board.screens(), alone.as_ref())?;
-    let at_a_handheld = pictures(&made, board.handheld(), reach)?;
+    let at_a_handheld = pictures(&made, board.handheld(), drawn_for.reach)?;
     cx.update(|cx| {
         look::hold_still(0, cx);
-        // A handheld is touched, so what's drawn at its sizes is drawn as touch asks.
-        if reach == look::Reach::Handheld {
-            look::Input::Touch.choose(cx);
-        }
         cx.set_global(shown.clone());
         cx.set_global(at_a_handheld);
     });

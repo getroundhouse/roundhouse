@@ -164,8 +164,8 @@ impl ChatView {
         })
     }
 
-    pub(super) fn dictation_controls(&self, cx: &App) -> Option<AnyElement> {
-        Field::controls(&self.dictation.field, TAPPED, cx).map(gpui_kit::IntoElement::into_any_element)
+    pub(super) fn dictation_controls(&self, window: &Window, cx: &App) -> Option<AnyElement> {
+        Field::controls(&self.dictation.field, TAPPED, window, cx).map(gpui_kit::IntoElement::into_any_element)
     }
 
     pub(super) fn dictation_in_the_field(&self, window: &Window, cx: &App) -> (Option<AnyElement>, AnyElement) {

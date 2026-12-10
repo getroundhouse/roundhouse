@@ -63,7 +63,8 @@ pub(super) fn prompt_bubble(
             if spoken { d.child(said_out_loud(text, window, cx)) } else { d.child(text) }
         })
         .test_support();
-    let bubble = if typed { bubble.copied_by_a_long_press(text.to_string(), cx) } else { bubble.into_any_element() };
+    let bubble =
+        if typed { bubble.copied_by_a_long_press(text.to_string(), window) } else { bubble.into_any_element() };
     let bubble = v_flex().relative().max_w(relative(WIDEST_SHARE)).child(bubble).children(copy);
     // The row, so the button stays while the pointer moves from the bubble onto it.
     row()
@@ -95,8 +96,8 @@ fn said_out_loud(text: AnyElement, window: &Window, cx: &App) -> impl IntoElemen
 /// so a note below a prompt the agent dropped doesn't move it, and showing while the row or the button is under the
 /// pointer, so the half past the row's edge is usable too.
 fn copy_button(key: &ItemKey, text: &str, window: &Window, cx: &App) -> Option<impl IntoElement> {
-    let copy =
-        look::copy_button_shown_while_over(GROUP, key.element("copy-prompt"), text.to_string(), "Copy prompt", cx)?;
+    let (id, text) = (key.element("copy-prompt"), text.to_string());
+    let copy = look::copy_button_shown_while_over(GROUP, id, text, "Copy prompt", window, cx)?;
     let half = look::ControlSize::Small.height(window) / 2.0;
     Some(div().absolute().right(-half).bottom(look::Space::XSmall).h_0().flex().items_center().child(copy))
 }

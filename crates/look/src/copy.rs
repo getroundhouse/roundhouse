@@ -2,7 +2,7 @@ use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::{Sizable as _, Size};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled, div,
+    App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled, Window, div,
 };
 
 use crate::{Corner, EDGE, Hand as _, Input, Shaped as _, colors, tooltip_words};
@@ -11,9 +11,15 @@ pub(crate) const KIT_SIZE: Size = Size::Small;
 
 /// `label` names it in its tooltip and to assistive apps. The kit's copy button keeps the arrow, so the hand is asked
 /// for by a layer over it, which lets every press through.
-pub fn copy_button(id: impl Into<ElementId>, value: impl Into<SharedString>, label: &'static str, cx: &App) -> Div {
+pub fn copy_button(
+    id: impl Into<ElementId>,
+    value: impl Into<SharedString>,
+    label: &'static str,
+    window: &Window,
+    cx: &App,
+) -> Div {
     let copy = Clipboard::new(id).value(value).accessibility_label(label);
-    let copy = copy.with_size(KIT_SIZE).when_some(tooltip_words(label, cx), Clipboard::tooltip);
+    let copy = copy.with_size(KIT_SIZE).when_some(tooltip_words(label, window), Clipboard::tooltip);
     in_the_cutout(div().opacity(SHOWN).child(copy), cx)
 }
 
@@ -34,10 +40,11 @@ pub fn copy_button_shown_while_over(
     id: impl Into<ElementId>,
     value: impl Into<SharedString>,
     label: &'static str,
+    window: &Window,
     cx: &App,
 ) -> Option<Div> {
     let group = group.into();
-    (Input::of(cx) == Input::Pointer).then(|| {
-        copy_button(id, value, label, cx).invisible().group_hover(group, Styled::visible).hover(Styled::visible)
+    (Input::of(window) == Input::Pointer).then(|| {
+        copy_button(id, value, label, window, cx).invisible().group_hover(group, Styled::visible).hover(Styled::visible)
     })
 }

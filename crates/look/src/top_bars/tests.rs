@@ -3,6 +3,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Context, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext, Window, div, px};
 
 use super::top_bar::LINE;
+use crate::Combination;
 use crate::control_sizes::ControlSize;
 use crate::controls::{ButtonKind, icon_button};
 use crate::heights::BarSize;
@@ -38,12 +39,12 @@ impl Render for Bar {
 #[gpui_kit::test]
 fn a_title_too_long_for_its_room_gives_way_to_the_bars_buttons_whether_or_not_it_opens_a_menu(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
+    cx.update(|cx| crate::theme::apply(crate::Combination::COMPUTER, cx));
     let found = |window: &Window, id: &'static str| window.find(id).bounds();
 
     for menu in [false, true] {
-        let (_, cx) = cx.add_window_view(|window, _| {
-            Reach::Desk.give_to(window);
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            Combination::give_the_apps_to(window, cx);
             Bar { menu }
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));

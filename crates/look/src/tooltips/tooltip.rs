@@ -11,8 +11,8 @@ pub trait Tooltipped: StatefulInteractiveElement + Sized {
     /// Under touch it says nothing, since nothing rests on it, and GPUI would show it on a long press, which opens a
     /// menu there.
     #[must_use]
-    fn says(self, words: impl Into<SharedString>, cx: &App) -> Self {
-        match Input::of(cx) {
+    fn says(self, words: impl Into<SharedString>, window: &Window) -> Self {
+        match Input::of(window) {
             Input::Pointer => self.tooltip(tooltip(words)),
             Input::Touch => self,
         }
@@ -20,8 +20,8 @@ pub trait Tooltipped: StatefulInteractiveElement + Sized {
 
     /// Shows `preview` in a tooltip the pointer can move onto. Under touch it shows none, as with [`Tooltipped::says`].
     #[must_use]
-    fn previews(self, preview: impl Fn(&mut Window, &mut App) -> AnyView + 'static, cx: &App) -> Self {
-        match Input::of(cx) {
+    fn previews(self, preview: impl Fn(&mut Window, &mut App) -> AnyView + 'static, window: &Window) -> Self {
+        match Input::of(window) {
             Input::Pointer => self.hoverable_tooltip(preview),
             Input::Touch => self,
         }
@@ -32,8 +32,8 @@ impl<T: StatefulInteractiveElement> Tooltipped for T {}
 
 /// The words to give one of the kit's components, which takes its words rather than a tooltip: `words` with a pointer,
 /// and nothing under touch.
-pub fn tooltip_words(words: impl Into<SharedString>, cx: &App) -> Option<SharedString> {
-    (Input::of(cx) == Input::Pointer).then(|| words.into())
+pub fn tooltip_words(words: impl Into<SharedString>, window: &Window) -> Option<SharedString> {
+    (Input::of(window) == Input::Pointer).then(|| words.into())
 }
 
 /// A test finds what it says as `tooltip-words`, since only one tooltip shows at a time.

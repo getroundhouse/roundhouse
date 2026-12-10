@@ -16,8 +16,9 @@ pub(crate) fn under_the_title(
     drawn: ObservedElement<Stateful<Div>>,
     pressed: Hsla,
     build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static,
+    window: &Window,
 ) -> impl IntoElement {
-    Title { drawn, open: false, pressed }.dropdown_menu_with_anchor(Anchor::TopCenter, super::menu(build))
+    Title { drawn, open: false, pressed }.dropdown_menu_with_anchor(Anchor::TopCenter, super::menu(build, window))
 }
 
 #[derive(IntoElement)]

@@ -33,7 +33,7 @@ pub(crate) fn file_header(
             )
         })
         .child(div().flex_shrink_0().child(name));
-    let bar = bar().child(pill).child(copy_path(path, cx)).children(note.map(|note| {
+    let bar = bar().child(pill).child(copy_path(path, window, cx)).children(note.map(|note| {
         div()
             .flex_shrink(1.0)
             .min_w_0()
@@ -53,7 +53,7 @@ pub(crate) fn bar() -> look::Bar {
 }
 
 /// Hidden rather than left out, so what's after it doesn't move when it shows.
-pub(crate) fn copy_path(path: &str, cx: &App) -> AnyElement {
-    let copy = look::copy_button("copy-file-path", path.to_string(), "Copy path", cx);
+pub(crate) fn copy_path(path: &str, window: &Window, cx: &App) -> AnyElement {
+    let copy = look::copy_button("copy-file-path", path.to_string(), "Copy path", window, cx);
     div().flex_none().invisible().group_hover(GROUP, Styled::visible).child(copy).into_any_element()
 }

@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::colors::{Colors, Strength};
 use crate::shape::Corner;
-use crate::traits::Reach;
+use crate::traits::{Combination, Reach, TheApps};
 use crate::typography::{mono_size, rem};
 
 /// How strongly what's under the pointer is washed, so it shows on whatever ground it's on.
@@ -18,10 +18,13 @@ pub(crate) const CHOSEN: Strength = Strength::XSoft;
 // reads as chosen with the pointer on another, as a borderless button that's on does.
 const _: () = assert!(UNDER_POINTER.share() < CHOSEN.share() && CHOSEN.share() < PRESSED.share());
 
-/// Sets up the app's theme, with the rem, code's size and the menu's and tooltip's sizes of `reach`, which the kit
-/// holds once for the whole app. Going through the kit, rather than setting colours on the theme directly, lets its
-/// other layers, such as rich text, pick the colours up too.
-pub fn apply(reach: Reach, cx: &mut App) {
+/// Sets up the app's theme, with the rem, code's size and the menu's and tooltip's sizes of `combination`'s reach,
+/// which the kit holds once for the whole app. Going through the kit, rather than setting colours on the theme
+/// directly, lets its other layers, such as rich text, pick the colours up too. Each window the app opens is given
+/// `combination` with [`Combination::give_the_apps_to`].
+pub fn apply(combination: Combination, cx: &mut App) {
+    let reach = combination.reach;
+    cx.set_global(TheApps(combination));
     crate::clock::start(cx);
     let colors = Colors::dark();
     let config = Rc::new(config(&colors, reach));

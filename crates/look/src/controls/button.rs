@@ -227,7 +227,7 @@ impl Button {
             Side::Bottom => kit.mb(out),
             Side::Left => kit.ml(out),
         });
-        let kit = match self.tooltip.filter(|_| Input::of(cx) == Input::Pointer) {
+        let kit = match self.tooltip.filter(|_| Input::of(window) == Input::Pointer) {
             Some(Tooltip::Words(words)) => kit.tooltip(words),
             Some(Tooltip::WithAction { words, action, context }) => {
                 kit.tooltip_with_action(words, action.as_ref(), context.as_deref())
@@ -252,7 +252,7 @@ impl Button {
             }
             _ => kit,
         };
-        let kit = match self.shown_while_over.filter(|_| Input::of(cx) == Input::Pointer) {
+        let kit = match self.shown_while_over.filter(|_| Input::of(window) == Input::Pointer) {
             // Clear rather than not drawn, since what isn't drawn isn't one of Tab's stops.
             Some(group) => kit
                 .opacity(0.0)
@@ -321,11 +321,12 @@ impl MenuButton {
 }
 
 impl RenderOnce for MenuButton {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let build = self.build;
-        let menu = self
-            .trigger
-            .dropdown_menu_with_anchor(self.anchor, crate::menu(move |menu, window, cx| build(menu, window, cx)));
+        let menu = self.trigger.dropdown_menu_with_anchor(
+            self.anchor,
+            crate::menu(move |menu, window, cx| build(menu, window, cx), window),
+        );
         menu.when_some(self.on_open_change, |menu, change| {
             menu.on_open_change(move |open, window, cx| change(open, window, cx))
         })

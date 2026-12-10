@@ -22,7 +22,7 @@ use crate::{NewChat, NewTerminal, ToggleDiff, prompt_cache, warnings};
 const NEW_TAB_LABEL: &str = "New chat or terminal";
 
 impl WorkspacePane {
-    fn chat_tab(&self, session: &Session, cx: &mut Context<Self>) -> AnyElement {
+    fn chat_tab(&self, session: &Session, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let muted = look::colors(cx).text_muted;
         let title = session.label().to_string();
         let selected = self.active.as_ref() == Some(&session.id) && self.showing() == Showing::Chat;
@@ -30,7 +30,7 @@ impl WorkspacePane {
         let needs_a_look = unread || client_core::marking::waiting_on_you([session]);
         let mark = client_ui::chat_signal(session);
         let expiring = prompt_cache::expiring_in_ms(self.shown.all(), session, look::now_ms(cx))
-            .map(|left_ms| prompt_cache::clock(format!("tab-cache-{}", session.id), left_ms, muted, cx));
+            .map(|left_ms| prompt_cache::clock(format!("tab-cache-{}", session.id), left_ms, muted, window));
         let (to_show, to_close) = (session.id.clone(), session.id.clone());
         let close_id = ElementId::Name(format!("close-chat-{}", session.id).into());
         let close = tab::close_button(close_id, "Close chat", cx, move |t, window, cx| {
@@ -91,7 +91,7 @@ impl WorkspacePane {
         tabs.extend(self.subagent_tab_element(window, cx));
         tabs.extend(self.proposal_tab_element(window, cx));
         for session in self.open_sessions() {
-            tabs.push(self.chat_tab(session, cx));
+            tabs.push(self.chat_tab(session, window, cx));
         }
         tabs.extend(self.terminal_tabs(window, cx));
         let closed = self.closed_chats(window, cx);

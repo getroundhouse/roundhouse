@@ -50,9 +50,12 @@ pub(super) fn render(app: &AppView, window: &Window, cx: &mut Context<AppView>) 
             .child(switcher_face(icon, name, trailing, window, cx))
             .dropdown_menu_with_anchor(
                 Anchor::TopLeft,
-                look::menu(move |menu: look::Menu, _: &mut Window, cx| {
-                    hub_menu(menu.width(menu_width), selected.as_ref(), &saved, local_connected, cx)
-                }),
+                look::menu(
+                    move |menu: look::Menu, _: &mut Window, cx| {
+                        hub_menu(menu.width(menu_width), selected.as_ref(), &saved, local_connected, cx)
+                    },
+                    window,
+                ),
             ),
     )
 }

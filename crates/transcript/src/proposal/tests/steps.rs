@@ -13,13 +13,13 @@ use crate::texts::Of;
 fn a_step_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        look::apply(look::Reach::Desk, cx);
+        look::apply(look::Combination::COMPUTER, cx);
     });
     let (hub, _heard) = stand_in(Hub::Waits, cx);
     let mut proposal = protocol::fixtures::proposal("p");
     proposal.current.proposed.context = "Why the index matters.".into();
     let (view, cx) = cx.add_window_view(|window, cx| {
-        look::Reach::Desk.give_to(window);
+        look::Combination::give_the_apps_to(window, cx);
         ProposalView::new(Arc::new(proposal), hub, cx)
     });
     cx.run_until_parked();

@@ -97,12 +97,12 @@ mod tests {
 
     fn two(cx: &mut TestAppContext) -> (AnyWindowHandle, Rc<Cell<usize>>) {
         cx.update(gpui_kit::init);
-        cx.update(|cx| look::apply(look::Reach::Desk, cx));
+        cx.update(|cx| look::apply(look::Combination::COMPUTER, cx));
         let presses = Rc::new(Cell::new(0));
         let window = cx.add_window({
             let presses = presses.clone();
-            move |window, _| {
-                look::Reach::Desk.give_to(window);
+            move |window, cx| {
+                look::Combination::give_the_apps_to(window, cx);
                 Two(presses)
             }
         });

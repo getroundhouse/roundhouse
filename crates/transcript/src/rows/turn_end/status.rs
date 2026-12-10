@@ -99,7 +99,7 @@ fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, window: 
     let read = result.and_then(|text| ReadAloud::button(&turn, text, cx)).map(on_the_line);
     let copy = result.map(|text| {
         let id = ItemKey::Event(ended.seq, 0).element("copy-reply");
-        on_the_line(look::copy_button(id, text.to_string(), "Copy final message", cx).into_any_element())
+        on_the_line(look::copy_button(id, text.to_string(), "Copy final message", window, cx).into_any_element())
     });
     let heard = heard.map(|heard| {
         let icon = Icon::new(heard.icon()).sized(look::IconSize::Small, window);

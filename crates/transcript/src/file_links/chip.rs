@@ -61,7 +61,7 @@ impl MarkdownPlugin for DrawsFileChips {
         let chip = look::chip(kind, size, file.path.clone()).label(node.as_text().to_string());
         let target = file.line.map_or_else(|| file.path.clone(), |line| format!("{}:{line}", file.path));
         let id = ElementId::NamedInteger(format!("file-link/{}", file.path).into(), u64::try_from(*at).ok()?);
-        let chip = div().id(id).apart_from_its_text().child(chip).says(target, cx).test_support();
+        let chip = div().id(id).apart_from_its_text().child(chip).says(target, window).test_support();
         Some(InlineElement::new(chip).with_baseline(size.baseline(window, cx)))
     }
 }

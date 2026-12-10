@@ -36,7 +36,7 @@ pub(super) fn with_actions(context: RenderContext, window: &Window) -> RenderCon
                 .child(lang)
                 .test_support()
         });
-        drawn.children(language).test_support().copied_by_a_long_press(block.code(), cx)
+        drawn.children(language).test_support().copied_by_a_long_press(block.code(), window)
     })
 }
 
@@ -48,7 +48,7 @@ pub(crate) fn code_context(window: &Window, cx: &App) -> RenderContext {
 
 /// A code block's actions: a copy button, shown while the pointer's over the block. Under touch, there's none.
 fn actions(block: &CodeBlock, window: &mut Window, cx: &mut App) -> AnyElement {
-    let copy = look::copy_button_shown_while_over(CODE_BLOCK_GROUP, "copy", block.code(), "Copy code", cx);
+    let copy = look::copy_button_shown_while_over(CODE_BLOCK_GROUP, "copy", block.code(), "Copy code", window, cx);
     // Centred on the line without making it taller, so the line sits where the language's does.
     let copy = copy.map(|copy| div().flex().items_center().h_0().child(copy));
     line(window, cx)

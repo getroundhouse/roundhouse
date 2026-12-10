@@ -121,11 +121,13 @@ impl Line {
         // Under touch there's no preview, and a tap opens the line to what it would show.
         let preview = self.preview.take().filter(|_| !open);
         let frame = opening(toggle.key.element("call"), self.title.clone(), open, set_open, window, cx)
-            .when_some(preview, |d, preview| d.previews(move |window, cx| preview(window, cx), cx));
+            .when_some(preview, |d, preview| d.previews(move |window, cx| preview(window, cx), window));
         let title = find::marked(self.title.clone(), &self.title_marks, &[], None);
         let lead = lead(glyph(self.icon, window, cx), look::Size::Inline.width(window), open, window, cx);
         let copies = self.copies.take().unwrap_or_else(|| self.title.clone());
-        self.fill(frame, lead, title, &toggle.shared.line_text, cx).test_support().copied_by_a_long_press(copies, cx)
+        self.fill(frame, lead, title, &toggle.shared.line_text, cx)
+            .test_support()
+            .copied_by_a_long_press(copies, window)
     }
 
     /// The same as a call's, but with no way to open it, and nothing lit under the pointer.
@@ -141,7 +143,7 @@ impl Line {
         let title = find::marked(self.title.clone(), &self.title_marks, &[], None);
         let lead = still_icon(self.icon, window, cx);
         let copies = self.copies.take().unwrap_or_else(|| self.title.clone());
-        self.fill(frame, lead, title, line_text, cx).test_support().copied_by_a_long_press(copies, cx)
+        self.fill(frame, lead, title, line_text, cx).test_support().copied_by_a_long_press(copies, window)
     }
 
     fn still_label(&self) -> String {

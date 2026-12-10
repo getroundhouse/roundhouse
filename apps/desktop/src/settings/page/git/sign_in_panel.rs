@@ -77,7 +77,7 @@ fn waiting(code: &GithubUserCode, address: &str, until: Option<&str>, window: &W
                 .child(code.to_string())
                 .test_support(),
         )
-        .child(look::copy_button("git-copy-code", code.to_string(), "Copy code", cx));
+        .child(look::copy_button("git-copy-code", code.to_string(), "Copy code", window, cx));
     let address = address.to_string();
     let open = look::button(
         "git-open-address",

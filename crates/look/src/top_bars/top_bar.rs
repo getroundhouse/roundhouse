@@ -137,9 +137,8 @@ impl RenderOnce for TopBar {
                     .aria_label(self.title)
                     .py(Space::XSmall)
                     .corners(Corner::Control);
-                let menu = crate::menus::under_the_title(drawn, PRESSED.of(colors.text), move |menu, window, cx| {
-                    build(menu, window, cx)
-                });
+                let build = move |menu, window: &mut Window, cx: &mut App| build(menu, window, cx);
+                let menu = crate::menus::under_the_title(drawn, PRESSED.of(colors.text), build, window);
                 // The kit holds the title in an element that keeps it whole, which would push the bar's buttons off its
                 // end, so this one holds it to the room the sides leave.
                 div().min_w_0().flex_shrink(1.0).child(menu).into_any_element()

@@ -192,7 +192,7 @@ mod tests {
         cx: &mut gpui_kit::TestAppContext,
     ) {
         let slot = cx.add_empty_window().update(|window, _| {
-            look::Reach::Desk.give_to(window);
+            look::Combination::COMPUTER.give_to(window);
             Slot::SIZE.height(window).as_f32()
         });
         for bars in 1..=u8::try_from(MOST_BARS).unwrap() {

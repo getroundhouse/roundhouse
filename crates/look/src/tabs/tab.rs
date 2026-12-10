@@ -163,7 +163,7 @@ impl RenderOnce for Tab {
                     tab.text_color(colors.text_muted)
                 }
             })
-            .when_some(self.tooltip, |tab, words| tab.says(words, cx))
+            .when_some(self.tooltip, |tab, words| tab.says(words, window))
             .when_some(self.on_click, |tab, on_click| {
                 tab.on_click(move |event, window, cx| on_click(event, window, cx))
             })
@@ -186,7 +186,9 @@ impl RenderOnce for Tab {
             .child(pressable)
             .child(line(self.showing, cx));
         match self.menu {
-            Some(build) => drawn.right_click_menu(move |menu, window, cx| build(menu, window, cx)).into_any_element(),
+            Some(build) => {
+                drawn.right_click_menu(move |menu, window, cx| build(menu, window, cx), window).into_any_element()
+            }
             None => drawn.into_any_element(),
         }
     }

@@ -76,7 +76,7 @@ fn frames_for(drawn: Vec<Drawn>, motion: Motion) -> usize {
     let mut cx =
         HeadlessAppContext::with_platform(text_system, Arc::new(Assets), gpui_kit::platform::current_headless_renderer);
     cx.update(gpui_kit::init);
-    cx.update(|cx| look::apply(look::Reach::Desk, cx));
+    cx.update(|cx| look::apply(look::Combination::COMPUTER, cx));
     match motion {
         Motion::Allowed => cx.update(|cx| cx.set_reduce_motion(false)),
         Motion::Reduced => cx.update(|cx| cx.set_reduce_motion(true)),
@@ -91,7 +91,7 @@ fn frames_for(drawn: Vec<Drawn>, motion: Motion) -> usize {
     let marks = |_: &mut Context<Marks>| Marks { drawn, moving: MovingMarks::default() };
     let opening = cx.update(|cx| {
         gpui_kit::open_window(options(cx), cx, |window, cx| {
-            look::Reach::Desk.give_to(window);
+            look::Combination::give_the_apps_to(window, cx);
             cx.new(marks)
         })
     });

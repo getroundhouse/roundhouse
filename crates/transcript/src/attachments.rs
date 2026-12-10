@@ -138,9 +138,8 @@ pub(crate) fn view(carried: &[Carried], window: &Window, cx: &App) -> Option<Any
     let (images, files): (Vec<&Carried>, Vec<&Carried>) =
         carried.iter().partition(|file| file.attachment.media_type.is_bitmap());
     let images = images.into_iter().map(|file| thumbnail(file, window, cx));
-    let files = files
-        .into_iter()
-        .map(|file| file_card(file.key.element("file"), &file.attachment, window, cx).into_any_element());
+    let files =
+        files.into_iter().map(|file| file_card(file.key.element("file"), &file.attachment, window).into_any_element());
     Some(
         h_flex()
             .w_full()
@@ -203,13 +202,13 @@ fn not_ready(file: &Carried, window: &Window, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-pub fn file_card(id: impl Into<ElementId>, attachment: &Attachment, window: &Window, cx: &App) -> Card {
+pub fn file_card(id: impl Into<ElementId>, attachment: &Attachment, window: &Window) -> Card {
     let name = attachment.name.clone();
     Card::new()
         .id(id)
         .small()
         .corners(look::Corner::Control)
-        .when_some(look::tooltip_words(name.clone(), cx), Card::tooltip)
+        .when_some(look::tooltip_words(name.clone(), window), Card::tooltip)
         .media(AttachmentMedia::new().child(Icon::new(IconName::FileText).sized(look::IconSize::Large, window)))
         .content(
             AttachmentContent::new()
