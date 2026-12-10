@@ -97,13 +97,13 @@ impl ActionSheet {
 }
 
 impl RenderOnce for ActionSheet {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
         let asked = v_flex()
             .px(Space::Large)
             .py(Space::Medium)
             .gap(Space::XSmall)
-            .typeset(Type::Detail)
+            .typeset(Type::Detail, window)
             .text_color(colors.text_muted)
             .text_center()
             .child(div().emphasis().child(self.asks))
@@ -133,7 +133,7 @@ impl RenderOnce for ActionSheet {
             .pb(self.clear + Space::Small.size())
             .gap(Space::Small)
             .text_color(colors.text)
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .child(group)
             .child(cancel);
         super::dimmed::over_what_it_dims(BEHIND, on_cancel, sheet, cx)

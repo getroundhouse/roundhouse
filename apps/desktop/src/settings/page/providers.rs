@@ -148,7 +148,7 @@ impl Section {
     fn draw(self, window: &Window, cx: &App) -> AnyElement {
         let id =
             |part: &str| SharedString::from(format!("providers-{}-{part}", self.name.to_lowercase().replace(' ', "-")));
-        let heading = heading(self.name.clone(), None, self.says, None, cx);
+        let heading = heading(self.name.clone(), None, self.says, None, window, cx);
         let column = match self.shows {
             Shows::Managed { hub } => {
                 let row = match hub {
@@ -193,10 +193,14 @@ impl Section {
                             .child(account_row::row(gh_row(id("gh"), gh.as_ref()), COLUMNS, window, cx))
                             .child(account_row::row(ssh_row(id("ssh"), &ssh, gh_name.as_deref()), COLUMNS, window, cx))
                     }
-                    Said::Asking => list.child(said_in_the_list("providers-machine-asking", asking().into(), cx)),
-                    Said::Unsaid => list.child(said_in_the_list("providers-machine-unsaid", unsaid().into(), cx)),
+                    Said::Asking => {
+                        list.child(said_in_the_list("providers-machine-asking", asking().into(), window, cx))
+                    }
+                    Said::Unsaid => {
+                        list.child(said_in_the_list("providers-machine-unsaid", unsaid().into(), window, cx))
+                    }
                 };
-                let hub = said_in_the_list("providers-hub-reads-as", hub_line(hub.as_deref()).into(), cx);
+                let hub = said_in_the_list("providers-hub-reads-as", hub_line(hub.as_deref()).into(), window, cx);
                 v_flex().child(heading).child(list.child(hub))
             }
             Shows::Elsewhere => v_flex().child(heading),

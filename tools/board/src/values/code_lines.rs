@@ -16,7 +16,7 @@ fn sample_width() -> f32 {
 const CODE: [&str; 4] =
     ["pub struct Workspace {", "    /// As the hub last saw it.", "    pub pull_request: Option<PullRequest>,", "}"];
 
-fn sample(lines: CodeLines, cx: &App) -> Div {
+fn sample(lines: CodeLines, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let [name, desk, handheld] = lines.written();
     let block = v_flex()
@@ -25,18 +25,20 @@ fn sample(lines: CodeLines, cx: &App) -> Div {
         .px(Space::Medium)
         .py(Space::Small)
         .bg(colors.inset)
-        .typeset_code(cx)
-        .line_height(lines.height())
+        .typeset_code(window, cx)
+        .line_height(lines.height(window))
         .children(CODE.map(|line| div().child(line)));
-    let label = div().w(px(NAME_WIDTH)).flex_none().typeset(Type::Detail).text_color(colors.text_muted).child(name);
-    let written = div().w(px(WRITTEN_WIDTH)).flex_none().pl_3().typeset(Type::Detail).text_color(colors.text_faint);
+    let label =
+        div().w(px(NAME_WIDTH)).flex_none().typeset(Type::Detail, window).text_color(colors.text_muted).child(name);
+    let written =
+        div().w(px(WRITTEN_WIDTH)).flex_none().pl_3().typeset(Type::Detail, window).text_color(colors.text_faint);
     h_flex().items_start().child(label).child(block).child(written.child(here(desk, handheld)))
 }
 
-pub(super) fn drawn(_: &Window, cx: &App) -> Div {
+pub(super) fn drawn(window: &Window, cx: &App) -> Div {
     v_flex()
         .w(px(NAME_WIDTH + sample_width() + WRITTEN_WIDTH))
         .gap(Space::Large)
         .text_color(look::colors(cx).text)
-        .children(CodeLines::ALL.iter().map(|&lines| sample(lines, cx)))
+        .children(CodeLines::ALL.iter().map(|&lines| sample(lines, window, cx)))
 }

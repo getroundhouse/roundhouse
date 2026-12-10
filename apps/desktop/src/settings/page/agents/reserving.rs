@@ -93,7 +93,7 @@ impl Kept {
     }
 }
 
-pub(super) fn panel(drawing: &Drawing<'_>, account: &Account, cx: &App) -> Option<AnyElement> {
+pub(super) fn panel(drawing: &Drawing<'_>, account: &Account, window: &Window, cx: &App) -> Option<AnyElement> {
     let kept = drawing.kept.read(cx);
     let reserving = kept.reserving.as_ref().filter(|open| open.account == account.id)?;
     let colors = look::colors(cx);
@@ -113,7 +113,7 @@ pub(super) fn panel(drawing: &Drawing<'_>, account: &Account, cx: &App) -> Optio
     let refused = reserving.refused.clone().map(|refused| {
         let refused = SharedString::from(refused);
         let said = div().id("reserve-refused").role(Role::Alert).aria_label(refused.clone());
-        said.typeset(look::Type::Body).text_color(colors.error).child(refused).test_support()
+        said.typeset(look::Type::Body, window).text_color(colors.error).child(refused).test_support()
     });
     let (laid_out, scroll, cancel) = (drawing.kept.clone(), drawing.scroll.clone(), drawing.kept.clone());
     let closes = Closes::new(move |_, cx| cancel.update(cx, Kept::close_reserving));
@@ -127,9 +127,9 @@ pub(super) fn panel(drawing: &Drawing<'_>, account: &Account, cx: &App) -> Optio
                 .gap(look::Space::Small)
                 .child(div().emphasis().child("Of its 7d limit"))
                 .child(h_flex().child(switch))
-                .child(div().typeset(look::Type::Detail).text_color(colors.text_faint).child(says(chosen))),
+                .child(div().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(says(chosen))),
         )
-        .children(week(drawing.records, account, chosen, drawing.now_ms, cx))
+        .children(week(drawing.records, account, chosen, drawing.now_ms, window, cx))
         .children(refused)
         .child(buttons(drawing, &closes, reserving.saving.is_some() || !kept.can_ask()));
     let panel = div()
@@ -152,7 +152,14 @@ fn says(chosen: Option<Reserve>) -> &'static str {
 }
 
 /// `None` while no agent under it has heard of its week.
-fn week(records: &Snapshot, account: &Account, chosen: Option<Reserve>, now_ms: i64, cx: &App) -> Option<Div> {
+fn week(
+    records: &Snapshot,
+    account: &Account,
+    chosen: Option<Reserve>,
+    now_ms: i64,
+    window: &Window,
+    cx: &App,
+) -> Option<Div> {
     let colors = look::colors(cx);
     let week = records.account_limits(account).week(now_ms)?;
     let left = week.left_percent();
@@ -169,7 +176,7 @@ fn week(records: &Snapshot, account: &Account, chosen: Option<Reserve>, now_ms: 
         v_flex()
             .gap(look::Space::Small)
             .child(div().w(WEEK_WIDTH).child(crate::limits::bar(left, reserved, crate::limits::BAR_IN_A_CARD, cx)))
-            .child(div().typeset(look::Type::Detail).text_color(colors.text_faint).child(said.join(" · "))),
+            .child(div().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(said.join(" · "))),
     )
 }
 

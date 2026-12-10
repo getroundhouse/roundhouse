@@ -25,11 +25,11 @@ pub(super) fn fetch(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, win
         look::ChipSize::Regular,
         site(fetch.url).to_string(),
     )));
-    let opened = || Some(fetched(fetch, answer, toggle, cx).into_any_element());
+    let opened = || Some(fetched(fetch, answer, toggle, window, cx).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
-fn fetched(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> Div {
+fn fetched(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> Div {
     let answer = answer.and_then(Answer::success).filter(|text| !text.trim().is_empty());
     let asked = fetch.prompt.map(|prompt| {
         let marked = find::marked(prompt.to_string().into(), &toggle.marks(Text::Ask, prompt), &[], None);
@@ -37,14 +37,16 @@ fn fetched(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, cx: &App) ->
             .px(look::Space::Medium)
             .pt(look::Space::XSmall)
             .pb(look::Space::Small)
-            .typeset(look::Type::Body)
+            .typeset(look::Type::Body, window)
             .text_color(look::colors(cx).text_muted)
             .child(marked)
     });
     block::frame(cx)
-        .child(block::found_label(toggle, Text::Label, fetch.url, cx))
+        .child(block::found_label(toggle, Text::Label, fetch.url, window, cx))
         .children(asked)
-        .when_some(answer, |d, answer| d.child(block::separator()).child(block::prose(toggle, Text::Answer, answer)))
+        .when_some(answer, |d, answer| {
+            d.child(block::separator()).child(block::prose(toggle, Text::Answer, answer, window))
+        })
 }
 
 pub(super) fn shown_fetch(fetch: &Fetch, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
@@ -88,12 +90,12 @@ pub(super) fn search(
         .part(Part::Pill(search.query.to_string().into(), toggle.marks(Text::Pill, search.query)))
         .part(results.as_ref().and_then(Results::summary).map(|summary| Part::Note(summary.into())))
         .opens(can_open);
-    let opened = || results.and_then(|results| pages(&results, toggle, cx));
+    let opened = || results.and_then(|results| pages(&results, toggle, window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 /// `None` when there are neither pages nor findings to show.
-fn pages(results: &Results, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
+fn pages(results: &Results, toggle: &Toggle, window: &Window, cx: &App) -> Option<AnyElement> {
     if results.is_empty() {
         return None;
     }
@@ -121,7 +123,12 @@ fn pages(results: &Results, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
     Some(
         frame
             .when_some(findings, |d, findings| {
-                d.when(linked, |d| d.child(block::separator())).child(block::prose(toggle, Text::Findings, findings))
+                d.when(linked, |d| d.child(block::separator())).child(block::prose(
+                    toggle,
+                    Text::Findings,
+                    findings,
+                    window,
+                ))
             })
             .into_any_element(),
     )

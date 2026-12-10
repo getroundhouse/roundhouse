@@ -42,7 +42,7 @@ impl Render for Sheet {
             h_flex()
                 .min_h(px(ROW))
                 .items_center()
-                .child(div().w(px(NAME_WIDTH)).typeset(Type::Detail).text_color(muted).child(what))
+                .child(div().w(px(NAME_WIDTH)).typeset(Type::Detail, window).text_color(muted).child(what))
                 // The kit leaves room round a tooltip for its shadow, which this takes back.
                 .child(h_flex().ml(px(-12.0)).child(look::shown_tooltip(words, key, window, cx)))
         };

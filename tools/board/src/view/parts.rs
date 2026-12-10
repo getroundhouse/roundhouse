@@ -18,7 +18,7 @@ const OPTION_WIDTH: f32 = 360.0;
 /// The rail's, unless it's given a width.
 const RAIL_WIDTH: f32 = 320.0;
 
-pub(super) fn status(status: Status, colors: &Colors) -> AnyElement {
+pub(super) fn status(status: Status, colors: &Colors, window: &Window) -> AnyElement {
     let (words, ink) = match status {
         Status::Exploring => ("Exploring", colors.text_muted),
         Status::ReadyForReview => ("Ready for review", colors.needs_you),
@@ -29,22 +29,22 @@ pub(super) fn status(status: Status, colors: &Colors) -> AnyElement {
         .px(Space::Small)
         .bg(colors.raised)
         .rounded(Corner::InlineControl.radius())
-        .typeset(Type::Detail)
+        .typeset(Type::Detail, window)
         .text_color(ink)
         .child(words)
         .into_any_element()
 }
 
 /// Its status alone on the first line, its title, and what it's for.
-pub(super) fn head(board: &Board, address: &Address, colors: &Colors) -> AnyElement {
+pub(super) fn head(board: &Board, address: &Address, colors: &Colors, window: &Window) -> AnyElement {
     // As wide as what it says, not the column, so what's placed beside it isn't over it.
     v_flex()
         .self_start()
         .items_start()
-        .child(status(board.status, colors))
-        .child(words(&board.title, Type::PageTitle, colors.text).mt(Space::Small))
+        .child(status(board.status, colors, window))
+        .child(words(&board.title, Type::PageTitle, colors.text, window).mt(Space::Small))
         .when_some(board.says.as_ref(), |head, says| {
-            head.child(said(says, SAYS_WIDTH, &address.then(Step::Says), colors).mt(Space::XSmall))
+            head.child(said(says, SAYS_WIDTH, &address.then(Step::Says), colors, window).mt(Space::XSmall))
         })
         .into_any_element()
 }
@@ -58,12 +58,12 @@ pub(super) fn section(
 ) -> AnyElement {
     let colors = look::colors(cx).clone();
     let content = holding(v_flex().gap(Space::XLarge), nodes(&section.content, address, pins, window, cx));
-    let shows = with_notes(content.into_any_element(), address, pins, cx);
+    let shows = with_notes(content.into_any_element(), address, pins, window, cx);
     let drawn = v_flex()
         .child(div().w_full().h(look::EDGE).bg(colors.edge))
-        .child(words(&section.title, Type::Heading, colors.text).mt(Space::Medium))
+        .child(words(&section.title, Type::Heading, colors.text, window).mt(Space::Medium))
         .when_some(section.says.as_ref(), |drawn, says| {
-            drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors).mt(Space::XSmall))
+            drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors, window).mt(Space::XSmall))
         })
         .child(div().mt(Space::Medium).child(shows));
     placed(sized(drawn, section.sizing), section.sizing).into_any_element()
@@ -74,16 +74,16 @@ pub(super) fn group(group: &Group, address: &Address, pins: &Pins, window: &mut 
     let content =
         holding(v_flex().mt(Space::Small).gap(Space::XLarge), nodes(&group.content, address, pins, window, cx));
     let drawn = v_flex()
-        .child(words(&group.title, Type::Body, colors.text).emphasis())
+        .child(words(&group.title, Type::Body, colors.text, window).emphasis())
         .when_some(group.says.as_ref(), |drawn, says| {
-            drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors))
+            drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors, window))
         })
-        .child(with_notes(content.into_any_element(), address, pins, cx));
+        .child(with_notes(content.into_any_element(), address, pins, window, cx));
     placed(sized(drawn, group.sizing), group.sizing).into_any_element()
 }
 
 /// What a part shows, with the notes written straight in the board and pinned to what's in it in a column beside it.
-fn with_notes(shows: AnyElement, holder: &Address, pins: &Pins, cx: &App) -> AnyElement {
+fn with_notes(shows: AnyElement, holder: &Address, pins: &Pins, window: &Window, cx: &App) -> AnyElement {
     let notes = pins.beside(holder);
     if notes.is_empty() {
         return shows;
@@ -93,7 +93,7 @@ fn with_notes(shows: AnyElement, holder: &Address, pins: &Pins, cx: &App) -> Any
     let drawn: Vec<(Option<Address>, AnyElement)> = notes
         .iter()
         .map(|(address, note)| {
-            let drawn = note_box(note, address, &colors);
+            let drawn = note_box(note, address, &colors, window);
             let drawn = match tops.and_then(|placed| placed.tops.get(address)) {
                 Some(&top) => div().absolute().top(top).left(px(0.0)).child(drawn).into_any_element(),
                 None => drawn,
@@ -116,42 +116,44 @@ fn note_width(note: &Note) -> gpui_kit::Pixels {
     note.words.width.and_then(crate::model::Length::points).unwrap_or(px(NOTE_WIDTH))
 }
 
-pub(super) fn note_box(note: &Note, address: &Address, colors: &Colors) -> AnyElement {
+pub(super) fn note_box(note: &Note, address: &Address, colors: &Colors, window: &Window) -> AnyElement {
     let words = SharedString::from(note.words.words.clone()).into_any_element();
     let drawn = wrapped(div(), &note.words, NOTE_WIDTH)
         .flex_none()
         .p(Space::Small)
         .bg(colors.raised)
         .rounded(Corner::Control.radius())
-        .typeset(Type::Detail)
+        .typeset(Type::Detail, window)
         .text_color(colors.text);
     let sizing = Sizing { at: note.at, ..Sizing::default() };
     placed(holding(drawn, vec![(Some(address.then(Step::Words)), words)]), sizing).into_any_element()
 }
 
 /// To decide, from the board's questions, and Decided, from its decisions.
-pub(super) fn rail(board: &Board, rail: Option<&Rail>, colors: &Colors) -> AnyElement {
+pub(super) fn rail(board: &Board, rail: Option<&Rail>, colors: &Colors, window: &Window) -> AnyElement {
     let questions = super::board::questions(board);
     let decisions = super::board::decisions(board);
     let to_decide = v_flex()
         .gap(Space::Small)
-        .child(words("To decide", Type::Heading, colors.text))
-        .when(questions.is_empty(), |drawn| drawn.child(words("Nothing is open.", Type::Body, colors.text_muted)))
-        .children(questions.iter().map(|question| words(&listed(question), Type::Body, colors.text)));
+        .child(words("To decide", Type::Heading, colors.text, window))
+        .when(questions.is_empty(), |drawn| {
+            drawn.child(words("Nothing is open.", Type::Body, colors.text_muted, window))
+        })
+        .children(questions.iter().map(|question| words(&listed(question), Type::Body, colors.text, window)));
     let decided = v_flex()
         .gap(Space::Medium)
-        .child(words("Decided", Type::Heading, colors.text))
+        .child(words("Decided", Type::Heading, colors.text, window))
         .when(decisions.is_empty(), |drawn| {
-            drawn.child(words("Nothing has been decided here yet.", Type::Body, colors.text_muted))
+            drawn.child(words("Nothing has been decided here yet.", Type::Body, colors.text_muted, window))
         })
         .children(decisions.iter().map(|decided| {
             v_flex()
                 .gap(Space::XSmall)
                 .when_some(decided.name.as_ref(), |entry, name| {
-                    entry.child(words(name, Type::Body, colors.text).emphasis())
+                    entry.child(words(name, Type::Body, colors.text, window).emphasis())
                 })
-                .child(words(&decided.words, Type::Body, colors.text))
-                .child(words(&decided.when, Type::Detail, colors.text_faint))
+                .child(words(&decided.words, Type::Body, colors.text, window))
+                .child(words(&decided.when, Type::Detail, colors.text_faint, window))
         }));
     let sizing = rail.map_or_else(Sizing::default, |rail| rail.sizing);
     let drawn = v_flex()
@@ -201,8 +203,8 @@ pub(super) fn question(
     let recommendation = question.recommend.as_ref().map(|recommend| {
         let index = question.options.iter().position(|choice| choice.id == recommend.option).unwrap_or_default();
         v_flex()
-            .child(words(&format!("Recommended: {}", letter(index)), Type::Body, colors.text).emphasis())
-            .child(said(&recommend.why, SAYS_WIDTH, &address.then(Step::Recommend), &colors))
+            .child(words(&format!("Recommended: {}", letter(index)), Type::Body, colors.text, window).emphasis())
+            .child(said(&recommend.why, SAYS_WIDTH, &address.then(Step::Recommend), &colors, window))
     });
     let mut held = nodes(&question.content, address, pins, window, cx);
     held.push((None, holding(set_out, options).into_any_element()));
@@ -213,11 +215,11 @@ pub(super) fn question(
         .p(Space::XLarge)
         .gap(Space::XLarge)
         .bg(colors.pane)
-        .child(words(&listed(question), Type::PageTitle, colors.text))
+        .child(words(&listed(question), Type::PageTitle, colors.text, window))
         .when_some(question.says.as_ref(), |drawn, says| {
-            drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors))
+            drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors, window))
         })
-        .child(with_notes(shows.into_any_element(), address, pins, cx));
+        .child(with_notes(shows.into_any_element(), address, pins, window, cx));
     placed(sized(drawn, question.sizing), question.sizing).into_any_element()
 }
 
@@ -257,8 +259,8 @@ fn option(
     let colors = look::colors(cx).clone();
     let name = h_flex()
         .gap(Space::Small)
-        .child(words(&format!("{letter} · {}", choice.title), Type::Body, colors.text).emphasis())
-        .when(recommended, |line| line.child(words("Recommended", Type::Detail, colors.current)));
+        .child(words(&format!("{letter} · {}", choice.title), Type::Body, colors.text, window).emphasis())
+        .when(recommended, |line| line.child(words("Recommended", Type::Detail, colors.current, window)));
     let shows = holding(
         v_flex().p(Space::Medium).bg(colors.sidebar).rounded(Corner::Control.radius()).gap(Space::XLarge),
         nodes(&choice.content, address, pins, window, cx),
@@ -269,17 +271,17 @@ fn option(
         .when(choice.sizing.width.is_none(), |drawn| drawn.min_w(px(OPTION_WIDTH)))
         .gap(Space::Small)
         .child(name)
-        .child(with_notes(shows.into_any_element(), address, pins, cx))
-        .when_some(choice.cost.as_ref(), |drawn, cost| drawn.child(cost_line(cost, widest, address, &colors)));
+        .child(with_notes(shows.into_any_element(), address, pins, window, cx))
+        .when_some(choice.cost.as_ref(), |drawn, cost| drawn.child(cost_line(cost, widest, address, &colors, window)));
     sized(drawn, choice.sizing).into_any_element()
 }
 
-fn cost_line(cost: &Said, widest: f32, address: &Address, colors: &Colors) -> Div {
+fn cost_line(cost: &Said, widest: f32, address: &Address, colors: &Colors, window: &Window) -> Div {
     let words = SharedString::from(cost.words.clone()).into_any_element();
-    let drawn = wrapped(div(), cost, widest).typeset(Type::Detail).text_color(colors.text_muted);
+    let drawn = wrapped(div(), cost, widest).typeset(Type::Detail, window).text_color(colors.text_muted);
     holding(drawn, vec![(Some(address.then(Step::Cost).then(Step::Words)), words)])
 }
 
-pub(super) fn words(words: &str, kind: Type, ink: gpui_kit::Hsla) -> Div {
-    div().typeset(kind).text_color(ink).child(SharedString::from(words.to_string()))
+pub(super) fn words(words: &str, kind: Type, ink: gpui_kit::Hsla, window: &Window) -> Div {
+    div().typeset(kind, window).text_color(ink).child(SharedString::from(words.to_string()))
 }

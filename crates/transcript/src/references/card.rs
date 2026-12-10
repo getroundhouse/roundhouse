@@ -1,6 +1,8 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{Anchor, AnyElement, App, ClipboardItem, IntoElement, ParentElement as _, Styled as _, div, rgb};
+use gpui_kit::{
+    Anchor, AnyElement, App, ClipboardItem, IntoElement, ParentElement as _, Styled as _, Window, div, rgb,
+};
 use look::{CardKind, CardWidth, GithubState, IssueState, Menu, PullRequestState, Region, Space, Type, Typeset as _};
 use protocol::model::{About, ChecksRollup, QueueState, ReferenceSaid, Review};
 
@@ -12,10 +14,11 @@ pub(super) fn card<W: Waiter>(
     state: GithubState,
     tie: &Tie,
     references: &References<W>,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
-    let detail = || div().flex().flex_wrap().items_center().gap(Space::XSmall).typeset(Type::Detail);
+    let detail = || div().flex().flex_wrap().items_center().gap(Space::XSmall).typeset(Type::Detail, window);
     // One this version can't draw has no chip to rest on, so this is never shown.
     let (Some(about), Some(ask)) = (reference.about(), reference.asked()) else { return div().into_any_element() };
     let number = ask.number;
@@ -51,10 +54,10 @@ pub(super) fn card<W: Waiter>(
         let words: Vec<&str> = words.into_iter().flatten().collect();
         (!words.is_empty()).then(|| detail().child(words.join(" · ")))
     });
-    let tied = tie_line(tie, cx);
+    let tied = tie_line(tie, window, cx);
     let body = (!about.body.is_empty()).then(|| {
         div()
-            .typeset(Type::Detail)
+            .typeset(Type::Detail, window)
             .text_color(colors.text_muted)
             .line_clamp(3)
             .text_ellipsis()
@@ -136,7 +139,7 @@ fn review_words(review: Review) -> Option<&'static str> {
 }
 
 /// An archived one is only said, since it's brought back from Home.
-fn tie_line(tie: &Tie, cx: &App) -> Option<AnyElement> {
+fn tie_line(tie: &Tie, window: &Window, cx: &App) -> Option<AnyElement> {
     let colors = look::colors(cx);
     let (words, name, after, branch) = match tie {
         Tie::None => return None,
@@ -152,12 +155,12 @@ fn tie_line(tie: &Tie, cx: &App) -> Option<AnyElement> {
             .flex_wrap()
             .items_center()
             .gap(Space::XSmall)
-            .typeset(Type::Detail)
+            .typeset(Type::Detail, window)
             .text_color(colors.text_muted)
             .child(words)
             .when_some(name, |line, name| line.child(div().text_color(colors.text).child(name)))
             .when(!after.is_empty(), |line| line.child(after))
-            .child(div().typeset_code(cx).text_color(colors.text_faint).child(branch.clone()))
+            .child(div().typeset_code(window, cx).text_color(colors.text_faint).child(branch.clone()))
             .into_any_element(),
     )
 }

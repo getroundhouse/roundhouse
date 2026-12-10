@@ -32,13 +32,13 @@ pub(in super::super) fn line(
         return empty();
     };
     match outcome {
-        TurnOutcome::Cancelled => muted_line("Stopped", cx),
+        TurnOutcome::Cancelled => muted_line("Stopped", window, cx),
         TurnOutcome::Error => match errors.first() {
             Some(error) => {
                 let marks = find.marks(&(ItemKey::Event(ended.seq, 0), Part::TurnError), error);
-                marked_line(error.clone(), &marks, colors.stopped)
+                marked_line(error.clone(), &marks, colors.stopped, window)
             }
-            None => marked_line("The turn failed".to_string(), &Marks::default(), colors.stopped),
+            None => marked_line("The turn failed".to_string(), &Marks::default(), colors.stopped, window),
         },
         TurnOutcome::Success | TurnOutcome::Unknown => {
             let (started_at_ms, took_ms) = timed(ended.ts_ms, *started_at_ms, *duration_ms);
@@ -90,7 +90,7 @@ fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, window: 
     let said = look::hover_card(ItemKey::Event(ended.seq, 0).element("turn-card"))
         .anchor(Anchor::BottomCenter)
         .trigger(said)
-        .content(move |_, _, cx| card.card(cx));
+        .content(move |_, window, cx| card.card(window, cx));
     // The buttons are taller than the text. They're centred on the line without making the line taller, so the line
     // sits where any other muted line would.
     let on_the_line = |button| div().flex().items_center().h_0().child(button);
@@ -107,7 +107,7 @@ fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, window: 
     });
     let line = h_flex()
         .gap(look::Space::XSmall)
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .text_color(look::colors(cx).text_faint)
         .children(heard)
         .child(said)

@@ -63,14 +63,14 @@ impl LinesChanged {
 }
 
 impl RenderOnce for LinesChanged {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
         let shown = |color: Hsla| if self.as_last_read { AS_LAST_READ.of(color) } else { color };
         let (added, removed) = self.written();
         let drawn = h_flex()
             .flex_none()
             .gap(Space::XSmall)
-            .typeset_code(cx)
+            .typeset_code(window, cx)
             .when(self.kind.stronger(), Typeset::emphasis)
             .when_some(added, |d, added| d.child(div().text_color(shown(colors.added)).child(added)))
             .when_some(removed, |d, removed| d.child(div().text_color(shown(colors.removed)).child(removed)));

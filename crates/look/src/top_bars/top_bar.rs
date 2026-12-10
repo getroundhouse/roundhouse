@@ -106,7 +106,7 @@ impl TopBar {
 impl RenderOnce for TopBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
-        let line = |kind: Type| div().typeset(kind).line_height(relative(LINE)).truncate();
+        let line = |kind: Type| div().typeset(kind, window).line_height(relative(LINE)).truncate();
         let names = v_flex()
             .min_w_0()
             .items_center()

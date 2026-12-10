@@ -203,7 +203,7 @@ impl WorkspacePane {
                 .pb(look::Space::Large)
                 .pt(transcript::ABOVE_THE_COMPOSER);
         }
-        if let Some(bar) = self.conversation_bar(cx) {
+        if let Some(bar) = self.conversation_bar(window, cx) {
             return around(bar).flex_none().pb(look::Space::Large).pt(transcript::ABOVE_THE_COMPOSER);
         }
         let planning = self.planning();
@@ -218,7 +218,7 @@ impl WorkspacePane {
         let composer = attached::takes_drops(composer, cx, |t: &mut Self, paths, cx| t.attach_paths(paths, cx))
             .children(attached)
             // Keep the usual four-line writing area, shared with tentative words.
-            .child(composing::writing_area(&self.composer, textarea, &self.dictation, cx).min_h(px(104.0)))
+            .child(composing::writing_area(&self.composer, textarea, &self.dictation, window, cx).min_h(px(104.0)))
             .child(bar)
             .child(self.dictation.read(cx).edge());
         around(composer.into_any_element()).flex_none().pb(look::Space::Large).pt(transcript::ABOVE_THE_COMPOSER)

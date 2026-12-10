@@ -1,4 +1,4 @@
-use gpui_kit::{AnyElement, App, ParentElement, Role, StatefulInteractiveElement as _, TestSupportExt as _};
+use gpui_kit::{AnyElement, App, ParentElement, Role, StatefulInteractiveElement as _, TestSupportExt as _, Window};
 use look::CacheMark;
 use protocol::model::{CACHE_WORTH_TELLING_TOKENS, Seq};
 
@@ -9,7 +9,14 @@ const MINUTE_MS: u64 = 60_000;
 
 /// `read_tokens` is what every chat shares. Nothing in a chat whose request held less than
 /// [`CACHE_WORTH_TELLING_TOKENS`] in all.
-pub(super) fn line(seq: Seq, idle_ms: u64, read_tokens: u64, written_tokens: u64, cx: &App) -> AnyElement {
+pub(super) fn line(
+    seq: Seq,
+    idle_ms: u64,
+    read_tokens: u64,
+    written_tokens: u64,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     if read_tokens.saturating_add(written_tokens) < CACHE_WORTH_TELLING_TOKENS {
         return empty();
     }
@@ -17,7 +24,7 @@ pub(super) fn line(seq: Seq, idle_ms: u64, read_tokens: u64, written_tokens: u64
         let parts = ["Cache expired".to_string(), format!("{} idle", idle(idle_ms)), written(written_tokens)];
         parts.join(between)
     };
-    let middle = rule_middle(ItemKey::Event(seq, 0).element("cache-expired"), cx)
+    let middle = rule_middle(ItemKey::Event(seq, 0).element("cache-expired"), window, cx)
         .role(Role::Label)
         .aria_label(said(", "))
         .child(look::cache_mark(CacheMark::Clock, look::colors(cx).text_faint))

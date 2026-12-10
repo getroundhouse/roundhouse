@@ -23,12 +23,14 @@ pub(super) fn list(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Div {
     let panel = at_top.map(|panel| div().py(look::Space::Large).child(draw_panel(drawing, panel, window, cx)));
     let accounts = listed(drawing.records.github_accounts(), drawing.github.and_then(|github| github.account.as_ref()));
     let said = (accounts.is_empty() && panel.is_none())
-        .then(|| said_in_the_list("git-none-added", words::none_added().into(), cx));
+        .then(|| said_in_the_list("git-none-added", words::none_added().into(), window, cx));
     let rows = accounts.iter().map(|account| account_row(drawing, account, window, cx));
     let blocked = blocked(drawing, !accounts.is_empty(), window, cx);
     let list = rows_of(cx).children(panel).children(blocked).children(said).children(rows);
     let list = list.children(app_rows::not_installed(drawing, window, cx));
-    v_flex().child(heading("Added", None, words::added_says(), Some(connect.into_any_element()), cx)).child(list)
+    v_flex()
+        .child(heading("Added", None, words::added_says(), Some(connect.into_any_element()), window, cx))
+        .child(list)
 }
 
 /// The default first, since it's the one used, then those the hub holds a login for, then the rest.
@@ -43,8 +45,8 @@ pub(super) fn listed<'a>(
 pub(super) fn draw_panel(drawing: &Drawing<'_>, panel: &Panel, window: &Window, cx: &App) -> AnyElement {
     match &panel.shows {
         Shows::Choosing(choosing) => connect_panels::choosing(drawing, panel, choosing, window, cx),
-        Shows::Token(token) => connect_panels::token(drawing, panel, token, cx),
-        Shows::SignIn(sign_in) => sign_in_panel::sign_in(drawing, panel, sign_in, cx),
+        Shows::Token(token) => connect_panels::token(drawing, panel, token, window, cx),
+        Shows::SignIn(sign_in) => sign_in_panel::sign_in(drawing, panel, sign_in, window, cx),
         Shows::App(app) => app_panel_drawn::app(drawing, panel, app, window, cx),
     }
 }
@@ -83,7 +85,7 @@ fn account_row(drawing: &Drawing<'_>, account: &GithubAccount, window: &Window, 
     let kept = drawing.kept.read(cx);
     let id = SharedString::from(format!("git-account-{}", account.id));
     let failed = kept.failed(&Asked::Account(account.id.clone()));
-    let failed = failed.map(|said| account_row::failed_line(&id, said, cx));
+    let failed = failed.map(|said| account_row::failed_line(&id, said, window, cx));
     let panel = kept.panel.as_ref().filter(|panel| panel.under() == Some(&account.id));
     let panel = panel
         .map(|panel| div().pb(look::Space::Large).child(draw_panel(drawing, panel, window, cx)).into_any_element());

@@ -32,12 +32,12 @@ pub(super) fn row(drawing: &Drawing<'_>, account: &Account, window: &Window, cx:
     };
     let kept = drawing.kept.read(cx);
     let not_disconnected = kept.not_disconnected(&account.id).map(|said| {
-        let line = div().pb(look::Space::Medium).typeset(look::Type::Body).text_color(colors.error);
+        let line = div().pb(look::Space::Medium).typeset(look::Type::Body, window).text_color(colors.error);
         line.child(said.to_string()).into_any_element()
     });
     let panel = kept.panel.as_ref().filter(|panel| panel.is_for(&account.id));
-    let panel =
-        panel.map(|panel| div().pb(look::Space::Large).child(panel::panel(drawing, panel, cx)).into_any_element());
+    let panel = panel
+        .map(|panel| div().pb(look::Space::Large).child(panel::panel(drawing, panel, window, cx)).into_any_element());
     let shown = Row {
         id,
         picture: Picture::Mark(Lucide::Bot),
@@ -48,7 +48,11 @@ pub(super) fn row(drawing: &Drawing<'_>, account: &Account, window: &Window, cx:
         menu: account.login_agent.map(|agent| account_menu::menu(drawing, account, agent, &called, cx)),
         card: card::card(drawing.records, account, standing.as_ref(), drawing.now_ms, cx),
         name: called,
-        under: not_disconnected.into_iter().chain(panel).chain(reserving::panel(drawing, account, cx)).collect(),
+        under: not_disconnected
+            .into_iter()
+            .chain(panel)
+            .chain(reserving::panel(drawing, account, window, cx))
+            .collect(),
     };
     account_row::row(shown, COLUMNS, window, cx)
 }

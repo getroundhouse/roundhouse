@@ -87,7 +87,7 @@ pub(in super::super) fn answered(
     let never_got = (state == PromptState::Dropped).then(|| {
         div()
             .id(ElementId::Name(format!("answer-never-got/{seq}").into()))
-            .typeset(look::Type::Detail)
+            .typeset(look::Type::Detail, window)
             .text_color(look::colors(cx).text_faint)
             .child(NEVER_GOT)
             .test_support()

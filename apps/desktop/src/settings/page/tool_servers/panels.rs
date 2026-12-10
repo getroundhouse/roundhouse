@@ -24,9 +24,9 @@ const WAY_WIDTH: Pixels = px(200.0);
 /// Room for a way and its note.
 const WAYS_WIDTH: Pixels = px(320.0);
 
-pub(super) fn draw(drawing: &Drawing<'_>, open: &Panel, cx: &App) -> AnyElement {
+pub(super) fn draw(drawing: &Drawing<'_>, open: &Panel, window: &Window, cx: &App) -> AnyElement {
     let framed = match &open.shows {
-        Shows::Form(form) => self::form(drawing, form, cx),
+        Shows::Form(form) => self::form(drawing, form, window, cx),
         Shows::SigningIn => match drawing.kept.read(cx).signing_in.read(cx).under_way() {
             Some(under_way) => sign_in_panel::sign_in(drawing, under_way, cx),
             // It has just gone, and the panel goes with it before the next frame.
@@ -37,10 +37,10 @@ pub(super) fn draw(drawing: &Drawing<'_>, open: &Panel, cx: &App) -> AnyElement 
     let laid_out = move |bounds, window: &mut Window, cx: &mut App| {
         kept.update(cx, |kept, _| kept.laid_out(bounds, &scroll, window));
     };
-    panel::framed(PAGE, &open.place, framed, laid_out, drawing.open_panel, cx)
+    panel::framed(PAGE, &open.place, framed, laid_out, drawing.open_panel, window, cx)
 }
 
-fn form(drawing: &Drawing<'_>, form: &Form, cx: &App) -> Framed {
+fn form(drawing: &Drawing<'_>, form: &Form, window: &Window, cx: &App) -> Framed {
     let (url, edit, chosen) = (form.url.value(cx), form.edit(cx), form.auth.way());
     let had = match &form.of {
         Of::New(_) => None,
@@ -51,7 +51,7 @@ fn form(drawing: &Drawing<'_>, form: &Form, cx: &App) -> Framed {
     let off = form.stands.is_waiting();
     let key = match &form.auth {
         AuthFields::Key { header, key } => {
-            Some(key_row(header, key, tool_server_edits::key_says(edit.as_ref()), off, cx))
+            Some(key_row(header, key, tool_server_edits::key_says(edit.as_ref()), off, window, cx))
         }
         AuthFields::SignIn | AuthFields::Neither => None,
     };
@@ -59,9 +59,16 @@ fn form(drawing: &Drawing<'_>, form: &Form, cx: &App) -> Framed {
     let way = h_flex().child(ways(drawing, chosen, off));
     let fields = v_flex()
         .gap(look::Space::Large)
-        .child(labelled("Name", "mcp-name", &form.name, words::name_says(there), off, cx))
-        .child(labelled("URL", "mcp-url", &form.url, words::url_says(&url, there), off, cx))
-        .child(captioned(AUTHENTICATION, "mcp-way", way, tool_server_edits::way_says(chosen, edit.as_ref()), cx))
+        .child(labelled("Name", "mcp-name", &form.name, words::name_says(there), off, window, cx))
+        .child(labelled("URL", "mcp-url", &form.url, words::url_says(&url, there), off, window, cx))
+        .child(captioned(
+            AUTHENTICATION,
+            "mcp-way",
+            way,
+            tool_server_edits::way_says(chosen, edit.as_ref()),
+            window,
+            cx,
+        ))
         .children(key)
         .children(asking);
     let (title, lead) = match had {
@@ -116,9 +123,9 @@ fn ways(drawing: &Drawing<'_>, chosen: Way, off: bool) -> look::MenuButton {
         })
 }
 
-fn key_row(header: &Field, key: &Field, key_says: &'static str, off: bool, cx: &App) -> Div {
-    let header = labelled("Header", "mcp-header", header, words::HEADER_SAYS, off, cx);
-    let key = labelled("Key", "mcp-key", key, key_says, off, cx);
+fn key_row(header: &Field, key: &Field, key_says: &'static str, off: bool, window: &Window, cx: &App) -> Div {
+    let header = labelled("Header", "mcp-header", header, words::HEADER_SAYS, off, window, cx);
+    let key = labelled("Key", "mcp-key", key, key_says, off, window, cx);
     h_flex()
         .items_start()
         .w_full()
@@ -128,6 +135,14 @@ fn key_row(header: &Field, key: &Field, key_says: &'static str, off: bool, cx: &
         .child(div().flex_1().min_w_0().child(key))
 }
 
-fn labelled(called: &'static str, id: &'static str, field: &Field, says: impl Into<Says>, off: bool, cx: &App) -> Div {
-    captioned(called, id, setting_field(called, id, &field.input).off(off), says, cx)
+fn labelled(
+    called: &'static str,
+    id: &'static str,
+    field: &Field,
+    says: impl Into<Says>,
+    off: bool,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    captioned(called, id, setting_field(called, id, &field.input).off(off), says, window, cx)
 }

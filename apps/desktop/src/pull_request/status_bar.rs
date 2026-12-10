@@ -104,7 +104,12 @@ pub fn bar(
     }
     let Some(standing) = lookup.standing() else {
         return row
-            .child(div().typeset(look::Type::Body).text_color(colors.text_faint).child("Looking for its pull request…"))
+            .child(
+                div()
+                    .typeset(look::Type::Body, window)
+                    .text_color(colors.text_faint)
+                    .child("Looking for its pull request…"),
+            )
             .into_any_element();
     };
     let pr = lookup.pull_request();
@@ -116,7 +121,7 @@ pub fn bar(
         .flex_1()
         .min_w_0()
         .gap(look::Space::XSmall)
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .emphasis()
         .text_color(text)
         .children(sign.map(|sign| signed(sign, work, window, cx)))
@@ -133,7 +138,7 @@ fn unseen_words(unseen: &RepositoryUnseen, open_git: OpenGit, window: &Window, c
     let words = h_flex()
         .id("pull-request-unseen")
         .gap(look::Space::XSmall)
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .emphasis()
         .text_color(look::colors(cx).warning)
         .child(warnings::sign(window, cx))

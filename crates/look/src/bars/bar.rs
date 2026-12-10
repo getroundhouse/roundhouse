@@ -97,7 +97,7 @@ impl RenderOnce for Bar {
             .flex_none()
             .w_full()
             .h(self.size.height(window))
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .when_some(self.work, |bar, work| bar.bg(work.tint(colors)))
             .when_some(self.group, gpui_kit::InteractiveElement::group)
             // A row of tabs has its edge under the tabs rather than as a border, so the line under the one showing can

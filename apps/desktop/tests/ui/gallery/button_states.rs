@@ -90,9 +90,9 @@ fn sample(kind: ButtonKind, state: State, shape: &str) -> impl IntoElement {
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
-        let words = |width: f32| div().w(px(width)).typeset(Type::Detail);
+        let words = |width: f32| div().w(px(width)).typeset(Type::Detail, window);
         let heading = h_flex()
             .h(px(HEADING))
             .border_b_1()

@@ -65,7 +65,7 @@ impl ParentElement for Sheet {
 }
 
 impl RenderOnce for Sheet {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
         let grabber = div()
             .flex()
@@ -77,7 +77,7 @@ impl RenderOnce for Sheet {
                 .w_full()
                 .px(Space::Large)
                 .pb(Space::Medium)
-                .typeset(Type::Body)
+                .typeset(Type::Body, window)
                 .emphasis()
                 .text_center()
                 .truncate()
@@ -96,7 +96,7 @@ impl RenderOnce for Sheet {
             .corners_top(Corner::Card)
             .line_over(cx)
             .text_color(colors.text)
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .child(grabber)
             .children(title)
             .child(v_flex().id("sheet-holds").min_h_0().overflow_y_scroll().children(self.children));

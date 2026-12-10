@@ -78,7 +78,12 @@ pub(super) fn screen(screen: &Screen, window: &Window, cx: &App) -> AnyElement {
         .w(px(width))
         .gap(Space::Small)
         .child(picture)
-        .child(div().typeset(Type::Detail).text_color(colors.text_muted).child(SharedString::from(caption(screen))))
+        .child(
+            div()
+                .typeset(Type::Detail, window)
+                .text_color(colors.text_muted)
+                .child(SharedString::from(caption(screen))),
+        )
         .into_any_element()
 }
 

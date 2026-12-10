@@ -37,7 +37,7 @@ pub fn dialog(title: impl Into<SharedString>) -> Dialog {
 /// Built again each time it's drawn, so it can show what's changed. Make what it keeps, such as a field's state, before
 /// opening it, not in `build`.
 pub fn open_dialog(window: &mut Window, cx: &mut App, build: impl Fn(&mut Window, &mut App) -> Dialog + 'static) {
-    window.open_dialog(cx, move |surface, window, cx| build(window, cx).drawn(surface, cx));
+    window.open_dialog(cx, move |surface, window, cx| build(window, cx).drawn(surface, window, cx));
 }
 
 /// Closes the dialog as the app does once what it waited on has come, so what's done once someone closes it isn't.
@@ -128,7 +128,7 @@ impl Dialog {
         self
     }
 
-    fn laid_out(self, cx: &App) -> LaidOut {
+    fn laid_out(self, window: &Window, cx: &App) -> LaidOut {
         let colors = colors(cx);
         let (title, lead) = (self.title, self.lead);
         // Each with what it says for a test to read, as an assistive app does.
@@ -138,7 +138,7 @@ impl Dialog {
                 div()
                     .id("dialog-title")
                     .aria_label(title.clone())
-                    .typeset(Type::Heading)
+                    .typeset(Type::Heading, window)
                     .text_color(colors.text)
                     .child(title)
                     .test_support(),
@@ -180,9 +180,9 @@ impl Dialog {
         LaidOut { content, foot, width: self.width, on_confirm, on_close }
     }
 
-    fn drawn(self, surface: KitDialog, cx: &App) -> KitDialog {
+    fn drawn(self, surface: KitDialog, window: &Window, cx: &App) -> KitDialog {
         let colors = colors(cx);
-        let LaidOut { content, foot, width, on_confirm, on_close } = self.laid_out(cx);
+        let LaidOut { content, foot, width, on_confirm, on_close } = self.laid_out(window, cx);
         surface
             // The kit lays its own padding along the sides of what's in it and its foot, and the gap between them.
             .p(Space::XLarge)
@@ -192,7 +192,7 @@ impl Dialog {
             .bg(colors.raised)
             .border_color(colors.edge)
             .corners(Corner::Card)
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .text_color(colors.text)
             .child(content)
             .footer(foot)
@@ -210,9 +210,9 @@ struct LaidOut {
 }
 
 #[cfg(any(test, feature = "testing"))]
-pub fn shown_dialog(dialog: Dialog, cx: &App) -> AnyElement {
+pub fn shown_dialog(dialog: Dialog, window: &Window, cx: &App) -> AnyElement {
     let colors = colors(cx);
-    let LaidOut { content, foot, width, .. } = dialog.laid_out(cx);
+    let LaidOut { content, foot, width, .. } = dialog.laid_out(window, cx);
     v_flex()
         .w(width.width())
         .p(Space::XLarge)
@@ -221,7 +221,7 @@ pub fn shown_dialog(dialog: Dialog, cx: &App) -> AnyElement {
         .border(crate::shape::EDGE)
         .border_color(colors.edge)
         .corners(Corner::Card)
-        .typeset(Type::Body)
+        .typeset(Type::Body, window)
         .text_color(colors.text)
         .child(content)
         .child(foot)

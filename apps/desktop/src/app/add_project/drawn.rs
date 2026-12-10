@@ -50,7 +50,7 @@ pub(super) fn dialog(adding: &Entity<Adding>, folder: Option<InPlace>, cx: &App)
 }
 
 impl Render for Adding {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = look::colors(cx).text_muted;
         let failure = self.state.failure().map(|why| {
             look::banner(look::BannerKind::Error).id("add-project-failure").child(why.to_owned()).into_any_element()
@@ -79,7 +79,7 @@ impl Render for Adding {
                     ),
             )
             .child(v_flex().w_full().h(LIST).child(self.list(cx)))
-            .child(div().typeset(Type::Detail).text_color(muted).child("Or an address on another host"))
+            .child(div().typeset(Type::Detail, window).text_color(muted).child("Or an address on another host"))
             .child(
                 look::field("add-project-address", &self.address, look::FieldKind::Boxed, ControlSize::Large)
                     .icon(IconName::Globe),
@@ -135,7 +135,7 @@ impl Adding {
                         .on_click(cx.listener(move |this, _, window, cx| this.choose(id.clone(), window, cx)))
                         .into_any_element()
                 }
-                None => rows::reading_more(cx),
+                None => rows::reading_more(window, cx),
             })
             .collect()
     }

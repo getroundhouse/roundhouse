@@ -122,7 +122,7 @@ impl WorkspacePane {
         Slot::holding(self.with_setup_card(button, cx), window)
     }
 
-    pub(super) fn conversation_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn conversation_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?.clone();
         let tail = self.transcript()?.read(cx).log().tail().clone();
         let field = self.dictation.read(cx);
@@ -134,7 +134,7 @@ impl WorkspacePane {
         let words = shows.says().map(|words| says(words, cx));
         Some(match shows {
             Shows::Composer => return None,
-            Shows::Here { stage, needs } => self.bar_here(&stage, &needs, words, cx),
+            Shows::Here { stage, needs } => self.bar_here(&stage, &needs, words, window, cx),
             Shows::Elsewhere { .. } => {
                 let mut actions: Vec<AnyElement> = shows
                     .on()
@@ -142,17 +142,24 @@ impl WorkspacePane {
                     .into_iter()
                     .collect();
                 actions.extend(self.take_over("Take over", cx));
-                bar(Lucide::AudioLines, words?, actions, cx).into_any_element()
+                bar(Lucide::AudioLines, words?, actions, window, cx).into_any_element()
             }
             Shows::MovedTo { .. } => {
                 let take_back = self.take_over("Take back", cx).into_iter().collect();
-                bar(Lucide::AudioLines, words?, take_back, cx).into_any_element()
+                bar(Lucide::AudioLines, words?, take_back, window, cx).into_any_element()
             }
         })
     }
 
     /// `words` are what it says, where every client says the same.
-    fn bar_here(&self, stage: &Stage, needs: &Needs, words: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
+    fn bar_here(
+        &self,
+        stage: &Stage,
+        needs: &Needs,
+        words: Option<AnyElement>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colors = look::colors(cx);
         let type_ = look::button(CONVERSATION_TYPE, look::ButtonKind::Borderless, look::ControlSize::Small, "Type")
             .icon(Icon::new(Lucide::Keyboard))
@@ -169,7 +176,7 @@ impl WorkspacePane {
                 .into_any_element()
         });
         let (icon, says, actions) = match stage {
-            Stage::Hearing => self.hearing(cx),
+            Stage::Hearing => self.hearing(window, cx),
             Stage::Speaking => {
                 let says = h_flex()
                     .gap(look::Space::Small)
@@ -195,7 +202,7 @@ impl WorkspacePane {
             }
             Stage::Waiting => Self::waiting(needs, says, type_),
         };
-        let surface = bar(icon, says, actions, cx);
+        let surface = bar(icon, says, actions, window, cx);
         // Space types nothing here, so it's held for less before it talks than where it types.
         let surface = if needs.ready() { dictation_ui::Field::keys_to_talk(surface, &self.dictation) } else { surface };
         let surface = surface
@@ -205,7 +212,7 @@ impl WorkspacePane {
         surface.into_any_element()
     }
 
-    fn hearing(&self, cx: &mut Context<Self>) -> (Lucide, AnyElement, Vec<AnyElement>) {
+    fn hearing(&self, window: &Window, cx: &mut Context<Self>) -> (Lucide, AnyElement, Vec<AnyElement>) {
         let field = self.dictation.read(cx);
         let now = self.composer.read(cx).text().to_string();
         let before = self.typed_before_talking.as_ref().map_or("", |(_, before)| before.as_str());
@@ -216,7 +223,7 @@ impl WorkspacePane {
             .min_w_0()
             .gap(look::Space::Small)
             .child(from_the_end(div().flex_initial()).child(heard))
-            .children(field.live_line(cx).map(|live| from_the_end(live.flex_none().max_w(relative(1.0)))));
+            .children(field.live_line(window, cx).map(|live| from_the_end(live.flex_none().max_w(relative(1.0)))));
         let let_go = div().text_color(look::colors(cx).text_faint).child("Let go to send").into_any_element();
         let esc = look::button(CONVERSATION_STOP, look::ButtonKind::Borderless, look::ControlSize::Small, "Esc")
             .accessibility_label("Drop what was said")
@@ -316,6 +323,7 @@ fn bar(
     icon: Lucide,
     says: AnyElement,
     actions: Vec<AnyElement>,
+    window: &Window,
     cx: &Context<WorkspacePane>,
 ) -> impl IntoElement + InteractiveElement + ParentElement {
     let colors = look::colors(cx);
@@ -332,7 +340,7 @@ fn bar(
         .border(look::EDGE)
         .border_color(colors.control_edge)
         .bg(colors.inset)
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .child(Icon::new(icon).text_color(colors.text_muted))
         .child(div().flex_1().min_w_0().child(says))
         .child(h_flex().flex_none().gap(look::Space::Small).children(actions))

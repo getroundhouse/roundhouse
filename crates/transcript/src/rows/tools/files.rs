@@ -37,19 +37,19 @@ pub(super) fn read(file: &ReadFile, answer: Option<&Answer>, toggle: &Toggle, wi
     let can_open = !read.lines.is_empty() || !read.images.is_empty() || read.text.is_some();
     let line =
         Line::new(IconName::FileText, title).part(Part::Chip(file_chip)).copies(file.path.to_string()).opens(can_open);
-    let output = |text| block::output(toggle, Text::Output, text, look::colors(cx).text_muted, cx);
+    let output = |text| block::output(toggle, Text::Output, text, look::colors(cx).text_muted, window, cx);
     let opened = || {
         if read.lines.is_empty() && read.images.is_empty() {
             read.text.map(|text| block::frame(cx).child(output(text)).into_any_element())
         } else {
             // Its lines, or what else came back, then any images, such as a notebook's.
             let shown = block::frame(cx)
-                .child(block::found_label(toggle, Text::Label, file.path, cx))
+                .child(block::found_label(toggle, Text::Label, file.path, window, cx))
                 .when(!read.lines.is_empty(), |d| {
-                    d.child(numbered::lines(toggle, Text::File, language(file.path), &[read.section()], cx))
+                    d.child(numbered::lines(toggle, Text::File, language(file.path), &[read.section()], window, cx))
                 })
                 .when_some(read.text, |d, text| d.child(output(text)))
-                .when(!read.images.is_empty(), |d| d.child(block::images(read.images, cx)));
+                .when(!read.images.is_empty(), |d| d.child(block::images(read.images, window, cx)));
             Some(shown.into_any_element())
         }
     };
@@ -105,7 +105,7 @@ pub(super) fn write(
 ) -> AnyElement {
     let replaced = answer.and_then(Answer::hunks).map(diff::change_counts);
     let line = write_line(file.path, file.content.lines().count(), replaced);
-    let opened = || Some(shown_file(toggle, file.path, &marks::marked(&Rc::new(written(file, answer))), cx));
+    let opened = || Some(shown_file(toggle, file.path, &marks::marked(&Rc::new(written(file, answer))), window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
@@ -128,7 +128,7 @@ pub(super) fn write_line(path: &str, lines: usize, replaced: Option<Counts>) -> 
 pub(super) fn edit(file: &EditFile, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let sections = Rc::new(edited(file, answer));
     let line = edit_line("Edit", file.path, file.path, &sections);
-    let opened = || Some(shown_file(toggle, file.path, &marks::marked(&sections), cx));
+    let opened = || Some(shown_file(toggle, file.path, &marks::marked(&sections), window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
@@ -152,10 +152,10 @@ pub(super) fn edited(file: &EditFile, answer: Option<&Answer>) -> Vec<Section> {
         .map_or_else(|| file.edits.iter().map(|(old, new)| diff::from_text(old, new)).collect(), diff::from_hunks)
 }
 
-pub(super) fn shown_file(toggle: &Toggle, path: &str, sections: &[Section], cx: &App) -> AnyElement {
+pub(super) fn shown_file(toggle: &Toggle, path: &str, sections: &[Section], window: &Window, cx: &App) -> AnyElement {
     block::frame(cx)
-        .child(block::found_label(toggle, Text::Label, path, cx))
-        .child(numbered::lines(toggle, Text::File, language(path), sections, cx))
+        .child(block::found_label(toggle, Text::Label, path, window, cx))
+        .child(numbered::lines(toggle, Text::File, language(path), sections, window, cx))
         .into_any_element()
 }
 
@@ -203,10 +203,11 @@ struct DiffPreview {
 }
 
 impl Render for DiffPreview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // It isn't in the transcript, so it has nothing to find in.
         let none = Marks::default();
-        let rows = self.sections.iter().flat_map(|section| numbered::rows(&self.language, section, &none, None, cx));
+        let rows =
+            self.sections.iter().flat_map(|section| numbered::rows(&self.language, section, &none, None, window, cx));
         let lines = div().id("edit-preview-lines").children(rows.collect::<Vec<_>>()).test_support();
         let preview = look::raised(cx)
             .region(Region::EditPreview)
@@ -215,7 +216,7 @@ impl Render for DiffPreview {
             .py(look::Space::XSmall)
             // The wheel scrolls the diff and not the transcript under it, which would carry the line away from it.
             .occlude()
-            .typeset_code(cx)
+            .typeset_code(window, cx)
             // It has nothing to hand the wheel on to, so GPUI scrolls it, holding a gesture to the way it started until
             // it turns far enough. That's GPUI's `restrict_scroll_to_axis`, which the kit's `lock_scroll_axis` calls,
             // since the kit gives that only to an element that isn't also marked for tests, as a region is.

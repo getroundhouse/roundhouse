@@ -13,7 +13,7 @@ use crate::item_key::ItemKey;
 
 pub(super) fn line(seq: Seq, from: &str, build: &str, window: &Window, cx: &App) -> AnyElement {
     let said = format!("Roundhouse chat worker updated from {from} to {build}");
-    let middle = rule_middle(ItemKey::Event(seq, 0).element("updated"), cx)
+    let middle = rule_middle(ItemKey::Event(seq, 0).element("updated"), window, cx)
         .role(Role::Label)
         .aria_label(said.clone())
         .child(Icon::new(IconName::CircleFadingArrowUp).sized(RULE_ICON, window))

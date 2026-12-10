@@ -146,7 +146,7 @@ impl Changes {
 }
 
 impl Render for Changes {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layout = layout(cx);
         let review = self.review.read(cx);
         let listing = review.listing().cloned();
@@ -170,23 +170,22 @@ impl Render for Changes {
             .p(look::ROWS_INSET)
             .into_any_element(),
         };
-        v_flex()
-            .size_full()
-            .child(body)
-            .children(listing.filter(|listing| listing.left_out > 0).map(|listing| left_out(listing.left_out, cx)))
+        v_flex().size_full().child(body).children(
+            listing.filter(|listing| listing.left_out > 0).map(|listing| left_out(listing.left_out, window, cx)),
+        )
     }
 }
 
 /// The files it counts aren't read, so a click does nothing. Its words are a status to assistive apps, since the kit
 /// tells them nothing of plain text.
-fn left_out(count: u64, cx: &App) -> AnyElement {
+fn left_out(count: u64, window: &Window, cx: &App) -> AnyElement {
     let files = if count == 1 { "file" } else { "files" };
     let says = SharedString::from(format!("{} more {files} not shown", written_counts::whole(count)));
     let words = div()
         .id("changed-files-left-out-words")
         .role(Role::Status)
         .aria_label(says.clone())
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .text_color(look::colors(cx).text_muted)
         .child(says)
         .test_support();

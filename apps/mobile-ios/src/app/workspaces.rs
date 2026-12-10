@@ -70,13 +70,20 @@ impl MobileApp {
             Sort::default().sort(&mut shown, workspaces);
             sections = sections.child(heading(repo, muted, window));
             for workspace in shown.into_iter().map(|w| &workspaces[w]) {
-                sections = sections.child(self.row(workspace, records, ready, cx));
+                sections = sections.child(self.row(workspace, records, ready, window, cx));
             }
         }
         div().id("workspaces").flex_1().min_h_0().w_full().overflow_y_scroll().child(sections).into_any_element()
     }
 
-    fn row(&self, workspace: &Workspace, records: &Snapshot, ready: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn row(
+        &self,
+        workspace: &Workspace,
+        records: &Snapshot,
+        ready: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colors = look::colors(cx);
         let work = client_ui::recorded_work(&records.workspace_pull_request(&workspace.id));
         let chats = records.sessions(&workspace.id);
@@ -86,7 +93,7 @@ impl MobileApp {
         let name = div()
             .flex_1()
             .min_w_0()
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .truncate()
             .text_color(if needs_a_look { colors.text } else { colors.text_muted })
             .when(needs_a_look, look::Typeset::emphasis)
@@ -122,7 +129,7 @@ fn heading(repo: &Repo, muted: gpui_kit::Hsla, window: &Window) -> AnyElement {
         .items_end()
         .px(Space::Medium)
         .pb(Space::XSmall)
-        .typeset(Type::Detail)
+        .typeset(Type::Detail, window)
         .emphasis()
         .text_color(muted)
         .child(repo.name.clone())

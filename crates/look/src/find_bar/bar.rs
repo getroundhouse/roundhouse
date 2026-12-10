@@ -73,7 +73,7 @@ impl FindBar {
 }
 
 impl RenderOnce for FindBar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let none = self.found.is_none_or(|found| found.total == 0);
         let says = self.found.map_or_default(|found| found.said());
         let step = |id: &'static str, icon: IconName, what: &'static str, toward: FindStep| {
@@ -107,7 +107,7 @@ impl RenderOnce for FindBar {
                 div()
                     .id("find-says")
                     .flex_none()
-                    .typeset(Type::Detail)
+                    .typeset(Type::Detail, window)
                     .text_color(colors(cx).text_muted)
                     .child(says)
                     .test_support(),

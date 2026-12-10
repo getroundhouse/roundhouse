@@ -22,13 +22,13 @@ const MARGIN: f32 = 16.0;
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let state = |&(name, on, off): &(&'static str, bool, bool)| {
             v_flex()
                 .w(px(STATE_WIDTH))
                 .gap_3()
-                .child(div().typeset(Type::Detail).text_color(colors.text_faint).child(name))
+                .child(div().typeset(Type::Detail, window).text_color(colors.text_faint).child(name))
                 .child(look::toggle(name, on).off(off))
         };
         h_flex().size_full().items_start().bg(colors.pane).p(px(MARGIN)).children(STATES.iter().map(state))

@@ -99,7 +99,7 @@ pub(crate) fn folder_row(
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .typeset_code(cx)
+                .typeset_code(window, cx)
                 .text_color(muted)
                 .child(names.join(" / ")),
         )

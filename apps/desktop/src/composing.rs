@@ -11,7 +11,7 @@ use gpui_kit::component::{IconName, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, App, Context, Div, Entity, FocusHandle, Focusable as _, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Styled, div,
+    ParentElement, Styled, Window, div,
 };
 use look::Shaped as _;
 
@@ -58,6 +58,7 @@ pub(crate) fn writing_area(
     input: &Entity<TextareaState>,
     textarea: Textarea,
     dictation: &Entity<dictation_ui::Field>,
+    window: &Window,
     cx: &App,
 ) -> Div {
     let focus = input.focus_handle(cx);
@@ -71,7 +72,7 @@ pub(crate) fn writing_area(
                 window.prevent_default();
             })
             .child(div().w_full().px(look::Space::Small).pt(look::Space::Small).child(textarea.appearance(false)))
-            .children(dictation.read(cx).live_line(cx).map(|line| {
+            .children(dictation.read(cx).live_line(window, cx).map(|line| {
                 div()
                     .w_full()
                     .px(look::Space::Small)

@@ -23,8 +23,8 @@ use crate::hub_link::Ready;
 /// Set here, since the transcript takes them from what it's drawn in, which would give the golden ratio of the
 /// handheld's rem rather than of body text. *Not built:* the transcript taking its sizes from the foundations, as
 /// `docs/spec/look.md` says.
-pub(super) fn prose_lines() -> Pixels {
-    look::Type::Body.default_lines()
+pub(super) fn prose_lines(window: &Window) -> Pixels {
+    look::Type::Body.default_lines(window)
 }
 
 pub(crate) enum ChatEvent {
@@ -274,7 +274,7 @@ impl Render for ChatView {
         let title = SharedString::from(self.title().to_string());
         let branch = chrome::branch_under_name(&self.workspace);
         let body: AnyElement = match &self.shown {
-            Some(shown) => read(&shown.transcript, cx),
+            Some(shown) => read(&shown.transcript, window, cx),
             None => chrome::empty("Opening the chat", ""),
         };
         back.by_swiping(v_flex().size_full())
@@ -298,12 +298,12 @@ impl Render for ChatView {
     }
 }
 
-pub(super) fn read(transcript: &Entity<Transcript>, cx: &App) -> AnyElement {
+pub(super) fn read(transcript: &Entity<Transcript>, window: &Window, cx: &App) -> AnyElement {
     div()
         .flex_1()
         .min_h_0()
         .w_full()
-        .line_height(prose_lines())
+        .line_height(prose_lines(window))
         .child(Transcript::drawn(transcript, cx))
         .into_any_element()
 }

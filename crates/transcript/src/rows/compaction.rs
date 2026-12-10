@@ -65,7 +65,7 @@ fn line(compacted: &Compacted, shared: &Shared, window: &Window, cx: &App) -> An
     let chevron = if open { IconName::ChevronDown } else { IconName::ChevronRight };
     // Only a summary makes it something to open.
     let opens = compacted.summary.is_some();
-    let middle = rule_middle(key.element("compaction"), cx)
+    let middle = rule_middle(key.element("compaction"), window, cx)
         .role(if opens { Role::Button } else { Role::Label })
         // In words, since a screen reader would read the arrow out as one.
         .aria_label(compacted.said("to", ", "))
@@ -84,23 +84,28 @@ fn line(compacted: &Compacted, shared: &Shared, window: &Window, cx: &App) -> An
     let across = rule_across(middle);
     // In the words of whoever asked, in quotes, since they needn't start with "keep".
     let keeping = compacted.keeping.map(|keeping| {
-        let said = div().max_w(relative(0.8)).text_center().typeset(look::Type::Body).text_color(colors.text_muted);
+        let said =
+            div().max_w(relative(0.8)).text_center().typeset(look::Type::Body, window).text_color(colors.text_muted);
         h_flex().w_full().justify_center().child(said.child(format!("“{keeping}”")))
     });
-    let summary = compacted.summary.filter(|_| open).map(|summary| opened(compacted.seq, summary, shared, cx));
+    let summary = compacted.summary.filter(|_| open).map(|summary| opened(compacted.seq, summary, shared, window, cx));
     row().pt(look::Space::Small).child(across).children(keeping).children(summary).into_any_element()
 }
 
-fn opened(seq: Seq, summary: &str, shared: &Shared, cx: &App) -> look::Card {
+fn opened(seq: Seq, summary: &str, shared: &Shared, window: &Window, cx: &App) -> look::Card {
     let (colors, key) = (look::colors(cx), ItemKey::Event(seq, 0));
     // What a compaction says isn't found. A drag from it scrolls on its area, as the wheel does.
     let area = key.element("summary-scroll");
     let written = Written::unfound(TextAt::only(seq, 0), key.element("summary"), summary).in_area(area.clone());
     let text = shared.texts.draw(&shared.selection, &written, crate::texts::Draws::default());
-    let text = div().pr(look::Space::Medium).typeset(look::Type::Body).text_color(colors.text_muted).child(text);
+    let text =
+        div().pr(look::Space::Medium).typeset(look::Type::Body, window).text_color(colors.text_muted).child(text);
     look::card(look::CardKind::Chat, look::CardWidth::Fills)
         .under_heading(
-            div().typeset(look::Type::Detail).text_color(colors.text_faint).child("What the agent carries on from"),
+            div()
+                .typeset(look::Type::Detail, window)
+                .text_color(colors.text_faint)
+                .child("What the agent carries on from"),
         )
         .under_heading(ScrollArea::new(area, px(SUMMARY_HEIGHT), text, &shared.selection))
 }
@@ -122,7 +127,7 @@ pub(super) fn of(
         }
         CompactionOutcome::Failed { error } => {
             let why = error.as_deref().map_or_default(|error| format!(" {error}"));
-            return colored_line(format!("Couldn't compact the conversation.{why}"), look::colors(cx).error);
+            return colored_line(format!("Couldn't compact the conversation.{why}"), look::colors(cx).error, window);
         }
         CompactionOutcome::Unknown => (CompactedBy::Unknown, None, None, None, None),
     };

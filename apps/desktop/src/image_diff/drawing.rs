@@ -131,7 +131,7 @@ fn strip(told: Told, window: &Window, cx: &App) -> Div {
         .w_full()
         .h(look::BarSize::Small.height(window))
         .line_under(cx)
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .text_color(colors.text_muted);
     if told.over_columns {
         let columns = sides.map(|side| h_flex().flex_1().min_w_0().justify_center().child(side));

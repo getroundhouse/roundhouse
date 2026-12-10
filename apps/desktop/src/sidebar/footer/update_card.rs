@@ -15,14 +15,15 @@ use crate::app::{Agents, AppView, BuildLine, UpdateQuestion, Updating};
 pub(super) fn update_card(
     line: &BuildLine,
     question: Option<&UpdateQuestion>,
+    window: &Window,
     cx: &mut Context<AppView>,
 ) -> Option<AnyElement> {
     let (about, action) = match line.update.as_ref()? {
         Updating::Ready { next } => {
-            ready_card(next, question.filter(|q| matches!(q, UpdateQuestion::Restart { .. })), cx)
+            ready_card(next, question.filter(|q| matches!(q, UpdateQuestion::Restart { .. })), window, cx)
         }
-        Updating::Finishing { agents, terminals, .. } => (finishing_card(*agents, *terminals, cx), None),
-        Updating::Hub { next, updating, problem, .. } => hub_card(next, *updating, problem.as_deref(), cx),
+        Updating::Finishing { agents, terminals, .. } => (finishing_card(*agents, *terminals, window, cx), None),
+        Updating::Hub { next, updating, problem, .. } => hub_card(next, *updating, problem.as_deref(), window, cx),
     };
     let details = Details::of(line)?;
     Some(UpdateCard { about, details, action }.into_any_element())
@@ -39,7 +40,7 @@ struct UpdateCard {
 impl RenderOnce for UpdateCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let shown = window.use_keyed_state("update-details-shown", cx, |_, _| Shown::default());
-        let details = self.details.shown(shown.read(cx), cx);
+        let details = self.details.shown(shown.read(cx), window, cx);
         let mark = Details::mark(&shown, window, cx);
         let card = look::card(look::CardKind::InPlace, look::CardWidth::Fills)
             .id("update-card")
@@ -60,19 +61,19 @@ impl RenderOnce for UpdateCard {
     }
 }
 
-fn card_text(title: &str, detail: impl IntoElement, cx: &App) -> Stateful<Div> {
+fn card_text(title: &str, detail: impl IntoElement, window: &Window, cx: &App) -> Stateful<Div> {
     v_flex()
         .id("update-about")
         .min_w_0()
-        .child(div().typeset(look::Type::Body).emphasis().child(title.to_string()))
-        .child(div().typeset(look::Type::Detail).text_color(look::colors(cx).text_muted).child(detail))
+        .child(div().typeset(look::Type::Body, window).emphasis().child(title.to_string()))
+        .child(div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_muted).child(detail))
 }
 
 /// The page it opens doesn't exist yet, so it opens nothing, as `docs/spec/updates.md` says.
-fn whats_new(cx: &App) -> Stateful<Div> {
+fn whats_new(window: &Window, cx: &App) -> Stateful<Div> {
     div()
         .id("whats-new")
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .text_color(look::colors(cx).link)
         .hand()
         .hover(gpui_kit::Styled::underline)
@@ -82,13 +83,14 @@ fn whats_new(cx: &App) -> Stateful<Div> {
 fn ready_card(
     next: &str,
     question: Option<&UpdateQuestion>,
+    window: &Window,
     cx: &mut Context<AppView>,
 ) -> (Stateful<Div>, Option<AnyElement>) {
     let title = question.map_or("Update ready", UpdateQuestion::title);
-    let version = h_flex().gap(look::Space::XSmall).child(format!("Roundhouse {next} ·")).child(whats_new(cx));
-    let about = card_text(title, version, cx);
+    let version = h_flex().gap(look::Space::XSmall).child(format!("Roundhouse {next} ·")).child(whats_new(window, cx));
+    let about = card_text(title, version, window, cx);
     let action = if let Some(question) = question {
-        asking(question, "Keep working", "Restart", AppView::restart_to_update_anyway, cx)
+        asking(question, "Keep working", "Restart", AppView::restart_to_update_anyway, window, cx)
     } else {
         let restart = cx.listener(|t, _, _, cx| t.restart_to_update(cx));
         look::button("restart-to-update", look::ButtonKind::Main, look::ControlSize::Regular, "Restart to update")
@@ -103,13 +105,14 @@ fn hub_card(
     next: &str,
     updating: bool,
     problem: Option<&str>,
+    window: &Window,
     cx: &mut Context<AppView>,
 ) -> (Stateful<Div>, Option<AnyElement>) {
     let version = format!("Roundhouse hub {next}");
     if updating {
-        return (card_text("Updating hub", version, cx), None);
+        return (card_text("Updating hub", version, window, cx), None);
     }
-    let about = card_text("Hub update ready", problem.map_or(version, str::to_owned), cx);
+    let about = card_text("Hub update ready", problem.map_or(version, str::to_owned), window, cx);
     let update = cx.listener(|t, _, _, cx| t.update_hub(cx));
     let button = look::button("update-hub", look::ButtonKind::Main, look::ControlSize::Regular, "Update hub")
         .full_width()
@@ -118,10 +121,10 @@ fn hub_card(
     (about, Some(button))
 }
 
-fn finishing_card(agents: Agents, terminals: usize, cx: &mut Context<AppView>) -> Stateful<Div> {
+fn finishing_card(agents: Agents, terminals: usize, window: &Window, cx: &mut Context<AppView>) -> Stateful<Div> {
     // Under the text, and in line with it, past the button's own room.
     let now = h_flex().pt(look::Space::XSmall).ml(-look::ControlSize::Small.padding()).child(restart_now(cx));
-    card_text("Finishing update", waiting_on(agents, terminals), cx).child(now)
+    card_text("Finishing update", waiting_on(agents, terminals), window, cx).child(now)
 }
 
 fn asking(
@@ -129,6 +132,7 @@ fn asking(
     stay: &'static str,
     go: &'static str,
     go_ahead: fn(&mut AppView, &mut Context<AppView>),
+    window: &Window,
     cx: &mut Context<AppView>,
 ) -> AnyElement {
     let muted = look::colors(cx).text_muted;
@@ -141,7 +145,7 @@ fn asking(
     v_flex()
         .id("update-question")
         .gap(look::Space::Medium)
-        .child(div().typeset(look::Type::Detail).text_color(muted).child(question.detail()))
+        .child(div().typeset(look::Type::Detail, window).text_color(muted).child(question.detail()))
         .child(h_flex().gap(look::Space::Small).child(stay).child(go))
         .test_support()
         .into_any_element()

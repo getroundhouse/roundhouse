@@ -46,7 +46,7 @@ impl Key {
 }
 
 impl RenderOnce for Key {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         if Input::of(cx) == Input::Touch {
             // Out of the layout, so whatever it's beside leaves no gap for it either.
             return div().hidden().into_any_element();
@@ -60,7 +60,7 @@ impl RenderOnce for Key {
                 let parts = parts
                     .into_iter()
                     .enumerate()
-                    .map(|(ix, part)| div().when(ix < pressed, |held| held.typeset(Type::KeyHeld)).child(part));
+                    .map(|(ix, part)| div().when(ix < pressed, |held| held.typeset(Type::KeyHeld, window)).child(part));
                 h_flex()
                     .flex_none()
                     .h(px(16.0))
@@ -70,7 +70,7 @@ impl RenderOnce for Key {
                     .border(EDGE)
                     .border_color(colors.control_edge)
                     .bg(colors.raised)
-                    .typeset(Type::Key)
+                    .typeset(Type::Key, window)
                     .text_color(colors.text_muted)
                     .children(parts)
                     .into_any_element()

@@ -36,7 +36,7 @@ fn bar_and_rows(cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn cards_and_chat(cx: &App) -> AnyElement {
+fn cards_and_chat(window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let card = look::card(CardKind::Over, CardWidth::Fills)
         .child(div().emphasis().child("Context"))
@@ -45,7 +45,7 @@ fn cards_and_chat(cx: &App) -> AnyElement {
     let washed = look::card(CardKind::Stopped, CardWidth::Fills)
         .child(muted("The request failed: overloaded", cx))
         .child(div().pt(look::Space::Small).line_over_on(CardKind::Stopped, cx).child(muted("Tried 3 times", cx)));
-    let middle = div().typeset(Type::Detail).text_color(colors.text_faint).child("Compacted");
+    let middle = div().typeset(Type::Detail, window).text_color(colors.text_faint).child("Compacted");
     v_flex()
         .w(px(WIDTH))
         .h(px(HEIGHT))
@@ -61,7 +61,7 @@ fn cards_and_chat(cx: &App) -> AnyElement {
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         h_flex()
             .size_full()
@@ -69,10 +69,10 @@ impl Render for Sheet {
             .gap(px(BETWEEN))
             .p(px(MARGIN))
             .bg(colors.inset)
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .text_color(colors.text)
             .child(bar_and_rows(cx))
-            .child(cards_and_chat(cx))
+            .child(cards_and_chat(window, cx))
     }
 }
 

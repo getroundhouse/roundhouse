@@ -44,7 +44,7 @@ fn empty(kind: EmptyKind, cx: &App) -> AnyElement {
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         h_flex()
             .size_full()
@@ -52,7 +52,7 @@ impl Render for Sheet {
             .gap(px(BETWEEN))
             .p(px(MARGIN))
             .bg(colors.inset)
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .text_color(colors.text)
             .children(EmptyKind::ALL.iter().map(|kind| empty(*kind, cx)))
             .child(pane(look::nothing_to_show("No settings match"), cx))

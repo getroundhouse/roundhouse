@@ -105,7 +105,7 @@ impl RenderOnce for Card {
             .bg(kind.surface(colors))
             .when(kind.edged(), |card| card.border(EDGE).border_color(colors.edge))
             .when(kind.casts_a_shadow(), |card| card.shadow(shadow(colors)))
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .text_color(colors.text)
             .children(top)
             .children(self.parts.into_iter().map(|part| match part {
@@ -157,9 +157,9 @@ impl CardHeading {
             Icon::new(mark).flex_none().sized(IconSize::Large, window).text_color(tint.unwrap_or(colors.text_muted))
         });
         let ends = self.end.is_some();
-        let end = self
-            .end
-            .map(|end| div().ml_auto().flex_none().typeset(Type::Detail).text_color(colors.text_faint).child(end));
+        let end = self.end.map(|end| {
+            div().ml_auto().flex_none().typeset(Type::Detail, window).text_color(colors.text_faint).child(end)
+        });
         h_flex()
             .gap(Space::Small)
             .children(mark)

@@ -33,7 +33,7 @@ impl Badge {
 }
 
 impl RenderOnce for Badge {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (words, fill) = self.kind.colors(colors(cx));
         let drawn = div()
             .flex()
@@ -43,7 +43,7 @@ impl RenderOnce for Badge {
             .px(Space::Small)
             .corners(Corner::Control)
             .bg(fill)
-            .typeset(Type::Detail)
+            .typeset(Type::Detail, window)
             .emphasis()
             .text_color(words)
             .child(self.words.clone());

@@ -21,7 +21,7 @@ impl ChatView {
         self.models.follow_chat(&self.hub, &records, &session, again, cx, |chat| &mut chat.models);
     }
 
-    pub(super) fn settings_row(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn settings_row(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(session) = self.shown.as_ref().map(|shown| &shown.session) else { return Vec::new() };
         let records = self.feed.snapshot();
         let mut row: Vec<AnyElement> = self.plus_menu(session, cx).into_iter().collect();
@@ -38,7 +38,7 @@ impl ChatView {
         row.push(picker);
         if session.mode.plan {
             let (_, copper) = look::plan_colors(look::colors(cx).inset, cx);
-            let said = div().id("planning").typeset(Type::Detail).text_color(copper).child(plan_mode::LABEL);
+            let said = div().id("planning").typeset(Type::Detail, window).text_color(copper).child(plan_mode::LABEL);
             row.push(said.test_support().into_any_element());
         }
         row

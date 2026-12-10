@@ -27,23 +27,32 @@ const PULL_REQUESTS_PAST: f32 = 60.0;
 const ROW: f32 = 44.0;
 const MARGIN: f32 = 16.0;
 
-fn row(name: String, sample: AnyElement, cx: &App) -> AnyElement {
+fn row(name: String, sample: AnyElement, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     h_flex()
         .h(px(ROW))
         .border_b_1()
         .border_color(colors.edge)
-        .child(div().w(px(NAME_WIDTH)).flex_none().typeset(Type::Detail).text_color(colors.text_muted).child(name))
+        .child(
+            div().w(px(NAME_WIDTH)).flex_none().typeset(Type::Detail, window).text_color(colors.text_muted).child(name),
+        )
         .child(div().w(px(SAMPLE_WIDTH)).child(sample))
         .into_any_element()
 }
 
 /// The sample's place is found by `kind` and `name`.
-fn in_a_line(kind: &str, name: &str, words: &'static str, sample: impl IntoElement, cx: &App) -> AnyElement {
+fn in_a_line(
+    kind: &str,
+    name: &str,
+    words: &'static str,
+    sample: impl IntoElement,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let colors = look::colors(cx);
     h_flex()
         .gap(look::Space::Small)
-        .typeset(Type::Body)
+        .typeset(Type::Body, window)
         .child(div().flex_none().text_color(colors.text_muted).child(words))
         .child(div().id(places::id(kind, name)).flex().child(sample).test_support())
         .into_any_element()
@@ -52,7 +61,7 @@ fn in_a_line(kind: &str, name: &str, words: &'static str, sample: impl IntoEleme
 struct Pills;
 
 impl Render for Pills {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let rows: Vec<AnyElement> = PillKind::ALL
             .iter()
@@ -62,8 +71,8 @@ impl Render for Pills {
                     PillKind::Plain => ("Ran", "cargo test --workspace"),
                     PillKind::Failure => ("Failed", "error: could not compile `look`"),
                 };
-                let sample = in_a_line("look::PillKind", &name, words, look::pill(kind, value), cx);
-                row(name, sample, cx)
+                let sample = in_a_line("look::PillKind", &name, words, look::pill(kind, value), window, cx);
+                row(name, sample, window, cx)
             })
             .collect();
         v_flex().size_full().bg(colors.pane).text_color(colors.text).p(px(MARGIN)).children(rows)
@@ -93,7 +102,7 @@ const ISSUE_STATE: &str = "look::IssueState";
 const PULL_REQUEST_STATE: &str = "look::PullRequestState";
 
 impl Render for Chips {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let mut rows: Vec<AnyElement> = ChipKind::ALL
             .iter()
@@ -122,8 +131,8 @@ impl Render for Chips {
                     ),
                     _ => look::chip(kind, look::ChipSize::Regular, names).into_any_element(),
                 };
-                let sample = in_a_line("look::ChipKind", &name, words, chip, cx);
-                row(name, sample, cx)
+                let sample = in_a_line("look::ChipKind", &name, words, chip, window, cx);
+                row(name, sample, window, cx)
             })
             .collect();
         let file = || look::chip(ChipKind::File, look::ChipSize::Regular, "crates/protocol/src/model.rs");
@@ -135,24 +144,24 @@ impl Render for Chips {
         rows.extend(files.map(|(name, words, chip)| {
             let line = h_flex()
                 .gap(look::Space::Small)
-                .typeset(Type::Body)
+                .typeset(Type::Body, window)
                 .child(div().flex_none().text_color(colors.text_muted).child(words))
                 .child(chip);
-            row(name.to_string(), line.into_any_element(), cx)
+            row(name.to_string(), line.into_any_element(), window, cx)
         }));
         let unknown = h_flex()
             .gap(look::Space::XSmall)
             .child(look::chip(ChipKind::Issue, look::ChipSize::Regular, "#1021"))
             .child(look::chip(ChipKind::PullRequest, look::ChipSize::Regular, "#1158"));
-        rows.push(row("Not known yet".to_string(), unknown.into_any_element(), cx));
-        rows.push(row("Regular".to_string(), of_size(look::ChipSize::Regular), cx));
+        rows.push(row("Not known yet".to_string(), unknown.into_any_element(), window, cx));
+        rows.push(row("Regular".to_string(), of_size(look::ChipSize::Regular), window, cx));
         let among_words = h_flex()
             .gap(look::Space::XSmall)
-            .typeset(Type::Body)
+            .typeset(Type::Body, window)
             .child("Writing into")
             .child(of_size(look::ChipSize::Small))
             .child("is left.");
-        rows.push(row("Small".to_string(), among_words.into_any_element(), cx));
+        rows.push(row("Small".to_string(), among_words.into_any_element(), window, cx));
         v_flex().size_full().bg(colors.pane).text_color(colors.text).p(px(MARGIN)).children(rows)
     }
 }
@@ -168,7 +177,7 @@ const LABELS: [(&str, u32); 4] = [
 struct Badges;
 
 impl Render for Badges {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let mut rows: Vec<AnyElement> = BadgeKind::ALL
             .iter()
@@ -179,14 +188,14 @@ impl Render for Badges {
                     BadgeKind::Warning => ("Personal account", "Ends in 3 days"),
                     BadgeKind::Failure => ("The request to the model failed", "Twice"),
                 };
-                let sample = in_a_line("look::BadgeKind", &name, words, look::badge(kind, badge), cx);
-                row(name, sample, cx)
+                let sample = in_a_line("look::BadgeKind", &name, words, look::badge(kind, badge), window, cx);
+                row(name, sample, window, cx)
             })
             .collect();
         let labels = h_flex()
             .gap(look::Space::XSmall)
             .children(LABELS.map(|(words, color)| look::label(words, Hsla::from(rgb(color)))));
-        rows.push(row("Labels".to_string(), labels.into_any_element(), cx));
+        rows.push(row("Labels".to_string(), labels.into_any_element(), window, cx));
         v_flex().size_full().bg(colors.pane).text_color(colors.text).p(px(MARGIN)).children(rows)
     }
 }
@@ -205,8 +214,8 @@ impl Render for Counts {
                     CountKind::NeedsALook => ("signal-box", 3),
                     CountKind::HowMany => ("Changes", 12),
                 };
-                let sample = in_a_line("look::CountKind", &name, words, look::count(kind, how_many), cx);
-                row(name, sample, cx)
+                let sample = in_a_line("look::CountKind", &name, words, look::count(kind, how_many), window, cx);
+                row(name, sample, window, cx)
             })
             .collect();
         rows.extend(LinesKind::ALL.iter().map(|&kind| {
@@ -220,19 +229,20 @@ impl Render for Counts {
                     [(37_412, 1_250, "alder", false), (48, 0, "birch", false), (12, 3, "cedar", true)]
                 }
             };
-            let lines = h_flex().gap(look::Space::Large).typeset(Type::Body).text_color(colors.text_muted).children(
-                samples.map(|(added, removed, words, as_last_read)| {
-                    let lines = look::lines_changed(kind, added, removed).as_last_read(as_last_read);
-                    let lines = match kind {
-                        LinesKind::Plain => lines,
-                        LinesKind::Workspace => lines.written_as(written_counts::shortened),
-                    };
-                    let lines = lines.placed(&line_text.code);
-                    h_flex().gap(look::Space::Small).child(line_text.body.set(div().child(words))).child(lines)
-                }),
-            );
+            let lines =
+                h_flex().gap(look::Space::Large).typeset(Type::Body, window).text_color(colors.text_muted).children(
+                    samples.map(|(added, removed, words, as_last_read)| {
+                        let lines = look::lines_changed(kind, added, removed).as_last_read(as_last_read);
+                        let lines = match kind {
+                            LinesKind::Plain => lines,
+                            LinesKind::Workspace => lines.written_as(written_counts::shortened),
+                        };
+                        let lines = lines.placed(&line_text.code);
+                        h_flex().gap(look::Space::Small).child(line_text.body.set(div().child(words))).child(lines)
+                    }),
+                );
             let sample = div().id(places::id("look::LinesKind", &name)).flex().child(lines).test_support();
-            row(name, sample.into_any_element(), cx)
+            row(name, sample.into_any_element(), window, cx)
         }));
         v_flex().size_full().bg(colors.pane).text_color(colors.text).p(px(MARGIN)).children(rows)
     }

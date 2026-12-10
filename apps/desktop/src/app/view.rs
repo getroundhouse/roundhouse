@@ -157,7 +157,7 @@ impl AppView {
             .size_full()
             .bg(background)
             .text_color(foreground)
-            .typeset(look::Type::Body)
+            .typeset(look::Type::Body, window)
             .on_action(cx.listener(|t, _: &OpenSettings, window, cx| t.open_settings(window, cx)))
             .on_action(cx.listener(|t, _: &CloseSettings, window, cx| t.close_settings(window, cx)))
             // F10 opens the menus wherever the app draws them.

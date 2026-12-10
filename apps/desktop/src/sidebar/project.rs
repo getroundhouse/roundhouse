@@ -34,7 +34,7 @@ pub(super) fn row(
     let its = app.records().workspaces().iter().filter(|w| w.repo_id == repo.id && lists(w));
     let to_look_at = if collapsed { its.filter(|w| needs_a_look(app, w, cx)).count() } else { 0 };
     let name_color = if to_look_at > 0 { text } else { muted };
-    let name = div().min_w_0().truncate().typeset(look::Type::Body).emphasis().text_color(name_color);
+    let name = div().min_w_0().truncate().typeset(look::Type::Body, window).emphasis().text_color(name_color);
     let to_look_at = (to_look_at > 0).then(|| needing_a_look(&repo.id, to_look_at));
     let (dragged, this) = (Dragged(repo.id.clone()), cx.weak_entity());
     h_flex()

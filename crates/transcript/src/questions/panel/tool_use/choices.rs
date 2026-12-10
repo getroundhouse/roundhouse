@@ -3,7 +3,7 @@ use gpui_kit::base::SelectableText;
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Role, StatefulInteractiveElement as _,
-    Styled, TestSupportExt as _, div, px,
+    Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{Shaped as _, Typeset as _};
 use protocol::capability::approvals::Decision;
@@ -98,7 +98,7 @@ impl ToolUse {
         self.approval.deciding_tool_use(answer)
     }
 
-    pub(in super::super) fn detail(&self, cx: &App) -> Option<AnyElement> {
+    pub(in super::super) fn detail(&self, window: &Window, cx: &App) -> Option<AnyElement> {
         if self.given.is_none() && self.reason.is_none() {
             return None;
         }
@@ -111,7 +111,7 @@ impl ToolUse {
                 .py(look::Space::Small)
                 .corners(look::Corner::Control)
                 .bg(colors.inset)
-                .typeset_code(cx)
+                .typeset_code(window, cx)
         };
         let given = self.given.as_ref().map(|given| match given {
             Shown::Text(text) => block("question-given")
@@ -128,21 +128,24 @@ impl ToolUse {
                 .gap(look::Space::XSmall)
                 .child(
                     said("question-change-file", change.path.clone())
-                        .typeset(look::Type::Detail)
+                        .typeset(look::Type::Detail, window)
                         .text_color(colors.text_muted)
                         .test_support(),
                 )
                 .child(
                     holding_wide(
                         block("question-change").overflow_scroll().restrict_scroll_to_axis(),
-                        div().children(change.rows(cx)),
+                        div().children(change.rows(window, cx)),
                     )
                     .test_support(),
                 )
                 .into_any_element(),
         });
         let reason = self.reason.clone().map(|reason| {
-            said("question-reason", reason).typeset(look::Type::Detail).text_color(colors.text_muted).test_support()
+            said("question-reason", reason)
+                .typeset(look::Type::Detail, window)
+                .text_color(colors.text_muted)
+                .test_support()
         });
         Some(v_flex().w_full().gap(look::Space::Medium).children(given).children(reason).into_any_element())
     }

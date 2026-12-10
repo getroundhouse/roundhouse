@@ -18,17 +18,17 @@ const MENU_WIDTH: Pixels = px(240.0);
 const INTRO: &str =
     "Choose which account new chats use across this hub. A chat stays on its account until you move it.";
 
-pub(super) fn section(drawing: &Drawing<'_>, accounts: &[&Account], cx: &App) -> Div {
+pub(super) fn section(drawing: &Drawing<'_>, accounts: &[&Account], window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     // Until the hub's settings have arrived, nothing says which account is any kind's default.
     let rows: Vec<Div> = drawing.defaults.map_or_else(Vec::new, |defaults| {
-        drawing.agents.with_logins().map(|agent| row(drawing, defaults, agent, accounts, cx)).collect()
+        drawing.agents.with_logins().map(|agent| row(drawing, defaults, agent, accounts, window, cx)).collect()
     });
     let rows = (!rows.is_empty()).then(|| list(cx).children(rows));
     let error = drawing.kept.read(cx).choosing.error.as_ref().map(|said| {
-        div().pt(look::Space::Medium).typeset(look::Type::Body).text_color(colors.error).child(said.clone())
+        div().pt(look::Space::Medium).typeset(look::Type::Body, window).text_color(colors.error).child(said.clone())
     });
-    v_flex().child(heading("Default accounts", None, INTRO, None, cx)).children(rows).children(error)
+    v_flex().child(heading("Default accounts", None, INTRO, None, window, cx)).children(rows).children(error)
 }
 
 fn row(
@@ -36,6 +36,7 @@ fn row(
     defaults: &[AccountDefault],
     agent: &AgentDescription,
     accounts: &[&Account],
+    window: &Window,
     cx: &App,
 ) -> Div {
     let selected = defaults.iter().find(|choice| choice.agent == agent.kind);
@@ -60,7 +61,10 @@ fn row(
     };
     let colors = look::colors(cx);
     let says = says.map(|says| {
-        div().typeset(look::Type::Body).text_color(if blocked { colors.error } else { colors.text_muted }).child(says)
+        div()
+            .typeset(look::Type::Body, window)
+            .text_color(if blocked { colors.error } else { colors.text_muted })
+            .child(says)
     });
     let description = v_flex().flex_1().min_w_0().gap(look::Space::XSmall).child(agent.name.clone()).children(says);
     h_flex()

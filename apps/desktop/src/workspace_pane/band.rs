@@ -31,7 +31,7 @@ impl Band {
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .typeset(look::Type::Body)
+                .typeset(look::Type::Body, window)
                 .text_color(colors.text_faint)
                 .hand()
                 .hover(|d| d.text_color(colors.text))
@@ -41,7 +41,7 @@ impl Band {
                 .child(name)
                 .test_support();
             // It gives way well before what it's about does, which is what the page is about.
-            let slash = div().flex_none().typeset(look::Type::Body).text_color(colors.text_faint).child("/");
+            let slash = div().flex_none().typeset(look::Type::Body, window).text_color(colors.text_faint).child("/");
             h_flex().flex_shrink(100.0).min_w(px(56.0)).gap(look::Space::Small).child(link).child(slash)
         });
         let title = div()
@@ -49,7 +49,7 @@ impl Band {
             .overflow_hidden()
             .whitespace_nowrap()
             .text_ellipsis()
-            .typeset(look::Type::Body)
+            .typeset(look::Type::Body, window)
             .emphasis()
             .child(self.title);
         look::bar(look::BarKind::Words, look::BarSize::Regular)

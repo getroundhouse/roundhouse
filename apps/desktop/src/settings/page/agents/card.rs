@@ -3,7 +3,7 @@ use gpui_kit::base::ObservedElement;
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _, Role, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, div,
+    Stateful, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use look::Region;
 use protocol::model::{Account, Reserve, UsageLimit};
@@ -38,13 +38,16 @@ pub(super) fn card(
     let none_said = none_heard.then(|| words::NO_LIMITS_YET.to_string());
     let said: Vec<String> =
         lines.iter().cloned().chain(limits_said).chain(none_said).map(|line| format!("{line}.")).collect();
-    Some(Card { said: said.join(" "), shown: Box::new(move |cx| shown(&lines, &limits, none_heard, cx)) })
+    Some(Card {
+        said: said.join(" "),
+        shown: Box::new(move |window, cx| shown(&lines, &limits, none_heard, window, cx)),
+    })
 }
 
 type Limit = (SharedString, UsageLimit, Option<Reserve>);
 
 /// Draws the account's card as wide as the chat's card of the account's limits, which says them the same way.
-fn shown(lines: &[String], limits: &[Limit], none_heard: bool, cx: &App) -> AnyElement {
+fn shown(lines: &[String], limits: &[Limit], none_heard: bool, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let lines = (!lines.is_empty()).then(|| {
         let each = lines.iter().enumerate().map(|(at, line)| said(("line", at), line.clone()));
@@ -53,7 +56,7 @@ fn shown(lines: &[String], limits: &[Limit], none_heard: bool, cx: &App) -> AnyE
     let each = limits
         .iter()
         .enumerate()
-        .map(|(at, (name, limit, reserve))| crate::limits::in_a_card(at, name, limit, *reserve, cx));
+        .map(|(at, (name, limit, reserve))| crate::limits::in_a_card(at, name, limit, *reserve, window, cx));
     let none = none_heard.then(|| said("no-limits", words::NO_LIMITS_YET.to_string()).text_color(colors.text_faint));
     let any_below = !limits.is_empty() || none_heard;
     let below = any_below.then(|| v_flex().gap(look::Space::Medium).children(each).children(none));

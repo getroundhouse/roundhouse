@@ -157,7 +157,7 @@ impl ConnectHub {
             )
             .children(preview)
             .when_some(connect.connecting_to.as_deref(), |d, hub| d.child(waiting_line(format!("Reaching {hub}…"), cx)))
-            .when_some(feedback, |d, msg| d.child(feedback_alert(msg, cx)))
+            .when_some(feedback, |d, msg| d.child(feedback_alert(msg, window, cx)))
             .test_support();
         let (submitting, closing) = (this.clone(), this.clone());
         look::dialog("Connect another hub")
@@ -178,13 +178,13 @@ impl ConnectHub {
     }
 }
 
-fn feedback_alert(msg: String, cx: &App) -> AnyElement {
+fn feedback_alert(msg: String, window: &Window, cx: &App) -> AnyElement {
     let text = SharedString::from(msg);
     div()
         .id("connect-hub-error")
         .role(Role::Alert)
         .aria_label(text.clone())
-        .typeset(Type::Body)
+        .typeset(Type::Body, window)
         .text_color(look::colors(cx).error)
         .child(text)
         .test_support()
@@ -200,7 +200,7 @@ fn preview_card(link: &PairingLink, device_name: Option<&str>, window: &Window, 
     let a11y = format!("{}, {}, {pairs_as}", link.hub_name, where_it_is(link));
     let detail_indent = IconSize::Large.size(window) + Space::Small.size();
     let device_line =
-        div().pl(detail_indent).truncate().typeset(Type::Detail).text_color(colors.text_faint).child(pairs_as);
+        div().pl(detail_indent).truncate().typeset(Type::Detail, window).text_color(colors.text_faint).child(pairs_as);
     let device_line = match device_name {
         Some(_) => device_line.id("pair-link-device-name").test_support().into_any_element(),
         None => device_line.into_any_element(),
@@ -221,10 +221,23 @@ fn preview_card(link: &PairingLink, device_name: Option<&str>, window: &Window, 
                 .gap(Space::Small)
                 .items_center()
                 .child(Icon::new(Lucide::Server).sized(IconSize::Large, window).text_color(colors.text_muted))
-                .child(div().flex_1().min_w_0().truncate().typeset(Type::Body).emphasis().child(link.hub_name.clone())),
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .typeset(Type::Body, window)
+                        .emphasis()
+                        .child(link.hub_name.clone()),
+                ),
         )
         .child(
-            div().pl(detail_indent).truncate().typeset_code(cx).text_color(colors.text_muted).child(where_it_is(link)),
+            div()
+                .pl(detail_indent)
+                .truncate()
+                .typeset_code(window, cx)
+                .text_color(colors.text_muted)
+                .child(where_it_is(link)),
         )
         .child(device_line)
         .test_support()

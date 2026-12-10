@@ -14,18 +14,19 @@ pub(in super::super) fn between(
     band: Option<&Band>,
     gutter: Pixels,
     view: WeakEntity<FileDiff>,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let Some(diff) = view.upgrade() else { return div().into_any_element() };
     let diff = diff.read(cx);
     let card = match band {
-        Some(Band::Fold(fold)) => return fold_row(fold, gutter, &view, cx),
+        Some(Band::Fold(fold)) => return fold_row(fold, gutter, &view, window, cx),
         Some(Band::Comment(id)) => match diff.review.read(cx).comments.iter().find(|comment| &comment.id == id) {
-            Some(comment) => comment_card(comment.clone(), view, cx),
+            Some(comment) => comment_card(comment.clone(), view, window, cx),
             None => return div().into_any_element(),
         },
         Some(Band::Draft) => match &diff.draft {
-            Some(draft) => draft_card(&draft.input, &draft.dictation, draft.editing.is_some(), view, cx),
+            Some(draft) => draft_card(&draft.input, &draft.dictation, draft.editing.is_some(), view, window, cx),
             None => return div().into_any_element(),
         },
         None => return div().into_any_element(),
@@ -34,7 +35,7 @@ pub(in super::super) fn between(
     // code's line height, as it had among the lines, so a card of a line of text and its buttons is whole lines.
     div()
         .size_full()
-        .line_height(look::CodeLines::File.height())
+        .line_height(look::CodeLines::File.height(window))
         .bg(look::colors(cx).raised)
         .child(card)
         .into_any_element()
@@ -43,7 +44,7 @@ pub(in super::super) fn between(
 /// The arrows in the numbers' column open [`STEP`] lines at a time, up from the change below or down from the change
 /// above, or all of them at once when there are no more than that between two changes. A line tall, it reads as a
 /// band across the code by its tint, with what it folds said where the code starts.
-fn fold_row(fold: &Fold, gutter: Pixels, view: &WeakEntity<FileDiff>, cx: &App) -> AnyElement {
+fn fold_row(fold: &Fold, gutter: Pixels, view: &WeakEntity<FileDiff>, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let lines = fold.old.end - fold.old.start;
     let (start, end) = (fold.old.start, fold.old.end);
@@ -76,7 +77,7 @@ fn fold_row(fold: &Fold, gutter: Pixels, view: &WeakEntity<FileDiff>, cx: &App) 
         .bg(colors.inset)
         .text_color(colors.text_muted)
         .child(h_flex().flex_none().w(gutter).justify_center().gap(BETWEEN_ARROWS).children(arrows))
-        .child(div().typeset(look::Type::Detail).child(said))
+        .child(div().typeset(look::Type::Detail, window).child(said))
         .into_any_element()
 }
 

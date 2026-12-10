@@ -91,7 +91,7 @@ fn as_code(diagram: &Diagram, why: Option<NotDrawn>, window: &mut Window, cx: &m
     }
     let block = BlockNode::CodeBlock(code);
     let at = FlowPosition::at(&[&block], 0, true);
-    let drawn = block.render_with_id("code", at, &crate::texts::code_context(cx), window, cx);
+    let drawn = block.render_with_id("code", at, &crate::texts::code_context(window, cx), window, cx);
     let said = why.map_or_else(String::new, |why| why.said());
     let label = if said.is_empty() { NOT_DRAWN.to_string() } else { format!("{NOT_DRAWN}: {said}") };
     let why = failed_line(NOT_DRAWN, &said, window, cx).id(NOT_DRAWN_LINE).role(Role::Label).aria_label(label);

@@ -271,7 +271,7 @@ impl AllFiles {
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis()
-                                .typeset_code(cx)
+                                .typeset_code(window, cx)
                                 .child(name),
                         )
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(AllFilesEvent::Open(path.clone()))));

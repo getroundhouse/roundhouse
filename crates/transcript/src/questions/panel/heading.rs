@@ -1,7 +1,7 @@
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, Context, Div, InteractiveElement as _, IntoElement, ParentElement, Role, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, div,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div,
 };
 use look::Typeset as _;
 use protocol::capability::asking::Question;
@@ -20,6 +20,7 @@ const BETWEEN: &str = " · ";
 pub(super) fn heading(
     panel: &QuestionPanel,
     question: Option<&Question>,
+    window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> AnyElement {
     let muted = look::colors(cx).text_muted;
@@ -36,8 +37,8 @@ pub(super) fn heading(
     let text = question.map(|question| {
         said("question-text", question.text.clone())
             .w_full()
-            .typeset(look::Type::Body)
-            .line_height(look::Type::Body.lines(QUESTION_LINES))
+            .typeset(look::Type::Body, window)
+            .line_height(look::Type::Body.lines(QUESTION_LINES, window))
             .test_support()
     });
     v_flex()
@@ -46,14 +47,14 @@ pub(super) fn heading(
         .child(
             h_flex()
                 .w_full()
-                .h(look::Type::Detail.lines(HEADER_LINE))
+                .h(look::Type::Detail.lines(HEADER_LINE, window))
                 .gap(look::Space::Small)
                 .child(
                     said("question-header", header)
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .typeset(look::Type::Detail)
+                        .typeset(look::Type::Detail, window)
                         .text_color(muted)
                         .test_support(),
                 )

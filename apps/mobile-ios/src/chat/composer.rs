@@ -51,7 +51,7 @@ impl ChatView {
             (false, true) => colors.brand,
             (false, false) => resting,
         };
-        let (live, fine_line) = self.dictation_in_the_field(cx);
+        let (live, fine_line) = self.dictation_in_the_field(window, cx);
         let field = div()
             .id("composer")
             .relative()
@@ -67,7 +67,7 @@ impl ChatView {
                 // In the body's lines, and with one line as tall as the button beside it, so they line up.
                 Textarea::new(&self.composer)
                     .appearance(false)
-                    .typeset(Type::Body)
+                    .typeset(Type::Body, window)
                     .min_h(ControlSize::Large.height(window) - EDGE * 2.0)
                     .aria_label("Message"),
             )
@@ -76,7 +76,7 @@ impl ChatView {
             .test_support();
         let typed = h_flex().items_end().gap(Space::Small).child(field).children(actions);
         let under = self.dictation_controls(cx).or_else(|| {
-            let settings = self.settings_row(cx);
+            let settings = self.settings_row(window, cx);
             let microphone = self.microphone(cx);
             (!settings.is_empty() || microphone.is_some()).then(|| {
                 h_flex()

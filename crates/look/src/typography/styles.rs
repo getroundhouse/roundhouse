@@ -1,7 +1,7 @@
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
     AbsoluteLength, App, DefiniteLength, FontStyle, FontWeight, Pixels, Rems, SharedString, StrikethroughStyle, Styled,
-    UnderlineStyle, phi, px, rems,
+    UnderlineStyle, Window, phi, px, rems,
 };
 
 use crate::named::named;
@@ -60,7 +60,6 @@ pub(super) enum Font {
 
 #[derive(Clone, Copy)]
 pub(super) struct Set {
-    pub(super) font: Font,
     pub(super) size: AbsoluteLength,
     /// `None` leaves it to what's around it.
     pub(super) weight: Option<FontWeight>,
@@ -70,8 +69,16 @@ pub(super) struct Set {
 }
 
 impl Type {
-    pub(super) fn set(self) -> Set {
-        self.set_at(Reach::now())
+    /// The same at every reach.
+    pub(super) const fn font(self) -> Font {
+        match self {
+            Type::Code => Font::Code,
+            Type::PageTitle | Type::Heading | Type::Body | Type::Detail | Type::Key | Type::KeyHeld => Font::System,
+        }
+    }
+
+    pub(super) fn set(self, window: &Window) -> Set {
+        self.set_at(Reach::of(window))
     }
 
     /// At a desk, every kind is in rems, so the kit's own text agrees, and none drifts from the rest if the rem
@@ -80,7 +87,7 @@ impl Type {
     /// Body text on a handheld has lines of 25px: a little further apart than iOS's own 22, since a reply is read at
     /// length, and closer than the golden ratio's 27.5, which shows less of one.
     pub(super) fn set_at(self, reach: Reach) -> Set {
-        let read = |size: AbsoluteLength| Set { font: Font::System, size, weight: None, line: None };
+        let read = |size: AbsoluteLength| Set { size, weight: None, line: None };
         let on_a_key = |size: AbsoluteLength, key: AbsoluteLength| Set { line: Some(key.into()), ..read(size) };
         match reach {
             Reach::Desk => {
@@ -89,8 +96,7 @@ impl Type {
                     Type::PageTitle => Set { weight: Some(EMPHASIS), ..read(rems(1.5).into()) },
                     Type::Heading => Set { weight: Some(EMPHASIS), ..read(rems(1.0).into()) },
                     Type::Body => read(rems(0.875).into()),
-                    Type::Detail => read(rems(0.75).into()),
-                    Type::Code => Set { font: Font::Code, ..read(rems(0.75).into()) },
+                    Type::Detail | Type::Code => read(rems(0.75).into()),
                     Type::Key => on_a_key(key, key),
                     Type::KeyHeld => on_a_key(rems(0.46875).into(), key),
                 }
@@ -102,7 +108,7 @@ impl Type {
                     Type::Heading => Set { weight: Some(EMPHASIS), ..read(px(17.0).into()) },
                     Type::Body => Set { line: Some(px(25.0).into()), ..read(px(17.0).into()) },
                     Type::Detail => read(px(15.0).into()),
-                    Type::Code => Set { font: Font::Code, ..read(px(14.0).into()) },
+                    Type::Code => read(px(14.0).into()),
                     Type::Key => on_a_key(key, key),
                     Type::KeyHeld => on_a_key(px(9.0).into(), key),
                 }
@@ -112,27 +118,27 @@ impl Type {
 
     /// The font family it's set in, for code that names a font itself, such as [`LineText`](crate::LineText).
     pub fn family(self, cx: &App) -> SharedString {
-        match self.set().font {
+        match self.font() {
             Font::System => cx.theme().font_family.clone(),
             Font::Code => cx.theme().mono_font_family.clone(),
         }
     }
 
-    pub fn size(self, rem: Pixels) -> Pixels {
-        self.set().size.to_pixels(rem)
+    pub fn size(self, window: &Window) -> Pixels {
+        self.set(window).size.to_pixels(window.rem_size())
     }
 
     /// Its line height, where it has one, or else the golden ratio of its size, as GPUI spaces text.
-    pub fn default_lines(self) -> Pixels {
-        let set = self.set();
-        let size = set.size.to_pixels(rem(Reach::now()));
-        set.line.unwrap_or_else(phi).to_pixels(size.into(), rem(Reach::now()))
+    pub fn default_lines(self, window: &Window) -> Pixels {
+        let (set, rem) = (self.set(window), rem(Reach::of(window)));
+        let size = set.size.to_pixels(rem);
+        set.line.unwrap_or_else(phi).to_pixels(size.into(), rem)
     }
 
     /// In whole pixels, which the text system's rounding leaves as they are, so what's beside a line and as tall, such
     /// as a question's number, is as tall as the line on every screen.
-    pub fn lines(self, share: f32) -> Pixels {
-        (self.set().size.to_pixels(rem(Reach::now())) * share).round()
+    pub fn lines(self, share: f32, window: &Window) -> Pixels {
+        (self.set(window).size.to_pixels(rem(Reach::of(window))) * share).round()
     }
 
     #[cfg(test)]
@@ -142,11 +148,13 @@ impl Type {
 
     #[cfg(any(test, feature = "testing"))]
     pub fn written(self) -> [String; 5] {
-        let font = match self.set().font {
+        let font = match self.font() {
             Font::System => "System",
             Font::Code => "Code",
         };
-        let weight = match self.set().weight {
+        let weights = [Reach::Desk, Reach::Handheld].map(|reach| self.set_at(reach).weight);
+        assert!(weights[0] == weights[1], "{self:?} has a weight for each reach, and the table has room for one");
+        let weight = match weights[0] {
             None => "As around it",
             Some(EMPHASIS) => "Medium",
             Some(weight) => panic!("{self:?} is {weight:?}, which the table has no word for"),
@@ -154,6 +162,12 @@ impl Type {
         let size = |reach| format!("{}px", f32::from(self.set_at(reach).size.to_pixels(rem(reach))));
         [format!("{self:?}"), font.to_string(), size(Reach::Desk), weight.to_string(), size(Reach::Handheld)]
     }
+}
+
+/// For what's styled once for the whole app, with no window to ask, as the kit's tooltip is.
+pub(crate) fn typeset_at<S: Styled>(element: S, kind: Type, reach: Reach) -> S {
+    debug_assert!(kind.font() == Font::System, "{kind:?} is set with `typeset_code`, in the theme's font");
+    sized(element, kind.set_at(reach))
 }
 
 fn sized<S: Styled>(element: S, set: Set) -> S {
@@ -172,14 +186,13 @@ pub trait Typeset: Styled + Sized {
     /// The system font is the window's, so it isn't named. Code is set with [`typeset_code`](Self::typeset_code), and a
     /// debug build refuses a `kind` of code here.
     #[must_use]
-    fn typeset(self, kind: Type) -> Self {
-        debug_assert!(kind.set().font == Font::System, "{kind:?} is set with `typeset_code`, in the theme's font");
-        sized(self, kind.set())
+    fn typeset(self, kind: Type, window: &Window) -> Self {
+        typeset_at(self, kind, Reach::of(window))
     }
 
     #[must_use]
-    fn typeset_code(self, cx: &App) -> Self {
-        sized(self, Type::Code.set()).font_family(Type::Code.family(cx))
+    fn typeset_code(self, window: &Window, cx: &App) -> Self {
+        sized(self, Type::Code.set(window)).font_family(Type::Code.family(cx))
     }
 
     #[must_use]

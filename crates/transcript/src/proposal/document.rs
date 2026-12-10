@@ -1,6 +1,8 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, Div, ElementId, IntoElement, ParentElement as _, SharedString, Styled as _, div};
+use gpui_kit::{
+    AnyElement, App, Div, ElementId, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div,
+};
 use look::Typeset as _;
 use protocol::event::LinkedImage;
 use protocol::model::{OptionLetter, OptionPlace, ProposalOption, ProposalQuestion, ProposalRevision, RevisionNumber};
@@ -65,6 +67,7 @@ pub(super) fn parts(
     revision: &ProposalRevision,
     writing: &mut Writing<'_>,
     choosing: &Choosing<'_>,
+    window: &Window,
     cx: &App,
 ) -> Vec<Part> {
     let mut parts = Vec::new();
@@ -72,7 +75,7 @@ pub(super) fn parts(
         let before = RevisionNumber(revision.number.0.saturating_sub(1));
         let first = writing.drawn;
         let changed = writing.markdown("changed", &revision.changed);
-        let heading = div().typeset(look::Type::Heading).child(format!("What changed since revision {before}"));
+        let heading = div().typeset(look::Type::Heading, window).child(format!("What changed since revision {before}"));
         let element = section(heading).child(changed).into_any_element();
         parts.push(Part { label: "What changed".into(), under: false, element, first });
     }
@@ -80,34 +83,38 @@ pub(super) fn parts(
     if !proposed.context.trim().is_empty() {
         let first = writing.drawn;
         let context = writing.markdown("context", &proposed.context);
-        let element = section(heading("Context")).child(context).into_any_element();
+        let element = section(heading("Context", window)).child(context).into_any_element();
         parts.push(Part { label: "Context".into(), under: false, element, first });
     }
     let several = proposed.questions.len() > 1;
     for (at, question) in proposed.questions.iter().enumerate() {
-        parts.push(asked(at, question, writing, cx));
+        parts.push(asked(at, question, writing, window, cx));
         for place in question.places() {
             let Some((letter, option)) = question.named(place) else { continue };
             let recommended = question.recommended.as_ref().is_some_and(|r| r.option == place);
             let label = format!("{letter} · {}", option.label.trim()).into();
             let choose = choosing.button(at, place, letter);
             let first = writing.drawn;
-            let element = option_card(at, (place, letter), option, recommended, choose, writing, cx);
+            let offered = Offered { question: at, place, letter, option, recommended };
+            let element = option_card(&offered, choose, writing, window, cx);
             parts.push(Part { label, under: several, element, first });
         }
-        if let Some(part) = recommendation(at, question, writing) {
+        if let Some(part) = recommendation(at, question, writing, window) {
             parts.push(Part { under: several, ..part });
         }
     }
     parts
 }
 
-fn asked(at: usize, question: &ProposalQuestion, writing: &mut Writing<'_>, cx: &App) -> Part {
+fn asked(at: usize, question: &ProposalQuestion, writing: &mut Writing<'_>, window: &Window, cx: &App) -> Part {
     let first = writing.drawn;
     let colors = look::colors(cx);
-    let header =
-        div().typeset(look::Type::Detail).text_color(colors.text_muted).child(question.header.trim().to_string());
-    let text = div().typeset(look::Type::Heading).child(writing.plain(&format!("question-{at}"), &question.text));
+    let header = div()
+        .typeset(look::Type::Detail, window)
+        .text_color(colors.text_muted)
+        .child(question.header.trim().to_string());
+    let text =
+        div().typeset(look::Type::Heading, window).child(writing.plain(&format!("question-{at}"), &question.text));
     let details =
         (!question.details.trim().is_empty()).then(|| writing.markdown(&format!("details-{at}"), &question.details));
     let element = section(v_flex().gap(look::Space::XSmall).child(header).child(text)).children(details);
@@ -115,18 +122,27 @@ fn asked(at: usize, question: &ProposalQuestion, writing: &mut Writing<'_>, cx: 
     Part { label, under: false, element: element.into_any_element(), first }
 }
 
-fn option_card(
-    at: usize,
-    (place, letter): (OptionPlace, OptionLetter),
-    option: &ProposalOption,
+/// One of the options a question offers.
+struct Offered<'a> {
+    /// Which of the proposal's questions offers it.
+    question: usize,
+    place: OptionPlace,
+    letter: OptionLetter,
+    option: &'a ProposalOption,
     recommended: bool,
+}
+
+fn option_card(
+    offered: &Offered<'_>,
     choose: Option<AnyElement>,
     writing: &mut Writing<'_>,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
+    let &Offered { question, place, letter, option, recommended } = offered;
     let colors = look::colors(cx);
-    let key = |part: &str| format!("option-{at}-{}-{part}", place.index());
-    let label = div().min_w_0().typeset(look::Type::Heading).child(writing.plain(&key("label"), &option.label));
+    let key = |part: &str| format!("option-{question}-{}-{part}", place.index());
+    let label = div().min_w_0().typeset(look::Type::Heading, window).child(writing.plain(&key("label"), &option.label));
     let named = h_flex()
         .flex_1()
         .min_w_0()
@@ -140,7 +156,7 @@ fn option_card(
         .when_some(choose, |top, choose| top.child(div().flex_none().child(choose)));
     let description = (!option.description.trim().is_empty()).then(|| {
         div()
-            .typeset(look::Type::Body)
+            .typeset(look::Type::Body, window)
             .text_color(colors.text_muted)
             .child(writing.plain(&key("description"), &option.description))
     });
@@ -151,14 +167,14 @@ fn option_card(
     spaced(card).into_any_element()
 }
 
-fn recommendation(at: usize, question: &ProposalQuestion, writing: &mut Writing<'_>) -> Option<Part> {
+fn recommendation(at: usize, question: &ProposalQuestion, writing: &mut Writing<'_>, window: &Window) -> Option<Part> {
     let recommended = question.recommended.as_ref()?;
     let (letter, option) = question.named(recommended.option)?;
     let named = format!("{letter} · {}", option.label.trim());
     let first = writing.drawn;
-    let named = div().typeset(look::Type::Body).child(writing.plain(&format!("recommended-{at}"), &named));
+    let named = div().typeset(look::Type::Body, window).child(writing.plain(&format!("recommended-{at}"), &named));
     let why = (!recommended.why.trim().is_empty()).then(|| writing.markdown(&format!("why-{at}"), &recommended.why));
-    let element = section(heading("Recommendation")).child(named).children(why).into_any_element();
+    let element = section(heading("Recommendation", window)).child(named).children(why).into_any_element();
     Some(Part { label: "Recommendation".into(), under: false, element, first })
 }
 
@@ -170,6 +186,6 @@ fn spaced(part: impl IntoElement) -> Div {
     div().w_full().pb(look::Space::XLarge).child(part)
 }
 
-fn heading(text: &'static str) -> Div {
-    div().typeset(look::Type::Heading).child(text)
+fn heading(text: &'static str, window: &Window) -> Div {
+    div().typeset(look::Type::Heading, window).child(text)
 }

@@ -70,11 +70,12 @@ impl WorkspacePane {
         let ring = middle().size(Slot::SIZE.height(window)).child(div().size(RING).child(ring(used, cx)));
         // Nor an agent that doesn't compact when asked.
         let asking = (self.hub != Hub::Away).then(|| session.asking_to_compact());
-        let (pane, compacts) = (cx.weak_entity(), self.compacts());
+        let compacts = self.compacts().then(|| card::Compacts { pane: cx.weak_entity(), asking });
         // It holds a button, so it waits a moment for the pointer to cross the gap between the ring and the card.
-        let hover = card_over(look::hover_card_with_a_button("context-hover"), ring).content(move |hold, _, cx| {
-            card::context_card(&context, usage.as_ref(), hold, &pane, compacts, asking, cx)
-        });
+        let hover =
+            card_over(look::hover_card_with_a_button("context-hover"), ring).content(move |hold, window, cx| {
+                card::context_card(&context, usage.as_ref(), hold, compacts.as_ref(), window, cx)
+            });
         // Said in words too, since the ring alone says nothing to someone who can't see it.
         let said = format!("Context {} used", words::percent(used));
         Some(Slot::holding(div().id("context").role(Role::Status).aria_label(said).child(hover).test_support(), window))
@@ -107,7 +108,7 @@ impl WorkspacePane {
         // It holds a button when the chat can be moved to another account, so it waits for the pointer to cross to it.
         let card = if usage.moves.is_some() { look::hover_card_with_a_button } else { look::hover_card };
         let hover = card_over(card("usage-hover"), bars)
-            .content(move |hold, _, cx| card::usage_card(&usage, called.clone(), hold, cx));
+            .content(move |hold, window, cx| card::usage_card(&usage, called.clone(), hold, window, cx));
         Some(Slot::holding(div().id("usage").role(Role::Status).aria_label(said).child(hover).test_support(), window))
     }
 }

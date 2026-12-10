@@ -26,20 +26,20 @@ fn muted(words: &'static str, cx: &App) -> AnyElement {
     div().text_color(look::colors(cx).text_muted).child(words).into_any_element()
 }
 
-fn detail(words: &'static str, cx: &App) -> AnyElement {
-    div().typeset(Type::Detail).text_color(look::colors(cx).text_muted).child(words).into_any_element()
+fn detail(words: &'static str, window: &Window, cx: &App) -> AnyElement {
+    div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(words).into_any_element()
 }
 
 fn answer(id: &'static str, kind: ButtonKind, size: ControlSize, words: &'static str) -> look::Button {
     look::button(id, kind, size, words)
 }
 
-fn of_kind(kind: CardKind, cx: &App) -> look::Card {
+fn of_kind(kind: CardKind, window: &Window, cx: &App) -> look::Card {
     match kind {
         CardKind::Over => look::card(kind, CardWidth::Small)
             .heading(look::card_heading("plum"))
-            .under_heading(detail("Built from ~/dev/roundhouse/plum", cx))
-            .under_heading(detail("Its hub keeps its data in .context/dev", cx)),
+            .under_heading(detail("Built from ~/dev/roundhouse/plum", window, cx))
+            .under_heading(detail("Its hub keeps its data in .context/dev", window, cx)),
         CardKind::InPlace => look::card(kind, CardWidth::Fills)
             .heading(look::card_heading("Roundhouse 1.0.0 is ready"))
             .under_heading(muted("Restart to use it. What you haven't sent stays where it is.", cx))
@@ -47,7 +47,7 @@ fn of_kind(kind: CardKind, cx: &App) -> look::Card {
         CardKind::Chat => look::card(kind, CardWidth::Fills)
             .under_heading(
                 div()
-                    .typeset(Type::Detail)
+                    .typeset(Type::Detail, window)
                     .text_color(look::colors(cx).text_faint)
                     .child("What the agent carries on from"),
             )
@@ -73,7 +73,7 @@ fn of_kind(kind: CardKind, cx: &App) -> look::Card {
     }
 }
 
-fn of_width(width: CardWidth, cx: &App) -> look::Card {
+fn of_width(width: CardWidth, window: &Window, cx: &App) -> look::Card {
     let said = match width {
         CardWidth::Content => "As wide as what it holds, such as a turn's card.",
         CardWidth::Small => "A few lines, such as a hover card or the context's card.",
@@ -89,14 +89,14 @@ fn of_width(width: CardWidth, cx: &App) -> look::Card {
         ),
         CardWidth::Content | CardWidth::Small | CardWidth::Fills => heading,
     };
-    look::card(CardKind::Over, width).heading(heading).under_heading(detail(said, cx))
+    look::card(CardKind::Over, width).heading(heading).under_heading(detail(said, window, cx))
 }
 
-fn named(kind: &str, name: &str, sample: impl IntoElement, cx: &App) -> AnyElement {
+fn named(kind: &str, name: &str, sample: impl IntoElement, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     v_flex()
         .gap(look::Space::Small)
-        .child(div().typeset(Type::Detail).text_color(colors.text_muted).child(name.to_string()))
+        .child(div().typeset(Type::Detail, window).text_color(colors.text_muted).child(name.to_string()))
         .child(div().id(places::id(kind, name)).test_support().child(sample))
         .into_any_element()
 }
@@ -104,12 +104,13 @@ fn named(kind: &str, name: &str, sample: impl IntoElement, cx: &App) -> AnyEleme
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
-        let kind = |kind: CardKind, cx: &App| named(KIND, &kind.written()[0], of_kind(kind, cx), cx);
+        let kind = |kind: CardKind, cx: &App| named(KIND, &kind.written()[0], of_kind(kind, window, cx), window, cx);
         // In a line, so one as wide as what it holds isn't stretched to the column, as it isn't where it opens.
-        let width =
-            |width: CardWidth, cx: &App| named(WIDTH, &width.written()[0], h_flex().child(of_width(width, cx)), cx);
+        let width = |width: CardWidth, cx: &App| {
+            named(WIDTH, &width.written()[0], h_flex().child(of_width(width, window, cx)), window, cx)
+        };
         let column = |width: f32| v_flex().flex_none().w(px(width)).gap(px(BETWEEN / 2.0));
         h_flex()
             .size_full()

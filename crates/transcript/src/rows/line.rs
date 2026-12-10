@@ -281,7 +281,7 @@ pub(super) fn drawn(
     let whole_text = failed.map(|failed| failed.output).filter(|text| !line.shows_output && !text.trim().is_empty());
     let can_open = line.opens || whole_text.is_some();
     let whole = whole_text.filter(|_| toggle.open).map(|text| {
-        let output = block::output(toggle, Text::Error, text, look::colors(cx).text_muted, cx);
+        let output = block::output(toggle, Text::Error, text, look::colors(cx).text_muted, window, cx);
         block::frame(cx).child(output)
     });
     let opened = if toggle.open && can_open { opened() } else { None };

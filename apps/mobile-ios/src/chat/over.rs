@@ -169,7 +169,7 @@ impl ChatView {
                     Some(kind) => format!("{kind} · {}", subagent_standing(s)),
                     None => subagent_standing(s),
                 });
-                (title, under, read(&screen.transcript, cx))
+                (title, under, read(&screen.transcript, window, cx))
             }
             Screen::Proposal(screen) => {
                 let title = screen.view.read(cx).proposal().current.proposed.title.trim().to_string();
@@ -177,7 +177,7 @@ impl ChatView {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .line_height(prose_lines())
+                    .line_height(prose_lines(window))
                     .child(screen.view.clone())
                     .into_any_element();
                 (title, Some("Proposal".to_string()), body)

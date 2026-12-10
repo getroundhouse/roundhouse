@@ -26,7 +26,7 @@ const MARGIN: f32 = 16.0;
 struct Sheet;
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let row = |&kind: &SwitchKind| {
             let [name] = kind.written();
@@ -46,7 +46,7 @@ impl Render for Sheet {
                 .h(px(ROW))
                 .border_b_1()
                 .border_color(colors.edge)
-                .child(div().w(px(NAME_WIDTH)).typeset(Type::Detail).text_color(colors.text_muted).child(name))
+                .child(div().w(px(NAME_WIDTH)).typeset(Type::Detail, window).text_color(colors.text_muted).child(name))
                 // In rows, as a bar lays a switch, so a track is only as wide as its segments.
                 .child(h_flex().w(px(ICONS_WIDTH)).child(h_flex().id(place).test_support().child(icons)))
                 .child(h_flex().w(px(WORDS_WIDTH)).child(words))

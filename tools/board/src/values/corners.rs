@@ -7,7 +7,7 @@ use super::table::Columns;
 const SQUARE: f32 = 40.0;
 const COLUMNS: Columns = Columns { name: 130.0, sample: 90.0, written: 60.0, row: 56.0 };
 
-pub(super) fn drawn(_: &Window, cx: &App) -> Div {
+pub(super) fn drawn(window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let row = |&corner: &Corner| {
         let [name, radius] = corner.written();
@@ -17,7 +17,7 @@ pub(super) fn drawn(_: &Window, cx: &App) -> Div {
             .border(look::EDGE)
             .border_color(colors.control_edge)
             .bg(colors.raised);
-        COLUMNS.row(name, div().w(px(COLUMNS.sample)).child(square), radius, cx)
+        COLUMNS.row(name, div().w(px(COLUMNS.sample)).child(square), radius, window, cx)
     };
     COLUMNS.of(Corner::ALL.iter().map(row), cx)
 }

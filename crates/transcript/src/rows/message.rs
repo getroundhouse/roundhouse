@@ -76,9 +76,11 @@ pub(super) fn render_block(
         }
         ContentBlock::CallResult { .. } if drawing.with_call => return None,
         ContentBlock::CallResult { .. } => tools::result(toggle, drawing.reply.result()?, window, cx),
-        ContentBlock::Image { .. } => {
-            div().typeset(look::Type::Detail).text_color(look::colors(cx).text_muted).child("Image").into_any_element()
-        }
+        ContentBlock::Image { .. } => div()
+            .typeset(look::Type::Detail, window)
+            .text_color(look::colors(cx).text_muted)
+            .child("Image")
+            .into_any_element(),
         ContentBlock::Unknown => return None,
     })
 }

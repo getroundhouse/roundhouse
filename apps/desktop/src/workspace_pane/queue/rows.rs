@@ -50,7 +50,7 @@ impl WorkspacePane {
                         .px(look::Space::Medium)
                         .py(look::Space::Small)
                         .line_under(cx)
-                        .typeset(look::Type::Detail)
+                        .typeset(look::Type::Detail, window)
                         .text_color(muted)
                         .child(heading),
                 )
@@ -165,7 +165,7 @@ fn answer_line(
         .min_w_0()
         .gap(look::Space::Small)
         .items_center()
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .child(
             Icon::new(transcript::PROPOSAL_ICON).sized(look::IconSize::Regular, window).flex_none().text_color(muted),
         )
@@ -182,7 +182,7 @@ fn compaction_line(compaction: &QueuedCompaction, text: Hsla, muted: Hsla, windo
         .min_w_0()
         .gap(look::Space::Small)
         .items_center()
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .child(
             Icon::new(transcript::COMPACTION_ICON).sized(look::IconSize::Regular, window).flex_none().text_color(muted),
         )
@@ -216,7 +216,7 @@ fn queued_line(prompt: &QueuedPrompt, text: Hsla, muted: Hsla, window: &Window) 
         .gap(look::Space::Small)
         .items_center()
         .when(!line.is_empty(), |row| {
-            row.child(div().min_w_0().typeset(look::Type::Body).text_color(text).truncate().child(line))
+            row.child(div().min_w_0().typeset(look::Type::Body, window).text_color(text).truncate().child(line))
         })
         .children(carried(prompt, muted, window))
 }
@@ -235,7 +235,7 @@ fn carried(prompt: &QueuedPrompt, muted: Hsla, window: &Window) -> Option<AnyEle
             .max_w(px(CARRIED_MOST_WIDTH))
             .gap(look::Space::XSmall)
             .items_center()
-            .typeset(look::Type::Body)
+            .typeset(look::Type::Body, window)
             .text_color(muted)
             .child(Icon::new(IconName::File).sized(look::IconSize::Regular, window).flex_none())
             .child(div().min_w_0().truncate().child(label))

@@ -7,14 +7,14 @@ use super::kept::Panel;
 
 const PAGE: &str = "git";
 
-pub(super) fn framed(drawing: &Drawing<'_>, open: &Panel, framed: Framed, cx: &App) -> AnyElement {
+pub(super) fn framed(drawing: &Drawing<'_>, open: &Panel, framed: Framed, window: &Window, cx: &App) -> AnyElement {
     let (kept, scroll) = (drawing.kept.clone(), drawing.scroll.clone());
     let laid_out = move |bounds, window: &mut Window, cx: &mut App| {
         kept.update(cx, |kept, _| kept.laid_out(bounds, &scroll, window));
     };
-    panel::framed(PAGE, &open.place, framed, laid_out, drawing.open_panel, cx)
+    panel::framed(PAGE, &open.place, framed, laid_out, drawing.open_panel, window, cx)
 }
 
-pub(super) fn refusal(refused: String, cx: &App) -> impl IntoElement + use<> {
-    panel::refusal(PAGE, refused, cx)
+pub(super) fn refusal(refused: String, window: &Window, cx: &App) -> impl IntoElement + use<> {
+    panel::refusal(PAGE, refused, window, cx)
 }

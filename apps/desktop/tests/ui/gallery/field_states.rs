@@ -65,14 +65,14 @@ impl Render for Sheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Copied, since each field's input is kept with the window, which takes the context.
         let colors = look::colors(cx).clone();
-        let words = |width: f32| div().w(px(width)).typeset(Type::Detail);
+        let words = |width: f32, window: &Window| div().w(px(width)).typeset(Type::Detail, window);
         let heading = h_flex()
             .h(px(HEADING))
             .border_b_1()
             .border_color(colors.edge)
             .text_color(colors.text_faint)
-            .child(words(NAME_WIDTH))
-            .children(State::ALL.map(|state| words(STATE_WIDTH).child(state.heading())));
+            .child(words(NAME_WIDTH, window))
+            .children(State::ALL.map(|state| words(STATE_WIDTH, window).child(state.heading())));
         let mut row = |kind: FieldKind| {
             let [name] = kind.written();
             let place = places::id(KIND, &name);
@@ -98,7 +98,7 @@ impl Render for Sheet {
                 .h(px(ROW))
                 .border_b_1()
                 .border_color(colors.edge)
-                .child(words(NAME_WIDTH).text_color(colors.text_muted).child(name))
+                .child(words(NAME_WIDTH, window).text_color(colors.text_muted).child(name))
                 .children(states)
         };
         let rows: Vec<_> = FieldKind::ALL.iter().map(|&kind| row(kind)).collect();

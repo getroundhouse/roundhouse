@@ -29,7 +29,7 @@ pub(super) fn sidebar(
             .px(ROW_INSET)
             .flex()
             .items_center()
-            .typeset(look::Type::Detail)
+            .typeset(look::Type::Detail, window)
             .text_color(colors.text_muted)
             .child(section.heading);
         let rows = section.pages.iter().map(|page| page_row(page, shown == Some(page.id), chosen, window, cx));

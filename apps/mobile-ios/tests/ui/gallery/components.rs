@@ -20,7 +20,7 @@ pub(super) struct Sheet {
     pub(super) name: &'static str,
     /// In points.
     tall: f32,
-    draws: fn(&[AnyView], &App) -> AnyElement,
+    draws: fn(&[AnyView], &Window, &App) -> AnyElement,
     /// Made once, since a menu is a separate view.
     menus: fn(&mut Window, &mut App) -> Vec<AnyView>,
 }
@@ -40,19 +40,19 @@ fn tap(id: &'static str, icon: IconName) -> look::Button {
     look::icon_button(id, ButtonKind::Borderless, ControlSize::Large, icon)
 }
 
-fn said(says: &'static str, cx: &App) -> impl IntoElement {
+fn said(says: &'static str, window: &Window, cx: &App) -> impl IntoElement {
     div()
         .px(Space::Medium)
         .pt(Space::Medium)
         .pb(Space::XSmall)
-        .typeset(Type::Detail)
+        .typeset(Type::Detail, window)
         .text_color(look::colors(cx).text_muted)
         .child(says)
 }
 
-fn top_bars(_: &[AnyView], cx: &App) -> AnyElement {
+fn top_bars(_: &[AnyView], window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
-    let shown = |says: &'static str, bar: look::TopBar| v_flex().child(said(says, cx)).child(bar);
+    let shown = |says: &'static str, bar: look::TopBar| v_flex().child(said(says, window, cx)).child(bar);
     v_flex()
         .size_full()
         .bg(colors.pane)
@@ -83,14 +83,14 @@ fn top_bars(_: &[AnyView], cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn sheet(_: &[AnyView], cx: &App) -> AnyElement {
+fn sheet(_: &[AnyView], window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let row = |id: &'static str, words: &'static str| look::list_row(id, RowSize::Regular).child(words);
     let under = v_flex()
         .size_full()
         .bg(colors.pane)
         .text_color(colors.text)
-        .typeset(Type::Body)
+        .typeset(Type::Body, window)
         .child(look::top_bar("Git").start(tap("back", IconName::ChevronLeft)))
         .child(v_flex().px(look::ROWS_INSET).pt(Space::Small).children([
             row("under-1", "ada-l"),
@@ -126,12 +126,12 @@ fn menus_shown(window: &mut Window, cx: &mut App) -> Vec<AnyView> {
     vec![look::shown_menu(window, cx, removes), look::shown_menu(window, cx, chooses)]
 }
 
-fn menus(menus: &[AnyView], cx: &App) -> AnyElement {
+fn menus(menus: &[AnyView], window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let [removes, chooses] = menus else { unreachable!("two menus") };
     let shown = |says: &'static str, menu: &AnyView| {
         v_flex()
-            .child(said(says, cx))
+            .child(said(says, window, cx))
             .child(div().px(Space::Medium).w(px(MENU) + Space::Medium.size()).child(menu.clone()))
     };
     v_flex()
@@ -146,14 +146,14 @@ fn menus(menus: &[AnyView], cx: &App) -> AnyElement {
 /// A little over half the screen, as an iPhone's own menus are.
 const MENU: f32 = 250.0;
 
-fn action_sheet(_: &[AnyView], cx: &App) -> AnyElement {
+fn action_sheet(_: &[AnyView], window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let row = |id: &'static str, words: &'static str| look::list_row(id, RowSize::Large).child(words);
     let under = v_flex()
         .size_full()
         .bg(colors.pane)
         .text_color(colors.text)
-        .typeset(Type::Body)
+        .typeset(Type::Body, window)
         .child(look::top_bar("Ada’s Mac mini").under("Connected"))
         .child(v_flex().px(look::ROWS_INSET).pt(Space::Small).children([
             row("under-1", "Show PR state in the sidebar"),
@@ -167,7 +167,7 @@ fn action_sheet(_: &[AnyView], cx: &App) -> AnyElement {
 }
 
 struct Drawn {
-    draws: fn(&[AnyView], &App) -> AnyElement,
+    draws: fn(&[AnyView], &Window, &App) -> AnyElement,
     make: fn(&mut Window, &mut App) -> Vec<AnyView>,
     menus: Option<Vec<AnyView>>,
 }
@@ -176,7 +176,7 @@ impl Render for Drawn {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let make = self.make;
         let menus = self.menus.get_or_insert_with(|| make(window, cx));
-        (self.draws)(menus, cx)
+        (self.draws)(menus, window, cx)
     }
 }
 

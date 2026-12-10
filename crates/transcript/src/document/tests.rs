@@ -1,4 +1,4 @@
-use gpui_kit::{ListOffset, TestAppContext, px};
+use gpui_kit::{Entity, ListOffset, TestAppContext, px};
 
 use super::Document;
 use super::changes::{Change, changed};
@@ -8,10 +8,18 @@ use crate::selection::Way;
 use crate::step_keys::Steps as _;
 use crate::texts::{Of, TopBlock};
 
+/// A document in a window at a desk, with nothing shown yet.
+fn at_a_desk(cx: &mut TestAppContext) -> (Entity<Document>, &mut gpui_kit::VisualTestContext) {
+    cx.update(gpui_kit::init);
+    cx.add_window_view(|window, cx| {
+        look::Reach::Desk.give_to(window);
+        Document::new(cx)
+    })
+}
+
 #[gpui_kit::test]
 fn a_text_shown_again_under_its_name_keeps_where_it_s_scrolled_to(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
-    let (document, cx) = cx.add_window_view(|_, cx| Document::new(cx));
+    let (document, cx) = at_a_desk(cx);
     let paragraphs = |count: usize| "A paragraph.\n\n".repeat(count);
     let show = |cx: &mut gpui_kit::VisualTestContext, name: &'static str, text: String| {
         document.update(cx, |document, cx| document.show(name.into(), text.into(), cx));
@@ -32,8 +40,7 @@ fn a_text_shown_again_under_its_name_keeps_where_it_s_scrolled_to(cx: &mut TestA
 
 #[gpui_kit::test]
 fn a_step_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
-    let (document, cx) = cx.add_window_view(|_, cx| Document::new(cx));
+    let (document, cx) = at_a_desk(cx);
     let text = "# One\n\nA paragraph.\n\n# Two\n\nAnother.";
     document.update(cx, |document, cx| document.show("notes.md".into(), text.into(), cx));
     cx.run_until_parked();

@@ -9,7 +9,7 @@ fn columns() -> Columns {
     Columns { name: 90.0, sample: here(260.0, 280.0), written: here(150.0, 200.0), row: here(56.0, 60.0) }
 }
 
-pub(super) fn drawn(_: &Window, cx: &App) -> Div {
+pub(super) fn drawn(window: &Window, cx: &App) -> Div {
     let columns = columns();
     let row = |&control: &ControlSize| {
         let [name, desk, padding, kind, handheld] = control.written();
@@ -20,7 +20,7 @@ pub(super) fn drawn(_: &Window, cx: &App) -> Div {
         let square = look::icon_button(id("square"), ButtonKind::Outlined, control, IconName::Close);
         let sample =
             h_flex().w(px(columns.sample)).flex_none().gap(Space::Medium).child(words).child(main).child(square);
-        columns.row(name, sample, format!("{height} · {padding} beside · {kind}"), cx)
+        columns.row(name, sample, format!("{height} · {padding} beside · {kind}"), window, cx)
     };
     columns.of(ControlSize::ALL.iter().map(row), cx)
 }

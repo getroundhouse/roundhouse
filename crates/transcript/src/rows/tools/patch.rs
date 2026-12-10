@@ -34,12 +34,13 @@ pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, wind
     .opens(!files.is_empty());
     let opened = || {
         let parts = files.iter().enumerate().flat_map(|(i, file)| {
-            let label = block::found_label(toggle, Text::nth(Text::FoundPath, i), &file.label(), cx).into_any_element();
+            let label =
+                block::found_label(toggle, Text::nth(Text::FoundPath, i), &file.label(), window, cx).into_any_element();
             let lines = (!file.sections.is_empty()).then(|| {
                 let sections = marks::marked(&file.sections);
-                numbered::lines(toggle, Text::nth(Text::FoundLines, i), language(file.path), &sections, cx)
+                numbered::lines(toggle, Text::nth(Text::FoundLines, i), language(file.path), &sections, window, cx)
             });
-            let deleted = (file.does == Does::Deletes).then(|| block::label("Deleted", cx).into_any_element());
+            let deleted = (file.does == Does::Deletes).then(|| block::label("Deleted", window, cx).into_any_element());
             [Some(label), lines, deleted].into_iter().flatten()
         });
         (!files.is_empty()).then(|| block::frame(cx).children(parts).into_any_element())

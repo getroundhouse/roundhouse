@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui_kit::{
     App, Entity, Focusable as _, InteractiveElement, IntoElement, ParentElement as _, Role,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, div,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div,
 };
 use look::Typeset as _;
 
@@ -66,7 +66,7 @@ impl Field {
     }
 
     /// The host supplies the inset that matches its input size.
-    pub fn live_line(&self, cx: &App) -> Option<impl IntoElement + Styled + use<>> {
+    pub fn live_line(&self, window: &Window, cx: &App) -> Option<impl IntoElement + Styled + use<>> {
         let text = self.underway.as_ref()?.dictating.live.as_str();
         if text.is_empty() {
             return None;
@@ -77,7 +77,7 @@ impl Field {
                 .role(Role::Status)
                 .aria_label(text.to_string())
                 .test_support()
-                .typeset(look::Type::Body)
+                .typeset(look::Type::Body, window)
                 .text_color(look::colors(cx).text_muted)
                 .child(text.to_string()),
         )

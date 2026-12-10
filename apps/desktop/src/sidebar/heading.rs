@@ -21,7 +21,7 @@ pub(super) fn heading(app: &AppView, connected: bool, window: &Window, cx: &mut 
         .w_full()
         .h(HEADING_SIZE.height(window))
         .px(ROW_PAD)
-        .child(div().flex_1().typeset(look::Type::Detail).emphasis().text_color(faint).child("Workspaces"))
+        .child(div().flex_1().typeset(look::Type::Detail, window).emphasis().text_color(faint).child("Workspaces"))
         .child(sort_button(app, cx))
         .child(
             look::button("add-project", look::ButtonKind::Faint, look::ControlSize::Small, "Add project")

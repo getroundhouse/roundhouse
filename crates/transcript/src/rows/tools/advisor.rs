@@ -29,7 +29,7 @@ pub(super) fn draw(reply: &Reply, toggle: &Toggle, window: &Window, cx: &App) ->
     let dropped = matches!(reply, Reply::Dropped).then(|| Part::Note(DROPPED_NOTE.into()));
     let line =
         Line::new(IconName::Lightbulb, TITLE).copies(advice.unwrap_or(TITLE).to_string()).part(start).part(dropped);
-    let opened = || said(reply, advice, toggle, cx).map(|said| block::frame(cx).child(said).into_any_element());
+    let opened = || said(reply, advice, toggle, window, cx).map(|said| block::frame(cx).child(said).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
@@ -45,9 +45,9 @@ fn advice(answer: Option<&Answer>) -> Option<&str> {
 }
 
 /// A call that failed shows nothing here, since the line under it says what went wrong.
-fn said(reply: &Reply, advice: Option<&str>, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
+fn said(reply: &Reply, advice: Option<&str>, toggle: &Toggle, window: &Window, cx: &App) -> Option<AnyElement> {
     if let Some(advice) = advice {
-        return Some(block::prose(toggle, Text::Advice, advice));
+        return Some(block::prose(toggle, Text::Advice, advice, window));
     }
     let (name, why) = match reply {
         Reply::Nothing => ("no-reply", NO_REPLY),
@@ -62,7 +62,7 @@ fn said(reply: &Reply, advice: Option<&str>, toggle: &Toggle, cx: &App) -> Optio
             .id(id)
             .px(look::Space::Medium)
             .py(look::Space::Small)
-            .typeset(look::Type::Body)
+            .typeset(look::Type::Body, window)
             .text_color(muted)
             .child(why)
             .test_support()

@@ -52,8 +52,8 @@ impl MobileApp {
         let names = v_flex()
             .flex_1()
             .min_w_0()
-            .child(div().typeset(Type::Body).truncate().child(repo.name.clone()))
-            .child(div().typeset(Type::Detail).text_color(muted).truncate().child(under));
+            .child(div().typeset(Type::Body, window).truncate().child(repo.name.clone()))
+            .child(div().typeset(Type::Detail, window).text_color(muted).truncate().child(under));
         let id = repo.id.clone();
         look::list_row(ElementId::Name(format!("repo-{}", repo.id).into()), RowSize::Large)
             .off(creating.is_some())

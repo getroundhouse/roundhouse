@@ -20,19 +20,19 @@ fn sample(kind: Type) -> &'static str {
     }
 }
 
-pub(super) fn drawn(_: &Window, cx: &App) -> Div {
+pub(super) fn drawn(window: &Window, cx: &App) -> Div {
     let columns = columns();
     let row = |&kind: &Type| {
         let [name, font, desk, weight, handheld] = kind.written();
         let size = here(desk, handheld);
         let column = div().w(px(columns.sample)).flex_none();
         let set = match kind {
-            Type::Code => column.typeset_code(cx),
+            Type::Code => column.typeset_code(window, cx),
             kind @ (Type::PageTitle | Type::Heading | Type::Body | Type::Detail | Type::Key | Type::KeyHeld) => {
-                column.typeset(kind)
+                column.typeset(kind, window)
             }
         };
-        columns.row(name, set.child(sample(kind)), format!("{font} · {size} · {weight}"), cx)
+        columns.row(name, set.child(sample(kind)), format!("{font} · {size} · {weight}"), window, cx)
     };
     columns.of(Type::ALL.iter().map(row), cx)
 }

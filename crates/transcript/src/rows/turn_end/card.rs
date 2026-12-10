@@ -4,7 +4,7 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, div,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use look::Region;
 use protocol::event::TokenUsage;
@@ -24,7 +24,7 @@ pub(super) struct TurnCard {
 }
 
 impl TurnCard {
-    pub(super) fn card(&self, cx: &App) -> AnyElement {
+    pub(super) fn card(&self, window: &Window, cx: &App) -> AnyElement {
         let heading = words::heading(&self.models, self.agent.as_deref());
         let times = Moment::at(self.ended_at_ms, cx).map(|ended| {
             let started = self.started_at_ms.and_then(|at_ms| Moment::at(at_ms, cx));
@@ -33,7 +33,7 @@ impl TurnCard {
         let day = times.as_ref().and_then(|times| times.day.clone());
         let times = times.map(|times| table(times.rows, cx));
         let counts = self.tokens.map(|tokens| table(counts(tokens), cx));
-        let cache = self.cache.as_ref().and_then(|cache| super::cache::in_the_card(cache, cx));
+        let cache = self.cache.as_ref().and_then(|cache| super::cache::in_the_card(cache, window, cx));
         let card = look::card(look::CardKind::Over, look::CardWidth::Content).region(Region::TurnCard);
         let card = match heading {
             Some(heading) => card.heading(look::card_heading(heading)),

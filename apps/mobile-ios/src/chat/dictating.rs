@@ -168,10 +168,10 @@ impl ChatView {
         Field::controls(&self.dictation.field, TAPPED, cx).map(gpui_kit::IntoElement::into_any_element)
     }
 
-    pub(super) fn dictation_in_the_field(&self, cx: &App) -> (Option<AnyElement>, AnyElement) {
+    pub(super) fn dictation_in_the_field(&self, window: &Window, cx: &App) -> (Option<AnyElement>, AnyElement) {
         let field = self.dictation.field.read(cx);
         let inset = gpui_kit::component::Size::default().input_px();
-        let live = field.live_line(cx).map(|line| line.px(inset).pb(Space::Small).into_any_element());
+        let live = field.live_line(window, cx).map(|line| line.px(inset).pb(Space::Small).into_any_element());
         (live, field.edge().into_any_element())
     }
 
@@ -204,7 +204,7 @@ impl ChatView {
                 dictation::Readiness::Downloading
             );
             let keep_open =
-                downloading.then(|| div().typeset(Type::Detail).text_color(colors.text_faint).child(KEEP_OPEN));
+                downloading.then(|| div().typeset(Type::Detail, window).text_color(colors.text_faint).child(KEEP_OPEN));
             holds.children(dictating::status_box(cx).map(|status| status.draw(window, cx))).children(keep_open)
         };
         let sheet = look::sheet()

@@ -137,7 +137,7 @@ pub(crate) fn view(carried: &[Carried], window: &Window, cx: &App) -> Option<Any
     }
     let (images, files): (Vec<&Carried>, Vec<&Carried>) =
         carried.iter().partition(|file| file.attachment.media_type.is_bitmap());
-    let images = images.into_iter().map(|file| thumbnail(file, cx));
+    let images = images.into_iter().map(|file| thumbnail(file, window, cx));
     let files = files
         .into_iter()
         .map(|file| file_card(file.key.element("file"), &file.attachment, window, cx).into_any_element());
@@ -153,13 +153,13 @@ pub(crate) fn view(carried: &[Carried], window: &Window, cx: &App) -> Option<Any
     )
 }
 
-pub(crate) fn whole(file: &Carried, cx: &App) -> AnyElement {
-    let Some(picture) = ready(file) else { return not_ready(file, cx) };
+pub(crate) fn whole(file: &Carried, window: &Window, cx: &App) -> AnyElement {
+    let Some(picture) = ready(file) else { return not_ready(file, window, cx) };
     images_that_open::whole(frame(file, cx), picture)
 }
 
-fn thumbnail(file: &Carried, cx: &App) -> AnyElement {
-    let Some(picture) = ready(file) else { return not_ready(file, cx) };
+fn thumbnail(file: &Carried, window: &Window, cx: &App) -> AnyElement {
+    let Some(picture) = ready(file) else { return not_ready(file, window, cx) };
     let shape = picture.size.shape();
     let drawn = img(picture.image.inline()).size_full().object_fit(ObjectFit::Cover);
     images_that_open::opening(frame(file, cx), picture)
@@ -189,7 +189,7 @@ fn ready(file: &Carried) -> Option<Picture> {
     }
 }
 
-fn not_ready(file: &Carried, cx: &App) -> AnyElement {
+fn not_ready(file: &Carried, window: &Window, cx: &App) -> AnyElement {
     let unreadable = matches!(file.picture, Some(Loaded::Unreadable));
     frame(file, cx)
         .h(px(THUMBNAIL_HEIGHT))
@@ -197,7 +197,7 @@ fn not_ready(file: &Carried, cx: &App) -> AnyElement {
         .flex()
         .items_center()
         .justify_center()
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .text_color(look::colors(cx).text_faint)
         .when(unreadable, |d| d.child(format!("Couldn't show {}", file.attachment.name)))
         .into_any_element()

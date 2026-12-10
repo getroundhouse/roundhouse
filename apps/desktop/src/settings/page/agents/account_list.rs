@@ -70,7 +70,7 @@ impl RenderOnce for AgentsPage {
             .max_w(COLUMN_WIDTH)
             .gap(look::Space::XXLarge)
             .pb(look::Space::Large)
-            .child(super::defaults::section(&drawing, &added, cx))
+            .child(super::defaults::section(&drawing, &added, window, cx))
             .child(found_list(&drawing, &found, window, cx))
             .child(added_list(&drawing, &added, window, cx))
     }
@@ -89,10 +89,11 @@ pub(super) fn listed(records: &Snapshot) -> (Vec<&Account>, Vec<&Account>) {
 
 fn found_list(drawing: &Drawing<'_>, found: &[&Account], window: &Window, cx: &App) -> Div {
     let rows = found.iter().map(|account| row::row(drawing, account, window, cx));
-    let none =
-        found.is_empty().then(|| said_in_the_list("accounts-none-found", words::none_found(drawing.agents).into(), cx));
+    let none = found
+        .is_empty()
+        .then(|| said_in_the_list("accounts-none-found", words::none_found(drawing.agents).into(), window, cx));
     let list = list(cx).children(none).children(rows);
-    v_flex().child(heading("Found", None, words::found_says(drawing.agents), None, cx)).child(list)
+    v_flex().child(heading("Found", None, words::found_says(drawing.agents), None, window, cx)).child(list)
 }
 
 fn added_list(drawing: &Drawing<'_>, added: &[&Account], window: &Window, cx: &App) -> Div {
@@ -101,12 +102,12 @@ fn added_list(drawing: &Drawing<'_>, added: &[&Account], window: &Window, cx: &A
     let can_ask = kept.can_ask();
     let connect = connect_button(drawing, &kinds, can_ask);
     let panel = kept.panel.as_ref().filter(|panel| matches!(panel.to, To::New { .. }));
-    let panel = panel.map(|panel| div().py(look::Space::Large).child(panel::panel(drawing, panel, cx)));
+    let panel = panel.map(|panel| div().py(look::Space::Large).child(panel::panel(drawing, panel, window, cx)));
     let said = (added.is_empty() && panel.is_none())
-        .then(|| said_in_the_list("accounts-none-added", words::NONE_ADDED.into(), cx));
+        .then(|| said_in_the_list("accounts-none-added", words::NONE_ADDED.into(), window, cx));
     let rows = added.iter().map(|account| row::row(drawing, account, window, cx));
     let list = list(cx).children(panel).children(said).children(rows);
-    v_flex().child(heading("Added", None, words::ADDED_SAYS, Some(connect), cx)).child(list)
+    v_flex().child(heading("Added", None, words::ADDED_SAYS, Some(connect), window, cx)).child(list)
 }
 
 fn connect_button(drawing: &Drawing<'_>, kinds: &[&AgentDescription], on: bool) -> AnyElement {

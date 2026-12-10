@@ -1,7 +1,7 @@
 //! The rows most values are set out in: a name, a sample of it and what it's written as.
 
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{App, Div, IntoElement, ParentElement as _, SharedString, Styled as _, div, px};
+use gpui_kit::{App, Div, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, px};
 use look::{Lined as _, Reach, Type, Typeset as _};
 
 /// How wide a row's name, its sample and what's written are, and how tall the row.
@@ -19,9 +19,10 @@ impl Columns {
         name: impl Into<SharedString>,
         sample: impl IntoElement,
         written: impl Into<SharedString>,
+        window: &Window,
         cx: &App,
     ) -> Div {
-        self.row_as_tall_as(self.row, name, sample, written, cx)
+        self.row_as_tall_as(self.row, name, sample, written, window, cx)
     }
 
     /// For a sample that needs more room than a row has.
@@ -31,10 +32,11 @@ impl Columns {
         name: impl Into<SharedString>,
         sample: impl IntoElement,
         written: impl Into<SharedString>,
+        window: &Window,
         cx: &App,
     ) -> Div {
         let colors = look::colors(cx);
-        let detail = |width: f32| div().w(px(width)).flex_none().typeset(Type::Detail);
+        let detail = |width: f32| div().w(px(width)).flex_none().typeset(Type::Detail, window);
         h_flex()
             .h(px(tall))
             .line_under(cx)

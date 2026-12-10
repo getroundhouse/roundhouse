@@ -257,7 +257,7 @@ fn creating(workspace: &Workspace, window: &Window, cx: &mut Context<AppView>) -
         .h(ROW_SIZE.height(window))
         .flex()
         .items_center()
-        .typeset(look::Type::Body)
+        .typeset(look::Type::Body, window)
         .text_color(look::colors(cx).text_muted)
         .child("Creating a workspace…")
         .test_support()

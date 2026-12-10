@@ -161,7 +161,8 @@ fn section(
     window: &Window,
     cx: &App,
 ) -> Div {
-    let kept = div().flex_none().typeset(look::Type::Detail).text_color(look::colors(cx).text_faint).child(kept);
+    let kept =
+        div().flex_none().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_faint).child(kept);
     let heading = h_flex()
         .justify_between()
         .gap(look::Space::Medium)
@@ -180,7 +181,8 @@ fn row(id: SharedString, server: &ChatToolServer, offers: &Offers, window: &Wind
         Tone::Coming => colors.text_muted,
         Tone::Problem => colors.warning,
     };
-    let said = |words| div().flex_none().typeset(look::Type::Detail).text_color(color).child(words).into_any_element();
+    let said =
+        |words| div().flex_none().typeset(look::Type::Detail, window).text_color(color).child(words).into_any_element();
     let words = server.stands.words().map(said);
     let sign_in = server.stands.to_sign_in_to().map(|to| offers.sign_in(to, &server.name));
     let reload = server.reload.as_ref().map(|reload| (reload.offered, offers.reload(reload, &server.name, &id)));
@@ -208,16 +210,16 @@ fn row(id: SharedString, server: &ChatToolServer, offers: &Offers, window: &Wind
         .aria_label(server.said())
         .group(id)
         .child(line)
-        .children(under(words_under, server.stands.why(), cx))
+        .children(under(words_under, server.stands.why(), window, cx))
         .test_support()
 }
 
-fn under(stands: Option<AnyElement>, why: Option<&str>, cx: &App) -> Option<impl IntoElement> {
+fn under(stands: Option<AnyElement>, why: Option<&str>, window: &Window, cx: &App) -> Option<impl IntoElement> {
     if stands.is_none() && why.is_none() {
         return None;
     }
     let why = why.map(|why| if stands.is_some() { format!(". {why}") } else { why.to_string() });
     let why = why.map(|why| div().min_w_0().truncate().child(why));
-    let line = h_flex().id("mcp-why").typeset(look::Type::Detail).text_color(look::colors(cx).text_faint);
+    let line = h_flex().id("mcp-why").typeset(look::Type::Detail, window).text_color(look::colors(cx).text_faint);
     Some(line.children(stands).children(why).test_support())
 }
