@@ -1,8 +1,8 @@
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AbsoluteLength, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _,
-    TestAppContext, TestSupportExt as _, VisualTestContext, Window, div, px,
+    AbsoluteLength, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
+    Styled as _, TestAppContext, TestSupportExt as _, VisualTestContext, Window, div, px,
 };
 
 use super::styles::EMPHASIS;
@@ -52,33 +52,52 @@ fn each_kind_sets_its_size_its_weight_and_its_lines_as_its_windows_reach_has_the
     }
 }
 
-/// A desk's window with a part of it drawn for a handheld, each a line of body text.
-struct AtBothReaches;
+/// A line of body text in a part drawn for each reach, and two straight in the window: the window's, and a desk's as
+/// the window's rem sizes it.
+struct APartForEachReach;
 
-impl Render for AtBothReaches {
+impl Render for APartForEachReach {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let line =
-            |id: &'static str, window: &Window| div().id(id).test_support().typeset(Type::Body, window).child("Words");
-        let handheld = Reach::Handheld.around(move |window, _| line("a handheld's", window));
-        div().child(line("a desk's", window)).child(handheld)
+        let held = |id: &'static str| div().id(id).test_support().child("Words");
+        let line = move |id: &'static str, window: &Window| held(id).typeset(Type::Body, window);
+        div()
+            .child(line("the window's", window))
+            .child(typeset_at(held("a desk's, at the window's rem"), Type::Body, Reach::Desk))
+            .child(Reach::Desk.around(move |window, _| line("a desk's", window)))
+            .child(Reach::Handheld.around(move |window, _| line("a handheld's", window)))
     }
+}
+
+/// How tall each of [`APartForEachReach`]'s lines is in a window of an app at `reach`, in the order it draws them. The
+/// window's rem is the theme's, as the kit's root sets it each frame.
+fn lines_in_a_window_at(reach: Reach, cx: &mut TestAppContext) -> [Pixels; 4] {
+    cx.update(|cx| crate::apply(reach, cx));
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        reach.give_to(window);
+        window.set_rem_size(cx.theme().font_size);
+        APartForEachReach
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, _| {
+        ["the window's", "a desk's, at the window's rem", "a desk's", "a handheld's"]
+            .map(|id| window.find(id).bounds().size.height)
+    })
 }
 
 #[gpui_kit::test]
 fn text_set_in_a_part_drawn_for_another_reach_is_set_as_that_reach_has_it(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(|cx| crate::apply(crate::Reach::Desk, cx));
-    let (_, cx) = cx.add_window_view(|window, _| {
-        Reach::Desk.give_to(window);
-        AtBothReaches
-    });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
 
-    let [desk, handheld] =
-        cx.update(|window, _| ["a desk's", "a handheld's"].map(|id| window.find(id).bounds().size.height));
-
+    let [own, _, desk, handheld] = lines_in_a_window_at(Reach::Desk, cx);
+    assert_eq!(own, desk, "a desk's window sets its own text as a desk's part does");
     assert_eq!(Some(handheld.into()), Type::Body.set_at(Reach::Handheld).line, "the lines a handheld's body text has");
     assert!(desk < handheld, "a desk's are closer: {desk:?}");
+
+    let [own, at_the_windows_rem, in_a_desks_part, in_a_handhelds_part] = lines_in_a_window_at(Reach::Handheld, cx);
+    assert_eq!(own, handheld, "a handheld's window sets its own text as a handheld's part does");
+    assert_eq!(in_a_handhelds_part, handheld);
+    assert!(desk < at_the_windows_rem, "a handheld's rem is bigger, so it sets a desk's text bigger");
+    assert_eq!(in_a_desks_part, desk, "a desk's part of a handheld's window has a desk's rem");
 }
 
 #[test]
