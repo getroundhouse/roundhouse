@@ -6,15 +6,29 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     App, AppContext as _, Context, InteractiveElement as _, IntoElement, Modifiers, ParentElement as _, Pixels, Render,
     RenderOnce, StatefulInteractiveElement as _, Styled as _, TestAppContext, TestSupportExt as _, VisualTestContext,
-    Window, canvas, deferred, div, px, uniform_list,
+    Window, canvas, deferred, div, px, rems, uniform_list,
 };
 
 use super::Reach;
 use crate::bars::{BarKind, bar};
 use crate::heights::BarSize;
+use crate::typography::rem;
 
 fn a_bar(id: &'static str) -> impl IntoElement {
     bar(BarKind::Words, BarSize::Regular).id(id)
+}
+
+/// How big the kit's own text is, in rems, as a desk's body text is.
+const KITS_TEXT: f32 = 0.875;
+
+/// As tall as the kit's own text, which the rem it's drawn at sizes.
+fn as_tall_as_the_kits_text(id: &'static str) -> impl IntoElement {
+    div().id(id).test_support().size(rems(KITS_TEXT))
+}
+
+/// How big `reach`'s rem makes the kit's text, to the pixel, as it's laid out.
+fn kits_text(reach: Reach) -> Pixels {
+    (rem(reach) * KITS_TEXT).round()
 }
 
 /// The reach each step of drawing found, by what asked.
@@ -41,7 +55,11 @@ struct Tip(Found);
 
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(100.0)).child(a_bar("in the tip")).child(Asks("the tip", self.0.clone()))
+        div()
+            .w(px(100.0))
+            .child(a_bar("in the tip"))
+            .child(as_tall_as_the_kits_text("sized in rems in the tip"))
+            .child(Asks("the tip", self.0.clone()))
     }
 }
 
@@ -57,15 +75,21 @@ impl Render for BothReaches {
             let late = div()
                 .w(px(100.0))
                 .child(a_bar("in a deferred draw"))
+                .child(as_tall_as_the_kits_text("sized in rems in a deferred draw"))
                 .child(rows)
                 .child(Asks("the deferred draw", found.clone()));
             let tip = move |_: &mut Window, cx: &mut App| cx.new(|_| Tip(found.clone())).into();
             div()
                 .child(a_bar("in the part"))
+                .child(as_tall_as_the_kits_text("sized in rems in the part"))
                 .child(deferred(late))
                 .child(div().id("with a tip").test_support().size(px(20.0)).tooltip(tip))
         });
-        div().w(px(300.0)).child(a_bar("in the window")).child(handheld)
+        div()
+            .w(px(300.0))
+            .child(a_bar("in the window"))
+            .child(as_tall_as_the_kits_text("sized in rems in the window"))
+            .child(handheld)
     }
 }
 
@@ -135,6 +159,19 @@ fn a_tooltip_is_drawn_for_the_reach_of_what_its_on(cx: &mut TestAppContext) {
 
     assert_eq!(height(cx, "in the tip"), BarSize::Regular.height_at(Reach::Handheld));
     every_step_found_a_handheld(&found, "the tip");
+}
+
+#[gpui_kit::test]
+fn what_a_part_sizes_in_rems_is_sized_by_the_rem_of_the_reach_its_drawn_for(cx: &mut TestAppContext) {
+    let (cx, _) = open(cx);
+    assert_ne!(kits_text(Reach::Desk), kits_text(Reach::Handheld));
+
+    rest_on_what_has_the_tip(cx);
+
+    assert_eq!(height(cx, "sized in rems in the window"), kits_text(Reach::Desk));
+    for drawn_late in ["sized in rems in the part", "sized in rems in a deferred draw", "sized in rems in the tip"] {
+        assert_eq!(height(cx, drawn_late), kits_text(Reach::Handheld), "{drawn_late}");
+    }
 }
 
 struct NoReach;

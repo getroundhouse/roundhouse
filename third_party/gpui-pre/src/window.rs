@@ -987,13 +987,16 @@ pub(crate) struct TooltipRequest {
     tooltip: AnyTooltip,
     // Changed for Roundhouse: the values in force where the tooltip was set, as `ContextStack` says.
     context_stack: ContextStack,
+    // Changed for Roundhouse: the rem in force where the tooltip was set, as a deferred draw keeps its own, so a
+    // tooltip set within `Window::with_rem_size` is drawn at that rem and not the window's.
+    rem_size: Pixels,
 }
 
 // Changed for Roundhouse: a window holds values of any type for the elements it draws, as it holds the rem and the
 // text style, since the app's sizes depend on a value of its own, which device what's drawn is for, and part of a
 // window can be drawn for another. `Window::context` reads one, `Window::set_context` sets one for the whole window
 // and `Window::with_context` for what's drawn within. Every other change in this file keeps them for what's drawn
-// later than it's asked for.
+// later than it's asked for, but for the rem a tooltip keeps, which `TooltipRequest` says.
 /// The values set with [`Window::with_context`] for the elements being drawn,
 /// innermost last. A draw that happens later, as a deferred draw's and a
 /// tooltip's do, takes a copy, so it finds the values that were set where it
@@ -4259,9 +4262,12 @@ impl Window {
             prompt_element.paint(self, cx);
         } else if let Some(mut drag_element) = active_drag_element {
             drag_element.paint(self, cx);
-        // Changed for Roundhouse: with the values in force where the tooltip was set, as `ContextStack` says.
-        } else if let Some((mut tooltip_element, context_stack)) = tooltip_element {
-            self.with_context_stack(context_stack, |window| tooltip_element.paint(window, cx));
+        // Changed for Roundhouse: with the values in force where the tooltip was set, as `ContextStack` says, and at
+        // the rem in force there, as `TooltipRequest` says.
+        } else if let Some((mut tooltip_element, context_stack, rem_size)) = tooltip_element {
+            self.with_context_stack(context_stack, |window| {
+                window.with_rem_size(Some(rem_size), |window| tooltip_element.paint(window, cx))
+            });
         }
 
         #[cfg(any(feature = "inspector", debug_assertions))]
@@ -4303,7 +4309,7 @@ impl Window {
         }
     }
 
-    fn prepaint_tooltip(&mut self, cx: &mut App) -> Option<(AnyElement, ContextStack)> {
+    fn prepaint_tooltip(&mut self, cx: &mut App) -> Option<(AnyElement, ContextStack, Pixels)> {
         // Use indexing instead of iteration to avoid borrowing self for the duration of the loop.
         for tooltip_request_index in (0..self.next_frame.tooltip_requests.len()).rev() {
             let Some(Some(tooltip_request)) = self
@@ -4318,10 +4324,13 @@ impl Window {
             let mut element = tooltip_request.tooltip.view.clone().into_any_element();
             let mouse_position = tooltip_request.tooltip.mouse_position;
             // Changed for Roundhouse: the tooltip is laid out, placed and painted with the values in force where it was
-            // set, as `ContextStack` says.
+            // set, as `ContextStack` says, and at the rem in force there, as `TooltipRequest` says.
             let context_stack = tooltip_request.context_stack.clone();
+            let rem_size = tooltip_request.rem_size;
             let tooltip_size = self.with_context_stack(context_stack.clone(), |window| {
-                element.layout_as_root(AvailableSpace::min_size(), window, cx)
+                window.with_rem_size(Some(rem_size), |window| {
+                    element.layout_as_root(AvailableSpace::min_size(), window, cx)
+                })
             });
 
             let mut tooltip_bounds =
@@ -4365,8 +4374,10 @@ impl Window {
             }
 
             self.with_context_stack(context_stack.clone(), |window| {
-                window.with_absolute_element_offset(tooltip_bounds.origin, |window| {
-                    element.prepaint(window, cx)
+                window.with_rem_size(Some(rem_size), |window| {
+                    window.with_absolute_element_offset(tooltip_bounds.origin, |window| {
+                        element.prepaint(window, cx)
+                    })
                 })
             });
 
@@ -4374,7 +4385,7 @@ impl Window {
                 id: tooltip_request.id,
                 bounds: tooltip_bounds,
             });
-            return Some((element, context_stack));
+            return Some((element, context_stack, rem_size));
         }
         None
     }
@@ -4699,6 +4710,8 @@ impl Window {
                 tooltip,
                 // Changed for Roundhouse: as `ContextStack` says.
                 context_stack: self.context_stack.clone(),
+                // Changed for Roundhouse: as `TooltipRequest` says.
+                rem_size: self.rem_size(),
             }));
         id
     }

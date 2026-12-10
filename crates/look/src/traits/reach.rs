@@ -3,6 +3,8 @@ use gpui_kit::{
     Style, Window,
 };
 
+use crate::typography::rem;
+
 /// Which device what's drawn is for. A window is given one as it opens, with [`Reach::give_to`], and a size asks the
 /// window for it, with [`Reach::of`], so part of a window can be drawn for another, with [`Reach::around`].
 ///
@@ -35,9 +37,17 @@ impl Reach {
     }
 
     /// What `build` makes, drawn for this reach whatever the window's is, as a board draws a handheld's button beside
-    /// a desk's. `build` runs as it's laid out, so a size it asks for is this reach's too.
+    /// a desk's. `build` runs as it's laid out, so a size it asks for is this reach's too. So is the rem, which sizes
+    /// what's in rems: a desk's text, and the kit's.
     pub fn around<E: IntoElement>(self, build: impl FnOnce(&mut Window, &mut App) -> E + 'static) -> Around {
         Around { reach: self, build: Some(Box::new(|window, cx| build(window, cx).into_any_element())), built: None }
+    }
+}
+
+impl Reach {
+    /// A step of drawing a part for this reach: what asks the window finds this reach, and this reach's rem.
+    fn drawing<R>(self, window: &mut Window, step: impl FnOnce(&mut Window) -> R) -> R {
+        window.with_rem_size(Some(rem(self)), |window| window.with_context(self, step))
     }
 }
 
@@ -69,7 +79,7 @@ impl Element for Around {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let layout = window.with_context(self.reach, |window| {
+        let layout = self.reach.drawing(window, |window| {
             if let Some(build) = self.build.take() {
                 self.built = Some(build(window, cx));
             }
@@ -91,7 +101,7 @@ impl Element for Around {
         cx: &mut App,
     ) {
         if let Some(built) = &mut self.built {
-            window.with_context(self.reach, |window| built.prepaint(window, cx));
+            self.reach.drawing(window, |window| built.prepaint(window, cx));
         }
     }
 
@@ -106,7 +116,7 @@ impl Element for Around {
         cx: &mut App,
     ) {
         if let Some(built) = &mut self.built {
-            window.with_context(self.reach, |window| built.paint(window, cx));
+            self.reach.drawing(window, |window| built.paint(window, cx));
         }
     }
 }
