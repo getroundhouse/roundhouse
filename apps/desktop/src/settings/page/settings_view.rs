@@ -76,7 +76,7 @@ impl RenderOnce for SettingsView {
         let shown = shown(&sections, *chosen.read(cx));
         let within = Within { focus: self.focus.clone(), scroll, open_panel: OpenPanel::default() };
         let shown_page = match shown {
-            Some(page) => settings_page(page, &within, cx).into_any_element(),
+            Some(page) => settings_page(page, &within, window, cx).into_any_element(),
             None => nothing_found().into_any_element(),
         };
         let shown_id = shown.map(|page| page.id);
@@ -102,17 +102,17 @@ impl RenderOnce for SettingsView {
             .relative()
             .size_full()
             .flex()
-            .child(takes_focus(&self.focus))
+            .child(takes_focus(&self.focus, window))
             .child(sidebar)
             .child(div().flex_1().min_w_0().h_full().child(shown_page))
-            .child(way_back(self.width, self.back))
+            .child(way_back(self.width, self.back, window))
     }
 }
 
 /// Takes focus only below the strip along the top, since taking focus marks a press as taken, and a press on the strip
 /// has to reach the window to move it.
-fn takes_focus(focus: &FocusHandle) -> impl IntoElement {
-    div().absolute().top(TOP_STRIP.height()).left_0().right_0().bottom_0().track_focus(focus)
+fn takes_focus(focus: &FocusHandle, window: &Window) -> impl IntoElement {
+    div().absolute().top(TOP_STRIP.height(window)).left_0().right_0().bottom_0().track_focus(focus)
 }
 
 /// `None` for a setting that can't be read or changed just now, such as a hub's while it's out of reach.
@@ -264,13 +264,13 @@ pub(super) fn shown(sections: &[Section], chosen: Option<PageId>) -> Option<&Pag
 }
 
 /// Muted, since it's not what Settings is for. A press on it is the button's, so it doesn't move the window.
-fn way_back(width: Pixels, back: Back) -> impl IntoElement {
+fn way_back(width: Pixels, back: Back, window: &Window) -> impl IntoElement {
     div()
         .absolute()
         .top_0()
         .left_0()
         .w(width)
-        .h(TOP_STRIP.height())
+        .h(TOP_STRIP.height(window))
         .flex()
         .items_center()
         .justify_end()
@@ -284,11 +284,11 @@ fn way_back(width: Pixels, back: Back) -> impl IntoElement {
 
 /// Made of the kit's parts rather than its scrolling element, which keeps its handle to itself, since a page that
 /// draws itself brings something into sight by `within`'s handle.
-fn settings_page(page: &Page, within: &Within, cx: &App) -> impl IntoElement {
+fn settings_page(page: &Page, within: &Within, window: &Window, cx: &App) -> impl IntoElement {
     let title = div()
         .flex_none()
         .px(look::Space::XXLarge)
-        .pt(TOP_STRIP.height() + look::Space::XLarge.size())
+        .pt(TOP_STRIP.height(window) + look::Space::XLarge.size())
         .pb(look::Space::Small)
         .typeset(look::Type::PageTitle)
         .text_color(look::colors(cx).text)

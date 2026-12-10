@@ -12,12 +12,12 @@ use crate::attached;
 use crate::composing::{self, Plan};
 
 impl Render for NewWorkspaceDialog {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A second edge inside the dialog's, which shows only while files are dragged over it.
         let target = v_flex().id("new-workspace").w_full().border(look::EDGE).border_color(transparent_black());
         let target = composing::place(target, self.planning(), look::Corner::Card, cx, Self::toggle_plan_mode);
         let target = attached::takes_drops(target, cx, |_, paths, cx| Self::attach_paths(paths, cx))
-            .child(self.header(cx))
+            .child(self.header(window, cx))
             .child(
                 v_flex()
                     .w_full()
@@ -44,7 +44,7 @@ impl Render for NewWorkspaceDialog {
 }
 
 impl NewWorkspaceDialog {
-    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn header(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let repos = &self.offer.repos;
         let name = repos.iter().find(|(id, _)| *id == self.repo).map_or_default(|(_, name)| name.clone());
         let (choices, current, this) = (repos.clone(), self.repo.clone(), cx.weak_entity());
@@ -60,7 +60,7 @@ impl NewWorkspaceDialog {
         };
         h_flex()
             .w_full()
-            .h(look::BarSize::Regular.height())
+            .h(look::BarSize::Regular.height(window))
             .pl(look::BarKind::Words.start())
             .pr(look::BarKind::END)
             .border_b(look::EDGE)

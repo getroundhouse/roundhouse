@@ -43,9 +43,9 @@ pub fn the_title_bar_is(title_bar: TitleBar, cx: &mut App) {
 
 /// Goes in before what the window shows, so it's under all of it, and what hides what's under it from the pointer
 /// hides the strip too.
-pub(super) fn stands_in(root: Stateful<Div>, cx: &mut Context<AppView>) -> Stateful<Div> {
+pub(super) fn stands_in(root: Stateful<Div>, window: &Window, cx: &mut Context<AppView>) -> Stateful<Div> {
     let title_bar = Machine::of(cx).title_bar;
-    let strip = div().absolute().top_0().left_0().w_full().h(TOP_STRIP.height()).on_mouse_down(
+    let strip = div().absolute().top_0().left_0().w_full().h(TOP_STRIP.height(window)).on_mouse_down(
         MouseButton::Left,
         cx.listener(move |t, event: &MouseDownEvent, window, cx| t.pressed_the_strip(title_bar, event, window, cx)),
     );

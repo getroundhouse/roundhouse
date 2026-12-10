@@ -1,5 +1,5 @@
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{App, Div, ParentElement as _, Styled as _, div, px};
+use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
 use look::{NamedColor, Type, Typeset as _};
 
 const COLUMNS: usize = 3;
@@ -39,7 +39,7 @@ fn columns(groups: Vec<Group>) -> Vec<Vec<Group>> {
     columns
 }
 
-pub(super) fn drawn(cx: &App) -> Div {
+pub(super) fn drawn(_: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let (edge, muted, faint) = (colors.edge, colors.text_muted, colors.text_faint);
     let swatch = |role: &NamedColor| {

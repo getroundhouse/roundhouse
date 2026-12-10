@@ -1,4 +1,4 @@
-use gpui_kit::{App, Div, ParentElement as _, Styled as _, div, px};
+use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
 use look::{Type, Typeset as _};
 
 use super::table::{Columns, here};
@@ -20,7 +20,7 @@ fn sample(kind: Type) -> &'static str {
     }
 }
 
-pub(super) fn drawn(cx: &App) -> Div {
+pub(super) fn drawn(_: &Window, cx: &App) -> Div {
     let columns = columns();
     let row = |&kind: &Type| {
         let [name, font, desk, weight, handheld] = kind.written();

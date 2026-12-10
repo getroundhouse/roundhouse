@@ -96,7 +96,7 @@ impl ParentElement for Banner {
 }
 
 impl RenderOnce for Banner {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
         let tone = self.kind.tone(colors);
         let (start, end) = self.clear;
@@ -107,7 +107,7 @@ impl RenderOnce for Banner {
             .items_start()
             .flex_none()
             .w_full()
-            .min_h(BarSize::Small.height())
+            .min_h(BarSize::Small.height(window))
             .pl(BarKind::Words.start().size() + start)
             .pr(BarKind::END.size() + end)
             .py(Space::XSmall)

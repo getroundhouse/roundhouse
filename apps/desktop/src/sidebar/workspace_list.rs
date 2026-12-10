@@ -245,7 +245,12 @@ fn creating(workspace: &Workspace, cx: &mut Context<AppView>) -> AnyElement {
         .into_any_element()
 }
 
-pub(crate) fn render(app: &AppView, arranged: Arranged, cx: &mut Context<AppView>) -> impl IntoElement {
+pub(crate) fn render(
+    app: &AppView,
+    arranged: Arranged,
+    window: &Window,
+    cx: &mut Context<AppView>,
+) -> impl IntoElement {
     let colors = look::colors(cx);
     let background = colors.sidebar;
     // A moving mark builds this view again on every frame, so only the lines on screen are built, and a long list
@@ -273,7 +278,7 @@ pub(crate) fn render(app: &AppView, arranged: Arranged, cx: &mut Context<AppView
         .bg(background)
         .line_right(cx)
         // It stays put, so the list scrolls under its bottom edge rather than under the window's buttons.
-        .child(div().flex_none().h(TOP_STRIP.height()))
+        .child(div().flex_none().h(TOP_STRIP.height(window)))
         .child(nav::nav(app, cx))
         .child(
             reorder::hears_the_pointer(

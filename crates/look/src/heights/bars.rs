@@ -1,4 +1,4 @@
-use gpui_kit::{Pixels, px};
+use gpui_kit::{Pixels, Window, px};
 
 use crate::named::named;
 use crate::traits::Reach;
@@ -16,8 +16,8 @@ named! {
 
 impl BarSize {
     /// The edge under it included.
-    pub fn height(self) -> Pixels {
-        self.height_at(Reach::now())
+    pub fn height(self, window: &Window) -> Pixels {
+        self.height_at(Reach::of(window))
     }
 
     pub const fn height_at(self, reach: Reach) -> Pixels {

@@ -20,20 +20,22 @@ impl AppView {
 
 /// The sidebar's toggle in the window's corner, over the sidebar while that shows and over the header while it doesn't,
 /// so it never moves.
-pub(super) fn corner(cx: &mut Context<AppView>) -> impl IntoElement {
-    in_the_corner(sides::toggle_starts(cx)).child(sidebar_toggle(cx))
+pub(super) fn corner(window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
+    in_the_corner(sides::toggle_starts(cx), window).child(sidebar_toggle(cx))
 }
 
 /// It's there over Settings too, which has no sidebar to hide.
-pub(super) fn menus(app: &AppView, cx: &mut Context<AppView>) -> Option<impl IntoElement> {
+pub(super) fn menus(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> Option<impl IntoElement> {
     match MENUS {
         MenusButton::Absent => None,
-        MenusButton::InTheCorner => Some(in_the_corner(sides::corner_starts(cx)).child(menu_button::button(app, cx))),
+        MenusButton::InTheCorner => {
+            Some(in_the_corner(sides::corner_starts(cx), window).child(menu_button::button(app, cx)))
+        }
     }
 }
 
-fn in_the_corner(starts: Pixels) -> Div {
-    div().absolute().top_0().left(starts).h(TOP_STRIP.height()).flex().items_center()
+fn in_the_corner(starts: Pixels, window: &Window) -> Div {
+    div().absolute().top_0().left(starts).h(TOP_STRIP.height(window)).flex().items_center()
 }
 
 fn sidebar_toggle(cx: &mut Context<AppView>) -> look::Button {

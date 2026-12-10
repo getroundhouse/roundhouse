@@ -1,8 +1,8 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyWindowHandle, AppContext as _, Bounds, Context, ElementId, HeadlessAppContext, InputEvent as _, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Render, Size, Window, WindowBounds,
-    WindowOptions, point, px,
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, ElementId, HeadlessAppContext, InputEvent as _,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Render, Size, Window,
+    WindowBounds, WindowOptions, point, px,
 };
 use image::{RgbaImage, imageops};
 
@@ -95,8 +95,13 @@ fn open<V: Render>(
         show: false,
         ..Default::default()
     };
+    // The reach `app` gave the theme, which is the process's.
+    let build = |window: &mut Window, cx: &mut App| {
+        look::Reach::now().give_to(window);
+        cx.new(view)
+    };
     let handle: AnyWindowHandle =
-        cx.update(|cx| cx.open_window(options, |_, cx| cx.new(view))).map_err(Error::gpui("open the window"))?.into();
+        cx.update(|cx| cx.open_window(options, build)).map_err(Error::gpui("open the window"))?.into();
     if let Some(scale) = scale {
         cx.update_window(handle, |_, window, _| window.set_scale_factor(scale))
             .map_err(Error::gpui("set its scale"))?;

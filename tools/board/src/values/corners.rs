@@ -1,4 +1,4 @@
-use gpui_kit::{App, Div, ParentElement as _, Styled as _, div, px};
+use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
 use look::{Corner, Shaped as _};
 
 use super::table::Columns;
@@ -7,7 +7,7 @@ use super::table::Columns;
 const SQUARE: f32 = 40.0;
 const COLUMNS: Columns = Columns { name: 130.0, sample: 90.0, written: 60.0, row: 56.0 };
 
-pub(super) fn drawn(cx: &App) -> Div {
+pub(super) fn drawn(_: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let row = |&corner: &Corner| {
         let [name, radius] = corner.written();

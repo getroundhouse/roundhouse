@@ -17,7 +17,7 @@ use crate::file_view::FilePreview;
 use crate::shared_choice::{OnASwitch as _, choose};
 
 impl Render for ImageDiff {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Once it's drawn, so a workspace that isn't shown doesn't compare its images.
         self.compare_if_wanted(cx);
         let drawn = self.drawn(cx);
@@ -29,7 +29,7 @@ impl Render for ImageDiff {
             Drawn::SideBySide(before, after) => side_by_side(before, after),
             Drawn::Why(why) => look::nothing_to_show(why.clone()).into_any_element(),
         };
-        let strip = self.told(&drawn).map(|told| strip(told, cx));
+        let strip = self.told(&drawn).map(|told| strip(told, window, cx));
         let lines_too = self.review.read(cx).file().is_some_and(has_lines_too);
         let choices = choices(self.images().is_some(), lines_too, self.shown, &cx.weak_entity(), cx);
         v_flex().size_full().child(header(self.path.clone(), choices, cx)).children(strip).child(body)
@@ -115,7 +115,7 @@ impl ImageDiff {
     }
 }
 
-fn strip(told: Told, cx: &App) -> Div {
+fn strip(told: Told, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let sides = told.sides.into_iter().map(|(name, about)| {
         let about =
@@ -129,7 +129,7 @@ fn strip(told: Told, cx: &App) -> Div {
     let strip = h_flex()
         .flex_none()
         .w_full()
-        .h(look::BarSize::Small.height())
+        .h(look::BarSize::Small.height(window))
         .line_under(cx)
         .typeset(look::Type::Detail)
         .text_color(colors.text_muted);

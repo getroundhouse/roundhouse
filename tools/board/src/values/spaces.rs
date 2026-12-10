@@ -1,5 +1,5 @@
 use gpui_kit::component::h_flex;
-use gpui_kit::{App, Div, ParentElement as _, Styled as _, div, px};
+use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
 use look::{Corner, Shaped as _, Space};
 
 use super::table::Columns;
@@ -8,7 +8,7 @@ const BLOCK: f32 = 32.0;
 /// Its samples wide enough for two blocks and the largest step between them.
 const COLUMNS: Columns = Columns { name: 90.0, sample: 140.0, written: 50.0, row: 48.0 };
 
-pub(super) fn drawn(cx: &App) -> Div {
+pub(super) fn drawn(_: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let block = || div().size(px(BLOCK)).corners(Corner::Glyph).bg(colors.raised);
     let row = |&space: &Space| {

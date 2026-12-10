@@ -104,7 +104,7 @@ impl TopBar {
 }
 
 impl RenderOnce for TopBar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
         let line = |kind: Type| div().typeset(kind).line_height(relative(LINE)).truncate();
         let names = v_flex()
@@ -146,7 +146,7 @@ impl RenderOnce for TopBar {
         };
         let row = h_flex()
             .w_full()
-            .h(BarSize::Regular.height())
+            .h(BarSize::Regular.height(window))
             .px(END)
             .child(side().children(self.start))
             .child(title)

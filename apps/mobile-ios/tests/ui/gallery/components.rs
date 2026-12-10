@@ -201,8 +201,11 @@ pub(super) fn take(sheet: &Sheet, text_system: &Arc<dyn PlatformTextSystem>) -> 
         ..Default::default()
     };
     let (draws, make) = (sheet.draws, sheet.menus);
-    let handle =
-        cx.update(|cx| cx.open_window(options, |_, cx| cx.new(|_| Drawn { draws, make, menus: None }))).unwrap();
+    let build = |window: &mut Window, cx: &mut App| {
+        look::Reach::Handheld.give_to(window);
+        cx.new(|_| Drawn { draws, make, menus: None })
+    };
+    let handle = cx.update(|cx| cx.open_window(options, build)).unwrap();
     let mut picture = || {
         cx.run_until_parked();
         cx.update_window(handle.into(), |_, window, cx| window.render_frame(cx)).unwrap();

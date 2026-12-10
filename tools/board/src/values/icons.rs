@@ -1,5 +1,5 @@
 use gpui_kit::component::{Icon, IconName, h_flex};
-use gpui_kit::{App, Div, ParentElement as _, Styled as _, div, px};
+use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
 use look::{IconSize, IconSizing as _, Space, Type, Typeset as _};
 
 use super::table::{Columns, here};
@@ -18,7 +18,7 @@ fn beside(size: IconSize) -> (IconName, &'static str, Type) {
     }
 }
 
-pub(super) fn drawn(cx: &App) -> Div {
+pub(super) fn drawn(_: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let row = |&icon: &IconSize| {
         let [name, desk, handheld] = icon.written();
