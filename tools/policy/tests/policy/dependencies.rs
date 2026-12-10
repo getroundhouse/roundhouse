@@ -277,6 +277,7 @@ fn every_copied_crate_is_the_one_the_app_builds() {
     let lock: toml::Table = std::fs::read_to_string(root.join("Cargo.lock")).unwrap().parse().unwrap();
     let gpui = locked("gpui-pre");
     for (name, folder, on_gpui) in [
+        ("gpui-pre", "gpui-pre", true),
         ("gpui-pre-apple", "gpui-pre-apple", true),
         ("gpui-pre-ios", "gpui-pre-ios", true),
         ("zed-font-kit", "zed-font-kit", false),
