@@ -503,7 +503,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
-      - uses: zlangbert/homelab-ci-action@686364a92e387e8353125677e7aa1f288d312fed # v1.3.0
+      - uses: zlangbert/homelab-ci-action@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
         with:
           sticky_cache: |
             rustup
