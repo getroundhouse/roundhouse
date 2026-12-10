@@ -36,7 +36,7 @@ fn release_after(held: &HeldList, after: Duration) -> Arc<AtomicBool> {
 #[gpui_kit::test]
 fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    world.accept_prompts = true;
+    world.accept_submissions = true;
     let asked = world.asked.clone();
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let hub = ui.view().hub().clone();
@@ -163,7 +163,7 @@ fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(c
 #[gpui_kit::test]
 fn quitting_waits_for_a_prompt_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    world.accept_prompts = true;
+    world.accept_submissions = true;
     let asked = world.asked.clone();
     let held = world.held_replies.clone();
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
@@ -237,7 +237,7 @@ fn quitting_waits_for_a_call_on_its_way_to_the_hub(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn quitting_asks_about_a_prompt_the_hub_hasnt_taken_in_time(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    world.accept_prompts = true;
+    world.accept_submissions = true;
     let held = world.held_replies.clone();
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     ui.give_up_on_a_frozen_hub_soon();

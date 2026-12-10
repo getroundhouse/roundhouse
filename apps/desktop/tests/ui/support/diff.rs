@@ -3,15 +3,34 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use client_core::fake_hub::World;
 use desktop::file_diff::{FileDiff, LineAt};
 use desktop::review::{Review, ReviewEvent};
 use desktop::sidebar_tabs::SidebarTab;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
-use gpui_kit::{App, AppContext as _, Bounds, ElementId, Entity, Pixels, SharedString, Window};
-use protocol::model::DiffSide;
+use gpui_kit::{App, AppContext as _, Bounds, ElementId, Entity, Pixels, SharedString, TestAppContext, Window};
+use protocol::model::{DiffSide, SessionStatus, WorkspaceId};
 
-use super::Ui;
+use super::{FakeHub, Ui, one_chat};
+
+pub(crate) const BASE_COMMIT: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
+
+/// Opens Changes on a fake hub holding one workspace and one idle chat, after `setup` puts its diff on `world`.
+pub(crate) fn open_on_changes(
+    cx: &mut TestAppContext,
+    setup: impl FnOnce(&mut World, &WorkspaceId),
+) -> (FakeHub, Ui<'_>, Diff, WorkspaceId) {
+    let (mut world, _) = one_chat(SessionStatus::Idle, Vec::new());
+    world.accept_submissions = true;
+    let workspace = world.workspaces[0].id.clone();
+    setup(&mut world, &workspace);
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&workspace) && ui.pane().is_some());
+    let diff = ui.open_changes();
+    (fake, ui, diff, workspace)
+}
 
 #[derive(Clone)]
 pub(crate) struct Diff {

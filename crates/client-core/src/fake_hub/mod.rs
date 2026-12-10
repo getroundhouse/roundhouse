@@ -20,6 +20,7 @@ mod restarts;
 mod revisions;
 mod serve;
 mod stand_in;
+mod submissions;
 mod terminals;
 #[cfg(test)]
 mod tests;

@@ -49,7 +49,17 @@ impl World {
     }
 
     pub(super) fn sessions_listed(&self, workspace: &WorkspaceId) -> Vec<Session> {
-        in_order(self.sessions.iter().filter(|s| &s.workspace_id == workspace), Session::oldest_first)
+        let mut sessions =
+            in_order(self.sessions.iter().filter(|s| &s.workspace_id == workspace), Session::oldest_first);
+        for session in self.submissions.sessions_of(workspace) {
+            if let Some(existing) = sessions.iter_mut().find(|s| s.id == session.id) {
+                *existing = session;
+            } else {
+                sessions.push(session);
+            }
+        }
+        sessions.sort_by(Session::oldest_first);
+        sessions
     }
 
     pub(super) fn comments_listed(&self, workspace: &WorkspaceId) -> Vec<DiffComment> {

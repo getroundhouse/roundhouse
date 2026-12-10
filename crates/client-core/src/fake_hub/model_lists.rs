@@ -20,17 +20,10 @@ impl World {
     pub(super) fn model_list_for(&self, asked: &admin::ModelsFor) -> Result<ModelList, ApiError> {
         let repo = match &asked.target {
             admin::ModelTarget::Project(repo) => repo.clone(),
-            admin::ModelTarget::Workspace(id) => self.workspace_of(id)?,
-            admin::ModelTarget::Session(id) => self.workspace_of(&self.session(id)?.workspace_id)?,
+            admin::ModelTarget::Workspace(id) => self.workspace_by_id(id)?.repo_id,
+            admin::ModelTarget::Session(id) => self.workspace_by_id(&self.session(id)?.workspace_id)?.repo_id,
         };
         let listed = self.model_lists.iter().find(|list| list.key.agent == asked.agent && list.key.repo == repo);
         listed.cloned().ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "the fake hub offers no models there"))
-    }
-
-    fn workspace_of(&self, id: &protocol::model::WorkspaceId) -> Result<protocol::model::RepoId, ApiError> {
-        let workspace = self.workspaces.iter().find(|workspace| workspace.id == *id);
-        workspace
-            .map(|workspace| workspace.repo_id.clone())
-            .ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such workspace"))
     }
 }
