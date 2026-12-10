@@ -1,6 +1,6 @@
 use client_core::calls::Recorded;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, div};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window, div};
 use look::Typeset as _;
 use protocol::event::ContentBlock;
 use protocol::model::Seq;
@@ -16,13 +16,17 @@ pub(super) fn draw(
     around: &Around,
     shared: &Shared,
     find: &FindLook,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let rendered: Vec<AnyElement> = blocks
         .iter()
         .enumerate()
         .zip(&around.blocks)
-        .filter_map(|((ix, block), drawing)| render_block(seq, InRow::Own(ix), block, drawing, shared, find, cx))
+        .filter_map(|((ix, block), drawing)| {
+            let toggle = Toggle::of(drawing, seq, InRow::Own(ix), shared, find);
+            render_block(&toggle, block, drawing, window, cx)
+        })
         .collect();
     if rendered.is_empty() {
         return empty();
@@ -53,29 +57,25 @@ impl InRow {
     }
 }
 
+/// `toggle` is the one for `drawing`.
 pub(super) fn render_block(
-    seq: Seq,
-    in_row: InRow,
+    toggle: &Toggle,
     block: &ContentBlock,
     drawing: &BlockAround,
-    shared: &Shared,
-    find: &FindLook,
+    window: &Window,
     cx: &App,
 ) -> Option<AnyElement> {
-    let key = &drawing.key;
-    let (fold, open) = (drawing.fold, drawing.open);
-    let toggle = Toggle { seq, key, fold, open, shared, find, in_row };
     Some(match block {
-        ContentBlock::Text { text, images } => reply(&toggle, text, images, drawing.unheard_from),
+        ContentBlock::Text { text, images } => reply(toggle, text, images, drawing.unheard_from),
         ContentBlock::Thinking { text } if text.is_empty() => return None,
-        ContentBlock::Thinking { text } => thinking::draw(text, &toggle, cx),
+        ContentBlock::Thinking { text } => thinking::draw(text, toggle, window, cx),
         ContentBlock::Call { .. } => {
             // One that asks the person something is drawn from its approval, and todo updates show in the steps tray.
             let recorded = Recorded::of(block).filter(|call| !call.asks_the_person() && !call.updates_todos())?;
-            tools::call(&toggle, recorded, drawing, cx)
+            tools::call(toggle, recorded, drawing, window, cx)
         }
         ContentBlock::CallResult { .. } if drawing.with_call => return None,
-        ContentBlock::CallResult { .. } => tools::result(&toggle, drawing.reply.result()?, cx),
+        ContentBlock::CallResult { .. } => tools::result(toggle, drawing.reply.result()?, window, cx),
         ContentBlock::Image { .. } => {
             div().typeset(look::Type::Detail).text_color(look::colors(cx).text_muted).child("Image").into_any_element()
         }

@@ -1,4 +1,4 @@
-use gpui_kit::{Pixels, px};
+use gpui_kit::{Pixels, Window, px};
 
 use crate::named::named;
 use crate::traits::Reach;
@@ -19,11 +19,11 @@ named! {
 
 impl RowSize {
     /// With any line drawn under it, such as the one between a table's rows.
-    pub fn height(self) -> Pixels {
-        self.height_at(Reach::now())
+    pub fn height(self, window: &Window) -> Pixels {
+        self.height_at(Reach::of(window))
     }
 
-    pub const fn height_at(self, reach: Reach) -> Pixels {
+    pub(crate) const fn height_at(self, reach: Reach) -> Pixels {
         match reach {
             Reach::Desk => match self {
                 RowSize::Small => px(28.0),

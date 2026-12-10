@@ -32,7 +32,7 @@ struct Marks {
 }
 
 impl Render for Marks {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.moving.draw_again();
         let moving = self.moving.clone();
         let element = |drawn: &Drawn| -> AnyElement {
@@ -52,7 +52,7 @@ impl Render for Marks {
                         }],
                         note: None,
                     };
-                    client_ui::steps_tray(&todos, open, working, |_, _| {}, cx).unwrap()
+                    client_ui::steps_tray(&todos, open, working, |_, _| {}, window, cx).unwrap()
                 }
             }
         };
@@ -89,7 +89,14 @@ fn frames_for(drawn: Vec<Drawn>, motion: Motion) -> usize {
         ..Default::default()
     };
     let marks = |_: &mut Context<Marks>| Marks { drawn, moving: MovingMarks::default() };
-    let (handle, _) = cx.update(|cx| gpui_kit::open_window(options(cx), cx, |_, cx| cx.new(marks))).unwrap();
+    let (handle, _) = cx
+        .update(|cx| {
+            gpui_kit::open_window(options(cx), cx, |window, cx| {
+                look::Reach::Desk.give_to(window);
+                cx.new(marks)
+            })
+        })
+        .unwrap();
     cx.run_until_parked();
     cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);

@@ -1,5 +1,5 @@
 use client_core::records::Snapshot;
-use gpui_kit::{AnyElement, Context};
+use gpui_kit::{AnyElement, Context, Window};
 
 use super::view::ChatView;
 
@@ -17,7 +17,7 @@ impl ChatView {
         }
     }
 
-    pub(super) fn steps_tray(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn steps_tray(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let shown = self.shown.as_ref()?;
         let todos = shown.todos.as_ref()?;
         let working = shown.session.status.in_turn();
@@ -29,6 +29,7 @@ impl ChatView {
             move |_, cx| {
                 let _ = this.update(cx, Self::toggle_steps);
             },
+            window,
             cx,
         )?;
         client_ui::composer_tray(vec![section], cx)

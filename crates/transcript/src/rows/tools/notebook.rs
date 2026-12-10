@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use client_core::calls::typed;
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyElement, App};
+use gpui_kit::{AnyElement, App, Window};
 use protocol::capability::calls::call::{CellEdit, NotebookEdit};
 
 use super::files::{chip, shown_file, shown_lines, whole};
@@ -14,12 +14,18 @@ use crate::calls::lines::Section;
 use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
 
-pub(super) fn draw(edit: &NotebookEdit, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn draw(
+    edit: &NotebookEdit,
+    answer: Option<&Answer>,
+    toggle: &Toggle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let line =
         Line::new(IconName::NotebookPen, typed::notebook_title(edit)).part(chip(&edit.path)).copies(edit.path.clone());
     let sections = Rc::new(source(edit));
     let opened = || (!sections.is_empty()).then(|| shown_file(toggle, &edit.path, &marks::marked(&sections), cx));
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 pub(super) fn shown(edit: &NotebookEdit, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {

@@ -6,7 +6,7 @@ use client_core::session_log::{Row, SessionLog};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString, Stateful,
-    Styled, WeakEntity, div,
+    Styled, WeakEntity, Window, div,
 };
 use look::{LineText, MovingMarks, Typeset as _};
 use notices::{agent_exited, notice};
@@ -54,10 +54,11 @@ pub(crate) fn render_row(
     log: &SessionLog,
     shared: &Shared,
     item: Item,
+    window: &Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
     let Item { ix, tail } = item;
-    let drawn = render_row_inner(model, log, shared, item, cx)?;
+    let drawn = render_row_inner(model, log, shared, item, window, cx)?;
     let m = model.borrow();
     if m.alone.is_none() {
         return Some(column(drawn).into_any_element());
@@ -95,6 +96,7 @@ fn render_row_inner(
     log: &SessionLog,
     shared: &Shared,
     item: Item,
+    window: &Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
     let Item { ix, tail } = item;
@@ -103,7 +105,7 @@ fn render_row_inner(
         let m = model.borrow();
         if ix >= tail { Shown::Tail(log.tail(), tail::waiting(log, &m)) } else { Shown::of(log, &m, ix) }
     };
-    render_shown(model, shared, &find, shown, cx)
+    render_shown(model, shared, &find, shown, window, cx)
 }
 
 impl<'a> Shown<'a> {
@@ -124,6 +126,7 @@ fn render_shown(
     shared: &Shared,
     find: &FindLook,
     shown: Shown,
+    window: &Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
     Some(match shown {
@@ -136,14 +139,14 @@ fn render_shown(
             let m = model.borrow();
             let (at_work, folds, heard) = (&m.at_work, &m.folds, &m.heard);
             let end = EndOfChat { tail, waiting: &waiting, at_work, folds, heard, tool_servers: &m.tool_servers };
-            shared.texts.drawing(Of::Tail, || render_tail(&end, shared, cx))
+            shared.texts.drawing(Of::Tail, || render_tail(&end, shared, window, cx))
         }
         // Each text an event's row no longer draws is hidden, such as one in a fold that's been closed, or all of
         // them once it's drawn elsewhere.
         Shown::Event(row, event, around) => {
             attachments::fetch_missing(model, &shared.this, Some(event.seq), around.images(), cx);
             let prompt_at = TextAt::only(row, 0);
-            shared.texts.drawing(Of::Event(row), || render_event(event, &around, prompt_at, shared, find, cx))
+            shared.texts.drawing(Of::Event(row), || render_event(event, &around, prompt_at, shared, find, window, cx))
         }
         Shown::Elsewhere(seq) => shared.texts.drawing(Of::Event(seq), empty),
         Shown::Unloaded => return None,
@@ -185,6 +188,13 @@ pub(super) fn muted_line(text: impl Into<SharedString>, cx: &App) -> AnyElement 
         .into_any_element()
 }
 
+fn denied_line(closes: &Closes, cx: &App) -> AnyElement {
+    match closes {
+        Closes::ForASubagent { tool, subagent } => muted_line(format!("Denied {tool} for {subagent}"), cx),
+        Closes::Unsaid | Closes::SaidElsewhere => muted_line("Denied", cx),
+    }
+}
+
 /// A prompt's text goes at `prompt_at`, and the texts of any other event by its place in the log.
 pub(super) fn render_event(
     event: &SessionEvent,
@@ -192,6 +202,7 @@ pub(super) fn render_event(
     prompt_at: TextAt,
     shared: &Shared,
     find: &FindLook,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let (seq, body) = (event.seq, &event.body);
@@ -200,7 +211,7 @@ pub(super) fn render_event(
         _ if around.failures.in_a_later_card() => empty(),
         // Asked in the composer's place while it waits, so it's drawn here once it's no longer waiting, as a call.
         EventBody::ApprovalRequested { .. } if asks_questions(body) => match &around.asked {
-            Some(asked) => asked::draw(seq, asked, shared, cx),
+            Some(asked) => asked::draw(seq, asked, shared, window, cx),
             None => empty(),
         },
         // The compaction says all there is of what asked for it, and of a turn that was only it, and a failed
@@ -208,7 +219,9 @@ pub(super) fn render_event(
         EventBody::CompactionAsked { .. }
         | EventBody::TurnEnded { only_compacted: true, .. }
         | EventBody::TurnEnded { request_failed: true, .. } => empty(),
-        EventBody::RequestFailed { failure, .. } => failed_request::card(seq, failure, around, shared, find, cx),
+        EventBody::RequestFailed { failure, .. } => {
+            failed_request::card(seq, failure, around, shared, find, window, cx)
+        }
         EventBody::AgentCompacted { .. } => compaction::of(seq, body, around, shared, cx),
         EventBody::CacheExpired { idle_ms, read_tokens, written_tokens } => {
             cache_rule::line(seq, *idle_ms, *read_tokens, *written_tokens, cx)
@@ -218,7 +231,7 @@ pub(super) fn render_event(
         }
         EventBody::ConversationStarted { .. } => conversation_rule::line(seq, event.ts_ms, cx),
         EventBody::UserPrompt { .. } if let Some(answers) = &around.answers => {
-            tools::proposal::answered(seq, answers, around.prompt, shared, cx)
+            tools::proposal::answered(seq, answers, around.prompt, shared, window, cx)
         }
         EventBody::UserPrompt { client_msg_id, prompt, .. } => {
             let key = ItemKey::prompt(seq, client_msg_id.as_ref());
@@ -226,7 +239,7 @@ pub(super) fn render_event(
             prompt_bubble(&key, text, &around.carried, Some(around.prompt), shared, cx)
         }
         EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } => {
-            message::draw(seq, blocks, around, shared, find, cx)
+            message::draw(seq, blocks, around, shared, find, window, cx)
         }
         EventBody::TurnEnded { .. } => turn_end::line(event, around, find, cx),
         // A plan's card. A tool's use is asked in the composer's place too, and its call's own line is what the
@@ -235,14 +248,11 @@ pub(super) fn render_event(
         // A question's line says what became of it, and so does a denied call's, as `Closes` says.
         EventBody::ApprovalResolved { .. } if matches!(around.closes, Closes::SaidElsewhere) => empty(),
         EventBody::ApprovalResolved { decision: None, .. } => muted_line("Approval cancelled", cx),
-        EventBody::ApprovalResolved { .. } if denied(body) => match &around.closes {
-            Closes::ForASubagent { tool, subagent } => muted_line(format!("Denied {tool} for {subagent}"), cx),
-            Closes::Unsaid | Closes::SaidElsewhere => muted_line("Denied", cx),
-        },
+        EventBody::ApprovalResolved { .. } if denied(body) => denied_line(&around.closes, cx),
         EventBody::AgentMode { mode } => muted_line(mode::mode_change(around.mode_before, *mode), cx),
         EventBody::AgentExited { reason, stderr_tail, .. } => agent_exited(seq, *reason, stderr_tail, find, cx),
         EventBody::Notice { level, message, .. } => notice(seq, *level, message, shared, find, cx),
-        EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(event, ended, around, shared, cx),
+        EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(event, ended, around, shared, window, cx),
         // These tell the hub things, and there's nothing here for a person. An agent's start says something only when
         // it's on another build than the chat's agent last was, above.
         EventBody::PromptTaken { .. }

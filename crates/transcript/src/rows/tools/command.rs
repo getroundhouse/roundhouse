@@ -4,7 +4,7 @@ use client_core::calls::Command;
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, px,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{RightClickMenu as _, Typeset as _};
 
@@ -23,7 +23,13 @@ const GROUP: &str = "command";
 
 pub(in crate::rows) const ICON: IconName = IconName::Terminal;
 
-pub(super) fn draw(command: &Command, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn draw(
+    command: &Command,
+    answer: Option<&Answer>,
+    toggle: &Toggle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let summary = (!toggle.open).then(|| {
         let summary = command.summary();
         Part::Pill(summary.to_string().into(), toggle.marks(Text::Summary, summary))
@@ -32,7 +38,7 @@ pub(super) fn draw(command: &Command, answer: Option<&Answer>, toggle: &Toggle, 
         Line::new(ICON, command.title()).part(summary).shows_output(true).copies(command.command.trim().to_string());
     let line = if command.described().is_some() { line.found(toggle) } else { line };
     let opened = || Some(opened(command, answer, toggle, cx).into_any_element());
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 pub(super) fn shown(command: &Command, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {

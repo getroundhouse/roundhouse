@@ -1,14 +1,14 @@
 use client_core::records::Snapshot;
-use gpui_kit::{AnyElement, Context};
+use gpui_kit::{AnyElement, Context, Window};
 use protocol::model::SessionId;
 
 use super::WorkspacePane;
 
 impl WorkspacePane {
     /// The steps on top, then queued prompts against the composer, sharing one tray frame when both are active.
-    pub(super) fn composer_tray(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn composer_tray(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let mut sections = Vec::new();
-        if let Some(steps) = self.steps_section(cx) {
+        if let Some(steps) = self.steps_section(window, cx) {
             sections.push(steps);
         }
         if let Some(queue) = self.queue_card(cx) {
@@ -17,7 +17,7 @@ impl WorkspacePane {
         client_ui::composer_tray(sections, cx)
     }
 
-    fn steps_section(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn steps_section(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?;
         let todos = self.shown.all().todos(session)?;
         let open = self.chats.get(&session.id).is_some_and(|chat| chat.steps.is_open());
@@ -30,6 +30,7 @@ impl WorkspacePane {
             move |_, cx| {
                 let _ = this.update(cx, |pane, cx| pane.toggle_steps(&id, cx));
             },
+            window,
             cx,
         )
     }

@@ -7,7 +7,7 @@ use client_core::tool_servers::ToolServerNames;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, div,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
 };
 use look::{Moving, Signal};
 use protocol::event::SessionEvent;
@@ -60,17 +60,17 @@ pub(in super::super) fn waiting(log: &SessionLog, m: &Model) -> Vec<Waiting> {
 
 /// A call shows once it's recorded, since until then it isn't running, and the working line says the agent is at work.
 /// Nothing's found at the end of the chat, so nothing's marked there either.
-pub(in super::super) fn render_tail(end: &EndOfChat, shared: &Shared, cx: &App) -> AnyElement {
+pub(in super::super) fn render_tail(end: &EndOfChat, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
     let EndOfChat { tail, waiting, at_work, folds, heard, tool_servers } = *end;
-    let (written, placed) = still_writing(tail, heard, shared, folds.thinking_open(), cx);
+    let (written, placed) = still_writing(tail, heard, shared, folds.thinking_open(), window, cx);
     let mut after: Vec<AnyElement> = Vec::new();
     if at_work.working {
-        let line = working_line(at_work.turn_started_at_ms, tail, shared, cx);
+        let line = working_line(at_work.turn_started_at_ms, tail, shared, window, cx);
         after.push(line.into_any_element());
     }
     // Left going by a turn, or started during one.
-    after.extend(background::lines(&at_work.background, folds, tool_servers, shared, cx));
-    let wait = at_work.waits.iter().map(|open| background::wait_line(open, shared, cx));
+    after.extend(background::lines(&at_work.background, folds, tool_servers, shared, window, cx));
+    let wait = at_work.waits.iter().map(|open| background::wait_line(open, shared, window, cx));
     after.extend(wait.map(IntoElement::into_any_element));
     if waiting.is_empty() {
         if written.is_empty() && after.is_empty() {
@@ -80,7 +80,8 @@ pub(in super::super) fn render_tail(end: &EndOfChat, shared: &Shared, cx: &App) 
     }
     // Each prompt is its own row, as it will be once it's read, between what the agent is writing and the working line,
     // which stays the chat's last.
-    let prompts = (placed..).zip(waiting).map(|(n, prompt)| waiting_prompt(prompt, TextAt::at_the_end(n), shared, cx));
+    let prompts =
+        (placed..).zip(waiting).map(|(n, prompt)| waiting_prompt(prompt, TextAt::at_the_end(n), shared, window, cx));
     v_flex()
         .w_full()
         .when(!written.is_empty(), |d| d.child(row().children(written)))
@@ -97,6 +98,7 @@ fn still_writing(
     heard: &HashMap<MessageId, Arc<ReplyHeard>>,
     shared: &Shared,
     thinking_open: bool,
+    window: &Window,
     cx: &App,
 ) -> (Vec<AnyElement>, usize) {
     let (mut out, mut placed) = (Vec::new(), 0);
@@ -118,7 +120,7 @@ fn still_writing(
                     out.push(drawn(Part::Text, unheard_from, Draws::default().chips(&shared.references, Of::Tail)));
                 }
                 BlockKind::Thinking => {
-                    out.push(thought(still_thinking(&block.text, thinking_open), cx).into_any_element());
+                    out.push(thought(still_thinking(&block.text, thinking_open), window, cx).into_any_element());
                     if thinking_open {
                         let thought_drawn = drawn(Part::Thinking, None, Draws::default());
                         out.push(thinking::text(&key, thought_drawn, cx).into_any_element());
@@ -132,10 +134,10 @@ fn still_writing(
 }
 
 /// Drawn as it will be once it's read, faint until then.
-fn waiting_prompt(prompt: &Waiting, at: TextAt, shared: &Shared, cx: &App) -> AnyElement {
+fn waiting_prompt(prompt: &Waiting, at: TextAt, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
     let find = FindLook::default();
     match prompt {
-        Waiting::Recorded(event, around) => render_event(event, around, at, shared, &find, cx),
+        Waiting::Recorded(event, around) => render_event(event, around, at, shared, &find, window, cx),
         Waiting::Sending(sent, carried) => {
             let key = ItemKey::Prompt(sent.client_msg_id.clone());
             let text = Prompt { text: &sent.prompt.text, spoken: sent.prompt.spoken, find: &find, at };
@@ -145,13 +147,13 @@ fn waiting_prompt(prompt: &Waiting, at: TextAt, shared: &Shared, cx: &App) -> An
 }
 
 /// A line at the tail, as tall as a call's, so nothing jumps when what's above it is recorded.
-pub(super) fn tail_line(cx: &App) -> Div {
-    div().flex().items_center().gap(look::Space::Small).h(SIZE.height()).text_color(look::colors(cx).text_muted)
+pub(super) fn tail_line(window: &Window, cx: &App) -> Div {
+    div().flex().items_center().gap(look::Space::Small).h(SIZE.height(window)).text_color(look::colors(cx).text_muted)
 }
 
 /// The working line under it has the mark that says the agent is at work.
-fn thought(text: String, cx: &App) -> Div {
-    tail_line(cx).child(still_icon(thinking::ICON, cx)).child(clipped(text))
+fn thought(text: String, window: &Window, cx: &App) -> Div {
+    tail_line(window, cx).child(still_icon(thinking::ICON, cx)).child(clipped(text))
 }
 
 pub(super) fn clipped(text: String) -> Div {
@@ -161,14 +163,20 @@ pub(super) fn clipped(text: String) -> Div {
 /// The line saying the agent is at work, with how long it's been at it in the code font, so the digits stay put. While
 /// the agent compacts, it says how much of the summary it has written, since that's the only sign a compaction is
 /// getting on.
-fn working_line(started_at_ms: Option<i64>, tail: &Tail, shared: &Shared, cx: &App) -> impl IntoElement {
+fn working_line(
+    started_at_ms: Option<i64>,
+    tail: &Tail,
+    shared: &Shared,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement {
     let line_text = &shared.line_text;
     let so_far = started_at_ms.map(|started| {
         let elapsed = look::now_ms(cx) - started;
         // The hub's clock can be a little ahead of this one.
         turn_times::so_far(Duration::from_millis(u64::try_from(elapsed).unwrap_or(0)))
     });
-    tail_line(cx)
+    tail_line(window, cx)
         .id("working-line")
         .child(shared.moving.room(Moving::ChatMark(Signal::Working)))
         .children(so_far.map(|so_far| line_text.code.set(div().flex_none().child(so_far))))

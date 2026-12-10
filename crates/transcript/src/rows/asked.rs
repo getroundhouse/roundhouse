@@ -6,7 +6,7 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString, Styled,
-    TestSupportExt as _, div, px,
+    TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, Typeset as _};
 use protocol::capability::asking::Question;
@@ -29,7 +29,7 @@ const BETWEEN: &str = " · ";
 /// Puts the arrow beside the first line of an answer at body size.
 const ARROW_DROP: f32 = 3.0;
 
-pub(super) fn draw(seq: Seq, asked: &Asked, shared: &Shared, cx: &App) -> AnyElement {
+pub(super) fn draw(seq: Seq, asked: &Asked, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
     let questions = &asked.questions;
     // Nothing's found in a question, so nothing it draws is marked.
     let find = FindLook::default();
@@ -47,7 +47,7 @@ pub(super) fn draw(seq: Seq, asked: &Asked, shared: &Shared, cx: &App) -> AnyEle
     let line = line.part(said.map(|said| Part::Summary(said.into())));
     let opened = || (!questions.is_empty()).then(|| answers(questions, asked, &toggle, cx));
     // On its own row, spaced as a row of calls is, so it reads as one of them.
-    row().pb(look::Space::Small).child(line::drawn(line, None, opened, &toggle, cx)).into_any_element()
+    row().pb(look::Space::Small).child(line::drawn(line, None, opened, &toggle, window, cx)).into_any_element()
 }
 
 /// `None` where that isn't known. A typed answer of several lines shows its first, since that's all a call's line has

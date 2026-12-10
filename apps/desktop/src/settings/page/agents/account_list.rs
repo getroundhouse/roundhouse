@@ -71,8 +71,8 @@ impl RenderOnce for AgentsPage {
             .gap(look::Space::XXLarge)
             .pb(look::Space::Large)
             .child(super::defaults::section(&drawing, &added, cx))
-            .child(found_list(&drawing, &found, cx))
-            .child(added_list(&drawing, &added, cx))
+            .child(found_list(&drawing, &found, window, cx))
+            .child(added_list(&drawing, &added, window, cx))
     }
 }
 
@@ -87,15 +87,15 @@ pub(super) fn listed(records: &Snapshot) -> (Vec<&Account>, Vec<&Account>) {
     (found, added)
 }
 
-fn found_list(drawing: &Drawing<'_>, found: &[&Account], cx: &App) -> Div {
-    let rows = found.iter().map(|account| row::row(drawing, account, cx));
+fn found_list(drawing: &Drawing<'_>, found: &[&Account], window: &Window, cx: &App) -> Div {
+    let rows = found.iter().map(|account| row::row(drawing, account, window, cx));
     let none =
         found.is_empty().then(|| said_in_the_list("accounts-none-found", words::none_found(drawing.agents).into(), cx));
     let list = list(cx).children(none).children(rows);
     v_flex().child(heading("Found", None, words::found_says(drawing.agents), None, cx)).child(list)
 }
 
-fn added_list(drawing: &Drawing<'_>, added: &[&Account], cx: &App) -> Div {
+fn added_list(drawing: &Drawing<'_>, added: &[&Account], window: &Window, cx: &App) -> Div {
     let kinds: Vec<&AgentDescription> = drawing.agents.with_logins().collect();
     let kept = drawing.kept.read(cx);
     let can_ask = kept.can_ask();
@@ -104,7 +104,7 @@ fn added_list(drawing: &Drawing<'_>, added: &[&Account], cx: &App) -> Div {
     let panel = panel.map(|panel| div().py(look::Space::Large).child(panel::panel(drawing, panel, cx)));
     let said = (added.is_empty() && panel.is_none())
         .then(|| said_in_the_list("accounts-none-added", words::NONE_ADDED.into(), cx));
-    let rows = added.iter().map(|account| row::row(drawing, account, cx));
+    let rows = added.iter().map(|account| row::row(drawing, account, window, cx));
     let list = list(cx).children(panel).children(said).children(rows);
     v_flex().child(heading("Added", None, words::ADDED_SAYS, Some(connect), cx)).child(list)
 }

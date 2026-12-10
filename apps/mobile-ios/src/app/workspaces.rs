@@ -42,13 +42,22 @@ impl MobileApp {
             Some(records) if !records.workspaces().iter().any(listed) => {
                 chrome::empty("No workspaces", "Tap + to start one.")
             }
-            Some(records) => self.list(&records, ready, crate::safe_area::insets(window, cx).safe_area.bottom, cx),
+            Some(records) => {
+                self.list(&records, ready, crate::safe_area::insets(window, cx).safe_area.bottom, window, cx)
+            }
         };
         let error = self.error.clone().map(chrome::error);
         v_flex().size_full().child(header).children(error).child(body).into_any_element()
     }
 
-    fn list(&self, records: &Snapshot, ready: bool, bottom: Pixels, cx: &mut Context<Self>) -> AnyElement {
+    fn list(
+        &self,
+        records: &Snapshot,
+        ready: bool,
+        bottom: Pixels,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let muted = look::colors(cx).text_muted;
         let mut sections = v_flex().w_full().px(look::ROWS_INSET).pb(bottom);
         let workspaces = records.workspaces();
@@ -59,7 +68,7 @@ impl MobileApp {
                 continue;
             }
             Sort::default().sort(&mut shown, workspaces);
-            sections = sections.child(heading(repo, muted));
+            sections = sections.child(heading(repo, muted, window));
             for workspace in shown.into_iter().map(|w| &workspaces[w]) {
                 sections = sections.child(self.row(workspace, records, ready, cx));
             }
@@ -106,9 +115,9 @@ impl MobileApp {
     }
 }
 
-fn heading(repo: &Repo, muted: gpui_kit::Hsla) -> AnyElement {
+fn heading(repo: &Repo, muted: gpui_kit::Hsla, window: &Window) -> AnyElement {
     div()
-        .h(RowSize::Small.height())
+        .h(RowSize::Small.height(window))
         .flex()
         .items_end()
         .px(Space::Medium)

@@ -1,7 +1,7 @@
 use client_core::calls::{Command, Only, ReadFile, Recorded, ToolCall, count};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window};
 use protocol::model::Seq;
 
 use super::super::around::{Answer, BlockAround};
@@ -26,7 +26,18 @@ pub(in super::super) struct Toggle<'a> {
     pub(in super::super) in_row: InRow,
 }
 
-impl Toggle<'_> {
+impl<'a> Toggle<'a> {
+    /// For the block `drawing` is around.
+    pub(in super::super) fn of(
+        drawing: &'a BlockAround,
+        seq: Seq,
+        in_row: InRow,
+        shared: &'a Shared,
+        find: &'a FindLook,
+    ) -> Self {
+        Self { seq, key: &drawing.key, fold: drawing.fold, open: drawing.open, shared, find, in_row }
+    }
+
     pub(in super::super) fn marks(&self, part: Text, text: &str) -> Marks {
         self.find.marks(&(self.key.clone(), part), text)
     }
@@ -34,34 +45,40 @@ impl Toggle<'_> {
 
 /// Only a tool the API runs itself is ever recorded as dropped, and the advisor is the one such tool drawn
 /// differently, so only it says so.
-pub(in super::super) fn call(toggle: &Toggle, recorded: Recorded<'_>, drawing: &BlockAround, cx: &App) -> AnyElement {
+pub(in super::super) fn call(
+    toggle: &Toggle,
+    recorded: Recorded<'_>,
+    drawing: &BlockAround,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
     let (answer, input) = (reply.result(), recorded.input());
     // Drawn from its proposal's record, which says it's the call that made it, whatever the tool's called.
     if let Some(made) = &drawing.proposal {
-        return proposal::draw(made, toggle, cx);
+        return proposal::draw(made, toggle, window, cx);
     }
     match ToolCall::read(recorded) {
         ToolCall::Command(command) => match only(&command, answer) {
-            Some(Only::Reads(path)) => files::read(&ReadFile { path, lines: None }, answer, toggle, cx),
-            Some(Only::Searches(search)) => search::draw(&search, answer, toggle, cx),
-            None => command::draw(&command, answer, toggle, cx),
+            Some(Only::Reads(path)) => files::read(&ReadFile { path, lines: None }, answer, toggle, window, cx),
+            Some(Only::Searches(search)) => search::draw(&search, answer, toggle, window, cx),
+            None => command::draw(&command, answer, toggle, window, cx),
         },
-        ToolCall::Read(file) => files::read(&file, answer, toggle, cx),
-        ToolCall::Write(file) => files::write(&file, answer, toggle, cx),
-        ToolCall::Edit(file) => files::edit(&file, answer, toggle, cx),
-        ToolCall::Search(search) => search::draw(&search, answer, toggle, cx),
-        ToolCall::Agent(call) => agent::draw(&call, answer, subagent, toggle, cx),
-        ToolCall::ToSubagents(to) => to_subagents::draw(&to, answer, drawing.names.as_ref(), toggle, cx),
-        ToolCall::Fetch(fetch) => web::fetch(&fetch, answer, toggle, cx),
-        ToolCall::WebSearch(search) => web::search(&search, answer, toggle, cx),
-        ToolCall::Browser(browser) => browser::draw(&browser, input, answer, toggle, cx),
-        ToolCall::Advisor => advisor::draw(reply, toggle, cx),
-        ToolCall::Patch(patch) => patch::draw(patch, answer, toggle, cx),
-        ToolCall::NotebookEdit(edit) => notebook::draw(edit, answer, toggle, cx),
-        ToolCall::MakeImage(made) => image::draw(made, answer, toggle, cx),
-        ToolCall::Typed(call) => super::typed::draw(call, answer, toggle, cx),
-        ToolCall::Other(other) => other::draw(&other, drawing.server.as_ref(), input, answer, toggle, cx),
+        ToolCall::Read(file) => files::read(&file, answer, toggle, window, cx),
+        ToolCall::Write(file) => files::write(&file, answer, toggle, window, cx),
+        ToolCall::Edit(file) => files::edit(&file, answer, toggle, window, cx),
+        ToolCall::Search(search) => search::draw(&search, answer, toggle, window, cx),
+        ToolCall::Agent(call) => agent::draw(&call, answer, subagent, toggle, window, cx),
+        ToolCall::ToSubagents(to) => to_subagents::draw(&to, answer, drawing.names.as_ref(), toggle, window, cx),
+        ToolCall::Fetch(fetch) => web::fetch(&fetch, answer, toggle, window, cx),
+        ToolCall::WebSearch(search) => web::search(&search, answer, toggle, window, cx),
+        ToolCall::Browser(browser) => browser::draw(&browser, input, answer, toggle, window, cx),
+        ToolCall::Advisor => advisor::draw(reply, toggle, window, cx),
+        ToolCall::Patch(patch) => patch::draw(patch, answer, toggle, window, cx),
+        ToolCall::NotebookEdit(edit) => notebook::draw(edit, answer, toggle, window, cx),
+        ToolCall::MakeImage(made) => image::draw(made, answer, toggle, window, cx),
+        ToolCall::Typed(call) => super::typed::draw(call, answer, toggle, window, cx),
+        ToolCall::Other(other) => other::draw(&other, drawing.server.as_ref(), input, answer, toggle, window, cx),
     }
 }
 
@@ -109,7 +126,7 @@ pub(in super::super) fn amount(lines: usize, images: usize) -> Option<String> {
 }
 
 /// Draws a call's result in its own row, because its call isn't near it.
-pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, cx: &App) -> AnyElement {
+pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, window: &Window, cx: &App) -> AnyElement {
     let (text, images) = (answer.text_beside_images(), answer.images());
     let lines = text.map_or(0, |text| text.lines().count());
     let size = amount(lines, images.len()).unwrap_or_else(|| count(0, "line", "lines"));
@@ -121,7 +138,7 @@ pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, cx: &App) -> An
             .when(!images.is_empty(), |d| d.child(block::images(images, cx)));
         Some(shown.into_any_element())
     };
-    line::drawn(line, Some(answer), opened, toggle, cx)
+    line::drawn(line, Some(answer), opened, toggle, window, cx)
 }
 
 pub(in super::super) fn shown_result(key: &ItemKey, answer: &Answer, gather: &mut Gather) {

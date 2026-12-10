@@ -1,7 +1,7 @@
 use client_core::calls::Other;
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, SharedString};
+use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, SharedString, Window};
 use serde_json::Value;
 
 use super::line::{Line, Part};
@@ -17,6 +17,7 @@ pub(super) fn draw(
     input: &Value,
     answer: Option<&Answer>,
     toggle: &Toggle,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let icon = if server.is_some() { IconName::Plug } else { IconName::Wrench };
@@ -33,7 +34,7 @@ pub(super) fn draw(
     // With no description, the title is the tool's name, made readable by the app.
     let line = if other.tool.is_some() { line.found(toggle) } else { line };
     let opened = || Some(opened(input, answer, toggle, cx).into_any_element());
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 pub(super) fn shown(other: &Other, input: &Value, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {

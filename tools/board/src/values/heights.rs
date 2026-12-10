@@ -34,7 +34,7 @@ fn samples(window: &Window) -> Vec<Sample> {
     let rows = RowSize::ALL.iter().map(|&row| {
         let [name, desk, handheld] = row.written();
         let (tall, kind, button) = (here(desk, handheld), Type::Body, ControlSize::Small);
-        Sample { name: format!("{name} row"), tall, height: row.height(), edge: false, kind, button }
+        Sample { name: format!("{name} row"), tall, height: row.height(window), edge: false, kind, button }
     });
     bars.chain(rows).collect()
 }

@@ -194,8 +194,8 @@ impl WorkspacePane {
 
     /// It's centred under the transcript's column and a little wider, so the transcript's text sits inside its edges.
     /// While the agent waits on a question or a tool's use, that's asked here instead.
-    pub(super) fn composer_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let tray = self.composer_tray(cx);
+    pub(super) fn composer_row(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tray = self.composer_tray(window, cx);
         let around = |inside: AnyElement| transcript::around_column(v_flex().w_full().children(tray).child(inside));
         if let Some(question) = self.transcript().and_then(|t| t.read(cx).question().cloned()) {
             return around(question.into_any_element())

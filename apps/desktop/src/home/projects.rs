@@ -155,10 +155,10 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &App) -> Rows 
     if home.hold.last_showing().is_some_and(|shown| shown.search != showing.search) {
         app.home.places.forget();
     }
-    let Arrangement { drawn, end, .. } =
-        app.home.places.arrange(ids.iter().map(|id| (id.clone(), ROW_SIZE.height())), window, cx);
+    let height = ROW_SIZE.height(window);
+    let Arrangement { drawn, end, .. } = app.home.places.arrange(ids.iter().map(|id| (id.clone(), height)), window, cx);
     app.home.hold.showed(showing, ids);
-    let drawn = drawn.iter().map(|&top| Drawn { top, height: ROW_SIZE.height(), above: false }).collect();
+    let drawn = drawn.iter().map(|&top| Drawn { top, height, above: false }).collect();
     Rows { listed: listed.into(), drawn, end }
 }
 

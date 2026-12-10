@@ -20,7 +20,7 @@ impl BarSize {
         self.height_at(Reach::of(window))
     }
 
-    pub const fn height_at(self, reach: Reach) -> Pixels {
+    pub(crate) const fn height_at(self, reach: Reach) -> Pixels {
         match reach {
             Reach::Desk => match self {
                 BarSize::Small => px(32.0),

@@ -3,7 +3,7 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::h_flex;
 use gpui_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, div, px,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::Typeset as _;
 use protocol::model::{Account, Reserve};
@@ -19,7 +19,7 @@ const BAR_WIDTH: Pixels = px(32.0);
 /// As small as the bars beside Send.
 const BAR: Pixels = px(4.0);
 
-pub(super) fn row(drawing: &Drawing<'_>, account: &Account, cx: &App) -> AnyElement {
+pub(super) fn row(drawing: &Drawing<'_>, account: &Account, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let standing = account.login_agent.map(|_| words::standing(account.held_login.as_ref(), drawing.now_ms, cx));
     let called = crate::names::called(drawing.records, account);
@@ -50,7 +50,7 @@ pub(super) fn row(drawing: &Drawing<'_>, account: &Account, cx: &App) -> AnyElem
         name: called,
         under: not_disconnected.into_iter().chain(panel).chain(reserving::panel(drawing, account, cx)).collect(),
     };
-    account_row::row(shown, COLUMNS, cx)
+    account_row::row(shown, COLUMNS, window, cx)
 }
 
 /// Said in words too, as one label, for assistive apps, which can't see the bars.

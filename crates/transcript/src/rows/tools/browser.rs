@@ -3,7 +3,7 @@
 
 use client_core::calls::Browser;
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyElement, App, IntoElement};
+use gpui_kit::{AnyElement, App, IntoElement, Window};
 use serde_json::Value;
 
 use super::line::Line;
@@ -12,10 +12,17 @@ use crate::find::Part as Text;
 use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
 
-pub(super) fn draw(browser: &Browser, input: &Value, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn draw(
+    browser: &Browser,
+    input: &Value,
+    answer: Option<&Answer>,
+    toggle: &Toggle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let line = Line::new(IconName::Globe, said(browser, answer)).found(toggle).shows_output(true);
     let opened = || Some(other::opened(input, answer, toggle, cx).into_any_element());
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 pub(super) fn shown(browser: &Browser, input: &Value, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {

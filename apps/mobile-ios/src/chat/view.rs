@@ -291,7 +291,7 @@ impl Render for ChatView {
                 })
             })
             .child(body)
-            .children(self.steps_tray(cx))
+            .children(self.steps_tray(window, cx))
             .child(self.composer_row(crate::safe_area::insets(window, cx).effective().bottom, window, cx))
             .children(sheet)
             .into_any_element()

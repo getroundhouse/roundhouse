@@ -1,6 +1,6 @@
 use gpui_kit::{Pixels, px};
 
-use super::super::{Line, places};
+use super::super::{Heights, Line, places};
 use super::{Fold, Laid, folds, lay, rests};
 use crate::reorder::Arrangement;
 
@@ -25,10 +25,10 @@ fn sent(places: &[Pixels], off: &[f32]) -> Arrangement {
 fn laid(first: Fold, moved: f32) -> Laid {
     let folds = folds(&LINES, |repo| if repo == 0 { first } else { Fold::Open });
     let resting: Vec<Line> = (LINES.iter().zip(&folds)).filter(|&(&l, &f)| rests(l, f)).map(|(&l, _)| l).collect();
-    let places = places(&resting);
+    let places = places(&resting, Heights::IN_TESTS);
     let after_first = resting.iter().position(|line| matches!(line, Line::Repo(1))).unwrap();
     let off = Vec::from_fn(places.len(), |at| if at < after_first { 0.0 } else { moved });
-    lay(&LINES, &folds, &sent(&places, &off))
+    lay(&LINES, &folds, &sent(&places, &off), Heights::IN_TESTS)
 }
 
 fn drawn(laid: &Laid) -> Vec<Pixels> {
@@ -98,7 +98,7 @@ fn the_last_projects_workspaces_fold_away_under_the_lists_end() {
     let folds = folds(&lines, |_| Fold::Closing);
     // Its row is all that takes room at rest, and the end has a quarter of the two rows' 76px still to come up, so it's
     // partway down the first row.
-    let laid = lay(&lines, &folds, &sent(&[px(0.0), px(36.0)], &[0.0, 23.0]));
+    let laid = lay(&lines, &folds, &sent(&[px(0.0), px(36.0)], &[0.0, 23.0]), Heights::IN_TESTS);
 
     let cuts: Vec<_> = laid.lines.iter().map(|line| line.cut).collect();
     assert_eq!(cuts, [None, Some(px(19.0)), Some(px(0.0))], "with no space kept above the end");
@@ -110,7 +110,8 @@ fn lines_changing_places_are_drawn_where_theyve_got_to() {
     let lines = [Line::Repo(0), Line::Workspace(0), Line::Workspace(1)];
     let folds = folds(&lines, |_| Fold::Open);
     // The two rows have just changed places, so each is still where the other goes.
-    let laid = lay(&lines, &folds, &sent(&[0.0, 40.0, 80.0, 116.0].map(px), &[0.0, 40.0, -40.0, 0.0]));
+    let laid =
+        lay(&lines, &folds, &sent(&[0.0, 40.0, 80.0, 116.0].map(px), &[0.0, 40.0, -40.0, 0.0]), Heights::IN_TESTS);
 
     assert_eq!(drawn(&laid), [0.0, 80.0, 40.0].map(px));
     assert_eq!(laid.end, px(116.0));
@@ -124,10 +125,14 @@ fn a_fold_isnt_over_until_both_its_projects_row_and_what_comes_after_are_in_thei
     let folds = folds(&LINES, |repo| if repo == 0 { Fold::Closing } else { Fold::Open });
     let places = [0.0, 32.0, 76.0, 116.0, 152.0].map(px);
 
-    let row_still_moving = lay(&LINES, &folds, &sent(&places, &[0.0, 20.0, 0.0, 0.0, 0.0]));
-    let after_still_moving = lay(&LINES, &folds, &sent(&places, &[0.0, 0.0, 20.0, 20.0, 20.0]));
+    let row_still_moving = lay(&LINES, &folds, &sent(&places, &[0.0, 20.0, 0.0, 0.0, 0.0]), Heights::IN_TESTS);
+    let after_still_moving = lay(&LINES, &folds, &sent(&places, &[0.0, 0.0, 20.0, 20.0, 20.0]), Heights::IN_TESTS);
 
     assert!(row_still_moving.settled.is_empty(), "the rows go by the project's row, so they'd jump");
     assert!(after_still_moving.settled.is_empty(), "the rows are cut off at what comes after");
-    assert_eq!(lay(&LINES, &folds, &sent(&places, &[0.0; 5])).settled, [0], "and once both are, it's over");
+    assert_eq!(
+        lay(&LINES, &folds, &sent(&places, &[0.0; 5]), Heights::IN_TESTS).settled,
+        [0],
+        "and once both are, it's over"
+    );
 }

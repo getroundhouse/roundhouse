@@ -9,7 +9,7 @@ use look::motion::ScrollingOn;
 use protocol::model::{Repo, RepoId};
 
 use super::super::fold::Drawn;
-use super::super::{GROUP_GAP, Kept, LIST_PAD, Line, LineId};
+use super::super::{GROUP_GAP, Heights, Kept, LIST_PAD, Line, LineId};
 use crate::app::AppView;
 use crate::reorder;
 use crate::settings::Settings;
@@ -38,6 +38,7 @@ pub(in super::super) fn groups(
     resting: &[Line],
     places: &[Pixels],
     id: impl Fn(usize) -> RepoId,
+    heights: Heights,
 ) -> Vec<(RepoId, Range<Pixels>)> {
     let rows = resting.iter().enumerate().filter_map(|(at, line)| match *line {
         Line::Repo(repo) => Some((id(repo), at)),
@@ -45,7 +46,7 @@ pub(in super::super) fn groups(
     });
     let reach = |(id, row): (RepoId, usize)| {
         let last = with_its_workspaces(resting, row, |&line| line).end - 1;
-        (id, places[row]..places[last] + resting[last].height())
+        (id, places[row]..places[last] + resting[last].height(heights))
     };
     rows.map(reach).collect()
 }
@@ -127,7 +128,12 @@ impl Kept {
     }
 
     /// Returns how far its lines reach as drawn, which the surface under them covers.
-    pub(in super::super) fn carry(&mut self, lines: &mut [Drawn], row: Option<usize>) -> Option<Range<Pixels>> {
+    pub(in super::super) fn carry(
+        &mut self,
+        lines: &mut [Drawn],
+        row: Option<usize>,
+        heights: Heights,
+    ) -> Option<Range<Pixels>> {
         let dragging = self.dragging.as_ref()?;
         let Some(row) = row else {
             self.dragging = None;
@@ -149,7 +155,7 @@ impl Kept {
             None => {}
         }
         let last = its[its.len() - 1];
-        Some(its[0].top..last.top + last.cut.unwrap_or_else(|| last.line.height()))
+        Some(its[0].top..last.top + last.cut.unwrap_or_else(|| last.line.height(heights)))
     }
 }
 

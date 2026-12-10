@@ -13,7 +13,7 @@ impl Transcript {
         &self,
         line_text: LineText,
         cx: &mut Context<Self>,
-    ) -> impl Fn(usize, &mut App) -> Option<AnyElement> + 'static {
+    ) -> impl Fn(usize, &Window, &mut App) -> Option<AnyElement> + 'static {
         let (model, log) = (self.model.clone(), self.log.clone());
         let shared = crate::rows::Shared {
             this: cx.weak_entity(),
@@ -25,7 +25,7 @@ impl Transcript {
             moving: self.moving.clone(),
         };
         let tail = self.list.row_count().saturating_sub(1);
-        move |ix, cx| crate::rows::render_row(&model, &log, &shared, crate::rows::Item { ix, tail }, cx)
+        move |ix, window, cx| crate::rows::render_row(&model, &log, &shared, crate::rows::Item { ix, tail }, window, cx)
     }
 }
 
@@ -41,7 +41,7 @@ impl Render for Transcript {
         let room_under = crate::rows::room_under(&self.model.borrow());
         let (log, rows, finding) = (self.log.clone(), self.list.row_count(), self.finding.is_some());
         let rows = Rows {
-            draw: move |ix, _: &mut Window, cx: &mut App| row(ix, cx),
+            draw: move |ix, window: &mut Window, cx: &mut App| row(ix, window, cx),
             want: move |rows: std::ops::Range<usize>, unfetched: Option<usize>| {
                 // This frame's tail isn't a log row. Before the first catch-up it's row 0, even if history has arrived
                 // on the session's thread, and asking for it there would fetch the start of a chat opened at its end.

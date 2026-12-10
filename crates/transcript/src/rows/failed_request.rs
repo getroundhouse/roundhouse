@@ -26,6 +26,7 @@ pub(super) fn card(
     around: &Around,
     shared: &Shared,
     find: &FindLook,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
@@ -57,7 +58,14 @@ pub(super) fn card(
                 .gap(look::Space::Large)
                 .pt(look::Space::Small)
                 .line_over_on(look::CardKind::Stopped, cx)
-                .child(v_flex().flex_1().min_w_0().children(lines(seq, tries, &around.tool_servers, shared, cx)))
+                .child(v_flex().flex_1().min_w_0().children(lines(
+                    seq,
+                    tries,
+                    &around.tool_servers,
+                    shared,
+                    window,
+                    cx,
+                )))
                 .children(retry),
         ),
         None => {
@@ -99,11 +107,18 @@ fn how_many(times: u32) -> Option<String> {
 
 /// The fold of the earlier tries, when there are more than it shows, then a line for what started each try it shows,
 /// oldest first.
-fn lines(seq: Seq, tries: &Tries, names: &ToolServerNames, shared: &Shared, cx: &App) -> Vec<AnyElement> {
+fn lines(
+    seq: Seq,
+    tries: &Tries,
+    names: &ToolServerNames,
+    shared: &Shared,
+    window: &Window,
+    cx: &App,
+) -> Vec<AnyElement> {
     let earlier = tries.earlier();
-    let fold = (earlier > 0).then(|| fold(seq, tries, earlier, shared, cx));
+    let fold = (earlier > 0).then(|| fold(seq, tries, earlier, shared, window, cx));
     let each = tries.shown().iter().flat_map(|one| lines_of(one, names, cx)).enumerate().map(|(ix, (line, label))| {
-        line.still(ItemKey::Event(seq, ix).element("failed-try"), label, &shared.line_text, cx)
+        line.still(ItemKey::Event(seq, ix).element("failed-try"), label, &shared.line_text, window, cx)
     });
     fold.into_iter().chain(each).collect()
 }
@@ -125,7 +140,7 @@ fn lines_of(one: &Try, names: &ToolServerNames, cx: &App) -> Vec<(Line, String)>
     vec![(line.part(LinePart::Note(at.into())), label)]
 }
 
-fn fold(seq: Seq, tries: &Tries, earlier: usize, shared: &Shared, cx: &App) -> AnyElement {
+fn fold(seq: Seq, tries: &Tries, earlier: usize, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
     let (open, key) = (tries.open, tries.fold.clone());
     let chevron = if open { IconName::ChevronDown } else { IconName::ChevronRight };
     let text = format!("{earlier} earlier");
@@ -134,7 +149,7 @@ fn fold(seq: Seq, tries: &Tries, earlier: usize, shared: &Shared, cx: &App) -> A
     let toggle = move |cx: &mut App| {
         let _ = this.update(cx, |t, cx| t.set_open(seq, key.clone(), Fold::Earlier, !open, cx));
     };
-    line::opening(id, text.clone().into(), open, toggle, cx)
+    line::opening(id, text.clone().into(), open, toggle, window, cx)
         .text_color(look::colors(cx).text_muted)
         .child(Icon::new(chevron).flex_none().sized(line::ICON))
         .child(div().typeset(look::Type::Body).child(text))

@@ -1,5 +1,5 @@
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::{AnyElement, App, SharedString};
+use gpui_kit::{AnyElement, App, SharedString, Window};
 use protocol::model::{GithubAccount, GithubApp, GithubInstallation};
 
 use super::super::account_row::{self, Detail, Picture, Row, Tone, failed_line};
@@ -27,15 +27,21 @@ pub(super) fn installation_parts(
     (Picture::Mark(Lucide::Bot), Some(detail), installation_menu(drawing, account, installed, standing.works(), cx))
 }
 
-pub(super) fn not_installed(drawing: &Drawing<'_>, cx: &App) -> Vec<AnyElement> {
+pub(super) fn not_installed(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Vec<AnyElement> {
     let accounts = drawing.records.github_accounts();
     let installed = |app: &GithubApp| {
         accounts.iter().any(|account| account.installation.as_ref().is_some_and(|installed| installed.app == app.id))
     };
-    drawing.records.github_apps().iter().filter(|app| !installed(app)).map(|app| app_row(drawing, app, cx)).collect()
+    drawing
+        .records
+        .github_apps()
+        .iter()
+        .filter(|app| !installed(app))
+        .map(|app| app_row(drawing, app, window, cx))
+        .collect()
 }
 
-fn app_row(drawing: &Drawing<'_>, app: &GithubApp, cx: &App) -> AnyElement {
+fn app_row(drawing: &Drawing<'_>, app: &GithubApp, window: &Window, cx: &App) -> AnyElement {
     let id = SharedString::from(format!("git-app-{}", app.id));
     let failed = drawing.kept.read(cx).failed(&Asked::App(app.id)).map(|said| failed_line(&id, said, cx));
     let shown = Row {
@@ -50,5 +56,5 @@ fn app_row(drawing: &Drawing<'_>, app: &GithubApp, cx: &App) -> AnyElement {
         card: None,
         under: failed.into_iter().collect(),
     };
-    account_row::row(shown, COLUMNS, cx)
+    account_row::row(shown, COLUMNS, window, cx)
 }

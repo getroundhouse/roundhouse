@@ -11,7 +11,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _,
-    WeakEntity, div,
+    WeakEntity, Window, div,
 };
 use look::{Lined as _, Typeset as _};
 use protocol::event::{AgentTask, TaskKind};
@@ -35,6 +35,7 @@ pub(super) fn draw(
     answer: Option<&Answer>,
     subagent: Option<&Subagent>,
     toggle: &Toggle,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let mut line =
@@ -55,11 +56,11 @@ pub(super) fn draw(
     }
     let opened = || {
         Some(match subagent {
-            Some(subagent) if subagent.apart => page(call, answer, subagent, toggle, cx),
+            Some(subagent) if subagent.apart => page(call, answer, subagent, toggle, window, cx),
             Some(_) | None => unrecorded(call, answer, toggle, cx),
         })
     };
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 /// While its work is kept apart, what it's done lately, which changes as it works, isn't found.
@@ -201,14 +202,22 @@ fn says_something(text: &str) -> bool {
     !text.trim().is_empty()
 }
 
-fn page(call: &Agent, answer: Option<&Answer>, subagent: &Subagent, toggle: &Toggle, cx: &App) -> AnyElement {
+fn page(
+    call: &Agent,
+    answer: Option<&Answer>,
+    subagent: &Subagent,
+    toggle: &Toggle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     // Made in the order they're shown, which is the order a call nested in another's row has its texts placed in.
     let asked = asked(call, toggle, cx);
     // It changes as the subagent works, so nothing's found in it.
     let unfound = FindLook::default();
     let drawn: Vec<AnyElement> = (subagent.lately.iter())
         .filter_map(|(block, drawing)| {
-            render_block(toggle.seq, toggle.in_row.nesting(), block, drawing, toggle.shared, &unfound, cx)
+            let nested = Toggle::of(drawing, toggle.seq, toggle.in_row.nesting(), toggle.shared, &unfound);
+            render_block(&nested, block, drawing, window, cx)
         })
         .collect();
     let lately = (!drawn.is_empty()).then(|| {

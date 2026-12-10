@@ -180,7 +180,7 @@ fn room(size: RowSize) -> Space {
 }
 
 impl RenderOnce for ListRow {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
         let room = room(self.size);
         let (on, clickable) = (!self.off, self.on_click.is_some() && !self.off);
@@ -192,9 +192,9 @@ impl RenderOnce for ListRow {
             .w_full()
             .map(|row| {
                 if self.wraps {
-                    row.min_h(self.size.height()).py(room).items_start()
+                    row.min_h(self.size.height(window)).py(room).items_start()
                 } else {
-                    row.h(self.size.height())
+                    row.h(self.size.height(window))
                 }
             })
             .pl(room.size() + self.indent)

@@ -10,7 +10,7 @@ use client_core::session_log::PromptState;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
-    TestSupportExt as _, div,
+    TestSupportExt as _, Window, div,
 };
 use look::Typeset as _;
 use protocol::model::{
@@ -25,7 +25,7 @@ use crate::transcript::{Did, ProposalCall};
 use crate::{PROPOSAL_ICON, TranscriptEvent};
 
 /// It doesn't open, and has Open at its end.
-pub(super) fn draw(call: &ProposalCall, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn draw(call: &ProposalCall, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let ProposalCall { proposal, did } = call;
     let title = proposal.current.proposed.title.trim().to_string();
     // Each line is its own element, the first revision's as it was before there were revisions.
@@ -52,7 +52,7 @@ pub(super) fn draw(call: &ProposalCall, toggle: &Toggle, cx: &App) -> AnyElement
         .action(open(&proposal.id, button, toggle.shared));
     // It doesn't open, since what the agent wrote is read in the tab, which Open brings up. A call that failed made no
     // proposal, so there's nothing under it to say either.
-    line.still(ElementId::Name(id.into()), label, &toggle.shared.line_text, cx)
+    line.still(ElementId::Name(id.into()), label, &toggle.shared.line_text, window, cx)
 }
 
 const NEVER_GOT: &str = "The agent stopped before it read this, so it never got your answer. Ask it to read the \
@@ -64,6 +64,7 @@ pub(in super::super) fn answered(
     answers: &Answers,
     state: PromptState,
     shared: &Shared,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let ResponseLine { verb, title, said } = response_line(answers.proposal.as_deref(), answers.revision);
@@ -76,8 +77,13 @@ pub(in super::super) fn answered(
     // Its own ID, since the proposal's line has one too.
     let line = line.action(open(&answers.id, ElementId::Name(format!("open-response/{seq}").into()), shared));
     let id = ElementId::Name(format!("answered-proposal/{seq}").into());
-    let line =
-        div().when(state != PromptState::Taken, |d| d.opacity(0.6)).child(line.still(id, label, &shared.line_text, cx));
+    let line = div().when(state != PromptState::Taken, |d| d.opacity(0.6)).child(line.still(
+        id,
+        label,
+        &shared.line_text,
+        window,
+        cx,
+    ));
     let never_got = (state == PromptState::Dropped).then(|| {
         div()
             .id(ElementId::Name(format!("answer-never-got/{seq}").into()))

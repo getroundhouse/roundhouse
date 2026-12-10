@@ -79,7 +79,7 @@ impl RenderOnce for GitPage {
             .max_w(COLUMN_WIDTH)
             .gap(look::Space::XXLarge)
             .pb(look::Space::Large)
-            .child(added::list(&drawing, cx))
+            .child(added::list(&drawing, window, cx))
     }
 }
 
