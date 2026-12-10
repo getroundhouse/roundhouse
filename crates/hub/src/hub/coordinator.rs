@@ -51,6 +51,14 @@ use crate::versions;
 use crate::worker_dial::WorkerDial;
 use crate::worker_link::WorkerLink;
 
+/// Hook for attaching an in-memory worker when [`Hub::ensure_worker`] starts a worker in tests.
+#[cfg_attr(
+    not(any(test, feature = "testing")),
+    expect(unreachable_pub, reason = "re-exported under the testing feature")
+)]
+pub type WorkerOpener =
+    Arc<dyn Fn(Arc<Hub>, WorkspaceId, protocol::model::InstanceId) -> Result<Arc<WorkerLink>, ApiError> + Send + Sync>;
+
 #[cfg_attr(
     not(any(test, feature = "testing")),
     expect(unreachable_pub, reason = "re-exported under the testing feature")
@@ -75,6 +83,7 @@ pub struct Hub {
     pub(super) providers: ProviderSet,
     pub(super) agents: Vec<AgentDescription>,
     pub(super) workers: Mutex<HashMap<WorkspaceId, Arc<WorkerLink>>>,
+    pub(super) in_memory_workers: Option<WorkerOpener>,
     pub(crate) disconnected: super::Disconnected,
     /// Held while a workspace's worker starts or is cleaned up, so an instance never has two. One per workspace, so a
     /// stuck worker holds up no other. Its `bool` is whether nothing but the workspace's worker in [`Hub::workers`]
@@ -180,6 +189,7 @@ impl Hub {
             dial,
             authorized_clients,
             pairing_host: PairingHost::System,
+            in_memory_workers: None,
             store,
         })
     }

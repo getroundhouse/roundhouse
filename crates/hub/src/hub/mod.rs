@@ -71,7 +71,7 @@ mod seeding;
     not(any(test, feature = "testing")),
     expect(unreachable_pub, reason = "re-exported under the testing feature")
 )]
-pub use coordinator::Hub;
+pub use coordinator::{Hub, WorkerOpener};
 use coordinator::{new_id, off_thread};
 pub(crate) use dirs::HubDirs;
 #[cfg(any(test, feature = "testing"))]

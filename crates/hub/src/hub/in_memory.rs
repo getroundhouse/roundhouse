@@ -2,19 +2,27 @@
 //! authorized clients, and stand-in host seams (`Gh`, `Ssh`, offline `ToolSignIn`, `PairingHost`), with zero disk IO
 //! or unintended external network/subprocess calls.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
+use async_trait::async_trait;
 use github::{Github, GithubConfig};
+use parking_lot::Mutex;
 use protocol::Build;
 use protocol::client::HubStart;
-use protocol::model::{AgentDescription, SshLogin};
-use providers::Provider;
-use providers::local::{LocalConfig, LocalProvider};
+use protocol::dialing::WorkerTicket;
+use protocol::model::{AgentDescription, InstanceId, ProviderName, SshLogin};
+use providers::{
+    Capabilities, Feature, Instance, InstanceState, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment,
+    WorkerReach,
+};
 use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
 
 use super::Hub;
 use super::bundles::ArchiveBundles;
+use super::coordinator::WorkerOpener;
 use super::observations::Observations;
 use super::parts::HubParts;
 use super::updates::Updates;
@@ -51,6 +59,7 @@ pub struct InMemoryHub {
     pub ssh: SshLogin,
     pub pairing: PairingStandIn,
     pub tool_sign_in: Option<ToolSignIn>,
+    pub worker_opener: Option<WorkerOpener>,
 }
 
 impl Default for InMemoryHub {
@@ -67,6 +76,7 @@ impl Default for InMemoryHub {
             ssh: SshLogin::NoKey,
             pairing: PairingStandIn::default(),
             tool_sign_in: None,
+            worker_opener: None,
         }
     }
 }
@@ -88,7 +98,7 @@ impl Hub {
         let github_logins =
             Arc::new(GithubLogins::in_memory(Arc::clone(&store), Arc::clone(&observations), started_at_ms));
         let unused = PathBuf::new();
-        let provider = config.provider.unwrap_or_else(dormant_local_provider);
+        let provider = config.provider.unwrap_or_else(|| Arc::new(MemoryProvider::default()));
         let github = Github::new(config.github.unwrap_or_else(|| GithubConfig::at(NO_GITHUB.to_string())));
         let tool_sign_in = config.tool_sign_in.unwrap_or_else(|| ToolSignIn::offline(CLIENT_DOCUMENT));
         let dial = WorkerDial::new(&unused, dialing::Relays::None, EndpointPorts::PRODUCT, Arc::clone(&store));
@@ -117,21 +127,88 @@ impl Hub {
             dial,
             authorized_clients: AuthorizedClients::in_memory(),
             pairing_host: PairingHost::StandIn(config.pairing),
+            in_memory_workers: config.worker_opener,
             store,
         })))
     }
 }
 
-fn dormant_local_provider() -> Arc<dyn Provider> {
-    let unused = PathBuf::new();
-    Arc::new(LocalProvider::new(LocalConfig {
-        worker_exe: unused.clone(),
-        instances_dir: unused.clone(),
-        workspaces_root: unused.clone(),
-        clones_dir: unused.clone(),
-        worker_logs_dir: unused,
-        environment: process::Environment::NONE,
-        dials: false,
-        hub_address_file: None,
-    }))
+/// In-memory stand-in for the local provider so [`Hub::in_memory`] never reads or creates instance directories on disk
+/// when clearing, starting, creating, or destroying workspace instances.
+#[derive(Default)]
+struct MemoryProvider {
+    instances: Mutex<BTreeSet<InstanceId>>,
+}
+
+#[async_trait]
+impl Provider for MemoryProvider {
+    fn name(&self) -> &str {
+        ProviderName::LOCAL
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { targets: Vec::new(), features: vec![Feature::FilesystemSurvivesStop] }
+    }
+
+    async fn environment(&self) -> Result<WorkerEnvironment, ProviderError> {
+        Ok(WorkerEnvironment::HUB_MACHINE)
+    }
+
+    fn starts_or_stops_within(&self) -> Duration {
+        Duration::from_secs(5)
+    }
+
+    async fn create(
+        &self,
+        instance_id: &InstanceId,
+        from: Option<&InstanceId>,
+        _size: Option<Size>,
+    ) -> Result<(), ProviderError> {
+        if from.is_some() {
+            return Err(ProviderError::Unsupported("make an instance from a base image"));
+        }
+        self.instances.lock().insert(instance_id.clone());
+        Ok(())
+    }
+
+    fn workers_reach(&self) -> WorkerReach {
+        WorkerReach::Command
+    }
+
+    async fn start(
+        &self,
+        instance_id: &InstanceId,
+        _workers: &WorkerBuilds,
+        _ticket: Option<&WorkerTicket>,
+    ) -> Result<(), ProviderError> {
+        self.instances.lock().insert(instance_id.clone());
+        Ok(())
+    }
+
+    async fn end_worker(&self, _instance_id: &InstanceId) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    async fn kill_worker(&self, _instance_id: &InstanceId) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    async fn destroy(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
+        self.instances.lock().remove(instance_id);
+        Ok(())
+    }
+
+    async fn list(&self) -> Result<Vec<Instance>, ProviderError> {
+        Ok(self
+            .instances
+            .lock()
+            .iter()
+            .cloned()
+            .map(|instance_id| Instance { instance_id, state: InstanceState::Running, base_image: false })
+            .collect())
+    }
+
+    async fn make_base_image(&self, _instance_id: &InstanceId) -> Result<(), ProviderError> {
+        Err(ProviderError::Unsupported("make a base image"))
+    }
 }

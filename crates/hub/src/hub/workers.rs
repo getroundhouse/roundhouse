@@ -86,7 +86,10 @@ impl Hub {
         // have ended what it started. One refused because another worker serves the instance leaves it as it was,
         // since clearing it would end that worker.
         let was_cleared = std::mem::replace(&mut *cleared, false);
-        let opened = WorkerLink::open(self.clone(), provider, id, project, instance_id, &log, Opening::Started).await;
+        let opened = match &self.in_memory_workers {
+            Some(opener) => opener(Arc::clone(self), id, instance_id),
+            None => WorkerLink::open(self.clone(), provider, id, project, instance_id, &log, Opening::Started).await,
+        };
         let refused = opened.as_ref().is_err_and(|e| e.code == ErrorCode::Conflict);
         if opened.is_ok() || refused {
             *cleared = was_cleared;

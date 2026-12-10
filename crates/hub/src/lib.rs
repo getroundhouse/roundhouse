@@ -65,14 +65,18 @@ pub use crate::error::HubError;
 pub use crate::gh::{GhRead, GhStandIn};
 pub use crate::hub::UpdateFeed;
 #[cfg(any(test, feature = "testing"))]
-pub use crate::hub::{Hub, InMemoryHub};
+pub use crate::hub::{Hub, InMemoryHub, WorkerOpener};
 pub use crate::published_workers::ReleasedHubs;
 #[cfg(any(test, feature = "testing"))]
 pub use crate::remote::PairingStandIn;
 pub use crate::run::{Ended, HubConfig, run};
+#[cfg(any(test, feature = "testing"))]
+pub use crate::server::serve_stream;
 pub use crate::timers::Timers;
 pub use crate::watchers::Watchers;
 pub use crate::worker_dial::EndpointPorts;
+#[cfg(any(test, feature = "testing"))]
+pub use crate::worker_link::{IncomingFromHub, WorkerEnd, WorkerLink, WorkerSender};
 
 #[cfg(any(test, feature = "testing"))]
 #[must_use]

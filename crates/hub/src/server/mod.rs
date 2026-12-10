@@ -5,6 +5,8 @@ mod subscribing;
 mod terminals;
 
 mod connection;
+#[cfg(any(test, feature = "testing"))]
+pub use connection::serve_stream;
 use connection::{Closer, Connection, Outgoing};
 pub(crate) use connection::{PUMP_PAGE_EVENTS, accept_dialed_clients};
 

@@ -168,6 +168,17 @@ enum Ending {
     Revoked,
 }
 
+/// Serves the client protocol directly over an in-memory stream as a client on the hub's machine.
+#[cfg(any(test, feature = "testing"))]
+pub async fn serve_stream(
+    hub: Arc<Hub>,
+    read: impl AsyncRead + Unpin,
+    write: impl AsyncWrite + Unpin + Send + 'static,
+) {
+    let gate = Gate::on_this_machine(&hub);
+    serve_connection(hub, read, write, gate).await;
+}
+
 pub(super) async fn serve_connection(
     hub: Arc<Hub>,
     read: impl AsyncRead + Unpin,

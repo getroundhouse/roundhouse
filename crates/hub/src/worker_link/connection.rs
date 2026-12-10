@@ -31,8 +31,12 @@ use crate::tool_servers::ServersAsSent;
 /// How long a worker gets to stop its agents after its stdin closes. Agents get 3 s each.
 pub(crate) const STOP_GRACE: Duration = Duration::from_secs(10);
 
-pub(crate) struct WorkerLink {
-    pub id: WorkerLinkId,
+#[cfg_attr(
+    not(any(test, feature = "testing")),
+    expect(unreachable_pub, reason = "re-exported under the testing feature")
+)]
+pub struct WorkerLink {
+    pub(crate) id: WorkerLinkId,
     /// Closing these closes the worker's stdin, which is how it's told to stop.
     pub(super) calls: Calls<Result<WorkerResponse, ApiError>>,
     pub(super) closed: watch::Sender<bool>,

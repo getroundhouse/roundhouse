@@ -47,7 +47,7 @@ pub(crate) struct DeviceLink {
     connection: u64,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl DeviceLink {
     /// A link to `id` called `name`, as a test's connection holds one.
     pub(crate) fn named(id: &str, name: &str) -> Self {

@@ -15,6 +15,7 @@ use tool_sign_in::ToolSignIn;
 
 use super::agents::ModelLists;
 use super::bundles::ArchiveBundles;
+use super::coordinator::WorkerOpener;
 use super::followers::Followers;
 use super::observations::Observations;
 use super::sessions::Sessions;
@@ -66,9 +67,11 @@ pub(super) struct HubParts {
     pub(super) dial: WorkerDial,
     pub(super) authorized_clients: AuthorizedClients,
     pub(super) pairing_host: PairingHost,
+    pub(super) in_memory_workers: Option<WorkerOpener>,
 }
 
 impl Hub {
+    #[expect(clippy::too_many_lines, reason = "one struct literal initializing each field of Hub from HubParts")]
     pub(super) fn from_parts(parts: HubParts) -> Self {
         Self {
             remote: Remote::new(),
@@ -101,6 +104,7 @@ impl Hub {
             providers: parts.providers,
             agents: parts.agents,
             workers: Mutex::new(HashMap::new()),
+            in_memory_workers: parts.in_memory_workers,
             disconnected: super::Disconnected::default(),
             worker_gates: Mutex::new(HashMap::new()),
             child_gates: Mutex::new(HashMap::new()),

@@ -44,6 +44,10 @@ pub(crate) use reaching::Opening;
 #[cfg(test)]
 pub(crate) use reaching::dial_unless_gone;
 
+#[cfg(any(test, feature = "testing"))]
+mod in_memory;
+#[cfg(test)]
+mod in_memory_tests;
 #[cfg(test)]
 mod stand_in;
 #[cfg(test)]
@@ -54,5 +58,12 @@ mod tests;
 
 mod connection;
 mod link_id;
-pub(crate) use connection::{STOP_GRACE, WorkerLink};
+pub(crate) use connection::STOP_GRACE;
+#[cfg_attr(
+    not(any(test, feature = "testing")),
+    expect(unreachable_pub, reason = "re-exported under the testing feature")
+)]
+pub use connection::WorkerLink;
+#[cfg(any(test, feature = "testing"))]
+pub use in_memory::{IncomingFromHub, WorkerEnd, WorkerSender};
 pub(crate) use link_id::WorkerLinkId;

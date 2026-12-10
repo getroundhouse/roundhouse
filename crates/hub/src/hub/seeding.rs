@@ -6,14 +6,15 @@ use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{
     Account, AccountDefault, AttachmentId, BranchName, DeviceId, GithubAccount, GithubApp, GithubRepositoryName,
-    GithubSettings, GithubSignIn, GithubToken, IssueNumber, LoginToken, ModelList, ModelLookup, Observation, Observed,
-    Reference, RepoId, ToolServer,
+    GithubSettings, GithubSignIn, GithubToken, InstanceId, IssueNumber, LoginToken, ModelList, ModelLookup,
+    Observation, Observed, Reference, RepoId, ToolServer, WorkspaceId,
 };
 
 use super::Hub;
 use crate::attachment_files::FileFor;
 use crate::github_cache::Item;
 use crate::store::Store;
+use crate::worker_link::{WorkerEnd, WorkerLink};
 
 impl Hub {
     pub fn store(&self) -> &Arc<Store> {
@@ -112,5 +113,31 @@ impl Hub {
         read_at_ms: i64,
     ) {
         self.github_cache.keep_rules(rules, read_at_ms);
+    }
+
+    /// Opens an in-memory worker link wired into this hub's real `read_frames` and `acknowledge` pipeline without
+    /// registering it in the hub's worker map; used by [`super::WorkerOpener`] inside [`Hub::ensure_worker`].
+    pub fn open_in_memory_worker(
+        self: &Arc<Self>,
+        workspace_id: WorkspaceId,
+        instance_id: InstanceId,
+    ) -> Result<(Arc<WorkerLink>, WorkerEnd), ApiError> {
+        let (_, provider) = self.providers.for_new_workspace()?;
+        let build = Some(self.build.version().to_owned());
+        Ok(WorkerLink::in_memory(self, provider, workspace_id, instance_id, crate::versions::WORKERS.newest, build))
+    }
+
+    /// Opens and registers a kept in-memory worker link for `workspace_id`, marking its instance cleared so
+    /// [`Hub::ensure_worker`] returns it immediately.
+    pub async fn attach_in_memory_worker(
+        self: &Arc<Self>,
+        workspace_id: WorkspaceId,
+        instance_id: InstanceId,
+    ) -> Result<(Arc<WorkerLink>, WorkerEnd), ApiError> {
+        let (link, end) = self.open_in_memory_worker(workspace_id.clone(), instance_id)?;
+        link.keep();
+        *self.worker_gate(&workspace_id).lock().await = true;
+        self.workers.lock().insert(workspace_id, Arc::clone(&link));
+        Ok((link, end))
     }
 }

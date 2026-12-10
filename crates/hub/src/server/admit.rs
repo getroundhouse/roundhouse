@@ -162,7 +162,7 @@ fn hello(hub: &Hub, request: &ClientRequest) -> Result<HelloReply, ApiError> {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl Gate {
     /// A connection from a client on the hub's machine, as the loopback endpoint admits one, for a test that serves it
     /// on an in-memory stream.

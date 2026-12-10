@@ -131,6 +131,24 @@ impl Hub {
         self.notify(HubNotice::Terminal(record.clone()));
         Ok(record)
     }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub async fn seed_terminal(
+        &self,
+        terminal: Terminal,
+        link: &WorkerLink,
+        notify: bool,
+    ) -> Result<Terminal, ApiError> {
+        let _changing = self.terminals.changing.lock().await;
+        let rev = self.blocking(Store::next_rev).await?;
+        let record = Terminal { rev, ..terminal };
+        let open = Open::new(record.workspace_id.clone(), Some(link.id), Stage::Open(record.clone()));
+        self.terminals.open.lock().insert(record.id.clone(), open);
+        if notify {
+            self.notify(HubNotice::Terminal(record.clone()));
+        }
+        Ok(record)
+    }
 }
 
 fn stopped_as_it_opened() -> ApiError {
