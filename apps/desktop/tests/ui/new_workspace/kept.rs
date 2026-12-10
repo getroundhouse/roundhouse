@@ -34,7 +34,7 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     assert_eq!(chosen(&ui), CLAUDE_STARTS_WITH, "what the agent's description gives a chat that names neither");
     ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(vec![notes].into()))));
     ui.wait("the file to be attached", |ui| ui.dialog_attached() == ["notes.txt"]);
-    ui.input("effort; attached");
+    ui.paste_text("effort; attached");
     ui.pick_item("new-workspace-model", "Sonnet");
     ui.pick_item("new-workspace-model", "High");
     ui.press("shift-tab");
@@ -222,7 +222,7 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
 
     ui.open_new_workspace();
     ui.press("shift-tab");
-    ui.input("say:never sent");
+    ui.paste_text("say:never sent");
     ui.press("enter");
 
     ui.wait("the failure", |ui| ui.view().error.is_some() && ui.view().busy.is_free());

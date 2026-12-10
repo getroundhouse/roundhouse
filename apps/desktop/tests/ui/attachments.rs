@@ -50,7 +50,7 @@ fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png())));
     ui.wait("the image to be attached", |ui| ui.attached() == ["Pasted image.png"]);
     assert_eq!(ui.composer_text(), "", "a pasted image isn't text");
-    ui.input("attached");
+    ui.paste_text("attached");
     ui.press("enter");
 
     let len = png().len();
@@ -66,7 +66,7 @@ fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_
 
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Tiff, encoded(image::ImageFormat::Tiff))));
     ui.wait("the TIFF to be attached", |ui| ui.attached() == ["Pasted image.png"]);
-    ui.input("attached");
+    ui.paste_text("attached");
     ui.press("enter");
     // The first turn's words start the same, so it's the second turn's that are waited for.
     ui.wait_idle_with("the agent to see the TIFF as a PNG", |text| {
@@ -124,7 +124,7 @@ fn copied_files_of_any_kind_attach_by_name_and_a_folder_says_why_it_cant(cx: &mu
     ui.wait("the refusal", |ui| ui.view().error.is_some());
     assert!(ui.view().error.clone().unwrap().contains("Couldn't attach notes: a folder can't be attached"));
     assert_eq!(ui.attached(), ["build.log", "blob.bin"]);
-    ui.input("attached");
+    ui.paste_text("attached");
     ui.press("enter");
     let said = "attached: build.log: error at line 42 | blob.bin: on disk, 3 bytes";
     ui.wait_idle_with("the agent to see the files", |text| text == said);

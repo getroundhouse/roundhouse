@@ -4,6 +4,7 @@
 #![cfg(test)]
 
 use std::io::Cursor;
+use std::sync::LazyLock;
 
 use desktop::file_view::FileView;
 use gpui_kit::{
@@ -19,12 +20,23 @@ use crate::support::{FakeHub, Ui};
 /// Bigger than the tab both ways, so it opens smaller than it is and has somewhere to go at its own pixels.
 const BOARD: (u32, u32) = (3000, 4000);
 
-fn png(width: u32, height: u32) -> FileContents {
+/// Shared across threads in `cargo test` and across processes in `nextest`, so the 12 MP test board encodes once.
+static BOARD_PNG: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    process::testing::kept("image-zoom-board.png", |path| std::fs::write(path, encode_png(BOARD.0, BOARD.1)))
+        .and_then(|path| std::fs::read(path).ok())
+        .unwrap_or_else(|| encode_png(BOARD.0, BOARD.1))
+});
+
+fn encode_png(width: u32, height: u32) -> Vec<u8> {
     let mut png = Cursor::new(Vec::new());
-    image::RgbaImage::from_pixel(width, height, image::Rgba([200, 30, 30, 255]))
-        .write_to(&mut png, image::ImageFormat::Png)
-        .unwrap();
-    FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(png.into_inner()), version: None }
+    let pixels = [200, 30, 30, 255].repeat(width as usize * height as usize);
+    image::RgbaImage::from_raw(width, height, pixels).unwrap().write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
+}
+
+fn png(width: u32, height: u32) -> FileContents {
+    let bytes = if (width, height) == BOARD { BOARD_PNG.clone() } else { encode_png(width, height) };
+    FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(bytes), version: None }
 }
 
 /// Opens `board.png`, of this size, beside `shot.png`, which is 30 by 20.

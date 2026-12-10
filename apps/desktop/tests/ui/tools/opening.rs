@@ -78,7 +78,7 @@ fn after_reading_an_image<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'
     let mut png = Cursor::new(Vec::new());
     image::RgbaImage::from_pixel(40, 30, image::Rgba([200, 30, 30, 255])).write_to(&mut png, ImageFormat::Png).unwrap();
     std::fs::write(ui.worktree(&workspace).join("shot.png"), png.into_inner()).unwrap();
-    ui.input("read:shot.png; say:done");
+    ui.paste_text("read:shot.png; say:done");
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("done"));
     ui

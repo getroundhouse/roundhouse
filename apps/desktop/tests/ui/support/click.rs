@@ -9,8 +9,13 @@ use super::Ui;
 /// The pointer moves a pixel while the button is down, as in a quick press, so what goes wrong only when the pointer
 /// moves under a press shows. It finds it in a fresh frame and only clicks it if it can be seen.
 pub(crate) fn click(window: &mut Window, id: impl Into<ElementId>, cx: &mut App) {
-    let id = id.into();
     window.render_frame(cx);
+    click_drawn(window, id, cx);
+}
+
+/// Like [`click`], when the caller has already let GPUI draw every view that changed.
+fn click_drawn(window: &mut Window, id: impl Into<ElementId>, cx: &mut App) {
+    let id = id.into();
     let target = window.find(id.clone());
     pressable(&target, &format!("{id:?}"));
     click_at(window, target.bounds().center(), cx);
@@ -49,7 +54,7 @@ impl Ui<'_> {
     pub(crate) fn click(&mut self, id: impl Into<ElementId>) {
         let id = id.into();
         self.frame();
-        self.cx.update_window(self.handle, |_, window, cx| click(window, id, cx)).unwrap();
+        self.cx.update_window(self.handle, |_, window, cx| click_drawn(window, id, cx)).unwrap();
         self.frame();
     }
 

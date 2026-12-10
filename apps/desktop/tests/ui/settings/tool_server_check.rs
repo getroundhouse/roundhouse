@@ -35,7 +35,7 @@ fn refusing() -> Serving {
 fn fill_in_with_a_key(ui: &mut Ui<'_>, serving: &Serving) {
     fill_in(ui, "Runbooks", &serving.url());
     choose(ui, KEY_WAY);
-    ui.input(KEY);
+    ui.paste_text(KEY);
 }
 
 fn held_by(gate: &ToolServerGate) -> Serving {
@@ -131,7 +131,7 @@ fn a_server_that_refuses_its_key_says_so_and_its_tried_again_changed_or_added_an
     choose(&mut ui, NONE_WAY);
     assert_eq!((ui.has("mcp-refused"), buttons(&mut ui)), (false, ("Add".to_string(), None)));
     choose(&mut ui, KEY_WAY);
-    ui.input(KEY);
+    ui.paste_text(KEY);
     ui.click("mcp-panel-go");
     assert_eq!(refused(&mut ui), REFUSED_KEY);
     assert_eq!((the_hubs(&stack), files_holding(stack.dir.path(), KEY, "")), (vec![], Vec::<PathBuf>::new()));
@@ -157,7 +157,7 @@ fn a_server_that_takes_its_key_the_next_time_is_added_and_a_key_goes_as_its_pane
     choose(&mut ui, KEY_WAY);
 
     assert!(ui.off("mcp-panel-go"), "what was typed of the key went");
-    ui.input(KEY);
+    ui.paste_text(KEY);
     ui.press("enter");
     assert_eq!(refused(&mut ui), REFUSED_KEY);
     serving.stand_in.change(|script| script.asks = ToolServerAsks::Nothing);

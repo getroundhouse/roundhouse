@@ -86,7 +86,7 @@ fn a_question_answered_or_skipped_stays_as_a_line_that_opens_to_what_was_answere
     ui.wait("the skip", |ui| ui.told_to_agent().contains("chose not to answer"));
     ui.wait("the skipped question's line", |ui| ui.labelled(ASKED).len() == 1);
     ui.wait_for_the_turn();
-    ui.input("say:a new message");
+    ui.paste_text("say:a new message");
     ui.press("enter");
     ui.wait_idle_with("the reply", |text| text.contains("a new message"));
     assert_eq!(ui.labelled(ASKED_TWO).len(), 1, "the first still has its own line");

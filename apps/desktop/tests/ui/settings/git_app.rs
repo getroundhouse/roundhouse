@@ -93,7 +93,7 @@ fn an_app_is_made_on_github_and_connected_as_the_window_comes_back_once_its_inst
     assert_eq!(steps(&mut ui), [first, "Make it on GitHub", "Install it on the repositories agents should reach"]);
     assert!(ui.has("git-app-under-account") && ui.has("git-app-name") && !ui.has("git-app-organization"));
     assert!(ui.off("git-make-on-github"), "with no name, as no account or login says one");
-    ui.input("ada-roundhouse");
+    ui.paste_text("ada-roundhouse");
 
     let page = on_github(&mut ui);
 
@@ -156,18 +156,18 @@ fn an_app_under_an_organization_is_made_at_its_form_and_check_again_asks_the_hub
     let (installed, script) = installed_as_set();
     let _github = stack.start_hub_with_stand_in_github(script);
     let mut ui = making_an_app(cx, &stack);
-    ui.input("ada-roundhouse");
+    ui.paste_text("ada-roundhouse");
     ui.click("git-app-under-organization");
     assert!(ui.has("git-app-organization"));
     assert!(ui.off("git-make-on-github"), "until there's an organization's name");
-    ui.input("ada labs");
+    ui.paste_text("ada labs");
     ui.click("git-make-on-github");
     ui.wait("why", |ui| ui.has("git-refused"));
     assert!(refused(&mut ui).starts_with("ada labs isn't an organization's name."), "{}", refused(&mut ui));
     assert!(!ui.has("git-open-github"), "it goes no further");
     ui.click("git-app-organization");
     ui.press("secondary-a");
-    ui.input("adalabs");
+    ui.paste_text("adalabs");
 
     let page = on_github(&mut ui);
 
@@ -189,7 +189,7 @@ fn a_code_github_no_longer_takes_says_why_and_starting_again_makes_the_app(cx: &
     let stack = Stack::new();
     let _github = stack.start_hub_with_stand_in_github(making(vec![nowhere()]));
     let mut ui = making_an_app(cx, &stack);
-    ui.input("ada-roundhouse");
+    ui.paste_text("ada-roundhouse");
     let first = on_github(&mut ui);
 
     come_back(&first, "a-code-github-never-made");
@@ -226,7 +226,7 @@ fn cancelling_while_github_has_the_form_stops_the_listener(cx: &mut TestAppConte
     ui.click("git-connect");
     ui.click("git-make-app");
     ui.wait("the panel", |ui| ui.has("git-make-on-github"));
-    ui.input("ada-roundhouse");
+    ui.paste_text("ada-roundhouse");
     let page = on_github(&mut ui);
 
     ui.click("git-cancel");

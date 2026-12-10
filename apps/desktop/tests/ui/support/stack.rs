@@ -244,7 +244,7 @@ impl<'a> Ui<'a> {
     pub(crate) fn hover(&mut self, id: impl Into<ElementId>) {
         let id = id.into();
         self.frame();
-        self.cx.update_window(self.handle, |_, window, cx| window.hover(id, cx)).unwrap();
+        self.cx.update_window(self.handle, |_, window, cx| window.between_frames().hover(id, cx)).unwrap();
         self.frame();
     }
 
@@ -318,8 +318,18 @@ impl<'a> Ui<'a> {
         self.frame();
     }
 
+    /// Types each character as a keystroke without forcing a full window redraw after every one, as the kit's `input`
+    /// does, which would hide a view that forgot to `notify` and costs a frame per character.
     pub(crate) fn input(&mut self, text: &str) {
-        self.cx.update_window(self.handle, |_, window, cx| window.input(text, cx)).unwrap();
+        self.frame();
+        self.cx
+            .update_window(self.handle, |_, window, cx| {
+                for character in text.chars() {
+                    window.between_frames().type_character(character, cx);
+                }
+            })
+            .unwrap();
+        self.frame();
     }
 
     pub(crate) fn press(&mut self, key: &str) {

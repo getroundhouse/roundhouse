@@ -25,7 +25,7 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     let mut ui = Ui::open(cx, &stack);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
     ui.new_workspace();
-    ui.input("fail:rate_limit");
+    ui.paste_text("fail:rate_limit");
     ui.press("enter");
     let failed =
         |ui: &Ui| ui.events().iter().find(|e| matches!(e.body, EventBody::RequestFailed { .. })).map(|e| e.seq);

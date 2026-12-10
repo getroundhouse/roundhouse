@@ -30,7 +30,7 @@ fn a_prompt_the_hub_couldnt_give_the_new_chat_whole_goes_back_to_the_dialog(cx: 
     let stack = Stack::new();
     let mut ui = open_with_a_repo(cx, &stack);
     ui.open_new_workspace();
-    ui.input("say:with notes");
+    ui.paste_text("say:with notes");
     ui.paste(copied(&stack, 1));
     ui.wait("the file to be attached", |ui| ui.dialog_attached().len() == 1);
     ui.view().drafts().flushed().recv().unwrap();
@@ -118,7 +118,7 @@ fn a_prompt_the_new_chat_couldnt_be_sent_goes_to_its_composer_which_shows_though
     ui.paste(copied(&stack, 1));
     ui.wait("the file to be attached", |ui| ui.dialog_attached() == ["file-0.txt"]);
     ui.press("shift-tab");
-    ui.input("say:held back");
+    ui.paste_text("say:held back");
     ui.press("enter");
     ui.wait("it to start making it", |_| making.runs() == 1);
     ui.click(sidebar_row(&first));

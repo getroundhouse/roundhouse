@@ -46,7 +46,7 @@ fn a_turn_streams_and_says_how_long_it_s_taken_until_it_ends_and_then_shows_once
 fn the_stop_button_stops_the_turn(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let mut ui = in_a_new_workspace(cx, &stack);
-    ui.input("say:go; hang");
+    ui.paste_text("say:go; hang");
     ui.press("enter");
     ui.wait("the agent to start", |ui| ui.assistant_text().contains("go"));
     ui.wait("the Stop button", |ui| {

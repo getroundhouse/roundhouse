@@ -1,5 +1,6 @@
 [test-groups]
 real-chrome = { max-threads = 4 }
+real-chrome-mac = { max-threads = 8 }
 daemon-copies = { max-threads = 1 }
 
 [profile.ci]
@@ -29,13 +30,12 @@ inherits = "ci"
 # One per core on the self-hosted Mac's VMs of 12. At 24, 10 to 18 tests a run took over 10 s, and at 16, 3.
 test-threads = 12
 
-# Beside the other tests on the Mac's VMs, the slowest of those that start a Chrome took 7.5 to 8.7 s of the 10 a test
-# may take, with 4 at once. Each counts for 3 of the 12 threads, so the 4 at once have nothing beside them, and the
-# slowest took 4.4 to 4.7 s. They leave the group, whose 4 threads one that counts for 3 would fill.
+# Up to 4 Chrome tests run at once (8 of the 12 threads, 2 each), leaving 4 threads for other tests instead of
+# blocking the whole runner while they run.
 [[profile.mac.overrides]]
 filter = "package(browser) & binary(browser) & test(/^real_chrome::/)"
-test-group = "@global"
-threads-required = 3
+test-group = "real-chrome-mac"
+threads-required = 2
 
 # Each hub-copy test copies and signs the debug daemon, so running them one at a time keeps them from piling up.
 [[profile.mac.overrides]]

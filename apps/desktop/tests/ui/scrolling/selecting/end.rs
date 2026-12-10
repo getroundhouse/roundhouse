@@ -67,7 +67,7 @@ fn a_prompt_the_agent_has_not_read(ui: &mut Ui<'_>, stack: &Stack, session: &Ses
     ui.press("enter");
     ui.wait("waiting: the thought to be drawn as it's written", |ui| drawn(ui, &transcript, "idea3"));
     let steered = "say:Then the sidings.";
-    ui.input(steered);
+    ui.paste_text(steered);
     ui.press("enter");
     ui.wait("waiting: the prompt to be drawn at the end", |ui| drawn(ui, &transcript, steered));
 

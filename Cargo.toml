@@ -420,6 +420,10 @@ debug = false
 [profile.dev.package.video]
 opt-level = 3
 
+# Cutting a large image into tiles, swapping channels and building its smaller copies runs over every pixel.
+[profile.dev.package.image-view]
+opt-level = 3
+
 # Our copies, with the changes `third_party/README.md` lists.
 [patch.crates-io]
 gpui-pre-apple = { path = "third_party/gpui-pre-apple" }

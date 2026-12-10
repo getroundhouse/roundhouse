@@ -47,7 +47,7 @@ impl Ui<'_> {
             self.press("shift-tab");
             self.wait("full access", |ui| ui.chat_mode() == Some(protocol::fixtures::full_access()));
         }
-        self.input(&format!("tool:{command}"));
+        self.paste_text(&format!("tool:{command}"));
         self.press("enter");
     }
 

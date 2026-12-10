@@ -167,10 +167,10 @@ fn a_login_connected_here_is_listed_under_added_its_token_the_hubs_alone_and_a_r
     assert!(ui.has("accounts-none-added"));
 
     ui.click("accounts-connect");
-    ui.input("a made-up token");
+    ui.paste_text("a made-up token");
     assert!(ui.off("accounts-panel-connect"), "it needs a name too");
     ui.click("accounts-name");
-    ui.input("Build machines");
+    ui.paste_text("Build machines");
     ui.click("accounts-panel-connect");
     ui.wait("the refusal of what isn't a token", |ui| ui.has("accounts-refused"));
     assert!(ui.has("accounts-panel"), "what isn't a token: it stays open, to paste the token again");
@@ -184,7 +184,7 @@ fn a_login_connected_here_is_listed_under_added_its_token_the_hubs_alone_and_a_r
 
     // By Enter, since the panel, grown by what the hub said, reaches below the window here, and the page doesn't
     // scroll it into sight again.
-    ui.input(TOKEN);
+    ui.paste_text(TOKEN);
     ui.press("enter");
 
     ui.wait("the account", |ui| called(ui, "Build machines").is_some() && !ui.has("accounts-panel"));
@@ -202,9 +202,9 @@ fn a_login_connected_here_is_listed_under_added_its_token_the_hubs_alone_and_a_r
     assert_eq!(files_holding(everything, TOKEN, "").len(), 1, "which do");
 
     ui.click("accounts-connect");
-    ui.input(TOKEN);
+    ui.paste_text(TOKEN);
     ui.click("accounts-name");
-    ui.input("Home");
+    ui.paste_text("Home");
     ui.click("accounts-panel-connect");
 
     ui.wait("the refusal of a token connected already", |ui| ui.has("accounts-refused"));
@@ -229,7 +229,7 @@ fn renewing_puts_a_new_token_in_place_of_the_accounts_old_one_and_then_the_keys_
     ui.click(id("account-more", &account));
     ui.click_menu_item("Renew");
     assert!(!ui.has("accounts-name"), "the account keeps its name");
-    ui.input("another-made-up-token");
+    ui.paste_text("another-made-up-token");
     ui.press("enter");
 
     ui.wait("the new login", |ui| !ui.has("accounts-panel"));
@@ -270,7 +270,7 @@ fn disconnecting_asks_first_and_leaves_the_account_to_connect_again(cx: &mut Tes
     assert!(ui.labelled("Disconnect").is_empty(), "with nothing to disconnect");
     ui.click_menu_item("Connect again");
     assert!(!ui.has("accounts-name"), "the account keeps its name");
-    ui.input("another-made-up-token");
+    ui.paste_text("another-made-up-token");
     ui.press("enter");
 
     ui.wait("the login again", |ui| record(ui, &account).is_some_and(|account| account.held_login.is_some()));

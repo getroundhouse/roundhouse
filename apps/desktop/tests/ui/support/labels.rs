@@ -27,6 +27,10 @@ pub(crate) fn labelled(window: &Window, label: &str) -> ElementId {
 /// and refuses an item that's off.
 pub(crate) fn click_menu_item(window: &mut Window, label: &str, cx: &mut App) {
     window.render_frame(cx);
+    click_menu_item_drawn(window, label, cx);
+}
+
+fn click_menu_item_drawn(window: &mut Window, label: &str, cx: &mut App) {
     let item = open_menu_item(window, label);
     pressable(&item, label);
     click_at(window, item.bounds().center(), cx);
@@ -61,7 +65,7 @@ impl Ui<'_> {
 
     pub(crate) fn click_menu_item(&mut self, label: &str) {
         self.frame();
-        self.cx.update_window(self.handle, |_, window, cx| click_menu_item(window, label, cx)).unwrap();
+        self.cx.update_window(self.handle, |_, window, cx| click_menu_item_drawn(window, label, cx)).unwrap();
         self.frame();
     }
 

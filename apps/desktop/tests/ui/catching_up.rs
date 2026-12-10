@@ -43,7 +43,7 @@ fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppConte
     let held = world.held_list.clone();
     let asked = world.asked.clone();
     let (_hub, mut ui) = open_on_the_chat(cx, world, &chat);
-    ui.input("say:after");
+    ui.paste_text("say:after");
     assert!(!ui.off("send"), "Send is on while the hub is here");
     held.hold();
 

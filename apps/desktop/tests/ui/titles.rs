@@ -102,7 +102,7 @@ fn a_new_title_is_asked_for_from_the_header_and_the_rows_menu(cx: &mut TestAppCo
     let workspace = ui.new_workspace();
     let row = format!("workspace-{workspace}");
     assert!(ui.off(SharedString::from("regenerate-title")), "nothing has been asked, so there's none to make");
-    ui.input("say:fix the login");
+    ui.paste_text("say:fix the login");
     ui.press("enter");
     ui.wait_idle_with("the answer", |text| text.contains("fix the login"));
     ui.wait("the title", |ui| ui.shows_label(&row, "say:fix the login"));
@@ -114,7 +114,7 @@ fn a_new_title_is_asked_for_from_the_header_and_the_rows_menu(cx: &mut TestAppCo
     assert!(ui.shows_label(&row, "say:fix the login"));
     assert!(ui.on(SharedString::from("regenerate-title")), "and can be asked again");
 
-    ui.input("say:and test it titled:Fix and test the login");
+    ui.paste_text("say:and test it titled:Fix and test the login");
     ui.press("enter");
     ui.wait_idle_with("the second answer", |text| text.contains("and test it"));
     ui.right_click(SharedString::from(row.clone()));

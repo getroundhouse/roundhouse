@@ -123,7 +123,7 @@ fn a_closed_chat_can_be_reopened_and_the_last_one_is_replaced(cx: &mut TestAppCo
     ui.new_workspace();
     let workspace = ui.view().selected().cloned().unwrap();
     let first = ui.active_chat();
-    ui.input("say:keep this");
+    ui.paste_text("say:keep this");
     ui.press("enter");
     ui.wait_idle_with("the answer", |text| text.contains("keep this"));
 
@@ -137,7 +137,7 @@ fn a_closed_chat_can_be_reopened_and_the_last_one_is_replaced(cx: &mut TestAppCo
     ui.pick("closed-chats", 0);
     ui.wait("it to come back", |ui| ui.active_chat() == first && ui.assistant_text().contains("keep this"));
     assert_eq!(ui.open_chats().len(), 2);
-    ui.input("recall");
+    ui.paste_text("recall");
     ui.press("enter");
     ui.wait_idle_with("the agent to remember", |text| text.contains("I have seen: say:keep this"));
     assert_eq!(client.session_list(&workspace).unwrap().len(), 2);

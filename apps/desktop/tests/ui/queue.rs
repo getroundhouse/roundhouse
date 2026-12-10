@@ -41,12 +41,12 @@ fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once
     let stack = Stack::new();
     let (mut ui, done) = at_work(cx, &stack);
 
-    ui.input("say:kept");
+    ui.paste_text("say:kept");
     ui.press("secondary-enter");
 
     assert_eq!(ui.composer_text(), "");
     ui.wait("the queue to show it", |ui| queued(ui).len() == 1 && ui.visible("queue"));
-    ui.input("say:taken out");
+    ui.paste_text("say:taken out");
     ui.press("secondary-enter");
     ui.wait("both in the queue", |ui| queued(ui).len() == 2);
     let (first, second) = (queued(&ui)[0].clone(), queued(&ui)[1].clone());
@@ -54,7 +54,7 @@ fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once
     ui.hover(id("queued", &first));
     ui.click(id("edit-queued", &first));
     ui.press("secondary-a");
-    ui.input("say:changed");
+    ui.paste_text("say:changed");
     ui.press("enter");
     ui.hover(id("queued", &second));
     ui.click(id("remove-queued", &second));
@@ -86,7 +86,7 @@ fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop
 ) {
     let stack = Stack::new();
     let (mut ui, done) = at_work(cx, &stack);
-    ui.input("say:steered from the queue");
+    ui.paste_text("say:steered from the queue");
     ui.press("secondary-enter");
     ui.wait("it to be queued", |ui| queued(ui).len() == 1);
     let prompt = queued(&ui)[0].clone();
@@ -113,7 +113,7 @@ fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop
     ui.paste_text(&format!("hang-until:{stopped}"));
     ui.press("enter");
     ui.wait("the agent to start the turn to stop", |ui| ui.session_status() == Some(SessionStatus::Running));
-    ui.input("say:after the stop");
+    ui.paste_text("say:after the stop");
     ui.press("secondary-enter");
     ui.wait("the prompt after the stop to be queued", |ui| queued(ui).len() == 1);
     ui.click("stop");
@@ -142,7 +142,7 @@ fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_
     let frozen = ui.freeze_hub(&stack);
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png)));
     ui.wait("the image to be attached", |ui| ui.attached() == ["Pasted image.png"]);
-    ui.input("attached");
+    ui.paste_text("attached");
 
     ui.press("secondary-enter");
 
