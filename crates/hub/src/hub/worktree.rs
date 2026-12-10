@@ -39,6 +39,7 @@ impl Hub {
         worktree.link().call(worker::ListFiles { path }).await
     }
 
+    /// A link waits for it to know whether it names a folder, so it's given up on as a file's read is.
     pub(crate) async fn workspace_folder_read(
         self: &Arc<Self>,
         id: WorkspaceId,
@@ -46,7 +47,7 @@ impl Hub {
     ) -> Result<WorktreeFiles, ApiError> {
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();
-        worktree.link().call(worker::FolderRead { path, folder }).await
+        worktree.link().call_within(READ_ANSWERED_WITHIN, worker::FolderRead { path, folder }).await?
     }
 
     /// A person waits for it with the file in front of them, and a save the worker refused waits for it, so a worker
@@ -159,7 +160,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_worker_that_never_answers_a_patch_or_a_read_is_given_up_on() {
+    async fn a_worker_that_never_answers_a_patch_or_a_read_of_a_file_or_a_folder_is_given_up_on() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_with_worktree(dir.path());
         serving(&hub, &WorkerLink::answering(|_| None));
@@ -167,11 +168,16 @@ mod tests {
 
         let patching = hub.workspace_file_patch(asked()).await.unwrap_err();
         let reading = hub.workspace_file_read("w".into(), "a.txt".into()).await.unwrap_err();
+        let listing = hub.workspace_folder_read("w".into(), "docs".into()).await.unwrap_err();
 
-        assert_eq!((patching.code, reading.code), (ErrorCode::Worker, ErrorCode::Worker));
+        assert_eq!(
+            (patching.code, reading.code, listing.code),
+            (ErrorCode::Worker, ErrorCode::Worker, ErrorCode::Worker)
+        );
         assert_eq!(patching.message, "the worker didn't answer within 30s");
         assert_eq!(reading.message, "the worker didn't answer within 120s");
-        assert_eq!(asked_at.elapsed(), SAVE_ANSWERED_WITHIN + READ_ANSWERED_WITHIN);
+        assert_eq!(listing.message, reading.message);
+        assert_eq!(asked_at.elapsed(), SAVE_ANSWERED_WITHIN + READ_ANSWERED_WITHIN * 2);
     }
 
     #[tokio::test]

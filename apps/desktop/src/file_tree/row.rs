@@ -74,6 +74,7 @@ pub(crate) struct Folder<'a> {
     pub(crate) names: &'a [String],
     pub(crate) depth: usize,
     pub(crate) open: bool,
+    pub(crate) chosen: bool,
 }
 
 pub(crate) fn folder_row(
@@ -83,11 +84,11 @@ pub(crate) fn folder_row(
     window: &Window,
     cx: &App,
 ) -> look::ListRow {
-    let Folder { id, names, depth, open } = folder;
+    let Folder { id, names, depth, open, chosen } = folder;
     let colors = look::colors(cx);
     let muted = colors.text_muted;
     let chevron = if open { IconName::ChevronDown } else { IconName::ChevronRight };
-    row_frame(id, list, depth, false, window)
+    row_frame(id, list, depth, chosen, window)
         .when(list == List::Changes, |d| {
             d.child(Icon::new(chevron).sized(CHEVRON, window).text_color(colors.text_faint))
         })

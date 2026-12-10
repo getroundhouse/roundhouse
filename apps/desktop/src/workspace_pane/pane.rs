@@ -52,6 +52,9 @@ pub struct Diff {
     pub(super) leaving_for: Option<file_tab::TabTo>,
     /// A turn ended while the pane wasn't on screen, so the files are listed again once it is.
     pub(super) files_behind: bool,
+    /// Counts the links followed and the places the tab was asked to go, so a link whose path is still being read
+    /// is dropped once another is followed or the tab is asked to go elsewhere.
+    pub(super) following: u64,
 }
 
 /// What the pane holds for a chat, from the first time it holds anything until the chat closes, when it all goes at

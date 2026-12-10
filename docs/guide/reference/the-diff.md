@@ -24,7 +24,7 @@ Two tabs switch what it lists:
 
 ## All files
 
-- **Files show in folders, which start closed.**
+- **Files show in folders, which start closed.** A link in a chat to a folder, or to a file in one, opens the folders on the way to it, as [Links to files](chats/what-a-chat-shows.md#links-to-files) says.
 - **A folder git ignores whole,** such as `target` or `node_modules`, is read only when it's opened.
 - **Each file has a coloured icon for its kind,** as editors show them.
 - **The list is read again when a turn ends,** so what the agent makes shows up without asking.

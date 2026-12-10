@@ -160,9 +160,19 @@ impl WorkspacePane {
             FileViewEvent::Blocked | FileViewEvent::Typed => this.stays(),
         });
         self.subscriptions.extend([review_events, file_events, changes_events, all_files_events, viewer_events]);
-        let (tab, leaving_for, files_behind, sidebar_tab) = (None, None, false, TabShown::default());
-        self.diff =
-            Some(Diff { review, file, viewer, changes, all_files, sidebar_tab, tab, leaving_for, files_behind });
+        let (tab, leaving_for, files_behind, sidebar_tab, following) = (None, None, false, TabShown::default(), 0);
+        self.diff = Some(Diff {
+            review,
+            file,
+            viewer,
+            changes,
+            all_files,
+            sidebar_tab,
+            tab,
+            leaving_for,
+            files_behind,
+            following,
+        });
         // From the hub's summary, where it sends one, rather than waiting for the whole diff.
         self.take_changed_files(cx);
         if let Some(diff) = &self.diff {

@@ -116,7 +116,7 @@ impl Changes {
             .filter_map(|(row, file)| match row {
                 Row::Folder { path, names, depth, open } => Some(
                     folder_row(
-                        Folder { id: format!("folder-{path}"), names: &names, depth, open },
+                        Folder { id: format!("folder-{path}"), names: &names, depth, open, chosen: false },
                         List::Changes,
                         plain_folder(open, window, cx),
                         window,

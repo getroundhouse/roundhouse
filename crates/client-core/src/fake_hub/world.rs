@@ -177,6 +177,30 @@ impl World {
         self.workspaces.iter_mut().find(|w| &w.id == id).unwrap()
     }
 
+    /// A folder git ignores whole is read as `worktree_folders` holds it, and any other the worktree's list holds a
+    /// file in is read from that list, as a worker reads either.
+    pub(super) fn folder_read(&self, path: &str) -> Option<WorktreeFiles> {
+        if let Some(read) = self.worktree_folders.get(path) {
+            return Some(read.clone());
+        }
+        let (mut paths, mut folders) = (Vec::new(), Vec::new());
+        for listed in self.worktree.paths.iter().chain(&self.worktree.folders) {
+            let Some(rest) = listed.strip_prefix(path).and_then(|rest| rest.strip_prefix('/')) else { continue };
+            match rest.split_once('/') {
+                Some((folder, _)) => folders.push(format!("{path}/{folder}")),
+                None if self.worktree.folders.contains(listed) => folders.push(listed.clone()),
+                None => paths.push(listed.clone()),
+            }
+        }
+        if paths.is_empty() && folders.is_empty() && !self.worktree.folders.iter().any(|folder| folder == path) {
+            return None;
+        }
+        folders.sort_unstable();
+        folders.dedup();
+        paths.sort_unstable();
+        Some(WorktreeFiles { paths, folders, truncated: false })
+    }
+
     pub(super) fn next_time(&mut self) -> i64 {
         self.records += 1;
         START_MS + RECORD_GAP_MS * self.records

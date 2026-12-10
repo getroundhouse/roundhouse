@@ -2,6 +2,7 @@ use gpui_kit::base::TextSelection;
 use gpui_kit::{Context, Window};
 
 use super::{Next, Opened, PaneEvent, Showing, WorkspacePane};
+use crate::all_files::AllFiles;
 use crate::file_diff::FileDiff;
 
 impl WorkspacePane {
@@ -25,8 +26,14 @@ impl WorkspacePane {
     /// The only way any of them comes to the front, so what's read and what has focus always follow what's drawn. A
     /// pane behind the one on screen can change what it has in front too, such as when a terminal in it ends.
     pub(super) fn bring_to_front(&mut self, front: Showing, cx: &mut Context<Self>) {
-        if let Some(tab) = self.diff.as_mut().and_then(|diff| diff.tab.as_mut()) {
-            tab.in_front = front == Showing::File;
+        if let Some(diff) = &mut self.diff {
+            if let Some(tab) = &mut diff.tab {
+                tab.in_front = front == Showing::File;
+            }
+            // All files marks the file the tab shows once it's in front, rather than a folder a link opened.
+            if front == Showing::File {
+                diff.all_files.update(cx, AllFiles::unmark_folder);
+            }
         }
         self.subagents.set_in_front(front == Showing::Subagent);
         self.proposals.set_in_front(front == Showing::Proposal);

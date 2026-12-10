@@ -56,7 +56,9 @@ impl MarkdownPlugin for DrawsFileChips {
     ) -> Option<InlineElement> {
         let (file, at) = node.data::<(FileLink, usize)>()?;
         let size = look::ChipSize::Small;
-        let chip = look::chip(look::ChipKind::File, size, file.path.clone()).label(node.as_text().to_string());
+        // Only a path that ends in a slash says it's a folder before it's opened.
+        let kind = if file.path.ends_with('/') { look::ChipKind::Folder } else { look::ChipKind::File };
+        let chip = look::chip(kind, size, file.path.clone()).label(node.as_text().to_string());
         let target = file.line.map_or_else(|| file.path.clone(), |line| format!("{}:{line}", file.path));
         let id = ElementId::NamedInteger(format!("file-link/{}", file.path).into(), u64::try_from(*at).ok()?);
         let chip = div().id(id).apart_from_its_text().child(chip).says(target, cx).test_support();

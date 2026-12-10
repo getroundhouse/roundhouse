@@ -3,14 +3,20 @@
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
+use client_core::ClientError;
 use gpui_kit::component::{Icon, IconName};
-use gpui_kit::{AnyElement, Context, IntoElement as _, SharedString, Window};
+use gpui_kit::{AnyElement, AppContext as _, Context, IntoElement as _, SharedString, Window};
 use look::IconSizing as _;
+use protocol::client::ErrorCode;
+use protocol::client::files::WorkspaceFolderRead;
+use transcript::FileLink;
 
 use super::{PaneEvent, Showing, WorkspacePane, tab};
 use crate::file_diff::FileDiff;
 use crate::file_view::{FileView, Leaving};
 use crate::review::ChangedEntry;
+use crate::sidebar_tabs::SidebarTab;
+use crate::sides::Side;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opened {
@@ -49,19 +55,66 @@ impl WorkspacePane {
     pub(super) fn file_links(cx: &Context<Self>) -> transcript::FileLinks {
         let pane = cx.weak_entity();
         transcript::FileLinks::new(move |link, folder, cx| {
-            let _ = pane.update(cx, |pane, cx| {
-                if !pane.worktree_readable() {
-                    return cx.emit(PaneEvent::Error("This workspace's files aren't available".into()));
+            let _ = pane.update(cx, |pane, cx| pane.follow_link(link, folder, cx));
+        })
+    }
+
+    /// A link doesn't say whether it names a file or a folder, so one without a line is read as a folder first, and
+    /// opened as a file where the worker says it isn't one. A path ending in a slash is only ever a folder.
+    fn follow_link(&mut self, link: &FileLink, folder: Option<&str>, cx: &mut Context<Self>) {
+        if !self.worktree_readable() {
+            return cx.emit(PaneEvent::Error("This workspace's files aren't available".into()));
+        }
+        let Some(path) = link.in_worktree(self.workspace().path.as_deref(), folder) else {
+            return cx.emit(PaneEvent::Error(format!("{} isn't in this worktree", link.path)));
+        };
+        if self.diff.is_none() {
+            self.make_diff(cx);
+        }
+        if link.line.is_some() {
+            return self.go(TabTo::File(path.into(), link.line), cx);
+        }
+        // The worker reads no folder by an empty path, and the top is always one.
+        if path.is_empty() {
+            return self.reveal_folder(&path, cx);
+        }
+        let Some(diff) = &mut self.diff else { return };
+        diff.following += 1;
+        let (ask, hub, id) = (diff.following, self.linked.clone(), self.workspace().id.clone());
+        let (named, only_a_folder) = (link.path.clone(), link.path.ends_with('/'));
+        cx.spawn(async move |this, cx| {
+            let folder = WorkspaceFolderRead { id, path: path.clone() };
+            let read = cx.background_spawn(async move { hub.call(folder) }).await;
+            let _ = this.update(cx, |pane, cx| {
+                if pane.diff.as_ref().is_none_or(|diff| diff.following != ask) {
+                    return;
                 }
-                let Some(path) = link.in_worktree(pane.workspace().path.as_deref(), folder) else {
-                    return cx.emit(PaneEvent::Error(format!("{} isn't a file in this worktree", link.path)));
-                };
-                if pane.diff.is_none() {
-                    pane.make_diff(cx);
+                match read {
+                    Ok(_) => pane.reveal_folder(&path, cx),
+                    Err(ClientError::Api(e)) if matches!(e.code, ErrorCode::NotFound | ErrorCode::InvalidRequest) => {
+                        if only_a_folder {
+                            cx.emit(PaneEvent::Error(format!("{named} isn't a folder in this worktree")));
+                        } else {
+                            pane.go(TabTo::File(path.into(), None), cx);
+                        }
+                    }
+                    Err(e) => cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&format!("open {named}"), &e))),
                 }
-                pane.go(TabTo::File(path.into(), link.line), cx);
             });
         })
+        .detach();
+    }
+
+    /// A save the tab was waiting on no longer moves it, as going anywhere else drops that.
+    fn reveal_folder(&mut self, path: &str, cx: &mut Context<Self>) {
+        let Some(diff) = &mut self.diff else { return };
+        diff.leaving_for = None;
+        diff.all_files.update(cx, |all, cx| all.reveal_folder(path, cx));
+        // Whether the sidebar shows is the app's, so it's opened only for the workspace on screen.
+        if self.drawn() && !self.changes_open(cx) {
+            Side::Right.toggle(cx);
+        }
+        self.show_sidebar_tab(SidebarTab::AllFiles, cx);
     }
 
     pub fn file_tab(&self) -> Option<SharedString> {
@@ -94,8 +147,10 @@ impl WorkspacePane {
     fn go(&mut self, to: TabTo, cx: &mut Context<Self>) {
         let Some(diff) = &mut self.diff else { return };
         let here = diff.tab.as_ref().map(|tab| (tab.opened, &tab.path));
-        // Asking to go anywhere replaces where a leave waiting was to go, and asking for the file shown drops it.
+        // Asking to go anywhere replaces where a leave waiting was to go, or a link being followed, and asking for the
+        // file shown drops it.
         diff.leaving_for = None;
+        diff.following += 1;
         if here == to.tab() && here.is_some() {
             if let TabTo::File(_, Some(line)) = to {
                 diff.viewer.update(cx, |viewer, cx| viewer.show_linked_line(line, cx));

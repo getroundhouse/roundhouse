@@ -53,6 +53,7 @@ fn serve_requests(world: &World, connection: u64, stream: &Arc<UnixStream>) {
             ClientRequest::AttachmentRead(_)
                 | ClientRequest::NewWorkspaceDraftFileRead(_)
                 | ClientRequest::WorkspaceFileRead(_)
+                | ClientRequest::WorkspaceFolderRead(_)
         );
         if reads_a_file && world.hangs_up_reading.now() {
             world.held_list.hold();
@@ -243,11 +244,8 @@ fn answer(world: &World, connection: u64, device: Option<&ClientDevice>, request
         }
         R::WorkspaceFiles(_) => reply(C::WorktreeFiles(world.worktree.clone())),
         R::WorkspaceFolderRead(files::WorkspaceFolderRead { path, .. }) => {
-            let files = world
-                .worktree_folders
-                .get(&path)
-                .ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such folder"))?;
-            reply(C::WorktreeFiles(files.clone()))
+            let files = world.folder_read(&path).ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such folder"))?;
+            reply(C::WorktreeFiles(files))
         }
         R::WorkspaceFileRead(files::WorkspaceFileRead { path, .. }) => {
             if let Some(text) = world.worktree_texts.read(&path)? {

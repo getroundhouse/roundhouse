@@ -49,7 +49,7 @@ impl HeldList {
     }
 }
 
-/// Once it's armed, the next read of a file closes its connection, and the world's [`HeldList`] holds
+/// Once it's armed, the next read of a file or a folder closes its connection, and the world's [`HeldList`] holds
 /// back the list on the next connection. Every clone shares it.
 #[derive(Clone, Default)]
 pub struct HangsUp(Arc<std::sync::atomic::AtomicBool>);
