@@ -313,12 +313,15 @@ jobs:
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
-      # Fetches the build and starts it once, so the test, whose time is limited, only starts it. On push, only when
-      # Chrome's cache missed.
+      # Fetches the build and starts it once, so the test, whose time is limited, only starts it. Built with --workspace
+      # so it shares feature unification with the warm tree's --workspace build instead of recompiling its dependencies.
+      # On push, only when Chrome's cache missed.
       - if: >-
           github.event_name != 'push' ||
           (steps.chrome.outputs.cache-hit != 'true' && steps.chrome-stable.outputs.version != 'unread')
-        run: cargo run -p browser --example chrome_for_tests --locked
+        run: |
+          cargo build --workspace --example chrome_for_tests --locked
+          target/debug/examples/chrome_for_tests
       # The report the cache brought back goes first, so the next step reads only this run's report.
       - if: github.event_name != 'push'
         run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked
@@ -522,7 +525,7 @@ jobs:
       # Brings the build of Chrome the real browser's test starts, kept on the sticky disk, up to Stable's, and starts
       # it once, so the test, whose time is limited, only starts it.
       - if: ${{ !cancelled() }}
-        run: cargo run -p browser --example chrome_for_tests --locked
+        run: target/debug/examples/chrome_for_tests
       # The gallery's images match the Mac that approved them, pixel for pixel, and a VM draws one line of text
       # differently. The previous run's report on the sticky disk goes first, so the next step reads only this run's.
       - if: ${{ !cancelled() }}
