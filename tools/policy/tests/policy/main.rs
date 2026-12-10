@@ -14,6 +14,7 @@ mod phrases;
 mod rust_standards;
 mod screens_in_lfs;
 mod sentences;
+mod stand_ins;
 mod ui_tests;
 mod waits;
 mod workspace;

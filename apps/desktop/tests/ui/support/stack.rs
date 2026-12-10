@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use client_core::Connection;
-use daemons::{binaries, hub_environment};
+use daemons::{daemon_for_tests, hub_environment};
 use desktop::app::{AppView, BuildLine, HubSource, Linking};
 use desktop::checkout::Checkout;
 use desktop::workspace_pane::WorkspacePane;
@@ -57,7 +57,7 @@ impl Stack {
         // nothing, which no test here is about.
         hub::store::give_a_migrated_database(&paths);
         let started = StartedHubs::default();
-        let daemon = Daemon::in_place(binaries().join("daemon_for_tests")).in_environment(environment.vars());
+        let daemon = Daemon::in_place(daemon_for_tests()).in_environment(environment.vars());
         let hub = HubSource {
             remote: None,
             paths,

@@ -201,6 +201,16 @@ mobile-ios = { path = "apps/mobile-ios" }
 board = { path = "tools/board" }
 board-files = { path = "tools/board-files" }
 kit-sync = { path = "tools/kit-sync" }
+chrome-standin = { path = "tools/stand-ins/chrome-standin", artifact = "bin" }
+daemon-for-tests = { path = "tools/stand-ins/daemon-for-tests", artifact = "bin" }
+environment-printer = { path = "tools/stand-ins/environment-printer", artifact = "bin" }
+fake-claude = { path = "tools/stand-ins/fake-claude", artifact = "bin" }
+login-standin = { path = "tools/stand-ins/login-standin", artifact = "bin" }
+misbehaving-worker = { path = "tools/stand-ins/misbehaving-worker", artifact = "bin" }
+native-standin = { path = "tools/stand-ins/native-standin", artifact = "bin" }
+recording-adapter = { path = "tools/stand-ins/recording-adapter", artifact = "bin" }
+session-starter = { path = "tools/stand-ins/session-starter", artifact = "bin" }
+stand-in-hub = { path = "tools/stand-ins/stand-in-hub", artifact = "bin" }
 
 anyhow = "1.0.105"
 async-trait = "0.1.92"

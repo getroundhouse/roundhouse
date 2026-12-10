@@ -1,7 +1,7 @@
 //! The browser's tools on a real hub and worker, with a stand-in for Chrome as the hub's one build, and a listing of
 //! builds nobody serves, so the hub never reads Google's.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use protocol::attachment::MediaType;
 use protocol::capability::calls::CallOutput;
@@ -18,8 +18,8 @@ const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 fn with_a_stand_in(stack: &Stack) -> PathBuf {
     let program = hub::BrowserBuilds::stand_in_at(&stack.paths().browser_dir).expect("a build for this machine");
     std::fs::create_dir_all(program.parent().unwrap()).unwrap();
-    let stand_in = process::testing::Example::new("chrome_standin").path();
-    process::testing::install_program(&stand_in, &program).unwrap();
+    let stand_in = Path::new(env!("CARGO_BIN_FILE_CHROME_STANDIN_chrome_standin"));
+    process::testing::install_program(stand_in, &program).unwrap();
     program.with_file_name("standin-record.jsonl")
 }
 

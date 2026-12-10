@@ -62,12 +62,12 @@ mod login_shell {
     use std::path::{Path, PathBuf};
 
     use process::Environment;
-    use process::testing::{Example, WholeEnvironment, login_shell};
+    use process::testing::{WholeEnvironment, login_shell};
 
     use super::super::login_shell::deadline;
     use super::super::{LoginShell, MachineEnvironment};
 
-    static PRINTER: Example = Example::new("environment_printer");
+    const PRINTER: &str = env!("CARGO_BIN_FILE_ENVIRONMENT_PRINTER_environment_printer");
 
     const PROFILE: &str = "echo noise\nexport PATH=\"$HOME/profile-bin:$PATH\"\nexport BUILT_ON=\"$SET_FOR_THE_HUB, \
                            then the profile\"\nexport STARTED_IN=\"$(pwd)\"\n";
@@ -83,7 +83,7 @@ mod login_shell {
         let folder = dir.join("with space");
         std::fs::create_dir_all(&folder).unwrap();
         let printer = folder.join("roundhoused");
-        process::testing::install_program(&PRINTER.path(), &printer).unwrap();
+        process::testing::install_program(Path::new(PRINTER), &printer).unwrap();
         printer
     }
 

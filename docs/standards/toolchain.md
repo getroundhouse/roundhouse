@@ -4,11 +4,11 @@ Which Rust builds the code, the unstable build settings it turns on, and how it 
 
 `rust-toolchain.toml` pins a nightly by its date, such as `nightly-2026-12-05`, with Clippy and rustfmt. rustup installs it on first use, in a checkout, in CI and in the release workflows, so the app ships from it. *Unconfirmed*
 
-The nightly is for the settings of Cargo, rustc and rustfmt, and the code stays stable Rust. The `unstable_features` lint refuses `#![feature]` in every crate, so going back to stable changes only `rust-toolchain.toml`, `.cargo/config.toml` and `rustfmt.toml`. The lint doesn't catch a library function stabilized after the newest stable release, which going back would wait for. *Unconfirmed*
+Use a nightly feature when it provides a clear and significant benefit, not for minor convenience. The `unstable_features` lint denies `#![feature]` by default, so language or library features require an explicit opt-in and a measured reason. Cargo's unstable settings, such as `checksum-freshness` and `bindeps`, go in `.cargo/config.toml`. *Unconfirmed*
 
 ## Unstable settings
 
-Each goes on in `.cargo/config.toml`, in its own PR, with a measurement of what it saves and what it costs. A bump that finds one changed or broken takes it out, and its PR says what that costs. *Unconfirmed*
+Each unstable Cargo or rustc setting goes on in `.cargo/config.toml`, in a PR with a measurement of what it saves and what it costs. A bump that finds a setting changed or broken updates our use of it, or removes it and says what that costs. *Unconfirmed*
 
 rustfmt's unstable options, in `rustfmt.toml`, change how the code reads rather than how fast it builds, so each goes on when it makes the code cleaner.
 
@@ -25,4 +25,4 @@ Renovate opens a PR each Monday, moving `rust-toolchain.toml` to a new nightly. 
 5. **On a Mac, the gallery,** `cargo test -p desktop --test ui gallery`, since a compiler can move a screen's pixels.
 6. **Cargo's changelog,** at `https://doc.rust-lang.org/nightly/cargo/CHANGELOG.html`, read for the settings above. One that changed is fixed in the same PR, or taken out.
 
-A compiler crash, or a fix the PR can't make, means trying an earlier date, or skipping the week. Before skipping, search `rust-lang/rust`'s issues for the crash, and file it if it isn't there. To go back to stable, pin a stable version, and take the unstable settings out of `.cargo/config.toml` and `rustfmt.toml`.
+A compiler crash, or a fix the PR can't make, means trying an earlier date, or skipping the week. Before skipping, search `rust-lang/rust`'s issues for the crash, and file it if it isn't there. Going back to stable requires pinning a stable version, removing unstable settings from `.cargo/config.toml` and `rustfmt.toml`, and replacing any manifest or code feature that depended on nightly (such as `artifact = "bin"` under `bindeps`).

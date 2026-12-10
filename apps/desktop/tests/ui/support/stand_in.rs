@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
 
-use super::{Stack, TIMEOUT, binaries, hub_environment};
+use super::{Stack, TIMEOUT, hub_environment, stand_in_hub};
 
 /// Goes away with the test, even a failed one, since nothing else would stop it.
 pub(crate) struct StandInHub(pub(crate) Child, PathBuf);
@@ -60,7 +60,7 @@ impl Drop for StandInHub {
 impl Stack {
     pub(crate) fn start_stand_in_hub(&self, args: &[&str]) -> StandInHub {
         let hub = hub_environment()
-            .command(binaries().join("stand_in_hub"))
+            .command(stand_in_hub())
             .args(args)
             .env(protocol::paths::ENV_HOME, &self.hub.paths.data_dir)
             .env(protocol::paths::ENV_WORKSPACES, &self.hub.paths.workspaces_root)

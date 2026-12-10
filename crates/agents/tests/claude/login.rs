@@ -11,7 +11,7 @@ use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-static PROGRAM: process::testing::Example = process::testing::Example::new("login_standin");
+const PROGRAM: &str = env!("CARGO_BIN_FILE_LOGIN_STANDIN_login_standin");
 
 const TOKEN: &str = "sentinel-selected-token";
 
@@ -43,9 +43,8 @@ fn settings() -> Value {
 }
 
 fn options(dir: &Path, settings: &Value) -> AgentOptions {
-    let program = PROGRAM.path();
     let bin = dir.join(format!("login-cli{}", std::env::consts::EXE_SUFFIX));
-    process::testing::install_program(&program, &bin).unwrap();
+    process::testing::install_program(Path::new(PROGRAM), &bin).unwrap();
     std::fs::write(dir.join("login-script.json"), json!({"settings":settings}).to_string()).unwrap();
     AgentOptions {
         binary: BinaryLookup { explicit: Some(bin), ..BinaryLookup::default() },

@@ -40,10 +40,12 @@ uuid = { workspace = true, features = ["v5"] }
 [dev-dependencies]
 agents = { workspace = true, features = ["testing"] }
 anyhow.workspace = true
+login-standin = { workspace = true, features = ["testing"] }
 worker = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 protocol = { workspace = true, features = ["testing"] }
+session-starter = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 # A paused clock, for the waits watches settle with.
 tokio = { workspace = true, features = ["test-util"] }

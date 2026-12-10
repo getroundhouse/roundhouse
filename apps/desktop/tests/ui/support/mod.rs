@@ -37,7 +37,7 @@ mod workspaces;
 
 pub(crate) use asked::id;
 pub(crate) use click::{click, under_the_middle_of, under_the_point};
-pub(crate) use daemons::{binaries, hub_environment};
+pub(crate) use daemons::{daemon_for_tests, hub_environment, stand_in_hub};
 pub(crate) use diff::{BASE_COMMIT, Diff, open_on_changes, sidebar_loaded};
 pub(crate) use drawn::scrollbar_thumb_is_painted;
 /// Only a Mac draws the gallery.

@@ -36,10 +36,16 @@ windows-resources.workspace = true
 
 [dev-dependencies]
 agents = { workspace = true, features = ["testing"] }
+chrome-standin = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
+daemon-for-tests = { workspace = true, features = ["testing"] }
+fake-claude = { workspace = true, features = ["testing"] }
 local-hub = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
+misbehaving-worker = { workspace = true, features = ["testing"] }
+native-standin = { workspace = true, features = ["testing"] }
+recording-adapter = { workspace = true, features = ["testing"] }
 worker = { workspace = true, features = ["testing"] }
 flume.workspace = true
 libc.workspace = true

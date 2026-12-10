@@ -288,11 +288,12 @@ jobs:
       # The report the cache brought back goes first, so the next step reads only this run's report.
       - if: github.event_name != 'push'
         run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked
-      # The queue has already run the tests; build the test binaries and stand-ins to save the warm tree.
+      # The queue has already run the tests; build the test binaries (and their stand-in artifacts) and chrome_for_tests
+      # to save the warm tree.
       - if: github.event_name == 'push'
         run: |
           cargo nextest run --profile ci --workspace --locked --no-run
-          cargo build --workspace --examples --locked
+          cargo build --workspace --example chrome_for_tests --locked
       # After a run with a failure too, so both are said.
       - if: ${{ github.event_name != 'push' && !cancelled() && hashFiles('target/nextest/ci/junit.xml') != '' }}
         run: python3 .github/tests-over-limit.py target/nextest/ci/junit.xml
@@ -477,10 +478,9 @@ jobs:
           .github/install-mac-tools.sh
       - run: git config --global user.name ci && git config --global user.email ci@example.com
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # The stand-ins the tests run, which the tests would otherwise build as the run starts, with the first tests
-      # waiting on them, and `mac-tests`, which picks the tests below.
+      # `chrome_for_tests` to refresh Chrome below, and `mac-tests`, which picks the tests to run.
       - if: ${{ !cancelled() }}
-        run: cargo build --workspace --examples --bin mac-tests --locked
+        run: cargo build --workspace --example chrome_for_tests --bin mac-tests --locked
       # Brings the build of Chrome the real browser's test starts, kept on the sticky disk, up to Stable's, and starts
       # it once, so the test, whose time is limited, only starts it.
       - if: ${{ !cancelled() }}

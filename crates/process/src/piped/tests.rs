@@ -3,15 +3,15 @@ use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::testing::{Example, install_program};
+use crate::testing::install_program;
 use crate::{Environment, Signal, signal_group};
 
-static STAND_IN: Example = Example::new("chrome_standin");
+const STAND_IN: &str = env!("CARGO_BIN_FILE_CHROME_STANDIN_chrome_standin");
 
 /// A copy in a folder of the test's, since the stand-in writes what it was asked beside itself.
 fn stand_in(dir: &Path) -> PathBuf {
     let path = dir.join(format!("chrome{}", std::env::consts::EXE_SUFFIX));
-    install_program(&STAND_IN.path(), &path).unwrap();
+    install_program(Path::new(STAND_IN), &path).unwrap();
     path
 }
 

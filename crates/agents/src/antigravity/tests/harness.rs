@@ -1,6 +1,6 @@
 #![cfg(test)]
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,7 +17,9 @@ use crate::antigravity::launch::Purpose;
 use crate::antigravity::running::{AntigravityProcess, start_conversation};
 use crate::{AgentError, AgentOptions, AgentOutput, BinaryLookup, ToolServers};
 
-pub(super) static PROGRAM: process::testing::Example = process::testing::Example::new("native_standin");
+pub(super) fn program() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin"))
+}
 
 pub(super) struct Harness {
     pub(super) room: tempfile::TempDir,
@@ -62,7 +64,7 @@ impl Harness {
     ) -> Self {
         let room = tempfile::tempdir().unwrap();
         seed(room.path());
-        let bin = PROGRAM.path();
+        let bin = program();
         std::fs::write(room.path().join("native-script.json"), serde_json::to_vec(rules).unwrap()).unwrap();
         let mut settings = crate::antigravity::description().defaults();
         settings.mode = Some(mode);

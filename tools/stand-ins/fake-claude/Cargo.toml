@@ -1,19 +1,27 @@
 [package]
 name = "fake-claude"
-description = "Stands in for the Claude CLI in tests, as the example fake_claude."
+description = "Stands in for the Claude CLI in tests."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# Dev-dependencies, whose features only a build that names an example, test or bench takes in, so a build of the
-# product's code across the workspace, such as `cargo clippy --workspace --locked`, is as it ships.
-[dev-dependencies]
-libc.workspace = true
-parking_lot.workspace = true
-process.workspace = true
-protocol.workspace = true
-serde_json.workspace = true
+[[bin]]
+name = "fake_claude"
+path = "src/main.rs"
+required-features = ["testing"]
+
+# Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
+# skips stand-ins and stays as it ships.
+[features]
+testing = ["dep:libc", "dep:parking_lot", "dep:process", "dep:protocol", "dep:serde_json"]
+
+[dependencies]
+libc = { workspace = true, optional = true }
+parking_lot = { workspace = true, optional = true }
+process = { workspace = true, optional = true }
+protocol = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 
 [lints]
 workspace = true

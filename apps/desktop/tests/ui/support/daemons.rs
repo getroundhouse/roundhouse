@@ -2,9 +2,12 @@ use std::path::Path;
 
 use process::testing::WholeEnvironment;
 
-/// They live in other packages, so `cargo test -p desktop` wouldn't otherwise rebuild them.
-pub(crate) fn binaries() -> &'static Path {
-    process::testing::stand_ins()
+pub(crate) fn daemon_for_tests() -> &'static Path {
+    Path::new(env!("CARGO_BIN_FILE_DAEMON_FOR_TESTS_daemon_for_tests"))
+}
+
+pub(crate) fn stand_in_hub() -> &'static Path {
+    Path::new(env!("CARGO_BIN_FILE_STAND_IN_HUB_stand_in_hub"))
 }
 
 /// The hub's environment, with its own home, so a real settings file or `gh` login can't change what these tests
@@ -19,7 +22,7 @@ pub(crate) fn hub_environment() -> WholeEnvironment {
     environment
         // A test that has `gh` answer puts its own ahead of this one.
         .put_first_on_path(process::testing::logged_out_gh())
-        .set("ROUNDHOUSE_CLAUDE_BIN", binaries().join("fake_claude"))
+        .set("ROUNDHOUSE_CLAUDE_BIN", env!("CARGO_BIN_FILE_FAKE_CLAUDE_fake_claude"))
         // So a hub reaches no relay, which keeps a test off the internet.
         .set(protocol::testing::ENV_TEST_NO_RELAYS, "1")
         // So a test waits out only the time limits it's about. The hub passes the workers' on to them.

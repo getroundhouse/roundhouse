@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use browser::{ContextId, Platform, Source};
-use process::testing::{Example, install_program, is_running};
+use process::testing::{install_program, is_running};
 use serde_json::Value;
 
 use crate::browser_sessions::{BrowserBuilds, BrowserSessions};
 
-static STAND_IN: Example = Example::new("chrome_standin");
+const STAND_IN: &str = env!("CARGO_BIN_FILE_CHROME_STANDIN_chrome_standin");
 
 pub(crate) const LIMIT: Duration = Duration::from_secs(10);
 pub(crate) const A_DAY: Duration = Duration::from_hours(24);
@@ -31,7 +31,7 @@ pub(crate) fn turned_on(dir: &Path) -> BrowserSessions {
 pub(crate) fn with_a_stand_in(dir: &Path) -> Record {
     let program = BrowserBuilds::stand_in_at(&dir.join("browser")).unwrap();
     std::fs::create_dir_all(program.parent().unwrap()).unwrap();
-    install_program(&STAND_IN.path(), &program).unwrap();
+    install_program(Path::new(STAND_IN), &program).unwrap();
     Record(program.with_file_name("standin-record.jsonl"))
 }
 

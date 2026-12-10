@@ -10,10 +10,8 @@ use tempfile::TempDir;
 
 use super::phone::TIMEOUT;
 
-/// The hub and the fake agent live in other packages, so `cargo test -p mobile-ios` wouldn't otherwise build them.
-fn binaries() -> &'static Path {
-    process::testing::stand_ins()
-}
+const DAEMON_FOR_TESTS: &str = env!("CARGO_BIN_FILE_DAEMON_FOR_TESTS_daemon_for_tests");
+const FAKE_CLAUDE: &str = env!("CARGO_BIN_FILE_FAKE_CLAUDE_fake_claude");
 
 /// A hub for one test, with a repository, which stops with the test. It keeps its key and port through restarts, so a
 /// paired phone finds it again.
@@ -59,7 +57,7 @@ impl Stack {
             .set(ENV_WORKSPACES, &self.paths.workspaces_root)
             // No relay, which keeps the test off the internet.
             .set(protocol::testing::ENV_TEST_NO_RELAYS, "1")
-            .command(binaries().join("daemon_for_tests"))
+            .command(DAEMON_FOR_TESTS)
             .arg("hub")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -118,7 +116,7 @@ fn environment(root: &Path) -> WholeEnvironment {
     let mut environment = WholeEnvironment::for_a_test(&root.join("user-home"));
     environment
         .put_first_on_path(process::testing::logged_out_gh())
-        .set("ROUNDHOUSE_CLAUDE_BIN", binaries().join("fake_claude"))
+        .set("ROUNDHOUSE_CLAUDE_BIN", FAKE_CLAUDE)
         .set("FAKE_CLAUDE_STATE", root.join("agent-state"))
         // So a test waits out only the time limits it's about. The hub passes the workers' on to them.
         .set(timers, short)

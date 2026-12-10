@@ -114,7 +114,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    static PRINTER: process::testing::Example = process::testing::Example::new("environment_printer");
+    const PRINTER: &str = env!("CARGO_BIN_FILE_ENVIRONMENT_PRINTER_environment_printer");
 
     /// The stand-in prints its environment when asked to, and ends without success, saying nothing, when asked
     /// anything else.
@@ -123,8 +123,8 @@ mod tests {
     fn a_program_s_output_is_returned_and_its_failure_names_what_was_run_and_as_whom() {
         let home = tempfile::tempdir().unwrap();
         let user = ServiceUser::of_this_test(home.path());
-        let program = PRINTER.path();
-        let as_user = AsUser { user: &user, program: &program };
+        let program = Path::new(PRINTER);
+        let as_user = AsUser { user: &user, program };
 
         let printed = as_user.run(&[process::PRINTS_ENVIRONMENT]).unwrap();
         let refused = format!("{:#}", as_user.run(&["hub", "running"]).unwrap_err());

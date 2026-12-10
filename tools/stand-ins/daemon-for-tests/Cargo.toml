@@ -1,20 +1,44 @@
 [package]
 name = "daemon-for-tests"
-description = "The daemon with a main for tests, as the example daemon_for_tests."
+description = "The daemon with a main for tests."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# Dev-dependencies, whose features only a build that names an example, test or bench takes in, so a build of the
-# product's code across the workspace, such as `cargo clippy --workspace --locked`, is as it ships.
-[dev-dependencies]
-anyhow.workspace = true
-daemon.workspace = true
-hub = { workspace = true, features = ["testing"] }
-process = { workspace = true, features = ["testing"] }
-protocol = { workspace = true, features = ["testing"] }
-worker = { workspace = true, features = ["testing"] }
+[[bin]]
+name = "daemon_for_tests"
+path = "src/bin/daemon_for_tests.rs"
+required-features = ["testing"]
+
+[[bin]]
+name = "earlier_worker"
+path = "src/bin/earlier_worker.rs"
+required-features = ["testing"]
+
+# Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
+# skips stand-ins and stays as it ships.
+[features]
+testing = [
+    "dep:anyhow",
+    "dep:daemon",
+    "dep:hub",
+    "hub/testing",
+    "dep:process",
+    "process/testing",
+    "dep:protocol",
+    "protocol/testing",
+    "dep:worker",
+    "worker/testing",
+]
+
+[dependencies]
+anyhow = { workspace = true, optional = true }
+daemon = { workspace = true, optional = true }
+hub = { workspace = true, optional = true }
+process = { workspace = true, optional = true }
+protocol = { workspace = true, optional = true }
+worker = { workspace = true, optional = true }
 
 [lints]
 workspace = true

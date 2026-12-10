@@ -1,4 +1,5 @@
 #![cfg(test)]
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,7 +15,9 @@ use crate::codex::launch::Purpose;
 use crate::codex::running::{CodexProcess, start_conversation};
 use crate::{AgentOptions, AgentOutput, ToolServers};
 
-pub(super) static PROGRAM: process::testing::Example = process::testing::Example::new("native_standin");
+pub(super) fn program() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin"))
+}
 
 pub(super) struct Harness {
     pub(super) room: tempfile::TempDir,
@@ -34,7 +37,7 @@ impl Harness {
     /// Its pid file is the room's.
     pub(super) fn with_options(rules: &Value, options: AgentOptions) -> Self {
         let room = tempfile::tempdir().unwrap();
-        let bin = PROGRAM.path();
+        let bin = program();
         std::fs::write(room.path().join("native-script.json"), serde_json::to_vec(rules).unwrap()).unwrap();
         let settings = protocol::capability::settings::Settings {
             model: Some(protocol::model::ModelName::named("gpt-6-luna")),

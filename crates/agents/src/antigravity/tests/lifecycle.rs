@@ -8,7 +8,7 @@ use protocol::prompt::Prompt;
 use protocol::worker::ToolsToken;
 use serde_json::{Value, json};
 
-use super::harness::{Harness, PROGRAM};
+use super::harness::{Harness, program};
 use crate::{AgentOptions, AgentOutput, AgentProcess, BinaryLookup, HubToolServer, ToolServers};
 
 #[tokio::test]
@@ -29,7 +29,7 @@ async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_sessi
     std::fs::write(room.path().join("native-script.json"), serde_json::to_vec(&script).unwrap()).unwrap();
 
     let options = AgentOptions {
-        binary: BinaryLookup { explicit: Some(PROGRAM.path()), home: Some(home), ..Default::default() },
+        binary: BinaryLookup { explicit: Some(program()), home: Some(home), ..Default::default() },
         tools: Some(ToolServers {
             tools_url: "http://127.0.0.1:9/mcp".into(),
             browser_url: None,
@@ -153,10 +153,8 @@ async fn account_reads_models_and_cancelling_kills_its_process_group() {
         serde_json::to_vec(&json!({"stdout": "gemini-4-carbon\nclaude-sonnet-4-6\n", "exit": 0})).unwrap(),
     )
     .unwrap();
-    let options = AgentOptions {
-        binary: BinaryLookup { explicit: Some(PROGRAM.path()), ..Default::default() },
-        ..Default::default()
-    };
+    let options =
+        AgentOptions { binary: BinaryLookup { explicit: Some(program()), ..Default::default() }, ..Default::default() };
     let account = crate::antigravity::account(&options, room.path()).await.unwrap();
     assert!(account.logged_in);
     assert_eq!(account.login.as_deref(), Some("oauth"));
@@ -168,7 +166,7 @@ async fn account_reads_models_and_cancelling_kills_its_process_group() {
     .unwrap();
     let pid_path = room.path().join("account-pid");
     let hold_options = AgentOptions {
-        binary: BinaryLookup { explicit: Some(PROGRAM.path()), ..Default::default() },
+        binary: BinaryLookup { explicit: Some(program()), ..Default::default() },
         pid_file: Some(pid_path.clone()),
         ..Default::default()
     };

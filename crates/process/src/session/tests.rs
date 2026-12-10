@@ -11,9 +11,8 @@ use std::time::Duration;
 
 use super::OnPty;
 use crate::TakesEnvironment as _;
-use crate::testing::Example;
 
-static STARTER: Example = Example::new("session_starter");
+const STARTER: &str = env!("CARGO_BIN_FILE_SESSION_STARTER_session_starter");
 const LIMIT: Duration = Duration::from_secs(10);
 
 /// The only test in this crate that opens a PTY, since a Mac's `openpty` isn't safe to call from two threads at once.
@@ -65,7 +64,7 @@ fn has_nothing_else_of_this_process() {
     inheritable(other.as_raw_fd());
     let env = [("PATH", "/usr/bin:/bin"), ("MARK", "given")];
 
-    let mut sh = start(&STARTER.path(), &pty, "/bin/sh", &cwd, &env);
+    let mut sh = start(Path::new(STARTER), &pty, "/bin/sh", &cwd, &env);
 
     let reading = read_all(primary.try_clone().unwrap());
     // Quoted apart, so what the PTY echoes of the line doesn't match.
@@ -84,7 +83,7 @@ fn has_nothing_else_of_this_process() {
 /// Named for its path, as a program started directly is, which is how a hub left running is found by its command line.
 #[test]
 fn a_detached_program_leads_a_new_session_once_started_named_for_its_path_with_its_arguments() {
-    let mut detached = crate::Detached::new(&STARTER.path(), Path::new("/bin/sleep"));
+    let mut detached = crate::Detached::new(Path::new(STARTER), Path::new("/bin/sleep"));
     detached.command().arg("30");
 
     let mut started = detached.spawn().unwrap();
@@ -157,7 +156,7 @@ fn inheritable(fd: RawFd) {
 /// place. This process can't ignore it itself, since that would reach what every other test starts meanwhile.
 fn ignoring_sigint(dir: &Path) -> PathBuf {
     let script = dir.join("ignoring-sigint");
-    let body = format!("#!/bin/sh\ntrap '' INT\nexec '{}' \"$@\"\n", STARTER.path().display());
+    let body = format!("#!/bin/sh\ntrap '' INT\nexec '{STARTER}' \"$@\"\n");
     crate::testing::write_program(&script, body).unwrap();
     script
 }

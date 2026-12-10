@@ -41,18 +41,19 @@ pub fn check_version(program: &std::path::Path, expected: &str) -> io::Result<()
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
-    use crate::testing::Example;
 
     /// Ends without success when it's asked anything but to print its environment, as it is here, and says nothing.
-    static ENDS_WITHOUT_SUCCESS: Example = Example::new("environment_printer");
+    const ENDS_WITHOUT_SUCCESS: &str = env!("CARGO_BIN_FILE_ENVIRONMENT_PRINTER_environment_printer");
 
     /// As a program does that the system ends rather than let run.
     #[test]
     fn a_program_that_ends_without_success_is_said_to_have_rather_than_to_be_another_build() {
-        let program = ENDS_WITHOUT_SUCCESS.path();
+        let program = Path::new(ENDS_WITHOUT_SUCCESS);
 
-        let ended = check_version(&program, "program 1.2").unwrap_err().to_string();
+        let ended = check_version(program, "program 1.2").unwrap_err().to_string();
 
         assert!(ended.contains(&program.display().to_string()), "{ended}");
         assert!(ended.contains("didn't say which build it is"), "{ended}");

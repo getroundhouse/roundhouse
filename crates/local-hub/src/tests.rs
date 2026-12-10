@@ -4,7 +4,7 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as
 use std::path::Component;
 
 use client_core::stand_in_hub::{self, Does};
-use process::testing::{Example, Shipped, files_under};
+use process::testing::{Shipped, files_under};
 use protocol::paths::DaemonFiles;
 
 use super::*;
@@ -57,11 +57,11 @@ pub(super) fn build(number: u64) -> StampedBuild {
 }
 
 /// Stands in for the daemon's role that starts a hub apart from its client, which a script lacks.
-static STARTER: Example = Example::new("session_starter");
+const STARTER: &str = env!("CARGO_BIN_FILE_SESSION_STARTER_session_starter");
 
 /// The daemon at `path`, a script, whose hubs the stand-in starts.
 pub(super) fn script_at(path: impl Into<PathBuf>) -> Daemon {
-    Daemon::in_place(path).started_by(STARTER.path())
+    Daemon::in_place(path).started_by(PathBuf::from(STARTER))
 }
 
 pub(super) fn stamped(original: &Path, number: u64) -> Daemon {

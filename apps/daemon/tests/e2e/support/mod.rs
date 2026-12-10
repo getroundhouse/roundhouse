@@ -1,19 +1,18 @@
 #![cfg(test)]
 
 pub(crate) use approvals::{approve_plan, pending_approval, wait_for_approval};
-#[cfg(unix)]
-pub(crate) use examples::earlier_worker;
-pub(crate) use examples::{daemon, misbehaving_worker};
 pub(crate) use feed::{next_notice, next_notice_of, session_of, workspace_of};
 pub(crate) use gate::Gate;
 pub(crate) use observed::{Observing, at_the_hub, branches_once, known};
 pub(crate) use processes::{is_alive, quick_to_find_one_gone};
 #[cfg(unix)]
 pub(crate) use processes::{parent_of, signal, terminate};
+#[cfg(unix)]
+pub(crate) use stand_ins::earlier_worker;
+pub(crate) use stand_ins::{daemon, misbehaving_worker};
 
 mod approvals;
 pub(crate) mod calls;
-mod examples;
 mod feed;
 mod follower;
 mod gate;
@@ -24,6 +23,7 @@ mod ports;
 mod processes;
 #[cfg(unix)]
 mod raw;
+mod stand_ins;
 #[cfg(unix)]
 pub(crate) use raw::{RawConnection, changes_in, following, read_frames};
 

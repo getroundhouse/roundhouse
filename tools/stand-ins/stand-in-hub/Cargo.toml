@@ -1,18 +1,26 @@
 [package]
 name = "stand-in-hub"
-description = "Stands in for a hub of another build in tests, as the example stand_in_hub."
+description = "Stands in for a hub of another build in tests."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# Dev-dependencies, whose features only a build that names an example, test or bench takes in, so a build of the
-# product's code across the workspace, such as `cargo clippy --workspace --locked`, is as it ships.
-[dev-dependencies]
-clap.workspace = true
-local-hub = { workspace = true, features = ["testing"] }
-parking_lot.workspace = true
-protocol.workspace = true
+[[bin]]
+name = "stand_in_hub"
+path = "src/main.rs"
+required-features = ["testing"]
+
+# Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
+# skips stand-ins and stays as it ships.
+[features]
+testing = ["dep:clap", "dep:local-hub", "local-hub/testing", "dep:parking_lot", "dep:protocol"]
+
+[dependencies]
+clap = { workspace = true, optional = true }
+local-hub = { workspace = true, optional = true }
+parking_lot = { workspace = true, optional = true }
+protocol = { workspace = true, optional = true }
 
 [lints]
 workspace = true
