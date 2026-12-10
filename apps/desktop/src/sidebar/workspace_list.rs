@@ -49,11 +49,29 @@ pub(super) enum LineId {
     End,
 }
 
+/// How tall each kind of line is in the window being drawn, asked of it once, so that placing the lines takes lengths
+/// and needs no window.
+#[derive(Clone, Copy)]
+pub(super) struct Heights {
+    pub(super) heading: Pixels,
+    pub(super) row: Pixels,
+}
+
+impl Heights {
+    /// A desk's, which the lengths the tests name add up from.
+    #[cfg(test)]
+    pub(super) const IN_TESTS: Self = Self { heading: px(28.0), row: px(36.0) };
+
+    pub(super) fn of(window: &Window) -> Self {
+        Self { heading: HEADING_SIZE.height(window), row: ROW_SIZE.height(window) }
+    }
+}
+
 impl Line {
-    pub(super) fn height(self) -> Pixels {
+    pub(super) fn height(self, heights: Heights) -> Pixels {
         match self {
-            Line::Heading => HEADING_SIZE.height(),
-            Line::Repo(_) | Line::Workspace(_) | Line::Creating(_) => ROW_SIZE.height(),
+            Line::Heading => heights.heading,
+            Line::Repo(_) | Line::Workspace(_) | Line::Creating(_) => heights.row,
         }
     }
 
@@ -132,12 +150,13 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut App) -> A
     let rests = |at: usize| fold::rests(lines[at], folds[at]);
     let resting: Vec<Line> = (0..lines.len()).filter(|&at| rests(at)).map(|at| lines[at]).collect();
     let places = (ids.into_iter().enumerate()).filter(|&(at, _)| rests(at)).map(|(_, id)| id).chain([LineId::End]);
-    let sizes = sizes(&resting).into_iter().chain([px(0.0)]);
+    let heights = Heights::of(window);
+    let sizes = sizes(&resting, heights).into_iter().chain([px(0.0)]);
     let sent = app.sidebar.places.arrange(places.zip(sizes), window, cx);
-    app.sidebar.groups = drag::groups(&resting, &sent.places, |repo| app.records().repos()[repo].id.clone());
-    let Laid { lines: mut drawn, end, settled } = fold::lay(&lines, &folds, &sent);
+    app.sidebar.groups = drag::groups(&resting, &sent.places, |repo| app.records().repos()[repo].id.clone(), heights);
+    let Laid { lines: mut drawn, end, settled } = fold::lay(&lines, &folds, &sent, heights);
     let dragged = drawn.iter().position(|drawn| matches!(drawn.line, Line::Repo(_)) && lifted(app, drawn.line));
-    let surface = app.sidebar.carry(&mut drawn, dragged);
+    let surface = app.sidebar.carry(&mut drawn, dragged, heights);
     // Only the projects listed, so one that goes partway isn't kept.
     let still_folding = |drawn: &Drawn| match drawn.line {
         Line::Repo(repo) if drawn.fold.moving() && !settled.contains(&repo) => {
@@ -180,16 +199,16 @@ pub(super) fn has_line(workspace: &Workspace) -> bool {
     lists(workspace) || workspace.status == WorkspaceStatus::Creating
 }
 
-fn sizes(lines: &[Line]) -> Vec<Pixels> {
+fn sizes(lines: &[Line], heights: Heights) -> Vec<Pixels> {
     let gaps = lines.windows(2).map(|pair| pair[0].gap_before(pair[1]));
-    lines.iter().zip(gaps.chain([px(0.0)])).map(|(line, gap)| line.height() + gap).collect()
+    lines.iter().zip(gaps.chain([px(0.0)])).map(|(line, gap)| line.height(heights) + gap).collect()
 }
 
 #[cfg(test)]
-pub(super) fn places(lines: &[Line]) -> Vec<Pixels> {
+pub(super) fn places(lines: &[Line], heights: Heights) -> Vec<Pixels> {
     let mut top = px(0.0);
     let mut places = vec![top];
-    places.extend(sizes(lines).into_iter().map(|size| {
+    places.extend(sizes(lines, heights).into_iter().map(|size| {
         top += size;
         top
     }));
@@ -212,10 +231,10 @@ fn line(
     cx: &mut Context<AppView>,
 ) -> AnyElement {
     let element = match line {
-        Line::Heading => heading::heading(app, connected(app), cx),
-        Line::Repo(r) => project::row(app, &app.records().repos()[r], fold.collapsed(), out, cx),
+        Line::Heading => heading::heading(app, connected(app), window, cx),
+        Line::Repo(r) => project::row(app, &app.records().repos()[r], fold.collapsed(), out, window, cx),
         Line::Workspace(w) => row::workspace_row(app, &app.records().workspaces()[w], line_text, window, cx),
-        Line::Creating(w) => creating(&app.records().workspaces()[w], cx),
+        Line::Creating(w) => creating(&app.records().workspaces()[w], window, cx),
     };
     match cut {
         None => element,
@@ -231,11 +250,11 @@ fn row_inset() -> Pixels {
     ROW_PAD.size() + MARK_INDENT.size()
 }
 
-fn creating(workspace: &Workspace, cx: &mut Context<AppView>) -> AnyElement {
+fn creating(workspace: &Workspace, window: &Window, cx: &mut Context<AppView>) -> AnyElement {
     div()
         .id(ElementId::Name(format!("creating-{}", workspace.id).into()))
         .pl(row_inset() + look::Size::Row.width() + MARK_GAP.size())
-        .h(ROW_SIZE.height())
+        .h(ROW_SIZE.height(window))
         .flex()
         .items_center()
         .typeset(look::Type::Body)
@@ -256,9 +275,10 @@ pub(crate) fn render(
     // A moving mark builds this view again on every frame, so only the lines on screen are built, and a long list
     // costs no more than a short one.
     let Arranged { lines, surface, end } = arranged;
+    let heights = Heights::of(window);
     let place = |drawn: &Drawn| reorder::Drawn {
         top: drawn.top,
-        height: drawn.cut.unwrap_or_else(|| drawn.line.height()),
+        height: drawn.cut.unwrap_or_else(|| drawn.line.height(heights)),
         above: lifted(app, drawn.line),
     };
     // The surface first, so it's drawn under the lines it's for.
@@ -292,14 +312,14 @@ pub(crate) fn render(
             .child(list.flex_1().min_h_0().px(LIST_PAD).pt(LIST_PAD))
             .test_support(),
         )
-        .child(footer::footer(app, cx))
+        .child(footer::footer(app, window, cx))
 }
 
 #[cfg(test)]
 mod tests {
     use gpui_kit::px;
 
-    use super::{Line, sizes};
+    use super::{Heights, Line, sizes};
 
     #[test]
     fn each_line_takes_its_height_and_the_gap_below_it() {
@@ -314,6 +334,9 @@ mod tests {
             Line::Workspace(3),
         ];
 
-        assert_eq!(sizes(&lines), [px(32.0), px(40.0), px(40.0), px(40.0), px(44.0), px(44.0), px(40.0), px(36.0)]);
+        assert_eq!(
+            sizes(&lines, Heights::IN_TESTS),
+            [px(32.0), px(40.0), px(40.0), px(40.0), px(44.0), px(44.0), px(40.0), px(36.0)]
+        );
     }
 }

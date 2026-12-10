@@ -24,7 +24,7 @@ const PREVIEW_WIDTH: f32 = 560.0;
 /// it scrolls.
 const PREVIEW_HEIGHT: f32 = 260.0;
 
-pub(super) fn read(file: &ReadFile, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn read(file: &ReadFile, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let read = Read::of(answer);
     let title = amount(read.lines.len(), read.images.len()).map_or_else(|| "Read".to_string(), |n| format!("Read {n}"));
     // The lines it asked for, where it named them, as an editor writes a place in a file.
@@ -53,7 +53,7 @@ pub(super) fn read(file: &ReadFile, answer: Option<&Answer>, toggle: &Toggle, cx
             Some(shown.into_any_element())
         }
     };
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 pub(super) fn shown_read(file: &ReadFile, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
@@ -96,11 +96,17 @@ impl<'a> Read<'a> {
     }
 }
 
-pub(super) fn write(file: &WriteFile, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn write(
+    file: &WriteFile,
+    answer: Option<&Answer>,
+    toggle: &Toggle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let replaced = answer.and_then(Answer::hunks).map(diff::change_counts);
     let line = write_line(file.path, file.content.lines().count(), replaced);
     let opened = || Some(shown_file(toggle, file.path, &marks::marked(&Rc::new(written(file, answer))), cx));
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 pub(super) fn shown_write(file: &WriteFile, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
@@ -119,11 +125,11 @@ pub(super) fn write_line(path: &str, lines: usize, replaced: Option<Counts>) -> 
         .copies(path.to_string())
 }
 
-pub(super) fn edit(file: &EditFile, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn edit(file: &EditFile, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let sections = Rc::new(edited(file, answer));
     let line = edit_line("Edit", file.path, file.path, &sections);
     let opened = || Some(shown_file(toggle, file.path, &marks::marked(&sections), cx));
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 /// `named` is where it went if it moved. A change with no lines, as a file only moved has, has no counts or diff.

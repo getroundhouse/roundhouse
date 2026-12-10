@@ -1,7 +1,7 @@
 use client_ui::StatusBox;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, v_flex};
-use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement as _, SharedString, Styled as _, div};
+use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div};
 use protocol::model::{GithubAccount, GithubAccountId, SentCredential};
 
 use super::super::account_row::{self, Detail, Picture, Row, Tone};
@@ -11,7 +11,7 @@ use super::kept::{Asked, Kept, Panel, Shows};
 use super::words::{self, Standing};
 use super::{Drawing, account_menu, app_panel_drawn, app_rows, connect_panels, sign_in_panel};
 
-pub(super) fn list(drawing: &Drawing<'_>, cx: &App) -> Div {
+pub(super) fn list(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Div {
     let kept = drawing.kept.read(cx);
     let at_top = kept.panel.as_ref().filter(|panel| panel.under().is_none());
     let opening = drawing.kept.clone();
@@ -24,10 +24,10 @@ pub(super) fn list(drawing: &Drawing<'_>, cx: &App) -> Div {
     let accounts = listed(drawing.records.github_accounts(), drawing.github.and_then(|github| github.account.as_ref()));
     let said = (accounts.is_empty() && panel.is_none())
         .then(|| said_in_the_list("git-none-added", words::none_added().into(), cx));
-    let rows = accounts.iter().map(|account| account_row(drawing, account, cx));
+    let rows = accounts.iter().map(|account| account_row(drawing, account, window, cx));
     let blocked = blocked(drawing, !accounts.is_empty(), cx);
     let list = rows_of(cx).children(panel).children(blocked).children(said).children(rows);
-    let list = list.children(app_rows::not_installed(drawing, cx));
+    let list = list.children(app_rows::not_installed(drawing, window, cx));
     v_flex().child(heading("Added", None, words::added_says(), Some(connect.into_any_element()), cx)).child(list)
 }
 
@@ -69,7 +69,7 @@ fn blocked(drawing: &Drawing<'_>, has_accounts: bool, cx: &App) -> Option<AnyEle
     Some(div().py(look::Space::Large).child(said.draw(cx)).into_any_element())
 }
 
-fn account_row(drawing: &Drawing<'_>, account: &GithubAccount, cx: &App) -> AnyElement {
+fn account_row(drawing: &Drawing<'_>, account: &GithubAccount, window: &Window, cx: &App) -> AnyElement {
     let standing = drawing.standing(account, cx);
     let tone = match standing {
         Standing::Works { .. } | Standing::Disconnected => Tone::Plain,
@@ -107,5 +107,5 @@ fn account_row(drawing: &Drawing<'_>, account: &GithubAccount, cx: &App) -> AnyE
         card: None,
         under: failed.into_iter().chain(panel).collect(),
     };
-    account_row::row(shown, COLUMNS, cx)
+    account_row::row(shown, COLUMNS, window, cx)
 }

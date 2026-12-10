@@ -2,7 +2,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, div,
+    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
 };
 
 use super::line::{self, Line, Part};
@@ -13,7 +13,7 @@ use crate::item_key::ItemKey;
 
 pub(super) const ICON: IconName = IconName::Brain;
 
-pub(super) fn draw(thought: &str, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn draw(thought: &str, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let line = Line::new(ICON, "Thinking").part(Part::start_while_closed(thought, toggle.open));
     let opened = || {
         Some(
@@ -21,7 +21,7 @@ pub(super) fn draw(thought: &str, toggle: &Toggle, cx: &App) -> AnyElement {
                 .into_any_element(),
         )
     };
-    line::drawn(line, None, opened, toggle, cx)
+    line::drawn(line, None, opened, toggle, window, cx)
 }
 
 /// Wherever it is, it's known by its [`find::view_id`].

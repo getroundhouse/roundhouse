@@ -92,13 +92,13 @@ impl MobileApp {
             .gap(Space::Large)
             .justify_center()
             .child(div().flex().justify_center().child(look::app_icon(AppIconStyle::Idle, AppIconSize::Px128, cx)))
-            .child(self.instructions(cx));
+            .child(self.instructions(window, cx));
         let body = div().id("pairing").flex_1().min_h_0().overflow_y_scroll().child(body);
         let screen = back.iter().fold(v_flex().size_full(), |screen, back| back.by_swiping(screen));
         screen.child(header).child(body).into_any_element()
     }
 
-    fn instructions(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn instructions(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let busy = matches!(self.pairing, Pairing::Busy { .. });
         let colors = look::colors(cx);
         let pair = look::button("pair", ButtonKind::Main, TAPPED, if busy { "Pairing…" } else { "Pair" })
@@ -131,11 +131,11 @@ impl MobileApp {
             )
             .child(look::field("pairing-link", &self.link_input, FieldKind::Boxed, TAPPED).off(busy))
             .child(pair)
-            .child(self.pairing_status(cx))
+            .child(self.pairing_status(window, cx))
             .into_any_element()
     }
 
-    fn pairing_status(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn pairing_status(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let (id, text, color): (_, Option<SharedString>, _) = match &self.pairing {
             Pairing::Idle => ("pairing-status", None, colors.text_muted),
@@ -146,7 +146,7 @@ impl MobileApp {
         };
         div()
             .id(id)
-            .min_h(look::RowSize::Regular.height())
+            .min_h(look::RowSize::Regular.height(window))
             .typeset(Type::Detail)
             .text_center()
             .text_color(color)

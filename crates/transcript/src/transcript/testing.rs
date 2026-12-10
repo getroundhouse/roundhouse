@@ -89,7 +89,7 @@ impl Transcript {
     /// Nothing else is drawn.
     pub fn draw_row_in_this_frame(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let row = self.frame_rows(look::LineText::new(window, cx), cx);
-        row(ix, cx);
+        row(ix, window, cx);
     }
 
     pub fn selected_end_in_sight(&self) -> Option<bool> {

@@ -7,7 +7,7 @@ use proptest::test_runner::{Config, RngSeed};
 use protocol::fixtures::repo;
 use protocol::model::RepoId;
 
-use super::super::{Line, places};
+use super::super::{Heights, Line, places};
 use super::{groups, merged, ordered, slot, stack};
 
 /// Projects as tall as `heights` say, from 32pt down the list, with the space between each.
@@ -38,7 +38,7 @@ fn each_project_reaches_from_its_row_to_its_last_lines_bottom() {
     let resting = [Line::Heading, Line::Repo(1), Line::Workspace(0), Line::Repo(0), Line::Repo(2), Line::Workspace(1)];
     let tops = [0.0, 32.0, 72.0, 116.0, 160.0, 200.0, 236.0].map(px);
 
-    let groups = groups(&resting, &tops, |repo| RepoId::from(format!("r{repo}").as_str()));
+    let groups = groups(&resting, &tops, |repo| RepoId::from(format!("r{repo}").as_str()), Heights::IN_TESTS);
 
     let named = |id: &str, reach: Range<f32>| (RepoId::from(id), px(reach.start)..px(reach.end));
     assert_eq!(groups, [named("r1", 32.0..108.0), named("r0", 116.0..152.0), named("r2", 160.0..236.0)]);
@@ -89,7 +89,12 @@ fn laid(order: [usize; 2]) -> Vec<Range<Pixels>> {
     for repo in order {
         resting.extend([Line::Repo(repo), Line::Workspace(2 * repo), Line::Workspace(2 * repo + 1)]);
     }
-    let groups = groups(&resting, &places(&resting), |repo| RepoId::from(format!("r{repo}").as_str()));
+    let groups = groups(
+        &resting,
+        &places(&resting, Heights::IN_TESTS),
+        |repo| RepoId::from(format!("r{repo}").as_str()),
+        Heights::IN_TESTS,
+    );
     groups.into_iter().map(|(_, reach)| reach).collect()
 }
 

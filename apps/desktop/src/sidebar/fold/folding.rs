@@ -1,6 +1,6 @@
 use gpui_kit::{Pixels, px};
 
-use super::super::Line;
+use super::super::{Heights, Line};
 use crate::reorder::Arrangement;
 
 /// Each line has its project's fold, which for a line above the first project is `Open`.
@@ -78,7 +78,7 @@ struct Folding {
 }
 
 /// A folding project's workspaces go by its row, since those on their way under it have no place to go to.
-pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement) -> Laid {
+pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement, heights: Heights) -> Laid {
     let at = |resting: usize| sent.drawn[resting];
     let end = sent.drawn.len() - 1;
     let gap_below = |from: usize| lines.get(from + 1).map_or(px(0.0), |next| lines[from].gap_before(*next));
@@ -89,8 +89,8 @@ pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement) 
         let (top, cut, moving) = match &mut folding {
             Some(Folding { next, edge, moving }) if line.is_workspace() => {
                 let top = *next;
-                *next += line.height() + gap_below(index);
-                (top, Some((*edge - top).clamp(px(0.0), line.height())), *moving)
+                *next += line.height(heights) + gap_below(index);
+                (top, Some((*edge - top).clamp(px(0.0), line.height(heights))), *moving)
             }
             _ => (at(resting), None, sent.moving[resting]),
         };
@@ -100,8 +100,8 @@ pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement) 
             let (after, last) = (resting + 1 + if fold.collapsed() { 0 } else { rows }, index + rows);
             // The space kept above what comes after, and where the rows start. Every row with the space between
             // them is what the fold covers.
-            let (kept, under) = (gap_below(last), top + line.height() + gap_below(index));
-            let all = (index + 1..=last).map(|row| lines[row].height() + gap_below(row)).sum::<Pixels>() - kept;
+            let (kept, under) = (gap_below(last), top + line.height(heights) + gap_below(index));
+            let all = (index + 1..=last).map(|row| lines[row].height(heights) + gap_below(row)).sum::<Pixels>() - kept;
             let edge = at(after) - kept;
             out = match fold {
                 Fold::Opening | Fold::Closing if all > px(0.0) => ((edge - under) / all).clamp(0.0, 1.0),

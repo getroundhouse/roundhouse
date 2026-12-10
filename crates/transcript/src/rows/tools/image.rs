@@ -4,7 +4,7 @@
 use client_core::calls::first_line;
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, div};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window, div};
 use look::Typeset as _;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::call::GenerateImage;
@@ -18,7 +18,13 @@ use crate::rows::shown::Gather;
 
 const TITLE: &str = "Make an image";
 
-pub(super) fn draw(made: &GenerateImage, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn draw(
+    made: &GenerateImage,
+    answer: Option<&Answer>,
+    toggle: &Toggle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let asked = asked(made, answer);
     let summary = asked.map(|asked| Part::Summary(first_line(asked).to_string().into()));
     let images = answer.map_or_default(Answer::images);
@@ -45,7 +51,7 @@ pub(super) fn draw(made: &GenerateImage, answer: Option<&Answer>, toggle: &Toggl
             .when(!images.is_empty(), |d| d.child(block::images(images, cx)));
         Some(shown.into_any_element())
     };
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 pub(super) fn shown(made: &GenerateImage, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {

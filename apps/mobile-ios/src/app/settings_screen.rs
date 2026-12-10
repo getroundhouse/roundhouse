@@ -30,7 +30,7 @@ impl MobileApp {
             .p(Space::Large)
             .pb(bottom + Space::Large.size())
             .gap(Space::Small)
-            .children(voice(cx));
+            .children(voice(window, cx));
         back.by_swiping(v_flex().size_full()).child(header).child(body).into_any_element()
     }
 
@@ -51,14 +51,14 @@ impl MobileApp {
     }
 }
 
-fn voice(cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
+fn voice(window: &Window, cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
     if !dictating::is_held(cx) {
         return Vec::new();
     }
     let colors = look::colors(cx);
     let chosen = settings::get(cx).clone();
     let heading = div().typeset(Type::Detail).text_color(colors.text_faint).child("Voice");
-    let mut rows = vec![row("Dictation", DICTATION, chosen.dictation.label().into(), cx, move |menu, _, _| {
+    let mut rows = vec![row("Dictation", DICTATION, chosen.dictation.label().into(), window, cx, move |menu, _, _| {
         Choice::ALL.into_iter().fold(menu, |menu, choice| {
             let item = look::menu_row(choice.label()).chosen(choice == chosen.dictation);
             menu.row(item.on_choose(move |_, cx| dictating::choose(choice, cx)))
@@ -67,7 +67,7 @@ fn voice(cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
     let runs_here = dictating::runs_here(cx);
     if runs_here && chosen.dictation != Choice::Off {
         let language = chosen.dictation_language;
-        rows.push(row("Language", LANGUAGE, language.name().into(), cx, move |menu, _, _| {
+        rows.push(row("Language", LANGUAGE, language.name().into(), window, cx, move |menu, _, _| {
             let menu = dictation::Language::ALL.into_iter().fold(menu, |menu, each| {
                 let item = look::menu_row(each.name()).chosen(each == language);
                 menu.row(item.on_choose(move |_, cx| settings::change(cx, |chosen| chosen.dictation_language = each)))
@@ -91,6 +91,7 @@ fn row(
     name: &'static str,
     id: &'static str,
     chosen: SharedString,
+    window: &Window,
     cx: &App,
     menu: impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static,
 ) -> AnyElement {
@@ -99,7 +100,7 @@ fn row(
         .menu(Anchor::TopRight, menu);
     h_flex()
         .w_full()
-        .h(RowSize::Large.height())
+        .h(RowSize::Large.height(window))
         .pl(Space::Large)
         .pr(Space::Small)
         .justify_between()

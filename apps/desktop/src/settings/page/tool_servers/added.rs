@@ -1,6 +1,6 @@
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, v_flex};
-use gpui_kit::{AnyElement, App, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, div};
+use gpui_kit::{AnyElement, App, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, Window, div};
 use protocol::model::ToolServer;
 
 use super::super::account_row::{self, Detail, Picture, Row};
@@ -9,7 +9,7 @@ use super::kept::{Kept, Panel};
 use super::servers_page::COLUMNS;
 use super::{Drawing, panels, server_menu, words};
 
-pub(super) fn list(drawing: &Drawing<'_>, cx: &App) -> Div {
+pub(super) fn list(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Div {
     let kept = drawing.kept.read(cx);
     let opening = drawing.kept.clone();
     let add = look::button("mcp-add", look::ButtonKind::Outlined, look::ControlSize::Regular, "Add server")
@@ -25,13 +25,19 @@ pub(super) fn list(drawing: &Drawing<'_>, cx: &App) -> Div {
         .then(|| said_in_the_list("mcp-none-added", words::NONE_ADDED.into(), cx));
     let rows = servers.iter().map(|server| {
         let panel = kept.panel.as_ref().filter(|_| under == Some(&server.id));
-        server_row(drawing, server, panel, cx)
+        server_row(drawing, server, panel, window, cx)
     });
     let list = rows_of(cx).children(panel).children(none).children(rows);
     v_flex().child(heading("Added", None, words::ADDED_SAYS, Some(add.into_any_element()), cx)).child(list)
 }
 
-fn server_row(drawing: &Drawing<'_>, server: &ToolServer, panel: Option<&Panel>, cx: &App) -> AnyElement {
+fn server_row(
+    drawing: &Drawing<'_>,
+    server: &ToolServer,
+    panel: Option<&Panel>,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let id = SharedString::from(format!("mcp-server-{}", server.id));
     let failed = drawing.kept.read(cx).failed(&server.id).map(|said| account_row::failed_line(&id, said, cx));
     let panel = panel.map(|panel| {
@@ -49,5 +55,5 @@ fn server_row(drawing: &Drawing<'_>, server: &ToolServer, panel: Option<&Panel>,
         card: None,
         under: failed.into_iter().chain(panel).collect(),
     };
-    account_row::row(shown, COLUMNS, cx)
+    account_row::row(shown, COLUMNS, window, cx)
 }

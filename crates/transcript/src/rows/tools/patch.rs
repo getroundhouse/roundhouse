@@ -6,7 +6,7 @@ use std::rc::Rc;
 use client_core::calls::files::file_name;
 use client_core::calls::{count, typed};
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window};
 use look::language;
 use protocol::capability::calls::call::{FilePatch, Patch, PatchChange};
 use protocol::capability::calls::output::FileOutcome;
@@ -22,7 +22,7 @@ use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
 
-pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let files = patched(patch, answer);
     let line = match files.as_slice() {
         [file] => file.line(),
@@ -44,7 +44,7 @@ pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, cx: 
         });
         (!files.is_empty()).then(|| block::frame(cx).children(parts).into_any_element())
     };
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 pub(super) fn shown(patch: &Patch, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {

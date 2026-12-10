@@ -5,7 +5,7 @@ use client_core::tasks::Says;
 use client_core::tool_servers::ToolServerNames;
 use client_core::waits::{watched, why_it_ended};
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _};
+use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _, Window};
 use protocol::event::{EndedTask, SessionEvent, TaskKind, TaskOutcome};
 
 use super::around::Around;
@@ -22,6 +22,7 @@ pub(super) fn lines(
     tasks: &[EndedTask],
     around: &Around,
     shared: &Shared,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     if tasks.is_empty() {
@@ -39,7 +40,7 @@ pub(super) fn lines(
             Some(open) => line.action(open),
             None => line,
         };
-        line.still(ItemKey::Event(event.seq, ix).element("ended-task"), label, &shared.line_text, cx)
+        line.still(ItemKey::Event(event.seq, ix).element("ended-task"), label, &shared.line_text, window, cx)
     });
     // Spaced as a message of only calls is, since they read as calls' lines.
     row().pb(look::Space::Small).children(lines).into_any_element()

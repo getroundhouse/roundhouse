@@ -39,7 +39,7 @@ impl Transcript {
         }
         let row = self.frame_rows(look::LineText::new(window, cx), cx);
         for ix in rows {
-            row(ix, cx);
+            row(ix, window, cx);
         }
         let drawn = self.model.borrow().find.drawn();
         let drawn =

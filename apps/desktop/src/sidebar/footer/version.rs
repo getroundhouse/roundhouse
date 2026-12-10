@@ -4,7 +4,7 @@ use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StyleRefinement, Styled, TestSupportExt as _, div,
+    StyleRefinement, Styled, TestSupportExt as _, Window, div,
 };
 use look::{IconSizing as _, Lined as _, Region, TaskRing, Tooltipped as _, Typeset as _};
 
@@ -120,12 +120,12 @@ fn checkout_card(checkout: &Checkout, data_dir: &Path, cx: &App) -> AnyElement {
 }
 
 /// The two buttons are kept apart by their own room, so they read as a pair.
-fn build_line(line: &BuildLine, cx: &mut Context<AppView>) -> impl IntoElement {
+fn build_line(line: &BuildLine, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
     let said = crate::updates::said(cx).map_or_else(|| version(line, cx), |said| about_updating(said, cx));
     h_flex()
         .id("build-line")
         .w_full()
-        .h(SIZE.height())
+        .h(SIZE.height(window))
         .pl(look::Space::Small)
         .gap(look::Space::XSmall)
         .typeset(look::Type::Detail)
@@ -134,7 +134,7 @@ fn build_line(line: &BuildLine, cx: &mut Context<AppView>) -> impl IntoElement {
         .test_support()
 }
 
-pub(in super::super) fn footer(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
+pub(in super::super) fn footer(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
     let build = app.build_line(cx);
     let checkout = app.checkout.as_ref().map(|checkout| checkout_card(checkout, &app.hub.paths.data_dir, cx));
     let card = update_card(&build, app.update_question.as_ref(), cx);
@@ -145,5 +145,5 @@ pub(in super::super) fn footer(app: &AppView, cx: &mut Context<AppView>) -> impl
         .line_over(cx)
         .when_some(checkout, ParentElement::child)
         .when_some(card, ParentElement::child)
-        .child(build_line(&build, cx))
+        .child(build_line(&build, window, cx))
 }

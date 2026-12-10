@@ -13,13 +13,13 @@ use crate::app::AppView;
 const GROUP: &str = "workspaces-heading";
 
 /// The Add project button is in words, so it isn't taken for a repository's button for a new workspace under it.
-pub(super) fn heading(app: &AppView, connected: bool, cx: &mut Context<AppView>) -> AnyElement {
+pub(super) fn heading(app: &AppView, connected: bool, window: &Window, cx: &mut Context<AppView>) -> AnyElement {
     let faint = look::Strength::XXStrong.of(look::colors(cx).text_muted);
     h_flex()
         .id(GROUP)
         .group(GROUP)
         .w_full()
-        .h(HEADING_SIZE.height())
+        .h(HEADING_SIZE.height(window))
         .px(ROW_PAD)
         .child(div().flex_1().typeset(look::Type::Detail).emphasis().text_color(faint).child("Workspaces"))
         .child(sort_button(app, cx))

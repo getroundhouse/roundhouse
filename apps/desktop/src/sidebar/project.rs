@@ -4,7 +4,7 @@ use gpui_kit::component::{Icon, IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement,
-    Role, SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, radians,
+    Role, SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, radians,
 };
 use look::{Hand as _, IconSizing as _, Typeset as _};
 use protocol::model::{Repo, RepoId, WorkspaceId};
@@ -15,7 +15,14 @@ use crate::app::AppView;
 
 /// A collapsed project's name stands out while one of its workspaces needs a look. It has no mark, since what its
 /// agents are doing isn't about the person.
-pub(super) fn row(app: &AppView, repo: &Repo, collapsed: bool, out: f32, cx: &mut Context<AppView>) -> AnyElement {
+pub(super) fn row(
+    app: &AppView,
+    repo: &Repo,
+    collapsed: bool,
+    out: f32,
+    window: &Window,
+    cx: &mut Context<AppView>,
+) -> AnyElement {
     let toggled = repo.id.clone();
     let group = SharedString::from(format!("project-{}", repo.id));
     let empty = !app.records().workspaces().iter().any(|w| w.repo_id == repo.id && has_line(w));
@@ -50,7 +57,7 @@ pub(super) fn row(app: &AppView, repo: &Repo, collapsed: bool, out: f32, cx: &mu
                 .on_click(cx.listener(move |t, _, _, cx| t.toggle_project(&toggled, cx)))
         })
         .w_full()
-        .h(ROW_SIZE.height())
+        .h(ROW_SIZE.height(window))
         .px(ROW_PAD)
         .gap(look::Space::Small)
         .child(row_icon(IconName::Folder, faint))

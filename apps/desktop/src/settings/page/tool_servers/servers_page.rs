@@ -69,6 +69,6 @@ impl RenderOnce for ServersPage {
         kept.update(cx, |kept, _| kept.drawn(self.asking, focus));
         let (scroll, open_panel) = (&self.within.scroll, &self.within.open_panel);
         let drawing = Drawing { kept: &kept, records: &self.records, scroll, open_panel };
-        v_flex().w_full().max_w(COLUMN_WIDTH).pb(look::Space::Large).child(added::list(&drawing, cx))
+        v_flex().w_full().max_w(COLUMN_WIDTH).pb(look::Space::Large).child(added::list(&drawing, window, cx))
     }
 }

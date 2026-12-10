@@ -3,7 +3,7 @@
 use client_core::calls::agent::UNTITLED;
 use client_core::calls::{ToSubagents, count, first_line};
 use gpui_kit::component::v_flex;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window};
 
 use super::agent::{self, Opens};
 use super::line::{Line, Part};
@@ -20,6 +20,7 @@ pub(super) fn draw(
     answer: Option<&Answer>,
     names: Option<&Names>,
     toggle: &Toggle,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let called =
@@ -52,7 +53,7 @@ pub(super) fn draw(
             v_flex().mb(look::Space::Small).gap(look::Space::Small).children(asked).children(output).into_any_element()
         })
     };
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 #[derive(Debug, PartialEq)]

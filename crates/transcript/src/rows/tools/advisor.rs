@@ -2,7 +2,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, div,
+    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
 };
 use look::Typeset as _;
 
@@ -22,7 +22,7 @@ const TITLE: &str = "Ask the advisor";
 const DROPPED_NOTE: &str = "No reply";
 const EMPTY: &str = "The advisor's reply was empty.";
 
-pub(super) fn draw(reply: &Reply, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn draw(reply: &Reply, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let answer = reply.result();
     let advice = advice(answer);
     let start = advice.and_then(|advice| Part::start_while_closed(advice, toggle.open));
@@ -30,7 +30,7 @@ pub(super) fn draw(reply: &Reply, toggle: &Toggle, cx: &App) -> AnyElement {
     let line =
         Line::new(IconName::Lightbulb, TITLE).copies(advice.unwrap_or(TITLE).to_string()).part(start).part(dropped);
     let opened = || said(reply, advice, toggle, cx).map(|said| block::frame(cx).child(said).into_any_element());
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 pub(super) fn shown(reply: &Reply, key: &ItemKey, gather: &mut Gather) {

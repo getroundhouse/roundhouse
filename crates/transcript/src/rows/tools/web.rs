@@ -6,7 +6,8 @@ use client_core::calls::{Fetch, WebSearch};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement, SharedString, Styled, div,
+    AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement, SharedString, Styled, Window,
+    div,
 };
 use look::{LineText, Typeset as _};
 use protocol::model::site;
@@ -18,14 +19,14 @@ use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
 
-pub(super) fn fetch(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn fetch(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let line = Line::new(IconName::Globe, Fetch::TITLE).copies(fetch.url.to_string()).part(Part::Chip(look::chip(
         look::ChipKind::Site,
         look::ChipSize::Regular,
         site(fetch.url).to_string(),
     )));
     let opened = || Some(fetched(fetch, answer, toggle, cx).into_any_element());
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 fn fetched(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> Div {
@@ -73,7 +74,13 @@ pub(super) fn shown_search(search: &WebSearch, answer: Option<&Answer>, key: &It
     });
 }
 
-pub(super) fn search(search: &WebSearch, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn search(
+    search: &WebSearch,
+    answer: Option<&Answer>,
+    toggle: &Toggle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let results = results(answer);
     let can_open = results.as_ref().is_some_and(|results| !results.is_empty());
     let line = Line::new(IconName::Globe, WebSearch::TITLE)
@@ -82,7 +89,7 @@ pub(super) fn search(search: &WebSearch, answer: Option<&Answer>, toggle: &Toggl
         .part(results.as_ref().and_then(Results::summary).map(|summary| Part::Note(summary.into())))
         .opens(can_open);
     let opened = || results.and_then(|results| pages(&results, toggle, cx));
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 /// `None` when there are neither pages nor findings to show.

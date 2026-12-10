@@ -87,14 +87,15 @@ pub fn steps_tray(
     open: bool,
     working: bool,
     on_toggle: impl Fn(&mut Window, &mut App) + 'static,
+    window: &Window,
     cx: &App,
 ) -> Option<AnyElement> {
     let summary = steps_summary(todos)?;
     let handheld = Reach::now() == Reach::Handheld;
     let ring = if working { TaskRing::Running } else { TaskRing::Watching };
-    let header = steps_header(&summary, open, handheld, ring, on_toggle, cx);
+    let header = steps_header(&summary, open, handheld, ring, on_toggle, window, cx);
     let tray = v_flex().region(Region::Steps).w_full().child(header).when(open, |tray| {
-        tray.children(steps_note(todos, handheld, cx)).child(steps_rows(&todos.items, handheld, ring, cx))
+        tray.children(steps_note(todos, handheld, cx)).child(steps_rows(&todos.items, handheld, ring, window, cx))
     });
     Some(tray.into_any_element())
 }
@@ -105,6 +106,7 @@ fn steps_header(
     handheld: bool,
     ring: TaskRing,
     on_toggle: impl Fn(&mut Window, &mut App) + 'static,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
@@ -116,7 +118,7 @@ fn steps_header(
         .gap(look::Space::Small)
         .hand()
         .aria_expanded(open)
-        .when(handheld, |row| row.h(look::RowSize::Regular.height()).px(look::Space::Large))
+        .when(handheld, |row| row.h(look::RowSize::Regular.height(window)).px(look::Space::Large))
         .when(!handheld, |row| row.px(look::Space::Medium).py(look::Space::Small).hover(|s| s.bg(colors.inset)))
         .when(open, |row| row.line_under(cx))
         .on_click(move |_, window, cx| on_toggle(window, cx));
@@ -166,19 +168,19 @@ fn steps_note(todos: &TodoList, handheld: bool, cx: &App) -> Option<AnyElement> 
     Some(note.into_any_element())
 }
 
-fn steps_rows(items: &[Todo], handheld: bool, ring: TaskRing, cx: &App) -> AnyElement {
+fn steps_rows(items: &[Todo], handheld: bool, ring: TaskRing, window: &Window, cx: &App) -> AnyElement {
     div()
         .id("steps-rows")
         .max_h(px(TRAY_ROWS_MOST_HEIGHT))
         .overflow_y_scroll()
         .when(handheld, |d| d.py(look::Space::XSmall))
         .when(!handheld, |d| d.p(look::Space::XSmall))
-        .children(items.iter().enumerate().map(|(index, todo)| step_row(index, todo, handheld, ring, cx)))
+        .children(items.iter().enumerate().map(|(index, todo)| step_row(index, todo, handheld, ring, window, cx)))
         .test_support()
         .into_any_element()
 }
 
-fn step_row(index: usize, todo: &Todo, handheld: bool, ring: TaskRing, cx: &App) -> AnyElement {
+fn step_row(index: usize, todo: &Todo, handheld: bool, ring: TaskRing, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let label = step_label(todo);
     let (icon, text, skipped) = match todo.status {
@@ -216,7 +218,7 @@ fn step_row(index: usize, todo: &Todo, handheld: bool, ring: TaskRing, cx: &App)
     h_flex()
         .id(ElementId::Name(SharedString::from(format!("step-row-{index}"))))
         .w_full()
-        .min_h(look::RowSize::Small.height())
+        .min_h(look::RowSize::Small.height(window))
         .items_center()
         .gap(look::Space::Small)
         .when(handheld, |row| row.px(look::Space::Large))

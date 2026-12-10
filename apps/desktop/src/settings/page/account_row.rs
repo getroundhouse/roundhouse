@@ -71,7 +71,7 @@ pub(super) enum Tone {
     Problem,
 }
 
-pub(super) fn row(row: Row, columns: Columns, cx: &App) -> AnyElement {
+pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     // What the line is, to assistive apps, when it has a card, which they're told of as it takes the focus.
     let label =
@@ -93,7 +93,7 @@ pub(super) fn row(row: Row, columns: Columns, cx: &App) -> AnyElement {
     let said = h_flex()
         .flex_1()
         .min_w_0()
-        .h(look::RowSize::Large.height() - look::EDGE)
+        .h(look::RowSize::Large.height(window) - look::EDGE)
         .items_center()
         .gap(look::Space::Medium)
         .child(picture(row.picture, cx))

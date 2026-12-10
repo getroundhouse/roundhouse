@@ -25,7 +25,7 @@ pub(super) fn sidebar(
     let colors = look::colors(cx);
     let headed = sections.iter().map(|section| {
         let heading = div()
-            .h(look::RowSize::Small.height())
+            .h(look::RowSize::Small.height(window))
             .px(ROW_INSET)
             .flex()
             .items_center()

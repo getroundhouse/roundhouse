@@ -1,7 +1,7 @@
 use client_core::calls::files::file_name;
 use client_core::calls::{FileLines, Found, Search};
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, div};
+use gpui_kit::{AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, Window, div};
 use look::{Typeset as _, language};
 
 use super::line::{Line, Part};
@@ -21,7 +21,7 @@ fn looked_in(path: &str) -> look::ChipKind {
 /// More files than are worth listing in a block.
 const LISTED_FILES: usize = 200;
 
-pub(super) fn draw(search: &Search, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn draw(search: &Search, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let found = found(answer);
     let can_open = found.as_ref().is_some_and(|found| match found {
         Found::Lines(_) => true,
@@ -37,7 +37,7 @@ pub(super) fn draw(search: &Search, answer: Option<&Answer>, toggle: &Toggle, cx
         .part(found.as_ref().map(|found| Part::Note(found.summary().into())))
         .opens(can_open);
     let opened = || found.and_then(|found| opened(&found, toggle, cx));
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 pub(super) fn shown(search: &Search, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {

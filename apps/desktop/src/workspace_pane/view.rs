@@ -236,7 +236,7 @@ impl Render for WorkspacePane {
             None if self.showing() == Showing::Proposal => self.proposal_view(cx),
             None => match self.terminal_view() {
                 Some(terminal) => terminal,
-                None => self.chat(cx),
+                None => self.chat(window, cx),
             },
         };
         h_flex()
@@ -247,7 +247,7 @@ impl Render for WorkspacePane {
 }
 
 impl WorkspacePane {
-    fn chat(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn chat(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
         let (muted, faint) = (colors.text_muted, colors.text_faint);
         // A chat that needs an account says so in its card.
@@ -258,8 +258,8 @@ impl WorkspacePane {
         let push_line = self.push_line(cx);
         let usage = self.usage(cx);
         let reserve_line = reserving::reserve_line(usage.as_ref(), cx);
-        let account_wait = self.account_wait(cx);
-        let composer = self.composer_row(cx).into_any_element();
+        let account_wait = self.account_wait(window, cx);
+        let composer = self.composer_row(window, cx).into_any_element();
         let log = self.setup_log.clone();
         let transcript = self.transcript();
         let chat = v_flex()

@@ -7,7 +7,7 @@ use client_core::waits;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, WeakEntity, div,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, WeakEntity, Window, div,
 };
 use look::{Moving, TaskRing, Tooltipped as _};
 use protocol::event::AgentTask;
@@ -26,15 +26,16 @@ pub(super) fn lines(
     folds: &Folds,
     names: &ToolServerNames,
     shared: &Shared,
+    window: &Window,
     cx: &App,
 ) -> Vec<AnyElement> {
     let line = |line| match line {
-        TaskLine::Task(group, task) => going(group, task, names, shared, cx).into_any_element(),
-        TaskLine::Several { group, tasks, open } => several(group, &tasks, open, names, shared, cx),
+        TaskLine::Task(group, task) => going(group, task, names, shared, window, cx).into_any_element(),
+        TaskLine::Several { group, tasks, open } => several(group, &tasks, open, names, shared, window, cx),
         // Set in by a mark's width and the line's own gap, so its mark starts where the group's words do.
-        TaskLine::Under(group, task) => tail_line(cx)
+        TaskLine::Under(group, task) => tail_line(window, cx)
             .child(div().flex_none().w(look::Size::Inline.width()))
-            .child(going(group, task, names, shared, cx).flex_1().min_w_0())
+            .child(going(group, task, names, shared, window, cx).flex_1().min_w_0())
             .into_any_element(),
     };
     task_lines(tasks, folds).into_iter().map(line).collect()
@@ -60,6 +61,7 @@ fn several(
     open: bool,
     names: &ToolServerNames,
     shared: &Shared,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
@@ -69,7 +71,7 @@ fn several(
     let set_open = move |cx: &mut App| {
         let _ = this.update(cx, |t, cx| t.set_open_at_end(group.key(), Fold::Tasks, !open, cx));
     };
-    opening(group.key().element("several"), count.clone().into(), open, set_open, cx)
+    opening(group.key().element("several"), count.clone().into(), open, set_open, window, cx)
         .text_color(colors.text_muted)
         .says(pointed_at, cx)
         .child(lead(mark, look::Size::Inline.width(), open, cx))
@@ -96,23 +98,30 @@ fn what_for(tasks: &[&AgentTask], names: &ToolServerNames) -> String {
 
 /// A subagent has the robot its call's line has, so its line reads as that call, and the button that opens the subagent
 /// tab once the agent has said which subagent it is.
-fn going(group: TaskGroup, task: &AgentTask, names: &ToolServerNames, shared: &Shared, cx: &App) -> Div {
+fn going(
+    group: TaskGroup,
+    task: &AgentTask,
+    names: &ToolServerNames,
+    shared: &Shared,
+    window: &Window,
+    cx: &App,
+) -> Div {
     let (mark, pointed_at) = mark(group, shared, cx);
     let open = Opens::task(task).map(|opens| {
         let id = ElementId::Name(format!("background-open/{}", task.id).into());
         open_tab(id, opens, &tab_title(task, names), &shared.this)
     });
     let says = Says::of(task, names).unwrap_or_else(|| Says::For(group.one().to_string()));
-    in_the_background(("background", task.id.as_str()), mark, says, pointed_at, open, cx)
+    in_the_background(("background", task.id.as_str()), mark, says, pointed_at, open, window, cx)
 }
 
 /// The ring a monitor has, held still, since nothing runs for it here. Pointing at it says what ends it.
-pub(super) fn wait_line(open: &OpenWait, shared: &Shared, cx: &App) -> Div {
+pub(super) fn wait_line(open: &OpenWait, shared: &Shared, window: &Window, cx: &App) -> Div {
     let (text, pointed_at) = wait_words(open);
     let wait = &open.wait;
     let stop = stop_waiting(&wait.id, &shared.this);
     let mark = ring(TaskRing::Watching, cx);
-    in_the_background(("wait", wait.id.as_str()), mark, Says::For(text), pointed_at, Some(stop), cx)
+    in_the_background(("wait", wait.id.as_str()), mark, Says::For(text), pointed_at, Some(stop), window, cx)
 }
 
 /// A wait with no reading says only what it waits on: any wait until the hub has read it, and one the singular tool
@@ -158,6 +167,7 @@ fn in_the_background(
     says: Says,
     pointed_at: &'static str,
     button: Option<AnyElement>,
+    window: &Window,
     cx: &App,
 ) -> Div {
     let words = match &says {
@@ -183,7 +193,7 @@ fn in_the_background(
         )
         .says(pointed_at, cx)
         .test_support();
-    tail_line(cx).child(described).when_some(button, |line, button| line.child(div().flex_none().child(button)))
+    tail_line(window, cx).child(described).when_some(button, |line, button| line.child(div().flex_none().child(button)))
 }
 
 fn ring(ring: TaskRing, cx: &App) -> AnyElement {

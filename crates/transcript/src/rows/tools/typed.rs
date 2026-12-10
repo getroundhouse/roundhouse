@@ -1,7 +1,7 @@
 use client_core::calls::{Recorded, typed};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window};
 use protocol::capability::calls::Call;
 
 use super::line::{Line, Part};
@@ -13,7 +13,7 @@ use crate::rows::shown::Gather;
 
 pub(in crate::rows) const ICON: IconName = IconName::Wrench;
 
-pub(super) fn draw(call: &Call, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
+pub(super) fn draw(call: &Call, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let about = Recorded::Typed(call).summary().map(|about| Part::Code(about.into()));
     let title = typed::title(call);
     let line = Line::new(ICON, title).part(about).shows_output(true);
@@ -28,7 +28,7 @@ pub(super) fn draw(call: &Call, answer: Option<&Answer>, toggle: &Toggle, cx: &A
             block::frame(cx).child(input).when_some(output, |d, output| d.child(block::separator()).child(output));
         Some(shown.into_any_element())
     };
-    line::drawn(line, answer, opened, toggle, cx)
+    line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 /// Its title is the app's words for its kind, so it isn't found, as any other tool's name isn't.

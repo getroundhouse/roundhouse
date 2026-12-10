@@ -6,7 +6,7 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Context, Div, IntoElement as _, ParentElement as _, Pixels, SharedString, Styled as _, WeakEntity,
-    div, px,
+    Window, div, px,
 };
 use look::{Region, Typeset as _};
 use protocol::model::{Account, Reserve, SessionId};
@@ -33,7 +33,7 @@ struct Starting {
 
 impl WorkspacePane {
     /// The card shown while the chat showing needs an account, as its record says.
-    pub(super) fn account_wait(&self, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn account_wait(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         let session = self.session().filter(|session| session.needs_an_account)?;
         let now_ms = look::now_ms(cx);
         let records = self.shown.all();
@@ -43,12 +43,12 @@ impl WorkspacePane {
             .collect();
         standings.sort_by_cached_key(|(account, called, _)| (called.to_lowercase(), account.id.clone()));
         let starting = Starting { pane: cx.weak_entity(), session: session.id.clone(), off: self.hub == Hub::Away };
-        let card = card(&standings, &starting, cx);
+        let card = card(&standings, &starting, window, cx);
         Some(transcript::in_column(card).flex_none().pb(look::Space::Small).into_any_element())
     }
 }
 
-fn card(standings: &[(&Account, String, Standing)], starting: &Starting, cx: &App) -> AnyElement {
+fn card(standings: &[(&Account, String, Standing)], starting: &Starting, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let any_left = standings.iter().any(|(_, _, standing)| matches!(standing, Standing::Left { .. }));
     let (title, said) = if any_left {
@@ -62,7 +62,7 @@ fn card(standings: &[(&Account, String, Standing)], starting: &Starting, cx: &Ap
         ("Every account is out of usage", out_until(standings, cx))
     };
     let heading = look::card_heading(title).mark(Lucide::CircleAlert);
-    let rows = standings.iter().map(|(account, called, standing)| row(account, called, standing, starting, cx));
+    let rows = standings.iter().map(|(account, called, standing)| row(account, called, standing, starting, window, cx));
     look::card(look::CardKind::NeedsYou, look::CardWidth::Fills)
         .region(Region::AccountWait)
         .heading(heading)
@@ -89,11 +89,11 @@ fn out_until(standings: &[(&Account, String, Standing)], cx: &App) -> String {
     }
 }
 
-fn row(account: &Account, called: &str, standing: &Standing, starting: &Starting, cx: &App) -> Div {
+fn row(account: &Account, called: &str, standing: &Standing, starting: &Starting, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let called = called.to_string();
     let name = div().flex_none().w(NAME).truncate();
-    let line = h_flex().h(look::RowSize::Large.height()).items_center().gap(look::Space::Large);
+    let line = h_flex().h(look::RowSize::Large.height(window)).items_center().gap(look::Space::Large);
     let tall = crate::limits::BAR_IN_A_CARD;
     match standing {
         Standing::Left { left, reserve } => {

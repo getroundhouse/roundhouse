@@ -45,7 +45,7 @@ impl RenderOnce for ProvidersPage {
         let asking = self.asking;
         let read = window.use_keyed_state("settings-providers", cx, move |_, cx| MachineRead::start(asking, cx));
         let machine = read.read(cx).said.clone();
-        let sections = providers(&self.records, &machine).into_iter().map(|section| section.draw(cx));
+        let sections = providers(&self.records, &machine).into_iter().map(|section| section.draw(window, cx));
         v_flex().w_full().max_w(COLUMN_WIDTH).gap(look::Space::XXLarge).pb(look::Space::Large).children(sections)
     }
 }
@@ -145,7 +145,7 @@ fn left_says(provider: &ProviderName) -> String {
 }
 
 impl Section {
-    fn draw(self, cx: &App) -> AnyElement {
+    fn draw(self, window: &Window, cx: &App) -> AnyElement {
         let id =
             |part: &str| SharedString::from(format!("providers-{}-{part}", self.name.to_lowercase().replace(' ', "-")));
         let heading = heading(self.name.clone(), None, self.says, None, cx);
@@ -177,7 +177,7 @@ impl Section {
                         under: Vec::new(),
                     },
                 };
-                v_flex().child(heading).child(rows_of(cx).child(account_row::row(row, COLUMNS, cx)))
+                v_flex().child(heading).child(rows_of(cx).child(account_row::row(row, COLUMNS, window, cx)))
             }
             Shows::ThisMachine { machine, hub } => {
                 let list = rows_of(cx);
@@ -190,8 +190,8 @@ impl Section {
                         let warning =
                             gh_warning(gh.as_ref()).map(|said| div().py(look::Space::Large).child(said.draw(cx)));
                         list.children(warning)
-                            .child(account_row::row(gh_row(id("gh"), gh.as_ref()), COLUMNS, cx))
-                            .child(account_row::row(ssh_row(id("ssh"), &ssh, gh_name.as_deref()), COLUMNS, cx))
+                            .child(account_row::row(gh_row(id("gh"), gh.as_ref()), COLUMNS, window, cx))
+                            .child(account_row::row(ssh_row(id("ssh"), &ssh, gh_name.as_deref()), COLUMNS, window, cx))
                     }
                     Said::Asking => list.child(said_in_the_list("providers-machine-asking", asking().into(), cx)),
                     Said::Unsaid => list.child(said_in_the_list("providers-machine-unsaid", unsaid().into(), cx)),

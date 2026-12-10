@@ -112,7 +112,7 @@ impl Line {
         self
     }
 
-    pub(super) fn render(mut self, toggle: &Toggle, cx: &App) -> AnyElement {
+    pub(super) fn render(mut self, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
         let (this, key, seq, fold, open) =
             (toggle.shared.this.clone(), toggle.key.clone(), toggle.seq, toggle.fold, toggle.open);
         let set_open = move |cx: &mut App| {
@@ -120,7 +120,7 @@ impl Line {
         };
         // Under touch there's no preview, and a tap opens the line to what it would show.
         let preview = self.preview.take().filter(|_| !open);
-        let frame = opening(toggle.key.element("call"), self.title.clone(), open, set_open, cx)
+        let frame = opening(toggle.key.element("call"), self.title.clone(), open, set_open, window, cx)
             .when_some(preview, |d, preview| d.previews(move |window, cx| preview(window, cx), cx));
         let title = find::marked(self.title.clone(), &self.title_marks, &[], None);
         let lead = lead(glyph(self.icon, cx), look::Size::Inline.width(), open, cx);
@@ -129,8 +129,15 @@ impl Line {
     }
 
     /// The same as a call's, but with no way to open it, and nothing lit under the pointer.
-    pub(super) fn still(mut self, id: ElementId, label: String, line_text: &LineText, cx: &App) -> AnyElement {
-        let frame = frame().id(id).role(Role::Label).aria_label(label);
+    pub(super) fn still(
+        mut self,
+        id: ElementId,
+        label: String,
+        line_text: &LineText,
+        window: &Window,
+        cx: &App,
+    ) -> AnyElement {
+        let frame = frame(window).id(id).role(Role::Label).aria_label(label);
         let title = find::marked(self.title.clone(), &self.title_marks, &[], None);
         let lead = still_icon(self.icon, cx);
         let copies = self.copies.take().unwrap_or_else(|| self.title.clone());
@@ -172,8 +179,8 @@ impl Line {
     }
 }
 
-fn frame() -> Div {
-    h_flex().h(SIZE.height()).gap(look::Space::Small).overflow_hidden().whitespace_nowrap()
+fn frame(window: &Window) -> Div {
+    h_flex().h(SIZE.height(window)).gap(look::Space::Small).overflow_hidden().whitespace_nowrap()
 }
 
 impl Part {
@@ -216,10 +223,11 @@ pub(super) fn opening(
     label: SharedString,
     open: bool,
     on_click: impl Fn(&mut App) + 'static,
+    window: &Window,
     cx: &App,
 ) -> Stateful<Div> {
     let hover = look::colors(cx).line_hover;
-    frame()
+    frame(window)
         .id(id)
         .group(GROUP)
         .role(Role::Button)
@@ -265,6 +273,7 @@ pub(super) fn drawn(
     answer: Option<&Answer>,
     opened: impl FnOnce() -> Option<AnyElement>,
     toggle: &Toggle,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let failed = answer.and_then(Answer::failure);
@@ -277,15 +286,15 @@ pub(super) fn drawn(
     });
     let opened = if toggle.open && can_open { opened() } else { None };
     let head = if can_open {
-        line.render(toggle, cx)
+        line.render(toggle, window, cx)
     } else {
         let label = line.still_label();
-        line.still(toggle.key.element("call"), label, &toggle.shared.line_text, cx)
+        line.still(toggle.key.element("call"), label, &toggle.shared.line_text, window, cx)
     };
     v_flex()
         .child(head)
-        .when_some(failed, |d, failed| d.child(failure(&failed, cx)))
-        .when_some(answer.and_then(denied), |d, denied| d.child(denial(denied, toggle, cx)))
+        .when_some(failed, |d, failed| d.child(failure(&failed, window, cx)))
+        .when_some(answer.and_then(denied), |d, denied| d.child(denial(denied, toggle, window, cx)))
         .children(whole)
         .children(opened)
         .into_any_element()
@@ -299,14 +308,14 @@ pub(super) fn shown_failure(answer: Option<&Answer>, shows_output: bool, key: &I
     }
 }
 
-fn failure(failure: &Failure, cx: &App) -> AnyElement {
-    failed_line(failure.label(), failure.message, cx).into_any_element()
+fn failure(failure: &Failure, window: &Window, cx: &App) -> AnyElement {
+    failed_line(failure.label(), failure.message, window, cx).into_any_element()
 }
 
 /// Red, with `label` and the start of what went wrong, such as under a call that failed.
-pub(crate) fn failed_line(label: impl Into<SharedString>, message: &str, cx: &App) -> Div {
+pub(crate) fn failed_line(label: impl Into<SharedString>, message: &str, window: &Window, cx: &App) -> Div {
     let error_colour = look::colors(cx).error;
-    frame()
+    frame(window)
         .child(Icon::new(IconName::CircleX).flex_none().sized(ICON).text_color(error_colour))
         .child(div().flex_none().text_color(error_colour).child(label.into()))
         .when(!message.is_empty(), |d| d.child(look::pill(look::PillKind::Failure, message.to_string())))
@@ -327,11 +336,11 @@ pub(super) fn shown_denial(answer: Option<&Answer>, key: &ItemKey, gather: &mut 
 }
 
 /// Quiet, since it's what they chose.
-fn denial(denied: &Denied, toggle: &Toggle, cx: &App) -> AnyElement {
+fn denial(denied: &Denied, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let muted = colors.text_muted;
     let said = said(denied);
-    frame()
+    frame(window)
         .id("call-denied")
         .role(Role::Label)
         .aria_label(said.map_or_else(|| "Denied".to_string(), |said| format!("Denied: {said}")))
