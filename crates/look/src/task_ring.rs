@@ -7,7 +7,7 @@ use gpui_kit::{App, Bounds, Hsla, IntoElement, Pixels, Point, Styled, Window, ca
 use crate::clock;
 use crate::colors::colors;
 use crate::fan::{self, as_f32};
-use crate::mark::{LIGHT, STILL_S, Size, WORKING_S, phase, unlit};
+use crate::mark::{LIGHT, MarkBox, STILL_S, Size, Tall, WORKING_S, phase, unlit};
 use crate::whole_pixels::{in_pixels, in_points, odd, of_parity, on_whole_pixels};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -52,8 +52,8 @@ pub(crate) fn paint_task_ring(ring: TaskRing, bounds: Bounds<Pixels>, window: &m
     paint_at(ring, t, bounds, window, cx)
 }
 
-pub(crate) fn sized<E: Styled>(room: E) -> E {
-    room.flex_none().size(Size::Inline.width())
+pub(crate) fn sized<E: Styled + IntoElement + 'static>(room: E) -> MarkBox<E> {
+    MarkBox::new(room, Size::Inline, Tall::AsWide)
 }
 
 /// `t` is `None` while it holds still. Returns whether it moves.

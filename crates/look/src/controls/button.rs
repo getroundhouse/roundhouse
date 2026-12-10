@@ -5,12 +5,13 @@ use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::{Disableable as _, Icon, Selectable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Action, Anchor, App, ClickEvent, ElementId, InteractiveElement, Interactivity, IntoElement, MouseButton,
+    Action, Anchor, App, ClickEvent, ElementId, Hsla, InteractiveElement, Interactivity, IntoElement, MouseButton,
     MouseDownEvent, ParentElement as _, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window,
 };
 
+use super::ButtonKind;
 use super::kinds::filled_states;
-use super::{ButtonKind, Sizing as _};
+use super::sizing::{Shape, Width};
 use crate::ControlSize;
 use crate::colors::colors;
 use crate::hand::Hand;
@@ -19,22 +20,34 @@ use crate::traits::Input;
 use crate::work::Work;
 
 pub fn button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, words: impl Into<SharedString>) -> Button {
-    Button::new(kind.drawn(KitButton::new(id)).sized(size).label(words), kind, Shape::Words(size))
+    Button::new(kind.drawn(KitButton::new(id)).label(words), kind, Shape::Words(size))
 }
 
 pub fn icon_button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, icon: impl Into<Icon>) -> Button {
-    Button::new(kind.drawn(KitButton::new(id)).sized_square(size).icon(icon.into()), kind, Shape::Square(size))
+    Button::new(kind.drawn(KitButton::new(id)).icon(icon.into()), kind, Shape::Square(size))
 }
 
 /// It's named by [`Button::accessibility_label`], since it has no words.
 pub fn glyph_button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, glyph: impl IntoElement) -> Button {
-    Button::new(kind.drawn(KitButton::new(id)).sized_square(size).child(glyph), kind, Shape::Square(size))
+    Button::new(kind.drawn(KitButton::new(id)).child(glyph), kind, Shape::Square(size))
 }
 
-/// Its square is as wide as five twelfths of it.
 pub fn stop_button(id: impl Into<ElementId>, size: ControlSize, cx: &App) -> Button {
-    let square = gpui_kit::div().size(size.height() * (5.0 / 12.0)).corners(Corner::Glyph).bg(colors(cx).on_main);
+    let square = StopSquare { of: size, fill: colors(cx).on_main };
     glyph_button(id, ButtonKind::Main, size, square).accessibility_label("Stop")
+}
+
+/// As wide as five twelfths of a button of its size, which it finds as it's drawn, as the button does.
+#[derive(IntoElement)]
+struct StopSquare {
+    of: ControlSize,
+    fill: Hsla,
+}
+
+impl RenderOnce for StopSquare {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        gpui_kit::div().size(self.of.height() * (5.0 / 12.0)).corners(Corner::Glyph).bg(self.fill)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,27 +58,15 @@ pub enum Side {
     Left,
 }
 
-#[derive(Clone, Copy)]
-enum Shape {
-    Words(ControlSize),
-    Square(ControlSize),
-}
-
-impl Shape {
-    fn room(self) -> Pixels {
-        match self {
-            Shape::Words(size) => size.padding(),
-            Shape::Square(size) => size.inset(),
-        }
-    }
-}
-
 #[derive(IntoElement)]
 #[must_use]
 pub struct Button {
+    /// Given its size as it's drawn, since that's when it's known which device it's drawn for.
     kit: KitButton,
     kind: ButtonKind,
     shape: Shape,
+    width: Option<Width>,
+    stands_out: Vec<Side>,
     off: bool,
     waiting: bool,
     work: Option<Work>,
@@ -81,7 +82,18 @@ enum Tooltip {
 
 impl Button {
     fn new(kit: KitButton, kind: ButtonKind, shape: Shape) -> Self {
-        Button { kit, kind, shape, off: false, waiting: false, work: None, tooltip: None, shown_while_over: None }
+        Button {
+            kit,
+            kind,
+            shape,
+            width: None,
+            stands_out: Vec::new(),
+            off: false,
+            waiting: false,
+            work: None,
+            tooltip: None,
+            shown_while_over: None,
+        }
     }
 
     fn kit(mut self, change: impl FnOnce(KitButton) -> KitButton) -> Self {
@@ -149,8 +161,9 @@ impl Button {
         self
     }
 
-    pub fn width(self, width: Pixels) -> Self {
-        self.kit(|kit| kit.w(width))
+    pub fn width(mut self, width: Pixels) -> Self {
+        self.width = Some(Width::Of(width));
+        self
     }
 
     pub fn of_work(mut self, work: Work) -> Self {
@@ -162,23 +175,16 @@ impl Button {
         self.kit(Styled::flex_1)
     }
 
-    pub fn full_width(self) -> Self {
-        self.kit(Styled::w_full)
+    pub fn full_width(mut self) -> Self {
+        self.width = Some(Width::Full);
+        self
     }
 
     /// Pulls it out by its room on `sides`, so its words or its icon line up with text or marks beside it or under it.
     /// Its fill, as the pointer lights it, then reaches past them by that room.
-    pub fn stands_out(self, sides: &[Side]) -> Self {
-        let out = -self.shape.room();
-        let sides = sides.to_vec();
-        self.kit(|kit| {
-            sides.iter().fold(kit, |kit, side| match side {
-                Side::Top => kit.mt(out),
-                Side::Right => kit.mr(out),
-                Side::Bottom => kit.mb(out),
-                Side::Left => kit.ml(out),
-            })
-        })
+    pub fn stands_out(mut self, sides: &[Side]) -> Self {
+        self.stands_out.extend_from_slice(sides);
+        self
     }
 
     /// Shows it only while the pointer is over `group` or the keyboard's focus is on it, and it keeps its room. Under
@@ -209,12 +215,24 @@ impl Button {
             (ButtonKind::Main, Some(work)) => work.hue(colors),
             _ => None,
         };
+        let kit = match self.width {
+            Some(Width::Of(width)) => self.shape.sized(self.kit).w(width),
+            Some(Width::Full) => self.shape.sized(self.kit).w_full(),
+            None => self.shape.sized(self.kit),
+        };
+        let out = -self.shape.room();
+        let kit = self.stands_out.iter().fold(kit, |kit, side| match side {
+            Side::Top => kit.mt(out),
+            Side::Right => kit.mr(out),
+            Side::Bottom => kit.mb(out),
+            Side::Left => kit.ml(out),
+        });
         let kit = match self.tooltip.filter(|_| Input::of(cx) == Input::Pointer) {
-            Some(Tooltip::Words(words)) => self.kit.tooltip(words),
+            Some(Tooltip::Words(words)) => kit.tooltip(words),
             Some(Tooltip::WithAction { words, action, context }) => {
-                self.kit.tooltip_with_action(words, action.as_ref(), context.as_deref())
+                kit.tooltip_with_action(words, action.as_ref(), context.as_deref())
             }
-            None => self.kit,
+            None => kit,
         };
         let kit = match (fill, self.work) {
             // The kit draws a custom button's colour faintly, so the fill is set on the button itself, which hover and

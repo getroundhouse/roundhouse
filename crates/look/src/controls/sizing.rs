@@ -1,6 +1,6 @@
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Sizable as _, Size};
-use gpui_kit::{StyleRefinement, Styled as _};
+use gpui_kit::{Pixels, StyleRefinement, Styled as _};
 
 use crate::ControlSize;
 use crate::typography::Typeset as _;
@@ -13,6 +13,35 @@ const fn kit(size: ControlSize) -> Size {
         ControlSize::Regular => Size::Small,
         ControlSize::Large => Size::Medium,
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Shape {
+    Words(ControlSize),
+    Square(ControlSize),
+}
+
+impl Shape {
+    pub(super) fn room(self) -> Pixels {
+        match self {
+            Shape::Words(size) => size.padding(),
+            Shape::Square(size) => size.inset(),
+        }
+    }
+
+    pub(super) fn sized(self, kit: Button) -> Button {
+        match self {
+            Shape::Words(size) => kit.sized(size),
+            Shape::Square(size) => kit.sized_square(size),
+        }
+    }
+}
+
+/// How wide the one who made it asked for, in place of its shape's own width.
+#[derive(Clone, Copy)]
+pub(super) enum Width {
+    Of(Pixels),
+    Full,
 }
 
 pub trait Sizing {

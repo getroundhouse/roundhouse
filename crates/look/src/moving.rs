@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use gpui_kit::{App, Bounds, ContentMask, IntoElement, Pixels, Styled, Window, canvas};
 
-use crate::mark::{self, Signal, Size};
+use crate::mark::{self, MarkBox, Signal, Size, Tall};
 use crate::robot;
 use crate::task_ring::{self, TaskRing};
 
@@ -27,9 +27,9 @@ impl Moving {
         }
     }
 
-    fn sized<E: Styled>(self, room: E) -> E {
+    fn sized<E: Styled + IntoElement + 'static>(self, room: E) -> MarkBox<E> {
         match self {
-            Moving::ChatMark(_) => mark::sized(room, Size::Inline.width()),
+            Moving::ChatMark(_) => MarkBox::new(room, Size::Inline, Tall::AsTheFan),
             Moving::TaskRing(_) | Moving::Robot => task_ring::sized(room),
         }
     }
