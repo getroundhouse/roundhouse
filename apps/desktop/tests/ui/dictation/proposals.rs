@@ -1,8 +1,7 @@
-use client_core::fake_hub::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
-use protocol::model::{Rev, SessionId, SessionStatus};
-use serde_json::json;
+use protocol::model::{SessionId, SessionStatus};
+use spec_screens::proposal_chats;
 use transcript::ProposalView;
 
 use super::support::{hearing, hold_option_space, let_go, live, ready, say};
@@ -12,29 +11,12 @@ use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
 /// Opens a fake hub holding one proposal on a chat, opens its tab, chooses the first option, and puts focus in the
 /// note field.
 pub(super) fn open_in_the_note(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Entity<ProposalView>, SessionId) {
-    let call = "toolu-p1";
-    let id = "prop-1";
-    let title = "Holding a train";
-    let did = vec![
-        mcp("m0", call, "roundhouse", "propose", json!({ "title": title })),
-        mcp_said(call, &format!("Proposed \"{title}\" as {id}."), false),
-        text("done", "done"),
-        replied("done", 2, 0.01),
-    ];
-    let (mut world, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("propose"), did));
+    let (mut world, chat) = one_chat(SessionStatus::Idle, proposal_chats::events());
     world.accept_submissions = true;
     let session = world.sessions.iter().find(|s| s.id == chat).unwrap();
-    let mut first = spec_screens::proposal_chats::first(None);
-    first.call = Some(call.into());
-    first.proposed.title = title.into();
-    first.proposed.context = "Trains wait a minute.".into();
-    first.proposed.questions[0].options.truncate(2);
-    let mut proposal = spec_screens::proposal_chats::proposal(session, vec![first]);
-    proposal.id = id.into();
-    proposal.rev = Rev::new(2);
-    world.proposals.insert(chat.clone(), vec![proposal]);
+    world.proposals.insert(chat.clone(), vec![proposal_chats::proposal(session, vec![proposal_chats::first(None)])]);
     let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
-    let open = SharedString::from(format!("open-proposal/{id}"));
+    let open = SharedString::from(format!("open-proposal/{}", proposal_chats::ID));
     ui.wait("the line's Open", |ui| ui.has(open.clone()));
     ui.click(open);
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);

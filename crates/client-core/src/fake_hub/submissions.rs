@@ -56,11 +56,16 @@ impl Submissions {
 
 impl World {
     pub(super) fn next_rev(&self) -> Rev {
-        Rev::new(self.listed_at.get() + self.submissions.next())
+        self.next_change().1
+    }
+
+    fn next_change(&self) -> (u64, Rev, i64) {
+        let n = self.submissions.next();
+        (n, Rev::new(self.listed_at.get() + n), NOW_MS + i64::try_from(n).unwrap())
     }
 
     pub(super) fn has_workspace(&self, id: &WorkspaceId) -> bool {
-        self.workspaces.iter().any(|w| &w.id == id) || self.submissions.workspace(id).is_some()
+        self.workspace_by_id(id).is_ok()
     }
 
     pub(super) fn workspace_by_id(&self, id: &WorkspaceId) -> Result<Workspace, ApiError> {
@@ -73,6 +78,12 @@ impl World {
 
 fn accepted(world: &World) -> Result<(), ApiError> {
     world.accept_submissions.then_some(()).ok_or_else(|| read_only("change anything"))
+}
+
+fn save_session(world: &World, mut session: Session) -> Outcome {
+    session.rev = world.next_rev();
+    world.submissions.state.lock().sessions.insert(session.id.clone(), session.clone());
+    Outcome::reply(ClientResponse::Session(session))
 }
 
 pub(super) fn prompt_recorded(world: &World) -> Answer {
@@ -101,10 +112,8 @@ pub(super) fn session_create(world: &World, asked: SessionCreate) -> Answer {
     if !world.has_workspace(&asked.workspace_id) {
         return Err(not_found("workspace"));
     }
-    let n = world.submissions.next();
-    let rev = Rev::new(world.listed_at.get() + n);
+    let (n, rev, now) = world.next_change();
     let id = SessionId::from(format!("chat-new-{n}"));
-    let now = NOW_MS + i64::try_from(n).unwrap();
     let mut session = Session {
         workspace_id: asked.workspace_id,
         agent: asked.agent,
@@ -128,13 +137,10 @@ pub(super) fn session_create(world: &World, asked: SessionCreate) -> Answer {
 
 pub(super) fn session_draft(world: &World, asked: SessionDraft) -> Answer {
     let mut session = world.session(&asked.id)?;
-    if world.accept_submissions {
-        let draft = Draft { text: asked.draft.text, files: Vec::new() };
-        if session.draft != draft {
-            session.draft = draft;
-            session.rev = world.next_rev();
-            world.submissions.state.lock().sessions.insert(session.id.clone(), session.clone());
-        }
+    let draft = Draft { text: asked.draft.text, files: Vec::new() };
+    if world.accept_submissions && session.draft != draft {
+        session.draft = draft;
+        return Ok(save_session(world, session));
     }
     Ok(Outcome::reply(ClientResponse::Session(session)))
 }
@@ -143,8 +149,7 @@ pub(super) fn session_decision_draft(world: &World, asked: SessionDecisionDraft)
     let mut session = world.session(&asked.id)?;
     if world.accept_submissions && session.decision_draft != asked.draft {
         session.decision_draft = asked.draft;
-        session.rev = world.next_rev();
-        world.submissions.state.lock().sessions.insert(session.id.clone(), session.clone());
+        return Ok(save_session(world, session));
     }
     Ok(Outcome::reply(ClientResponse::Session(session)))
 }
@@ -202,9 +207,7 @@ pub(super) fn session_queue(world: &World, asked: SessionQueue) -> Answer {
         from: PromptFrom::Person,
         compaction: None,
     });
-    session.rev = world.next_rev();
-    world.submissions.state.lock().sessions.insert(session.id.clone(), session.clone());
-    Ok(Outcome::reply(ClientResponse::Session(session)))
+    Ok(save_session(world, session))
 }
 
 pub(super) fn comment_add(world: &World, asked: CommentAdd) -> Answer {
@@ -218,7 +221,7 @@ pub(super) fn comment_add(world: &World, asked: CommentAdd) -> Answer {
     if !world.has_workspace(&asked.workspace_id) {
         return Err(not_found("workspace"));
     }
-    let n = world.submissions.next();
+    let (n, rev, _) = world.next_change();
     let comment = DiffComment {
         id: format!("comment-new-{n}").into(),
         workspace_id: asked.workspace_id,
@@ -227,7 +230,7 @@ pub(super) fn comment_add(world: &World, asked: CommentAdd) -> Answer {
         line: asked.line,
         text: asked.text,
         created_at_ms: NOW_MS,
-        rev: Rev::new(world.listed_at.get() + n),
+        rev,
     };
     Ok(Outcome::reply(ClientResponse::Comment(comment)))
 }
@@ -254,8 +257,7 @@ pub(super) fn new_workspace_create(world: &World, asked: NewWorkspaceCreate) -> 
     if !world.repos.iter().any(|repo| repo.id == repo_id) {
         return Err(not_found("repository"));
     }
-    let n = world.submissions.next();
-    let rev = Rev::new(world.listed_at.get() + n);
+    let (n, rev, now) = world.next_change();
     let workspace_id = WorkspaceId::from(format!("ws-new-{n}"));
     let session_id = SessionId::from(format!("chat-new-{n}"));
     let workspace = Workspace {
@@ -265,15 +267,15 @@ pub(super) fn new_workspace_create(world: &World, asked: NewWorkspaceCreate) -> 
         base_ref: Some("origin/main".to_string()),
         path: Some(format!("/workspaces/new-{n}")),
         instance_id: InstanceId::from("local"),
-        created_at_ms: NOW_MS + i64::try_from(n).unwrap(),
-        user_active_at_ms: Some(NOW_MS + i64::try_from(n).unwrap()),
+        created_at_ms: now,
+        user_active_at_ms: Some(now),
         rev,
         ..protocol::fixtures::workspace(workspace_id.as_str())
     };
     let session = Session {
         workspace_id: workspace_id.clone(),
-        created_at_ms: NOW_MS + i64::try_from(n).unwrap(),
-        updated_at_ms: NOW_MS + i64::try_from(n).unwrap(),
+        created_at_ms: now,
+        updated_at_ms: now,
         rev,
         ..protocol::fixtures::session(session_id.as_str())
     };
@@ -300,16 +302,12 @@ pub(super) fn conversation_start(
     })?;
     let mut session = world.session(&asked.id)?;
     session.interaction = Interaction::Conversation { device: Box::new(device.clone()) };
-    session.rev = world.next_rev();
-    world.submissions.state.lock().sessions.insert(session.id.clone(), session.clone());
-    Ok(Outcome::reply(ClientResponse::Session(session)))
+    Ok(save_session(world, session))
 }
 
 pub(super) fn conversation_end(world: &World, asked: &SessionConversationEnd) -> Answer {
     accepted(world)?;
     let mut session = world.session(&asked.id)?;
     session.interaction = Interaction::Typing;
-    session.rev = world.next_rev();
-    world.submissions.state.lock().sessions.insert(session.id.clone(), session.clone());
-    Ok(Outcome::reply(ClientResponse::Session(session)))
+    Ok(save_session(world, session))
 }

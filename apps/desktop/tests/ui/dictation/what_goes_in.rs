@@ -4,17 +4,8 @@ use dictation::fake::FakeEngine;
 use gpui_kit::TestAppContext;
 use protocol::model::SessionStatus;
 
-use super::support::{SCRIPT, dictating, ended, hearing, live, open_on_a_chat, ready, ready_with, say};
+use super::support::{SCRIPT, dictating, ended, hearing, live, open_accepting, open_on_a_chat, ready, ready_with, say};
 use crate::queue::queued;
-use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
-
-fn open_accepting(cx: &mut TestAppContext, status: SessionStatus) -> (FakeHub, Ui<'_>, Asked) {
-    let (mut world, chat) = one_chat(status, Vec::new());
-    world.accept_submissions = true;
-    let asked = world.asked.clone();
-    let (fake, ui) = open_on_the_chat(cx, world, &chat);
-    (fake, ui, asked)
-}
 
 fn sent_text(asked: &Asked) -> Option<String> {
     asked.last("session_send").and_then(|v| v.get("text")?.as_str().map(str::to_owned))

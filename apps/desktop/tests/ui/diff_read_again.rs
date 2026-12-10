@@ -5,18 +5,16 @@
 
 use std::fmt::Write as _;
 
-use client_core::fake_hub::{WorkerReads, World};
+use client_core::fake_hub::WorkerReads;
 use desktop::file_diff::FileDiff;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileContents, FileDiff as ProtocolFileDiff,
-    FileDiffBody, FileVersion, LineCounts, Observation, Observed, Rev, SessionStatus, WorkspaceId,
+    FileDiffBody, FileVersion, LineCounts, Observation, Observed, Rev, WorkspaceId,
 };
 
 use crate::diff_lines::down_at_the_end;
-use crate::support::{Diff, FakeHub, Ui};
-
-const BASE: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
+use crate::support::{BASE_COMMIT, Diff, FakeHub, Ui, open_on_changes};
 
 fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> Observation {
     let file = ChangedFile {
@@ -27,7 +25,7 @@ fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> O
         version: Some(FileVersion::from(version.to_string())),
         name_not_utf8: false,
     };
-    let summary = ChangeSummary::listing_at_most(CommitId::from(BASE), vec![file], 100);
+    let summary = ChangeSummary::listing_at_most(CommitId::from(BASE_COMMIT), vec![file], 100);
     Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
         changes: Observed::Current { value: summary },
@@ -41,27 +39,21 @@ fn reloading_file_on_a_fake_hub<'a>(
     base: String,
     diffs: Vec<(&str, String)>,
 ) -> (FakeHub, Ui<'a>, Diff, WorkspaceId) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    world.base_files.insert(path.to_string(), FileContents::Text { text: base, version: None });
-    let mut reads = WorkerReads::default();
-    let pages = diffs
-        .into_iter()
-        .map(|(version, patch)| ProtocolFileDiff {
-            base_commit: CommitId::from(BASE),
-            version: Some(FileVersion::from(version.to_string())),
-            body: FileDiffBody::Patch { patch, next_line: None },
-        })
-        .collect();
-    reads.file_diffs.insert((ChangedFileAt { untracked: false, path: path.to_string() }, 0), pages);
-    world.worker_reads.insert(workspace.clone(), reads);
-    world.observations = vec![summary_of(&workspace, path, "v1", 1)];
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
-    ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
-    let diff = ui.open_changes();
+    let (fake, mut ui, diff, workspace) = open_on_changes(cx, |world, workspace| {
+        world.base_files.insert(path.to_string(), FileContents::Text { text: base, version: None });
+        let mut reads = WorkerReads::default();
+        let pages = diffs
+            .into_iter()
+            .map(|(version, patch)| ProtocolFileDiff {
+                base_commit: CommitId::from(BASE_COMMIT),
+                version: Some(FileVersion::from(version.to_string())),
+                body: FileDiffBody::Patch { patch, next_line: None },
+            })
+            .collect();
+        reads.file_diffs.insert((ChangedFileAt { untracked: false, path: path.to_string() }, 0), pages);
+        world.worker_reads.insert(workspace.clone(), reads);
+        world.observations = vec![summary_of(workspace, path, "v1", 1)];
+    });
     ui.open_diff_of(&diff, path);
     (fake, ui, diff, workspace)
 }

@@ -10,7 +10,7 @@ use protocol::model::{
 };
 
 use super::support::{
-    ended, hearing, hold_option_space, live, on_the_keyboard, open_on_a_chat, press_space, ready, say,
+    ended, hearing, hold_option_space, live, on_the_keyboard, open_accepting, open_on_a_chat, press_space, ready, say,
 };
 use crate::support::{Stack, Ui, id, one_chat, open_on_the_chat};
 
@@ -34,9 +34,8 @@ fn opening_settings_ends_dictation_and_drops_what_was_not_final(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn another_chat_ends_dictation_and_nothing_goes_in_either(cx: &mut TestAppContext) {
-    let (mut world, first) = one_chat(SessionStatus::Idle, Vec::new());
-    world.accept_submissions = true;
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &first);
+    let (_fake, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
+    let first = ui.active_chat();
     let engine = ready(&mut ui);
     ui.click("dictate");
     say(&mut ui, &engine, "fix the test");

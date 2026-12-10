@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use client_core::fake_hub::{Asked, World};
 use desktop::dictating::STATUS;
 use desktop::workspace_pane::LIVE_LINE;
 use dictation::EngineError;
@@ -15,6 +16,25 @@ use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
 pub(super) fn open_on_a_chat(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
     open_on_the_chat(cx, world, &chat)
+}
+
+pub(super) fn open_accepting(cx: &mut TestAppContext, status: SessionStatus) -> (FakeHub, Ui<'_>, Asked) {
+    let (mut world, chat) = one_chat(status, Vec::new());
+    world.accept_submissions = true;
+    let asked = world.asked.clone();
+    let (fake, ui) = open_on_the_chat(cx, world, &chat);
+    (fake, ui, asked)
+}
+
+pub(super) fn open_with_a_repo(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Asked) {
+    let mut world = World::default();
+    world.accept_submissions = true;
+    world.repo("signals");
+    let asked = world.asked.clone();
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.wait("the repository", |ui| !ui.view().records().repos().is_empty());
+    (fake, ui, asked)
 }
 
 pub(super) const SCRIPT: &[&str] = &["fix", "the", "flaky", "test", "in", "hub"];

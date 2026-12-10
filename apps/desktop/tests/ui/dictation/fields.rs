@@ -1,5 +1,5 @@
+use client_core::fake_hub::Asked;
 use client_core::fake_hub::events::{first_turn, user_prompt};
-use client_core::fake_hub::{Asked, World};
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 use protocol::capability::approvals::{Asks, Decision};
@@ -8,20 +8,10 @@ use protocol::fixtures::{approval_request, asking, question, to_run};
 use protocol::model::{AnswerSoFar, DecisionDraft, SessionId, SessionStatus, SoFar};
 
 use super::support::{
-    SCRIPT, ended, hearing, hold_option_space, let_go, live, open_on_a_chat, press_space, ready, ready_with, say,
+    SCRIPT, ended, hearing, hold_option_space, let_go, live, open_on_a_chat, open_with_a_repo, press_space, ready,
+    ready_with, say,
 };
 use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
-
-fn open_with_a_repo(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Asked) {
-    let mut world = World::default();
-    world.accept_submissions = true;
-    world.repo("signals");
-    let asked = world.asked.clone();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
-    ui.wait("the repository", |ui| !ui.view().records().repos().is_empty());
-    (fake, ui, asked)
-}
 
 fn open_asking(cx: &mut TestAppContext, asks: Asks) -> (FakeHub, Ui<'_>, SessionId, Asked) {
     let events = first_turn(user_prompt("go"), [approval_request("approval-1", asks).into()]);
@@ -36,6 +26,11 @@ fn open_asking(cx: &mut TestAppContext, asks: Asks) -> (FakeHub, Ui<'_>, Session
 fn last_decision(asked: &Asked) -> Option<Decision> {
     let call = asked.last("session_decide")?;
     serde_json::from_value(call.get("decision")?.clone()).ok()
+}
+
+fn answered(asked: &Asked) -> Option<Vec<QuestionAnswer>> {
+    let Decision::Answer { answers } = last_decision(asked)? else { return None };
+    Some(answers)
 }
 
 fn created_prompt(asked: &Asked) -> Option<String> {
@@ -74,11 +69,8 @@ fn a_dictated_answer_is_selected_kept_and_sent_with_its_last_words(cx: &mut Test
     hearing(&mut ui, "in");
     ui.press("enter");
     ui.wait("the complete answer", |_| {
-        matches!(
-            last_decision(&asked),
-            Some(Decision::Answer { answers })
-                if answers == [QuestionAnswer { picked: Vec::new(), typed: Some("Fix the test. In hub.".into()) }]
-        )
+        answered(&asked).as_deref()
+            == Some(&[QuestionAnswer { picked: Vec::new(), typed: Some("Fix the test. In hub.".into()) }])
     });
 }
 
@@ -214,11 +206,7 @@ fn holding_space_in_a_multiple_answer_keeps_its_choices_and_enter_finishes_live_
     ui.press("enter");
 
     ui.wait("both the choice and the complete dictated answer", |_| {
-        matches!(
-            last_decision(&asked),
-            Some(Decision::Answer { answers })
-                if answers == [QuestionAnswer { picked: vec![0], typed: Some("Fix the test.".into()) }]
-        )
+        answered(&asked).as_deref() == Some(&[QuestionAnswer { picked: vec![0], typed: Some("Fix the test.".into()) }])
     });
 }
 
@@ -234,11 +222,8 @@ fn enter_can_finish_the_first_sentence_before_any_answer_is_final(cx: &mut TestA
     assert!(!ui.has("question-send"));
     ui.press("enter");
     ui.wait("the first sentence to be sent", |_| {
-        matches!(
-            last_decision(&asked),
-            Some(Decision::Answer { answers })
-                if answers == [QuestionAnswer { picked: Vec::new(), typed: Some("Fix the test.".into()) }]
-        )
+        answered(&asked).as_deref()
+            == Some(&[QuestionAnswer { picked: Vec::new(), typed: Some("Fix the test.".into()) }])
     });
 }
 

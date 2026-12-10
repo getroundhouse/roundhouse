@@ -1,4 +1,3 @@
-use client_core::fake_hub::World;
 use client_core::fake_hub::events::{first_turn, user_prompt};
 use desktop::app::HubSource;
 use desktop::dictating::{DELETE_RECORDINGS, RECORDINGS_STATUS};
@@ -17,16 +16,11 @@ use super::holding_space::{hold_for, hold_space_to_listen};
 use super::keeping::folder;
 use super::proposals::open_in_the_note;
 use super::support::{
-    ended, hold_option_space, let_go, on_the_keyboard, open_voice_settings, press_space, ready, say, type_keys,
+    ended, hold_option_space, let_go, on_the_keyboard, open_accepting, open_voice_settings, open_with_a_repo,
+    press_space, ready, say, type_keys,
 };
 use crate::queue::queued;
-use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
-
-fn open_chat(cx: &mut TestAppContext, status: SessionStatus) -> (FakeHub, Ui<'_>) {
-    let (mut world, chat) = one_chat(status, Vec::new());
-    world.accept_submissions = true;
-    open_on_the_chat(cx, world, &chat)
-}
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
 fn keep(ui: &mut Ui, on: bool) {
     ui.cx.update(|cx| desktop::dictating::keep_recordings(on, cx));
@@ -65,7 +59,7 @@ fn send(ui: &mut Ui, text: &str) {
 
 #[gpui_kit::test]
 fn a_prompt_is_kept_whole_once_for_what_was_dictated_into_it_and_never_when_only_typed(cx: &mut TestAppContext) {
-    let (fake, mut ui) = open_chat(cx, SessionStatus::Idle);
+    let (fake, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
     let engine = ready(&mut ui);
     keep_in_its_folder(&mut ui, fake.source());
     send(&mut ui, "say:only typed");
@@ -98,7 +92,7 @@ fn a_prompt_is_kept_whole_once_for_what_was_dictated_into_it_and_never_when_only
 
 #[gpui_kit::test]
 fn a_queued_prompt_is_kept_as_one_sent_is(cx: &mut TestAppContext) {
-    let (fake, mut ui) = open_chat(cx, SessionStatus::Running);
+    let (fake, mut ui, _) = open_accepting(cx, SessionStatus::Running);
     let engine = ready(&mut ui);
     keep_in_its_folder(&mut ui, fake.source());
 
@@ -141,12 +135,7 @@ fn whats_said_in_conversation_mode_is_kept_apart_from_whats_typed(cx: &mut TestA
 
 #[gpui_kit::test]
 fn what_was_typed_and_dictated_to_start_a_workspace_is_kept(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    world.accept_submissions = true;
-    world.repo("signals");
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
-    ui.wait("the repository", |ui| !ui.view().records().repos().is_empty());
+    let (fake, mut ui, _) = open_with_a_repo(cx);
     let engine = ready(&mut ui);
     keep_in_its_folder(&mut ui, fake.source());
     let create = |ui: &mut Ui| {
@@ -258,7 +247,7 @@ fn a_proposals_note_dictated_is_kept(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn nothing_sent_is_kept_for_what_wasnt_dictated_was_let_go_of_turned_off_or_deleted(cx: &mut TestAppContext) {
-    let (fake, mut ui) = open_chat(cx, SessionStatus::Idle);
+    let (fake, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
     let engine = ready(&mut ui);
     // Dictated while it was off.
     dictate(&mut ui, &engine);
