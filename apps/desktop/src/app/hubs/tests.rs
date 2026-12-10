@@ -33,7 +33,7 @@ pub(in crate::app) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWi
     };
     let (window, host) = cx.update(|cx| {
         gpui_kit::init(cx);
-        look::apply(cx);
+        look::apply(look::Reach::Desk, cx);
         dictation_ui::install(crate::dictating::source(), cx);
         crate::dictating::start(&source.paths.data_dir, source.build_version, cx);
         let (window, host) = gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {

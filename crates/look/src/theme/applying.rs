@@ -18,13 +18,13 @@ pub(crate) const CHOSEN: Strength = Strength::XSoft;
 // reads as chosen with the pointer on another, as a borderless button that's on does.
 const _: () = assert!(UNDER_POINTER.share() < CHOSEN.share() && CHOSEN.share() < PRESSED.share());
 
-/// Sets up the app's theme, with the rem and code's size of the reach [`Reach::choose`] chose before this. Going
-/// through the kit, rather than setting colours on the theme directly, lets its other layers, such as rich text, pick
-/// the colours up too.
-pub fn apply(cx: &mut App) {
+/// Sets up the app's theme, with the rem, code's size and the menu's and tooltip's sizes of `reach`, which the kit
+/// holds once for the whole app. Going through the kit, rather than setting colours on the theme directly, lets its
+/// other layers, such as rich text, pick the colours up too.
+pub fn apply(reach: Reach, cx: &mut App) {
     crate::clock::start(cx);
     let colors = Colors::dark();
-    let config = Rc::new(config(&colors));
+    let config = Rc::new(config(&colors, reach));
     cx.set_global(colors);
     if !cx.has_global::<Theme>() {
         Theme::change(ThemeMode::Dark, None, cx);
@@ -34,23 +34,23 @@ pub fn apply(cx: &mut App) {
     // The kit gives every text view a highlighter for code blocks as it changes the theme, in its theme's colours, so
     // look's goes in after, and a reply's code is in a diff's colours.
     TextViewDefaults::global(cx).with_code_block_highlighter(crate::highlight::code_block).install(cx);
-    let menus = crate::menus::style(crate::colors::colors(cx));
+    let menus = crate::menus::style(crate::colors::colors(cx), reach);
     cx.set_global(menus);
-    let tooltips = crate::tooltips::style(crate::colors::colors(cx));
+    let tooltips = crate::tooltips::style(crate::colors::colors(cx), reach);
     cx.set_global(tooltips);
 }
 
 /// In the form the kit reads a theme's file in, since that's the only way to give it some of its colours, such as
 /// `base.red`.
 #[expect(clippy::expect_used, reason = "the theme is made here, and a test checks that the kit reads all of it")]
-pub(super) fn config(colors: &Colors) -> ThemeConfig {
+pub(super) fn config(colors: &Colors, reach: Reach) -> ThemeConfig {
     let kit: Map<String, Value> =
         kit_colors(colors).into_iter().map(|(key, value)| (key.to_string(), Value::String(value))).collect();
     serde_json::from_value(json!({
         "name": "Roundhouse Dark",
         "mode": "dark",
-        "font.size": f32::from(rem(Reach::now())),
-        "mono_font.size": f32::from(mono_size(Reach::now())),
+        "font.size": f32::from(rem(reach)),
+        "mono_font.size": f32::from(mono_size(reach)),
         "radius": whole(Corner::Control.radius()),
         "radius.lg": whole(Corner::Card.radius()),
         "shadow": false,

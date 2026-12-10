@@ -76,7 +76,7 @@ fn frames_for(drawn: Vec<Drawn>, motion: Motion) -> usize {
     let mut cx =
         HeadlessAppContext::with_platform(text_system, Arc::new(Assets), gpui_kit::platform::current_headless_renderer);
     cx.update(gpui_kit::init);
-    cx.update(look::apply);
+    cx.update(|cx| look::apply(look::Reach::Desk, cx));
     match motion {
         Motion::Allowed => cx.update(|cx| cx.set_reduce_motion(false)),
         Motion::Reduced => cx.update(|cx| cx.set_reduce_motion(true)),

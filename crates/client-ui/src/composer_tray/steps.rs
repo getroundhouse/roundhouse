@@ -91,7 +91,7 @@ pub fn steps_tray(
     cx: &App,
 ) -> Option<AnyElement> {
     let summary = steps_summary(todos)?;
-    let handheld = Reach::now() == Reach::Handheld;
+    let handheld = Reach::of(window) == Reach::Handheld;
     let ring = if working { TaskRing::Running } else { TaskRing::Watching };
     let header = steps_header(&summary, open, handheld, ring, on_toggle, window, cx);
     let tray = v_flex().region(Region::Steps).w_full().child(header).when(open, |tray| {

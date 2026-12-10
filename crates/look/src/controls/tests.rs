@@ -13,7 +13,7 @@ use crate::{ControlSize, spec_table};
 /// A window at a desk's reach, for what's sized as it's drawn.
 fn at_a_desk(cx: &mut TestAppContext) -> &mut VisualTestContext {
     cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
+    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
     let cx = cx.add_empty_window();
     cx.update(|window, _| Reach::Desk.give_to(window));
     cx
@@ -153,7 +153,7 @@ impl Render for AtBothReaches {
 #[gpui_kit::test]
 fn a_button_made_before_its_drawn_takes_the_size_of_the_reach_its_drawn_for(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
+    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
     let (_, cx) = cx.add_window_view(|window, _| {
         Reach::Desk.give_to(window);
         AtBothReaches
@@ -198,7 +198,7 @@ fn a_button_says_what_it_does_while_the_pointer_rests_on_it_and_not_under_touch(
     use gpui_kit::{AppContext as _, VisualTestContext};
 
     cx.update(gpui_kit::init);
-    cx.update(crate::theme::apply);
+    cx.update(|cx| crate::theme::apply(crate::Reach::Desk, cx));
     for (input, shown) in [(crate::Input::Pointer, true), (crate::Input::Touch, false)] {
         cx.update(|cx| input.choose(cx));
         let window = cx.update(|cx| {

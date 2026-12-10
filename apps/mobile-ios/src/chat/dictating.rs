@@ -226,7 +226,7 @@ impl ChatView {
     }
 
     pub(super) fn answer_to(error: &str) -> Option<look::Button> {
-        (error == dictation_ui::allow_the_microphone()).then(|| {
+        (error == dictation_ui::allow_the_microphone(look::Reach::Handheld)).then(|| {
             look::button(OPEN_SETTINGS, ButtonKind::Borderless, ControlSize::Small, "Open Settings")
                 .on_click(|_, _, cx| cx.open_url("app-settings:"))
         })
@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn open_settings_answers_only_the_microphone_not_being_allowed() {
-        assert!(ChatView::answer_to(dictation_ui::allow_the_microphone()).is_some());
+        assert!(ChatView::answer_to(dictation_ui::allow_the_microphone(look::Reach::Handheld)).is_some());
         assert!(ChatView::answer_to(dictation_ui::NOTHING_HEARD).is_none());
     }
 }

@@ -105,7 +105,7 @@ fn listen(cx: &mut App) {
         return;
     }
     let Some(target) = (OtherApps::of(cx).target)(cx) else { return };
-    if dictating::may_start(Place::OtherApp, cx).is_err() {
+    if dictating::may_start(Place::OtherApp, strip::AT, cx).is_err() {
         return;
     }
     let Some(recorded) = source::record(About { app: target.app, ..About::default() }, cx) else { return };
@@ -137,7 +137,7 @@ fn begin(cx: &mut App) {
 
 fn heard(update: dictation::Update, cx: &mut App) {
     let Some(Underway::Dictating(said)) = cx.global_mut::<Elsewhere>().underway.as_mut() else { return };
-    match said.dictating.heard(update) {
+    match said.dictating.heard(update, strip::AT) {
         Some(Heard::Final(text)) => said.finals.push(text),
         // Said to the log as it's heard, and there's nowhere else to say it.
         Some(Heard::Nothing | Heard::Failed(_)) | None => {}

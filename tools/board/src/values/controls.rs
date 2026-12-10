@@ -5,15 +5,20 @@ use look::{ButtonKind, ControlSize, Space};
 use super::table::{Columns, here};
 
 /// Its samples wide enough for the three buttons of the largest size, apart, and what's written on one line.
-fn columns() -> Columns {
-    Columns { name: 90.0, sample: here(260.0, 280.0), written: here(150.0, 200.0), row: here(56.0, 60.0) }
+fn columns(window: &Window) -> Columns {
+    Columns {
+        name: 90.0,
+        sample: here(260.0, 280.0, window),
+        written: here(150.0, 200.0, window),
+        row: here(56.0, 60.0, window),
+    }
 }
 
 pub(super) fn drawn(window: &Window, cx: &App) -> Div {
-    let columns = columns();
+    let columns = columns(window);
     let row = |&control: &ControlSize| {
         let [name, desk, padding, kind, handheld] = control.written();
-        let height = here(desk, handheld);
+        let height = here(desk, handheld, window);
         let id = |what: &str| format!("{control:?}-{what}");
         let words = look::button(id("words"), ButtonKind::Outlined, control, "Add").icon(IconName::Plus);
         let main = look::button(id("main"), ButtonKind::Main, control, "Create");

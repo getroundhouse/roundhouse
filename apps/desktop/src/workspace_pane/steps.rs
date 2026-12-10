@@ -14,7 +14,7 @@ impl WorkspacePane {
         if let Some(queue) = self.queue_card(window, cx) {
             sections.push(queue);
         }
-        client_ui::composer_tray(sections, cx)
+        client_ui::composer_tray(sections, window, cx)
     }
 
     fn steps_section(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {

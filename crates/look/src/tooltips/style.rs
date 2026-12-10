@@ -17,7 +17,7 @@ pub(super) const WIDEST: Pixels = px(320.0);
 pub(super) const CORNER: Corner = Corner::Control;
 
 /// The kit holds one for the whole app, so its text is sized for the reach the app was given, not a window's.
-pub(crate) fn style(colors: &Colors) -> TooltipStyle {
+pub(crate) fn style(colors: &Colors, reach: Reach) -> TooltipStyle {
     let shaped = div()
         .bg(colors.raised)
         .border_color(colors.edge)
@@ -27,7 +27,7 @@ pub(crate) fn style(colors: &Colors) -> TooltipStyle {
         .px(Space::Small)
         .py(Space::XSmall)
         .max_w(WIDEST);
-    let mut shaped = typeset_at(shaped, Type::Detail, Reach::now());
+    let mut shaped = typeset_at(shaped, Type::Detail, reach);
     TooltipStyle {
         style: Some(gpui_kit::Styled::style(&mut shaped).clone()),
         key: Some(Rc::new(|stroke, _, cx| {

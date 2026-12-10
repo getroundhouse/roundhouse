@@ -86,17 +86,17 @@ fn built(
     move |kit, window, cx| {
         let open = cx.entity().downgrade();
         let input = Input::of(cx);
-        build(Menu { kit, open, keys, input, entries: Vec::new() }, window, cx).kit()
+        build(Menu { kit, open, keys, input, entries: Vec::new() }, window, cx).kit(window)
     }
 }
 
 impl Menu {
     /// Under touch, the rows that copy come first, since a long press opens Copy first on anything, as a message's does
     /// in Messages.
-    fn kit(self) -> PopupMenu {
+    fn kit(self, window: &Window) -> PopupMenu {
         let Menu { kit, input, entries, .. } = self;
         in_order(entries, input).into_iter().fold(kit, |kit, entry| match entry {
-            Entry::Row(row) => kit.item(row.kit()),
+            Entry::Row(row) => kit.item(row.kit(window)),
             Entry::Separator => kit.separator(),
             Entry::Label(words) => kit.label(words),
         })

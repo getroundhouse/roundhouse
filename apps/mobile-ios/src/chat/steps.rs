@@ -32,7 +32,7 @@ impl ChatView {
             window,
             cx,
         )?;
-        client_ui::composer_tray(vec![section], cx)
+        client_ui::composer_tray(vec![section], window, cx)
     }
 
     fn toggle_steps(&mut self, cx: &mut Context<Self>) {

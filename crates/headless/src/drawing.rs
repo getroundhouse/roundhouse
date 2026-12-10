@@ -95,9 +95,8 @@ fn open<V: Render>(
         show: false,
         ..Default::default()
     };
-    // The reach `app` gave the theme, which is the process's.
     let build = |window: &mut Window, cx: &mut App| {
-        look::Reach::now().give_to(window);
+        cx.global::<crate::app::DrawnFor>().0.give_to(window);
         cx.new(view)
     };
     let handle: AnyWindowHandle =

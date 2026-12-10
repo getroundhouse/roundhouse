@@ -51,9 +51,9 @@ impl Columns {
     }
 }
 
-/// `desk` or `handheld`, as the reach the process has chosen is.
-pub(super) fn here<T>(desk: T, handheld: T) -> T {
-    match Reach::now() {
+/// `desk` or `handheld`, as the reach it's drawn for is.
+pub(super) fn here<T>(desk: T, handheld: T, window: &Window) -> T {
+    match Reach::of(window) {
         Reach::Desk => desk,
         Reach::Handheld => handheld,
     }

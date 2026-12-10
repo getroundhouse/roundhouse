@@ -13,7 +13,7 @@ use crate::texts::Of;
 fn a_step_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        look::apply(cx);
+        look::apply(look::Reach::Desk, cx);
     });
     let (hub, _heard) = stand_in(Hub::Waits, cx);
     let mut proposal = protocol::fixtures::proposal("p");

@@ -97,7 +97,7 @@ mod tests {
 
     fn two(cx: &mut TestAppContext) -> (AnyWindowHandle, Rc<Cell<usize>>) {
         cx.update(gpui_kit::init);
-        cx.update(look::apply);
+        cx.update(|cx| look::apply(look::Reach::Desk, cx));
         let presses = Rc::new(Cell::new(0));
         let window = cx.add_window({
             let presses = presses.clone();

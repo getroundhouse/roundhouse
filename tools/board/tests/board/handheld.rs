@@ -5,12 +5,16 @@ use std::io::Cursor;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use board::RenderError;
 use board::outline::Handheld;
 use board::prelude::*;
+use board::{Id, RenderError};
 use image::{ImageFormat, RgbaImage};
 
 use crate::layout::checked;
+
+fn at_a_desk_only() -> Board {
+    board("D").of([section("Controls").of([frame("desk", values::controls())])])
+}
 
 fn at_both() -> Board {
     board("H")
@@ -34,6 +38,20 @@ fn a_part_at_a_handhelds_sizes_is_the_picture_another_process_drew_of_it() {
     assert_eq!(asked.load(Ordering::Relaxed), 1, "only the part that says so");
     // Two pixels to a point.
     assert!(said.contains("Controls #handheld") && said.contains("300 × 100"), "{said}");
+}
+
+/// What the run that draws a part for another board does. A control is taller on a handheld, so its table is too.
+#[test]
+fn a_board_drawn_at_a_handhelds_sizes_draws_each_part_itself_at_those_sizes() {
+    let drawn = |board: board::outline::Checked, id: &str| {
+        board::render(&board, Some(&Id::new(id).unwrap())).unwrap().image.height()
+    };
+
+    let at_a_desk = drawn(checked(at_a_desk_only), "desk");
+    let [same_part, marked] = ["desk", "handheld"].map(|id| drawn(checked(at_both).at_a_handheld(), id));
+
+    assert!(same_part > at_a_desk, "{same_part} against a desk's {at_a_desk}");
+    assert_eq!(marked, same_part, "and the part marked for a handheld, with no other process to draw it");
 }
 
 #[test]

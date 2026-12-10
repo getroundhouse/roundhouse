@@ -14,11 +14,11 @@ use crate::model::{Board, Element, Node, elements};
 use crate::outline::Handheld;
 use crate::view::{AtAHandheld, HandheldPicture};
 
-/// Each part that's `.handheld()`, drawn by `drawer`. A process that's at a handheld's reach draws them itself, so it
+/// Each part that's `.handheld()`, drawn by `drawer`. A board drawn at a handheld's `reach` draws them itself, so it
 /// needs none.
-pub(super) fn pictures(board: &Board, drawer: Option<&Handheld>) -> Result<AtAHandheld, RenderError> {
+pub(super) fn pictures(board: &Board, drawer: Option<&Handheld>, reach: Reach) -> Result<AtAHandheld, RenderError> {
     let mut pictures = HashMap::new();
-    if Reach::now() == Reach::Handheld {
+    if reach == Reach::Handheld {
         return Ok(AtAHandheld(pictures));
     }
     for id in at_a_handheld(board) {

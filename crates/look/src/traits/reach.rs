@@ -1,5 +1,3 @@
-use std::sync::atomic::{AtomicU8, Ordering};
-
 use gpui_kit::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels,
     Style, Window,
@@ -8,16 +6,13 @@ use gpui_kit::{
 /// Which device what's drawn is for. A window is given one as it opens, with [`Reach::give_to`], and a size asks the
 /// window for it, with [`Reach::of`], so part of a window can be drawn for another, with [`Reach::around`].
 ///
-/// A size that doesn't ask a window yet reads the one chosen for the whole process, with [`Reach::choose`], which is
-/// `Desk` until then. So a window's reach is the process's: the desktop app and its tests `Desk`, and the iOS app and
-/// its tests `Handheld`. *Unconfirmed.*
+/// An app gives every window it opens the same one, and gives it to [`crate::apply`] for what the kit holds once for
+/// the whole app: the desktop app and its tests `Desk`, and the iOS app and its tests `Handheld`. *Unconfirmed.*
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reach {
     Desk,
     Handheld,
 }
-
-static CHOSEN: AtomicU8 = AtomicU8::new(Reach::Desk.code());
 
 impl Reach {
     #[cfg(test)]
@@ -43,22 +38,6 @@ impl Reach {
     /// a desk's. `build` runs as it's laid out, so a size it asks for is this reach's too.
     pub fn around<E: IntoElement>(self, build: impl FnOnce(&mut Window, &mut App) -> E + 'static) -> Around {
         Around { reach: self, build: Some(Box::new(|window, cx| build(window, cx).into_any_element())), built: None }
-    }
-
-    pub fn now() -> Reach {
-        if CHOSEN.load(Ordering::Relaxed) == Reach::Handheld.code() { Reach::Handheld } else { Reach::Desk }
-    }
-
-    /// The app calls it once, before [`crate::apply`], which gives the kit's theme the reach's rem.
-    pub fn choose(self) {
-        CHOSEN.store(self.code(), Ordering::Relaxed);
-    }
-
-    const fn code(self) -> u8 {
-        match self {
-            Reach::Desk => 0,
-            Reach::Handheld => 1,
-        }
     }
 }
 
