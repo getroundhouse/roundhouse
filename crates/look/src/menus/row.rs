@@ -10,9 +10,9 @@ use gpui_kit::{
 
 use super::NoteKind;
 use crate::colors::colors;
+use crate::dimensions::Reach;
 use crate::space::Space;
 use crate::tooltips::Tooltipped as _;
-use crate::traits::Reach;
 use crate::typography::{Type, Typeset};
 
 type Choose = Rc<dyn Fn(&mut Window, &mut App) + 'static>;

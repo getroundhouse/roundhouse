@@ -1,7 +1,7 @@
 use gpui_kit::{Pixels, Window, px};
 
+use crate::dimensions::Reach;
 use crate::named::named;
-use crate::traits::Reach;
 
 named! {
     /// How far apart lines of code are, by where they're read. The terminal lays out its own grid.

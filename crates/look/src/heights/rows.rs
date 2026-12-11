@@ -1,7 +1,7 @@
 use gpui_kit::{Pixels, Window, px};
 
+use crate::dimensions::Reach;
 use crate::named::named;
-use crate::traits::Reach;
 
 named! {
     /// How tall a row of a list is that's one line tall, chosen by what the list is, so the rows of the same kind of

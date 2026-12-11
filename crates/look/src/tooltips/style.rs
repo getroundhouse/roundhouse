@@ -4,11 +4,11 @@ use gpui_kit::component::tooltip::TooltipStyle;
 use gpui_kit::{IntoElement as _, ParentElement as _, Pixels, Styled as _, div, px};
 
 use crate::colors::Colors;
+use crate::dimensions::Reach;
 use crate::keys::{KeyKind, key};
 use crate::raised::shadow;
 use crate::shape::{Corner, Shaped as _};
 use crate::space::Space;
-use crate::traits::Reach;
 use crate::typography::{Type, typeset_at};
 
 /// The widest a tooltip gets, so one that says more than a few words reads as a line or two.

@@ -4,7 +4,7 @@ use gpui_kit::{
     TestSupportExt as _, Window, div,
 };
 
-use crate::traits::Input;
+use crate::dimensions::Input;
 
 /// Tooltips for what isn't one of `look`'s components, which say theirs themselves.
 pub trait Tooltipped: StatefulInteractiveElement + Sized {

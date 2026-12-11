@@ -1,7 +1,7 @@
 use gpui_kit::{App, Bounds, Hsla, IntoElement, Pixels, RenderOnce, Styled, Window, black, canvas, px, size};
 
 use crate::IconSize;
-use crate::traits::Reach;
+use crate::dimensions::Reach;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Size {
@@ -231,9 +231,9 @@ mod tests {
     };
 
     use super::{Fan, LIGHT, STILL_S, Signal, Size, SmallFan, brightness, mark, trail};
+    use crate::dimensions::Reach;
     use crate::fan::ASPECT;
     use crate::small_fan::{ONE_ROW, TWO_ROWS};
-    use crate::traits::Reach;
     use crate::work::Work;
     use crate::{Combination, DrawnFor as _};
 

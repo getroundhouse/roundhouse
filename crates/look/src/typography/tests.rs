@@ -7,7 +7,7 @@ use gpui_kit::{
 
 use super::styles::EMPHASIS;
 use super::{CodeLines, Type, Typeset as _, typeset_at};
-use crate::traits::Reach;
+use crate::dimensions::Reach;
 use crate::{Combination, DrawnFor as _, Input, spec_table};
 
 #[test]

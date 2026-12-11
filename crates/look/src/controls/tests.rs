@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 
 use super::{Button, ButtonKind, Side, Sizing as _, button, icon_button, stop_button};
-use crate::traits::Reach;
+use crate::dimensions::Reach;
 use crate::{Combination, ControlSize, DrawnFor as _, Input, spec_table};
 
 /// A window at a desk's reach, for what's sized as it's drawn.

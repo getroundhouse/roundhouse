@@ -1,7 +1,7 @@
 use gpui_kit::{Pixels, px};
 
 use super::{BarSize, RowSize};
-use crate::traits::Reach;
+use crate::dimensions::Reach;
 use crate::{ControlSize, spec_table};
 
 /// The least room a button has above and below it, so it doesn't touch the edges of what it's set in.

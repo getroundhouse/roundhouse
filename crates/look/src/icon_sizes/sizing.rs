@@ -1,8 +1,8 @@
 use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::{Pixels, Window, px};
 
+use crate::dimensions::Reach;
 use crate::named::named;
-use crate::traits::Reach;
 
 named! {
     /// How big an icon is, as wide as it's tall. One set among text is as big as the text at the app's own scale.

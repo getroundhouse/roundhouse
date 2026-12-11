@@ -1,5 +1,5 @@
 use super::*;
-use crate::traits::Reach;
+use crate::dimensions::Reach;
 
 const TABLES: [&[(&str, &str)]; 2] = [FILE_NAMES, FILE_EXTENSIONS];
 

@@ -3,11 +3,11 @@ use gpui_kit::component::{Side, Size};
 
 use crate::colors::Colors;
 use crate::control_sizes::ControlSize;
+use crate::dimensions::Reach;
 use crate::raised::shadow;
 use crate::shape::{Corner, EDGE};
 use crate::space::Space;
 use crate::theme::UNDER_POINTER;
-use crate::traits::Reach;
 
 /// As tall as a dialog's buttons, so a menu has room to read and to aim at.
 pub(super) const ROW: ControlSize = ControlSize::Large;

@@ -6,8 +6,8 @@ use gpui_kit::{App, Hsla, Pixels, Rgba};
 use serde_json::{Map, Value, json};
 
 use crate::colors::{Colors, Strength};
+use crate::dimensions::{Combination, Reach, TheApps};
 use crate::shape::Corner;
-use crate::traits::{Combination, Reach, TheApps};
 use crate::typography::{mono_size, rem};
 
 /// How strongly what's under the pointer is washed, so it shows on whatever ground it's on.

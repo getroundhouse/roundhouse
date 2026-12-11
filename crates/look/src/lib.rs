@@ -22,6 +22,7 @@ mod controls;
 mod copy;
 mod counts;
 mod dialogs;
+mod dimensions;
 mod empty_states;
 mod fan;
 mod fields;
@@ -60,7 +61,6 @@ mod theme;
 mod toggles;
 mod tooltips;
 mod top_bars;
-mod traits;
 mod typography;
 mod videos;
 mod whole_pixels;
@@ -93,6 +93,7 @@ pub use dialogs::{
     Dialog, DialogWidth, PlainDialog, close_dialog, close_every_dialog, dialog, dialog_open, open_dialog,
     open_plain_dialog, plain_dialog,
 };
+pub use dimensions::{Around, Combination, DrawnFor, Input, Reach};
 pub use empty_states::{Empty, EmptyKind, NothingToShow, empty, nothing_to_show};
 pub use fields::{Field, FieldKind, field};
 pub use file_icons::{FILE_ICON, file_icon, file_icon_asset, folder_icon};
@@ -129,7 +130,6 @@ pub use toggles::{Toggle, toggle};
 pub use tooltips::shown_tooltip;
 pub use tooltips::{Tooltipped, tooltip_words};
 pub use top_bars::{TopBar, top_bar};
-pub use traits::{Around, Combination, DrawnFor, Input, Reach};
 pub use typography::{CodeLines, INLINE_CODE, LIST_ITEM_GAP, MARKDOWN_HEADINGS, PARAGRAPH_GAP, STRONG, Type, Typeset};
 pub use videos::{VIDEO_LEAST_WIDTH, Video, VideoShows, length, video, video_bar_height};
 pub use word_changes::{Diffed, LineChange, WordStretch, word_changes, word_stretches};
