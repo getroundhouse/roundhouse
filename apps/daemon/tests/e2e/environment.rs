@@ -4,14 +4,14 @@ use std::path::{Path, PathBuf};
 
 use protocol::model::SetupStatus;
 
-use crate::support::{Stack, assistant_text, commit_settings, wait_for_setup, wait_for_turn_end};
+use crate::support::{TestDaemon, assistant_text, commit_settings, wait_for_setup, wait_for_turn_end};
 
 #[test]
-fn nothing_in_the_test_s_environment_reaches_what_the_stack_starts() {
+fn nothing_in_the_test_s_environment_reaches_what_the_test_daemon_starts() {
     assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some(), "Cargo sets it for a test");
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
 
     client.session_prompt(&session.id, "tool:env > agent-env.txt", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
@@ -26,10 +26,10 @@ fn nothing_in_the_test_s_environment_reaches_what_the_stack_starts() {
 #[cfg(windows)]
 #[test]
 fn a_setup_script_on_windows_runs_in_gits_bash() {
-    let stack = Stack::start();
-    commit_settings(&stack, "[scripts]\nsetup = \"uname -o > system.txt\"\n");
-    let client = stack.client();
-    let (workspace, _) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    commit_settings(&daemon, "[scripts]\nsetup = \"uname -o > system.txt\"\n");
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded);
     let system = std::fs::read_to_string(PathBuf::from(workspace.path.unwrap()).join("system.txt")).unwrap();
@@ -48,7 +48,7 @@ const PARENT_SESSIONS: [&str; 3] = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLA
 /// The daemon forgets what a parent Claude session sets as it starts, whatever it runs as, so neither has it, even when
 /// the profile exports it. The profile's key and token reach the agent, since no account is connected.
 #[test]
-fn what_the_stack_starts_has_the_profiles_environment_and_no_parent_claude_sessions() {
+fn what_the_test_daemon_starts_has_the_profiles_environment_and_no_parent_claude_sessions() {
     let home = tempfile::tempdir().unwrap();
     std::fs::write(home.path().join(".profile"), PROFILE).unwrap();
     let hubs = vec![
@@ -59,10 +59,10 @@ fn what_the_stack_starts_has_the_profiles_environment_and_no_parent_claude_sessi
         ("CLAUDE_CODE_SESSION_ID", "parent".to_string()),
         ("ANTHROPIC_API_KEY", "kept".to_string()),
     ];
-    let stack = Stack::start_with(hubs);
-    commit_settings(&stack, "[scripts]\nsetup = \"env > setup-env.txt\"\n");
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start_with(hubs);
+    commit_settings(&daemon, "[scripts]\nsetup = \"env > setup-env.txt\"\n");
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded);
     let names = PARENT_SESSIONS.iter().chain(&[

@@ -1,26 +1,25 @@
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text, user_prompt};
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::fixtures::{approval_request, asking, question};
-use protocol::model::{DecisionDraft, Record, SessionStatus, SoFar};
+use protocol::model::{DecisionDraft, SessionStatus, SoFar};
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, first_turn, text, user_prompt};
 
-use super::support::{hearing, hold_option_space, let_go, ready_with, say};
-use crate::support::open_on_the_world;
+use super::support::{attach_agent, hearing, hold_option_space, let_go, ready_with, say};
+use crate::support::Ui;
 
 #[gpui_kit::test]
 fn composer_dialog_and_question_answers_pass_their_surrounding_terms_as_hints(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    let chat = world.chat(
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let chat = hub.chat(
         &workspace,
         SessionStatus::Idle,
         first_turn(user_prompt("Check runtime"), [text("msg-1", "Check `Tokio` runtime"), finished_turn(1, 0.01)]),
     );
-    let following = world.following.clone();
-    let later = world.after();
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let (worker, run) = attach_agent(&hub, &chat);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chat's reply", |ui| ui.assistant_text().contains("Tokio"));
     let engine = ready_with(&mut ui, FakeEngine::new(&["use", "sqlite", "in", "tokio"]));
     let repo_name = ui.view().records().repos()[0].name.clone();
@@ -49,15 +48,11 @@ fn composer_dialog_and_question_answers_pass_their_surrounding_terms_as_hints(cx
     assert!(composer_hints.words().iter().any(|h| h == "Tokio"));
 
     // 3. Question answer hints the question's options (`SQLite`, `Postgres`) alongside the chat and workspace.
-    let mut last = ui.events().last().cloned().unwrap();
-    following.send_after(
-        &mut last,
+    assert!(worker.emit_agent_event(
+        chat.clone(),
+        run,
         approval_request("ask-1", asking(vec![question("Database?", &["SQLite", "Postgres"], false)])).into(),
-    );
-    let mut waiting = ui.view().records().session(&chat).unwrap().clone();
-    waiting.status = SessionStatus::WaitingApproval;
-    waiting.rev = later;
-    ui.view().feed().unwrap().take_record(Record::Session(waiting));
+    ));
     ui.wait("the question", |ui| ui.has("question-other"));
     ui.click("question-other");
     hold_option_space(&mut ui);

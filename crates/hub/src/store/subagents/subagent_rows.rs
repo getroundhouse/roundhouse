@@ -37,6 +37,19 @@ impl Store {
         let found = conn.query_row(sql, params![session_id.as_str(), named.as_str()], OneValue::read::<String>);
         Ok(found.optional()?.map(SubagentId::from))
     }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_subagent(&self, subagent: &Subagent) -> Result<Subagent, StoreError> {
+        {
+            let conn = lock(&self.writer);
+            match self.get_subagent(&subagent.session_id, &subagent.id)? {
+                Some(was) => update(&conn, &was, subagent)?,
+                None => insert(&conn, subagent)?,
+            }
+        }
+        self.get_subagent(&subagent.session_id, &subagent.id)?
+            .ok_or_else(|| StoreError::NotFound { kind: "subagent", id: subagent.id.to_string() })
+    }
 }
 
 /// Oldest first.

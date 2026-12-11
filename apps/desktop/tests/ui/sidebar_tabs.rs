@@ -1,25 +1,21 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::review::Listing;
 use desktop::sidebar_tabs::SidebarTab;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{
-    ChangeStatus, ChangeSummary, ChangedFile, CommitId, LineCounts, Observation, Observed, Rev, WorkspaceId,
-    WorktreeFiles,
+    ChangeStatus, ChangeSummary, ChangedFile, CommitId, LineCounts, Observation, Observed, Rev, WorktreeFiles,
 };
+use test_hub::TestHub;
 
-use crate::support::{Stack, Ui, open_on_the_world, with_a_chat};
+use crate::support::{Ui, with_a_chat};
 
 fn tab(ui: &Ui<'_>) -> Option<SidebarTab> {
     ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.sidebar_tab())
 }
 
-fn in_a_new_workspace<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, WorkspaceId) {
-    let mut ui = Ui::open_with_a_repository(cx, stack);
-    let workspace = ui.new_workspace();
-    ui.wait("All files to list them", |ui| ui.has("all-file-a.txt"));
-    (ui, workspace)
+fn summary(files: Vec<ChangedFile>) -> Observed<ChangeSummary> {
+    Observed::Current { value: ChangeSummary::listing_at_most(CommitId::from("base"), files, 100) }
 }
 
 fn changed(ui: &Ui<'_>) -> Option<usize> {
@@ -40,38 +36,35 @@ fn changed_file(path: &str) -> ChangedFile {
 
 #[gpui_kit::test]
 fn a_tab_clicked_gives_way_to_the_first_change_and_one_clicked_after_it_stays(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = with_a_chat(&mut world, &repo, "ledger");
-    world.worktree = WorktreeFiles { paths: vec!["a.txt".to_string()], folders: Vec::new(), truncated: false };
-    let summary = |files: Vec<ChangedFile>| Observed::Current {
-        value: ChangeSummary::listing_at_most(CommitId::from("base"), files, 100),
-    };
-    world.observations = vec![Observation::WorkspaceChanges {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = with_a_chat(&hub, &repo, "ledger");
+    hub.set_worktree(WorktreeFiles { paths: vec!["a.txt".to_string()], folders: Vec::new(), truncated: false });
+    hub.observe(Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
         changes: summary(Vec::new()),
-        rev: Rev::new(1),
-    }];
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+        rev: Rev::default(),
+    });
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("All files to list them", |ui| ui.has("all-file-a.txt"));
     let review = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.review.clone())).unwrap();
     ui.wait("the hub's summary", |ui| ui.cx.read_entity(&review, |r, _| r.listing().is_some()));
     ui.click("sidebar-tab-all-files");
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles));
 
-    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
+    hub.observe(Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
         changes: summary(vec![changed_file("new.txt")]),
-        rev: Rev::new(2),
+        rev: Rev::default(),
     });
 
     ui.wait("the first change", |ui| changed(ui) == Some(1));
     assert_eq!(tab(&ui), Some(SidebarTab::Changes), "the first change shows Changes");
     ui.click("sidebar-tab-all-files");
-    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
+    hub.observe(Observation::WorkspaceChanges {
         workspace_id: workspace,
         changes: summary(vec![changed_file("new.txt"), changed_file("newer.txt")]),
-        rev: Rev::new(3),
+        rev: Rev::default(),
     });
     ui.wait("the later change", |ui| changed(ui) == Some(2));
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles), "a later change leaves the tab clicked");
@@ -79,15 +72,31 @@ fn a_tab_clicked_gives_way_to_the_first_change_and_one_clicked_after_it_stays(cx
 
 #[gpui_kit::test]
 fn each_workspace_starts_on_all_files_and_shows_changes_from_its_own_first_change_on(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, first) = in_a_new_workspace(cx, &stack);
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let first = with_a_chat(&hub, &repo, "ledger");
+    hub.set_worktree(WorktreeFiles { paths: vec!["a.txt".to_string()], folders: Vec::new(), truncated: false });
+    hub.observe(Observation::WorkspaceChanges {
+        workspace_id: first.clone(),
+        changes: summary(Vec::new()),
+        rev: Rev::default(),
+    });
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("All files to list them", |ui| ui.has("all-file-a.txt"));
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles), "a new workspace changes nothing");
 
-    ui.have_the_agent_run("echo new > new.txt");
+    hub.observe(Observation::WorkspaceChanges {
+        workspace_id: first.clone(),
+        changes: summary(vec![changed_file("new.txt")]),
+        rev: Rev::default(),
+    });
 
     ui.wait("its change", |ui| ui.has("file-new.txt"));
     assert_eq!(tab(&ui), Some(SidebarTab::Changes), "its first change shows Changes");
-    ui.new_workspace();
+    hub.advance_clock(1_000);
+    ui.open_new_workspace();
+    ui.click("new-workspace-create");
+    ui.wait_for_a_new_workspace(1);
     ui.wait("the new workspace's files", |ui| ui.has("all-file-a.txt"));
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles), "it changes nothing");
     ui.click(gpui_kit::SharedString::from(format!("workspace-{first}")));

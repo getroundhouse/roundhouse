@@ -6,20 +6,20 @@ use gpui_kit::{BackGesturePhase, TestAppContext};
 use protocol::capability::settings::Settings;
 use protocol::model::AgentKind;
 
-use crate::support::{Phone, Stack, id};
+use crate::support::{Phone, TestDaemon, id};
 
 #[gpui_kit::test]
 fn opens_a_listed_workspace_on_the_chat_it_has_and_talks_in_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let chat = stack.client().session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let chat = daemon.client().session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap();
+    let mut phone = Phone::paired(cx, &daemon);
 
     phone.open_chat(&workspace);
     phone.send("say:hello from the phone");
 
     phone.wait("the agent's answer", |phone| phone.assistant_text().contains("hello from the phone"));
-    let sessions = stack.client().session_list(&workspace.id).unwrap();
+    let sessions = daemon.client().session_list(&workspace.id).unwrap();
     assert_eq!(sessions.iter().map(|s| &s.id).collect::<Vec<_>>(), [&chat.id], "the phone made no chat");
     assert!(phone.swipe_back(BackGesturePhase::Cancelled), "the chat takes a swipe in from its edge");
     assert!(phone.has("composer"), "and stays when it's let go short");
@@ -30,26 +30,26 @@ fn opens_a_listed_workspace_on_the_chat_it_has_and_talks_in_it(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn the_chats_header_names_the_workspace_as_its_record_does(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
     assert_eq!(phone.chat_title().as_deref(), Some(workspace.label()));
 
-    stack.client().workspace_rename(&workspace.id, "Renamed on the desktop").unwrap();
+    daemon.client().workspace_rename(&workspace.id, "Renamed on the desktop").unwrap();
 
     phone.wait("the new title", |phone| phone.chat_title().as_deref() == Some("Renamed on the desktop"));
 }
 
 #[gpui_kit::test]
 fn the_chat_says_the_agent_is_working_until_its_turn_ends(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
     assert!(!phone.has("working-line"));
 
-    let done = stack.gate("done");
+    let done = daemon.gate("done");
     phone.send(&format!("hang-until:{}; say:done", done.display()));
     phone.wait("the working line", |phone| phone.has("working-line"));
 
@@ -60,12 +60,12 @@ fn the_chat_says_the_agent_is_working_until_its_turn_ends(cx: &mut TestAppContex
 /// Plan mode asks before a call that writes. The phone can't turn it on, so another client does.
 #[gpui_kit::test]
 fn allows_a_tool_use_in_the_composers_place(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
     let planning = Settings { mode: Some(protocol::fixtures::plan_mode()), ..Settings::default() };
-    stack.client().session_create(&workspace.id, AgentKind::Claude, planning, None).unwrap();
+    daemon.client().session_create(&workspace.id, AgentKind::Claude, planning, None).unwrap();
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
-    let mut phone = Phone::paired(cx, &stack);
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
 
     phone.send("say:starting; tool:echo changed >> a.txt; say:finished");
@@ -83,9 +83,9 @@ fn allows_a_tool_use_in_the_composers_place(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn answers_a_question_by_typing(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
     phone.send("ask:Which day?=Monday/Tuesday");
     phone.next_open_approval();
@@ -100,14 +100,14 @@ fn answers_a_question_by_typing(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_chat_carries_on_after_the_hub_restarts(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let mut daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
 
-    stack.stop_hub();
+    daemon.stop_hub();
     phone.wait("the connection to go", |phone| !phone.is_connected());
-    stack.start_hub();
+    daemon.start_hub();
     phone.wait("the connection to come back", |phone| phone.is_connected());
     phone.send("say:after the restart");
 
@@ -117,11 +117,11 @@ fn a_chat_carries_on_after_the_hub_restarts(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn stops_the_agent_and_steers_once_something_is_typed(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
-    let never = stack.gate("never");
+    let never = daemon.gate("never");
     phone.send(&format!("hang-until:{}; say:never", never.display()));
     phone.wait("Stop", |phone| phone.has("stop") && !phone.has("send"));
 
@@ -144,9 +144,9 @@ const PROPOSE: &str = r#"mcp:propose {"title":"Holding a train","context":"Train
 
 #[gpui_kit::test]
 fn opens_a_subagents_work_over_the_chat_and_goes_back_to_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
     phone.send("agent-calls:1:Look around; say:done");
 
@@ -160,9 +160,9 @@ fn opens_a_subagents_work_over_the_chat_and_goes_back_to_it(cx: &mut TestAppCont
 
 #[gpui_kit::test]
 fn answers_a_proposal_over_the_chat_keeping_what_was_chosen_while_back_in_the_chat(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
     phone.send(&format!("{PROPOSE}; say:done"));
     phone.tap_starting("open-proposal/");
@@ -180,9 +180,9 @@ fn answers_a_proposal_over_the_chat_keeping_what_was_chosen_while_back_in_the_ch
 
 #[gpui_kit::test]
 fn starts_another_chat_from_the_title_and_goes_back_to_the_first_with_what_was_typed_in_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
     let first = phone.chat_shown().unwrap();
     phone.type_into("composer", "half a thought");
@@ -203,13 +203,13 @@ fn starts_another_chat_from_the_title_and_goes_back_to_the_first_with_what_was_t
 
 #[gpui_kit::test]
 fn a_draft_typed_in_another_client_shows_in_the_composer(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
     let chat = phone.chat_shown().unwrap();
 
-    let elsewhere = client_core::Drafts::start(&stack.client());
+    let elsewhere = client_core::Drafts::start(&daemon.client());
     let draft = protocol::model::DraftToKeep { text: "typed on the desktop".into(), files: Vec::new() };
     elsewhere.set(client_core::DraftChange::Composer(chat, draft));
 
@@ -218,12 +218,12 @@ fn a_draft_typed_in_another_client_shows_in_the_composer(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn a_reply_is_read_while_its_chat_shows_and_not_while_another_app_is_in_front(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
     let chat = phone.chat_shown().unwrap();
-    let client = stack.client();
+    let client = daemon.client();
     let at_the_hub = || client.session_get(&chat).unwrap();
 
     phone.send("say:first");
@@ -233,7 +233,7 @@ fn a_reply_is_read_while_its_chat_shows_and_not_while_another_app_is_in_front(cx
     });
     let first = at_the_hub().reply_seq;
 
-    let later = stack.gate("later");
+    let later = daemon.gate("later");
     phone.send(&format!("hang-until:{}; say:second", later.display()));
     phone.send_to_back();
     std::fs::write(&later, "").unwrap();
@@ -251,12 +251,12 @@ fn a_reply_is_read_while_its_chat_shows_and_not_while_another_app_is_in_front(cx
 
 #[gpui_kit::test]
 fn turns_plan_mode_on_and_off_from_the_plus_menu(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
     let chat = phone.chat_shown().unwrap();
-    let client = stack.client();
+    let client = daemon.client();
     let planning = || client.session_get(&chat).unwrap().mode.plan;
 
     phone.tap("composer-menu");
@@ -275,9 +275,9 @@ fn turns_plan_mode_on_and_off_from_the_plus_menu(cx: &mut TestAppContext) {
 fn a_long_press_copies_a_prompt_what_a_call_acted_on_or_code(cx: &mut TestAppContext) {
     // The fence is after `say:`, so only the reply, which the fence starts, has a code block, left open to its end.
     const SENT: &str = "edit:1; say:```sh\necho hi";
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.open_chat(&workspace);
     phone.send(SENT);
     phone.wait("the turn to finish", |phone| phone.assistant_text().contains("echo hi"));

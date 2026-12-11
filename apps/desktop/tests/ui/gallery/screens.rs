@@ -1,9 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use look::Region;
+use protocol::client::ClientRequest;
 use protocol::model::SessionStatus;
 use spec_screens::{chats, question_chats};
+use test_hub::TestHub;
 
 use super::frame::{
     CHAT, COMPOSER, COMPOSER_MENU, Frame, OUTLINE, Part, QUESTION, QUEUE, SIDEBAR, SIDEBAR_MENU, TABS, TABS_MENU,
@@ -36,17 +37,17 @@ const NEW_WORKSPACE_PROMPT: &str = "When the sidebar is narrow, the PR badge run
 const HUB_LOG: &str = "INFO hub: listening\nWARN layout: row fir overflows by 4 px\n";
 
 pub(crate) const SCREENS: &[Screen] = &[
-    Screen { name: "first-run", world: Some(World::default), frame: Frame::Layout, steps: &[] },
+    Screen { name: "first-run", hub: Some(TestHub::new), frame: Frame::Layout, steps: &[] },
     Screen {
         name: "setup-failed",
-        world: Some(setup_failed),
+        hub: Some(setup_failed),
         frame: Frame::Around(Part::Region(Region::SetupLog), &[Part::Region(Region::Composer)]),
         steps: &[Step::Select(FOCUS), Step::OpenSetupLog],
     },
-    Screen { name: "conversation", world: Some(conversation), frame: Frame::Layout, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "conversation", hub: Some(conversation), frame: Frame::Layout, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "turn-card",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: TURN_CARD,
         steps: &[
             Step::Select(FOCUS),
@@ -55,17 +56,17 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "turn-card-midnight",
-        world: Some(|| conversation().last_turn_past_midnight()),
+        hub: Some(conversation_past_midnight),
         frame: TURN_CARD,
         steps: &[
             Step::Select(FOCUS),
             Step::Hover { on: Target::Id(chats::FINISHED_TURN_END), shows: Region::TurnCard.id() },
         ],
     },
-    Screen { name: "streaming", world: Some(streaming), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "streaming", hub: Some(streaming), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "attachments",
-        world: Some(attachments),
+        hub: Some(attachments),
         frame: Frame::Transcript(&[Part::Region(Region::Composer)]),
         steps: &[
             Step::Select(FOCUS),
@@ -76,33 +77,33 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "attachment-opened",
-        world: Some(attachments),
+        hub: Some(attachments),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::Click("picture/attachment/shot-1"), Step::WaitFor("opened-in-tiles")],
     },
     Screen {
         name: "background",
-        world: Some(|| chat_world(SessionStatus::Background, chats::background())),
+        hub: Some(|| chat_world(SessionStatus::Background, chats::background())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
-    Screen { name: "working-background", world: Some(working_background), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "working-background", hub: Some(working_background), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "waiting-on-pull-request",
-        world: Some(waiting_on_checks),
+        hub: Some(waiting_on_checks),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
-    Screen { name: "waiting-on-stacks", world: Some(waiting_on_stacks), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "waiting-on-stacks", hub: Some(waiting_on_stacks), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "question",
-        world: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::question())),
+        hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::question())),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "questions",
-        world: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::questions())),
+        hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::questions())),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -114,18 +115,18 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Type("Only while it's open"),
         ],
     },
-    Screen { name: "steered", world: Some(steered), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "steered", hub: Some(steered), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "queued",
-        world: Some(queued),
+        hub: Some(queued),
         frame: QUEUE,
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id("queued-queued-2"), shows: "edit-queued-queued-2" }],
     },
-    Screen { name: "queued-compaction", world: Some(queued_compaction), frame: QUEUE, steps: &[Step::Select(FOCUS)] },
-    Screen { name: "queue-held", world: Some(queue_held), frame: QUEUE, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "queued-compaction", hub: Some(queued_compaction), frame: QUEUE, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "queue-held", hub: Some(queue_held), frame: QUEUE, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "outline",
-        world: Some(|| chat_world(SessionStatus::Idle, long_chats::many_turns())),
+        hub: Some(|| chat_world(SessionStatus::Idle, long_chats::many_turns())),
         frame: OUTLINE,
         steps: &[
             Step::Select(FOCUS),
@@ -136,7 +137,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "outline-list",
-        world: Some(|| chat_world(SessionStatus::Idle, long_chats::many_turns())),
+        hub: Some(|| chat_world(SessionStatus::Idle, long_chats::many_turns())),
         frame: OUTLINE,
         steps: &[
             Step::Select(FOCUS),
@@ -148,7 +149,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "latest-button",
-        world: Some(|| chat_world(SessionStatus::Idle, long_chats::many_turns())),
+        hub: Some(|| chat_world(SessionStatus::Idle, long_chats::many_turns())),
         frame: Frame::Around(Part::Region(Region::LatestButton), &[Part::Region(Region::Composer)]),
         steps: &[
             Step::Select(FOCUS),
@@ -159,80 +160,80 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "plan-mode",
-        world: Some(planning),
+        hub: Some(planning),
         frame: COMPOSER,
         steps: &[Step::Select(FOCUS), Step::Type("Plan how a workspace's row shows its pull request")],
     },
     Screen {
         name: "model-picker",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: COMPOSER_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("model-picker")],
     },
     Screen {
         name: "composer-menu",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: COMPOSER_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("add")],
     },
     Screen {
         name: "composer-menu-planning",
-        world: Some(planning),
+        hub: Some(planning),
         frame: COMPOSER_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("add")],
     },
-    Screen { name: "chat-tabs", world: Some(chat_tabs), frame: TABS, steps: &[Step::Select(FOCUS), Step::HoverTab(1)] },
+    Screen { name: "chat-tabs", hub: Some(chat_tabs), frame: TABS, steps: &[Step::Select(FOCUS), Step::HoverTab(1)] },
     Screen {
         name: "closed-chats",
-        world: Some(closed_chats),
+        hub: Some(closed_chats),
         frame: TABS_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("closed-chats"), Step::MoveAway],
     },
-    Screen { name: "unread", world: Some(|| with_lines(unread())), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
-    Screen { name: "unread-tab", world: Some(unread), frame: TABS, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "unread", hub: Some(|| with_lines(unread())), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "unread-tab", hub: Some(unread), frame: TABS, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "sidebar-hidden",
-        world: Some(conversation),
+        hub: Some(conversation),
         // The pointer is left on the workspace's name, which has nothing to show for it, rather than on the button.
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::Click("toggle-sidebar"), Step::Point("workspace-title")],
     },
     Screen {
         name: "home",
-        world: Some(|| with_lines(titled())),
+        hub: Some(|| with_lines(titled())),
         frame: Frame::Exactly(Part::Region(Region::Home), &[]),
         steps: &[Step::Select(FOCUS), Step::Click("home")],
     },
     Screen {
         name: "workspace-menu",
-        world: Some(unread_titled),
+        hub: Some(unread_titled),
         // The screen's own workspace, the fourth, whose other chat has a reply nobody has read.
         frame: SIDEBAR_MENU,
         steps: &[Step::Select(FOCUS), Step::RightClick("workspace-ws-4")],
     },
     Screen {
         name: "chat-menu",
-        world: Some(unread),
+        hub: Some(unread),
         // The tab of the screen's other chat, the seventh made, which has a reply nobody has read.
         frame: TABS_MENU,
         steps: &[Step::Select(FOCUS), Step::RightClick("chat-chat-7")],
     },
     Screen {
         name: "archive-button",
-        world: Some(|| with_lines(conversation())),
+        hub: Some(|| with_lines(conversation())),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::Point("workspace-ws-1")],
     },
     Screen {
         name: "archiving",
         // Its record says it's being archived, which its row draws whichever app asked, with the pointer away from it.
-        world: Some(|| with_lines(archiving())),
+        hub: Some(|| with_lines(archiving())),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "drafts",
-        world: Some(|| with_lines(conversation())),
+        hub: Some(|| with_lines(conversation())),
         // Each workspace is shown to type in its composer, then left for the screen's workspace.
         frame: SIDEBAR,
         steps: &[
@@ -246,26 +247,26 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "rename",
-        world: Some(titled),
+        hub: Some(titled),
         // The screen's own workspace is the fourth.
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::RightClick("workspace-ws-4"), Step::ClickItem("Rename…")],
     },
     Screen {
         name: "regenerating-title",
-        world: Some(titled),
+        hub: Some(regenerating_title),
         frame: Frame::Exactly(Part::Region(Region::Header), &[]),
         steps: &[Step::Select(FOCUS), Step::Click("regenerate-title"), Step::MoveAway],
     },
     Screen {
         name: "new-workspace",
-        world: Some(titled),
+        hub: Some(titled),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1")],
     },
     Screen {
         name: "new-workspace-written",
-        world: Some(titled),
+        hub: Some(titled),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -280,7 +281,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "new-workspace-planning",
-        world: Some(titled),
+        hub: Some(titled),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -293,19 +294,19 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings],
     },
     Screen {
         name: "settings-notifications",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, Step::Click("settings-page-notifications")],
     },
     Screen {
         name: "settings-permissions",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -315,6 +316,18 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     },
 ];
+
+fn conversation_past_midnight() -> TestHub {
+    let hub = conversation();
+    hub.last_turn_past_midnight();
+    hub
+}
+
+fn regenerating_title() -> TestHub {
+    let hub = titled();
+    hub.wire().hold_forever(|req| matches!(req, ClientRequest::WorkspaceRegenerateTitle(_)));
+    hub
+}
 
 fn badge_to_paste() -> Vec<u8> {
     pictures::badge(450, true)

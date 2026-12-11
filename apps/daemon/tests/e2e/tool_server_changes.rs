@@ -5,7 +5,7 @@ use protocol::capability::setup::{ServerState, ToolServerState};
 use protocol::client::tool_servers::ToolServerRemove;
 use protocol::model::{Observation, Observed, SessionId, SessionStatus};
 
-use crate::support::{Stack, calls, session_records, wait_for_status, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, calls, session_records, wait_for_status, wait_for_turn_end, wait_until};
 use crate::tool_servers::{CALL, add, stand_in};
 
 /// The hub's servers as the agent in `chat` last said them.
@@ -22,10 +22,10 @@ fn hubs(client: &Connection, chat: &SessionId) -> Vec<ToolServerState> {
 #[test]
 fn a_running_agent_is_given_a_server_added_mid_turn_and_one_removed_leaves_it() {
     let (url, heard) = stand_in();
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, chat) = stack.workspace(&client);
-    let gate = stack.path("added");
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, chat) = daemon.workspace(&client);
+    let gate = daemon.path("added");
     client.session_prompt(&chat.id, &format!("hang-until:{}; {CALL}", gate.display()), None).unwrap();
     wait_for_status(&client, &chat.id, SessionStatus::Running);
 

@@ -41,7 +41,7 @@ impl Driver {
     }
 
     pub(super) fn file_changed(&mut self, path: &str, text: &str) {
-        self.worktree_texts.as_ref().expect("a screen on a hub").write(path, text);
+        self.live_hub.as_ref().expect("a screen on a hub").update_all_files(|f| f.worktree_texts.write(path, text));
         self.update_pane(WorkspacePane::shown);
     }
 

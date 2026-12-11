@@ -3,7 +3,6 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::app::{TitleBar, the_title_bar_is};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -11,30 +10,31 @@ use gpui_kit::{
     Pixels, Point, TestAppContext, px, size,
 };
 use protocol::model::{Local, OwnPullRequest, SessionStatus};
+use test_hub::TestHub;
 
-use crate::support::{FakeHub, Ui, open_on_the_world};
+use crate::support::Ui;
 
 const BUTTONS: Pixels = px(138.0);
 
 const BUTTON_IDS: [&str; 3] = ["window-minimize", "window-maximize", "window-close"];
 
-fn in_a_workspace(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
+fn in_a_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let pull_request = protocol::fixtures::checked(protocol::fixtures::pull_request(7), 0, 1, 0);
     let check_failed = OwnPullRequest { pull_request, local: Local::default() };
-    world.github_says.pull_requests.insert(workspace, check_failed);
-    let (fake, mut ui) = open_on_the_world(cx, world);
+    hub.set_pull_request(&workspace, Some(&check_failed));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.pane().is_some());
-    (fake, ui)
+    (hub, ui)
 }
 
 #[gpui_kit::test]
 fn on_windows_a_press_on_a_window_button_goes_on_to_windows_and_nothing_in_the_app_hears_it(cx: &mut TestAppContext) {
     cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
-    let (_fake, mut ui) = in_a_workspace(cx);
+    let (_hub, mut ui) = in_a_workspace(cx);
 
     for id in BUTTON_IDS {
         let pressed = click(&mut ui, id);
@@ -48,7 +48,7 @@ fn on_windows_a_press_on_a_window_button_goes_on_to_windows_and_nothing_in_the_a
 #[gpui_kit::test]
 fn on_windows_the_window_buttons_are_over_an_open_dialog(cx: &mut TestAppContext) {
     cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
-    let (_fake, mut ui) = in_a_workspace(cx);
+    let (_hub, mut ui) = in_a_workspace(cx);
     ui.open_new_workspace();
 
     for id in BUTTON_IDS {
@@ -62,7 +62,7 @@ fn on_windows_the_window_buttons_are_over_an_open_dialog(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn on_windows_the_pull_requests_bar_at_its_narrowest_ends_before_the_window_buttons(cx: &mut TestAppContext) {
     cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
-    let (_fake, mut ui) = in_a_workspace(cx);
+    let (_hub, mut ui) = in_a_workspace(cx);
     ui.cx.simulate_window_resize(ui.handle, size(px(900.0), px(800.0)));
     ui.wait("the bar to offer Fix checks", |ui| ui.shows_label("pull-request-bar", "Fix checks"));
 

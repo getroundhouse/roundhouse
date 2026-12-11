@@ -7,7 +7,7 @@ use code_view::CodeView;
 use desktop::file_view::FileView;
 use gpui_kit::{AppContext as _, Entity, Focusable as _, ScrollDelta, TestAppContext, point};
 
-use crate::all_files::{browsing_on_a_fake_hub, open_lib, rendered, shown_text, viewer};
+use crate::all_files::{browsing_on_a_hub, open_lib, rendered, shown_text, viewer};
 use crate::menus::can_find;
 use crate::support::{Ui, scrollbar_thumb_is_painted};
 
@@ -29,7 +29,7 @@ pub(crate) fn wait_for_the_keyboard_in_the_lines(ui: &mut Ui<'_>) {
 /// menu, as nowhere else in the app does, so the keyboard stays with them.
 #[gpui_kit::test]
 fn a_file_s_lines_have_the_keyboard_once_it_shows_so_cmd_c_copies_from_them(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _) = browsing_on_a_hub(cx);
     ui.click("all-folder-src");
     ui.click("all-file-src/lib.rs");
     ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("mod app;\n"));
@@ -46,7 +46,7 @@ fn a_file_s_lines_have_the_keyboard_once_it_shows_so_cmd_c_copies_from_them(cx: 
 /// What's for lines is there only while lines show: finding in them, and the menu that wraps them.
 #[gpui_kit::test]
 fn cmd_f_finds_in_the_file_s_lines_and_is_greyed_out_while_markdown_shows_rendered(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _) = browsing_on_a_hub(cx);
     open_lib(&mut ui);
     wait_for_the_keyboard_in_the_lines(&mut ui);
 
@@ -67,7 +67,7 @@ fn cmd_f_finds_in_the_file_s_lines_and_is_greyed_out_while_markdown_shows_render
 
 #[gpui_kit::test]
 fn a_long_file_s_lines_have_a_scrollbar(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _) = browsing_on_a_hub(cx);
     ui.click("all-file-long.md");
     ui.wait("the file, rendered", |ui| rendered(ui).is_some());
     ui.click("file-source");
@@ -83,7 +83,7 @@ fn a_long_file_s_lines_have_a_scrollbar(cx: &mut TestAppContext) {
 /// again.
 #[gpui_kit::test]
 fn a_markdown_file_s_lines_have_the_keyboard_while_its_source_shows(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _) = browsing_on_a_hub(cx);
     ui.click("all-file-notes.md");
     ui.wait("the file, rendered", |ui| rendered(ui).is_some());
     ui.wait("the file tab to have the keyboard", view_has_the_keyboard);

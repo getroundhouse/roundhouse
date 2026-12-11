@@ -10,6 +10,7 @@ use tracing::warn;
 use super::Hub;
 use crate::session::Item;
 use crate::store::Store;
+use crate::worker_link::WorkerLink;
 
 impl Hub {
     pub(crate) fn request_shutdown(&self) {
@@ -55,6 +56,21 @@ impl Hub {
         Ok(())
     }
 
+    /// Ends what the hub does by itself and stops its workers, with their agents, in the order a hub that runs does as
+    /// it stops. For a hub nothing runs, such as one in memory, whose process doesn't end with it.
+    pub async fn stop(self: &Arc<Self>) {
+        self.stop_jobs();
+        self.browser.stop().await;
+        self.stop_renewing_tool_sign_ins().await;
+        self.stop_all_workers().await;
+        self.shut_down_providers().await;
+        // Once what their workers sent is recorded, which stopping them waits for.
+        let sessions: Vec<_> = self.sessions.lock().live.drain().map(|(_, session)| session).collect();
+        for session in sessions {
+            session.end().await;
+        }
+    }
+
     pub(crate) async fn stop_all_workers(self: &Arc<Self>) {
         // Refuse new workers first, so a client still connected can't start one behind this, and refuse any that dials.
         self.shutting_down.store(true, Ordering::SeqCst);
@@ -90,6 +106,15 @@ impl Hub {
         self.flush_sessions().await;
     }
 
+    /// One opened as the hub began to stop, after it took the workers it stops or leaves, goes as they do.
+    pub(super) async fn let_go_of_one_too_late(self: &Arc<Self>, link: &Arc<WorkerLink>) {
+        if self.restarting() {
+            link.leave(self, tokio::time::Instant::now() + self.timers.shutdown_grace).await;
+        } else {
+            link.close().await;
+        }
+    }
+
     /// Waits until each has let this hub go, so the next hub, which may start at once, isn't refused as a second hub.
     pub(crate) async fn leave_workers(self: &Arc<Self>) {
         self.shutting_down.store(true, Ordering::SeqCst);
@@ -118,4 +143,8 @@ impl Hub {
             let _ = flushed.await;
         }
     }
+}
+
+pub(super) fn shutting_down() -> ApiError {
+    ApiError::new(ErrorCode::Conflict, "the hub is shutting down")
 }

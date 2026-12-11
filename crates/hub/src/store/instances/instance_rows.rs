@@ -3,7 +3,7 @@ use protocol::model::{InstanceId, ProviderName};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, now_ms, text_at, text_of};
+use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, text_at, text_of};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -60,7 +60,7 @@ impl Store {
     /// Records the instance again as being made, once it's been destroyed, before its provider is asked to make it
     /// again. One still recorded fails.
     pub fn instance_creating(&self, id: &InstanceId, provider: &ProviderName) -> Result<(), StoreError> {
-        record_instance(&lock(&self.writer), id, provider, InstanceStage::Creating, now_ms())?;
+        record_instance(&lock(&self.writer), id, provider, InstanceStage::Creating, self.clock.now_ms())?;
         Ok(())
     }
 

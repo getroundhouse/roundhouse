@@ -1,6 +1,5 @@
 //! How the keys move the end and keep it in view is tested in `crates/transcript/src/selection/keys`, and here only
 //! that each view takes them.
-use client_core::fake_hub::World;
 use desktop::workspace_pane::Showing;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::{
@@ -11,11 +10,12 @@ use protocol::model::{
     FileContents, Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, RevisionNumber,
     SessionStatus, WorktreeFiles,
 };
+use test_hub::TestHub;
 
 use super::super::{A_FRAME, press};
 use super::{click, copy, head};
 use crate::subagents::showing;
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 /// Far more than the window shows.
 pub(in crate::scrolling) const PARAGRAPHS: usize = 120;
@@ -131,22 +131,21 @@ pub(in crate::scrolling) fn paragraphs(word: &str) -> String {
     Vec::from_fn(PARAGRAPHS, |n| format!("{word} **{}**.", n + 1)).join("\n\n")
 }
 
-pub(in crate::scrolling) fn with_a_file<'a>(cx: &'a mut TestAppContext, text: &str) -> (FakeHub, Ui<'a>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    world.worktree = WorktreeFiles { paths: vec!["long.md".to_owned()], folders: Vec::new(), truncated: false };
-    world.worktree_files.insert("long.md".to_owned(), FileContents::Text { text: text.to_owned(), version: None });
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+pub(in crate::scrolling) fn with_a_file<'a>(cx: &'a mut TestAppContext, text: &str) -> (TestHub, Ui<'a>) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.set_worktree(WorktreeFiles { paths: vec!["long.md".to_owned()], folders: Vec::new(), truncated: false });
+    hub.set_worktree_file("long.md", FileContents::Text { text: text.to_owned(), version: None });
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has("all-file-long.md"));
-    (fake, ui)
+    (hub, ui)
 }
 
-pub(in crate::scrolling) fn with_a_proposal<'a>(cx: &'a mut TestAppContext, context: &str) -> (FakeHub, Ui<'a>) {
+pub(in crate::scrolling) fn with_a_proposal<'a>(cx: &'a mut TestAppContext, context: &str) -> (TestHub, Ui<'a>) {
     with_a_proposal_asking(cx, context, "")
 }
 
@@ -154,12 +153,12 @@ pub(in crate::scrolling) fn with_a_proposal_asking<'a>(
     cx: &'a mut TestAppContext,
     context: &str,
     details: &str,
-) -> (FakeHub, Ui<'a>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    let chat = world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let session = world.sessions.last().unwrap().clone();
+) -> (TestHub, Ui<'a>) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let session = hub.session(&chat).unwrap();
     let option = |label: &str| ProposalOption {
         label: label.into(),
         description: format!("{label}, as it says."),
@@ -194,16 +193,15 @@ pub(in crate::scrolling) fn with_a_proposal_asking<'a>(
         rev: protocol::model::Rev::new(1),
     };
     let id = proposal.id.clone();
-    world.proposals.insert(chat.clone(), vec![proposal]);
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    hub.add_proposal(&proposal);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chat", |ui| ui.transcript().is_some());
     let pane = ui.pane().unwrap();
     ui.wait("the proposal's record", |ui| {
         ui.cx.update_entity(&pane, |pane, cx| pane.open_proposal_tab(chat.clone(), &id, true, cx));
         showing(ui) == Showing::Proposal
     });
-    (fake, ui)
+    (hub, ui)
 }
 
 pub(in crate::scrolling) fn painted(ui: &mut Ui<'_>, said: &str) -> Option<Bounds<Pixels>> {

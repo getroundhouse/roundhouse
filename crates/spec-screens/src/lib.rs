@@ -2,14 +2,9 @@
 
 #![expect(clippy::unwrap_used, reason = "only tests use it, so failing loudly is what it should do")]
 
-// The fake hub the chats are made for is on a Unix socket.
-#[cfg(unix)]
 pub mod chats;
-#[cfg(unix)]
 pub mod proposal_chats;
-#[cfg(unix)]
 pub mod question_chats;
-#[cfg(unix)]
 pub mod subagent_chats;
 
 use std::path::{Path, PathBuf};

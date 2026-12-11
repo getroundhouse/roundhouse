@@ -45,7 +45,12 @@ fn a_pull_request_found_is_kept_through_reopening() {
     store.set_workspace_pull_request(&"w".into(), Some(&link()), None).unwrap();
     drop(store);
 
-    let store = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();
+    let store = Store::open(
+        &dir.path().join("hub.db"),
+        &dir.path().join("backups"),
+        crate::browser_sessions::HubBrowser::of_a_test_in(dir.path()),
+    )
+    .unwrap();
 
     let listed = store.list_records().unwrap().workspaces;
     assert_eq!(listed[0].pull_request_link, Some(link()));

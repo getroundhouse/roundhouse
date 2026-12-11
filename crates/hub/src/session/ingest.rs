@@ -47,7 +47,9 @@ async fn ingest_event(
     // Goes at worker protocol 8: a worker of protocol 6 may send it while the hub speaks 6.
     if let EventBody::AgentLimits { limits } = body {
         // Heard as the hub takes it in, as a report is.
-        session.heard_limits(run, limits, false, crate::store::now_ms());
+        if let Ok(hub) = session.hub() {
+            session.heard_limits(run, limits, false, hub.now_ms());
+        }
         return;
     }
     if !attachments.is_empty()

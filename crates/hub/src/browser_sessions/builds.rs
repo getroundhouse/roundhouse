@@ -1,5 +1,6 @@
 #[cfg(any(test, feature = "testing"))]
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 /// Where the hub's browser gets its builds of Chrome: Google's listing for this machine, which only a test's hub reads
 /// another of.
@@ -12,6 +13,49 @@ pub struct BrowserBuilds {
 impl BrowserBuilds {
     pub fn googles() -> Self {
         Self { source: browser::Source::googles() }
+    }
+
+    /// The Chrome a hub runs from these builds, kept in `dir`, the hub's browser folder. `None` where Chrome for
+    /// Testing has no build for this machine, so a hub there runs no browser.
+    pub fn kept_in(self, dir: PathBuf) -> Option<HubChrome> {
+        self.source.map(|source| HubChrome { dir, source })
+    }
+}
+
+/// The Chrome a hub runs: the folder that holds its builds, its profile and its log, and where its builds come from.
+#[derive(Clone, Debug)]
+pub struct HubChrome {
+    pub(crate) dir: PathBuf,
+    pub(crate) source: browser::Source,
+}
+
+/// Whether a hub can run a browser, which its settings say, and without which they have no switch for one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HubBrowser {
+    CanRun,
+    CantRun,
+}
+
+#[cfg(test)]
+impl HubChrome {
+    /// The browser of a test's hub whose data is in `dir`, which looks for builds where nothing listens, so it asks
+    /// nobody for one.
+    pub(crate) fn of_a_test_in(dir: &Path) -> Option<Self> {
+        BrowserBuilds::from_env(|_| None).kept_in(dir.join("browser"))
+    }
+}
+
+#[cfg(test)]
+impl HubBrowser {
+    /// Whether a test's hub whose data is in `dir` can run a browser, as [`HubChrome::of_a_test_in`] has it.
+    pub(crate) fn of_a_test_in(dir: &Path) -> Self {
+        Self::of(HubChrome::of_a_test_in(dir).as_ref())
+    }
+}
+
+impl HubBrowser {
+    pub fn of(chrome: Option<&HubChrome>) -> Self {
+        if chrome.is_some() { Self::CanRun } else { Self::CantRun }
     }
 }
 

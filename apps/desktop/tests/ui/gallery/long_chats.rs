@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{replied, text, turn_ending_with, user_prompt};
 use client_core::session_log::SessionLog;
 use protocol::event::EventBody;
 use protocol::model::{Place, PromptLine, Seq, SessionStatus};
+use test_hub::TestHub;
+use test_hub::events::{replied, text, turn_ending_with, user_prompt};
 
 pub(crate) const TURNS: [(&str, &str); 20] = [
     (
@@ -71,15 +71,17 @@ pub(crate) fn many_turns() -> Vec<EventBody> {
 
 #[test]
 fn the_fourteenth_prompt_is_in_the_row_named() {
-    let mut world = World::default();
-    let chat = world.chat(&"w".into(), SessionStatus::Idle, many_turns());
+    let hub = TestHub::new();
+    let repo = hub.repo("r");
+    let ws = hub.workspace(&repo, "w");
+    let chat = hub.chat(&ws, SessionStatus::Idle, many_turns());
 
-    let mut prompts =
-        world.events_from(&chat, Seq::new(1)).filter(|event| matches!(event.body, EventBody::UserPrompt { .. }));
+    let events = hub.events_from(&chat, Seq::new(1));
+    let mut prompts = events.iter().filter(|event| matches!(event.body, EventBody::UserPrompt { .. }));
     let fourteenth = PromptLine::of(prompts.nth(13).unwrap()).unwrap();
     let mut log = SessionLog::new(Place::default());
-    for event in world.placed_from(&chat, None, Place::new(1)) {
-        log.apply_event(event.clone());
+    for event in hub.placed_from(&chat, None, Place::new(1)) {
+        log.apply_event(event);
     }
 
     // Taken straight after it's recorded, so in the row after the one its place gives.

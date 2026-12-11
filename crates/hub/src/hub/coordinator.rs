@@ -20,9 +20,11 @@ use tokio::sync::{Mutex as AsyncMutex, Notify, watch};
 use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
 use tracing::{Span, warn};
 
-use super::agents::ModelLists;
+use super::agents::{ModelLists, ModelPreflight, PreflightProgram};
+use super::bundles::ArchiveBundles;
 use super::followers::Followers;
 use super::observations::{self, Observations};
+use super::parts::HubParts;
 use super::terminals::Terminals;
 use super::tool_servers::ToolSignIns;
 use super::updates::Updates;
@@ -30,37 +32,41 @@ use super::{HubDirs, awake, changes_watch, feed, github_observed, github_reads, 
 use crate::attachment_files::AttachmentFiles;
 use crate::browser_sessions::BrowserSessions;
 use crate::cache_file::CacheFile;
+use crate::clock::Clock;
 use crate::error::internal;
-use crate::gh::Gh;
+use crate::gh::{Gh, GhProgram};
 use crate::github_cache::{self, GithubCache};
 use crate::github_logins::GithubLogins;
 use crate::jobs::Jobs;
 use crate::logins::Logins;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_set::ProviderSet;
+use crate::remote::{AuthorizedClients, PairingHost, ThisMachine};
 use crate::session::{Item, LiveSession, Starting};
-use crate::ssh::Ssh;
-use crate::store::{MadeByRequest, Store, StoreError, now_ms};
+use crate::ssh::{Ssh, SshProgram};
+use crate::store::{MadeByRequest, Store, StoreError};
 use crate::timers::Timers;
 use crate::tool_servers::ToolServers;
 use crate::versions;
-use crate::worker_dial::WorkerDial;
+use crate::worker_dial::{Endpoints, WorkerDial};
 use crate::worker_link::WorkerLink;
 
-pub(crate) struct Hub {
+pub struct Hub {
     pub(super) build: Build,
     pub(super) store: Arc<Store>,
     pub(super) attachment_files: AttachmentFiles,
-    pub(super) bundles_dir: PathBuf,
-    pub(super) worker_logs_dir: PathBuf,
+    pub(super) bundles: ArchiveBundles,
+    /// Where what each worker writes to stderr is kept, whichever provider runs it. `None` for a hub that keeps no
+    /// files, whose workers write to its own stderr.
+    pub(super) worker_logs_dir: Option<PathBuf>,
     pub(super) logins: Arc<Logins>,
     pub(super) github_logins: Arc<GithubLogins>,
     pub(super) tool_servers: Arc<ToolServers>,
     pub(super) tool_sign_ins: ToolSignIns,
     pub(crate) browser: BrowserSessions,
     pub(super) github: Github,
-    pub(super) gh: Gh,
-    pub(super) ssh: Ssh,
+    pub(super) gh: Arc<dyn Gh>,
+    pub(super) ssh: Arc<dyn Ssh>,
     pub(crate) machine: MachineEnvironment,
     pub(super) links: super::repo_links::Passes,
     pub(super) repositories_seen: super::repo_links::SeenLately,
@@ -85,6 +91,7 @@ pub(crate) struct Hub {
     pub(super) setup_gates: Mutex<HashMap<WorkspaceId, SetupGate>>,
     pub(super) terminals: Terminals,
     pub(super) model_lists: ModelLists,
+    pub(super) model_preflight: Arc<dyn ModelPreflight>,
     pub(crate) updates: Updates,
     pub(super) pull_requests: pull_requests::Reading,
     pub(super) waits_judged: AsyncMutex<()>,
@@ -104,6 +111,7 @@ pub(crate) struct Hub {
     pub(super) configuring: AsyncMutex<()>,
     pub(super) feed: Feed,
     pub(super) start: HubStart,
+    pub(super) keeps_workers: bool,
     pub(crate) timers: Timers,
     pub(super) started_at_ms: i64,
     pub(crate) shutdown: Notify,
@@ -113,7 +121,9 @@ pub(crate) struct Hub {
     /// Asked to stop, which stops its workers and their agents, even once it was asked to restart.
     pub(super) stopping: AtomicBool,
     pub(crate) remote: crate::remote::Remote,
-    pub(crate) dial: WorkerDial,
+    pub(crate) dial: Arc<WorkerDial>,
+    pub(super) authorized_clients: AuthorizedClients,
+    pub(super) pairing_host: Arc<dyn PairingHost>,
     pub(crate) clients: AtomicU32,
     pub(crate) requests: AtomicU32,
 }
@@ -127,6 +137,7 @@ impl Hub {
         build: Build,
         store: Arc<Store>,
         dirs: HubDirs,
+        endpoints: &Arc<Endpoints>,
         providers: ProviderSet,
         github: Github,
         machine: MachineEnvironment,
@@ -134,70 +145,55 @@ impl Hub {
         start: HubStart,
         timers: Timers,
     ) -> Self {
-        let cache_file = Arc::new(CacheFile::open(&dirs.cache_file, &[&github_cache::PART, &observations::PART]));
-        let observations = Arc::new(Observations::open(cache_file.clone(), &store));
-        Self {
-            remote: crate::remote::Remote::new(),
-            dial: WorkerDial::new(&dirs.data, dirs.relays.clone(), dirs.endpoint_ports.clone(), store.clone()),
+        let file = Arc::new(CacheFile::open(&dirs.cache_file, &[&github_cache::PART, &observations::PART]));
+        let started_at_ms = store.clock().now_ms();
+        let observations = Arc::new(Observations::open(Arc::clone(&file), &store));
+        let github_cache = Arc::new(GithubCache::open(file, store.clock().clone()));
+        let github_logins =
+            Arc::new(GithubLogins::new(Arc::clone(&store), Arc::clone(&observations), &dirs.data, started_at_ms));
+        let dial = Arc::new(WorkerDial::over(Arc::clone(endpoints)));
+        let authorized_clients = AuthorizedClients::on_disk(dirs.client_list);
+        Self::from_parts(HubParts {
             build,
-            logins: Arc::new(Logins::new(store.clone(), &dirs.data)),
-            github_logins: Arc::new(GithubLogins::new(store.clone(), Arc::clone(&observations), &dirs.data, now_ms())),
-            tool_servers: Arc::new(ToolServers::new(store.clone(), &dirs.data)),
-            tool_sign_ins: ToolSignIns::new(ToolSignIn::new(CLIENT_DOCUMENT)),
-            browser: BrowserSessions::new(dirs.browser, dirs.browser_builds, timers.look_for_browser_builds_every),
+            logins: Arc::new(Logins::new(Arc::clone(&store), &dirs.data)),
+            github_logins,
+            tool_servers: Arc::new(ToolServers::new(Arc::clone(&store), &dirs.data)),
+            tool_sign_in: ToolSignIn::new(CLIENT_DOCUMENT),
+            browser: BrowserSessions::new(dirs.browser, timers.look_for_browser_builds_every),
             github,
-            ssh: Ssh::new(machine.clone()),
-            gh: Gh::new(machine.clone(), dirs.data.clone()),
+            gh: Arc::new(GhProgram::new(machine.clone(), dirs.data)),
+            ssh: Arc::new(SshProgram::new(machine.clone())),
+            model_preflight: Arc::new(PreflightProgram::new(machine.clone())),
             machine,
-            links: super::repo_links::Passes::default(),
-            repositories_seen: super::repo_links::SeenLately::default(),
-            observations,
-            github_cache: Arc::new(GithubCache::open(cache_file)),
-            line_reads: Jobs::new(),
-            changes_watches: changes_watch::Watches::default(),
-            store,
-            attachment_files: AttachmentFiles::new(dirs.attachments),
-            bundles_dir: dirs.bundles,
-            worker_logs_dir: dirs.worker_logs,
-            start,
-            timers,
             providers,
             agents,
-            workers: Mutex::new(HashMap::new()),
-            disconnected: super::Disconnected::default(),
-            worker_gates: Mutex::new(HashMap::new()),
-            child_gates: Mutex::new(HashMap::new()),
-            ensuring_session: AsyncMutex::new(()),
-            first_chats: Mutex::new(HashMap::new()),
-            sessions: Mutex::new(Sessions::default()),
-            setup_gates: Mutex::new(HashMap::new()),
-            terminals: Terminals::default(),
-            model_lists: ModelLists::default(),
-            updates: Updates::new(dirs.service_builds),
-            pull_requests: pull_requests::Reading::new(),
-            waits_judged: AsyncMutex::new(()),
-            followers: Followers::default(),
-            github_reads_ended: github_observed::ReadsEnded::default(),
-            github_forgotten: github_reads::Forgotten::default(),
-            own_reads: Jobs::new(),
-            sign_ins: Jobs::new(),
-            github_checks_stopped: watch::Sender::new(false),
-            awake: Arc::default(),
-            allows_asked_in_full_access: AtomicBool::new(false),
-            configuring: AsyncMutex::new(()),
-            feed: Feed::new(),
-            started_at_ms: now_ms(),
-            shutdown: Notify::new(),
-            shutting_down: AtomicBool::new(false),
-            restarting: AtomicBool::new(false),
-            stopping: AtomicBool::new(false),
-            clients: AtomicU32::new(0),
-            requests: AtomicU32::new(0),
-        }
+            updates: Updates::new(),
+            github_cache,
+            observations,
+            attachment_files: AttachmentFiles::new(dirs.attachments),
+            bundles: ArchiveBundles::new(dirs.bundles),
+            worker_logs_dir: Some(dirs.worker_logs),
+            start,
+            keeps_workers: true,
+            timers,
+            started_at_ms,
+            pairing_host: Arc::new(ThisMachine::new(Arc::clone(endpoints))),
+            dial,
+            authorized_clients,
+            store,
+        })
     }
 
     pub(crate) fn build(&self) -> Build {
         self.build
+    }
+
+    pub fn clock(&self) -> &Clock {
+        self.store.clock()
+    }
+
+    pub(crate) fn now_ms(&self) -> i64 {
+        self.store.clock().now_ms()
     }
 
     pub(crate) fn unsupported(&self, unreadable: Option<&serde_json::Error>) -> ApiError {
@@ -306,7 +302,7 @@ impl Hub {
             requests: self.requests.load(Ordering::Relaxed),
             keeping_awake: self.awake.holding(),
             // Every worker dials its hub, and a restart leaves them running.
-            keeps_workers: true,
+            keeps_workers: self.keeps_workers,
             oldest_protocol_version: Some(versions::CLIENTS.oldest),
             oldest_running_worker_protocol: Some(oldest_running_worker_protocol),
             open_terminals: u32::try_from(self.terminals.count()).unwrap_or(u32::MAX),

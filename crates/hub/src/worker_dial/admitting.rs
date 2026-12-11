@@ -13,6 +13,7 @@ use super::Dialed;
 use super::arrivals::Arrivals;
 use super::dial::{Arrived, Endpoint};
 use crate::store::Store;
+use crate::worker_link::Carrier;
 
 /// How long a worker has to say what admits it, so one that never says doesn't hold the connection open.
 const ADMISSION_WITHIN: Duration = Duration::from_secs(10);
@@ -97,6 +98,11 @@ async fn admit_one(
         .await
         .map_err(|e| failed(&e))?;
     info!(name: "dialed.admitted", %instance_id, worker = %key, "Admitted a worker that dialed");
-    arrivals.arrive(Dialed { instance_id, connection, send, recv });
+    arrivals.arrive(Dialed {
+        instance_id,
+        carrier: Carrier::Dialed(connection),
+        reader: Box::new(recv),
+        writer: Box::new(send),
+    });
     Ok(())
 }

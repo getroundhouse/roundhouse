@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
+use test_hub::TestHub;
 
 use super::frame::Frame;
 use super::screens::FOCUS;
@@ -11,14 +11,12 @@ use super::worlds::{
 };
 
 const PROVIDERS: Step = Step::Click("settings-page-providers");
+/// The page asks the hub who `gh` and the SSH key here are as it opens, and draws `gh`'s row once the hub has said.
+const MACHINE_READ: Step = Step::WaitFor("providers-this-mac-gh");
 
-const fn providers(name: &'static str, world: fn() -> World) -> Screen {
-    Screen {
-        name,
-        world: Some(world),
-        frame: Frame::Layout,
-        steps: &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS],
-    }
+const fn providers(name: &'static str, hub: fn() -> TestHub) -> Screen {
+    let steps = &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, MACHINE_READ];
+    Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
 pub(crate) const SCREENS: &[Screen] = &[

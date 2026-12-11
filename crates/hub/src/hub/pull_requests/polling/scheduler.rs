@@ -14,7 +14,7 @@ use crate::hub::pull_requests::reading::{ReadsHeld, Taking, couldnt_read};
 use crate::hub::pull_requests::remote::{ReadsAs, waited};
 use crate::hub::pull_requests::{Asked, Hub, schedule};
 use crate::jobs::{self, Ended, JobKind, Limits};
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 
 /// The queries a read of workspaces' pull requests makes at most, for every [`BRANCHES_A_QUERY`] of its workspaces and
 /// of the pull requests their waits watch, each given the time the hub gives a call to GitHub: one to ask which pull
@@ -92,7 +92,7 @@ impl Hub {
         }
         let busy = self.own_reads.busy();
         for (reads_as, workspaces) in by_token.into_iter().filter(|(reads_as, _)| !busy.contains(reads_as)) {
-            if self.pull_requests.limits.allows(&reads_as, Asked::InTurn, now_ms()).is_err() {
+            if self.pull_requests.limits.allows(&reads_as, Asked::InTurn, self.now_ms()).is_err() {
                 for workspace in &workspaces {
                     self.github_read_ended(&workspace.id, ReadWent::HeldBack, Heard::Nothing);
                 }

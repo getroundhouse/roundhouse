@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use github::References;
+use github::{References, StandIn};
 use protocol::client::ObservationNotice;
 use protocol::model::{
     About, GithubRepositoryName, Issue, IssueNumber, IssueSaid, IssueState, IssueSummary, Observation, ObservationKey,
@@ -57,10 +57,11 @@ fn said(n: u64, title: &str) -> ReferenceSaid {
     })
 }
 
-async fn observing(dir: &std::path::Path, references: &References) -> Arc<Hub> {
-    let (hub, _, _) = hub_on_github_with(dir, references).await;
+/// With the GitHub it reads, which answers until it's dropped.
+async fn observing(dir: &std::path::Path, references: &References) -> (Arc<Hub>, StandIn) {
+    let (hub, _, github) = hub_on_github_with(dir, references).await;
     tokio::spawn(hub.clone().observe_github());
-    hub
+    (hub, github)
 }
 
 async fn read_again(hub: &Hub, asks: &[ReferenceAsk]) {
@@ -97,7 +98,7 @@ async fn a_followed_chip_is_current_from_its_read_and_moves_only_as_github_says_
     let dir = tempfile::tempdir().unwrap();
     let references = References::default();
     references.set(issue(12, "Decide"));
-    let hub = observing(dir.path(), &references).await;
+    let (hub, _github) = observing(dir.path(), &references).await;
     let mut feed = hub.subscribe_feed();
 
     let following = hub.follow([Followed::Reference(own(12))]);
@@ -136,7 +137,7 @@ async fn a_chip_read_before_it_was_followed_is_as_of_that_read_and_a_missing_one
     let dir = tempfile::tempdir().unwrap();
     let references = References::default();
     references.set(issue(12, "Decide"));
-    let hub = observing(dir.path(), &references).await;
+    let (hub, _github) = observing(dir.path(), &references).await;
     hub.references_read(&"w".into(), vec![own(12), own(13)]).await.unwrap();
     let mut feed = hub.subscribe_feed();
 
@@ -167,7 +168,7 @@ async fn a_chip_the_cache_forgets_is_gone() {
     let references = References::default();
     references.set(issue(12, "Decide"));
     references.set(issue(14, "Another"));
-    let hub = observing(dir.path(), &references).await;
+    let (hub, _github) = observing(dir.path(), &references).await;
     let mut feed = hub.subscribe_feed();
     let following = hub.follow([Followed::Reference(own(12))]);
     next_of(&mut feed, &own(12)).await;

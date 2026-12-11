@@ -15,7 +15,7 @@ fn an_older_database_is_copied_with_what_its_wal_holds_before_it_migrates() {
     let backups = dir.path().join("backups");
     let _older = older_database(&path, &backups, STARTS_AT.migrations);
 
-    migrate(&mut open_connection(&path).unwrap(), &backups).unwrap();
+    migrate(&mut open_connection(&path).unwrap(), Some(&backups)).unwrap();
 
     let saved = files_in(&backups);
     assert_eq!(saved.len(), 1, "got {saved:?}");
@@ -31,7 +31,7 @@ fn a_new_database_isnt_copied() {
     let dir = tempfile::tempdir().unwrap();
     let backups = dir.path().join("backups");
 
-    migrate(&mut open_connection(&dir.path().join("hub.db")).unwrap(), &backups).unwrap();
+    migrate(&mut open_connection(&dir.path().join("hub.db")).unwrap(), Some(&backups)).unwrap();
 
     assert_eq!(files_in(&backups), Vec::<String>::new());
 }
@@ -43,7 +43,7 @@ fn an_up_to_date_database_isnt_copied() {
     let backups = dir.path().join("backups");
     let _current = older_database(&path, &backups, KNOWN);
 
-    migrate(&mut open_connection(&path).unwrap(), &backups).unwrap();
+    migrate(&mut open_connection(&path).unwrap(), Some(&backups)).unwrap();
 
     assert_eq!(files_in(&backups), Vec::<String>::new());
 }
@@ -57,7 +57,7 @@ fn a_database_that_cant_be_copied_isnt_migrated() {
     // A file where the directory goes, which stops root as well as anyone else.
     fs::write(&backups, "").unwrap();
 
-    let result = migrate(&mut open_connection(&path).unwrap(), &backups);
+    let result = migrate(&mut open_connection(&path).unwrap(), Some(&backups));
 
     assert!(matches!(result, Err(StoreError::Backup { .. })), "got {result:?}");
     assert_eq!(schema_version(&older).unwrap(), STARTS_AT.migrations);
@@ -72,7 +72,7 @@ fn retrying_an_update_that_stops_part_way_keeps_the_copy_from_before_it() {
     let _current = older_database(&path, &backups, KNOWN);
     let update = [MIGRATIONS, &[Migration::Sql("CREATE TABLE fifth (a)"), Migration::Sql("NOT SQL")]].concat();
 
-    let attempts = Vec::from_fn(4, |_| migrate_through(&mut open_connection(&path).unwrap(), &backups, &update));
+    let attempts = Vec::from_fn(4, |_| migrate_through(&mut open_connection(&path).unwrap(), Some(&backups), &update));
 
     assert!(attempts.iter().all(|attempt| matches!(attempt, Err(StoreError::Database(_)))), "got {attempts:?}");
     let mut versions: Vec<usize> = files_in(&backups)
@@ -130,11 +130,11 @@ fn a_migration_in_rust_runs_in_its_place_and_one_that_fails_changes_nothing() {
     let name = |conn: &Connection| conn.query_row("SELECT name FROM repos", [], OneValue::read::<String>).unwrap();
 
     let failed = [MIGRATIONS, &[Migration::Rust(failing)]].concat();
-    let result = migrate_through(&mut open_connection(&path).unwrap(), &backups, &failed);
+    let result = migrate_through(&mut open_connection(&path).unwrap(), Some(&backups), &failed);
     let after_failing =
         (schema_version(&open_connection(&path).unwrap()).unwrap(), name(&open_connection(&path).unwrap()));
     let update = [MIGRATIONS, &[Migration::Rust(renaming), Migration::Sql("CREATE TABLE after (a)")]].concat();
-    migrate_through(&mut open_connection(&path).unwrap(), &backups, &update).unwrap();
+    migrate_through(&mut open_connection(&path).unwrap(), Some(&backups), &update).unwrap();
 
     assert!(matches!(result, Err(StoreError::NotFound { .. })), "got {result:?}");
     assert_eq!(after_failing, (KNOWN, "repo".to_string()), "nothing it changed is kept");
@@ -158,7 +158,7 @@ fn workspaces_from_before_placement_migrate_to_their_repos_checkout_without_movi
         conn.query_row("SELECT rev FROM workspaces WHERE id = 'w'", [], OneValue::read).unwrap()
     };
 
-    let store = Store::open(&path, &backups).unwrap();
+    let store = Store::open(&path, &backups, crate::browser_sessions::HubBrowser::CantRun).unwrap();
 
     assert_eq!(store.workspace_placement(&"w".into()).unwrap(), WorkspacePlacement::local_checkout("/repo"));
     assert_eq!(
@@ -188,7 +188,7 @@ fn a_github_account_disconnected_before_removal_is_removed_and_as_the_default_bu
         .unwrap();
     }
 
-    let store = Store::open(&path, &backups).unwrap();
+    let store = Store::open(&path, &backups, crate::browser_sessions::HubBrowser::CantRun).unwrap();
 
     let ids = store.list_records().unwrap().github_accounts.into_iter().map(|account| account.id.to_string());
     assert_eq!(ids.collect::<Vec<_>>(), ["installed", "held"]);

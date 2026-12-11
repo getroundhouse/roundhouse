@@ -51,7 +51,7 @@ pub struct Script {
 }
 
 pub(super) struct Answering {
-    users: HashMap<&'static str, Answer>,
+    users: HashMap<&'static str, VecDeque<Answer>>,
     codes: VecDeque<Answer>,
     polls: HashMap<String, VecDeque<Answer>>,
     renewals: HashMap<String, VecDeque<Answer>>,
@@ -72,8 +72,12 @@ pub(super) struct Answering {
 impl Answering {
     pub(super) fn of(script: Script) -> Self {
         let in_turn = |(asked, answers): (&str, Vec<Answer>)| (asked.to_string(), answers.into());
+        let mut users: HashMap<&'static str, VecDeque<Answer>> = HashMap::new();
+        for (token, answer) in script.users {
+            users.entry(token).or_default().push_back(answer);
+        }
         Self {
-            users: script.users.into_iter().collect(),
+            users,
             codes: script.codes.into(),
             polls: script.polls.into_iter().map(in_turn).collect(),
             renewals: script.renewals.into_iter().map(in_turn).collect(),
@@ -147,7 +151,7 @@ pub(super) fn chosen(answering: &mut Answering, head: &str, body: &str) -> Answe
         let answer = answering.pushes.get_mut(repository).and_then(Answering::next);
         return answer.unwrap_or_else(|| Answer::git_says(404, "Repository not found."));
     }
-    answering.users.get(bearer(head)).cloned().unwrap_or_else(|| Answer::status(401, Vec::new()))
+    answering.users.get_mut(bearer(head)).and_then(Answering::next).unwrap_or_else(|| Answer::status(401, Vec::new()))
 }
 
 fn bearer(head: &str) -> &str {

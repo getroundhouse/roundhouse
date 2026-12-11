@@ -2,7 +2,7 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
+use test_hub::TestHub;
 
 use super::frame::Frame;
 use super::screens::FOCUS;
@@ -22,8 +22,8 @@ const INSTALL: Step = Step::ClickItem("Install on GitHub");
 /// What the panel says under its title has no hover effect, so the picture shows the step rather than the button.
 const AWAY: Step = Step::Point("git-panel-says");
 
-const fn git(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {
-    Screen { name, world: Some(world), frame: Frame::Layout, steps }
+const fn git(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -> Screen {
+    Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
 pub(crate) const SCREENS: &[Screen] = &[

@@ -2,17 +2,18 @@
 
 #![cfg(test)]
 
-use client_core::{Connection, FileToSend};
+use client_core::{ClientError, Connection, FileToSend};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::settings::Effort;
+use protocol::client::ErrorCode;
 use protocol::event::EventBody;
 use protocol::model::{ModelName, NewWorkspaceDraftToKeep, SessionId};
 use protocol::prompt::Prompt;
 
-use crate::support::{Stack, read_all, wait_until};
+use crate::support::{TestDaemon, read_all, wait_until};
 
-fn kept_in_the_dialog(stack: &Stack, client: &Connection) -> NewWorkspaceDraftToKeep {
-    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
+fn kept_in_the_dialog(daemon: &TestDaemon, client: &Connection) -> NewWorkspaceDraftToKeep {
+    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let notes = FileToSend::checked("notes.txt", MediaType::Text, b"one\n".to_vec()).unwrap();
     client.new_workspace_draft_file_add(&notes.attachment.id, "notes.txt", MediaType::Text, notes.data).unwrap();
     let draft = NewWorkspaceDraftToKeep {
@@ -39,9 +40,9 @@ fn prompts(client: &Connection, session: &SessionId) -> Vec<Prompt<Attachment>> 
 
 #[test]
 fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emptied() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let made_of = kept_in_the_dialog(&stack, &client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let made_of = kept_in_the_dialog(&daemon, &client);
 
     let made = client.new_workspace_create(&made_of, "make it".into()).unwrap();
 
@@ -67,4 +68,22 @@ fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emptied()
         "the next one's made the same way"
     );
     assert!(client.new_workspace_draft_file_read(&made_of.files[0]).is_err(), "the dialog's copy is let go of");
+}
+
+#[test]
+fn a_workspace_whose_projects_folder_has_gone_isnt_made_and_the_dialog_keeps_what_it_said() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let made_of = kept_in_the_dialog(&daemon, &client);
+    std::fs::remove_dir_all(daemon.repo()).unwrap();
+
+    let refused = client.new_workspace_create(&made_of, "make it".into());
+
+    let Err(ClientError::Api(error)) = refused else { panic!("{refused:?}") };
+    assert_eq!(error.code, ErrorCode::Worker, "the worker's git couldn't run there: {error:?}");
+    assert_eq!(client.workspace_list(true).unwrap(), [], "the workspace begun is gone");
+    let kept = client.records().unwrap().new_workspace_draft.unwrap();
+    let files = Vec::from_iter(kept.files.iter().map(|file| file.id.clone()));
+    assert_eq!((kept.text, files, kept.mode), (made_of.text, made_of.files.clone(), made_of.mode));
+    assert_eq!(client.new_workspace_draft_file_read(&made_of.files[0]).unwrap(), b"one\n");
 }

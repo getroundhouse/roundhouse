@@ -14,7 +14,7 @@ use super::super::ready::ReadyWorkspace;
 use super::super::{Hub, new_id};
 use super::naming;
 use crate::error::{internal, provider_failed};
-use crate::store::{Made, Store, WorkspacePlacement, now_ms};
+use crate::store::{Made, Store, WorkspacePlacement};
 
 impl Hub {
     pub(crate) async fn workspace_create(
@@ -91,7 +91,7 @@ impl Hub {
         first_chat: Option<AgentKind>,
     ) -> Result<Made<Workspace>, ApiError> {
         let id = WorkspaceId::from(new_id());
-        let now = now_ms();
+        let now = self.now_ms();
         let mut workspace = Workspace {
             id: id.clone(),
             repo_id: repo.id.clone(),

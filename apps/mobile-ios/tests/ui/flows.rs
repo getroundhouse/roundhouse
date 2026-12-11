@@ -9,11 +9,11 @@ use protocol::capability::settings::Settings;
 use protocol::model::{AgentKind, HubKey, Workspace, WorkspaceStatus};
 use protocol::pairing::PairingLink;
 
-use crate::support::{Phone, Stack, asleep, pair_in};
+use crate::support::{Phone, TestDaemon, asleep, pair_in};
 
 #[gpui_kit::test]
 fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContext) {
-    let stack = Stack::new();
+    let daemon = TestDaemon::new();
     let mut phone = Phone::unpaired(cx);
     assert!(phone.has("pair"));
 
@@ -22,9 +22,9 @@ fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContex
     assert!(phone.vault.load().all().is_empty());
 
     // What the Camera app opens.
-    phone.links.send(stack.pairing_link()).unwrap();
+    phone.links.send(daemon.pairing_link()).unwrap();
     phone.wait("the hub's workspaces", |phone| phone.has("hub") && phone.is_connected());
-    let devices = stack.client().device_list().unwrap();
+    let devices = daemon.client().device_list().unwrap();
     // The hub lists every client it admits by its key, so only the phone's own line is looked at.
     let named_so: Vec<_> = devices.iter().filter(|d| d.name == "iPhone").map(|d| &d.id).collect();
     assert_eq!(named_so, [&protocol::model::DeviceId::from(phone.vault.key().unwrap().public())]);
@@ -34,11 +34,11 @@ fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContex
 fn a_link_to_another_hub_adds_it_and_the_hub_switcher_shows_either_while_the_other_stays_connected(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
+    let daemon = TestDaemon::new();
     let vault = Arc::new(MemoryVault::default());
     vault.keep(asleep());
     let mut phone = Phone::open(cx, vault, Preferences::in_memory());
-    let link = stack.pairing_link();
+    let link = daemon.pairing_link();
     let paired = PairingLink::parse(&link).unwrap();
     let key = HubKey::from(paired.hub_key.clone());
 
@@ -63,10 +63,10 @@ fn a_link_to_another_hub_adds_it_and_the_hub_switcher_shows_either_while_the_oth
 
 #[gpui_kit::test]
 fn pairs_from_a_pasted_link(cx: &mut TestAppContext) {
-    let stack = Stack::new();
+    let daemon = TestDaemon::new();
     let mut phone = Phone::unpaired(cx);
 
-    phone.type_into("pairing-link", &stack.pairing_link());
+    phone.type_into("pairing-link", &daemon.pairing_link());
     phone.tap("pair");
 
     phone.wait("the hub's workspaces", |phone| phone.has("hub") && phone.is_connected());
@@ -75,9 +75,9 @@ fn pairs_from_a_pasted_link(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn starts_a_workspace_and_opens_its_chat(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let repo = stack.add_repo();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let repo = daemon.add_repo();
+    let mut phone = Phone::paired(cx, &daemon);
     phone.wait("the connection", |phone| phone.is_connected());
 
     phone.tap("new-workspace");
@@ -86,7 +86,7 @@ fn starts_a_workspace_and_opens_its_chat(cx: &mut TestAppContext) {
     phone.tap(row);
 
     phone.wait("the new workspace's chat", |phone| phone.has("composer") && phone.transcript_shown());
-    assert_eq!(stack.client().workspace_list(false).unwrap().len(), 1);
+    assert_eq!(daemon.client().workspace_list(false).unwrap().len(), 1);
     phone.send("say:started from the phone");
     phone.wait("the agent's answer", |phone| phone.assistant_text().contains("started from the phone"));
 }
@@ -94,11 +94,11 @@ fn starts_a_workspace_and_opens_its_chat(cx: &mut TestAppContext) {
 /// Making a chat in the older one puts it on top.
 #[gpui_kit::test]
 fn lists_a_repositorys_workspaces_last_active_first(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (client, repo) = (stack.client(), stack.add_repo());
+    let daemon = TestDaemon::new();
+    let (client, repo) = (daemon.client(), daemon.add_repo());
     let older = client.workspace_create(&repo.id, None, None, None).unwrap();
     let newer = client.workspace_create(&repo.id, None, None, None).unwrap();
-    let mut phone = Phone::paired(cx, &stack);
+    let mut phone = Phone::paired(cx, &daemon);
     let row = |workspace: &Workspace| ElementId::Name(format!("workspace-{}", workspace.id).into());
     phone.wait("both workspaces", |phone| phone.has(row(&older)) && phone.has(row(&newer)));
 
@@ -112,10 +112,10 @@ fn lists_a_repositorys_workspaces_last_active_first(cx: &mut TestAppContext) {
 fn forgetting_a_hub_shows_the_next_once_its_forgotten_and_forgetting_the_last_goes_back_to_pairing(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
+    let daemon = TestDaemon::new();
     let vault = Arc::new(MemoryVault::default());
     vault.keep(asleep());
-    pair_in(&vault, &stack);
+    pair_in(&vault, &daemon);
     let mut phone = Phone::open(cx, vault, Preferences::in_memory());
     phone.wait("the connection", |phone| phone.is_connected());
     phone.tap("hub");
@@ -140,9 +140,9 @@ fn forgetting_a_hub_shows_the_next_once_its_forgotten_and_forgetting_the_last_go
 
 #[gpui_kit::test]
 fn archives_a_workspace_from_its_menu_once_asked(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     let row = ElementId::Name(format!("workspace-{}", workspace.id).into());
     phone.wait("the workspace", |phone| phone.has(row.clone()) && phone.is_connected());
 
@@ -157,18 +157,18 @@ fn archives_a_workspace_from_its_menu_once_asked(cx: &mut TestAppContext) {
     phone.tap("archive");
 
     phone.wait("the workspace to go from the list", |phone| !phone.has(row.clone()));
-    let archived = stack.client().workspace_list(true).unwrap().into_iter().find(|w| w.id == workspace.id).unwrap();
+    let archived = daemon.client().workspace_list(true).unwrap().into_iter().find(|w| w.id == workspace.id).unwrap();
     assert!(matches!(archived.status, WorkspaceStatus::Archiving | WorkspaceStatus::Archived));
 }
 
 #[gpui_kit::test]
 fn archiving_a_workspace_with_uncommitted_work_asks_again_before_losing_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     let row = ElementId::Name(format!("workspace-{}", workspace.id).into());
     phone.wait("the workspace", |phone| phone.has(row.clone()) && phone.is_connected());
-    let status = || stack.client().workspace_list(true).unwrap().into_iter().find(|w| w.id == workspace.id).unwrap();
+    let status = || daemon.client().workspace_list(true).unwrap().into_iter().find(|w| w.id == workspace.id).unwrap();
     let worktree = status().path.expect("a ready workspace has its worktree");
     std::fs::write(std::path::Path::new(&worktree).join("unsaved.txt"), "work in progress").unwrap();
 
@@ -185,9 +185,9 @@ fn archiving_a_workspace_with_uncommitted_work_asks_again_before_losing_it(cx: &
 
 #[gpui_kit::test]
 fn renames_a_workspace_from_its_menu(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let mut phone = Phone::paired(cx, &stack);
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let mut phone = Phone::paired(cx, &daemon);
     let row = ElementId::Name(format!("workspace-{}", workspace.id).into());
     phone.wait("the workspace", |phone| phone.has(row.clone()) && phone.is_connected());
 
@@ -198,7 +198,7 @@ fn renames_a_workspace_from_its_menu(cx: &mut TestAppContext) {
     phone.tap("rename-confirm");
 
     phone.wait("the new name", |_| {
-        stack.client().workspace_list(false).unwrap().iter().any(|w| w.label() == "Named on the phone")
+        daemon.client().workspace_list(false).unwrap().iter().any(|w| w.label() == "Named on the phone")
     });
     assert!(!phone.has("renaming"));
 }

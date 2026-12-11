@@ -2,20 +2,17 @@ use std::path::PathBuf;
 
 use protocol::paths::Paths;
 
+use crate::browser_sessions::{BrowserBuilds, HubChrome};
+
 pub(crate) struct HubDirs {
     pub(crate) attachments: PathBuf,
     pub(crate) bundles: PathBuf,
     pub(crate) worker_logs: PathBuf,
     pub(crate) cache_file: PathBuf,
     pub(crate) data: PathBuf,
-    pub(crate) service_builds: PathBuf,
-    pub(crate) browser: PathBuf,
-    /// Where the browser's builds come from: Google's listing for this machine, or `None` where Chrome for Testing has
-    /// no build for it.
-    pub(crate) browser_builds: Option<browser::Source>,
-    /// Which relays the endpoint that workers dial uses.
-    pub(crate) relays: dialing::Relays,
-    pub(crate) endpoint_ports: crate::EndpointPorts,
+    /// The clients the hub admits by their keys, as `dialing::client_list` says.
+    pub(crate) client_list: PathBuf,
+    pub(crate) browser: Option<HubChrome>,
 }
 
 impl HubDirs {
@@ -27,11 +24,8 @@ impl HubDirs {
             worker_logs: paths.worker_logs_dir.clone(),
             cache_file: paths.github_cache.clone(),
             data: paths.data_dir.clone(),
-            service_builds: paths.service_builds_dir(),
-            browser: paths.browser_dir.clone(),
-            browser_builds: browser::Source::googles(),
-            relays: dialing::Relays::Roundhouse,
-            endpoint_ports: crate::EndpointPorts::PRODUCT,
+            client_list: paths.authorized_clients.clone(),
+            browser: BrowserBuilds::googles().kept_in(paths.browser_dir.clone()),
         }
     }
 
@@ -43,15 +37,8 @@ impl HubDirs {
             worker_logs: dir.join("worker-logs"),
             cache_file: dir.join("github-cache.db"),
             data: dir.to_path_buf(),
-            service_builds: dir.join("service"),
-            browser: dir.join("browser"),
-            // Nothing listens there, so a test's hub with the browser on asks nobody for a build.
-            browser_builds: browser::Platform::of_this_machine().map(|platform| browser::Source {
-                listing: format!("{}/listing.json", fetching::serving::NOWHERE),
-                platform,
-            }),
-            relays: dialing::Relays::None,
-            endpoint_ports: crate::EndpointPorts::PRODUCT,
+            client_list: dir.join(protocol::paths::AUTHORIZED_CLIENTS_FILE),
+            browser: HubChrome::of_a_test_in(dir),
         }
     }
 }

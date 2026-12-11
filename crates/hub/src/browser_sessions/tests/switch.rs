@@ -10,7 +10,7 @@ use fetching::serving::{Reply, Server, serve};
 
 use super::browser::{chat_tab, later};
 use super::stand_in::{A_DAY, LIMIT, sessions, stopped, turned_on, with_a_stand_in};
-use crate::browser_sessions::{BrowserError, BrowserSessions, Closed};
+use crate::browser_sessions::{BrowserError, BrowserSessions, Closed, HubChrome};
 
 const STABLE: &str = "158.0.8127.107";
 const NEXT: &str = "159.0.8200.12";
@@ -132,7 +132,7 @@ async fn a_newer_build_downloaded_leaves_only_it_and_the_one_before_unless_a_bro
             listing: format!("{}/listing.json", google.listing.base),
             platform: Platform::of_this_machine().unwrap(),
         };
-        let sessions = BrowserSessions::new(dir.path().join("browser"), Some(source), every);
+        let sessions = BrowserSessions::new(Some(HubChrome { dir: dir.path().join("browser"), source }), every);
         sessions.turn(true);
         waiting::task::until(LIMIT, "the first look", || installed(dir.path()) == [STABLE]).await;
         if runs {

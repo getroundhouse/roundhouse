@@ -3,16 +3,16 @@
 use std::path::PathBuf;
 
 use gpui_kit::{SharedString, TestAppContext};
-use hub::{GithubAnswer, GithubScript};
 use protocol::model::{GithubAccount, GithubAccountId, GithubToken, SentCredential};
+use test_hub::{GithubAnswer, GithubScript, TestHub};
 
 use super::open_settings;
-use crate::support::{Stack, Ui, files_holding};
+use crate::support::{Ui, direct_source, files_holding};
 
-pub(super) const TOKEN: &str = "github_pat_made_up_for_a_test";
+const TOKEN: &str = "github_pat_made_up_for_a_test";
 const ANOTHER: &str = "github_pat_another_made_up";
 
-pub(super) fn knowing_two() -> GithubScript {
+fn knowing_two() -> GithubScript {
     GithubScript {
         users: vec![(TOKEN, GithubAnswer::user(7, "ada", None)), (ANOTHER, GithubAnswer::user(8, "grace", None))],
         ..GithubScript::default()
@@ -21,12 +21,16 @@ pub(super) fn knowing_two() -> GithubScript {
 
 /// Opens the app on the Git page of Settings, once the hub's settings have said it keeps GitHub accounts, so Connect
 /// account is on.
-pub(super) fn in_git<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    let mut ui = Ui::open(cx, stack);
-    open_settings(&mut ui);
+pub(super) fn in_git<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> Ui<'a> {
+    let mut ui = Ui::open_on(cx, hub);
+    to_git(&mut ui);
+    ui
+}
+
+fn to_git(ui: &mut Ui<'_>) {
+    open_settings(ui);
     ui.click("settings-page-git");
     ui.wait("Connect account to be on", |ui| ui.on("git-connect"));
-    ui
 }
 
 pub(super) fn default(ui: &Ui<'_>) -> Option<GithubAccountId> {
@@ -39,16 +43,16 @@ fn sent(ui: &Ui<'_>) -> Option<SentCredential> {
 }
 
 /// The default account as the hub says when asked, rather than as the app shows it.
-fn the_hubs_default(stack: &Stack) -> Option<GithubAccountId> {
-    stack.client().records().unwrap().hub_settings.unwrap().github.unwrap().account
+fn the_hubs_default(hub: &TestHub) -> Option<GithubAccountId> {
+    hub.connect("test").unwrap().records().unwrap().hub_settings.unwrap().github.unwrap().account
 }
 
-fn the_hubs(stack: &Stack) -> Vec<GithubAccount> {
-    stack.client().records().unwrap().github_accounts
+fn the_hubs(hub: &TestHub) -> Vec<GithubAccount> {
+    hub.connect("test").unwrap().records().unwrap().github_accounts
 }
 
-pub(super) fn connected(stack: &Stack, token: &str) -> GithubAccountId {
-    stack.client().github_account_connect(GithubToken::new(token), None).unwrap().id
+fn connected(hub: &TestHub, token: &str) -> GithubAccountId {
+    hub.connect("test").unwrap().github_account_connect(GithubToken::new(token), None).unwrap().id
 }
 
 pub(super) fn more(account: &GithubAccountId) -> SharedString {
@@ -59,9 +63,10 @@ pub(super) fn more(account: &GithubAccountId) -> SharedString {
 fn a_token_connected_here_becomes_the_default_only_the_hub_keeps_it_and_one_github_refuses_says_why(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(knowing_two());
-    let mut ui = in_git(cx, &stack);
+    let hub = TestHub::builder().github_script(knowing_two()).build();
+    let (client_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source);
+    to_git(&mut ui);
     assert!(ui.has("git-none-added"));
 
     ui.click("git-connect");
@@ -73,7 +78,7 @@ fn a_token_connected_here_becomes_the_default_only_the_hub_keeps_it_and_one_gith
     assert!(ui.has("git-panel"), "a token GitHub refuses: it stays open, to paste another");
     assert!(ui.off("git-panel-connect"), "a token GitHub refuses: its field is empty");
     assert!(ui.view().records().github_accounts().is_empty(), "a token GitHub refuses: nothing was connected");
-    assert!(the_hubs(&stack).is_empty(), "a token GitHub refuses: the hub has nothing either");
+    assert!(the_hubs(&hub).is_empty(), "a token GitHub refuses: the hub has nothing either");
 
     ui.paste_text(TOKEN);
     ui.click("git-panel-connect");
@@ -91,18 +96,16 @@ fn a_token_connected_here_becomes_the_default_only_the_hub_keeps_it_and_one_gith
     assert!(ui.has(more(&account.id)), "it's listed, with its menu");
     assert!(!ui.has("git-none-added"));
     assert!(!ui.has("git-blocked"));
-    let everything = stack.dir.path();
-    assert_eq!(files_holding(everything, TOKEN, "github-logins"), Vec::<PathBuf>::new(), "nothing else has it");
-    assert_eq!(files_holding(everything, TOKEN, "").len(), 1, "the hub's GitHub logins do");
+    assert_eq!(files_holding(client_dir.path(), TOKEN, ""), Vec::<PathBuf>::new(), "nothing else has it");
+    assert_eq!(hub.github().secrets_holding(TOKEN), 1, "the hub's GitHub logins do");
 }
 
 #[gpui_kit::test]
 fn disconnecting_asks_first_and_removes_the_account_leaving_no_default_until_one_is_chosen(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(knowing_two());
-    let ada = connected(&stack, TOKEN);
-    let grace = connected(&stack, ANOTHER);
-    let mut ui = in_git(cx, &stack);
+    let hub = TestHub::builder().github_script(knowing_two()).build();
+    let ada = connected(&hub, TOKEN);
+    let grace = connected(&hub, ANOTHER);
+    let mut ui = in_git(cx, &hub);
     ui.wait("their rows", |ui| ui.has(more(&ada)) && ui.has(more(&grace)));
 
     ui.click(more(&ada));
@@ -110,7 +113,7 @@ fn disconnecting_asks_first_and_removes_the_account_leaving_no_default_until_one
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("disconnect-github-account-keep");
     ui.wait_for_every_call();
-    assert_eq!(the_hubs(&stack).len(), 2, "nothing is forgotten without asking");
+    assert_eq!(the_hubs(&hub).len(), 2, "nothing is forgotten without asking");
 
     ui.click(more(&ada));
     ui.click_menu_item("Disconnect");
@@ -118,11 +121,10 @@ fn disconnecting_asks_first_and_removes_the_account_leaving_no_default_until_one
     ui.click("disconnect-github-account-act");
 
     ui.wait("ada's row gone, and no default", |ui| !ui.has(more(&ada)) && ui.has("git-blocked"));
-    let ids = the_hubs(&stack).into_iter().map(|account| account.id).collect::<Vec<_>>();
+    let ids = the_hubs(&hub).into_iter().map(|account| account.id).collect::<Vec<_>>();
     assert_eq!(ids, std::slice::from_ref(&grace), "only grace is left");
-    assert_eq!((the_hubs_default(&stack), default(&ui)), (None, None), "a disconnected default leaves none");
-    let logins = stack.hub.paths.data_dir.join("github-logins");
-    assert!(files_holding(&logins, TOKEN, "").is_empty(), "the hub forgot the token");
+    assert_eq!((the_hubs_default(&hub), default(&ui)), (None, None), "a disconnected default leaves none");
+    assert_eq!(hub.github().secrets_holding(TOKEN), 0, "the hub forgot the token");
 
     ui.click(more(&grace));
     ui.click_menu_item("Make default");
@@ -134,14 +136,12 @@ const ADAS_NEXT: &str = "github_pat_ada_made_up_next";
 
 #[gpui_kit::test]
 fn renew_from_an_accounts_menu_puts_the_token_in_place_of_the_accounts_old_one(cx: &mut TestAppContext) {
-    let stack = Stack::new();
     let ada = GithubAnswer::user(7, "ada", None);
     let script = GithubScript { users: vec![(TOKEN, ada.clone()), (ADAS_NEXT, ada)], ..GithubScript::default() };
-    let _github = stack.start_hub_with_stand_in_github(script);
-    let account = connected(&stack, TOKEN);
-    let mut ui = in_git(cx, &stack);
+    let hub = TestHub::builder().github_script(script).build();
+    let account = connected(&hub, TOKEN);
+    let mut ui = in_git(cx, &hub);
     ui.wait("its row", |ui| ui.has(more(&account)));
-    let logins = stack.hub.paths.data_dir.join("github-logins");
 
     ui.click(more(&account));
     ui.click_menu_item("Renew");
@@ -149,31 +149,26 @@ fn renew_from_an_accounts_menu_puts_the_token_in_place_of_the_accounts_old_one(c
     ui.press("enter");
     ui.wait("the new login", |ui| !ui.has("git-panel"));
     let ids = |accounts: Vec<GithubAccount>| accounts.into_iter().map(|account| account.id).collect::<Vec<_>>();
-    let renewed = (ids(the_hubs(&stack)), files_holding(&logins, TOKEN, "").len());
+    let renewed = (ids(the_hubs(&hub)), hub.github().secrets_holding(TOKEN));
     assert_eq!(renewed, (vec![account.clone()], 0), "renewed in place, and the token it had is forgotten");
-    assert!(the_hubs(&stack)[0].held_login.is_some());
-    assert_eq!(the_hubs_default(&stack), Some(account));
-    assert_eq!(files_holding(&logins, ADAS_NEXT, "").len(), 1);
+    assert!(the_hubs(&hub)[0].held_login.is_some());
+    assert_eq!(the_hubs_default(&hub), Some(account));
+    assert_eq!(hub.github().secrets_holding(ADAS_NEXT), 1);
 }
 
 #[gpui_kit::test]
 fn the_default_is_chosen_from_an_accounts_menu(cx: &mut TestAppContext) {
-    let mut world = client_core::fake_hub::World::default();
-    let asked = world.asked.clone();
+    let hub = TestHub::new();
+    let asked = hub.asked();
     let ada = protocol::fixtures::github_account("gh-ada");
     let mut grace = protocol::fixtures::github_account("gh-grace");
     grace.user = protocol::fixtures::github_user(8);
-    world.github_accounts = vec![ada.clone(), grace.clone()];
-    world.observe(protocol::fixtures::observed::username(ada.id.clone(), "ada"));
-    world.observe(protocol::fixtures::observed::username(grace.id.clone(), "grace"));
-    world.github = Some(protocol::model::GithubSettings {
-        account: Some(ada.id.clone()),
-        sent: None,
-        left_to_machine: Vec::new(),
-        set_up: Vec::new(),
-    });
-    let later = world.after();
-    let (_fake, mut ui) = crate::support::open_on_the_world(cx, world);
+    hub.github().add_account(&ada);
+    hub.github().add_account(&grace);
+    hub.observe(protocol::fixtures::observed::username(ada.id.clone(), "ada"));
+    hub.observe(protocol::fixtures::observed::username(grace.id.clone(), "grace"));
+    hub.github().set_default(&ada.id);
+    let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-git");
     ui.wait("their rows", |ui| ui.has(more(&grace.id)));
@@ -186,14 +181,5 @@ fn the_default_is_chosen_from_an_accounts_menu(cx: &mut TestAppContext) {
         asked.last("github_account_set_default").and_then(|v| v.get("account")?.as_str().map(str::to_string))
             == Some(grace.id.to_string())
     });
-    let mut settings = ui.view().records().hub_settings().cloned().unwrap();
-    settings.github = Some(protocol::model::GithubSettings {
-        account: Some(grace.id.clone()),
-        sent: None,
-        left_to_machine: Vec::new(),
-        set_up: Vec::new(),
-    });
-    settings.rev = later;
-    ui.view().feed().unwrap().take_record(protocol::model::Record::HubSettings(settings));
     ui.wait("grace the default", |ui| default(ui) == Some(grace.id.clone()));
 }

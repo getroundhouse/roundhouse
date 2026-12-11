@@ -8,7 +8,7 @@ use crate::gallery::steps::{Clip, Frames, Shot, Step, Target};
 
 const BACK_TO_THE_END_TO_WRITE: Clip = Clip {
     name: "back-to-the-end-to-write",
-    world: super::finding::a_reply_with_a_match_at_each_end,
+    hub: super::finding::a_reply_with_a_match_at_each_end,
     steps: &[Step::Select(FOCUS)],
     shots: &[
         Shot::Hold(Frames(20)),

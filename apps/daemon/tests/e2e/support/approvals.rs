@@ -2,7 +2,7 @@ use client_core::Connection;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ApprovalId, SessionId};
 
-use super::stack::{read_all, wait_until};
+use super::test_daemon::{read_all, wait_until};
 
 pub(crate) fn pending_approval(events: &[SessionEvent]) -> Option<ApprovalId> {
     let mut open = None;

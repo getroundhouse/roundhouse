@@ -20,6 +20,7 @@ use crate::hub::tests::{NO_GITHUB, pushed, reading_as_ada, serving};
 use crate::provider_set::ProviderSet;
 use crate::store::tests::store_with_session;
 use crate::timers::Timers;
+use crate::worker_dial::Endpoints;
 
 fn provider_running(dir: &Path, script: &str) -> Arc<dyn Provider> {
     let exe = dir.join("worker");
@@ -49,10 +50,12 @@ fn hub_reading(dir: &Path, provider: &Arc<dyn Provider>, api: String) -> Arc<Hub
     let providers = ProviderSet::only(provider.clone());
     let github = Github::new(github::GithubConfig::at(api));
     let (dirs, timers) = (HubDirs::in_dir(dir), Timers::FOR_TESTS);
+    let endpoints = Arc::new(Endpoints::in_dir(dir, Arc::clone(&store)));
     let hub = Arc::new(Hub::new(
         Build::UNSTAMPED,
         store,
         dirs,
+        &endpoints,
         providers,
         github,
         crate::machine_environment::MachineEnvironment::only(&[]),
@@ -72,10 +75,12 @@ fn hub_timed(dir: &Path, provider: &Arc<dyn Provider>, timers: Timers) -> Arc<Hu
     store.read_repo_url(&"r".into(), "/repo", None).unwrap();
     let providers = ProviderSet::only(provider.clone());
     let github = Github::new(github::GithubConfig::at(NO_GITHUB.to_string()));
+    let endpoints = Arc::new(Endpoints::in_dir(dir, Arc::clone(&store)));
     Arc::new(Hub::new(
         Build::UNSTAMPED,
         store,
         HubDirs::in_dir(dir),
+        &endpoints,
         providers,
         github,
         crate::machine_environment::MachineEnvironment::only(&[]),
@@ -115,7 +120,7 @@ async fn a_worker_refused_its_instance_leaves_the_one_serving_it_running() {
         "w".into(),
         "r".into(),
         instance_id,
-        &dir.path().join("logs/i.log"),
+        Some(&dir.path().join("logs/i.log")),
         Opening::Started,
     )
     .await;
@@ -138,7 +143,7 @@ async fn a_reply_this_hub_cant_read_fails_its_call_rather_than_leaving_it_waitin
     let hub = hub_timed(dir.path(), &provider, Timers { hello_within: Duration::from_mins(10), ..Timers::DEFAULT });
 
     let log = dir.path().join("logs/i.log");
-    let opening = WorkerLink::open(hub, provider, "w".into(), "r".into(), instance_id, &log, Opening::Started);
+    let opening = WorkerLink::open(hub, provider, "w".into(), "r".into(), instance_id, Some(&log), Opening::Started);
     let opened = tokio::time::timeout(Duration::from_secs(10), opening).await.expect("it waited for the time limit");
 
     let Err(e) = opened else { panic!("the hello's reply was read") };
@@ -171,7 +176,7 @@ async fn a_worker_that_chose_another_version_is_not_used() {
         "w".into(),
         "r".into(),
         instance_id,
-        &dir.path().join("logs/i.log"),
+        Some(&dir.path().join("logs/i.log")),
         Opening::Started,
     )
     .await;
@@ -213,7 +218,7 @@ async fn a_worker_asking_for_its_pull_request_is_answered_once_it_has_answered_t
         "w".into(),
         "r".into(),
         "w".into(),
-        &dir.path().join("logs/i.log"),
+        Some(&dir.path().join("logs/i.log")),
         Opening::Started,
     )
     .await
@@ -247,7 +252,7 @@ async fn an_ask_this_hub_cant_read_is_refused() {
         "w".into(),
         "r".into(),
         "w".into(),
-        &dir.path().join("logs/i.log"),
+        Some(&dir.path().join("logs/i.log")),
         Opening::Started,
     )
     .await
@@ -299,7 +304,7 @@ async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>
     hub.tool_server_add(docs).await.unwrap();
     let credential = hub.git_credential().borrow().for_workers();
     let log = dir.join("logs/i.log");
-    let opening = WorkerLink::open(hub, provider, "w".into(), "r".into(), "w".into(), &log, Opening::Started);
+    let opening = WorkerLink::open(hub, provider, "w".into(), "r".into(), "w".into(), Some(&log), Opening::Started);
     let opened = tokio::time::timeout(Duration::from_secs(5), opening).await.expect("the link to open");
     (opened.unwrap(), credential)
 }

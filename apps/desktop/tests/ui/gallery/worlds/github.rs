@@ -1,11 +1,12 @@
-use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 use protocol::fixtures::{github_account, github_sign_in, github_user, observed};
 use protocol::model::{
     GithubAccount, GithubLoginKind, GithubSettings, GithubSignInStatus, HeldGithubLogin, Observation, Observed, Rev,
     SentCredential, UnusableLogin,
 };
+use test_hub::{GithubAnswer, GithubScript, HOUR_MS, NOW_MS, TestHub};
 
 use super::conversation;
+use super::scenarios::conversation_on;
 
 const DAY_MS: i64 = 24 * HOUR_MS;
 /// 3 PM in UTC, when a fine-grained token made for 90 days ends.
@@ -13,95 +14,115 @@ pub(super) const FEB_3_MS: i64 = 1_801_666_800_000;
 /// 3 PM in UTC, three days before the pictures are taken.
 const OCT_29_MS: i64 = 1_793_286_000_000;
 
-pub(in crate::gallery) struct Named {
-    pub(in crate::gallery) account: GithubAccount,
-    pub(in crate::gallery) username: &'static str,
-    pub(in crate::gallery) on: Option<&'static str>,
+pub(super) struct Named {
+    pub(super) account: GithubAccount,
+    pub(super) username: &'static str,
+    pub(super) on: Option<&'static str>,
 }
 
-/// Has the world hold `accounts`, in place of any it held.
-pub(in crate::gallery) fn hold(world: &mut World, accounts: Vec<Named>) {
-    world.github_accounts.clear();
+/// Replaces any GitHub accounts on `hub` with `accounts` and seeds their observations.
+pub(super) fn hold(hub: &TestHub, accounts: Vec<Named>) {
+    hub.github().clear_accounts();
     for account in accounts {
-        add(world, account);
+        add(hub, account);
     }
 }
 
-pub(in crate::gallery) fn add(world: &mut World, named: Named) {
+pub(super) fn add(hub: &TestHub, named: Named) {
+    add_with_token(hub, named, None);
+}
+
+pub(super) fn add_with_token(hub: &TestHub, named: Named, token: Option<&str>) {
     let Named { account, username, on } = named;
-    world.observe(observed::username(account.id.clone(), username));
+    match token {
+        Some(token) => hub.github().add_account_with_token(&account, token),
+        None => hub.github().add_account(&account),
+    };
+    hub.observe(observed::username(account.id.clone(), username));
     if let Some(on) = on {
-        world.observe(observed::installed_on(account.id.clone(), on));
+        hub.observe(observed::installed_on(account.id.clone(), on));
     }
-    world.github_accounts.push(account);
 }
 
-pub(in crate::gallery) fn github_accounts() -> World {
-    let mut world = conversation();
-    world.github = Some(sending(&ada().account));
-    hold(&mut world, vec![ada(), northwind(FEB_3_MS), grace()]);
-    world
+pub(super) fn seed_github_accounts(hub: &TestHub) {
+    conversation_on(hub);
+    hold(hub, vec![ada(), northwind(FEB_3_MS), grace()]);
+    hub.github().set_default(&ada().account.id);
+}
+
+pub(in crate::gallery) fn github_accounts() -> TestHub {
+    let hub = TestHub::new();
+    seed_github_accounts(&hub);
+    hub
 }
 
 /// Grace's username isn't known, as after an update emptied the cache, so her row is named by her user's number and
 /// listed after the named ones.
-pub(in crate::gallery) fn github_unnamed() -> World {
-    let mut world = github_accounts();
+pub(in crate::gallery) fn github_unnamed() -> TestHub {
+    let hub = github_accounts();
     let username = Observed::NotKnown;
-    world.observe(Observation::GithubUsername { account: grace().account.id, username, rev: Rev::new(1) });
-    world
+    hub.observe(Observation::GithubUsername { account: grace().account.id, username, rev: Rev::default() });
+    hub
 }
 
-pub(in crate::gallery) fn no_github_accounts() -> World {
-    let mut world = conversation();
-    let reason = "Roundhouse has no GitHub account. Until one is connected, Roundhouse can't read pull requests, and \
-                  agents on the providers it sets up can't push. Connect one in Roundhouse's Settings, such as gh's \
-                  login on the machine Roundhouse runs on.";
-    let sent = SentCredential::NoAccount { reason: reason.to_string() };
-    world.github =
-        Some(GithubSettings { account: None, sent: Some(sent), left_to_machine: Vec::new(), set_up: Vec::new() });
-    world
+/// A hub with no GitHub account says so itself.
+pub(in crate::gallery) fn no_github_accounts() -> TestHub {
+    conversation()
 }
 
-pub(in crate::gallery) fn github_no_default() -> World {
-    let mut world = conversation();
-    let reason = "Roundhouse has no default GitHub account. Until one is chosen, Roundhouse can't read pull requests, \
-                  and agents on the providers it sets up can't push. Make one the default in Roundhouse's Settings, or \
-                  connect another.";
-    let sent = SentCredential::NoAccount { reason: reason.to_string() };
-    world.github =
-        Some(GithubSettings { account: None, sent: Some(sent), left_to_machine: Vec::new(), set_up: Vec::new() });
-    hold(&mut world, vec![ada(), northwind(FEB_3_MS)]);
-    world
+pub(in crate::gallery) fn github_no_default() -> TestHub {
+    let hub = conversation();
+    hold(&hub, vec![ada(), northwind(FEB_3_MS)]);
+    hub
 }
 
-pub(in crate::gallery) fn github_default_ended() -> World {
-    let mut world = conversation();
-    let reason = "The token of ada_northwind, the default account, has ended. Until it's renewed, Roundhouse can't \
-                  read pull requests, and agents on the providers it sets up can't push. Renew it, or choose another \
-                  default.";
-    world.github = Some(blocking(&northwind(OCT_29_MS).account, UnusableLogin::Ended, reason));
-    hold(&mut world, vec![ada(), northwind(OCT_29_MS)]);
-    world
+/// `ada_northwind` was chosen four days ago, while its token worked, and the token ended a day after. The hub works out
+/// again what workers are sent as it checks its logins each minute, which a test's hub doesn't, so it's asked to here.
+pub(in crate::gallery) fn github_default_ended() -> TestHub {
+    let hub = conversation();
+    hold(&hub, vec![ada(), northwind(OCT_29_MS)]);
+    let now = hub.clock().now_ms();
+    hub.clock().set(now - 4 * DAY_MS);
+    hub.github().set_default(&northwind(OCT_29_MS).account.id);
+    hub.clock().set(now);
+    hub.github().update_settings(|github| github.sent = None);
+    hub
 }
 
-pub(in crate::gallery) fn github_signing_in() -> World {
-    let mut world = github_accounts();
+pub(in crate::gallery) fn github_signing_in() -> TestHub {
+    let hub = github_accounts();
     let mut waiting = github_sign_in("github-sign-in-0001");
     if let GithubSignInStatus::Waiting { code_ends_at_ms, .. } = &mut waiting.status {
         *code_ends_at_ms = NOW_MS + 15 * 60_000;
     }
-    world.github_sign_ins = vec![waiting];
-    world
+    hub.github().add_sign_in(&waiting);
+    hub
 }
 
-pub(in crate::gallery) fn github_signing_in_to(status: GithubSignInStatus) -> World {
-    let mut world = github_accounts();
-    world.sign_in_answer = Some(status);
-    world
+pub(in crate::gallery) fn github_sign_in_refused() -> TestHub {
+    github_sign_in_with(GithubScript {
+        codes: vec![GithubAnswer::code("dev-1", 900, 0)],
+        polls: vec![("dev-1", vec![GithubAnswer::device_flow_error("access_denied")])],
+        ..GithubScript::default()
+    })
 }
 
-pub(in crate::gallery) fn sending(account: &GithubAccount) -> GithubSettings {
+pub(in crate::gallery) fn github_sign_in_approved() -> TestHub {
+    github_sign_in_with(GithubScript {
+        codes: vec![GithubAnswer::code("dev-1", 900, 0)],
+        polls: vec![("dev-1", vec![GithubAnswer::granted("tok-ada-new", "ref-ada-new")])],
+        users: vec![("tok-ada-new", GithubAnswer::user(1, "ada", None))],
+        ..GithubScript::default()
+    })
+}
+
+fn github_sign_in_with(script: GithubScript) -> TestHub {
+    let hub = TestHub::builder().github_script(script).build();
+    seed_github_accounts(&hub);
+    hub
+}
+
+pub(super) fn sending(account: &GithubAccount) -> GithubSettings {
     let sent = SentCredential::Account { account: account.id.clone() };
     GithubSettings {
         account: Some(account.id.clone()),
@@ -111,7 +132,7 @@ pub(in crate::gallery) fn sending(account: &GithubAccount) -> GithubSettings {
     }
 }
 
-pub(in crate::gallery) fn blocking(account: &GithubAccount, why: UnusableLogin, reason: &str) -> GithubSettings {
+pub(super) fn blocking(account: &GithubAccount, why: UnusableLogin, reason: &str) -> GithubSettings {
     let sent = SentCredential::Blocked { account: account.id.clone(), why, reason: reason.to_string() };
     GithubSettings {
         account: Some(account.id.clone()),
@@ -121,7 +142,7 @@ pub(in crate::gallery) fn blocking(account: &GithubAccount, why: UnusableLogin, 
     }
 }
 
-pub(in crate::gallery) fn ada() -> Named {
+pub(super) fn ada() -> Named {
     held(
         "github-0001",
         1,

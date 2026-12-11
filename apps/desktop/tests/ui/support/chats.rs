@@ -1,56 +1,11 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, SharedString};
-use protocol::capability::settings::Settings;
-use protocol::event::{AgentRunState, EventBody, SessionEvent};
-use protocol::model::{AgentKind, Place, SessionId, SessionStatus};
+use protocol::model::SessionId;
 
-use super::{Stack, Ui, wait_until};
-
-impl Stack {
-    pub(crate) fn chat_in_a_new_workspace(&self) -> SessionId {
-        let client = self.client();
-        let repo = client.repo_add(self.repo().to_str().unwrap()).unwrap();
-        let workspace = client.workspace_create(&repo.id, None, None, None).unwrap();
-        client.session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap().id
-    }
-
-    /// The last event the chat shows. The session's newest event can be a subagent's, which the chat doesn't follow.
-    pub(crate) fn newest_event(&self, chat: &SessionId) -> SessionEvent {
-        let client = self.client();
-        let (_, last) = client.session_read_places(chat, None, Place::new(1), 1).unwrap();
-        client.session_read_places(chat, None, last, 1).unwrap().0.remove(0)
-    }
-
-    pub(crate) fn run(&self, chat: &SessionId, script: &str) {
-        let client = self.client();
-        client.session_prompt(chat, script, None).unwrap();
-        self.wait_for_whole_turn(chat);
-    }
-
-    /// The fake agent says idle after the turn ends, and a test opening the transcript mustn't take the `AgentOther`
-    /// before it for its last row.
-    pub(crate) fn wait_for_whole_turn(&self, chat: &SessionId) {
-        wait_until("the agent to say it's idle, after the turn's end", || {
-            self.client().session_get(chat).unwrap().status == SessionStatus::Idle
-                && matches!(self.newest_event(chat).body, EventBody::AgentState { state: AgentRunState::Idle })
-        });
-    }
-}
+use super::Ui;
 
 impl Ui<'_> {
-    /// Running a command takes the chat out of plan mode. The fake agent takes `;` to start its next step, so the
-    /// command has none.
-    pub(crate) fn have_the_agent_run(&mut self, command: &str) {
-        self.wait("the agent to be free", |ui| ui.session_status() == Some(SessionStatus::Idle));
-        if self.chat_mode().is_some_and(|mode| mode.plan) {
-            self.press("shift-tab");
-            self.wait("full access", |ui| ui.chat_mode() == Some(protocol::fixtures::full_access()));
-        }
-        self.paste_text(&format!("tool:{command}"));
-        self.press("enter");
-    }
-
     pub(crate) fn active_chat(&self) -> SessionId {
         let pane = self.pane().unwrap();
         self.cx.read_entity(&pane, |p, _| p.active.clone().unwrap())

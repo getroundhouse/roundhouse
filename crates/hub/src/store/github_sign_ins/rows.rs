@@ -138,7 +138,7 @@ impl Store {
                 ends_at_ms,
                 installation: None,
             };
-            let connected = connect_login(tx, &connecting)?;
+            let connected = connect_login(tx, &connecting, self.browser)?;
             let approved = GithubSignInStatus::Approved { account };
             let status =
                 serde_json::to_string(&approved).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;

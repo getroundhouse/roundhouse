@@ -15,7 +15,7 @@ use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::model::{Seq, Workspace};
 use protocol::pairing::PairingLink;
 
-use super::Stack;
+use super::TestDaemon;
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 const STEP: Duration = Duration::from_millis(10);
@@ -36,15 +36,15 @@ pub(crate) struct Phone<'a> {
     seen_approval: Seq,
 }
 
-pub(crate) fn paired_vault(stack: &Stack) -> Arc<MemoryVault> {
+pub(crate) fn paired_vault(daemon: &TestDaemon) -> Arc<MemoryVault> {
     let vault = Arc::new(MemoryVault::default());
-    pair_in(&vault, stack);
+    pair_in(&vault, daemon);
     vault
 }
 
-/// Pairs with the stack's hub as the vault's key, and keeps the hub beside any kept already, shown.
-pub(crate) fn pair_in(vault: &MemoryVault, stack: &Stack) {
-    let link = PairingLink::parse(&stack.pairing_link()).unwrap();
+/// Pairs with the test daemon's hub as the vault's key, and keeps the hub beside any kept already, shown.
+pub(crate) fn pair_in(vault: &MemoryVault, daemon: &TestDaemon) {
+    let link = PairingLink::parse(&daemon.pairing_link()).unwrap();
     vault.keep(client_dial::pair(&link, &vault.key().unwrap(), client_endpoint::Route::Any, "phone").unwrap());
 }
 
@@ -63,8 +63,8 @@ impl<'a> Phone<'a> {
         Phone::open(cx, Arc::new(MemoryVault::default()), Preferences::in_memory())
     }
 
-    pub(crate) fn paired(cx: &'a mut TestAppContext, stack: &Stack) -> Phone<'a> {
-        Phone::open(cx, paired_vault(stack), Preferences::in_memory())
+    pub(crate) fn paired(cx: &'a mut TestAppContext, daemon: &TestDaemon) -> Phone<'a> {
+        Phone::open(cx, paired_vault(daemon), Preferences::in_memory())
     }
 
     pub(crate) fn open(cx: &'a mut TestAppContext, vault: Arc<MemoryVault>, preferences: Preferences) -> Phone<'a> {

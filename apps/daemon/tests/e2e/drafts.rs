@@ -9,7 +9,7 @@ use protocol::model::{
     SessionStatus, SoFar, WorkspaceId,
 };
 
-use crate::support::{Stack, wait_for_setup, wait_until};
+use crate::support::{TestDaemon, wait_for_setup, wait_until};
 
 fn draft_in(feed: &RecordsFeed, id: &SessionId) -> Option<String> {
     feed.snapshot().session(id).map(|s| s.draft.text.clone())
@@ -17,9 +17,9 @@ fn draft_in(feed: &RecordsFeed, id: &SessionId) -> Option<String> {
 
 #[test]
 fn what_a_client_types_is_kept_once_it_quits() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     let drafts = Drafts::start(&client);
 
     for text in ["h", "ha", "half", "half a", "half a thought"] {
@@ -32,9 +32,9 @@ fn what_a_client_types_is_kept_once_it_quits() {
 
 #[test]
 fn a_drafts_files_are_kept_across_a_restart_until_its_let_go_of_them() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     let drafts = Drafts::start(&client);
     let log = FileToSend::checked("build.log", MediaType::Text, b"error at line 42\n".to_vec()).unwrap();
     let never_given = FileToSend::checked("other.log", MediaType::Text, b"a line\n".to_vec()).unwrap();
@@ -44,9 +44,9 @@ fn a_drafts_files_are_kept_across_a_restart_until_its_let_go_of_them() {
     drafts.set(DraftChange::Composer(session.id.clone(), DraftToKeep { text: "look".to_string(), files }));
     drafts.flushed().recv().unwrap();
 
-    stack.kill_hub();
-    stack.start_hub();
-    let client = stack.client();
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
     let (id, file) = (&session.id, &log.attachment.id);
     let kept = client.session_get(id).unwrap().draft;
     assert_eq!(kept.files, std::slice::from_ref(&log.attachment), "the hub leaves out one it wasn't given");
@@ -61,17 +61,17 @@ fn a_drafts_files_are_kept_across_a_restart_until_its_let_go_of_them() {
 /// The hub starting again comes between the two, so they can't be typed in the same millisecond.
 #[test]
 fn a_change_held_while_the_hub_was_gone_gives_way_to_one_typed_after_it_elsewhere() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let hub = stack.hub();
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let hub = daemon.hub();
     let phone = hub.hub().drafts();
-    stack.kill_hub();
+    daemon.kill_hub();
     phone.typed(DraftChange::Composer(session.id.clone(), DraftToKeep::new("typed on the train")));
     phone.flushed().recv().unwrap();
     assert!(phone.unkept(&DraftKey::Composer(session.id.clone())), "held for the next connection");
-    stack.start_hub();
-    let desk = stack.client();
+    daemon.start_hub();
+    let desk = daemon.client();
     desk.session_draft(&session.id, &DraftToKeep::new("typed at the desk"), None).unwrap();
 
     // The hub connects again by itself, and the phone's change goes then.
@@ -83,21 +83,21 @@ fn a_change_held_while_the_hub_was_gone_gives_way_to_one_typed_after_it_elsewher
 
 #[test]
 fn a_change_held_while_the_hub_was_gone_replaces_one_typed_before_it_elsewhere() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let hub = stack.hub();
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let hub = daemon.hub();
     let phone = hub.hub().drafts();
-    stack.client().session_draft(&session.id, &DraftToKeep::new("typed at the desk"), None).unwrap();
-    stack.kill_hub();
+    daemon.client().session_draft(&session.id, &DraftToKeep::new("typed at the desk"), None).unwrap();
+    daemon.kill_hub();
     phone.typed(DraftChange::Composer(session.id.clone(), DraftToKeep::new("typed on the train")));
     phone.flushed().recv().unwrap();
-    stack.start_hub();
+    daemon.start_hub();
 
     wait_until("the hub to be caught up on again", || hub.hub().caught_up());
     phone.flushed().recv().unwrap();
     assert!(!phone.unkept(&DraftKey::Composer(session.id.clone())));
-    assert_eq!(stack.client().session_get(&session.id).unwrap().draft.text, "typed on the train");
+    assert_eq!(daemon.client().session_get(&session.id).unwrap().draft.text, "typed on the train");
 }
 
 fn comment_in(feed: &RecordsFeed, id: &WorkspaceId) -> Option<String> {
@@ -106,10 +106,10 @@ fn comment_in(feed: &RecordsFeed, id: &WorkspaceId) -> Option<String> {
 
 #[test]
 fn a_draft_a_decision_and_a_comment_being_written_are_kept_across_a_restart_and_every_client_hears_of_them() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let feed = RecordsFeed::start(&stack.client());
-    let (workspace, session) = stack.workspace(&client);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let feed = RecordsFeed::start(&daemon.client());
+    let (workspace, session) = daemon.workspace(&client);
     let comment =
         CommentDraft { path: "README.md".into(), side: DiffSide::New, line: 1, editing: None, text: "why?".into() };
     let so_far = AnswerSoFar { picked: vec![0], typed: "the other one".into(), other: true };
@@ -133,9 +133,9 @@ fn a_draft_a_decision_and_a_comment_being_written_are_kept_across_a_restart_and_
     wait_until("the feed to say what's being written", || comment_in(&feed, &workspace.id).as_deref() == Some("why?"));
     let answer_in = || feed.snapshot().session(&session.id).and_then(|s| s.decision_draft.clone());
     wait_until("the feed to say what's typed in answer", || answer_in().as_ref() == Some(&answer));
-    stack.kill_hub();
-    stack.start_hub();
-    let client = stack.client();
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
     let kept = client.session_get(&session.id).unwrap();
     assert_eq!((kept.draft.text.as_str(), kept.decision_draft), ("half a thought", Some(answer)));
     let workspaces = client.workspace_list(false).unwrap();
@@ -148,9 +148,9 @@ fn a_draft_a_decision_and_a_comment_being_written_are_kept_across_a_restart_and_
 
 #[test]
 fn whats_in_the_new_workspace_dialog_is_kept_with_its_files_across_a_restart_and_every_client_hears_of_it() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let feed = RecordsFeed::start(&stack.client());
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let feed = RecordsFeed::start(&daemon.client());
     let dialog_in = || feed.snapshot().new_workspace_draft().map(|draft| draft.text.clone());
     wait_until("client-core's first list", || dialog_in().is_some());
     let notes = FileToSend::checked("notes.txt", MediaType::Text, b"one\n".to_vec()).unwrap();
@@ -170,9 +170,9 @@ fn whats_in_the_new_workspace_dialog_is_kept_with_its_files_across_a_restart_and
         ("fix the login", [added].as_slice(), Some(protocol::fixtures::plan_mode()))
     );
     wait_until("the feed to say what's in the dialog", || dialog_in().as_deref() == Some("fix the login"));
-    stack.kill_hub();
-    stack.start_hub();
-    let client = stack.client();
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
     assert_eq!(client.records().unwrap().new_workspace_draft, Some(kept));
     assert_eq!(client.new_workspace_draft_file_read(file).unwrap(), notes.data);
     client.new_workspace_draft_file_remove(file).unwrap();

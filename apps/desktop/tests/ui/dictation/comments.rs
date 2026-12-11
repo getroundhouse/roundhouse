@@ -1,13 +1,13 @@
-use client_core::fake_hub::WorkerReads;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileContents, FileDiff, FileDiffBody, GitDiff,
     LineCounts, Observation, Observed, Rev, WorkspaceId,
 };
+use test_hub::{TestHub, WorkerReads};
 
 use super::support::{hear, hearing, hold_option_space, let_go, live, ready};
-use crate::support::{BASE_COMMIT, Diff, FakeHub, Ui, open_on_changes};
+use crate::support::{BASE_COMMIT, Diff, Ui, open_on_changes};
 
 pub(super) const SIGNALS_PATCH: &str = "diff --git a/signals.txt b/signals.txt
 new file mode 100644
@@ -33,23 +33,23 @@ pub(super) fn open_diff<'a>(
     cx: &'a mut TestAppContext,
     patch: &str,
     base: Option<(&str, &str)>,
-) -> (FakeHub, Ui<'a>, Diff, WorkspaceId) {
-    open_on_changes(cx, |world, workspace| {
-        world.diffs.insert(
-            workspace.clone(),
+) -> (TestHub, Ui<'a>, Diff, WorkspaceId) {
+    open_on_changes(cx, |hub, workspace| {
+        hub.set_diff(
+            workspace,
             GitDiff { base_commit: CommitId::from(BASE_COMMIT), patch: patch.to_string(), truncated: false },
         );
         if let Some((path, text)) = base {
-            world.base_files.insert(path.to_string(), FileContents::Text { text: text.to_string(), version: None });
+            hub.set_base_file(path, FileContents::Text { text: text.to_string(), version: None });
         }
     })
 }
 
-fn changes_of(workspace: &WorkspaceId, files: Vec<ChangedFile>, rev: u64) -> Observation {
+fn changes_of(workspace: &WorkspaceId, files: Vec<ChangedFile>) -> Observation {
     Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
         changes: Observed::Current { value: ChangeSummary::new(CommitId::from(BASE_COMMIT), files) },
-        rev: Rev::new(rev),
+        rev: Rev::default(),
     }
 }
 
@@ -153,10 +153,10 @@ fn a_refreshable_file() -> (ChangedFile, WorkerReads) {
 #[gpui_kit::test]
 fn a_refresh_that_removes_the_diff_ends_dictation_in_its_retained_comment(cx: &mut TestAppContext) {
     let (a_file, reads) = a_refreshable_file();
-    let (_fake, mut ui, diff, workspace) = open_on_changes(cx, |world, workspace| {
-        world.base_files.insert("a.txt".to_string(), FileContents::Text { text: "one\n".to_string(), version: None });
-        world.worker_reads.insert(workspace.clone(), reads);
-        world.observations = vec![changes_of(workspace, vec![a_file.clone()], 1)];
+    let (hub, mut ui, diff, workspace) = open_on_changes(cx, |hub, workspace| {
+        hub.set_base_file("a.txt", FileContents::Text { text: "one\n".to_string(), version: None });
+        hub.set_worker_reads(workspace, reads);
+        hub.observe(changes_of(workspace, vec![a_file.clone()]));
     });
     let engine = ready(&mut ui);
     ui.open_diff_of(&diff, "a.txt");
@@ -166,7 +166,7 @@ fn a_refresh_that_removes_the_diff_ends_dictation_in_its_retained_comment(cx: &m
     hear(&mut ui, &audio);
     hearing(&mut ui, "in");
 
-    ui.view().feed().unwrap().take_observation(changes_of(&workspace, Vec::new(), 10));
+    hub.observe(changes_of(&workspace, Vec::new()));
     ui.wait("the comment to leave the refreshed diff", |ui| {
         ui.cx.read_entity(&diff.file, |f, cx| f.file(cx).is_none()) && !ui.has(dictation_ui::STOP)
     });
@@ -174,7 +174,7 @@ fn a_refresh_that_removes_the_diff_ends_dictation_in_its_retained_comment(cx: &m
     assert!(!ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().unwrap().dictation.read(cx).is_dictating()));
     let_go(&mut ui);
     assert_eq!(ui.cx.read_entity(&diff.file, |f, cx| f.writing(cx).unwrap().text), "Fix the test.");
-    ui.view().feed().unwrap().take_observation(changes_of(&workspace, vec![a_file], 11));
+    hub.observe(changes_of(&workspace, vec![a_file]));
     ui.wait("the retained comment to return", |ui| {
         ui.has("save-comment") && ui.cx.read_entity(&diff.file, |f, _| f.is_ready())
     });

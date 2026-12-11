@@ -36,6 +36,31 @@ pub(super) struct KeptTokens {
 }
 
 impl KeptSignIn {
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) fn seeded(url: protocol::model::ToolServerUrl, status: ToolSignInStatus) -> Self {
+        let tokens = match status {
+            ToolSignInStatus::Works | ToolSignInStatus::NeedsMoreAccess => {
+                Some(KeptTokens { access: AccessToken::new("seeded-access-token"), ends_at_ms: None, refresh: None })
+            }
+            ToolSignInStatus::NeedsSignIn | ToolSignInStatus::Unknown => None,
+        };
+        let wants = match status {
+            ToolSignInStatus::NeedsMoreAccess => ToolScopes::of(["seeded:more"]),
+            ToolSignInStatus::Works | ToolSignInStatus::NeedsSignIn | ToolSignInStatus::Unknown => {
+                ToolScopes::default()
+            }
+        };
+        Self {
+            made_by: ToolSignInId::from("seeded"),
+            renewable: Renewable::seeded(url),
+            registration: None,
+            number: TokenNumber::FIRST,
+            tokens,
+            granted: ToolScopes::default(),
+            wants,
+        }
+    }
+
     pub(super) fn next_number(before: Option<&KeptSignIn>) -> TokenNumber {
         before.map_or(TokenNumber::FIRST, |before| before.number.next())
     }

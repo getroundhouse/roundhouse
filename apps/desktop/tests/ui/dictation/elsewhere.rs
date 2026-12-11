@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use client_core::fake_hub::World;
 use desktop::dictating::ELSEWHERE_STATUS;
 use desktop::{Permission, Standing};
 use dictation::fake::FakeEngine;
@@ -8,10 +7,11 @@ use dictation_ui::RIGHT_COMMAND_DICTATES_AFTER;
 use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
 use kept_recordings::{Field, How, InsertedBy};
 use sound::Quieting;
+use test_hub::TestHub;
 
 use super::keeping::kept;
 use super::support::{dictating, hearing, hold_option_space, open_on_a_chat, open_voice_settings, ready, say};
-use crate::support::{FakeHub, Ui};
+use crate::support::{Ui, direct_source};
 
 /// Turns on dictating in other apps, with muting while dictating.
 fn turn_on(ui: &mut Ui) {
@@ -56,7 +56,8 @@ fn clipboard(ui: &mut Ui) -> (String, usize) {
 
 #[gpui_kit::test]
 fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_keeps_it(cx: &mut TestAppContext) {
-    let (fake, mut ui) = open_on_a_chat(cx);
+    let (_hub, mut ui) = open_on_a_chat(cx);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
     ui.cx.update(|cx| {
         desktop::set_permission(Permission::Accessibility, Standing::Off, cx);
@@ -94,8 +95,8 @@ fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_ke
     ui.wait("the strip to go", |ui| windows(ui) == 1);
     assert_eq!(ui.quits(), 0, "the strip closing doesn't quit the app, as its own window closing does");
     assert!(!muted(&mut ui));
-    ui.wait("it to be kept", |_| !kept(fake.source()).is_empty());
-    let kept = kept(fake.source());
+    ui.wait("it to be kept", |_| !kept(&source).is_empty());
+    let kept = kept(&source);
     let [(kept, _)] = kept.as_slice() else { panic!("{kept:#?}") };
     assert_eq!((kept.field, kept.app.as_deref()), (Field::OtherApp, Some("TextEdit")));
     assert!(kept.hints.is_empty(), "no words are favoured outside the app");
@@ -115,9 +116,10 @@ fn close(ui: &mut Ui) -> bool {
 
 #[gpui_kit::test]
 fn kept_in_the_menu_bar_neither_the_strip_nor_the_apps_window_closing_quits(cx: &mut TestAppContext) {
-    let fake = FakeHub::holding(World::default());
-    std::fs::write(fake.settings_file(), r#"{"keep_in_menu_bar": true}"#).unwrap();
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::new();
+    let (_dir, source) = direct_source(&hub);
+    std::fs::write(source.paths.data_dir.join("settings.json"), r#"{"keep_in_menu_bar": true}"#).unwrap();
+    let mut ui = Ui::open_on_source(cx, source);
     ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
@@ -163,7 +165,8 @@ fn the_strip_takes_no_clicks_and_nothing_is_asked_over_it(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn another_key_while_its_held_leaves_nothing_in_quieted_or_kept(cx: &mut TestAppContext) {
-    let (fake, mut ui) = open_on_a_chat(cx);
+    let (_hub, mut ui) = open_on_a_chat(cx);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
     ui.cx.update(|cx| desktop::dictating::keep_recordings(true, cx));
     turn_on(&mut ui);
@@ -184,11 +187,11 @@ fn another_key_while_its_held_leaves_nothing_in_quieted_or_kept(cx: &mut TestApp
     ui.cx.update(dictation_ui::press_another_key);
     ui.cx.run_until_parked();
     hold(&mut ui, false);
-    ui.wait("the cancelled one to be kept", |_| !kept(fake.source()).is_empty());
+    ui.wait("the cancelled one to be kept", |_| !kept(&source).is_empty());
 
     assert!(inserted(&mut ui).is_empty());
     assert!(!muted(&mut ui), "what was quieted is put back");
-    let kept = kept(fake.source());
+    let kept = kept(&source);
     let [(kept, _)] = kept.as_slice() else { panic!("only the one that dictated is kept: {kept:#?}") };
     assert_eq!((kept.ended.as_ref().unwrap().how, kept.inserted.as_ref()), (How::Cancelled, None));
 }

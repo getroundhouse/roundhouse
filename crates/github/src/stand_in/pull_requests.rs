@@ -7,6 +7,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 
+use super::stacks_and_checks::{Checked, stacked};
 use super::{Answer, Gate, Repositories};
 
 /// Of example/project. One a test hasn't set isn't there.
@@ -20,6 +21,10 @@ struct Set {
     from: BTreeMap<u64, String>,
     /// `head-` and the number unless a test says another.
     heads: BTreeMap<u64, String>,
+    /// In place of the one check its state gives.
+    checks: BTreeMap<u64, Checked>,
+    /// Each lowest first.
+    stacks: Vec<Vec<u64>>,
     held: Option<Gate>,
     failing: bool,
     hidden: bool,
@@ -103,6 +108,16 @@ impl PullRequests {
         set.heads.insert(number, head.to_string());
     }
 
+    /// Its checks, in place of the one its state gives: this many required checks passed, failed and still running.
+    pub fn set_checks(&self, number: u64, passed: usize, failed: usize, running: usize) {
+        self.0.lock().checks.insert(number, Checked { passed, failed, running });
+    }
+
+    /// Puts these in one stack onto `main`, lowest first, as GitHub's stacked pull requests are.
+    pub fn stack(&self, numbers: &[u64]) {
+        self.0.lock().stacks.push(numbers.to_vec());
+    }
+
     /// Its pull requests are then found only by its name, as once GitHub deletes it as its pull request merges.
     pub fn delete_branch(&self, branch: &str) {
         self.0.lock().deleted.push(branch.to_string());
@@ -166,8 +181,8 @@ impl PullRequests {
             let mut parts = Vec::new();
             for (part, number) in aliased(asks, ": pullRequest(number:") {
                 let number: u64 = number.split(')').next().and_then(|n| n.parse().ok()).unwrap_or_default();
-                let pr = if let Some(state) = set.states.get(&number) {
-                    state.json(number, &set.head(number))
+                let pr = if let Some(pr) = set.pull_request(number) {
+                    pr
                 } else {
                     errors.push(
                         json!({"type":"NOT_FOUND","path":[alias,part],"message":"Could not resolve to a PullRequest."}),
@@ -223,6 +238,18 @@ impl Set {
 
     fn named(&self) -> &str {
         self.renamed.as_deref().unwrap_or("example/project")
+    }
+
+    fn pull_request(&self, number: u64) -> Option<Value> {
+        let head = self.head(number);
+        let mut pr = self.states.get(&number)?.json(number, &head);
+        if let Some(checked) = self.checks.get(&number) {
+            checked.put_in(&mut pr, &head);
+        }
+        if let Some(stack) = self.stacks.iter().find(|stack| stack.contains(&number)) {
+            stacked(&mut pr, number, stack, |entry| self.states.get(&entry) == Some(&PullRequestState::Merged));
+        }
+        Some(pr)
     }
 
     fn head(&self, number: u64) -> String {
@@ -308,7 +335,7 @@ pub(super) fn answered(mut data: Value) -> Answer {
     Answer::json(&json!({ "data": data }))
 }
 
-fn check(head: &str, passed: bool, run: u64) -> Value {
+pub(super) fn check(head: &str, passed: bool, run: u64) -> Value {
     json!({"__typename":"CheckRun","name":"checks","url":null,"isRequired":true,
         "status":if passed {"COMPLETED"} else {"IN_PROGRESS"},"conclusion":if passed {json!("SUCCESS")} else {Value::Null},
         "startedAt":"2026-01-01T00:00:00Z","checkSuite":{"createdAt":"2026-01-01T00:00:00Z","commit":{"oid":head},

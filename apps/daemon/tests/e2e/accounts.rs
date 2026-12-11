@@ -11,7 +11,7 @@ use protocol::model::{
 };
 use serde_json::json;
 
-use crate::support::{self, Stack, TIMEOUT, wait_for_status, wait_for_turn_end, wait_until};
+use crate::support::{self, TIMEOUT, TestDaemon, wait_for_status, wait_for_turn_end, wait_until};
 
 pub(crate) fn the_week() -> UsageLimit {
     UsageLimit {
@@ -45,15 +45,15 @@ pub(crate) fn ada() -> AgentAccount {
     }
 }
 
-pub(crate) fn log_in_as(stack: &Stack, status: &serde_json::Value) {
-    std::fs::create_dir_all(stack.agent_state()).unwrap();
-    std::fs::write(stack.agent_state().join("auth-status"), status.to_string()).unwrap();
+pub(crate) fn log_in_as(daemon: &TestDaemon, status: &serde_json::Value) {
+    std::fs::create_dir_all(daemon.agent_state()).unwrap();
+    std::fs::write(daemon.agent_state().join("auth-status"), status.to_string()).unwrap();
 }
 
 /// How the real CLI says nobody is logged in hasn't been seen, as `docs/reference/claude-cli.md` says, so this is the
 /// adapter's reading of it.
-pub(crate) fn log_out(stack: &Stack) {
-    log_in_as(stack, &json!({"loggedIn": false, "authMethod": "none", "apiProvider": "firstParty"}));
+pub(crate) fn log_out(daemon: &TestDaemon) {
+    log_in_as(daemon, &json!({"loggedIn": false, "authMethod": "none", "apiProvider": "firstParty"}));
 }
 
 fn account(client: &Connection, id: &AccountId) -> Option<Account> {
@@ -87,9 +87,9 @@ fn wait_for_adas_limits(client: &Connection, session: &SessionId, limits: &[Usag
 
 #[test]
 fn a_chat_names_the_account_its_agent_launched_under_and_the_feed_announces_what_its_agents_hear() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     assert_eq!(session.account, None, "no agent has launched yet");
     let feed = client.follow(protocol::client::subscriptions::Follow::Hub).unwrap();
 
@@ -120,12 +120,12 @@ fn a_chat_names_the_account_its_agent_launched_under_and_the_feed_announces_what
 
 #[test]
 fn a_models_week_an_answer_no_longer_lists_is_forgotten_as_the_one_it_lists_is_kept() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     // As the real CLI after its first turn, which says what's left only once a process, so each launch is asked.
-    std::fs::create_dir_all(stack.agent_state()).unwrap();
-    std::fs::write(stack.agent_state().join("limits-unsaid"), "").unwrap();
+    std::fs::create_dir_all(daemon.agent_state()).unwrap();
+    std::fs::write(daemon.agent_state().join("limits-unsaid"), "").unwrap();
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     wait_for_adas_limits(&client, &session.id, &[the_week(), fables_week()]);
@@ -133,7 +133,7 @@ fn a_models_week_an_answer_no_longer_lists_is_forgotten_as_the_one_it_lists_is_k
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
 
     // The provider labels the model anew, as for a newer version of it.
-    std::fs::write(stack.agent_state().join("model-label"), "Fable 5.1").unwrap();
+    std::fs::write(daemon.agent_state().join("model-label"), "Fable 5.1").unwrap();
     client.session_prompt(&session.id, "say:again", None).unwrap();
     wait_for_turn_end(&client, &session.id, 2);
 
@@ -143,11 +143,11 @@ fn a_models_week_an_answer_no_longer_lists_is_forgotten_as_the_one_it_lists_is_k
 
 #[test]
 fn an_agent_that_doesnt_say_its_limits_by_itself_is_asked_and_the_answer_stays_out_of_the_log() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    std::fs::create_dir_all(stack.agent_state()).unwrap();
-    std::fs::write(stack.agent_state().join("limits-unsaid"), "").unwrap();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    std::fs::create_dir_all(daemon.agent_state()).unwrap();
+    std::fs::write(daemon.agent_state().join("limits-unsaid"), "").unwrap();
 
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);

@@ -47,6 +47,21 @@ impl Conversations {
         Some(conversation.end(&self.hub))
     }
 
+    /// The person started talking in `session`, until [`Self::let_go`].
+    pub fn talk(&mut self, session: &SessionId) {
+        if let Some(conversation) = self.chats.get_mut(session) {
+            conversation.talk();
+        }
+    }
+
+    /// The person stopped talking in `session`, having `sent` what they said, or dropped it. An end asked for meanwhile
+    /// starts now.
+    pub fn let_go(&mut self, session: &SessionId, sent: bool) {
+        if let Some(conversation) = self.chats.get_mut(session) {
+            conversation.let_go(&self.hub, sent);
+        }
+    }
+
     /// The mode is still on, so the conversation carries on, read out with `voices` again while it's here.
     pub fn refused(&mut self, session: &Session, voices: &Voices) {
         let Some(conversation) = self.chats.get_mut(&session.id) else { return };

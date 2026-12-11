@@ -21,9 +21,9 @@ fn inside(menu: Bounds<Pixels>, row: Bounds<Pixels>) -> bool {
 #[gpui_kit::test]
 fn an_accounts_menu_opens_inside_the_pages_column_whatever_kind_of_account_it_is(cx: &mut TestAppContext) {
     let work = added("claude-login-0001", "Work", 200 * DAY_MS);
-    let mut world = holding_logins(vec![work.clone()]);
-    let ada = with_ada(&mut world);
-    let (_hub, mut ui) = in_agents_of(cx, world);
+    let hub = holding_logins(vec![work.clone()]);
+    let ada = with_ada(&hub);
+    let (_hub, mut ui) = in_agents_of(cx, hub);
 
     let (menu, row) = menu_and_row(&mut ui, id("account-more", &work.id), id("account", &work.id));
     assert!(inside(menu, row), "an agent account's menu, {menu:?}, reaches past the row, {row:?}");

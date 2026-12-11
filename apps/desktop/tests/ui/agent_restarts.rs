@@ -1,24 +1,28 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, World};
 use gpui_kit::{SharedString, TestAppContext};
 use protocol::capability::setup::{ServerState, ToolServerState};
 use protocol::fixtures::{observed, tool_server};
 use protocol::model::{AgentKind, RunCapabilities, RunId, SessionId, SessionStatus};
 use serde_json::Value;
+use test_hub::{Asked, TestHub};
 
-use crate::support::{Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, open_on_the_chat};
 use crate::tool_servers::{named, open_card, plug_says, said};
 
 const RESTART: &str = "session_restart_agent";
 
-fn running(agent: AgentKind, status: SessionStatus) -> (World, SessionId) {
-    let (mut world, chat) = one_chat(status, Vec::new());
+fn running(agent: AgentKind, status: SessionStatus) -> (TestHub, SessionId) {
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let chat = hub.chat(&workspace, status, Vec::new());
     let description = agents::descriptions().into_iter().find(|description| description.kind == agent).unwrap();
-    let session = world.sessions.last_mut().unwrap();
-    session.agent = agent;
-    session.agent_capabilities = Some(RunCapabilities::new(RunId::new(4), description.capabilities));
-    (world, chat)
+    hub.update_session(&chat, |session| {
+        session.agent = agent;
+        session.agent_capabilities = Some(RunCapabilities::new(RunId::new(4), description.capabilities));
+    });
+    (hub, chat)
 }
 
 fn restart_from_the_menu(ui: &mut Ui<'_>, chat: &SessionId) {
@@ -34,9 +38,9 @@ fn last(asked: &Asked) -> (Value, Value) {
 
 #[gpui_kit::test]
 fn restarting_a_working_chats_agent_asks_first_and_then_stops_its_turn(cx: &mut TestAppContext) {
-    let (world, chat) = running(AgentKind::Claude, SessionStatus::Running);
-    let asked = world.asked.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = running(AgentKind::Claude, SessionStatus::Running);
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
 
     restart_from_the_menu(&mut ui, &chat);
 
@@ -58,11 +62,11 @@ fn restarting_a_working_chats_agent_asks_first_and_then_stops_its_turn(cx: &mut 
 
 #[gpui_kit::test]
 fn an_idle_chats_agent_restarts_without_asking_and_one_that_isnt_running_has_no_restart(cx: &mut TestAppContext) {
-    let (mut world, chat) = running(AgentKind::Claude, SessionStatus::Idle);
-    let (idle, asked) = (chat.clone(), world.asked.clone());
-    let workspace = world.workspaces[0].id.clone();
-    let gone = world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &idle);
+    let (hub, idle) = running(AgentKind::Claude, SessionStatus::Idle);
+    let asked = hub.asked();
+    let workspace = hub.workspaces()[0].id.clone();
+    let gone = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &idle);
 
     restart_from_the_menu(&mut ui, &idle);
 
@@ -76,17 +80,18 @@ fn an_idle_chats_agent_restarts_without_asking_and_one_that_isnt_running_has_no_
 
 #[gpui_kit::test]
 fn the_round_arrow_of_a_server_a_working_codex_agent_doesnt_have_asks_before_restarting_it(cx: &mut TestAppContext) {
-    let (mut world, chat) = running(AgentKind::Codex, SessionStatus::Running);
-    let asked = world.asked.clone();
-    world.tool_servers = vec![named("Linear", tool_server("linear")), named("Brilliant", tool_server("brilliant"))];
+    let (hub, chat) = running(AgentKind::Codex, SessionStatus::Running);
+    let asked = hub.asked();
+    hub.tool_servers().add(&named("Linear", tool_server("linear")));
+    hub.tool_servers().add(&named("Brilliant", tool_server("brilliant")));
     let linear = ToolServerState { tools: Some(14), ..said("Linear", Some("linear"), ServerState::Connected) };
-    world.observe(observed::tool_servers(chat.clone(), vec![linear]));
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    hub.observe(observed::tool_servers(chat.clone(), vec![linear]));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers"));
     open_card(&mut ui);
 
     let row = "Brilliant, Not connected, Connects once the agent is idle, or on reload";
-    assert!(ui.shows_label("mcp-card", row));
+    ui.wait("the Brilliant row", |ui| ui.shows_label("mcp-card", row));
     assert!(ui.visible("mcp-reload-Brilliant"), "with no row pointed at");
     ui.click("mcp-reload-Brilliant");
 

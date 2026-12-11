@@ -1,9 +1,9 @@
-use client_core::fake_hub::events::{
+use protocol::capability::calls::call::Runs;
+use protocol::event::EventBody;
+use protocol::fixtures::events::{
     command, first_turn, launched, on, printed, read, read_back, replied, subagent, subagent_context, subagent_ended,
     subagent_started, subagents_listed, text, user_prompt, within,
 };
-use protocol::capability::calls::call::Runs;
-use protocol::event::EventBody;
 
 pub const SEARCH: &str = "Find checks for a stop signal";
 

@@ -1,10 +1,14 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::approvals::Sandbox;
-use protocol::capability::settings::Effort;
-use protocol::model::{AgentKind, Session};
+use protocol::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Stage};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{AgentKind, ModelName, Session, SessionStatus};
+use test_hub::TestHub;
 
-use crate::support::{Stack, Ui, git};
-use crate::tools::in_a_new_workspace;
+use crate::support::Ui;
 
 /// What it's left on is what the next chat the keyboard opens keeps.
 struct Choosing {
@@ -55,10 +59,14 @@ fn on(session: &Session) -> (AgentKind, &str, Effort) {
 
 #[gpui_kit::test]
 fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx: &mut TestAppContext) {
-    let stack = codex_stack();
-    offer_models(&stack);
-    let client = stack.client();
-    let mut ui = in_a_new_workspace(cx, &stack);
+    let hub = codex_hub();
+    let repo = hub.repo("signals");
+    hub.offer_models(AgentKind::Codex, &codex_models());
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let client = hub.connect("test").unwrap();
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the workspace", |ui| ui.transcript().is_some());
     let claude = ui.active_chat();
 
     for case in cases() {
@@ -93,8 +101,10 @@ fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx:
 /// Each kind has its own modes: Codex's sandbox keeps a plan to reading, and Claude's has none.
 #[gpui_kit::test]
 fn plan_mode_in_the_dialog_follows_the_picked_agent(cx: &mut TestAppContext) {
-    let stack = codex_stack();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let hub = codex_hub();
+    hub.repo("signals");
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
     let mode = |ui: &Ui<'_>| ui.cx.read_entity(&ui.dialog(), |d, _| d.mode());
     ui.open_new_workspace();
     ui.press("shift-tab");
@@ -126,34 +136,48 @@ fn pick(ui: &mut Ui<'_>, picked: &Picked, agent: AgentKind) {
     });
 }
 
-fn codex_stack() -> Stack {
-    let mut environment = crate::support::hub_environment();
-    environment.set(agents::ENV_CODEX_BIN, env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin"));
-    Stack::in_environment(&environment)
+fn codex_hub() -> TestHub {
+    TestHub::builder().agents(agents::descriptions()).build()
 }
 
-fn offer_models(stack: &Stack) {
-    let model = |id, label, default, efforts: &[&str], selected| {
-        serde_json::json!({
-            "model":id, "displayName":label, "isDefault":default, "hidden":false,
-            "supportedReasoningEfforts":efforts.iter().map(|e| serde_json::json!({"reasoningEffort":e})).collect::<Vec<_>>(),
-            "defaultReasoningEffort":selected
-        })
+fn codex_models() -> ModelCatalog {
+    let offer = |model, label: &str, efforts: Vec<Effort>, default| ModelOffer {
+        model: ModelName::named(model),
+        label: label.into(),
+        description: None,
+        model_provider: None,
+        efforts: efforts.into_iter().map(EffortOffer::Id).collect(),
+        default_effort: Some(default),
+        speeds: Vec::new(),
+        inputs: Vec::new(),
+        context_tokens: None,
+        price: None,
+        stage: Stage::Current,
     };
-    let catalog = serde_json::json!({"data":[model("orchard", "Orchard", true, &["low","deep"], "low"),
-        model("meadow", "Meadow", false, &["medium"], "medium")]});
-    let script = serde_json::json!([{"on":"model/list","actions":[{"result":catalog}]}, {"on":"turn/start","actions":[{"result":{"turn":{"id":"turn"}}}]}]);
-    std::fs::write(stack.repo().join("native-script.json"), script.to_string()).unwrap();
-    git(&stack.repo(), &["add", "native-script.json"]);
-    git(&stack.repo(), &["commit", "-qm", "catalog for this checkout"]);
+    ModelCatalog {
+        default_model: Some(ModelName::named("orchard")),
+        offered: vec![
+            offer("orchard", "Orchard", vec![Effort::Low, Effort::parse("deep").unwrap()], Effort::Low),
+            offer("meadow", "Meadow", vec![Effort::Medium], Effort::Medium),
+        ],
+    }
 }
 
 #[gpui_kit::test]
 fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) {
-    let stack = codex_stack();
-    let client = stack.client();
-    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = crate::support::Ui::open(cx, &stack);
+    let hub = codex_hub();
+    hub.repo("signals");
+    let repaired = Arc::new(AtomicBool::new(false));
+    let is_repaired = Arc::clone(&repaired);
+    hub.on_model_preflight(move |_agent, _origin| {
+        if is_repaired.load(Ordering::SeqCst) {
+            Ok(codex_models())
+        } else {
+            Err(ApiError::new(ErrorCode::Worker, "no catalog yet"))
+        }
+    });
+    let client = hub.connect("test").unwrap();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the project", |ui| ui.view().records().repos().len() == 1);
     ui.open_new_workspace();
     ui.input("read the project");
@@ -161,7 +185,7 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     ui.wait("a failed model lookup", |ui| ui.texts_shown().contains("Retry"));
     assert_eq!(ui.dialog_text(), "read the project");
     assert!(client.workspace_list(true).unwrap().is_empty());
-    offer_models(&stack);
+    repaired.store(true, Ordering::SeqCst);
     ui.click("load-models");
     ui.wait("models from the repaired CLI", |ui| ui.has("new-workspace-model"));
     ui.pick_item("new-workspace-model", "deep");

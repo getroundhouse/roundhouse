@@ -12,9 +12,10 @@ use gpui_kit::{
     ScrollEvent, TestAppContext, point, px,
 };
 use protocol::model::{CommentDraft, DiffSide};
+use test_hub::TestHub;
 
-use crate::diff_lines::{PATCH, changed_on_a_fake_hub};
-use crate::support::{Diff, FakeHub, Ui};
+use crate::diff_lines::{PATCH, changed_on_a_hub};
+use crate::support::{Diff, Ui};
 
 /// `a.txt` with a tab on a line both sides have and one added, as `PATCH` changes it.
 const TABBED: &str = "diff --git a/a.txt b/a.txt
@@ -56,13 +57,13 @@ fn drag(ui: &mut Ui<'_>, from: Point<Pixels>, to: Point<Pixels>) {
 }
 
 /// `long.txt`, of 200 lines, as `PATCH` changes it, its line `wide` too long to see the end of.
-fn a_long_file(cx: &mut TestAppContext, wide: Option<u32>) -> (FakeHub, Ui<'_>, Diff) {
+fn a_long_file(cx: &mut TestAppContext, wide: Option<u32>) -> (TestHub, Ui<'_>, Diff) {
     let long = (1..=200).fold(String::new(), |mut text, n| {
         let tail = if Some(n) == wide { " and on".repeat(80) } else { String::new() };
         _ = writeln!(text, "line {n}{tail}");
         text
     });
-    let (hub, mut ui, diff, _) = changed_on_a_fake_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".into())]);
+    let (hub, mut ui, diff, _) = changed_on_a_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".into())]);
     ui.open_diff_of(&diff, "long.txt");
     (hub, ui, diff)
 }
@@ -75,7 +76,7 @@ fn bounds_of(ui: &mut Ui<'_>, id: impl Into<ElementId>) -> Bounds<Pixels> {
 
 #[gpui_kit::test]
 fn every_line_shown_is_copied_with_its_tabs_in_each_view_and_side_by_side_one_side_s(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = changed_on_a_fake_hub(cx, TABBED, &[("a.txt", "one\n\tsome = 1;\n".into())]);
+    let (_hub, mut ui, diff, _) = changed_on_a_hub(cx, TABBED, &[("a.txt", "one\n\tsome = 1;\n".into())]);
     ui.open_diff_of(&diff, "a.txt");
 
     ui.click("diff-unified");
@@ -90,7 +91,7 @@ fn every_line_shown_is_copied_with_its_tabs_in_each_view_and_side_by_side_one_si
 
 #[gpui_kit::test]
 fn a_diff_opened_has_the_keyboard_on_its_lines_once_they_show(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = changed_on_a_fake_hub(cx, TABBED, &[("a.txt", "one\n\tsome = 1;\n".into())]);
+    let (_hub, mut ui, diff, _) = changed_on_a_hub(cx, TABBED, &[("a.txt", "one\n\tsome = 1;\n".into())]);
     ui.cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(String::new()));
     ui.open_diff_of(&diff, "a.txt");
 
@@ -105,7 +106,7 @@ fn cmd_f_finds_in_the_lines_shown_of_both_sides_and_in_lines_once_they_re_opened
         _ = writeln!(text, "line {n}");
         text
     });
-    let (_hub, mut ui, diff, _) = changed_on_a_fake_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".into())]);
+    let (_hub, mut ui, diff, _) = changed_on_a_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".into())]);
     ui.open_diff_of(&diff, "long.txt");
     let says = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::find_says);
 
@@ -137,7 +138,7 @@ fn lines_opened_above_and_a_comment_started_leave_the_top_line_and_what_s_select
         _ = writeln!(text, "{line}");
         text
     });
-    let (_hub, mut ui, diff, _) = changed_on_a_fake_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".into())]);
+    let (_hub, mut ui, diff, _) = changed_on_a_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".into())]);
     ui.open_diff_of(&diff, "long.txt");
     ui.click("diff-unified");
     // The text at the top, and where line 22, a blank one, is, since the text alone could be another line's.
@@ -165,7 +166,7 @@ fn a_comment_box_grows_as_it_s_typed_in_side_by_side_and_keeps_its_keys_from_the
         _ = writeln!(text, "line {n}");
         text
     });
-    let (_hub, mut ui, diff, _) = changed_on_a_fake_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".into())]);
+    let (_hub, mut ui, diff, _) = changed_on_a_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".into())]);
     ui.open_diff_of(&diff, "long.txt");
     ui.click("diff-split");
     ui.start_comment(&diff, "long.txt", 30);
@@ -343,7 +344,7 @@ fn the_numbers_are_as_wide_before_lines_open_as_after(cx: &mut TestAppContext) {
         _ = writeln!(text, "line {n}");
         text
     });
-    let (_hub, mut ui, diff, _) = changed_on_a_fake_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".into())]);
+    let (_hub, mut ui, diff, _) = changed_on_a_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".into())]);
     ui.open_diff_of(&diff, "long.txt");
     ui.click("diff-unified");
     // Where the numbers end.

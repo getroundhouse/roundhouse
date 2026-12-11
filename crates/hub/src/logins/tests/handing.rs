@@ -25,7 +25,12 @@ fn the_first_account_is_default_and_only_an_explicit_choice_changes_it() {
     assert_eq!(handed(&logins, 1700), Some((other.clone(), "personal-token".into())));
     drop(logins);
     drop(store);
-    let store = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();
+    let store = Store::open(
+        &dir.path().join("hub.db"),
+        &dir.path().join("backups"),
+        crate::browser_sessions::HubBrowser::of_a_test_in(dir.path()),
+    )
+    .unwrap();
     let reopened = Logins::new(Arc::new(store), dir.path());
     assert_eq!(handed(&reopened, 1700), Some((other, "personal-token".into())));
 }

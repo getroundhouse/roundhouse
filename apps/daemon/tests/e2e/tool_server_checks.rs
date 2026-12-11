@@ -8,7 +8,7 @@ use protocol::client::tool_server_checks::{NoToolList, ToolServerCheck, ToolServ
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
 use protocol::model::{ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey};
 
-use crate::support::{Stack, calls};
+use crate::support::{TestDaemon, calls};
 use crate::tool_servers::{ANOTHER, CALL, KEY, add, holding, stand_in};
 
 const WRONG: &str = "made-up-wrong-key-of-a-person";
@@ -18,8 +18,8 @@ const LISTED: ToolServerChecked = ToolServerChecked::Listed { tools: 1 };
 #[test]
 fn a_server_is_asked_with_the_key_its_to_have_and_whats_checked_is_neither_kept_nor_added() {
     let (url, heard) = stand_in();
-    let stack = Stack::start();
-    let client = stack.client();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
     let to_add = |key: &str| {
         let auth = ToolServerAuthGiven::Key { header: "X-Key".into(), key: ToolServerKey::new(key) };
         ToolServerToCheck::Add(ToolServerAdd { id: "t".into(), name: "Linear".into(), url: url.clone(), auth })
@@ -42,7 +42,7 @@ fn a_server_is_asked_with_the_key_its_to_have_and_whats_checked_is_neither_kept_
 
     assert!(heard.try_iter().all(|took| took.key == KEY));
     assert_eq!(client.records().unwrap().tool_servers, []);
-    assert_eq!(holding(&stack.path(""), KEY), Vec::<PathBuf>::new());
+    assert_eq!(holding(&daemon.path(""), KEY), Vec::<PathBuf>::new());
 
     add(&client, url.clone());
     assert_eq!(client.call(ToolServerCheck { of: to_edit(Some(WRONG)) }).unwrap(), REFUSED);
@@ -50,10 +50,10 @@ fn a_server_is_asked_with_the_key_its_to_have_and_whats_checked_is_neither_kept_
     assert!(heard.try_iter().all(|took| took.key == ANOTHER));
     assert_eq!(client.call(ToolServerCheck { of: to_edit(None) }).unwrap(), LISTED, "with the one it keeps");
 
-    let (_, chat) = stack.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     assert_eq!(calls::run(&client, &chat.id, CALL, 1), [("Found issue 7".to_string(), false)]);
     assert!(heard.try_iter().all(|took| took.key == KEY), "which is what its agents have");
     for checked in [WRONG, ANOTHER] {
-        assert_eq!(holding(&stack.path(""), checked), Vec::<PathBuf>::new());
+        assert_eq!(holding(&daemon.path(""), checked), Vec::<PathBuf>::new());
     }
 }

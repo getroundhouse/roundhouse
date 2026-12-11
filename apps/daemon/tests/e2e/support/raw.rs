@@ -6,10 +6,10 @@ use protocol::client::subscriptions::{Follow, Subscribe, Subscription};
 use protocol::client::{ClientRequest, ClientResponse, HUB_SPEAKS, Hello, HubFrame, HubNotice, ReplyOutcome};
 use protocol::model::{ChangeSummary, Observation, Observed};
 
-use super::{Stack, TIMEOUT};
+use super::{TIMEOUT, TestDaemon};
 
-/// A connection to the stack's hub that writes the protocol's lines as they're given, as a client of another version
-/// would, and reads what the hub sends a frame at a time.
+/// A connection to the test daemon's hub that writes the protocol's lines as they're given, as a client of another
+/// version would, and reads what the hub sends a frame at a time.
 pub(crate) struct RawConnection {
     writer: Box<dyn Write + Send>,
     /// Each frame the hub sends, as a thread reads it, which ends once the hub closes the connection.
@@ -20,8 +20,8 @@ pub(crate) struct RawConnection {
 }
 
 impl RawConnection {
-    pub(crate) fn open(stack: &Stack) -> Self {
-        let (reader, writer, open) = local_hub::dial(&stack.paths()).unwrap().into_parts();
+    pub(crate) fn open(daemon: &TestDaemon) -> Self {
+        let (reader, writer, open) = local_hub::dial(&daemon.paths()).unwrap().into_parts();
         Self { writer, frames: read_frames(reader), _open: open, sent: Vec::new() }
     }
 
@@ -84,8 +84,8 @@ pub(crate) fn read_frames(reader: impl std::io::Read + Send + 'static) -> mpsc::
     read
 }
 
-pub(crate) fn following(stack: &Stack, follows: Vec<Follow>) -> RawConnection {
-    let mut connection = RawConnection::open(stack);
+pub(crate) fn following(daemon: &TestDaemon, follows: Vec<Follow>) -> RawConnection {
+    let mut connection = RawConnection::open(daemon);
     let hello = Hello {
         protocol_version: HUB_SPEAKS.newest,
         client: "following".into(),

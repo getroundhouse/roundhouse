@@ -6,14 +6,14 @@ use protocol::event::{EventBody, FailureKind, SessionEvent, TurnOutcome};
 use protocol::model::{ClientMessageId, SessionStatus};
 
 use crate::support::calls::wait_for_tool;
-use crate::support::{Gate, Stack, assistant_text, wait_for_status, wait_for_turn_end};
+use crate::support::{Gate, TestDaemon, assistant_text, wait_for_status, wait_for_turn_end};
 
 #[test]
 fn a_turn_that_fails_on_a_request_stops_the_chat_short_and_holds_its_queue_until_the_person_sends_something() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let tool = Gate::new(&stack, "tool");
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let tool = Gate::new(&daemon, "tool");
     client.session_prompt(&session.id, &format!("hang-until:{tool}; fail:rate_limit"), None).unwrap();
     wait_for_tool(&client, &session.id);
     client.session_queue(&session.id, ClientMessageId::from("q1"), "say:queued").unwrap();
@@ -56,11 +56,11 @@ fn a_request_being_tried_again_is_in_the_tail_until_the_agent_answers() {
     use protocol::model::Seq;
     use protocol::tail::{Retrying, Tail};
 
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
-    let answer = Gate::new(&stack, "answer");
+    let answer = Gate::new(&daemon, "answer");
     client.session_prompt(&session.id, &format!("retry-until:{answer}; say:answered"), None).unwrap();
 
     let follow = |tail: &mut Tail, until: fn(&Tail) -> bool| {

@@ -9,34 +9,34 @@ use std::time::{Duration, Instant};
 use protocol::event::{EventBody, SessionEvent, TurnOutcome};
 
 use crate::support::{
-    Gate, Stack, assert_gapless, assistant_text, is_alive, read_all, signal, started_pid, wait_for_approval,
+    Gate, TestDaemon, assert_gapless, assistant_text, is_alive, read_all, signal, started_pid, wait_for_approval,
     wait_for_turn_end, wait_until,
 };
 
 /// More than a request that's answered at once takes, and far less than the hub's idle timer.
 const AT_ONCE: Duration = Duration::from_secs(5);
 
-fn hub_logged(stack: &Stack, event: &str) -> usize {
-    let log = std::fs::read_to_string(stack.hub_log()).unwrap_or_default();
+fn hub_logged(daemon: &TestDaemon, event: &str) -> usize {
+    let log = std::fs::read_to_string(daemon.hub_log()).unwrap_or_default();
     log.lines().filter(|line| line.contains(&format!("\"event\":\"{event}\""))).count()
 }
 
 /// Returns once the hub has lost its connection, which takes the hub's idle timer, since a stopped worker sends no
 /// keep-alives.
-pub(crate) fn cut_off(stack: &Stack) -> u32 {
-    let worker = stack.worker_pid();
+pub(crate) fn cut_off(daemon: &TestDaemon) -> u32 {
+    let worker = daemon.worker_pid();
     signal(worker, libc::SIGSTOP);
     waiting::thread::until(Duration::from_secs(90), "the hub to lose the worker", || {
-        hub_logged(stack, "worker.disconnected") > 0
+        hub_logged(daemon, "worker.disconnected") > 0
     });
     worker
 }
 
-pub(crate) fn mended(stack: &Stack, worker: u32) {
-    let before = hub_logged(stack, "recovery.worker_connected");
+pub(crate) fn mended(daemon: &TestDaemon, worker: u32) {
+    let before = hub_logged(daemon, "recovery.worker_connected");
     signal(worker, libc::SIGCONT);
     waiting::thread::until(Duration::from_secs(60), "the worker to be carried on with", || {
-        hub_logged(stack, "recovery.worker_connected") > before
+        hub_logged(daemon, "recovery.worker_connected") > before
     });
 }
 
@@ -53,19 +53,19 @@ fn recorded(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> boo
 
 #[test]
 fn prompts_sent_while_the_worker_is_cut_off_are_recorded_at_once_and_reach_the_agent_in_order() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let tool = Gate::new(&stack, "tool");
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let tool = Gate::new(&daemon, "tool");
     client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
     wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
     let agent = started_pid(&read_all(&client, &session.id)).unwrap();
-    let worker = cut_off(&stack);
+    let worker = cut_off(&daemon);
 
     let (alpha, _) = quickly("a prompt", || client.session_prompt(&session.id, "say:alpha", None).unwrap());
     let (beta, _) = quickly("a second prompt", || client.session_prompt(&session.id, "say:beta", None).unwrap());
     let meanwhile = read_all(&client, &session.id);
-    mended(&stack, worker);
+    mended(&daemon, worker);
     tool.open();
     wait_until("both prompts to be taken", || assistant_text(&read_all(&client, &session.id)).ends_with("beta"));
 
@@ -78,18 +78,18 @@ fn prompts_sent_while_the_worker_is_cut_off_are_recorded_at_once_and_reach_the_a
 
 #[test]
 fn a_stop_while_the_worker_is_cut_off_is_answered_at_once_takes_back_what_waits_and_stops_the_turn_once_it_is_back() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let tool = Gate::new(&stack, "tool");
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let tool = Gate::new(&daemon, "tool");
     client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
     wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
-    let worker = cut_off(&stack);
+    let worker = cut_off(&daemon);
     let (waiting, _) = quickly("a prompt", || client.session_prompt(&session.id, "say:never", None).unwrap());
 
     quickly("a stop", || client.session_cancel(&session.id).unwrap());
     let meanwhile = read_all(&client, &session.id);
-    mended(&stack, worker);
+    mended(&daemon, worker);
     let events = wait_for_turn_end(&client, &session.id, 1);
 
     let dropped = |b: &EventBody| matches!(b, EventBody::PromptDropped { prompt } if *prompt == waiting);
@@ -101,16 +101,16 @@ fn a_stop_while_the_worker_is_cut_off_is_answered_at_once_takes_back_what_waits_
 
 #[test]
 fn an_approval_answered_while_the_worker_is_cut_off_reaches_the_agent_once_it_is_back() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace_planning(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace_planning(&client);
     client.session_prompt(&session.id, "tool:echo x > x.txt", None).unwrap();
     let approval = wait_for_approval(&client, &session.id);
-    let worker = cut_off(&stack);
+    let worker = cut_off(&daemon);
 
     quickly("an answer", || client.session_decide(&session.id, &approval, protocol::fixtures::allow_once()).unwrap());
     let meanwhile = read_all(&client, &session.id);
-    mended(&stack, worker);
+    mended(&daemon, worker);
     let events = wait_for_turn_end(&client, &session.id, 1);
 
     assert!(recorded(&meanwhile, |b| matches!(b, EventBody::ApprovalResolved { .. })), "recorded as it's answered");

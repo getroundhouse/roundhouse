@@ -4,19 +4,19 @@ use gpui_kit::{AppContext as _, SharedString, TestAppContext, WeakEntity};
 use protocol::model::SessionStatus;
 use terminal_view::TerminalView;
 
-use crate::support::{Stack, Ui, hub_environment};
+use crate::support::{TestDaemon, Ui, hub_environment};
 
 /// `/bin/sh`, so it's the same shell for everyone, with the prompt these tests wait for. It's through a stand-in for a
 /// login shell that reads none of the machine's setup.
-pub(super) fn stack() -> Stack {
+pub(super) fn test_daemon() -> TestDaemon {
     let mut environment = hub_environment();
     #[cfg(unix)]
     environment.set("SHELL", process::testing::login_shell());
-    Stack::in_environment(&environment)
+    TestDaemon::in_environment(&environment)
 }
 
-pub(super) fn with_a_terminal<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    let mut ui = Ui::open_with_a_repository(cx, stack);
+pub(super) fn with_a_terminal<'a>(cx: &'a mut TestAppContext, daemon: &TestDaemon) -> Ui<'a> {
+    let mut ui = Ui::open_with_a_repository(cx, daemon);
     ui.new_workspace();
     ui.pick_item("new-tab", "New terminal");
     wait_for_the_prompt(&mut ui);
@@ -84,20 +84,20 @@ fn the_composer_has_the_keys(ui: &mut Ui<'_>, case: &str) {
 /// pane isn't drawn, so the keys stay with the workspace that is.
 #[gpui_kit::test]
 fn a_terminal_that_ends_takes_its_tab_with_it_and_leaves_the_keys_to_the_chat(cx: &mut TestAppContext) {
-    let stack = stack();
-    let mut ui = with_a_terminal(cx, &stack);
+    let daemon = test_daemon();
+    let mut ui = with_a_terminal(cx, &daemon);
 
-    its_shell_ending(&mut ui, &stack);
-    closing_one_opened_with_its_key(&mut ui, &stack);
-    ending_in_a_workspace_behind(&mut ui, &stack);
+    its_shell_ending(&mut ui, &daemon);
+    closing_one_opened_with_its_key(&mut ui, &daemon);
+    ending_in_a_workspace_behind(&mut ui, &daemon);
 }
 
 /// Only a chat in the window in front is read, so the window is brought there first.
-fn its_shell_ending(ui: &mut Ui<'_>, stack: &Stack) {
+fn its_shell_ending(ui: &mut Ui<'_>, daemon: &TestDaemon) {
     let view = view(ui);
     ui.bring_to_front();
     let chat = ui.active_chat();
-    stack.client().session_prompt(&chat, "say:while the terminal was in front", None).unwrap();
+    daemon.client().session_prompt(&chat, "say:while the terminal was in front", None).unwrap();
     let finished_unread = |ui: &mut Ui<'_>| {
         let session = ui.view().records().session(&chat).cloned();
         session.is_some_and(|s| s.unread() && s.status == SessionStatus::Idle)
@@ -108,19 +108,19 @@ fn its_shell_ending(ui: &mut Ui<'_>, stack: &Stack) {
 
     ui.wait("exit: the chat in front, with no terminal", |ui| showing(ui) == Showing::Chat && ui.pane().is_some());
     crate::support::wait_until("exit: the terminal's record to go", || {
-        stack.client().records().unwrap().terminals.is_empty()
+        daemon.client().records().unwrap().terminals.is_empty()
     });
-    ui.wait("exit: the reply to be read", |_| !stack.client().session_get(&chat).unwrap().unread());
+    ui.wait("exit: the reply to be read", |_| !daemon.client().session_get(&chat).unwrap().unread());
     assert!(!ui.has(terminal_view::SHOWN_ID), "exit: the terminal is gone");
     the_composer_has_the_keys(ui, "exit");
     ui.wait("exit: the view to be let go", |_| view.upgrade().is_none());
 }
 
-fn closing_one_opened_with_its_key(ui: &mut Ui<'_>, stack: &Stack) {
+fn closing_one_opened_with_its_key(ui: &mut Ui<'_>, daemon: &TestDaemon) {
     ui.press("secondary-shift-t");
     wait_for_the_prompt(ui);
     type_echo_hi(ui);
-    assert_eq!(stack.client().records().unwrap().terminals.len(), 1);
+    assert_eq!(daemon.client().records().unwrap().terminals.len(), 1);
     let file = crate::menus::items(ui, "File");
     assert!(file.iter().any(|item| item == "Close Terminal"), "it closes the terminal, not the chat behind it");
     let view = view(ui);
@@ -129,21 +129,21 @@ fn closing_one_opened_with_its_key(ui: &mut Ui<'_>, stack: &Stack) {
 
     ui.wait("closing: the chat in front", |ui| showing(ui) == Showing::Chat);
     crate::support::wait_until("closing: the terminal to close", || {
-        stack.client().records().unwrap().terminals.is_empty()
+        daemon.client().records().unwrap().terminals.is_empty()
     });
     the_composer_has_the_keys(ui, "closing");
     ui.wait("closing: the view to be let go", |_| view.upgrade().is_none());
 }
 
-fn ending_in_a_workspace_behind(ui: &mut Ui<'_>, stack: &Stack) {
+fn ending_in_a_workspace_behind(ui: &mut Ui<'_>, daemon: &TestDaemon) {
     let behind = ui.view().selected().cloned().unwrap();
     ui.pick_item("new-tab", "New terminal");
     ui.wait("behind: the terminal to show", |ui| ui.has(terminal_view::SHOWN_ID));
     ui.new_workspace();
     let pane = ui.view().panes.get(&behind).cloned().unwrap();
-    let terminal = stack.client().records().unwrap().terminals[0].id.clone();
+    let terminal = daemon.client().records().unwrap().terminals[0].id.clone();
 
-    stack.client().terminal_close(&terminal).unwrap();
+    daemon.client().terminal_close(&terminal).unwrap();
 
     ui.wait("behind: the chat in front behind", |ui| ui.cx.read_entity(&pane, |p, _| p.showing()) == Showing::Chat);
     the_composer_has_the_keys(ui, "behind: the composer on screen");
@@ -153,14 +153,14 @@ fn ending_in_a_workspace_behind(ui: &mut Ui<'_>, stack: &Stack) {
 /// stays on screen while the app reconnects.
 #[gpui_kit::test]
 fn a_terminal_carries_on_as_the_hub_restarts_and_a_tab_brought_in_front_of_it_takes_the_keys(cx: &mut TestAppContext) {
-    let stack = stack();
-    let mut ui = with_a_terminal(cx, &stack);
+    let daemon = test_daemon();
+    let mut ui = with_a_terminal(cx, &daemon);
     let view = view(&ui);
 
-    let pid = stack.crash_hub();
+    let pid = daemon.crash_hub();
 
-    ui.wait_for_new_hub(&stack, pid);
-    ui.wait("the terminal to be open on the new hub", |_| stack.client().records().unwrap().terminals.len() == 1);
+    ui.wait_for_new_hub(&daemon, pid);
+    ui.wait("the terminal to be open on the new hub", |_| daemon.client().records().unwrap().terminals.len() == 1);
     assert_eq!(showing(&ui), Showing::Terminal);
     assert!(self::view(&ui) == view, "the same view, taken up again");
     // What's typed before the view's copy follows the terminal on the new hub is dropped, as over a lost connection.
@@ -170,7 +170,7 @@ fn a_terminal_carries_on_as_the_hub_restarts_and_a_tab_brought_in_front_of_it_ta
     type_echo_hi(&mut ui);
 
     let chat = ui.active_chat();
-    let pid = stack.client().hub_status().unwrap().pid;
+    let pid = daemon.client().hub_status().unwrap().pid;
     // Clicked before anything else runs, so the app is surely still connecting.
     ui.cx.update(|cx| ui.view.update(cx, |view, cx| view.restart_hub(pid, cx)));
     assert!(matches!(ui.view().linking(), Linking::Connecting));
@@ -179,5 +179,5 @@ fn a_terminal_carries_on_as_the_hub_restarts_and_a_tab_brought_in_front_of_it_ta
 
     assert_eq!(showing(&ui), Showing::Chat);
     assert_eq!(ui.composer_text(), "kept");
-    ui.wait_for_new_hub(&stack, pid);
+    ui.wait_for_new_hub(&daemon, pid);
 }

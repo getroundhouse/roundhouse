@@ -1,23 +1,22 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use protocol::model::GithubSignInStatus;
+use test_hub::TestHub;
 
 use super::frame::Frame;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{
-    ada, github_accounts, github_default_ended, github_gh_default, github_gh_logged_out, github_gh_offered,
-    github_gh_other_user, github_gh_refused, github_gh_unread, github_no_default, github_signing_in,
-    github_signing_in_to, github_unnamed, no_github_accounts,
+    github_accounts, github_default_ended, github_gh_default, github_gh_logged_out, github_gh_offered,
+    github_gh_other_user, github_gh_refused, github_gh_unread, github_no_default, github_sign_in_approved,
+    github_sign_in_refused, github_signing_in, github_unnamed, no_github_accounts,
 };
 
 const GIT: Step = Step::Click("settings-page-git");
 
 const TOKEN: &str = "github_pat_made_up";
 
-const fn git(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {
-    Screen { name, world: Some(world), frame: Frame::Layout, steps }
+const fn git(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -> Screen {
+    Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
 pub(crate) const SCREENS: &[Screen] = &[
@@ -76,7 +75,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     ),
     git(
         "settings-git-sign-in-refused",
-        refused,
+        github_sign_in_refused,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
@@ -88,7 +87,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     ),
     git(
         "settings-git-signed-in",
-        approved,
+        github_sign_in_approved,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
@@ -99,11 +98,3 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     ),
 ];
-
-fn refused() -> World {
-    github_signing_in_to(GithubSignInStatus::Refused)
-}
-
-fn approved() -> World {
-    github_signing_in_to(GithubSignInStatus::Approved { account: ada().account.id })
-}

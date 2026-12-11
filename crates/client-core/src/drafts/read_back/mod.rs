@@ -1,7 +1,5 @@
 #[cfg(test)]
-use super::FilesFor;
-#[cfg(test)]
-use crate::{ClientError, Connection};
+use crate::ClientError;
 
 #[cfg(test)]
 mod tests;

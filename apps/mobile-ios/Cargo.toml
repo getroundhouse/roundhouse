@@ -58,6 +58,7 @@ hub = { workspace = true, features = ["testing"] }
 local-hub.workspace = true
 look = { workspace = true, features = ["testing"] }
 spec-screens.workspace = true
+test-hub.workspace = true
 image = { workspace = true, features = ["png"] }
 tempfile.workspace = true
 waiting.workspace = true

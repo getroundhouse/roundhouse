@@ -30,7 +30,7 @@ The conversation goes on while you look at another chat, another workspace or Se
 
 ## Leave it
 
-**Type**, or any key you type, leaves the mode with the composer back and the cursor in it, and anything you'd typed before is still there. While the agent works, the composer's Stop shows beside Type, and stops the agent as it does in the composer. While the agent speaks, it stops the voice, as Escape does.
+**Type**, or any key you type, leaves the mode with the composer back and the cursor in it, and anything you'd typed before is still there. A key typed as you let go of Space, or while you still hold it, waits for what you said: it's sent as said, and then the mode leaves, with the key in the composer. While the agent works, the composer's Stop shows beside Type, and stops the agent as it does in the composer. While the agent speaks, it stops the voice, as Escape does.
 
 If the hub can't turn the mode off, the app says why along the top, and the conversation carries on as before. **Type** asks the hub again.
 

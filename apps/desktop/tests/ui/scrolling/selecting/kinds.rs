@@ -1,6 +1,5 @@
-//! Each chat is made up for a fake hub, as the hub records the fake agent's scripts.
+//! Each chat is seeded on an in-memory hub, as the hub records the fake agent's scripts.
 
-use client_core::fake_hub::events::{self, said, text, typed_call};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Bounds, Pixels, SharedString, TestAppContext};
 use protocol::capability::calls::Call;
@@ -8,6 +7,7 @@ use protocol::capability::calls::call::{Fetch, Search, Shows};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures::{ApprovalRequest, approval_request, approve_plan, decided, plan as asking_for};
 use protocol::model::ToolUseId;
+use test_hub::events::{self, said, text, typed_call};
 
 use super::super::{turns, wait_for_the_list_to_settle};
 use super::made_up::{advice, command, compacted, open_on_chats_of, show, subagent};

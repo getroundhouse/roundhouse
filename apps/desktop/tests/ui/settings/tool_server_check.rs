@@ -4,18 +4,15 @@ use std::path::PathBuf;
 
 use fetching::serving::NOWHERE;
 use gpui_kit::TestAppContext;
-use hub::{ToolServerAsks, ToolServerGate, ToolServerScript};
 use protocol::model::{ToolServerAuth, ToolServerAuthGiven};
+use test_hub::{TestHub, ToolServerAsks, ToolServerGate, ToolServerScript, ToolServerStandIn};
 
 use super::git_app::label_of;
 use super::open_settings;
 use super::tool_server_edit::edit;
-use super::tool_servers::{
-    KEY, KEY_WAY, NONE_WAY, added_elsewhere, choose, fill_in, in_servers, more, named, open_to_anyone, the_hubs,
-    type_in, with_key,
-};
-use super::tool_sign_in::refused;
-use crate::support::{Serving, Stack, Ui, files_holding};
+use super::tool_servers::{KEY, KEY_WAY, NONE_WAY, choose, fill_in, more, named, type_in, with_key};
+use super::tool_sign_in::{added_elsewhere, in_servers, open_to_anyone, refused, the_hubs, to_servers};
+use crate::support::{Ui, direct_source, files_holding};
 
 const REFUSED_KEY: &str = "Runbooks refused this key.";
 
@@ -28,18 +25,18 @@ fn added(ui: &mut Ui<'_>, name: &str) {
     ui.wait("it to be added or saved", |ui| named(ui, name).is_some() && !ui.has("mcp-panel"));
 }
 
-fn refusing() -> Serving {
-    Serving::with(ToolServerScript { asks: ToolServerAsks::Answers(401), ..ToolServerScript::default() })
+fn refusing() -> ToolServerStandIn {
+    TestHub::start_tool_server(ToolServerScript { asks: ToolServerAsks::Answers(401), ..ToolServerScript::default() })
 }
 
-fn fill_in_with_a_key(ui: &mut Ui<'_>, serving: &Serving) {
-    fill_in(ui, "Runbooks", &serving.url());
+fn fill_in_with_a_key(ui: &mut Ui<'_>, serving: &ToolServerStandIn) {
+    fill_in(ui, "Runbooks", serving.server().as_str());
     choose(ui, KEY_WAY);
     ui.paste_text(KEY);
 }
 
-fn held_by(gate: &ToolServerGate) -> Serving {
-    Serving::with(ToolServerScript {
+fn held_by(gate: &ToolServerGate) -> ToolServerStandIn {
+    TestHub::start_tool_server(ToolServerScript {
         asks: ToolServerAsks::Nothing,
         server_after: Some(gate.clone()),
         ..ToolServerScript::default()
@@ -51,9 +48,10 @@ fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothi
     cx: &mut TestAppContext,
 ) {
     let gate = ToolServerGate::closed();
-    let (stack, serving) = (Stack::new(), held_by(&gate));
-    let mut ui = in_servers(cx, &stack);
-    let url = serving.url();
+    let (hub, serving) = (TestHub::new(), held_by(&gate));
+    let mut ui = in_servers(cx, &hub);
+    let url = serving.server();
+    let url = url.as_str();
     let host = url.strip_prefix("http://").unwrap().split('/').next().unwrap();
     let says = format!("Asking {host} for its tools");
     let asked = |ui: &mut Ui<'_>| {
@@ -62,14 +60,14 @@ fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothi
         assert_eq!(buttons(ui), ("Add".to_string(), None));
     };
 
-    fill_in(&mut ui, "Docs", &url);
+    fill_in(&mut ui, "Docs", url);
     choose(&mut ui, NONE_WAY);
     ui.click("mcp-panel-go");
     asked(&mut ui);
     ui.click("mcp-cancel");
     assert!(!ui.has("mcp-panel") && ui.on("mcp-add"));
 
-    fill_in(&mut ui, "Docs", &url);
+    fill_in(&mut ui, "Docs", url);
     choose(&mut ui, NONE_WAY);
     ui.click("mcp-panel-go");
     asked(&mut ui);
@@ -79,14 +77,14 @@ fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothi
     assert!(!ui.has("mcp-panel"));
     gate.open();
     ui.wait_for_every_call();
-    assert_eq!(the_hubs(&stack), Vec::<String>::new(), "nothing is added once it's let go of");
+    assert_eq!(the_hubs(&hub), Vec::<String>::new(), "nothing is added once it's let go of");
 
     let gate = ToolServerGate::closed();
-    serving.stand_in.change(|script| {
+    serving.change(|script| {
         script.server_after = Some(gate.clone());
         script.asks = ToolServerAsks::Answers(401);
     });
-    fill_in(&mut ui, "Docs", &url);
+    fill_in(&mut ui, "Docs", url);
     choose(&mut ui, NONE_WAY);
     ui.click("mcp-name");
     ui.press("end");
@@ -97,20 +95,22 @@ fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothi
     assert_eq!(refused(&mut ui), "Docs asks who you are, so it needs a sign-in or a key.");
     ui.click("mcp-anyway");
     added(&mut ui, "Docs");
-    assert_eq!(the_hubs(&stack), ["Docs"], "as it was typed before it was asked");
+    assert_eq!(the_hubs(&hub), ["Docs"], "as it was typed before it was asked");
 }
 
 #[gpui_kit::test]
 fn a_server_that_refuses_its_key_says_so_and_its_tried_again_changed_or_added_anyway(cx: &mut TestAppContext) {
-    let (stack, serving) = (Stack::new(), refusing());
-    let mut ui = in_servers(cx, &stack);
+    let (hub, serving) = (TestHub::new(), refusing());
+    let (client_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source);
+    to_servers(&mut ui);
     fill_in_with_a_key(&mut ui, &serving);
 
     ui.click("mcp-panel-go");
     assert_eq!(refused(&mut ui), REFUSED_KEY);
     let asked_again = ("Try again".to_string(), Some("Add anyway".to_string()));
     assert_eq!(buttons(&mut ui), asked_again);
-    let asked = || serving.stand_in.asked().len();
+    let asked = || serving.asked().len();
     let once = asked();
     ui.click("mcp-key");
     ui.press("enter");
@@ -134,59 +134,61 @@ fn a_server_that_refuses_its_key_says_so_and_its_tried_again_changed_or_added_an
     ui.paste_text(KEY);
     ui.click("mcp-panel-go");
     assert_eq!(refused(&mut ui), REFUSED_KEY);
-    assert_eq!((the_hubs(&stack), files_holding(stack.dir.path(), KEY, "")), (vec![], Vec::<PathBuf>::new()));
+    assert_eq!(
+        (the_hubs(&hub), hub.tool_servers().secrets_holding(KEY), files_holding(client_dir.path(), KEY, "")),
+        (vec![], 0, Vec::<PathBuf>::new())
+    );
 
     ui.click("mcp-anyway");
 
     added(&mut ui, "Runbooks");
-    let everything = stack.dir.path();
-    assert_eq!(files_holding(everything, KEY, "tool-servers"), Vec::<PathBuf>::new(), "nothing else has the key");
-    assert_eq!(files_holding(everything, KEY, "").len(), 1, "the hub's tool servers do");
+    assert_eq!(files_holding(client_dir.path(), KEY, ""), Vec::<PathBuf>::new(), "nothing else has the key");
+    assert_eq!(hub.tool_servers().secrets_holding(KEY), 1, "the hub's tool servers do");
 }
 
 #[gpui_kit::test]
 fn a_server_that_takes_its_key_the_next_time_is_added_and_a_key_goes_as_its_panel_does(cx: &mut TestAppContext) {
-    let (stack, serving) = (Stack::new(), refusing());
-    let mut ui = in_servers(cx, &stack);
+    let (hub, serving) = (TestHub::new(), refusing());
+    let mut ui = in_servers(cx, &hub);
     fill_in_with_a_key(&mut ui, &serving);
     ui.click("mcp-panel-go");
     assert_eq!(refused(&mut ui), REFUSED_KEY);
 
     ui.click("mcp-cancel");
-    fill_in(&mut ui, "Runbooks", &serving.url());
+    fill_in(&mut ui, "Runbooks", serving.server().as_str());
     choose(&mut ui, KEY_WAY);
 
     assert!(ui.off("mcp-panel-go"), "what was typed of the key went");
     ui.paste_text(KEY);
     ui.press("enter");
     assert_eq!(refused(&mut ui), REFUSED_KEY);
-    serving.stand_in.change(|script| script.asks = ToolServerAsks::Nothing);
+    serving.change(|script| script.asks = ToolServerAsks::Nothing);
     ui.click("mcp-panel-go");
     added(&mut ui, "Runbooks");
-    let asked = serving.stand_in.asked();
+    let asked = serving.asked();
     let key = format!("Bearer {KEY}");
     assert!(asked.iter().all(|asked| asked.headers["authorization"] == key.as_str()), "each with the key");
 }
 
 #[gpui_kit::test]
 fn an_edit_is_checked_where_it_changes_what_the_server_is_sent_and_is_saved_anyway(cx: &mut TestAppContext) {
-    let (stack, serving) = (Stack::new(), refusing());
-    let mut ui = in_servers(cx, &stack);
-    let runbooks = added_elsewhere(&stack, "runbooks", "Runbooks", &serving.url(), with_key());
+    let (hub, serving) = (TestHub::new(), refusing());
+    let mut ui = in_servers(cx, &hub);
+    let runbooks = added_elsewhere(&hub, "runbooks", "Runbooks", serving.server().as_str(), with_key());
     ui.wait("its row", |ui| ui.has(more(&runbooks)));
 
     edit(&mut ui, &runbooks);
     type_in(&mut ui, "mcp-name", "Northwind");
     ui.press("enter");
     added(&mut ui, "Northwind");
-    assert!(serving.stand_in.asked().is_empty());
+    assert!(serving.asked().is_empty());
 
     edit(&mut ui, &runbooks);
     type_in(&mut ui, "mcp-header", "X-Key");
     ui.press("enter");
     assert_eq!(refused(&mut ui), "Northwind refused this key.");
     assert_eq!(buttons(&mut ui), ("Try again".to_string(), Some("Save anyway".to_string())));
-    assert_eq!(serving.stand_in.asked()[0].headers["x-key"], KEY);
+    assert_eq!(serving.asked()[0].headers["x-key"], KEY);
     let header = |ui: &Ui<'_>| match named(ui, "Northwind").unwrap().auth {
         ToolServerAuth::Key { header } => header.as_str().to_owned(),
         other => panic!("{other:?}"),
@@ -199,22 +201,23 @@ fn an_edit_is_checked_where_it_changes_what_the_server_is_sent_and_is_saved_anyw
     choose(&mut ui, NONE_WAY);
     ui.click("mcp-panel-go");
     assert_eq!(refused(&mut ui), "Northwind asks who you are, so it needs a sign-in or a key.");
-    serving.stand_in.change(|script| script.asks = ToolServerAsks::Nothing);
+    serving.change(|script| script.asks = ToolServerAsks::Nothing);
     ui.click("mcp-panel-go");
     ui.wait("neither", |ui| named(ui, "Northwind").unwrap().auth == ToolServerAuth::Neither && !ui.has("mcp-panel"));
 }
 
 #[gpui_kit::test]
 fn a_server_that_cant_be_reached_says_so_and_one_the_hub_wont_have_is_refused_as_it_would_be(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_servers(cx, &stack);
+    let hub = TestHub::new();
+    let mut ui = in_servers(cx, &hub);
     fill_in(&mut ui, "Docs", &format!("{NOWHERE}/mcp"));
     choose(&mut ui, NONE_WAY);
     ui.click("mcp-panel-go");
     let nobody = NOWHERE.trim_start_matches("http://");
     assert_eq!(refused(&mut ui), format!("The hub can't reach {nobody}. Connection refused."));
 
-    added_elsewhere(&stack, "docs", "Docs", &open_to_anyone().url(), ToolServerAuthGiven::Neither);
+    let open = open_to_anyone();
+    added_elsewhere(&hub, "docs", "Docs", open.server().as_str(), ToolServerAuthGiven::Neither);
     ui.click("mcp-anyway");
 
     let taken = "Couldn't add it: another MCP server is called Docs";

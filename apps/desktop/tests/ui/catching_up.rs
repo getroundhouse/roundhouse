@@ -4,8 +4,6 @@
 
 use std::time::{Duration, Instant};
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text, turn, user_prompt};
 use desktop::app::AppView;
 use desktop::file_view::FileView;
 use gpui_kit::{AppContext as _, TestAppContext};
@@ -14,8 +12,10 @@ use protocol::capability::settings::ModelCatalog;
 use protocol::event::EventBody;
 use protocol::model::{AgentKind, AttachmentId, FileContents, NewWorkspaceDraft, SessionStatus, WorktreeFiles};
 use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, first_turn, text, turn, user_prompt};
 
-use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, direct_source, one_chat, open_on_the_chat};
 
 /// The app takes up a new connection at once.
 const LONG_ENOUGH: Duration = Duration::from_millis(300);
@@ -39,10 +39,10 @@ pub(crate) fn throughout(ui: &mut Ui<'_>, what: &str, mut holds: impl FnMut(&mut
 /// Nothing typed is sent meanwhile, since the hub's first list may be about to make it wrong.
 #[gpui_kit::test]
 fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
-    let (world, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
-    let held = world.held_list.clone();
-    let asked = world.asked.clone();
-    let (_hub, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    let held = hub.wire().held_list.clone();
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.paste_text("say:after");
     assert!(!ui.off("send"), "Send is on while the hub is here");
     held.hold();
@@ -66,10 +66,10 @@ fn what_a_chat_couldn_t_read_or_find_while_catching_up_is_asked_again_once_it_ha
         media_type: MediaType::Png,
         size_bytes: 3,
     };
-    let mut world = World::default();
-    world.attachments.insert(shot.id.clone(), crate::attachments::png());
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
+    let hub = TestHub::new();
+    hub.attachments().add(shot.id.clone(), crate::attachments::png());
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
     // Far more events than a chat loads to start with, so the whole chat is searched at the hub. What's found is beside
     // the picture, so the chat stays where the picture is drawn.
     let mut events = Vec::new();
@@ -81,11 +81,11 @@ fn what_a_chat_couldn_t_read_or_find_while_catching_up_is_asked_again_once_it_ha
         from: PromptFrom::Person,
     };
     turn(&mut events, looked_at, [text("seen", "Seen."), finished_turn(3, 0.01)]);
-    let second = world.chat(&workspace, SessionStatus::Idle, events);
+    let second = hub.chat(&workspace, SessionStatus::Idle, events);
     // Made last, so it's the chat the window opens on, and the other's picture isn't read before.
-    let first = world.chat(&workspace, SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
-    let (held, asked) = (world.held_list.clone(), world.asked.clone());
-    let (_hub, mut ui) = open_on_the_chat(cx, world, &first);
+    let first = hub.chat(&workspace, SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    let mut ui = open_on_the_chat(cx, &hub, &first);
     held.hold();
     connect_again(&mut ui);
     crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
@@ -113,17 +113,14 @@ fn shown_text(ui: &Ui<'_>) -> Option<String> {
 
 #[gpui_kit::test]
 fn a_file_opened_while_catching_up_is_read_once_it_has(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    world.worktree = WorktreeFiles { paths: vec!["notes.txt".into()], folders: Vec::new(), truncated: false };
-    world
-        .worktree_files
-        .insert("notes.txt".into(), FileContents::Text { text: "read at last\n".into(), version: None });
-    let (held, asked) = (world.held_list.clone(), world.asked.clone());
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.set_worktree(WorktreeFiles { paths: vec!["notes.txt".into()], folders: Vec::new(), truncated: false });
+    hub.set_worktree_file("notes.txt", FileContents::Text { text: "read at last\n".into(), version: None });
+    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.pane().is_some());
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has("all-file-notes.txt"));
@@ -139,30 +136,31 @@ fn a_file_opened_while_catching_up_is_read_once_it_has(cx: &mut TestAppContext) 
     ui.wait("the file, once it has caught up", |ui| shown_text(ui).as_deref() == Some("read at last\n"));
 }
 
-fn kept_shot(world: &mut World) -> Attachment {
+fn kept_shot(hub: &TestHub) -> Attachment {
     let shot = Attachment {
         id: AttachmentId::from("shot-1"),
         name: "shot.png".into(),
         media_type: MediaType::Png,
         size_bytes: 3,
     };
-    world.attachments.insert(shot.id.clone(), crate::attachments::png());
+    hub.attachments().add(shot.id.clone(), crate::attachments::png());
     shot
 }
 
 #[gpui_kit::test]
 fn a_draft_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_caught_up(cx: &mut TestAppContext) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
-    let shot = kept_shot(&mut world);
-    let session = world.sessions.iter_mut().find(|session| session.id == chat).unwrap();
-    session.draft.text = "look at this".into();
-    session.draft.files = vec![shot];
-    let (held, asked) = (world.held_list.clone(), world.asked.clone());
+    let (hub, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    let shot = kept_shot(&hub);
+    hub.update_session(&chat, |session| {
+        session.draft.text = "look at this".into();
+        session.draft.files = vec![shot];
+    });
+    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
     // The connection goes as the file's read is on its way, and the app connects again by itself, to a hub that holds
     // back its list.
-    world.hangs_up_reading.arm();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_window(cx, fake.source().clone(), None);
+    hub.wire().hangs_up_reading.arm();
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_window(cx, source, None);
     ui.wait("the next connection's list to be held", |_| held.held() > 0);
 
     throughout(&mut ui, "nothing is read back while the connection catches up", |ui| ui.attached().is_empty());
@@ -175,14 +173,13 @@ fn a_draft_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_
 
 #[gpui_kit::test]
 fn a_dialog_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_caught_up(cx: &mut TestAppContext) {
-    let (mut world, _) = one_chat(SessionStatus::Idle, Vec::new());
-    let shot = kept_shot(&mut world);
-    let draft = NewWorkspaceDraft { repo_id: Some(world.repos[0].id.clone()), files: vec![shot], ..Default::default() };
-    world.new_workspace_draft = Some(draft);
-    let (held, asked) = (world.held_list.clone(), world.asked.clone());
-    world.hangs_up_reading.arm();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let shot = kept_shot(&hub);
+    let draft = NewWorkspaceDraft { repo_id: Some(hub.repos()[0].id.clone()), files: vec![shot], ..Default::default() };
+    hub.set_new_workspace_draft(&draft);
+    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    hub.wire().hangs_up_reading.arm();
+    let mut ui = Ui::open_on(cx, &hub);
 
     ui.open_new_workspace();
     ui.wait("the next connection's list to be held", |_| held.held() > 0);
@@ -197,12 +194,14 @@ fn a_dialog_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has
 /// follows the list the new connection's hub holds.
 #[gpui_kit::test]
 fn a_chat_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    world.sessions[0].agent = AgentKind::Codex;
-    world.agents = Some(agents::descriptions());
-    world.offer_models(AgentKind::Codex, &ModelCatalog::default());
-    let (held, asked) = (world.held_list.clone(), world.asked.clone());
-    let (_hub, mut ui) = open_on_the_chat(cx, world, &chat);
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.update_session(&chat, |s| s.agent = AgentKind::Codex);
+    hub.offer_models(AgentKind::Codex, &ModelCatalog::default());
+    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the chat's list asked for", |_| asked.count("models_for") > 0);
     let before = asked.count("models_for");
     held.hold();
@@ -215,17 +214,16 @@ fn a_chat_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_u
     ui.wait("the list, asked for again", |_| asked.count("models_for") > before);
 }
 
-/// The dialog's models are asked for again once a new connection has caught up, on a hub that keeps no record of the
-/// dialog, as one from before that record doesn't.
+/// The dialog's models are asked for again once a new connection has caught up, not while it catches up.
 #[gpui_kit::test]
 fn the_dialog_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
-    let (mut world, _) = one_chat(SessionStatus::Idle, Vec::new());
-    world.agents = Some(agents::descriptions());
-    world.offer_models(AgentKind::Codex, &ModelCatalog::default());
-    assert!(world.new_workspace_draft.is_none(), "a hub that keeps no record of the dialog");
-    let (held, asked) = (world.held_list.clone(), world.asked.clone());
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.offer_models(AgentKind::Codex, &ModelCatalog::default());
+    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    let mut ui = Ui::open_on(cx, &hub);
     ui.open_new_workspace();
     ui.pick_item("new-workspace-agent", "Codex");
     ui.wait("the dialog's list asked for", |_| asked.count("models_for") > 0);

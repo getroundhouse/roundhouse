@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::fixtures::{github_account, github_app, github_user, observed};
@@ -8,16 +7,17 @@ use protocol::model::{
     GithubAccount, GithubAppId, GithubInstallation, GithubInstallationId, GithubLoginKind, GithubSettings,
     HeldGithubLogin, SentCredential, UnusableLogin,
 };
+use test_hub::TestHub;
 
 use super::open_settings;
-use crate::support::{FakeHub, Ui, open_on_the_world};
+use crate::support::Ui;
 
-fn in_git(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
-    let (fake, mut ui) = open_on_the_world(cx, world);
+fn in_git(cx: &mut TestAppContext, hub: TestHub) -> (TestHub, Ui<'_>) {
+    let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-git");
     ui.wait("Git in Settings", |ui| ui.has("git-connect"));
-    (fake, ui)
+    (hub, ui)
 }
 
 fn box_says(ui: &mut Ui<'_>) -> String {
@@ -36,6 +36,8 @@ fn blocked_for(ui: &Ui<'_>) -> Option<UnusableLogin> {
     }
 }
 
+/// GitHub settings that send workers a block for `account`. They're seeded, since the hub won't make an account whose
+/// login can't be used the default, and a test's hub doesn't check its logins.
 fn blocked_settings(account: &GithubAccount, why: UnusableLogin, reason: &str) -> GithubSettings {
     GithubSettings {
         account: Some(account.id.clone()),
@@ -48,7 +50,7 @@ fn blocked_settings(account: &GithubAccount, why: UnusableLogin, reason: &str) -
 /// Its record says nothing of when an installation's token ends, so only the hub can say the default blocks.
 #[gpui_kit::test]
 fn a_default_installation_whose_next_token_github_wont_make_says_so_in_the_box_and_its_row(cx: &mut TestAppContext) {
-    let mut world = World::default();
+    let hub = TestHub::new();
     let mut bot = github_account("gh-bot");
     bot.user = github_user(41);
     bot.held_login =
@@ -58,12 +60,12 @@ fn a_default_installation_whose_next_token_github_wont_make_says_so_in_the_box_a
     let reason = "The token of ada-roundhouse[bot], the default account, installed on adalabs, has ended, and \
                   Roundhouse is making another. Until it has, Roundhouse can't read pull requests, and agents on the \
                   providers it sets up can't push.";
-    world.github_apps = vec![github_app(9)];
-    world.github_accounts = vec![bot.clone()];
-    world.observe(observed::username(bot.id.clone(), "ada-roundhouse[bot]"));
-    world.observe(observed::installed_on(bot.id.clone(), "adalabs"));
-    world.github = Some(blocked_settings(&bot, UnusableLogin::Renewing, reason));
-    let (_fake, mut ui) = in_git(cx, world);
+    hub.github().add_app(&github_app(9));
+    hub.github().add_account(&bot);
+    hub.observe(observed::username(bot.id.clone(), "ada-roundhouse[bot]"));
+    hub.observe(observed::installed_on(bot.id.clone(), "adalabs"));
+    hub.github().set_settings(&blocked_settings(&bot, UnusableLogin::Renewing, reason));
+    let (_hub, mut ui) = in_git(cx, hub);
     let row = format!("git-account-{}", bot.id);
 
     ui.wait("agents blocked", |ui| ui.has("git-blocked") && ui.shows_label(&row, "Renewing"));
@@ -82,7 +84,7 @@ fn a_default_installation_whose_next_token_github_wont_make_says_so_in_the_box_a
 fn a_tokens_default_that_has_ended_says_so_in_the_box_and_its_row(cx: &mut TestAppContext) {
     // 2020-06-15 12:00:00 UTC
     const ENDED_MS: i64 = 1_592_222_400_000;
-    let mut world = World::default();
+    let hub = TestHub::new();
     let mut account = github_account("gh-tok");
     account.held_login = Some(HeldGithubLogin {
         how: GithubLoginKind::Token,
@@ -91,10 +93,10 @@ fn a_tokens_default_that_has_ended_says_so_in_the_box_and_its_row(cx: &mut TestA
         needs_sign_in: false,
     });
     let reason = "The token of ada, the default account, has ended. Renew it in Settings to use it again.";
-    world.github_accounts = vec![account.clone()];
-    world.observe(observed::username(account.id.clone(), "ada"));
-    world.github = Some(blocked_settings(&account, UnusableLogin::Ended, reason));
-    let (_fake, mut ui) = in_git(cx, world);
+    hub.github().add_account(&account);
+    hub.observe(observed::username(account.id.clone(), "ada"));
+    hub.github().set_settings(&blocked_settings(&account, UnusableLogin::Ended, reason));
+    let (_hub, mut ui) = in_git(cx, hub);
     let row = format!("git-account-{}", account.id);
 
     ui.wait("agents blocked", |ui| ui.has("git-blocked") && ui.shows_label(&row, "Ended Jun 15, 2020"));
@@ -108,7 +110,7 @@ fn a_tokens_default_that_has_ended_says_so_in_the_box_and_its_row(cx: &mut TestA
 /// This happens after a Mac wakes past a sign-in's token's end, until the hub's next check renews it.
 #[gpui_kit::test]
 fn a_default_signed_in_whose_token_has_ended_says_its_being_renewed_in_amber(cx: &mut TestAppContext) {
-    let mut world = World::default();
+    let hub = TestHub::new();
     let mut account = github_account("gh-signin");
     account.held_login = Some(HeldGithubLogin {
         how: GithubLoginKind::SignIn,
@@ -117,10 +119,10 @@ fn a_default_signed_in_whose_token_has_ended_says_its_being_renewed_in_amber(cx:
         needs_sign_in: false,
     });
     let reason = "The token of ada, the default account, has ended, and Roundhouse is renewing it.";
-    world.github_accounts = vec![account.clone()];
-    world.observe(observed::username(account.id.clone(), "ada"));
-    world.github = Some(blocked_settings(&account, UnusableLogin::Renewing, reason));
-    let (_fake, mut ui) = in_git(cx, world);
+    hub.github().add_account(&account);
+    hub.observe(observed::username(account.id.clone(), "ada"));
+    hub.github().set_settings(&blocked_settings(&account, UnusableLogin::Renewing, reason));
+    let (_hub, mut ui) = in_git(cx, hub);
 
     ui.wait("agents blocked", |ui| {
         ui.has("git-blocked") && ui.shows_label(&format!("git-account-{}", account.id), "Renewing")

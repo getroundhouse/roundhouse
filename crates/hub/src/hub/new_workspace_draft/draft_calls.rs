@@ -6,7 +6,7 @@ use tracing::warn;
 
 use super::super::Hub;
 use crate::attachment_files::FileFor;
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 
 /// A client adds a file just before keeping the draft that names it, so one nothing names after this never will be.
 const UNNAMED_FOR: Duration = Duration::from_hours(24);
@@ -25,7 +25,7 @@ impl Hub {
     }
 
     pub(super) async fn let_go_of_unnamed_draft_files(&self) {
-        let before = now_ms().saturating_sub(i64::try_from(UNNAMED_FOR.as_millis()).unwrap_or(i64::MAX));
+        let before = self.now_ms().saturating_sub(i64::try_from(UNNAMED_FOR.as_millis()).unwrap_or(i64::MAX));
         let unnamed = self.blocking(move |store| store.let_go_of_unnamed_new_workspace_draft_files(before)).await;
         let unnamed = unnamed.unwrap_or_else(|e| {
             warn!(

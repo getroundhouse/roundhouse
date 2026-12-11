@@ -13,7 +13,7 @@ IPHONEOS_DEPLOYMENT_TARGET=18.0 cargo clippy -p mobile-ios --target aarch64-appl
 
 The UI tests tap what someone would tap. The app pairs and connects as it does on a phone, over TLS, to a hub that listens only on loopback, so no firewall asks. What only runs on a phone, such as the Keychain and the Camera app opening a link, is checked by hand.
 
-The gallery draws each screen on a fake hub that answers from fixed data, in a window the size of a phone's screen, or for a few an iPad's on its side, kept clear of its status bar and home indicator, and checks it against its image, as the desktop's gallery does. `docs/spec/mobile.md` shows each beside its rule, and `.context/gallery/phone/` has how each looks now. The app is told how to connect and what its safe area is there, since the fake hub is on a socket rather than the network, and a window that's never on screen has no status bar.
+The gallery draws each screen on an in-memory real hub (`test-hub`) seeded with fixed data, in a window the size of a phone's screen, or for a few an iPad's on its side, kept clear of its status bar and home indicator, and checks it against its image, as the desktop's gallery does. `docs/spec/mobile.md` shows each beside its rule, and `.context/gallery/phone/` has how each looks now. The app is told how to connect and what its safe area is there, since `test-hub` connects over an in-memory pipe rather than the network, and a window that's never on screen has no status bar.
 
 ## Running it on a phone
 

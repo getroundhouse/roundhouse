@@ -1,8 +1,9 @@
-use client_core::fake_hub::events::{text, within};
 use desktop::workspace_pane::Showing;
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext, point, px};
 use protocol::event::EventBody;
+use test_hub::TestHub;
+use test_hub::events::{text, within};
 
 use super::super::{A_FRAME, turns};
 use super::areas::{drawn, held_past, long};
@@ -10,7 +11,7 @@ use super::kinds::{ASKED, REPORT, SUBAGENT_LINE};
 use super::made_up::{open_on_chats_of, subagent};
 use super::{LAST, bounds, click, copy};
 use crate::subagents::showing;
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 /// Its rows have none of the transcript's texts here, since its subagent's only words are its report's.
 #[gpui_kit::test]
@@ -39,16 +40,16 @@ fn a_drag_held_past_a_long_ask_in_the_subagent_tab_scrolls_its_area_on(cx: &mut 
 
 /// The subagent's only words are its report, as the fake agent's subagent's are. The hub goes with the test, so it's
 /// returned to be kept.
-fn in_its_tab<'a>(cx: &'a mut TestAppContext, asked: &str) -> (FakeHub, Ui<'a>) {
+fn in_its_tab<'a>(cx: &'a mut TestAppContext, asked: &str) -> (TestHub, Ui<'a>) {
     let call = "toolu-agent-1";
     let mut did = subagent(1, SUBAGENT_LINE, asked, REPORT);
     let ended = did.iter().position(|event| matches!(event, EventBody::SubagentEnded { .. })).unwrap();
     did.insert(ended, within(call, text("msg-subagent", REPORT)));
     did.push(text("msg-last", LAST));
     let chat = turns(vec![(format!("agent-calls:1:{SUBAGENT_LINE}; say:{LAST}"), did)]);
-    let (fake, mut ui, _, _) = open_on_chats_of(cx, vec![chat]);
+    let (hub, mut ui, _, _) = open_on_chats_of(cx, vec![chat]);
     open_its_tab(&mut ui, SharedString::from(format!("open-subagent/{call}")));
-    (fake, ui)
+    (hub, ui)
 }
 
 /// Opens the subagent's tab, and waits until its own log has loaded and what it was asked and its report are drawn and

@@ -1,14 +1,14 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use client_core::fake_hub::World;
 use gpui_kit::PlatformTextSystem;
 use protocol::event::{EventBody, ExitReason, FailureKind, NoticeLevel, RequestFailure, TurnOutcome};
 use protocol::model::SessionStatus;
 use spec_screens::subagent_chats;
+use test_hub::TestHub;
 
 use super::worlds::{codex_images, sidebar};
-use super::{capture, file_chats, tool_chats, typed_chats};
+use super::{capture, file_chats, pictures, tool_chats, typed_chats};
 
 #[test]
 fn what_each_kind_of_call_draws_is_what_finding_counts() {
@@ -36,9 +36,9 @@ fn what_each_kind_of_call_draws_is_what_finding_counts() {
     assert!(texts_counted > 100, "with plenty to compare: {texts_counted}");
 }
 
-fn every_kind_of_call() -> World {
-    let mut world = World::default();
-    let (looked_at, made) = codex_images(&mut world);
+fn every_kind_of_call() -> TestHub {
+    let hub = TestHub::new();
+    let (looked_at, made) = codex_images(&hub);
     let chats = [
         tool_chats::commands(),
         tool_chats::any_tool(),
@@ -55,12 +55,14 @@ fn every_kind_of_call() -> World {
         typed_chats::searched(),
         typed_chats::mcp_tools(),
         typed_chats::later(),
-        typed_chats::images(looked_at, made),
+        typed_chats::images(looked_at.clone(), made.clone()),
         what_went_wrong(),
     ];
-    let focus = sidebar(&mut world);
-    world.chat(&focus, SessionStatus::Idle, chats.concat());
-    world
+    let focus = sidebar(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Idle, chats.concat());
+    hub.attachments().add_from_agent(&chat, &looked_at, pictures::signal_board());
+    hub.attachments().add_from_agent(&chat, &made, pictures::signal_at_caution());
+    hub
 }
 
 fn what_went_wrong() -> Vec<EventBody> {

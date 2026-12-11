@@ -10,7 +10,6 @@ use terminal_state::Mirror;
 
 use super::super::following::*;
 use super::super::given::Given;
-use super::super::window::{Pointer, SelectBy};
 use super::hub::{Watched, showing, showing_at, start_hub, watches};
 use crate::client::SUBSCRIPTION_CAPACITY;
 use crate::drawn::{Frame, Rgb};
@@ -209,38 +208,6 @@ fn a_terminal_whose_record_has_gone_has_ended() {
 
     until_ended(&open);
     assert!(open.take_errors().is_empty(), "it isn't a failure to hear of");
-}
-
-#[test]
-fn rows_scrolled_back_to_are_fetched_and_what_is_selected_is_copied() {
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("hub");
-    let mut world = crate::fake_hub::World::default();
-    let repo = world.repo("aspen");
-    let workspace = world.workspace(&repo, "elm");
-    let lines = (0..100).fold(String::new(), |mut text, line| {
-        let _ = write!(text, "line {line}\r\n");
-        text
-    });
-    let id = world.terminal(&workspace, SIZE, lines.as_bytes());
-    let _serving = crate::fake_hub::serve(&socket, world);
-    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
-    let open = OpenTerminal::start(Some(&client), &id);
-    frame_when(&open, "the screen", |frame| text(frame)[0] == "line 77");
-
-    open.wheel(-60);
-    frame_when(&open, "the history", |frame| text(frame)[0] == "line 17");
-    open.press(Pointer { col: 0.1, row: 1.5 }, SelectBy::Cells);
-    open.drag(Pointer { col: 6.9, row: 2.5 });
-    open.release();
-    let copied = open.selected_text().recv_timeout(WAIT);
-    // A copy asked at once after a double click, before the word's ends have come, waits for them.
-    open.press(Pointer { col: 1.5, row: 3.5 }, SelectBy::Words);
-    open.release();
-    let double_clicked = open.selected_text().recv_timeout(WAIT);
-
-    assert_eq!(copied.as_deref(), Ok("line 18\nline 19"));
-    assert_eq!(double_clicked.as_deref(), Ok("line"));
 }
 
 /// Up to and with the first request `last` is true of, which comes after whatever was sent before it.

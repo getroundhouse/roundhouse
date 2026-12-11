@@ -5,6 +5,7 @@ use protocol::model::{
 use rusqlite::{Connection, params};
 
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
+use crate::browser_sessions::HubBrowser;
 
 columns! {
     struct SettingsColumns {
@@ -17,7 +18,8 @@ columns! {
     struct DefaultColumns { agent, account_id, automatic }
 }
 
-pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubSettings> {
+/// As a hub that `browser` says can or can't run one says them.
+pub(in super::super) fn hub_settings(conn: &Connection, browser: HubBrowser) -> rusqlite::Result<HubSettings> {
     let c = SettingsColumns::at(0);
     conn.query_row(&format!("SELECT {} FROM hub_settings", SettingsColumns::LIST), [], |row| {
         // The outer SELECT remains active while the defaults are read, keeping one SQLite snapshot.
@@ -37,7 +39,10 @@ pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubS
             account_defaults: Some(account_defaults),
             keep_awake: row.at(c.keep_awake)?,
             allow_asked_in_full_access: Some(row.at(c.allow_asked_in_full_access)?),
-            browser_on: crate::browser_sessions::runs_here().then(|| row.at(c.browser_on)).transpose()?,
+            browser_on: match browser {
+                HubBrowser::CanRun => Some(row.at(c.browser_on)?),
+                HubBrowser::CantRun => None,
+            },
             github: Some(GithubSettings {
                 account: row.at::<Option<String>>(c.github_account_id)?.map(GithubAccountId::from),
                 sent: json_at(row, c.github_sent)?,
@@ -59,7 +64,7 @@ impl Store {
                 WHERE account_id != excluded.account_id OR automatic",
                 params![text_of(&agent), account.as_str()],
             )?;
-            hub_settings(tx)
+            hub_settings(tx, self.browser)
         })
     }
 
@@ -76,7 +81,7 @@ impl Store {
                     [text_of(&agent)],
                     OneValue::read,
                 )?;
-            chosen.then(|| hub_settings(tx)).transpose()
+            chosen.then(|| hub_settings(tx, self.browser)).transpose()
         })
     }
 
@@ -88,7 +93,7 @@ impl Store {
                 "UPDATE hub_settings SET github_account_id = ?1 WHERE github_account_id IS NOT ?1",
                 [account.map(GithubAccountId::as_str)],
             )?;
-            hub_settings(tx)
+            hub_settings(tx, self.browser)
         })
     }
 
@@ -99,7 +104,7 @@ impl Store {
         let sent = serde_json::to_string(sent)?;
         let conn = lock(&self.writer);
         let changed = conn.execute("UPDATE hub_settings SET github_sent = ?1 WHERE github_sent IS NOT ?1", [&sent])?;
-        Ok(if changed == 0 { None } else { Some(hub_settings(&conn)?) })
+        Ok(if changed == 0 { None } else { Some(hub_settings(&conn, self.browser)?) })
     }
 
     /// `left` in order of name and `set_up` in the order given. Returns the settings when that changed them.
@@ -115,7 +120,7 @@ impl Store {
         let sql = "UPDATE hub_settings SET github_left_to_machine = ?1, github_set_up = ?2
                    WHERE github_left_to_machine IS NOT ?1 OR github_set_up IS NOT ?2";
         let changed = conn.execute(sql, [&left, &set_up])?;
-        Ok(if changed == 0 { None } else { Some(hub_settings(&conn)?) })
+        Ok(if changed == 0 { None } else { Some(hub_settings(&conn, self.browser)?) })
     }
 
     /// This hub's ID, made when its database was.
@@ -125,7 +130,7 @@ impl Store {
     }
 
     pub fn hub_settings(&self) -> Result<HubSettings, StoreError> {
-        Ok(hub_settings(&lock(&self.reader))?)
+        Ok(hub_settings(&lock(&self.reader), self.browser)?)
     }
 
     /// Only a setting that ends up different moves the revision.
@@ -141,6 +146,6 @@ impl Store {
         if let Some(on) = change.browser_on {
             conn.execute("UPDATE hub_settings SET browser_on = ?1 WHERE browser_on != ?1", params![on])?;
         }
-        Ok(hub_settings(&conn)?)
+        Ok(hub_settings(&conn, self.browser)?)
     }
 }

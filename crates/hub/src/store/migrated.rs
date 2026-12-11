@@ -4,11 +4,14 @@
 //! binary, as [`process::testing::kept`] has it, and each process reads it.
 
 use std::fs;
-use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::io::{self, ErrorKind, Write};
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use super::{Store, StoreError};
+use rusqlite::Connection;
+
+use super::{Store, StoreError, schema};
+use crate::browser_sessions::HubBrowser;
 
 /// Any other build is another binary, so it can't read what one with other migrations kept, and when one of this
 /// build's migrations fails, so does every test that would copy it.
@@ -16,7 +19,7 @@ use super::{Store, StoreError};
 /// Every copy has the hub ID a migration chose at random for this one, so a test of what that migration gives opens its
 /// own store with [`Store::open`].
 static MIGRATED: LazyLock<Vec<u8>> = LazyLock::new(|| {
-    let kept = process::testing::kept("migrated.db", |path| migrate(path).map_err(std::io::Error::other));
+    let kept = process::testing::kept("migrated.db", |path| migrate(path).map_err(io::Error::other));
     if let Some(bytes) = kept.and_then(|path| fs::read(path).ok()) {
         return bytes;
     }
@@ -51,10 +54,25 @@ pub fn give_a_migrated_database(paths: &protocol::paths::Paths) {
     copy_to(&paths.database);
 }
 
+/// A database for [`Store::in_memory`] to start as a copy of. `None` when nothing can be kept beside the binary, and
+/// each store runs the migrations itself.
+pub fn migrated_for_memory() -> Option<&'static Path> {
+    static KEPT: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
+        process::testing::kept("migrated-memdb.db", |path| {
+            let mut conn = Connection::open(path).map_err(io::Error::other)?;
+            // Only ever copied, so it's made without what keeps a database whole through a crash.
+            conn.pragma_update(None, "synchronous", "OFF").map_err(io::Error::other)?;
+            conn.pragma_update(None, "journal_mode", "MEMORY").map_err(io::Error::other)?;
+            schema::migrate(&mut conn, None).map_err(io::Error::other)
+        })
+    });
+    KEPT.as_deref()
+}
+
 /// Migrates the database at `path`, with what's in its log moved into it once its store has closed. A database made
 /// from nothing has nothing to back up.
 fn migrate(path: &Path) -> Result<(), StoreError> {
-    drop(Store::open(path, &path.with_extension("backups"))?);
+    drop(Store::open(path, &path.with_extension("backups"), HubBrowser::CantRun)?);
     let mut log = path.as_os_str().to_owned();
     log.push("-wal");
     assert!(!Path::new(&log).exists(), "the store's log is left beside it, so the database isn't whole");

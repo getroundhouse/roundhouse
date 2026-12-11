@@ -5,38 +5,38 @@ use protocol::model::{Observation, SessionStatus};
 
 use crate::carrying_on::restart;
 use crate::support::{
-    self, Stack, assistant_text, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
+    self, TestDaemon, assistant_text, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
     wait_for_turn_end, wait_until,
 };
 
 const KEPT: &str = "worker.other_build_kept";
 
 /// Restarts the hub as an update does: the next hub is a newer build than the workers it leaves.
-fn update(stack: &mut Stack) {
-    stack.env.remove(protocol::testing::ENV_TEST_BUILD);
-    restart(stack);
-    stack.start_hub();
+fn update(daemon: &mut TestDaemon) {
+    daemon.env.remove(protocol::testing::ENV_TEST_BUILD);
+    restart(daemon);
+    daemon.start_hub();
 }
 
 #[test]
 fn a_worker_from_another_build_is_replaced_once_nothing_in_its_workspace_is_at_work() {
-    let mut stack = Stack::start_with(vec![(protocol::testing::ENV_TEST_BUILD, "older".to_string())]);
-    let client = stack.client();
-    let (made, session) = stack.workspace(&client);
-    let done = stack.path("done");
+    let mut daemon = TestDaemon::start_with(vec![(protocol::testing::ENV_TEST_BUILD, "older".to_string())]);
+    let client = daemon.client();
+    let (made, session) = daemon.workspace(&client);
+    let done = daemon.path("done");
     client.session_prompt(&session.id, &format!("background:{}", done.display()), None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Background);
     let older = parent_of(started_pid(&read_all(&client, &session.id)).unwrap());
     drop(client);
 
-    update(&mut stack);
+    update(&mut daemon);
     // Its agent has work in the background, so the next hub carries on with the worker the agent is on, over the two
     // looks that would have stopped it with nothing at work. The hub says each time a look keeps the worker, at debug,
-    // which every stack's hub logs its own code at.
-    let kept = || std::fs::read_to_string(stack.hub_log()).unwrap().matches(KEPT).count();
+    // which every test daemon's hub logs its own code at.
+    let kept = || std::fs::read_to_string(daemon.hub_log()).unwrap().matches(KEPT).count();
     wait_until("two looks to keep the worker from the older build", || kept() >= 2);
     assert!(is_alive(older), "the worker from the older build was stopped while its agent was at work");
-    let client = stack.client();
+    let client = daemon.client();
     let build = |client| {
         support::at_the_hub(client, |observation| match observation {
             Observation::WorkspaceWorkerBuild { workspace_id, build, .. } if *workspace_id == made.id => {

@@ -10,6 +10,7 @@ use super::super::hub_settings::hub_settings;
 use super::super::{
     ByColumn, Columns, OneValue, Store, StoreError, columns, current_rev, lock, rev_of, text_from, text_of,
 };
+use crate::browser_sessions::HubBrowser;
 use crate::login_files::LoginFile;
 
 columns! {
@@ -164,7 +165,7 @@ impl Store {
         &self,
         connecting: &GithubConnecting<'_>,
     ) -> Result<GithubConnected, StoreError> {
-        self.lasting(|tx| connect_login(tx, connecting))
+        self.lasting(|tx| connect_login(tx, connecting, self.browser))
     }
 
     /// Oldest first: sign-ins with GitHub, for renewing each before its token ends, and `gh`'s, for reading its token.
@@ -244,7 +245,7 @@ impl Store {
             tx.execute("UPDATE hub_settings SET github_account_id = NULL WHERE github_account_id = ?", [id.as_str()])?;
         tx.execute("DELETE FROM github_accounts WHERE id = ?", [id.as_str()])?;
         let rev = current_rev(&tx)?;
-        let settings = if was_default > 0 { Some(hub_settings(&tx)?) } else { None };
+        let settings = if was_default > 0 { Some(hub_settings(&tx, self.browser)?) } else { None };
         tx.commit()?;
         Ok(Some(GithubRemoved { account, rev, settings }))
     }
@@ -259,10 +260,11 @@ pub(crate) struct GithubRemoved {
 }
 
 /// Makes the account's record if it has none. The first GitHub account the hub has a record of becomes the default, in
-/// the same transaction.
+/// the same transaction, and the settings that says are as `browser` has them said.
 pub(in super::super) fn connect_login(
     tx: &Transaction<'_>,
     connecting: &GithubConnecting<'_>,
+    browser: HubBrowser,
 ) -> rusqlite::Result<GithubConnected> {
     let GithubConnecting { account: id, user, how, file, connected_at_ms, ends_at_ms, installation } = *connecting;
     let first = !tx.query_row("SELECT EXISTS (SELECT 1 FROM github_accounts)", [], OneValue::read::<bool>)?;
@@ -292,7 +294,7 @@ pub(in super::super) fn connect_login(
     if first {
         tx.execute("UPDATE hub_settings SET github_account_id = ?", [id.as_str()])?;
     }
-    let settings = if first { Some(hub_settings(tx)?) } else { None };
+    let settings = if first { Some(hub_settings(tx, browser)?) } else { None };
     let (account, _) = row_of(tx, id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
     Ok(GithubConnected { account, replaced, settings })
 }

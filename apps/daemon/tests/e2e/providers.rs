@@ -9,38 +9,38 @@ use protocol::model::{GithubToken, Observation, Observed, WorkspaceStatus};
 use protocol::testing::ENV_TEST_GITHUB_API;
 
 use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH};
-use crate::support::{Stack, assistant_text, git, is_alive, read_all, started_pid, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, assistant_text, git, is_alive, read_all, started_pid, wait_for_turn_end, wait_until};
 
 /// Its limit for the hello here is far longer than the test waits for the hub to serve, so a hub that waited for the
 /// hello first fails, however fast or slow the machine.
 #[test]
 fn a_hub_serves_while_a_providers_adapter_has_yet_to_say_hello() {
     let patient = Timers { adapter_hello_within: Duration::from_mins(10), ..Timers::FOR_TESTS };
-    let mut stack = Stack::start_with(vec![patient.env()]);
-    stack.kill_hub();
+    let mut daemon = TestDaemon::start_with(vec![patient.env()]);
+    daemon.kill_hub();
     // Reads what it's asked and never answers, until its stdin closes.
-    let adapter = stack.path("silent-adapter");
+    let adapter = daemon.path("silent-adapter");
     process::testing::write_program(&adapter, "#!/bin/sh\nwhile read -r line; do :; done\n").unwrap();
     let file = serde_json::json!({"default": "silent", "providers": [{"name": "silent", "program": adapter}]});
-    std::fs::write(stack.path("home/providers.json"), file.to_string()).unwrap();
+    std::fs::write(daemon.path("home/providers.json"), file.to_string()).unwrap();
 
-    stack.start_hub();
-    let client = stack.client();
+    daemon.start_hub();
+    let client = daemon.client();
 
     assert!(client.repo_list().is_ok());
 }
 
 #[test]
 fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout() {
-    let mut stack = Stack::start();
-    std::fs::write(stack.repo().join("tracked.txt"), "from remote\n").unwrap();
-    git(&stack.repo(), &["add", "tracked.txt"]);
-    git(&stack.repo(), &["commit", "-qm", "add tracked file"]);
-    let remote = stack.path("remote.git");
-    git(&stack.repo(), &["clone", "--bare", stack.repo().to_str().unwrap(), remote.to_str().unwrap()]);
-    git(&stack.repo(), &["remote", "add", "origin", &format!("file://{}", remote.display())]);
-    let client = stack.client();
-    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let mut daemon = TestDaemon::start();
+    std::fs::write(daemon.repo().join("tracked.txt"), "from remote\n").unwrap();
+    git(&daemon.repo(), &["add", "tracked.txt"]);
+    git(&daemon.repo(), &["commit", "-qm", "add tracked file"]);
+    let remote = daemon.path("remote.git");
+    git(&daemon.repo(), &["clone", "--bare", daemon.repo().to_str().unwrap(), remote.to_str().unwrap()]);
+    git(&daemon.repo(), &["remote", "add", "origin", &format!("file://{}", remote.display())]);
+    let client = daemon.client();
+    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
 
     // One local workspace lets the hub's worker read the checkout's remote address onto the record, which links it.
     let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
@@ -49,10 +49,10 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
-    stack.make_through_separate_adapter();
-    std::fs::remove_dir_all(stack.repo()).unwrap();
+    daemon.make_through_separate_adapter();
+    std::fs::remove_dir_all(daemon.repo()).unwrap();
 
-    let client = stack.client();
+    let client = daemon.client();
     let ws = client.workspace_create(&repo.id, Some("separate-one".into()), None, None).unwrap();
     assert_eq!(ws.status, WorkspaceStatus::Ready);
     assert_eq!(ws.provider.as_str(), "recording");
@@ -73,16 +73,16 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
     let script = GithubScript { users, repositories: Some(repositories.clone()), ..GithubScript::default() };
     let github = runtime.block_on(GithubStandIn::with(script));
     let linking = Watchers { repo_links: true, ..Watchers::NONE };
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), linking.env()]);
-    std::fs::write(stack.repo().join("tracked.txt"), "from GitHub\n").unwrap();
-    git(&stack.repo(), &["add", "tracked.txt"]);
-    git(&stack.repo(), &["commit", "-qm", "add tracked file"]);
-    let renamed = stack.path("renamed.git");
-    git(&stack.repo(), &["clone", "--bare", stack.repo().to_str().unwrap(), renamed.to_str().unwrap()]);
-    git(&stack.repo(), &["remote", "add", "origin", "https://github.com/example/project.git"]);
-    let client = stack.client();
+    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), linking.env()]);
+    std::fs::write(daemon.repo().join("tracked.txt"), "from GitHub\n").unwrap();
+    git(&daemon.repo(), &["add", "tracked.txt"]);
+    git(&daemon.repo(), &["commit", "-qm", "add tracked file"]);
+    let renamed = daemon.path("renamed.git");
+    git(&daemon.repo(), &["clone", "--bare", daemon.repo().to_str().unwrap(), renamed.to_str().unwrap()]);
+    git(&daemon.repo(), &["remote", "add", "origin", "https://github.com/example/project.git"]);
+    let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(LOGGED_IN_WITH), id: None }).unwrap();
-    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
     wait_until("the repository to be linked to GitHub's", || {
         client.repo_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.github().is_some())
@@ -91,9 +91,9 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
 
     repositories.set("R_project", "example/renamed");
     repositories.serve_at("R_project", &format!("file://{}", renamed.display()));
-    stack.make_through_separate_adapter();
-    std::fs::remove_dir_all(stack.repo()).unwrap();
-    let client = stack.client();
+    daemon.make_through_separate_adapter();
+    std::fs::remove_dir_all(daemon.repo()).unwrap();
+    let client = daemon.client();
     wait_until("the hub to read the repository's new name", || {
         client.records().unwrap().observations.iter().any(|observation| {
             matches!(observation, Observation::GithubRepository { said: Observed::Current { value }, .. }
@@ -116,15 +116,15 @@ fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_acco
     let users = vec![(LOGGED_IN_WITH, GithubAnswer::user(1, LOGGED_IN_AS, None))];
     let script = GithubScript { users, repositories: Some(repositories.clone()), ..GithubScript::default() };
     let github = runtime.block_on(GithubStandIn::with(script));
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    std::fs::write(stack.repo().join("tracked.txt"), "from GitHub\n").unwrap();
-    git(&stack.repo(), &["add", "tracked.txt"]);
-    git(&stack.repo(), &["commit", "-qm", "add tracked file"]);
-    let served = stack.path("served.git");
-    git(&stack.repo(), &["clone", "--bare", stack.repo().to_str().unwrap(), served.to_str().unwrap()]);
+    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    std::fs::write(daemon.repo().join("tracked.txt"), "from GitHub\n").unwrap();
+    git(&daemon.repo(), &["add", "tracked.txt"]);
+    git(&daemon.repo(), &["commit", "-qm", "add tracked file"]);
+    let served = daemon.path("served.git");
+    git(&daemon.repo(), &["clone", "--bare", daemon.repo().to_str().unwrap(), served.to_str().unwrap()]);
     repositories.serve_at("R_project", &format!("file://{}", served.display()));
-    stack.make_through_separate_adapter();
-    let client = stack.client();
+    daemon.make_through_separate_adapter();
+    let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(LOGGED_IN_WITH), id: None }).unwrap();
 
     let listed = client.call(GithubRepositoryList { search: "project".into(), after: None }).unwrap();
@@ -139,12 +139,12 @@ fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_acco
 
 #[test]
 fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
-    let mut stack = Stack::start();
-    let remote = stack.path("remote.git");
-    git(&stack.repo(), &["clone", "--bare", stack.repo().to_str().unwrap(), remote.to_str().unwrap()]);
-    git(&stack.repo(), &["remote", "add", "origin", &format!("file://{}", remote.display())]);
-    let client = stack.client();
-    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let mut daemon = TestDaemon::start();
+    let remote = daemon.path("remote.git");
+    git(&daemon.repo(), &["clone", "--bare", daemon.repo().to_str().unwrap(), remote.to_str().unwrap()]);
+    git(&daemon.repo(), &["remote", "add", "origin", &format!("file://{}", remote.display())]);
+    let client = daemon.client();
+    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
 
     let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
     wait_until("the repository to be linked by its address", || {
@@ -152,11 +152,11 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
-    stack.make_through_ephemeral_adapter();
-    let client = stack.client();
+    daemon.make_through_ephemeral_adapter();
+    let client = daemon.client();
     let ws = client.workspace_create(&repo.id, Some("ephemeral-one".into()), None, None).unwrap();
     let wt = std::path::PathBuf::from(ws.path.as_deref().unwrap());
-    assert_eq!(wt, stack.path("adapter-workspaces").join(&repo.name), "its repository's folder, whatever it's named");
+    assert_eq!(wt, daemon.path("adapter-workspaces").join(&repo.name), "its repository's folder, whatever it's named");
     std::fs::write(wt.join("unpushed.txt"), "kept in hub bundle\n").unwrap();
     git(&wt, &["add", "unpushed.txt"]);
     git(&wt, &["commit", "-qm", "unpushed work"]);
@@ -164,9 +164,9 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
 
     let archived = client.workspace_archive(&ws.id, false).unwrap();
     assert_eq!(archived.status, WorkspaceStatus::Archived);
-    assert!(!stack.path("adapter-clones").exists(), "ephemeral destroy wiped the adapter's clones directory");
-    let meta_path = stack.path(&format!("home/bundles/{}.json", ws.id));
-    let bundle_path = stack.path(&format!("home/bundles/{}.bundle", ws.id));
+    assert!(!daemon.path("adapter-clones").exists(), "ephemeral destroy wiped the adapter's clones directory");
+    let meta_path = daemon.path(&format!("home/bundles/{}.json", ws.id));
+    let bundle_path = daemon.path(&format!("home/bundles/{}.bundle", ws.id));
     assert!(meta_path.exists(), "hub stored the archived metadata");
     assert!(bundle_path.exists(), "hub stored the raw archived commits bundle");
 
@@ -183,16 +183,16 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
 /// machine.
 #[test]
 fn a_hub_gives_an_adapter_the_worker_builds_its_providers_file_names() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let worker = stack.path("linux-roundhoused");
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let worker = daemon.path("linux-roundhoused");
     std::fs::write(&worker, "a linux worker").unwrap();
 
-    stack.make_through_an_adapter_given(
+    daemon.make_through_an_adapter_given(
         &serde_json::json!([{"target": "aarch64-unknown-linux-gnu", "path": worker.to_str().unwrap()}]),
     );
-    let client = stack.client();
+    let client = daemon.client();
     client.workspace_create(&repo.id, Some("given".into()), None, None).unwrap();
 
     let given = protocol::provider::WorkerBinary {
@@ -200,52 +200,52 @@ fn a_hub_gives_an_adapter_the_worker_builds_its_providers_file_names() {
         path: worker.to_string_lossy().into_owned(),
         sha256: "d9b8a662b18f6103eb2f4eae615868208ea5b44b00ab571fc8ad6582480597e2".into(),
     };
-    assert_eq!(stack.workers_started(), [protocol::provider::WorkerBuilds { files: vec![given], published: vec![] }]);
+    assert_eq!(daemon.workers_started(), [protocol::provider::WorkerBuilds { files: vec![given], published: vec![] }]);
 }
 
 #[test]
 fn an_adapters_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_on() {
-    let mut stack = Stack::start();
-    stack.make_through_an_adapter();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let mut daemon = TestDaemon::start();
+    daemon.make_through_an_adapter();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     assert_eq!(workspace.provider.as_str(), "recording");
-    let (go, finished) = (stack.path("go"), stack.path("finished"));
+    let (go, finished) = (daemon.path("go"), daemon.path("finished"));
     let script = format!("say:before; hang-until:{}; say:after; tool:touch {}", go.display(), finished.display());
     client.session_prompt(&session.id, &script, None).unwrap();
     wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
     let agent = started_pid(&read_all(&client, &session.id)).unwrap();
     drop(client);
 
-    crate::carrying_on::restart(&mut stack);
+    crate::carrying_on::restart(&mut daemon);
     assert!(is_alive(agent), "the restart left the agent running");
     std::fs::write(&go, "").unwrap();
     wait_until("the agent to run its last call", || finished.exists());
-    stack.start_hub();
+    daemon.start_hub();
 
-    let events = wait_for_turn_end(&stack.client(), &session.id, 1);
+    let events = wait_for_turn_end(&daemon.client(), &session.id, 1);
     assert_eq!(assistant_text(&events), "beforeafter", "{events:#?}");
     let started = events.iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
     assert_eq!(started, 1, "the same agent carried on: {events:#?}");
-    assert_eq!(stack.tickets_given().len(), 1, "the worker dialed the next hub without a second ticket");
+    assert_eq!(daemon.tickets_given().len(), 1, "the worker dialed the next hub without a second ticket");
 }
 
 #[test]
 fn a_ticket_an_adapter_was_given_admits_no_second_worker() {
-    let mut stack = Stack::start();
-    stack.make_through_an_adapter();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let (_, ticket) = stack.tickets_given().pop().unwrap();
+    let mut daemon = TestDaemon::start();
+    daemon.make_through_an_adapter();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let (_, ticket) = daemon.tickets_given().pop().unwrap();
 
-    let second = process::testing::WholeEnvironment::for_a_test(&stack.path("second-home"))
+    let second = process::testing::WholeEnvironment::for_a_test(&daemon.path("second-home"))
         .command(env!("CARGO_BIN_EXE_roundhoused"))
         .args(["worker", "--ticket", &ticket, "--workspaces-root"])
-        .arg(stack.path("second-workspaces"))
+        .arg(daemon.path("second-workspaces"))
         .arg("--state-dir")
-        .arg(stack.path("second-instance"))
+        .arg(daemon.path("second-instance"))
         .arg("--clones-dir")
-        .arg(stack.path("second-clones"))
+        .arg(daemon.path("second-clones"))
         .output()
         .unwrap();
     client.session_prompt(&session.id, "say:still here", None).unwrap();
@@ -261,11 +261,11 @@ fn an_adapters_worker_that_dials_is_sent_the_hubs_tool_servers() {
     use crate::tool_servers::{CALL, KEY, Took, add, stand_in};
 
     let (url, heard) = stand_in();
-    let mut stack = Stack::start();
-    stack.make_through_an_adapter();
-    let client = stack.client();
+    let mut daemon = TestDaemon::start();
+    daemon.make_through_an_adapter();
+    let client = daemon.client();
     add(&client, url);
-    let (workspace, chat) = stack.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
 
     let answered = crate::support::calls::run(&client, &chat.id, CALL, 1);
 

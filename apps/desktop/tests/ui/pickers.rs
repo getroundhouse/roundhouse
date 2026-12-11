@@ -1,14 +1,20 @@
 #![cfg(test)]
 
+use std::sync::Arc;
+
 use gpui_kit::test::ElementSnapshot;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
-use protocol::capability::approvals::ApprovalMode;
+use parking_lot::Mutex;
+use protocol::capability::approvals::{ApprovalMode, Asks, Decision, Request};
+use protocol::capability::calls::Call;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::fixtures::{full_access, plan_mode};
-use protocol::model::{ModelName, Seq, SessionStatus};
+use protocol::model::{ApprovalId, ModelName, Seq, SessionId, SessionStatus, ToolUseId};
+use test_hub::TestHub;
+use test_hub::events::{command, printed};
 
-use crate::support::{CLAUDE_STARTS_WITH, Stack, Ui};
+use crate::support::{CLAUDE_STARTS_WITH, Ui, one_chat, open_on_the_chat, scripted_workspace};
 
 const ADD: &str = "add";
 
@@ -16,50 +22,89 @@ fn planning(ui: &mut Ui<'_>) -> bool {
     !ui.labelled("Plan mode").is_empty()
 }
 
+fn new_chat(ui: &mut Ui<'_>) -> SessionId {
+    let before = ui.open_chats();
+    ui.pick_item("new-tab", "New chat");
+    ui.wait("the new chat", |ui| ui.open_chats().len() > before.len() && ui.transcript().is_some());
+    let newest = ui.open_chats().into_iter().find(|id| !before.contains(id)).unwrap();
+    ui.wait("the new chat to show", |ui| ui.active_chat() == newest);
+    newest
+}
+
+fn script_tool_turns(hub: &TestHub) -> Arc<Mutex<Vec<String>>> {
+    let ran = Arc::new(Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&ran);
+    hub.on_prompt(move |mut turn| {
+        let recorded = Arc::clone(&recorded);
+        async move {
+            if let Some(cmd) = turn.text().strip_prefix("tool:").map(str::to_string) {
+                let call_id = ToolUseId::from(turn.next_id("toolu"));
+                let call = Call::Command(protocol::fixtures::typed_command(&cmd));
+                turn.event(command(&turn.next_id("msg"), call_id.as_str(), &cmd, None));
+                if turn.settings().mode != Some(full_access()) {
+                    let req = Request { asks: Asks::Call { call }, suggested: Vec::new(), always: false, why: None };
+                    let answer = turn
+                        .ask_approval(ApprovalId::from(turn.next_id("req")), Some(call_id.clone()), None, req)
+                        .await;
+                    if !matches!(answer, Some(Decision::Allow { .. })) {
+                        return;
+                    }
+                }
+                recorded.lock().push(cmd);
+                turn.event(printed(call_id.as_str(), ""));
+            } else if let Some(text) = turn.text().strip_prefix("say:") {
+                let model = turn.settings().model;
+                let model = model.as_ref().map_or("", ModelName::as_str);
+                turn.say(format!("{model}: {text}"));
+            }
+        }
+    });
+    ran
+}
+
 #[gpui_kit::test]
 fn shift_tab_turns_plan_mode_on_and_off_and_the_model_picker_changes_a_running_chat(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    let workspace = ui.new_workspace();
+    let (hub, mut ui) = scripted_workspace(cx);
+    let ran = script_tool_turns(&hub);
     let chat = ui.active_chat();
-    let path = ui.worktree(&workspace);
 
     // Full access, so a call runs without asking.
+    let before = ui.reply_seq();
     ui.paste_text("tool:echo one > one.txt");
     ui.press("enter");
-    ui.wait("the first tool", |ui| ui.session_status() == Some(SessionStatus::Idle) && path.join("one.txt").exists());
+    ui.wait_for_turn_after(before);
+    assert_eq!(ran.lock().as_slice(), ["echo one > one.txt"]);
     assert!(!planning(&mut ui));
 
     ui.press("shift-tab");
     ui.wait("plan mode", |ui| ui.chat_mode() == Some(plan_mode()));
     assert!(planning(&mut ui), "the composer shows it's planning");
     assert_eq!(ui.composer_text(), "", "Shift-Tab types nothing");
+    let before = ui.reply_seq();
     ui.paste_text("tool:echo two > two.txt");
     ui.press("enter");
     ui.wait("the question", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
     ui.allow_tool_use();
-    ui.wait("the second tool", |ui| ui.session_status() == Some(SessionStatus::Idle) && path.join("two.txt").exists());
+    ui.wait_for_turn_after(before);
+    assert_eq!(ran.lock().as_slice(), ["echo one > one.txt", "echo two > two.txt"]);
 
     ui.press("shift-tab");
     ui.wait("full access", |ui| ui.chat_mode() == Some(full_access()));
     assert!(!planning(&mut ui));
     ui.pick_item("model-picker", "Sonnet");
-    ui.wait("the model", |_| client.session_get(&chat).unwrap().model == ModelName::named("sonnet"));
+    ui.wait("the model", |_| hub.session(&chat).unwrap().model == ModelName::named("sonnet"));
     // Once the picker's call has ended, any agent it started again is in the log ahead of the next turn.
     ui.wait_for_every_call();
     ui.paste_text("say:on sonnet");
     ui.press("enter");
-    ui.wait_idle_with("a turn on the new model", |text| text.ends_with("on sonnet"));
+    ui.wait_idle_with("a turn on the new model", |text| text.ends_with("sonnet: on sonnet"));
     let started = ui.events().iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
     assert_eq!(started, 1, "the running agent was changed, not replaced");
 
     // A new chat keeps the model, but plan mode belongs to the task at hand.
     ui.press("shift-tab");
     ui.wait("plan mode again", |ui| ui.chat_mode() == Some(plan_mode()));
-    ui.new_chat();
+    new_chat(&mut ui);
     assert_eq!(ui.chat_mode(), Some(full_access()));
     assert!(!planning(&mut ui));
     let pane = ui.pane().unwrap();
@@ -74,12 +119,10 @@ fn plan_item(ui: &mut Ui<'_>) -> ElementSnapshot {
 
 #[gpui_kit::test]
 fn shift_tab_twice_at_once_leaves_plan_mode_off_and_the_add_menu_turns_it_on_and_off(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
+    let (hub, mut ui) = scripted_workspace(cx);
+    hub.on_prompt(|mut turn| async move {
+        turn.say(turn.text().strip_prefix("say:").unwrap_or(turn.text()).to_string());
+    });
     let chat = ui.active_chat();
     ui.paste_text("say:ready");
     ui.press("enter");
@@ -93,7 +136,7 @@ fn shift_tab_twice_at_once_leaves_plan_mode_off_and_the_add_menu_turns_it_on_and
         |ui| mode_changes(ui.events()).len() == 2,
         |ui| {
             let drawn = mode_changes(ui.events());
-            let recorded = client.session_read(&chat, Seq::FIRST, 100, false).map(|(events, _)| mode_changes(events));
+            let recorded = mode_changes(hub.events_from(&chat, Seq::FIRST));
             format!("mode changes in the transcript {drawn:?}, in the hub's log {recorded:?}")
         },
     );
@@ -131,35 +174,38 @@ fn mode_changes(events: Vec<SessionEvent>) -> Vec<(Seq, ApprovalMode)> {
 
 #[gpui_kit::test]
 fn an_effort_picked_reaches_the_running_agent_and_the_next_chat(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
+    let (hub, mut ui) = scripted_workspace(cx);
+    hub.on_prompt(|mut turn| async move {
+        let effort = turn.settings().effort.and_then(|e| e.as_str().map(str::to_string)).unwrap_or_default();
+        turn.say(format!("effort={effort}"));
+    });
     let chat = ui.active_chat();
     ui.paste_text("effort");
     ui.press("enter");
     ui.wait_idle_with("the hub's default effort", |text| text.contains("effort=xhigh"));
 
     ui.pick_item("model-picker", "Medium");
-    ui.wait("the effort", |_| client.session_get(&chat).unwrap().effort == Effort::Medium);
+    ui.wait("the effort", |_| hub.session(&chat).unwrap().effort == Effort::Medium);
     ui.paste_text("effort");
     ui.press("enter");
     ui.wait_idle_with("the running agent's new effort", |text| text.contains("effort=medium"));
     let started = ui.events().iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
     assert_eq!(started, 1, "the running agent was changed, not replaced");
 
-    ui.new_chat();
+    new_chat(&mut ui);
     let pane = ui.pane().unwrap();
     assert_eq!(ui.cx.read_entity(&pane, |p, _| p.session().map(|s| s.effort.clone())), Some(Effort::Medium));
 }
 
 #[gpui_kit::test]
 fn a_change_the_agent_refuses_is_shown_and_changes_nothing(cx: &mut TestAppContext) {
-    let (mut world, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
-    world.sessions[0].model = CLAUDE_STARTS_WITH.0;
-    let (_fake, mut ui) = crate::support::open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    hub.update_session(&chat, |s| s.model = CLAUDE_STARTS_WITH.0);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    hub.wire().refuse(
+        |req| matches!(req, protocol::client::ClientRequest::SessionConfigure(_)),
+        protocol::client::ApiError::new(protocol::client::ErrorCode::InvalidRequest, "not a model"),
+    );
     let pane = ui.pane().unwrap();
     ui.cx.update_entity(&pane, |p, cx| {
         p.configure(Settings { model: Some(ModelName::named("not-a-model")), ..Settings::default() }, cx);
@@ -171,11 +217,16 @@ fn a_change_the_agent_refuses_is_shown_and_changes_nothing(cx: &mut TestAppConte
 
 #[gpui_kit::test]
 fn a_plan_can_be_approved_or_sent_back(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
+    let (hub, mut ui) = scripted_workspace(cx);
+    hub.on_prompt(|mut turn| async move {
+        let plan = turn.text().strip_prefix("plan:").unwrap_or(turn.text()).to_string();
+        let request =
+            Request { asks: protocol::fixtures::plan(&plan), suggested: Vec::new(), always: false, why: None };
+        let id = ApprovalId::from(turn.next_id("req"));
+        if matches!(turn.ask_approval(id, None, None, request).await, Some(Decision::ApprovePlan { .. })) {
+            turn.event(EventBody::AgentMode { mode: full_access() });
+        }
+    });
     ui.press("shift-tab");
     ui.wait("plan mode", |ui| ui.chat_mode() == Some(plan_mode()));
 

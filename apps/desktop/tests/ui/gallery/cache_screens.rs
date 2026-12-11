@@ -2,12 +2,12 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{replied, text, turn_ending_with, user_prompt};
 use look::Region;
 use protocol::event::EventBody;
-use protocol::model::{Seq, SessionId, SessionStatus};
+use protocol::model::SessionStatus;
 use spec_screens::chats::{self, finished};
+use test_hub::TestHub;
+use test_hub::events::{replied, text, turn_ending_with, user_prompt};
 
 use super::frame::{CHAT, Frame, Part, TURN_CARD};
 use super::screens::FOCUS;
@@ -17,7 +17,7 @@ use super::worlds::{chat_world, conversation, titled, with_lines};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "turn-card-cache",
-        world: Some(|| cached(conversation(), 18)),
+        hub: Some(|| cached(conversation(), 18)),
         frame: TURN_CARD,
         steps: &[
             Step::Select(FOCUS),
@@ -26,7 +26,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "turn-card-cache-expired",
-        world: Some(|| cached(conversation(), 72)),
+        hub: Some(|| cached(conversation(), 72)),
         frame: TURN_CARD,
         steps: &[
             Step::Select(FOCUS),
@@ -35,37 +35,33 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "cache-expiring",
-        world: Some(|| cached(conversation(), 51)),
+        hub: Some(|| cached(conversation(), 51)),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "cache-expired",
-        world: Some(|| cached(conversation(), 72)),
+        hub: Some(|| cached(conversation(), 72)),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS)],
     },
-    Screen { name: "cache-expired-rule", world: Some(came_back), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "cache-expired-rule", hub: Some(came_back), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "home-cache",
-        world: Some(|| cached(with_lines(titled()), 51)),
+        hub: Some(|| cached(with_lines(titled()), 51)),
         frame: Frame::Exactly(Part::Region(Region::Home), &[]),
         steps: &[Step::Select(FOCUS), Step::Click("home")],
     },
 ];
 
-fn cached(mut world: World, minutes_before_now: i64) -> World {
-    world.cached(&shown_chat(&world), minutes_before_now);
-    world
-}
-
-fn shown_chat(world: &World) -> SessionId {
-    world.sessions.iter().rfind(|session| session.last_seq > Seq::default()).unwrap().id.clone()
+fn cached(hub: TestHub, minutes_before_now: i64) -> TestHub {
+    hub.cached(&hub.last_session_id().unwrap(), minutes_before_now);
+    hub
 }
 
 const IDLE_MS: i64 = 80 * 60_000;
 
-fn came_back() -> World {
+fn came_back() -> TestHub {
     let mut events = finished();
     let reply = "Yes. The badge reads the state from the workspace's record, so it's right as soon as the feed says.";
     let expired =
@@ -76,7 +72,7 @@ fn came_back() -> World {
         [expired, text("msg-4", reply)],
         replied(reply, 9, 0.62),
     );
-    let mut world = chat_world(SessionStatus::Idle, events);
-    world.idle_before(&shown_chat(&world), prompt, IDLE_MS);
-    world
+    let hub = chat_world(SessionStatus::Idle, events);
+    hub.idle_before(&hub.last_session_id().unwrap(), prompt, IDLE_MS);
+    hub
 }

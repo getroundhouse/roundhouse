@@ -1,6 +1,5 @@
-//! Only what the hub recorded matters, so each chat is made up for a fake hub.
+//! Only what the hub recorded matters, so each chat is seeded on an in-memory hub.
 
-use client_core::fake_hub::events;
 use gpui_kit::test::{ClickOptions, TestWindowExt as _};
 use gpui_kit::{
     AppContext as _, Bounds, ClipboardItem, ElementId, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -8,10 +7,11 @@ use gpui_kit::{
 };
 use protocol::capability::calls::output::Ended;
 use protocol::fixtures::command_output;
+use test_hub::{TestHub, events};
 
 use super::COMMAND_LINE;
 use super::opening::{open_on_a_turn, ran, to_the_end};
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 const LONG: &str = "echo trains wait at a stop signal until it clears and the depot says the line ahead is free of \
                     other trains so they may pass at caution or at clear as the signal shows them";
@@ -198,13 +198,13 @@ fn open_on_commands<'a>(
     cx: &'a mut TestAppContext,
     first: Option<&str>,
     commands: &[(&str, &str)],
-) -> (FakeHub, Ui<'a>, Vec<(ElementId, ElementId)>) {
+) -> (TestHub, Ui<'a>, Vec<(ElementId, ElementId)>) {
     let mut did = Vec::from_iter(first.map(|first| events::text("msg-first", first)));
     for (n, (command, printed)) in commands.iter().enumerate() {
         did.extend(ran(n, command, printed));
     }
     did.push(events::text("msg-done", "done"));
-    let (fake, mut ui) = open_on_a_turn(cx, did);
+    let (hub, mut ui) = open_on_a_turn(cx, did);
     ui.wait("a line for each command", |ui| ui.labelled(COMMAND_LINE).len() == commands.len());
     // From the bottom up, since a click keeps the line it's on where it was, and what's under it goes down.
     for n in (0..commands.len()).rev() {
@@ -219,7 +219,7 @@ fn open_on_commands<'a>(
     let (shown, printed) = (from_the_top("command/"), from_the_top("output/"));
     assert_eq!(shown.len(), commands.len(), "every command is open");
     assert_eq!(printed.len(), commands.len(), "with what it printed");
-    (fake, ui, shown.into_iter().zip(printed).collect())
+    (hub, ui, shown.into_iter().zip(printed).collect())
 }
 
 fn signals(count: usize) -> String {

@@ -1,31 +1,38 @@
 use std::sync::Arc;
-use std::sync::mpsc::Sender;
 use std::time::Duration;
 
+use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId, SetupStatus, Workspace};
 use protocol::prompt::Prompt;
 use protocol::worker::{SetupDone, WorkerRequest, WorkerResponse};
+use tokio::sync::oneshot;
 
 use crate::hub::Hub;
 use crate::hub::setup::SetupGate;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, a_turn, answering_first, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{
+    Asked, TIMEOUT, a_chat, a_turn, answering_first, answering_first_in_time, hub_with_stand_in_workers,
+};
+use crate::worker_link::Answer;
 
 /// How long a test gives the hub to launch an agent it mustn't yet, which with a stand-in for the worker it would do
 /// in a few milliseconds.
 const NOT_LAUNCHED_WITHIN: Duration = Duration::from_millis(300);
 
-/// Holds the first stand-in's task, which only a test on more than one thread can do, and fails after twice the test's
-/// limit, so a test that never ends it fails rather than hangs.
-async fn setup_held(hub: &Arc<Hub>, asked: &Arc<Asked>, workspace: &Workspace) -> Sender<SetupDone> {
+/// Holds the next `SetupWorkspace` call until the caller resolves the returned sender, without blocking later calls
+/// (such as `TitleFor`) on the same stand-in worker.
+async fn setup_held(
+    hub: &Arc<Hub>,
+    asked: &Arc<Asked>,
+    workspace: &Workspace,
+) -> oneshot::Sender<Result<WorkerResponse, ApiError>> {
     waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
-    let (end, ended) = std::sync::mpsc::channel();
-    answering_first(hub, &workspace.id, asked, move |request| {
+    let (end, ended) = oneshot::channel();
+    let ended = Mutex::new(Some(ended));
+    answering_first_in_time(hub, &workspace.id, asked, move |request| {
         let WorkerRequest::SetupWorkspace(_) = request else { return None };
-        let held = tokio::task::block_in_place(|| ended.recv_timeout(TIMEOUT * 2));
-        let never = |_| ApiError::new(ErrorCode::Worker, "the test never let setup finish");
-        Some(held.map(WorkerResponse::SetupDone).map_err(never))
+        Some(Answer::Later(ended.lock().take()?))
     });
     hub.workspace_rerun_setup(workspace.id.clone()).await.unwrap();
     let setups = || asked.requests(|request| matches!(request, WorkerRequest::SetupWorkspace(_)).then_some(())).len();
@@ -51,7 +58,7 @@ async fn a_prompt_sent_during_setup_is_recorded_at_once_and_given_once_setup_has
     let recorded = log(&hub, &chat.id);
     let launched = waiting::task::up_to(NOT_LAUNCHED_WITHIN, || !asked.launches(&chat.id).is_empty()).await;
     let setup_meanwhile = hub.store.get_workspace(&workspace.id).unwrap().setup;
-    end.send(SetupDone { code: Some(0) }).unwrap();
+    end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
     let given = || asked.prompts_given(&chat.id).contains(&seq);
     waiting::task::until(TIMEOUT, "the prompt to be given once setup had finished", given).await;
 
@@ -84,10 +91,11 @@ async fn closing_a_chat_with_a_prompt_waiting_on_setup_never_starts_its_agent() 
         waiting::task::until(TIMEOUT, "the title to be asked for", titled).await;
 
         tokio::time::timeout(TIMEOUT, hub.session_close(chat.id.clone())).await.expect("closing waited").unwrap();
+        let starts_before = asked.workers_started();
         if worker_went {
             hub.workers.lock().remove(&workspace.id);
         }
-        end.send(SetupDone { code: Some(0) }).unwrap();
+        end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
 
         let dropped = || log(&hub, &chat.id).contains(&EventBody::PromptDropped { prompt: seq });
         let launched = || !asked.launches(&chat.id).is_empty();
@@ -99,7 +107,7 @@ async fn closing_a_chat_with_a_prompt_waiting_on_setup_never_starts_its_agent() 
             (launched(), "an agent was launched for a closed chat"),
             (!dropped(), "the prompt wasn't dropped"),
             (!written.is_empty(), "the file a closed chat's prompt carried was put in its worktree"),
-            (asked.workers_started() > 0, "a worker was started for a closed chat's prompt"),
+            (asked.workers_started() > starts_before, "a worker was started for a closed chat's prompt"),
             (too_late.map_err(|e| e.code).err() != Some(ErrorCode::Conflict), "a later prompt was taken"),
         ];
         failed.extend(wrong.into_iter().filter(|(wrong, _)| *wrong).map(|(_, what)| format!("{case}: {what}")));
@@ -165,7 +173,7 @@ async fn rerunning_setup_succeeds_from_the_completion_notice_and_while_recording
     let while_running = hub.workspace_rerun_setup(workspace.id.clone()).await;
     assert_eq!(while_running.err().map(|e| e.code), Some(ErrorCode::Conflict), "refused while running");
 
-    end.send(SetupDone { code: Some(7) }).unwrap();
+    end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(7) }))).unwrap();
     tokio::time::timeout(TIMEOUT, async {
         loop {
             if let Ok(notice) = feed.recv().await

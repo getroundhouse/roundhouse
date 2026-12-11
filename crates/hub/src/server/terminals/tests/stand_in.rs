@@ -30,7 +30,7 @@ impl Connected {
     pub(super) async fn to(hub: &Arc<Hub>, buffer: usize) -> Self {
         let (client, served) = tokio::io::duplex(buffer);
         let (read, write) = tokio::io::split(served);
-        let gate = crate::server::admit::Gate::on_this_machine(hub);
+        let gate = crate::server::admit::Gate::on_this_machine(hub, "a-test-key", "test");
         tokio::spawn(crate::server::connection::serve_connection(hub.clone(), read, write, gate));
         let (read, requests) = tokio::io::split(client);
         let mut connected = Self { frames: BufReader::new(read).lines(), requests };

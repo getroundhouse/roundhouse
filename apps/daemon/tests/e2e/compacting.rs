@@ -7,13 +7,13 @@ use protocol::model::SessionStatus;
 use protocol::prompt::Prompt;
 
 use crate::support::calls::wait_for_tool;
-use crate::support::{Gate, Stack, read_all, wait_for_turn_end, wait_until};
+use crate::support::{Gate, TestDaemon, read_all, wait_for_turn_end, wait_until};
 
 #[test]
 fn a_compaction_asked_for_is_recorded_and_answered_and_its_turn_says_it_was_only_that() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
 
@@ -53,12 +53,12 @@ fn a_compaction_asked_for_is_recorded_and_answered_and_its_turn_says_it_was_only
 /// turn ends. Sent as every client sends what's typed, `roundhouse prompt` too.
 #[test]
 fn a_compact_typed_mid_turn_waits_in_the_queue_and_the_agent_compacts_once_its_turn_ends() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
-    let tool = Gate::new(&stack, "tool");
+    let tool = Gate::new(&daemon, "tool");
     client.session_prompt(&session.id, &format!("hang-until:{tool}"), None).unwrap();
     wait_for_tool(&client, &session.id);
 

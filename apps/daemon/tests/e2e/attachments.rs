@@ -11,7 +11,7 @@ use protocol::event::{ContentBlock, EventBody, LinkedImage};
 use protocol::model::{AttachmentId, Seq, SessionId};
 use protocol::prompt::Prompt;
 
-use crate::support::{Stack, assistant_text, git, wait_for_turn_end};
+use crate::support::{TestDaemon, assistant_text, git, wait_for_turn_end};
 
 /// Enough of a PNG for anything that only looks at how it starts, which is all the hub and the fake agent do.
 pub(crate) fn png(len: usize) -> Vec<u8> {
@@ -33,9 +33,9 @@ fn add(
 
 #[test]
 fn every_file_goes_in_the_worktree_and_the_agent_is_given_what_it_can_take_in_the_prompt() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.unwrap());
     let shot = add(&client, &session.id, "a1", "/Users/someone/Desktop/shot.png", MediaType::Png, &png(300));
     let log = add(&client, &session.id, "a2", "build.log", MediaType::Text, b"error at line 42\nmore");
@@ -78,9 +78,9 @@ fn linked(events: &[protocol::event::SessionEvent]) -> Vec<Vec<LinkedImage>> {
 /// A video it points to the same way is kept too, which a client reads a part at a time.
 #[test]
 fn an_image_a_reply_points_to_is_kept_as_it_was_when_the_reply_came() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
     let webm = protocol::fixtures::webm(2000);
     std::fs::write(worktree.join("shot.png"), png(64)).unwrap();
@@ -104,9 +104,9 @@ fn an_image_a_reply_points_to_is_kept_as_it_was_when_the_reply_came() {
 
 #[test]
 fn an_image_a_tool_sends_back_is_kept_as_a_prompt_s_is_and_left_out_of_the_log() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     std::fs::write(PathBuf::from(workspace.path.unwrap()).join("shot.png"), png(300)).unwrap();
 
     client.session_prompt(&session.id, "read:shot.png", None).unwrap();

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use protocol::model::SshLogin;
 
-use super::Ssh;
 use super::reading::said;
+use super::{Ssh, SshProgram};
 use crate::machine_environment::MachineEnvironment;
 
 /// What GitHub greets a key it takes as `ada`'s with, after which `ssh` exits with 1, since GitHub gives no shell.
@@ -25,7 +25,7 @@ async fn read(answer: &str) -> (SshLogin, String) {
     let dir = tempfile::tempdir().unwrap();
     let path = ssh(dir.path(), answer);
 
-    let read = Ssh::new(path).read().await;
+    let read = SshProgram::new(path).read().await;
 
     (read, std::fs::read_to_string(dir.path().join("asked")).unwrap_or_default())
 }
@@ -49,7 +49,7 @@ async fn a_machine_whose_keys_github_refuses_has_none() {
 async fn no_ssh_on_the_path_couldnt_tell() {
     let dir = tempfile::tempdir().unwrap();
 
-    let read = Ssh::new(MachineEnvironment::only(&[("PATH", &dir.path().display().to_string())])).read().await;
+    let read = SshProgram::new(MachineEnvironment::only(&[("PATH", &dir.path().display().to_string())])).read().await;
 
     assert_eq!(read, SshLogin::CouldntTell);
 }

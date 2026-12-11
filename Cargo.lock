@@ -3294,7 +3294,6 @@ dependencies = [
  "look",
  "model-asr-nemotron",
  "models",
- "native-standin",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-av-foundation",
@@ -3320,6 +3319,7 @@ dependencies = [
  "stand-in-hub",
  "tempfile",
  "terminal-view",
+ "test-hub",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -6378,6 +6378,7 @@ dependencies = [
  "serde_json",
  "tar",
  "tempfile",
+ "test-worker",
  "thiserror 2.0.21",
  "tokio",
  "tool-sign-in",
@@ -8808,6 +8809,7 @@ dependencies = [
  "serde_json",
  "spec-screens",
  "tempfile",
+ "test-hub",
  "thiserror 2.0.21",
  "transcript",
  "waiting",
@@ -13748,7 +13750,6 @@ dependencies = [
 name = "spec-screens"
 version = "0.1.0"
 dependencies = [
- "client-core",
  "headless",
  "image",
  "protocol",
@@ -14466,6 +14467,39 @@ dependencies = [
  "look",
  "protocol",
  "terminal-state",
+]
+
+[[package]]
+name = "test-hub"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "client-core",
+ "flume",
+ "hub",
+ "parking_lot",
+ "protocol",
+ "providers",
+ "serde_json",
+ "tempfile",
+ "test-worker",
+ "tokio",
+ "tool-sign-in",
+ "waiting",
+]
+
+[[package]]
+name = "test-worker"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "parking_lot",
+ "patching",
+ "protocol",
+ "providers",
+ "serde_json",
+ "terminal-state",
+ "tokio",
 ]
 
 [[package]]

@@ -2,16 +2,17 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::events::{first_turn, user_prompt};
 use gpui_kit::{
     AppContext as _, ClipboardItem, ElementId, Image, ImageFormat, ScrollDelta, SharedString, TestAppContext, point, px,
 };
 use protocol::event::EventBody;
 use protocol::model::{QueuedPrompt, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::events::{first_turn, user_prompt};
+use test_hub::{AgentGate, TestHub};
 
-use crate::steering::working;
-use crate::support::{Gate, Stack, Ui, one_chat, open_on_the_chat};
+use crate::steering::{start_working, working};
+use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace};
 
 pub(crate) fn queued(ui: &Ui) -> Vec<QueuedPrompt> {
     let pane = ui.pane().unwrap();
@@ -27,19 +28,17 @@ fn id(name: &str, prompt: &QueuedPrompt) -> ElementId {
     ElementId::Name(SharedString::from(format!("{name}-{}", prompt.client_msg_id)))
 }
 
-pub(crate) fn at_work<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Gate) {
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    let done = working(&mut ui, stack);
-    (ui, done)
+pub(crate) fn at_work(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, AgentGate) {
+    let (hub, mut ui) = scripted_workspace(cx);
+    let done = working(&hub, &mut ui);
+    (hub, ui, done)
 }
 
 #[gpui_kit::test]
 fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once_the_turn_ends(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let (mut ui, done) = at_work(cx, &stack);
+    let (_hub, mut ui, done) = at_work(cx);
 
     ui.paste_text("say:kept");
     ui.press("secondary-enter");
@@ -84,8 +83,18 @@ fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once
 fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop_has_held_the_queue(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let (mut ui, done) = at_work(cx, &stack);
+    let (hub, mut ui) = scripted_workspace(cx);
+    let done = hub.gate();
+    let turn_done = done.clone();
+    hub.queue_turn(move |mut turn| {
+        let done = turn_done.clone();
+        async move {
+            assert!(turn.wait(&done).await);
+            let (_, steered) = turn.next_steer().await.expect("steered prompt");
+            turn.say(steered.text);
+        }
+    });
+    start_working(&mut ui);
     ui.paste_text("say:steered from the queue");
     ui.press("secondary-enter");
     ui.wait("it to be queued", |ui| queued(ui).len() == 1);
@@ -96,7 +105,7 @@ fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop
     ui.click(id("send-queued", &prompt));
 
     ui.wait("it to leave the queue", |ui| queued(ui).is_empty());
-    done.open_once_the_agent_has_a_prompt();
+    done.open();
     ui.wait_idle_with("the steered answer", |text| text.contains("steered from the queue"));
     // The record can say the agent is idle before the chat has the event that ended its turn, since the two come by
     // different subscriptions.
@@ -109,10 +118,7 @@ fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop
     let ended = at(|body| matches!(body, EventBody::TurnEnded { .. }));
     assert!(sent < ended, "into the running turn, not one after it");
 
-    let stopped = Gate::new(&stack, "stopped-done");
-    ui.paste_text(&format!("hang-until:{stopped}"));
-    ui.press("enter");
-    ui.wait("the agent to start the turn to stop", |ui| ui.session_status() == Some(SessionStatus::Running));
+    let _stopped = working(&hub, &mut ui);
     ui.paste_text("say:after the stop");
     ui.press("secondary-enter");
     ui.wait("the prompt after the stop to be queued", |ui| queued(ui).len() == 1);
@@ -130,16 +136,39 @@ fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop
 fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_the_agent_gets_them(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let (mut ui, done) = at_work(cx, &stack);
+    let (hub, mut ui, done) = at_work(cx);
     let mut png = std::io::Cursor::new(Vec::new());
     image::RgbaImage::from_pixel(4, 3, image::Rgba([200, 30, 30, 255]))
         .write_to(&mut png, image::ImageFormat::Png)
         .unwrap();
     let png = png.into_inner();
     let len = png.len();
+    let expected = png.clone();
+    hub.queue_turn(move |mut turn| {
+        let expected = expected.clone();
+        async move {
+            let described: Vec<String> = turn
+                .prompt
+                .files
+                .iter()
+                .map(|file| {
+                    let bytes = turn.attachment_bytes(&file.path).expect("written to worker");
+                    assert_eq!(bytes, expected);
+                    format!(
+                        "{} {} bytes | {}: on disk, {} bytes",
+                        file.attachment.media_type.mime(),
+                        file.attachment.size_bytes,
+                        file.attachment.name,
+                        bytes.len(),
+                    )
+                })
+                .collect();
+            turn.say(format!("attached: {}", described.join(" | ")));
+        }
+    });
     // Hold the upload until the pending row is checked, independently of file size or machine load.
-    let frozen = ui.freeze_hub(&stack);
+    ui.wait_for_the_sidebar_of_changes();
+    hub.wire().held_replies.hold();
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png)));
     ui.wait("the image to be attached", |ui| ui.attached() == ["Pasted image.png"]);
     ui.paste_text("attached");
@@ -149,7 +178,7 @@ fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_
     assert_eq!(ui.composer_text(), "");
     assert!(ui.attached().is_empty(), "queueing takes what was attached");
     assert!(ui.visible("queue") && queued(&ui).is_empty(), "it shows before the hub has it");
-    drop(frozen);
+    hub.wire().held_replies.let_go();
     ui.wait("the queue to show it with its file, from the hub", |ui| {
         let queue = queued(ui);
         queue.first().is_some_and(|prompt| prompt.prompt.files.len() == 1 && ui.visible(id("queued-files", prompt)))
@@ -163,14 +192,16 @@ fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_
 
 #[gpui_kit::test]
 fn a_long_queue_scrolls_rather_than_pushing_the_composer_out_of_the_window(cx: &mut TestAppContext) {
-    let (mut world, chat) = one_chat(SessionStatus::Running, first_turn(user_prompt("Work on it."), []));
-    world.sessions.last_mut().unwrap().queued = Vec::from_fn(30, |i| QueuedPrompt {
-        client_msg_id: format!("q{i}").into(),
-        prompt: Prompt::new(format!("say:queued {i}")),
-        from: PromptFrom::Person,
-        compaction: None,
+    let (hub, chat) = one_chat(SessionStatus::Running, first_turn(user_prompt("Work on it."), []));
+    hub.update_session(&chat, |s| {
+        s.queued = Vec::from_fn(30, |i| QueuedPrompt {
+            client_msg_id: format!("q{i}").into(),
+            prompt: Prompt::new(format!("say:queued {i}")),
+            from: PromptFrom::Person,
+            compaction: None,
+        });
     });
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
 
     ui.wait("the whole queue", |ui| queued(ui).len() == 30 && ui.visible("queue"));
 

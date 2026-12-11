@@ -7,3 +7,5 @@ mod model_lists;
 mod preflight;
 
 pub(crate) use model_lists::ModelLists;
+pub use preflight::ModelPreflight;
+pub(crate) use preflight::PreflightProgram;

@@ -17,4 +17,14 @@ impl ToolSignIn {
     pub fn new(document: impl Into<String>) -> Self {
         Self { document: ClientId::of_document(document), names: Names::System, tls: Tls::default() }
     }
+
+    /// Blocks external DNS lookups while still allowing literal IP addresses such as a loopback stand-in.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn offline(document: impl Into<String>) -> Self {
+        Self {
+            document: ClientId::of_document(document),
+            names: Names::Fixed(std::collections::HashMap::new()),
+            tls: Tls::default(),
+        }
+    }
 }

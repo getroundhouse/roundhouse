@@ -7,7 +7,7 @@ use super::super::attachments::named_on;
 use super::super::reading::session_on;
 use super::super::sessions::draft_column;
 use super::super::workspaces::workspace_on;
-use super::super::{OneValue, Reading, Store, StoreError, lock, now_ms};
+use super::super::{OneValue, Reading, Store, StoreError, lock};
 use crate::attachment_files::FileFor;
 
 impl Store {
@@ -26,7 +26,7 @@ impl Store {
         let conn = lock(&self.writer);
         let files = named_on(&conn, &FileFor::Session(id.clone()), &draft.files)?;
         let kept = draft_column(&Draft { text: draft.text.clone(), files })?;
-        let now = now_ms();
+        let now = self.clock.now_ms();
         let typed = typed_at_ms.map_or(now, |at| at.min(now));
         // Only a change that says when it was typed can be typed earlier. One that doesn't, as the hub keeps a new
         // workspace's unsent first prompt, is typed as it comes.

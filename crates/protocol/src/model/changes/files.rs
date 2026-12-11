@@ -59,7 +59,7 @@ pub struct FileVersion(String);
 
 impl FileVersion {
     /// git's ID of `bytes` as a blob, so in a repository of SHA-1 objects it's what `git hash-object --no-filters`
-    /// gives the file, and a worker and a fake hub make it the same way.
+    /// gives the file, and a worker and `test-hub`'s stand-in worker make it the same way.
     pub fn of(bytes: &[u8]) -> Self {
         let mut versioning = Versioning::new(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
         versioning.add(bytes);

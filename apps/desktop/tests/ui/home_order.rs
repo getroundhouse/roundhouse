@@ -5,41 +5,38 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::WorkspaceId;
+use test_hub::TestHub;
 
-use crate::support::{
-    FakeHub, Ui, home_row, open_on_the_world, order, sidebar_row, three_workspaces_on_a_fake_hub, top, with_a_chat,
-    worked_in,
-};
+use crate::support::{Ui, home_row, order, sidebar_row, three_workspaces_on_a_hub, top, with_a_chat, worked_in};
 
 /// Made in the order they're returned, each with its chat.
-fn home_over_three(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 3]) {
-    let (fake, mut ui, workspaces) = three_workspaces_on_a_fake_hub(cx);
+fn home_over_three(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [WorkspaceId; 3]) {
+    let (hub, mut ui, workspaces) = three_workspaces_on_a_hub(cx);
     ui.click("home");
     ui.wait("Home", |ui| ui.has("home-page"));
-    (fake, ui, workspaces)
+    (hub, ui, workspaces)
 }
 
 #[gpui_kit::test]
 fn homes_order_holds_for_the_pointer_slides_as_it_changes_and_is_in_place_at_once_after_settings_or_a_workspace(
     cx: &mut TestAppContext,
 ) {
-    let (_fake, mut ui, [first, second, third]) = home_over_three(cx);
+    let (hub, mut ui, [first, second, third]) = home_over_three(cx);
     let made = [first.clone(), second.clone(), third.clone()];
 
-    held_for_the_pointer(&mut ui, &made, &second);
-    slid(&mut ui, &made, &third);
-    in_place_after_settings(&mut ui, &made, &first);
-    in_place_after_a_workspace(&mut ui, &made, &second);
+    held_for_the_pointer(&hub, &mut ui, &made, &second);
+    slid(&hub, &mut ui, &made, &third);
+    in_place_after_settings(&hub, &mut ui, &made, &first);
+    in_place_after_a_workspace(&hub, &mut ui, &made, &second);
 }
 
-fn held_for_the_pointer(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
+fn held_for_the_pointer(hub: &TestHub, ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     let [first, second, third] = made.clone();
     ui.hover(home_row(&first));
 
-    worked_in(ui, workspace);
+    worked_in(hub, ui, workspace);
     // With nothing typed into, so the search's cursor doesn't blink and draw the window again meanwhile.
     ui.cx.update_window(ui.handle, |_, window, cx| window.blur(cx)).unwrap();
     ui.frame();
@@ -57,13 +54,13 @@ fn held_for_the_pointer(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &Worksp
     assert_eq!(order(ui, home_row, made), sorted, "the pointer has rested, though it's still there");
 }
 
-fn slid(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
+fn slid(hub: &TestHub, ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     let [first, second, third] = made.clone();
     let (was, goes) = (top(ui, home_row(&third)), top(ui, home_row(&second)));
     assert!(goes < was, "the one last worked in is at the top: {goes:?}, {was:?}");
     ui.allow_motion();
 
-    worked_in(ui, workspace);
+    worked_in(hub, ui, workspace);
 
     assert_eq!(top(ui, home_row(&third)), was, "the row slides from where it was, since no time has passed");
     ui.play(look::motion::PANEL / 2);
@@ -75,7 +72,7 @@ fn slid(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     assert_eq!(order(ui, home_row, made), [third, second, first], "the order the row slid into");
 }
 
-fn in_place_after_settings(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
+fn in_place_after_settings(hub: &TestHub, ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     let [first, second, third] = made.clone();
     let goes = top(ui, home_row(&third));
     ui.hover(home_row(&first));
@@ -83,7 +80,7 @@ fn in_place_after_settings(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &Wor
     ui.cx.update(|cx| cx.dispatch_action(&desktop::OpenSettings));
     ui.frame();
 
-    worked_in(ui, workspace);
+    worked_in(hub, ui, workspace);
     ui.press("escape");
 
     assert_eq!(top(ui, home_row(&first)), goes, "after Settings, rather than sliding from where it was before them");
@@ -91,13 +88,13 @@ fn in_place_after_settings(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &Wor
     assert_eq!(shown, [first, third, second], "after Settings, since Home has heard nothing of the pointer since");
 }
 
-fn in_place_after_a_workspace(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
+fn in_place_after_a_workspace(hub: &TestHub, ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     let [first, second, third] = made.clone();
     let goes = top(ui, home_row(&first));
     ui.click(home_row(&third));
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&third) && !ui.has("home-page"));
 
-    worked_in(ui, workspace);
+    worked_in(hub, ui, workspace);
     ui.click("home");
     ui.wait("Home", |ui| ui.has("home-page"));
 
@@ -109,9 +106,9 @@ fn in_place_after_a_workspace(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &
 fn typing_a_search_lists_the_workspaces_in_their_new_order_at_once_though_the_pointer_was_holding_it(
     cx: &mut TestAppContext,
 ) {
-    let (_fake, mut ui, [first, second, third]) = home_over_three(cx);
+    let (hub, mut ui, [first, second, third]) = home_over_three(cx);
     ui.hover(home_row(&first));
-    worked_in(&mut ui, &second);
+    worked_in(&hub, &mut ui, &second);
     let made = [first.clone(), second.clone(), third.clone()];
     assert_eq!(order(&mut ui, home_row, &made), [third.clone(), second.clone(), first.clone()], "held");
 
@@ -122,16 +119,15 @@ fn typing_a_search_lists_the_workspaces_in_their_new_order_at_once_though_the_po
     assert!(!ui.has(home_row(&first)));
 }
 
-/// A search asks nothing of a hub, so a fake one will do.
 #[gpui_kit::test]
 fn the_rows_a_search_keeps_are_in_their_places_at_once_rather_than_sliding_there(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let first = with_a_chat(&mut world, &repo, "ledger");
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let first = with_a_chat(&hub, &repo, "ledger");
     for name in ["points", "sidings"] {
-        with_a_chat(&mut world, &repo, name);
+        with_a_chat(&hub, &repo, name);
     }
-    let (_hub, mut ui) = open_on_the_world(cx, world);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.pane().is_some());
     ui.click("home");
     ui.wait("Home", |ui| ui.has("home-page"));

@@ -52,7 +52,7 @@ fn a_new_database_starts_as_the_floors_release_left_one() {
     let (new, left) = (dir.path().join("new.db"), dir.path().join("left.db"));
     let backups = dir.path().join("backups");
 
-    migrate_through(&mut open_connection(&new).unwrap(), &backups, &[]).unwrap();
+    migrate_through(&mut open_connection(&new).unwrap(), Some(&backups), &[]).unwrap();
     made_from(&left, LEFT_BY_THE_FLOOR);
 
     assert_eq!(schema_version(&open_connection(&new).unwrap()).unwrap(), STARTS_AT.migrations);
@@ -66,7 +66,7 @@ fn a_database_the_floors_release_left_migrates_with_what_it_holds() {
     let backups = dir.path().join("backups");
     made_from(&path, LEFT_BY_THE_FLOOR);
 
-    let store = Store::open(&path, &backups).unwrap();
+    let store = Store::open(&path, &backups, crate::browser_sessions::HubBrowser::CantRun).unwrap();
 
     assert_eq!(schema_version(&open_connection(&path).unwrap()).unwrap(), KNOWN);
     assert_eq!(files_in(&backups).len(), 1, "copied before it migrated");

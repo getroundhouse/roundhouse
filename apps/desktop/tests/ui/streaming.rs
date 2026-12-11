@@ -2,21 +2,61 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::events::{replied, text, turn_ending_with, user_prompt};
 use gpui_kit::{AppContext as _, Modifiers, MouseMoveEvent, TestAppContext, point, px};
-use protocol::event::EventBody;
-use protocol::model::{SessionId, SessionStatus};
+use protocol::event::{AgentRunState, ContentBlock, EventBody, TurnOutcome};
+use protocol::model::{MessageId, Seq, SessionId, SessionStatus};
+use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
+use test_hub::events::{replied, text, turn_ending_with, user_prompt};
+use test_hub::{AgentTurn, TestHub};
 
-use crate::support::{Gate, Stack, Ui, one_chat, open_on_the_chat, wait_until};
-use crate::tools::in_a_new_workspace;
+use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace, wait_until};
+
+fn stream_chunks(turn: &AgentTurn, msg_id: &MessageId, chunks: impl IntoIterator<Item = String>) -> String {
+    turn.stream_block_start(msg_id, 0, BlockKind::Text, None);
+    let mut full = String::new();
+    for chunk in chunks {
+        turn.stream_text(msg_id, 0, &chunk);
+        full.push_str(&chunk);
+    }
+    full
+}
+
+fn finish_stream(turn: &mut AgentTurn, msg_id: MessageId, text: String, result: Option<String>) {
+    let model = turn.settings().model.map(|m| m.as_str().to_string());
+    turn.event(EventBody::Assistant {
+        message_id: Some(msg_id.clone()),
+        subagent: None,
+        model,
+        blocks: vec![ContentBlock::Text { text, images: Vec::new() }],
+        first_index: Some(0),
+    });
+    turn.delta(StreamDelta {
+        run: Some(turn.run),
+        message_id: msg_id,
+        subagent: None,
+        change: DeltaChange::MessageStop,
+    });
+    if let Some(result) = result {
+        turn.end(TurnOutcome::Success, Some(result));
+    }
+}
 
 #[gpui_kit::test]
 fn a_turn_streams_and_says_how_long_it_s_taken_until_it_ends_and_then_shows_once_as_recorded(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
+    let (hub, mut ui) = scripted_workspace(cx);
     // A reply that goes on until the test has seen it stream, and the working line.
-    let done = Gate::new(&stack, "done");
-    ui.paste_text(&format!("slow-until:{done}:word"));
+    let done = hub.gate();
+    let turn_done = done.clone();
+    hub.queue_turn(move |mut turn| {
+        let done = turn_done.clone();
+        async move {
+            let msg_id = MessageId::from(turn.next_id("msg"));
+            let full = stream_chunks(&turn, &msg_id, (0..6).map(|i| format!("word{i} ")));
+            assert!(turn.wait(&done).await);
+            finish_stream(&mut turn, msg_id, full, Some("done".into()));
+        }
+    });
+    ui.paste_text("stream");
     ui.press("enter");
 
     ui.wait("streaming text", |ui| {
@@ -44,9 +84,12 @@ fn a_turn_streams_and_says_how_long_it_s_taken_until_it_ends_and_then_shows_once
 
 #[gpui_kit::test]
 fn the_stop_button_stops_the_turn(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
-    ui.paste_text("say:go; hang");
+    let (hub, mut ui) = scripted_workspace(cx);
+    hub.queue_turn(|mut turn| async move {
+        turn.say("go");
+        turn.wait_cancel().await;
+    });
+    ui.paste_text("go");
     ui.press("enter");
     ui.wait("the agent to start", |ui| ui.assistant_text().contains("go"));
     ui.wait("the Stop button", |ui| {
@@ -56,37 +99,45 @@ fn the_stop_button_stops_the_turn(cx: &mut TestAppContext) {
     ui.click("stop");
     ui.wait("the cancelled turn to end", |ui| {
         ui.session_status() == Some(SessionStatus::Idle)
-            && ui.events().iter().any(|e| {
-                matches!(e.body, EventBody::TurnEnded { outcome: protocol::event::TurnOutcome::Cancelled, .. })
-            })
+            && ui
+                .events()
+                .iter()
+                .any(|e| matches!(e.body, EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, .. }))
     });
 }
 
 #[gpui_kit::test]
 fn a_reply_shows_all_of_itself_once_it_is_recorded_however_its_end_arrived(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let session = stack.chat_in_a_new_workspace();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the workspace", |ui| ui.transcript().is_some());
+    let (hub, mut ui) = scripted_workspace(cx);
+    let session = ui.active_chat();
     let transcript = ui.transcript().unwrap();
-    let done = Gate::new(&stack, "done");
-    stack.client().session_prompt(&session, &format!("slow-until:{done}:word"), None).unwrap();
+    let more = hub.gate();
+    let turn_more = more.clone();
+    hub.queue_turn(move |mut turn| {
+        let more = turn_more.clone();
+        async move {
+            let msg_id = MessageId::from(turn.next_id("msg"));
+            let mut full = stream_chunks(&turn, &msg_id, ["word0 ".to_string()]);
+            assert!(turn.wait(&more).await);
+            for chunk in ["word1 ", "word2 "] {
+                turn.stream_text(&msg_id, 0, chunk);
+                full.push_str(chunk);
+            }
+            finish_stream(&mut turn, msg_id, full, None);
+        }
+    });
+    hub.connect("test").unwrap().session_prompt(&session, "stream", None).unwrap();
     // Drawn, rather than only in the session's log, which a separate thread fills ahead of what the app has drawn.
     ui.wait("the start of the reply to be drawn", |ui| {
         ui.cx.read_entity(&transcript, |t, _| t.kept_texts()).iter().any(|kept| kept.contains("word0"))
     });
-    // The chunks the agent has gone on from, and the one it may be saying, come before this one, so the app hasn't
-    // drawn it.
-    let said = done.said();
-    let undrawn = format!("word{}", said + 1);
 
     // The app doesn't run while these wait, so it takes in the rest of the reply and its record in one go. The hub
     // sends the end of the stream as soon as it's written, and the record once it's stored, so the turn is over
     // only once the app's log, which a separate thread fills, holds the record too.
-    wait_until("the agent to have said what the app hasn't drawn", || done.said() > said + 1);
-    done.open();
-    wait_for_the_whole_turn(&stack, &ui, &session);
-    ui.wait_idle_with("the recorded reply", |text| text.contains(&undrawn));
+    more.open();
+    wait_for_the_whole_turn(&hub, &ui, &session);
+    ui.wait_idle_with("the recorded reply", |text| text.contains("word2"));
     ui.settle(Duration::from_millis(16));
 
     let reply = ui.assistant_text();
@@ -96,21 +147,29 @@ fn a_reply_shows_all_of_itself_once_it_is_recorded_however_its_end_arrived(cx: &
 
 #[gpui_kit::test]
 fn a_long_reply_never_goes_blank_as_it_is_recorded(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let session = stack.chat_in_a_new_workspace();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the workspace", |ui| ui.transcript().is_some());
+    let (hub, mut ui) = scripted_workspace(cx);
+    let session = ui.active_chat();
     let transcript = ui.transcript().unwrap();
     // Over 5 KB in pieces of about 800 bytes, which is more than is parsed where it's drawn, going on until the test
     // has seen that much stream.
     let phrase = "the signal box keeps a ledger of every train that passes, and the lever frame holds each route clear \
         until the train has gone by, so the ledger says which train took which route, and this is part";
-    let done = Gate::new(&stack, "done");
-    let script = format!("slow-until:{done}:{}{phrase}", format!("{phrase} ").repeat(3));
-    stack.client().session_prompt(&session, &script, None).unwrap();
+    let piece = format!("{}{phrase}", format!("{phrase} ").repeat(3));
+    let done = hub.gate();
+    let turn_done = done.clone();
+    hub.queue_turn(move |mut turn| {
+        let (done, piece) = (turn_done.clone(), piece.clone());
+        async move {
+            let msg_id = MessageId::from(turn.next_id("msg"));
+            let full = stream_chunks(&turn, &msg_id, (0..8).map(|i| format!("{piece}{i} ")));
+            assert!(turn.wait(&done).await);
+            finish_stream(&mut turn, msg_id, full, None);
+        }
+    });
+    hub.connect("test").unwrap().session_prompt(&session, "long", None).unwrap();
     ui.wait("the reply to stream", |ui| ui.cx.read_entity(&transcript, |t, _| t.streaming_text().len() > 5 * 1024));
     done.open();
-    let last = wait_for_the_whole_turn(&stack, &ui, &session);
+    let last = wait_for_the_whole_turn(&hub, &ui, &session);
     // Before the transcript has caught up with the log, which has taken the reply from the end of the chat.
     ui.redraw();
     let shown = ui.cx.read_entity(&transcript, |t, _| t.row_count());
@@ -132,16 +191,24 @@ fn a_long_reply_never_goes_blank_as_it_is_recorded(cx: &mut TestAppContext) {
 /// The log can take a reply's record while a frame is drawn, which takes the reply from the end of the chat.
 #[gpui_kit::test]
 fn a_reply_recorded_while_a_frame_is_drawn_stays_at_the_end_for_that_frame(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let session = stack.chat_in_a_new_workspace();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the workspace", |ui| ui.transcript().is_some());
+    let (hub, mut ui) = scripted_workspace(cx);
+    let session = ui.active_chat();
     let transcript = ui.transcript().unwrap();
-    let done = Gate::new(&stack, "done");
-    stack.client().session_prompt(&session, &format!("slow-until:{done}:word"), None).unwrap();
+    let done = hub.gate();
+    let turn_done = done.clone();
+    hub.queue_turn(move |mut turn| {
+        let done = turn_done.clone();
+        async move {
+            let msg_id = MessageId::from(turn.next_id("msg"));
+            let full = stream_chunks(&turn, &msg_id, (0..3).map(|i| format!("word{i} ")));
+            assert!(turn.wait(&done).await);
+            finish_stream(&mut turn, msg_id, full, None);
+        }
+    });
+    hub.connect("test").unwrap().session_prompt(&session, "stream", None).unwrap();
     ui.wait("the reply to be drawn", |ui| ui.cx.read_entity(&transcript, |t, _| t.all_as_copied().contains("word2")));
     done.open();
-    wait_for_the_whole_turn(&stack, &ui, &session);
+    wait_for_the_whole_turn(&hub, &ui, &session);
 
     let handle = ui.handle;
     ui.cx
@@ -158,9 +225,16 @@ fn a_reply_recorded_while_a_frame_is_drawn_stays_at_the_end_for_that_frame(cx: &
 }
 
 /// Waits for the whole turn without letting the app run. Returns the row with the last of the turn.
-fn wait_for_the_whole_turn(stack: &Stack, ui: &Ui, session: &SessionId) -> usize {
-    stack.wait_for_whole_turn(session);
-    let last = ui.row_of(&stack.newest_event(session));
+fn wait_for_the_whole_turn(hub: &TestHub, ui: &Ui, session: &SessionId) -> usize {
+    wait_until("the agent to say it's idle, after the turn's end", || {
+        hub.session(session).is_some_and(|s| s.status == SessionStatus::Idle)
+            && matches!(
+                hub.events_from(session, Seq::default()).last().map(|e| &e.body),
+                Some(EventBody::AgentState { state: AgentRunState::Idle })
+            )
+    });
+    let newest = hub.events_from(session, Seq::default()).pop().unwrap();
+    let last = ui.row_of(&newest);
     let transcript = ui.transcript().unwrap();
     wait_until("the turn to reach the app", || ui.cx.read_entity(&transcript, |t, _| t.event_at(last).is_some()));
     last
@@ -181,11 +255,11 @@ fn turns(said: &[(&str, &str)]) -> Vec<EventBody> {
     events
 }
 
-/// The fake hub refuses every prompt, so one sent would show an error, as well as a row on its way.
 #[gpui_kit::test]
 fn empty_prompts_are_not_sent(cx: &mut TestAppContext) {
-    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.click("composer");
 
     ui.press("enter");
@@ -195,6 +269,7 @@ fn empty_prompts_are_not_sent(cx: &mut TestAppContext) {
     ui.frame();
     assert_eq!(ui.composer_text(), "   ", "what's typed stays");
     assert!(ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.row_count() == 0)));
+    assert_eq!(asked.count("session_send"), 0, "nothing was sent");
     assert_eq!(ui.view().error, None);
 }
 
@@ -207,9 +282,9 @@ fn a_code_block_s_and_a_prompt_s_copy_buttons_show_while_they_re_hovered_and_cop
     let prompt = "whole:```python\nprint('Roundhouse')";
     let longer = "This longer prompt wraps onto several lines so its copy button must keep the same horizontal position \
                   as the shorter prompt above it.";
-    let (world, chat) =
+    let (hub, chat) =
         one_chat(SessionStatus::Idle, turns(&[(prompt, &prompt[6..]), (&format!("say:{longer}"), longer)]));
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the code block's Copy", |ui| ui.labelled("Copy code").len() == 1);
     let code_shown = |ui: &mut Ui| match &ui.labelled("Copy code")[..] {
         [copy] => copy.visible(),
@@ -283,9 +358,9 @@ fn a_prompt_s_copy_button_overlaps_its_corner_and_copies_it(ui: &mut Ui, prompt:
 #[gpui_kit::test]
 fn a_reply_the_markdown_parser_panics_on_is_drawn_as_it_is_written(cx: &mut TestAppContext) {
     let reply = "a\n===\n---\nb\n===";
-    let (world, chat) = one_chat(SessionStatus::Idle, turns(&[(&format!("say:{reply}"), reply)]));
+    let (hub, chat) = one_chat(SessionStatus::Idle, turns(&[(&format!("say:{reply}"), reply)]));
 
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
 
     ui.wait("the reply to be drawn", |ui| {
         ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.kept_texts().iter().any(|text| text == reply)))
@@ -296,8 +371,8 @@ fn a_reply_the_markdown_parser_panics_on_is_drawn_as_it_is_written(cx: &mut Test
 fn a_prompt_with_inline_code_that_is_one_long_word_fills_and_stays_inside_its_bubble(cx: &mut TestAppContext) {
     let token = "0123456789abcdefghijklmnopqrstuvwxyz".repeat(4);
     let reply = format!("`{token}`");
-    let (world, chat) = one_chat(SessionStatus::Idle, turns(&[(&format!("say:{reply}"), &reply)]));
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, turns(&[(&format!("say:{reply}"), &reply)]));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the prompt", |ui| ui.shown("bubble/").len() == 1);
 
     let [bubble] = &ui.shown("bubble/")[..] else { panic!("one prompt") };

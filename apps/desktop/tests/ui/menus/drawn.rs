@@ -1,18 +1,17 @@
-//! Opening the menus, and what an item does to the window, ask nothing of a hub, so each window opens on a fake hub,
-//! but for the one whose item has the hub make a chat.
+//! Opening the menus, and what an item does to the window, on an in-memory hub.
 
-use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, point, px};
+use test_hub::TestHub;
 
-use super::{in_a_workspace, on, with_a_repository};
+use super::{in_a_workspace, on};
 use crate::sidebars::show_an_error;
-use crate::support::{FakeHub, MENU, Stack, Ui, open_menu_item};
+use crate::support::{MENU, Ui, open_menu_item};
 
-fn with_a_repository_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
-    let mut world = World::default();
-    world.repo("signals");
-    let (hub, mut ui) = on(cx, world);
+fn with_a_repository_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let hub = TestHub::new();
+    hub.repo("signals");
+    let (hub, mut ui) = on(cx, hub);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
     (hub, ui)
 }
@@ -28,13 +27,10 @@ fn choose(ui: &mut Ui<'_>, menu: &str, item: &str) {
     ui.click_menu_item(item);
 }
 
-/// The button opens the menus and an item does what its key does, on a real hub, since New Chat has the hub make a
-/// chat, which the fake hub refuses.
+/// The button opens the menus and an item does what its key does.
 #[gpui_kit::test]
 fn the_button_opens_the_menus_and_an_item_does_what_its_key_does(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});
     let before = ui.open_chats().len();
 
     ui.click("menus");
@@ -66,7 +62,7 @@ fn the_edit_menu_edits_the_composer_and_leaves_it_focused(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn an_item_that_cant_act_is_greyed_out(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = with_a_repository_on_a_fake_hub(cx);
+    let (_hub, mut ui) = with_a_repository_on_a_hub(cx);
     ui.click("menus");
     ui.click_menu_item("File");
 
@@ -97,7 +93,7 @@ fn f10_opens_the_menus_and_escape_or_f10_closes_them(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn pressing_the_button_again_closes_the_menus(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = with_a_repository_on_a_fake_hub(cx);
+    let (_hub, mut ui) = with_a_repository_on_a_hub(cx);
     ui.click("menus");
 
     ui.click("menus");
@@ -133,7 +129,7 @@ fn tab_to_the_button(ui: &mut Ui<'_>) {
 
 #[gpui_kit::test]
 fn the_button_opens_the_menus_from_the_keyboard(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = with_a_repository_on_a_fake_hub(cx);
+    let (_hub, mut ui) = with_a_repository_on_a_hub(cx);
     tab_to_the_button(&mut ui);
 
     ui.press("enter");
@@ -144,7 +140,7 @@ fn the_button_opens_the_menus_from_the_keyboard(cx: &mut TestAppContext) {
 /// No view takes it.
 #[gpui_kit::test]
 fn about_can_be_chosen_from_the_menus(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = with_a_repository_on_a_fake_hub(cx);
+    let (_hub, mut ui) = with_a_repository_on_a_hub(cx);
 
     choose(&mut ui, "Help", "About Roundhouse");
 
@@ -166,7 +162,7 @@ fn the_button_leaves_an_error_under_it_alone(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_click_anywhere_else_closes_the_menus(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = with_a_repository_on_a_fake_hub(cx);
+    let (_hub, mut ui) = with_a_repository_on_a_hub(cx);
     ui.click("menus");
     let button = ui.bounds("menus");
 

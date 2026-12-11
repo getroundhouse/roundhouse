@@ -62,7 +62,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/principles/outside-systems.md` | How the code deals with a system the project doesn't own, how the hub reads GitHub, and how credentials are kept |
 | `docs/principles/performance.md` | What fast means for Roundhouse across every screen and client |
 | `docs/principles/agents.md` | How the hub and clients deal with each kind of agent through its adapter, and how an agent uses Roundhouse's tools |
-| `docs/decisions/` | One record a file, listed in its `README.md` |
+| `docs/decisions/` | One record a file, titled with its choice |
 | `docs/reference/terms.md` | What the project's words mean, and which to write |
 | `docs/reference/layout.md` | A map of the parts and what connects them, what each crate is, who owns each piece of state, and which kind each thing a hub holds is |
 | `docs/reference/commands.md` | Every command for building, testing, running and packaging from a checkout |

@@ -8,7 +8,7 @@ use super::worlds::{conversation, repositories_reading, repositories_seen, repos
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "add-project",
-        world: Some(repositories_seen),
+        hub: Some(repositories_seen),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -20,7 +20,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "add-project-remote",
-        world: Some(repositories_seen),
+        hub: Some(repositories_seen),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -32,7 +32,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "add-project-failed",
-        world: Some(repository_gone),
+        hub: Some(repository_gone),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -46,13 +46,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "add-project-reading",
-        world: Some(repositories_reading),
+        hub: Some(repositories_reading),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::Click("add-project"), Step::WaitFor("add-project-reading"), Step::MoveAway],
     },
     Screen {
         name: "add-project-no-account",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -63,7 +63,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "add-project-no-match",
-        world: Some(repositories_seen),
+        hub: Some(repositories_seen),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -77,7 +77,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "add-project-unread",
-        world: Some(repositories_unread),
+        hub: Some(repositories_unread),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),

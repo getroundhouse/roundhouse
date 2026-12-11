@@ -13,7 +13,7 @@ use providers::local::{LocalConfig, LocalProvider};
 use tokio::task::JoinSet;
 use tracing::{info, warn};
 
-use crate::browser_sessions::BrowserBuilds;
+use crate::browser_sessions::{BrowserBuilds, HubBrowser};
 use crate::error::HubError;
 use crate::hub::{Hub, HubDirs, LeftAtWork, UpdateFeed};
 use crate::machine_environment::{LoginShell, MachineEnvironment};
@@ -23,6 +23,7 @@ use crate::store::{Move, RecordedInstance, Store, StoreError};
 use crate::terminate::Terminate;
 use crate::timers::Timers;
 use crate::watchers::Watchers;
+use crate::worker_dial::{Endpoint, Endpoints};
 
 pub struct HubConfig {
     pub build: Build,
@@ -188,13 +189,14 @@ pub enum Ended {
 pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Result<Ended, HubError> {
     let (update_feed, relays, watchers) = (config.update_feed, config.relays, config.watchers);
     let released_hubs = config.released_hubs;
-    let (endpoint_ports, browser_builds) = (config.endpoint_ports, config.browser_builds.source);
+    let (endpoint_ports, browser_builds) = (config.endpoint_ports, config.browser_builds);
     let HubConfig { build, paths, worker_exe, shell, home, path, start, agents, timers, github, .. } = config;
+    let browser = browser_builds.kept_in(paths.browser_dir.clone());
     private_files::create_dir_all(&paths.data_dir)
         .map_err(|e| HubError::io(format!("creating {}", paths.data_dir.display()), e))?;
     let lock_file = take_lock(&paths).await?;
 
-    let store = open_store(&paths)?;
+    let store = open_store(&paths, HubBrowser::of(browser.as_ref()))?;
     let lock = HubLock { store: store.clone(), _lock: lock_file };
     let unfinished = recover(&store).map_err(HubError::Recover)?;
     let left_at_work = LeftAtWork::read(&store).map_err(HubError::Recover)?;
@@ -205,10 +207,12 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let machine = read_machine_environment(shell.as_deref(), home.as_deref(), &worker_exe, path.as_deref()).await;
     let providers = load_providers(build, &paths, worker_exe, &machine, &store, &timers, released_hubs)?;
     let github = Github::new(github);
-    let dirs = HubDirs { browser_builds, relays, endpoint_ports, ..HubDirs::of(&paths) };
-    let hub = Arc::new(Hub::new(build, store, dirs, providers, github, machine, agents, start, timers));
+    let endpoints =
+        Arc::new(Endpoints::new(&paths.data_dir, &paths.authorized_clients, relays, endpoint_ports, store.clone()));
+    let dirs = HubDirs { browser, ..HubDirs::of(&paths) };
+    let hub = Arc::new(Hub::new(build, store, dirs, &endpoints, providers, github, machine, agents, start, timers));
     // Before any client is served, so none is told the hub doesn't read the feed while it's starting to.
-    read_update_feed(&hub, update_feed, build);
+    read_update_feed(&hub, update_feed, build, &paths);
     // Before clients are served, so none is told the hub holds a login whose token is gone.
     hub.tidy_logins().await;
     // Before carrying on with the agents an earlier hub left, since what they asked meanwhile comes in as soon as
@@ -225,7 +229,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     serving.spawn(hub.tell_of_what_workers_are_sent());
     hub.listen_if_paired().await;
 
-    let accept = serve_clients_that_dial(&hub).await?;
+    let accept = serve_clients_that_dial(&hub, &endpoints).await?;
     info!(name: "hub.listening", pid = std::process::id(), "Hub listening");
     tokio::spawn(hub.clone().settle_providers(unfinished.instances));
     tokio::spawn(hub.clone().settle_moves(unfinished.moves));
@@ -240,7 +244,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     hub.browser.stop().await;
     // Before the lock goes, so what a renewal under way is given is written before the next hub can start.
     tokio::join!(stop_github_logins(&hub, watching_github_logins), hub.stop_renewing_tool_sign_ins());
-    let ended = end_workers(&hub, signalled).await;
+    let ended = end_workers(&hub, &endpoints, signalled).await;
     hub.shut_down_providers().await;
     if let Some(awake) = awake {
         awake.abort();
@@ -252,10 +256,14 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
 
 /// Binds the hub's loopback endpoint, which the clients on its machine dial, and serves every client either endpoint
 /// admits by its key. It's the only way a client reaches the hub, so a hub that can't bind it doesn't start.
-async fn serve_clients_that_dial(hub: &Arc<Hub>) -> Result<tokio::task::JoinHandle<()>, HubError> {
+async fn serve_clients_that_dial(
+    hub: &Arc<Hub>,
+    endpoints: &Endpoints,
+) -> Result<tokio::task::JoinHandle<()>, HubError> {
     let failed = |why: String| HubError::io("binding the endpoint clients dial", std::io::Error::other(why));
-    hub.dial.listen(crate::worker_dial::Endpoint::Loopback).await.map_err(|e| failed(e.message))?;
-    let arrived = hub.dial.take_clients().ok_or_else(|| failed("its clients were already being served".to_string()))?;
+    endpoints.listen(Endpoint::Loopback).await.map_err(|e| failed(e.message))?;
+    let arrived =
+        endpoints.take_clients().ok_or_else(|| failed("its clients were already being served".to_string()))?;
     Ok(tokio::spawn(crate::server::accept_dialed_clients(hub.clone(), arrived)))
 }
 
@@ -279,7 +287,7 @@ async fn read_machine_environment(
 }
 
 /// Stops them, with their agents, unless it was asked to restart and no signal asked it to go.
-async fn end_workers(hub: &Arc<Hub>, signalled: bool) -> Ended {
+async fn end_workers(hub: &Arc<Hub>, endpoints: &Endpoints, signalled: bool) -> Ended {
     let ended = if hub.restarting() && !signalled {
         hub.leave_workers().await;
         Ended::Restarting
@@ -288,7 +296,7 @@ async fn end_workers(hub: &Arc<Hub>, signalled: bool) -> Ended {
         Ended::Stopped
     };
     // Once they've been left or stopped, so a worker left for the next hub dials that one.
-    hub.dial.close().await;
+    endpoints.close().await;
     ended
 }
 
@@ -320,9 +328,11 @@ async fn stop_github_logins(hub: &Hub, watching: Option<tokio::task::JoinHandle<
 
 /// Reads the update feed, if one is given and this build is a release, since a build of a commit has no version to
 /// compare with the feed's.
-fn read_update_feed(hub: &Hub, update_feed: Option<UpdateFeed>, build: Build) {
+fn read_update_feed(hub: &Hub, update_feed: Option<UpdateFeed>, build: Build, paths: &Paths) {
     match update_feed {
-        Some(feed) if update_feed::is_release(build.version()) => hub.updates.read_from(feed, build.version()),
+        Some(feed) if update_feed::is_release(build.version()) => {
+            hub.updates.read_from(feed, build.version(), paths.service_builds_dir());
+        }
         Some(_) => {
             info!(
                 name: "hub.updates_off",
@@ -357,12 +367,12 @@ async fn asked_to_go(hub: &Hub, terminate: &mut Terminate, stops_with: impl Futu
     }
 }
 
-fn open_store(paths: &Paths) -> Result<Arc<Store>, HubError> {
+fn open_store(paths: &Paths, browser: HubBrowser) -> Result<Arc<Store>, HubError> {
     // Made here so it has its mode before SQLite opens it, which gives its -wal and -shm files the same one.
     private_files::file_options()
         .create(true)
         .append(true)
         .open(&paths.database)
         .map_err(|e| HubError::io(format!("creating {}", paths.database.display()), e))?;
-    Ok(Arc::new(Store::open(&paths.database, &paths.backups_dir).map_err(HubError::OpenDatabase)?))
+    Ok(Arc::new(Store::open(&paths.database, &paths.backups_dir, browser).map_err(HubError::OpenDatabase)?))
 }

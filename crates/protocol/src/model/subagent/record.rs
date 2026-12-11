@@ -40,16 +40,6 @@ pub struct Subagent {
     pub rev: Rev,
 }
 
-impl Subagent {
-    /// The one with that ID, or else the one the call it names started, since a client names a subagent by its call
-    /// until it has its record. The hub finds one the same way in SQL, which its store's tests hold to this.
-    #[cfg(any(test, feature = "testing"))]
-    pub fn named<'a>(subagents: &'a [Subagent], named: &SubagentId) -> Option<&'a Subagent> {
-        let by_call = || subagents.iter().find(|subagent| SubagentId::of_call(&subagent.call) == *named);
-        subagents.iter().find(|subagent| subagent.id == *named).or_else(by_call)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SubagentStatus {

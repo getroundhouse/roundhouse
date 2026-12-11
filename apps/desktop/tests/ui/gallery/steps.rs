@@ -1,9 +1,9 @@
 #![cfg(test)]
 
 use client_core::OlderSide;
-use client_core::fake_hub::World;
 use desktop::updates::Kind;
 use gpui_kit::Pixels;
+use test_hub::TestHub;
 
 use super::frame::Frame;
 use crate::support::Cells;
@@ -12,7 +12,7 @@ pub(crate) struct Screen {
     /// The screen's name, which is also its image's file name.
     pub(crate) name: &'static str,
     /// `None` is no hub at all.
-    pub(crate) world: Option<fn() -> World>,
+    pub(crate) hub: Option<fn() -> TestHub>,
     pub(crate) frame: Frame,
     pub(crate) steps: &'static [Step],
 }
@@ -39,9 +39,8 @@ pub(crate) enum Step {
     WheelDown(&'static str, Pixels),
     OpenSetupLog,
     Click(&'static str),
-    /// Hands the proposal tab this world's version of the proposal it shows, as the hub's feed would once the agent had
-    /// revised it, since a screen's hub holds one world from start to finish.
-    ProposalRevised(fn() -> World),
+    /// Revises the shown proposal live on the hub, so the proposal tab updates over the real hub feed.
+    ProposalRevised(fn(&TestHub)),
     /// Moves the pointer away, so the picture shows what's open rather than what's under the pointer.
     MoveAway,
     /// Moves the pointer over the tab of the open chat at this position in the workspace showing, and leaves it there.
@@ -130,6 +129,8 @@ pub(crate) enum Step {
         from: Cells,
         to: Cells,
     },
+    /// Names of paired remote hubs written to `settings.json` before the window opens.
+    SavedHubs(&'static [&'static str]),
 }
 
 pub(crate) enum DictateWith {
@@ -155,7 +156,7 @@ pub(crate) struct Frames(pub(crate) u32);
 pub(crate) struct Clip {
     /// The clip's name, which is also its folder's name.
     pub(crate) name: &'static str,
-    pub(crate) world: fn() -> World,
+    pub(crate) hub: fn() -> TestHub,
     pub(crate) steps: &'static [Step],
     pub(crate) shots: &'static [Shot],
 }

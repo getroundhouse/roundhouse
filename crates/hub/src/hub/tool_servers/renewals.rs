@@ -9,20 +9,25 @@ use tracing::{error, warn};
 use super::super::wall_clock::check_by_the_wall_clock;
 use super::super::{Hub, off_thread};
 use super::renewing::{Joined, UnderWay};
-use crate::store::now_ms;
 use crate::tool_servers::{Checked, Due, ToolServerChange};
 
 impl Hub {
     pub(crate) async fn watch_tool_sign_ins(self: Arc<Self>) {
-        check_by_the_wall_clock(self.timers.check_tool_sign_ins_every, now_ms, std::future::pending(), |now_ms| {
-            let hub = Arc::clone(&self);
-            async move { hub.check_tool_sign_ins(now_ms).await }
-        })
+        let clock = self.clock().clone();
+        check_by_the_wall_clock(
+            self.timers.check_tool_sign_ins_every,
+            move || clock.now_ms(),
+            std::future::pending(),
+            |now_ms| {
+                let hub = Arc::clone(&self);
+                async move { hub.check_tool_sign_ins(now_ms).await }
+            },
+        )
         .await;
     }
 
     /// A check waits for no renewal, so one that's slow holds up no other's.
-    pub(super) async fn check_tool_sign_ins(self: &Arc<Self>, now_ms: i64) {
+    pub(in crate::hub) async fn check_tool_sign_ins(self: &Arc<Self>, now_ms: i64) {
         let servers = Arc::clone(&self.tool_servers);
         let Checked { due, changed } = match off_thread(move || servers.check_sign_ins(now_ms)).await {
             Ok(checked) => checked,
@@ -52,7 +57,7 @@ impl Hub {
             let Checked { due, changed } = off_thread(move || servers.refused(&id, refused)).await?;
             self.announce_tool_servers(changed);
             let Some(due) = due.into_iter().next() else { break };
-            match self.tool_sign_ins.renewing.join(&due, now_ms()) {
+            match self.tool_sign_ins.renewing.join(&due, self.now_ms()) {
                 Joined::Begun(under_way, ends) => {
                     self.start_renewal_of(due, under_way);
                     ends.ended().await;
@@ -101,7 +106,7 @@ impl Hub {
             Err(e) => return self.not_renewed(&due, &e),
         };
         let renewed = matches!(renewal, Renewal::Renewed(_));
-        let (servers, renewing, answered_at_ms) = (Arc::clone(&self.tool_servers), Arc::clone(&due), now_ms());
+        let (servers, renewing, answered_at_ms) = (Arc::clone(&self.tool_servers), Arc::clone(&due), self.now_ms());
         match off_thread(move || servers.renewed(&renewing, renewal, answered_at_ms)).await {
             Ok(Some(change)) => {
                 if renewed {
@@ -126,7 +131,7 @@ impl Hub {
             error = error_chain(error),
             "Couldn't renew the sign-in to a tool server, so it's tried again later"
         );
-        self.tool_sign_ins.renewing.failed(due, now_ms());
+        self.tool_sign_ins.renewing.failed(due, self.now_ms());
     }
 
     /// An authorization server may take no refresh token but the one it gives, so a stop that dropped one would have

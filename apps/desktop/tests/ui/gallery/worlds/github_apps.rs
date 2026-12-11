@@ -1,43 +1,52 @@
-use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
-use protocol::client::{ApiError, ErrorCode};
+use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::fixtures::{github_app, github_user, observed};
 use protocol::model::{
     GithubAccount, GithubAppId, GithubAppSaid, GithubInstallation, GithubInstallationId, GithubLoginKind, GithubUser,
     GithubUserId, HeldGithubLogin, UnusableLogin,
 };
+use test_hub::{HOUR_MS, NOW_MS, TestHub};
 
-use super::github::{Named, add, blocking, github_accounts, sending};
+use super::github::{Named, add, blocking, github_accounts, seed_github_accounts};
 
-pub(in crate::gallery) fn github_app_installed() -> World {
-    let mut world = github_accounts();
+pub(in crate::gallery) fn github_app_installed() -> TestHub {
+    let hub = TestHub::new();
+    seed_github_app_installed(&hub);
+    hub
+}
+
+pub(super) fn seed_github_app_installed(hub: &TestHub) {
+    seed_github_accounts(hub);
     let bot = installation();
-    world.github = Some(sending(&bot.account));
-    add(&mut world, bot);
-    made(&mut world);
-    world
+    let bot_account = bot.account.clone();
+    add(hub, bot);
+    made(hub);
+    hub.github().set_default(&bot_account.id);
 }
 
 /// Only the hub can say it blocks every worker, since the installation's record says nothing of its token's end.
-pub(in crate::gallery) fn github_app_renewing() -> World {
-    let mut world = github_app_installed();
+pub(in crate::gallery) fn github_app_renewing() -> TestHub {
+    let hub = github_app_installed();
     let reason = "The token of ada-roundhouse[bot], the default account, installed on adalabs, has ended, and \
                   Roundhouse is making another. Until it has, Roundhouse can't read pull requests, and agents on the \
                   providers it sets up can't push. It tries every minute until GitHub answers. If this goes on, check \
                   the app is still on GitHub, or choose another default.";
-    world.github = Some(blocking(&installation().account, UnusableLogin::Renewing, reason));
-    world
+    hub.github().set_settings(&blocking(&installation().account, UnusableLogin::Renewing, reason));
+    hub
 }
 
-pub(in crate::gallery) fn github_app_not_installed() -> World {
-    let mut world = github_accounts();
-    made(&mut world);
-    world
+pub(in crate::gallery) fn github_app_not_installed() -> TestHub {
+    let hub = github_accounts();
+    made(&hub);
+    hub
 }
 
-pub(in crate::gallery) fn github_app_not_looked() -> World {
-    let mut world = github_app_not_installed();
-    world.app_look_refused = Some(ApiError::new(ErrorCode::Unavailable, "GitHub didn't answer in time"));
-    world
+pub(in crate::gallery) fn github_app_not_looked() -> TestHub {
+    let hub = github_app_not_installed();
+    hub.wire().refuse(
+        |req| matches!(req, ClientRequest::GithubAppInstallationsConnect(_)),
+        ApiError::new(ErrorCode::Unavailable, "GitHub didn't answer in time"),
+    );
+    hub
 }
 
 fn adalabs() -> GithubUser {
@@ -45,11 +54,11 @@ fn adalabs() -> GithubUser {
 }
 
 /// Adds an app named as the panel names it by default for `ada`.
-fn made(world: &mut World) {
-    world.github_apps = vec![github_app(9)];
+fn made(hub: &TestHub) {
+    hub.github().add_app(&github_app(9));
     let said = GithubAppSaid { slug: "ada-roundhouse".into(), name: "ada-roundhouse".to_string(), owner: adalabs() };
-    world.observe(observed::app_said(9, said));
-    world.observe(observed::app_bot(9, bot()));
+    hub.observe(observed::app_said(9, said));
+    hub.observe(observed::app_bot(9, bot()));
 }
 
 fn bot() -> GithubUser {

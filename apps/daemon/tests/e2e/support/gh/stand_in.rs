@@ -1,4 +1,4 @@
-use super::{PathBuf, Stack};
+use super::{PathBuf, TestDaemon};
 
 pub(crate) const LOGGED_IN_AS: &str = "ada";
 pub(crate) const LOGGED_IN_WITH: &str = "gho_made_up_for_ada";
@@ -10,16 +10,16 @@ pub(crate) struct StandInGh {
 }
 
 impl StandInGh {
-    /// Replaces the stack's hub with one that uses it.
-    pub(crate) fn start(stack: &mut Stack) -> Self {
-        stack.kill_hub();
-        let gh = Self { bin: stack.path("bin") };
+    /// Replaces the test daemon's hub with one that uses it.
+    pub(crate) fn start(daemon: &mut TestDaemon) -> Self {
+        daemon.kill_hub();
+        let gh = Self { bin: daemon.path("bin") };
         std::fs::create_dir_all(&gh.bin).unwrap();
         process::testing::write_program(&gh.bin.join("gh"), Self::script()).unwrap();
         process::testing::write_program(&gh.bin.join("ssh"), Self::ssh_script()).unwrap();
-        // Workers get the hub's PATH, since the stack's hubs have no login shell to ask for one.
-        stack.env.put_first_on_path(&gh.bin);
-        stack.start_hub();
+        // Workers get the hub's PATH, since the test daemon's hubs have no login shell to ask for one.
+        daemon.env.put_first_on_path(&gh.bin);
+        daemon.start_hub();
         gh
     }
 

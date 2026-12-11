@@ -54,7 +54,7 @@ impl Hub {
     /// Whether GitHub's limit allows a read nobody waits on, such as of what a chat links to, which leaves the part of
     /// the limit kept for agents and the person.
     pub(in crate::hub) fn may_read_unasked(&self, reads_as: &ReadsAs) -> Result<(), ApiError> {
-        self.pull_requests.limits.allows(reads_as, super::Asked::InTurn, crate::store::now_ms()).map_err(|_| {
+        self.pull_requests.limits.allows(reads_as, super::Asked::InTurn, self.now_ms()).map_err(|_| {
             ApiError::new(ErrorCode::Worker, "GitHub's limit for reading it is nearly used up until it resets")
         })
     }

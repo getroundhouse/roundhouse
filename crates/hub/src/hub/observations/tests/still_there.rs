@@ -1,4 +1,5 @@
-use protocol::model::{OwnPullRequestSaid, WorkspaceId};
+use protocol::client::ErrorCode;
+use protocol::model::{LineCounts, Observation, ObservationKey, Observed, OwnPullRequestSaid, Rev, WorkspaceId};
 use rusqlite::Connection;
 
 use super::super::kinds::{WorkspaceChanges, WorkspaceLines, WorkspacePullRequest};
@@ -108,6 +109,28 @@ async fn a_hub_that_starts_forgets_an_archived_workspace_s_worktree() {
 
     assert_eq!(its_worktree_s(&again), [false; 3]);
     assert!(again.observations.keeps::<WorkspacePullRequest>(&"w".into()), "what GitHub says of it");
+}
+
+#[tokio::test]
+async fn a_seed_of_what_goes_with_a_record_that_isn_t_there_is_refused_naming_both() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_with_worktree(dir.path());
+    archived(&hub);
+    let lines = Observation::WorkspaceLines {
+        workspace_id: "w".into(),
+        lines: Observed::Current { value: LineCounts { added: 3, removed: 1 } },
+        rev: Rev::default(),
+    };
+    let context = ObservationKey::SessionContext { session_id: "nobody's".into() };
+
+    let refused = hub.seed_observation(lines).await.unwrap_err();
+    let unknown = hub.seed_observation_removed(context).await.unwrap_err();
+
+    assert_eq!(refused.code, ErrorCode::NotFound);
+    assert!(refused.message.contains("workspace_lines") && refused.message.contains("Worktree"), "{}", refused.message);
+    assert!(!hub.observations.keeps::<WorkspaceLines>(&"w".into()));
+    assert_eq!(unknown.code, ErrorCode::NotFound);
+    assert!(unknown.message.contains("session_context") && unknown.message.contains("nobody's"), "{}", unknown.message);
 }
 
 fn archived_in(dir: &tempfile::TempDir) {

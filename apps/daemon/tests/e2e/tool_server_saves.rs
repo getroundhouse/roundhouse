@@ -5,7 +5,7 @@ use protocol::client::tool_server_saves::{SaveWhen, ToolServerSave, ToolServerSa
 use protocol::client::tool_servers::ToolServerAdd;
 use protocol::model::{ToolServerAuthGiven, ToolServerKey};
 
-use crate::support::Stack;
+use crate::support::TestDaemon;
 use crate::tool_servers::{KEY, stand_in};
 
 const WRONG: &str = "made-up-wrong-key-of-a-person";
@@ -14,8 +14,8 @@ const WRONG: &str = "made-up-wrong-key-of-a-person";
 #[test]
 fn a_server_is_added_once_it_lists_its_tools_with_its_key_and_one_that_doesnt_only_anyway() {
     let (url, heard) = stand_in();
-    let stack = Stack::start();
-    let client = stack.client();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
     let save = |id: &str, key: &str, when| {
         let auth = ToolServerAuthGiven::Key { header: "X-Key".into(), key: ToolServerKey::new(key) };
         let of = ToolServerToCheck::Add(ToolServerAdd { id: id.into(), name: id.into(), url: url.clone(), auth });

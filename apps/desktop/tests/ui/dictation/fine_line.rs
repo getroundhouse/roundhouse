@@ -3,16 +3,19 @@ use std::time::Duration;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Focusable as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, TestAppContext};
 use protocol::model::SessionStatus;
+use test_hub::TestHub;
 
 use super::support::{ended, hear, hearing, open_on_a_chat, ready, say, sent};
-use crate::support::{Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, open_on_the_chat};
 
 #[gpui_kit::test]
 fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut TestAppContext) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
     // Several agents, so the new-workspace dialog draws its agent picker before the model picker.
-    world.agents = Some(agents::descriptions());
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
     ui.input("Keep this");
     ui.press_at_once(&["tab", "tab", "tab", "tab"]);

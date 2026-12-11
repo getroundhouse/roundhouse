@@ -18,7 +18,6 @@ use super::schedule;
 use super::token_limits::TokenLimits;
 use super::unseen::OwnUnread;
 use crate::hub::github_observed::{Heard, ReadWent};
-use crate::store::now_ms;
 use crate::{jobs, spans};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,7 +198,7 @@ impl Hub {
             _ if !asking.needs_github() => asking.settled(),
             Err(e) => asking.failed(&super::polling::no_login(&e)),
             Ok(reads_as) => {
-                if self.pull_requests.limits.allows(&reads_as, asked, now_ms()).is_err() {
+                if self.pull_requests.limits.allows(&reads_as, asked, self.now_ms()).is_err() {
                     self.github_read_ended(id, ReadWent::HeldBack, Heard::Nothing);
                     return Ok(Answer::Known(known, limit_used_up()));
                 }

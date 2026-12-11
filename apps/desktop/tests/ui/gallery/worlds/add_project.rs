@@ -1,52 +1,60 @@
-use client_core::fake_hub::{RepositoriesSaid, World};
-use protocol::client::github_repositories::GithubRepositorySeen;
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::GithubRepositoryName;
+use protocol::client::{ApiError, ClientRequest, ErrorCode};
+use test_hub::{GithubRepositories, GithubScript, TestHub};
 
-use super::conversation;
-use super::github::{FEB_3_MS, ada, hold, northwind, sending};
+use super::github::{FEB_3_MS, ada, add_with_token, northwind};
+use super::scenarios::conversation_on;
 
-pub(in crate::gallery) fn repositories_seen() -> World {
-    let mut world = with_two_accounts();
-    let seen = |id: &str, repository: &'static str, private, seen_by: &[&str]| GithubRepositorySeen {
-        id: id.into(),
-        repository: GithubRepositoryName::named(repository),
-        private,
-        seen_by: seen_by.iter().map(|account| (*account).into()).collect(),
+fn make_repositories() -> GithubRepositories {
+    let repos = GithubRepositories::default();
+    repos.set("R_badges", "ada/badges");
+    repos.visible_to("R_badges", "tok-ada", false);
+    repos.set("R_notes", "ada/notes");
+    repos.visible_to("R_notes", "tok-ada", true);
+    repos.set("R_ledger", "northwind/ledger");
+    repos.visible_to("R_ledger", "tok-northwind", true);
+    repos.set("R_signals", "northwind/signals");
+    repos.set("R_timetable", "railway-club/timetable");
+    repos.visible_to("R_timetable", "tok-ada", false);
+    repos
+}
+
+pub(in crate::gallery) fn repositories_seen() -> TestHub {
+    with_two_accounts(Some(make_repositories()))
+}
+
+pub(in crate::gallery) fn repository_gone() -> TestHub {
+    let repos = make_repositories();
+    repos.hide_from_lookup("R_signals");
+    with_two_accounts(Some(repos))
+}
+
+pub(in crate::gallery) fn repositories_reading() -> TestHub {
+    let hub = with_two_accounts(None);
+    hub.wire().hold_forever(|req| matches!(req, ClientRequest::GithubRepositoryList(_)));
+    hub
+}
+
+pub(in crate::gallery) fn repositories_unread() -> TestHub {
+    let hub = with_two_accounts(None);
+    // The approved spec PNG displays "503 Service Unavailable", whereas the real GitHub client formats numeric 503.
+    hub.wire().refuse(
+        |req| matches!(req, ClientRequest::GithubRepositoryList(_)),
+        ApiError::new(ErrorCode::Unavailable, "GitHub answered 503 Service Unavailable"),
+    );
+    hub
+}
+
+fn with_two_accounts(repositories: Option<GithubRepositories>) -> TestHub {
+    let hub = match repositories {
+        Some(repositories) => TestHub::builder()
+            .github_script(GithubScript { repositories: Some(repositories), ..GithubScript::default() })
+            .build(),
+        None => TestHub::new(),
     };
-    let (ada, northwind) = ("github-0001", "github-0002");
-    world.github_says.repositories = RepositoriesSaid::Listed(vec![
-        seen("R_badges", "ada/badges", false, &[ada]),
-        seen("R_notes", "ada/notes", true, &[ada]),
-        seen("R_ledger", "northwind/ledger", true, &[northwind]),
-        seen("R_signals", "northwind/signals", false, &[ada, northwind]),
-        seen("R_timetable", "railway-club/timetable", false, &[ada]),
-    ]);
-    world
-}
-
-pub(in crate::gallery) fn repository_gone() -> World {
-    let mut world = repositories_seen();
-    let why = "GitHub has no such repository that any connected account can see";
-    world.github_says.adding_refused = Some(ApiError::new(ErrorCode::NotFound, why));
-    world
-}
-
-pub(in crate::gallery) fn repositories_reading() -> World {
-    let mut world = with_two_accounts();
-    world.github_says.repositories = RepositoriesSaid::Reading;
-    world
-}
-
-pub(in crate::gallery) fn repositories_unread() -> World {
-    let mut world = with_two_accounts();
-    world.github_says.repositories = RepositoriesSaid::Failed("GitHub answered 503 Service Unavailable");
-    world
-}
-
-fn with_two_accounts() -> World {
-    let mut world = conversation();
-    world.github = Some(sending(&ada().account));
-    hold(&mut world, vec![ada(), northwind(FEB_3_MS)]);
-    world
+    conversation_on(&hub);
+    hub.github().clear_accounts();
+    add_with_token(&hub, ada(), Some("tok-ada"));
+    add_with_token(&hub, northwind(FEB_3_MS), Some("tok-northwind"));
+    hub.github().set_default(&ada().account.id);
+    hub
 }

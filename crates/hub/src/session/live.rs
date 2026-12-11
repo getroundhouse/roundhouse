@@ -20,7 +20,6 @@ use super::{ChatSettings, Starting, commands, ingest, limits, messages, progress
 use crate::attachment_files::FileFor;
 use crate::error::internal;
 use crate::hub::Hub;
-use crate::store;
 use crate::store::SessionLogin;
 use crate::worker_link::WorkerLinkId;
 
@@ -183,6 +182,39 @@ pub(super) fn publish(state: &mut LiveState, item: LiveItem) {
 impl LiveSession {
     /// `carried` is what it carries on with from an earlier hub, if its agent is still running.
     pub(crate) fn start(hub: &Arc<Hub>, starting: Starting, carried: Option<CarriedOver>) -> Arc<Self> {
+        let (session, agent, has_queue) = Self::build(hub, starting, carried);
+        if let Some(agent) = agent {
+            session.carried_on(agent.run);
+        }
+        // A queue the last hub left ready to send.
+        if has_queue && session.ready_for_queue() {
+            session.wake_queue();
+        }
+        session
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_started(
+        hub: &Arc<Hub>,
+        starting: Starting,
+        carried: Option<CarriedOver>,
+        tail: Option<Tail>,
+    ) -> Arc<Self> {
+        let account = starting.stored.session.account.clone();
+        let (session, agent, _) = Self::build(hub, starting, carried);
+        let mut state = session.state.lock();
+        if let Some(agent) = agent {
+            state.hearing = Some((agent.run, super::limits::Hearing::Known(account)));
+        }
+        if let Some(mut tail) = tail {
+            state.reading_out.seed_speaking(tail.speaking.take());
+            state.tail = tail;
+        }
+        drop(state);
+        session
+    }
+
+    fn build(hub: &Arc<Hub>, starting: Starting, carried: Option<CarriedOver>) -> (Arc<Self>, Option<AgentRun>, bool) {
         let Starting { stored, open_approvals, failing } = starting;
         let has_queue = !stored.session.queued.is_empty();
         let (agent, recorded, untaken) = CarriedOver::parts(carried);
@@ -239,14 +271,7 @@ impl LiveSession {
             settling: tokio::sync::Mutex::new(()),
         });
         session.spawn_tasks(commands_rx, outgoing_rx, ingest_rx);
-        if let Some(agent) = agent {
-            session.carried_on(agent.run);
-        }
-        // A queue the last hub left ready to send.
-        if has_queue && session.ready_for_queue() {
-            session.wake_queue();
-        }
-        session
+        (session, agent, has_queue)
     }
 
     fn spawn_tasks(
@@ -299,6 +324,13 @@ impl LiveSession {
         Snapshot { last_seq: state.last_seq, tail, version: state.version }
     }
 
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn note_seeded_event(&self, seq: Seq, subagent: Option<SubagentId>) {
+        let mut state = self.state.lock();
+        state.last_seq = state.last_seq.max(seq);
+        publish(&mut state, LiveItem::Appended { seq, subagent, ended_others: false });
+    }
+
     pub(crate) fn status(&self) -> SessionStatus {
         self.state.lock().progress.status
     }
@@ -313,7 +345,7 @@ impl LiveSession {
 
     pub(crate) async fn close(&self) -> Result<Session, ApiError> {
         let hub = self.hub()?;
-        let closed_at = store::now_ms();
+        let closed_at = hub.now_ms();
         let id = self.id.clone();
         {
             // An agent being started right now either finishes first, and is stopped below, or sees this.

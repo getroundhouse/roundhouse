@@ -3,19 +3,20 @@
 use gpui_kit::{ElementId, SharedString, TestAppContext};
 use protocol::client::github_apps::GithubManifestCode;
 use protocol::model::{GithubAccountId, GithubApp};
+use test_hub::TestHub;
 
 use super::git::{default, in_git};
 use super::git_app::{CODE, installed_as_set, making, on_adalabs};
-use crate::support::{MENU, Stack, Ui};
+use crate::support::{MENU, Ui};
 
 const LOOKED: &str = "get /app/installations?";
 
-fn made(stack: &Stack) -> GithubApp {
-    stack.client().github_app_make(GithubManifestCode::new(CODE)).unwrap()
+fn made(hub: &TestHub) -> GithubApp {
+    hub.connect("test").unwrap().github_app_make(GithubManifestCode::new(CODE)).unwrap()
 }
 
-fn installation(stack: &Stack) -> GithubAccountId {
-    let accounts = stack.client().records().unwrap().github_accounts;
+fn installation(hub: &TestHub) -> GithubAccountId {
+    let accounts = hub.connect("test").unwrap().records().unwrap().github_accounts;
     accounts.into_iter().find(|account| account.installation.is_some()).unwrap().id
 }
 
@@ -29,18 +30,17 @@ fn open_menu(ui: &mut Ui<'_>, button: impl Into<SharedString>) {
     ui.wait("the menu", |ui| ui.has(MENU));
 }
 
-fn held(stack: &Stack, id: &GithubAccountId) -> bool {
-    let accounts = stack.client().records().unwrap().github_accounts;
+fn held(hub: &TestHub, id: &GithubAccountId) -> bool {
+    let accounts = hub.connect("test").unwrap().records().unwrap().github_accounts;
     accounts.iter().any(|account| &account.id == id && account.held_login.is_some())
 }
 
 #[gpui_kit::test]
 fn an_installation_is_a_row_as_the_default_and_its_menu_disconnects_it_and_connects_it_again(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(making(vec![on_adalabs()]));
-    made(&stack);
-    let bot = installation(&stack);
-    let mut ui = in_git(cx, &stack);
+    let hub = TestHub::builder().github_script(making(vec![on_adalabs()])).build();
+    made(&hub);
+    let bot = installation(&hub);
+    let mut ui = in_git(cx, &hub);
     let row = format!("git-account-{bot}");
     ui.wait("its row", |ui| ui.has(row.clone()));
     assert_eq!(default(&ui), Some(bot.clone()));
@@ -55,22 +55,21 @@ fn an_installation_is_a_row_as_the_default_and_its_menu_disconnects_it_and_conne
     ui.click("disconnect-github-account-act");
 
     ui.wait("agents blocked", |ui| ui.has("git-blocked") && ui.shows_label(&row, "Disconnected"));
-    assert!(!held(&stack, &bot));
+    assert!(!held(&hub, &bot));
     open_menu(&mut ui, format!("git-more-{bot}"));
     assert!(offers(&mut ui, "Connect again") && offers(&mut ui, "Install on GitHub"));
     ui.click_menu_item("Connect again");
 
     ui.wait("it connected again", |ui| ui.shows_label(&row, "Installed on adalabs") && !ui.has("git-blocked"));
-    assert!(held(&stack, &bot));
+    assert!(held(&hub, &bot));
 }
 
 #[gpui_kit::test]
 fn removing_an_app_asks_first_and_the_hub_forgets_it_leaving_its_installation_the_default(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(making(vec![on_adalabs()]));
-    made(&stack);
-    let bot = installation(&stack);
-    let mut ui = in_git(cx, &stack);
+    let hub = TestHub::builder().github_script(making(vec![on_adalabs()])).build();
+    made(&hub);
+    let bot = installation(&hub);
+    let mut ui = in_git(cx, &hub);
     ui.wait("its row", |ui| ui.has(format!("git-more-{bot}")));
 
     open_menu(&mut ui, format!("git-more-{bot}"));
@@ -78,7 +77,11 @@ fn removing_an_app_asks_first_and_the_hub_forgets_it_leaving_its_installation_th
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("remove-github-app-keep");
     ui.wait_for_every_call();
-    assert_eq!(stack.client().records().unwrap().github_apps.len(), 1, "nothing is removed without asking");
+    assert_eq!(
+        hub.connect("test").unwrap().records().unwrap().github_apps.len(),
+        1,
+        "nothing is removed without asking"
+    );
 
     open_menu(&mut ui, format!("git-more-{bot}"));
     ui.click_menu_item("Remove app");
@@ -86,20 +89,23 @@ fn removing_an_app_asks_first_and_the_hub_forgets_it_leaving_its_installation_th
     ui.click("remove-github-app-act");
 
     ui.wait("the app gone", |ui| ui.view().records().github_apps().is_empty() && ui.has("git-blocked"));
-    assert!(stack.client().records().unwrap().github_apps.is_empty());
-    assert!(!held(&stack, &bot), "its installation's login went with it");
+    assert!(hub.connect("test").unwrap().records().unwrap().github_apps.is_empty());
+    assert!(!held(&hub, &bot), "its installation's login went with it");
     assert_eq!(default(&ui), Some(bot), "and stays the default");
 }
 
 #[gpui_kit::test]
 fn an_app_installed_nowhere_says_so_and_installing_it_from_its_row_waits_for_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
     let (installed, script) = installed_as_set();
-    let github = stack.start_hub_with_stand_in_github(script);
-    let app = made(&stack);
-    let mut ui = in_git(cx, &stack);
+    let hub = TestHub::builder().github_script(script).build();
+    let app = made(&hub);
+    let mut ui = in_git(cx, &hub);
     let row = format!("git-app-{}", app.id);
-    let looked = |_: &mut Ui<'_>| format!("GitHub was asked for its installations {} times", github.asked(LOOKED));
+    let github = hub.github().stand_in().unwrap();
+    let looked = |_: &mut Ui<'_>| {
+        let count = github.asked().iter().filter(|asked| asked.starts_with(LOOKED)).count();
+        format!("GitHub was asked for its installations {count} times")
+    };
     ui.wait_saying("its row", |ui| ui.has(row.clone()), looked);
     assert!(ui.shows_label(&row, "Not installed"));
 

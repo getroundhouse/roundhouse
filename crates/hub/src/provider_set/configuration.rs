@@ -56,9 +56,17 @@ fn sets_up_github() -> bool {
 
 impl ProviderSet {
     pub(crate) fn only(provider: Arc<dyn Provider>) -> Self {
-        let default = ProviderName::from(provider.name());
+        Self::from_providers(provider, Vec::new())
+    }
+
+    pub(crate) fn from_providers(default_provider: Arc<dyn Provider>, extras: Vec<Arc<dyn Provider>>) -> Self {
+        let default = ProviderName::from(default_provider.name());
+        let mut by_name = HashMap::from([(default.clone(), default_provider)]);
+        for provider in extras {
+            by_name.insert(ProviderName::from(provider.name()), provider);
+        }
         Self {
-            by_name: HashMap::from([(default.clone(), provider)]),
+            by_name,
             adapters: Vec::new(),
             default: Ok(default),
             left_to_machine: BTreeSet::new(),

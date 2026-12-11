@@ -12,7 +12,7 @@ use super::super::Hub;
 use super::reaching::PushesTo;
 use crate::github_logins::DefaultCredential;
 use crate::hub::{RepositoryReach, RepositoryUnlinked};
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 
 /// GitHub tells nobody when what an account can do changes, as when an organization approves Roundhouse. By tokio's
 /// clock, which doesn't count a Mac's sleep, so a check due while it sleeps comes as late again. *Unconfirmed.*
@@ -189,7 +189,7 @@ impl Checks {
             };
             self.under_way.spawn(async move {
                 let (reach, asked) = super::reaching::reach(&hub.github, pushes_to, &credential).await;
-                let answered_at_ms = (asked && reach.answered_for().is_some()).then(now_ms);
+                let answered_at_ms = (asked && reach.answered_for().is_some()).then(|| hub.now_ms());
                 Checked { repo, number, reach, answered_at_ms, asked_as }
             });
         }
@@ -214,7 +214,7 @@ impl Checks {
         }
         match answered_at_ms {
             Some(answered_at_ms) => self.hub.observation_read::<RepositoryReach>(repo, reach, answered_at_ms).await,
-            None => self.hub.observation_worked_out::<RepositoryReach>(repo, reach, now_ms()).await,
+            None => self.hub.observation_worked_out::<RepositoryReach>(repo, reach, self.hub.now_ms()).await,
         };
     }
 }

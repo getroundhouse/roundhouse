@@ -2,20 +2,20 @@ use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
 use protocol::model::{SessionId, SessionStatus};
 use spec_screens::proposal_chats;
+use test_hub::TestHub;
 use transcript::ProposalView;
 
 use super::support::{hearing, hold_option_space, let_go, live, ready, say};
 use crate::subagents::showing;
-use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
-/// Opens a fake hub holding one proposal on a chat, opens its tab, chooses the first option, and puts focus in the
-/// note field.
-pub(super) fn open_in_the_note(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Entity<ProposalView>, SessionId) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, proposal_chats::events());
-    world.accept_submissions = true;
-    let session = world.sessions.iter().find(|s| s.id == chat).unwrap();
-    world.proposals.insert(chat.clone(), vec![proposal_chats::proposal(session, vec![proposal_chats::first(None)])]);
-    let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
+/// Opens an in-memory hub holding one proposal on a chat, opens its tab, chooses the first option, and puts focus in
+/// the note field.
+pub(super) fn open_in_the_note(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Entity<ProposalView>, SessionId) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, proposal_chats::events());
+    let session = hub.session(&chat).unwrap();
+    hub.add_proposal(&proposal_chats::proposal(&session, vec![proposal_chats::first(None)]));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let open = SharedString::from(format!("open-proposal/{}", proposal_chats::ID));
     ui.wait("the line's Open", |ui| ui.has(open.clone()));
     ui.click(open);
@@ -23,7 +23,7 @@ pub(super) fn open_in_the_note(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Ent
     ui.click("choose-0-0");
     ui.click("input-state");
     let view = ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.proposal_tab_view()).unwrap();
-    (fake, ui, view, chat)
+    (hub, ui, view, chat)
 }
 
 #[gpui_kit::test]

@@ -1,13 +1,13 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text, user_prompt};
 use gpui_kit::{Pixels, SharedString, TestAppContext, px};
 use protocol::model::{RepoId, SessionStatus, WorkspaceId};
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, first_turn, text, user_prompt};
 
 use crate::support::{
-    FakeHub, MORE_THAN_FIT, Stack, Ui, archive_elsewhere, home_row, open_on_the_world, order, project_row,
-    sidebar_row as row, top, two_projects_world, with_a_chat,
+    MORE_THAN_FIT, Ui, archive_elsewhere, home_row, order, project_row, sidebar_row as row, top, two_projects_hub,
+    with_a_chat,
 };
 
 /// Where what follows `project` starts once it's collapsed: under its row, and the 8px between projects.
@@ -15,17 +15,17 @@ fn after_collapsed(ui: &mut Ui, project: &RepoId) -> Pixels {
     ui.bounds(project_row(project)).bottom() + px(8.0)
 }
 
-fn open_on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
-    let listed = world.workspaces.len();
-    let (fake, mut ui) = open_on_the_world(cx, world);
+fn open_on<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> Ui<'a> {
+    let listed = hub.workspaces().len();
+    let mut ui = Ui::open_on(cx, hub);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == listed);
-    (fake, ui)
+    ui
 }
 
 #[gpui_kit::test]
 fn pressing_a_projects_row_collapses_it_and_pressing_it_again_brings_its_workspaces_back(cx: &mut TestAppContext) {
-    let (world, [first, second], [upper, lower, third, _]) = two_projects_world();
-    let (fake, mut ui) = open_on(cx, world);
+    let (hub, [first, second], [upper, lower, third, _]) = two_projects_hub();
+    let mut ui = open_on(cx, &hub);
     let was = top(&mut ui, project_row(&second));
     let showing = ui.view().selected().cloned();
 
@@ -36,7 +36,8 @@ fn pressing_a_projects_row_collapses_it_and_pressing_it_again_brings_its_workspa
     let closed = top(&mut ui, project_row(&second));
     assert_eq!(closed, after_collapsed(&mut ui, &first), "the next project comes straight after it");
     assert_eq!(ui.view().selected(), showing.as_ref(), "what's showing is still showing");
-    let saved = || std::fs::read_to_string(fake.settings_file()).unwrap_or_default();
+    let settings = ui.settings_file();
+    let saved = || std::fs::read_to_string(&settings).unwrap_or_default();
     ui.wait("it to be saved", |_| saved().contains(first.as_str()));
 
     ui.click(project_row(&first));
@@ -50,13 +51,15 @@ fn pressing_a_projects_row_collapses_it_and_pressing_it_again_brings_its_workspa
 fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_collapse_or_collapsed(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    let repo = ui.first_repo_id();
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let client = hub.connect("test").unwrap();
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
 
     ui.click(project_row(&repo));
 
-    let made = stack.client().workspace_create(&repo, None, None, None).unwrap().id;
+    let made = client.workspace_create(&repo, None, None, None).unwrap().id;
     ui.wait("with nothing to collapse: the workspace", |ui| ui.view().visible_workspaces().len() == 1);
     assert!(
         ui.has(row(&made)),
@@ -71,7 +74,10 @@ fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_coll
     ui.click(project_row(&repo));
     assert!(!ui.has(row(&made)), "collapsed: its workspace is put away");
 
-    let newer = ui.new_workspace();
+    hub.advance_clock(1_000);
+    ui.open_new_workspace();
+    ui.click("new-workspace-create");
+    let newer = ui.wait_for_a_new_workspace(1);
 
     assert!(ui.has(row(&newer)), "collapsed: the workspace it opened has its row");
     assert!(ui.has(row(&made)), "collapsed: with the project's other");
@@ -79,11 +85,11 @@ fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_coll
 
 #[gpui_kit::test]
 fn a_collapsed_project_says_how_many_of_its_workspaces_need_a_look(cx: &mut TestAppContext) {
-    let (mut world, [first, second], [.., last]) = two_projects_world();
+    let (hub, [first, second], [.., last]) = two_projects_hub();
     let reply = first_turn(user_prompt("Look at the ledger."), [text("msg-1", "Done."), finished_turn(4, 0.01)]);
-    let chat = world.chat(&last, SessionStatus::Idle, reply);
-    world.unread(&chat);
-    let (_fake, mut ui) = open_on(cx, world);
+    let chat = hub.chat(&last, SessionStatus::Idle, reply);
+    hub.unread(&chat);
+    let mut ui = open_on(cx, &hub);
     let count = |repo: &RepoId| format!("project-needs-a-look-{repo}");
     assert_ne!(ui.view().selected(), Some(&last), "the workspace with the reply isn't the one showing");
 
@@ -99,8 +105,8 @@ fn a_collapsed_project_says_how_many_of_its_workspaces_need_a_look(cx: &mut Test
 
 #[gpui_kit::test]
 fn opening_a_workspace_from_home_brings_back_its_projects_workspaces(cx: &mut TestAppContext) {
-    let (world, [_, second], [.., third, last]) = two_projects_world();
-    let (_fake, mut ui) = open_on(cx, world);
+    let (hub, [_, second], [.., third, last]) = two_projects_hub();
+    let mut ui = open_on(cx, &hub);
     ui.click(project_row(&second));
     assert!(!ui.has(row(&last)));
 
@@ -115,25 +121,25 @@ fn opening_a_workspace_from_home_brings_back_its_projects_workspaces(cx: &mut Te
 fn once_the_workspace_showing_has_gone_the_first_of_its_project_is_in_its_place_or_else_the_first_of_another(
     cx: &mut TestAppContext,
 ) {
-    let (world, [first, second], [upper, lower, third, last]) = two_projects_world();
-    let (_fake, mut ui) = open_on(cx, world);
+    let (hub, [first, second], [upper, lower, third, last]) = two_projects_hub();
+    let mut ui = open_on(cx, &hub);
     ui.click(row(&third));
 
-    archive_elsewhere(&mut ui, &third);
+    archive_elsewhere(&hub, &third);
 
     ui.wait("the one archived to go", |ui| ui.view().selected() != Some(&third));
     assert_eq!(ui.view().selected(), Some(&last), "the first of its project, not the top of the sidebar");
 
     ui.click(row(&lower));
     ui.click(project_row(&first));
-    archive_elsewhere(&mut ui, &lower);
+    archive_elsewhere(&hub, &lower);
 
     ui.wait("its project collapsed: the one archived to go", |ui| ui.view().selected() != Some(&lower));
     assert_eq!(ui.view().selected(), Some(&upper), "its project collapsed: the first of it all the same");
     assert!(!ui.has(row(&upper)) && ui.has(row(&last)), "its project is still collapsed");
 
     ui.click(project_row(&second));
-    archive_elsewhere(&mut ui, &upper);
+    archive_elsewhere(&hub, &upper);
 
     ui.wait("none left in its project: the one archived to go", |ui| ui.view().selected() != Some(&upper));
     assert_eq!(
@@ -147,8 +153,8 @@ fn once_the_workspace_showing_has_gone_the_first_of_its_project_is_in_its_place_
 fn the_keys_pass_over_a_collapsed_projects_workspaces_and_go_on_from_where_the_one_showing_would_be(
     cx: &mut TestAppContext,
 ) {
-    let (world, [first, second], made) = two_projects_world();
-    let (_fake, mut ui) = open_on(cx, world);
+    let (hub, [first, second], made) = two_projects_hub();
+    let mut ui = open_on(cx, &hub);
     let [upper, lower, third, last]: [WorkspaceId; 4] = order(&mut ui, row, &made).try_into().unwrap();
     ui.click(row(&lower));
     ui.click(project_row(&first));
@@ -174,8 +180,8 @@ fn the_keys_pass_over_a_collapsed_projects_workspaces_and_go_on_from_where_the_o
 fn a_projects_workspaces_fold_away_under_what_slides_up_over_them_and_a_fold_turned_back_goes_on_from_where_it_got_to(
     cx: &mut TestAppContext,
 ) {
-    let (world, [first, second], [upper, lower, ..]) = two_projects_world();
-    let (_fake, mut ui) = open_on(cx, world);
+    let (hub, [first, second], [upper, lower, ..]) = two_projects_hub();
+    let mut ui = open_on(cx, &hub);
     let (was, rows) = (top(&mut ui, project_row(&second)), top(&mut ui, row(&upper)));
     let goes = after_collapsed(&mut ui, &first);
     ui.allow_motion();
@@ -217,11 +223,11 @@ fn a_projects_workspaces_fold_away_under_what_slides_up_over_them_and_a_fold_tur
 
 #[gpui_kit::test]
 fn what_comes_after_a_long_project_slides_out_of_sight_as_it_opens_rather_than_going_at_once(cx: &mut TestAppContext) {
-    let (mut world, [first, second], _) = two_projects_world();
-    let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&mut world, &first, &format!("more-{i}")));
+    let (hub, [first, second], _) = two_projects_hub();
+    let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&hub, &first, &format!("more-{i}")));
     // The newest workspace, which is the first project's first row.
     let upper = made.last().unwrap();
-    let (_fake, mut ui) = open_on(cx, world);
+    let mut ui = open_on(cx, &hub);
     assert!(!ui.has(project_row(&second)), "the second project is below the window");
     ui.click(project_row(&first));
     let was = top(&mut ui, project_row(&second));

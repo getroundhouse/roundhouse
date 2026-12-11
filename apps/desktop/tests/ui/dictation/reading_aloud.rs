@@ -1,26 +1,27 @@
 //! A finished turn's Read aloud, with a voice that says nothing.
 
 use client_core::conversation::Readiness;
-use client_core::fake_hub::events::{first_turn, replied, text, user_prompt};
 use desktop::reading_aloud::{READ_ALOUD_CARD, READ_ALOUD_NOT_NOW, READ_ALOUD_TURN_ON};
 use gpui_kit::{SharedString, TestAppContext};
 use protocol::model::SessionStatus;
+use test_hub::TestHub;
+use test_hub::events::{first_turn, replied, text, user_prompt};
 
 use super::support::ready;
-use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
 /// A chat whose one turn ended on a final message, and the button that reads it. Speech asks first, as it does until
 /// it's chosen.
-fn a_finished_turn(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, SharedString) {
+fn a_finished_turn(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, SharedString) {
     let events =
         first_turn(user_prompt("Fix the flaky test"), [text("msg-1", "All done."), replied("All done.", 4, 0.01)]);
     let button = SharedString::from(format!("read-aloud/event/{}/0", events.len()));
-    let (world, chat) = one_chat(SessionStatus::Idle, events);
-    let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ready(&mut ui);
     ui.cx.update(desktop::conversing::use_a_silent_voice);
     ui.wait("the turn's Read aloud", |ui| ui.visible(button.clone()));
-    (fake, ui, button)
+    (hub, ui, button)
 }
 
 fn reading(ui: &mut Ui, button: &SharedString) -> bool {

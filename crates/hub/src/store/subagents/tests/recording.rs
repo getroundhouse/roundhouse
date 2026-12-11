@@ -164,14 +164,11 @@ fn a_subagent_named_by_its_agent_is_kept_by_that_name_and_found_by_its_call_too(
     assert_eq!((named("thread-1"), named("toolu_9")), ("thread-1".into(), "thread-1".into()));
     assert_eq!(named("unknown"), "unknown".into(), "one it doesn't know is taken as it is");
     record(&store, &start("toolu_10", "toolu_9"));
-    let listed = store.list_session_records(&"s".into()).unwrap().subagents;
-    for name in ["thread-1", "toolu_9", "toolu_10", "unknown"] {
+    for (name, expected) in
+        [("thread-1", Some("thread-1")), ("toolu_9", Some("toolu_9")), ("toolu_10", Some("toolu_9")), ("unknown", None)]
+    {
         let recorded = store.recorded_subagent(&"s".into(), &name.into()).unwrap();
-        assert_eq!(
-            recorded,
-            Subagent::named(&listed, &name.into()).map(|subagent| subagent.id.clone()),
-            "named {name}"
-        );
+        assert_eq!(recorded, expected.map(SubagentId::from), "named {name}");
     }
     assert_eq!(named("toolu_9"), "toolu_9".into(), "by its ID, though it's another's call");
 }

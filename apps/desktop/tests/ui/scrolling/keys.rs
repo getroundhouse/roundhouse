@@ -1,11 +1,11 @@
 //! How far a line and a screen go is tested in `crates/transcript/src/selection`, and here each key in a chat, and one
 //! example in each of the others.
 
-use client_core::fake_hub::events::text;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::{AppContext as _, Focusable as _, Pixels, TestAppContext, point, px};
 use look::Region;
 use protocol::event::EventBody;
+use test_hub::events::text;
 use transcript::Place;
 
 use super::selecting::{
@@ -15,7 +15,7 @@ use super::selecting::{
 use super::{A_FRAME, open_on_a_chat, prose, thumb, turns};
 use crate::support::Ui;
 
-/// Several screens long, which a fake hub loads at once.
+/// Several screens long, which an in-memory hub loads at once.
 fn a_chat_screens_long() -> Vec<EventBody> {
     turns(Vec::from_fn(4, |n| (format!("Prompt {n}."), vec![text(&format!("msg-{n}"), &prose(12, n))])))
 }

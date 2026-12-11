@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use gpui_kit::component::input::{
     Copy, Cut, DeleteToPreviousWordStart, MoveToPreviousWord, Paste, Redo, SelectAll, Undo,
 };
@@ -8,11 +7,10 @@ use gpui_kit::{
     Action, AppContext as _, KeyContext, Keystroke, OperatingSystem, OwnedMenu, OwnedMenuItem, TestAppContext,
 };
 use protocol::model::{SessionStatus, WorkspaceId};
+use test_hub::TestHub;
 
 use super::expected::{items_with_their_actions_and_keys, menus_and_their_items};
-#[cfg(not(target_os = "macos"))]
-use crate::support::Stack;
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 /// The menu and the item for About Roundhouse, which is in the app menu on a Mac and in Help elsewhere.
 pub(crate) const ABOUT: (&str, &str) =
@@ -129,33 +127,20 @@ pub(crate) fn choose(ui: &mut Ui<'_>, menu_name: &str, name: &str) {
     ui.frame();
 }
 
-/// Opens the app with a repository and no workspace, so there's no composer.
-#[cfg(not(target_os = "macos"))]
-pub(super) fn with_a_repository<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui
+pub(super) fn on(cx: &mut TestAppContext, hub: TestHub) -> (TestHub, Ui<'_>) {
+    let ui = Ui::open_on(cx, &hub);
+    (hub, ui)
 }
 
-pub(super) fn on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
-    let fake = FakeHub::holding(world);
-    let ui = Ui::open_on(cx, &fake);
-    (fake, ui)
-}
-
-pub(super) fn in_a_workspace(
-    cx: &mut TestAppContext,
-    world: impl FnOnce(&mut World, &WorkspaceId),
-) -> (FakeHub, Ui<'_>) {
-    let mut made = World::default();
-    let repo = made.repo("signals");
-    let workspace = made.workspace(&repo, "ledger");
-    made.chat(&workspace, SessionStatus::Idle, Vec::new());
-    world(&mut made, &workspace);
-    let (fake, mut ui) = on(cx, made);
+pub(super) fn in_a_workspace(cx: &mut TestAppContext, setup: impl FnOnce(&TestHub, &WorkspaceId)) -> (TestHub, Ui<'_>) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    setup(&hub, &workspace);
+    let (hub, mut ui) = on(cx, hub);
     ui.wait("the workspace's chat", |ui| ui.view().selected() == Some(&workspace) && ui.transcript().is_some());
-    (fake, ui)
+    (hub, ui)
 }
 
 /// A Mac shows the kit's keys beside them. Elsewhere the kit binds other keys, and there's no menu bar to show them.
@@ -182,13 +167,13 @@ fn about_says_which_build_this_is(ui: &mut Ui<'_>) {
     ui.wait("About's alert", |ui| ui.asked().is_some());
     let (message, detail) = ui.asked().unwrap();
     assert_eq!(message, "Roundhouse", "About's alert");
-    assert_eq!(detail, format!("Version {}", client_core::fake_hub::BUILD), "About says which build this is");
+    assert_eq!(detail, format!("Version {}", test_hub::BUILD), "About says which build this is");
 }
 
 /// Off the Mac, the Edit menu's keys are the kit's, which the next test checks where focus is.
 #[gpui_kit::test]
 fn every_menu_has_its_items_each_with_its_action_and_key_and_about_says_which_build_this_is(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = on(cx, World::default());
+    let (_hub, mut ui) = on(cx, TestHub::new());
 
     let menus = menus_and_their_items();
     let names: Vec<String> = ui.cx.update(|cx| cx.get_menus()).unwrap().iter().map(|m| m.name.to_string()).collect();

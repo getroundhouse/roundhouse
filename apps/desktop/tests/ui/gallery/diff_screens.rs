@@ -11,47 +11,47 @@ use super::worlds::{conversation, diff, summarized, videos};
 use super::{patch, worktree};
 
 pub(crate) const DIFF_SCREENS: &[Screen] = &[
-    Screen { name: "changes", world: Some(diff), frame: CHANGES, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "changes", hub: Some(diff), frame: CHANGES, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "changes-hidden",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::Click("toggle-diff")],
     },
-    Screen { name: "changes-left-out", world: Some(summarized), frame: CHANGES, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "changes-left-out", hub: Some(summarized), frame: CHANGES, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "changes-tree",
-        world: Some(diff),
+        hub: Some(diff),
         frame: CHANGES,
         steps: &[Step::Select(FOCUS), Step::Click("changes-layout")],
     },
     Screen {
         name: "diff",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::OpenFile("crates/protocol/src/model.rs")],
     },
     Screen {
         name: "diff-split",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::OpenFile("crates/protocol/src/model.rs"), Step::Click("diff-split")],
     },
     Screen {
         name: "diff-whole-file",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::OpenFile("crates/protocol/src/model.rs"), Step::Click("diff-whole-file")],
     },
     Screen {
         name: "diff-view-options",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::OpenFile("crates/protocol/src/model.rs"), Step::Click("view-options")],
     },
     Screen {
         name: "diff-finding",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -63,19 +63,19 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "diff-rendered",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::OpenFile(patch::SPEC), Step::Click("diff-rendered"), Step::MoveAway],
     },
     Screen {
         name: "file-tab",
-        world: Some(diff),
+        hub: Some(diff),
         frame: TABS,
         steps: &[Step::Select(FOCUS), Step::OpenFile("crates/protocol/src/model.rs"), Step::MoveAway],
     },
     Screen {
         name: "file-path-copy",
-        world: Some(diff),
+        hub: Some(diff),
         frame: Frame::Around(Part::Region(Region::TabBar), &[Part::Region(Region::FileBar)]),
         steps: &[
             Step::Select(FOCUS),
@@ -85,13 +85,13 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "writing-a-comment",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::OpenFile("crates/protocol/src/model.rs"), Step::StartComment(35)],
     },
     Screen {
         name: "all-files",
-        world: Some(diff),
+        hub: Some(diff),
         frame: CHANGES,
         steps: &[
             Step::Select(FOCUS),
@@ -106,7 +106,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "file-opened",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -122,7 +122,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "file-finding",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -139,7 +139,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "file-editing",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -157,7 +157,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "file-conflict",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -177,7 +177,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "file-not-saved",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -198,7 +198,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "image-opened",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -212,7 +212,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "video-opened",
-        world: Some(videos),
+        hub: Some(videos),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -226,7 +226,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "video-for-the-system",
-        world: Some(videos),
+        hub: Some(videos),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -240,13 +240,13 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "markdown-opened",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::AllFiles, Step::ViewFile(worktree::README), Step::MoveAway],
     },
     Screen {
         name: "markdown-source",
-        world: Some(diff),
+        hub: Some(diff),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -258,13 +258,13 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "image-side-by-side",
-        world: Some(changed_images),
+        hub: Some(changed_images),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::OpenFile(CHANGED), Step::WaitFor("images-side-by-side"), Step::MoveAway],
     },
     Screen {
         name: "image-flip",
-        world: Some(changed_images),
+        hub: Some(changed_images),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -276,7 +276,7 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "image-difference",
-        world: Some(changed_images),
+        hub: Some(changed_images),
         frame: FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -288,13 +288,13 @@ pub(crate) const DIFF_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "drawing-side-by-side",
-        world: Some(changed_drawing),
+        hub: Some(changed_drawing),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::OpenFile(DRAWING), Step::WaitFor("images-side-by-side"), Step::MoveAway],
     },
     Screen {
         name: "drawing-opened",
-        world: Some(changed_drawing),
+        hub: Some(changed_drawing),
         frame: FILE,
         steps: &[Step::Select(FOCUS), Step::AllFiles, Step::ViewFile(DRAWING), Step::MoveAway],
     },

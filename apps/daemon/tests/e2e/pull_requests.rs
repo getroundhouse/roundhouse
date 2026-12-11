@@ -20,15 +20,15 @@ fn recorded(client: &Connection, id: &WorkspaceId) -> Option<u64> {
 #[test]
 fn one_client_asking_records_the_pull_request_for_every_client_and_for_after_a_restart() {
     let github = StandInGithub::start();
-    let (mut stack, _gh) = github.stack();
-    let client = stack.client();
-    let (workspace, _) = github.pushed_workspace(&stack, &client);
+    let (mut daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (workspace, _) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
 
     let asked = client.workspace_pull_request(&workspace.id).unwrap().unwrap();
     github.fail(true);
-    stack.restart_hub();
-    let client = stack.client();
+    daemon.restart_hub();
+    let client = daemon.client();
 
     let url = "https://github.com/example/project/pull/7";
     let said = asked.pull_request.said();
@@ -41,9 +41,9 @@ fn one_client_asking_records_the_pull_request_for_every_client_and_for_after_a_r
 #[test]
 fn which_pull_request_is_the_workspaces_goes_by_the_branch_its_pushed_to() {
     let github = StandInGithub::start();
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (workspace, _) = workspace_on_github(&stack, &client);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (workspace, _) = workspace_on_github(&daemon, &client);
     let branch = workspace.branch.as_str();
     let read = || client.workspace_pull_request(&workspace.id).unwrap();
     let found = || support::workspace(&client, &workspace.id).pull_request_link;
@@ -91,9 +91,9 @@ fn which_pull_request_is_the_workspaces_goes_by_the_branch_its_pushed_to() {
 #[test]
 fn with_nothing_known_a_read_github_cant_answer_fails() {
     let github = StandInGithub::start();
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (workspace, _) = workspace_on_github(&stack, &client);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (workspace, _) = workspace_on_github(&daemon, &client);
     // Before the push, so the read it brings finds nothing either.
     github.fail(true);
     github.push(&workspace);
@@ -109,15 +109,15 @@ fn with_nothing_known_a_read_github_cant_answer_fails() {
 #[test]
 fn a_starting_hub_reads_every_workspaces_pull_request_without_being_asked() {
     let github = StandInGithub::start();
-    let (mut stack, _gh) = github.stack_watching(Watchers { pull_requests: true, ..Watchers::NONE });
-    let client = stack.client();
-    let (first, _) = github.pushed_workspace(&stack, &client);
-    let (second, _) = github.pushed_workspace(&stack, &client);
+    let (mut daemon, _gh) = github.daemon_watching(Watchers { pull_requests: true, ..Watchers::NONE });
+    let client = daemon.client();
+    let (first, _) = github.pushed_workspace(&daemon, &client);
+    let (second, _) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, first.branch.as_str());
     github.say_from(8, Open, second.branch.as_str());
 
-    update(&mut stack);
-    let client = stack.client();
+    update(&mut daemon);
+    let client = daemon.client();
     let _following = following_the_hub(&client);
 
     wait_until("both to be read", || {
@@ -134,9 +134,9 @@ fn following_the_hub(client: &Connection) -> client_core::Subscription {
 #[test]
 fn the_end_of_a_turn_reads_the_pull_request() {
     let github = StandInGithub::start();
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (workspace, session) = github.pushed_workspace(&stack, &client);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (workspace, session) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
 
     client.session_prompt(&session.id, "say:opened one", None).unwrap();
@@ -150,9 +150,9 @@ fn the_end_of_a_turn_reads_the_pull_request() {
 #[test]
 fn checking_out_another_branch_reads_the_pull_request_again_though_it_was_merged() {
     let github = StandInGithub::start();
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (workspace, _) = github.pushed_workspace(&stack, &client);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (workspace, _) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
     client.workspace_pull_request(&workspace.id).unwrap();
     github.say_from(7, Merged, workspace.branch.as_str());
@@ -176,13 +176,13 @@ fn checking_out_another_branch_reads_the_pull_request_again_though_it_was_merged
 #[test]
 fn a_worker_started_only_for_a_read_is_stopped_after() {
     let github = StandInGithub::start();
-    let (mut stack, _gh) = github.stack_watching(Watchers { pull_requests: true, ..Watchers::NONE });
-    let client = stack.client();
-    let (workspace, session) = github.pushed_workspace(&stack, &client);
+    let (mut daemon, _gh) = github.daemon_watching(Watchers { pull_requests: true, ..Watchers::NONE });
+    let client = daemon.client();
+    let (workspace, session) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
 
-    update(&mut stack);
-    let client = stack.client();
+    update(&mut daemon);
+    let client = daemon.client();
     let _following = following_the_hub(&client);
     wait_until("it to be read", || recorded(&client, &workspace.id) == Some(7));
 
@@ -194,15 +194,15 @@ fn a_worker_started_only_for_a_read_is_stopped_after() {
 #[test]
 fn a_worker_started_only_for_a_read_stays_once_a_prompt_wants_it() {
     let github = StandInGithub::start();
-    let (mut stack, _gh) = github.stack_watching(Watchers { pull_requests: true, ..Watchers::NONE });
-    let client = stack.client();
-    let (workspace, session) = github.pushed_workspace(&stack, &client);
+    let (mut daemon, _gh) = github.daemon_watching(Watchers { pull_requests: true, ..Watchers::NONE });
+    let client = daemon.client();
+    let (workspace, session) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
     let asked = github.queries();
     github.hold();
 
-    update(&mut stack);
-    let client = stack.client();
+    update(&mut daemon);
+    let client = daemon.client();
     let _following = following_the_hub(&client);
     wait_until("it to be read again", || github.queries() > asked);
     client.session_prompt(&session.id, "hang", None).unwrap();
@@ -221,15 +221,15 @@ fn a_worker_started_only_for_a_read_stays_once_a_prompt_wants_it() {
 #[test]
 fn reads_nobody_asked_for_leave_the_last_of_githubs_limit_to_the_rest() {
     let github = StandInGithub::start();
-    let (mut stack, _gh) = github.stack_watching(Watchers { pull_requests: true, ..Watchers::NONE });
-    let client = stack.client();
-    let (workspace, _) = github.pushed_workspace(&stack, &client);
+    let (mut daemon, _gh) = github.daemon_watching(Watchers { pull_requests: true, ..Watchers::NONE });
+    let client = daemon.client();
+    let (workspace, _) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
     github.leave(900);
     let asked = github.queries();
 
-    update(&mut stack);
-    let client = stack.client();
+    update(&mut daemon);
+    let client = daemon.client();
     let _following = following_the_hub(&client);
     wait_until("GitHub to be asked", || github.queries() > asked);
     wait_until("the worker started for the token to stop", || client.hub_status().unwrap().workers == 0);
@@ -249,9 +249,9 @@ fn reads_nobody_asked_for_leave_the_last_of_githubs_limit_to_the_rest() {
 #[test]
 fn with_githubs_limit_spent_a_read_says_what_is_known_without_asking_github() {
     let github = StandInGithub::start();
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (workspace, _) = workspace_on_github(&stack, &client);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (workspace, _) = workspace_on_github(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
     // Before the push, so the read it brings finds nothing either.
     github.leave(0);
@@ -272,15 +272,15 @@ fn with_githubs_limit_spent_a_read_says_what_is_known_without_asking_github() {
 #[test]
 fn a_read_asked_for_while_another_waits_shares_its_answer() {
     let github = StandInGithub::start();
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (workspace, _) = github.pushed_workspace(&stack, &client);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (workspace, _) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
     let before = github.queries();
     client.workspace_pull_request(&workspace.id).unwrap();
     let (asked, a_read) = (github.queries(), github.queries() - before);
     github.hold();
-    let paths = stack.paths();
+    let paths = daemon.paths();
     let ask = |id: WorkspaceId| {
         let paths = paths.clone();
         std::thread::spawn(move || {

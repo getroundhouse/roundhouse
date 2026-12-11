@@ -32,6 +32,12 @@ impl GithubFeed {
         self.follow.quietly(|held| held.add(id));
         GithubView { feed: self.clone(), id }
     }
+
+    /// Every chip the views show, which a test that draws them waits for the hub to say.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn shown(&self) -> Vec<ReferenceAsk> {
+        self.follow.read(GithubHeld::shown)
+    }
 }
 
 pub struct GithubView {

@@ -13,7 +13,7 @@ use protocol::testing::ENV_TEST_GITHUB_API;
 
 use crate::carrying_on::update;
 use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH, StandInGh};
-use crate::support::{Stack, commit_settings, git, wait_for_setup, wait_until};
+use crate::support::{TestDaemon, commit_settings, git, wait_for_setup, wait_until};
 
 /// Keeps git's first fill in `first`, then asks until git can't fill it, keeping what git said then in `said`.
 const ASKS_GIT: &str = r"fill() { printf 'protocol=https\nhost=github.com\n\n' | git credential fill; }
@@ -32,13 +32,13 @@ const TOKEN: &str = "github_pat_made_up_for_a_test";
 fn a_workspaces_git_gets_the_default_github_accounts_token_and_a_block_once_its_disconnected() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    stack.make_through_an_adapter();
-    commit_settings(&stack, &format!("[scripts]\nsetup = '''\n{ASKS_GIT}\n'''\n"));
-    let client = stack.client();
+    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    daemon.make_through_an_adapter();
+    commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{ASKS_GIT}\n'''\n"));
+    let client = daemon.client();
     // The first account the hub has a record of becomes the default.
     let account = client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();
-    let (workspace, _) = stack.workspace(&client);
+    let (workspace, _) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
     wait_until("the setup script's first ask", || worktree.join("first").exists());
     let first = std::fs::read_to_string(worktree.join("first")).unwrap();
@@ -61,12 +61,12 @@ const GIVEN: &str = r#"printf '%s\n%s\n' "$(git config --get include.path)" "$GH
 fn a_workspaces_git_on_the_local_provider_is_given_nothing_of_the_default() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
-    let stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    commit_settings(&stack, &format!("[scripts]\nsetup = '''\n{GIVEN}\n'''\n"));
-    let client = stack.client();
+    let daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{GIVEN}\n'''\n"));
+    let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();
 
-    let (workspace, _) = stack.workspace(&client);
+    let (workspace, _) = daemon.workspace(&client);
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded);
     let given = std::fs::read_to_string(PathBuf::from(workspace.path.unwrap()).join("given")).unwrap();
@@ -84,15 +84,15 @@ fn a_workspaces_commits_are_by_the_default_github_account_on_a_machine_with_no_g
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let ada = GithubAnswer::user_with_profile(7, "ada", Some("Ada Lovelace"), None);
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, ada)]));
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    let _gh = StandInGh::start(&mut stack);
-    stack.make_through_an_adapter();
-    git(&stack.repo(), &["remote", "add", "origin", "https://github.com/ada/rails.git"]);
-    commit_settings(&stack, &format!("[scripts]\nsetup = '''\n{COMMITS}\n'''\n"));
-    let client = stack.client();
+    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    let _gh = StandInGh::start(&mut daemon);
+    daemon.make_through_an_adapter();
+    git(&daemon.repo(), &["remote", "add", "origin", "https://github.com/ada/rails.git"]);
+    commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{COMMITS}\n'''\n"));
+    let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();
 
-    let (workspace, _) = stack.workspace(&client);
+    let (workspace, _) = daemon.workspace(&client);
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded, "git couldn't commit");
     let by = std::fs::read_to_string(PathBuf::from(workspace.path.unwrap()).join("by")).unwrap();
@@ -124,14 +124,14 @@ fn a_workspaces_git_gets_the_token_the_check_makes_an_installation_as_the_hub_st
         ..GithubScript::default()
     }));
     let watchers = Watchers { github_logins: true, ..Watchers::NONE };
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), watchers.env()]);
-    stack.make_through_an_adapter();
-    commit_settings(&stack, &format!("[scripts]\nsetup = '''\n{ASKS_GIT_UNTIL_FILLED}\n'''\n"));
-    stack.client().call(GithubAppMake { code: GithubManifestCode::new("a-code") }).unwrap();
+    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), watchers.env()]);
+    daemon.make_through_an_adapter();
+    commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{ASKS_GIT_UNTIL_FILLED}\n'''\n"));
+    daemon.client().call(GithubAppMake { code: GithubManifestCode::new("a-code") }).unwrap();
 
-    update(&mut stack);
-    let client = stack.client();
-    let (workspace, _) = stack.workspace(&client);
+    update(&mut daemon);
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded, "git never filled it");
     let filled = std::fs::read_to_string(PathBuf::from(workspace.path.unwrap()).join("filled")).unwrap();
@@ -144,9 +144,9 @@ fn a_workspaces_git_gets_the_token_the_check_makes_an_installation_as_the_hub_st
 fn a_hub_says_who_gh_and_the_ssh_key_on_its_machine_are_as_a_client_asks() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let github = runtime.block_on(GithubStandIn::start(vec![(LOGGED_IN_WITH, GithubAnswer::user(7, "ada", None))]));
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    let _gh = StandInGh::start(&mut stack);
-    let client = stack.client();
+    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    let _gh = StandInGh::start(&mut daemon);
+    let client = daemon.client();
 
     let said = client.call(HubMachineLogins).unwrap();
 
@@ -170,14 +170,14 @@ fn a_hub_records_whether_the_default_can_push_to_a_workspaces_repository_on_gith
         ..GithubScript::default()
     }));
     let watchers = Watchers { github_reach: true, ..Watchers::NONE };
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), watchers.env()]);
-    let repo = stack.repo();
+    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), watchers.env()]);
+    let repo = daemon.repo();
     git(&repo, &["remote", "add", "origin", "git@github.com:cli/cli.git"]);
-    let client = stack.client();
+    let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();
     // As the hub's level lists it to a client of this version: current while it's checked, and otherwise as of then.
-    let listed = |stack: &Stack| -> Vec<Observed<Reach>> {
-        let observations = stack.client().records().unwrap().observations;
+    let listed = |daemon: &TestDaemon| -> Vec<Observed<Reach>> {
+        let observations = daemon.client().records().unwrap().observations;
         let reach = observations.into_iter().filter_map(|observed| {
             let Observation::RepositoryReach { reach, .. } = observed else { return None };
             Some(reach)
@@ -185,16 +185,16 @@ fn a_hub_records_whether_the_default_can_push_to_a_workspaces_repository_on_gith
         reach.collect()
     };
 
-    stack.workspace(&client);
+    daemon.workspace(&client);
     wait_until("the repository's reach", || {
-        listed(&stack).iter().any(|reach| matches!(reach, Observed::Current { .. }))
+        listed(&daemon).iter().any(|reach| matches!(reach, Observed::Current { .. }))
     });
-    let [checked] = &listed(&stack)[..] else { panic!("{:?}", listed(&stack)) };
-    update(&mut stack);
-    let [left] = &listed(&stack)[..] else { panic!("{:?}", listed(&stack)) };
+    let [checked] = &listed(&daemon)[..] else { panic!("{:?}", listed(&daemon)) };
+    update(&mut daemon);
+    let [left] = &listed(&daemon)[..] else { panic!("{:?}", listed(&daemon)) };
     gate.open();
     wait_until("it checked again", || {
-        listed(&stack).first().is_some_and(|reach| matches!(reach, Observed::Current { .. }))
+        listed(&daemon).first().is_some_and(|reach| matches!(reach, Observed::Current { .. }))
     });
 
     let reason = "Permission to cli/cli.git denied to ada.".to_string();

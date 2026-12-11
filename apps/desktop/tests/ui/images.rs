@@ -1,20 +1,21 @@
-//! The app decides how the window shows images, so most open on a fake hub holding made-up images. Only reading an
-//! image again once it's changed needs the real one. A Markdown file in the file tab draws the images it points to in
-//! its worktree, as a reply draws the copies the hub kept.
+//! The app decides how the window shows images, so tests open on an in-memory hub holding made-up images. A Markdown
+//! file in the file tab draws the images it points to in its worktree, as a reply draws the copies the hub kept.
 
 #![cfg(test)]
 
 use std::io::Cursor;
-use std::path::{Path, PathBuf};
 
-use client_core::fake_hub::World;
 use desktop::image_diff::{Comparison, Shown, comparison};
 use gpui_kit::{AppContext as _, Pixels, TestAppContext, px};
 use protocol::attachment::{AttachmentBytes, MediaType, describe_size};
-use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorktreeFiles};
+use protocol::model::{
+    ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileContents, FileVersion, GitDiff, SessionStatus,
+    WorktreeFiles,
+};
+use test_hub::TestHub;
 
-use crate::all_files::{browsing_on_a_fake_hub_with, rendered, show_all_files};
-use crate::support::{Diff, FakeHub, Gate, Stack, Ui, git};
+use crate::all_files::{browsing_on_a_hub_with, rendered};
+use crate::support::{Diff, Ui, open_on_the_chat};
 
 fn png(width: u32, height: u32) -> Vec<u8> {
     marked_png(width, height, &[])
@@ -82,58 +83,41 @@ fn read_as_image(data: &[u8]) -> FileContents {
 
 pub(crate) fn in_a_workspace(
     cx: &mut TestAppContext,
-    world: impl FnOnce(&mut World, &protocol::model::WorkspaceId),
-) -> (FakeHub, Ui<'_>) {
-    let mut made = World::default();
-    let repo = made.repo("signals");
-    let workspace = made.workspace(&repo, "ledger");
-    made.chat(&workspace, SessionStatus::Idle, Vec::new());
-    world(&mut made, &workspace);
-    let fake = FakeHub::holding(made);
-    let mut ui = Ui::open_on(cx, &fake);
+    setup: impl FnOnce(&TestHub, &protocol::model::WorkspaceId),
+) -> (TestHub, Ui<'_>) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    setup(&hub, &workspace);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&workspace) && ui.pane().is_some());
-    (fake, ui)
+    (hub, ui)
 }
 
 /// `shot.png`, 30 by 20, which the workspace makes 40 by 20 with [`MARKS`] in it, `gone.png`, which it removes, and
 /// `new.png`, which it adds.
-fn changing_an_image(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, [Vec<u8>; 3]) {
+fn changing_an_image(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Diff, [Vec<u8>; 3]) {
     let (before, after, added) = (png(30, 20), marked_png(40, 20, &MARKS), png(10, 10));
-    let (fake, mut ui) = in_a_workspace(cx, |world, workspace| {
+    let (hub, mut ui) = in_a_workspace(cx, |hub, workspace| {
         let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
-        world.diffs.insert(workspace.clone(), GitDiff { base_commit, patch: PATCH.to_string(), truncated: false });
-        world.base_files.insert("shot.png".to_string(), read_as_image(&before));
-        world.base_files.insert("gone.png".to_string(), read_as_image(&png(20, 10)));
-        world.worktree_files.insert("shot.png".to_string(), read_as_image(&after));
-        world.worktree_files.insert("new.png".to_string(), read_as_image(&added));
+        hub.set_diff(workspace, GitDiff { base_commit, patch: PATCH.to_string(), truncated: false });
+        hub.set_base_file("shot.png", read_as_image(&before));
+        hub.set_base_file("gone.png", read_as_image(&png(20, 10)));
+        hub.set_worktree_file("shot.png", read_as_image(&after));
+        hub.set_worktree_file("new.png", read_as_image(&added));
     });
     let diff = ui.open_changes();
-    (fake, ui, diff, [before, after, added])
-}
-
-/// `shot.png`, 30 by 20, which the workspace makes 40 by 20 with [`MARKS`] in it.
-fn changing_an_image_on_disk<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Diff, PathBuf, Vec<u8>) {
-    let (before, after) = (png(30, 20), marked_png(40, 20, &MARKS));
-    std::fs::write(stack.repo().join("shot.png"), &before).unwrap();
-    git(&stack.repo(), &["add", "."]);
-    git(&stack.repo(), &["commit", "-qm", "shot"]);
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    let workspace = ui.new_workspace();
-    let worktree = ui.worktree(&workspace);
-    std::fs::write(worktree.join("shot.png"), &after).unwrap();
-    let diff = ui.open_changes();
-    (ui, diff, worktree, before)
+    (hub, ui, diff, [before, after, added])
 }
 
 /// What it is goes by its bytes, so a screenshot saved without `.png` is still drawn.
 #[gpui_kit::test]
 fn an_image_opened_from_all_files_says_what_kind_it_is_and_how_big(cx: &mut TestAppContext) {
     let shot = png(30, 20);
-    let (_hub, mut ui) = in_a_workspace(cx, |world, _| {
-        world.worktree = WorktreeFiles { paths: vec!["shot".to_string()], folders: Vec::new(), truncated: false };
-        world.worktree_files.insert("shot".to_string(), read_as_image(&shot));
+    let (_hub, mut ui) = in_a_workspace(cx, |hub, _| {
+        hub.set_worktree(WorktreeFiles { paths: vec!["shot".to_string()], folders: Vec::new(), truncated: false });
+        hub.set_worktree_file("shot", read_as_image(&shot));
     });
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has("all-file-shot"));
@@ -264,11 +248,22 @@ fn a_changed_image_lets_go_of_its_pictures_once_its_tab_closes(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn the_image_after_is_read_again_with_the_diff(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, diff, worktree, before) = changing_an_image_on_disk(cx, &stack);
+    let (hub, mut ui, diff, [before, _, _]) = changing_an_image(cx);
+    let workspace = hub.workspaces()[0].id.clone();
     compare(&mut ui, &diff, "shot.png");
     let again = png(50, 20);
-    std::fs::write(worktree.join("shot.png"), &again).unwrap();
+    hub.set_worktree_file("shot.png", read_as_image(&again));
+    let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
+    let changed = ChangedFile {
+        path: "shot.png".to_string(),
+        from: None,
+        status: ChangeStatus::Modified,
+        lines: None,
+        version: Some(FileVersion::of(&again)),
+        name_not_utf8: false,
+    };
+    let path = hub.workspace_record(&workspace).path.unwrap();
+    assert!(hub.connected_worker(&workspace).emit_changes(path, ChangeSummary::new(base_commit, vec![changed])));
 
     ui.open_changes();
 
@@ -284,12 +279,12 @@ fn a_markdown_file_draws_the_images_it_points_to_in_the_worktree(cx: &mut TestAp
         "![The board](screens/board.png)\n\n![Above it](../secret.png)\n\n![On the web](https://example.com/a.png)";
     let diagram = "```mermaid\nflowchart TD\n  A[Ask] --> B[Decide]\n  B --> C[Build]\n```";
     let plan = format!("# Plan\n\n{images}\n\n{diagram}\n");
-    let (_fake, mut ui, _) = browsing_on_a_fake_hub_with(cx, |world| {
-        world.worktree.paths.push("plan.md".to_string());
-        world.worktree_files.insert("plan.md".to_string(), FileContents::Text { text: plan, version: None });
+    let (_hub, mut ui, _) = browsing_on_a_hub_with(cx, |hub| {
+        hub.update_all_files(|files| files.worktree.paths.push("plan.md".to_string()));
+        hub.set_worktree_file("plan.md", FileContents::Text { text: plan, version: None });
         let board =
             FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(png(4, 40)), version: None };
-        world.worktree_files.insert("screens/board.png".to_string(), board);
+        hub.set_worktree_file("screens/board.png", board);
     });
 
     ui.click("all-file-plan.md");
@@ -311,34 +306,53 @@ fn a_markdown_file_draws_the_images_it_points_to_in_the_worktree(cx: &mut TestAp
 /// or as the tab comes in front after one ended behind it.
 #[gpui_kit::test]
 fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    let workspace = ui.new_workspace();
-    let worktree = ui.worktree(&workspace);
-    write_in(&worktree.join("docs/shot.png"), &png(4, 100));
-    write_in(&worktree.join("docs/plan.md"), b"# Plan\n\n![The shot](shot.png)\n");
-    ui.wait("the changes", |ui| ui.has("file-docs/plan.md"));
-    show_all_files(&mut ui);
+    let hub = TestHub::scripted();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.set_worktree(WorktreeFiles { paths: Vec::new(), folders: vec!["docs".to_string()], truncated: false });
+    hub.set_worktree_folder(
+        "docs",
+        WorktreeFiles {
+            paths: vec!["docs/plan.md".to_string(), "docs/shot.png".to_string()],
+            folders: Vec::new(),
+            truncated: false,
+        },
+    );
+    let plan = FileContents::Text { text: "# Plan\n\n![The shot](shot.png)\n".into(), version: None };
+    hub.set_worktree_file("docs/plan.md", plan);
+    hub.set_worktree_file("docs/shot.png", read_as_image(&png(4, 100)));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.click("sidebar-tab-all-files");
+    ui.wait("All files to list docs", |ui| ui.has("all-folder-docs"));
     ui.click("all-folder-docs");
+    ui.wait("the plan", |ui| ui.has("all-file-docs/plan.md"));
     ui.click("all-file-docs/plan.md");
     ui.wait("the picture", |ui| picture_height(ui).is_some_and(|height| height >= px(100.0)));
 
-    let chat = ui.active_chat();
     ui.show_chat(&chat);
-
-    write_in(&worktree.join("docs/shot.png"), &png(4, 300));
-    ui.have_the_agent_run("true");
-    ui.wait_for_the_turn();
+    hub.set_worktree_file("docs/shot.png", read_as_image(&png(4, 300)));
+    hub.queue_turn(|mut turn| async move {
+        turn.say("done");
+    });
+    ui.paste_text("first turn");
+    ui.press("enter");
+    ui.wait_idle_with("the first turn to finish", |text| text.contains("done"));
     ui.click("show-file-tab");
-
     ui.wait("the picture as it is now", |ui| picture_height(ui).is_some_and(|height| height >= px(300.0)));
 
-    write_in(&worktree.join("docs/shot.png"), &png(4, 500));
+    hub.set_worktree_file("docs/shot.png", read_as_image(&png(4, 500)));
     ui.show_chat(&chat);
-    let done = Gate::new(&stack, "done");
-    ui.paste_text(&format!("slow-until:{done}:done"));
+    let done = hub.gate();
+    let hold = done.clone();
+    hub.queue_turn(move |mut turn| {
+        let hold = hold.clone();
+        async move {
+            assert!(turn.wait(&hold).await);
+            turn.say("second");
+        }
+    });
+    ui.paste_text("second turn");
     ui.press("enter");
     ui.wait("the turn to start", |ui| ui.session_status() != Some(SessionStatus::Idle));
     ui.click("show-file-tab");
@@ -346,11 +360,6 @@ fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     assert!(picture_height(&mut ui).is_some_and(|height| height < px(500.0)), "not read until the turn ends");
     done.open();
     ui.wait("the picture once the turn ends", |ui| picture_height(ui).is_some_and(|height| height >= px(500.0)));
-}
-
-fn write_in(path: &Path, bytes: &[u8]) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, bytes).unwrap();
 }
 
 fn picture_height(ui: &mut Ui<'_>) -> Option<Pixels> {

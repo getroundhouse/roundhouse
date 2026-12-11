@@ -1,14 +1,14 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, WorkerReads, World};
 use desktop::review::Listing;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileDiff, FileDiffBody, FileVersion, GitDiff,
     LineCounts, Observation, Observed, Rev,
 };
+use test_hub::{Asked, TestHub, WorkerReads};
 
-use crate::support::{Diff, FakeHub, Ui};
+use crate::support::{Diff, Ui};
 
 /// The workspace's diff, with other lines than one file's diff gives `a.txt`, and without `vendor/`, which it leaves
 /// out, as it leaves out untracked files past a bound.
@@ -96,26 +96,21 @@ pub(super) fn summarized(
     (files, most): (Vec<ChangedFile>, usize),
     reads: WorkerReads,
     said: fn(ChangeSummary) -> Observed<ChangeSummary>,
-) -> (FakeHub, Ui<'_>, Diff, Asked) {
-    let mut world = World::default();
-    let asked = world.asked.clone();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, protocol::model::SessionStatus::Idle, Vec::new());
+) -> (TestHub, Ui<'_>, Diff, Asked) {
+    let hub = TestHub::new();
+    let asked = hub.asked();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, protocol::model::SessionStatus::Idle, Vec::new());
     let base = CommitId::from(BASE);
     let changes = said(ChangeSummary::listing_at_most(base.clone(), files, most));
-    world.observations.push(Observation::WorkspaceChanges {
-        workspace_id: workspace.clone(),
-        changes,
-        rev: Rev::new(2),
-    });
-    world.diffs.insert(workspace.clone(), GitDiff { base_commit: base, patch: PATCH.into(), truncated: true });
-    world.worker_reads.insert(workspace.clone(), reads);
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    hub.observe(Observation::WorkspaceChanges { workspace_id: workspace.clone(), changes, rev: Rev::default() });
+    hub.worker(&workspace).set_diff(GitDiff { base_commit: base, patch: PATCH.into(), truncated: true });
+    hub.set_worker_reads(&workspace, reads);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
     let diff = ui.open_changes();
-    (fake, ui, diff, asked)
+    (hub, ui, diff, asked)
 }
 
 pub(super) fn versioned(mut files: Vec<ChangedFile>, version: &str) -> Vec<ChangedFile> {

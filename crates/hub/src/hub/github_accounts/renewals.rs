@@ -6,7 +6,6 @@ use tracing::{error, warn};
 use super::super::{Hub, off_thread};
 use super::credential::stopped;
 use crate::github_logins::{Checked, Due, GithubAccountChange};
-use crate::store::now_ms;
 
 impl Hub {
     /// Only [`Hub::watch_github_logins`] checks, once the last check has finished, so none is renewed twice at once,
@@ -83,7 +82,7 @@ impl Hub {
                 return;
             }
         };
-        let (logins, answered_at_ms) = (Arc::clone(&self.github_logins), now_ms());
+        let (logins, answered_at_ms) = (Arc::clone(&self.github_logins), self.now_ms());
         match off_thread(move || logins.renewed(&due, renewal, answered_at_ms)).await {
             Ok(Some(change)) => {
                 self.announce_github_account(change);

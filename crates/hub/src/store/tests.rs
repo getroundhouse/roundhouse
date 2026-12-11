@@ -13,7 +13,7 @@ use super::*;
 pub(crate) fn open_in(dir: &Path) -> Store {
     let path = dir.join("hub.db");
     migrated::copy_to(&path);
-    Store::open(&path, &dir.join("backups")).unwrap()
+    Store::open(&path, &dir.join("backups"), crate::browser_sessions::HubBrowser::of_a_test_in(dir)).unwrap()
 }
 
 /// A repository with one workspace, `w`, and one idle session in it, `s`.

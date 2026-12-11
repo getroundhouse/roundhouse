@@ -1,6 +1,6 @@
-use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode, Outcome};
 use protocol::model::{AgentKind, AgentLogin, RepoOrigin};
@@ -9,16 +9,40 @@ use protocol::provider::OpenPreflight;
 use providers::Provider;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
-use super::super::Hub;
 use crate::child_process::{self, Stderr};
 use crate::error::provider_failed;
+use crate::machine_environment::MachineEnvironment;
 
 const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(45);
 
-impl Hub {
-    pub(super) async fn preflight_models(
+/// Asks an agent, as `provider` runs it, which models it offers.
+#[async_trait]
+pub trait ModelPreflight: Send + Sync {
+    async fn models(
         &self,
-        provider: &Arc<dyn Provider>,
+        provider: &dyn Provider,
+        project: RepoOrigin,
+        agent: AgentKind,
+        login: Option<AgentLogin>,
+    ) -> Result<ModelCatalog, ApiError>;
+}
+
+/// Runs the command `provider` gives for it, as everything the hub starts runs.
+pub(crate) struct PreflightProgram {
+    machine: MachineEnvironment,
+}
+
+impl PreflightProgram {
+    pub(crate) fn new(machine: MachineEnvironment) -> Self {
+        Self { machine }
+    }
+}
+
+#[async_trait]
+impl ModelPreflight for PreflightProgram {
+    async fn models(
+        &self,
+        provider: &dyn Provider,
         project: RepoOrigin,
         agent: AgentKind,
         login: Option<AgentLogin>,

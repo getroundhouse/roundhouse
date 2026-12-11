@@ -2,7 +2,6 @@
 
 use std::fmt::Write as _;
 
-use client_core::fake_hub::{Asked, HangsUp, HeldList, WorktreeTexts};
 use code_view::TO_THE_FIRST_LINE;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
@@ -10,10 +9,11 @@ use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileVersion, LineCounts, Observation, Observed, Rev,
     WorkspaceId,
 };
+use test_hub::{Asked, HangsUp, HeldList, TestHub, WorktreeTexts};
 
-use crate::all_files::{browsing_on_a_fake_hub_with, shown_text, viewer};
+use crate::all_files::{browsing_on_a_hub_with, shown_text, viewer};
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 /// The file the hub saves to, in All files' first row of files.
 pub(super) const PATH: &str = "a.txt";
@@ -30,14 +30,12 @@ pub(super) fn numbered(count: usize) -> String {
 }
 
 pub(super) struct Editing<'a> {
-    _fake: FakeHub,
+    hub: TestHub,
     pub(super) ui: Ui<'a>,
     /// The workspace the window shows, which `a.txt` is opened in.
     pub(super) showing: WorkspaceId,
     /// The workspace the window doesn't show.
     pub(super) other: WorkspaceId,
-    /// How many summaries of the workspace's changes the test has sent.
-    summaries: u64,
     pub(super) texts: WorktreeTexts,
     pub(super) asked: Asked,
     pub(super) held: HeldList,
@@ -48,19 +46,18 @@ pub(super) struct Editing<'a> {
 
 /// `a.txt` holds `text` for the hub to save, and shows ready to type in, with the caret at its start.
 pub(super) fn editing<'a>(cx: &'a mut TestAppContext, text: &str) -> Editing<'a> {
-    let (texts, asked, held) = (WorktreeTexts::default(), Asked::default(), HeldList::default());
-    let (hangs_up, list) = (HangsUp::default(), HeldList::default());
+    let texts = WorktreeTexts::default();
     texts.write(PATH, text);
-    let (fake, mut ui, other) = browsing_on_a_fake_hub_with(cx, |world| {
-        world.worktree_texts = texts.clone();
-        world.asked = asked.clone();
-        world.held_replies = held.clone();
-        world.hangs_up_reading = hangs_up.clone();
-        world.held_list = list.clone();
+    let (hub, mut ui, other) = browsing_on_a_hub_with(cx, |hub| {
+        hub.set_worktree_texts(texts.clone());
     });
+    let asked = hub.asked();
+    let held = hub.wire().held_replies.clone();
+    let hangs_up = hub.wire().hangs_up_reading.clone();
+    let list = hub.wire().held_list.clone();
     let showing = ui.view().selected().cloned().unwrap();
     open(&mut ui, PATH, text);
-    Editing { _fake: fake, ui, showing, other, summaries: 0, texts, asked, held, hangs_up, list }
+    Editing { hub, ui, showing, other, texts, asked, held, hangs_up, list }
 }
 
 pub(super) fn open(ui: &mut Ui<'_>, path: &str, text: &str) {
@@ -152,12 +149,9 @@ impl Editing<'_> {
     }
 
     fn observed(&mut self, workspace: &WorkspaceId, changes: &Observed<ChangeSummary>) {
-        self.summaries += 1;
-        // After the revision the hub listed the workspace's level at.
-        let rev = Rev::new(self.summaries + 1);
         let workspace_id = workspace.clone();
-        let observation = Observation::WorkspaceChanges { workspace_id, changes: changes.clone(), rev };
-        self.ui.view().feed().unwrap().take_observation(observation);
+        let observation = Observation::WorkspaceChanges { workspace_id, changes: changes.clone(), rev: Rev::default() };
+        self.hub.observe(observation);
         self.ui.wait("the summary taken in", |ui| {
             ui.view().records().workspace_changes(workspace).is_none_or(|held| held == changes)
         });

@@ -41,7 +41,8 @@ fn choose(ui: &mut Ui) {
 
 #[gpui_kit::test]
 fn a_recording_is_kept_whole_with_what_it_was_heard_with_and_what_was_written(cx: &mut TestAppContext) {
-    let (fake, mut ui) = open_on_a_chat(cx);
+    let (_hub, mut ui) = open_on_a_chat(cx);
+    let source = ui.source().clone();
     let engine = ready_with(&mut ui, FakeEngine::new(SCRIPT));
     choose(&mut ui);
     ui.input("Ask WombatService to ");
@@ -52,9 +53,9 @@ fn a_recording_is_kept_whole_with_what_it_was_heard_with_and_what_was_written(cx
     hearing(&mut ui, "fix");
     ui.click(dictation_ui::STOP);
     ended(&mut ui);
-    ui.wait("it to be kept", |_| !kept(fake.source()).is_empty());
+    ui.wait("it to be kept", |_| !kept(&source).is_empty());
 
-    let kept = kept(fake.source());
+    let kept = kept(&source);
     let [(kept, samples)] = kept.as_slice() else { panic!("{kept:#?}") };
     assert_eq!(*samples, audio.len());
     assert_eq!(kept.field, Field::Composer);
@@ -79,7 +80,8 @@ fn a_recording_is_kept_whole_with_what_it_was_heard_with_and_what_was_written(cx
 
 #[gpui_kit::test]
 fn one_thats_cancelled_fails_or_loses_its_field_is_kept_with_how_it_ended(cx: &mut TestAppContext) {
-    let (fake, mut ui) = open_on_a_chat(cx);
+    let (_hub, mut ui) = open_on_a_chat(cx);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
     choose(&mut ui);
 
@@ -100,8 +102,8 @@ fn one_thats_cancelled_fails_or_loses_its_field_is_kept_with_how_it_ended(cx: &m
     ui.click(dictation_ui::STOP);
     ended(&mut ui);
 
-    ui.wait("all three to be kept", |_| kept(fake.source()).len() == 3);
-    let kept = kept(fake.source());
+    ui.wait("all three to be kept", |_| kept(&source).len() == 3);
+    let kept = kept(&source);
     let how: Vec<How> = kept.iter().map(|(kept, _)| kept.ended.as_ref().unwrap().how).collect();
     assert_eq!(how, [How::Cancelled, How::FieldGone, How::Failed]);
     assert_eq!(kept[2].0.ended.as_ref().unwrap().error.as_deref(), Some("the model's files are damaged"));
@@ -110,7 +112,8 @@ fn one_thats_cancelled_fails_or_loses_its_field_is_kept_with_how_it_ended(cx: &m
 
 #[gpui_kit::test]
 fn nothing_is_written_while_its_off_or_for_a_press_let_go_of_before_it_dictates(cx: &mut TestAppContext) {
-    let (fake, mut ui) = open_on_a_chat(cx);
+    let (_hub, mut ui) = open_on_a_chat(cx);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
 
     hold_option_space(&mut ui);
@@ -118,13 +121,13 @@ fn nothing_is_written_while_its_off_or_for_a_press_let_go_of_before_it_dictates(
     hearing(&mut ui, "fix");
     let_go(&mut ui);
     ended(&mut ui);
-    assert!(!folder(fake.source()).exists());
+    assert!(!folder(&source).exists());
 
     choose(&mut ui);
     hold_space_to_listen(&mut ui);
     say(&mut ui, &engine, "fix the test");
     let_go(&mut ui);
-    assert!(!folder(fake.source()).exists());
+    assert!(!folder(&source).exists());
 
     // Turned off since it began to listen.
     hold_space_to_listen(&mut ui);
@@ -133,12 +136,13 @@ fn nothing_is_written_while_its_off_or_for_a_press_let_go_of_before_it_dictates(
     assert!(super::support::dictating(&mut ui));
     let_go(&mut ui);
     ended(&mut ui);
-    assert!(!folder(fake.source()).exists());
+    assert!(!folder(&source).exists());
 }
 
 #[gpui_kit::test]
 fn turning_it_off_drops_the_one_underway_and_keeps_the_rest_until_theyre_deleted(cx: &mut TestAppContext) {
-    let (fake, mut ui) = open_on_a_chat(cx);
+    let (_hub, mut ui) = open_on_a_chat(cx);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
     choose(&mut ui);
     ui.click("dictate");
@@ -146,24 +150,24 @@ fn turning_it_off_drops_the_one_underway_and_keeps_the_rest_until_theyre_deleted
     hearing(&mut ui, "fix");
     ui.click(dictation_ui::STOP);
     ended(&mut ui);
-    ui.wait("it to be kept", |_| kept(fake.source()).len() == 1);
+    ui.wait("it to be kept", |_| kept(&source).len() == 1);
 
     ui.click("dictate");
     say(&mut ui, &engine, "in hub");
     ui.cx.update(|cx| desktop::dictating::keep_recordings(false, cx));
-    ui.wait("the one underway to be dropped", |_| std::fs::read_dir(folder(fake.source())).unwrap().count() == 1);
+    ui.wait("the one underway to be dropped", |_| std::fs::read_dir(folder(&source)).unwrap().count() == 1);
     ui.press("escape");
     ended(&mut ui);
-    assert_eq!(kept(fake.source()).len(), 1);
+    assert_eq!(kept(&source).len(), 1);
 
     open_voice_settings(&mut ui);
     ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     ui.wait("how much room they take", |ui| ui.has(RECORDINGS_STATUS));
     ui.click(DELETE_RECORDINGS);
     ui.click(SharedString::from(format!("{DELETE_RECORDINGS}-keep")));
-    assert!(folder(fake.source()).exists());
+    assert!(folder(&source).exists());
     ui.click(DELETE_RECORDINGS);
     ui.click(SharedString::from(format!("{DELETE_RECORDINGS}-act")));
     ui.wait("them to be gone", |ui| !ui.has(RECORDINGS_STATUS));
-    assert!(!folder(fake.source()).exists());
+    assert!(!folder(&source).exists());
 }

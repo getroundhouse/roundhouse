@@ -37,7 +37,7 @@ columns! {
                 ORDER BY started_at_ms, id))",
         rev,
     }
-    written as SessionValues with { client_request_id }
+    written as SessionValues with { client_request_id }, updatable
 }
 
 /// NULL when nothing is typed.
@@ -102,6 +102,51 @@ pub(in super::super) fn session_from_row(row: &Row) -> rusqlite::Result<StoredSe
     })
 }
 
+fn with_session_values<R>(
+    stored: &StoredSession,
+    client_request_id: Option<&ClientRequestId>,
+    write: impl FnOnce(SessionValues<'_>) -> Result<R, StoreError>,
+) -> Result<R, StoreError> {
+    let session = &stored.session;
+    let values = SessionValues {
+        id: &session.id.as_str(),
+        workspace_id: &session.workspace_id.as_str(),
+        agent: &text_of(&session.agent),
+        model: &session.model.as_str(),
+        mode: &serde_json::to_string(&session.mode)?,
+        status: &text_of(&session.status),
+        last_seq: &seq_column(session.last_seq),
+        created_at_ms: &session.created_at_ms,
+        updated_at_ms: &session.updated_at_ms,
+        agent_session_id: &stored.agent_session_id.as_ref().map(protocol::model::AgentSessionId::as_str),
+        agent_opened: &stored.agent_opened,
+        title: &session.title.as_deref(),
+        closed_at_ms: &session.closed_at_ms,
+        reply_seq: &seq_column(session.reply_seq),
+        read_seq: &seq_column(session.read_seq),
+        background_tasks: &serde_json::to_string(&session.background_tasks)?,
+        title_source: &text_of(&session.title_source),
+        queued: &serde_json::to_string(&session.queued)?,
+        queue_held: &session.queue_held,
+        turn_started_at_ms: &session.turn_started_at_ms,
+        effort: &text_of(&session.effort),
+        account_id: &session.account.as_ref().map(AccountId::as_str),
+        user_active_at_ms: &session.user_active_at_ms,
+        draft: &draft_column(&session.draft)?,
+        decision_draft: &session.decision_draft.as_ref().map(serde_json::to_string).transpose()?,
+        untaken: &serde_json::to_string(session.untaken.as_deref().unwrap_or_default())?,
+        open_approvals: &serde_json::to_string(&session.open_approvals)?,
+        reply_outcome: &session.reply_outcome.as_ref().map(text_of),
+        agent_capabilities: &session.agent_capabilities.as_ref().map(serde_json::to_string).transpose()?,
+        account_source: &session.account_source.as_ref().map(text_of),
+        placed_automatically: &session.placed_automatically,
+        needs_an_account: &session.needs_an_account,
+        conversation: &session.interaction.device().map(serde_json::to_string).transpose()?,
+        client_request_id: &client_request_id.map(ClientRequestId::as_str),
+    };
+    write(values)
+}
+
 impl Store {
     /// Returns the session as stored, with its revision. Making it moves when the person last did something in its
     /// workspace, in the same commit.
@@ -116,43 +161,10 @@ impl Store {
             return Ok(Made::Earlier(made));
         }
         let session = &stored.session;
-        let values = SessionValues {
-            id: &session.id.as_str(),
-            workspace_id: &session.workspace_id.as_str(),
-            agent: &text_of(&session.agent),
-            model: &session.model.as_str(),
-            mode: &serde_json::to_string(&session.mode)?,
-            status: &text_of(&session.status),
-            last_seq: &seq_column(session.last_seq),
-            created_at_ms: &session.created_at_ms,
-            updated_at_ms: &session.updated_at_ms,
-            agent_session_id: &stored.agent_session_id.as_ref().map(protocol::model::AgentSessionId::as_str),
-            agent_opened: &stored.agent_opened,
-            title: &session.title.as_deref(),
-            closed_at_ms: &session.closed_at_ms,
-            reply_seq: &seq_column(session.reply_seq),
-            read_seq: &seq_column(session.read_seq),
-            background_tasks: &serde_json::to_string(&session.background_tasks)?,
-            title_source: &text_of(&session.title_source),
-            queued: &serde_json::to_string(&session.queued)?,
-            queue_held: &session.queue_held,
-            turn_started_at_ms: &session.turn_started_at_ms,
-            effort: &text_of(&session.effort),
-            account_id: &session.account.as_ref().map(AccountId::as_str),
-            user_active_at_ms: &session.user_active_at_ms,
-            draft: &draft_column(&session.draft)?,
-            decision_draft: &session.decision_draft.as_ref().map(serde_json::to_string).transpose()?,
-            untaken: &serde_json::to_string(session.untaken.as_deref().unwrap_or_default())?,
-            open_approvals: &serde_json::to_string(&session.open_approvals)?,
-            reply_outcome: &session.reply_outcome.as_ref().map(text_of),
-            agent_capabilities: &session.agent_capabilities.as_ref().map(serde_json::to_string).transpose()?,
-            account_source: &session.account_source.as_ref().map(text_of),
-            placed_automatically: &session.placed_automatically,
-            needs_an_account: &session.needs_an_account,
-            conversation: &session.interaction.device().map(serde_json::to_string).transpose()?,
-            client_request_id: &client_request_id.map(ClientRequestId::as_str),
-        };
-        tx.execute(&format!("INSERT INTO sessions {}", SessionValues::INSERT), values.params())?;
+        with_session_values(stored, client_request_id, |values| {
+            tx.execute(&format!("INSERT INTO sessions {}", SessionValues::INSERT), values.params())?;
+            Ok(())
+        })?;
         // Making a chat is doing something in its workspace.
         tx.execute(
             "UPDATE workspaces SET user_active_at_ms = ? WHERE id = ?",
@@ -161,6 +173,24 @@ impl Store {
         let made = inserted(&tx, session.id.as_str())?;
         tx.commit()?;
         Ok(made)
+    }
+
+    /// Replaces the columns of an existing session row using [`SessionValues`], letting SQLite triggers assign the new
+    /// revision.
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_update_session(&self, session: &Session) -> Result<Session, StoreError> {
+        let existing = self.get_session(&session.id)?;
+        let stored = StoredSession {
+            session: session.clone(),
+            agent_session_id: existing.agent_session_id,
+            agent_opened: session.agent_opened.unwrap_or(existing.agent_opened),
+        };
+        with_session_values(&stored, None, |values| {
+            let sql = format!("UPDATE sessions SET {} WHERE id = ?", SessionValues::UPDATE_SET);
+            lock(&self.writer).execute(&sql, values.update_params(&session.id.as_str()))?;
+            Ok(())
+        })?;
+        self.get_session(&session.id).map(|stored| stored.session)
     }
 
     pub fn get_session(&self, id: &SessionId) -> Result<StoredSession, StoreError> {

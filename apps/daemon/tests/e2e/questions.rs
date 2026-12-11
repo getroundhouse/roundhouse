@@ -6,7 +6,7 @@ use protocol::capability::asking::QuestionAnswer;
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::model::{ApprovalId, SessionId, SessionStatus};
 
-use crate::support::{Stack, read_all, wait_for_approval, wait_for_turn_end};
+use crate::support::{TestDaemon, read_all, wait_for_approval, wait_for_turn_end};
 
 fn told(events: &[SessionEvent], said: &str) -> bool {
     events.iter().any(|e| match &e.body {
@@ -46,10 +46,10 @@ fn answered(
 /// The hub keeps each answer as it was given, so the transcript can say what was decided, whatever the agent was told.
 #[test]
 fn an_answer_gets_back_to_the_agent_and_is_kept_as_it_was_given_however_it_was_given() {
-    let stack = Stack::start();
-    let client = stack.client();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
     // It asks even with full access, because only a person can answer it.
-    let (_, session) = stack.workspace(&client);
+    let (_, session) = daemon.workspace(&client);
     let both = "*Which days?=Monday/Friday|Why?=Because";
 
     let picked = Decision::Answer { answers: vec![QuestionAnswer { picked: vec![1], typed: None }] };

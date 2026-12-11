@@ -1,8 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::dictating::{DELETE, DELETE_RECORDINGS, RETRY, STATUS};
 use look::Region;
+use protocol::fixtures::claude_default;
+use protocol::model::AccountId;
+use test_hub::{HOUR_MS, TestHub};
 
 use super::frame::Frame;
 use super::screens::FOCUS;
@@ -26,49 +28,49 @@ const TOKEN: &str = "a-made-up-token";
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "settings-search",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, Step::Press(FIND), Step::Type("sound")],
     },
     Screen {
         name: "settings-nothing-found",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, Step::Press(FIND), Step::Type("zebra")],
     },
     Screen {
         name: "settings-agents",
-        world: Some(accounts),
+        hub: Some(accounts),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS],
     },
     Screen {
         name: "settings-agents-default-picker",
-        world: Some(accounts),
+        hub: Some(accounts),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("account-default-claude")],
     },
     Screen {
         name: "settings-agents-automatic",
-        world: Some(automatic),
+        hub: Some(automatic),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS],
     },
     Screen {
         name: "settings-agents-default-ended",
-        world: Some(default_ended),
+        hub: Some(default_ended),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS],
     },
     Screen {
         name: "settings-agents-none-found",
-        world: Some(none_found),
+        hub: Some(none_found),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS],
     },
     Screen {
         name: "settings-agents-connecting",
-        world: Some(none_found),
+        hub: Some(none_found),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -82,13 +84,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-agents-menu",
-        world: Some(accounts),
+        hub: Some(accounts),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("account-more-claude-login-0002")],
     },
     Screen {
         name: "settings-agents-disconnect",
-        world: Some(accounts),
+        hub: Some(accounts),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -101,7 +103,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-agents-card",
-        world: Some(accounts),
+        hub: Some(accounts),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -112,7 +114,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-agents-renewing",
-        world: Some(accounts),
+        hub: Some(accounts),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -125,7 +127,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-agents-reserving",
-        world: Some(reserves),
+        hub: Some(reserves),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -138,7 +140,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-agents-in-reserve",
-        world: Some(reserves),
+        hub: Some(reserves),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -149,13 +151,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-voice",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, VOICE, Step::WaitFor("settings-speech-speed")],
     },
     Screen {
         name: "settings-voice-failed",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -168,7 +170,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-dictation-downloading",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -182,7 +184,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-dictation-kept",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -196,7 +198,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-dictation-ready",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -210,7 +212,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-dictation-failed",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -224,7 +226,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-recordings",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -237,7 +239,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings-recordings-deleting",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -251,8 +253,12 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-fn default_ended() -> World {
-    let mut world = accounts();
-    world.account_defaults[0].account = "claude-login-0003".into();
-    world
+/// The side project was chosen four days ago, while its login worked, and its login ended a day after.
+fn default_ended() -> TestHub {
+    let hub = accounts();
+    let now = hub.clock().now_ms();
+    hub.clock().set(now - 4 * 24 * HOUR_MS);
+    hub.accounts().set_default(&claude_default(&AccountId::from("claude-login-0003")));
+    hub.clock().set(now);
+    hub
 }

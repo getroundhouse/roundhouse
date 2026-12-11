@@ -168,6 +168,20 @@ enum Ending {
     Revoked,
 }
 
+/// Serves the client protocol over a stream from a client on the hub's machine, which says its device in its hello, as
+/// the loopback endpoint serves one it admits by `key`. One whose key isn't listed is closed at once, and revoking the
+/// key closes it.
+pub async fn serve_stream(
+    hub: Arc<Hub>,
+    key: &str,
+    read: impl AsyncRead + Unpin,
+    write: impl AsyncWrite + Unpin + Send + 'static,
+) {
+    let Ok((link, revoke)) = hub.admit_listed(key).await else { return };
+    let gate = Gate::dialed(&hub, link, revoke, Endpoint::Loopback);
+    serve_connection(hub, read, write, gate).await;
+}
+
 pub(super) async fn serve_connection(
     hub: Arc<Hub>,
     read: impl AsyncRead + Unpin,

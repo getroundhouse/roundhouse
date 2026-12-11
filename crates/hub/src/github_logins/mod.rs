@@ -44,5 +44,7 @@ mod renewals;
 pub(crate) use renewals::{Checked, Due};
 mod secret;
 pub(crate) use secret::{GithubLogin, InstallationToken, SignedIn};
+#[cfg(any(test, feature = "testing"))]
+mod seeding;
 mod sign_ins;
 pub(crate) use sign_ins::{Approved, SignInChange, SignInEnd};

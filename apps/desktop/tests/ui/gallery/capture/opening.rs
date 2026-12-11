@@ -2,35 +2,35 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use client_core::fake_hub;
 use desktop::app::Linking;
 use gpui_kit::{HeadlessAppContext, PlatformTextSystem, px, size};
+use test_hub::TestHub;
 
 use super::Driver;
 use crate::gallery::frame;
-use crate::support::{Served, hub_source};
+use crate::support::hub_source;
 
 /// A world puts a chat's conversation on it to have it here.
 pub(crate) const THIS_MAC: &str = "this-mac";
 
 pub(super) fn open(
-    world: Option<fn() -> fake_hub::World>,
+    build_hub: Option<fn() -> TestHub>,
+    saved_hubs: &[&str],
     wide: bool,
     text_system: &Arc<dyn PlatformTextSystem>,
 ) -> (tempfile::TempDir, Driver) {
-    // Under /tmp because of the socket path limit.
-    let dir = tempfile::Builder::new().prefix("gallery-").tempdir_in("/tmp").unwrap();
-    let hub = hub_source(dir.path());
-    let mut worktree_texts = None;
-    let serving = world.map(|world| {
+    let dir = tempfile::Builder::new().prefix("gallery-").tempdir().unwrap();
+    let mut hub = hub_source(dir.path());
+    let live_hub = build_hub.map(|build| {
         std::fs::create_dir_all(&hub.paths.data_dir).unwrap();
         this_mac(&hub.paths.data_dir);
-        let built = world();
-        worktree_texts = Some(built.worktree_texts.clone());
-        if !built.saved_hubs.is_empty() {
-            write_saved_hubs(&hub.paths.data_dir, &built.saved_hubs);
+        let started = build();
+        started.keep_terminal_sizes();
+        if !saved_hubs.is_empty() {
+            write_saved_hubs(&hub.paths.data_dir, saved_hubs);
         }
-        Served::at(&hub.paths, dir.path(), built)
+        hub = hub.clone().with_direct(started.connector());
+        started
     });
     let mut cx = HeadlessAppContext::with_platform(
         text_system.clone(),
@@ -43,7 +43,7 @@ pub(super) fn open(
     // Nothing moves, so a mark holds still and anything else, such as a dialog's entrance, shows as it ends. The time
     // holds still too, so how long something took or how long ago it was is the same on every run.
     cx.update(|cx| {
-        look::hold_still(fake_hub::NOW_MS, cx);
+        look::hold_still(test_hub::NOW_MS, cx);
         desktop::app::the_device_name_is("Ada’s MacBook Air", cx);
     });
     // The app loads the highlighter on a separate thread, and draws code plain until it has, so load it first for
@@ -60,14 +60,13 @@ pub(super) fn open(
         let motion = scrollbar.motion().with_idle(Duration::ZERO);
         *scrollbar = scrollbar.clone().with_motion(motion);
     });
-    let mut app =
-        Driver { cx, handle, view, dir: dir.path().to_path_buf(), hub: told, _serving: serving, worktree_texts };
+    let mut app = Driver { cx, handle, view, dir: dir.path().to_path_buf(), hub: told, live_hub };
     if wide {
         app.widen();
     }
     app.wait("the app to finish connecting", |view, _| {
         let linking = view.linking();
-        if world.is_none() {
+        if build_hub.is_none() {
             return !matches!(linking, Linking::Connecting);
         }
         match linking {

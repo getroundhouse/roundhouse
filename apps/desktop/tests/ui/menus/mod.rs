@@ -10,8 +10,6 @@ mod file_and_view;
 mod bindings;
 mod expected;
 
-#[cfg(not(target_os = "macos"))]
-use bindings::with_a_repository;
 pub(crate) use bindings::{
     CHECK_FOR_UPDATES, QUIT, SETTINGS, bound_where_focus_is, can_find, choose, enabled, every_key_bound_where_focus_is,
     items,

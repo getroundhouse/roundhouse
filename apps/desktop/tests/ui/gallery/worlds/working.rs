@@ -1,4 +1,3 @@
-use client_core::fake_hub::World;
 use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::observed;
 use protocol::model::{
@@ -7,40 +6,45 @@ use protocol::model::{
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use spec_screens::chats;
+use test_hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, TestHub};
 
+use super::github::{ada, add_with_token};
 use super::{chat_world, sidebar};
 use crate::gallery::pull_requests;
 
-pub(in crate::gallery) fn streaming() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    let chat = world.chat(&focus, SessionStatus::Running, chats::streaming());
-    world.tails.insert(chat.clone(), chats::streaming_tail());
-    world.working_for(&chat, 72_400);
-    world
+pub(in crate::gallery) fn streaming() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Running, chats::streaming());
+    hub.working_for(&chat, 72_400);
+    hub.set_tail(&chat, chats::streaming_tail());
+    hub
 }
 
-pub(in crate::gallery) fn steered() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    let chat = world.chat(&focus, SessionStatus::Running, chats::steered());
-    world.working_for(&chat, 31_600);
-    world
+pub(in crate::gallery) fn steered() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Running, chats::steered());
+    hub.working_for(&chat, 31_600);
+    hub
 }
 
-pub(in crate::gallery) fn working_background() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    let chat = world.chat(&focus, SessionStatus::Running, chats::started_in_background());
-    world.tails.insert(chat.clone(), chats::calling_tail());
-    world.working_for(&chat, 48_300);
-    world
+pub(in crate::gallery) fn working_background() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Running, chats::started_in_background());
+    hub.working_for(&chat, 48_300);
+    hub.set_tail(&chat, chats::calling_tail());
+    hub
 }
 
-pub(in crate::gallery) fn waiting_on_checks() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    let chat = world.chat(&focus, SessionStatus::Background, chats::waiting());
+pub(in crate::gallery) fn waiting_on_checks() -> TestHub {
+    let pull_requests = GithubPullRequests::default();
+    pull_requests.set(182, GithubPullRequestState::Open);
+    pull_requests.set_checks(182, 7, 0, 2);
+    let hub = reading_github(pull_requests);
+    let focus = sidebar(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Background, chats::waiting());
     let mut opened = pull_requests::checked(pull_requests::open(), 7, 0, 2);
     opened.pull_request.number = PullRequestNumber::try_from(182).unwrap();
     opened.pull_request.summary.said.about.title = "Show PR state in the sidebar".to_string();
@@ -52,18 +56,21 @@ pub(in crate::gallery) fn waiting_on_checks() -> World {
     let watch = wait.watch.as_mut().unwrap();
     watch.requested = PullRequestSelection::try_from(vec![PullRequestNumber::try_from(182).unwrap()]).unwrap();
     **watch = watch.recorded();
-    world.observe(observed::wait_read(chat.clone(), wait.id.clone(), read(vec![opened.pull_request.clone()])));
-    world.sessions.iter_mut().filter(|session| session.id == chat).for_each(|session| {
-        session.waits = vec![wait.clone()];
-    });
-    world.github_says.pull_requests.insert(focus, opened);
-    world
+    hub.add_wait(&wait);
+    hub.observe(observed::wait_read(chat, wait.id.clone(), read(vec![opened.pull_request.clone()])));
+    hub.set_pull_request(&focus, Some(&opened));
+    hub
 }
 
-pub(in crate::gallery) fn waiting_on_stacks() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    let chat = world.chat(
+pub(in crate::gallery) fn waiting_on_stacks() -> TestHub {
+    let pull_requests = GithubPullRequests::default();
+    pull_requests.set(6, GithubPullRequestState::Open);
+    pull_requests.set(7, GithubPullRequestState::Open);
+    pull_requests.stack(&[6, 7]);
+    pull_requests.set(9, GithubPullRequestState::Queued);
+    let hub = reading_github(pull_requests);
+    let focus = sidebar(&hub);
+    let chat = hub.chat(
         &focus,
         SessionStatus::Background,
         chats::answered(
@@ -78,9 +85,9 @@ pub(in crate::gallery) fn waiting_on_stacks() -> World {
     **watch = watch.recorded();
     let mut seventh = protocol::fixtures::pull_request(7);
     seventh.stack.as_mut().unwrap().said.dependencies = vec![PullRequestNumber::try_from(6).unwrap()];
-    world.observe(observed::wait_read(chat.clone(), "stack", read(vec![protocol::fixtures::pull_request(6), seventh])));
-    let mut second = Wait { id: "merge".into(), until: WaitUntil::Merged, ..wait.clone() };
+    let mut second = Wait { id: "merge".into(), call: Some("merge".into()), until: WaitUntil::Merged, ..wait.clone() };
     second.number = 9;
+    second.started_at_ms = wait.started_at_ms + 1;
     let watch = second.watch.as_mut().unwrap();
     watch.requested =
         protocol::model::PullRequestSelection::try_from(vec![protocol::model::PullRequestNumber::try_from(9).unwrap()])
@@ -88,33 +95,49 @@ pub(in crate::gallery) fn waiting_on_stacks() -> World {
     let mut queued = protocol::fixtures::pull_request(9);
     queued.checks.as_mut().unwrap().said.checks[0].state = CheckState::Passed;
     queued.summary.said.queue = Some(QueueState::AwaitingChecks);
-    world.observe(observed::wait_read(chat.clone(), "merge", read(vec![queued])));
-    world.sessions.iter_mut().filter(|session| session.id == chat).for_each(|session| {
-        session.waits = vec![wait.clone(), second.clone()];
-    });
-    world
+    hub.add_wait(&wait);
+    hub.add_wait(&second);
+    hub.observe(observed::wait_read(chat.clone(), "stack", read(vec![protocol::fixtures::pull_request(6), seventh])));
+    hub.observe(observed::wait_read(chat, "merge", read(vec![queued])));
+    hub
+}
+
+const TOKEN: &str = "gho_made_up_for_ada";
+
+/// A hub reading GitHub as Ada, its default account, which serves `pull_requests`, so an open wait it reads again
+/// finds what it was seeded with.
+fn reading_github(pull_requests: GithubPullRequests) -> TestHub {
+    let script = GithubScript {
+        users: vec![(TOKEN, GithubAnswer::user(1, "ada", None))],
+        pull_requests: Some(pull_requests),
+        ..GithubScript::default()
+    };
+    let hub = TestHub::builder().github_script(script).build();
+    add_with_token(&hub, ada(), Some(TOKEN));
+    hub.github().set_default(&ada().account.id);
+    hub
 }
 
 fn read(pull_requests: Vec<PullRequest>) -> WaitRead {
     WaitRead { pull_requests, observed_at_ms: 1, read_error: None, last_attempt_at_ms: 1, affected: Vec::new() }
 }
 
-pub(in crate::gallery) fn thinking_streaming() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    let chat = world.chat(&focus, SessionStatus::Running, chats::thinking_so_far());
-    world.tails.insert(chat.clone(), chats::thinking_tail());
-    world.working_for(&chat, 12_700);
-    world
+pub(in crate::gallery) fn thinking_streaming() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Running, chats::thinking_so_far());
+    hub.working_for(&chat, 12_700);
+    hub.set_tail(&chat, chats::thinking_tail());
+    hub
 }
 
-pub(in crate::gallery) fn steered_thinking() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    let chat = world.chat(&focus, SessionStatus::Running, chats::steered_thinking());
-    world.tails.insert(chat.clone(), chats::thinking_tail());
-    world.working_for(&chat, 14_200);
-    world
+pub(in crate::gallery) fn steered_thinking() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Running, chats::steered_thinking());
+    hub.working_for(&chat, 14_200);
+    hub.set_tail(&chat, chats::thinking_tail());
+    hub
 }
 
 fn three_queued() -> Vec<QueuedPrompt> {
@@ -152,15 +175,16 @@ fn three_queued() -> Vec<QueuedPrompt> {
     ]
 }
 
-pub(in crate::gallery) fn queued() -> World {
-    let mut world = streaming();
-    world.sessions.last_mut().unwrap().queued = three_queued();
-    world
+pub(in crate::gallery) fn queued() -> TestHub {
+    let hub = streaming();
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| session.queued = three_queued());
+    hub
 }
 
 /// A `/compact` typed with what to keep, between two prompts.
-pub(in crate::gallery) fn queued_compaction() -> World {
-    let mut world = streaming();
+pub(in crate::gallery) fn queued_compaction() -> TestHub {
+    let hub = streaming();
     let mut queued = three_queued();
     queued.truncate(2);
     let keeping = "keep the failing test's output";
@@ -173,17 +197,21 @@ pub(in crate::gallery) fn queued_compaction() -> World {
             compaction: Some(QueuedCompaction { keeping: Some(keeping.to_string()) }),
         },
     );
-    world.sessions.last_mut().unwrap().queued = queued;
-    world
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| session.queued = queued);
+    hub
 }
 
-pub(in crate::gallery) fn queue_held() -> World {
-    let mut world = chat_world(SessionStatus::Idle, chats::stopped());
-    let chat = world.sessions.last_mut().unwrap();
-    chat.queued = three_queued();
+pub(in crate::gallery) fn queue_held() -> TestHub {
+    let hub = chat_world(SessionStatus::Idle, chats::stopped());
+    let chat = hub.last_session_id().unwrap();
     let file =
         |name: &str, media_type| Attachment { id: name.into(), name: name.to_string(), media_type, size_bytes: 2_048 };
-    chat.queued[2].prompt.files = vec![file("workspaces.txt", MediaType::Text), file("header.png", MediaType::Png)];
-    chat.queue_held = true;
-    world
+    hub.update_session(&chat, |session| {
+        session.queued = three_queued();
+        session.queued[2].prompt.files =
+            vec![file("workspaces.txt", MediaType::Text), file("header.png", MediaType::Png)];
+        session.queue_held = true;
+    });
+    hub
 }

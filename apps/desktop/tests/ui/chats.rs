@@ -2,25 +2,49 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
+use gpui_kit::{AppContext as _, SharedString, TestAppContext};
+use protocol::client::ClientRequest;
+use protocol::event::{EventBody, TaskKind};
+use protocol::model::{SessionId, SessionStatus, Title};
+use test_hub::TestHub;
+use test_hub::events::{
     finished_turn, first_turn, in_background, monitor, printed, replied, said, task, text, user_prompt,
 };
-use gpui_kit::{AppContext as _, SharedString, TestAppContext};
-use protocol::event::{EventBody, TaskKind};
-use protocol::model::{Record, Rev, SessionId, SessionStatus, Title};
 
-use crate::support::{FakeHub, Stack, Ui, one_chat, open_on_the_chat, open_on_the_world};
+use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace};
+
+fn tick_on_new_chat(hub: &TestHub) {
+    let clock = hub.clock().clone();
+    hub.wire().add_rule(move |req| {
+        if matches!(req, ClientRequest::SessionCreate(_)) {
+            clock.advance(1);
+        }
+        None
+    });
+}
+
+fn new_chat(ui: &mut Ui<'_>) -> SessionId {
+    let before = ui.open_chats();
+    ui.pick_item("new-tab", "New chat");
+    ui.wait("the new chat", |ui| ui.open_chats().len() > before.len() && ui.transcript().is_some());
+    let newest = ui.open_chats().into_iter().find(|id| !before.contains(id)).unwrap();
+    ui.wait("the new chat to show", |ui| ui.active_chat() == newest);
+    newest
+}
 
 /// The keyboard opens a chat for every press, even one pressed before the hub has answered for the one before it.
 #[gpui_kit::test]
 fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and_closes_chats(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
+    let hub = TestHub::scripted();
+    tick_on_new_chat(&hub);
+    hub.repo("signals");
+    let client = hub.connect("test").unwrap();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    let workspace = ui.new_workspace();
+    let before = ui.view().records().workspaces().len();
+    ui.open_new_workspace();
+    ui.click("new-workspace-create");
+    let workspace = ui.wait_for_a_new_workspace(before);
     // Nothing says the app has done with opening chats for it, so this gives it a while to open a second.
     for _ in 0..30 {
         ui.frame();
@@ -69,22 +93,22 @@ fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and
 
 #[gpui_kit::test]
 fn chats_keep_their_own_transcript_and_draft(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
     let first_events = first_turn(
         user_prompt("say:from the first chat"),
         [text("msg-1", "from the first chat"), finished_turn(10, 0.01)],
     );
-    let first = world.chat(&workspace, SessionStatus::Idle, first_events);
-    world.sessions[0].title = Title::tidied("say:from the first chat");
+    let first = hub.chat(&workspace, SessionStatus::Idle, first_events);
+    hub.update_session(&first, |s| s.title = Title::tidied("say:from the first chat"));
     let second_events = first_turn(
         user_prompt("say:from the second chat"),
         [text("msg-2", "from the second chat"), finished_turn(10, 0.01)],
     );
-    let second = world.chat(&workspace, SessionStatus::Idle, second_events);
-    world.sessions[1].title = Title::tidied("say:from the second chat");
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let second = hub.chat(&workspace, SessionStatus::Idle, second_events);
+    hub.update_session(&second, |s| s.title = Title::tidied("say:from the second chat"));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the second answer", |ui| ui.active_chat() == second && ui.assistant_text().contains("from the second"));
     assert_ne!(first, second);
     assert_eq!(ui.composer_text(), "");
@@ -115,12 +139,16 @@ fn chats_keep_their_own_transcript_and_draft(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_closed_chat_can_be_reopened_and_the_last_one_is_replaced(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
+    let (hub, mut ui) = scripted_workspace(cx);
+    hub.on_prompt(|mut turn| async move {
+        if turn.text() == "recall" {
+            let seen = turn.history();
+            turn.say(format!("I have seen: {}", seen.join(" | ")));
+        } else {
+            turn.say(turn.text().strip_prefix("say:").unwrap_or(turn.text()).to_string());
+        }
+    });
+    let client = hub.connect("test").unwrap();
     let workspace = ui.view().selected().cloned().unwrap();
     let first = ui.active_chat();
     ui.paste_text("say:keep this");
@@ -145,15 +173,13 @@ fn a_closed_chat_can_be_reopened_and_the_last_one_is_replaced(cx: &mut TestAppCo
 
 #[gpui_kit::test]
 fn closing_a_chat_nothing_was_sent_in_leaves_nothing_to_reopen(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    let workspace = ui.new_workspace();
+    let (hub, mut ui) = scripted_workspace(cx);
+    tick_on_new_chat(&hub);
+    let client = hub.connect("test").unwrap();
+    let workspace = ui.view().selected().cloned().unwrap();
     let first = ui.active_chat();
-    let second = ui.new_chat();
-    let third = ui.new_chat();
+    let second = new_chat(&mut ui);
+    let third = new_chat(&mut ui);
     ui.show_chat(&second);
 
     ui.close_from_tab(&second);
@@ -176,14 +202,13 @@ fn closing_a_chat_nothing_was_sent_in_leaves_nothing_to_reopen(cx: &mut TestAppC
 /// Pressing a tab's close button asks about that chat, without showing it.
 #[gpui_kit::test]
 fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let asked = world.asked.clone();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    let working = world.chat(&workspace, SessionStatus::Running, Vec::new());
-    let showing = world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let later = world.after();
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let hub = TestHub::new();
+    let asked = hub.asked();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let working = hub.chat(&workspace, SessionStatus::Running, Vec::new());
+    let showing = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.pane().is_some() && ui.active_chat() == showing);
     let close = |chat: &SessionId| SharedString::from(format!("close-chat-{chat}"));
     ui.hover(SharedString::from(format!("chat-{showing}")));
@@ -213,10 +238,6 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     ui.wait("the hub to be asked to close it", |_| {
         asked.last("session_close").and_then(|v| v.get("id")?.as_str().map(str::to_string)) == Some(working.to_string())
     });
-    let mut closed = ui.view().records().session(&working).unwrap().clone();
-    closed.closed_at_ms = Some(1);
-    closed.rev = later;
-    ui.view().feed().unwrap().take_record(Record::Session(closed));
     ui.wait("it to close", |ui| ui.open_chats() == [showing.clone()]);
     assert_eq!(ui.active_chat(), showing);
 }
@@ -226,11 +247,10 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
 fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_meanwhile_asks(
     cx: &mut TestAppContext,
 ) {
-    let (mut world, chat) = one_chat(SessionStatus::Background, Vec::new());
+    let (hub, chat) = one_chat(SessionStatus::Background, Vec::new());
     let bg = task(TaskKind::Command, "bg-1", "Run the tests");
-    world.sessions[0].background_tasks = vec![bg.clone()];
-    let later = world.after();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    hub.update_session(&chat, |s| s.background_tasks = vec![bg.clone()]);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let line = SharedString::from(format!("background-{}", bg.id));
 
     ui.wait("its line", |ui| ui.has(line.clone()));
@@ -241,19 +261,17 @@ fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_
     ui.frame();
     assert_eq!(ui.open_chats(), std::slice::from_ref(&chat), "cancelling leaves it open");
 
-    let mut finished = ui.view().records().session(&chat).unwrap().clone();
-    finished.status = SessionStatus::Idle;
-    finished.background_tasks.clear();
-    finished.rev = later;
-    ui.view().feed().unwrap().take_record(Record::Session(finished));
+    hub.update_session(&chat, |session| {
+        session.status = SessionStatus::Idle;
+        session.background_tasks.clear();
+    });
     ui.wait("the background line to go", |ui| !ui.has(line.clone()));
 }
 
-/// The app decides what a line says under the pointer, so a fake hub will do.
-fn left_a_command_and_a_monitor_going() -> World {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
+fn left_a_command_and_a_monitor_going() -> TestHub {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
     let tasks =
         vec![task(TaskKind::Command, "toolu-1", "Run the tests"), task(TaskKind::Monitor, "toolu-2", "Watch the run")];
     let reply = "Both are going.";
@@ -269,14 +287,14 @@ fn left_a_command_and_a_monitor_going() -> World {
             replied(reply, 5, 0.01),
         ],
     );
-    world.chat(&workspace, SessionStatus::Background, events);
-    world
+    hub.chat(&workspace, SessionStatus::Background, events);
+    hub
 }
 
 #[gpui_kit::test]
 fn pointing_at_a_background_tasks_line_says_whether_its_running_or_watching(cx: &mut TestAppContext) {
-    let fake = FakeHub::holding(left_a_command_and_a_monitor_going());
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = left_a_command_and_a_monitor_going();
+    let mut ui = Ui::open_on(cx, &hub);
     let line = |call: &str| SharedString::from(format!("background-task-{call}"));
     ui.wait("their lines", |ui| ui.has(line("toolu-1")) && ui.has(line("toolu-2")));
     assert!(!ui.has("tooltip-words"));
@@ -298,13 +316,12 @@ fn several_background_tasks_of_a_kind_share_a_line_that_opens_to_theirs(cx: &mut
     const SEVERAL: &str = "several/tasks/commands";
     let paragraphs = Vec::from_fn(80, |at| format!("Paragraph {at} of what was said before the tasks.")).join("\n\n");
     let events = first_turn(user_prompt("Run five commands"), [text("msg-1", &paragraphs), finished_turn(12, 0.04)]);
-    let (mut world, chat) = one_chat(SessionStatus::Background, events);
+    let (hub, chat) = one_chat(SessionStatus::Background, events);
     let lot = |prefix: &str| Vec::from_fn(5, |at| task(TaskKind::Command, &format!("{prefix}-{at}"), "Run task"));
     let first_tasks = lot("first");
     let lines: Vec<_> = first_tasks.iter().map(|t| SharedString::from(format!("background-{}", t.id))).collect();
-    world.sessions[0].background_tasks = first_tasks;
-    let mut rev = world.after().get();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    hub.update_session(&chat, |s| s.background_tasks = first_tasks);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let shown = |ui: &mut Ui<'_>, lines: &[SharedString]| lines.iter().filter(|line| ui.has((*line).clone())).count();
 
     ui.wait("their one line", |ui| ui.shows_label(SEVERAL, "5 commands"));
@@ -330,22 +347,19 @@ fn several_background_tasks_of_a_kind_share_a_line_that_opens_to_theirs(cx: &mut
     ui.click_at(pointer);
     ui.wait("each task's own line, at a click where the line is", |ui| shown(ui, &lines) == 5);
 
-    let feed = ui.view().feed().unwrap();
-    let mut session = ui.view().records().session(&chat).unwrap().clone();
-    session.status = SessionStatus::Idle;
-    session.background_tasks.clear();
-    session.rev = Rev::new(rev);
-    feed.take_record(Record::Session(session.clone()));
+    hub.update_session(&chat, |session| {
+        session.status = SessionStatus::Idle;
+        session.background_tasks.clear();
+    });
     ui.wait("them all to finish", |ui| ui.session_status() == Some(SessionStatus::Idle) && !ui.has(SEVERAL));
 
     let second_tasks = lot("second");
     let second_lines: Vec<_> =
         second_tasks.iter().map(|t| SharedString::from(format!("background-{}", t.id))).collect();
-    rev += 1;
-    session.status = SessionStatus::Background;
-    session.background_tasks = second_tasks;
-    session.rev = Rev::new(rev);
-    feed.take_record(Record::Session(session));
+    hub.update_session(&chat, |session| {
+        session.status = SessionStatus::Background;
+        session.background_tasks = second_tasks;
+    });
 
     ui.wait("the next lot's line", |ui| ui.shows_label(SEVERAL, "5 commands"));
     assert_eq!(shown(&mut ui, &second_lines), 0, "a line that came back starts closed");

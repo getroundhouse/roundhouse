@@ -1,14 +1,15 @@
 //! Which gesture goes to a block and which to the transcript is `transcript`'s `scroll_area`'s rule, which its own
-//! tests pin, so these show only that a block in a call's body hears the wheel. Each chat is made up for a fake hub.
+//! tests pin, so these show only that a block in a call's body hears the wheel. Each chat is seeded on an in-memory
+//! hub.
 
 use std::time::Duration;
 
-use client_core::fake_hub::events::{edit, updated};
 use gpui_kit::{
     AppContext as _, ElementId, InputEvent as _, Modifiers, MouseMoveEvent, Pixels, Point, ScrollDelta, ScrollEvent,
     TestAppContext, TouchPhase, point, px,
 };
 use protocol::event::EventBody;
+use test_hub::events::{edit, updated};
 use transcript::Place;
 
 use super::COMMAND_LINE;

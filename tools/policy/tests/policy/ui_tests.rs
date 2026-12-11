@@ -9,69 +9,22 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use super::rust_standards::add_rust_files;
 use super::workspace::workspace;
 
-/// The desktop UI test files allowed a real `Stack`, as `(path relative to apps/desktop/tests/ui/, why)`. A file goes
-/// here only when it needs a real hub, worker or agent that `FakeHub` can't stand in for, and comes off once it can.
+/// The desktop UI test files allowed a real `TestDaemon`, as `(path relative to apps/desktop/tests/ui/, why)`. A file
+/// goes here only when it needs real processes, git worktrees, or an agent that `test-hub` doesn't run, and comes off
+/// once it can.
 const REAL_HUB_UI_TESTS: &[(&str, &str)] = &[
-    ("account_moves.rs", "switches accounts across real hub sessions"),
-    (
-        "add_project.rs",
-        "adds projects by link, by address and from a folder, which FakeHub refuses, and pages a hub's list",
-    ),
-    ("agent_selection.rs", "starts real hubs with agent configuration"),
-    ("all_files.rs", "lists worktree files after agent writes"),
-    ("attachments.rs", "sends file attachments through the hub to an agent"),
-    ("changes.rs", "exercises real git diffs and comment mutations"),
-    ("chats.rs", "creates, closes, reopens, and runs chats on the hub"),
-    ("context.rs", "reads live context usage from an agent turn"),
-    ("core_loop.rs", "covers end-to-end workspace, agent, comment, PR, and archive flow"),
+    ("all_files.rs", "tests file opens across real hub stop/restart and real disk save with SIGSTOP/SIGKILL"),
+    ("core_loop.rs", "keeps the full end-to-end smoke test through real daemon, git, worker, and fake-claude"),
     ("dictation/composer_going.rs", "tests dictation through hub restart and loss"),
-    ("drafts.rs", "persists composer drafts across hub reconnects and conflicts"),
-    ("home.rs", "archives and restores workspaces from Home"),
-    ("images.rs", "re-reads a worktree image after it changes on disk"),
-    ("kept_while_written.rs", "persists comment and decision drafts across app reopen"),
     ("menu_bar.rs", "stops, starts, and restarts the real hub from the menu bar"),
-    ("menus/drawn.rs", "creates a session on the hub via File -> New Chat"),
-    ("new_workspace/creating.rs", "creates workspaces and handles hub creation failures"),
-    ("new_workspace/given_back.rs", "restores new-workspace draft on hub creation failure"),
-    ("new_workspace/kept.rs", "persists new-workspace drafts across reopen and creation"),
     ("other_hubs.rs", "connects to and switches between real local and remote hubs"),
-    ("pairing.rs", "runs pairing handshake against a real hub"),
-    ("pickers.rs", "changes mode, model, and effort on a running agent"),
-    ("proposal_rounds.rs", "runs multi-round proposals through a real hub and agent"),
-    ("proposals.rs", "creates and answers proposals through a real hub"),
-    ("questions.rs", "answers and skips real agent questions"),
-    ("queue.rs", "queues follow-up prompts during a running agent turn"),
-    ("reconnecting.rs", "recovers from hub crashes, restarts, and reconnects"),
-    ("reply_images.rs", "renders agent replies carrying real image attachments"),
-    ("restart_now.rs", "restarts an older hub once idle"),
-    ("retrying.rs", "retries failed agent turns on a real hub"),
-    ("scrolling/history.rs", "loads paged transcript history from a real hub"),
-    ("scrolling/selecting/end.rs", "selects transcript text through a live turn end"),
-    ("settings/agents.rs", "connects, renews, and disconnects accounts on the hub"),
-    ("settings/changing.rs", "streams thinking in full with always-expand enabled"),
-    ("settings/git.rs", "saves GitHub settings on the hub"),
-    ("settings/git_app.rs", "configures GitHub Apps on the hub"),
-    ("settings/git_app_rows.rs", "refreshes GitHub App rows from the hub"),
-    ("settings/tool_server_check.rs", "checks tool servers through the hub"),
-    ("settings/tool_server_edit.rs", "edits and saves tool servers on the hub"),
-    ("settings/tool_servers.rs", "adds and removes tool servers on the hub"),
-    ("settings/tool_sign_in.rs", "runs tool-server OAuth sign-in flow on the hub"),
+    ("pairing.rs", "runs real local-to-remote iroh pairing handshake against real hubs"),
+    ("reconnecting.rs", "recovers from real hub crashes, restarts, and reconnects"),
+    ("restart_now.rs", "restarts an older hub daemon once idle"),
+    ("settings/tool_servers.rs", "keeps unsent tool-server panel input across real hub loss and daemon restart"),
     ("setup.rs", "runs workspace setup scripts on a real worker"),
-    ("sidebar.rs", "archives workspaces, adds repos, and sends drafts from the sidebar"),
-    ("sidebar_fold.rs", "unfolds a collapsed project when creating a workspace"),
-    ("sidebar_order.rs", "places a newly created workspace note while order holds"),
-    ("sidebar_tabs.rs", "switches sidebar tabs after an agent writes files"),
-    ("steering.rs", "steers an in-progress agent turn"),
-    ("streaming.rs", "streams tokens and cancels a running agent turn"),
-    ("subagents.rs", "runs subagent turns and forwards approvals on a real hub"),
     ("terminals/using.rs", "runs real PTY terminals in a workspace worker"),
-    ("titles.rs", "generates and updates workspace and chat titles on the hub"),
-    ("tool_servers.rs", "reloads tool servers for a running chat"),
-    ("tool_use.rs", "approves and denies real agent tool calls"),
-    ("tools/opening.rs", "opens files from a real worktree"),
-    ("unread.rs", "persists read and unread state on the hub across restarts"),
-    ("updating.rs", "checks and applies updates against a real hub"),
-    ("waits.rs", "waits on background tasks and deadlines on the hub"),
+    ("unread.rs", "persists read and unread state on the real hub across daemon restarts"),
 ];
 
 /// As `(relative path, full path)`.
@@ -95,11 +48,11 @@ fn ui_test_files() -> BTreeMap<String, std::path::PathBuf> {
         .collect()
 }
 
-fn uses_stack_constructor(code: TokenStream) -> bool {
+fn uses_test_daemon_constructor(code: TokenStream) -> bool {
     let tokens: Vec<TokenTree> = code.into_iter().collect();
     for (at, token) in tokens.iter().enumerate() {
         match token {
-            TokenTree::Ident(name) if name == "Stack" => {
+            TokenTree::Ident(name) if name == "TestDaemon" => {
                 if let [TokenTree::Punct(first), TokenTree::Punct(second), TokenTree::Ident(_), ..] = &tokens[at + 1..]
                     && first.as_char() == ':'
                     && second.as_char() == ':'
@@ -108,7 +61,7 @@ fn uses_stack_constructor(code: TokenStream) -> bool {
                 }
             }
             TokenTree::Group(group) => {
-                if uses_stack_constructor(group.stream()) {
+                if uses_test_daemon_constructor(group.stream()) {
                     return true;
                 }
             }
@@ -211,7 +164,7 @@ fn every_desktop_ui_test_file_using_a_real_hub_is_justified() {
     let mut real_hub = BTreeSet::new();
     for (rel, path) in ui_test_files() {
         let tokens: TokenStream = std::fs::read_to_string(&path).unwrap().parse().unwrap();
-        if uses_stack_constructor(tokens) {
+        if uses_test_daemon_constructor(tokens) {
             real_hub.insert(rel);
         }
     }
@@ -220,12 +173,15 @@ fn every_desktop_ui_test_file_using_a_real_hub_is_justified() {
     let unexplained: Vec<_> = real_hub.iter().filter(|path| !allowed.contains(path.as_str())).collect();
     assert!(
         unexplained.is_empty(),
-        "desktop UI tests open on `FakeHub` (`Ui::open_on`) unless they exercise real hub, worker, or agent behavior \
-         (see docs/standards/test-levels.md); move these onto `FakeHub` or document why they need `Stack` in \
-         `REAL_HUB_UI_TESTS`: {unexplained:#?}"
+        "desktop UI tests open on `test-hub` (`Ui::open_on`) unless they need real processes, git worktrees, or an \
+         agent (see docs/standards/test-levels.md); move these onto `Ui::open_on` or document why they need \
+         `TestDaemon` in `REAL_HUB_UI_TESTS`: {unexplained:#?}"
     );
     let stale: Vec<_> = allowed.iter().filter(|path| !real_hub.contains(**path)).collect();
-    assert!(stale.is_empty(), "these files no longer use `Stack`; remove them from `REAL_HUB_UI_TESTS`: {stale:#?}");
+    assert!(
+        stale.is_empty(),
+        "these files no longer use `TestDaemon`; remove them from `REAL_HUB_UI_TESTS`: {stale:#?}"
+    );
 }
 
 #[test]
@@ -253,9 +209,9 @@ fn bare_idle_waits_catches_only_bare_idle_predicates() {
 }
 
 #[test]
-fn uses_stack_constructor_ignores_comments_and_finds_associated_calls() {
-    let comment_only: TokenStream = "// Stack::new()\nfn t(_stack: &Stack) {}".parse().unwrap();
-    assert!(!uses_stack_constructor(comment_only));
-    let real: TokenStream = "fn t() { let _ = Stack::start_with(x); }".parse().unwrap();
-    assert!(uses_stack_constructor(real));
+fn uses_test_daemon_constructor_ignores_comments_and_finds_associated_calls() {
+    let comment_only: TokenStream = "// TestDaemon::new()\nfn t(_daemon: &TestDaemon) {}".parse().unwrap();
+    assert!(!uses_test_daemon_constructor(comment_only));
+    let real: TokenStream = "fn t() { let _ = TestDaemon::start_with(x); }".parse().unwrap();
+    assert!(uses_test_daemon_constructor(real));
 }

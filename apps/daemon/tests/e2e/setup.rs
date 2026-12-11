@@ -13,19 +13,19 @@ use protocol::paths::AGENTS_DIR;
 
 use crate::cut_off::{cut_off, mended};
 use crate::support::{
-    Gate, Stack, assistant_text, commit_settings, git, is_alive, parent_of, patient_with_workers, read_all, signal,
-    started_pid, wait_for_setup, wait_for_turn_end, wait_until,
+    Gate, TestDaemon, assistant_text, commit_settings, git, is_alive, parent_of, patient_with_workers, read_all,
+    signal, started_pid, wait_for_setup, wait_for_turn_end, wait_until,
 };
 
 #[test]
 fn a_new_workspace_gets_its_local_files_and_runs_the_setup_script_with_conductors_variables() {
-    let stack = Stack::start();
-    std::fs::write(stack.repo().join(".gitignore"), ".env*\n").unwrap();
-    std::fs::write(stack.repo().join(".env.local"), "SECRET=1\n").unwrap();
-    git(&stack.repo(), &["add", ".gitignore"]);
-    git(&stack.repo(), &["commit", "-qm", "ignore"]);
+    let daemon = TestDaemon::start();
+    std::fs::write(daemon.repo().join(".gitignore"), ".env*\n").unwrap();
+    std::fs::write(daemon.repo().join(".env.local"), "SECRET=1\n").unwrap();
+    git(&daemon.repo(), &["add", ".gitignore"]);
+    git(&daemon.repo(), &["commit", "-qm", "ignore"]);
     commit_settings(
-        &stack,
+        &daemon,
         r#"[scripts]
 setup = """
 test -f .env.local && echo found-env
@@ -33,8 +33,8 @@ echo "$CONDUCTOR_WORKSPACE_NAME $CONDUCTOR_PORT $CONDUCTOR_ROOT_PATH" > setup-ra
 """
 "#,
     );
-    let client = stack.client();
-    let (workspace, _) = stack.workspace(&client);
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded);
 
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
@@ -49,10 +49,10 @@ echo "$CONDUCTOR_WORKSPACE_NAME $CONDUCTOR_PORT $CONDUCTOR_ROOT_PATH" > setup-ra
 /// The app won't replace a hub that says this, since restarting would cut the script off.
 #[test]
 fn a_hub_reports_a_setup_for_as_long_as_it_runs() {
-    let stack = Stack::start();
-    commit_settings(&stack, "[scripts]\nsetup = \"touch started.txt; sleep 60\"\n");
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    commit_settings(&daemon, "[scripts]\nsetup = \"touch started.txt; sleep 60\"\n");
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
     wait_until("the script to start", || worktree.join("started.txt").exists());
 
@@ -65,15 +65,15 @@ fn a_hub_reports_a_setup_for_as_long_as_it_runs() {
 /// Archiving carries on after its client has gone, so the app won't replace a hub that says this.
 #[test]
 fn a_hub_reports_a_request_for_as_long_as_it_works_on_it() {
-    let stack = Stack::start();
-    let (marker, held) = (stack.path("archive-started"), Gate::new(&stack, "archiving"));
+    let daemon = TestDaemon::start();
+    let (marker, held) = (daemon.path("archive-started"), Gate::new(&daemon, "archiving"));
     let script = format!("touch {}; {}", marker.display(), held.shell_wait());
-    commit_settings(&stack, &format!("[scripts]\narchive = \"{script}\"\n"));
-    let client = stack.client();
-    let (workspace, _) = stack.workspace(&client);
+    commit_settings(&daemon, &format!("[scripts]\narchive = \"{script}\"\n"));
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
     assert_eq!(client.hub_status().unwrap().requests, 1, "only this request");
 
-    let archiving = stack.client();
+    let archiving = daemon.client();
     let id = workspace.id.clone();
     let archive = std::thread::spawn(move || archiving.workspace_archive(&id, true));
     wait_until("the archive script to start", || marker.exists());
@@ -86,10 +86,10 @@ fn a_hub_reports_a_request_for_as_long_as_it_works_on_it() {
 
 #[test]
 fn stopping_interrupts_a_running_setup_and_it_can_be_run_again() {
-    let stack = Stack::start();
-    commit_settings(&stack, "[scripts]\nsetup = \"touch started.txt; sleep 60\"\n");
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    commit_settings(&daemon, "[scripts]\nsetup = \"touch started.txt; sleep 60\"\n");
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
     wait_until("the script to start", || worktree.join("started.txt").exists());
     let (waiting, _) = client.session_prompt(&session.id, "say:hello", None).unwrap();
@@ -112,10 +112,10 @@ fn stopping_interrupts_a_running_setup_and_it_can_be_run_again() {
 /// Stopped as soon as the workspace exists, which is before the worker has started the script.
 #[test]
 fn stopping_setup_before_its_script_has_started_still_stops_it() {
-    let stack = Stack::start();
-    commit_settings(&stack, "[scripts]\nsetup = \"sleep 60\"\n");
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    commit_settings(&daemon, "[scripts]\nsetup = \"sleep 60\"\n");
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
 
     client.session_cancel(&session.id).unwrap();
 
@@ -135,8 +135,8 @@ fn wait_for_pid(what: &str, pattern: &str) -> u32 {
 }
 
 /// Whether the workspace's worker has recorded `pid` as a process that would outlive it.
-fn recorded(stack: &Stack, workspace: &Workspace, pid: u32) -> bool {
-    let instance = stack.paths().instances_dir.join(workspace.instance_id.to_string());
+fn recorded(daemon: &TestDaemon, workspace: &Workspace, pid: u32) -> bool {
+    let instance = daemon.paths().instances_dir.join(workspace.instance_id.to_string());
     let records = std::fs::read_dir(instance.join(AGENTS_DIR)).into_iter().flatten().flatten();
     records.filter_map(|record| ProcessRecord::read(&record.path())).any(|record| record.pid == pid)
 }
@@ -149,10 +149,10 @@ fn a_sleep_unique_to_this_run() -> String {
 
 /// Returns the workspace and the PIDs of the agent and of the script. The script ends at once the first time, since a
 /// prompt waits for setup, and the hub keeps the worker only of a workspace that has an agent.
-fn an_idle_agent_beside_a_running_setup(stack: &Stack, client: &Connection) -> (Workspace, u32, u32) {
-    let (sleep, long) = (a_sleep_unique_to_this_run(), stack.path("long-setup"));
-    commit_settings(stack, &format!("[scripts]\nsetup = \"test -f {} && exec {sleep}; true\"\n", long.display()));
-    let (workspace, session) = stack.workspace(client);
+fn an_idle_agent_beside_a_running_setup(daemon: &TestDaemon, client: &Connection) -> (Workspace, u32, u32) {
+    let (sleep, long) = (a_sleep_unique_to_this_run(), daemon.path("long-setup"));
+    commit_settings(daemon, &format!("[scripts]\nsetup = \"test -f {} && exec {sleep}; true\"\n", long.display()));
+    let (workspace, session) = daemon.workspace(client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     let agent = started_pid(&wait_for_turn_end(client, &session.id, 1)).unwrap();
     std::fs::write(&long, "").unwrap();
@@ -164,14 +164,14 @@ fn an_idle_agent_beside_a_running_setup(stack: &Stack, client: &Connection) -> (
 /// start a second, so it stops the script as it takes the worker up again.
 #[test]
 fn a_setup_script_running_as_its_workers_connection_drops_is_stopped_once_the_worker_is_back() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, agent, script) = an_idle_agent_beside_a_running_setup(&stack, &client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, agent, script) = an_idle_agent_beside_a_running_setup(&daemon, &client);
 
-    let worker = cut_off(&stack);
+    let worker = cut_off(&daemon);
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
     assert!(is_alive(script), "the drop left the script running");
-    mended(&stack, worker);
+    mended(&daemon, worker);
 
     wait_until("the hub to stop the script", || !is_alive(script));
     assert!(is_alive(agent), "by asking the worker, which went on with its agent");
@@ -179,16 +179,16 @@ fn a_setup_script_running_as_its_workers_connection_drops_is_stopped_once_the_wo
 
 #[test]
 fn a_setup_script_left_running_by_a_hub_that_was_killed_is_stopped_by_the_next_hub() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (workspace, agent, script) = an_idle_agent_beside_a_running_setup(&stack, &client);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, agent, script) = an_idle_agent_beside_a_running_setup(&daemon, &client);
     drop(client);
 
-    stack.kill_hub();
+    daemon.kill_hub();
     assert!(is_alive(script), "the crash left the script running");
-    stack.start_hub();
+    daemon.start_hub();
 
-    let client = stack.client();
+    let client = daemon.client();
     wait_until("the next hub to stop the script", || !is_alive(script));
     assert!(is_alive(agent), "by asking the worker, which it kept for its agent");
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None }, "it never finished");
@@ -196,23 +196,23 @@ fn a_setup_script_left_running_by_a_hub_that_was_killed_is_stopped_by_the_next_h
 
 #[test]
 fn a_setup_script_stops_with_its_hub_and_with_a_killed_worker() {
-    let mut stack = Stack::start_with(vec![patient_with_workers().env()]);
+    let mut daemon = TestDaemon::start_with(vec![patient_with_workers().env()]);
     let needle = a_sleep_unique_to_this_run();
-    commit_settings(&stack, &format!("[scripts]\nsetup = \"{needle}\"\n"));
-    let client = stack.client();
-    let (workspace, _) = stack.workspace(&client);
+    commit_settings(&daemon, &format!("[scripts]\nsetup = \"{needle}\"\n"));
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
     let script = wait_for_pid("the script to start", &needle);
 
     // A clean stop, long before the hub would give up waiting on its worker.
     client.hub_shutdown().unwrap();
-    let mut hub = stack.hub.take().unwrap();
+    let mut hub = daemon.hub.take().unwrap();
     wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));
     wait_until("the script to stop with it", || !is_alive(script));
     drop(client);
 
     // A killed worker, which can't clean up after itself.
-    stack.start_hub();
-    let client = stack.client();
+    daemon.start_hub();
+    let client = daemon.client();
     assert_eq!(
         client.workspace_list(false).unwrap().into_iter().find(|w| w.id == workspace.id).unwrap().setup,
         SetupStatus::Failed { code: None },
@@ -221,7 +221,7 @@ fn a_setup_script_stops_with_its_hub_and_with_a_killed_worker() {
     client.workspace_rerun_setup(&workspace.id).unwrap();
     let script = wait_for_pid("the script to start again", &needle);
     // Only what the worker has recorded can be stopped after it, and it records the script just after starting it.
-    wait_until("the worker to record the script", || recorded(&stack, &workspace, script));
+    wait_until("the worker to record the script", || recorded(&daemon, &workspace, script));
     // The script's parent, which runs it in its own process group.
     signal(parent_of(script), libc::SIGKILL);
     wait_until("the script to be stopped", || !is_alive(script));
@@ -229,11 +229,11 @@ fn a_setup_script_stops_with_its_hub_and_with_a_killed_worker() {
 
 #[test]
 fn archiving_runs_the_archive_script_and_a_failure_blocks_unless_forced() {
-    let stack = Stack::start();
-    let marker = stack.path("archived-marker");
-    commit_settings(&stack, &format!("[scripts]\narchive = \"touch {} && exit 1\"\n", marker.display()));
-    let client = stack.client();
-    let (workspace, _) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let marker = daemon.path("archived-marker");
+    commit_settings(&daemon, &format!("[scripts]\narchive = \"touch {} && exit 1\"\n", marker.display()));
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
     wait_for_setup(&client, &workspace.id);
 
     let err = client.workspace_archive(&workspace.id, false).unwrap_err();
@@ -248,10 +248,10 @@ fn archiving_runs_the_archive_script_and_a_failure_blocks_unless_forced() {
 
 #[test]
 fn the_agent_sees_the_workspace_variables_and_each_workspace_has_its_own_ports() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (first, session) = stack.workspace(&client);
-    let (second, _) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (first, session) = daemon.workspace(&client);
+    let (second, _) = daemon.workspace(&client);
     assert_eq!(second.port_base, first.port_base + PORTS_PER_WORKSPACE);
     client
         .session_prompt(

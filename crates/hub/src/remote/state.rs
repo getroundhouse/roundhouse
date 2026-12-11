@@ -49,7 +49,7 @@ pub(crate) struct DeviceLink {
 
 #[cfg(test)]
 impl DeviceLink {
-    /// A link to `id` called `name`, as a test's connection holds one.
+    /// A link to `id` called `name`, noted as no connection, so revoking `id` doesn't close it.
     pub(crate) fn named(id: &str, name: &str) -> Self {
         Self { device_id: id.into(), device_name: name.to_string(), connection: 0 }
     }

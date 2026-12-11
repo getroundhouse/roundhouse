@@ -3,14 +3,14 @@
 use protocol::event::{EventBody, TurnOutcome};
 
 use crate::support::{
-    Stack, assistant_text, pending_approval, read_all, wait_for_approval, wait_for_turn_end, wait_until,
+    TestDaemon, assistant_text, pending_approval, read_all, wait_for_approval, wait_for_turn_end, wait_until,
 };
 
 #[test]
 fn cancelling_stops_the_turn_and_keeps_the_session_usable() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "hang", None).unwrap();
     wait_until("the tool to start", || {
         read_all(&client, &session.id).iter().any(|e| matches!(e.body, EventBody::Assistant { .. }))
@@ -26,9 +26,9 @@ fn cancelling_stops_the_turn_and_keeps_the_session_usable() {
 
 #[test]
 fn cancelling_closes_an_open_approval() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace_planning(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace_planning(&client);
     client.session_prompt(&session.id, "tool:echo x", None).unwrap();
     let approval_id = wait_for_approval(&client, &session.id);
     client.session_cancel(&session.id).unwrap();

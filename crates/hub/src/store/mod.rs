@@ -27,6 +27,7 @@ mod instances;
 mod lines;
 mod logins;
 mod made;
+mod memory;
 #[cfg(any(test, feature = "testing"))]
 mod migrated;
 mod new_workspace_draft;
@@ -49,6 +50,8 @@ pub(crate) use schema::{
     BEFORE_GITHUB_SET_UP, BEFORE_GITHUB_USERS_OBSERVED, BEFORE_REACH_OBSERVED, BEFORE_SESSION_CACHE_OBSERVED,
     BEFORE_SESSION_CONTEXT_OBSERVED, BEFORE_WAIT_READ_OBSERVED, BEFORE_WORKER_BUILD_OBSERVED,
 };
+#[cfg(any(test, feature = "testing"))]
+mod seeding;
 mod sent;
 mod sessions;
 mod still_there;
@@ -63,7 +66,6 @@ mod workspaces;
 
 pub use accounts::Launched;
 pub use attachments::AddedBy;
-#[cfg(any(test, feature = "testing"))]
 pub use backup::copy;
 pub use comments::Commented;
 pub use error::{BackupError, StoreError};
@@ -94,6 +96,6 @@ use database::{
     seq_of, text_at, text_from, text_of,
 };
 #[cfg(any(test, feature = "testing"))]
-pub use migrated::give_a_migrated_database;
+pub use migrated::{give_a_migrated_database, migrated_for_memory};
 
 mod devices;

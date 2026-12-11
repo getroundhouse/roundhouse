@@ -34,8 +34,6 @@ mod approval;
 mod attachments;
 mod client;
 mod drafts;
-#[cfg(any(test, feature = "testing"))]
-pub mod fake_hub;
 mod hub;
 mod new_chat;
 mod sending;
@@ -45,8 +43,6 @@ pub mod stand_in_hub;
 pub use agents::Agents;
 pub use approval::{Answered, Approval, Given, ToolUseAnswer, ToolUseAsked, claims_of_the_asker};
 pub use attachments::{FileToSend, NotAttached};
-#[cfg(any(test, feature = "testing"))]
-pub use client::Open;
 pub use client::{
     ClientError, Commands, Connection, Ended, Ends, FollowError, FollowedWorkspace, GithubFeed, GithubView, HubAdmin,
     IdleStop, Introduction, LiveItem, LiveLog, OlderSide, OpenFile, OpenSession, OpenTerminal, Opening, PairingWait,
@@ -55,6 +51,8 @@ pub use client::{
     new_message_id, new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id, restart_hub, stop_hub_by,
     stop_hub_if_idle, stop_hub_if_still_by,
 };
+#[cfg(any(test, feature = "testing"))]
+pub use client::{Open, PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe};
 pub use drafts::{CameBack, DraftChange, DraftKey, Drafts, FilesFor, KeptDraft, NotReadBack, ReadBack};
 #[cfg(any(test, feature = "testing"))]
 pub use hub::LinkHeld;

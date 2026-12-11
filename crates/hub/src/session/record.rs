@@ -213,7 +213,7 @@ impl LiveSession {
     async fn tell_subagents(&self, hub: &Hub, appended: &[&Appended]) {
         let subagents: Vec<SubagentId> = appended.iter().flat_map(|appended| appended.subagents.clone()).collect();
         if !subagents.is_empty()
-            && let Err(e) = self.announce_subagents(hub, subagents).await
+            && let Err(e) = hub.announce_subagents(self.id.clone(), subagents).await
         {
             error!(
                 name: "session.subagent_untold",
@@ -231,27 +231,8 @@ impl LiveSession {
         }
     }
 
-    /// Read back from the store rather than put together here, so what's sent and its revision always belong together.
     pub(crate) async fn announce(&self, hub: &Hub) -> Result<Session, ApiError> {
-        let id = self.id.clone();
-        let session = hub.blocking(move |store| store.get_session(&id)).await?.session;
-        hub.notify(HubNotice::Session(session.clone()));
-        Ok(session)
-    }
-
-    /// Read back from the store as the session is.
-    async fn announce_subagents(&self, hub: &Hub, changed: Vec<SubagentId>) -> Result<(), ApiError> {
-        let id = self.id.clone();
-        let subagents = hub
-            .blocking(move |store| {
-                let records = changed.iter().map(|subagent| store.get_subagent(&id, subagent));
-                records.filter_map(Result::transpose).collect::<Result<Vec<_>, _>>()
-            })
-            .await?;
-        for subagent in subagents {
-            hub.notify(HubNotice::Subagent(subagent));
-        }
-        Ok(())
+        hub.announce_session(self.id.clone()).await
     }
 
     pub(crate) async fn record_or_log(&self, origin: Origin, body: EventBody) {

@@ -115,10 +115,10 @@ impl Connection {
     /// Taken now, on the caller's thread, so it's in the order the prompts were written rather than the order their
     /// threads start.
     pub(crate) fn line_up(&self, session_id: &SessionId) -> Place {
-        self.lasting().lines.join(session_id)
+        self.lasting().line_up(session_id)
     }
 
-    /// Whether a prompt written in the chat, to send or to queue, is still on its way.
+    /// Whether a prompt written in the chat, to send or to queue, or the end of conversation mode, is still on its way.
     pub fn is_sending(&self, session_id: &SessionId) -> bool {
         self.lasting().is_sending(session_id)
     }
@@ -131,6 +131,10 @@ impl Connection {
 impl Lasting {
     pub(crate) fn is_sending(&self, session_id: &SessionId) -> bool {
         self.lines.holds(session_id)
+    }
+
+    pub(crate) fn line_up(&self, session_id: &SessionId) -> Place {
+        self.lines.join(session_id)
     }
 
     pub(crate) fn commands(&self) -> Commands {

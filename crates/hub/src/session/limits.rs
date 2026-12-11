@@ -98,7 +98,7 @@ impl LiveSession {
         let mut retries = RETRIES.iter();
         let account = loop {
             let e = match hub.account_of(&self.workspace_id, self.agent).await {
-                Ok(account) => break (account, crate::store::now_ms()),
+                Ok(account) => break (account, hub.now_ms()),
                 Err(e) => e,
             };
             debug!(
@@ -111,7 +111,10 @@ impl LiveSession {
                 self.stop_asking(run);
                 return;
             };
-            tokio::time::sleep(*wait).await;
+            tokio::select! {
+                () = tokio::time::sleep(*wait) => {}
+                () = self.until_ended() => return,
+            }
             if !asking_for(self.state.lock().hearing.as_ref(), run) {
                 return;
             }

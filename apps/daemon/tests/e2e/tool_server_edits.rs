@@ -10,7 +10,7 @@ use protocol::model::{
     Observation, Observed, SessionId, SessionStatus, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey,
 };
 
-use crate::support::{Stack, calls, session_records, wait_for_status, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, calls, session_records, wait_for_status, wait_for_turn_end, wait_until};
 use crate::tool_servers::{ANOTHER, CALL, KEY, Took, add, holding, stand_in};
 
 fn give_another_key(client: &Connection, url: &str, moves: bool) {
@@ -36,10 +36,10 @@ fn said(client: &Connection, chat: &SessionId) -> ToolServerState {
 #[test]
 fn a_running_agents_calls_have_a_servers_other_key_at_once_and_the_one_before_is_forgotten() {
     let (url, heard) = stand_in();
-    let stack = Stack::start();
-    let client = stack.client();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
     add(&client, url.clone());
-    let (_, chat) = stack.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let works = [("Found issue 7".to_string(), false)];
     assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
     assert!(heard.try_iter().all(|took| took.key == KEY));
@@ -52,8 +52,8 @@ fn a_running_agents_calls_have_a_servers_other_key_at_once_and_the_one_before_is
         assert_eq!(calls::run(&client, &chat.id, CALL, turn), works);
         heard.try_iter().last().unwrap().key == ANOTHER
     });
-    assert_eq!(holding(&stack.path(""), KEY), Vec::<PathBuf>::new());
-    assert_eq!(holding(&stack.path(""), ANOTHER).len(), 1);
+    assert_eq!(holding(&daemon.path(""), KEY), Vec::<PathBuf>::new());
+    assert_eq!(holding(&daemon.path(""), ANOTHER).len(), 1);
 }
 
 /// Its worker is set the rest while it runs.
@@ -61,13 +61,13 @@ fn a_running_agents_calls_have_a_servers_other_key_at_once_and_the_one_before_is
 fn a_running_agent_has_a_server_thats_moved_at_once_and_lists_its_tools_there_once_its_turn_ends() {
     let (url, heard) = stand_in();
     let (moved, heard_moved) = stand_in();
-    let stack = Stack::start();
-    let client = stack.client();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
     add(&client, url.clone());
-    let (_, chat) = stack.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let works = [("Found issue 7".to_string(), false)];
     assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
-    let gate = stack.path("moved");
+    let gate = daemon.path("moved");
     client.session_prompt(&chat.id, &format!("hang-until:{}; {CALL}", gate.display()), None).unwrap();
     wait_for_status(&client, &chat.id, SessionStatus::Running);
 
@@ -99,12 +99,12 @@ fn a_running_agent_has_a_server_thats_moved_at_once_and_lists_its_tools_there_on
 #[test]
 fn a_running_agent_is_connected_to_a_failed_server_once_its_key_is_corrected() {
     let (url, _heard) = stand_in();
-    let stack = Stack::start();
-    let client = stack.client();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
     let auth = ToolServerAuthGiven::Key { header: "X-Key".into(), key: ToolServerKey::new("made-up-wrong-key") };
     let adding = ToolServerAdd { id: "t".into(), name: "Linear (Northwind)".into(), url: url.clone(), auth };
     client.call(adding).unwrap();
-    let (_, chat) = stack.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     assert!(calls::run(&client, &chat.id, CALL, 1)[0].1);
     wait_until("it to have failed", || said(&client, &chat.id).state == ServerState::Failed);
 

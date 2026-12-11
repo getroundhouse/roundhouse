@@ -15,6 +15,7 @@ impl LiveSession {
         if !self.state.lock().run_claims().is_some_and(|claims| report.allowed(claims)) {
             return self.unclaimed(run, &report);
         }
+        let Ok(hub) = self.hub() else { return };
         match report {
             Report::Context { context } => {
                 self.agent_said::<SessionContext>(run, context).await;
@@ -28,11 +29,11 @@ impl LiveSession {
                 self.wake_reconnects();
             }
             // Sent when the hub took it, by the hub's clock, less how long the model took to start answering.
-            Report::Cache { request } => self.note_cache(run, request, crate::store::now_ms()).await,
+            Report::Cache { request } => self.note_cache(run, request, hub.now_ms()).await,
             // Heard when the hub took it, by the hub's clock, as an event the agent said it in is timed.
             Report::Limits { limits, every_models_week } => {
                 let limits = limits.iter().map(Limit::usage).collect();
-                self.heard_limits(run, limits, every_models_week, crate::store::now_ms());
+                self.heard_limits(run, limits, every_models_week, hub.now_ms());
             }
             Report::Covering(line) => self.covering(run, line),
             Report::Covered { wait } => self.covered(run, wait),
@@ -99,7 +100,7 @@ impl LiveSession {
     async fn agent_said<K: Kind<Of = SessionKey>>(&self, run: RunId, said: K::Value) {
         let Ok(hub) = self.hub() else { return };
         let speaks = || self.speaks(run);
-        let kept = hub.observation_read_while::<K>(self.observed_as(), said, crate::store::now_ms(), speaks);
+        let kept = hub.observation_read_while::<K>(self.observed_as(), said, hub.now_ms(), speaks);
         kept.await;
     }
 
@@ -107,7 +108,7 @@ impl LiveSession {
     /// [`Self::run_keeps_its_tool_servers`] says.
     async fn run_keeps_what_it_said<K: Kind<Of = SessionKey>>(&self, run: RunId, said: K::Value) {
         let Ok(hub) = self.hub() else { return };
-        let (of, keeper, now) = (self.observed_as(), Keeper::Run(run), crate::store::now_ms());
+        let (of, keeper, now) = (self.observed_as(), Keeper::Run(run), hub.now_ms());
         let kept = hub.observation_said_by_while::<K>(of, keeper, said, now, || self.speaks(run));
         kept.await;
     }

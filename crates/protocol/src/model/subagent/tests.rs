@@ -6,19 +6,6 @@ use crate::event::{ContentBlock, Denied, EventBody, ExitReason, FileChange, Sess
 use crate::fixtures;
 use crate::model::{Lately, Seq, Subagent, SubagentId, SubagentStatus, TouchedSubagents};
 
-/// One whose ID is another's call is found by its ID.
-#[test]
-fn a_subagent_is_named_by_its_id_or_else_by_its_call() {
-    let named = |id: &str, call: &str| Subagent { id: id.into(), ..fixtures::subagent(call) };
-    let subagents = [named("agent-1", "toolu_1"), named("toolu_1-again", "agent-1"), fixtures::subagent("toolu_3")];
-    let found = |name: &str| Subagent::named(&subagents, &name.into()).map(|it| it.id.clone());
-
-    assert_eq!(found("toolu_1"), Some(SubagentId::from("agent-1")), "by its call");
-    assert_eq!(found("agent-1"), Some(SubagentId::from("agent-1")), "its ID, though it's another's call");
-    assert_eq!(found("toolu_3"), Some(SubagentId::from("toolu_3")));
-    assert_eq!(found("unknown"), None);
-}
-
 fn text(text: &str) -> ContentBlock {
     ContentBlock::Text { text: text.into(), images: Vec::new() }
 }

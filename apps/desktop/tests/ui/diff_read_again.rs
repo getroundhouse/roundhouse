@@ -5,18 +5,18 @@
 
 use std::fmt::Write as _;
 
-use client_core::fake_hub::WorkerReads;
 use desktop::file_diff::FileDiff;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileContents, FileDiff as ProtocolFileDiff,
     FileDiffBody, FileVersion, LineCounts, Observation, Observed, Rev, WorkspaceId,
 };
+use test_hub::{TestHub, WorkerReads};
 
 use crate::diff_lines::down_at_the_end;
-use crate::support::{BASE_COMMIT, Diff, FakeHub, Ui, open_on_changes};
+use crate::support::{BASE_COMMIT, Diff, Ui, open_on_changes};
 
-fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> Observation {
+fn summary_of(workspace: &WorkspaceId, path: &str, version: &str) -> Observation {
     let file = ChangedFile {
         path: path.into(),
         from: None,
@@ -29,18 +29,18 @@ fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> O
     Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
         changes: Observed::Current { value: summary },
-        rev: Rev::new(rev),
+        rev: Rev::default(),
     }
 }
 
-fn reloading_file_on_a_fake_hub<'a>(
+fn reloading_file_on_a_hub<'a>(
     cx: &'a mut TestAppContext,
     path: &str,
     base: String,
     diffs: Vec<(&str, String)>,
-) -> (FakeHub, Ui<'a>, Diff, WorkspaceId) {
-    let (fake, mut ui, diff, workspace) = open_on_changes(cx, |world, workspace| {
-        world.base_files.insert(path.to_string(), FileContents::Text { text: base, version: None });
+) -> (TestHub, Ui<'a>, Diff, WorkspaceId) {
+    let (hub, mut ui, diff, workspace) = open_on_changes(cx, |hub, workspace| {
+        hub.set_base_file(path, FileContents::Text { text: base, version: None });
         let mut reads = WorkerReads::default();
         let pages = diffs
             .into_iter()
@@ -51,11 +51,11 @@ fn reloading_file_on_a_fake_hub<'a>(
             })
             .collect();
         reads.file_diffs.insert((ChangedFileAt { untracked: false, path: path.to_string() }, 0), pages);
-        world.worker_reads.insert(workspace.clone(), reads);
-        world.observations = vec![summary_of(workspace, path, "v1", 1)];
+        hub.set_worker_reads(workspace, reads);
+        hub.observe(summary_of(workspace, path, "v1"));
     });
     ui.open_diff_of(&diff, path);
-    (fake, ui, diff, workspace)
+    (hub, ui, diff, workspace)
 }
 
 /// A file over the 4 MB of text the hub sends at once is too big to read whole, so its lines are read as they open.
@@ -81,8 +81,8 @@ fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut Test
         format!("@@ -1,5 +1,5 @@\n {}\n-{}\n+line two\n {}\n {}\n {}\n", line(1), line(2), line(3), line(4), line(5));
     let first_hunk = format!("{head}{hunk_mid}");
     let two_hunks = format!("{head}{hunk_top}{hunk_mid}");
-    let (_fake, mut ui, diff, workspace) =
-        reloading_file_on_a_fake_hub(cx, "big.txt", lines, vec![("v1", first_hunk), ("v2", two_hunks)]);
+    let (hub, mut ui, diff, workspace) =
+        reloading_file_on_a_hub(cx, "big.txt", lines, vec![("v1", first_hunk), ("v2", two_hunks)]);
     let (below, further) = (("fold-down", 100_004_usize), ("fold-down", 100_024_usize));
     ui.wait("how many lines it has", |ui| ui.cx.read_entity(&diff.file, |f, _| f.has_read_the_base()));
     assert!(ui.has(below) && ui.has(("fold-up", 1_usize)), "folds that open, above the change and to the end");
@@ -96,7 +96,7 @@ fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut Test
     assert!(ui.has(further) && !ui.has(below), "the fold starts after them");
 
     // A change near the top makes the sides again, which keep what was read.
-    ui.view().feed().unwrap().take_observation(summary_of(&workspace, "big.txt", "v2", 2));
+    hub.observe(summary_of(&workspace, "big.txt", "v2"));
     ui.wait("the sides made again with the change near the top", |ui| {
         ui.cx.read_entity(&diff.file, |f, cx| f.is_ready() && f.file(cx).is_some_and(|f| f.hunks().len() == 2))
     });
@@ -112,14 +112,14 @@ const TWO_HUNKS: &str = "diff --git a/long.txt b/long.txt\nindex 1f2e3d4..999999
     @@ -27,7 +28,7 @@\n line 27\n line 28\n line 29\n-line 30\n+line thirty\n line 31\n line 32\n line 33\n";
 
 /// `long.txt` of `lines` lines, its diff `v1` until a summary gives it `v2`.
-fn a_long_file_read_again(cx: &mut TestAppContext, lines: u32) -> (FakeHub, Ui<'_>, Diff, WorkspaceId) {
+fn a_long_file_read_again(cx: &mut TestAppContext, lines: u32) -> (TestHub, Ui<'_>, Diff, WorkspaceId) {
     let text = (1..=lines).map(|n| format!("line {n}\n")).collect::<Vec<_>>().concat();
     let diffs = vec![("v1", ONE_HUNK.to_string()), ("v2", TWO_HUNKS.to_string())];
-    reloading_file_on_a_fake_hub(cx, "long.txt", text, diffs)
+    reloading_file_on_a_hub(cx, "long.txt", text, diffs)
 }
 
-fn read_again(ui: &mut Ui<'_>, diff: &Diff, workspace: &WorkspaceId) {
-    ui.view().feed().unwrap().take_observation(summary_of(workspace, "long.txt", "v2", 2));
+fn read_again(hub: &TestHub, ui: &mut Ui<'_>, diff: &Diff, workspace: &WorkspaceId) {
+    hub.observe(summary_of(workspace, "long.txt", "v2"));
     ui.wait("the change near the top", |ui| {
         ui.cx.read_entity(&diff.file, |f, cx| f.file(cx).is_some_and(|f| f.hunks().len() == 2))
     });
@@ -127,17 +127,17 @@ fn read_again(ui: &mut Ui<'_>, diff: &Diff, workspace: &WorkspaceId) {
 
 #[gpui_kit::test]
 fn what_was_opened_stays_open_when_the_diff_loads_again(cx: &mut TestAppContext) {
-    let (_fake, mut ui, diff, workspace) = a_long_file_read_again(cx, 40);
+    let (hub, mut ui, diff, workspace) = a_long_file_read_again(cx, 40);
     ui.click(down_at_the_end());
 
-    read_again(&mut ui, &diff, &workspace);
+    read_again(&hub, &mut ui, &diff, &workspace);
 
     assert!(!ui.has(down_at_the_end()), "the lines opened below the change are still open");
 }
 
 #[gpui_kit::test]
 fn the_line_at_the_top_stays_where_it_is_as_the_diff_is_read_again_with_a_change_above_it(cx: &mut TestAppContext) {
-    let (_fake, mut ui, diff, workspace) = a_long_file_read_again(cx, 200);
+    let (hub, mut ui, diff, workspace) = a_long_file_read_again(cx, 200);
     ui.cx.update_entity(&diff.file, |f, cx| f.open_folded(34..201, cx));
     let top = |ui: &mut Ui<'_>| {
         ui.frame();
@@ -147,7 +147,7 @@ fn the_line_at_the_top_stays_where_it_is_as_the_diff_is_read_again_with_a_change
     let before = top(&mut ui);
     assert!(before.as_deref().is_some_and(|line| line != "line 27"), "{before:?}");
 
-    read_again(&mut ui, &diff, &workspace);
+    read_again(&hub, &mut ui, &diff, &workspace);
 
     assert_eq!(top(&mut ui), before);
 }

@@ -2,16 +2,16 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::NOW_MS;
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _};
 use gpui_kit::{AppContext as _, ElementId, Role, TestAppContext};
 use look::Region;
 use protocol::fixtures::observed;
 use protocol::model::{Account, AccountId, LimitWindow, Observation, UsageLimit};
+use test_hub::NOW_MS;
 
 use super::agents::{id, to_agents};
 use super::made_up::{DAY_MS, added, holding_logins};
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 /// More than there are stops for Tab on Agents before the first account's row.
 const MOST_TABS: usize = 40;
@@ -57,10 +57,9 @@ fn an_agent_accounts_card_shows_as_the_pointer_rests_on_its_row_or_at_once_as_th
         let ends_at_ms = account.held_login.as_ref().unwrap().ends_at_ms.unwrap();
         ui.cx.update(|cx| look::date(ends_at_ms, cx)).unwrap()
     };
-    let mut world = holding_logins(vec![work.clone(), used.clone()]);
-    world.observe(workstations_limits());
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = holding_logins(vec![work.clone(), used.clone()]);
+    hub.observe(workstations_limits());
+    let mut ui = Ui::open_on(cx, &hub);
     let (work_ends, used_ends) = (date(&mut ui, &work), date(&mut ui, &used));
     to_agents(&mut ui);
 

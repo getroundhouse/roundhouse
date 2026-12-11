@@ -1,13 +1,13 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    command, edit, printed, replied, start_turn, text, thought, turn_ending_with, updated, user_prompt,
-};
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, TurnOutcome};
 use protocol::model::{Seq, SessionStatus};
 use protocol::tail::{Compacting, Tail};
 use spec_screens::chats::{finished, looked_around};
+use test_hub::TestHub;
+use test_hub::events::{
+    command, edit, printed, replied, start_turn, text, thought, turn_ending_with, updated, user_prompt,
+};
 
 use super::frame::{CHAT, OUTLINE};
 use super::screens::FOCUS;
@@ -18,44 +18,44 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "compacted",
         frame: CHAT,
-        world: Some(|| chat_world(SessionStatus::Idle, asked())),
+        hub: Some(|| chat_world(SessionStatus::Idle, asked())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "compacted-keeping",
         frame: CHAT,
-        world: Some(|| chat_world(SessionStatus::Idle, asked_keeping())),
+        hub: Some(|| chat_world(SessionStatus::Idle, asked_keeping())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "compacted-summary",
         frame: CHAT,
-        world: Some(|| chat_world(SessionStatus::Idle, asked_last())),
+        hub: Some(|| chat_world(SessionStatus::Idle, asked_last())),
         steps: &[Step::Select(FOCUS), Step::Open(ASKED_LABEL)],
     },
     Screen {
         name: "compacted-by-itself",
         frame: CHAT,
-        world: Some(|| chat_world(SessionStatus::Idle, by_itself())),
+        hub: Some(|| chat_world(SessionStatus::Idle, by_itself())),
         steps: &[Step::Select(FOCUS)],
     },
-    Screen { name: "compacting", frame: CHAT, world: Some(compacting_world), steps: &[Step::Select(FOCUS)] },
+    Screen { name: "compacting", frame: CHAT, hub: Some(compacting_world), steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "compaction-failed",
         frame: CHAT,
-        world: Some(|| chat_world(SessionStatus::Idle, failed())),
+        hub: Some(|| chat_world(SessionStatus::Idle, failed())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "outline-compactions",
         frame: OUTLINE,
-        world: Some(|| chat_world(SessionStatus::Idle, long_with_compactions())),
+        hub: Some(|| chat_world(SessionStatus::Idle, long_with_compactions())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "outline-compactions-list",
         frame: OUTLINE,
-        world: Some(|| chat_world(SessionStatus::Idle, long_with_compactions())),
+        hub: Some(|| chat_world(SessionStatus::Idle, long_with_compactions())),
         steps: &[
             Step::Select(FOCUS),
             Step::Hover { on: Target::Id(look::Region::Outline.id()), shows: "outline-list" },
@@ -64,7 +64,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "outline-compacted",
         frame: OUTLINE,
-        world: Some(|| chat_world(SessionStatus::Idle, by_itself())),
+        hub: Some(|| chat_world(SessionStatus::Idle, by_itself())),
         steps: &[Step::Select(FOCUS)],
     },
 ];
@@ -167,15 +167,15 @@ fn by_itself() -> Vec<EventBody> {
     events
 }
 
-fn compacting_world() -> World {
+fn compacting_world() -> TestHub {
     let mut events = so_far();
     events.push(EventBody::AgentCompacting { written_chars: Some(16_464) });
-    let mut world = chat_world(SessionStatus::Running, events);
-    let chat = world.sessions.last().unwrap().id.clone();
+    let hub = chat_world(SessionStatus::Running, events);
+    let chat = hub.last_session_id().unwrap();
+    hub.working_for(&chat, 187_300);
     let compacting = Compacting { written_chars: Some(16_464), ..Compacting::default() };
-    world.tails.insert(chat.clone(), Tail { compacting: Some(compacting), ..Tail::default() });
-    world.working_for(&chat, 187_300);
-    world
+    hub.set_tail(&chat, Tail { compacting: Some(compacting), ..Tail::default() });
+    hub
 }
 
 /// A compaction asked for that fails, with the error the CLI gives when there's too little to compact.

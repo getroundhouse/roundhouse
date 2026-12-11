@@ -13,9 +13,10 @@ use gpui_kit::{
 };
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::model::{FileContents, WorktreeFiles};
+use test_hub::TestHub;
 
 use crate::images::in_a_workspace;
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 /// Bigger than the tab both ways, so it opens smaller than it is and has somewhere to go at its own pixels.
 const BOARD: (u32, u32) = (3000, 4000);
@@ -40,12 +41,12 @@ fn png(width: u32, height: u32) -> FileContents {
 }
 
 /// Opens `board.png`, of this size, beside `shot.png`, which is 30 by 20.
-fn opening_an_image(cx: &mut TestAppContext, (width, height): (u32, u32)) -> (FakeHub, Ui<'_>, Entity<FileView>) {
-    let (hub, mut ui) = in_a_workspace(cx, |world, _| {
+fn opening_an_image(cx: &mut TestAppContext, (width, height): (u32, u32)) -> (TestHub, Ui<'_>, Entity<FileView>) {
+    let (hub, mut ui) = in_a_workspace(cx, |hub, _| {
         let paths = vec!["board.png".to_string(), "shot.png".to_string()];
-        world.worktree = WorktreeFiles { paths, folders: Vec::new(), truncated: false };
-        world.worktree_files.insert("board.png".to_string(), png(width, height));
-        world.worktree_files.insert("shot.png".to_string(), png(30, 20));
+        hub.set_worktree(WorktreeFiles { paths, folders: Vec::new(), truncated: false });
+        hub.set_worktree_file("board.png", png(width, height));
+        hub.set_worktree_file("shot.png", png(30, 20));
     });
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has("all-file-board.png"));

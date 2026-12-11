@@ -1,15 +1,18 @@
 #![cfg(test)]
 
-use client_core::RecordsFeed;
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, text, thought, user_prompt};
+use std::path::Path;
+
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
-use protocol::model::{HubSettings, Record, Rev, SessionStatus, WorkspaceStatus};
+use protocol::event::{ContentBlock, EventBody};
+use protocol::model::{MessageId, SessionStatus, WorkspaceStatus};
+use protocol::tail::BlockKind;
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, text, thought, user_prompt};
 
 use super::made_up::{in_a_workspace, thought_then_answered};
 use crate::menus::{SETTINGS, choose};
 use crate::support;
-use crate::support::{FakeHub, Gate, Stack, Ui, labelled, open_on_the_world};
+use crate::support::{Ui, labelled};
 
 pub(super) fn settings_showing(ui: &mut Ui<'_>) -> bool {
     ui.has("settings-back")
@@ -37,14 +40,14 @@ fn click_thinking(ui: &mut Ui<'_>, position: usize) {
     ui.click_labelled("Thinking", position);
 }
 
-fn saved_as(fake: &FakeHub, on: bool) -> bool {
-    std::fs::read_to_string(fake.settings_file())
+fn saved_as(settings_file: &Path, on: bool) -> bool {
+    std::fs::read_to_string(settings_file)
         .is_ok_and(|saved| saved.contains(&format!(r#""always_expand_thinking": {on}"#)))
 }
 
 #[gpui_kit::test]
 fn settings_shows_in_place_of_the_workspace_and_each_way_back_leaves_it_as_it_was(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = in_a_workspace(cx);
+    let (hub, mut ui) = in_a_workspace(cx);
     ui.input("half");
     assert!(ui.has("toggle-diff") && ui.has("add-project"));
     assert!(ui.changes_open(), "the sidebar of changes starts open");
@@ -71,31 +74,26 @@ fn settings_shows_in_place_of_the_workspace_and_each_way_back_leaves_it_as_it_wa
     open_settings(&mut ui);
     ui.press("secondary-w");
     assert!(!settings_showing(&mut ui), "Cmd-W goes back");
-    // A fake hub refuses to close a chat, so the chat staying open proves nothing alone. The window would say it
-    // couldn't close it.
     ui.wait_for_every_call();
     assert_eq!(ui.open_chats().len(), 1, "Cmd-W leaves the chat open");
-    assert_eq!(ui.view().error, None, "and asked the hub to close nothing");
+    assert_eq!(hub.asked().count("session_close"), 0, "and asked the hub to close nothing");
+    assert_eq!(ui.view().error, None);
 }
 
 /// Its composer isn't drawn until Settings goes.
 #[gpui_kit::test]
 fn a_workspace_selected_behind_settings_has_the_keys_once_settings_goes(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let other = world.workspace(&repo, "ledger");
-    world.chat(&other, SessionStatus::Idle, Vec::new());
-    let showing = world.workspace(&repo, "points");
-    world.chat(&showing, SessionStatus::Idle, Vec::new());
-    let later = world.after();
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let other = hub.workspace(&repo, "ledger");
+    hub.chat(&other, SessionStatus::Idle, Vec::new());
+    let showing = hub.workspace(&repo, "points");
+    hub.chat(&showing, SessionStatus::Idle, Vec::new());
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&showing) && ui.pane().is_some());
     open_settings(&mut ui);
 
-    let mut archived = ui.view().records().workspace(&showing).unwrap().clone();
-    archived.status = WorkspaceStatus::Archived;
-    archived.rev = later;
-    ui.view().feed().unwrap().take_record(Record::Workspace(archived));
+    hub.update_workspace(&showing, |w| w.status = WorkspaceStatus::Archived);
     ui.wait("the other one, behind Settings", |ui| ui.view().selected() == Some(&other) && ui.pane().is_some());
     ui.press("escape");
 
@@ -106,7 +104,8 @@ fn a_workspace_selected_behind_settings_has_the_keys_once_settings_goes(cx: &mut
 
 #[gpui_kit::test]
 fn always_expand_thinking_opens_thinking_and_is_saved(cx: &mut TestAppContext) {
-    let (hub, mut ui) = in_a_workspace(cx);
+    let (_hub, mut ui) = in_a_workspace(cx);
+    let settings_file = ui.settings_file();
     assert_eq!(thinking_open(&mut ui), [false], "thinking starts as a line to open");
     assert!(thinking_shown(&mut ui).is_empty());
 
@@ -116,7 +115,7 @@ fn always_expand_thinking_opens_thinking_and_is_saved(cx: &mut TestAppContext) {
 
     assert_eq!(thinking_open(&mut ui), [true]);
     assert_eq!(thinking_shown(&mut ui).len(), 1);
-    ui.wait("the setting to be saved", |_| saved_as(&hub, true));
+    ui.wait("the setting to be saved", |_| saved_as(&settings_file, true));
     open_settings(&mut ui);
     flip_always_expand_thinking(&mut ui);
     ui.click("settings-back");
@@ -125,7 +124,8 @@ fn always_expand_thinking_opens_thinking_and_is_saved(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_setting_changed_just_before_quitting_is_saved(cx: &mut TestAppContext) {
-    let (hub, mut ui) = in_a_workspace(cx);
+    let (_hub, mut ui) = in_a_workspace(cx);
+    let settings_file = ui.settings_file();
     open_settings(&mut ui);
     let id = ui.cx.update_window(ui.handle, |_, window, _| labelled(window, "Always expand thinking")).unwrap();
 
@@ -133,15 +133,15 @@ fn a_setting_changed_just_before_quitting_is_saved(cx: &mut TestAppContext) {
     ui.cx.update_window(ui.handle, |_, window, cx| support::click(window, id, cx)).unwrap();
     ui.quit();
 
-    let saved = std::fs::read_to_string(hub.settings_file()).unwrap();
+    let saved = std::fs::read_to_string(settings_file).unwrap();
     assert!(saved.contains(r#""always_expand_thinking": true"#), "{saved}");
 }
 
 #[gpui_kit::test]
 fn thinking_closed_by_hand_stays_closed_while_new_thinking_opens(cx: &mut TestAppContext) {
-    let world = thought_then_answered();
-    let following = world.following.clone();
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let hub = thought_then_answered();
+    let following = hub.following();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the answer", |ui| ui.assistant_text().contains("first answer"));
     open_settings(&mut ui);
     flip_always_expand_thinking(&mut ui);
@@ -162,16 +162,40 @@ fn thinking_closed_by_hand_stays_closed_while_new_thinking_opens(cx: &mut TestAp
 
 #[gpui_kit::test]
 fn a_saved_setting_is_in_force_from_the_start_and_thinking_streams_in_full(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    std::fs::create_dir_all(&stack.hub.paths.data_dir).unwrap();
-    std::fs::write(stack.settings_file(), r#"{"always_expand_thinking": true}"#).unwrap();
+    let hub = TestHub::scripted();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let (_dir, source) = support::direct_source(&hub);
+    std::fs::write(source.paths.data_dir.join("settings.json"), r#"{"always_expand_thinking": true}"#).unwrap();
     // Thinking that goes on until the test has seen it shown while it streams.
-    let thought = Gate::new(&stack, "thought");
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    ui.paste_text(&format!("think-until:{thought}:idea"));
+    let thought = hub.gate();
+    let hold = thought.clone();
+    hub.queue_turn(move |mut turn| {
+        let hold = hold.clone();
+        async move {
+            let msg = MessageId::from(turn.next_id("msg"));
+            turn.stream_block_start(&msg, 0, BlockKind::Thinking, None);
+            let mut full = String::new();
+            for i in 0..=3 {
+                let chunk = format!("idea{i} ");
+                turn.stream_thinking(&msg, 0, &chunk);
+                full.push_str(&chunk);
+            }
+            assert!(turn.wait(&hold).await);
+            turn.event(EventBody::Assistant {
+                message_id: Some(msg),
+                subagent: None,
+                model: None,
+                blocks: vec![ContentBlock::Thinking { text: full }],
+                first_index: Some(0),
+            });
+        }
+    });
+    let mut ui = Ui::open_on_source(cx, source);
+    ui.wait("the chat", |ui| ui.transcript().is_some());
+    ui.activate_chat(&chat);
+    ui.paste_text("think");
 
     ui.press("enter");
     ui.wait("thinking to stream", |ui| {
@@ -205,25 +229,14 @@ fn keep_awake_switch(ui: &mut Ui<'_>) -> (bool, bool) {
     switch(ui, KEEP_AWAKE)
 }
 
-/// The hub's settings as the hub says them once `change` is made, a revision past the last it said.
-fn hub_says(feed: &RecordsFeed, settings: &mut HubSettings, change: impl FnOnce(&mut HubSettings)) {
-    change(settings);
-    settings.rev = Rev::new(settings.rev.get() + 1);
-    feed.take_record(Record::HubSettings(settings.clone()));
-}
-
 #[gpui_kit::test]
 fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_whoever_chose_it(
     cx: &mut TestAppContext,
 ) {
-    let mut world = World::default();
-    let asked = world.asked.clone();
-    let before = world.after();
-    let (fake, mut ui) = open_on_the_world(cx, world);
-    let feed = ui.view().feed().unwrap();
-    let mut settings = ui.view().records().hub_settings().cloned().unwrap();
-    settings.rev = before;
-    hub_says(&feed, &mut settings, |settings| settings.keep_awake = false);
+    let hub = TestHub::new();
+    hub.update_hub_settings(|settings| settings.keep_awake = false);
+    let asked = hub.asked();
+    let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.wait("Keep awake to show what was chosen before the app opened", |ui| keep_awake_switch(ui) == (false, true));
     ui.wait("Skip safety checks to show the hub asks the person", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (false, true));
@@ -231,37 +244,41 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
 
     ui.click_label(KEEP_AWAKE);
     ui.wait("the hub to be told to keep the computer awake", |_| configured("keep_awake") == Some(true));
-    hub_says(&feed, &mut settings, |settings| settings.keep_awake = true);
     ui.wait("Keep awake to show on", |ui| keep_awake_switch(ui) == (true, true));
     assert_eq!(switch(&mut ui, SKIP_SAFETY_CHECKS), (false, true), "Skip safety checks is left as it was");
-    let saved = std::fs::read_to_string(fake.settings_file()).unwrap_or_default();
+    let saved = std::fs::read_to_string(ui.settings_file()).unwrap_or_default();
     assert!(!saved.contains("keep_awake"), "it's the hub's to keep, not the app's: {saved}");
 
     ui.click_label(KEEP_AWAKE);
     ui.wait("the hub to be told to let the computer sleep again", |_| configured("keep_awake") == Some(false));
-    hub_says(&feed, &mut settings, |settings| settings.keep_awake = false);
     ui.wait("Keep awake to show off again", |ui| keep_awake_switch(ui) == (false, true));
 
     ui.click_label(SKIP_SAFETY_CHECKS);
     ui.wait("the hub to be told to skip the safety checks", |_| configured("allow_asked_in_full_access") == Some(true));
-    hub_says(&feed, &mut settings, |settings| settings.allow_asked_in_full_access = Some(true));
     ui.wait("Skip safety checks to show on", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (true, true));
     assert_eq!(keep_awake_switch(&mut ui), (false, true), "Keep awake is left as it was");
 
     ui.click_label(SKIP_SAFETY_CHECKS);
     ui.wait("the hub to be told to ask again", |_| configured("allow_asked_in_full_access") == Some(false));
-    hub_says(&feed, &mut settings, |settings| settings.allow_asked_in_full_access = Some(false));
     ui.wait("Skip safety checks to show off again", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (false, true));
 
     assert_eq!(switch(&mut ui, BROWSER), (false, true), "the browser is off until someone turns it on");
     ui.click_label(BROWSER);
     ui.wait("the hub to be told to turn the browser on", |_| configured("browser_on") == Some(true));
-    hub_says(&feed, &mut settings, |settings| settings.browser_on = Some(true));
     ui.wait("the browser's switch to show on", |ui| switch(ui, BROWSER) == (true, true));
-    hub_says(&feed, &mut settings, |settings| settings.browser_on = None);
-    ui.wait("no switch for a hub that can't run a browser", |ui| ui.labelled(BROWSER).is_empty());
 
-    hub_says(&feed, &mut settings, |settings| settings.keep_awake = true);
+    hub.update_hub_settings(|settings| settings.keep_awake = true);
 
     ui.wait("Keep awake to show what another client chose", |ui| keep_awake_switch(ui) == (true, true));
+}
+
+#[gpui_kit::test]
+fn a_hub_that_cant_run_a_browser_has_no_switch_for_one(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().runs_no_browser().build();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+
+    ui.wait("the hub's settings to show", |ui| keep_awake_switch(ui) == (true, true));
+
+    assert!(ui.labelled(BROWSER).is_empty(), "no switch for a hub that can't run a browser");
 }

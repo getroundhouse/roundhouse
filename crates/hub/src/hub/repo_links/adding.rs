@@ -4,7 +4,6 @@ use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{AddressForm, Repo, RepoId, RepoLink, RepoUrl};
 
 use crate::hub::{GithubRepository, Hub, new_id, off_thread};
-use crate::store::now_ms;
 
 impl Hub {
     /// Adding the same again returns the first record.
@@ -34,13 +33,14 @@ impl Hub {
         let link = RepoLink::Github { id: id.clone(), by };
         let _adding = self.links.adding.lock().await;
         // First, so a client that's told of the project has what it's called.
-        self.observation_read::<GithubRepository>(id, said, now_ms()).await;
+        self.observation_read::<GithubRepository>(id, said, self.now_ms()).await;
         self.add_linked(name, url, link).await
     }
 
     async fn add_linked(&self, name: String, url: RepoUrl, link: RepoLink) -> Result<Repo, ApiError> {
         let id = RepoId::from(new_id());
-        let repo = self.blocking(move |store| store.add_linked_repo(&id, &name, &url, &link, now_ms())).await?;
+        let repo =
+            self.blocking(move |store| store.add_linked_repo(&id, &name, &url, &link, store.clock().now_ms())).await?;
         self.notify(HubNotice::Repo(repo.clone()));
         self.links.read.notify_one();
         Ok(repo)
@@ -49,8 +49,8 @@ impl Hub {
     /// `NotFound` when no account can see it, and `Unavailable` with no account to ask as, or when GitHub failed for
     /// one and none found it.
     async fn found_as_any(&self, ask: &RepositoryAsk) -> Result<RepositoryFound, ApiError> {
-        let logins = std::sync::Arc::clone(&self.github_logins);
-        let readers = off_thread(move || logins.readers(now_ms())).await?;
+        let (logins, clock) = (std::sync::Arc::clone(&self.github_logins), self.clock().clone());
+        let readers = off_thread(move || logins.readers(clock.now_ms())).await?;
         if readers.is_empty() {
             let message = "no GitHub account is connected to find the repository as; connect one in Settings first";
             return Err(ApiError::new(ErrorCode::Unavailable, message));

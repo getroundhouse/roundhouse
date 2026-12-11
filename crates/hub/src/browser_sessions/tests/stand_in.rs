@@ -7,7 +7,7 @@ use browser::{ContextId, Platform, Source};
 use process::testing::{install_program, is_running};
 use serde_json::Value;
 
-use crate::browser_sessions::{BrowserBuilds, BrowserSessions};
+use crate::browser_sessions::{BrowserBuilds, BrowserSessions, HubChrome};
 
 const STAND_IN: &str = env!("CARGO_BIN_FILE_CHROME_STANDIN_chrome_standin");
 
@@ -17,7 +17,7 @@ pub(crate) const A_DAY: Duration = Duration::from_hours(24);
 /// The sessions in `dir`'s browser folder, with builds listed at `listing`, a server's address.
 pub(crate) fn sessions(dir: &Path, listing: &str) -> BrowserSessions {
     let source = Source { listing: format!("{listing}/listing.json"), platform: Platform::of_this_machine().unwrap() };
-    BrowserSessions::new(dir.join("browser"), Some(source), A_DAY)
+    BrowserSessions::new(Some(HubChrome { dir: dir.join("browser"), source }), A_DAY)
 }
 
 /// The sessions in `dir`'s browser folder, turned on, with a listing nobody serves.

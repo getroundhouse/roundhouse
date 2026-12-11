@@ -53,7 +53,7 @@ impl Hub {
         data: AttachmentBytes,
         by: AddedBy,
     ) -> Result<Attachment, ApiError> {
-        self.attachment_files.check(&kept_for, &id)?;
+        crate::attachment_files::AttachmentFiles::check(&kept_for, &id)?;
         let earlier = {
             let (kept_for, id) = (kept_for.clone(), id.clone());
             self.blocking(move |store| {
@@ -149,7 +149,7 @@ impl Hub {
     }
 
     pub(crate) async fn file_remove(&self, kept_for: FileFor, id: AttachmentId) -> Result<(), ApiError> {
-        self.attachment_files.check(&kept_for, &id)?;
+        crate::attachment_files::AttachmentFiles::check(&kept_for, &id)?;
         let removed = {
             let (kept_for, id) = (kept_for.clone(), id.clone());
             self.blocking(move |store| store.let_go_of_file(&kept_for, &id)).await?

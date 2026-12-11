@@ -9,7 +9,6 @@ use super::watches::{Answer, Told, Turn};
 use crate::hub::observations::{Keeper, WorkspaceChanges, WorkspaceLines};
 use crate::hub::{Followed, Hub};
 use crate::spans;
-use crate::store::now_ms;
 use crate::worker_link::{WorkerLink, WorkerLinkId};
 
 impl Hub {
@@ -109,7 +108,7 @@ impl Hub {
         frame: WorkerFrame,
     ) -> Option<WorkerFrame> {
         let WorkerFrame::Changes { path, summary } = frame else { return Some(frame) };
-        let read_at_ms = now_ms();
+        let read_at_ms = self.now_ms();
         let word = self.worker_word(id, link)?;
         if self.ready_workspace(id).await.is_ok_and(|ready| ready.path() == path) {
             self.changes_read(id, &word, summary, read_at_ms).await;
@@ -146,7 +145,7 @@ impl Hub {
     }
 
     async fn changes_let_go(&self, id: &WorkspaceId, link: WorkerLinkId) {
-        let (keeper, at_ms) = (Keeper::Worker(link), now_ms());
+        let (keeper, at_ms) = (Keeper::Worker(link), self.now_ms());
         self.observation_no_longer_kept_by::<WorkspaceLines>(id.clone(), keeper, at_ms).await;
         self.observation_no_longer_kept_by::<WorkspaceChanges>(id.clone(), keeper, at_ms).await;
     }

@@ -1,11 +1,11 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, World};
 use gpui_kit::{SharedString, SystemNotification, SystemNotificationResponse, TestAppContext};
-use protocol::model::{Record, Rev, Seq, Session, SessionId, SessionStatus, Title, WorkspaceId};
+use protocol::model::{Seq, SessionId, SessionStatus, Title, WorkspaceId};
+use test_hub::{Asked, TestHub};
 
 use crate::settings::open_settings;
-use crate::support::{FakeHub, Ui, open_on_the_world};
+use crate::support::Ui;
 
 fn told_of(ui: &mut Ui<'_>, workspace: &WorkspaceId) -> Vec<SystemNotification> {
     let name = ui.view().records().workspace(workspace).unwrap().label().to_string();
@@ -20,13 +20,13 @@ fn sounds_played(ui: &mut Ui<'_>) -> Vec<String> {
 fn a_reply_elsewhere_or_behind_another_app_is_told_of_with_a_sound_and_one_in_the_chat_being_read_isnt(
     cx: &mut TestAppContext,
 ) {
-    let (_fake, mut ui, _asked, elsewhere, chat, _) = open_with_two_chats_elsewhere(cx);
+    let (hub, mut ui, _asked, elsewhere, chat, _) = open_with_two_chats_elsewhere(cx);
     let showing = ui.view().selected().cloned().unwrap();
     let showing_chat = ui.active_chat();
 
-    finished_reply(&mut ui, &chat, "say:while you were away");
+    finished_reply(&hub, &chat, "say:while you were away");
     ui.wait("a notification", |ui| !told_of(ui, &elsewhere).is_empty());
-    finished_reply(&mut ui, &showing_chat, "say:right here");
+    finished_reply(&hub, &showing_chat, "say:right here");
     ui.frame();
 
     let notes = told_of(&mut ui, &elsewhere);
@@ -36,7 +36,7 @@ fn a_reply_elsewhere_or_behind_another_app_is_told_of_with_a_sound_and_one_in_th
     assert_eq!(sounds_played(&mut ui), ["Chime"]);
 
     ui.send_to_back();
-    finished_reply(&mut ui, &showing_chat, "say:while you were in another app");
+    finished_reply(&hub, &showing_chat, "say:while you were in another app");
 
     ui.wait("with another app in front, a notification of the chat showing", |ui| !told_of(ui, &showing).is_empty());
 }
@@ -52,9 +52,9 @@ fn taken_back(ui: &mut Ui<'_>, note: &SystemNotification) -> bool {
 
 #[gpui_kit::test]
 fn clicking_a_notification_shows_its_chat_and_reads_no_other_on_the_way(cx: &mut TestAppContext) {
-    let (_fake, mut ui, asked, elsewhere, showing_there, clicked) = open_with_two_chats_elsewhere(cx);
-    finished_reply(&mut ui, &showing_there, "say:for the chat showing there");
-    finished_reply(&mut ui, &clicked, "say:for the chat clicked");
+    let (hub, mut ui, asked, elsewhere, showing_there, clicked) = open_with_two_chats_elsewhere(cx);
+    finished_reply(&hub, &showing_there, "say:for the chat showing there");
+    finished_reply(&hub, &clicked, "say:for the chat clicked");
     told_of_saying(&mut ui, &elsewhere, "showing there");
     let note = told_of_saying(&mut ui, &elsewhere, "clicked");
 
@@ -75,8 +75,8 @@ fn dock_badge(ui: &mut Ui<'_>) -> usize {
 
 #[gpui_kit::test]
 fn reading_a_chat_takes_its_notification_back(cx: &mut TestAppContext) {
-    let (_fake, mut ui, asked, elsewhere, _, chat) = open_with_two_chats_elsewhere(cx);
-    finished_reply(&mut ui, &chat, "say:read me");
+    let (hub, mut ui, asked, elsewhere, _, chat) = open_with_two_chats_elsewhere(cx);
+    finished_reply(&hub, &chat, "say:read me");
     let finished = told_of_saying(&mut ui, &elsewhere, "Finished");
     assert_eq!(dock_badge(&mut ui), 1);
 
@@ -87,33 +87,24 @@ fn reading_a_chat_takes_its_notification_back(cx: &mut TestAppContext) {
         asked.last("session_mark_read").and_then(|v| v.get("id")?.as_str().map(str::to_string))
             == Some(chat.to_string())
     });
-    let current = ui.view().records().session(&chat).unwrap().clone();
-    let read = Session { read_seq: current.reply_seq, rev: Rev::new(current.rev.get() + 1), ..current };
-    ui.view().feed().unwrap().take_record(Record::Session(read));
     ui.wait("the notification to go", |ui| taken_back(ui, &finished));
     ui.wait("its workspace to go off the Dock's badge", |ui| dock_badge(ui) == 0);
 }
 
 #[gpui_kit::test]
 fn showing_a_chat_that_waits_on_you_takes_its_notification_back(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    let reading = world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let asking = world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let later = world.after();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let reading = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let asking = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = Ui::open_on(cx, &hub);
     ui.bring_to_front();
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     // Each shown once, so showing it again has nothing to ask of the hub.
     ui.show_chat(&asking);
     ui.show_chat(&reading);
-    let mut waiting = ui.view().records().session(&asking).unwrap().clone();
-    waiting.status = SessionStatus::WaitingApproval;
-    // A fake hub's records never change, so this is what the feed would send, after the hub's list.
-    waiting.rev = later;
-    ui.view().feed().unwrap().take_record(Record::Session(waiting));
+    hub.update_session(&asking, |s| s.status = SessionStatus::WaitingApproval);
     let note = told_of_saying(&mut ui, &workspace, "Waiting on you");
 
     assert_eq!(dock_badge(&mut ui), 1);
@@ -126,56 +117,54 @@ fn showing_a_chat_that_waits_on_you_takes_its_notification_back(cx: &mut TestApp
 
 fn open_with_two_chats_elsewhere(
     cx: &mut TestAppContext,
-) -> (FakeHub, Ui<'_>, Asked, WorkspaceId, SessionId, SessionId) {
-    let mut world = World::default();
-    let asked = world.asked.clone();
-    let repo = world.repo("signals");
-    let elsewhere = world.workspace(&repo, "ledger");
-    let first = world.chat(&elsewhere, SessionStatus::Idle, Vec::new());
-    let second = world.chat(&elsewhere, SessionStatus::Idle, Vec::new());
-    let showing = world.workspace(&repo, "points");
-    world.chat(&showing, SessionStatus::Idle, Vec::new());
-    let (fake, mut ui) = open_on_the_world(cx, world);
+) -> (TestHub, Ui<'_>, Asked, WorkspaceId, SessionId, SessionId) {
+    let hub = TestHub::new();
+    let asked = hub.asked();
+    let repo = hub.repo("signals");
+    let elsewhere = hub.workspace(&repo, "ledger");
+    let first = hub.chat(&elsewhere, SessionStatus::Idle, Vec::new());
+    let second = hub.chat(&elsewhere, SessionStatus::Idle, Vec::new());
+    let showing = hub.workspace(&repo, "points");
+    hub.chat(&showing, SessionStatus::Idle, Vec::new());
+    let mut ui = Ui::open_on(cx, &hub);
     ui.bring_to_front();
     ui.wait("the other workspace to show", |ui| ui.view().selected() == Some(&showing) && ui.transcript().is_some());
-    (fake, ui, asked, elsewhere, first, second)
+    (hub, ui, asked, elsewhere, first, second)
 }
 
-fn finished_reply(ui: &mut Ui<'_>, chat: &SessionId, title: &str) {
-    let current = ui.view().records().session(chat).unwrap().clone();
-    let updated = Session {
-        reply_seq: Seq::new(current.reply_seq.get() + 1),
-        title: Title::tidied(title),
-        rev: Rev::new(current.rev.get() + 1),
-        ..current
-    };
-    ui.view().feed().unwrap().take_record(Record::Session(updated));
+fn finished_reply(hub: &TestHub, chat: &SessionId, title: &str) {
+    hub.update_session(chat, |session| {
+        let next = Seq::new(session.reply_seq.get() + 1);
+        session.reply_seq = next;
+        session.last_seq = session.last_seq.max(next);
+        session.title = Title::tidied(title);
+    });
 }
 
 /// The app's clock stands still in a test until it's moved.
 #[gpui_kit::test]
 fn chats_that_need_you_within_two_seconds_sound_once_and_later_sound_again(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _asked, elsewhere, first, second) = open_with_two_chats_elsewhere(cx);
-    finished_reply(&mut ui, &first, "say:one");
+    let (hub, mut ui, _asked, elsewhere, first, second) = open_with_two_chats_elsewhere(cx);
+    finished_reply(&hub, &first, "say:one");
     told_of_saying(&mut ui, &elsewhere, "one");
-    finished_reply(&mut ui, &second, "say:two");
+    finished_reply(&hub, &second, "say:two");
     told_of_saying(&mut ui, &elsewhere, "two");
     assert_eq!(sounds_played(&mut ui), ["Chime"]);
 
     ui.cx.executor().advance_clock(desktop::app::SOUNDS_APART);
-    finished_reply(&mut ui, &first, "say:again");
+    finished_reply(&hub, &first, "say:again");
 
     ui.wait("it to sound again", |ui| sounds_played(ui) == ["Chime", "Chime"]);
 }
 
 #[gpui_kit::test]
 fn turned_off_nothing_is_told_of_and_the_sound_still_plays(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _asked, elsewhere, chat, _) = open_with_two_chats_elsewhere(cx);
+    let (hub, mut ui, _asked, elsewhere, chat, _) = open_with_two_chats_elsewhere(cx);
     open_settings(&mut ui);
     ui.click("settings-page-notifications");
     ui.click_label("Notify when an agent needs you");
 
-    finished_reply(&mut ui, &chat, "say:quietly");
+    finished_reply(&hub, &chat, "say:quietly");
 
     ui.wait("the sound", |ui| !sounds_played(ui).is_empty());
     assert!(told_of(&mut ui, &elsewhere).is_empty());
@@ -183,8 +172,8 @@ fn turned_off_nothing_is_told_of_and_the_sound_still_plays(cx: &mut TestAppConte
 
 #[gpui_kit::test]
 fn choosing_a_sound_plays_it(cx: &mut TestAppContext) {
-    let fake = FakeHub::holding(World::default());
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::new();
+    let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-notifications");
 

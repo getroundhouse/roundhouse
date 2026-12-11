@@ -7,4 +7,5 @@ mod running;
 mod tests;
 mod token;
 
-pub(crate) use reading::{Gh, GhRead, GhTokens};
+pub(crate) use reading::GhProgram;
+pub use reading::{Gh, GhRead, GhTokens, GhUnread};

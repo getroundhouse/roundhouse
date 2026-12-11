@@ -3,7 +3,7 @@
 use client_core::RecordsFeed;
 use protocol::model::{Session, SessionId};
 
-use crate::support::{Stack, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, wait_for_turn_end, wait_until};
 
 fn unread_in(feed: &RecordsFeed, id: &SessionId) -> bool {
     feed.snapshot().session(id).is_some_and(Session::unread)
@@ -13,10 +13,10 @@ fn unread_in(feed: &RecordsFeed, id: &SessionId) -> bool {
 /// record.
 #[test]
 fn a_reply_stays_unread_until_someone_reads_it() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let feed = RecordsFeed::start(&stack.client());
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let feed = RecordsFeed::start(&daemon.client());
+    let (_, session) = daemon.workspace(&client);
     let (prompt, _) = client.session_prompt(&session.id, "say:hello", None).unwrap();
 
     let events = wait_for_turn_end(&client, &session.id, 1);

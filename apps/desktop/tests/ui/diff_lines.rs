@@ -2,14 +2,14 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::file_diff::{DiffView, FileDiff};
 use desktop::shared_choice::OnASwitch as _;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ElementId, MouseButton, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::model::{CommitId, DiffSide, FileContents, GitDiff, SessionStatus, WorkspaceId};
+use test_hub::TestHub;
 
-use crate::support::{Diff, FakeHub, Ui};
+use crate::support::{Diff, Ui};
 
 /// A change to line 30 of `long.txt`, 40 lines long, with three lines either side, one that adds `other.txt`, and one
 /// that adds a line to `a.txt`.
@@ -42,39 +42,37 @@ index 0000000..9d8c7b6
 +other
 ";
 
-/// Opens on a fake hub whose workspaces' diffs are `patch`, with one of two workspaces showing.
-pub(crate) fn changed_on_a_fake_hub<'a>(
+/// Opens on a hub whose workspaces' diffs are `patch`, with one of two workspaces showing.
+pub(crate) fn changed_on_a_hub<'a>(
     cx: &'a mut TestAppContext,
     patch: &str,
     base: &[(&str, String)],
-) -> (FakeHub, Ui<'a>, Diff, WorkspaceId) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspaces = ["ledger", "points"].map(|name| world.workspace(&repo, name));
+) -> (TestHub, Ui<'a>, Diff, WorkspaceId) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspaces = ["ledger", "points"].map(|name| hub.workspace(&repo, name));
     let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
     for workspace in &workspaces {
-        world.chat(workspace, SessionStatus::Idle, Vec::new());
+        hub.chat(workspace, SessionStatus::Idle, Vec::new());
         let diff = GitDiff { base_commit: base_commit.clone(), patch: patch.to_string(), truncated: false };
-        world.diffs.insert(workspace.clone(), diff);
+        hub.set_diff(workspace, diff);
     }
     for (path, text) in base {
-        world.base_files.insert((*path).to_string(), FileContents::Text { text: text.clone(), version: None });
+        hub.set_base_file(*path, FileContents::Text { text: text.clone(), version: None });
     }
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
     let showing = ui.view().selected().cloned().unwrap();
     let other = workspaces.into_iter().find(|w| *w != showing).unwrap();
     let diff = ui.open_changes();
-    (fake, ui, diff, other)
+    (hub, ui, diff, other)
 }
 
-fn a_long_file_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, WorkspaceId) {
+fn a_long_file_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Diff, WorkspaceId) {
     let long = Vec::from_fn(40, |n| format!("line {}\n", n + 1)).concat();
-    let (fake, mut ui, diff, other) =
-        changed_on_a_fake_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".to_string())]);
+    let (hub, mut ui, diff, other) = changed_on_a_hub(cx, PATCH, &[("long.txt", long), ("a.txt", "one\n".to_string())]);
     ui.open_diff_of(&diff, "long.txt");
-    (fake, ui, diff, other)
+    (hub, ui, diff, other)
 }
 
 fn up_at_the_top() -> ElementId {
@@ -91,7 +89,7 @@ fn shown_as(ui: &Ui<'_>, diff: &Diff) -> DiffView {
 
 #[gpui_kit::test]
 fn the_lines_git_left_out_open_from_the_change_a_step_at_a_time(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
+    let (_hub, mut ui, diff, _) = a_long_file_on_a_hub(cx);
     assert!(ui.cx.read_entity(&diff.file, |f, _| f.has_read_the_base()), "the file as it was fills in the folds");
     assert!(ui.has(up_at_the_top()) && ui.has(down_at_the_end()));
 
@@ -107,7 +105,7 @@ fn the_lines_git_left_out_open_from_the_change_a_step_at_a_time(cx: &mut TestApp
 /// A fold is a line tall, and its arrows, small buttons, reach a little past it, over the lines either side.
 #[gpui_kit::test]
 fn a_fold_s_arrows_reach_past_it_but_not_over_a_line_s_add_button_or_out_of_the_view(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
+    let (_hub, mut ui, diff, _) = a_long_file_on_a_hub(cx);
     ui.click("diff-unified");
     let (lines, up) = (ui.bounds("diff-lines"), ui.bounds(up_at_the_top()));
     assert!(up.top() >= lines.top(), "the top fold's arrow is whole: {up:?} in {lines:?}");
@@ -135,7 +133,7 @@ fn a_fold_s_arrows_reach_past_it_but_not_over_a_line_s_add_button_or_out_of_the_
 
 #[gpui_kit::test]
 fn what_was_opened_stays_open_while_another_file_shows_and_folds_once_the_tab_closes(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
+    let (_hub, mut ui, diff, _) = a_long_file_on_a_hub(cx);
     ui.click(down_at_the_end());
 
     ui.open_diff_of(&diff, "other.txt");
@@ -149,7 +147,7 @@ fn what_was_opened_stays_open_while_another_file_shows_and_folds_once_the_tab_cl
 
 #[gpui_kit::test]
 fn the_view_chosen_shows_in_every_workspace(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, second) = a_long_file_on_a_fake_hub(cx);
+    let (_hub, mut ui, diff, second) = a_long_file_on_a_hub(cx);
     assert_eq!(shown_as(&ui, &diff), DiffView::Unified);
 
     ui.click(DiffView::Split.id());
@@ -168,7 +166,7 @@ fn the_view_chosen_shows_in_every_workspace(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
+    let (_hub, mut ui, diff, _) = a_long_file_on_a_hub(cx);
     // In its numbers, since its button to add a comment is over the start of its code.
     let start = |ui: &mut Ui<'_>, line: u32| {
         ui.frame();
@@ -204,7 +202,7 @@ fn a_long_line_wraps_until_wrap_lines_is_unticked_and_then_scrolls_sideways_unde
         )
     };
     let patch = [added("also-wide.txt"), added("wide.txt")].concat();
-    let (_hub, mut ui, diff, _) = changed_on_a_fake_hub(cx, &patch, &[]);
+    let (_hub, mut ui, diff, _) = changed_on_a_hub(cx, &patch, &[]);
     ui.open_diff_of(&diff, "wide.txt");
     let across = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::scrolled_across);
     let button = |ui: &mut Ui<'_>| {
@@ -258,7 +256,7 @@ index 0000000..9d8c7b6
 fn a_markdown_file_s_diff_shows_rendered_and_another_file_its_lines(cx: &mut TestAppContext) {
     let notes = "# Notes\n\nOne.\n\nThe end.\n".to_string();
     let (_hub, mut ui, diff, _) =
-        changed_on_a_fake_hub(cx, &format!("{MARKDOWN}{PATCH}"), &[("notes.md", notes), ("a.txt", "one\n".into())]);
+        changed_on_a_hub(cx, &format!("{MARKDOWN}{PATCH}"), &[("notes.md", notes), ("a.txt", "one\n".into())]);
     let rendered = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::rendered);
     ui.open_diff_of(&diff, "notes.md");
     ui.click(DiffView::Rendered.id());

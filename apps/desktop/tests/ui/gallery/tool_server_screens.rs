@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
+use test_hub::TestHub;
 
 use super::frame::Frame;
 use super::screens::FOCUS;
@@ -24,8 +24,8 @@ const GO: Step = Step::Click("mcp-panel-go");
 /// What the panel says under its title has no hover effect.
 const AWAY: Step = Step::Point("mcp-panel-says");
 
-const fn mcp(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {
-    Screen { name, world: Some(world), frame: Frame::Layout, steps }
+const fn mcp(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -> Screen {
+    Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
 pub(crate) const SCREENS: &[Screen] = &[

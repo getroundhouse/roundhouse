@@ -1,11 +1,11 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Pixels, SharedString, TestAppContext, point, px, size};
 use protocol::model::{SessionStatus, WorkspaceId};
+use test_hub::TestHub;
 
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 const LEFT_EDGE: &str = "left-sidebar-edge";
 const RIGHT_EDGE: &str = "right-sidebar-edge";
@@ -13,19 +13,18 @@ const RIGHT_EDGE: &str = "right-sidebar-edge";
 const LEFT_USUALLY: Pixels = px(290.0);
 const RIGHT_USUALLY: Pixels = px(432.0);
 
-fn with_two_workspaces(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspaces = ["ledger", "points"].map(|name| world.workspace(&repo, name));
+fn with_two_workspaces(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, WorkspaceId) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspaces = ["ledger", "points"].map(|name| hub.workspace(&repo, name));
     for workspace in &workspaces {
-        world.chat(workspace, SessionStatus::Idle, Vec::new());
+        hub.chat(workspace, SessionStatus::Idle, Vec::new());
     }
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the sidebar of changes", |ui| ui.has(RIGHT_EDGE));
     let showing = ui.view().selected().cloned().unwrap();
     let other = workspaces.into_iter().find(|w| *w != showing).unwrap();
-    (fake, ui, other)
+    (hub, ui, other)
 }
 
 fn show(ui: &mut Ui, workspace: &WorkspaceId) {

@@ -5,12 +5,11 @@ use gpui_kit::{
     MouseMoveEvent, MouseUpEvent, Pixels, ScrollDelta, TestAppContext, point, px,
 };
 use protocol::event::EventBody;
-use protocol::model::SessionId;
 
-use super::super::{A_FRAME, press, settle_at_the_end};
+use super::super::{A_FRAME, press};
 use super::kinds::settled_at_its_last_row;
 use super::made_up::{Said, open_on_a_chat, open_on_chats, prose, reply};
-use crate::support::{Stack, Ui, scrollbar_thumb_is_painted, under_the_point};
+use crate::support::{Ui, scrollbar_thumb_is_painted, under_the_point};
 use crate::tools::COMMAND_LINE;
 
 pub(super) const LAST: &str = "Signal boxes keep ledgers, and the lever frame holds each route clear.";
@@ -242,17 +241,6 @@ fn what_s_selected_in_a_chat_copies_from_the_composer_while_nothing_is_selected_
 
     ui.press("secondary-a");
     assert_eq!(copy(&mut ui), "half typed", "with text selected in the composer, Cmd-C copies that");
-}
-
-pub(super) fn open<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the workspace", |ui| ui.transcript().is_some());
-    ui
-}
-
-pub(super) fn settled(ui: &mut Ui<'_>, stack: &Stack, session: &SessionId) -> Bounds<Pixels> {
-    settle_at_the_end(ui, stack, session);
-    ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap()
 }
 
 pub(super) fn bounds(ui: &mut Ui<'_>, id: ElementId) -> Bounds<Pixels> {

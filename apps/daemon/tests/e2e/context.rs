@@ -8,7 +8,7 @@ use protocol::event::EventBody;
 use protocol::model::{ContextPart, ContextPartKind, ContextUsage, MaxSetBy, Observation, Observed, Seq, SessionId};
 
 use crate::accounts::wait_for_adas_week;
-use crate::support::{Observing, Stack, TIMEOUT, known, wait_for_turn_end};
+use crate::support::{Observing, TIMEOUT, TestDaemon, known, wait_for_turn_end};
 
 /// Its settings make the context a fifth of what its model holds, which only a turn's end says.
 pub(crate) fn after_prompts(prompts: u64) -> ContextUsage {
@@ -41,9 +41,9 @@ pub(crate) fn wait_for_context(client: &Connection, session: &SessionId, context
 
 #[test]
 fn a_chats_level_says_how_full_its_agents_context_is_and_follows_it() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     let level = Follow::Session { id: session.id.clone(), from: None };
     let followed = client.follow(level).unwrap();
 
@@ -76,9 +76,9 @@ fn a_chats_level_says_how_full_its_agents_context_is_and_follows_it() {
 
 #[test]
 fn how_full_the_context_is_and_the_accounts_limits_stay_out_of_the_log_and_the_limits_reach_the_account() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
 
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);

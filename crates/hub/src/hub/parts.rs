@@ -1,0 +1,139 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32};
+
+use awake::Awake;
+use feed::Feed;
+use github::Github;
+use parking_lot::Mutex;
+use protocol::Build;
+use protocol::client::HubStart;
+use protocol::model::AgentDescription;
+use tokio::sync::{Mutex as AsyncMutex, Notify, watch};
+use tool_sign_in::ToolSignIn;
+
+use super::agents::{ModelLists, ModelPreflight};
+use super::bundles::ArchiveBundles;
+use super::followers::Followers;
+use super::observations::Observations;
+use super::sessions::Sessions;
+use super::terminals::Terminals;
+use super::tool_servers::ToolSignIns;
+use super::updates::Updates;
+use super::{Hub, awake, changes_watch, feed, github_observed, github_reads, pull_requests};
+use crate::attachment_files::AttachmentFiles;
+use crate::browser_sessions::BrowserSessions;
+use crate::gh::Gh;
+use crate::github_cache::GithubCache;
+use crate::github_logins::GithubLogins;
+use crate::jobs::Jobs;
+use crate::logins::Logins;
+use crate::machine_environment::MachineEnvironment;
+use crate::provider_set::ProviderSet;
+use crate::remote::{AuthorizedClients, PairingHost, Remote};
+use crate::ssh::Ssh;
+use crate::store::Store;
+use crate::timers::Timers;
+use crate::tool_servers::ToolServers;
+use crate::worker_dial::WorkerDial;
+
+/// Every externally-backed subsystem handed into [`Hub::from_parts`], constructed for disk/OS by [`Hub::new`] or
+/// strictly in memory by [`Hub::in_memory`].
+pub(super) struct HubParts {
+    pub(super) build: Build,
+    pub(super) store: Arc<Store>,
+    pub(super) attachment_files: AttachmentFiles,
+    pub(super) bundles: ArchiveBundles,
+    pub(super) worker_logs_dir: Option<PathBuf>,
+    pub(super) logins: Arc<Logins>,
+    pub(super) github_logins: Arc<GithubLogins>,
+    pub(super) tool_servers: Arc<ToolServers>,
+    pub(super) tool_sign_in: ToolSignIn,
+    pub(super) browser: BrowserSessions,
+    pub(super) github: Github,
+    pub(super) gh: Arc<dyn Gh>,
+    pub(super) ssh: Arc<dyn Ssh>,
+    pub(super) machine: MachineEnvironment,
+    pub(super) providers: ProviderSet,
+    pub(super) agents: Vec<AgentDescription>,
+    pub(super) model_preflight: Arc<dyn ModelPreflight>,
+    pub(super) updates: Updates,
+    pub(super) github_cache: Arc<GithubCache>,
+    pub(super) observations: Arc<Observations>,
+    pub(super) start: HubStart,
+    pub(super) keeps_workers: bool,
+    pub(super) timers: Timers,
+    pub(super) started_at_ms: i64,
+    pub(super) dial: Arc<WorkerDial>,
+    pub(super) authorized_clients: AuthorizedClients,
+    pub(super) pairing_host: Arc<dyn PairingHost>,
+}
+
+impl Hub {
+    #[expect(clippy::too_many_lines, reason = "one struct literal initializing each field of Hub from HubParts")]
+    pub(super) fn from_parts(parts: HubParts) -> Self {
+        Self {
+            remote: Remote::new(),
+            dial: parts.dial,
+            authorized_clients: parts.authorized_clients,
+            pairing_host: parts.pairing_host,
+            build: parts.build,
+            logins: parts.logins,
+            github_logins: parts.github_logins,
+            started_at_ms: parts.started_at_ms,
+            tool_servers: parts.tool_servers,
+            tool_sign_ins: ToolSignIns::new(parts.tool_sign_in),
+            browser: parts.browser,
+            github: parts.github,
+            ssh: parts.ssh,
+            gh: parts.gh,
+            machine: parts.machine,
+            links: super::repo_links::Passes::default(),
+            repositories_seen: super::repo_links::SeenLately::default(),
+            observations: parts.observations,
+            github_cache: parts.github_cache,
+            line_reads: Jobs::new(),
+            changes_watches: changes_watch::Watches::default(),
+            store: parts.store,
+            attachment_files: parts.attachment_files,
+            bundles: parts.bundles,
+            worker_logs_dir: parts.worker_logs_dir,
+            start: parts.start,
+            keeps_workers: parts.keeps_workers,
+            timers: parts.timers,
+            providers: parts.providers,
+            agents: parts.agents,
+            workers: Mutex::new(HashMap::new()),
+            disconnected: super::Disconnected::default(),
+            worker_gates: Mutex::new(HashMap::new()),
+            child_gates: Mutex::new(HashMap::new()),
+            ensuring_session: AsyncMutex::new(()),
+            first_chats: Mutex::new(HashMap::new()),
+            sessions: Mutex::new(Sessions::default()),
+            setup_gates: Mutex::new(HashMap::new()),
+            terminals: Terminals::default(),
+            model_lists: ModelLists::default(),
+            model_preflight: parts.model_preflight,
+            updates: parts.updates,
+            pull_requests: pull_requests::Reading::new(),
+            waits_judged: AsyncMutex::new(()),
+            followers: Followers::default(),
+            github_reads_ended: github_observed::ReadsEnded::default(),
+            github_forgotten: github_reads::Forgotten::default(),
+            own_reads: Jobs::new(),
+            sign_ins: Jobs::new(),
+            github_checks_stopped: watch::Sender::new(false),
+            awake: Arc::new(Awake::default()),
+            allows_asked_in_full_access: AtomicBool::new(false),
+            configuring: AsyncMutex::new(()),
+            feed: Feed::new(),
+            shutdown: Notify::new(),
+            shutting_down: AtomicBool::new(false),
+            restarting: AtomicBool::new(false),
+            stopping: AtomicBool::new(false),
+            clients: AtomicU32::new(0),
+            requests: AtomicU32::new(0),
+        }
+    }
+}

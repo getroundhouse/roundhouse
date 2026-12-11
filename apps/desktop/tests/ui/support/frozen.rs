@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::AppContext as _;
 
-use super::{Stack, TIMEOUT, Ui, sidebar_loaded};
+use super::{TIMEOUT, TestDaemon, Ui, sidebar_loaded};
 
 /// A process stopped, as a hub that doesn't answer, until this goes, or until it's killed.
 pub(crate) struct Frozen {
@@ -63,9 +63,9 @@ const GIVE_UP_AFTER: Duration = Duration::from_millis(250);
 
 impl Ui<'_> {
     /// Stops the hub's process once the workspace on screen has read what it reads by itself.
-    pub(crate) fn freeze_hub(&mut self, stack: &Stack) -> Frozen {
+    pub(crate) fn freeze_hub(&mut self, daemon: &TestDaemon) -> Frozen {
         self.wait_for_the_sidebar_of_changes();
-        Frozen::stop(stack.client().hub_status().unwrap().pid)
+        Frozen::stop(daemon.client().hub_status().unwrap().pid)
     }
 
     /// In a test the app's reads run on the test's own thread, so a list asked of a hub held still would wait for good,

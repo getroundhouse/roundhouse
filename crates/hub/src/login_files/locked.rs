@@ -8,13 +8,18 @@ use parking_lot::{Mutex, MutexGuard};
 use protocol::client::ApiError;
 use tracing::{info, warn};
 
-use super::{LoginFile, LoginSecret, Stored};
+use super::{LoginFile, LoginSecret, SecretsInMemory, Stored};
 use crate::error::internal;
 use crate::lasting;
 
+enum Backing {
+    Disk(PathBuf),
+    Memory(SecretsInMemory),
+}
+
 /// Synchronous, and only used off the async threads.
 pub(crate) struct LoginFiles<S> {
-    dir: PathBuf,
+    backing: Backing,
     /// A `parking_lot` lock held through file syncs and a synced commit of the rows that name the files, which is
     /// right only because it's only taken off the async threads, as the store's locks are, and guards nothing in
     /// memory.
@@ -24,7 +29,11 @@ pub(crate) struct LoginFiles<S> {
 
 impl<S: LoginSecret> LoginFiles<S> {
     pub(crate) fn new(data_dir: &Path) -> Self {
-        Self { dir: data_dir.join(S::DIR), one_at_a_time: Mutex::new(()), secret: PhantomData }
+        Self { backing: Backing::Disk(data_dir.join(S::DIR)), one_at_a_time: Mutex::new(()), secret: PhantomData }
+    }
+
+    pub(crate) fn in_memory(secrets: SecretsInMemory) -> Self {
+        Self { backing: Backing::Memory(secrets), one_at_a_time: Mutex::new(()), secret: PhantomData }
     }
 
     /// Locks the files until what this returns is dropped, so no connect, disconnect or tidying finds another half
@@ -41,12 +50,18 @@ pub(crate) struct Locked<'a, S> {
 
 impl<S: LoginSecret> Locked<'_, S> {
     pub(crate) fn read(&self, file: &LoginFile) -> io::Result<Stored<S>> {
-        match fs::read(self.path(file)) {
-            Ok(bytes) if bytes.is_empty() => Ok(Stored::Nothing),
-            Ok(bytes) => S::from_bytes(bytes),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Stored::Nothing),
-            Err(e) => Err(e),
-        }
+        let bytes = match &self.files.backing {
+            Backing::Disk(dir) => match fs::read(dir.join(file.as_str())) {
+                Ok(bytes) => bytes,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Stored::Nothing),
+                Err(e) => return Err(e),
+            },
+            Backing::Memory(files) => match files.lock().get(file) {
+                Some(bytes) => bytes.clone(),
+                None => return Ok(Stored::Nothing),
+            },
+        };
+        if bytes.is_empty() { Ok(Stored::Nothing) } else { S::from_bytes(bytes) }
     }
 
     /// A file that can't be read is said and passed over, so one row's file doesn't stop another's login being
@@ -59,7 +74,7 @@ impl<S: LoginSecret> Locked<'_, S> {
     where
         S: PartialEq,
     {
-        let dir = self.dir().display();
+        let dir = self.label();
         for (id, file) in rows {
             match self.read(&file) {
                 Ok(Stored::Secret(read)) if read == *secret => return Some(id),
@@ -101,15 +116,23 @@ impl<S: LoginSecret> Locked<'_, S> {
     /// tokens do, since GitHub revokes the old as it gives the new. A new file is renamed over it, so whatever stops
     /// the hub leaves one whole.
     pub(crate) fn replace(&self, file: &LoginFile, secret: &S) -> io::Result<()> {
-        let beside = self.dir().join(format!("{}.partial", file.as_str()));
-        match fs::remove_file(&beside) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            removed => removed?,
+        match &self.files.backing {
+            Backing::Disk(dir) => {
+                let beside = dir.join(format!("{}.partial", file.as_str()));
+                match fs::remove_file(&beside) {
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                    removed => removed?,
+                }
+                let handle = private_files::file_options().write(true).create_new(true).open(&beside)?;
+                write_lasting(handle, secret)?;
+                fs::rename(&beside, dir.join(file.as_str()))?;
+                lasting::sync_dir(dir)
+            }
+            Backing::Memory(files) => {
+                files.lock().insert(file.clone(), secret.to_bytes()?);
+                Ok(())
+            }
         }
-        let handle = private_files::file_options().write(true).create_new(true).open(&beside)?;
-        write_lasting(handle, secret)?;
-        fs::rename(&beside, self.path(file))?;
-        lasting::sync_dir(self.dir())
     }
 
     /// The file goes first, and lasts through a power cut, so nothing that stops the hub between the two brings the
@@ -144,7 +167,7 @@ impl<S: LoginSecret> Locked<'_, S> {
         named: Vec<(Id, Option<LoginFile>)>,
         mut clear_row: impl FnMut(&Id) -> Result<(), ApiError>,
     ) -> Result<(), ApiError> {
-        let dir = self.dir().display();
+        let dir = self.label();
         let mut kept = HashSet::new();
         for (id, file) in named {
             let held = match &file {
@@ -188,33 +211,49 @@ impl<S: LoginSecret> Locked<'_, S> {
         self.remove_all_but(&kept).map_err(|e| internal(format!("couldn't let go of the files in {dir}: {e}")))
     }
 
-    fn dir(&self) -> &Path {
-        &self.files.dir
-    }
-
-    fn path(&self, file: &LoginFile) -> PathBuf {
-        self.dir().join(file.as_str())
+    fn label(&self) -> String {
+        match &self.files.backing {
+            Backing::Disk(dir) => dir.display().to_string(),
+            Backing::Memory(_) => format!("in-memory:{}", S::DIR),
+        }
     }
 
     fn write(&self, file: &LoginFile, secret: &S) -> io::Result<()> {
-        lasting::create_dir_all(self.dir())?;
-        let handle = private_files::file_options().write(true).create_new(true).open(self.path(file))?;
-        write_lasting(handle, secret)?;
-        lasting::sync_dir(self.dir())
+        match &self.files.backing {
+            Backing::Disk(dir) => {
+                lasting::create_dir_all(dir)?;
+                let handle =
+                    private_files::file_options().write(true).create_new(true).open(dir.join(file.as_str()))?;
+                write_lasting(handle, secret)?;
+                lasting::sync_dir(dir)
+            }
+            Backing::Memory(files) => {
+                files.lock().insert(file.clone(), secret.to_bytes()?);
+                Ok(())
+            }
+        }
     }
 
     fn remove(&self, file: &LoginFile) -> io::Result<()> {
-        match fs::remove_file(self.path(file)) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            removed => removed?,
+        match &self.files.backing {
+            Backing::Disk(dir) => {
+                match fs::remove_file(dir.join(file.as_str())) {
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+                    removed => removed?,
+                }
+                lasting::sync_dir(dir)
+            }
+            Backing::Memory(files) => {
+                files.lock().remove(file);
+                Ok(())
+            }
         }
-        lasting::sync_dir(self.dir())
     }
 
     /// One that can't be removed is left for [`Locked::tidy`] as the hub next starts.
     fn let_go(&self, file: &LoginFile) {
         if let Err(e) = self.remove(file) {
-            let dir = self.dir().display();
+            let dir = self.label();
             warn!(
                 name: "login.not_let_go",
                 %dir,
@@ -225,23 +264,31 @@ impl<S: LoginSecret> Locked<'_, S> {
     }
 
     fn remove_all_but(&self, kept: &HashSet<LoginFile>) -> io::Result<()> {
-        let entries = match fs::read_dir(self.dir()) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            entries => entries?,
-        };
-        let mut removed = false;
-        for entry in entries {
-            let entry = entry?;
-            let named = entry.file_name().to_str().and_then(LoginFile::parse);
-            if entry.file_type()?.is_file() && !named.is_some_and(|file| kept.contains(&file)) {
-                fs::remove_file(entry.path())?;
-                removed = true;
+        match &self.files.backing {
+            Backing::Disk(dir) => {
+                let entries = match fs::read_dir(dir) {
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+                    entries => entries?,
+                };
+                let mut removed = false;
+                for entry in entries {
+                    let entry = entry?;
+                    let named = entry.file_name().to_str().and_then(LoginFile::parse);
+                    if entry.file_type()?.is_file() && !named.is_some_and(|file| kept.contains(&file)) {
+                        fs::remove_file(entry.path())?;
+                        removed = true;
+                    }
+                }
+                if removed {
+                    lasting::sync_dir(dir)?;
+                }
+                Ok(())
+            }
+            Backing::Memory(files) => {
+                files.lock().retain(|file, _| kept.contains(file));
+                Ok(())
             }
         }
-        if removed {
-            lasting::sync_dir(self.dir())?;
-        }
-        Ok(())
     }
 }
 

@@ -27,12 +27,12 @@ mod stand_ins;
 #[cfg(unix)]
 pub(crate) use raw::{RawConnection, changes_in, following, read_frames};
 
-mod stack;
+mod test_daemon;
 pub(crate) use follower::Follower;
-pub(crate) use stack::{
-    Stack, TIMEOUT, assert_gapless, assistant_text, commit_settings, git, in_mode, patient_with_workers, read_all,
+pub(crate) use test_daemon::{
+    TIMEOUT, TestDaemon, assert_gapless, assistant_text, commit_settings, git, in_mode, patient_with_workers, read_all,
     session_records, started_pid, wait_for_pull_request_looked_for, wait_for_setup, wait_for_status, wait_for_turn_end,
     wait_until, workspace,
 };
 #[cfg(unix)]
-pub(crate) use stack::{latest_started_pid, wait_for_turn_end_while_progressing};
+pub(crate) use test_daemon::{latest_started_pid, wait_for_turn_end_while_progressing};

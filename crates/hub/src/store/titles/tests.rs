@@ -163,12 +163,12 @@ fn titles_stored_before_they_were_tidied_are_tidied_once() {
     };
     let as_left = {
         let mut conn = schema::open_connection(&path).unwrap();
-        schema::migrate_to(&mut conn, &backups, BEFORE_TITLES_TIDIED).unwrap();
+        schema::migrate_to(&mut conn, Some(&backups), BEFORE_TITLES_TIDIED).unwrap();
         conn.execute_batch(&rows).unwrap();
         left_alone.map(|row| stored(&conn, row))
     };
 
-    let store = Store::open(&path, &backups).unwrap();
+    let store = Store::open(&path, &backups, crate::browser_sessions::HubBrowser::CantRun).unwrap();
 
     let workspace = store.get_workspace(&"w".into()).unwrap();
     assert_eq!((workspace.title.as_deref(), workspace.title_source), (Some("Login bug"), TitleSource::ByHand));

@@ -1,13 +1,13 @@
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text, turn_ending_with, user_prompt};
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionStatus};
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, first_turn, text, turn_ending_with, user_prompt};
 
 use super::{A_FRAME, long_reply, open_on_a_chat_saying, wait_for_the_list_to_settle};
-use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
 /// Only the rows in the window, and a few to a frame of those out of sight, are measured again.
 #[gpui_kit::test]
@@ -81,19 +81,18 @@ fn a_frame_at_rest_draws_only_the_rows_that_show(cx: &mut TestAppContext) {
 fn a_row_the_agent_adds_puts_no_other_rows_height_out_of_date(cx: &mut TestAppContext) {
     // As many as load as the chat opens, which is what a row taken for a page would put out of date. With fewer, all
     // of them would be measured again by the time they're read.
-    let mut world = World::default();
-    let following = world.following.clone();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
+    let hub = TestHub::new();
+    let following = hub.following();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
     let mut events = Vec::new();
     for said in Vec::from_iter(0..420usize).chunks(25) {
         let said = said.iter().map(|&i| text(&format!("msg-{i}"), &format!("message {i}")));
         turn_ending_with(&mut events, user_prompt("Keep the ledger."), said, finished_turn(12, 0.04));
     }
-    let session = world.chat(&workspace, SessionStatus::Idle, events);
-    let mut newest = world.events_from(&session, Seq::default()).last().cloned().unwrap();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let session = hub.chat(&workspace, SessionStatus::Idle, events);
+    let mut newest = hub.events_from(&session, Seq::default()).pop().unwrap();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     let last = ui.row_of(&newest);
     wait_for_the_list_to_settle(&mut ui, last);
@@ -121,9 +120,9 @@ fn a_working_chats_marks_move_without_drawing_its_rows_again(cx: &mut TestAppCon
     /// The frames drawn, over which the time so far goes on twice.
     const FRAMES: u32 = 12;
     let events = first_turn(user_prompt("Keep the ledger."), [text("msg-0", "Reading the ledger.")]);
-    let (mut world, chat) = one_chat(SessionStatus::Running, events);
-    world.working_for(&chat, 31_600);
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Running, events);
+    hub.working_for(&chat, 31_600);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let transcript = ui.transcript().unwrap();
     let to_measure = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().rows_to_measure());
     ui.wait("every row measured", |ui| to_measure(ui) == 0);

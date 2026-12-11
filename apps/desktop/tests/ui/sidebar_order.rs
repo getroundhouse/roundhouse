@@ -2,15 +2,13 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::{NOW_MS, World};
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::model::{WorkspaceId, WorkspaceStatus};
+use protocol::worker::WorkerRequest;
+use test_hub::{NOW_MS, TestHub};
 
-use crate::support::{
-    FakeHub, Held, MORE_THAN_FIT, Stack, Ui, after_every_workspace, open_on_the_world, order, sidebar_row,
-    three_workspaces, three_workspaces_on_a_fake_hub, top, with_a_chat, worked_in,
-};
+use crate::support::{MORE_THAN_FIT, Ui, order, sidebar_row, three_workspaces_on_a_hub, top, with_a_chat, worked_in};
 
 fn on_its_way(ui: &mut Ui, known: &[WorkspaceId]) -> Option<(WorkspaceId, ElementId)> {
     let id = ui
@@ -38,24 +36,24 @@ fn sort_by(ui: &mut Ui, order: &str) {
 }
 
 /// The workspaces are oldest first, and the newest is at the top.
-fn workspaces_on_a_fake_hub(cx: &mut TestAppContext, count: usize) -> (FakeHub, Ui<'_>, Vec<WorkspaceId>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let made = Vec::from_fn(count, |i| with_a_chat(&mut world, &repo, &format!("ws-{i}")));
-    let (fake, mut ui) = open_on_the_world(cx, world);
+fn workspaces_on_a_hub(cx: &mut TestAppContext, count: usize) -> (TestHub, Ui<'_>, Vec<WorkspaceId>) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let made = Vec::from_fn(count, |i| with_a_chat(&hub, &repo, &format!("ws-{i}")));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == count);
-    (fake, ui, made)
+    (hub, ui, made)
 }
 
 #[gpui_kit::test]
 fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_keys_go_in_its_order(
     cx: &mut TestAppContext,
 ) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&mut world, &repo, name));
-    world.workspace_mut(&first).user_active_at_ms = Some(NOW_MS);
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&hub, &repo, name));
+    hub.update_workspace(&first, |w| w.user_active_at_ms = Some(NOW_MS));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == 3);
     assert!(!ui.visible("sort-workspaces"), "the button shows only while the pointer is on the heading");
     let made = [first.clone(), second.clone(), third.clone()];
@@ -79,12 +77,12 @@ fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_
 
 #[gpui_kit::test]
 fn a_row_slides_to_its_new_place_and_comes_to_rest_there(cx: &mut TestAppContext) {
-    let (_fake, mut ui, [first, second, third]) = three_workspaces_on_a_fake_hub(cx);
+    let (hub, mut ui, [first, second, third]) = three_workspaces_on_a_hub(cx);
     let (was, goes) = (top(&mut ui, sidebar_row(&second)), top(&mut ui, sidebar_row(&third)));
     assert!(goes < was, "the newest is at the top: {goes:?}, {was:?}");
     ui.allow_motion();
 
-    worked_in(&mut ui, &second);
+    worked_in(&hub, &mut ui, &second);
 
     assert_eq!(top(&mut ui, sidebar_row(&second)), was, "it starts from where it was, since no time has passed");
     ui.play(look::motion::PANEL / 2);
@@ -100,7 +98,7 @@ fn a_row_slides_to_its_new_place_and_comes_to_rest_there(cx: &mut TestAppContext
 fn a_row_going_out_of_sight_is_drawn_on_its_way_and_one_coming_into_sight_is_built_once_its_drawn_there(
     cx: &mut TestAppContext,
 ) {
-    let (_fake, mut ui, made) = workspaces_on_a_fake_hub(cx, MORE_THAN_FIT);
+    let (_hub, mut ui, made) = workspaces_on_a_hub(cx, MORE_THAN_FIT);
     let (oldest, newest) = (&made[0], &made[MORE_THAN_FIT - 1]);
     assert!(!ui.has(sidebar_row(oldest)), "the oldest is below the window");
     let first = top(&mut ui, sidebar_row(newest));
@@ -138,11 +136,11 @@ fn a_row_going_out_of_sight_is_drawn_on_its_way_and_one_coming_into_sight_is_bui
 fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open_and_changes_once_neither_is(
     cx: &mut TestAppContext,
 ) {
-    let (_fake, mut ui, [first, second, third]) = three_workspaces_on_a_fake_hub(cx);
+    let (hub, mut ui, [first, second, third]) = three_workspaces_on_a_hub(cx);
     let made = [first.clone(), second.clone(), third.clone()];
     ui.hover(sidebar_row(&first));
 
-    worked_in(&mut ui, &second);
+    worked_in(&hub, &mut ui, &second);
 
     let shown = order(&mut ui, sidebar_row, &made);
     assert_eq!(
@@ -158,7 +156,7 @@ fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open
 
     ui.right_click(sidebar_row(&third));
     ui.hover("send");
-    worked_in(&mut ui, &first);
+    worked_in(&hub, &mut ui, &first);
 
     let shown = order(&mut ui, sidebar_row, &made);
     assert_eq!(shown, [second.clone(), third.clone(), first.clone()], "a row's menu open: or the menu would go");
@@ -168,7 +166,7 @@ fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open
     assert_eq!(shown, [first.clone(), second.clone(), third.clone()], "a row's menu open: until it closes");
 
     ui.hover(sidebar_row(&third));
-    worked_in(&mut ui, &third);
+    worked_in(&hub, &mut ui, &third);
     // With nothing typed into, so no cursor blinks and draws the window again meanwhile, and the order shows only if
     // the end of the hold draws it.
     ui.cx.update_window(ui.handle, |_, window, cx| window.blur(cx)).unwrap();
@@ -189,14 +187,14 @@ fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open
 fn the_order_doesnt_hold_for_a_pointer_from_before_settings_hid_the_list_or_one_resting_while_keys_are_pressed(
     cx: &mut TestAppContext,
 ) {
-    let (_fake, mut ui, [first, second, third]) = three_workspaces_on_a_fake_hub(cx);
+    let (hub, mut ui, [first, second, third]) = three_workspaces_on_a_hub(cx);
     let made = [first.clone(), second.clone(), third.clone()];
     ui.hover(sidebar_row(&first));
     // From the menu bar, since a key would end the hold by itself.
     ui.cx.update(|cx| cx.dispatch_action(&desktop::OpenSettings));
     ui.frame();
 
-    worked_in(&mut ui, &second);
+    worked_in(&hub, &mut ui, &second);
     ui.press("escape");
 
     let shown = order(&mut ui, sidebar_row, &made);
@@ -209,7 +207,7 @@ fn the_order_doesnt_hold_for_a_pointer_from_before_settings_hid_the_list_or_one_
     ui.hover("send");
     ui.hover(sidebar_row(&first));
     ui.press("a");
-    worked_in(&mut ui, &first);
+    worked_in(&hub, &mut ui, &first);
 
     assert_eq!(order(&mut ui, sidebar_row, &made), [first, second, third], "after a key: so it goes on changing");
 }
@@ -218,12 +216,12 @@ fn the_order_doesnt_hold_for_a_pointer_from_before_settings_hid_the_list_or_one_
 fn a_new_workspaces_note_shows_where_it_will_go_and_keeps_its_place_for_it_once_the_order_holds(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let (mut ui, [first, second, third], _) = three_workspaces(cx, &stack);
-    let making = Held::checkout(&stack);
-    let (client, repo) = (stack.client(), ui.first_repo_id());
+    let (hub, mut ui, [first, second, third]) = three_workspaces_on_a_hub(cx);
+    let making =
+        hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
+    let (client, repo) = (hub.connect("elsewhere").unwrap(), ui.first_repo_id());
     let known = [first.clone(), second.clone(), third.clone()];
-    after_every_workspace(&ui);
+    hub.advance_clock(1_000);
 
     let asking = std::thread::spawn(move || client.workspace_create(&repo, None, None, None).unwrap().id);
 
@@ -244,7 +242,7 @@ fn a_new_workspaces_note_shows_where_it_will_go_and_keeps_its_place_for_it_once_
     making.hold_again();
     ui.press("secondary-n");
     ui.wait("the new-workspace dialog", Ui::has_dialog);
-    after_every_workspace(&ui);
+    hub.advance_clock(1_000);
     ui.press("enter");
     ui.wait("Cmd-N's note", |ui| on_its_way(ui, &known).is_some());
     let (coming, note) = on_its_way(&mut ui, &known).unwrap();

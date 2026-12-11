@@ -1,14 +1,13 @@
-use client_core::fake_hub::events::{
-    self, launched, printed, subagent_ended, subagent_started, subagents_listed, text, within,
-};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, px};
 use look::Region;
 use look::motion::SCROLL;
 use protocol::capability::calls::call::Runs;
+use test_hub::TestHub;
+use test_hub::events::{self, launched, printed, subagent_ended, subagent_started, subagents_listed, text, within};
 
 use super::{A_FRAME, open_on_a_chat, open_on_a_long_chat, thumb, turns};
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 /// The fake agent's commands come with no description.
 const COMMAND_LINE: &str = "Run";
@@ -145,20 +144,20 @@ fn on_the_composers_edge_just_above_it(ui: &mut Ui<'_>) {
 
 /// A few commands to a prompt, as a person would ask, open at its end. The hub goes with the test, so it's returned to
 /// be kept.
-fn open_on_a_chat_of_commands(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
+fn open_on_a_chat_of_commands(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let ran = |n: usize| {
         let call = format!("toolu-{n}");
         [events::command(&format!("msg-{n}"), &call, "echo signal", None), printed(&call, "signal\n")]
     };
     let prompt = ["tool:echo signal"; 20].join("; ");
     let turn = |turn: usize| (prompt.clone(), Vec::from_iter((0..20).flat_map(|n| ran(turn * 20 + n))));
-    let (fake, ui, _) = open_on_a_chat(cx, turns(Vec::from_fn(3, turn)));
-    (fake, ui)
+    let (hub, ui, _) = open_on_a_chat(cx, turns(Vec::from_fn(3, turn)));
+    (hub, ui)
 }
 
 /// Opens on a chat whose subagent made 60 calls, as the hub records the fake agent's `agent-calls:60:`. The hub goes
 /// with the test, so it's returned to be kept.
-fn open_on_a_subagent_s_work(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
+fn open_on_a_subagent_s_work(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let (agent, asked) = ("toolu-agent", "Look around");
     let mut did = vec![
         events::subagent("msg-agent", agent, "Explore", asked, &format!("{asked}."), Runs::Background),
@@ -176,8 +175,8 @@ fn open_on_a_subagent_s_work(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
         subagents_listed(&[]),
         text("msg-done", "done"),
     ]);
-    let (fake, ui, _) = open_on_a_chat(cx, turns(vec![(format!("agent-calls:60:{asked}; say:done"), did)]));
-    (fake, ui)
+    let (hub, ui, _) = open_on_a_chat(cx, turns(vec![(format!("agent-calls:60:{asked}; say:done"), did)]));
+    (hub, ui)
 }
 
 #[gpui_kit::test]

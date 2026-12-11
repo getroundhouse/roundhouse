@@ -1,13 +1,14 @@
-use client_core::fake_hub::events::user_prompt;
-use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 use protocol::event::{EventBody, ExitReason};
 use protocol::fixtures::{account, claude_default, observed};
 use protocol::model::{
     Account, AccountDefault, AccountIdentity, AccountSource, AgentKind, HeldLogin, LimitWindow, Observation, Reserve,
     Seq, SessionStatus, UsageLimit,
 };
+use test_hub::events::user_prompt;
+use test_hub::{HOUR_MS, NOW_MS, TestHub};
 
-use super::{context, conversation};
+use super::conversation;
+use super::scenarios::context_base;
 
 const NO_ACCOUNT_TO_SPARE: &str =
     "no account has usage to spare: each is down to what it reserves of its week, or has used all of a limit";
@@ -45,48 +46,52 @@ impl Heard {
     }
 }
 
-/// Has the world hold `accounts`, in place of any it held.
-pub(in crate::gallery) fn hold(world: &mut World, accounts: Vec<Heard>) {
-    let of_an_account = |observation: &Observation| {
-        matches!(observation, Observation::AccountIdentity { .. } | Observation::AccountLimits { .. })
-    };
-    world.observations.retain(|observation| !of_an_account(observation));
-    world.observations.extend(accounts.iter().flat_map(Heard::observations));
-    world.accounts = accounts.into_iter().map(|heard| heard.account).collect();
+/// Seeds `accounts` and their observations onto `hub`.
+pub(in crate::gallery) fn hold(hub: &TestHub, accounts: Vec<Heard>) {
+    for heard in accounts {
+        hub.accounts().add(&heard.account);
+        for observation in heard.observations() {
+            hub.observe(observation);
+        }
+    }
 }
 
-pub(in crate::gallery) fn accounts() -> World {
-    let mut world = conversation();
-    hold(&mut world, vec![found(), work(), personal(), side_project(), contractor()]);
-    world.account_defaults = vec![claude_default(&work().account.id)];
-    world
+pub(in crate::gallery) fn accounts() -> TestHub {
+    let hub = conversation();
+    hold(&hub, vec![found(), work(), personal(), side_project(), contractor()]);
+    hub.accounts().set_default(&claude_default(&work().account.id));
+    hub
 }
 
 /// No login is found where the hub runs, as on a server with no login.
-pub(in crate::gallery) fn none_found() -> World {
-    let mut world = conversation();
-    hold(&mut world, vec![work()]);
-    world.account_defaults = vec![claude_default(&work().account.id)];
-    world
+pub(in crate::gallery) fn none_found() -> TestHub {
+    let hub = conversation();
+    hold(&hub, vec![work()]);
+    hub.accounts().set_default(&claude_default(&work().account.id));
+    hub
 }
 
-pub(in crate::gallery) fn context_held_login() -> World {
-    let mut world = context();
+pub(in crate::gallery) fn context_held_login() -> TestHub {
+    let hub = context_base();
     let account = Heard { limits: None, ..work() };
-    let chat = world.sessions.last_mut().unwrap();
-    (chat.account, chat.account_source) = (Some(account.account.id.clone()), Some(AccountSource::Hub));
-    hold(&mut world, vec![account]);
-    world
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| {
+        (session.account, session.account_source) = (Some(account.account.id.clone()), Some(AccountSource::Hub));
+    });
+    hold(&hub, vec![account]);
+    hub
 }
 
 /// The one that has ended and the one disconnected can't be moved to, so the menu leaves them out.
-pub(in crate::gallery) fn context_to_move() -> World {
-    let mut world = context();
-    let chat = world.sessions.last_mut().unwrap();
-    (chat.account, chat.account_source) = (Some(work().account.id), Some(AccountSource::Hub));
-    hold(&mut world, vec![work(), personal(), side_project(), contractor()]);
-    world.account_defaults = vec![claude_default(&work().account.id)];
-    world
+pub(in crate::gallery) fn context_to_move() -> TestHub {
+    let hub = context_base();
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| {
+        (session.account, session.account_source) = (Some(work().account.id), Some(AccountSource::Hub));
+    });
+    hold(&hub, vec![work(), personal(), side_project(), contractor()]);
+    hub.accounts().set_default(&claude_default(&work().account.id));
+    hub
 }
 
 pub(in crate::gallery) fn found() -> Heard {
@@ -145,36 +150,40 @@ fn limit(window: LimitWindow, used_percent: u8, resets_in_ms: i64) -> UsageLimit
     UsageLimit { window, model: None, used_percent, resets_at_ms: Some(NOW_MS + resets_in_ms), heard_at_ms: None }
 }
 
-pub(in crate::gallery) fn reserves() -> World {
-    let mut world = conversation();
-    hold(&mut world, vec![found(), work_reserving(), personal_reserving(), side_project(), contractor()]);
-    world.account_defaults = vec![claude_default(&work().account.id)];
-    world
+pub(in crate::gallery) fn reserves() -> TestHub {
+    let hub = conversation();
+    hold(&hub, vec![found(), work_reserving(), personal_reserving(), side_project(), contractor()]);
+    hub.accounts().set_default(&claude_default(&work().account.id));
+    hub
 }
 
-pub(in crate::gallery) fn context_in_reserve() -> World {
-    let mut world = context();
-    let chat = world.sessions.last_mut().unwrap();
-    (chat.account, chat.account_source) = (Some(personal().account.id), Some(AccountSource::Hub));
-    hold(&mut world, vec![work_reserving(), personal_reserving()]);
-    world.account_defaults = vec![claude_default(&work().account.id)];
-    world
+pub(in crate::gallery) fn context_in_reserve() -> TestHub {
+    let hub = context_base();
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| {
+        (session.account, session.account_source) = (Some(personal().account.id), Some(AccountSource::Hub));
+    });
+    hold(&hub, vec![work_reserving(), personal_reserving()]);
+    hub.accounts().set_default(&claude_default(&work().account.id));
+    hub
 }
 
-pub(in crate::gallery) fn automatic() -> World {
-    let mut world = reserves();
-    world.account_defaults = vec![automatically()];
-    world
+pub(in crate::gallery) fn automatic() -> TestHub {
+    let hub = reserves();
+    hub.accounts().set_default(&automatically());
+    hub
 }
 
-pub(in crate::gallery) fn context_placed_automatically() -> World {
-    let mut world = context();
-    let chat = world.sessions.last_mut().unwrap();
-    (chat.account, chat.account_source, chat.placed_automatically) =
-        (Some(work().account.id), Some(AccountSource::Hub), true);
-    hold(&mut world, vec![work_reserving(), personal_reserving()]);
-    world.account_defaults = vec![automatically()];
-    world
+pub(in crate::gallery) fn context_placed_automatically() -> TestHub {
+    let hub = context_base();
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| {
+        (session.account, session.account_source, session.placed_automatically) =
+            (Some(work().account.id), Some(AccountSource::Hub), true);
+    });
+    hold(&hub, vec![work_reserving(), personal_reserving()]);
+    hub.accounts().set_default(&automatically());
+    hub
 }
 
 fn automatically() -> AccountDefault {
@@ -196,26 +205,13 @@ fn personal_reserving() -> Heard {
     Heard::of(account).limited(limits)
 }
 
-pub(in crate::gallery) fn needs_an_account() -> World {
-    let prompt = "Add a retry with backoff to the webhook sender, and a test that it gives up after five tries.";
-    let dropped = EventBody::PromptDropped { prompt: Seq::FIRST };
-    let failed = EventBody::AgentExited {
-        reason: ExitReason::StartFailed,
-        code: None,
-        signal: None,
-        stderr_tail: vec![NO_ACCOUNT_TO_SPARE.to_string()],
-    };
-    let mut world = super::chat_world(SessionStatus::Interrupted, vec![user_prompt(prompt), dropped, failed]);
-    world.sessions.last_mut().unwrap().needs_an_account = true;
+pub(in crate::gallery) fn needs_an_account() -> TestHub {
     let work = work_reserving()
         .limited(vec![limit(LimitWindow::FiveHours, 20, 2 * HOUR_MS), limit(LimitWindow::SevenDays, 78, 30 * HOUR_MS)]);
-    hold(&mut world, vec![work, personal_reserving(), side_project_out()]);
-    world.account_defaults = vec![automatically()];
-    world
+    needs_an_account_with(vec![work, personal_reserving(), side_project_out()])
 }
 
-pub(in crate::gallery) fn every_account_out() -> World {
-    let mut world = needs_an_account();
+pub(in crate::gallery) fn every_account_out() -> TestHub {
     let work = work_reserving().limited(vec![
         limit(LimitWindow::FiveHours, 40, 2 * HOUR_MS),
         limit(LimitWindow::SevenDays, 100, 30 * HOUR_MS),
@@ -224,8 +220,24 @@ pub(in crate::gallery) fn every_account_out() -> World {
         limit(LimitWindow::FiveHours, 100, 3 * HOUR_MS),
         limit(LimitWindow::SevenDays, 70, 60 * HOUR_MS),
     ]);
-    hold(&mut world, vec![work, personal, side_project_out()]);
-    world
+    needs_an_account_with(vec![work, personal, side_project_out()])
+}
+
+fn needs_an_account_with(accounts: Vec<Heard>) -> TestHub {
+    let prompt = "Add a retry with backoff to the webhook sender, and a test that it gives up after five tries.";
+    let dropped = EventBody::PromptDropped { prompt: Seq::FIRST };
+    let failed = EventBody::AgentExited {
+        reason: ExitReason::StartFailed,
+        code: None,
+        signal: None,
+        stderr_tail: vec![NO_ACCOUNT_TO_SPARE.to_string()],
+    };
+    let hub = super::chat_world(SessionStatus::Interrupted, vec![user_prompt(prompt), dropped, failed]);
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| session.needs_an_account = true);
+    hold(&hub, accounts);
+    hub.accounts().set_default(&automatically());
+    hub
 }
 
 fn side_project_out() -> Heard {

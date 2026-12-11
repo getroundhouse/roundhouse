@@ -83,9 +83,15 @@ impl Hub {
         self.kept.lasting().commands()
     }
 
-    /// Whether a prompt to send or queue in the chat hasn't been answered yet, whichever connection it went on.
+    /// Whether a prompt to send or queue in the chat, or the end of conversation mode, hasn't been answered yet,
+    /// whichever connection it went on.
     pub fn is_sending(&self, session_id: &SessionId) -> bool {
         self.kept.lasting().is_sending(session_id)
+    }
+
+    /// A place in the chat's line of prompts, after every one written so far, whichever connection each goes on.
+    pub(crate) fn line_up(&self, session_id: &SessionId) -> crate::client::Place {
+        self.kept.lasting().line_up(session_id)
     }
 
     /// What's being queued from here for `session` that isn't on its record yet, oldest first.

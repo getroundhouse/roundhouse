@@ -18,6 +18,7 @@ use crate::provider_set::ProviderSet;
 use crate::store::tests::store_with_session;
 use crate::store::{InstanceStage, Store};
 use crate::timers::Timers;
+use crate::worker_dial::Endpoints;
 use crate::worker_link::WorkerLink;
 
 /// Says it made or destroyed what it's asked to, unless told to refuse. One that holds its first start says so on
@@ -97,10 +98,12 @@ fn hub_with(dir: &Path, fake: Fake) -> (Arc<Hub>, Arc<Fake>) {
     let providers = ProviderSet::only(fake.clone());
     let store = Arc::new(store_with_session(dir));
     let github = Github::new(github::GithubConfig::at(NO_GITHUB.to_string()));
+    let endpoints = Arc::new(Endpoints::in_dir(dir, Arc::clone(&store)));
     let hub = Hub::new(
         Build::UNSTAMPED,
         store,
         HubDirs::in_dir(dir),
+        &endpoints,
         providers,
         github,
         crate::machine_environment::MachineEnvironment::only(&[]),

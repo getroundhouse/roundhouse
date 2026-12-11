@@ -13,6 +13,7 @@ use protocol::worker::{
 };
 use providers::Provider;
 use reaching::{Opening, Reached, reach};
+use tokio::io::AsyncWrite;
 use tokio::sync::{Mutex as AsyncMutex, watch};
 use tokio::time::Instant;
 use tracing::{Instrument as _, warn};
@@ -32,7 +33,7 @@ use crate::tool_servers::ServersAsSent;
 pub(crate) const STOP_GRACE: Duration = Duration::from_secs(10);
 
 pub(crate) struct WorkerLink {
-    pub id: WorkerLinkId,
+    pub(crate) id: WorkerLinkId,
     /// Closing these closes the worker's stdin, which is how it's told to stop.
     pub(super) calls: Calls<Result<WorkerResponse, ApiError>>,
     pub(super) closed: watch::Sender<bool>,
@@ -76,26 +77,11 @@ impl WorkerLink {
         workspace_id: WorkspaceId,
         project: RepoId,
         instance_id: InstanceId,
-        log: &std::path::Path,
+        log: Option<&std::path::Path>,
         opening: Opening,
     ) -> Result<Arc<WorkerLink>, ApiError> {
         let Reached { carrier, reader, writer } = reach(&hub, provider.as_ref(), &instance_id, log, opening).await?;
-        let link = Arc::new(WorkerLink {
-            id: WorkerLinkId::next(),
-            calls: Calls::new(writer),
-            closed: watch::channel(false).0,
-            kept: AtomicBool::new(false),
-            carrier,
-            held: AsyncMutex::new((opening == Opening::LeftRunning).then(Vec::new)),
-            acks: Acks::default(),
-            left: AtomicBool::new(false),
-            stopping: AtomicBool::new(false),
-            dropped: AtomicBool::new(false),
-            build: OnceLock::new(),
-            version: OnceLock::new(),
-            reports: OnceLock::new(),
-            tool_servers: watch::Sender::default(),
-        });
+        let link = Self::reached(carrier, writer, opening);
         let followings = Followings::of(&link, &hub, provider.as_ref(), project);
         let span = spans::worker(&workspace_id, &instance_id);
         tokio::spawn(acks::acknowledge(hub.clone(), link.clone()).instrument(span.clone()));
@@ -111,8 +97,10 @@ impl WorkerLink {
             .instrument(span.clone()),
         );
 
+        let ungreeted = Ungreeted(Some(&link));
         let failure = match link.greet(hub.timers.hello_within, followings).await {
             Ok(followings) => {
+                ungreeted.greeted();
                 followings.follow(&hub, &link, &workspace_id, &span);
                 tokio::spawn(Arc::clone(&hub).read_repo_urls(workspace_id, Arc::clone(&link)).instrument(span));
                 return Ok(link);
@@ -125,7 +113,7 @@ impl WorkerLink {
         } else {
             failure
         };
-        link.kill();
+        drop(ungreeted);
         // A worker refused its instance says so, because another worker is serving it, which ending the instance would
         // end too. One left running is ended before the next worker starts, as the hub ends whatever it finds there.
         if opening == Opening::Started
@@ -140,6 +128,25 @@ impl WorkerLink {
             );
         }
         Err(failure)
+    }
+
+    fn reached(carrier: Carrier, writer: Box<dyn AsyncWrite + Send + Unpin>, opening: Opening) -> Arc<WorkerLink> {
+        Arc::new(WorkerLink {
+            id: WorkerLinkId::next(),
+            calls: Calls::new(writer),
+            closed: watch::channel(false).0,
+            kept: AtomicBool::new(false),
+            carrier,
+            held: AsyncMutex::new((opening == Opening::LeftRunning).then(Vec::new)),
+            acks: Acks::default(),
+            left: AtomicBool::new(false),
+            stopping: AtomicBool::new(false),
+            dropped: AtomicBool::new(false),
+            build: OnceLock::new(),
+            version: OnceLock::new(),
+            reports: OnceLock::new(),
+            tool_servers: watch::Sender::default(),
+        })
     }
 
     /// A reply of another kind fails here, so a caller has only the reply it asked for to handle.
@@ -351,6 +358,25 @@ impl fmt::Display for WorkerLink {
         match self.said_build() {
             Some(build) => write!(f, "worker link {} of build {build}", self.id),
             None => write!(f, "worker link {}", self.id),
+        }
+    }
+}
+
+/// A link being opened, which is killed as this goes unless its worker was greeted. Until then nothing holds the link
+/// but the tasks that read and write it, so one whose opening is dropped partway, as a chat's is when the chat ends,
+/// would otherwise stay connected to its worker with nothing to end either.
+struct Ungreeted<'a>(Option<&'a WorkerLink>);
+
+impl Ungreeted<'_> {
+    fn greeted(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for Ungreeted<'_> {
+    fn drop(&mut self) {
+        if let Some(link) = self.0 {
+            link.kill();
         }
     }
 }

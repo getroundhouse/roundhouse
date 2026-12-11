@@ -6,7 +6,6 @@ use protocol::model::{GithubRepositoryName, GithubToken, IssueNumber, Reference}
 use super::super::Hub;
 use crate::github_cache::{Facet, Item};
 use crate::jobs;
-use crate::store::now_ms;
 
 /// How long a branch's rules for required checks, which change seldom, are taken as they were read, rather than read
 /// again with every read of pull requests into it, so a change to them reaches waits within this long. *Unconfirmed.*
@@ -24,7 +23,7 @@ impl Hub {
                     reading.push(ask.clone());
                 }
             }
-            let began_ms = now_ms();
+            let began_ms = self.now_ms();
             let read = self.summaries_from_github(&reading).await;
             self.keep_summaries(read, began_ms).await;
             // Only now, so an ask that waited on these finds what was kept.
@@ -49,7 +48,7 @@ impl Hub {
         for ask in &mut asks {
             ask.known_rules = self.github_cache.rules_of(&ask.repository, RULES_FRESH_FOR);
         }
-        let began_ms = now_ms();
+        let began_ms = self.now_ms();
         let mut read = self.github.read_pull_requests(token, asks, leaving).await;
         self.keep_read_summaries(std::mem::take(&mut read.summaries), began_ms).await;
         let rules: Vec<_> = std::mem::take(&mut read.rules)
