@@ -3,7 +3,7 @@
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{ChangeSummary, CommitId, Observation, Observed, Rev};
 
-use super::world::{BASE, VERSION, counted, current, every_file, listing, reading_a_txt, summarized, versioned};
+use super::world::{BASE, VERSION, as_of, counted, current, every_file, listing, reading_a_txt, summarized, versioned};
 use crate::support::Ui;
 
 /// A row at its end says how many files the summary leaves out, which a click doesn't read.
@@ -31,7 +31,6 @@ fn changes_lists_the_summary_and_says_how_many_files_it_leaves_out(cx: &mut Test
 /// The summary is as of an earlier read, as while no worker runs. Neither the whole diff nor any file's is read.
 #[gpui_kit::test]
 fn a_summary_as_of_an_earlier_read_is_listed_as_read_and_nothing_is_read(cx: &mut TestAppContext) {
-    let as_of = |value| Observed::AsOf { value, as_of_ms: 1 };
     let (_hub, mut ui, _diff, asked) = summarized(cx, (every_file(), 2), reading_a_txt(), as_of);
 
     ui.wait("the summary's files", |ui| ui.has("file-src/new.rs") && ui.has("changed-files-left-out"));
