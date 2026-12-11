@@ -7,8 +7,9 @@ use look::{Colors, Space};
 
 use super::measured::holding;
 use super::nodes::{frame, node};
-use super::parts::{head, note_box, option_alone, question, rail, section};
+use super::parts::{head, note_box, rail, section};
 use super::pins::Pins;
+use super::question::{option_alone, question};
 use crate::id::Id;
 use crate::model::{Address, Board, Build, Decided, Element, Node, Part, Question, Scope, Step, find, scopes_around};
 use crate::outline::Checked;

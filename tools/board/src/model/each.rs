@@ -8,7 +8,8 @@ use gpui_kit::{AnyElement, App, IntoElement as _, Window};
 use look::DrawnFor;
 
 use super::Board;
-use super::node::Node;
+use super::board::{Choice, Question};
+use super::node::{BoxKind, Node};
 use super::walk::{Address, Element, elements};
 
 /// A copy of what `each` draws, made for one value of each of its lists.
@@ -70,5 +71,57 @@ pub(crate) fn scopes_around(board: &Board, address: &Address) -> Vec<Scope> {
             walked.address.holds(address).then(|| each.scopes.clone())
         })
         .flatten()
+        .collect()
+}
+
+/// How a question's options are set out, by what each shows.
+#[derive(Debug)]
+pub(crate) enum Options<'a> {
+    /// As a grid's columns, since each shows one `each` of one list, the same one, whose values' names are the rows.
+    Columns(Vec<String>),
+    /// Each under its name, as the question arranges them, since they show something else.
+    AsSaid,
+    /// Refused, since each shows one `each` of one list and this option's isn't the first's.
+    OtherValues { option: &'a Choice, values: Vec<String>, first: Vec<String> },
+}
+
+/// How `question`'s options are set out. Each option seen beside the others for each value is the point of a grid, so
+/// options that each show `each` for different values are a mistake rather than another way to set them out.
+pub(crate) fn options_of(question: &Question) -> Options<'_> {
+    let Some(lists) =
+        question.options.iter().map(|choice| drawn_for(choice).map(|list| (choice, list))).collect::<Option<Vec<_>>>()
+    else {
+        return Options::AsSaid;
+    };
+    let mut lists = lists.into_iter();
+    let Some((_, first)) = lists.next() else { return Options::AsSaid };
+    match lists.find(|(_, list)| *list != first) {
+        Some((option, values)) => Options::OtherValues { option, values, first },
+        None => Options::Columns(first),
+    }
+}
+
+/// The names of the values a question's options are drawn for, when they're a grid's columns.
+pub(crate) fn options_as_columns(question: &Question) -> Option<Vec<String>> {
+    match options_of(question) {
+        Options::Columns(rows) => Some(rows),
+        Options::AsSaid | Options::OtherValues { .. } => None,
+    }
+}
+
+/// The names of the values an option shows one `each` of one list for.
+fn drawn_for(choice: &Choice) -> Option<Vec<String>> {
+    let [Node::Box(drawn)] = choice.content.as_slice() else { return None };
+    if !matches!(drawn.kind, BoxKind::Each { rows: 1, .. }) {
+        return None;
+    }
+    drawn
+        .children
+        .iter()
+        .map(|copy| {
+            let Node::For(each) = copy else { return None };
+            let [name] = each.names.as_slice() else { return None };
+            Some(name.clone())
+        })
         .collect()
 }

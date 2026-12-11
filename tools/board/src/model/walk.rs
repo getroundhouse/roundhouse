@@ -1,6 +1,7 @@
 use std::fmt;
 
 use super::board::{Arranged, Board, Choice, Note, Part, Question, Rail, Section};
+use super::each::options_as_columns;
 use super::node::Node;
 use crate::id::Id;
 
@@ -145,15 +146,18 @@ fn parts<'a>(parts_in: &'a [Part], at: &Address, top: bool, all: &mut Vec<Walked
             Part::Question(question) => {
                 push(Element::Question(question), Some(address.clone()));
                 nodes(&question.content, &address, &address, all);
+                // An option that's a grid's column isn't one box, so what's beside it is beside the question.
+                let columns = options_as_columns(question).is_some();
                 for (index, choice) in question.options.iter().enumerate() {
                     let option = address.then(Step::Option(index));
+                    let holder = if columns { address.clone() } else { option.clone() };
                     all.push(Walked {
                         element: Element::Choice(choice),
                         address: option.clone(),
-                        holder: Some(option.clone()),
+                        holder: Some(holder.clone()),
                         top: false,
                     });
-                    nodes(&choice.content, &option, &option, all);
+                    nodes(&choice.content, &option, &holder, all);
                 }
             }
             Part::Note(note) => push(Element::Note(note), None),

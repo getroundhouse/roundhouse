@@ -45,6 +45,13 @@ pub enum Problem {
     NoCost {
         option: Id,
     },
+    /// Each option shows one `each`, and this one's values aren't the first option's, so the options can't be the
+    /// columns of one grid.
+    OptionForOtherValues {
+        option: Id,
+        values: Vec<String>,
+        first: Vec<String>,
+    },
     /// A `screen(…)` names a screen the gallery has no approved image of.
     NoSuchScreen {
         name: String,
@@ -123,6 +130,7 @@ impl fmt::Display for InFile<'_> {
 }
 
 impl fmt::Display for Problem {
+    #[expect(clippy::too_many_lines, reason = "a flat match, each arm the one message of its refusal")]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Problem::NotAllowedHere { part, within, allowed } => {
@@ -144,6 +152,13 @@ impl fmt::Display for Problem {
             Problem::NoCost { option } => {
                 write!(f, "option {option} needs a `cost(\"…\")` saying what choosing it costs")
             }
+            Problem::OptionForOtherValues { option, values, first } => write!(
+                f,
+                "option {option} shows `each` for {}, where the first option shows it for {}. Options that each show \
+                 `each` are a grid's columns, so they show it for the same values",
+                listed(values),
+                listed(first)
+            ),
             Problem::NoSuchScreen { name, nearest } => {
                 write!(f, "`screen(…)` names `{name}`, and the gallery has no screen of that name")?;
                 if nearest.is_empty() { Ok(()) } else { write!(f, ". Did you mean {}?", listed(nearest)) }

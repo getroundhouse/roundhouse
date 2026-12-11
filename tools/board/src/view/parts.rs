@@ -8,13 +8,11 @@ use look::{Colors, Corner, Space, Type, Typeset as _};
 use super::measured::holding;
 use super::nodes::{SAYS_WIDTH, nodes, placed, said, sized, wrapped};
 use super::pins::Pins;
-use crate::model::{Address, Arrange, Board, Choice, Group, Note, Question, Rail, Said, Section, Sizing, Status, Step};
+use crate::model::{Address, Board, Group, Note, Question, Rail, Section, Sizing, Status, Step};
 
 const STATUS_HEIGHT: f32 = 20.0;
 /// A note's widest, unless it's given a width.
 pub(super) const NOTE_WIDTH: f32 = 240.0;
-/// The least an option is wide, and where its cost wraps unless the option or the cost is given a width.
-const OPTION_WIDTH: f32 = 360.0;
 /// The rail's, unless it's given a width.
 const RAIL_WIDTH: f32 = 320.0;
 
@@ -83,7 +81,7 @@ pub(super) fn group(group: &Group, address: &Address, pins: &Pins, window: &mut 
 }
 
 /// What a part shows, with the notes written straight in the board and pinned to what's in it in a column beside it.
-fn with_notes(shows: AnyElement, holder: &Address, pins: &Pins, window: &Window, cx: &App) -> AnyElement {
+pub(super) fn with_notes(shows: AnyElement, holder: &Address, pins: &Pins, window: &Window, cx: &App) -> AnyElement {
     let notes = pins.beside(holder);
     if notes.is_empty() {
         return shows;
@@ -171,115 +169,8 @@ pub(super) fn rail(board: &Board, rail: Option<&Rail>, colors: &Colors, window: 
 }
 
 /// By its ID and name, as the rail lists it and its own board is titled.
-fn listed(question: &Question) -> String {
+pub(super) fn listed(question: &Question) -> String {
     format!("{} · {}", question.id, question.title)
-}
-
-/// Set out as a board is, with its options as it says and the one recommended under them.
-pub(super) fn question(
-    question: &Question,
-    address: &Address,
-    pins: &Pins,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let colors = look::colors(cx).clone();
-    let recommended = question.recommend.as_ref().map(|recommend| &recommend.option);
-    let options: Vec<(Option<Address>, AnyElement)> = question
-        .options
-        .iter()
-        .enumerate()
-        .map(|(index, choice)| {
-            let at = address.then(Step::Option(index));
-            let drawn = option(choice, letter(index), recommended == Some(&choice.id), &at, pins, window, cx);
-            (Some(at), drawn)
-        })
-        .collect();
-    let set_out = match question.arrange {
-        Arrange::Stack => v_flex().gap(Space::XLarge),
-        Arrange::Across => h_flex().items_start().gap(Space::XLarge),
-        Arrange::Grid(columns) => div().grid().grid_cols_max_content(columns).items_start().gap(Space::XLarge),
-    };
-    let recommendation = question.recommend.as_ref().map(|recommend| {
-        let index = question.options.iter().position(|choice| choice.id == recommend.option).unwrap_or_default();
-        v_flex()
-            .child(words(&format!("Recommended: {}", letter(index)), Type::Body, colors.text, window).emphasis())
-            .child(said(&recommend.why, SAYS_WIDTH, &address.then(Step::Recommend), &colors, window))
-    });
-    let mut held = nodes(&question.content, address, pins, window, cx);
-    held.push((None, holding(set_out, options).into_any_element()));
-    held.extend(recommendation.map(|drawn| (None, drawn.into_any_element())));
-    let shows = holding(v_flex().gap(Space::XLarge), held);
-    let drawn = v_flex()
-        .flex_none()
-        .p(Space::XLarge)
-        .gap(Space::XLarge)
-        .bg(colors.pane)
-        .child(words(&listed(question), Type::PageTitle, colors.text, window))
-        .when_some(question.says.as_ref(), |drawn, says| {
-            drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors, window))
-        })
-        .child(with_notes(shows.into_any_element(), address, pins, window, cx));
-    placed(sized(drawn, question.sizing), question.sizing).into_any_element()
-}
-
-/// An option drawn alone, lettered and marked as its question has it.
-pub(super) fn option_alone(
-    board: &Board,
-    choice: &Choice,
-    address: &Address,
-    pins: &Pins,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let questions = super::board::questions(board);
-    let asked = questions.iter().find_map(|question| {
-        let index = question.options.iter().position(|each| each.id == choice.id)?;
-        let recommended = question.recommend.as_ref().is_some_and(|recommend| recommend.option == choice.id);
-        Some((index, recommended))
-    });
-    let (index, recommended) = asked.unwrap_or((0, false));
-    option(choice, letter(index), recommended, address, pins, window, cx)
-}
-
-/// `A` for the first option, `B` for the next, and on.
-fn letter(index: usize) -> char {
-    char::from(b'A' + u8::try_from(index % 26).unwrap_or_default())
-}
-
-fn option(
-    choice: &Choice,
-    letter: char,
-    recommended: bool,
-    address: &Address,
-    pins: &Pins,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let colors = look::colors(cx).clone();
-    let name = h_flex()
-        .gap(Space::Small)
-        .child(words(&format!("{letter} · {}", choice.title), Type::Body, colors.text, window).emphasis())
-        .when(recommended, |line| line.child(words("Recommended", Type::Detail, colors.current, window)));
-    let shows = holding(
-        v_flex().p(Space::Medium).bg(colors.sidebar).rounded(Corner::Control.radius()).gap(Space::XLarge),
-        nodes(&choice.content, address, pins, window, cx),
-    );
-    // A cost wraps at the option's width, when it's given one, and otherwise at the least an option is wide.
-    let widest = choice.sizing.width.and_then(crate::model::Length::points).map_or(OPTION_WIDTH, f32::from);
-    let drawn = v_flex()
-        .when(choice.sizing.width.is_none(), |drawn| drawn.min_w(px(OPTION_WIDTH)))
-        .gap(Space::Small)
-        .child(name)
-        .child(with_notes(shows.into_any_element(), address, pins, window, cx))
-        .when_some(choice.cost.as_ref(), |drawn, cost| drawn.child(cost_line(cost, widest, address, &colors, window)));
-    sized(drawn, choice.sizing).into_any_element()
-}
-
-fn cost_line(cost: &Said, widest: f32, address: &Address, colors: &Colors, window: &Window) -> Div {
-    let words = SharedString::from(cost.words.clone()).into_any_element();
-    let drawn = wrapped(div(), cost, widest).typeset(Type::Detail, window).text_color(colors.text_muted);
-    holding(drawn, vec![(Some(address.then(Step::Cost).then(Step::Words)), words)])
 }
 
 pub(super) fn words(words: &str, kind: Type, ink: gpui_kit::Hsla, window: &Window) -> Div {

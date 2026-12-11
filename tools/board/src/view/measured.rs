@@ -17,6 +17,16 @@ impl Global for Measured {}
 
 /// `holder` with `children` in it, each with the address it's measured by, if it has one.
 pub(super) fn holding(holder: Div, children: Vec<(Option<Address>, AnyElement)>) -> Div {
+    holding_spans(holder, children, Vec::new())
+}
+
+/// [`holding`], with each of `spans` measured as the box round the children at its indices, such as an option drawn
+/// as a grid's column of cells.
+pub(super) fn holding_spans(
+    holder: Div,
+    children: Vec<(Option<Address>, AnyElement)>,
+    spans: Vec<(Address, Vec<usize>)>,
+) -> Div {
     let (addresses, elements): (Vec<Option<Address>>, Vec<AnyElement>) = children.into_iter().unzip();
     holder
         .on_children_prepainted(move |bounds, _, cx| {
@@ -24,9 +34,16 @@ pub(super) fn holding(holder: Div, children: Vec<(Option<Address>, AnyElement)>)
                 return;
             }
             let measured = cx.global_mut::<Measured>();
-            for (address, bounds) in addresses.iter().zip(bounds) {
+            for (address, bounds) in addresses.iter().zip(&bounds) {
                 if let Some(address) = address {
-                    measured.boxes.insert(address.clone(), bounds);
+                    measured.boxes.insert(address.clone(), *bounds);
+                }
+            }
+            for (address, held) in &spans {
+                let round =
+                    held.iter().filter_map(|&index| bounds.get(index)).copied().reduce(|all, one| all.union(&one));
+                if let Some(round) = round {
+                    measured.boxes.insert(address.clone(), round);
                 }
             }
         })

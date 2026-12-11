@@ -30,7 +30,8 @@ pub(super) fn grids(
             let lists = names(&grid[0]).len();
             // A row's label is a column before the copies.
             let labelled = lists > 1;
-            let label = |at: &Node, list: usize| self::label(names(at).get(list), colors, window);
+            let label =
+                |at: &Node, list: usize| self::label(names(at).get(list).map_or("", String::as_str), colors, window);
             let mut cells: Vec<Cell> = Vec::new();
             if labelled {
                 cells.push((None, div().into_any_element()));
@@ -85,9 +86,9 @@ fn names(copy: &Node) -> &[String] {
     }
 }
 
-/// A column's or a row's label.
-fn label(name: Option<&String>, colors: &Colors, window: &Window) -> Div {
-    said(name.map_or("", String::as_str)).typeset(Type::Detail, window).text_color(colors.text_muted)
+/// A column's or a row's label, by the name of its value.
+pub(super) fn label(name: &str, colors: &Colors, window: &Window) -> Div {
+    said(name).typeset(Type::Detail, window).text_color(colors.text_muted)
 }
 
 /// A value's name as words, such as `Not planned` for `not-planned`.
