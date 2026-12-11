@@ -236,13 +236,6 @@ impl<'a> Ui<'a> {
         self.frame();
     }
 
-    pub(crate) fn right_click(&mut self, id: impl Into<ElementId>) {
-        let id = id.into();
-        self.frame();
-        self.cx.update_window(self.handle, |_, window, cx| window.right_click(id, cx)).unwrap();
-        self.frame();
-    }
-
     /// Types each character as a keystroke without forcing a full window redraw after every one, as the kit's `input`
     /// does, which would hide a view that forgot to `notify` and costs a frame per character.
     pub(crate) fn input(&mut self, text: &str) {
@@ -263,7 +256,14 @@ impl<'a> Ui<'a> {
 
     /// Presses every key before anything they started can answer.
     pub(crate) fn press_at_once(&mut self, keys: &[&str]) {
-        self.cx.update_window(self.handle, |_, window, cx| keys.iter().for_each(|key| window.press(key, cx))).unwrap();
+        self.cx
+            .update_window(self.handle, |_, window, cx| {
+                for key in keys {
+                    let held = window.between_frames().key_down(key, cx);
+                    window.between_frames().key_up(held, cx);
+                }
+            })
+            .unwrap();
         self.frame();
     }
 

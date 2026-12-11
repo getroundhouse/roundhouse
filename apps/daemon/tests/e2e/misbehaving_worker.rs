@@ -7,9 +7,7 @@ use client_core::Connection;
 use hub::Timers;
 use process::ProcessRecord;
 
-use crate::support::{
-    TIMEOUT, TestDaemon, assistant_text, patient_with_workers, quick_to_find_one_gone, wait_for_turn_end, wait_until,
-};
+use crate::support::{TIMEOUT, TestDaemon, assistant_text, patient_with_workers, wait_for_turn_end, wait_until};
 
 fn misbehaving(how: &str) -> (&'static str, String) {
     ("MISBEHAVING_WORKER", how.to_string())
@@ -57,7 +55,8 @@ fn answer<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Optio
 
 #[test]
 fn a_worker_speaking_another_version_only_blocks_until_it_is_replaced() {
-    let mut daemon = TestDaemon::start_with(vec![quick_to_find_one_gone(), misbehaving("another-version")]);
+    let mut daemon =
+        TestDaemon::start_with(vec![worker::Timers::QUICK_TO_FIND_ONE_GONE.env(), misbehaving("another-version")]);
     let exe = hub_from_copy(&mut daemon);
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
@@ -81,7 +80,11 @@ fn a_worker_speaking_another_version_only_blocks_until_it_is_replaced() {
 #[test]
 fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() {
     let patient = Timers { hello_within: Duration::from_mins(10), ..patient_with_workers() };
-    let mut daemon = TestDaemon::start_with(vec![quick_to_find_one_gone(), patient.env(), misbehaving("silent")]);
+    let mut daemon = TestDaemon::start_with(vec![
+        worker::Timers::QUICK_TO_FIND_ONE_GONE.env(),
+        patient.env(),
+        misbehaving("silent"),
+    ]);
     let exe = hub_from_copy(&mut daemon);
     let client = daemon.client();
     let (hung, _) = daemon.workspace(&client);
@@ -123,7 +126,7 @@ fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
     // place, which macOS checks first.
     let hello = Duration::from_secs(3);
     let mut daemon = TestDaemon::start_with(vec![
-        quick_to_find_one_gone(),
+        worker::Timers::QUICK_TO_FIND_ONE_GONE.env(),
         Timers { hello_within: hello, ..patient_with_workers() }.env(),
         misbehaving("silent"),
     ]);
@@ -149,8 +152,10 @@ fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
 /// on, since it then ends the worker, which nothing wants.
 #[test]
 fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_for_and_not_ended() {
-    let mut daemon =
-        TestDaemon::start_with(vec![quick_to_find_one_gone(), misbehaving("drops-when-asked-what-it-runs")]);
+    let mut daemon = TestDaemon::start_with(vec![
+        worker::Timers::QUICK_TO_FIND_ONE_GONE.env(),
+        misbehaving("drops-when-asked-what-it-runs"),
+    ]);
     let exe = hub_from_copy(&mut daemon);
     let client = daemon.client();
     let (workspace, _) = daemon.workspace(&client);
@@ -187,7 +192,8 @@ fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_fo
 #[test]
 #[cfg(unix)]
 fn a_prompt_sent_while_an_older_worker_cant_be_reached_is_recorded_as_dropped() {
-    let mut daemon = TestDaemon::start_with(vec![quick_to_find_one_gone(), misbehaving("older-and-quiet")]);
+    let mut daemon =
+        TestDaemon::start_with(vec![worker::Timers::QUICK_TO_FIND_ONE_GONE.env(), misbehaving("older-and-quiet")]);
     let exe = hub_from_copy(&mut daemon);
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);

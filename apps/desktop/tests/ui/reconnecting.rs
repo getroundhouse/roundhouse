@@ -17,7 +17,7 @@ use crate::support::{Diff, TIMEOUT, TestDaemon, Ui};
 
 #[gpui_kit::test]
 fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typed(cx: &mut TestAppContext) {
-    let daemon = TestDaemon::new();
+    let daemon = TestDaemon::quick_to_find_hub_gone();
     daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let mut ui = Ui::open(cx, &daemon);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
@@ -45,12 +45,10 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     assert_eq!(ui.transcript().unwrap().entity_id(), transcript.entity_id(), "the same chat's view");
     ui.input(" two?");
     ui.press("enter");
+    let client = daemon.client();
     ui.wait_saying(
         "the comment to be saved",
-        |_| {
-            daemon.client().comment_list(&id).unwrap().iter().map(|c| c.text.clone()).collect::<Vec<_>>()
-                == ["Why two?"]
-        },
+        |_| client.comment_list(&id).unwrap().iter().map(|c| c.text.clone()).collect::<Vec<_>>() == ["Why two?"],
         |ui| format!("error {:?}", ui.view().error),
     );
     assert_eq!(ui.composer_text(), "say:after", "the first chat's draft");

@@ -2,7 +2,7 @@
 
 #![cfg(test)]
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use desktop::app::AppView;
 use desktop::file_view::FileView;
@@ -29,11 +29,11 @@ pub(crate) fn connect_again(ui: &mut Ui<'_>) {
 }
 
 pub(crate) fn throughout(ui: &mut Ui<'_>, what: &str, mut holds: impl FnMut(&mut Ui<'_>) -> bool) {
-    let until = Instant::now() + LONG_ENOUGH;
-    while Instant::now() < until {
+    let broke = waiting::thread::up_to(LONG_ENOUGH, || {
         ui.frame();
-        assert!(holds(ui), "{what}");
-    }
+        !holds(ui)
+    });
+    assert!(!broke, "{what}");
 }
 
 /// Nothing typed is sent meanwhile, since the hub's first list may be about to make it wrong.

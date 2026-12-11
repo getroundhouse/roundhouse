@@ -4,7 +4,6 @@ use std::path::Path;
 use std::time::Duration;
 
 use desktop::app::AppView;
-use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta,
     TestAppContext, point, px, size,
@@ -16,8 +15,7 @@ use crate::support::{MORE_THAN_FIT, Ui, project_row, sidebar_row as row, top, tw
 
 fn drag(ui: &mut Ui, from: ElementId, to: ElementId) {
     let (from, to) = (ui.bounds(from).center(), ui.bounds(to).center());
-    ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
-    ui.frame();
+    ui.drag(from, to);
 }
 
 fn press(ui: &mut Ui, at: Point<Pixels>) {

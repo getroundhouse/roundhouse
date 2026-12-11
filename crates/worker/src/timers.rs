@@ -40,6 +40,12 @@ impl Timers {
     /// default, since it's a limit that guards against a slow process, as on a busy runner.
     pub const FOR_TESTS: Self =
         Self { wait_poll: Duration::from_millis(250), look_in_front_every: Duration::from_millis(50), ..Self::DEFAULT };
+    /// For a test that waits for a worker or a hub to find the other end of their connection killed, which each does
+    /// only once the connection has been silent for [`Timers::hub_silent_within`]. At 3 s, a test that killed workers
+    /// and hubs took past the 10 s a test may take on a busy runner. And a worker resumed after SIGSTOP can read what
+    /// its hub sent while it was stopped. It then takes about three times as long as it was stopped to find that hub
+    /// gone, past the 5 s the next hub waits for it. Its keep-alives still cross the limit three times.
+    pub const QUICK_TO_FIND_ONE_GONE: Self = Self { hub_silent_within: Duration::from_secs(1), ..Self::FOR_TESTS };
 
     /// [`Timers::DEFAULT`] where the variable [`Timers::env`] names isn't set.
     ///

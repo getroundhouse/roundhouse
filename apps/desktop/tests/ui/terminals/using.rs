@@ -8,11 +8,15 @@ use crate::support::{TestDaemon, Ui, hub_environment};
 
 /// `/bin/sh`, so it's the same shell for everyone, with the prompt these tests wait for. It's through a stand-in for a
 /// login shell that reads none of the machine's setup.
-pub(super) fn test_daemon() -> TestDaemon {
+fn terminal_environment() -> process::testing::WholeEnvironment {
     let mut environment = hub_environment();
     #[cfg(unix)]
     environment.set("SHELL", process::testing::login_shell());
-    TestDaemon::in_environment(&environment)
+    environment
+}
+
+pub(super) fn test_daemon() -> TestDaemon {
+    TestDaemon::in_environment(&terminal_environment())
 }
 
 pub(super) fn with_a_terminal<'a>(cx: &'a mut TestAppContext, daemon: &TestDaemon) -> Ui<'a> {
@@ -25,7 +29,7 @@ pub(super) fn with_a_terminal<'a>(cx: &'a mut TestAppContext, daemon: &TestDaemo
 
 /// What's typed before it is echoed as it arrives, so what it prints would follow the prompt on the same row, where a
 /// shell such as dash starts slowly.
-fn wait_for_the_prompt(ui: &mut Ui<'_>) {
+pub(super) fn wait_for_the_prompt(ui: &mut Ui<'_>) {
     ui.wait("the shell's prompt", |ui| {
         ui.has(terminal_view::SHOWN_ID) && rows(ui).iter().any(|row| row.trim_end().ends_with(['$', '#']))
     });
@@ -106,11 +110,10 @@ fn its_shell_ending(ui: &mut Ui<'_>, daemon: &TestDaemon) {
 
     type_line(ui, "exit");
 
+    let client = daemon.client();
     ui.wait("exit: the chat in front, with no terminal", |ui| showing(ui) == Showing::Chat && ui.pane().is_some());
-    crate::support::wait_until("exit: the terminal's record to go", || {
-        daemon.client().records().unwrap().terminals.is_empty()
-    });
-    ui.wait("exit: the reply to be read", |_| !daemon.client().session_get(&chat).unwrap().unread());
+    crate::support::wait_until("exit: the terminal's record to go", || client.records().unwrap().terminals.is_empty());
+    ui.wait("exit: the reply to be read", |_| !client.session_get(&chat).unwrap().unread());
     assert!(!ui.has(terminal_view::SHOWN_ID), "exit: the terminal is gone");
     the_composer_has_the_keys(ui, "exit");
     ui.wait("exit: the view to be let go", |_| view.upgrade().is_none());
@@ -127,10 +130,9 @@ fn closing_one_opened_with_its_key(ui: &mut Ui<'_>, daemon: &TestDaemon) {
 
     ui.press(CLOSE);
 
+    let client = daemon.client();
     ui.wait("closing: the chat in front", |ui| showing(ui) == Showing::Chat);
-    crate::support::wait_until("closing: the terminal to close", || {
-        daemon.client().records().unwrap().terminals.is_empty()
-    });
+    crate::support::wait_until("closing: the terminal to close", || client.records().unwrap().terminals.is_empty());
     the_composer_has_the_keys(ui, "closing");
     ui.wait("closing: the view to be let go", |_| view.upgrade().is_none());
 }
@@ -153,14 +155,15 @@ fn ending_in_a_workspace_behind(ui: &mut Ui<'_>, daemon: &TestDaemon) {
 /// stays on screen while the app reconnects.
 #[gpui_kit::test]
 fn a_terminal_carries_on_as_the_hub_restarts_and_a_tab_brought_in_front_of_it_takes_the_keys(cx: &mut TestAppContext) {
-    let daemon = test_daemon();
+    let daemon = TestDaemon::quick_to_find_hub_gone_in(terminal_environment());
     let mut ui = with_a_terminal(cx, &daemon);
     let view = view(&ui);
 
     let pid = daemon.crash_hub();
 
     ui.wait_for_new_hub(&daemon, pid);
-    ui.wait("the terminal to be open on the new hub", |_| daemon.client().records().unwrap().terminals.len() == 1);
+    let client = daemon.client();
+    ui.wait("the terminal to be open on the new hub", |_| client.records().unwrap().terminals.len() == 1);
     assert_eq!(showing(&ui), Showing::Terminal);
     assert!(self::view(&ui) == view, "the same view, taken up again");
     // What's typed before the view's copy follows the terminal on the new hub is dropped, as over a lost connection.

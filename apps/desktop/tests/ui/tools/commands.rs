@@ -28,7 +28,7 @@ fn a_command_shows_whole_and_copies_as_it_was_written(cx: &mut TestAppContext) {
         let shown = ui.bounds(text(&command));
         let (from, to) = (shown.origin + point(px(1.0), px(4.0)), shown.bottom_right() - point(px(1.0), px(4.0)));
 
-        ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
+        ui.drag(from, to);
         ui.press("secondary-c");
 
         assert_eq!(copied(&mut ui).as_deref(), Some(written), "{case}, as it was written");
@@ -123,7 +123,7 @@ fn what_a_command_printed_selects_across_its_lines_as_it_s_dragged_and_copies_as
     // From the space the block gives it above and before its first line to the space after its last.
     let (from, to) = (printed.origin + point(px(4.0), px(4.0)), printed.bottom_right() - point(px(4.0), px(4.0)));
 
-    ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
+    ui.drag(from, to);
     ui.press("secondary-c");
 
     assert_eq!(copied(&mut ui).as_deref(), Some("one\n\nthree\nfour"), "let go: with its blank line");
@@ -142,7 +142,7 @@ fn what_a_command_printed_stays_selected_once_its_row_has_left_the_window(cx: &m
         open_on_commands(cx, Some(&above), &[(r"printf 'one\ntwo\nthree\n'", "one\ntwo\nthree\n")]);
     let (_, output) = opened[0].clone();
     let (from, to) = across(ui.bounds(output.clone()));
-    ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
+    ui.drag(from, to);
 
     for _ in 0..10 {
         ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(400.0))));

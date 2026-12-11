@@ -12,8 +12,7 @@ use protocol::model::{SessionId, SessionStatus};
 
 use crate::carrying_on::restart;
 use crate::support::{
-    Gate, TestDaemon, assistant_text, quick_to_find_one_gone, read_all, signal, started_pid, wait_for_approval,
-    wait_for_turn_end, wait_until,
+    Gate, TestDaemon, assistant_text, read_all, signal, started_pid, wait_for_approval, wait_for_turn_end, wait_until,
 };
 
 fn hub_logged(daemon: &TestDaemon, event: &str) -> usize {
@@ -45,7 +44,7 @@ struct Restarted {
 }
 
 fn restarted(idle: bool, graceful: bool) -> Restarted {
-    let mut daemon = TestDaemon::start_with(vec![quick_to_find_one_gone()]);
+    let mut daemon = TestDaemon::start_with(vec![worker::Timers::QUICK_TO_FIND_ONE_GONE.env()]);
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");
@@ -128,7 +127,7 @@ fn a_prompt_waiting_for_the_worker_reaches_an_idle_agent_once_though_the_hub_res
 
 /// Answered while the worker is cut off, so the next hub finds the answer in the log and the agent still waiting on it.
 fn answered_then_restarted(graceful: bool) {
-    let mut daemon = TestDaemon::start_with(vec![quick_to_find_one_gone()]);
+    let mut daemon = TestDaemon::start_with(vec![worker::Timers::QUICK_TO_FIND_ONE_GONE.env()]);
     let client = daemon.client();
     let (workspace, session) = daemon.workspace_planning(&client);
     client.session_prompt(&session.id, "tool:echo x > x.txt", None).unwrap();
@@ -168,7 +167,7 @@ fn an_answer_kept_for_the_worker_reaches_the_agent_though_the_hub_restarted_clea
 
 /// The agent holds a prompt it was handed and hasn't read, so the next hub doesn't hand it over again.
 fn handed_then_restarted(graceful: bool) {
-    let mut daemon = TestDaemon::start_with(vec![quick_to_find_one_gone()]);
+    let mut daemon = TestDaemon::start_with(vec![worker::Timers::QUICK_TO_FIND_ONE_GONE.env()]);
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");

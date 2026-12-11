@@ -3,7 +3,9 @@ use gpui_kit::{Action, AppContext as _, ClipboardItem, TestAppContext};
 use protocol::model::WorkspaceStatus;
 
 use super::selecting::with_a_made_up_terminal;
-use super::{rows, showing, test_daemon, type_keys, type_line, type_text, wait_for_a_row, with_a_terminal};
+use super::{
+    rows, showing, test_daemon, type_keys, type_line, type_text, wait_for_a_row, wait_for_the_prompt, with_a_terminal,
+};
 use crate::support::Ui;
 
 /// Each prints what only it prints.
@@ -39,6 +41,9 @@ impl Reaching {
                 type_line(ui, "aaa");
                 wait_for_a_row(ui, "CtrlC: the program to be running", "bbb");
                 ui.press("ctrl-c");
+                // Once the shell is back, since a program reading as the interrupt ends it takes a line that's
+                // already whole with it.
+                wait_for_the_prompt(ui);
                 type_line(ui, "echo interrupted");
             }
             Reaching::GhosttysMacKeys => {

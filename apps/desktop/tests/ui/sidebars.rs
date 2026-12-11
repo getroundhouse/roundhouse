@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Pixels, SharedString, TestAppContext, point, px, size};
 use protocol::model::{SessionStatus, WorkspaceId};
 use test_hub::TestHub;
@@ -51,8 +50,7 @@ fn drag_edge(ui: &mut Ui, edge: &'static str, to: Pixels) {
 
 fn drag_edge_at(ui: &mut Ui, edge: &'static str, down: Pixels, to: Pixels) {
     let from = point(ui.bounds(edge).center().x, down);
-    ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, point(to, down), cx)).unwrap();
-    ui.frame();
+    ui.drag(from, point(to, down));
 }
 
 /// Too narrow for both sidebars at their usual widths, so the right gives way to 300px and the left to 240px.
