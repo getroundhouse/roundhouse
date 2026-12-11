@@ -16,7 +16,7 @@ const LONG_FILES: &[(&str, &str)] = &[];
 /// `design/boards/chats/something-went-wrong.rs`. It's a document written as one expression, with a line for each of
 /// its parts, so splitting it would only move where a section starts, and it's left out of the limit. The program
 /// beside the folders, such as `design/boards/main.rs`, is code like any other.
-fn is_a_board(root: &Path, file: &Path) -> bool {
+pub(super) fn is_a_board(root: &Path, file: &Path) -> bool {
     file.strip_prefix(root.join("design/boards")).is_ok_and(|within| within.components().count() == 2)
 }
 

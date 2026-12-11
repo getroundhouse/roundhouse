@@ -50,14 +50,14 @@ The rail is drawn from the board's questions and decisions, so it can't disagree
 - **`each(Reach::ALL).draws(controls)` draws what a helper makes once for each value of a list,** or for each pairing of two or three lists' values, as "A part for each value" below says.
 - **`frame("id", look::button(…))` is a real component in a real state,** drawn by `look`'s builder. `holder("id", look::list_row(…)).of([…])` is one that holds parts.
 
-**An option that isn't built is shown one of two ways,** as the case needs:
+**What's being designed is built,** in a module named `on_boards` in the crate it would join, such as `look::on_boards`, and a board frames it as it frames any component. Nothing on a board is drawn to look like the app, as `docs/decisions/boards-show-the-app.md` says.
 
-- **Built in the app.** Make the option's change in the checkout, have the gallery draw the screen under a name, and undo the change. `screen("settings-dictation-failed").built("red")` is then that screen as the build draws it, and takes `.window()`, `.cut(…)` and `.ring(…)` as any screen does. Its caption says "Built as red". It's the true picture, in its place, and the change is most of the work once it's chosen. A screen the change adds can be shown too.
-- **Drawn on the board, as a draft.** Quicker to change, and right for a part that has no window to sit in yet. A draft reaches only `look`, so a part built in `transcript` or `client-ui` is a copy written by hand.
+- **A board names each piece of `on_boards` by its path,** as `frame("id", look::on_boards::name(…))`. The policy tests refuse a piece no board names this way, and a use of `on_boards` anywhere but a board. So once a question is answered and taken off its board, the option chosen moves out of `on_boards`, and the others are deleted.
+- **A screen from a build** is a gallery screen drawn with an option's change. Make the change in the checkout, have the gallery draw the screen under a name, and undo the change. `screen("settings-dictation-failed").built("red")` is then that screen as the build draws it, and takes `.window()`, `.cut(…)` and `.ring(…)` as any screen does. Its caption says "Built as red". A screen the change adds can be shown too. Its change is kept nowhere, so building it in `on_boards` instead is *Not built*.
 
-**A draft is** made of these, every value a token:
+**What lays out and explains the board,** such as a heading, a sentence, a box round what it shows or a grid's labels, is never drawn to look like a piece of the app. It's made of these, every value a token:
 
-| Draft | What it is |
+| Part | What it is |
 |---|---|
 | `stack()`, `across()`, `grid(n)` | A column, a row, and rows of `n` columns |
 | `panel()` | A surface, such as a card's, laid out as a stack |
@@ -69,7 +69,7 @@ The rail is drawn from the board's questions and decisions, so it can't disagree
 
 A box takes `.gap`, `.pad`, `.pad_x`, `.pad_y`, `.align`, `.justify`, `.fill`, `.strength`, `.edge`, `.sides` and `.corner`. A box, a text and a part with a heading take `.width` and `.height`, as a `Length` or a whole number of points, and a sentence or a note wraps at its `.width`. `.at(x, y)` places a part out of the flow, and `.options(Arrange::…)` sets a question's options out.
 
-**What a part shows takes an ID,** so a note is pinned to it and the commands below find it. A question, an option, a `frame` and a `holder` take it as their first argument. A section, a part, a screen, a draft and a note take it with `.id("…")`. A sentence, a decision and the rail take none. `reuse("euston", row(…))` puts `euston.` before each ID a helper makes, so a helper is called twice.
+**What a part shows takes an ID,** so a note is pinned to it and the commands below find it. A question, an option, a `frame` and a `holder` take it as their first argument. A section, a part, a screen, a note and each part above that lays out the board take it with `.id("…")`. A sentence, a decision and the rail take none. `reuse("euston", row(…))` puts `euston.` before each ID a helper makes, so a helper is called twice.
 
 ## A part for each value
 

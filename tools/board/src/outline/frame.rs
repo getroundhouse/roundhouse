@@ -1,4 +1,4 @@
-//! A real component on a board: `look`'s own builder, made one of the board's parts. Whatever isn't one is a draft.
+//! A real component on a board: `look`'s own builder, made one of the board's parts.
 
 use std::any::Any;
 

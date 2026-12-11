@@ -1,4 +1,5 @@
-//! Drafts of what isn't built: boxes, text, icons, shapes and marks, every value a token.
+//! What lays out and explains a board: boxes, text, icons, shapes and marks, every value a token. They're never drawn
+//! to look like a piece of the app, which a board shows as the app's code draws it.
 
 use gpui_kit::assets::IconName;
 use look::{Color, IconSize, Signal, Work};

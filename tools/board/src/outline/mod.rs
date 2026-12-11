@@ -1,7 +1,7 @@
 //! A board written in Rust, as an outline: each line is one of the board's parts, a function named for what it is, and
 //! what a part holds is the array in `.of([…])`, so the file's indentation is the board's tree. A real component is
 //! `look`'s own builder in `frame(…)` or `holder(…)`, a screen as it is now is the gallery's picture of it in
-//! `screen(…)`, and anything else is a draft.
+//! `screen(…)`, and anything else lays out and explains the board.
 
 mod assemble;
 mod checked;

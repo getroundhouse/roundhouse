@@ -1,6 +1,6 @@
 # The product is designed on boards the app's own engine draws
 
-**Status:** Decided.
+**Status:** Decided. What shows an option that isn't built is replaced by [boards-show-the-app.md](boards-show-the-app.md).
 **First recorded:** 2026-12-09, in #3252.
 
 How the product looks and what a person does with it are designed on boards, and settled there before code. A board is a Rust file in `design/boards`, written in `look`'s tokens and real components. The `boards` program draws it with GPUI, with no screen, from the checkout it's in. Code is built from what's ready, in the gallery and then in the app, as `docs/standards/design.md` says. It replaces [designed-in-brilliant.md](designed-in-brilliant.md).

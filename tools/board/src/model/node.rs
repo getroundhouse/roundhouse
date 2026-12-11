@@ -8,8 +8,8 @@ use super::layout::{Align, Edge, Justify, Sizing};
 use crate::id::Id;
 use crate::refusal::Place;
 
-/// What's in a section, an option or a box: a real component, or a draft of what isn't built. A draft's ID is
-/// `None` unless it's given one, since only what a note is pinned to needs one.
+/// What's in a section, an option or a box: a real component, a screen, or what lays out and explains the board, which
+/// is called a draft here. A draft's ID is `None` unless it's given one, since only what a note is pinned to needs one.
 #[derive(Clone, Debug)]
 pub(crate) enum Node {
     /// A paragraph of what the board says, such as what a section shows.
