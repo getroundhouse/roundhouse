@@ -1,6 +1,6 @@
 //! A foundation's values, drawn from what `look` holds as the board is drawn, so a board that shows them can't say
 //! other than the code does and nothing is written twice. A board names one as `frame("greys", values::greys())`.
-//! Each is drawn at the reach of the window it's in, with what's written beside it for that reach.
+//! Each is drawn at the reach where it's drawn, with what's written beside it for that reach.
 
 mod code_lines;
 mod colours;

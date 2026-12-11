@@ -7,7 +7,8 @@ use super::part::{Part, What};
 use super::parts::Board;
 use crate::id::Id;
 use crate::model::{
-    self, About, Arranged, Choice, Group, Node, Note, Question, Rail, Recommend, Said, Screen, Section, check, purpose,
+    self, About, Arranged, BoxKind, Choice, For, Group, Node, Note, Question, Rail, Recommend, Said, Screen, Section,
+    check, purpose,
 };
 use crate::refusal::{Place, Problem, Refusal};
 use crate::screens::Screens;
@@ -17,8 +18,8 @@ const IN_A_BOARD: &[&str] =
 const IN_AN_ARRANGEMENT: &[&str] =
     &["section", "question", "note", "decided", "rail", "stack", "across", "grid", "panel"];
 const CONTENT: &[&str] = &[
-    "says", "part", "screen", "stack", "across", "grid", "panel", "text", "icon", "shape", "mark", "frame", "holder",
-    "words", "note",
+    "says", "part", "screen", "stack", "across", "grid", "panel", "each", "text", "icon", "shape", "mark", "frame",
+    "holder", "words", "note",
 ];
 const IN_A_QUESTION: &[&str] = &["says", "option", "recommend", "what the options are judged against"];
 const IN_AN_OPTION: &[&str] = &["cost", "what shows it"];
@@ -36,7 +37,14 @@ impl Board {
             };
             assembly.refused.push(Refusal { at, problem });
         }
-        if assembly.refused.is_empty() { Ok(board) } else { Err(assembly.refused) }
+        // What `each` makes again for each value is wrong in the same place each time, and said once.
+        let mut said: Vec<Refusal> = Vec::new();
+        for refusal in assembly.refused {
+            if !said.contains(&refusal) {
+                said.push(refusal);
+            }
+        }
+        if said.is_empty() { Ok(board) } else { Err(said) }
     }
 
     /// The board it says, whatever is refused of it, which is nothing for a board that passed the check.
@@ -106,7 +114,7 @@ impl Assembly {
             }
             What::Decided(decided) => Some(model::Part::Decided(decided)),
             What::Rail(sizing) => Some(model::Part::Rail(Rail { sizing, written: at })),
-            What::Box { boxed, children } => {
+            What::Box { boxed, children } if boxed.kind != BoxKind::Each => {
                 self.placed(boxed.id.as_ref(), at);
                 let name = boxed.kind.name();
                 let parts = children
@@ -156,6 +164,9 @@ impl Assembly {
                 Node::Component(component)
             }
             What::Note { id, on, words, at: point } => Node::Note(Note { id, on: on?, words, at: point, written: at }),
+            What::For { name, scope, children } => {
+                Node::For(For { name, scope, content: self.content(children, "each") })
+            }
             other @ (What::Section { .. }
             | What::Question { .. }
             | What::Choice { .. }
@@ -206,7 +217,8 @@ impl Assembly {
                 | What::Mark(_)
                 | What::Words(_)
                 | What::Note { .. }
-                | What::Frame { .. }) => {
+                | What::Frame { .. }
+                | What::For { .. }) => {
                     nodes.extend(self.node(Part { at, what: other, refused: Vec::new() }, "question"));
                 }
             }

@@ -19,6 +19,19 @@ fn described(what: &str) -> Part {
     text(what).width(320).typeset(Type::Body).ink(Color::text_muted())
 }
 
+// The values below, each drawn at a desk's sizes and at a handheld's.
+fn control_values() -> Part {
+    frame("control-values", values::controls())
+}
+
+fn icon_values() -> Part {
+    frame("icon-values", values::icons())
+}
+
+fn heights() -> Part {
+    frame("heights", values::heights())
+}
+
 pub fn space_and_shape() -> Board {
     board("Space and shape").of([
         says("How Roundhouse spaces and sizes things: the principles, and every step of space, corner and size as this checkout draws it. Four questions are open."),
@@ -144,27 +157,15 @@ pub fn space_and_shape() -> Board {
                 part("Space").id("space").of([says("The six steps, by name."), frame("spaces", values::spaces())]),
                 part("Corners").id("corners").of([says("Each corner, by what it's on."), frame("corner-values", values::corners())]),
             ]),
-            part("Controls").id("controls").of([
-                says("Each size of control, by where it sits, at a desk and then on a handheld."),
-                across()
-                    .align(Align::Start)
-                    .gap(Space::XXLarge)
-                    .of([frame("control-values", values::controls()), frame("handheld-control-values", values::controls()).handheld()]),
-            ]),
-            part("Icons").id("icons").of([
-                says("Each size of icon, by where it's drawn, at a desk and then on a handheld."),
-                across()
-                    .align(Align::Start)
-                    .gap(Space::XXLarge)
-                    .of([frame("icon-values", values::icons()), frame("handheld-icon-values", values::icons()).handheld()]),
-            ]),
-            part("Bars and rows").id("bars-and-rows").of([
-                says("Each height of bar and of row, at a desk and then on a handheld."),
-                across()
-                    .align(Align::Start)
-                    .gap(Space::XXLarge)
-                    .of([frame("heights", values::heights()), frame("handheld-heights", values::heights()).handheld()]),
-            ]),
+            part("Controls")
+                .id("controls")
+                .of([says("Each size of control, by where it sits, at a desk and then on a handheld."), each(Reach::ALL, control_values)]),
+            part("Icons")
+                .id("icons")
+                .of([says("Each size of icon, by where it's drawn, at a desk and then on a handheld."), each(Reach::ALL, icon_values)]),
+            part("Bars and rows")
+                .id("bars-and-rows")
+                .of([says("Each height of bar and of row, at a desk and then on a handheld."), each(Reach::ALL, heights)]),
             part("Lines").id("lines").of([says("Each way a line is drawn."), screen("lines").id("line-sheet")]),
         ]),
         section("In use").id("use").of([

@@ -1401,9 +1401,7 @@ dependencies = [
  "anyhow",
  "board",
  "board-files",
- "image",
  "spec-screens",
- "tempfile",
 ]
 
 [[package]]

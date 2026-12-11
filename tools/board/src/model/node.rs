@@ -3,6 +3,7 @@ use look::{Color, Corner, IconSize, Signal, Space, Strength, Type, Work};
 
 use super::board::{Note, Said};
 use super::component::Component;
+use super::each::For;
 use super::layout::{Align, Edge, Justify, Sizing};
 use crate::id::Id;
 use crate::refusal::Place;
@@ -25,6 +26,8 @@ pub(crate) enum Node {
     /// Words set in what they're in, as it sets them.
     Words(String),
     Component(Component),
+    /// What `each` holds, drawn for one of its values.
+    For(For),
     /// A note written where it's drawn, such as beside what it's pinned to.
     Note(Note),
 }
@@ -41,7 +44,7 @@ impl Node {
             Node::Mark(mark) => mark.id.as_ref(),
             Node::Component(component) => Some(&component.id),
             Node::Note(note) => note.id.as_ref(),
-            Node::Says(_) | Node::Words(_) => None,
+            Node::Says(_) | Node::Words(_) | Node::For(_) => None,
         }
     }
 
@@ -51,6 +54,7 @@ impl Node {
             Node::Box(boxed) => &boxed.children,
             Node::Group(group) => &group.content,
             Node::Component(component) => &component.children,
+            Node::For(each) => &each.content,
             Node::Screen(_)
             | Node::Says(_)
             | Node::Text(_)
@@ -149,6 +153,8 @@ pub(crate) enum BoxKind {
     Panel,
     /// In rows of this many columns, each as wide as the widest of them.
     Grid(u16),
+    /// Across, each at its top, as `each` lays out what it draws for each value.
+    Each,
 }
 
 impl BoxKind {
@@ -159,6 +165,7 @@ impl BoxKind {
             BoxKind::Across => "across",
             BoxKind::Panel => "panel",
             BoxKind::Grid(_) => "grid",
+            BoxKind::Each => "each",
         }
     }
 }

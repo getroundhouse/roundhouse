@@ -16,8 +16,15 @@ pub enum Reach {
 }
 
 impl Reach {
-    #[cfg(test)]
-    pub(crate) const ALL: [Reach; 2] = [Reach::Desk, Reach::Handheld];
+    pub const ALL: [Reach; 2] = [Reach::Desk, Reach::Handheld];
+
+    /// What it's called, such as where a board shows what's drawn for it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Reach::Desk => "desk",
+            Reach::Handheld => "handheld",
+        }
+    }
 
     /// The reach what's being drawn in `window` is for: the nearest [`DrawnFor::around`]'s, or else the window's. A
     /// handler finds the window's, since it runs after the drawing.

@@ -2,7 +2,7 @@ use std::panic::Location;
 
 use crate::id::Id;
 use crate::model::{
-    Arrange, At, Boxed, Component, Cut, Decided, Drawn, Icon, Mark, Said, Shape, Sizing, Text, TextStyle,
+    Arrange, At, Boxed, Component, Cut, Decided, Drawn, Icon, Mark, Said, Scope, Shape, Sizing, Text, TextStyle,
 };
 use crate::refusal::{Place, Problem, Refusal};
 
@@ -82,6 +82,12 @@ pub(super) enum What {
         holds: bool,
         children: Vec<Part>,
     },
+    /// What `each` holds, made for one of its values, which `name` is.
+    For {
+        name: String,
+        scope: Scope,
+        children: Vec<Part>,
+    },
 }
 
 impl What {
@@ -107,6 +113,7 @@ impl What {
             What::Words(_) => "words",
             What::Frame { holds: true, .. } => "holder",
             What::Frame { holds: false, .. } => "frame",
+            What::For { .. } => "each",
         }
     }
 
@@ -122,7 +129,8 @@ impl What {
             | What::Question { children, .. }
             | What::Choice { children, .. }
             | What::Box { children, .. }
-            | What::Frame { holds: true, children, .. } => Some(children),
+            | What::Frame { holds: true, children, .. }
+            | What::For { children, .. } => Some(children),
             _ => None,
         }
     }
@@ -221,7 +229,8 @@ impl Part {
             | What::Decided(_)
             | What::Rail(_)
             | What::Words(_)
-            | What::Frame { component: None, .. } => {}
+            | What::Frame { component: None, .. }
+            | What::For { .. } => {}
         }
         if let Some(held) = self.what.held() {
             for part in held {

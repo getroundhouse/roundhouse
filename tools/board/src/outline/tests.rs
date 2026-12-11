@@ -2,8 +2,8 @@ use crate::id::Id;
 use crate::model::{Length, Node, Part as Built};
 use crate::outline::Part;
 use crate::prelude::{
-    Board, ChipKind, ChipSize, Color, KeyKind, RowSize, Space, Type, across, board, cost, decided, frame, holder, look,
-    note, option, question, recommend, reuse, says, screen, section, stack, text,
+    Board, ChipKind, ChipSize, Color, KeyKind, Reach, RowSize, Space, Type, across, board, cost, decided, each, frame,
+    holder, look, note, option, question, recommend, reuse, says, screen, section, stack, text,
 };
 use crate::refusal::{Problem, Refusal};
 use crate::screens::Screens;
@@ -84,10 +84,14 @@ fn what_a_part_cant_hold_or_take_is_refused_where_its_written() {
                 1,
                 9,
                 "`option(…)` can't be in `section(…)`, which holds `says`, `part`, `screen`, `stack`, `across`, \
-                    `grid`, `panel`, `text`, `icon`, `shape`, `mark`, `frame`, `holder`, `words`, `note`"
+                    `grid`, `panel`, `each`, `text`, `icon`, `shape`, `mark`, `frame`, `holder`, `words`, `note`"
                     .to_string()
             ),
-            (2, 20, "`.gap(…)` doesn't go on `text(…)`. It goes on `stack`, `across`, `grid`, `panel`".to_string()),
+            (
+                2,
+                20,
+                "`.gap(…)` doesn't go on `text(…)`. It goes on `stack`, `across`, `grid`, `panel`, `each`".to_string()
+            ),
             (3, 17, "`.width(…)` takes a whole number of points more than 0".to_string()),
             (
                 4,
@@ -203,17 +207,83 @@ fn a_screen_is_one_the_gallery_has_by_name_whether_or_not_its_image_is_fetched()
     );
 }
 
+fn chip_and_its_note() -> Part {
+    stack().id("chips").of([
+        frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "model.rs")),
+        note("chip", "The file it names."),
+    ])
+}
+
+/// Each ID in `nodes` and what they hold, and each a note is pinned to, in order.
+fn ids(nodes: &[Node]) -> Vec<String> {
+    nodes
+        .iter()
+        .flat_map(|node| {
+            let pinned = if let Node::Note(note) = node { Some(note.on.to_string()) } else { None };
+            node.id().map(ToString::to_string).into_iter().chain(pinned).chain(ids(node.children()))
+        })
+        .collect()
+}
+
 #[test]
-fn only_a_real_component_is_drawn_at_a_handhelds_sizes() {
+fn each_makes_what_its_helper_makes_again_for_each_value_with_the_values_name_before_each_id() {
+    let board = board("Sizes").of([section("Now").of([each(Reach::ALL, chip_and_its_note)])]);
+
+    let built = board.built(&no_screens()).unwrap();
+
+    let Built::Section(section) = &built.parts[0] else { unreachable!() };
+    let [Node::Box(drawn)] = section.content.as_slice() else { panic!("{:?}", section.content) };
+    let copies: Vec<(String, Vec<String>)> = drawn
+        .children
+        .iter()
+        .map(|copy| {
+            let Node::For(copy) = copy else { panic!("{copy:?}") };
+            (copy.name.clone(), ids(&copy.content))
+        })
+        .collect();
+    let named = |name: &str| (name.to_string(), ["chips", "chip", "chip"].map(|id| format!("{name}.{id}")).to_vec());
+    assert_eq!(copies, [named("desk"), named("handheld")]);
+}
+
+fn said_wrongly() -> Part {
+    text("Hi").gap(Space::Small)
+}
+
+#[test]
+fn what_each_makes_again_is_refused_once() {
+    let found = refused(board("Sizes").of([section("Now").of([each(Reach::ALL, said_wrongly)])]));
+
+    let said: Vec<String> = found.iter().map(|refusal| refusal.problem.to_string()).collect();
+    assert_eq!(said, ["`.gap(…)` doesn't go on `text(…)`. It goes on `stack`, `across`, `grid`, `panel`, `each`"]);
+}
+
+#[test]
+fn each_goes_where_what_a_part_shows_goes_and_holds_only_what_its_helper_makes() {
     let line = line!() + 2;
-    let board = board("Sizes").of([section("Now").of([
-        frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "model.rs")).handheld(),
-        text("Hi").handheld(),
-    ])]);
+    let board = board("Sizes").of([
+        each(Reach::ALL, chip_and_its_note),
+        section("Now").of([each(Reach::ALL, chip_and_its_note).of([text("Hi")])]),
+    ]);
 
-    let found = board.built(&Screens::in_folder("no screens")).unwrap_err();
+    let found = refused(board);
 
-    let said: Vec<(u32, Problem)> =
-        found.into_iter().map(|refusal| (refusal.at.line - line, refusal.problem)).collect();
-    assert_eq!(said, [(1, Problem::NotFor { method: "handheld", part: "text", goes_on: &["frame", "holder"] })]);
+    let said: Vec<(u32, String)> =
+        found.iter().map(|refusal| (refusal.at.line - line, refusal.problem.to_string())).collect();
+    assert_eq!(
+        said,
+        [
+            (
+                0,
+                "`each(…)` can't be in `board(…)`, which holds `says`, `section`, `question`, `note`, `decided`, \
+                    `rail`, `stack`, `across`, `grid`, `panel`"
+                    .to_string()
+            ),
+            (
+                1,
+                "`.of(…)` doesn't go on `each(…)`. It goes on `section`, `part`, `question`, `option`, `stack`, \
+                    `across`, `grid`, `panel`, `holder`"
+                    .to_string()
+            ),
+        ]
+    );
 }
