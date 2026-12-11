@@ -126,6 +126,13 @@ impl Phone {
         let opening = cx
             .update(|cx| mobile::open_window_connecting(vault, Preferences::in_memory(), opened, connect, options, cx));
         let (handle, app) = cx.foreground_executor().block_test(opening).unwrap();
+        // Scrollbars hold visible for 2 s by the wall clock after a scroll; zeroing the idle hold keeps still captures
+        // free of transient scrollbars regardless of machine speed.
+        cx.update(|cx| {
+            let scrollbar = &mut cx.global_mut::<gpui_kit::base::Theme>().scrollbar;
+            let motion = scrollbar.motion().with_idle(Duration::ZERO);
+            *scrollbar = scrollbar.clone().with_motion(motion);
+        });
         let network = mobile::Told::on_wifi();
         let mut phone = Phone { cx, handle, app, reachable, network, _serving: serving, dir };
         if let Hub::Holds(_) = hub {

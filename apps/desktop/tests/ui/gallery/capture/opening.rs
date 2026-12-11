@@ -1,12 +1,12 @@
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use client_core::fake_hub;
 use desktop::app::Linking;
 use gpui_kit::{HeadlessAppContext, PlatformTextSystem, px, size};
 
 use super::Driver;
-use super::scrollbar::ChatScroll;
 use crate::gallery::frame;
 use crate::support::{Served, hub_source};
 
@@ -53,9 +53,15 @@ pub(super) fn open(
     let told = hub.clone();
     let opening = cx.update(|cx| desktop::open_main_window(hub, None, desktop::Opens::InItsUsualPlace, cx));
     let (handle, view) = cx.foreground_executor().block_test(opening).unwrap();
-    let chat = ChatScroll::default();
+    // Scrollbars hold visible for 2 s by the wall clock after a scroll; zeroing the idle hold keeps still captures
+    // free of transient scrollbars without waiting out the real clock.
+    cx.update(|cx| {
+        let scrollbar = &mut cx.global_mut::<gpui_kit::base::Theme>().scrollbar;
+        let motion = scrollbar.motion().with_idle(Duration::ZERO);
+        *scrollbar = scrollbar.clone().with_motion(motion);
+    });
     let mut app =
-        Driver { cx, handle, view, dir: dir.path().to_path_buf(), chat, hub: told, _serving: serving, worktree_texts };
+        Driver { cx, handle, view, dir: dir.path().to_path_buf(), hub: told, _serving: serving, worktree_texts };
     if wide {
         app.widen();
     }

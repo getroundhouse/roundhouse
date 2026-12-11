@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use client_core::fake_hub::WorktreeTexts;
 use desktop::app::{AppView, HubSource};
@@ -15,10 +15,8 @@ use gpui_kit::{
 };
 use look::Region;
 use protocol::model::Seq;
-use scrollbar::ChatScroll;
 
 use super::super::steps::{Step, Target};
-use super::scrollbar;
 use crate::support::{Cells, Served, first_labelled_in, in_window, menu_item, sidebar_loaded};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
@@ -35,7 +33,6 @@ pub(super) struct Driver {
     pub(super) view: Entity<AppView>,
     /// A folder for files it pastes and the made-up models dictation is given.
     pub(super) dir: PathBuf,
-    pub(super) chat: ChatScroll,
     /// It shares with the app's own copy whether someone stopped it.
     pub(super) hub: HubSource,
     /// Keeps the fake hub listening until the app's window has closed.
@@ -153,6 +150,12 @@ impl Driver {
     pub(super) fn press(&mut self, keys: &str) {
         self.frame();
         self.cx.update_window(self.handle, |_, window, cx| window.press(keys, cx)).unwrap();
+    }
+
+    fn scroll_to_the_end(&mut self, id: &'static str) {
+        self.frame();
+        let down = ScrollDelta::Pixels(point(px(0.0), px(-10_000.0)));
+        self.cx.update_window(self.handle, |_, window, cx| window.scroll(id, down, cx)).unwrap();
     }
 
     fn wheel_down(&mut self, id: &'static str, down: Pixels) {
@@ -335,14 +338,10 @@ impl Driver {
         self.until(shows, |d| d.cx.update_window(d.handle, |_, window, _| window.try_find(shows).is_some()).unwrap());
     }
 
-    /// Returns when it began, before the wall clock can change what's drawn.
-    pub(super) fn frame(&mut self) -> Instant {
+    pub(super) fn frame(&mut self) {
         self.cx.run_until_parked();
-        let began = Instant::now();
         self.cx.update_window(self.handle, |_, window, cx| window.render_frame(cx)).expect("draw the gallery frame");
-        self.note_where_the_chat_is();
         self.cx.run_until_parked();
-        began
     }
 
     /// Closes the window before the hub goes, so the app doesn't see it go and try to reconnect.

@@ -163,18 +163,27 @@ pub(crate) fn crop(screen: &Screen, window: &mut Window, image: &RgbaImage, cx: 
             problems.push(format!("its frame cuts off {open:?}, which is open, so its frame has to name it too"));
         }
     }
-    let image = image::imageops::crop_imm(image, area.left, area.top, area.right - area.left, area.bottom - area.top);
-    (image.to_image(), problems)
+    let cropped = crop_area(image, area);
+    (cropped, problems)
 }
 
-/// A frame that can't be worked out shows the whole window.
-pub(crate) fn shows_the_chats_scrollbar(frame: &Frame, window: &Window, image: &RgbaImage) -> bool {
-    let scale = window.scale_factor();
-    let whole = Area { left: 0, top: 0, right: image.width(), bottom: image.height() };
-    let Some(transcript) = drawn(window, Part::Region(Region::Transcript), scale) else { return false };
-    let strip = Area { left: transcript.right.saturating_sub(to_pixels(ROWS_INSET, scale)), ..transcript };
-    let shown = area(frame, window, image, whole).unwrap_or(whole);
-    !shown.within(strip.within(whole)).is_empty()
+fn crop_area(image: &RgbaImage, area: Area) -> RgbaImage {
+    let width = area.right - area.left;
+    let height = area.bottom - area.top;
+    if area.left == 0 && area.top == 0 && width == image.width() && height == image.height() {
+        return image.clone();
+    }
+    let src = image.as_raw();
+    let src_stride = image.width() as usize * 4;
+    let dst_stride = width as usize * 4;
+    let left_bytes = area.left as usize * 4;
+    let mut out = vec![0u8; dst_stride * height as usize];
+    for row in 0..height as usize {
+        let s = (area.top as usize + row) * src_stride + left_bytes;
+        let d = row * dst_stride;
+        out[d..d + dst_stride].copy_from_slice(&src[s..s + dst_stride]);
+    }
+    RgbaImage::from_raw(width, height, out).expect("buffer matches cropped dimensions")
 }
 
 /// `Err` is a part it names that the window didn't draw.
@@ -327,17 +336,52 @@ fn drawn_in(image: &RgbaImage, area: Area) -> Area {
     if area.is_empty() {
         return area;
     }
-    let pane = *image.get_pixel(area.left, area.top);
-    let mut drawn: Option<Area> = None;
+    let pane = image.get_pixel(area.left, area.top).0;
+    let (raw, stride, left) = (image.as_raw(), image.width() as usize * 4, area.left as usize);
+    let width = area.right as usize - left;
+    let mut pane_row = vec![0u8; width * 4];
+    pane_row.as_chunks_mut::<4>().0.fill(pane);
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (width, 0usize, area.bottom, 0u32);
     for y in area.top..area.bottom {
-        for x in area.left..area.right {
-            if *image.get_pixel(x, y) != pane {
-                let here = Area { left: x, top: y, right: x + 1, bottom: y + 1 };
-                drawn = Some(drawn.map_or(here, |drawn| drawn.and(here)));
-            }
+        let start = y as usize * stride + left * 4;
+        let row = &raw[start..start + width * 4];
+        if row == pane_row.as_slice() {
+            continue;
+        }
+        (min_y, max_y) = (min_y.min(y), y + 1);
+        if min_x > 0
+            && row[..min_x * 4] != pane_row[..min_x * 4]
+            && let Some(dx) = row[..min_x * 4].as_chunks::<4>().0.iter().position(|px| *px != pane)
+        {
+            min_x = dx;
+        }
+        if max_x < width
+            && row[max_x * 4..] != pane_row[max_x * 4..]
+            && let Some(rev) = row[max_x * 4..].as_chunks::<4>().0.iter().rposition(|px| *px != pane)
+        {
+            max_x += rev + 1;
         }
     }
-    drawn.unwrap_or(area)
+    if min_y >= max_y {
+        return area;
+    }
+    let (left, right) = (area.left + u32::try_from(min_x).unwrap(), area.left + u32::try_from(max_x).unwrap());
+    Area { left, top: min_y, right, bottom: max_y }
+}
+
+#[test]
+fn drawn_in_finds_the_tightest_box_of_non_pane_pixels() {
+    let (pane, ink) = (image::Rgba([10, 20, 30, 255]), image::Rgba([250, 250, 250, 255]));
+    let area = Area { left: 2, top: 3, right: 12, bottom: 9 };
+    let mut img = RgbaImage::from_pixel(16, 12, pane);
+    let bounds = |a: Area| (a.left, a.top, a.right, a.bottom);
+    assert_eq!(bounds(drawn_in(&img, area)), (2, 3, 12, 9));
+    img.put_pixel(5, 4, ink);
+    img.put_pixel(9, 7, ink);
+    assert_eq!(bounds(drawn_in(&img, area)), (5, 4, 10, 8));
+    img.put_pixel(2, 6, ink);
+    img.put_pixel(11, 8, ink);
+    assert_eq!(bounds(drawn_in(&img, area)), (2, 4, 12, 9));
 }
 
 #[expect(

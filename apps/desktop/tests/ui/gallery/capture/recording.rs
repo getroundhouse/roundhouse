@@ -51,7 +51,10 @@ pub(crate) fn record(
     if let Some(problem) = first.problem {
         panic!("at the start of {}: {problem}", clip.name);
     }
-    app.cx.update(|cx| cx.set_reduce_motion(false));
+    app.cx.update(|cx| {
+        cx.set_reduce_motion(false);
+        gpui_kit::component::Theme::sync_base(cx);
+    });
     film(&first.image, None);
     let mut recorder = Recorder {
         app,
