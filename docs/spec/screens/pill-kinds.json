@@ -1,13 +1,13 @@
 {
   "look::PillKind": {
     "Failure": {
-      "x": 344,
+      "x": 252,
       "y": 139,
       "width": 480,
       "height": 48
     },
     "Plain": {
-      "x": 318,
+      "x": 252,
       "y": 51,
       "width": 350,
       "height": 48

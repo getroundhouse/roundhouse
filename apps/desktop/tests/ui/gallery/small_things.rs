@@ -72,12 +72,12 @@ impl Render for Pills {
             .iter()
             .map(|&kind| {
                 let [name] = kind.written();
-                let (words, value) = match kind {
-                    PillKind::Plain => ("Ran", "cargo test --workspace"),
-                    PillKind::Failure => ("Failed", "error: could not compile `look`"),
+                let value = match kind {
+                    PillKind::Plain => "cargo test --workspace",
+                    PillKind::Failure => "error: could not compile `look`",
                 };
-                let sample = in_a_line("look::PillKind", &name, words, look::pill(kind, value), window, cx);
-                row(name, sample, window, cx)
+                let sample = h_flex().child(placed("look::PillKind", &name, look::pill(kind, value)));
+                row(name, sample.into_any_element(), window, cx)
             })
             .collect();
         v_flex().size_full().bg(colors.pane).text_color(colors.text).p(px(MARGIN)).children(rows)
