@@ -1,5 +1,5 @@
 use protocol::client::listed::{Listed, WorkspaceObservations};
-use protocol::client::subscriptions::{Follow, Subscribe, Subscribed};
+use protocol::client::subscriptions::{Subject, Subscribe, Subscribed};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientResponse, HubFrame, HubNotice};
 use protocol::model::{LineCounts, Observation, ObservationKey, Observed};
 
@@ -24,8 +24,8 @@ async fn a_workspace_s_lines_are_listed_and_sent_to_whoever_follows_the_hub_and_
     let lines = |added, removed| LineCounts { added, removed };
     hub.observation_read::<WorkspaceLines>("w".into(), lines(3, 1), 1_000).await.result().unwrap();
     let mut one = Connection::greeted(hub, CLIENT_PROTOCOL_VERSION).await;
-    let session = Follow::Session { id: "s".into(), from: None };
-    let follows = Subscribe { stop: Vec::new(), start: vec![start(HUB, Follow::Hub), start(SESSION, session)] };
+    let session = Subject::Session { id: "s".into(), from: None };
+    let follows = Subscribe { stop: Vec::new(), start: vec![start(HUB, Subject::Hub), start(SESSION, session)] };
     let subscribed = ok(&mut one, 1, follows).await;
     one.until("both lists", |sent| sent.iter().filter(|frame| matches!(frame, HubFrame::Listed { .. })).count() == 2)
         .await;
@@ -80,8 +80,8 @@ async fn a_workspace_s_files_are_listed_before_the_reply_and_sent_only_to_whoeve
     }
     hub.observation_read::<WorkspaceLines>("w".into(), lines(3, 1), 1_000).await.result().unwrap();
     let mut one = Connection::greeted(hub, CLIENT_PROTOCOL_VERSION).await;
-    let workspace = Follow::Workspace { id: "w".into() };
-    let follows = Subscribe { stop: Vec::new(), start: vec![start(HUB, Follow::Hub), start(WORKSPACE, workspace)] };
+    let workspace = Subject::Workspace { id: "w".into() };
+    let follows = Subscribe { stop: Vec::new(), start: vec![start(HUB, Subject::Hub), start(WORKSPACE, workspace)] };
 
     let subscribed = ok(&mut one, 1, follows).await;
     let listed_first = one.sent.iter().find_map(workspace_listed).cloned();

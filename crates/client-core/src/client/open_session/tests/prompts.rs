@@ -33,7 +33,7 @@ fn start_hub(socket: &Path, lists: Vec<ReplyOutcome>) -> flume::Receiver<ClientR
 
 fn follows(request: &ClientRequest, id: &str) -> bool {
     let ClientRequest::Subscribe(subscribe) = request else { return false };
-    let follows = |start: &subscriptions::Subscription| matches!(&start.follow, subscriptions::Follow::Session { id: followed, .. } if followed.as_str() == id);
+    let follows = |start: &subscriptions::Subscription| matches!(&start.subject, subscriptions::Subject::Session { id: followed, .. } if followed.as_str() == id);
     subscribe.start.iter().any(follows)
 }
 

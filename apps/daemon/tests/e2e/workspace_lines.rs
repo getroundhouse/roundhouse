@@ -5,7 +5,7 @@
 use std::time::SystemTime;
 
 use client_core::RecordsFeed;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::client::{HubFrame, HubNotice};
 use protocol::model::{ChangeStatus, ChangeSummary, LineCounts, Observation, Observed};
 
@@ -39,8 +39,8 @@ fn a_turn_that_changes_files_has_a_client_that_follows_the_workspace_hold_its_fi
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
-    let mut both = following(&daemon, vec![Follow::Hub, Follow::Workspace { id: workspace.id.clone() }]);
-    let mut hub_only = following(&daemon, vec![Follow::Hub]);
+    let mut both = following(&daemon, vec![Subject::Hub, Subject::Workspace { id: workspace.id.clone() }]);
+    let mut hub_only = following(&daemon, vec![Subject::Hub]);
 
     client.session_prompt(&session.id, "tool:echo changed > a.txt && echo new > new.txt", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
-use protocol::client::subscriptions::{Follow, Subscribe};
+use protocol::client::subscriptions::{Subject, Subscribe};
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
 
 use super::{Following, Source};
@@ -36,7 +36,7 @@ impl Source for Made {
 
     fn resume(&mut self, client: &Connection, _: &Mutex<Wanted>) -> Result<Subscription> {
         self.seen.lock().push(Seen::Resumed);
-        client.follow(Follow::Terminal { id: "t".into() })
+        client.follow(Subject::Terminal { id: "t".into() })
     }
 
     fn apply(&mut self, _: &Connection, _: &Mutex<Wanted>, _: SubscriptionItem) -> Result<bool> {
@@ -73,7 +73,7 @@ fn start_hub(socket: &std::path::Path) -> flume::Receiver<ClientRequest> {
 
 fn starts(request: &ClientRequest) -> bool {
     let ClientRequest::Subscribe(Subscribe { stop, start }) = request else { return false };
-    stop.is_empty() && matches!(start.as_slice(), [one] if one.follow == Follow::Terminal { id: "t".into() })
+    stop.is_empty() && matches!(start.as_slice(), [one] if one.subject == Subject::Terminal { id: "t".into() })
 }
 
 fn next(asked: &flume::Receiver<ClientRequest>, what: &str) -> ClientRequest {
@@ -125,7 +125,7 @@ impl Source for Gated {
     fn resume(&mut self, client: &Connection, _: &Mutex<Wanted>) -> Result<Subscription> {
         let _ = self.entered.send(());
         let _ = self.gate.recv();
-        client.follow(Follow::Terminal { id: "t".into() })
+        client.follow(Subject::Terminal { id: "t".into() })
     }
 
     fn apply(&mut self, _: &Connection, _: &Mutex<Wanted>, _: SubscriptionItem) -> Result<bool> {

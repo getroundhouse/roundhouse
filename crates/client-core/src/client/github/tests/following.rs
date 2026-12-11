@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::listed::{Listed, ReferenceObservations};
-use protocol::client::subscriptions::{Follow, Subscribe, Subscribed};
+use protocol::client::subscriptions::{Subject, Subscribe, Subscribed};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome};
 use protocol::model::{
     GithubRepositoryName, IssueNumber, Level, Observation, ObservationKey, Observed, ReferenceAsk, ReferenceSaid, Rev,
@@ -58,14 +58,14 @@ fn hub_that_says_missing(socket: &std::path::Path) -> (crate::Connection, Asked)
             followed.remove(id);
         }
         for start in &subscribe.start {
-            followed.insert(start.subscription_id, start.follow.level());
+            followed.insert(start.subscription_id, start.subject.level());
         }
         heard.subscribes.lock().push(subscribe.clone());
-        subscribed(&subscribe, |subscription_id, follow| {
-            if *follow == Follow::Hub {
+        subscribed(&subscribe, |subscription_id, subject| {
+            if *subject == Subject::Hub {
                 return vec![HubFrame::Listed { subscription_id, listed: Listed::Hub(Box::default()) }];
             }
-            let Follow::Reference { reference } = follow else { return Vec::new() };
+            let Subject::Reference { reference } = subject else { return Vec::new() };
             let said = Observed::Current { value: ReferenceSaid::Missing };
             let missing = Observation::Reference { reference: reference.clone(), said, rev: Rev::new(2) };
             let listed =

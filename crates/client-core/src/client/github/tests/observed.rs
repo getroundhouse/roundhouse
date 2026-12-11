@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use protocol::client::listed::{Listed, ReferenceObservations, WorkspaceObservations};
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::client::{ClientRequest, ClientResponse, HubFrame, HubNotice, ObservationNotice, ReplyOutcome};
 use protocol::fixtures;
 use protocol::model::{
@@ -39,19 +39,19 @@ fn served() -> Connection {
         let ClientRequest::Subscribe(subscribe) = &request else {
             return Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Ok)));
         };
-        subscribed(subscribe, |subscription_id, follow| {
-            let listed = listed_for(follow, &records, &elm_id, &oak_id);
+        subscribed(subscribe, |subscription_id, subject| {
+            let listed = listed_for(subject, &records, &elm_id, &oak_id);
             listed.map(|listed| HubFrame::Listed { subscription_id, listed }).into_iter().collect()
         })
     });
     client
 }
 
-fn listed_for(follow: &Follow, records: &Records, elm: &WorkspaceId, oak: &WorkspaceId) -> Option<Listed> {
+fn listed_for(subject: &Subject, records: &Records, elm: &WorkspaceId, oak: &WorkspaceId) -> Option<Listed> {
     let rev = Rev::new(2);
-    match follow {
-        Follow::Hub => Some(Listed::Hub(Box::new(records.clone()))),
-        Follow::Workspace { id } if id == elm => {
+    match subject {
+        Subject::Hub => Some(Listed::Hub(Box::new(records.clone()))),
+        Subject::Workspace { id } if id == elm => {
             let local = Local { uncommitted: 0, ahead: 1, behind: 0 };
             let own = OwnPullRequest { pull_request: fixtures::pull_request(7), local };
             let observations = vec![
@@ -72,7 +72,7 @@ fn listed_for(follow: &Follow, records: &Records, elm: &WorkspaceId, oak: &Works
             ];
             Some(Listed::Workspace(WorkspaceObservations { workspace_id: id.clone(), observations, rev }))
         }
-        Follow::Workspace { id } if id == oak => {
+        Subject::Workspace { id } if id == oak => {
             let obs = Observation::WorkspaceRepositoryUnseen {
                 workspace_id: id.clone(),
                 unseen: Observed::Current { value: Some(unseen()) },
@@ -80,7 +80,7 @@ fn listed_for(follow: &Follow, records: &Records, elm: &WorkspaceId, oak: &Works
             };
             Some(Listed::Workspace(WorkspaceObservations { workspace_id: id.clone(), observations: vec![obs], rev }))
         }
-        Follow::Reference { reference } if *reference == twelve() => {
+        Subject::Reference { reference } if *reference == twelve() => {
             let about = fixtures::issue("example/project", 12, "Decide");
             let obs = Observation::Reference {
                 reference: reference.clone(),
@@ -93,11 +93,11 @@ fn listed_for(follow: &Follow, records: &Records, elm: &WorkspaceId, oak: &Works
                 rev,
             }))
         }
-        Follow::Workspace { .. }
-        | Follow::Reference { .. }
-        | Follow::Session { .. }
-        | Follow::Terminal { .. }
-        | Follow::Unknown => None,
+        Subject::Workspace { .. }
+        | Subject::Reference { .. }
+        | Subject::Session { .. }
+        | Subject::Terminal { .. }
+        | Subject::Unknown => None,
     }
 }
 

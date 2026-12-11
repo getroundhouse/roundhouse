@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::client::subscriptions::{Follow, Subscribe, Subscription};
+use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
 use protocol::client::terminals::TerminalRows;
 use protocol::client::{ApiError, ClientRequest, HubFrame, Request};
 use protocol::terminal::{
@@ -227,7 +227,7 @@ async fn a_reply_to_a_slow_client_waits_behind_little_of_a_watched_terminal() {
     let dir = tempfile::tempdir().unwrap();
     let mut worker = Worker::open(dir.path()).await;
     let mut connected = Connected::to(&worker.hub, 16 * 1024).await;
-    let watch = Subscribe { stop: Vec::new(), start: vec![Subscription::new(7, Follow::Terminal { id: "t".into() })] };
+    let watch = Subscribe { stop: Vec::new(), start: vec![Subscription::new(7, Subject::Terminal { id: "t".into() })] };
     connected.send(1, watch.into_request()).await;
     settled().await;
     let wide = "x".repeat(1024);

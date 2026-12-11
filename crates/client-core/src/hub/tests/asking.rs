@@ -2,7 +2,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use protocol::client::records::{RepoList, Repos};
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
 use protocol::model::{ChangedFileAt, FileDiff, FileDiffBody, FileVersion};
 use protocol::prompt::Prompt;
@@ -16,7 +16,7 @@ use crate::{ClientError, Connection, DraftChange, Hub, NotTaken, Opening, View, 
 fn hub_that_lists_after(socket: &Path, list: flume::Receiver<()>) -> (Connection, flume::Receiver<ClientRequest>) {
     let heard = stand_in_hub::listen(socket, move |request| {
         if let ClientRequest::Subscribe(subscribe) = &request {
-            let follows_the_hub = subscribe.start.iter().any(|start| start.follow == Follow::Hub);
+            let follows_the_hub = subscribe.start.iter().any(|start| start.subject == Subject::Hub);
             return if follows_the_hub {
                 Does::After(list.clone(), Box::new(listing(subscribe)))
             } else {
@@ -52,7 +52,7 @@ fn followed(heard: &flume::Receiver<ClientRequest>, on: &str) {
             // A chat asks how far its events go before it follows them, which the stand-in doesn't know.
             session |= matches!(request, ClientRequest::SessionReadPlaces(_));
             let ClientRequest::Subscribe(subscribe) = request else { continue };
-            terminal |= subscribe.start.iter().any(|start| matches!(start.follow, Follow::Terminal { .. }));
+            terminal |= subscribe.start.iter().any(|start| matches!(start.subject, Subject::Terminal { .. }));
         }
         terminal && session
     });

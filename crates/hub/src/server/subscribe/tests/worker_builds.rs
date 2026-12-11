@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::client::subscriptions::{Follow, Subscribe};
+use protocol::client::subscriptions::{Subject, Subscribe};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, HubFrame, HubNotice};
 use protocol::model::{Observation, ObservationKey, Observed, OtherBuild, WorkspaceId};
 use rusqlite::Connection as Database;
@@ -39,7 +39,7 @@ async fn which_build_a_worker_is_is_sent_as_an_observation_and_its_removal() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let mut client = Connection::greeted(&hub, CLIENT_PROTOCOL_VERSION).await;
-    ok(&mut client, 1, Subscribe { stop: Vec::new(), start: vec![start(1, Follow::Hub)] }).await;
+    ok(&mut client, 1, Subscribe { stop: Vec::new(), start: vec![start(1, Subject::Hub)] }).await;
     client.until("the list", |sent| sent.iter().any(|frame| matches!(frame, HubFrame::Listed { .. }))).await;
 
     let (first, next) = (WorkerLink::unconnected().of_build("0.9.0"), WorkerLink::unconnected());

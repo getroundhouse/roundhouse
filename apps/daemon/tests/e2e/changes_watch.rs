@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use protocol::client::HubFrame;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::model::{ChangeSummary, ChangedFile, LineCounts, Observed};
 
 use crate::support::{RawConnection, TestDaemon, changes_in, following, wait_for_turn_end, workspace};
@@ -22,7 +22,7 @@ fn followed(daemon: &TestDaemon) -> (PathBuf, RawConnection, ChangeSummary) {
     client.session_prompt(&session.id, "tool:true", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
 
-    let mut connection = following(daemon, vec![Follow::Workspace { id: made.id }]);
+    let mut connection = following(daemon, vec![Subject::Workspace { id: made.id }]);
     let listed =
         connection.sent.iter().any(|frame| matches!(frame, HubFrame::Listed { listed: Listed::Workspace(_), .. }));
     assert!(listed, "where the workspace stands came before the reply: {:#?}", connection.sent);

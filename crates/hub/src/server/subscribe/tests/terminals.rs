@@ -1,5 +1,5 @@
 use protocol::client::CLIENT_PROTOCOL_VERSION;
-use protocol::client::subscriptions::{Follow, Subscribe};
+use protocol::client::subscriptions::{Subject, Subscribe};
 
 use super::given::{Given, ok, start};
 use crate::hub::Followed;
@@ -13,7 +13,7 @@ async fn a_worker_stops_sending_a_terminals_screen_once_no_client_follows_it() {
         Connection::greeted(&given.hub, CLIENT_PROTOCOL_VERSION).await,
         Connection::greeted(&given.hub, CLIENT_PROTOCOL_VERSION).await,
     );
-    let follows = || Subscribe { stop: Vec::new(), start: vec![start(7, Follow::Terminal { id: "t".into() })] };
+    let follows = || Subscribe { stop: Vec::new(), start: vec![start(7, Subject::Terminal { id: "t".into() })] };
     ok(&mut ending, 1, follows()).await;
     ok(&mut stopping, 1, follows()).await;
     waiting::task::until(WAIT, "the worker to be told t is watched", || given.told() == [true]).await;

@@ -2,7 +2,7 @@ use std::io::{BufRead as _, BufReader, Write};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
-use protocol::client::subscriptions::{Follow, Subscribe, Subscription};
+use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
 use protocol::client::{ClientRequest, ClientResponse, HUB_SPEAKS, Hello, HubFrame, HubNotice, ReplyOutcome};
 use protocol::model::{ChangeSummary, Observation, Observed};
 
@@ -84,7 +84,7 @@ pub(crate) fn read_frames(reader: impl std::io::Read + Send + 'static) -> mpsc::
     read
 }
 
-pub(crate) fn following(daemon: &TestDaemon, follows: Vec<Follow>) -> RawConnection {
+pub(crate) fn following(daemon: &TestDaemon, subjects: Vec<Subject>) -> RawConnection {
     let mut connection = RawConnection::open(daemon);
     let hello = Hello {
         protocol_version: HUB_SPEAKS.newest,
@@ -95,7 +95,7 @@ pub(crate) fn following(daemon: &TestDaemon, follows: Vec<Follow>) -> RawConnect
     let greeted = connection.call(0, &ClientRequest::Hello(hello));
     assert!(matches!(greeted, ReplyOutcome::Response(ClientResponse::Hello(_))), "{greeted:?}");
     let start =
-        (1..).zip(follows).map(|(subscription_id, follow)| Subscription::new(subscription_id, follow)).collect();
+        (1..).zip(subjects).map(|(subscription_id, subject)| Subscription::new(subscription_id, subject)).collect();
     let subscribed = connection.call(1, &ClientRequest::Subscribe(Subscribe { stop: Vec::new(), start }));
     assert!(matches!(subscribed, ReplyOutcome::Response(ClientResponse::Subscribed(_))), "{subscribed:?}");
     connection

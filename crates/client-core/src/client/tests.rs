@@ -56,7 +56,7 @@ fn a_subscription_whose_reader_falls_behind_ends_rather_than_queueing_without_li
     let socket = dir.path().join("hub.sock");
     let asked = start_hub_that_floods_a_subscription(&socket);
     let client = stand_in_hub::connect_at(&socket, "test").unwrap();
-    let subscription = client.follow(subscriptions::Follow::Hub).unwrap();
+    let subscription = client.follow(subscriptions::Subject::Hub).unwrap();
 
     let mut asked = std::iter::from_fn(|| asked.recv_timeout(Duration::from_secs(10)).ok());
     let Some(ClientRequest::Subscribe(started)) = asked.find(|request| matches!(request, ClientRequest::Subscribe(_)))
@@ -168,7 +168,7 @@ fn a_start_answered_after_its_subscription_ended_is_stopped() {
     let client = stand_in_hub::connect_at(&socket, "test").unwrap();
     let (subscription, _) = client.follow_all(Vec::new()).unwrap();
     let (changing, starting) = (subscription.changing(), client.clone());
-    std::thread::spawn(move || changing.follow_only(&starting, vec![subscriptions::Follow::Hub]));
+    std::thread::spawn(move || changing.follow_only(&starting, vec![subscriptions::Subject::Hub]));
     let next = |what: &str, of: &dyn Fn(&subscriptions::Subscribe) -> bool| loop {
         let request = heard.recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| panic!("never {what}"));
         if let ClientRequest::Subscribe(subscribe) = request

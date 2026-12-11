@@ -201,7 +201,7 @@ fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id
     let mut daemon = TestDaemon::start();
     daemon.make_through_an_adapter();
     let client = daemon.client();
-    let feed = client.follow(protocol::client::subscriptions::Follow::Hub).unwrap();
+    let feed = client.follow(protocol::client::subscriptions::Subject::Hub).unwrap();
     let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
     next_notice_of(&feed, "the repo", |notice| matches!(notice, HubNotice::Repo(_)));
     for name in hub::workspace_names() {

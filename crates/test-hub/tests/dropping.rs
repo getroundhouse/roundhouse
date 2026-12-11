@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::client::ClientRequest;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::model::SessionStatus;
 use protocol::terminal::TerminalSize;
 use protocol::worker::WorkerRequest;
@@ -52,7 +52,7 @@ fn busy_hub(stage: Stage) -> Busy {
     let workspace = hub.workspace(&hub.repo("aspen"), "elm");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
-    let following = client.follow(Follow::Hub).unwrap();
+    let following = client.follow(Subject::Hub).unwrap();
 
     let stand_in = hub.github().stand_in().unwrap();
     let github: SocketAddr = stand_in.api().trim_start_matches("http://").parse().unwrap();
@@ -81,12 +81,12 @@ fn busy_hub(stage: Stage) -> Busy {
             let workers = hub.agent();
             waiting::thread::until(WAIT, "the turn to start", || !workers.started_specs().is_empty());
             let terminal = hub.terminal(&workspace, TerminalSize { cols: 80, rows: 24 }, b"shown");
-            for follow in [
-                Follow::Session { id: chat, from: None },
-                Follow::Workspace { id: workspace },
-                Follow::Terminal { id: terminal },
+            for subject in [
+                Subject::Session { id: chat, from: None },
+                Subject::Workspace { id: workspace },
+                Subject::Terminal { id: terminal },
             ] {
-                held.push(Box::new(held_client(&hub, follow)));
+                held.push(Box::new(held_client(&hub, subject)));
             }
             // Both connect before a reply is held, since the hub's reply to a client's hello would be held too.
             let (asking, listing) = (hub.connect("held").unwrap(), hub.connect("held").unwrap());
@@ -102,9 +102,9 @@ fn busy_hub(stage: Stage) -> Busy {
 }
 
 /// A separate client for each, so what each is sent can't hold back what the others are.
-fn held_client(hub: &TestHub, follow: Follow) -> impl Any {
+fn held_client(hub: &TestHub, subject: Subject) -> impl Any {
     let client = hub.connect("test").unwrap();
-    let following = client.follow(follow).unwrap();
+    let following = client.follow(subject).unwrap();
     (client, following)
 }
 

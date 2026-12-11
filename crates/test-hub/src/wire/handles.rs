@@ -36,7 +36,7 @@ fn is_of(asked: &Value, method: &str) -> bool {
     asked.get("method").and_then(Value::as_str) == Some(method)
 }
 
-/// Async gate holding back `Follow::Hub`'s initial list, RPC replies or requests until [`HeldList::let_go`] releases
+/// Async gate holding back `Subject::Hub`'s initial list, RPC replies or requests until [`HeldList::let_go`] releases
 /// them. Every clone shares the same gate.
 #[derive(Clone, Default)]
 pub struct HeldList(Arc<Held>);
@@ -150,7 +150,7 @@ impl Following {
             levels.remove(&(connection, *id));
         }
         for start in &subscribe.start {
-            levels.insert((connection, start.subscription_id), start.follow.level());
+            levels.insert((connection, start.subscription_id), start.subject.level());
         }
     }
 

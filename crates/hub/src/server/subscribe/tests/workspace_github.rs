@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use github::{PullRequestState, PullRequests, StandIn};
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::{Follow, Subscribe, Subscription};
+use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, HubFrame, HubNotice, ObservationNotice};
 use protocol::model::{Observation, ObservationKey, Observed, OwnPullRequestSaid, PrState};
 
@@ -68,8 +68,8 @@ fn has_the_rest(sent: &[HubFrame]) -> bool {
 async fn two_clients_that_follow_the_hub_are_both_sent_the_newer_summary_by_its_revision() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, _github) = hub_with_a_pull_request(dir.path()).await;
-    let mut one = following(&hub, vec![start(1, Follow::Hub)]).await;
-    let mut two = following(&hub, vec![start(1, Follow::Hub)]).await;
+    let mut one = following(&hub, vec![start(1, Subject::Hub)]).await;
+    let mut two = following(&hub, vec![start(1, Subject::Hub)]).await;
     for client in [&mut one, &mut two] {
         client.until("its list", |sent| sent.iter().any(|frame| listed_rev(frame).is_some())).await;
     }
@@ -93,8 +93,8 @@ async fn a_client_that_follows_the_hub_alone_is_sent_no_checks() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _pull_requests, _github) = hub_with_a_pull_request(dir.path()).await;
     hub.workspace_pull_request("w".into()).await.unwrap();
-    let mut hub_alone = following(&hub, vec![start(1, Follow::Hub)]).await;
-    let mut both = following(&hub, vec![start(1, Follow::Hub), start(2, Follow::Workspace { id: "w".into() })]).await;
+    let mut hub_alone = following(&hub, vec![start(1, Subject::Hub)]).await;
+    let mut both = following(&hub, vec![start(1, Subject::Hub), start(2, Subject::Workspace { id: "w".into() })]).await;
 
     let detail = |frame: &HubFrame| {
         let HubFrame::Listed { listed: Listed::Workspace(workspace), .. } = frame else { return None };

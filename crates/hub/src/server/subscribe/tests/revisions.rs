@@ -1,7 +1,7 @@
 //! This drives each request whose reply carries a record that the hub here can answer, on a connection that follows
 //! each level, so what each sends reaches the connection as well.
 
-use protocol::client::subscriptions::{Follow, Subscribe, Subscription};
+use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
 use protocol::client::{
     CLIENT_PROTOCOL_VERSION, ClientRequest, ClientResponse, HubFrame, HubNotice, Outcome, Request, admin, comments,
     drafts, records, sessions, workspaces,
@@ -19,14 +19,14 @@ fn follows() -> Subscribe {
         repository: GithubRepositoryName::named("example/project"),
         number: IssueNumber::try_from(7).unwrap(),
     };
-    let follows = [
-        Follow::Hub,
-        Follow::Workspace { id: "w".into() },
-        Follow::Session { id: "s".into(), from: None },
-        Follow::Terminal { id: "t".into() },
-        Follow::Reference { reference },
+    let subjects = [
+        Subject::Hub,
+        Subject::Workspace { id: "w".into() },
+        Subject::Session { id: "s".into(), from: None },
+        Subject::Terminal { id: "t".into() },
+        Subject::Reference { reference },
     ];
-    let starts = (1..).zip(follows).map(|(id, follow)| Subscription { ..start(id, follow) });
+    let starts = (1..).zip(subjects).map(|(id, subject)| Subscription { ..start(id, subject) });
     Subscribe { stop: Vec::new(), start: starts.collect() }
 }
 

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::{Follow, Subscription};
+use protocol::client::subscriptions::{Subject, Subscription};
 use protocol::client::{ClientResponse, HubFrame, HubNotice, Outcome, Request};
 use protocol::event::SessionEvent;
 use protocol::model::{DiffComment, DiffSide, RunId};
@@ -108,8 +108,8 @@ pub(super) async fn ok(connection: &mut Connection, id: u64, request: impl Reque
     }
 }
 
-pub(super) fn start(subscription_id: u64, follow: Follow) -> Subscription {
-    Subscription::new(subscription_id, follow)
+pub(super) fn start(subscription_id: u64, subject: Subject) -> Subscription {
+    Subscription::new(subscription_id, subject)
 }
 
 /// A comment made at a revision newer than any the hub has told of, so it's sent. A test sends it after something, as a

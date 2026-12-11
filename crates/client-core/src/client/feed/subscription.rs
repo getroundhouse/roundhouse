@@ -1,6 +1,6 @@
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::model::WorkspaceId;
 
 use super::super::follow::{FollowError, Following, Reach, Source};
@@ -91,7 +91,7 @@ impl Source for RecordsSource {
 
     /// Takes in the list the hub sends first before it returns, so it's caught up once it has.
     fn resume(&mut self, connection: &Connection, held: &Mutex<HubRecords>) -> Result<Subscription> {
-        let subscription = connection.follow(Follow::Hub)?;
+        let subscription = connection.follow(Subject::Hub)?;
         // Asked for on each connection, since it may be to another hub, and taken in with the records, so a view that
         // has a chat's record has what its agent offers.
         let agents = Agents::read(connection)?;

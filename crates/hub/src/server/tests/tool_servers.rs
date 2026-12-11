@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use protocol::client::listed::Listed;
 use protocol::client::project_tool_servers::ProjectToolServerAdd;
-use protocol::client::subscriptions::{Follow, Subscribe, Subscription};
+use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
 use protocol::client::tool_server_checks::{ToolServerCheck, ToolServerChecked, ToolServerToCheck};
 use protocol::client::tool_server_saves::{SaveWhen, ToolServerSave, ToolServerSaveCancel, ToolServerSaved};
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit, ToolServerRemove};
@@ -30,7 +30,7 @@ async fn client(hub: &Arc<Hub>) -> Connection {
 
 async fn following(hub: &Arc<Hub>) -> (Connection, Vec<ToolServer>) {
     let mut client = client(hub).await;
-    let start = vec![Subscription::new(1, Follow::Hub)];
+    let start = vec![Subscription::new(1, Subject::Hub)];
     client.reply(1, &ClientRequest::Subscribe(Subscribe { stop: Vec::new(), start })).await;
     let list = |frame: &HubFrame| {
         let HubFrame::Listed { listed: Listed::Hub(records), .. } = frame else { return None };

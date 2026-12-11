@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::client::{
     ApiError, CLIENT_PROTOCOL_VERSION, ClientRequest, ErrorCode, HubFrame, HubRefusing, ReplyOutcome,
 };
@@ -246,7 +246,7 @@ fn hub_listing_after(socket: &Path, list: flume::Receiver<()>) -> (Connection, f
         let ClientRequest::Subscribe(subscribe) = &request else {
             return Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "refused"))));
         };
-        let of_the_hub = subscribe.start.iter().any(|start| start.follow == Follow::Hub);
+        let of_the_hub = subscribe.start.iter().any(|start| start.subject == Subject::Hub);
         let listed = stand_in_hub::subscribed(subscribe, |subscription_id, _| {
             Vec::from_iter(
                 of_the_hub.then(|| HubFrame::Listed { subscription_id, listed: Listed::Hub(Box::default()) }),
@@ -257,8 +257,8 @@ fn hub_listing_after(socket: &Path, list: flume::Receiver<()>) -> (Connection, f
     (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
 }
 
-fn follows(request: &ClientRequest, follow: impl Fn(&Follow) -> bool) -> bool {
-    matches!(request, ClientRequest::Subscribe(subscribe) if subscribe.start.iter().any(|start| follow(&start.follow)))
+fn follows(request: &ClientRequest, wanted: impl Fn(&Subject) -> bool) -> bool {
+    matches!(request, ClientRequest::Subscribe(subscribe) if subscribe.start.iter().any(|start| wanted(&start.subject)))
 }
 
 #[test]
@@ -294,11 +294,11 @@ fn a_connection_made_while_the_one_before_catches_up_is_caught_up_on_only_once_i
     // after the records, says the next connection has been handed to them.
     link.connect_after(|_| Ok(()));
     waiting::thread::until(TIMEOUT, "what's open was never carried on to the next", || {
-        next_heard.try_iter().any(|request| follows(&request, |follow| matches!(follow, Follow::Terminal { .. })))
+        next_heard.try_iter().any(|request| follows(&request, |subject| matches!(subject, Subject::Terminal { .. })))
     });
     offer.send(()).unwrap();
     waiting::thread::until(TIMEOUT, "the records were never followed on the next", || {
-        next_heard.try_iter().any(|request| follows(&request, |follow| *follow == Follow::Hub))
+        next_heard.try_iter().any(|request| follows(&request, |subject| *subject == Subject::Hub))
     });
     let (records, caught_up) = (hub.records().unwrap().connected(), hub.caught_up());
     list.send(()).unwrap();

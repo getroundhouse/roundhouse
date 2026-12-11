@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use protocol::client::subscriptions::{Follow, LogFrom};
+use protocol::client::subscriptions::{LogFrom, Subject};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, log};
 use protocol::event::{EventBody, NoticeLevel, SessionEvent};
 use protocol::model::{Place, Seq, Session, SubagentId};
@@ -47,8 +47,8 @@ fn start_hub(socket: &Path, build: &'static str, last: u64) -> flume::Receiver<C
         #[expect(clippy::wildcard_enum_match_arm, reason = "a hub refuses every request it doesn't know")]
         match request {
             ClientRequest::Subscribe(subscribe) if subscribe.start.is_empty() => Does::Nothing,
-            ClientRequest::Subscribe(subscribe) => subscribed(&subscribe, |subscription_id, follow| match follow {
-                Follow::Session { from, .. } => follows(subscription_id, from.as_ref()),
+            ClientRequest::Subscribe(subscribe) => subscribed(&subscribe, |subscription_id, subject| match subject {
+                Subject::Session { from, .. } => follows(subscription_id, from.as_ref()),
                 _ => Vec::new(),
             }),
             ClientRequest::SessionReadPlaces(log::SessionReadPlaces { subagent, from_place, limit, .. }) => {

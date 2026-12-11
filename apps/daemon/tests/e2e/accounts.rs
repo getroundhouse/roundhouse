@@ -91,7 +91,7 @@ fn a_chat_names_the_account_its_agent_launched_under_and_the_feed_announces_what
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     assert_eq!(session.account, None, "no agent has launched yet");
-    let feed = client.follow(protocol::client::subscriptions::Follow::Hub).unwrap();
+    let feed = client.follow(protocol::client::subscriptions::Subject::Hub).unwrap();
 
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);

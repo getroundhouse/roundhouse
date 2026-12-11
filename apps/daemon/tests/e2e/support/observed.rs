@@ -4,7 +4,7 @@ use std::time::Instant;
 use client_core::{Connection, Subscription, SubscriptionItem};
 use protocol::client::HubNotice;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::model::{Branches, Observation, ObservationKey, Observed, WorkspaceId};
 
 use super::test_daemon::TIMEOUT;
@@ -15,7 +15,7 @@ pub(crate) struct Observing {
 }
 
 impl Observing {
-    pub(crate) fn at(client: &Connection, level: Follow) -> Self {
+    pub(crate) fn at(client: &Connection, level: Subject) -> Self {
         Self { followed: client.follow(level).unwrap(), held: HashMap::new() }
     }
 
@@ -81,7 +81,7 @@ pub(crate) fn branches_once(
         Observation::WorkspaceBranches { workspace_id, branches, .. } if workspace_id == id => known(branches).cloned(),
         _ => None,
     };
-    Observing::at(client, Follow::Workspace { id: id.clone() }).until(what, branches, holds)
+    Observing::at(client, Subject::Workspace { id: id.clone() }).until(what, branches, holds)
 }
 
 pub(crate) fn at_the_hub<T>(client: &Connection, pick: impl Fn(&Observation) -> Option<T>) -> Option<T> {
