@@ -52,6 +52,7 @@ A decision record holds one consequential choice among real alternatives—costl
 | [webm-through-libvpx.md](webm-through-libvpx.md) | The videos agents make are WebM, decoded by libvpx built from its source at a pinned commit |
 | [designed-in-brilliant.md](designed-in-brilliant.md) | The product is designed in Brilliant, in files in the repo, before it's built. Replaced |
 | [designed-on-boards.md](designed-on-boards.md) | The product is designed on boards, Rust files the app's own engine draws, before it's built |
+| [boards-show-the-app.md](boards-show-the-app.md) | What a board shows of the app is drawn by its code, and an option that isn't decided is code in an `on_boards` module. Not built for `transcript` and `client-ui` |
 | [gpui-not-web-view.md](gpui-not-web-view.md) | The desktop app is native Rust on GPUI, not a web view |
 | [gpui-kit.md](gpui-kit.md) | The apps are built on gpui-kit, Longbridge's component kit for GPUI |
 | [gpui-kit-copy.md](gpui-kit-copy.md) | gpui-kit and three parts of GPUI are built from copies in the repo |

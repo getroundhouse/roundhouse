@@ -3,6 +3,7 @@
 
 #![cfg(test)]
 
+mod board_only;
 mod dependencies;
 mod design_system;
 mod docs;
