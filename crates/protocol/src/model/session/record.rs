@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::super::{
-    AccountId, AccountSource, ApprovalId, DecisionDraft, Draft, ModelName, QueuedPrompt, Rev, Seq, SessionId, Title,
-    TitleSource, Wait, WorkspaceId,
+    AccountId, AccountSource, ApprovalId, DecisionDraft, Draft, Follow, ModelName, QueuedPrompt, Rev, Seq, SessionId,
+    Title, TitleSource, WorkspaceId,
 };
 use crate::capability::approvals::ApprovalMode;
 use crate::capability::settings::{Effort, Settings};
@@ -165,9 +165,10 @@ pub struct Session {
     /// Empty once the agent has gone, since it takes that work with it.
     #[serde(default)]
     pub background_tasks: Vec<AgentTask>,
-    /// Oldest first.
-    #[serde(default)]
-    pub waits: Vec<Wait>,
+    /// The open ones, oldest first. A client of a build from before follows reads none, since it reads `waits`.
+    /// Goes at client protocol 7: a hub of the build before sends them as `waits`.
+    #[serde(default, alias = "waits")]
+    pub follows: Vec<Follow>,
     /// For a chat on a login the hub holds, the account the chat is on, which a moved chat names before its agent
     /// launches there. Otherwise the account its newest launch ran under, which for an ambient login can differ at
     /// each launch. `None` until an agent has launched or the chat has been moved, when the login can't be told, while

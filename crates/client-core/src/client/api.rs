@@ -7,9 +7,9 @@ use protocol::event::SessionEvent;
 use protocol::find::Found;
 use protocol::model::{
     AgentKind, ApprovalId, AttachmentId, ChangedFileAt, ClientMessageId, ClientRequestId, CommentId, DeviceId,
-    DiffComment, DiffSide, Ending, FileDiff, GitDiff, GitStatus, HubSettings, HubSettingsChange, MessageId,
+    DiffComment, DiffSide, Ending, FileDiff, FollowId, GitDiff, GitStatus, HubSettings, HubSettingsChange, MessageId,
     OwnPullRequest, Proposal, ReferenceAsk, ReferenceRead, Repo, RepoId, RunId, Seq, Session, SessionId, SpokenThrough,
-    SubagentId, TerminalId, WaitId, Workspace, WorkspaceId,
+    SubagentId, TerminalId, Workspace, WorkspaceId,
 };
 
 use super::{Connection, Result, hub_is_missing};
@@ -206,7 +206,7 @@ impl Connection {
         self.call(sessions::SessionClose { id: id.clone() })
     }
 
-    pub fn session_call_off_wait(&self, id: &SessionId, wait: &WaitId) -> Result<Session> {
+    pub fn session_call_off_wait(&self, id: &SessionId, wait: &FollowId) -> Result<Session> {
         self.call(waits::SessionCallOffWait { id: id.clone(), wait: wait.clone() })
     }
 

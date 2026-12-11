@@ -1,5 +1,5 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{DiffComment, DiffSide, Rev, WaitEnd};
+use protocol::model::{DiffComment, DiffSide, FollowEnd, Rev};
 use protocol::worker::{
     AskAnswer, AskOutcome, AskReply, CancelWait, DiffComments, PullRequestAnswer, ReadWait, WaitAnswer, WorkerAsk,
     WorkerFrame,
@@ -273,8 +273,8 @@ async fn asking_after_a_task_or_cancelling_it_asks_the_hub_about_the_wait_both_h
         offering_tasks("tasks/cancel", &json!({ "taskId": "w1" })),
     );
     let (getting, cancelling) = (headers("tasks/get", Some("w1")), headers("tasks/cancel", Some("w1")));
-    let merged = Ok(AskReply::Wait(WaitAnswer { wait: ended(WaitEnd::Merged), pull_request: None }));
-    let cancelled = Ok(AskReply::Wait(WaitAnswer { wait: ended(WaitEnd::Cancelled), pull_request: None }));
+    let merged = Ok(AskReply::Wait(WaitAnswer { wait: ended(FollowEnd::Merged), pull_request: None }));
+    let cancelled = Ok(AskReply::Wait(WaitAnswer { wait: ended(FollowEnd::Cancelled), pull_request: None }));
 
     let (got, get_asked) = tokio::join!(answered(&asks, &getting, &get), hub_answers(&asks, &mut sent, merged));
     let (ended, cancel_asked) =
@@ -311,7 +311,7 @@ async fn a_task_cancelled_without_its_name_in_a_header_is_still_cancelled() {
     let (asks, mut sent) = asks();
     let cancel = offering_tasks("tasks/cancel", &json!({ "taskId": "w1" }));
     let unnamed = headers("tasks/cancel", None);
-    let cancelled = Ok(AskReply::Wait(WaitAnswer { wait: ended(WaitEnd::Cancelled), pull_request: None }));
+    let cancelled = Ok(AskReply::Wait(WaitAnswer { wait: ended(FollowEnd::Cancelled), pull_request: None }));
 
     let (answer, asked) = tokio::join!(answered(&asks, &unnamed, &cancel), hub_answers(&asks, &mut sent, cancelled));
 

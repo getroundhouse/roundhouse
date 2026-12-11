@@ -5,9 +5,9 @@ use crate::capability::output::TodoList;
 use crate::capability::settings::ModelCatalog;
 use crate::capability::setup::ToolServerState;
 use crate::model::{
-    AccountId, AccountIdentity, Branches, ContextUsage, ConversationCache, GithubAccountId, GithubAppId, GithubAppSaid,
-    GithubUser, GithubUsername, ModelListKey, Observation, Observed, OtherBuild, Reach, ReleaseOffer, RepoId, Rev,
-    SessionId, UsageLimit, WaitId, WaitRead, WorkspaceId,
+    AccountId, AccountIdentity, Branches, ContextUsage, ConversationCache, FollowId, GithubAccountId, GithubAppId,
+    GithubAppSaid, GithubUser, GithubUsername, ModelListKey, Observation, Observed, OtherBuild, Reach, ReleaseOffer,
+    RepoId, Rev, SessionId, UsageLimit, WaitRead, WorkspaceId,
 };
 
 /// 1 November 2026, at 3 PM in UTC, when `test-hub`'s pictures are drawn.
@@ -87,6 +87,6 @@ pub fn cache(session: impl Into<SessionId>, cache: ConversationCache) -> Observa
     Observation::SessionCache { session_id: session.into(), cache: said(cache), rev: REV }
 }
 
-pub fn wait_read(session: impl Into<SessionId>, wait: impl Into<WaitId>, read: WaitRead) -> Observation {
+pub fn wait_read(session: impl Into<SessionId>, wait: impl Into<FollowId>, read: WaitRead) -> Observation {
     Observation::WaitRead { session_id: session.into(), wait: wait.into(), read: said(read), rev: REV }
 }

@@ -1,5 +1,5 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{Observation, ObservationKey, Observed, SessionId, WaitId};
+use protocol::model::{FollowId, Observation, ObservationKey, Observed, SessionId};
 
 use super::changes::kept_only_with;
 use super::github_kinds::{
@@ -128,7 +128,7 @@ impl Hub {
         Ok(SessionKey { workspace_id, session_id: session_id.clone() })
     }
 
-    fn wait_key_for<K: Kind>(&self, session_id: &SessionId, wait: WaitId) -> Result<WaitKey, ApiError> {
+    fn wait_key_for<K: Kind>(&self, session_id: &SessionId, wait: FollowId) -> Result<WaitKey, ApiError> {
         let SessionKey { workspace_id, session_id } = self.session_key_for::<K>(session_id)?;
         Ok(WaitKey { workspace_id, session_id, wait })
     }

@@ -1,9 +1,9 @@
-//! As a wait ends, its record takes what it last read, frozen, and the observation goes.
+//! As a follow ends, its record takes what it last read, frozen, and the observation goes.
 
 use std::collections::HashMap;
 
 use protocol::client::ApiError;
-use protocol::model::{IssueNumber, PullRequestsSnapshot, Wait, WaitId, WorkspaceId};
+use protocol::model::{Follow, FollowId, IssueNumber, PullRequestsSnapshot, WorkspaceId};
 use tracing::warn;
 
 use super::{Arc, Hub};
@@ -12,18 +12,18 @@ use crate::hub::observations::{WaitKey, WaitRead};
 use crate::store::Store;
 
 impl Hub {
-    /// Judges the workspace's remote waits under the lock every judging and settling of waits takes, so what's kept is
-    /// worked out from the newest of what each read, and a wait that ends meanwhile is settled after.
-    pub(super) async fn judge_waits(
+    /// Judges the workspace's remote follows under the lock every judging and settling of follows takes, so what's kept
+    /// is worked out from the newest of what each read, and a follow that ends meanwhile is settled after.
+    pub(super) async fn judge_follows(
         self: &Arc<Self>,
         id: &WorkspaceId,
-        revise: impl FnMut(&mut Wait) + Send + 'static,
-    ) -> Vec<Wait> {
-        let _judging = self.waits_judged.lock().await;
+        revise: impl FnMut(&mut Follow) + Send + 'static,
+    ) -> Vec<Follow> {
+        let _judging = self.follows_judged.lock().await;
         let (id, reads) = (id.clone(), self.wait_reads());
-        let changed = self.blocking(move |store| store.revise_remote_waits(Some(&id), &reads, revise)).await;
-        let waits = match changed {
-            Ok(waits) => waits,
+        let changed = self.blocking(move |store| store.revise_remote_follows(Some(&id), &reads, revise)).await;
+        let follows = match changed {
+            Ok(follows) => follows,
             Err(e) => {
                 warn!(
                     name: "wait.unjudged",
@@ -33,26 +33,26 @@ impl Hub {
                 return Vec::new();
             }
         };
-        for wait in &waits {
-            self.keep_wait_read(wait).await;
+        for follow in &follows {
+            self.keep_wait_read(follow).await;
         }
-        waits
+        follows
     }
 
-    /// Starts `wait`, or returns the one an earlier try of the same call already started.
-    pub(crate) async fn start_wait(&self, wait: Wait) -> Result<Wait, ApiError> {
-        let asked = wait.clone();
-        let recorded = self.blocking(move |store| store.start_wait(&asked)).await?;
-        if recorded.id == wait.id {
-            self.keep_wait_read(&wait).await;
+    /// Starts `follow`, or returns the one an earlier try of the same call already started.
+    pub(crate) async fn start_follow(&self, follow: Follow) -> Result<Follow, ApiError> {
+        let asked = follow.clone();
+        let recorded = self.blocking(move |store| store.start_follow(&asked)).await?;
+        if recorded.id == follow.id {
+            self.keep_wait_read(&follow).await;
         }
         Ok(self.as_read(recorded))
     }
 
-    async fn keep_wait_read(&self, wait: &Wait) {
-        let Some(watch) = &wait.watch else { return };
-        let of = key_of(wait);
-        if wait.ended.is_some() {
+    async fn keep_wait_read(&self, follow: &Follow) {
+        let Some(watch) = &follow.watch else { return };
+        let of = key_of(follow);
+        if follow.ended.is_some() {
             self.observation_gone::<WaitRead>(of).await;
         } else {
             let read = watch.read();
@@ -61,32 +61,32 @@ impl Hub {
         }
     }
 
-    fn wait_reads(&self) -> HashMap<WaitId, protocol::model::WaitRead> {
+    fn wait_reads(&self) -> HashMap<FollowId, protocol::model::WaitRead> {
         let kept = self.observations.kept_of::<WaitRead>().into_iter();
         let reads = kept.filter_map(|of| Some((of.wait.clone(), self.observations.value_of::<WaitRead>(&of)?)));
         reads.collect()
     }
 
-    pub(crate) fn as_read(&self, mut wait: Wait) -> Wait {
-        if wait.ended.is_some() {
-            return wait;
+    pub(crate) fn as_read(&self, mut follow: Follow) -> Follow {
+        if follow.ended.is_some() {
+            return follow;
         }
         let of = WaitKey {
-            workspace_id: wait.workspace_id.clone(),
-            session_id: wait.session_id.clone(),
-            wait: wait.id.clone(),
+            workspace_id: follow.workspace_id.clone(),
+            session_id: follow.session_id.clone(),
+            wait: follow.id.clone(),
         };
-        if let (Some(watch), Some(read)) = (wait.watch.as_mut(), self.observations.value_of::<WaitRead>(&of)) {
+        if let (Some(watch), Some(read)) = (follow.watch.as_mut(), self.observations.value_of::<WaitRead>(&of)) {
             **watch = watch.recorded().with_read(read);
         }
-        wait
+        follow
     }
 
-    /// Keeps in its record what each wait that has ended last read, under the lock a judging takes, so what one kept of
-    /// a wait that ended meanwhile is settled too.
+    /// Keeps in its record what each follow that has ended last read, under the lock a judging takes, so what one kept
+    /// of a follow that ended meanwhile is settled too.
     pub(crate) async fn wait_reads_settled(&self) {
-        let _judging = self.waits_judged.lock().await;
-        let open = match self.blocking(Store::open_wait_ids).await {
+        let _judging = self.follows_judged.lock().await;
+        let open = match self.blocking(Store::open_follow_ids).await {
             Ok(open) => open,
             Err(e) => {
                 return warn!(
@@ -125,6 +125,10 @@ impl Hub {
     }
 }
 
-fn key_of(wait: &Wait) -> WaitKey {
-    WaitKey { workspace_id: wait.workspace_id.clone(), session_id: wait.session_id.clone(), wait: wait.id.clone() }
+fn key_of(follow: &Follow) -> WaitKey {
+    WaitKey {
+        workspace_id: follow.workspace_id.clone(),
+        session_id: follow.session_id.clone(),
+        wait: follow.id.clone(),
+    }
 }

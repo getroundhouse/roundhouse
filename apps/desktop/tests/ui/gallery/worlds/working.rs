@@ -1,8 +1,8 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::observed;
 use protocol::model::{
-    CheckState, PullRequest, PullRequestNumber, PullRequestSelection, QueueState, QueuedCompaction, QueuedPrompt,
-    SessionStatus, Wait, WaitRead, WaitUntil,
+    CheckState, Follow, FollowUntil, PullRequest, PullRequestNumber, PullRequestSelection, QueueState,
+    QueuedCompaction, QueuedPrompt, SessionStatus, WaitRead,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use spec_screens::chats;
@@ -85,7 +85,8 @@ pub(in crate::gallery) fn waiting_on_stacks() -> TestHub {
     **watch = watch.recorded();
     let mut seventh = protocol::fixtures::pull_request(7);
     seventh.stack.as_mut().unwrap().said.dependencies = vec![PullRequestNumber::try_from(6).unwrap()];
-    let mut second = Wait { id: "merge".into(), call: Some("merge".into()), until: WaitUntil::Merged, ..wait.clone() };
+    let mut second =
+        Follow { id: "merge".into(), call: Some("merge".into()), until: FollowUntil::Merged, ..wait.clone() };
     second.number = 9;
     second.started_at_ms = wait.started_at_ms + 1;
     let watch = second.watch.as_mut().unwrap();

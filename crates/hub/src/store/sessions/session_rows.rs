@@ -1,8 +1,8 @@
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Settings;
 use protocol::model::{
-    Account, AccountId, AccountSource, AgentKind, AttachmentId, ClientRequestId, Draft, Interaction, ModelName,
-    QueuedPrompt, Rev, RunId, Session, SessionId, SessionStatus, Title, Wait, WorkspaceId,
+    Account, AccountId, AccountSource, AgentKind, AttachmentId, ClientRequestId, Draft, Follow, Interaction, ModelName,
+    QueuedPrompt, Rev, RunId, Session, SessionId, SessionStatus, Title, WorkspaceId,
 };
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
@@ -23,17 +23,17 @@ pub(crate) struct Moved {
 }
 
 columns! {
-    /// A session's columns, then what a read adds: the waits it has open, as JSON, from the waits table, since a
-    /// session's waits outlive each other, and its revision, which the waits' triggers move too.
+    /// A session's columns, then what a read adds: the follows it has open, as JSON, from the follows table, since a
+    /// session's follows outlive each other, and its revision, which the follows' triggers move too.
     pub(in super::super) struct SessionColumns {
         id, workspace_id, agent, model, mode, status, last_seq, created_at_ms, updated_at_ms, agent_session_id,
         agent_opened, title, closed_at_ms, reply_seq, read_seq, background_tasks, title_source, queued, queue_held,
         turn_started_at_ms, effort, account_id, user_active_at_ms, draft, decision_draft, untaken, open_approvals,
         reply_outcome, agent_capabilities, account_source, placed_automatically, needs_an_account, conversation,
     } then {
-        waits = "(SELECT json_group_array(json_object('id', id, 'session_id', session_id, 'workspace_id', workspace_id,
+        follows = "(SELECT json_group_array(json_object('id', id, 'session_id', session_id, 'workspace_id', workspace_id,
             'number', number, 'call', call, 'until', until, 'started_at_ms', started_at_ms, 'watching', json(watch)))
-            FROM (SELECT * FROM waits WHERE waits.session_id = sessions.id AND ended_at_ms IS NULL
+            FROM (SELECT * FROM follows WHERE follows.session_id = sessions.id AND ended_at_ms IS NULL
                 ORDER BY started_at_ms, id))",
         rev,
     }
@@ -47,8 +47,8 @@ pub(in super::super) fn draft_column(draft: &Draft) -> serde_json::Result<Option
 
 pub(in super::super) fn session_from_row(row: &Row) -> rusqlite::Result<StoredSession> {
     let c = SessionColumns::at(0);
-    // Written by the query, from the waits table, so one it can't read is a query that doesn't match `Wait`.
-    let waits: Vec<Wait> = required_json_at(row, c.waits)?;
+    // Written by the query, from the follows table, so one it can't read is a query that doesn't match `Follow`.
+    let follows: Vec<Follow> = required_json_at(row, c.follows)?;
     Ok(StoredSession {
         session: Session {
             id: row.at::<String>(c.id)?.into(),
@@ -94,7 +94,7 @@ pub(in super::super) fn session_from_row(row: &Row) -> rusqlite::Result<StoredSe
             open_approvals: required_json_at(row, c.open_approvals)?,
             agent_opened: Some(row.at(c.agent_opened)?),
             agent_capabilities: json_at(row, c.agent_capabilities)?,
-            waits,
+            follows,
             rev: rev_of(row, c.rev)?,
         },
         agent_session_id: row.at::<Option<String>>(c.agent_session_id)?.map(Into::into),

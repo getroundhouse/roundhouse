@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use super::{
-    Asks, Called, CheckState, Map, PullRequest, PullRequestSelection, PullRequestWatch, PullRequestsSnapshot,
-    ReadPullRequests, SessionId, StartPullRequestWait, Value, Wait, WaitEnd, WaitUntil, json,
+    Asks, Called, CheckState, Follow, FollowEnd, FollowUntil, Map, PullRequest, PullRequestSelection, PullRequestWatch,
+    PullRequestsSnapshot, ReadPullRequests, SessionId, StartPullRequestWait, Value, json,
 };
 
 pub(in crate::tools) const READ: &str = "get_pull_requests";
@@ -135,16 +135,16 @@ pub(in crate::tools) fn progress(watch: &PullRequestWatch) -> String {
     }
 }
 
-pub(in crate::tools) fn ending(wait: &Wait, reason: WaitEnd) -> &'static str {
+pub(in crate::tools) fn ending(wait: &Follow, reason: FollowEnd) -> &'static str {
     match (reason, wait.until) {
-        (WaitEnd::ChecksPassed, WaitUntil::RequiredChecks) => "every watched PR's required checks are satisfied",
-        (WaitEnd::ChecksPassed, WaitUntil::AllChecks) => "all currently reported checks finished without failure",
-        (WaitEnd::Merged, _) => "every watched PR has merged",
+        (FollowEnd::ChecksPassed, FollowUntil::RequiredChecks) => "every watched PR's required checks are satisfied",
+        (FollowEnd::ChecksPassed, FollowUntil::AllChecks) => "all currently reported checks finished without failure",
+        (FollowEnd::Merged, _) => "every watched PR has merged",
         _ => super::super::wait::how(reason),
     }
 }
 
-pub(in crate::tools) fn result(wait: &Wait) -> Value {
+pub(in crate::tools) fn result(wait: &Follow) -> Value {
     let Some(result) = wait.result() else {
         return Called::failed("This wait has no terminal result.".into()).to_json();
     };
@@ -157,7 +157,7 @@ pub(in crate::tools) fn result(wait: &Wait) -> Value {
         text.push_str("\nLast read error: ");
         text.push_str(error);
     }
-    if result.reason == protocol::model::WaitEnd::CalledOffByPerson {
+    if result.reason == protocol::model::FollowEnd::CalledOffByPerson {
         text.push_str("\nDon't start another unless the person asks.");
     }
     let mut called = Called::text(text).to_json();

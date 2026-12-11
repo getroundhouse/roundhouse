@@ -19,6 +19,7 @@ mod drafts;
 mod error;
 mod events;
 mod find;
+mod follows;
 mod github_accounts;
 mod github_apps;
 mod github_sign_ins;
@@ -61,7 +62,6 @@ pub(crate) mod tests;
 mod titles;
 mod tool_servers;
 mod tools;
-mod waits;
 mod workspaces;
 
 pub use accounts::Launched;

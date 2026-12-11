@@ -3,7 +3,7 @@
 use protocol::capability::calls::call::Runs;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{Again, EndedTask, EventBody, TaskKind, TaskOutcome};
-use protocol::model::{EndedWait, Seq, SessionStatus, WaitEnd, WaitEnded};
+use protocol::model::{EndedWait, FollowEnd, FollowEnded, Seq, SessionStatus};
 use serde_json::json;
 use test_hub::events::{
     command, first_turn, in_background, launched, mcp, mcp_said, printed, replied, start_turn, subagent,
@@ -153,7 +153,7 @@ fn ended(kind: TaskKind, call: &str, description: &str, outcome: TaskOutcome) ->
 
 fn waited(call: &str) -> EndedTask {
     let mut wait = protocol::fixtures::pull_request_wait(call);
-    wait.ended = Some(WaitEnded { at_ms: 2, how: WaitEnd::ChecksPassed });
+    wait.ended = Some(FollowEnded { at_ms: 2, how: FollowEnd::ChecksPassed });
     let task = task(TaskKind::Wait, call, "roundhouse/wait_for_pull_requests");
     EndedTask { task, outcome: TaskOutcome::Finished, wait: Some(EndedWait::from(&wait)) }
 }

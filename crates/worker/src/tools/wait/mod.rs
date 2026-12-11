@@ -2,7 +2,7 @@
 //! process. A CLI resumed from before can still ask after a wait the older `wait_for_pull_request` tool started.
 
 #[cfg(test)]
-use protocol::model::{Wait, WaitEnd, WaitUntil};
+use protocol::model::{Follow, FollowEnd, FollowUntil};
 #[cfg(test)]
 use serde_json::{Value, json};
 

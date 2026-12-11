@@ -1,34 +1,37 @@
-//! A wait ends once, as against a monitor, which wakes the agent each time. A chat can have several open.
+//! What the hub keeps of an agent following pull requests. Each is told by the task of the wait tool that started it,
+//! so it ends once, as against a monitor, which wakes the agent each time. A chat can have several open.
 
 use serde::{Deserialize, Serialize};
 
-use super::{SessionId, ToolUseId, WaitId, WorkspaceId};
+use super::{FollowId, SessionId, ToolUseId, WorkspaceId};
 
+/// Its serialized form is the one a wait had, since a worker's wait asks carry it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct Wait {
-    pub id: WaitId,
+pub struct Follow {
+    pub id: FollowId,
     pub session_id: SessionId,
     pub workspace_id: WorkspaceId,
-    /// The legacy branch PR, or the first explicitly requested number. `watch` carries an explicit wait's scope.
+    /// The legacy branch PR, or the first explicitly requested number. `watch` carries an explicit follow's scope.
     pub number: u64,
-    /// The call that started it, so the same call asking again, as a CLI does when it reconnects, gets the wait it
+    /// The call that started it, so the same call asking again, as a CLI does when it reconnects, gets the follow it
     /// started. `None` when the CLI didn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<ToolUseId>,
-    pub until: WaitUntil,
+    pub until: FollowUntil,
     pub started_at_ms: i64,
-    /// `None` while it waits.
+    /// `None` while it's open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ended: Option<WaitEnded>,
-    /// `None` for an ended wait the singular `wait_for_pull_request` tool started on the workspace's own pull request.
+    pub ended: Option<FollowEnded>,
+    /// `None` for an ended follow the singular `wait_for_pull_request` tool started on the workspace's own pull
+    /// request.
     #[serde(default, rename = "watching", skip_serializing_if = "Option::is_none")]
     pub watch: Option<Box<super::PullRequestWatch>>,
 }
 
-/// What ends a wait, beyond the pull request being done or needing the agent, which always do.
+/// What ends a follow, beyond the pull request being done or needing the agent, which always do.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
-pub enum WaitUntil {
+pub enum FollowUntil {
     /// Merged or closed, or something only the agent can deal with. *Unconfirmed*
     #[default]
     Done,
@@ -44,14 +47,14 @@ pub enum WaitUntil {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WaitEnded {
+pub struct FollowEnded {
     pub at_ms: i64,
-    pub how: WaitEnd,
+    pub how: FollowEnd,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum WaitEnd {
+pub enum FollowEnd {
     Merged,
     Closed,
     /// Outside the merge queue.
@@ -60,9 +63,9 @@ pub enum WaitEnd {
     ChangesRequested,
     /// It left the merge queue without merging, or the queue can't merge it.
     LeftQueue,
-    /// It's a draft, which ends a wait until it's done, since a draft can't merge until it's marked ready.
+    /// It's a draft, which ends a follow until it's done, since a draft can't merge until it's marked ready.
     Draft,
-    /// Its checks passed, which ends a wait until they do.
+    /// Its checks passed, which ends a follow until they do.
     ChecksPassed,
     /// The branch has no pull request any more, or has another one.
     NoPullRequest,
@@ -80,24 +83,24 @@ pub enum WaitEnd {
     Unknown,
 }
 
-impl WaitEnd {
+impl FollowEnd {
     pub fn called_off(self) -> bool {
         match self {
-            WaitEnd::Cancelled | WaitEnd::CalledOffByPerson | WaitEnd::Replaced => true,
-            WaitEnd::Merged
-            | WaitEnd::Closed
-            | WaitEnd::Conflicts
-            | WaitEnd::ChecksFailed
-            | WaitEnd::ChangesRequested
-            | WaitEnd::LeftQueue
-            | WaitEnd::Draft
-            | WaitEnd::ChecksPassed
-            | WaitEnd::NoPullRequest
-            | WaitEnd::StackChanged
-            | WaitEnd::NeedsRebase
-            | WaitEnd::TimedOut
-            | WaitEnd::Unavailable
-            | WaitEnd::Unknown => false,
+            FollowEnd::Cancelled | FollowEnd::CalledOffByPerson | FollowEnd::Replaced => true,
+            FollowEnd::Merged
+            | FollowEnd::Closed
+            | FollowEnd::Conflicts
+            | FollowEnd::ChecksFailed
+            | FollowEnd::ChangesRequested
+            | FollowEnd::LeftQueue
+            | FollowEnd::Draft
+            | FollowEnd::ChecksPassed
+            | FollowEnd::NoPullRequest
+            | FollowEnd::StackChanged
+            | FollowEnd::NeedsRebase
+            | FollowEnd::TimedOut
+            | FollowEnd::Unavailable
+            | FollowEnd::Unknown => false,
         }
     }
 }
@@ -106,31 +109,31 @@ impl WaitEnd {
 #[serde(tag = "on", rename_all = "snake_case")]
 pub enum Watching {
     /// The branch's pull request, for a wait asked for with no numbers.
-    Branch { number: u64, until: WaitUntil },
+    Branch { number: u64, until: FollowUntil },
     /// The pull requests asked for, with the lower ones of a stack, as it last read them.
-    PullRequests { numbers: Vec<u64>, until: WaitUntil },
+    PullRequests { numbers: Vec<u64>, until: FollowUntil },
     #[serde(other)]
     Unknown,
 }
 
-/// What a turn the agent started by itself keeps of a wait it heard had ended. Not the whole [`Wait`], whose snapshot
+/// What a turn the agent started by itself keeps of a wait it heard had ended. Not the whole [`Follow`], whose snapshot
 /// of every pull request would make what's in it the log's stored form.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct EndedWait {
-    pub id: WaitId,
+    pub id: FollowId,
     pub watching: Watching,
     /// `None` when the hub hadn't recorded its end, as when its tool answered with an error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ended: Option<WaitEnded>,
+    pub ended: Option<FollowEnded>,
 }
 
-impl From<&Wait> for EndedWait {
-    fn from(wait: &Wait) -> Self {
-        EndedWait { id: wait.id.clone(), watching: wait.watching(), ended: wait.ended }
+impl From<&Follow> for EndedWait {
+    fn from(follow: &Follow) -> Self {
+        EndedWait { id: follow.id.clone(), watching: follow.watching(), ended: follow.ended }
     }
 }
 
-impl Wait {
+impl Follow {
     pub fn watching(&self) -> Watching {
         match &self.watch {
             Some(watch) => Watching::PullRequests {
@@ -145,20 +148,20 @@ impl Wait {
         let ended = self.ended?;
         let watch = *self.watch.clone()?;
         let outcome = match ended.how {
-            WaitEnd::Merged | WaitEnd::ChecksPassed => super::WaitOutcome::Reached,
-            WaitEnd::TimedOut => super::WaitOutcome::TimedOut,
-            WaitEnd::Unavailable => super::WaitOutcome::Unavailable,
-            WaitEnd::Cancelled | WaitEnd::CalledOffByPerson | WaitEnd::Replaced => super::WaitOutcome::Cancelled,
-            WaitEnd::Unknown => super::WaitOutcome::Unknown,
-            WaitEnd::Closed
-            | WaitEnd::Conflicts
-            | WaitEnd::ChecksFailed
-            | WaitEnd::ChangesRequested
-            | WaitEnd::LeftQueue
-            | WaitEnd::Draft
-            | WaitEnd::NoPullRequest
-            | WaitEnd::StackChanged
-            | WaitEnd::NeedsRebase => super::WaitOutcome::NeedsAttention,
+            FollowEnd::Merged | FollowEnd::ChecksPassed => super::WaitOutcome::Reached,
+            FollowEnd::TimedOut => super::WaitOutcome::TimedOut,
+            FollowEnd::Unavailable => super::WaitOutcome::Unavailable,
+            FollowEnd::Cancelled | FollowEnd::CalledOffByPerson | FollowEnd::Replaced => super::WaitOutcome::Cancelled,
+            FollowEnd::Unknown => super::WaitOutcome::Unknown,
+            FollowEnd::Closed
+            | FollowEnd::Conflicts
+            | FollowEnd::ChecksFailed
+            | FollowEnd::ChangesRequested
+            | FollowEnd::LeftQueue
+            | FollowEnd::Draft
+            | FollowEnd::NoPullRequest
+            | FollowEnd::StackChanged
+            | FollowEnd::NeedsRebase => super::WaitOutcome::NeedsAttention,
         };
         Some(super::PullRequestWaitResult { outcome, reason: ended.how, ended_at_ms: ended.at_ms, watch })
     }
@@ -169,23 +172,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_wait_reads_back_as_itself_and_one_from_a_newer_hub_reads_as_unknown() {
-        let wait = Wait {
+    fn a_follow_reads_back_as_itself_and_one_from_a_newer_hub_reads_as_unknown() {
+        let follow = Follow {
             id: "w".into(),
             session_id: "s".into(),
             workspace_id: "v".into(),
             number: 12,
             call: Some("toolu_1".into()),
-            until: WaitUntil::Checks,
+            until: FollowUntil::Checks,
             started_at_ms: 5,
             watch: None,
-            ended: Some(WaitEnded { at_ms: 9, how: WaitEnd::LeftQueue }),
+            ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::LeftQueue }),
         };
-        let json = serde_json::to_string(&wait).unwrap();
+        let json = serde_json::to_string(&follow).unwrap();
 
-        assert_eq!(serde_json::from_str::<Wait>(&json).unwrap(), wait);
-        let newer: WaitEnd = serde_json::from_str(r#""reverted""#).unwrap();
-        let until: WaitUntil = serde_json::from_str(r#""review""#).unwrap();
-        assert_eq!((newer, until), (WaitEnd::Unknown, WaitUntil::Unknown));
+        assert_eq!(serde_json::from_str::<Follow>(&json).unwrap(), follow);
+        let newer: FollowEnd = serde_json::from_str(r#""reverted""#).unwrap();
+        let until: FollowUntil = serde_json::from_str(r#""review""#).unwrap();
+        assert_eq!((newer, until), (FollowEnd::Unknown, FollowUntil::Unknown));
     }
 }

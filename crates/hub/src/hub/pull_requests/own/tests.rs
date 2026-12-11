@@ -184,7 +184,7 @@ fn waited(host: &str, numbers: &[u64]) -> Waited {
 /// The waits on #6 and #7 take it in however its repository's name is written, while the waits on #9, and those of a
 /// repository elsewhere, go apart.
 #[test]
-fn the_workspaces_own_pull_request_is_read_with_the_waits_that_watch_it() {
+fn the_workspaces_own_pull_request_is_read_with_the_follows_that_watch_it() {
     let seven = PullRequestNumber::try_from(7).unwrap();
     let stack = waited("github.com", &[6, 7]);
     let other = waited("github.com", &[9]);

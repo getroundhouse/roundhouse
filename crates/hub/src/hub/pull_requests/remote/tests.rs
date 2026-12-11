@@ -1,13 +1,13 @@
 use github::{Answer, Script, StandIn};
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::fixtures::{pull_request, pull_request_wait};
-use protocol::model::{GithubToken, PullRequestNumber, Wait};
+use protocol::model::{Follow, GithubToken, PullRequestNumber};
 
 use super::*;
 use crate::hub::tests::{hub_reading_github, hub_without_account};
 use crate::timers::Timers;
 
-fn wait(id: &str, numbers: &[u64]) -> Wait {
+fn wait(id: &str, numbers: &[u64]) -> Follow {
     let mut wait = pull_request_wait(id);
     let watch = wait.watch.as_mut().unwrap();
     watch.requested = PullRequestSelection::try_from(
@@ -20,7 +20,7 @@ fn wait(id: &str, numbers: &[u64]) -> Wait {
 
 #[test]
 fn overlapping_scopes_coalesce_transitively_and_unrelated_ones_stay_apart() {
-    let elsewhere = Wait { workspace_id: "v".into(), ..wait("e", &[1]) };
+    let elsewhere = Follow { workspace_id: "v".into(), ..wait("e", &[1]) };
     let mut waited = waited(vec![wait("a", &[1, 2]), wait("b", &[3]), wait("c", &[2, 3]), wait("d", &[9]), elsewhere]);
 
     let numbers = |waited: &Waited| waited.selection.numbers().iter().map(|n| n.get()).collect::<Vec<_>>();

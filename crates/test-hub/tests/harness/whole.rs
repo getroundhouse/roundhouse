@@ -301,7 +301,7 @@ fn seeded_waits_revised_proposals_and_github_sent_survive_real_hub_reads() {
 
     let snap = feed.snapshot();
     assert_eq!(snap.hub_settings().and_then(|s| s.github.as_ref()).and_then(|g| g.sent.clone()), Some(blocked));
-    assert_eq!(snap.session(&chat).expect("seeded session").waits.len(), 1);
+    assert_eq!(snap.session(&chat).expect("seeded session").follows.len(), 1);
 
     let session_sub = client.follow_session(&chat, Seq::default()).unwrap();
     let SubscriptionItem::Listed(listed) = session_sub.items.recv_timeout(WAIT).unwrap() else {

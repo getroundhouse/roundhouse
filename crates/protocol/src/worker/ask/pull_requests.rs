@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Answer, Ask, AskReply, WorkerAsk};
-use crate::model::{OwnPullRequest, Wait, WaitId};
+use crate::model::{Follow, FollowId, OwnPullRequest};
 
 #[derive(Clone, Copy, Debug)]
 pub struct ReadPullRequest;
@@ -29,7 +29,7 @@ impl Answer for PullRequestAnswer {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ReadWait {
-    pub wait: WaitId,
+    pub wait: FollowId,
 }
 
 impl Ask for ReadWait {
@@ -43,7 +43,7 @@ impl Ask for ReadWait {
 /// Ends one of the session's waits, as cancelled, unless it has ended already.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct CancelWait {
-    pub wait: WaitId,
+    pub wait: FollowId,
 }
 
 impl Ask for CancelWait {
@@ -56,7 +56,7 @@ impl Ask for CancelWait {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WaitAnswer {
-    pub wait: Wait,
+    pub wait: Follow,
     /// A wait on pull requests it watches has none, since its watch carries what it read of them.
     pub pull_request: Option<OwnPullRequest>,
 }

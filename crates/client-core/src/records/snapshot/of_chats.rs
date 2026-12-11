@@ -1,6 +1,6 @@
 use protocol::capability::output::TodoList;
 use protocol::capability::setup::ToolServerState;
-use protocol::model::{ContextUsage, Observation, ObservationKey, Session, SessionId, Wait, WaitRead};
+use protocol::model::{ContextUsage, Follow, Observation, ObservationKey, Session, SessionId, WaitRead};
 
 use super::Snapshot;
 use super::observed::said;
@@ -42,7 +42,7 @@ impl Snapshot {
 
     /// `None` until the hub has said, while nothing follows its chat, and for one the singular tool started, which
     /// reads nothing.
-    pub fn wait_read(&self, wait: &Wait) -> Option<WaitRead> {
+    pub fn wait_read(&self, wait: &Follow) -> Option<WaitRead> {
         let key = ObservationKey::WaitRead { session_id: wait.session_id.clone(), wait: wait.id.clone() };
         let Some(Observation::WaitRead { read, .. }) = self.observation(&key) else { return None };
         said(read).cloned()

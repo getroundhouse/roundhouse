@@ -19,6 +19,7 @@ mod controls;
 mod conversation;
 mod cover_lines;
 mod decisions;
+mod follows;
 mod had_servers;
 mod ingest;
 mod letting_go;
@@ -38,7 +39,6 @@ mod starting;
 mod status;
 #[cfg(test)]
 mod tests;
-mod waits;
 
 pub(crate) use chat_settings::ChatSettings;
 pub(crate) use messages::{Command, Item, Unready};

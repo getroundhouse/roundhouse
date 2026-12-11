@@ -7,7 +7,7 @@ use client_core::tool_servers::ToolServerNames;
 use gpui_kit::{Context, SharedString, Task};
 use protocol::event::AgentTask;
 use protocol::model::{
-    AgentDescription, PromptCache, Seq, Session, Subagent, SubagentId, SubagentStatus, Wait, WaitRead,
+    AgentDescription, Follow, PromptCache, Seq, Session, Subagent, SubagentId, SubagentStatus, WaitRead,
 };
 
 use super::{Transcript, TranscriptEvent};
@@ -50,19 +50,19 @@ pub(crate) struct IdleCache {
 /// An open wait, and what it reads, as [`Snapshot::wait_read`] says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OpenWait {
-    pub(crate) wait: Wait,
+    pub(crate) wait: Follow,
     pub(crate) read: Option<WaitRead>,
 }
 
 impl AtWork {
     pub(crate) fn of(records: &Snapshot, session: &Session) -> Self {
         let cache = records.conversation_cache(session);
-        let open = |wait: &Wait| OpenWait { wait: wait.clone(), read: records.wait_read(wait) };
+        let open = |wait: &Follow| OpenWait { wait: wait.clone(), read: records.wait_read(wait) };
         AtWork {
             working: session.status.is_working(),
             turn_started_at_ms: session.turn_started_at_ms,
             background: part_of(None, session),
-            waits: session.waits.iter().map(open).collect(),
+            waits: session.follows.iter().map(open).collect(),
             reply_seq: session.reply_seq,
             failed: session.turn_failed(),
             cache: idle_cache(session, cache).filter(|_| !session.status.in_turn()).map(|held| IdleCache {

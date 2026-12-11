@@ -117,7 +117,7 @@ impl Hub {
             model_preflight: parts.model_preflight,
             updates: parts.updates,
             pull_requests: pull_requests::Reading::new(),
-            waits_judged: AsyncMutex::new(()),
+            follows_judged: AsyncMutex::new(()),
             followers: Followers::default(),
             github_reads_ended: github_observed::ReadsEnded::default(),
             github_forgotten: github_reads::Forgotten::default(),

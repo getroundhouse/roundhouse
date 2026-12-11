@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 use look::{Moving, TaskRing, Tooltipped as _};
 use protocol::event::AgentTask;
-use protocol::model::{WaitId, WaitUntil};
+use protocol::model::{FollowId, FollowUntil};
 
 use super::{clipped, tail_line};
 use crate::folds::{Fold, Folds};
@@ -131,10 +131,10 @@ fn wait_words(OpenWait { wait, read }: &OpenWait) -> (String, &'static str) {
         (Some(_), _) => {
             "Until every watched pull request reaches the condition, or one needs the agent; Stop ends only this wait"
         }
-        (None, WaitUntil::Checks | WaitUntil::RequiredChecks | WaitUntil::AllChecks) => {
+        (None, FollowUntil::Checks | FollowUntil::RequiredChecks | FollowUntil::AllChecks) => {
             "Until its checks have run and none failed, or it needs the agent"
         }
-        (None, WaitUntil::Done | WaitUntil::Merged | WaitUntil::Unknown) => {
+        (None, FollowUntil::Done | FollowUntil::Merged | FollowUntil::Unknown) => {
             "Until it's merged or closed, or needs the agent"
         }
     };
@@ -143,7 +143,7 @@ fn wait_words(OpenWait { wait, read }: &OpenWait) -> (String, &'static str) {
 
 /// Its line goes as the hub records that. The agent's CLI hears as it next asks after its task, or with no agent
 /// running, with the next prompt.
-fn stop_waiting(wait: &WaitId, this: &WeakEntity<Transcript>) -> AnyElement {
+fn stop_waiting(wait: &FollowId, this: &WeakEntity<Transcript>) -> AnyElement {
     let (this, wait) = (this.clone(), wait.clone());
     look::button(
         ElementId::Name(format!("wait-stop/{wait}").into()),

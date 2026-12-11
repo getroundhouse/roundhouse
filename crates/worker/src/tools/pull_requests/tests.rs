@@ -1,5 +1,5 @@
 use protocol::fixtures::pull_request_wait;
-use protocol::model::{WaitEnd, WaitEnded};
+use protocol::model::{FollowEnd, FollowEnded};
 
 use super::*;
 
@@ -37,7 +37,8 @@ fn reads_reject_arguments_their_schema_does_not_allow() {
 
 #[test]
 fn terminal_tasks_include_the_frozen_structured_result_and_human_stop_instruction() {
-    let wait = Wait { ended: Some(WaitEnded { at_ms: 9, how: WaitEnd::CalledOffByPerson }), ..pull_request_wait("a") };
+    let wait =
+        Follow { ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::CalledOffByPerson }), ..pull_request_wait("a") };
 
     let task = super::super::wait::task(&wait, None, crate::Timers::DEFAULT.wait_poll);
 
@@ -49,7 +50,8 @@ fn terminal_tasks_include_the_frozen_structured_result_and_human_stop_instructio
 
 #[test]
 fn required_check_success_does_not_claim_optional_checks_passed() {
-    let mut wait = Wait { ended: Some(WaitEnded { at_ms: 9, how: WaitEnd::ChecksPassed }), ..pull_request_wait("a") };
+    let mut wait =
+        Follow { ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::ChecksPassed }), ..pull_request_wait("a") };
     let row = &mut wait.watch.as_mut().unwrap().snapshot.pull_requests[0];
     let check = &mut row.checks.as_mut().unwrap().said.checks[0];
     (check.required, check.state) = (false, CheckState::Failed);

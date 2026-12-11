@@ -7,7 +7,7 @@ use std::time::Duration;
 use github::{Answer, PullRequestState, PullRequests, Script, StandIn};
 use protocol::client::ObservationNotice;
 use protocol::fixtures::{pull_request_wait, workspace};
-use protocol::model::{Observation, Observed, OwnPullRequestSaid, WaitEnd, WaitId, WorkspaceId};
+use protocol::model::{FollowEnd, FollowId, Observation, Observed, OwnPullRequestSaid, WorkspaceId};
 use tokio::time::Instant;
 
 use crate::hub::tests::{hub_on_github, hub_reading_github, pushed};
@@ -22,34 +22,34 @@ fn v() -> WorkspaceId {
     WorkspaceId::from("v")
 }
 
-fn waiting_in_w(dir: &std::path::Path, api: String) -> (Arc<Hub>, WaitId) {
+fn waiting_in_w(dir: &std::path::Path, api: String) -> (Arc<Hub>, FollowId) {
     let hub = hub_reading_github(dir, api);
     hub.store
         .insert_workspace(&workspace("v"), &crate::store::WorkspacePlacement::local_checkout("/repo"), None)
         .unwrap();
     hub.store.workspace_ready(&v(), "/v", &"birch".into(), "main").unwrap();
-    let wait = hub.store.start_wait(&pull_request_wait("a")).unwrap().id;
+    let wait = hub.store.start_follow(&pull_request_wait("a")).unwrap().id;
     (hub, wait)
 }
 
-fn waiting_in_v_too(hub: &Hub) -> WaitId {
+fn waiting_in_v_too(hub: &Hub) -> FollowId {
     waiting_by(hub, v(), "t")
 }
 
-fn waiting_by(hub: &Hub, workspace: WorkspaceId, chat: &str) -> WaitId {
+fn waiting_by(hub: &Hub, workspace: WorkspaceId, chat: &str) -> FollowId {
     let mut session = idle_session(1);
     (session.session.id, session.session.workspace_id) = (chat.into(), workspace.clone());
     hub.store.insert_session(&session, None).unwrap();
-    let wait = protocol::model::Wait { workspace_id: workspace, session_id: chat.into(), ..pull_request_wait(chat) };
-    hub.store.start_wait(&wait).unwrap().id
+    let wait = protocol::model::Follow { workspace_id: workspace, session_id: chat.into(), ..pull_request_wait(chat) };
+    hub.store.start_follow(&wait).unwrap().id
 }
 
-fn read_error(hub: &Hub, wait: &WaitId) -> Option<String> {
-    hub.as_read(hub.store.wait(wait).unwrap()).watch.unwrap().read_error
+fn read_error(hub: &Hub, wait: &FollowId) -> Option<String> {
+    hub.as_read(hub.store.follow(wait).unwrap()).watch.unwrap().read_error
 }
 
-fn ended(hub: &Hub, wait: &WaitId) -> Option<WaitEnd> {
-    hub.store.wait(wait).unwrap().ended.map(|ended| ended.how)
+fn ended(hub: &Hub, wait: &FollowId) -> Option<FollowEnd> {
+    hub.store.follow(wait).unwrap().ended.map(|ended| ended.how)
 }
 
 /// `w` and `v` are on the same branch, which nothing stops.
@@ -80,7 +80,7 @@ async fn workspaces_due_as_one_token_are_read_together_without_a_worker() {
 }
 
 #[tokio::test]
-async fn waits_due_as_one_token_are_read_together_and_end_as_the_read_finds() {
+async fn follows_due_as_one_token_are_read_together_and_end_as_the_read_finds() {
     let dir = tempfile::tempdir().unwrap();
     let github =
         StandIn::with(Script { graphql: Answer::pull_requests_read(&[(7, true), (7, true)]), ..Script::default() })
@@ -92,8 +92,11 @@ async fn waits_due_as_one_token_are_read_together_and_end_as_the_read_finds() {
     soon("both waits ending", || ended(&hub, &wait).is_some() && ended(&hub, &theirs).is_some()).await;
     watching.abort();
 
-    assert_eq!((ended(&hub, &wait), ended(&hub, &theirs)), (Some(WaitEnd::ChecksPassed), Some(WaitEnd::ChecksPassed)));
-    let frozen = hub.store.wait(&wait).unwrap().watch.unwrap();
+    assert_eq!(
+        (ended(&hub, &wait), ended(&hub, &theirs)),
+        (Some(FollowEnd::ChecksPassed), Some(FollowEnd::ChecksPassed))
+    );
+    let frozen = hub.store.follow(&wait).unwrap().watch.unwrap();
     assert_eq!(frozen.snapshot.pull_requests.len(), 1, "the ended record keeps the read that ended it");
     let queries: Vec<_> = github.asked().into_iter().filter(|asked| asked.starts_with("post /graphql ")).collect();
     assert_eq!(queries.len(), 2, "{queries:?}");
@@ -103,7 +106,7 @@ async fn waits_due_as_one_token_are_read_together_and_end_as_the_read_finds() {
 
 /// Uses as many groups as a hundred open workspaces would bring.
 #[tokio::test]
-async fn more_groups_of_waits_than_a_burst_of_reads_are_read_together_all_the_same() {
+async fn more_groups_of_follows_than_a_burst_of_reads_are_read_together_all_the_same() {
     let dir = tempfile::tempdir().unwrap();
     let pull_requests = PullRequests::default();
     pull_requests.set(7, PullRequestState::Passed);
@@ -123,13 +126,13 @@ async fn more_groups_of_waits_than_a_burst_of_reads_are_read_together_all_the_sa
     soon("every wait ending", || waits.iter().all(|wait| ended(&hub, wait).is_some())).await;
     watching.abort();
 
-    assert!(waits.iter().all(|wait| ended(&hub, wait) == Some(WaitEnd::ChecksPassed)));
+    assert!(waits.iter().all(|wait| ended(&hub, wait) == Some(FollowEnd::ChecksPassed)));
     let queries = github.asked().into_iter().filter(|asked| asked.starts_with("post /graphql ")).count();
     assert!(queries <= 4, "{queries} queries");
 }
 
 #[tokio::test]
-async fn a_read_of_waits_github_fails_says_so_on_them_and_backs_off() {
+async fn a_read_of_follows_github_fails_says_so_on_them_and_backs_off() {
     let dir = tempfile::tempdir().unwrap();
     let github = StandIn::with(Script { graphql: vec![Answer::status(503, Vec::new())], ..Script::default() }).await;
     let (hub, wait) = waiting_in_w(dir.path(), github.api());

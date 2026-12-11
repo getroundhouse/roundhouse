@@ -7,7 +7,7 @@ use protocol::event::{
     Again, AgentTask, ContentBlock, Denied, EndedTask, FailureKind, RequestFailure, TaskKind, TaskOutcome, TaskTool,
 };
 use protocol::fixtures;
-use protocol::model::{EndedWait, RevisionNumber, Seq, ToolServer, ToolServerName, WaitEnd, WaitEnded};
+use protocol::model::{EndedWait, FollowEnd, FollowEnded, RevisionNumber, Seq, ToolServer, ToolServerName};
 use protocol::prompt::PromptFrom;
 use serde_json::json;
 
@@ -153,7 +153,7 @@ fn a_turn_the_agent_started_by_itself_says_which_tasks_it_heard_had_ended() {
     let unrecorded = "the agent picked up by itself, after: waited on a pull request (failed)";
     assert_eq!(said_of(std::slice::from_ref(&wait)), unrecorded, "not by its tool's name");
     let mut kept = fixtures::pull_request_wait("k3");
-    kept.ended = Some(WaitEnded { at_ms: 2, how: WaitEnd::CalledOffByPerson });
+    kept.ended = Some(FollowEnded { at_ms: 2, how: FollowEnd::CalledOffByPerson });
     wait.wait = Some(EndedWait::from(&kept));
     let as_the_app_says = "the agent picked up by itself, after: waited on #7 for required checks (Stopped)";
     assert_eq!(said_of(&[wait]), as_the_app_says, "from the hub's record, not the agent's word");

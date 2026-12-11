@@ -1,6 +1,6 @@
 use protocol::event::{AgentTask, TaskKind};
 use protocol::fixtures;
-use protocol::model::{SessionStatus, Wait, WaitUntil};
+use protocol::model::{Follow, FollowUntil, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
@@ -54,7 +54,7 @@ fn a_chat_that_only_waited_is_left_waiting_and_one_at_work_is_interrupted() {
         let dir = tempfile::tempdir().unwrap();
         let store = store_with_session(dir.path());
         if waited {
-            store.start_wait(&wait()).unwrap();
+            store.start_follow(&wait()).unwrap();
         }
         let listed =
             EventBody::AgentTasks { tasks: status.background_tasks.clone().unwrap_or_default(), stopped: vec![] };
@@ -76,14 +76,14 @@ fn a_chat_that_only_waited_is_left_waiting_and_one_at_work_is_interrupted() {
     assert_eq!([and_a_command, a_command, no_wait, mid_turn], [cut_off; 4]);
 }
 
-fn wait() -> Wait {
-    Wait {
+fn wait() -> Follow {
+    Follow {
         id: "a".into(),
         session_id: "s".into(),
         workspace_id: "w".into(),
         number: 7,
         call: None,
-        until: WaitUntil::Done,
+        until: FollowUntil::Done,
         watch: None,
         started_at_ms: 1,
         ended: None,

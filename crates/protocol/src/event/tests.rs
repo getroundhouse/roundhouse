@@ -5,7 +5,7 @@ use super::{
     AgentRunState, AgentTask, ApprovalChange, EndedTask, EventBody, ExitReason, LinkedImage, TaskKind, TaskOutcome,
 };
 use crate::capability::turns::OwnTurn;
-use crate::model::{EndedWait, WaitEnd, WaitEnded, WaitUntil, Watching};
+use crate::model::{EndedWait, FollowEnd, FollowEnded, FollowUntil, Watching};
 
 #[test]
 fn what_runs_in_the_background_is_the_newest_list_until_the_agent_starts_or_exits() {
@@ -41,8 +41,9 @@ fn only_a_request_opens_an_approval_and_only_its_resolution_closes_it() {
 }
 
 fn wait() -> impl Strategy<Value = EndedWait> {
-    let how = prop::sample::select(vec![WaitEnd::ChecksPassed, WaitEnd::ChecksFailed, WaitEnd::CalledOffByPerson]);
-    let until = prop::sample::select(vec![WaitUntil::AllChecks, WaitUntil::RequiredChecks, WaitUntil::Merged]);
+    let how =
+        prop::sample::select(vec![FollowEnd::ChecksPassed, FollowEnd::ChecksFailed, FollowEnd::CalledOffByPerson]);
+    let until = prop::sample::select(vec![FollowUntil::AllChecks, FollowUntil::RequiredChecks, FollowUntil::Merged]);
     let numbers = prop::collection::vec(1..2000_u64, 1..4);
     (numbers, until, any::<bool>(), prop::option::of((0..10_i64, how))).prop_map(
         |(numbers, until, on_the_branch, ended)| EndedWait {
@@ -52,7 +53,7 @@ fn wait() -> impl Strategy<Value = EndedWait> {
             } else {
                 Watching::PullRequests { numbers, until }
             },
-            ended: ended.map(|(at_ms, how)| WaitEnded { at_ms, how }),
+            ended: ended.map(|(at_ms, how)| FollowEnded { at_ms, how }),
         },
     )
 }

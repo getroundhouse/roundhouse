@@ -3,9 +3,9 @@
 
 use protocol::fixtures;
 use protocol::model::{
-    Account, AddressForm, GithubAccount, GithubApp, GithubAppId, GithubInstallation, GithubInstallationId,
-    GithubRepositoryName, HubUpdate, IssueNumber, Linking, ModelList, ModelListKey, ModelLookup, PullRequestLink,
-    PullRequestLinked, Records, Repo, RepoLink, RepoOrigin, RepoUrl, Rev, Session, Wait, WaitEnd, WaitEnded, Workspace,
+    Account, AddressForm, Follow, FollowEnd, FollowEnded, GithubAccount, GithubApp, GithubAppId, GithubInstallation,
+    GithubInstallationId, GithubRepositoryName, HubUpdate, IssueNumber, Linking, ModelList, ModelListKey, ModelLookup,
+    PullRequestLink, PullRequestLinked, Records, Repo, RepoLink, RepoOrigin, RepoUrl, Rev, Session, Workspace,
 };
 
 use crate::keeps_its_form;
@@ -23,12 +23,13 @@ const WORKSPACE: &str = concat!(
     r#""pull_request_link":{"repository":"o/r","number":7,"url":"https://github.com/o/r/pull/7"}}"#,
 );
 
-/// The open wait's watch keeps its keys, empty, and the ended wait keeps what it last read.
+/// The open follow's watch keeps its keys, empty, and the ended one keeps what it last read. They go as `follows`,
+/// which a client from before follows doesn't read, so it shows none.
 const SESSION: &str = concat!(
     r#"{"id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","#,
     r#""beyond":"asks"},"effort":"xhigh","status":"idle","last_seq":0,"created_at_ms":0,"updated_at_ms":0,"#,
     r#""title":null,"closed_at_ms":null,"reply_seq":0,"turn_started_at_ms":null,"user_active_at_ms":null,"#,
-    r#""read_seq":0,"background_tasks":[],"waits":[{"id":"open","session_id":"s","workspace_id":"w","#,
+    r#""read_seq":0,"background_tasks":[],"follows":[{"id":"open","session_id":"s","workspace_id":"w","#,
     r#""number":7,"call":"open","until":"required_checks","started_at_ms":1,"watching":{"requested":[7],"#,
     r#""snapshot":{"repository":{"url":"https://github.com/example/project","name_with_owner":"example/project"},"#,
     r#""observed_at_ms":1,"pull_requests":[]},"baseline":[],"deadline_at_ms":null,"read_error":null,"#,
@@ -207,17 +208,17 @@ fn session() -> Session {
     if let Some(watch) = open.watch.as_mut() {
         **watch = watch.recorded();
     }
-    session_waiting(open)
+    session_following(open)
 }
 
-fn session_waiting(open: Wait) -> Session {
-    let ended = Wait {
+fn session_following(open: Follow) -> Session {
+    let ended = Follow {
         id: "ended".into(),
         call: Some("ended".into()),
-        ended: Some(WaitEnded { at_ms: 2, how: WaitEnd::ChecksPassed }),
+        ended: Some(FollowEnded { at_ms: 2, how: FollowEnd::ChecksPassed }),
         ..fixtures::pull_request_wait("ended")
     };
-    Session { waits: vec![open, ended], rev: Rev::new(4), ..fixtures::session("s") }
+    Session { follows: vec![open, ended], rev: Rev::new(4), ..fixtures::session("s") }
 }
 
 fn account() -> Account {
@@ -268,7 +269,7 @@ fn a_record_keeps_the_form_a_client_of_version_5_reads() {
 }
 
 /// These types skip a field they don't know, so a client of this build can follow that hub, which speaks version 6 too.
-/// All but the open wait's watch, which that hub fills with what the wait last read.
+/// All but the open wait's watch, which that hub fills with what the wait last read. Its `waits` read as `follows`.
 #[test]
 fn a_record_the_hub_of_the_build_before_fills_reads_as_it_does_without_the_fields() {
     // That build's hub says nothing of links.
@@ -276,7 +277,7 @@ fn a_record_the_hub_of_the_build_before_fills_reads_as_it_does_without_the_field
     assert_eq!(serde_json::from_str::<Workspace>(WORKSPACE_FILLED).unwrap(), workspace());
     assert_eq!(
         serde_json::from_str::<Session>(SESSION_FILLED).unwrap(),
-        session_waiting(fixtures::pull_request_wait("open"))
+        session_following(fixtures::pull_request_wait("open"))
     );
     assert_eq!(serde_json::from_str::<Account>(ACCOUNT_FILLED).unwrap(), account());
     assert_eq!(serde_json::from_str::<GithubAccount>(GITHUB_ACCOUNT_FILLED).unwrap(), github_account());

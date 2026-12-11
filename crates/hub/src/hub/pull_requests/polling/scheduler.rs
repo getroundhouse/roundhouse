@@ -41,7 +41,7 @@ impl Hub {
     /// only those an agent waits on, since nobody would see the rest.
     pub(in crate::hub) async fn to_read_in_turn(&self) -> Vec<Workspace> {
         // A store that fails says why as it does, and those waited on wait their turn with the rest meanwhile.
-        let waited = self.blocking(Store::workspaces_waited_on).await.unwrap_or_default();
+        let waited = self.blocking(Store::workspaces_with_follows).await.unwrap_or_default();
         let shown = self.followers.workspaces();
         let seen = !shown.is_empty() || self.followers.follows(&Followed::Hub);
         if !seen && waited.is_empty() {
@@ -66,7 +66,7 @@ impl Hub {
     }
 
     async fn waited_in(&self, workspaces: &[Workspace]) -> usize {
-        let waits = self.blocking(Store::remote_waits).await.unwrap_or_default();
+        let waits = self.blocking(Store::remote_follows).await.unwrap_or_default();
         let mut waited = waited(waits.into_iter().map(|wait| self.as_read(wait)).collect());
         let mut theirs = workspaces.iter().filter_map(|workspace| waited.remove(&workspace.id));
         theirs.by_ref().flatten().map(|waited| waited.selection.numbers().len()).sum()
@@ -125,7 +125,7 @@ impl Hub {
             if let Some(error) = unfinished(&ended, limits) {
                 for (id, before) in before {
                     hub.pull_requests.wait_longer_than(&id, before);
-                    hub.remote_waits_failed(&id, None, &error, &[]).await;
+                    hub.remote_follows_failed(&id, None, &error, &[]).await;
                     hub.github_read_ended(&id, ReadWent::Failed, Heard::Nothing);
                 }
             }

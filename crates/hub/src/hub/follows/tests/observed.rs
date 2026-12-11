@@ -2,7 +2,7 @@ use protocol::model::{Observation, Observed, PullRequestWatch};
 use rusqlite::Connection;
 
 use super::super::*;
-use super::waiting::wait;
+use super::waiting::follow;
 use crate::hub::tests::{hub_in, hub_in_again};
 use crate::store::BEFORE_WAIT_READ_OBSERVED;
 use crate::store::columns::OneValue;
@@ -15,14 +15,14 @@ async fn reads_listed(hub: &Hub) -> Vec<Observation> {
 }
 
 fn recorded(hub: &Hub) -> PullRequestWatch {
-    *hub.store.wait(&"a".into()).unwrap().watch.unwrap()
+    *hub.store.follow(&"a".into()).unwrap().watch.unwrap()
 }
 
 #[tokio::test]
-async fn what_an_open_wait_read_is_kept_across_a_restart_as_of_its_read() {
+async fn what_an_open_follow_read_is_kept_across_a_restart_as_of_its_read() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    hub.start_wait(wait()).await.unwrap();
+    hub.start_follow(follow()).await.unwrap();
     hub.observations_written().await;
     drop(hub);
 
@@ -32,38 +32,38 @@ async fn what_an_open_wait_read_is_kept_across_a_restart_as_of_its_read() {
     let [Observation::WaitRead { wait: id, read: Observed::AsOf { value, as_of_ms }, .. }] = listed.as_slice() else {
         panic!("not one read as of a time: {listed:?}")
     };
-    let read = wait().watch.unwrap().read();
+    let read = follow().watch.unwrap().read();
     assert_eq!((id.as_str(), value, *as_of_ms), ("a", &read, read.observed_at_ms));
     assert_eq!(recorded(&again).snapshot.pull_requests, [], "the record keeps none of it");
-    let as_read = again.as_read(again.store.wait(&"a".into()).unwrap()).watch;
-    assert_eq!(as_read, wait().watch, "what the hub decides by");
+    let as_read = again.as_read(again.store.follow(&"a".into()).unwrap()).watch;
+    assert_eq!(as_read, follow().watch, "what the hub decides by");
 }
 
 #[tokio::test]
-async fn an_ended_waits_record_keeps_its_last_read_and_the_hub_forgets_it() {
+async fn an_ended_follows_record_keeps_its_last_read_and_the_hub_forgets_it() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    hub.start_wait(wait()).await.unwrap();
+    hub.start_follow(follow()).await.unwrap();
 
     hub.cancel_wait(&"s".into(), "a".into()).await.unwrap();
 
     assert_eq!(reads_listed(&hub).await, [], "forgotten as it ended");
-    assert_eq!(recorded(&hub).read(), wait().watch.unwrap().read(), "the last read, frozen");
-    let mut other = wait();
+    assert_eq!(recorded(&hub).read(), follow().watch.unwrap().read(), "the last read, frozen");
+    let mut other = follow();
     other.id = "b".into();
-    hub.start_wait(other).await.unwrap();
+    hub.start_follow(other).await.unwrap();
     hub.observations_written().await;
     drop(hub);
     let db = Connection::open(dir.path().join("hub.db")).unwrap();
-    db.execute("UPDATE waits SET ended_at_ms = 5, ended = 'cancelled' WHERE id = 'b'", []).unwrap();
+    db.execute("UPDATE follows SET ended_at_ms = 5, ended = 'cancelled' WHERE id = 'b'", []).unwrap();
     let again = hub_in_again(dir.path());
-    assert_eq!(reads_listed(&again).await, [], "one of a wait that ended while no hub kept it");
+    assert_eq!(reads_listed(&again).await, [], "one of a follow that ended while no hub kept it");
 }
 
 #[tokio::test]
 async fn a_wait_from_before_opens_with_what_it_read_not_known() {
     let dir = tempfile::tempdir().unwrap();
-    let mut watch = *wait().watch.unwrap();
+    let mut watch = *follow().watch.unwrap();
     watch.read_error = Some("offline".into());
     let open = serde_json::to_string(&watch).unwrap();
     let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
@@ -82,7 +82,7 @@ async fn a_wait_from_before_opens_with_what_it_read_not_known() {
     let kept = recorded(&hub);
     assert_eq!((kept.snapshot.pull_requests.len(), kept.read_error), (0, None), "none of what it read");
     assert_eq!((&kept.requested, &kept.snapshot.repository), (&watch.requested, &watch.snapshot.repository));
-    assert_eq!(*hub.store.wait(&"b".into()).unwrap().watch.unwrap(), watch, "an ended one as it ended");
+    assert_eq!(*hub.store.follow(&"b".into()).unwrap().watch.unwrap(), watch, "an ended one as it ended");
     assert_eq!(reads_listed(&hub).await, [], "not known");
     let triggers: i64 = Connection::open(dir.path().join("hub.db"))
         .unwrap()

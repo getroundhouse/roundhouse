@@ -1,5 +1,5 @@
 use protocol::frame;
-use protocol::model::{Local, OwnPullRequest, Wait, WaitEnd, WaitEnded, WaitUntil};
+use protocol::model::{Follow, FollowEnd, FollowEnded, FollowUntil, Local, OwnPullRequest};
 use protocol::worker::{
     AskAnswer, AskId, AskOutcome, AskReply, CancelWait, PrepareWorkspace, PullRequestAnswer, ReadWait, RepoSource,
     Request as _, RestoreWorkspace, ServeTools, ToWorker, ToolsServing, WaitAnswer, WorkerAsk, WorkerCall, WorkerFrame,
@@ -68,16 +68,16 @@ fn what_a_worker_asks_of_a_wait_and_its_hubs_answer_keep_their_form() {
     keeps_its_form(WorkerAsk::CancelWait(CancelWait { wait: "w".into() }), r#"{"method":"cancel_wait","wait":"w"}"#);
 
     let answer = br#"{"answer":4,"response":{"result":"wait","wait":{"id":"w","session_id":"s","workspace_id":"v","number":12,"until":"done","started_at_ms":5,"ended":{"at_ms":9,"how":"merged"}},"pull_request":null}}"#;
-    let wait = Wait {
+    let wait = Follow {
         id: "w".into(),
         session_id: "s".into(),
         workspace_id: "v".into(),
         number: 12,
         call: None,
-        until: WaitUntil::Done,
+        until: FollowUntil::Done,
         watch: None,
         started_at_ms: 5,
-        ended: Some(WaitEnded { at_ms: 9, how: WaitEnd::Merged }),
+        ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::Merged }),
     };
     let ToWorker::Answer(answered) = ToWorker::decode(answer).unwrap() else {
         panic!("an answer reads as an answer");
